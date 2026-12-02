@@ -3012,3 +3012,24 @@ internal/snapshot, 51, six rows.Err checks red first; the three held
 files never touched; 8d0edb55), L3 after L2 on both zones; sonnet by
 mutation when they report. THE LANE GATE at HEAD: 1732 findings in
 175 keys, green.
+
+RESOURCES' Z3 DONE (clone lr3-clone: the code af5a66ac, 16 files,
++378 / -41; the note a4bf1144; the report
+`_work/briefs/impl-lint-resources-z3.report.md`): 26 and 26 reconciled,
+one moved by mechanical's wave 2; nine `%w` conversions with their
+messages byte-identical; five `errors.As` (exec.Cmd.Wait returns its
+ExitError bare); the captured responses closed; the two SSE goroutines
+taking the body as an argument (a *ssa.Go closure hides a response from
+bodyclose whatever closes it); WriteGroupHelp returning the write's
+error through GroupHelpCmd to main's two callers, RED before and under
+the swallowing mutant; the usage error's cause reachable, RED before.
+M-R4's PREMISE CORRECTED, a ruling for the review: the upload's body at
+tus.go:359 and :376 was NEVER OPEN (tusgo's client reads it to the end,
+closes the real body under its own defer and hands back a
+NopCloser); the recording-transport test green on the before tree and
+with both closes removed; the closes stand as the convention's form
+keeping the product file suppression-free, the test the pin of the
+fact. Keys: cmd/testorama bodyclose and errorlint, internal/commands
+bodyclose, errcheck and errorlint, full's bodyclose and errcheck all
+DROPPED, gosec lowered 53 to 52 and 49 to 48; 1732 to 1704 in 168
+keys. The sonnet review dispatched (52d9613b).
