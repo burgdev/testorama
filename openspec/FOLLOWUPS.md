@@ -3491,3 +3491,58 @@ owner's call: it affects audit volume, not rule behaviour. Advisory A9
 (the release also releases a human off-rule's suggestions on the same
 pattern-born defect; temporary) folded once into R-R6. THE FIX ROUND on
 GLM (2d015878); the opus round 4 after 14:10.
+
+## The server's Close implemented; three lint waves opened; two folds pushed (2026-12-02, 13:05)
+
+ADD-FULL-SERVER-CLOSE IMPLEMENTED (72475f1a at 3b6a8114 on 3ef86ca2;
+the report `_work/briefs/impl-full-server-close.report.md`): the helper
+`lifecycleCtx` with its AfterFunc, the Server keeping the three derived
+contexts and their releases, ONE `defer closeServer(srv)` after the
+construction at serve.go:170, the offline listener bind-then-build
+(`offline.go:392` before `:396`) with Listener.Close settling its
+server; SIX PINS red under their mutants and green (`TestServerCloseEndsCallerContextPlanes`,
+`TestServerStopEndsTheDerivedContexts`, `TestServerCloseReleasesTheLoopContexts`,
+PIN A and PIN B on TESTORAMA_DB and TESTORAMA_STORAGE, `TestListenerCloseSettlesItsServer`);
+the server-close oracle `ok 441.602s`, the three pins at count=3
+`ok 60.377s`. The lane's four findings for the master: (1) PRE-EXISTING
+AT HEAD by `git archive` A/B, not fixed: `^Test(Tracker|Triage|JS|Roles)`
+red on this box under the 38-server `-race` batch, and
+`TestTriagePatternOverrideOwnershipE2E` HANGS at HEAD in `client.Do` of
+`PUT .../pattern` (`it_triage_signature_test.go:186`); with that one
+skipped and `-parallel=4` green (144.7 s there, 180.5 s at HEAD):
+ROUTED to fix-race-battery-shape's owner as a ninth server red, a hang
+not a cut; (2) spec-silent, decided: the helper's `release` has no bool,
+two existing probes adapted (`p.release()` idempotent; the analytics
+boot refusal read as `runCtx.Err() != nil` before Close); (3) an in-zone
+fix the pin surfaced: `Listener.Close` always returned `net.ErrClosed`
+(one condition at `offline.go:421`); (4) one `//nolint:gosec` directive
+on the self re-exec, the `junit_test.go:319` precedent. Its lint read
+1618 warm: VOID under R-C5, re-read fresh at the landing. THE OPUS
+REVIEW (review-high: the server's lifecycle) after 14:10; at the
+landing `fix-env-planes-close` archives FIRST.
+
+TWO FOLDS PUSHED: the R9b round 3 (2f7da8f6: the release's
+next-failure claim split into the miss and the attached case; the
+override test's legs given their setups; A9 once in R-R6; the fix lane
+kept two reviewer citations that are one line loose against the tree:
+`defect_merge.go:408` is `:409`, `overrides.go:157-172` is `:172-176`)
+and the lint-cache spec's seven items (9b119110: the guard on KEY lines
+with ONE correction line kept above the regenerated one, which makes
+task 1's `write` carry that line over: a small script change the record
+did not list; the pin on the caller's cache dir; the G701 experiment
+decisive, any variance means ONE path-scoped exclusion on
+`internal/ingest/`; the delta's "same count on every machine" struck, CI
+pinning v2.1.0 against the box's 2.15.0 said). THE OPUS ROUNDS 4 and 2
+after 14:10.
+
+ANATOMY WAVE 3 OPEN (c570d258): A2 (1a3a9cb5) beside C (f95c3802), on
+GLM, their reports and pairs owed under `_work/`; the opus UI review on
+the pairs and the code reviews after 14:10.
+
+THREE LINT WAVES OPEN (d353c469): mechanical wave 4, Z7 alone
+(0af276b3; the first class to visit Z7) and gosec wave 2, Z3 (89552f02)
+beside Z4 (fd2306ee; context has no Z4 wave and its Z3 is on the tree);
+every lane reads its class findings and its baseline copy on a FRESH
+linter cache. Resources' and context's Z5+Z6 waves wait for
+mechanical's Z5+Z6 landing (the order law), which waits for Z5's
+review (14:10).
