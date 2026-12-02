@@ -2819,3 +2819,38 @@ internal/server's first two zones; mechanical's wave 2 (Z3 and Z4)
 waits for these two. Two AST advisories on pre-existing product code
 (a loop with a query at routes_plugin.go:1920, a Sprintf at :708) are
 the gosec class's or their owners', named for the lanes' JSONs.
+
+## Gosec's Z1 done, in opus review (2026-12-02, 00:50)
+
+ZONE Z1 (clone lg1-clone: the code ac986ab4, the new M-G2 test
+a1eb3876 OUTSIDE the zone and named for the pathspec, the note
+e31dacef; the report `_work/briefs/impl-lint-gosec-z1.report.md`): the
+born JSON's 26 in 11 files against the lane's 22 in 10 (4 GONE, the
+resources class's defers at routes_storage.go; 14 moved by the
+landings' line shifts; none new). THE G115 FIRST: the cap compared in
+uint64, the widening's own G115 suppressed naming the cap's
+positivity (config.applyEnv refusing a non-positive upload limit on
+every load path, verified at config.go:770 and :1057); M-G2 RED at
+HEAD (the claim above MaxInt64 passed the cap and fell to the reader's
+EOF), green after, the int64 mutant red, the signed-boundary control
+passing. THE G124 PAIR: the condition named at :243; THE DELETION
+COOKIE GIVEN Secure: s.oidcSecure(r) at :271, A PRODUCT CHANGE closing
+the parity follow-up, its directives on the http.SetCookie lines
+(gosec reports at the composite literal's brace); the M-G8 product
+half red at HEAD and green on the lane's tree in a scratch it
+reverted, THE TEST HALF Z2's, the extension's text kept at
+`$HOME/.tmp-ci/fls-z1-mg8-scratch-it_oidc_test.go`. THE FIVE G705
+readings with the bytes' sources named; ONE READING CORRECTED FOR THE
+REVIEW: routes_reports.go:1021 (born :1005) is not the stored artifact
+design 3.8 describes but serveSynthesized's JSON marshal under
+application/json with the nosniff baseline and no Content-Disposition,
+a directive naming what is served and the design's description to
+correct at landing, the review to rule. The G304 confinements (tus.go's
+tusIDRe against tusd's filestore minting and recoverStaged's filter,
+pinned; the operator's plugins dir validated absolute);
+the directories 0750; the G104 closes in the close form with their
+read-side reasons; the G118 pair's comma list with L4's reason
+verbatim. BLOCKED: none. THE OPUS REVIEW dispatched (f0f85635). A steer
+to the Z2 lane with the scratch text's path failed on the transport;
+the lane's brief already names M-G8's test half, its review will
+catch a miss and the fix round has the text.
