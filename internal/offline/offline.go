@@ -365,40 +365,60 @@ func (s *Scratch) Close() error {
 // loopback port. "No server" is the user-facing law — no setup, no
 // config, nothing listening that outlives the process; internally the
 // same Handler the deployed server runs, so the TUI and the web render
-// through the identical surface with zero drift.
+// through the identical surface with zero drift. Close closes the
+// Testorama server too (add-full-server-close R-F2): this is the stop
+// path's place for its teardown, ordered before the scratch database by
+// the callers' own LIFO (ln.Close before scratch.Close).
 type Listener struct {
 	Base string // http://127.0.0.1:<port>
-	srv  *http.Server
-	ln   net.Listener
+	// server is the Testorama server behind hs — its planes (the jobs
+	// registry, the live tailer, the triage consumer, the tracker plane,
+	// the hostless plugin plane, the tus pool) end at Close; hs serves
+	// its Handler.
+	server *server.Server
+	hs     *http.Server
+	ln     net.Listener
 }
 
 // Listen boots the ephemeral server on 127.0.0.1 with a random port and
-// starts serving. Close shuts it down gracefully.
+// starts serving. Close shuts it down gracefully and closes the server.
+// The socket is bound BEFORE the server is built (add-full-server-close
+// R-F2): a bind failure leaves no server behind to close.
 func (s *Scratch) Listen() (*Listener, error) {
 	cfg := config.Defaults()
 	cfg.Addr = "127.0.0.1:0"
 	cfg.DBURL = "sqlite://" + s.DBPath
 	cfg.StorageURL = "fs://" + filepath.Join(s.Dir, "blobs")
-	srv := server.New(cfg, s.dbHandle(), s.Store, s.Svc, ops.NewChecker(filepath.Join(s.Dir, "blobs")))
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		return nil, fmt.Errorf("offline: listen: %w", err)
 	}
+	srv := server.New(cfg, s.dbHandle(), s.Store, s.Svc, ops.NewChecker(filepath.Join(s.Dir, "blobs")))
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = hs.Serve(ln) }()
-	return &Listener{Base: "http://" + ln.Addr().String(), srv: hs, ln: ln}, nil
+	return &Listener{Base: "http://" + ln.Addr().String(), server: srv, hs: hs, ln: ln}, nil
 }
 
 // Close gracefully shuts the listener down (bounded wait), then closes
-// the socket.
+// the Testorama server, then the socket. The server's Close runs AFTER
+// the http.Server's Shutdown and BEFORE the socket closes
+// (add-full-server-close R-F2): its planes settle — bounded, at most
+// 15 s worst case (the tus drain plus the plugin plane and the analytics
+// loop), milliseconds healthy — while the scratch database is still
+// open (the callers' LIFO runs this before scratch.Close), instead of
+// ticking against a closed database until the process exits.
 func (l *Listener) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := l.srv.Shutdown(ctx)
+	err := l.hs.Shutdown(ctx)
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
-	if cerr := l.ln.Close(); cerr != nil && err == nil {
+	l.server.Close() // the Testorama server: the planes settle (bounded, 15 s worst case)
+	// The http.Server's Shutdown above already closed the listener, so its
+	// close here is the idempotent case (a Listener whose hs never served,
+	// or a second Close), not an error to hand the caller.
+	if cerr := l.ln.Close(); cerr != nil && !errors.Is(cerr, net.ErrClosed) && err == nil {
 		err = cerr
 	}
 	return err

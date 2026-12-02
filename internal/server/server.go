@@ -218,6 +218,23 @@ type Server struct {
 	baseCtx   context.Context
 	stop      context.CancelFunc
 	closeOnce sync.Once
+
+	// The derived lifecycles of the three caller-context planes
+	// (add-full-server-close R-F3, Q-E5): the jobs registry (Options.JobsCtx),
+	// the triage consumer (TriageCtx) and the tracker plane (TrackerCtx)
+	// each run on a context lifecycleCtx derives from the caller's AND the
+	// server's own — whichever ends first ends the plane, and no plane
+	// keeps a caller-owned lifetime past Close. The contexts are kept for
+	// the pins to read; the releases are kept because the three loops have
+	// no done channel to release their own derivation, so Close calls them
+	// after its waits: the AfterFunc registration dropped and the child
+	// cancelled synchronously, the three are reliably done when Close
+	// returns (a closed server holds nothing). One release per non-nil
+	// context, in construction order.
+	jobsLifecycle    context.Context
+	triageLifecycle  context.Context
+	trackerLifecycle context.Context
+	loopReleases     []func()
 }
 
 // New builds the server and its routes. checker may be nil (disk cap off).
@@ -411,10 +428,14 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	// maintenance behind DB leases (jobs.go). Tests control the loop's
 	// lifetime via Options.JobsCtx like TriageCtx.
 	if config.RunsJobs(s.cfg.Roles) {
-		jobsCtx := opts.JobsCtx
-		if jobsCtx == nil {
-			jobsCtx = s.baseCtx
-		}
+		// The registry's lifecycle derives through the one helper
+		// (add-full-server-close R-F3, Q-E5): the caller's JobsCtx (nil =
+		// Background) AND the server's own, so a supplied context ends on
+		// Close too; the remote-imports plane and the register* lanes below
+		// ride the same derived context.
+		jobsCtx, jobsRelease := s.lifecycleCtx(opts.JobsCtx)
+		s.jobsLifecycle = jobsCtx
+		s.loopReleases = append(s.loopReleases, jobsRelease)
 		s.jobs = s.startJobs(jobsCtx)
 		// Message/trace dictionary GC (run-9 LOW, fix-audit-run9): the
 		// global dictionaries reclaim orphans hourly behind the lease.
@@ -440,9 +461,10 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 }
 
 // initTriage builds the triage domain + the outbox-consumer matcher loop
-// and starts it on the caller's context (Background in production; tests
-// pass a cancellable context through Options to control the loop's
-// lifetime deterministically across restart scenarios).
+// and starts it on a context DERIVED from the caller's (Options.TriageCtx;
+// Background in production) and the server's own lifecycle: the caller's
+// cancel ends the loop deterministically (tests' restart scenarios), and
+// so does Close, which never cancels the caller's context itself.
 func (s *Server) initTriage(opts Options) {
 	settings := opts.Triage
 	if settings == nil {
@@ -505,10 +527,12 @@ func (s *Server) initTriage(opts Options) {
 		audit.Record(ctx, auth.AuditEntry{Actor: actor, Action: action, Target: target, Before: before, After: after})
 	}
 	s.triConsume = triage.NewConsumer(s.db, s.tri, *settings)
-	runCtx := opts.TriageCtx
-	if runCtx == nil {
-		runCtx = s.baseCtx
-	}
+	// The consumer's lifecycle derives through the one helper
+	// (add-full-server-close R-F3, Q-E5): the caller's TriageCtx (nil =
+	// Background) AND the server's own, whichever ends first.
+	runCtx, release := s.lifecycleCtx(opts.TriageCtx)
+	s.triageLifecycle = runCtx
+	s.loopReleases = append(s.loopReleases, release)
 	s.triConsume.Start(runCtx)
 	s.linksFn = s.buildLinksFn(opts)
 }
@@ -551,8 +575,9 @@ func (s *Server) linkTemplates() []triage.LinkTemplate {
 // initTracker wires the tracker plane (add-tracker-integrations): the
 // store resolves trackers.yaml (locked layer, secrets live there or in
 // TESTORAMA_TRACKER_*; never in the DB), the plane runs the outbox tailer
-// + job worker on the caller's context - mirroring the triage consumer
-// (every process tails; effects are idempotent/deduped).
+// + job worker on a context derived from the caller's (Options.TrackerCtx)
+// and the server's own - mirroring the triage consumer (every process
+// tails; effects are idempotent/deduped).
 func (s *Server) initTracker(opts Options) {
 	s.trkStore = tracker.NewStore(s.db, s.buildTrackersFileFn(opts), os.Getenv)
 	audit := s.audit
@@ -566,10 +591,12 @@ func (s *Server) initTracker(opts Options) {
 				Before: before, After: after})
 		},
 	})
-	runCtx := opts.TrackerCtx
-	if runCtx == nil {
-		runCtx = s.baseCtx
-	}
+	// The plane's lifecycle derives through the one helper
+	// (add-full-server-close R-F3, Q-E5): the caller's TrackerCtx (nil =
+	// Background) AND the server's own, whichever ends first.
+	runCtx, release := s.lifecycleCtx(opts.TrackerCtx)
+	s.trackerLifecycle = runCtx
+	s.loopReleases = append(s.loopReleases, release)
 	s.trk.Start(runCtx)
 }
 
@@ -648,27 +675,54 @@ func (s *Server) Handler() http.Handler {
 // tusCloseWait precedent).
 var pluginCloseWait = 10 * time.Second
 
-// Close stops the server's background planes - the loops NewWithOptions
-// started on the server's DEFAULT context (live tailer, triage consumer,
-// tracker plane, jobs registry) - AND, since fix-env-planes-close, the
-// two planes whose default parent used to be Background: the plugin
+// lifecycleCtx derives a plane's lifecycle context from the caller's
+// (nil = Background) AND the server's own: whichever ends first ends the
+// plane. THE ONE DERIVATION of every plane that takes a caller's context
+// (add-full-server-close R-F3, Q-E5 — the five lines the plugin plane and
+// the analytics loop shared since fix-env-planes-close R-E2/R-E3, now
+// also the jobs registry, the triage consumer and the tracker plane). The
+// child is cancelled, never the caller's own context: a caller that
+// reuses it for a second server keeps it. release drops the AfterFunc
+// registration and cancels the child — both idempotent, a second call is
+// safe — so a plane that observes its own end calls it there, and Close
+// calls the ones the three loops hold (loopReleases): a closed server
+// holds nothing. The cancel travels INSIDE release, which is what the
+// lostcancel check reads as its owner.
+func (s *Server) lifecycleCtx(caller context.Context) (ctx context.Context, release func()) {
+	parent := caller
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	stop := context.AfterFunc(s.baseCtx, cancel)
+	return ctx, func() { stop(); cancel() }
+}
+
+// Close stops every background plane the server started. EVERY plane ends
+// on the server's own lifecycle (Close), and a plane that takes a caller's
+// context (Options.JobsCtx, TriageCtx or TrackerCtx) ALSO ends with that
+// context, whichever comes first — no plane keeps a caller-owned lifetime
+// past Close. The planes: the live tailer and the tus completion pool (the
+// server's lifecycle alone: they take no caller's context); the plugin
 // plane (its audit and generation drainers, its watchers, the attached
-// generation's host and processes) and the analytics forward loop. Both
-// end when EITHER the caller's Options.JobsCtx or the server's own
-// lifecycle is done. Close WAITS, bounded, for the planes that write to
-// the database: the tus completion pool (at most tusCloseWait), then the
-// plugin plane's teardown and the analytics loop together (at most
-// pluginCloseWait, one deadline); past a bound it logs that the plane did
-// not settle and proceeds. The jobs registry, the triage consumer and
-// the tracker plane on an EXPLICIT Options.JobsCtx, TriageCtx or
-// TrackerCtx keep their caller-owned lifetime, which Close does not
-// end; with no explicit context they too end here. The DB, storage and
-// HTTP mux stay owned by their constructors. Idempotent; a second call,
-// or a call after the caller cancelled JobsCtx (the plane already
-// settled), returns at once. Tests call it before closing the DB
-// (add-review-hygiene task 1: closed test DBs used to leave tracker
-// pollers spinning ~forever); a server that is never closed keeps its
-// process-exit semantics.
+// generation's host and processes) and the analytics forward loop (both
+// on JobsCtx); the jobs registry (with the remote-imports plane and the
+// job lanes it parents; JobsCtx), the triage consumer (TriageCtx) and the
+// tracker plane (TrackerCtx). Close WAITS, bounded, for the planes that
+// write to the database: the tus completion pool (at most tusCloseWait),
+// then the plugin plane's teardown and the analytics loop together (at
+// most pluginCloseWait, one deadline); past a bound it logs that the plane
+// did not settle and proceeds. The jobs registry, the triage consumer and
+// the tracker plane end at their next tick on the context Close derived
+// for them, and Close does not wait for them; it RELEASES every derived
+// lifecycle — the AfterFunc registration dropped, the child cancelled
+// synchronously, never the caller's own context — so the three are
+// reliably done when Close returns. The DB, storage and HTTP mux stay
+// owned by their constructors. Idempotent; a second call, or a call after
+// the caller cancelled JobsCtx (the plane already settled), returns at
+// once. Tests call it before closing the DB (add-review-hygiene task 1:
+// closed test DBs used to leave tracker pollers spinning ~forever); a
+// server that is never closed keeps its process-exit semantics.
 func (s *Server) Close() {
 	s.closeOnce.Do(func() {
 		if s.stop != nil {
@@ -716,6 +770,16 @@ func (s *Server) Close() {
 		if ch := s.analyticsLoopDone(); ch != nil && !waitUntil(ch, deadline) {
 			s.log.Warn("analytics: forward loop did not settle at close; proceeding",
 				"waited", pluginCloseWait.String())
+		}
+		// add-full-server-close R-F3: the three loops (jobs registry, triage
+		// consumer, tracker plane) hold no done channel to release their own
+		// derivation, so Close does it — the AfterFunc registration dropped and
+		// the child cancelled synchronously, which s.stop() above only does "a
+		// moment later" (the AfterFunc runs in its own goroutine). Not a wait:
+		// the loops end at their next tick (R-F4); the calls are what makes
+		// the three derived contexts reliably done when Close returns.
+		for _, release := range s.loopReleases {
+			release()
 		}
 	})
 }

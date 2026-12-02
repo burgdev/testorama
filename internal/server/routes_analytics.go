@@ -112,15 +112,14 @@ type analyticsPlane struct {
 	// call IS the connect signal).
 	tuiSeen atomic.Bool
 
-	runCtx context.Context // lifecycle for the worker: JobsCtx or Background, AND the server's own (Close)
+	runCtx context.Context // lifecycle for the worker: derived from JobsCtx or Background AND the server's own (lifecycleCtx)
 
 	// done closes when forwardLoop returned (also on its no-provider early
 	// return) or when the plane refused at boot (settle: the loop never
-	// started): Close's bounded wait reads it. cancelRun and afterStop are
-	// the derived lifecycle's releases (initAnalytics).
-	done      chan struct{}
-	cancelRun context.CancelFunc
-	afterStop func() bool
+	// started): Close's bounded wait reads it. release drops the derived
+	// lifecycle (initAnalytics) when the plane settles.
+	done    chan struct{}
+	release func()
 }
 
 // initAnalytics resolves the plane from config at boot. Failures are
@@ -134,25 +133,20 @@ type analyticsPlane struct {
 func (s *Server) initAnalytics() {
 	cfg := s.cfg.Analytics
 	// THE DERIVED LIFECYCLE (fix-env-planes-close R-E3, the plugin plane's
-	// R-E2): Options.JobsCtx (nil = Background) as the parent AND the
-	// server's own lifecycle — Close cancels s.baseCtx, the AfterFunc
-	// cancels runCtx a moment later — so either ends the loop. Both
-	// releases run when the loop returns (the goroutine below) or when
-	// the plane refuses at boot (settle, before each early return), so a
-	// loop that exited early (no provider) or never started holds nothing.
-	parent := s.opt.JobsCtx
-	if parent == nil {
-		parent = context.Background()
-	}
-	runCtx, cancelRun := context.WithCancel(parent)
-	afterStop := context.AfterFunc(s.baseCtx, cancelRun)
+	// R-E2): the one helper, lifecycleCtx — Options.JobsCtx (nil =
+	// Background) as the parent AND the server's own lifecycle — Close
+	// cancels s.baseCtx, the AfterFunc cancels runCtx a moment later — so
+	// either ends the loop. The release runs when the loop returns (the
+	// goroutine below) or when the plane refuses at boot (settle, before
+	// each early return), so a loop that exited early (no provider) or never
+	// started holds nothing.
+	runCtx, release := s.lifecycleCtx(s.opt.JobsCtx)
 	p := &analyticsPlane{
-		queue:     make(chan analytics.Event, analyticsQueueCap),
-		client:    &http.Client{Timeout: 5 * time.Second},
-		runCtx:    runCtx,
-		done:      make(chan struct{}),
-		cancelRun: cancelRun,
-		afterStop: afterStop,
+		queue:   make(chan analytics.Event, analyticsQueueCap),
+		client:  &http.Client{Timeout: 5 * time.Second},
+		runCtx:  runCtx,
+		done:    make(chan struct{}),
+		release: release,
 	}
 	s.analytics = p
 
@@ -200,13 +194,13 @@ func (s *Server) initAnalytics() {
 
 // settle marks the loop returned (done closes: Close's bounded wait reads
 // it) and releases the derived lifecycle — the AfterFunc registration and
-// the context. THE ONE EXIT for the loop's own return (also its no-provider
-// early return) and for a plane that booted OFF (initAnalytics' two boot
-// refusals), so Close never waits the bound for a loop that never ran.
+// the context, idempotent. THE ONE EXIT for the loop's own return (also
+// its no-provider early return) and for a plane that booted OFF
+// (initAnalytics' two boot refusals), so Close never waits the bound for
+// a loop that never ran.
 func (p *analyticsPlane) settle() {
 	close(p.done)
-	p.afterStop()
-	p.cancelRun()
+	p.release()
 }
 
 // analyticsLoopDone exposes the forward loop's done channel for Close's

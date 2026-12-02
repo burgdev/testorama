@@ -128,9 +128,7 @@ func New(supported, removed []Version) *Registry {
 // Default is the production registry: the first dated version
 // (2026-11-09 — the testRun-detail milestone block; additive on the wire,
 // cut because the fixture gate pins exact shapes per version) plus the
-// rolling latest edge. In alpha this dated version is not frozen: it serves
-// the canonical view and carries every change until the first customer
-// (the fixture gate's alpha amendment).
+// rolling latest edge.
 func Default() *Registry {
 	return New([]Version{{
 		Code:     "2026-11-09",

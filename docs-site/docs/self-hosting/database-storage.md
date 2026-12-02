@@ -69,6 +69,14 @@ $ docker run --rm -v testorama-data:/data -v "$PWD":/backup \
 $ docker start testorama
 ```
 
+A stop is clean and bounded — the HTTP listener shuts down first (10 s
+at most), then the telemetry flush (2 s at most, when OpenTelemetry
+is on), then the server's planes (the tus upload pool, the plugin host
+and the analytics loop) close against the still-open database (15 s at
+most, each bound logged when crossed), and only then the database
+itself — so give `docker stop` the worst case (`-t 30` for the 27 s
+it can take), not its 10 s default.
+
 Restore is the mirror image: empty volume (chowned to 65532), untar
 the archive into `/data`, start the container. Storage being the
 source of truth, the archive plus the image is a full recovery.

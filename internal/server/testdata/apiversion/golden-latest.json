@@ -76,7 +76,6 @@
           {
             "caseId": "<scrubbed:caseId>",
             "createdAt": "<scrubbed:createdAt>",
-            "defects": [],
             "duration": 1500,
             "filename": "00-login-passed-result.json",
             "flaky": false,

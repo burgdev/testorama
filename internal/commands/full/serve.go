@@ -167,6 +167,7 @@ func Serve(args []string) error {
 		Manager:      mgr,
 		IPRatePerMin: ipRate,
 	})
+	defer closeServer(srv) // add-full-server-close R-F1: on EVERY exit path from here, the planes settle before d.Close
 
 	// Self plane (spec 11): the OTel SDK boots only when TESTORAMA_OTEL
 	// points at a collector — off by default, no connection attempted.
@@ -176,7 +177,14 @@ func Serve(args []string) error {
 		if oerr != nil {
 			return oerr
 		}
-		defer func() { _ = shutdown(context.Background()) }()
+		defer func() {
+			// add-full-server-close R-F1: OTel's flush runs BEFORE closeServer (LIFO), so it is
+			// bounded; an unreachable collector would otherwise hold the stop for the exporters'
+			// own timeouts (+10 s measured) and a default `docker stop` kills the process before Close.
+			sctx, cancel := context.WithTimeout(context.Background(), otelShutdownWait)
+			defer cancel()
+			_ = shutdown(sctx)
+		}()
 		slog.Info("otel: traces + metrics → collector", "endpoint", eff.OTelEndpoint)
 	}
 
@@ -327,6 +335,37 @@ func Serve(args []string) error {
 // package var, not a direct method call, so tests can spy the
 // migration decision without re-running a whole server boot.
 var migrateDB = func(ctx context.Context, d *db.DB) error { return d.Migrate(ctx) }
+
+// closeServer is the server's teardown seam (add-full-server-close R-F1):
+// a package var defaulting to the real Close, the migrateDB precedent, so
+// the pins can observe the call. Serve registers it as ONE deferred call
+// right after the construction, so EVERY exit path after the server exists
+// closes it — the graceful stop, the worker-only role's stop, a serve
+// error, a listener or boot failure after the construction — and the next
+// early return cannot forget it (a per-branch discipline is what the next
+// branch forgets; the cmd/testorama-srv precedent closes by hand).
+//
+// THE ORDER AT RETURN, by LIFO over the registration order stop (the
+// signal context), d.Close, closeServer, the OTel shutdown, mgr.Stop: the
+// manager's watcher and the OTel shutdown (both registered after the
+// construction) run first — no new reload arrives during Close, one in
+// flight is made inert by the plugin plane's reload guard, and nothing
+// Close does emits a span —; then the server's Close (on the path that
+// served, the HTTP Shutdown has already evaluated: Go runs the defers
+// after the return expression); then the database; then the signal
+// context's stop. The database therefore closes only after the planes that
+// write to it have settled. Bounded: the Shutdown's 10 s, then the OTel
+// flush's 2 s (otelShutdownWait, when OTel is on), then Close's 15 s worst
+// case (tusCloseWait + pluginCloseWait, each logged when crossed); a
+// healthy stop is milliseconds.
+var closeServer = func(s *server.Server) { s.Close() }
+
+// otelShutdownWait bounds the OTel shutdown deferred at Serve's return
+// (add-full-server-close R-F1): the flush runs before closeServer, so an
+// unreachable collector must not hold the stop for the exporters' own
+// timeouts (+10 s measured) — a default `docker stop` would kill the
+// process before Close ran.
+var otelShutdownWait = 2 * time.Second
 
 // migrateAtBoot applies the boot-migration policy (controlled
 // migrations): on (the default — the zero-ops single-binary contract,

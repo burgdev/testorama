@@ -47,11 +47,15 @@ func bootRoleServer(t *testing.T, role string) (*server.Server, *db.DB, context.
 	svc := ingest.NewService(d, st, ingest.Options{AutoCreateProjects: true})
 	jobsCtx, cancel := context.WithCancel(context.Background())
 	srv := server.NewWithOptions(cfg, d, st, svc, nil, server.Options{JobsCtx: jobsCtx})
-	// Cancel first (the jobs registry rides JobsCtx: Close keeps a caller's
-	// context alive), then Close (the plugin plane, the tus pool and the
+	// Cancel first, then Close (the plugin plane, the tus pool and the
 	// base-context loops end with the env, fix-env-planes-close); the db
-	// closes last (its cleanup is registered above). The cancel returned
-	// to the caller is the same function, idempotent.
+	// closes last (its cleanup is registered above). Close ends the jobs
+	// registry's DERIVED context too (add-full-server-close R-F3: it rides
+	// a child of JobsCtx and of the server's own lifecycle, whichever ends
+	// first — never JobsCtx itself) — the cancel first is still the lawful
+	// order (the listener, the server, then the database; the cancel is the
+	// env's own step before them). The cancel returned to the caller is the
+	// same function, idempotent.
 	t.Cleanup(func() { cancel(); srv.Close() })
 	return srv, d, cancel
 }

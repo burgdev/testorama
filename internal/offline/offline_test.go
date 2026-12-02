@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -225,5 +226,43 @@ func TestListenServesAPIAndDocument(t *testing.T) {
 	code, _ = get("/")
 	if code != 200 {
 		t.Fatalf("SPA root = %d", code)
+	}
+}
+
+// TestListenerCloseSettlesItsServer is THE OFFLINE PIN (add-full-server-
+// close R-F2 and R-F6): Listener.Close closes the Testorama server it
+// built — after the http.Server's Shutdown and before the socket closes
+// (the order is the code review's reading; this pin reads the effect) —
+// so the server's planes are settled before the scratch database closes
+// (the callers' LIFO: ln.Close before scratch.Close). Read: Listen, Close,
+// then the server's WaitPluginTeardown already closed, with a 2 s
+// patience (the plane's planeDone closes when its drainers exit —
+// milliseconds for a hostless plane; the tus pool's own wait does not
+// hold it), and the socket closed. Close returns nil: the listener's
+// second close (the Shutdown already closed it) is the idempotent case,
+// not an error. Red under the mutant "the Close line
+// removed": with the server never closed, its base context lives and the
+// channel stays open.
+func TestListenerCloseSettlesItsServer(t *testing.T) {
+	s := bootFixture(t)
+	ln, err := s.Listen()
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	if ln.server == nil {
+		t.Fatal("the listener does not carry the Testorama server it built")
+	}
+	host := strings.TrimPrefix(ln.Base, "http://")
+	if err := ln.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	select {
+	case <-ln.server.WaitPluginTeardown():
+	case <-time.After(2 * time.Second):
+		t.Fatal("the Testorama server's plugin plane is unsettled 2 s after Listener.Close: Close did not close the server")
+	}
+	if conn, derr := net.DialTimeout("tcp", host, 2*time.Second); derr == nil {
+		_ = conn.Close()
+		t.Fatalf("the socket %s still accepts after Close", host)
 	}
 }

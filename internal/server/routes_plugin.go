@@ -94,17 +94,17 @@ type pluginPlane struct {
 	// plugin.stopped — stay buffered for good). Guarded by mu.
 	lastGen *pluginRuntime
 
-	// runCtx is the plane's lifecycle context: derived from Options.JobsCtx
-	// (or Background) AND cancelled when the server's own lifecycle ends
-	// (Close cancels baseCtx; the AfterFunc below bridges it), so EITHER
-	// ends the plane. cancelRun and afterStop release the derivation once
-	// the plane settled (planeDone): a settled plane holds nothing.
+	// runCtx is the plane's lifecycle context: derived through lifecycleCtx
+	// from Options.JobsCtx (or Background) AND the server's own lifecycle
+	// (Close cancels baseCtx; the AfterFunc bridges it), so EITHER ends the
+	// plane. release drops that derivation (the AfterFunc registration and
+	// the context; idempotent) once the plane settled (planeDone): a
+	// settled plane holds nothing.
 	// everRan records whether a generation ever attached — together they
 	// let the audit drainer settle on teardown.
-	runCtx    context.Context
-	cancelRun context.CancelFunc
-	afterStop func() bool
-	everRan   bool
+	runCtx  context.Context
+	release func()
+	everRan bool
 
 	// auditCh carries lifecycle audit rows to the drainer goroutine (see
 	// pluginAuditSink for why the emitting path must never write). Drops
@@ -169,20 +169,15 @@ type pluginRuntime struct {
 // initPlugins constructs the plane: settings → pepper → host → dispatcher
 // → heartbeat → lifecycle watcher. Called once from NewWithOptions.
 func (s *Server) initPlugins() {
-	// THE DERIVED LIFECYCLE (fix-env-planes-close R-E2): the same parent as
-	// before (Options.JobsCtx; nil = Background) AND the server's own
-	// lifecycle — Close cancels s.baseCtx, and the AfterFunc cancels runCtx
-	// a moment later in its own goroutine. The caller's JobsCtx cancel keeps
-	// ending the plane exactly as it did; Close now ends it too. Both the
-	// cancel and the AfterFunc registration are released once the plane
-	// settled (the planeDone closer below), the internal/script/pool.go
-	// slotRun idiom.
-	parent := s.opt.JobsCtx
-	if parent == nil {
-		parent = context.Background()
-	}
-	runCtx, cancelRun := context.WithCancel(parent)
-	afterStop := context.AfterFunc(s.baseCtx, cancelRun)
+	// THE DERIVED LIFECYCLE (fix-env-planes-close R-E2): the one helper,
+	// lifecycleCtx — the same parent as before (Options.JobsCtx; nil =
+	// Background) AND the server's own lifecycle: Close cancels s.baseCtx,
+	// and the AfterFunc cancels runCtx a moment later in its own goroutine.
+	// The caller's JobsCtx cancel keeps ending the plane exactly as it did;
+	// Close now ends it too. The derivation is released (the AfterFunc's
+	// registration and the context) once the plane settled (the planeDone
+	// closer below), the internal/script/pool.go slotRun idiom.
+	runCtx, release := s.lifecycleCtx(s.opt.JobsCtx)
 	p := &pluginPlane{
 		auditCh:   make(chan auth.AuditEntry, 256),
 		auditStop: make(chan struct{}),
@@ -196,8 +191,7 @@ func (s *Server) initPlugins() {
 		book:      s.bookDetectorDescribe,
 		log:       s.log,
 		runCtx:    runCtx,
-		cancelRun: cancelRun,
-		afterStop: afterStop,
+		release:   release,
 	}
 	s.plugins = p
 	// Lifecycle-audit drainer: rows are handed off through the buffered
@@ -245,9 +239,8 @@ func (s *Server) initPlugins() {
 		close(p.planeDone)
 		// The plane settled: release the derived lifecycle (the AfterFunc's
 		// registration and the context's resources), whichever side ended
-		// it — the caller's JobsCtx or Close. Both are idempotent.
-		p.afterStop()
-		p.cancelRun()
+		// it — the caller's JobsCtx or Close. Idempotent.
+		p.release()
 	}()
 	// A plane that is OFF when the lifecycle context dies still settles.
 	// With a runtime attached, its own watcher tears it down and stops the

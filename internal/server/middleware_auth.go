@@ -32,17 +32,21 @@ type Options struct {
 	// config dir + env; tests use this for fast poll intervals).
 	Triage *triage.Settings
 	// TriageCtx runs the triage outbox-consumer loop on this context
-	// (nil = context.Background(); tests cancel it to stop the loop
-	// deterministically - the HTTP server has no lifecycle API).
+	// (nil = Background; tests cancel it to stop the loop deterministically).
+	// The loop rides a context DERIVED from this one and the server's own
+	// lifecycle (Server.lifecycleCtx): the caller's cancel ends the loop, and
+	// so does Server.Close — which never cancels this context itself.
 	TriageCtx context.Context
 	// TrackerCtx runs the tracker plane loops (outbox tailer + job
-	// worker) on this context (nil = Background; same rationale).
+	// worker) on this context (nil = Background; the same derivation and
+	// the same rationale as TriageCtx).
 	TrackerCtx context.Context
 	// TrackerPoll overrides the tracker plane's pass interval (0 = 500ms;
 	// tests shrink it for fast, deterministic queue drains).
 	TrackerPoll time.Duration
-	// JobsCtx runs the job registry loops on this context (nil =
-	// context.Background(); same test-lifecycle rationale as TriageCtx).
+	// JobsCtx runs the job registry loops (and the plugin plane and the
+	// analytics forward loop) on this context (nil = Background; the same
+	// derivation and the same test-lifecycle rationale as TriageCtx).
 	JobsCtx context.Context
 	// IPRatePerMin overrides the pre-auth per-IP rate cap for the auth
 	// middleware (0 = default 120/min; negative = off - tests with busy

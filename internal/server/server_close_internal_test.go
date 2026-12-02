@@ -25,7 +25,7 @@ package server
 //     plane settles under a rebuild in flight.
 //   - TestServerCloseAnalyticsBootRefusalSettlesAtBoot (THE BOOT-REFUSAL
 //     PIN, code review round 1 item 1): the two settle calls of the boot
-//     refusals removed → done open and the AfterFunc live at boot.
+//     refusals removed → done open and the derived context alive at boot.
 //   - TestServerCloseWaitsOutADetachInFlight (THE DETACH-RACE PIN, code
 //     review round 2 item 1): the idle watcher's wait on the last
 //     generation's done removed → the plane settles under the running
@@ -36,6 +36,30 @@ package server
 //     lastGen nil after a REAL start (the idle watcher would stop the
 //     drainers at once: the detach race again); a clear at the detach →
 //     lastGen no longer the generation that ran after Close.
+//
+// THE NAMED MUTANTS of add-full-server-close (design R-F6), the three
+// Q-E5 pins at the end of this file, which read the Server's kept loop
+// contexts and releases (jobsLifecycle, triageLifecycle, trackerLifecycle,
+// loopReleases):
+//
+//   - TestServerCloseEndsCallerContextPlanes (THE CALLER-CONTEXT PIN): a
+//     plane keeping its opts.*Ctx unchanged (the jobs registry's, the
+//     triage consumer's or the tracker plane's) → its derived context is
+//     never kept or stays alive after Close. Green under "the helper's
+//     AfterFunc removed": Close's releases cancel the three synchronously.
+//   - TestServerStopEndsTheDerivedContexts (THE AFTERFUNC PIN): the
+//     helper's AfterFunc removed → the derived contexts stay alive to the
+//     bound after stop() alone (TestServerCloseSettlesBufferedDescribes is
+//     red there too, through the plugin plane).
+//   - TestServerCloseReleasesTheLoopContexts (THE RELEASE PIN): Close
+//     without its release loop → every counter stays zero.
+//   - TestServerCloseAfterCallerCancelReturnsAtOnce (THE CALLER-CANCEL
+//     PROBE, adapted in the code review of record's round 1, item 2): the
+//     plugin settle's `p.release()` (routes_plugin.go, the planeDone
+//     closer) removed → the counting wrapper of `p.release` reads 0
+//     releases. (The read it replaces, `runCtx.Err()` after Close, was
+//     blind to that mutant: a child of the cancelled JobsCtx is done
+//     whatever settle did.)
 
 import (
 	"bytes"
@@ -52,6 +76,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/plugin"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/triage"
 )
 
 // TestServerCloseWaitsForPluginPlane pins Close's bounded wait on the
@@ -199,6 +224,15 @@ func TestServerCloseAfterCallerCancelReturnsAtOnce(t *testing.T) {
 	if p.runCtx == nil {
 		t.Fatal("the plane has no lifecycle context")
 	}
+	// The release read at the end goes through a counting wrapper, installed
+	// BEFORE the cancel: the planeDone closer reads p.release only after the
+	// drainers saw runCtx end, so this write is ordered before its read (the
+	// code review of record, round 1 item 2 — the old read, runCtx.Err()
+	// after Close, could not fail: a child of the cancelled JobsCtx is done
+	// whatever settle did).
+	var released atomic.Int32
+	realRelease := p.release
+	p.release = func() { released.Add(1); realRelease() }
 	cancel()
 	if p.runCtx.Err() == nil {
 		t.Fatal("the caller's JobsCtx cancel did not reach the plane's derived context")
@@ -218,10 +252,16 @@ func TestServerCloseAfterCallerCancelReturnsAtOnce(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 50*time.Millisecond {
 		t.Fatalf("second Close took %v — not idempotent", elapsed)
 	}
-	// The settled plane released its derivation: a later stop of the
-	// AfterFunc registration finds nothing to stop.
-	if p.afterStop() {
-		t.Fatal("the AfterFunc registration was still live after the plane settled: the derivation was not released")
+	// The settled plane released its derivation itself (the planeDone closer, R-F3):
+	// read through a counting wrapper installed before the cancel (the closer reads
+	// p.release only after the drainers saw runCtx end, so the write is ordered before
+	// the read). A poll: the closer releases just AFTER planeDone closes.
+	deadline := time.Now().Add(2 * time.Second)
+	for released.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if n := released.Load(); n != 1 {
+		t.Fatalf("the settled plane ran its release %d times, want exactly 1: the derivation was not released at settle", n)
 	}
 }
 
@@ -622,9 +662,153 @@ func TestServerCloseAnalyticsBootRefusalSettlesAtBoot(t *testing.T) {
 			default:
 				t.Fatal("analyticsLoopDone is open at boot after a boot refusal: Close will pay the bound for a loop that never ran")
 			}
-			if p.afterStop() {
-				t.Fatal("the AfterFunc registration is still live at boot after a boot refusal: the derivation was not released")
+			// Read BEFORE Close: the derived lifecycle context is done at boot —
+			// settle released it (a settle that closed done alone would leave
+			// it alive, and the AfterFunc registration with it).
+			if p.runCtx.Err() == nil {
+				t.Fatal("the derived lifecycle context is alive at boot after a boot refusal: the derivation was not released")
 			}
 		})
+	}
+}
+
+// loopPlaneNames orders the three caller-context planes the Q-E5 pins
+// read (add-full-server-close R-F3), in the Server's construction order
+// of their releases (initTriage, initTracker, then the jobs registry).
+var loopPlaneNames = []string{"triage", "tracker", "jobs"}
+
+// derivedLoopContexts reads the Server's kept derived contexts by plane
+// name; a nil entry means that plane never derived through the helper.
+func derivedLoopContexts(srv *Server) map[string]context.Context {
+	return map[string]context.Context{
+		"jobs":    srv.jobsLifecycle,
+		"triage":  srv.triageLifecycle,
+		"tracker": srv.trackerLifecycle,
+	}
+}
+
+// bootLoopContextPinServer boots THE CALLER-CONTEXT SHAPE the Q-E5 pins
+// read (add-full-server-close R-F6): roles all, so the jobs registry runs
+// beside the triage consumer and the tracker plane, each on a FRESH caller
+// context the test itself never cancels before Close (its cancels are the
+// cleanup, registered first: they run after the server's Close), with the
+// fast polls the tracker env uses. Returns the server and the caller's
+// three contexts, by plane name.
+func bootLoopContextPinServer(t *testing.T) (*Server, map[string]context.Context) {
+	t.Helper()
+	caller := map[string]context.Context{}
+	for _, name := range loopPlaneNames {
+		ctx, cancel := context.WithCancel(context.Background())
+		caller[name] = ctx
+		t.Cleanup(cancel) // registered BEFORE bootClosePinServer's: runs after its Close
+	}
+	settings := triage.DefaultSettings()
+	settings.PollInterval, settings.SweepInterval = 40*time.Millisecond, 80*time.Millisecond
+	srv := bootClosePinServer(t, Options{JobsCtx: caller["jobs"], TriageCtx: caller["triage"],
+		TrackerCtx: caller["tracker"], Triage: &settings, TrackerPoll: 20 * time.Millisecond},
+		func(c *config.Config) { c.Roles = config.RoleAll })
+	return srv, caller
+}
+
+// TestServerCloseEndsCallerContextPlanes is THE CALLER-CONTEXT PIN
+// (add-full-server-close R-F6, Q-E5): a server built with its own JobsCtx,
+// TriageCtx and TrackerCtx — the three contexts the jobs registry, the
+// triage consumer and the tracker plane take — and closed while the caller
+// has NOT cancelled them. Every DERIVED context the server kept is done
+// after Close (the three planes end on Close: no caller-owned lifetime past
+// it), and the caller's three are NOT (Close cancels the child, never the
+// parent: a caller that reuses its context for a second server keeps it).
+// Red under the mutant "a plane keeps its opts.*Ctx unchanged" (its
+// derived context is never kept, or stays alive after Close). Green under
+// "the helper's AfterFunc removed": Close's releases cancel the three
+// synchronously, which is why TestServerStopEndsTheDerivedContexts reads
+// them after stop() alone.
+func TestServerCloseEndsCallerContextPlanes(t *testing.T) {
+	srv, caller := bootLoopContextPinServer(t)
+	derived := derivedLoopContexts(srv)
+	for _, name := range loopPlaneNames {
+		if derived[name] == nil {
+			t.Fatalf("no derived %s context: the %s plane did not derive through lifecycleCtx", name, name)
+		}
+		if derived[name].Err() != nil {
+			t.Fatalf("the derived %s context is done before Close", name)
+		}
+	}
+	srv.Close()
+	for _, name := range loopPlaneNames {
+		if derived[name].Err() == nil {
+			t.Fatalf("the derived %s context is alive after Close: the %s plane keeps a caller-owned lifetime past Close", name, name)
+		}
+		if caller[name].Err() != nil {
+			t.Fatalf("Close cancelled the CALLER's %s context: a caller that reuses it for a second server would lose it", name)
+		}
+	}
+}
+
+// TestServerStopEndsTheDerivedContexts is THE AFTERFUNC PIN
+// (add-full-server-close R-F6): the derived contexts of the three
+// caller-context planes are read after s.stop() ALONE — the server's own
+// cancel, no Close (an internal test: s.stop is unexported) — with a
+// bounded poll, because the AfterFunc cancels them a moment later in its
+// own goroutine (the code's own comment, initPlugins). Then every derived
+// context is done and the caller's three are NOT. THE pin for the mutant
+// "the helper's AfterFunc removed": nothing but Close's releases would end
+// the three, so they stay alive to the bound (TestServerCloseEnds-
+// CallerContextPlanes cannot see that mutant: Close's releases cancel the
+// three synchronously). The EXISTING pin that catches it through the
+// plugin plane is TestServerCloseSettlesBufferedDescribes (without the
+// AfterFunc the plane never settles and Close gives up at the bound).
+func TestServerStopEndsTheDerivedContexts(t *testing.T) {
+	srv, caller := bootLoopContextPinServer(t)
+	derived := derivedLoopContexts(srv)
+	const bound = 5 * time.Second
+	srv.stop()
+	deadline := time.Now().Add(bound)
+	for _, name := range loopPlaneNames {
+		for derived[name].Err() == nil {
+			if time.Now().After(deadline) {
+				t.Fatalf("the derived %s context is still alive %v after stop(): nothing but the helper's AfterFunc ends it here", name, bound)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	for _, name := range loopPlaneNames {
+		if caller[name].Err() != nil {
+			t.Fatalf("stop() cancelled the CALLER's %s context", name)
+		}
+	}
+}
+
+// TestServerCloseReleasesTheLoopContexts is THE RELEASE PIN
+// (add-full-server-close R-F3's no-exception law): Close calls the
+// release of every derived loop context — the AfterFunc registration
+// dropped and the child cancelled synchronously, which is what makes the
+// three contexts reliably done when Close returns. Each kept release is
+// replaced by a counting wrapper around the real one; after Close every
+// counter reads exactly one, and a second Close runs none (closeOnce).
+// Red under the mutant "Close does not call the releases" (every counter
+// stays zero; TestServerCloseEndsCallerContextPlanes cannot be that
+// mutant's reading: it reads after Close's waits, by which time the
+// AfterFunc has most likely fired).
+func TestServerCloseReleasesTheLoopContexts(t *testing.T) {
+	srv := bootClosePinServer(t, Options{}, func(c *config.Config) { c.Roles = config.RoleAll })
+	if len(srv.loopReleases) != len(loopPlaneNames) {
+		t.Fatalf("the server keeps %d loop releases, want %d (jobs registry, triage consumer, tracker plane)", len(srv.loopReleases), len(loopPlaneNames))
+	}
+	calls := make([]int, len(srv.loopReleases))
+	for i, release := range srv.loopReleases {
+		srv.loopReleases[i] = func() { calls[i]++; release() }
+	}
+	srv.Close()
+	for i, n := range calls {
+		if n != 1 {
+			t.Fatalf("release %d ran %d times under Close, want exactly 1: Close does not call the releases", i, n)
+		}
+	}
+	srv.Close()
+	for i, n := range calls {
+		if n != 1 {
+			t.Fatalf("a second Close ran release %d again (%d calls): Close is not idempotent", i, n)
+		}
 	}
 }
