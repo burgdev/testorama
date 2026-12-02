@@ -29,16 +29,16 @@ read identically.
   about 45 s instead of 4 s.
 - The baseline's two keys are corrected upward to the fresh reading at
   the landing (`internal/server contextcheck` 1 to 7,
-  `internal/triage contextcheck` 48 to 50), the one upward write in the
+  `internal/triage contextcheck` 48 to 50, and `internal/ingest gosec`
+  68 to 66 by R-C4's rule (downward)), the one upward write in the
   file's life, recorded here with the proof.
 - The 8 findings become the context class's residue, by file and line,
   paid by `fix-lint-context` (its Z1 revisit and its Z5 wave); the
   baseline shelters them until then and no longer.
-- The G701 variance is investigated, not fixed: one fresh reading (its
-  load not recorded) counted 39 `G701` in `internal/ingest` where five
-  others counted 2. The readings and the experiment are in the design;
-  the baseline's `internal/ingest gosec 68` stands (the reading every
-  loaded fresh run agrees on).
+- The G701 variance is proven (fourteen fresh readings of one tree:
+  `internal/ingest gosec` 68 or 105, G701 2 or 39) and ruled: one
+  path-scoped exclusion of G701 in `internal/ingest` (design R-C4),
+  the key 68 to 66, the 39 read by hand under fix-lint-gosec.
 
 ## Capabilities
 
@@ -54,10 +54,11 @@ None.
 ## Impact
 
 - Code: `scripts/lint-baseline.sh` (the run line's cache prefix, the
-  cleanup's `rm -rf`, `write` keeping the upward-correction line, the
-  header's step 2 wording).
-- Baseline: `scripts/lint-baseline.txt`, two lines.
-- Specs: `fix-lint-context/tasks.md` gains the residue task line.
+  cleanup's `rm -rf`, the header's step 2 wording).
+- Config: `.golangci.yml`, R-C4's rule and its header sentence.
+- Baseline: `scripts/lint-baseline.txt`, three lines.
+- Specs: `fix-lint-context/tasks.md` gains the residue task line;
+  `fix-lint-gosec/tasks.md` gains the hand-review line.
 - Docs: the script's own header is the gate's documentation and is
   updated with the change.
 - Lanes: every lane's `just lint` reads fresh from the landing on; a

@@ -43,6 +43,18 @@ removed after:
   design 3.7's "29". In 3 fresh readings the reviewer did not see the
   39-G701 outlier.
 - Fresh cache size: 42 MB per run.
+- The round-2 review's reading (opus, fresh context, tree `158fa203`,
+  the proposed rule in a scratch copy of the config, an empty cache
+  dir; load 35.16 before, 33.94 after; wall 81 s): 1624 findings in
+  161 keys, no linter warning; `contextcheck` 65 over all keys;
+  `internal/server contextcheck` 7; `internal/triage contextcheck` 50;
+  `internal/ingest gosec` 66; G701 tree-wide 27, all in `internal/db`
+  (backfill 6+7+6 = 19, `specimen_message_evidence_test.go` 5,
+  `specimen_v2_evidence_test.go` 3). Its key-line diff against the
+  committed file is exactly THREE lines: `internal/ingest gosec` 68 to
+  66, `internal/server contextcheck` 1 to 7, `internal/triage
+  contextcheck` 48 to 50. That is the landing's reading (R-C2) and
+  task 1's oracle.
 
 ## 2. Rulings
 
@@ -64,20 +76,19 @@ R-C2. THE TWO KEYS ARE CORRECTED UPWARD, ONCE. At the landing, with
 task 1's script (so the reading is fresh), the master runs `write` in
 born mode on a scratch route (`LINT_BASELINE=$TMPDIR/flg-born.txt`,
 absent). The KEY LINES of that file (`grep -v '^#'`) are compared
-with the committed file's key lines; the diff must be exactly
-`internal/server contextcheck 1` to `7` and
-`internal/triage contextcheck 48` to `50`, and any other key line
-stops the landing. The committed file is then built as: the committed
+with the committed file's key lines; the diff must be exactly three
+lines: `internal/server contextcheck 1` to `7` and
+`internal/triage contextcheck 48` to `50` (upward, this ruling) and
+`internal/ingest gosec 68` to `66` (downward, R-C4's rule); any other
+key line stops the landing. The committed file is then built as: the committed
 header through its `# Born` line, unchanged; one line
-`# Regenerated <day> at <sha>: 1626 findings in 161 keys (upward correction, fix-lint-gate-fresh-cache R-C2: the fresh private cache)`;
+`# Regenerated <day> at <sha>: 1624 findings in 161 keys (upward correction, fix-lint-gate-fresh-cache R-C2: the fresh private cache)`;
 then the scratch file's key lines. The upward write is lawful here and
 only here: the recorded numbers were stale readings, not a debt the
-ratchet guards; the proof is the finding list in R-C3. The note
-outlives the next downward `write`: that write keeps of the old header
-only the `# Born` line and writes its own `# Regenerated` line, so
-task 1's `write` carries the upward-correction line over; the
-correction line stays above the regenerated one. The commit message
-carries the proof (the 8 lines) as well.
+ratchet guards; the proof is the finding list in R-C3. The next
+downward `write` replaces this line (it keeps only `# Born`). The
+durable record of the correction is this design, archived, and the
+commit message, which carries the proof (the 8 lines).
 
 R-C3. THE 8 FINDINGS ARE THE CONTEXT CLASS'S RESIDUE. Listed by file
 and line in the task, each is a real `contextcheck` finding at HEAD:
@@ -108,13 +119,60 @@ server's handlers into ingest is the hypothesis); the gate does not
 wait for it: a reading that changes between runs on one tree cannot be
 compared to a file. THE RULING, outcome (a): ONE exclusion rule in
 `.golangci.yml`, scoped to the path `internal/ingest/`, the linter
-gosec, the text `G701`, with the reason in the comment; the key drops
+gosec, the text `G701`, with the reason and its one known cost in the
+comment (THE RULE'S TEXT, next paragraph); the key drops
 68 to 66 at the landing (the two stable G701s leave with the 37: a
-lawful lowering, the whole 39 ledgered by file and line for
-`fix-lint-gosec` to review by hand under R-LG-7's form); every other
-G701 (the 19 backfill product sites and the rest, 29 in all) stays in
-the gate, where the readings were stable. The twenty-run confirmation
-below is thereby met and closed; it stays as the record of the plan.
+lawful lowering, the whole 39 ledgered by file and line, read by hand
+by `fix-lint-gosec` under R-LG-7's READING (the statement's variable
+part; a user value is a SECURITY fault), never its directive); every
+other G701 (the 19 backfill product sites and 8 test sites, 27 in all,
+every one in `internal/db`) stays in the gate, where the readings were
+stable. The twenty-run plan below is superseded, not met: (a) is ruled
+on ANY variance on one tree, which fourteen readings prove; its source
+read and its matrix were never run and are not needed. It stays as the
+record of the plan.
+
+THE RULE'S TEXT (the round-2 review of record's, verbatim; path-scoped
+by ruling, never tree-wide: switching G701 off tree-wide would take the
+27 stable `internal/db` findings, the 19 backfill sites among them, out
+of the gate with no evidence that any of them varies). The rule sits
+under `linters.exclusions.rules` (version "2"); v1's `issues.exclude-rules`
+is IGNORED IN SILENCE on 2.15 (no error, no warning; `warn-unused`
+cannot see it, since it is not a rule), so a worker who wrote it would
+land a no-op. `path` is a regexp on the finding's path relative to the
+config's directory; the config sits at the repo's root, so
+`^internal/ingest/` matches the package's files, and `text` scopes the
+rule to the rule id (the G202 on the same ingest line stays). The rule
+is the last entry of the `rules:` list (`.golangci.yml:44`), after
+R-L6's comment:
+
+```yaml
+      # R-C4 (fix-lint-gate-fresh-cache, design R-C4): gosec's G701
+      # (taint) is out of the gate in internal/ingest only. Its count
+      # there varies run to run on one tree (68 or 105 for the key in
+      # fourteen fresh readings, 2 or 39 G701), and a reading that
+      # changes between runs cannot be compared to a file. The 39 are
+      # read by hand under fix-lint-gosec. The known cost: a new G701
+      # in internal/ingest is not seen while this rule stands. G701
+      # stays in the gate everywhere else (internal/db's 27 were
+      # stable in every reading).
+      - path: ^internal/ingest/
+        linters: [gosec]
+        text: G701
+```
+
+The path scope limits itself: `warn-unused: true` (`.golangci.yml:34`)
+with the script's warning check turns the rule red the day it excludes
+nothing, so if the variance ever reaches another package that key
+flaps red, and the same ruling form extends to that one path on that
+evidence. The config's header (`.golangci.yml:11-14`) says four
+rulings exclude by path; it is amended to name five, its sentence
+reading: "No path-wide exclude is added except the five rulings: the
+four of openspec fix-lint-gate, design 7 (R-L3 and R-L4 are the two
+rules under `exclusions` below, R-L5 and R-L6 the two refusals
+recorded there as comments) and R-C4 of fix-lint-gate-fresh-cache, the
+third rule, under `rules` below." The rule's oracle and mutant are
+task 1's.
 
 THE RECORD OF THE PLAN. One fresh reading counted 39 `G701` in
 `internal/ingest` where every other fresh reading (five) counted 2; the 37 differ by file and line (casedesc.go:275,
@@ -144,13 +202,27 @@ among them the 19 backfill product sites that fix-lint-gosec R-LG-7
 recorded as a ruling with this reason. The two stable ingest G701
 (`owner_shape_seed_test.go:140`, `:200`, R-LG-7's) leave the key (a
 lawful lowering, 68 to 66) and are ledgered to fix-lint-gosec with the
-37. The rule is removed by fix-lint-gosec once those are read by hand.
-A directive cannot serve, because `nolintlint` reports an unused
-directive on the runs where the finding is absent. R-LG-7's other 27
-G701 are untouched. (b) if 20 runs agree, the agreed count is the
+37. The 39 are read by hand by `fix-lint-gosec` under R-LG-7's READING
+(the statement's variable part; a user value is a SECURITY fault),
+never its directive. While the rule stands, a `//nolint:gosec` on an
+excluded line is reported unused by nolintlint, since exclusion rules
+run before the nolint filter (proven by the round-2 probe). Each site's
+verdict is recorded in fix-lint-gosec's task line, and a fault is
+fixed in code. The rule leaves only when twenty fresh readings WITHOUT
+it agree on `internal/ingest gosec` (the variance gone, upstream or by
+code that removes the taint). Until then it is a standing ruling, and
+fix-lint-gosec's deletion of the script does not remove it. So
+fix-lint-gosec design 3.7's planned directive at
+`internal/ingest/owner_shape_seed_test.go:200` (and `:140`) is not
+written while the rule stands; the gosec lanes in flight are told (the
+ledger). A directive cannot serve either way: while the rule stands,
+for the reason above; once it leaves, because `nolintlint` reports an
+unused directive on the runs where the finding is absent. R-LG-7's
+other 27 G701 are untouched. (b) if 20 runs agree, the agreed count is the
 truth; if it differs from 68 the key is corrected under R-C2's form,
 and anything above 68 joins the gosec class's residue. Until the
-experiment the key stands at 68.
+experiment the key stands at 68 (the plan's own close, overtaken by the
+ruling above: the key lands at 66).
 
 R-C5. LANES IN FLIGHT. A lane that ran `just lint` before the landing
 read through a reused cache. Every reading a lane took before the
@@ -158,12 +230,13 @@ landing is void, a deletion's included (an edited callee is exactly
 what the reused cache misses); the master re-reads the lane's tree
 fresh at its landing. A lane on the scratch route re-copies the
 corrected committed file before its next `write`; the ledger tells
-each lane in flight.
+each lane in flight, the gosec lanes included: no R-LG-7 directive on
+an `internal/ingest` G701 line while R-C4's rule stands (R-C4).
 
 ## 3. The pin
 
 The script has no test of its own; the gate's pin is the reading
-itself: after the change, `just lint` on a warm box reads 1626 and
+itself: after the change, `just lint` on a warm box reads 1624 and
 green against the corrected file; the oracle that the script never
 consults a caller's cache: `GOLANGCI_LINT_CACHE=$S/caller` (an empty
 dir; `$S` the probe's scratch dir) set by the caller, `just lint` run,
@@ -182,8 +255,9 @@ the count never depends on what an earlier run left in a cache.
 
 ## 4. Out of scope
 
-The 8 findings' fixes (the context class's), the G701 rule's fate
-(task 3 rules it), the linter's cache behaviour (upstream). BLOCKED,
+The 8 findings' fixes (the context class's), the 39 sites' reading
+(fix-lint-gosec's, under R-C4), the linter's cache behaviour
+(upstream). BLOCKED,
 out of scope here, for the owner (the tasks' BLOCKED line; the master
 ledgers it): CI's lint step, the action's raw `golangci-lint run` with
 no baseline, its v2.1.0 pin against the box's 2.15.0, its cache
