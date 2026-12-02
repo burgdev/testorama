@@ -90,10 +90,12 @@ revoke every `auto_merged` row of that plugin in that project
 (`revoked_kind = optin_off`, `active = 0`) with one audit row per
 revocation, release every open suggestion the revoked rows put in the
 queue (each SHALL stay `open` with `defect_id` NULL, `proposed_by` and
-`confidence` empty, so the next failure of its shape refills the
-candidate; none SHALL name the revoked rows' pattern-born defects; a
-row a human dismissed SHALL NOT be touched), and SHALL NOT touch the
-plugin's `accepted` or `proposed` rows; the OFF SHALL apply from the
+`confidence` empty, so the next failure of its shape answers it as it
+answers any open suggestion of that shape: an attach resolves it, a
+candidate refills it, a candidate-less miss leaves it open; none SHALL
+name the revoked rows' pattern-born defects; a row a human dismissed
+SHALL NOT be touched), and SHALL NOT touch the plugin's `accepted` or
+`proposed` rows; the OFF SHALL apply from the
 batch after the flip (the candidates load once per batch). A row revoked by
 the switch SHALL merge again at a later booking while the switch is on;
 a row revoked by a human or as superseded SHALL never merge again.
@@ -126,7 +128,7 @@ a row revoked by a human or as superseded SHALL never merge again.
 #### Scenario: Off revokes every merged rule at once
 
 - **WHEN** the project admin turns the switch off while three rules of that plugin are `auto_merged` and a fourth was accepted by a human
-- **THEN** the three become `revoked` with `optin_off` in one transaction, three `pattern.revoke` rows are written, every suggestion the three opened is released: it still reads `open` with `defect_id` NULL and `proposed_by` and `confidence` empty, and none names the three rows' pattern-born defects; a later failure of one of the shapes leaves its row open, and a suggestion a human dismissed is untouched; none of the three loads again, and the accepted row is untouched
+- **THEN** the three become `revoked` with `optin_off` in one transaction, three `pattern.revoke` rows are written, every suggestion the three opened is released: it still reads `open` with `defect_id` NULL and `proposed_by` and `confidence` empty, and none names the three rows' pattern-born defects; a later failure of a released shape no defect attaches leaves its row open, a later failure of a released shape the computed ladder attaches resolves its row to the attached defect, and neither row reads `dismissed`; a suggestion a human dismissed is untouched; none of the three loads again, and the accepted row is untouched
 
 #### Scenario: A plugin id the host does not know
 

@@ -37,7 +37,14 @@ FIX-FIRST on three items; the record
 too, the items marked REVIEW ROUND 2: the suggestions' RELEASE at OFF,
 revoke and supersede (never a sticky dismiss), `overrides.go` never
 edited (its adoption could not run), and the summary row written only
-when a booking changed a row. THE OPENING CONDITION (AGENTS.md rule
+when a booking changed a row. THE OPUS THIRD REVIEW OF RECORD (round
+3, FIX-FIRST on two text-only items, item 3 found sound; the record
+`_work/briefs/spec-review-plugin-supplied-rules.round3.md`) IS FOLDED
+too, the items marked REVIEW ROUND 3: the release's next-failure claim
+split into the MISS and the ATTACHED case (`TestPluginRuleSuggestionsBoundByShape`,
+task 3), and the three legs' setups of
+`TestPluginRuleOverrideVerbsNeverReachAMergedRow` (task 3), with its
+advisory A9 (design R-R6). THE OPENING CONDITION (AGENTS.md rule
 3, design 5): tasks 3, 4 and 6 (zones T, S, W) open only when the lanes
 holding their files have landed, and the design's line citations are
 re-read at opening.
@@ -269,20 +276,43 @@ re-read at opening.
       5), `TestPluginRuleSuggestionsBoundByShape` (FIX 3; REVIEW ROUND
       2, item 1: N shapes, N open; OFF, 0 open naming the pattern-born
       defect and the N shapes' rows still open with `defect_id` NULL,
-      `proposed_by` and `confidence` empty; a later failure of a
-      released shape leaves its row open, candidate-less, and a human
-      rule's confirm gate on that shape refills its candidate),
+      `proposed_by` and `confidence` empty; REVIEW ROUND 3, item 1: a
+      later failure of a released MISS shape (no defect claims it, no
+      suggest-tier candidate) leaves its row OPEN and candidate-less, and
+      a human rule's confirm gate created after OFF on a released miss
+      shape refills its candidate; a later failure of a released
+      ATTACHED shape resolves its row (`confirmed`, `defect_id` the
+      attached defect, `defects.go:572-579`); red under a sticky dismiss
+      on both legs (the row reads `dismissed`)),
       `TestPluginRuleMergeSupersedesTheKeysOtherContents`
       (FIX 6), `TestPluginRuleOptInOnMergesTheNewestContentPerKey` (FIX
       6), `TestPluginRuleMergeRepointAdopts`,
       `TestPluginRuleOverrideVerbsNeverReachAMergedRow` (FIX 4; REVIEW
-      ROUND 2, item 2: the per-defect PUT on a merged rule's
-      pattern-born defect leaves the `auto_merged` row byte-identical, a
-      new human replace custom landing or the duplicate probe's 409 when
-      the pair is the merged row's own; the per-defect DELETE does
-      nothing to it either; after a merge that adopted the row, the
-      per-defect PUT on the survivor rewrites an `accepted` row whose
-      `created_by` is the human), plus
+      ROUND 2, item 2; REVIEW ROUND 3, the setups named. Leg 1: the
+      per-defect PUT on a merged rule's pattern-born defect X (minted
+      `computed`, `custom_patterns.go:340`) answers 200 with a NEW human
+      replace custom targeting X and X's gate set, or 409 through the
+      duplicate probe when the pair is the merged row's own; the
+      `auto_merged` row is byte-identical either way. Leg 2, run AFTER
+      leg 1's landing so X carries the gate (`ClearPatternOverride`
+      refuses a gate-less defect with 409 at `overrides.go:235-237`,
+      before `defectCustomIDsTx` runs, which would make the leg
+      vacuous): the per-defect DELETE on X deletes exactly leg 1's human
+      custom and clears the gate; the `auto_merged` row is
+      byte-identical. Leg 3, the chain, with a SIGNATURE-LESS survivor (a
+      defect created by hand, so the merge's broaden skips as
+      `target-patternless`, `defect_merge.go:194-197`; a survivor with a
+      signature receives a NEW human replace custom from the broaden at
+      `defect_merge.go:424-436`, which runs before the re-point at
+      `:509`, and the PUT would answer 409 on two customs,
+      `overrides.go:115-118`): merge X into that survivor, the re-point
+      adopts the row, and the per-defect PUT on the survivor rewrites
+      that `accepted` row (the new pair, `mode = replace`) whose
+      `created_by` is the human. Red: a `defectCustomIDsTx` widened to
+      the pattern-born standalone turns leg 1 red (the CHECK refuses the
+      UPDATE to `replace` and the PUT fails) and leg 2 red (the DELETE
+      removes the merged row); an adoption that leaves `created_by` the
+      plugin turns leg 3 red), plus
       `TestPluginRuleReproposalIsIdempotent` (the second booking writes
       nothing over a persistent skip either: REVIEW ROUND 2, item 3),
       `TestPluginRuleSupersededOnAccept`,
