@@ -951,6 +951,27 @@ and is better described.
       and settings families green under race, the vocabulary gate (a
       repair of two ledger lines of the master's own, 8cfccfd2),
       validate.)
+      (DONE FOR WAVE 2, 2026-12-02: the code at dff33d9c (Z3's fifteen
+      files under cmd/testorama and internal/commands, Z4's six under
+      internal/query and internal/snapshot, the two notes, this
+      directory; the vocabulary gate 0, no em dash on an added line),
+      THE FILE at 6cefdf12, consecutive: cmd/testorama nolintlint 31
+      and staticcheck 12, internal/commands nolintlint 1, staticcheck
+      1 and unused 4, internal/commands/full unused 3, internal/query
+      unused 8 and internal/snapshot unused 1 DROPPED; internal/query
+      staticcheck 11 LOWERED to 8 (the held querycount file's, task
+      6's); nothing risen, 183 keys to 175, 1796 findings to 1732;
+      `just lint` on the committed tree GREEN. THE REVIEWS OF RECORD:
+      the sonnet Z3 review (26fc2d05) APPROVED, every deletion proven
+      unused, the ten merges identical by script, M-M5 planted and
+      refused; the sonnet Z4 review (61b348e1) APPROVED, the
+      globalSections gate proven live by a mutant (the deny condition
+      turned off: TestGlobalSectionsDeniedWithoutAuthorization and
+      TestHostileSnapshotCorpus red), the rewrites equivalent on every
+      byte, internal/query green under its 25 m ceiling (742 s). The
+      master's verification before the commit: the build, gofmt, vet,
+      the snapshot import and security tests green (98 s), the two
+      commands packages green.)
 
 - [ ] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
       lanes have landed, its design 10's rule): `internal/query/querycount_test.go`

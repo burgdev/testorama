@@ -2978,3 +2978,29 @@ snapshot green under race (230 s), the heavy query package green
 under its 25 m ceiling; the held file's 8 named for task 6. The
 sonnet review dispatched (61b348e1). THE WAVE LANDS AS ONE after both,
 with the baseline lowered.
+
+## Mechanical's wave 2 landed; resources' wave 2 next (2026-12-02, 06:20)
+
+BOTH REVIEWS APPROVED with no fix item: Z3 (26fc2d05; every deletion
+proven unused by the word-boundary grep and a clean compile, the ten
+S1021 merges identical by script over the before tree, the 30 noctx
+directives void because the preset excludes noctx in test files,
+M-M1's cmd/testorama green under the recipe's bound, M-M5 planted and
+refused); Z4 (61b348e1; the globalSections gate proven live by a
+mutant turning the deny condition off: two tests red; the rewrites
+equivalent on every byte; the unused field unified; internal/query
+green under its 25 m ceiling at 742 s). LANDED at `dff33d9c` (22
+files, +385 / -223) and `6cefdf12` (the lowered file, consecutive):
+EIGHT KEYS dropped (cmd/testorama nolintlint 31 and staticcheck 12;
+internal/commands nolintlint 1, staticcheck 1, unused 4; full unused 3;
+internal/query unused 8; internal/snapshot unused 1), internal/query
+staticcheck LOWERED to the held file's 8; 183 keys to 175, 1796
+findings to 1732; `just lint` GREEN. The master's verification: the
+build, gofmt, vet, the snapshot import and security tests green, the
+two commands packages green, the vocabulary 0. THE DEMO REBUILT on
+edge-6cefdf12 (pid 3402788, *:8670, healthz 200), the sixth
+stop-then-swap. THE LINT GATE: 1732 findings in 175 keys; the classes'
+waves so far: L2 through wave 2, L3, L4 and L5 through wave 1. NEXT:
+resources' wave 2 on Z3 and Z4 (L3 after L2), then context's and
+gosec's, then mechanical's wave 3 (Z5 with Z6), the held files after
+the template fixture.
