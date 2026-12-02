@@ -155,6 +155,24 @@ change's text or code.
       the page or the absence; `just _web-test` is not needed for a
       sentence (the master's `just check` covers the vocabulary gate).
 - [ ] 7. THE CODE REVIEW (sonnet, `review-high`, fresh context, against
+
+      THE TIER RAISED TO OPUS by the master (the server's lifecycle). THE
+      REVIEW OF RECORD (opus, review-high; the record
+      `_work/briefs/code-review-full-server-close.round1.md`):
+      FIX-FIRST on two blocking items, THE SPEC FOLDED FIRST by the
+      master in the reviewer's words (7593b608): (1) the OTel flush ran
+      before Close UNBOUNDED (measured +10.0 s with an unreachable
+      collector: a default `docker stop` would kill the process before
+      `closeServer` runs): R-F1's OTel bullet, the worst case 25 s to
+      27 s and the delta's bound amended, a scenario added; the lane's
+      fix round bounds the flush with `otelShutdownWait` (2 s) and pins
+      it (PIN B's helper under `TESTORAMA_OTEL=otel://127.0.0.1:1` with
+      a 5 s stop bound, red today at 11.09 s); (2) the adapted probe in
+      `TestServerCloseAfterCallerCancelReturnsAtOnce` could not fail
+      (green with the plugin settle's release removed): read through a
+      counting wrapper installed before the cancel; the two
+      non-blocking items ride along (PIN B's boot wait ignores a child
+      that died; the gosec directive's form at `serve_stop_test.go:214`).
       the diff of tasks 2 to 6 and this spec; the opus confirmation on
       two items: the stop-path ORDER at every exit path of `Serve` and
       the offline listener, and the helper's ownership). It reads: the
