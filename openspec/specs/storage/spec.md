@@ -15,9 +15,7 @@ reorganization); requirement wording is unchanged.
 - `storage-quotas` — 2 requirements — byte quotas via the blob ledger and the rows tier
 - `fs-sharding` — 1 requirement — the sharded filesystem blob layout
 - `state-snapshots` — 1 requirement — versioned state snapshots for disaster recovery
-
 ## Requirements
-
 ### Requirement: Raw bytes persisted
 Every uploaded byte SHALL be stored unchanged under p/{project}/l/{test run}/raw/… and
 referenced from the DB; attachments are content-addressed and deduplicated put-if-absent.
@@ -25,6 +23,7 @@ referenced from the DB; attachments are content-addressed and deduplicated put-i
 #### Scenario: Upload then inspect storage
 - **WHEN** a test run with attachments is ingested
 - **THEN** raw files exist under the test run prefix and identical attachments share one blob
+
 ### Requirement: Disk hygiene floor
 M0 SHALL ship a disk-cap alarm and manual delete; full GC/rebuild/snapshots land in
 add-storage-ops (architecture §12 phasing).
@@ -32,6 +31,7 @@ add-storage-ops (architecture §12 phasing).
 #### Scenario: Disk pressure
 - **WHEN** storage exceeds the configured cap ratio
 - **THEN** ingest pauses with an alarm event rather than silently filling the disk
+
 ### Requirement: Blobs-ledger refcount exactness
 
 The blobs ledger's refcount for an (org, hash) SHALL equal the number
@@ -66,6 +66,7 @@ count to exact.
 - **WHEN** the same attachment bytes are re-POSTed or re-declared
 - **THEN** the refcount does not move (the replace path must not
   bump)
+
 ### Requirement: S3 credentials resolve from env keys by default; the ambient chain is explicit opt-in
 
 The s3 backend SHALL construct its client directly from static env
@@ -113,6 +114,7 @@ reduce-srv-binary: the chain is ~2.4 MB of the flavor's binary).
   `service/sts`, `service/sso`, `service/ssooidc`, `service/signin`
   appears in the dependency closure (pinned by srv_test.go's closure
   guard and the justfile `_build-srv` dep gate)
+
 ### Requirement: Labels stored as a project-scoped dictionary
 
 The system SHALL store result labels as integer-keyed pairs over a
@@ -136,6 +138,7 @@ stores a plain pair table with the same two unique indexes.
   surface takes the first value
 - **THEN** the winner is the lowest TEXT value (byte-wise), never a
   dictionary-id order
+
 ### Requirement: test_labels compatibility view
 
 The system SHALL expose `test_labels(lid, org_id, result_id, name,
@@ -149,6 +152,7 @@ INSERT/UPDATE/DELETE triggers preserving the legacy writer contract
   view
 - **THEN** the dictionary and pair rows appear and a duplicate insert
   is a no-op
+
 ### Requirement: steps compressed on the result row
 
 The system SHALL store step trees zstd-compressed in steps_json and
@@ -161,6 +165,7 @@ resumable, WAL-hygienic migration pass SHALL compress pre-existing rows.
 - **WHEN** a result detail is fetched
 - **THEN** the decompressed step tree is byte-identical to the JSON the
   parser produced at ingest
+
 ### Requirement: attachments_json keeps only the linking state
 
 The system SHALL retain in attachments_json only declared attachment
@@ -184,6 +189,7 @@ landed in the promote, add-storage-v3).
 - **THEN** the declared ref is retired from that result's
   attachments_json by the same chunked pass the batch lane runs — the
   tus and batch lanes leave identical linking state for identical input
+
 ### Requirement: Failure texts live in content-addressed dictionaries
 
 The system SHALL store result failure texts deduplicated through
@@ -209,6 +215,7 @@ dictionary back to resolve an id.
 - **WHEN** the same upload batch is retried
 - **THEN** dictionary inserts conflict away and result ids resolve to
   the same hashes with no new dictionary rows
+
 ### Requirement: Existing rows are backfilled chunked and resumable
 
 Pre-existing `test_results` rows SHALL have their dictionaries filled
@@ -225,6 +232,7 @@ with ids SHALL pass through untouched.
 - **WHEN** the process dies after chunk N committed
 - **THEN** the next boot resumes at chunk N+1's cursor and the final
   state is byte-identical to an uninterrupted pass
+
 ### Requirement: The SQLite full-text index covers the dictionary only
 
 On SQLite the dictionaries SHALL carry FTS5 external-content indexes
@@ -241,6 +249,7 @@ surface compiles a portable predicate (see query-api delta).
 - **WHEN** a new distinct message is ingested
 - **THEN** its dictionary insert fires the FTS trigger and the text is
   immediately searchable — no rebuild window
+
 ### Requirement: The upload registry carries no redundant full index
 
 The upload-file registry (`upload_files`) SHALL NOT carry a full index
@@ -279,6 +288,7 @@ noop-anchor reshape.
 - **THEN** a non-noop row of the same testrun exists carrying the same
   `(version, storage_key)` — the ownership probe and the version ceiling
   read landed rows only and answer identically
+
 ### Requirement: The usage rollup keeps its covering project index
 The per-project DB-bytes estimate (`SELECT project_id, COUNT(*) FROM upload_files GROUP BY project_id` and its sibling scans) SHALL keep
 a narrow project-leading covering index on every wide data table it scans
@@ -292,6 +302,7 @@ not a comment.
 - **WHEN** the usage rollup's GROUP BY project_id runs
 - **THEN** EXPLAIN shows a covering-index scan over
   `ix_upload_files_project`, never a table scan of `upload_files`
+
 ### Requirement: The requirement matrix answers its grid in bounded batches
 
 The traceability matrix SHALL compute every requirement × testRun cell
@@ -306,6 +317,7 @@ with the requirement count.
   chunk) on the same fixture
 - **THEN** the service issues the same number of read queries (the old
   per-requirement loop paid one aggregate per requirement)
+
 ### Requirement: The failure census answers first occurrences in bounded batches
 
 The run's failure-reason census SHALL compute every message key's first
@@ -322,6 +334,7 @@ the read count does not grow with the group count.
   150 (both under one chunk)
 - **THEN** the service issues the same number of read queries, and each
   group's since/sinceRun still names the scope's earliest occurrence
+
 ### Requirement: Hot read paths are schema-optimized
 
 The report loading, aggregation, defect, and dashboard read paths SHALL
@@ -333,6 +346,7 @@ maintaining functionality and the millions-of-runs scale posture.
 - **WHEN** a run's report tree loads against a seeded scale fixture
 - **THEN** the hot scans run on covering/partial indexes with no heap
   row-loads beyond the data itself, EXPLAIN-evidenced
+
 ### Requirement: Mark-and-sweep GC
 GC SHALL delete unreferenced blobs only under the maintenance lock with pre-delete
 re-check and a grace period; blob delete time is max retention over referrers.
@@ -340,6 +354,7 @@ re-check and a grace period; blob delete time is max retention over referrers.
 #### Scenario: No live blob deletion
 - **WHEN** GC runs while a concurrent upload references an old unreferenced blob
 - **THEN** the blob survives (put-if-absent re-write + pre-delete re-check)
+
 ### Requirement: Layered retention ladder
 Retention SHALL be configurable as a monotonic ladder (large attachments, attachments,
 passed raw, failed raw, result rows, test run rows; aggregates forever); purged layers leave
@@ -372,6 +387,7 @@ only shorten retention; a longer override clamps to the org default with a loud 
   plus the confirm_token bound to the projected run set, and `job run gc --confirm <token>`
   (or TESTORAMA_GC_CONFIRM) carries the confirmed sweep — a changed world invalidates the
   token and refuses again
+
 ### Requirement: Attachment pattern rules per project
 Attachment pruning SHALL honor per-project first-match-wins rules on name globs and type
 prefixes: `keep` exempts an attachment from attachment-layer pruning until its result row
@@ -382,6 +398,7 @@ follow the ladder.
 - **WHEN** a project configures `*.log` as keep and `type:video/*` as purge_after 1d
 - **THEN** after one day video attachments are tombstoned while log attachments survive
   attachment-layer pruning until their result rows expire
+
 ### Requirement: Transparent compression on by default
 Compressible blobs SHALL be zstd-compressed at write time (config: enabled + level),
 content-addressed by uncompressed hash, transparently decompressed on read (including report
@@ -396,6 +413,7 @@ behavior identical on fs and S3 backends.
 #### Scenario: Media skipped
 - **WHEN** a PNG screenshot or MP4 video is stored
 - **THEN** it is stored byte-identical without recompression (skip-list)
+
 ### Requirement: Rebuild
 `testorama rebuild` SHALL reconstruct the DB from storage (raw-internal timestamp order,
 deterministic-first transform replay, newest state snapshot) and emit a rebuild.report;
@@ -404,6 +422,7 @@ CI asserts rebuild equals steady-state incremental.
 #### Scenario: Rebuild parity
 - **WHEN** a scenario is ingested incrementally and also rebuilt
 - **THEN** rows and aggregates match the golden comparison
+
 ### Requirement: Run-purge tombstones and the purged state
 The retention sweep SHALL record a durable tombstone (run id, project, purged_at) in the
 same transaction that hard-deletes a test run row. Baseline-bearing read surfaces SHALL
@@ -431,6 +450,7 @@ A re-import of the same external_ref SHALL land as a new run — never a resurre
 - **WHEN** a metricMaxDeltaPercent rule's most recent earlier carrier was purged
 - **THEN** the rule is skipped with a reason naming the purge (the run-purged state),
   never the "a first run cannot regress" reading
+
 ### Requirement: Usage snapshots and the storage analytics read
 A scheduled job SHALL snapshot the existing blobs-ledger usage (plus DB bytes and row
 counts) into a daily per-project and org-total series; the analytics read
@@ -441,6 +461,18 @@ bytes are non-additive (the org total is the union of distinct hashes) and per-p
 DB bytes are row-proportional estimates (the org total is measured). The view SHALL
 carry quota state (incl. quota_unreachable), the effective retention ladder per scope,
 a labeled next-sweep estimate, and the snapshot trend.
+
+A bucket's rows SHALL be written in ONE transaction: every project row and the
+org-total row together, the probes and counts read before the transaction opens.
+A read SHALL never find a day with project rows and no org row, and never a
+half-overwritten day: a read during a write sees the day as it stood before the
+write, whole, or as it stands after the commit, whole. Two passes racing (the quota
+job's, the analytics job's, the refresh's) SHALL leave the last writer's bucket
+WHOLE, never a row-by-row mix; a write that fails midway SHALL leave the day's
+previous set whole. The precomputed figures MAY LAG the ledger, as before: a change
+to the ledger appears only after the next scheduled pass or a manual refresh, and a
+project created between a pass's project list and its write gets its row on the
+next pass.
 
 The rollup SHALL be maintained by the existing scheduled jobs — the quota job's
 snapshot write and the analytics-rollup job's per-pass write (one cadence family, no
@@ -458,8 +490,8 @@ SHALL stay under its maintenance budget (<2s at that shape).
 The retention ladder in the payload SHALL serialize its rungs snake_case
 (attachments_large_days, attachments_days, raw_passed_days, raw_failed_days,
 result_grace_days, testrun_days, large_size_bytes) — the embedded ops.Ladder struct's
-JSON tags ARE the wire contract shared by the OpenAPI schema, the web client and the
-TUI; trend arrays SHALL serialize as arrays (never null) on an empty snapshot series;
+JSON tags ARE the wire contract shared by the OpenAPI schema, the web client and
+the TUI; trend arrays SHALL serialize as arrays (never null) on an empty snapshot series;
 and the pinned-usage pass inside the rollup build SHALL gate on the existence of
 pinned runs before scanning attachments.
 
@@ -505,6 +537,19 @@ pinned runs before scanning attachments.
 - **THEN** today's usage snapshot is rewritten from the ledger (best effort — a
       failure never fails the analytics pass) alongside the quota job's existing
       write
+
+#### Scenario: A bucket lands whole
+- **WHEN** a read falls between two rows of a bucket's write
+- **THEN** it finds either no row of that day (a fresh day) or the day's previous
+      set complete with its org row (a rewrite), never project rows without the org
+      row and never new project rows under the old org row
+
+#### Scenario: Two passes racing leave the last writer whole
+- **WHEN** two passes write the same day and the first is paused after one of its
+      rows while the second runs
+- **THEN** the day that stands after both returned is exactly one pass's set, every
+      project row and the org-total row from the same pass
+
 ### Requirement: Database pages return after retention purges
 The SQLite database SHALL run with auto_vacuum=INCREMENTAL (fresh databases from
 creation; existing databases converted once at migration, best-effort and retried on
@@ -521,6 +566,7 @@ through its own autovacuum; a reclaim failure SHALL NOT fail the sweep.
 - **WHEN** a database created before the change opens and migrates
 - **THEN** it is converted to auto_vacuum=INCREMENTAL one time, and later boots skip
   the conversion
+
 ### Requirement: Job run observability rows
 
 Every executed jobs-registry run SHALL writes one job.finished event_outbox
@@ -541,6 +587,7 @@ default 180 d) bounds the audit_log table for everything that remains.
 
 - **WHEN** a job fails, even in the shape its QuietWhen would match
 - **THEN** its job.run audit row is written with the error payload
+
 ### Requirement: Run-artifact storage
 The platform SHALL store run-scoped artifacts in a `run_artifacts` table
 with kind (stdout | stderr | error | attachment), name, provenance
@@ -563,6 +610,7 @@ distinct lanes never clobber each other.
   stdout with different content
 - **THEN** both rows exist (their source columns differ) and each lane's
   next write replaces only its own row
+
 ### Requirement: Allure3 globals ingest convention
 The ingest pipeline SHALL read the allure3 results-dir convention — any
 file matching `*-globals.json` with `{attachments: [{name, type, source,
@@ -585,6 +633,7 @@ PENDING row (ref empty), never fabricated bytes.
   the same run
 - **THEN** the pending row fills (blob + ledger + updated row) — never a
   second row
+
 ### Requirement: Run-artifacts API
 `POST /api/v1/projects/{p}/testruns/{r}/artifacts` (results:write — the CI key lane) SHALL
 register global errors and stdout/stderr captures from JSON bodies and global attachments
@@ -606,6 +655,7 @@ downloads). A closed run refuses writes 409. Foreign-org and foreign-project run
   artifact route
 - **THEN** the response is byte-identical to the same probe with a
   nonexistent run id
+
 ### Requirement: Globals surfaces
 The run detail envelope SHALL carry a `globals` key (the same counts +
 previews section) whenever the run has artifacts, absent otherwise; the
@@ -626,6 +676,7 @@ is down).
 - **WHEN** the command wrapped by `testo run` exits non-zero
 - **THEN** the run carries a global error naming the exit code (signal
   context included) plus stdout/stderr tail globals
+
 ### Requirement: Byte quotas via blob ledger
 Storage usage SHALL be accounted exactly through a blob ledger (dedup-aware) and
 bounded by global and per-project byte quotas enforced by the retention ladder
@@ -641,6 +692,7 @@ backend calls.
 - **WHEN** quota cannot be met without deleting keep-rule-protected items
 - **THEN** nothing protected is deleted, and the job reports quota-unreachable
   (metric + status flag) instead
+
 ### Requirement: The rows tier moves the run's marker
 The quota ladder's rows tier (the final rung: hard-deleting result rows oldest-first, age-blind, live-testRun-guarded, keep-rule-spared) SHALL emit
 one run-scoped `result.purged` outbox event per hard-deleted result row, inside the same
@@ -662,6 +714,7 @@ deleted_at-tombstoned attachment refs nor raw columns) and emit nothing.
 - **WHEN** enforcement only tombstones attachment refs or marks raw
   files pruned
 - **THEN** no outbox rows are written by those tiers
+
 ### Requirement: Sharded filesystem blob layout
 The filesystem backend SHALL store content-addressed blobs under a 2-hex fanout
 (blobs/{hash[:2]}/{hash}), keeping leaf directories bounded, while the S3 backend
@@ -671,6 +724,7 @@ stays flat.
 - **WHEN** a busy installation accumulates millions of blobs
 - **THEN** no directory holds more than ~1/256th of them and standard tooling
   (rsync, tar, backup agents) operates without pathological directory scans
+
 ### Requirement: Versioned state snapshots
 Human-entered project state SHALL be persisted as versioned JSON snapshots in the
 project's blob storage (event-driven debounced + explicit export), importable into
@@ -686,3 +740,4 @@ a fresh database through schema-version transformers, with secrets excluded.
 - **WHEN** a snapshot with schema_version 1 is imported by a binary at v2
 - **THEN** the v1→v2 transformer runs and import succeeds; a snapshot claiming a
   FUTURE version is rejected with a clear error
+

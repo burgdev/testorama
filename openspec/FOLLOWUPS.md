@@ -3546,3 +3546,98 @@ every lane reads its class findings and its baseline copy on a FRESH
 linter cache. Resources' and context's Z5+Z6 waves wait for
 mechanical's Z5+Z6 landing (the order law), which waits for Z5's
 review (14:10).
+
+## The limit lifted: three landings, five reviews, four fix rounds (2026-12-02, 15:10)
+
+FIX-USAGE-ROLLUP-TRANSACTION LANDED AND ARCHIVED (f9324896; the lane
+b42ad56b at aac923f1, the sonnet review 3714f940 APPROVED, the record
+`_work/briefs/code-review-usage-rollup-transaction.round1.md`): a
+bucket's rows and its org total in ONE transaction around the upserts
+alone, the probes on the Read pool before it, the org row last; the two
+pins green at count=3, red on the before tree three times with the
+lane's ten lines, the four mutants re-planted red; the racing pin's
+added check (R-H4's sentence) RULED sound, deterministic (the Write pool
+is one connection) and KEPT; every `internal/ops` key at the baseline on
+a fresh cache. The owner's "4. Yes" is applied.
+
+FIX-LINT-MECHANICAL WAVE 3 LANDED (3064a196: Z5's code ad1b5385 and
+Z6's 16463a72 by pathspec, the Z6 nit folded at engine_test.go:842; the
+reviews of record `_work/briefs/code-review-lint-mechanical-z5.round1.md`
+APPROVED after the limit cut it at its last run (resumed by prompt to
+the same agent: every ruling by mutation, the ST1005 site one across the
+tree, the QF1012 re-render identical on 16 bodies, the whole triage
+package `ok 2613.9s`) and z6 APPROVED). THE BASELINE COMMIT IS DEFERRED
+to the fresh-cache landing (a fresh `write` refuses the two stale keys it
+corrects; a warm reading is not evidence): nine keys lower in that one
+write. The whole triage package and the committed-tree battery on this
+landing are OWED to the quiet box. Resources' and context's Z5+Z6 waves
+may now open.
+
+TWO REVIEW RECORDS THE RE-READERS FOUND (lint, fresh caches): Z5's
+reviewer read the fresh difference as the same two contextcheck keys
+("not Z5's"); the rollup's read the third (`internal/ingest gosec 105`)
+too. THE G701 VARIANCE IS PROVEN by fifteen fresh readings (eight at
+68, seven at 105), only that key moving; RULED (a): the path-scoped
+exclusion. THE LINT-CACHE SPEC'S ROUND 2 (7112d60a; the record
+`_work/briefs/spec-review-lint-gate-fresh-cache.round2.md`): FIX-FIRST
+on six, all one thing: the exclusion not carried through (a THIRD key
+lowers, 68 to 66; every 1626 is 1624 with the rule). ITS TWO RULINGS:
+(i) the exclusion stays PATH-SCOPED, never tree-wide (internal/db's 27
+G701 stable in every reading; a tree-wide switch would drop them
+silently, which rule 6 forbids; `warn-unused` reds the gate if the rule
+ever matches nothing; the one cost said in its comment: a new G701 in
+internal/ingest invisible while it stands); (ii) THE KEY IS
+`linters.exclusions.rules` under version "2": `issues.exclude-rules` is
+IGNORED IN SILENCE on 2.15 (no error, no warning, nothing excluded):
+the brief's key name would have landed a rule that does nothing.
+R-LG-7's directive cannot work on an excluded line (unused, red): the
+hand review reads without a directive; the rule leaves after twenty
+fresh runs without it agree; the gosec lanes are told (fix-lint-gosec
+design 3.7's planned directive at owner_shape_seed_test.go:200 must not
+be written while the rule stands). THE FIX ROUND 2 on GLM (9b33a1e7).
+
+ADD-FULL-SERVER-CLOSE'S OPUS REVIEW (a58ef7d1; the record
+`_work/briefs/code-review-full-server-close.round1.md`): FIX-FIRST on
+two BLOCKING items, THE SPEC FOLDED FIRST in the reviewer's words
+(7593b608): (1) the OTel flush ran before Close UNBOUNDED (MEASURED
++10.0 s with an unreachable collector: SIGTERM to exit 1.04 s with OTel
+off, 11.09 s on; a default `docker stop` would SIGKILL the process
+during the flush, before `closeServer`: the failure the change exists to
+prevent): R-F1's bullet amended, the flush bounded at `otelShutdownWait`
+2 s, the worst case 25 s to 27 s, the delta's bound and a scenario; (2)
+the adapted probe in `TestServerCloseAfterCallerCancelReturnsAtOnce`
+could not fail (green with the settle's release removed): read through
+a counting wrapper. THE FIX ROUND on GLM (08ad24ea); the opus round 2
+after. THE TIER of task 7 raised to opus (ff507bf0).
+
+ANATOMY WAVE 3: A2 (1a3a9cb5 at bc29e03d, 19 files) and C (f95c3802 at
+4e0deff8, 31 files) IMPLEMENTED. A2's OPUS UI REVIEW (ce1b7513; the
+record `_work/briefs/ui-review-anatomy-a2.round1.md`): FIX-FIRST, most
+of the anatomy right in both themes at three widths; BLOCKING: the case
+row lost its shape (pitch 36.25 px under the spec's 38 at every width,
+line 2 under the status icon: THE MASTER LICENSES a `hang` option on
+the shared TorListRow, zone P, additive and default off, never a CSS
+override in one view), three copy rules the spec names (Failures, Flaky,
+Muted; "Show hidden" with aria-pressed; "No test cases yet"), the
+Description card's sync text in the actions-only header slot and the
+pinned state never shot at 390, the report's comment on the open button
+wrong, five surfaces never shot (the selected row in the split, the
+By-package tree, the Comments and Activity tabs, the Links empty state,
+the Members panel, keyboard focus). RULED: the three lifted rows are
+right (the app stores the split width in the device pref `split.case`
+and migrates the old key once: the tests checked a key nothing uses);
+the refreshed baselines acceptable but not justified pixel by pixel (the
+old one already failing since dcdd7d9c; the refresh takes in other
+lanes' changes: the gauge, the status capsules, the sidebar badge).
+THE FIX ROUND on GLM (4b0f6ae5). C's OPUS UI REVIEW dispatched (9554c8e5)
+with the REVERSED RULING to rule on (step 3 reverses
+add-dashboard-refactoring 4.1: the 390 cell as the why).
+
+GSEC WAVE 2 IN: Z3 (89552f02 at b5e3ccf5: 141 = 67 fixed + 74
+directives; one real fix RED FIRST at HEAD, `config export` returning
+nil for a dead stdout; three GONE by other classes, among them the G102
+at full/serve.go:279 left when the context class replaced net.Listen)
+and Z4 (fd2306ee at 16bcd2f6: 20 = 7 fixed + 13 directives; both its
+keys dropped; `write` on a fresh cache refused on exactly the two
+out-of-zone contextcheck keys, as the spec says). Their sonnet reviews
+owed. THE R9B ROUND 4 (opus) owed after the limit's spent lanes.
