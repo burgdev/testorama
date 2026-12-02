@@ -105,9 +105,16 @@ audit rows and describe bookings are written, the analytics
 forward loop ends and the tus completion pool drains against an open
 database. The mechanism SHALL be total by construction (one deferred
 call registered at the construction), never a per-branch discipline.
-A stop SHALL stay bounded: the HTTP `Shutdown`'s own budget plus
-`Close`'s 15 s worst case, each bound logged when crossed; a healthy
-stop adds milliseconds.
+A stop SHALL stay bounded: the HTTP `Shutdown`'s own budget, the
+telemetry flush's bound (2 s, when OTel is on) and `Close`'s 15 s
+worst case, each bound logged when crossed; a healthy stop adds
+milliseconds.
+
+#### Scenario: The telemetry flush cannot hold the stop
+- **WHEN** the full server runs with OTel on and its collector
+  unreachable, and receives SIGTERM
+- **THEN** the flush waits at most its 2 s bound, `closeServer` runs
+  before the process exits, and SIGTERM to exit stays under about 3 s
 
 #### Scenario: The full server's graceful stop tears the plugin plane down
 - **WHEN** the full server receives SIGINT or SIGTERM while serving

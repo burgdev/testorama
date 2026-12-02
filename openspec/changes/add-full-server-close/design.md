@@ -184,16 +184,23 @@ matters holds: Close runs before the database closes.
   shutdown's flush therefore loses nothing from running first, and
   the alternative (register the defer after the OTel block and add an
   explicit Close to the OTel error return at `:177`) buys a span-free
-  ordering at the price of a second discipline.
+  ordering at the price of a second discipline. OTel's flush also
+  runs before Close in TIME. Unbounded, it waits out the exporters'
+  own timeouts (measured +10.0 s with an unreachable collector, the
+  code review of record's item 1), so the deferred shutdown takes its
+  own bound, `otelShutdownWait` (2 s). Worst case 10 s + 2 s + 15 s =
+  27 s. The alternative of registering the defer after the OTel block
+  would need the per-branch Close at `:178` that R-F1 rules out.
 - On the graceful path `return httpSrv.Shutdown(shutdownCtx)` (`:317`)
   evaluates the Shutdown (its own 10 s budget, `:312`) and THEN runs
   the defers: Close runs after the Shutdown, as the owner's words say,
   and before the database closes. The serve-error path (`:309`)
   returns the error through the same defers.
 
-THE WORST CASE of a stop: the Shutdown's 10 s plus Close's 15 s
+THE WORST CASE of a stop: the Shutdown's 10 s plus the telemetry
+flush's 2 s (when OTel is on, `otelShutdownWait`) plus Close's 15 s
 (`tusCloseWait` 5 s + `pluginCloseWait` 10 s, the fix-env-planes-close
-bounds, logged and bounded), 25 s; a healthy stop is the Shutdown of
+bounds, logged and bounded), 27 s; a healthy stop is the Shutdown of
 idle connections plus three channel closes (milliseconds; the
 real-host scratch of the env planes' review read every Close at 1.3 to
 3.3 ms with a host). systemd's default `TimeoutStopSec` (90 s) and
@@ -516,8 +523,9 @@ other), T with S; the master lands each by strict pathspec.
 
 ## 5. Risks and trade-offs
 
-- A stop of the full server can take up to 25 s in the wedged case
-  (Shutdown 10 s + Close 15 s), bounded and logged on each bound
+- A stop of the full server can take up to 27 s in the wedged case
+  (Shutdown 10 s + the telemetry flush's 2 s when OTel is on + Close
+  15 s), bounded and logged on each bound
   crossed. The default stop grace periods hold it (R-F1). A healthy
   stop adds milliseconds.
 - The worker-only role's in-flight job at stop: cancelled, not waited
