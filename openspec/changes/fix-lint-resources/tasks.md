@@ -1121,6 +1121,15 @@ backticks, and is better described.
       `internal/snapshot/import.go`, `import_security_test.go`,
       `store.go`, `lint_resources_z4_test.go` (NEW).
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
+
+      STARTED (2026-12-02, the master): mechanical's Z5 and Z6 on the
+      tree at 3064a196 (the order law kept); two lanes on GLM, visible,
+      in their own clones on e3ac47da. The lanes read their class
+      findings and their baseline copies on a FRESH linter cache (the
+      spec fix-lint-gate-fresh-cache, R-C1 and R-C5). The reports owed
+      at `_work/briefs/impl-lint-resources-z5.report.md` and
+      `_work/briefs/impl-lint-resources-z6.report.md`; the sonnet
+      reviews after the Claude limit lifts (19:10).
       (80 findings, 34 files): `internal/triage/detector_config.go` 7
       (errorlint: the conversions with the chain rule),
       `seed_job.go` 5, `verify.go` 5, `custom_patterns.go` 5,
