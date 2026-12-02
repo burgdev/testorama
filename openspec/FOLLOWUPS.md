@@ -3033,3 +3033,20 @@ fact. Keys: cmd/testorama bodyclose and errorlint, internal/commands
 bodyclose, errcheck and errorlint, full's bodyclose and errcheck all
 DROPPED, gosec lowered 53 to 52 and 49 to 48; 1732 to 1704 in 168
 keys. The sonnet review dispatched (52d9613b).
+
+RESOURCES' Z4 DONE (clone lr4-clone at 22452254 on 014a1742, 18 files;
+the report `_work/briefs/impl-lint-resources-z4.report.md`): 51 and 51
+reconciled, 37 on their lines, 14 moved by mechanical's wave 2, the six
+held in three files named; SIX rows.Err checks in service.go RED FIRST
+with the partial result named at each (the detail with one property,
+one project, one suggestion twice, one filter, the count); TWO REAL
+FIXES the lane found: GetDashboard's failed step read as the 404 of a
+missing dashboard; getPresetRow discarded internalQ's 500 so both
+callers answered 404 for a failed read (a third return added); the
+defers replacing twenty bare Closes; seven suppressions with the loop
+as their reason; two test counts made real (Scan without Next errors
+on go1.27.4). Keys: internal/query errorlint DROPPED, gosec 34 to 14,
+rowserrcheck 14 to 2, sqlclosecheck 22 to 1; internal/snapshot errcheck,
+errorlint and sqlclosecheck DROPPED, gosec 13 to 6; 1732 to 1660 in
+171 keys. The sonnet review dispatched (4718b2fd). HEARTBEAT 07:07: the
+box quiet, slots free, the tree clean and pushed, two reviews running.
