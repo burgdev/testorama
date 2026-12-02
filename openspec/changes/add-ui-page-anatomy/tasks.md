@@ -547,6 +547,14 @@ closeout is the opus cross-surface pass (task 5).
 
 - [ ] 3. ZONES A2 AND C (beside each other; design 6). Both wait for
       wave 2's landing.
+      STARTED (2026-12-02, the master): wave 2 on the tree at 6aaed1e2;
+      the lanes on GLM, visible, file-disjoint, in their own clones on
+      3ef86ca2: A2 (1a3a9cb5, Cases and the Detail master) beside C
+      (f95c3802, the Board and the Lists). The reports owed at
+      `_work/briefs/impl-anatomy-a2.report.md` and
+      `_work/briefs/impl-anatomy-c.report.md`, the pairs under
+      `_work/shots/`; the opus UI review on the pairs and the code
+      reviews after the Claude limit lifts (14:10).
    **3.A2, Cases and the Detail master.** `CasesView.vue`'s pane head
       onto the two-row `TorPaneHeader` level 1 (the Overview verb in
       `nav`, the live dot and the "Show hidden" toggle in `actions` on
