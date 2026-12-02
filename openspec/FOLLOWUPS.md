@@ -3244,3 +3244,62 @@ owner's words, now worded. THE FOLD: add-ui-page-anatomy's design 10
 lifts the deferral and zone F's letter (task 7, the Settings family,
 wave 4) gains the save model in the owner's word; a spec lane writes
 the fold, an opus review confirms it, zone F's lane (wave 4) builds it.
+
+## Context's Z3 landed; two spec reviews FIX-FIRST; mechanical's Z5 done and Z6 started (2026-12-02, 10:30)
+
+CONTEXT'S Z3 LANDED at `6ec8df71` (ten paths: the six product files,
+the four tests, the change's directory) and `59284e05` (the lowered
+file, consecutive): commands contextcheck 3 and noctx 1 DROPPED, full's
+noctx 9 DROPPED and gosec 48 to 47 (the G102 on serve.go:279, gosec
+blind to ListenConfig.Listen; the bind at :80 unchanged, the reviewer
+verified); 1632 to 1618 in 161 keys; `just lint` GREEN. THE REVIEWS OF
+RECORD: the opus product review (85cbf0d3, the redo after the lost
+verdict) FIX-FIRST on ONE comment-only item, a false stdlib claim
+(`CommandContext` with a WithoutCancel context arms no watcher: exec
+guards on `Done() != nil`), folded by the master in the reviewer's
+words in the product comment and the task note; the sonnet tests review
+(f9948b77) APPROVED. The master's verification: the build, gofmt, vet,
+the three pins and the serve tests green, the vocabulary 0.
+
+THE THREE SMALL SPECS' OPUS REVIEW (c9f1d03a; the record
+`_work/briefs/spec-review-three-small.round1.md`): ALL THREE
+FIX-FIRST, each one pass: add-full-server-close's pins named
+environment variables that do not exist (TESTORAMA_DB_URL for
+TESTORAMA_DB: both pins would have booted a real database inside the
+package), the AfterFunc mutant's claim wrong, the tasks' stop order
+contradicting the design, the offline Listen error path leaking the
+server it built, a false claim in the MODIFIED text, a fifth JobsCtx
+site missing; fix-api-version-gate's MODIFIED text not carrying the
+existing sentence word for word, a general rule made of this regen's
+one-line diff, the old-law list incomplete (the gate's own doc comment
+and the drift test's messages), and the 2026-11-09 Changelog line ruled
+OUT (that cut never introduced `defects`); fix-usage-rollup-transaction
+its items. THE FIX ROUND dispatched (e0780f44).
+
+THE R9B SPEC'S OPUS REVIEW (fe364576; the record
+`_work/briefs/spec-review-plugin-supplied-rules.round1.md`):
+FIX-FIRST on NINE items, TWO PROVEN by a scratch SQLite probe: the
+identity index (not partial) fails the migration on any project with
+two rules, every existing row reading empty provenance; a merge
+collides with the existing pair index so the whole project's booking
+fails; the suggestion bound wrong (keyed on the failure's fingerprint:
+N shapes, N suggestions); two hand-written SQL paths (repointCustomsTx,
+upsertDefectCustomTx, ClearPatternOverride) bypass the fence and can
+turn a plugin row into a replace over a human-linked defect; auto-merge
+can undo a human's void; four more. Q-R1 to Q-R8 all ruled from the
+advice's letter or the house law, none BLOCKED. THE FIX ROUND
+dispatched (9f1904ef).
+
+MECHANICAL'S Z5 DONE (clone lm5-clone: the code ad1b5385, 23 files,
++87 / -179; the note 88a6f24d; the report
+`_work/briefs/impl-lint-mechanical-z5.report.md`): 34 of 34 on their
+born lines; the ST1005 error string's one grepped site updated red
+then green; seven QF1012 rewrites with eight rendered bodies
+sha256-identical; seven unused deletions; the hold read on
+defects.go:540 paid as the wave's residue (2.B landed without touching
+the file); six keys dropped, two cross-class lines lowered; 1632 to
+1594 in 158 keys. The sonnet review dispatched (6ee0433b); Z6
+STARTED (11687e95). THE SAVE MODEL'S SPEC FOLD lane (67ec82e2)
+running: design 10's deferral lifted by the owner's "Autosave", zone
+F's letter gaining the save model with today's Save-button surfaces
+named.
