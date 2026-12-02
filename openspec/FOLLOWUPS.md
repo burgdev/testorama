@@ -3066,3 +3066,17 @@ the pin of the fact (the premise verified in tusgo v0.3.0's client.go
 record turns both rows red; the closes become real the day tusgo stops
 closing), no nolint, one test comment sharpened. Everything else
 approved. The fix round dispatched (280adc32).
+
+THE Z3 FIX ROUND (clone lr3-clone at d69c17a1 on a4bf1144, 3 files):
+upload.go's two conditions split as the review wrote them (the parse
+error under %w, the range under errors.New: "must be > 0 (want e.g.
+64mb)" and "must be ≥ 0 (want e.g. 20mb, or 0 for no bound)"), the
+third test row RED on the old shape (`%!w(<nil>)` at :95) and GREEN
+after, the test comment sharpened, the M-R4 ruling recorded in the
+note with the premise re-verified in the module cache (client.go:452
+to :459); the commands family green (12.9 s and 105 s), lint green at
+1704 in 168 keys, the key set unchanged (the errors.New lines carry no
+finding); gofmt, vet, the vocabulary 0. Z3 LANDING-READY (the fold the
+review's own text: the master verifies the row once on the worktree at
+landing). The Z4 review still running, its M-R8 monitor tripped and
+being read.
