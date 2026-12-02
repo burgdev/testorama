@@ -60,12 +60,16 @@ nowhere in this change's text or code.
       EMPTY on the fresh day, the OLD set on the rewrite day, at every
       hook including the org row's; the NEW set after the write
       returns) and `TestWriteUsageSnapshotsRacingWritersLeaveTheLastWhole`
-      (writer A parked after its first row until B started and then
-      until B is done or 2 s pass; the day is exactly A's set or
-      exactly B's). BOTH RED on today's tree: the readings named in
+      (the pin creates `pa` and `pb`; writer A parked on the hook's
+      FIRST call only, until B is done or 2 s pass; B started by the
+      test only after A signalled that it parked, so B's own hook calls
+      pass through; the day is exactly A's set `{pa: 100, pb: 0, "": 100}`
+      or exactly B's set `{pa: 300, pb: 50, "": 350}`). BOTH RED on
+      today's tree: the readings named in
       design R-H4 (the fresh day's `{pa: 100}` with no org row; the
       rewrite day's `{pa: 100, pb: 0, "": 7}`; the race's `{pa: 300,
-      pb: 50, "": 100}`), their logs kept. ORACLE: `just testf
+      pb: 0, "": 100}`, A's zero for `pb` under B's `pa`), their logs
+      kept. ORACLE: `just testf
       '^TestWriteUsageSnapshots' ./internal/ops` red with the three
       readings in the log (`$HOME/.tmp-ci/ur-logs/red.log`); the hook
       var's diff is the var and its calls, nothing else in the
@@ -109,9 +113,14 @@ nowhere in this change's text or code.
       deferred `Rollback`), that the statement and its arguments are
       unchanged, that no caller changed, that the hook is a no-op in
       production and called once per row inside the write, the racing
-      pin's interleaving (A parks BEFORE asking for the connection
-      again; B's signal is before its call, never inside its write, so
-      the fixed tree cannot deadlock the pin), the read-between pin's
+      pin's interleaving (the park is the hook's FIRST call only and B
+      is started after A signalled that it parked, so B never parks;
+      A's 2 s bound is what frees the Write connection B's `BeginTx`
+      waits for, so the fixed tree cannot deadlock the pin), the caller
+      precondition (no caller holds a write transaction around the
+      writer, R-H1) and the upsert order that is the Postgres deadlock
+      guard (the projects by id, the org row last, R-H5), the
+      read-between pin's
       readings (one per project row and one for the org row, asserted
       so M4 cannot pass), that the pins are serial with their reason,
       the four mutants' reds with their logs, and the zones (no file

@@ -48,7 +48,8 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
   have a host) and NEVER closes it. Its exit paths after that line: the
   OTel init error (`:177`), the reconcile-interval parse error
   (`:212` to `:214`), the listener bind error (`:254` or `:259`, the
-  return at `:262`), the worker-only role's `<-ctx.Done(); return nil`
+  return at `:262`), the http→https redirect listener's bind error (the
+  return at `:281`), the worker-only role's `<-ctx.Done(); return nil`
   (`:235` to `:238`), the serve error (`:309`) and the graceful stop,
   which returns `httpSrv.Shutdown(shutdownCtx)` at `:317` and nothing
   else. On every one of them the deferred `mgr.Stop()` (`:230`),
@@ -89,9 +90,15 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
   (whose comment, `:50` to `:51`, says "Close keeps a caller's context alive": true
   today, false after this change); `TriageCtx`/`TrackerCtx` at
   `it_tracker_test.go:153` to `:154`, `it_detectors_test.go:195`,
-  `it_triage_test.go:95` and `:993`. Every one of them already cancels
-  its context in its own cleanup BEFORE `Close` runs (LIFO), so they
-  keep working when Close also ends the context.
+  `it_triage_test.go:95` and `:993`; and the serial pin's "jobsctx"
+  subtest, `env_planes_serial_test.go:55` to `:57` (its env at `:108`),
+  the fifth `JobsCtx` site, missing from the first draft (review of
+  record, item 6). Eight of the nine already cancel their context in
+  their own cleanup BEFORE `Close` runs (LIFO), so they keep working
+  when Close also ends the context; the ninth, that subtest, cancels
+  AFTER `Close` (its `t.Cleanup(cancel)` is registered before the env),
+  which the new law makes harmless: the derived context is already
+  done when the cancel arrives.
 - `internal/offline/offline.go:382` builds a server with `server.New`
   and never closes it: `Listener.Close` (`:394` to `:405`) shuts the
   `http.Server` down and closes the socket. The stop path there HAS a
@@ -124,7 +131,9 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
    branch-by-branch discipline.
 2. THE OFFLINE LISTENER: `Listener.Close` closes the Testorama server
    it built, after its `http.Server`'s Shutdown and before the socket
-   closes; the `Listener` carries the server.
+   closes; the `Listener` carries the server. `Listen` leaves no server
+   unclosed on a bind failure either: it builds the server after
+   `net.Listen` succeeds, or closes it on that return (R-F2).
 3. Q-E5, THE ONE HELPER: the jobs registry, the triage consumer and the
    tracker plane derive their lifecycle context through the SAME one
    helper the plugin plane and the analytics loop use (`WithCancel`
@@ -134,7 +143,9 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
    lifetime past Close. Close still cancels these three and does not
    wait for them (today's contract for their default-context case,
    unchanged: they end at their next tick). `Close`'s doc comment and
-   the four test-env comments that say otherwise are rewritten.
+   the ONE test-env comment that says otherwise (`it_storage_ops_test.go:50`
+   to `:51`: design R-F5 and zone T edit one comment, no other test
+   file) are rewritten.
 4. The archive of fix-env-planes-close follows this landing: the
    master folds its two deltas into `server-ops` and `test-harness`,
    then this change's MODIFIED requirement on top.
@@ -146,9 +157,10 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
 
 ### Modified Capabilities
 - `server-ops`: MODIFIED, "Server.Close settles the planes it owns"
-  (the Q-E5 fold: every plane ends on either the caller's context or
-  Close; no caller-owned lifetime); ADDED, "Every production stop
-  path closes its server" (Q-E4 and the offline listener).
+  (the Q-E5 fold: every plane ends on `Close`, and a plane that takes a
+  caller's context also ends with it; no caller-owned lifetime); ADDED,
+  "Every production stop path closes its server" (Q-E4 and the offline
+  listener).
 
 ## Impact
 
@@ -157,9 +169,9 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
   and the Close in `Listener.Close`), `internal/server/server.go`
   (the one helper, the three derivations, `Close`'s doc comment),
   `internal/server/routes_plugin.go` and `routes_analytics.go` (the two
-  derivations move to the helper; no behaviour change), the four
-  `JobsCtx` test-env comments and the `it_storage_ops_test.go:50`
-  cleanup comment.
+  derivations move to the helper; no behaviour change), the ONE
+  test-env comment, the `it_storage_ops_test.go:50` to `:51` cleanup
+  comment (zone T's single edit).
 - PRODUCTION BEHAVIOUR CHANGES, both the owner's ruling: a graceful
   stop of the full server (and of its worker-only role) now tears the
   plugin host and its processes down, writes the plugin plane's

@@ -4,7 +4,11 @@ Source: the owner's ruling 3 of 2026-12-02 (`openspec/FOLLOWUPS.md`,
 `## THE OWNER'S RULINGS OF 2026-12-02 (09:10)`, carried verbatim in
 `proposal.md`), unblocking the gate the ledger's entry "The eight
 server reds alone under race" found red. Every line reference is at the
-head of the worktree (`96080b22`) and is re-read by task 1.
+head of the worktree (`96080b22`; no code drift to `b95b2657` in the
+files this design cites, read while folding) and is re-read by task 1.
+ROUND 1 of the opus spec review of record (FIX-FIRST, four items; its
+rulings R-G1, R-G2 and R-G4 approved, the `defects` Changelog line
+ruled OUT) is folded here.
 
 ## 1. Context: what exists, verified in the tree
 
@@ -32,8 +36,10 @@ that it reds. It is green today and stays green.
 
 The goldens (`golden-2026-11-09.json`, `golden-latest.json`, 27 steps
 each) were last written at `3ad0cc0c` (2026-11-12). `fillHistoryDefects`
-(`internal/query/service.go:1764`) landed at `67f66bd7` (2026-11-19):
-every case-history entry gets `Defects []ResultDefect` as an empty
+(`internal/query/service.go:1741`; the ledger's finding and the first
+draft said `:1764`, review of record, item 4) landed at `67f66bd7`
+(2026-11-19): every case-history entry gets `Defects []ResultDefect`
+as an empty
 array when it has no occurrence (`:1740` to `:1743`), and the field's
 tag (`:1409`) has no `omitempty`, so the key is on the wire in every
 response. The comparator sees it in the `case-history` step (one
@@ -59,15 +65,25 @@ for thirteen days.
 - The docs: `docs-site/docs/developers/api.md:49` to `:53`: "behavior
   changes cut dated versions ... Additive changes (new fields, new
   endpoints) never bump."
-- The test: its header (`:10`, "A diff without a new dated version
-  fails the build"), its failure message (`:719` to `:720`, "cut a
+- The test: its header (`:9` to `:11`, "A diff without a new dated
+  version fails the build"), the gate's own doc comment (`:661` to
+  `:662`, "Any response drift without a new dated version reds here"),
+  its failure message (`:719` to `:720`, "cut a
   dated version (or regenerate with -update-golden after review)"), and
   its two ledgered regens (`:665` to `:684`), each "NO version cut"
   under the law of its day (additive-within-major; a harness-side
   scenario extension).
+- The milestone field-drift pin (`it_milestone_field_drift_test.go`,
+  `TestMilestoneFieldCutPinned`): its header's sentence (`:22` to
+  `:24`, the `:23` line: "that is a NEW drift — cut a dated version,
+  regenerate the goldens") and two failure messages (`:80`, "the field
+  may only leave the wire via a new dated version"; `:102`, "shape
+  drift inside the block needs a new dated version").
 - The ledger's phrase "a dated version is frozen" is the paraphrase of
-  all three; the amendment is written onto the spec's sentence, the
-  docs' paragraph and the test's words.
+  all of them; the amendment is written onto the spec's sentence, the
+  docs' paragraph and the tests' words. The first draft's list named
+  four places and missed the gate's own doc comment and the drift pin
+  (review of record, item 3).
 
 ### 1.4 The flag's other readers
 
@@ -102,7 +118,14 @@ changes". WHAT IT DOES NOT CHANGE:
   `HeaderSunset`, the floor policy): untouched; they matter when a
   dated version is frozen, which is the day after the first customer.
 
-THE SENTENCE'S NEW SHAPE (the delta carries it in full): the gate
+THE SENTENCE'S NEW SHAPE (the delta carries it in full): the main
+spec's sentence stays WORD FOR WORD as the requirement's first line
+(`api-platform/spec.md:25` to `:26`: "CI SHALL canonically compare
+golden responses per supported version; any diff without a new dated
+version fails the build"), and THE ALPHA AMENDMENT follows it, clearly
+marked by its own name and the owner's words (the first draft rewrote
+the sentence and moved the dated-version law into the first-customer
+clause; the review of record, item 1, put the sentence back). The gate
 SHALL still fail on any diff; the remedy SHALL be a reviewed regen
 while the product is in alpha (every version's golden regenerates,
 the diff read line by line in the review), and from the first customer
@@ -122,16 +145,20 @@ documents golden are untouched. THE PROOF IS THE DIFF: `git diff
 golden-2026-11-09.json` and `golden-latest.json`, one line added each,
 nothing removed; each hunk is the one line `"defects": [],` inside the
 `case-history` step's entry, where the canonical encoder sorts it
-(alphabetical among the entry's keys). A diff with any other shape is
-NOT the regen this change ships: it is a drift of another kind, and
-the task comes back with the diff as a question, never committed as
-"close enough". THEN the gate green WITHOUT the flag: `just testf
-'^TestAPIVersionFixtureGate' ./internal/server` runs the gate's two
+(alphabetical among the entry's keys). THIS regen's shape is one line
+per golden; the delta's law is the general one, "the diff is exactly
+the change's own lines, nothing else" (a rename or a nested change is
+more than one line: review of record, item 2). A diff with any other
+shape is NOT the regen this change ships: it is a drift of another
+kind, and the task comes back with the diff as a question, never
+committed as "close enough". THEN the gate green WITHOUT the flag:
+`just testf '^TestAPIVersionFixtureGate' ./internal/server` runs the
+gate's two
 subtests (both versions) and the red-probe.
 
 ### R-G3 The words that said the old law say the new one
 
-Four places, each a comment or a message, no assertion touched:
+Five places, each a comment or a message, no assertion touched:
 
 1. `openspec/specs/api-platform/spec.md` through the delta (the
    MODIFIED requirement): the amendment's sentence.
@@ -142,7 +169,9 @@ Four places, each a comment or a message, no assertion touched:
    dated version and the earlier versions stay frozen. "Additive
    changes never bump" stays (it is true on both sides of the
    trigger).
-3. `internal/server/it_version_test.go`: the header's sentence (`:10`),
+3. `internal/server/it_version_test.go`: the header's sentence (`:9` to
+   `:11`), the gate's own doc comment (`:661` to `:662`, which says the
+   amended law in the failure message's words),
    the failure message (`:719` to `:720`: "if the change is
    intentional, regenerate with -update-golden under review (in alpha a
    breaking change lands in every version; from the first customer,
@@ -161,6 +190,14 @@ Four places, each a comment or a message, no assertion touched:
    comment): one sentence: in alpha this dated version is not frozen;
    it serves the canonical view and carries every change until the
    first customer (the fixture gate's amendment).
+5. `internal/server/it_milestone_field_drift_test.go`
+   (`TestMilestoneFieldCutPinned`, the milestone cut's own pin): its
+   header's sentence (`:22` to `:24`, the `:23` line) and its two
+   failure messages (`:80`, `:102`) name the amended remedy: in alpha a
+   breaking change lands in every version and the goldens regenerate
+   under review; from the first customer, cut a dated version. The
+   pin's three assertions are untouched (the `2026-11-09` cut stays in
+   the registry under the amendment, R-G1).
 
 ### R-G4 What "from the first customer" means, and what it does not build
 
@@ -195,14 +232,17 @@ instruction. Building a switch now would be a guess at its shape.
   golden-2026-11-09.json`, `golden-latest.json` (written by the
   focused regen, never by hand).
 - Zone T, the test's words: `internal/server/it_version_test.go`
-  (comments and the failure message).
+  (comments and the failure message: the header, the gate's own doc
+  comment at `:661` to `:662`, the failure message, the REGEN entry).
+- Zone M, the drift pin's words: `internal/server/it_milestone_field_drift_test.go`
+  (its header's sentence and two failure messages; no assertion).
 - Zone A, the registry's words: `internal/apiversion/apiversion.go`
   (one comment).
 - Zone D, the docs: `docs-site/docs/developers/api.md` (the Versioning
   paragraph).
 
-Four disjoint files; the order is any (G first so the review reads the
-diff while it is fresh, then T, A, D).
+Five disjoint zones, no file in two; the order is any (G first so the
+review reads the diff while it is fresh, then T, M, A and D).
 
 ## 4. What stays out, and why
 
@@ -221,10 +261,11 @@ diff while it is fresh, then T, A, D).
 - A dated version that moves is a promise deferred, not broken: no
   customer exists (the owner's words), and the spec names the day the
   promise starts. The registry's changelog for `2026-11-09` does not
-  list `defects`; the GOLDEN REGEN entry in the test's comment and the
-  spec's amendment do. A reviewer who wants the Changelog to carry it
-  raises it in the review (a one-line addition, the lane's to make if
-  ruled).
+  list `defects`, and gains no line: the review of record RULED IT OUT
+  (that Changelog records what the 2026-11-09 cut introduced; `defects`
+  came in on 2026-11-19, in every version, not through that cut). The
+  GOLDEN REGEN entry in the test's comment and the spec's amendment do
+  the recording; task 4's "if ruled in" resolves to no.
 - A regen that is not focused rewrites two other artifacts: R-G2's
   anchor and the diff's shape are the guard; the review reads the
   stat.
@@ -239,7 +280,8 @@ RULED by this spec (the reviewer rules on each):
 - R-G2's anchor and the diff's shape as the proof.
 - R-G4: no switch for "from the first customer".
 - Whether `2026-11-09`'s Changelog gains a line for `defects` (section
-  5): NOT built here; the reviewer may rule it in.
+  5): RULED OUT by the review of record (the Changelog records its own
+  cut; `defects` came later, in every version); not built.
 
 THE OWNER'S: none BLOCKED. Ruling 3 worded everything this change
 builds.

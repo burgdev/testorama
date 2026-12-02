@@ -3,15 +3,22 @@
 Source: the owner's rulings 2 and 5 of 2026-12-02 (`openspec/FOLLOWUPS.md`,
 `## THE OWNER'S RULINGS OF 2026-12-02 (09:10)`, carried verbatim in
 `proposal.md`), answering fix-env-planes-close's Q-E4 ("Spec and
-apply") and Q-E5 ("Do all this"). Every line reference is at the head
-of the worktree (`96080b22`; the server files are as fix-env-planes-close
-left them at `d5f6fee2`) and is re-read by task 1.
+apply") and Q-E5 ("Do all this"). ROUND 1 of the opus spec review of
+record (FIX-FIRST, nine items) is folded here. Every line reference is
+at the head of the worktree (`96080b22`; the server files are as
+fix-env-planes-close left them at `d5f6fee2`) and is re-read by task 1.
+THE ONE DRIFT since that head, read while folding: fix-lint-context's
+listener contexts (`6ec8df71`) added four lines to `serve.go` after
+`:252`, so every `serve.go` reference from `:253` on sits four lines
+lower at `b95b2657` (`:262` is `:266`, `:281` is `:285`, `:309` is
+`:313`, `:317` is `:321`, `:325` is `:329`); the text keeps the
+`96080b22` numbers, and task 1's re-read records the head's.
 
 ## 1. Context: what exists, verified in the tree
 
 ### 1.1 The full server's exit paths
 
-`Serve` (`internal/commands/full/serve.go:40`) builds the server at
+`Serve` (`internal/commands/full/serve.go:38`) builds the server at
 `:166` to `:169` (`server.NewWithOptions(eff, d, st, svc,checker,
 server.Options{Manager: mgr, IPRatePerMin: ipRate})`, the ONLY
 construction in the tree that passes a `Manager`, so the only plane
@@ -31,6 +38,7 @@ The exit paths after `:166`:
 | `:214` | reconcile-interval parse error, `return err` | no |
 | `:238` | worker-only role: `<-ctx.Done()`, `return nil` | no (the role has no listener) |
 | `:262` | listener bind / TLS cert error, `return lerr` | no |
+| `:281` | redirect listener bind error (TLS, `tls.redirect_http` on), `return fmt.Errorf(...)` | no (the main listener is bound, never served) |
 | `:309` | `httpSrv.Serve` returned a non-`ErrServerClosed` error | yes, until the error |
 | `:317` | the graceful stop: `return httpSrv.Shutdown(shutdownCtx)` | yes |
 
@@ -38,7 +46,10 @@ Only `:317` is "the stop path" the owner's words name; `:238` is the
 worker-only role's stop (the same binary under `TESTORAMA_ROLES=worker`,
 the role whose whole purpose is the jobs registry); `:309` is a stop the
 operator did not ask for; the rest are boot failures after the server
-exists. A server built and not closed on any of them keeps its planes
+exists. The redirect-listener return at `:281` was missing from the
+table's first draft (review of record, item 9): the server exists on it
+too, and the deferred call covers it anyway. A server built and not
+closed on any of them keeps its planes
 running against the database the deferred `d.Close()` is about to close:
 the ledger's reading of the 40 m cut-dumps ("the job loops stop at Close
 (their "job loop stopping: database is closed" lines match the live
@@ -95,10 +106,18 @@ Close does not end". `it_storage_ops_test.go:50` to `:51` says the same
 | `it_detectors_test.go:192` to `:201` | `TriageCtx` | the same shape through `serveEnv` |
 | `it_triage_test.go:92` to `:104` | `TriageCtx` | the same |
 | `it_triage_test.go:988` to `:996` | `TriageCtx` | `serveEnv`, then the test's own `cancel` |
+| `env_planes_serial_test.go:55` to `:57`, `:108` | `JobsCtx` | `ts.Close`, `srv.Close`, `d.Close`, then `cancel` (registered before the env: runs after `Close`) |
 
-Every one cancels the caller's context BEFORE `Close` runs (LIFO), so
-when Close also ends the derived context nothing changes for them: the
-cancel is idempotent and the loops are already stopping. The comments
+The first eight cancel the caller's context BEFORE `Close` runs (LIFO),
+so when Close also ends the derived context nothing changes for them:
+the cancel is idempotent and the loops are already stopping. The NINTH
+CANCELS AFTER `Close` (review of record, item 6: the fifth `JobsCtx`
+site, missing from the first draft's table): its `t.Cleanup(cancel)`
+is registered before the env (`:56`), so it runs after the env's own
+cleanups, the server's `Close` and the database's. That is harmless
+under the new law (the derived context is already done when the cancel
+arrives, and the cancel is idempotent), but "every one cancels BEFORE
+Close" was false as the first draft said it. The comments
 that state the old law (`it_storage_ops_test.go:50` to `:51`, the
 "stop loops before pools close" comments at `it_tracker_test.go:160`,
 `it_detectors_test.go:200`, `it_triage_test.go:102`) stay TRUE (cancel
@@ -184,7 +203,7 @@ worst case; the deployment docs name the bound (task 4 reads first).
 THE REJECTED ALTERNATIVE: an explicit `srv.Close()` in the
 `ctx.Done()` branch (`:311` to `:317`) and in the worker-only branch
 (`:237` to `:238`), as the brief's words literally say. Rejected because
-it leaves `:177`, `:214`, `:262` and `:309` unclosed (the server exists
+it leaves `:177`, `:214`, `:262`, `:281` and `:309` unclosed (the server exists
 on each) and because two explicit calls are the discipline the next
 branch forgets; the defer is total by construction and the pins below
 tell the two shapes apart (PIN A is red under the branch-only shape).
@@ -208,6 +227,21 @@ The callers' LIFO already orders `ln.Close()` before `scratch.Close()`
 plane is milliseconds, so the `report` and `tui` commands gain nothing
 a user can time and lose the loops that today tick against a closed
 database until the process exits.
+
+THE BIND FAILURE (`offline.go:383` to `:385`; review of record, item
+4): `Listen` builds the server (`:382`) BEFORE `net.Listen`, and
+returns on the bind error without closing it: a server built and not
+closed, which breaks the ADDED requirement ("Every production stop
+path SHALL close the `server.Server` it built"). THE RULING: build the
+server after `net.Listen` succeeds, or close it on that return (the
+review's two shapes, both lawful). THE PREFERRED SHAPE is the first:
+bind, then build, so no server exists on the failure and nothing is
+left to close, the law total by ordering as R-F1's defer is total by
+construction; the second is an explicit per-branch `Close`, the
+discipline R-F1 rejects, lawful only where the build must precede the
+bind (no reason for one is seen). The delta says so (the ADDED
+requirement and its scenario "The offline bind failure leaves no server
+behind"); the code review reads the order (task 7).
 
 ### R-F3 The one helper (Q-E5): every plane's lifecycle derives from the caller's context AND the server's own
 
@@ -241,19 +275,30 @@ and the two `runCtx` likewise. THE LAW: no plane keeps a caller-owned
 lifetime past Close; a caller's cancel still ends its plane exactly as
 before (the derived context is a child of the caller's). Close never
 cancels the CALLER's context (the child is cancelled, the parent is
-not): a test that reuses one `runCtx` for two servers (`it_tracker_
-test.go:150`, `it_triage_test.go:988`) keeps it for the second.
+not). No test reuses one context for two servers today (review of
+record, item 6: the first draft said two did): `it_tracker_test.go:150`
+shares one context between two PLANES of ONE server (its `TriageCtx`
+and its `TrackerCtx` ride the same `runCtx`), and
+`it_triage_test.go:988` creates a FRESH context per server (the `boot`
+closure of `TestTriageConsumerCatchUpAfterRestart`, called twice). A
+caller that reuses one for a second server keeps it for the second.
 
 THE RELEASES for the three loops: they have no `done` channel (1.2), so
 they cannot observe their own end; the Server keeps their three
-`release` funcs (a slice or three fields, the lane's choice) and
-`Close` calls them after its waits, inside `closeOnce`. The calls are
-a no-op in effect (the `AfterFunc` already fired and the child is
-already cancelled when `s.stop()` ran); they are made so that "a closed
-server holds nothing" has no exception, and so the three derived
-contexts are dropped from the Server's memory on Close. The
-`lostcancel` vet check is satisfied by the helper returning the
-cancel inside `release`.
+`release` funcs (a slice or three fields, the lane's choice) AND the
+three derived contexts themselves (three fields beside the releases:
+the Q-E5 pins read them, R-F6), and `Close` calls the releases after
+its waits, inside `closeOnce`. THE CALLS ARE NOT A NO-OP IN EFFECT (the
+first draft's claim, corrected by the review of record, item 2):
+`context.AfterFunc` runs its function in its own goroutine, "a moment
+later" (the code's own comment, `routes_plugin.go:174` to `:176`), so
+`s.stop()` alone cancels `baseCtx` and leaves the three derived
+contexts to be cancelled a moment later; the releases are what make
+them RELIABLY done when `Close` returns (`stop(); cancel()` runs
+synchronously: the `AfterFunc` registration dropped, the child
+cancelled). They are made so that "a closed server holds nothing" has
+no exception. The `lostcancel` vet check is satisfied by the helper
+returning the cancel inside `release`.
 
 The remote-imports plane (`s.imports.ctx = jobsCtx`, `:437`) and the
 `register*Job` lanes ride the derived `jobsCtx`: after Close, an
@@ -281,32 +326,49 @@ wait (they write rows); the tus pool keeps its drain.
 
 ### R-F5 The test envs keep working; the comments say the new law
 
-The eight sites of 1.3 cancel first and Close second today; the order
+The nine sites of 1.3 keep their cleanup order as it stands. Eight
+cancel first and Close second today, and the order
 stays lawful (the test-harness law of the env planes' change: the
 listener, the server, then the database; the cancel is the env's own
-step before the listener). No site gains a Close it lacks (that law is
+step before the listener); the ninth (`env_planes_serial_test.go:55`
+to `:57`, the serial pin's "jobsctx" subtest) cancels AFTER Close,
+which the new law makes harmless (the derived context is already done
+when the cancel arrives; the cancel is idempotent). No site gains a
+Close it lacks (that law is
 the test-harness delta's, already green). The ONE comment that states
 the old law, `it_storage_ops_test.go:50` to `:51` ("the jobs registry
 rides JobsCtx: Close keeps a caller's context alive"), is rewritten to
 the new one ("Close ends the jobs registry's derived context too; the
 cancel first is still the lawful order"). `Close`'s doc comment
 (`server.go:662` to `:665`) is rewritten: every plane the server starts
-ends when either the caller's context or the server's own lifecycle is
-done; the three loops end at their next tick and Close does not wait
-for them. The `Options.*Ctx` field comments in `middleware_auth.go:44`
-to `:46` and `:34` to `:39` say the same.
+ends on the server's own lifecycle (`Close`), and a plane that takes a
+caller's context also ends with that context (the delta's wording,
+review of record, item 5: the tus pool and the live manager take no
+caller's context); the three loops end at their next tick and Close
+does not wait for them. The `Options.*Ctx` field comments in
+`middleware_auth.go:44` to `:46` and `:34` to `:39` say the same.
 
-### R-F6 The oracle: three pins, their mutants
+### R-F6 The oracle: the pins and their mutants
 
 THE STOP-PATH PINS, in `internal/commands/full` (zone F):
 
 - PIN A, `TestServeClosesItsServerOnEveryExit` (in-process, cheap):
   `t.Setenv` the boot (`TESTORAMA_ADDR=127.0.0.1:0`, a temp SQLite
-  `TESTORAMA_DB_URL`, a temp `TESTORAMA_STORAGE_URL`, an empty temp
+  `TESTORAMA_DB`, a temp `TESTORAMA_STORAGE`, an empty temp
   `TESTORAMA_CONFIG_DIR`, and `TESTORAMA_RECONCILE_INTERVAL=not-a-duration`
   so `testcase.IntervalFromEnv` fails at `:212` to `:214`, the first
   return after the construction that needs no listener, no signal and
-  no TLS). `closeServer` is swapped for a closure that records the
+  no TLS). THE NAMES (review of record, item 1): the environment
+  variables are `TESTORAMA_DB` and `TESTORAMA_STORAGE`
+  (`internal/config/manager.go:202`, `:205`, `:488` to `:490`; read
+  into the config at `config.go:880` to `:881`), not
+  `TESTORAMA_DB_URL` or `TESTORAMA_STORAGE_URL`, which nothing reads:
+  under those names both pins boot on the defaults
+  `sqlite://data/testorama.db` and `fs://data` (`config.go:568` to
+  `:569`) and create a real database inside `internal/commands/full/`
+  (the package's own tests set the real names,
+  `upload_duplicates_test.go:159` to `:161`). `closeServer` is swapped
+  for a closure that records the
   server and calls the real `Close`. Assert: `Serve` returns the
   interval error; the seam ran EXACTLY once with a non-nil server;
   `<-srv.WaitPluginTeardown()` is closed at the seam's return (the
@@ -320,15 +382,20 @@ THE STOP-PATH PINS, in `internal/commands/full` (zone F):
   `cmd/testorama/sandbox_worker_e2e_test.go` re-exec pattern and the
   `testo_e2e_test.go:674` SIGTERM-to-a-child pattern): the test binary
   re-executes itself (`os.Executable()`, `-test.run=^TestServeStopHelper$`,
-  `TESTORAMA_SERVE_STOP_HELPER=1`) with the same temp boot and a valid
-  interval; the helper replaces `closeServer` with a closure that
-  writes the marker line `closeServer: called` to stderr and calls the
-  real Close, then runs `Serve`. The parent reads stderr until
-  "serving on", sends SIGTERM, and asserts: the marker appears AFTER
-  the "serving on" line, the child exits 0 within 30 s (the Shutdown's
-  10 s plus Close's 15 s worst case, a healthy stop far below), and
-  the exit is not a signal death (a child killed by the SIGTERM exits
-  143: the signal reached `NotifyContext` instead). RED under the
+  `TESTORAMA_SERVE_STOP_HELPER=1`) with the same temp boot
+  (`TESTORAMA_DB` and `TESTORAMA_STORAGE` again, for PIN A's reason)
+  and a valid interval; the helper replaces `closeServer` with a
+  closure that writes the marker line `closeServer: called` to stderr
+  and calls the real Close, then runs `Serve`. The parent reads stderr
+  until "serving on", sends SIGTERM, and asserts: the marker appears
+  AFTER the "serving on" line, the child exits 0 within 30 s (the
+  Shutdown's 10 s plus Close's 15 s worst case, a healthy stop far
+  below), and the exit is NOT a signal death (review of record, item
+  8: assert exit 0 and not signaled, `ExitCode() == 0`; Go reports a
+  signal death as `ExitCode() == -1` with the state marked signaled, so
+  "never 143" was a shell convention, not a reading, and is not
+  asserted. A child that died by the SIGTERM never reached the graceful
+  stop at all). RED under the
   mutant "the defer removed" (no marker, the child exits 0 with its
   planes alive: the marker is the only thing that tells them apart);
   GREEN as written. SERIAL (no `t.Parallel`: a child process and a
@@ -352,18 +419,35 @@ at `:154` with its `mutate` for the roles):
   `bootClosePinServer(t, Options{JobsCtx: jobsCtx, TriageCtx: triCtx,
   TrackerCtx: trkCtx, Triage: &settings}, mutate roles all)`; BEFORE
   Close each derived context is alive (`Err() == nil`: read from the
-  Server's kept contexts, or from the planes' fields); `Close()`; then
-  EVERY derived context is done, and the CALLER's three contexts are
-  NOT (`jobsCtx.Err() == nil` and the two others): Close cancels the
-  child, never the parent. RED under the mutant "the jobs registry
-  keeps `opts.JobsCtx` unchanged" (its derived context stays alive);
-  RED under the mutant "the helper's `AfterFunc` removed" (all three
-  stay alive); GREEN as written.
+  Server's kept contexts, R-F3); `Close()`; then EVERY derived context
+  is done, and the CALLER's three contexts are NOT (`jobsCtx.Err() ==
+  nil` and the two others): Close cancels the child, never the parent.
+  RED under the mutant "the jobs registry keeps `opts.JobsCtx`
+  unchanged" (its derived context stays alive; the triage consumer's
+  and the tracker plane's mutants the same); GREEN under the mutant
+  "the helper's `AfterFunc` removed" (the releases `Close` calls cancel
+  the three synchronously, R-F3: that mutant cannot turn THIS pin red,
+  review of record, item 2); GREEN as written.
+- `TestServerStopEndsTheDerivedContexts` (the lane's name), THE PIN
+  for the mutant "the helper's `AfterFunc` removed": the derived
+  contexts are read after `s.stop()` ALONE, no `Close` (an internal
+  test, package `server`: `s.stop` is unexported) and with a bounded
+  poll (the `AfterFunc` cancels a moment later, in its own goroutine);
+  then every derived context is done and the caller's three are NOT.
+  RED under that mutant (nothing but `Close`'s releases would end the
+  three: they stay alive to the bound); GREEN as written. The EXISTING
+  pin that catches the same mutant through the plugin plane is
+  `TestServerCloseSettlesBufferedDescribes` (the teardown-rows pin:
+  without the `AfterFunc` the plane never settles and `Close` gives up
+  at the bound), named so the mutant has two readings.
 - `TestServerCloseReleasesTheLoopContexts`: after Close, the three
   `release` funcs were called (a counter in the test's replacement, or
-  the kept slice emptied by Close): the no-op-in-effect law of R-F3 has
+  the kept release slice emptied by Close): R-F3's no-exception law has
   its pin so the exception cannot creep back. RED under the mutant
-  "Close does not call the releases".
+  "Close does not call the releases" (THE pin for it:
+  `TestServerCloseEndsCallerContextPlanes` reads after `Close`'s waits,
+  by which time the `AfterFunc` has most likely fired, so it cannot be
+  that mutant's reading).
 - The EXISTING pins stay green unchanged: `TestServerCloseAfterCallerCancelReturnsAtOnce`
   (the caller's cancel still settles the plugin plane and a later Close
   returns at once), the serial pin `TestFinishedEnvsLeaveNoPlane` and
@@ -392,8 +476,8 @@ either way.
 ## 3. The zones (one owner per file while this change is in flight)
 
 - Zone S, the server's lifecycle: `internal/server/server.go` (the
-  helper, the three derivations, the kept releases, `Close`'s doc
-  comment), `routes_plugin.go` and `routes_analytics.go` (the two
+  helper, the three derivations, the kept contexts and their releases,
+  `Close`'s doc comment), `routes_plugin.go` and `routes_analytics.go` (the two
   derivations move to the helper: five lines each, no behaviour
   change), `middleware_auth.go` (the `Options.*Ctx` comments), and the
   pins if they live in `server_close_internal_test.go` (the fix-env-
@@ -461,8 +545,9 @@ RULED by this spec (the reviewer rules on each):
 - R-F2: the offline listener is IN scope (the brief's rule: in scope if
   the stop path has a place; it does, `Listener.Close`, ordered before
   the database by the callers' LIFO).
-- R-F3's releases at Close: a no-op in effect, made for the
-  no-exception law.
+- R-F3's releases at Close: NOT a no-op in effect (the review of
+  record, item 2): they make the three derived contexts reliably done
+  when `Close` returns, and keep the no-exception law.
 - R-F4: no wait for the three loops.
 - R-F6's PIN B: a helper process for the graceful stop (one child boot
   per run, serial).

@@ -35,6 +35,10 @@ the entry `### The eight server reds alone under race on the quiet box
 >   the test's own remedy only after that ruling). Until then the gate
 >   reds wherever it runs.
 
+(The ledger's `service.go:1764` is the finding's own line, carried as
+written: `fillHistoryDefects` sits at `internal/query/service.go:1741`
+at this change's head, the review of record's reading, item 4.)
+
 THE LAW THE LEDGER NAMES, found by the brief's grep: no spec says
 "frozen" by that word. The law is the `api-platform` spec's "Fixture
 gate" requirement (`openspec/specs/api-platform/spec.md:24` to `:29`,
@@ -53,8 +57,8 @@ api.md:49` to `:53`):
 > deprecated versions signal via response headers. Additive changes
 > (new fields, new endpoints) never bump.
 
-and in the gate's own words (`internal/server/it_version_test.go:10`,
-its header; `:719` to `:720`, its failure message):
+and in the gate's own words (`internal/server/it_version_test.go:9`
+to `:11`, its header; `:719` to `:720`, its failure message):
 
 > // it with `testo admin openapi`); the golden test in CI keeps it
 > A diff without
@@ -76,7 +80,7 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
   `golden-latest.json`; both 27 steps, their last change `3ad0cc0c`,
   2026-11-12). Neither golden carries the key `defects` (grep: 0 in
   both).
-- The writer: `fillHistoryDefects` (`internal/query/service.go:1764`)
+- The writer: `fillHistoryDefects` (`internal/query/service.go:1741`)
   sets `items[i].Defects = []ResultDefect{}` on every case-history
   entry ("Entries without occurrences carry an empty array, never
   null", `:1740`), and the field's tag has no `omitempty`
@@ -115,18 +119,24 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
    dated version is frozen only from the first customer. The gate's
    comparison is unchanged (exact shapes, every version); the remedy
    for an intentional change is the reviewed regen, never a cut, until
-   the first customer.
+   the first customer. The requirement's existing sentence stays word
+   for word, and the amendment follows it, clearly marked.
 2. THE GOLDENS REGENERATE: `golden-2026-11-09.json` and
    `golden-latest.json`, each gaining the one `"defects": []` line in
    its `case-history` entry, by the test's own `-update-golden` under
    `just testf`, the diff read line by line in the review (two lines
    added, nothing else).
-3. THE WORDS THAT SAID THE OLD LAW say the new one: the developer docs'
-   Versioning paragraph (`api.md:49` to `:53`), the gate's failure
-   message and header comment (`it_version_test.go:10`, `:719` to
-   `:720`), the registry's comment on the dated version
-   (`apiversion.go:128` to `:131`), and a third GOLDEN REGEN entry in
-   the test's comment carrying the owner's ruling verbatim.
+3. THE WORDS THAT SAID THE OLD LAW say the new one (every place but
+   the spec, whose sentence the delta carries word for word with the
+   amendment after it): the developer docs' Versioning paragraph
+   (`api.md:49` to `:53`), the gate's header comment, its own doc
+   comment and its failure message (`it_version_test.go:9` to `:11`,
+   `:661` to `:662`, `:719` to `:720`), the milestone field-drift pin's
+   header sentence and two failure messages
+   (`it_milestone_field_drift_test.go:23`, `:80`, `:102`), the
+   registry's comment on the dated version (`apiversion.go:128` to
+   `:131`), and a third GOLDEN REGEN entry in the test's comment
+   carrying the owner's ruling verbatim.
 4. `TestAPIVersionFixtureGate` goes green on the landing; the gate's
    red-probe stays green.
 
@@ -143,6 +153,8 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
 - `internal/server/testdata/apiversion/golden-2026-11-09.json` and
   `golden-latest.json` (one line each); `internal/server/it_version_test.go`
   (comments and the failure message; no assertion changes);
+  `internal/server/it_milestone_field_drift_test.go` (its header's
+  sentence and two failure messages; no assertion changes);
   `internal/apiversion/apiversion.go` (one comment);
   `docs-site/docs/developers/api.md` (the Versioning paragraph).
 - No product code changes: no shaper, no upgrader, no registry entry,

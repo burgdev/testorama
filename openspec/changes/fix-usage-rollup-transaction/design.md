@@ -4,7 +4,10 @@ Source: the owner's ruling 4 of 2026-12-02 (`openspec/FOLLOWUPS.md`,
 `## THE OWNER'S RULINGS OF 2026-12-02 (09:10)`, carried verbatim in
 `proposal.md`), answering the question `fix-usage-view-instance-plane`
 carried BLOCKED (its design 10, item 3). Every line reference is at
-the head of the worktree (`96080b22`) and is re-read by task 1.
+the head of the worktree (`96080b22`; no code drift to `b95b2657` in the
+files this design cites, read while folding) and is re-read by task 1.
+ROUND 1 of the opus spec review of record (FIX-FIRST: two items, one
+recommended and one minor, all four folded here) is folded here.
 
 ## 1. Context: what exists, verified in the tree
 
@@ -50,9 +53,10 @@ analytics, refresh) overwrite each other row by row".
 
 `internal/db/db.go:5` to `:17` (the package comment) and `:155` to
 `:190`: SQLite's Write pool is ONE connection (`SetMaxOpenConns(1)`,
-`:189`) that begins transactions IMMEDIATELY (`&_txlock=immediate`,
-`:186`) under a 30 s busy timeout (`:162`) and WAL (`:161`); the Read
-pool is a separate connection set. Consequences: (a) two writers in
+`:190`, not `:189`) that begins transactions IMMEDIATELY
+(`&_txlock=immediate`, `:186`) under a 30 s busy timeout (`:162`) and
+WAL (`:161`); the Read pool is a separate connection set.
+Consequences: (a) two writers in
 one process serialize at `BeginTx` on the Write pool's connection;
 (b) a read on the Read pool during an open write transaction sees the
 last committed state (WAL's snapshot), whole; (c) the probes, which
@@ -106,6 +110,17 @@ through the deferred Rollback: the day's PREVIOUS set stands whole
 `tx.Commit()`'s error is the function's error, as the last upsert's
 was. Postgres needs nothing: `BeginTx(ctx, nil)` is a default
 transaction on an ordinary pool.
+
+THE CALLER PRECONDITION (the review of record's reading, re-read at the
+head): NO caller holds a write transaction when it calls the writer.
+`analytics.go:251` runs after the commit at `:234`; `quota.go:444` holds
+none; `usage_refresh.go:137` holds none. THIS MATTERS: the Write pool
+has one connection (`db.go:190`), so a nested `BeginTx` would deadlock
+(the inner call would wait for the connection the outer transaction
+holds). A caller that ever opens a transaction around this writer
+breaks the change; the code review reads it (task 5). The probes all
+run on the read pool (`usage.go:49` to `:216`), before the
+transaction.
 
 ### R-H2 The contract: atomic, still allowed to lag
 
@@ -171,23 +186,45 @@ followed; the write is `WriteUsageSnapshots(ctx, d, day, {pa: 100, pb:
 - After the write returns, the reading is the NEW set, `{pa: 100, pb:
   50, "": 150}`, in both subtests.
 
-THE RACING PIN, `TestWriteUsageSnapshotsRacingWritersLeaveTheLastWhole`:
-writer A `{pa: 100}`, global 100; writer B `{pa: 300, pb: 50}`, global
-350; a fresh day. A's hook, after `pa`, parks until B has signalled
-"started" (B signals BEFORE calling `WriteUsageSnapshots`, then runs)
-and then until B is done OR a 2 s bound passes. Then A resumes. The
-assertion after both returned: the day's rows are EXACTLY A's set
-(`{pa: 100, "": 100}`) or EXACTLY B's set (`{pa: 300, pb: 50, "": 350}`).
-On today's tree B runs to completion while A parks (its statements
-take the Write connection between A's), then A's org row lands over
-B's: `{pa: 300, pb: 50, "": 100}`, B's projects under A's org total
-(a project's bytes above the org total: impossible in a consistent
-state). RED today. After the change B's `BeginTx` waits for the Write
-connection A's transaction holds; B is not done inside the bound; A
-commits its whole set; B then writes its whole set over it: `{pa: 300,
-pb: 50, "": 350}`. GREEN. The bound is a wait on a channel with a
-timeout, never a sleep: on today's tree B's done arrives in
-milliseconds and A resumes at once.
+THE RACING PIN, `TestWriteUsageSnapshotsRacingWritersLeaveTheLastWhole`
+(SERIAL): the pin creates BOTH projects `pa` and `pb` (the writer
+writes a row for EVERY project `listProjects()` returns, `usage.go:267`
+to `:270`; the comment at `usage_rollup_test.go:65` to `:67` says "a
+per-map entry for a project with no row writes nothing", and the other
+side of that law is that a PROJECT with no map entry gets a row of
+zeros: so `pb` must exist for B's `pb: 50` to land, and A writes a
+`pb` row of its own). Writer A `{pa: 100}`, global 100; writer B
+`{pa: 300, pb: 50}`, global 350; a fresh day.
+
+- THE PARK: A and B call the SAME hook closure (B's write calls it at
+  `pa`, `pb` and `""`), so the park is keyed on nothing: the closure
+  parks on its FIRST call only (a once-flag) and every later call
+  passes through. A's first row is that first call because of the next
+  point.
+- THE START ORDER: the test starts B only after A signals that it
+  parked (a channel the first call closes before it waits). A B started
+  alongside A could finish before A's first row, and the pin would pass
+  on today's tree without testing anything.
+- THE WAIT: parked, A waits until B is done OR a 2 s bound passes (a
+  wait on a channel with a timeout, never a sleep). Then A resumes.
+- THE SETS: A's FULL set is `{pa: 100, pb: 0, "": 100}` (its `pb` row
+  of zeros, then the org row); B's is `{pa: 300, pb: 50, "": 350}`.
+  The assertion after both returned: the day's rows are EXACTLY A's set
+  or EXACTLY B's set.
+- TODAY'S RED: B runs to completion while A parks (its statements take
+  the Write connection between A's); A resumes and writes `pb = 0`,
+  then its org row: `{pa: 300, pb: 0, "": 100}`, B's `pa` under A's
+  org total with A's zero for `pb` (a mix of both passes; a project's
+  bytes above the org total: impossible in a consistent state). RED.
+- AFTER THE CHANGE: B's `BeginTx` waits for the Write connection A's
+  transaction holds; B is not done inside the bound; A commits its
+  whole set; B then writes its whole set over it: `{pa: 300, pb: 50,
+  "": 350}`. GREEN.
+
+(The sets, the red reading and the two mechanics are the review of
+record's, items 1 and 2: the first draft had A's set as `{pa: 100,
+"": 100}`, today's red as `{pa: 300, pb: 50, "": 100}`, and left the
+park and the start order open.)
 
 THE MUTANTS, each caught by the pin that can see it:
 
@@ -195,10 +232,13 @@ THE MUTANTS, each caught by the pin that can see it:
   tree): the read-between pin red at both subtests' first reading; the
   racing pin red.
 - M2, the org row written OUTSIDE the transaction after `Commit`: the
-  read-between pin red at the org row's reading on the fresh day (the
-  project rows are visible before the org row lands) and on the
-  rewrite day (the new project rows visible under the old org row at
-  that reading).
+  read-between pin red at the org row's reading on BOTH days, because
+  THE HOOK FIRES AFTER THE ORG ROW (the first draft's reading, "project
+  rows visible before the org row lands", named a window the hook
+  cannot see: review of record, item 4): on the fresh day the reading
+  at that hook is the new set, `{pa: 100, pb: 50, "": 150}`, where
+  EMPTY is required; on the rewrite day it is the same new set, where
+  the OLD set `{pa: 7, pb: 0, "": 7}` is required.
 - M3, `Commit` moved before the last project row: the read-between pin
   red at the last project row's reading (the earlier rows visible).
 - M4, the hook not called for the org row (the seam narrowed): the
@@ -225,7 +265,17 @@ and a Read-pool read during the transaction sees the committed
 snapshot. Postgres: two concurrent transactions block on the first
 one's row locks at the first conflicting upsert and proceed after its
 commit; a read sees the committed state (READ COMMITTED's statement
-snapshot). No Postgres pin is added: the two pins are SQLite unit
+snapshot). THE POSTGRES DEADLOCK GUARD, stated as an invariant (the
+review of record's recommendation): every writer upserts in the SAME
+order, the projects by id (`listProjects` uses `ORDER BY id`,
+`gc.go:275`) and then the org-total row, so two transactions cannot
+deadlock (the second blocks on the first's row locks at its first
+conflicting upsert and proceeds after the commit, never the other way
+round). The order is the writer's own, no setting; the code review
+reads it (task 5). THE ONLY WRITER of the table: the one INSERT into
+`usage_snapshots` is the upsert's (`usage.go:250` to `:261`) and there
+is no DELETE anywhere, so no other statement takes the rows' locks in
+another order. No Postgres pin is added: the two pins are SQLite unit
 tests, the Postgres quota IT keeps running under its gate, and the
 SQL is unchanged. The reviewer may rule a Postgres shape of the
 racing pin if the IT harness makes it cheap (testcontainers, gated).

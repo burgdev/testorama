@@ -18,8 +18,13 @@ item comes back BLOCKED with its wording. THE ORDER: zone S (task 2)
 first, then F and O (tasks 3 and 4, independent of each other), T with
 S (task 5), D last (task 6). SECURITY-CRITICAL SURFACES: none; the
 change touches lifecycle and stop paths only, and the one invariant
-to keep is the ORDER (the HTTP shutdown, then the server's Close, then
-the config manager's stop, then the database close) at every stop path.
+to keep is the ORDER at every stop path: on a path that served, the
+HTTP `Shutdown` first (it evaluates before the defers run), then the
+defers in LIFO order, the config manager's stop and the OTel shutdown,
+then the server's `Close`, then the database close (`mgr.Stop`, OTel,
+`closeServer`, `d.Close`, `stop`: design R-F1 and the ADDED
+requirement; the first draft's order here was wrong, review of record
+item 3).
 Vocabulary law: `testrun`/`testcase` (the gate's grep stays 0); the
 word that means "to start" spelled l-a-u-n-c-h exists nowhere in this
 change's text or code.
@@ -29,7 +34,8 @@ change's text or code.
       explicit per-branch calls, and the OTel-shuts-down-first
       consequence; R-F2: the offline listener in scope; R-F3: the one
       helper and the releases at Close; R-F4: no wait for the three
-      loops; R-F6: the three pins and their mutants, PIN B's helper
+      loops; R-F6: PIN A, PIN B, the offline pin, the Q-E5 pins and
+      their mutants, PIN B's helper
       process; R-F7: the archive order) and section 5, and on the two
       requirements of the `server-ops` delta ("Server.Close settles the
       planes it owns", MODIFIED; "Every production stop path closes its
@@ -40,12 +46,15 @@ change's text or code.
       --strict` ends `Change 'add-full-server-close' is valid`.
 - [ ] 1. THE RE-READ (zone: none, a reading; design 1). Every line
       reference of design 1 against the tree at the lane's head: the
-      six exit paths of `internal/commands/full/serve.go` after `:166`
-      and the defers in registration order; the five derivations
+      seven exit paths of `internal/commands/full/serve.go` after `:166`
+      (the redirect-listener return included; the head's `serve.go`
+      numbers sit four lower from `:253` on, the design's header says
+      why) and the defers in registration order; the five derivations
       (`server.go:414`, `:508`, `:569`; `routes_plugin.go:184`;
       `routes_analytics.go:147`) and the two settle paths that release
-      them; the eight test envs that supply a context and their
-      cleanup order; the offline callers' `onCleanup` registration
+      them; the nine test envs that supply a context and their
+      cleanup order (eight cancel before `Close`, the serial pin's
+      "jobsctx" subtest after); the offline callers' `onCleanup` registration
       order; the grep that no plane file imports `otel`. A drift is
       recorded in the DONE note with the new line; a drift that
       changes a RULING comes back as a question, never an edit of the
@@ -61,24 +70,33 @@ change's text or code.
       `release` as they call `afterStop()` and `cancelRun()` today);
       the jobs registry (`server.go:414` to `:417`), the triage
       consumer (`:508` to `:511`) and the tracker plane (`:569` to
-      `:572`) derive through it; the Server keeps the three releases
-      and `Close` calls them after its waits inside `closeOnce`
-      (R-F3); `Close` WAITS for nothing new (R-F4). `Close`'s doc
+      `:572`) derive through it; the Server keeps the three derived
+      contexts and their three releases, and `Close` calls the
+      releases after its waits inside `closeOnce`
+      (R-F3: those calls are what make the three contexts reliably done
+      when `Close` returns); `Close` WAITS for nothing new (R-F4). `Close`'s doc
       comment (`server.go:662` to `:665`) rewritten: every plane ends
-      on either the caller's context or the server's own; the three
+      on the server's own lifecycle, and a plane that takes a caller's
+      context also ends with it; the three
       loops end at their next tick and are not waited for; the
       `Options.*Ctx` comments (`middleware_auth.go:34` to `:39`, `:44`
       to `:46`) say the same. THE PINS (R-F6): `TestServerCloseEndsCallerContextPlanes`
       (a server over `bootClosePinServer` with `JobsCtx`, `TriageCtx`
       and `TrackerCtx` and roles all; every derived context done after
-      Close, the caller's three NOT) and `TestServerCloseReleasesTheLoopContexts`
-      (the three releases called by Close), each red under its named
-      mutant (the registry on `opts.JobsCtx` unchanged; the helper's
-      `AfterFunc` removed; Close not calling the releases) and green
+      Close, the caller's three NOT; red under "the registry keeps
+      `opts.JobsCtx` unchanged"), `TestServerStopEndsTheDerivedContexts`
+      (the derived contexts read after `s.stop()` ALONE, an internal
+      test with a bounded poll; red under "the helper's `AfterFunc`
+      removed", the mutant `TestServerCloseEndsCallerContextPlanes`
+      cannot see because `Close`'s releases cancel the three; the
+      existing `TestServerCloseSettlesBufferedDescribes` is red there
+      too through the plugin plane) and `TestServerCloseReleasesTheLoopContexts`
+      (the three releases called by Close; red under "Close does not
+      call the releases"), each green
       as written; the file's named-mutants header gains their entries.
-      ORACLE: `just testf '^Test(ServerClose|Plugin|Notify|Detector|Analytics|FinishedEnvs|EveryTestEnv|ServeEnvOrder)'
+      ORACLE: `just testf '^Test(ServerClose|ServerStop|Plugin|Notify|Detector|Analytics|FinishedEnvs|EveryTestEnv|ServeEnvOrder)'
       ./internal/server` green (the fix-env-planes-close oracle plus
-      the two new pins), `-count=3` on the two new pins, no race; the
+      the three new pins), `-count=3` on the three new pins, no race; the
       three `TriageCtx`/`TrackerCtx` suites and the `Roles` suite green
       (`just testf '^Test(Tracker|Triage|JS|Roles)' ./internal/server`);
       the named mutants red with their logs; `just check` is the
@@ -95,13 +113,15 @@ change's text or code.
       bounds (Shutdown 10 s + Close 15 s worst case); the
       `ctx.Done()` branch (`:311` to `:317`) unchanged otherwise (the
       Shutdown evaluates, then the defers run). THE PINS (R-F6): PIN A
-      `TestServeClosesItsServerOnEveryExit` (in-process: the
+      `TestServeClosesItsServerOnEveryExit` (in-process, booted through
+      `TESTORAMA_DB` and `TESTORAMA_STORAGE`, R-F6's names: the
       reconcile-interval exit at `:212` to `:214`; the seam ran once,
       the plane settled at its return; red under the defer-removed
       mutant and under the branch-only shape) and PIN B
       `TestServeGracefulStopClosesItsServer` (the helper process: the
-      marker after "serving on", exit 0 within 30 s, never 143; red
-      under the defer-removed mutant). ORACLE: `just testf
+      marker after "serving on", exit 0 within 30 s and NOT a
+      signal death (`ExitCode() == 0`; "never 143" is no reading, R-F6);
+      red under the defer-removed mutant). ORACLE: `just testf
       '^TestServe' ./internal/commands/full` green, PIN B serial; the
       named mutants red with their logs; the vocabulary gate 0 on the
       diff; `just check` is the master's.
@@ -109,6 +129,11 @@ change's text or code.
       `offline_test.go`). R-F2: the `Listener` carries the Testorama
       server; `Listener.Close` closes it after the `http.Server`'s
       Shutdown and before the socket closes; the doc comment says so.
+      THE BIND FAILURE (R-F2, review of record item 4): `Listen`
+      (`offline.go:383` to `:385`) returns on a `net.Listen` error
+      today with the server it built at `:382` unclosed; it builds the
+      server after `net.Listen` succeeds (the preferred shape: no
+      server exists on the failure), or closes it on that return.
       THE PIN: `TestListenerCloseSettlesItsServer` (`Listen`, `Close`,
       `<-ln.server.WaitPluginTeardown()` within the bound); red under
       the Close-line-removed mutant, green as written. The two
@@ -141,8 +166,11 @@ change's text or code.
       the helper's ownership (no leak of the `AfterFunc` or the cancel;
       the caller's context never cancelled; the releases idempotent;
       no double close), that Close waits for nothing new, that the
-      eight context sites' cleanup order is untouched, that the one
-      comment rewrite changed no code, that PIN B's child cannot
+      nine context sites' cleanup order is untouched (the serial pin's
+      subtest cancels after `Close`, as it does today), that the one
+      comment rewrite changed no code, that `Listen` leaves no server
+      unclosed on its bind failure (the bind before the build, or the
+      Close on that return: R-F2), that PIN B's child cannot
       outlive a failed test (a `t.Cleanup` kill), that the zones hold
       (no file outside S, F, O, T, D). Fix-first verdicts get a fix
       round, then a short re-read. ORACLE: the review record and, if
@@ -157,7 +185,7 @@ change's text or code.
       "Server.Close settles the planes it owns", its ADDED beside it);
       the ledger's Q-E4 and Q-E5 lines are closed with the commit. The
       DONE note carries: the committed tree's pins (PIN A, PIN B, the
-      offline pin, the two Q-E5 pins) and the mutants' reds, the
+      offline pin, the three Q-E5 pins) and the mutants' reds, the
       before (the server never closed at `Serve`'s return) and the
       after. ORACLE: the committed tree green, the DONE note,
       `npx --no-install openspec validate add-full-server-close

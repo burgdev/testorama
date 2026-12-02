@@ -107,8 +107,9 @@ THE READING OF THE TREE (this spec lane, at the head of the worktree,
    first project row and the org row finds no partial day (red on
    today's tree, green after); two writers racing through the seam
    (one parked after its first row until the other has run) leave the
-   last writer's bucket whole (red today: the parker's org row lands
-   over the other's project rows; green after).
+   last writer's bucket whole (red today: the parker resumes and its
+   remaining rows land over the other's, a row-by-row mix; green
+   after).
 
 ## Capabilities
 

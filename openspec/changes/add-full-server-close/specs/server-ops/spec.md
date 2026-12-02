@@ -5,14 +5,19 @@
 ### Requirement: Server.Close settles the planes it owns
 `Server.Close` SHALL end every background plane the server owns, and
 SHALL NOT return, past a stated bound, before the planes that write to
-the database have settled. EVERY plane the server starts ends when
-EITHER the caller's `Options.JobsCtx`, `TriageCtx` or `TrackerCtx` OR
-the server's own lifecycle is done, whichever comes first: the tus
-completion pool, the plugin plane (its audit drainer, its generation
-drainer, its watchers and the generation's host and processes), the
-analytics forward loop, the live manager, the jobs registry (with the
-remote-imports plane and the job lanes it parents), the triage consumer
-and the tracker plane. NO plane keeps a caller-owned lifetime past
+the database have settled. EVERY plane the server starts ends when the
+server's own lifecycle is done (`Close`), and a plane that takes a
+caller's context (`Options.JobsCtx`, `TriageCtx` or `TrackerCtx`) ALSO
+ends when that context is done, whichever comes first. The planes on
+the server's own lifecycle ALONE, which take no caller's context: the
+tus completion pool and the live manager. The planes that end on
+`Close` AND on a caller's context: the plugin plane (its audit drainer,
+its generation drainer, its watchers and the generation's host and
+processes) and the analytics forward loop (both on `JobsCtx`), the jobs
+registry (with the
+remote-imports plane and the job lanes it parents; `JobsCtx`), the
+triage consumer (`TriageCtx`) and the tracker plane (`TrackerCtx`). NO
+plane keeps a caller-owned lifetime past
 `Close`; the derivation is ONE helper, the same for every plane that
 takes a caller's context, and `Close` never cancels the caller's own
 context (a caller that reused it for a second server keeps it). The
@@ -88,12 +93,15 @@ Every production stop path SHALL close the `server.Server` it built:
 the full server (`internal/commands/full/serve.go`) on EVERY exit path
 after the construction (the graceful stop, the worker-only role's
 stop, a serve error, a listener or boot failure after the server
-exists), and the offline listener (`internal/offline`) in its `Close`.
-The close SHALL run AFTER the HTTP server's `Shutdown` on a path that
-served, and BEFORE the database closes (the config manager's watcher
-stopping before it is harmless: no new reload arrives, and one in
-flight is made inert by the reload guard), so the plugin host and its processes are reaped, the plugin plane's
-buffered audit rows and describe bookings are written, the analytics
+exists), and the offline listener (`internal/offline`) in its `Close`,
+its `Listen` leaving no server unclosed on a bind failure either (it
+binds before it builds, or closes the server it built before
+returning the error). The close SHALL run AFTER the HTTP server's
+`Shutdown` on a path that served, and BEFORE the database closes (the
+config manager's watcher stopping before it is harmless: no new reload
+arrives, and one in flight is made inert by the reload guard), so the
+plugin host and its processes are reaped, the plugin plane's buffered
+audit rows and describe bookings are written, the analytics
 forward loop ends and the tus completion pool drains against an open
 database. The mechanism SHALL be total by construction (one deferred
 call registered at the construction), never a per-branch discipline.
@@ -126,3 +134,9 @@ stop adds milliseconds.
 - **THEN** the Testorama server it built is closed after the
   `http.Server`'s shutdown and before the socket closes, and its
   planes are settled before the scratch database closes
+
+#### Scenario: The offline bind failure leaves no server behind
+- **WHEN** the offline `Listen` cannot bind its loopback port
+- **THEN** no `server.Server` is left unclosed: `Listen` built none (the
+  bind precedes the build) or closed the one it built before returning
+  the error
