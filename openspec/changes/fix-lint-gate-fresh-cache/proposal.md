@@ -8,9 +8,11 @@ findings through the day's warm cache and 1626 through a fresh one,
 five fresh runs agreeing. The 8 the warm cache hides are
 `contextcheck`, an interprocedural linter whose per-package results
 the cache reuses after a callee's body changed: 6 in `internal/server`
-(the baseline records 1) and 2 in `internal/triage` (recorded 48). CI
-has no warm cache, so at HEAD its lint gate is red on those two keys
-while every lane's `just lint` on this box is green. The master's
+(the baseline records 1) and 2 in `internal/triage` (recorded 48). A
+reading without the reused cache (a fresh box, a fresh lane) is red at
+HEAD on those two keys while every lane's `just lint` on this box is
+green; CI's own lint step is a separate matter, BLOCKED and out of
+scope here (design 4, the tasks' BLOCKED line). The master's
 baseline writes of the day were warm readings too, so the file carries
 the two under-counts.
 
@@ -47,12 +49,13 @@ None.
 ### Modified capabilities
 
 - `ci-release`: "The lint gate is honest" gains the fresh-private-cache
-  sentence and its scenario.
+  paragraph (two sentences) and its scenario.
 
 ## Impact
 
-- Code: `scripts/lint-baseline.sh` (one export, one line of cleanup,
-  the header's step 2 wording).
+- Code: `scripts/lint-baseline.sh` (the run line's cache prefix, the
+  cleanup's `rm -rf`, `write` keeping the upward-correction line, the
+  header's step 2 wording).
 - Baseline: `scripts/lint-baseline.txt`, two lines.
 - Specs: `fix-lint-context/tasks.md` gains the residue task line.
 - Docs: the script's own header is the gate's documentation and is

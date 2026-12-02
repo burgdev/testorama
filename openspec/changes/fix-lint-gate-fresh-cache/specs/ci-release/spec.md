@@ -19,17 +19,16 @@ weakening the refusal. The comment in
 
 The reading SHALL come from a fresh, private linter cache: the script
 SHALL point `GOLANGCI_LINT_CACHE` at a directory it creates empty for
-that one run and removes afterwards, so that the same tree reads the
-same count on every machine, a warm cache included. A count read from
-a reused cache is not evidence.
+that one run and removes afterwards, so that the count never depends
+on what an earlier run left in a cache, the caller's own cache
+included. A count read from a reused cache is not evidence.
 
-#### Scenario: A warm cache under-counts
-- **WHEN** the same tree is read twice, first through the day's warm
-  linter cache, then through a fresh private one
-- **THEN** the fresh reading counts every finding the warm one did and
-  the interprocedural ones it had hidden (`contextcheck` in
-  `internal/server` and `internal/triage` at the born reading), and
-  `just lint` uses the fresh reading alone
+#### Scenario: A caller's cache is never read
+- **WHEN** `just lint` runs with `GOLANGCI_LINT_CACHE` set by the
+  caller to a directory, warm or empty
+- **THEN** the reading equals a run of the linter on a fresh,
+  private cache of the same tree, the caller's directory is left as
+  it was, and the script's own cache directory is gone after the run
 
 #### Scenario: A finding is planted
 - **WHEN** a scratch file carries a finding in a package and linter

@@ -14,25 +14,70 @@ the script minutes before and after it read 1626, and the box's load
 at that moment was not recorded. R-C4 is the experiment that decides
 whether it is the truth under a condition the other runs lacked.
 
+The spec review of record (opus, fresh context, 2026-12-02; HEAD
+`cc88298f`, its Go tree byte-identical to `e7d94975`; golangci-lint
+2.15.0 on go1.27.3, gosec v2.29.0, contextcheck v1.1.6, 20 CPUs)
+re-took the readings read-only, on scratch under `$HOME/.tmp-ci/`
+removed after:
+
+| Run | Cache | Load before (1/5/15) | Load after | Wall | Total | `internal/server contextcheck` | `internal/triage contextcheck` | `internal/ingest gosec` (G701) | Keys |
+|---|---|---|---|---|---|---|---|---|---|
+| A | the shared warm `~/.cache/golangci-lint` (231 MB) | 3.84 10.98 9.80 | n/a | 9 s | **1623** | **6** | 48 | 68 (2) | 161 |
+| B1 | fresh private (empty dir) | 4.81 10.94 9.81 | 13.00 12.31 10.32 | 39 s | 1626 | 7 | 50 | 68 (2) | 161 |
+| B2 | fresh private (empty dir) | 13.00 12.31 10.32 | 18.04 13.66 10.85 | 41 s | 1626 | 7 | 50 | 68 (2) | 161 |
+| C | the script, `GOLANGCI_LINT_CACHE=<empty>` | 7.81 11.46 10.29 | 11.25 11.91 10.49 | 41 s | RED, exit 1, exactly 2 keys: `internal/server contextcheck: counted 7, recorded 1`; `internal/triage contextcheck: counted 50, recorded 48` | | | | |
+
+- B1 and B2 match line for line (file, line and text). The fresh
+  reading includes everything the warm one has. Fresh minus warm
+  today: `routes_plugin.go:1278`, `jsdetector_service.go:992`,
+  `jsrun.go:136` (3, not 8).
+- The warm cache's reading is not fixed. The table above reads
+  1618 / 1 / 48 for the warm cache; run A, the same cache on the same
+  Go tree, reads 1623 / 6 / 48. Runs in between have refreshed five of
+  the six server entries. A warm reading depends on what ran before
+  it, so it cannot serve as an oracle (section 3 and the spec's
+  sentence).
+- G701 tree-wide in the fresh reading: 29 (internal/db 27: the 19
+  backfill product sites plus 8 test sites; internal/ingest 2:
+  `owner_shape_seed_test.go:140`, `:200`). That matches fix-lint-gosec
+  design 3.7's "29". In 3 fresh readings the reviewer did not see the
+  39-G701 outlier.
+- Fresh cache size: 42 MB per run.
+
 ## 2. Rulings
 
 R-C1. THE READING IS FRESH AND PRIVATE. `scripts/lint-baseline.sh`
-creates an empty directory under its scratch (`$tmp/cache.XXXXXX`),
-exports `GOLANGCI_LINT_CACHE` to it before the run, and removes it with
-the scratch on every exit. The script's own environment carries no
+creates an empty directory `mktemp -d "$tmp/lint-baseline-cache.XXXXXX"`
+at step 2, passes it to the one run as a command prefix
+(`GOLANGCI_LINT_CACHE="$cache" FAIL_ON_WARNINGS=1 golangci-lint run ...`,
+no export, no subshell; a child process cannot touch its caller's
+environment anyway), and the existing EXIT trap's `cleanup` removes it
+(`rm -rf`; TERM, INT, HUP and every `fail` path covered, only SIGKILL
+leaves the named dir behind). The script's own environment carries no
 other cache setting. Why: the warm cache reuses per-package results
 after a callee's body changed, which no export-data hash records, so
-the interprocedural linters read stale; the proof is the table. A
-reused cache is never evidence, in a lane or at a landing.
+the interprocedural linters read stale; the proof is section 1's tables
+(run C is the script on the private cache, red on exactly the two
+keys). A reused cache is never evidence, in a lane or at a landing.
 
-R-C2. THE TWO KEYS ARE CORRECTED UPWARD, ONCE. At the landing the
-master runs `write` with the committed file set aside (the born mode)
-and keeps the result only if its diff against the committed file is
-exactly the two lines and the `# Regenerated` header; any other line
-and the landing stops. The upward write is lawful here and only here:
-the recorded numbers were stale readings, not a debt the ratchet
-guards; the proof is the finding list in R-C3. The header records the
-correction.
+R-C2. THE TWO KEYS ARE CORRECTED UPWARD, ONCE. At the landing, with
+task 1's script (so the reading is fresh), the master runs `write` in
+born mode on a scratch route (`LINT_BASELINE=$TMPDIR/flg-born.txt`,
+absent). The KEY LINES of that file (`grep -v '^#'`) are compared
+with the committed file's key lines; the diff must be exactly
+`internal/server contextcheck 1` to `7` and
+`internal/triage contextcheck 48` to `50`, and any other key line
+stops the landing. The committed file is then built as: the committed
+header through its `# Born` line, unchanged; one line
+`# Regenerated <day> at <sha>: 1626 findings in 161 keys (upward correction, fix-lint-gate-fresh-cache R-C2: the fresh private cache)`;
+then the scratch file's key lines. The upward write is lawful here and
+only here: the recorded numbers were stale readings, not a debt the
+ratchet guards; the proof is the finding list in R-C3. The note
+outlives the next downward `write`: that write keeps of the old header
+only the `# Born` line and writes its own `# Regenerated` line, so
+task 1's `write` carries the upward-correction line over; the
+correction line stays above the regenerated one. The commit message
+carries the proof (the 8 lines) as well.
 
 R-C3. THE 8 FINDINGS ARE THE CONTEXT CLASS'S RESIDUE. Listed by file
 and line in the task, each is a real `contextcheck` finding at HEAD:
@@ -41,9 +86,12 @@ and line in the task, each is a real `contextcheck` finding at HEAD:
 (`internal/server`, six); `jsdetector_service.go:992` and `jsrun.go:136`
 (`internal/triage`, two). `fix-lint-context` pays them: the two in its
 Z5 wave (not yet run), the six in a Z1 revisit, the same law as every
-other finding of the class (a real fix or a directive under design
-3.2's form). Until then the baseline shelters exactly these 8 and the
-lane that lowers the key reads fresh.
+other finding of the class (a real fix or a directive under
+fix-lint-context design 3.5's form). The seventh server finding,
+`routes_plugin.go:1292` (`breakerClose`), is the recorded 1, ledgered
+at fix-lint-context/tasks.md:420 and :742; so 7 = 1 recorded + 6
+residue, and 50 = 48 + 2. Until then the baseline shelters exactly
+these 8 and the lane that lowers the key reads fresh.
 
 R-C4. THE G701 VARIANCE IS INVESTIGATED, NOT GUESSED AT. One fresh
 reading counted 39 `G701` in `internal/ingest` where every other fresh
@@ -52,34 +100,69 @@ globals.go:413, labelkinds.go:44, :50, :78, :106, requirements.go:261,
 :348, :374, :395, :421, :428, :438, :445, :534, service.go:818, :835,
 :862, :1135, :2270, :2291, :2318, :2459, :2502, :2519, :2560, :2621,
 :3019, :3057, :3228, :3336, :3436, :3462, :3488, :4069, space.go:71,
-textdict.go:45). The experiment (task 3): on a quiet box, fresh caches,
-`GOMAXPROCS` at 2 and at the default, three runs each, the count per
-run, at a recorded load; then the same under a load of the box's own
-making (the triage package's focused families), the load recorded. Ruled from the result: (a) if the count is
-a function of time or load, gosec's taint analysis carries a budget and
-the gate cannot be honest with `G701` on: `.golangci.yml` excludes the
-rule with the reason, the two recorded `G701` leave the count (a lawful
-lowering), and the 39 are ledgered for `fix-lint-gosec` to evaluate by
-hand; (b) if the count is stable, the quiet reading is the truth, the
-key is corrected to it under R-C2's form, and the 37 join the gosec
-class's residue. Until the experiment the key stands at 68.
+textdict.go:45). The experiment (task 3): first the
+outlier's provenance (the tree sha and `git status --short` of the run
+that read 1663, from the ledger or the lane's log; if it is not the
+same Go tree, the variance is void and the experiment closes as (b)).
+Then gosec v2.29.0's taint source is read for a deadline, an iteration
+or path budget, or a context timeout (cited file:line). Then fresh
+caches, each run's sha, load (before and after) and wall time
+recorded, the `internal/ingest gosec` count and its G701 number,
+across: GOMAXPROCS 2 and default; golangci `--concurrency 1` and
+default; a cold Go build cache (`GOCACHE` an empty dir) and the warm
+one; quiet and under a self-made load (the triage package's focused
+families). AT LEAST 20 runs in total. Ruled from the result: (a) if
+the count on the same tree differs in ANY run, whatever the cause
+(time, load, concurrency, or none found), the gate cannot be honest
+with G701 in `internal/ingest`: `.golangci.yml` gains ONE path-scoped
+rule (`path: ^internal/ingest/`, `linters: [gosec]`, `text: G701`),
+never a global exclusion (that would drop all 29 G701 in the tree,
+among them the 19 backfill product sites that fix-lint-gosec R-LG-7
+(its design 3.7) reads one by one as a possible SECURITY fault),
+recorded as a ruling with this reason. The two stable ingest G701
+(`owner_shape_seed_test.go:140`, `:200`, R-LG-7's) leave the key (a
+lawful lowering, 68 to 66) and are ledgered to fix-lint-gosec with the
+37. The rule is removed by fix-lint-gosec once those are read by hand.
+A directive cannot serve, because `nolintlint` reports an unused
+directive on the runs where the finding is absent. R-LG-7's other 27
+G701 are untouched. (b) if 20 runs agree, the agreed count is the
+truth; if it differs from 68 the key is corrected under R-C2's form,
+and anything above 68 joins the gosec class's residue. Until the
+experiment the key stands at 68.
 
 R-C5. LANES IN FLIGHT. A lane that ran `just lint` before the landing
-read through a reused cache. Its verdict on its own diff stands where
-it is a deletion (a deletion reads the same on every cache); its "no
-new finding" claim is re-read by the master, fresh, at the landing.
+read through a reused cache. Every reading a lane took before the
+landing is void, a deletion's included (an edited callee is exactly
+what the reused cache misses); the master re-reads the lane's tree
+fresh at its landing. A lane on the scratch route re-copies the
+corrected committed file before its next `write`; the ledger tells
+each lane in flight.
 
 ## 3. The pin
 
 The script has no test of its own; the gate's pin is the reading
 itself: after the change, `just lint` on a warm box reads 1626 and
-green against the corrected file; the day's warm cache, read directly
-without the script, still reads 1618 (the two readings side by side
-are the oracle that the script no longer consults the warm cache). A
-mutant: the export removed, `just lint` reads 1618 and is red on the
-two keys (lower without lowering, and the two recorded higher counts).
+green against the corrected file; the oracle that the script never
+consults a caller's cache: `GOLANGCI_LINT_CACHE=$S/caller` (an empty
+dir; `$S` the probe's scratch dir) set by the caller, `just lint` run,
+then `$S/caller` is still empty, and the script's own
+`lint-baseline-cache.*` dir under `$TMPDIR` is gone. A reading of the
+warm cache is history-dependent (1618 in the morning, 1623 in the
+evening of the same day) and is never an oracle. THE MUTANT: the cache
+variable removed from the run line, the same probe fills `$S/caller`
+(red), restored, empty again.
+
+What the gate does not promise: the same count on every machine. The
+G701 variance (R-C4) is not ruled, and CI pins golangci-lint v2.1.0
+(`.github/workflows/ci.yaml:23`) where this box runs 2.15.0; no cache
+makes two linter versions agree. The requirement promises only that
+the count never depends on what an earlier run left in a cache.
 
 ## 4. Out of scope
 
 The 8 findings' fixes (the context class's), the G701 rule's fate
-(task 3 rules it), the linter's cache behaviour (upstream).
+(task 3 rules it), the linter's cache behaviour (upstream). BLOCKED,
+out of scope here, for the owner (the tasks' BLOCKED line; the master
+ledgers it): CI's lint step, the action's raw `golangci-lint run` with
+no baseline, its v2.1.0 pin against the box's 2.15.0, its cache
+restored between runs.
