@@ -28,7 +28,9 @@ FIELD by presence (`targetDefectId`, `target`, `defectId`, `mode`,
 garbage (a non-compiling or over-long regex, an empty pair, an unclean or
 over-long `name` or `description`), count the drops in one rate-limited
 log line per plugin per second, and refuse the answer when every entry
-is dropped. The validated set SHALL be stored on the plugin state and
+is dropped; an empty `rules` list SHALL be a valid answer (the plugin
+proposes nothing that spawn) and SHALL NOT be refused as
+every-entry-dropped. The validated set SHALL be stored on the plugin state and
 reported through a host hook fired after the spawn's state transition,
 carrying the plugin id, the rules and the spawn epoch. A refused answer
 SHALL cost the plugin its rules for that spawn and nothing else.
@@ -52,6 +54,11 @@ SHALL cost the plugin its rules for that spawn and nothing else.
 
 - **WHEN** one of three entries carries a regex that does not compile
 - **THEN** the other two are stored, the drop is counted in one rate-limited log line, and the answer is not refused
+
+#### Scenario: An empty list is a valid answer
+
+- **WHEN** a rules plugin answers `{"rules": []}`
+- **THEN** the answer is accepted, nothing is refused or dropped, the empty set is stored and reported through the hook, and the booking writes nothing
 
 #### Scenario: A plugin below 1.3.0 is never asked
 

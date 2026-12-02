@@ -71,7 +71,8 @@ above.
    zone.
 2. THE STATES. A plugin's rule lands per project as a row of the
    EXISTING `custom_patterns` table with a new `lifecycle`:
-   `proposed` (inactive by a storage CHECK and by the load predicate;
+   `proposed` (inactive by the load predicate and by every `proposed`
+   writer's `active = 0`;
    `proposed_by = plugin:<id>`), `accepted` (a human accepted it; the
    human is its author), `auto_merged` (the opt-in activated it; the
    plugin stays its author; fenced), `revoked` (ended: by the switch,
@@ -83,7 +84,8 @@ above.
    fence is the candidates load's leading sort key (human-authored
    rows first, plugin-authored after, whatever their priorities); a
    proposal can never name a target (the wire refuses the field, the
-   storage CHECK refuses the row); an auto-merged rule is stored
+   writers spell the NULL, and a cross-column CHECK refuses an
+   `auto_merged` row that carries one); an auto-merged rule is stored
    standalone with the routing flag OFF so its matches arrive as
    suggestions on its own pattern-born defect and never as an attach,
    and the computed ladder proceeds untouched; one switch (the opt-in,
@@ -128,7 +130,9 @@ above.
   key, the gated cell, the running filter), `custom_patterns.go` (the
   view's fields, the verbs' lifecycle guards), a new `plugin_rules.go`
   (the propose, merge, accept, revoke and opt-in paths), one line of
-  `plugindetector.go` (the host interface), and the tests.
+  `plugindetector.go` (the host interface), `defect_merge.go` and
+  `overrides.go` (the hand-written paths' adoption of a plugin row,
+  design R-R10 and R-R14), and the tests.
 - `internal/server/routes_plugin.go` (the rules event, its drainer, the
   per-project booking), `routes_custom.go` (the four handlers),
   `openapi.go` (the route table and its golden), one end-to-end file.

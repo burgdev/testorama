@@ -39,7 +39,9 @@ confirming it writes the `custom`-kind link, never a match steal);
 `auto_merge` on attaches directly. A STANDALONE custom with `auto_merge` off
 (the shape only an auto-merged plugin rule holds; the human create and edit
 verbs never write it) SHALL let the computed match land untouched and SHALL
-mint one confirm-gate suggestion on the pattern-born defect, never an attach,
+mint a confirm-gate suggestion on the pattern-born defect for each distinct
+failure shape it matches (the mint is keyed on the failure's computed
+fingerprint, never on the rule), never an attach,
 never a custom-kind link, never a suppression; a `proposed` plugin rule SHALL
 not participate in matching at all. Failures with no
 surviving trace frames SHALL participate via the message-only tier. An inactive
@@ -151,8 +153,10 @@ fields and new routes). The web section SHALL list `proposed` and
 `auto_merged` rows with their provenance (the plugin id, the key, the
 author), SHALL offer Accept (the editor prefilled with the proposal; its
 save is the accept) and Revoke on them and not Delete, SHALL show the
-switch per plugin with its consequence in words ("N proposals waiting will
-be merged") and disabled with its reason for a reader who cannot flip it,
+switch per plugin with its consequence in words ("N proposals waiting,
+about to be merged": the count at the last read; the flip's answer carries
+the true merged, superseded and skipped counts) and disabled with its
+reason for a reader who cannot flip it,
 SHALL show every id under the ULID display law (`CPT-` plus the last 7,
 the full id in the title), and SHALL follow the `testorama-design` skill
 and the `ui/` primitives and laws with screenshot evidence at 390, 820
@@ -176,7 +180,7 @@ and 1440 in both themes and the opus UI review.
 #### Scenario: A reader sees the switch, an admin flips it
 
 - **WHEN** a viewer and a project admin open the section
-- **THEN** both see the switch with its waiting count and the admin's identity on the row, the viewer's control is disabled with its reason, and the admin's flip answers 200 with the counts of what it did
+- **THEN** both see the switch with its waiting count and the admin's identity on the row, the viewer's control is disabled with its reason, and the admin's flip answers 200 with the true counts of what it did (merged, superseded, skipped)
 
 #### Scenario: A plugin id that was never loaded
 

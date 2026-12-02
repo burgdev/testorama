@@ -29,7 +29,7 @@
   fingerprint) by `uq_suggestions_live_fp` (migration 00006).
 - A standalone create forces the routing flag ON
   (`custom_patterns.go:256`, "standalone attaches directly") and mints
-  its pattern-born defect in the same transaction (fix 9, `:204`
+  its pattern-born defect in the same transaction (fix 9, `:290`
   onward). The DB's CHECK on `mode` does not tie `supplement` to a
   target; only the API refuses a standalone supplement.
 - The customs kind (`internal/triage/customs_kind.go`) is a VIEW over
@@ -129,7 +129,12 @@
 
 Each ruling names its why; a deliberate departure from the advice's
 letter would be named here as such. None departs: every ruling is the
-advice's letter made concrete in this tree.
+advice's letter made concrete in this tree. THE OPUS REVIEW OF RECORD
+(round 1, FIX-FIRST on nine items, its rulings on Q-R1 to Q-R8:
+`_work/briefs/spec-review-plugin-supplied-rules.round1.md`) IS FOLDED:
+its fixes and rulings are marked REVIEW ROUND 1 where they land. Two of
+its findings were PROVEN, not argued, by SQLite 3.37 probes (FIX 1, the
+identity index; FIX 2, the merge's collision with the pair index).
 
 ### R-R1 The states: four new, one pre-existing
 
@@ -153,11 +158,19 @@ auto_merged | revoked`.
   plugin stays the author (`created_by = proposed_by`); `accepted_by`
   is the admin whose opt-in allowed it. Fenced (R-R4 to R-R6).
 - `revoked`: ended. `revoked_kind` says by what: `optin_off` (the
-  switch, R-R6), `superseded` (a newer content of the same key was
-  accepted or merged, R-R10), `human` (a human's revoke). `active = 0`.
+  switch, R-R6), `superseded` (a NEWER content of the same key went
+  live: accepted by a human, merged by the switch or chosen at the
+  switch's ON as the key's newest waiting content; ONE law in every
+  place, R-R8 and R-R10; REVIEW ROUND 1, FIX 6), `human` (a human's
+  revoke). `active = 0`.
 
 The identity of a plugin's proposal is `(project_id, proposed_by,
-rule_key, content_hash)` (a unique index). A plugin that changes a
+rule_key, content_hash)` (a unique index, PARTIAL on `WHERE proposed_by
+<> ''`, section 4.1: every row that exists today reads `('', '', '')`
+on the identity columns, and an unpartial index would refuse a
+project's second rule at migration time and a human's second create
+after it; REVIEW ROUND 1, FIX 1, proven by a SQLite probe). A plugin
+that changes a
 rule's regex proposes a NEW content: a new row, `proposed` again, never
 a silent edit of a live one. The content hash covers the regex pair
 only (a renamed rule with the same regex is the same proposal; its
@@ -189,8 +202,36 @@ is the one change that must never reach a live row without a human.
   deprecation named (permanent, like a wrong api range), and the
   deprecated constant and its protocol row go with it. The first-party
   format plugins declare `>=1.0.0 <2.0.0` and negotiate the host's
-  current version, so none of them changes. (Q-R1, non-gating, carries
-  the alternative: the removal as a change of its own before this one.)
+  current version, so none of them changes. RULED (Q-R1, REVIEW ROUND
+  1): the removal rides this bump, decided by the house law above plus
+  the owner's ruling 3 of 2026-12-02 ("We are in alpha without customer,
+  just add breaking api changes", carried verbatim in
+  `openspec/changes/fix-usage-rollup-transaction/proposal.md`),
+  PROVIDED the test double's default answer moves, below.
+  THE TEST DOUBLE'S DEFAULT ANSWER MOVES (REVIEW ROUND 1, FIX 7):
+  `testplugin/main.go` answers 1.0.0 unless `TESTPLUGIN_API` is set
+  (`:306-309`; its header, `:43`, documents that default), so every
+  test that declares `provider:results.format` over the double WITHOUT
+  the variable would be REFUSED at spawn by the new law:
+  `internal/server/it_plugins_test.go` (`:144`, `:650`, `:675`),
+  `internal/ingest/plugin_activation_test.go` (`:83`),
+  `internal/importfmt/pluginadapt_test.go` (`:78`, `:88`, `:98`,
+  `:330`), and the plugin package's own `host_test.go` (`:84`),
+  `events_test.go` (`:27`), `host_admin_test.go` (`:26`) and
+  `format_test.go`. Zone P moves the default to the host's CURRENT
+  version and honors 1.0.0 only when `TESTPLUGIN_API` says so; the
+  three foreign packages (`internal/server`, `internal/ingest`,
+  `internal/importfmt`) are NOT edited and stay green through the
+  double, and task 1's oracle runs their plugin tests beside the
+  package's own. `TestFormatRegistrationLegacyList` (`format_test.go:108`)
+  pins the adapter itself and is REPLACED by
+  `TestImportFormatsListRemovedAt130`. The files that NAME the method
+  and were not in the zone's list join zone P (section 5):
+  `internal/plugin/gendocs/main.go:76` (the deprecation sentence),
+  `manifest.go:132` (the `Formats` comment), `resources.go:101` (the
+  capability's description, already P's) and `examples/plugins/hello/main.go`
+  `:14` and `:131` (the dead `importFormats.list` case and its comment
+  go; the example declares `>=1.0.0 <2.0.0` and speaks `format.describe`).
 - The call: once per process spawn, after `initialized` and after the
   detector describe when the plugin declares both, under the call
   budget (`DefaultCallTimeout`, 5 s), params `{}`. The host sends NO
@@ -216,7 +257,11 @@ is the one change that must never reach a live row without a human.
   the field; CONTENT garbage drops the ENTRY and counts it in a
   rate-limited log line (a non-compiling regex, an over-long regex, an
   empty pair, an unclean or over-long `name` or `description`). A
-  plugin whose every entry is dropped is a refused answer.
+  plugin whose every entry is dropped is a refused answer. AN EMPTY
+  LIST IS A VALID ANSWER (REVIEW ROUND 1, FIX 6): `{"rules": []}` is a
+  plugin that proposes nothing this spawn, booked as the no-op it is
+  (R-R8); "every entry dropped" names a NON-EMPTY answer all of whose
+  entries were dropped.
 - REFUSED BY PRESENCE (the describe's `refines` precedent): an entry
   carrying `targetDefectId`, `target`, `defectId`, `mode`, `autoMerge`
   or `priority` refuses the whole answer. These are exactly the
@@ -230,12 +275,16 @@ is the one change that must never reach a live row without a human.
 - The validated set is stored on the plugin state (the describe's
   shape) and reported through a NEW hook `Options.OnDetectorRules`
   (`DetectorRulesEvent{PluginID, Rules, Epoch}`), fired after the state
-  transition like the describe's, never on the supervise goroutine's
-  critical path. A plugin that declared the capability but negotiated
+  transition like the describe's: a NON-BLOCKING HAND-OFF on the
+  supervise goroutine, where the describe's hook runs after the state
+  transition (`host.go:115-124`, `:2072`), consumed by the server's
+  drainer on its own goroutine (REVIEW ROUND 1, A2). A plugin that
+  declared the capability but negotiated
   below 1.3.0 is never asked (a warning, the detector block's shape).
 - The test double gains `TESTPLUGIN_RULES` (`ok` with N rules,
   `garbage-structural`, `garbage-content`, `target-field`, `hang`), the
-  `TESTPLUGIN_DETECTOR_MODE` precedent.
+  `TESTORAMA_TESTPLUGIN_DETECTOR_MODE` precedent (`testplugin/main.go:70`;
+  REVIEW ROUND 1, A3).
 
 WHY: the advice's "a `detector.rules` wire method"; the describe's
 validation law reused because it is the house's proven text law for
@@ -251,15 +300,23 @@ ever route to a defect IT bore (its pattern-born defect, minted by the
 host's existing standalone path), never to a defect a human linked. It
 is never `replace` over anything. The cross-column law (an `auto_merged`
 row has a NULL target, `mode = supplement` and the routing flag 0) is
-the WRITERS': every lifecycle write is one of the sqlc compare-and-set
-statements (section 4), which spell the fenced columns literally and
-name the from-state in their WHERE; a db surface test drives each
-unlawful transition through the generated code and reads 0 rows (the
+the WRITERS' AND THE ENGINE'S: every lifecycle write through the verbs
+is one of the sqlc compare-and-set statements (section 4), which spell
+the fenced columns literally and name the from-state in their WHERE,
+and the hand-written paths that reach a plugin row adopt it before a
+human's write lands (R-R10); a db surface test drives each unlawful
+transition through the generated code and reads 0 rows (the
 `js_detectors` surface precedent, `db.TestJSDetectorGenerationsSurfaceIsImmutable`,
-minus its trigger). If the up/down cycle test on both dialects proves
-SQLite accepts an `ADD COLUMN` CHECK that names another column, the lane
-adds the three as column CHECKs too; the writers' law holds either way
-(Q-R2, non-gating).
+minus its trigger). THE CROSS-COLUMN CHECK IS TAKEN TOO (Q-R2, RULED,
+REVIEW ROUND 1): the migration's `lifecycle` column carries a CHECK
+naming the three fenced columns (section 4.1), so an `auto_merged` row
+with a target, a `replace` mode or the flag on is refused by the ENGINE,
+not only by the writers. The review proved the writers' law alone does
+not hold: two hand-written paths reached the row around the verbs
+(R-R10's adoption law). SQLite 3.37 accepts and enforces a CHECK on
+`ADD COLUMN` that names other columns, and `DROP COLUMN` still works
+under it (probed); Postgres is the up/down cycle test's to prove (task
+2). No trigger.
 
 WHY: "it can never be a `replace` over a defect a human linked" is
 strongest when the thing it forbids cannot be said on the wire at all.
@@ -275,16 +332,31 @@ the pass's switch (`custom_matcher.go:247`) attaches ANY standalone. So
 the switch gains one line: the standalone branch attaches only when
 the flag is ON; a standalone with the flag OFF falls through to the
 `default` branch (`:253`), which is the supplement+off cell: the
-computed ladder proceeds UNTOUCHED and the rule's contribution is ONE
+computed ladder proceeds UNTOUCHED and the rule's contribution is a
 confirm-gate suggestion on its pattern-born defect. THE CONSEQUENCE,
 stated: an auto-merged rule never attaches a failure, never suppresses
-the computed ladder, never writes a link, and never touches a defect it
-did not bear; the most it does is put a shape in the queue for a human
-(one OPEN suggestion per fingerprint, `uq_suggestions_live_fp`), and,
-as every tier-0 suggester, its suggestion outranks the message-only
-tier's hint when the computed ladder misses. A hostile `.*` rule
-auto-merged by an opt-in therefore queues ONE suggestion, not a flood,
-and attaches nothing. The human API keeps its law: a HUMAN cannot
+the computed ladder, never writes a link, and never writes a defect's
+STATE; the defect it names is its pattern-born one, minted at the merge
+or REUSED when the pattern hash already owns a defect (a deleted human
+rule's survivor, by the standalone-clear ruling, or a deactivated rule's
+live one: the
+reuse is the create path's own probe, so the defect a merged rule names
+may be one a human's rule once bore; REVIEW ROUND 1, FIX 5 corrects "a
+defect it did not bear", and the one thing it can never be is a defect
+a human LINKED, R-R3); the most it does is put shapes in the queue for a
+human. THE BOUND, STATED HONESTLY (REVIEW ROUND 1, FIX 3): the mint is
+keyed on the FAILURE's computed fingerprint (`matcher.go:245-247`, the
+upsert on `uq_suggestions_live_fp`, `00006:125-127`), never on the
+rule's pattern, and it fires beside a ladder attach (`matcher.go:171-181`),
+so a hostile `.*` rule auto-merged by an opt-in opens ONE
+medium-confidence suggestion per DISTINCT failure shape the project
+sees, shapes already attached to known defects included: N shapes give
+N open suggestions, each naming the rule's pattern-born defect. That is
+the opt-in's real cost, bounded by the project's shape count and by
+nothing else; the rule attaches nothing, and the switch OFF leaves 0 of
+its suggestions open (R-R6). As every tier-0 suggester, its suggestion
+outranks the message-only tier's hint when the computed ladder misses.
+The human API keeps its law: a HUMAN cannot
 create a gated standalone (the existing 400 "auto_merge needs a
 signature reference"), the cell is reached only by the auto-merge
 writer; the accept body may choose it only through a ref'd
@@ -327,23 +399,58 @@ every instant rather than at merge time.
   oracle, not this sentence). The read rides
   `defects:read` so the section can SHOW the switch to every reader
   who can see the proposals, disabled with its reason for those who
-  cannot flip it. `TestRBACRouteTableRoleColumns` is the boundary's
-  oracle (Q-R3, non-gating: the alternative is `project-settings:write`,
-  the maintainer's rung, if the owner reads "project admin" loosely).
+  cannot flip it. THE ORACLES (REVIEW ROUND 1, FIX 8):
+  `TestRBACRouteTableRoleColumns` (`it_rbac_test.go:81-101`) walks the
+  ORG roles and its `admin` is the content-blind org admin, so it is the
+  ORG columns' oracle (owner granted; viewer, developer, maintainer and
+  the org admin refused); the PROJECT-role column is
+  `it_plugin_rules_test.go`'s leg (zone S): an org DEVELOPER carrying a
+  project `admin` override answers 200 on the PUT and the row is
+  written, the same developer with a project `maintainer` override
+  answers 403 before any handler runs, and a mutant that makes the PUT
+  an instance-plane lane again (its class today, `routes.go:786-795`)
+  turns the admin leg red. RULED (Q-R3, REVIEW ROUND 1):
+  `plugins:write` at the project plane, admin only, the advice's "a
+  project admin has opted", provided that leg exists. The actor may be
+  the admin's API key: a key an operator hands a plugin as its
+  credential would let that plugin flip its own switch (a plugin's own
+  `torp_` token cannot call the API, `routes_plugin.go:1436-1461`);
+  requiring a human session for the PUT is the owner's call, non-gating
+  (section 8, Q-R9).
 - ON: one transaction sets the row (`set_by`, `set_at`) and
-  auto-merges EVERY `proposed` row of that plugin in that project
-  (R-R8), one audit row per merge (R-R7) and one `pattern.opt_in` row
-  naming how many merged. WHAT YOU SEE IS WHAT MERGES: the switch shows
-  "N proposals waiting will be merged" before it is flipped.
+  auto-merges, per key, the NEWEST `proposed` content of that plugin in
+  that project (R-R8; REVIEW ROUND 1, FIX 6: a merge supersedes the
+  key's other contents), one audit row per merge (R-R7) and one
+  `pattern.opt_in` row naming how many merged, how many were superseded
+  and how many were SKIPPED (a held pair, a voided pattern-born defect:
+  R-R8's gates; REVIEW ROUND 1, FIX 2 and FIX 5); the PUT's answer
+  carries the same counts. THE COUNT BEFORE THE FLIP is the count at the
+  last read ("N proposals waiting will be merged"): a proposal that
+  lands between the read and the flip merges too, and the answer's
+  count is the true one (REVIEW ROUND 1, A1: no expected-count
+  precondition; the UI words it "about to be merged").
 - OFF: one transaction clears the flag and REVOKES every `auto_merged`
   row of that plugin in that project (`revoked_kind = optin_off`),
   running each row through the existing release pass
   (`releaseCustomTx`: a standalone's occurrences keep their links by
   the standalone-clear ruling, so there is nothing to release but the
-  row's liveness; the pattern-born defects live on), one audit row per
-  revocation and one `pattern.opt_in` row naming how many. `accepted`
-  rows are NOT touched: a human ratified each. `proposed` rows stay
-  proposed (inert). Turning the switch off and on again is a cycle an
+  row's liveness; the pattern-born defects live on), THE SUGGESTIONS'
+  LAW (REVIEW ROUND 1, FIX 3): every OPEN suggestion the revoked rows
+  put in the queue is DISMISSED in the same transaction (`state =
+  'dismissed'`, `resolution = 'dismiss'`, no `dismissed_until`: the
+  house's sticky dismiss, so a later failure of the shape bumps the row
+  silently and nothing resurfaces); the suggestion row carries no
+  pattern id (the mint is the pass's, keyed on the failure's shape), so
+  the join is `defect_id` among the revoked rows' pattern-born defects
+  and `proposed_by = 'custom'`; after OFF the plugin's suggestions number
+  0 open, which is what makes "every rule gone at once" true. The same
+  dismiss rides a human's revoke and a supersede (R-R10, R-R8). One
+  audit row per revocation and one `pattern.opt_in` row naming how many.
+  `accepted` rows are NOT touched: a human ratified each. `proposed`
+  rows stay proposed (inert). THE OFF APPLIES FROM THE NEXT BATCH: the
+  candidates load once per project per batch (`overrideBatchCache`), so
+  a batch that loaded before the flip finishes on the old set (REVIEW
+  ROUND 1, A6). Turning the switch off and on again is a cycle an
   admin can reason about: every rule the plugin merged is gone at once,
   and nothing comes back without the plugin proposing it again.
 - RE-PROPOSAL: at a later `detector.rules` booking with the switch ON,
@@ -372,9 +479,9 @@ not-running silence covers the disable half without a write.
 | action | actor | target | when | how |
 |---|---|---|---|---|
 | `plugin.rules_rejected` | `system` | `plugin:<id>` | a refused `detector.rules` answer, once per refused spawn | the host's audit sink |
-| `pattern.propose` | `plugin:<id>` | `plugin-rules:<pluginId>@project:<id>` | a booking that changed something (new proposals, merges, tombstones skipped) | IN the booking transaction |
+| `pattern.propose` | `plugin:<id>` | `plugin-rules:<pluginId>@project:<id>` | a booking that changed something, or skipped something (new proposals, merges and re-merges, tombstones skipped, held pairs skipped, voided pattern-born defects skipped, siblings superseded; REVIEW ROUND 1, FIX 2, FIX 5 and FIX 6) | IN the booking transaction |
 | `pattern.auto_merge` | `plugin:<id>` | `pattern:<id>` | EVERY auto-merge and re-merge | IN the same transaction as the merge |
-| `pattern.opt_in` | the admin (`user:<id>`, or the key) | `plugin-opt-in:<pluginId>@project:<id>` | the switch flips, either way | after commit (the human path's law) |
+| `pattern.opt_in` | the admin (`user:<id>`, or the key) | `plugin-opt-in:<pluginId>@project:<id>` | the switch flips, either way | after commit (the human path's law); names merged, superseded and skipped |
 | `pattern.accept` | the human | `pattern:<id>` | an accept | after commit |
 | `pattern.revoke` | the human, or `system` | `pattern:<id>` | a human revoke; one per row the switch revokes | the human's after commit; the switch's IN its transaction |
 
@@ -402,7 +509,47 @@ the identity probe `(proposed_by, rule_key, content_hash)`; absent and
 under the cap: INSERT `proposed` (then merge if the switch is ON);
 present and `proposed` with the switch ON: merge; present and
 `revoked` by the switch with the switch ON: re-merge; otherwise a
-no-op. BOUNDS: at most 100 rules per call (R-R2) and at most 100
+no-op. THE MERGE'S GATES (REVIEW ROUND 1, FIX 2 and FIX 5; each leaves
+the row `proposed`, counts it in the summary row and never fails the
+project's transaction): (a) THE PAIR IS HELD. `uq_custom_patterns_pair`
+(`00056_custom_patterns.sql:73-75`) allows one ACTIVE row per
+(project, `message_re`, `trace_re`), so `MergePluginRule` and
+`RemergeRevokedPluginRule` setting `active = 1` would fail the index
+when an active human rule, another plugin's `auto_merged` rule or a
+sibling already holds the pair; the booking being ONE transaction per
+project, the whole project's booking would fail at EVERY spawn and the
+ON flip too (proven by a SQLite probe). RULED: the merge probes the
+pair first (`dupActivePatternTx`, the existing probe, the same
+transaction) and SKIPS a held pair: the row stays `proposed`, the
+summary row and the ON answer count it. THE REVERSE CASE is the
+create path's own law, pinned: a human create of a pair an active
+plugin row holds answers 409 naming the row (`dupActivePatternTx`
+reads any active row whatever its lifecycle). (b) THE PATTERN-BORN
+DEFECT IS VOIDED. The merge mints through the create path's reuse probe
+(`patternBornDefectAnyStateTx`, any state) but NEVER its reactivation
+(`custom_patterns.go:309-328` flips an `invalid` defect back to `new`):
+a hash whose defect reads `invalid` (a human voided it) stops the
+merge, so an auto-merge can never reverse a human's void with no human
+involved; the row stays `proposed`, is counted as voided, and a later
+ACCEPT may reactivate the defect as the create path does today (a
+human's hand). The auto-merge writer never writes `defects.state`; the
+mint is extracted from the create path into `mintPatternBornTx` with an
+explicit reactivate flag (task 3). (c) ONE LIVE CONTENT PER KEY (REVIEW
+ROUND 1, FIX 6): a merge supersedes the key's other contents exactly
+as an accept does (R-R10): every other `proposed` or `auto_merged` row
+of the same `(proposed_by, rule_key)` becomes `revoked` with
+`revoked_kind = superseded`, its open suggestions dismissed (R-R6's
+suggestions' law), counted in the summary; and the switch's ON merges
+only the NEWEST `proposed` content per key (`created_at`, then id) and
+supersedes the rest, so contents A and B of one key are never both
+live. A KEY MISSING FROM A LATER ANSWER changes nothing: the wire
+carries no withdrawal and the host infers none from silence (a refused
+answer books nothing; a short answer is the plugin's whole answer,
+validated as such); the key's rows stay live-or-waiting until the
+switch or a human ends them and count toward the cap, so a plugin that
+rotates keys faster than a human revokes reads its cap refusal in the
+summary row (section 8, Q-R10, non-gating). An EMPTY answer
+(`{"rules": []}`) books nothing and changes nothing. BOUNDS: at most 100 rules per call (R-R2) and at most 100
 live-or-waiting rows (`proposed`, `auto_merged`, `accepted`) per
 plugin per project (`pluginRulesCap`); a rule beyond the cap is counted
 in the summary row and not written. The first sight of a plugin writes
@@ -453,8 +600,34 @@ the regexes, not from a priority it cannot send.)
 - `POST .../{id}/revoke`, body `{note?}`, scope `defects:write`, on any
   plugin-origin row (`proposed`, `accepted`, `auto_merged`): the row
   becomes `revoked` with `revoked_kind = human`, `revoked_by` the
-  actor; a live row runs the release pass first. 400 on an `authored`
+  actor; a live row runs the release pass first and its open
+  suggestions are dismissed in the same transaction (R-R6's
+  suggestions' law). 400 on an `authored`
   row (`pattern-not-plugin-authored`); a second revoke is a 200 no-op.
+- THE HAND-WRITTEN PATHS ADOPT (REVIEW ROUND 1, FIX 4): three
+  hand-written writers of `custom_patterns` are not the project-level
+  verbs, and two of them reached a plugin row around the fence:
+  `repointCustomsTx` (`defect_merge.go:313-357`: the merge's re-point,
+  which fills `target_defect_id` on any ACTIVE standalone row whose
+  pattern-born defect is the merge's source), `upsertDefectCustomTx`
+  (`overrides.go:108-195`: the per-defect pattern PUT and the merge's
+  broaden step, which rewrites the pair and sets `mode = 'replace'` on
+  the row that targets the defect), and `ClearPatternOverride`
+  (`overrides.go:244-252`: the per-defect pattern DELETE). Each is a
+  HUMAN act under `defects:write` with a named actor, and each reaches
+  only ACTIVE rows (`defectCustomIDsTx` and the standalone walk filter
+  `active = 1`), so `proposed` and `revoked` rows are never touched.
+  A human act that MODIFIES an `auto_merged` row ADOPTS it first, on the
+  same `*sql.Tx`, through the accept's compare-and-set
+  (`AcceptPluginRule`: `accepted`, `created_by = accepted_by = the
+  actor`, a `pattern.accept` row naming the path), so the fence's
+  columns are left by a human's hand BEFORE the re-point or the rewrite
+  lands; without the adoption the cross-column CHECK (R-R3) refuses
+  the write and fails the whole merge. The per-defect DELETE deletes
+  the row as it does today (the surface's DELETE law, next bullet).
+  Oracles: `TestPluginRuleMergeRepointAdopts`,
+  `TestPluginRuleOverrideUpsertAdopts`,
+  `TestPluginRuleOverrideClearDeletesAPluginRow` (section 3).
 - `DELETE` is unchanged for every lifecycle (a deleted proposal returns
   at the plugin's next spawn; the verb that keeps it away is revoke).
   The UI offers revoke, not delete, on plugin-origin rows.
@@ -470,21 +643,24 @@ The exact >10% preview (`previewPatternPair`) runs at ACCEPT (R-R10).
 It does NOT run at auto-merge: it walks every failure of the project,
 per proposal, and at P x M per spawn it could not fit the booking's
 bounded attempt; and the confirm gate already bounds what a broad rule
-costs (one suggestion, R-R4). Q-R4 carries the question whether a broad
-proposal should wait for a human instead of merging.
+costs (R-R4's honest bound: one suggestion per shape it matches).
+RULED (Q-R4, REVIEW ROUND 1): no breadth check at auto-merge, the
+advice listing five fences and not six, PROVIDED the cost is stated
+honestly, which R-R4 does; the owner may reopen it after reading that
+number (section 8).
 
 ### R-R12 No MCP verb, no boot key, no first-party rules pack
 
 - The MCP surface gains no verb for accept, revoke or the opt-in: the
   JS authoring ruling's posture ("authoring executable content stays on
   the human-in-the-loop GUI/HTTP lanes") applies to a trust switch and
-  to the act that makes a plugin's regex a routing rule (Q-R5,
-  non-gating).
+  to the act that makes a plugin's regex a routing rule (Q-R5, RULED:
+  the house posture).
 - No boot key: the caps are constants (`pluginRulesCap = 100`,
   `pluginRulesPerCall = 100`, `pluginRulesRegexCap = 2 KiB`), the
   switch is a row.
 - The first-party and example plugins declare no rules capability in
-  this change (Q-R6, non-gating).
+  this change (Q-R6, RULED: scope; the advice names none).
 
 ### R-R13 No dated API version cut
 
@@ -492,7 +668,10 @@ The custom-patterns list gains fields and the route table gains four
 routes; nothing existing is renamed or removed. The fixture gate's
 scenario does not cover the custom-patterns routes, and the house's
 precedent for additive fields is "NO version cut, additive-within-major
-per the API law" (`it_version_test.go`, 2026-11-06). The OpenAPI golden
+per the API law" (`it_version_test.go`, 2026-11-06), and the owner's
+ruling 3 of 2026-12-02 ("We are in alpha without customer, just add
+breaking api changes") stands behind R-R2's removal in the same spirit
+(REVIEW ROUND 1, A4). The OpenAPI golden
 is regenerated.
 
 ### R-R14 The archived customs files are edited here, by ruling
@@ -506,9 +685,17 @@ standalone branch of the switch at `:247`, the candidates' running
 filter after the load) and `internal/triage/custom_patterns.go` (the
 API view's new fields and column list, the lifecycle guards on `PATCH`
 and the accept and revoke verbs), adds `internal/triage/plugin_rules.go`
-and one line to the `PluginHost` interface (`plugindetector.go:103`).
-It does NOT edit `customs_kind.go`, `matcher.go`, `overrides.go`,
-`retriage.go` or `custom_backfill.go`; the allow-list test and the
+and one line to the `PluginHost` interface (`plugindetector.go:103`),
+whose only other implementer is the test stub `fakePluginHost`
+(`plugindetector_test.go:732-738`, in zone T's file list: REVIEW ROUND
+1, FIX 9b). REVIEW ROUND 1, FIX 4 EXTENDS THE RULING: this change also
+edits `internal/triage/defect_merge.go` (`repointCustomsTx`: the
+adoption before the standalone re-point) and `internal/triage/overrides.go`
+(`upsertDefectCustomTx`: the adoption before the rewrite;
+`ClearPatternOverride` under the adoption law's test), both zone T,
+because those two paths reached a plugin row around the verbs (R-R10).
+It does NOT edit `customs_kind.go`, `matcher.go`, `retriage.go` or
+`custom_backfill.go`; the allow-list test and the
 order-law test stand untouched.
 
 ## 3. The five guards, each with its oracle
@@ -518,20 +705,28 @@ order-law test stand untouched.
 | 0 | a proposed rule is inactive, `proposed_by = plugin:<id>` | the load predicate names the acting lifecycles; every `proposed` writer writes `active = 0` | `internal/triage`: `TestPluginRuleProposedMatchesNothing` (a failure matching a proposed rule attaches by the computed ladder and mints no suggestion; red if the load predicate drops the lifecycle arm); `internal/db`: the surface test reads `active = 0` and `proposed_by` on every `proposed` row it writes |
 | 0b | accepting records the human as its author | the accept's compare-and-set writes `created_by = accepted_by = actor` | `TestPluginRuleAcceptRecordsTheAuthor` (red if the statement keeps the plugin as `created_by`) |
 | 1 | priority capped below every human-authored rule | the ORDER BY's leading CASE key | `TestPluginRuleFenceHumanFirst` (a human rule at priority -100 and an auto-merged rule at 100 match one failure: the human one answers; red under the old ORDER BY) |
-| 2 | never a `replace` over a defect a human linked | no target on the wire (refused by presence); the row is standalone by the writers | `internal/plugin`: `TestRulesRefuseTargetField` (an entry with `targetDefectId` refuses the answer, the audit row names the field); `internal/triage`: `TestPluginRuleAutoMergeIsStandalone` (the merged row has a NULL target, `supplement`, flag 0; red if the writer copies any input field); the db surface test |
-| 3 | the confirm gate stays | the gated standalone cell: flag 0, the switch's new line | `TestPluginRuleAutoMergedSuggestsNeverAttaches` (a failure matching an auto-merged rule and a computed fingerprint: the computed match lands, ONE open suggestion names the pattern-born defect, no custom link, no match on the pattern-born defect; red if the standalone branch attaches again) |
-| 4 | one switch disables or revokes every rule of that plugin at once | the opt-in row; OFF revokes in one transaction; not-running silences | `TestPluginRuleOptInOffRevokesEveryMergedRule` (three merged rows, OFF, all three `revoked` with `optin_off`, three `pattern.revoke` rows, none loads; a second plugin's rows untouched); `TestPluginRuleOptInOnMergesTheWaiting` (two waiting, ON, both merged, two `pattern.auto_merge` rows); `TestPluginRuleSilentWhenPluginNotRunning` (a stub host answering false: the row does not load) |
+| 2 | never a `replace` over a defect a human linked | no target on the wire (refused by presence); the row is standalone by the writers, by the hand-written paths' adoption and by the cross-column CHECK | `internal/plugin`: `TestRulesRefuseTargetField` (an entry with `targetDefectId` refuses the answer, the audit row names the field); `internal/triage`: `TestPluginRuleAutoMergeIsStandalone` (the merged row has a NULL target, `supplement`, flag 0; red if the writer copies any input field); `TestPluginRuleMergeRepointAdopts` (a human merges the defect a merged rule's pattern-born defect is: the row reads `accepted`, `created_by` the actor, the re-point lands, the merge commits; red if the adoption is dropped: the CHECK refuses the write and the merge fails), `TestPluginRuleOverrideUpsertAdopts` (the per-defect PUT on a merged row: accepted by the actor, then the rewrite), `TestPluginRuleOverrideClearDeletesAPluginRow` (the per-defect DELETE deletes a merged row as today); the db surface test, which also drives the ENGINE leg: a raw UPDATE that gives an `auto_merged` row a target is refused by the CHECK |
+| 3 | the confirm gate stays | the gated standalone cell: flag 0, the switch's new line | `TestPluginRuleAutoMergedSuggestsNeverAttaches` (a failure matching an auto-merged rule and a computed fingerprint: the computed match lands, ONE open suggestion names the pattern-born defect, no custom link, no match on the pattern-born defect; red if the standalone branch attaches again); `TestPluginRuleSuggestionsBoundByShape` (REVIEW ROUND 1, FIX 3: a `.*` rule merged and N distinct failure shapes ingested: N open suggestions name the pattern-born defect, shapes already attached included; the switch OFF: 0 open) |
+| 4 | one switch disables or revokes every rule of that plugin at once | the opt-in row; OFF revokes in one transaction and dismisses the suggestions; not-running silences | `TestPluginRuleOptInOffRevokesEveryMergedRule` (three merged rows, OFF, all three `revoked` with `optin_off`, three `pattern.revoke` rows, their open suggestions `dismissed`, none loads; a second plugin's rows untouched); `TestPluginRuleOptInOnMergesTheWaiting` (two waiting of two keys, ON, both merged, two `pattern.auto_merge` rows); `TestPluginRuleOptInOnMergesTheNewestContentPerKey` (two waiting contents of ONE key, ON: the newest merges, the other `revoked` with `superseded`, the counts say one merged and one superseded; REVIEW ROUND 1, FIX 6); `TestPluginRuleMergeSkipsAHeldPair` (REVIEW ROUND 1, FIX 2: a proposal whose pair an active human rule holds: the booking commits for the whole project, the row stays `proposed`, the summary row counts the skip, the ON answer counts it; the reverse: a human create of a pair an active plugin row holds answers 409); `TestPluginRuleAutoMergeNeverReactivatesAVoidedDefect` (REVIEW ROUND 1, FIX 5: the pattern hash's defect is `invalid`: the row stays `proposed`, counted, the defect still `invalid`; a later accept reactivates it); `TestPluginRuleSilentWhenPluginNotRunning` (a stub host answering false: the row does not load) |
 | 5 | an audit row per auto-merge | `pattern.auto_merge` IN the merge transaction | `TestPluginRuleAutoMergeWritesItsAuditRow` (N merges, N rows, actor `plugin:<id>`, `accepted_by` the opt-in's admin; red if the insert moves after commit: a failing booking leaves merges without rows, which the test proves by aborting after the merges) |
 
 Plus `TestPluginRuleReproposalIsIdempotent` (the same event booked
 twice writes one row set and one summary row), `TestPluginRuleSupersededOnAccept`
-(accepting content B of key K revokes content A), `TestPluginRuleTombstoneStaysRevoked`
+(accepting content B of key K revokes content A),
+`TestPluginRuleMergeSupersedesTheKeysOtherContents` (REVIEW ROUND 1,
+FIX 6: with the switch ON, booking content B of a key whose content A
+is `auto_merged` merges B and revokes A as `superseded`, A's
+suggestions dismissed; a key missing from a later answer changes
+nothing), `TestPluginRuleTombstoneStaysRevoked`
 (a human-revoked content re-proposed stays revoked), and the
 end-to-end `internal/server/it_plugin_rules_test.go`: the test plugin
 proposes through the real host, the booking lands per project, the
-section's verbs answer the codes above, and the RBAC battery's columns
+section's verbs answer the codes above, the RBAC battery's ORG columns
 hold for the PUT (owner granted, viewer, developer, maintainer and the
-org admin refused).
+org admin refused), and its PROJECT-role leg holds (REVIEW ROUND 1,
+FIX 8: an org developer with a project `admin` override 200 and the row
+written; the same developer with a project `maintainer` override 403
+before any handler runs).
 
 ## 4. The migration and the sqlc queries
 
@@ -543,15 +738,23 @@ ALTER TABLE custom_patterns ADD COLUMN proposed_by  TEXT NOT NULL DEFAULT '';
 ALTER TABLE custom_patterns ADD COLUMN rule_key     TEXT NOT NULL DEFAULT '';
 ALTER TABLE custom_patterns ADD COLUMN content_hash TEXT NOT NULL DEFAULT '';
 ALTER TABLE custom_patterns ADD COLUMN lifecycle    TEXT NOT NULL DEFAULT 'authored'
-    CHECK (lifecycle IN ('authored', 'proposed', 'accepted', 'auto_merged', 'revoked'));
+    CHECK (lifecycle IN ('authored', 'proposed', 'accepted', 'auto_merged', 'revoked')
+           -- the fence's cross-column law (R-R3, Q-R2 RULED): an auto_merged
+           -- row is standalone, supplement, flag off, by the engine too
+           AND (lifecycle <> 'auto_merged'
+                OR (target_defect_id IS NULL AND mode = 'supplement' AND auto_merge = 0)));
 ALTER TABLE custom_patterns ADD COLUMN accepted_by  TEXT NOT NULL DEFAULT '';
 ALTER TABLE custom_patterns ADD COLUMN accepted_at  BIGINT;
 ALTER TABLE custom_patterns ADD COLUMN revoked_by   TEXT NOT NULL DEFAULT '';
 ALTER TABLE custom_patterns ADD COLUMN revoked_at   BIGINT;
 ALTER TABLE custom_patterns ADD COLUMN revoked_kind TEXT NOT NULL DEFAULT ''
     CHECK (revoked_kind IN ('', 'optin_off', 'superseded', 'human'));
+-- PARTIAL (REVIEW ROUND 1, FIX 1): every pre-existing row reads ('', '', '')
+-- on the identity columns; unpartial, this index would refuse a project's
+-- second rule at migration time (proven on SQLite 3.37).
 CREATE UNIQUE INDEX uq_custom_patterns_plugin_identity
-    ON custom_patterns(project_id, proposed_by, rule_key, content_hash);
+    ON custom_patterns(project_id, proposed_by, rule_key, content_hash)
+    WHERE proposed_by <> '';
 CREATE INDEX ix_custom_patterns_plugin_live
     ON custom_patterns(project_id, proposed_by, lifecycle);
 CREATE TABLE plugin_rule_optins (
@@ -571,13 +774,28 @@ DROP INDEX IF EXISTS uq_custom_patterns_plugin_identity;
 ```
 
 Every existing row reads `authored` with '' provenance by the DEFAULTs;
-no data is rewritten. The column CHECKs are the two vocabularies
-(single-column, certain on both engines). The cross-column laws are the
-writers' (R-R3). The Down drops the new table and indexes and the
+no data is rewritten. THE IDENTITY INDEX IS PARTIAL (REVIEW ROUND 1,
+FIX 1): `WHERE proposed_by <> ''`, because every row that exists
+today reads `('', '', '')` on the identity columns and an unpartial
+unique index would fail `CREATE UNIQUE INDEX` on any project that holds
+two rules (proven by a SQLite probe: "UNIQUE constraint failed"),
+and a human's second create after the migration would fail it too;
+the partial predicate keeps the law where it belongs, among a plugin's
+proposals, and the human rows keep their '' provenance. THE UP/DOWN
+TEST SEEDS TWO ROWS IN ONE PROJECT FIRST (two `authored` rules with the
+same '' identity), so the probe's failure is the test's red. The column
+CHECKs are the two vocabularies (single-column, certain on both
+engines) plus the fence's cross-column law on `lifecycle` (Q-R2,
+RULED, REVIEW ROUND 1): SQLite 3.37 accepts and enforces a CHECK on
+`ADD COLUMN` that names other columns and `DROP COLUMN` still works
+under it (probed); Postgres is the up/down cycle test's to prove (task
+2); no trigger. The Down drops the new table and indexes and the
 columns in `00056`'s form (its SQLite note verbatim: the base files'
 `DownTo(0)` chain rebuilds the table whole). Oracles: the up/down cycle
-on both dialects, `migrations_complete_test.go`, and the new
-`TestPluginRulesSurface` (the db package).
+on both dialects with the two seeded rows, `migrations_complete_test.go`,
+and the new `TestPluginRulesSurface` (the db package), whose ENGINE
+leg drives a raw UPDATE that breaks the fence and expects the CHECK's
+refusal.
 
 ### 4.2 `internal/db/queries/plugin_rules.sql` (NEW; ASCII-only comments; every statement carries `project_id`)
 
@@ -594,21 +812,33 @@ state had moved on), naming ONLY lifecycle columns beyond the from-state.
   `CountPluginRuleLiveRows :one` (the cap).
 - transitions: `MergePluginRule :execrows` (`proposed` to
   `auto_merged`: `active 1`, `auto_merge 0`, `target_defect_id NULL`,
-  `mode 'supplement'`, `accepted_by`, `accepted_at`),
+  `mode 'supplement'`, `accepted_by`, `accepted_at`; run only after
+  the pair probe and the void probe passed, R-R8's gates),
   `RemergeRevokedPluginRule :execrows` (`revoked` with `revoked_kind =
   'optin_off'` to `auto_merged`, the same literals, the `revoked_*`
-  cleared), `AcceptPluginRule :execrows` (`proposed` or `auto_merged`
-  to `accepted`: `created_by`, `accepted_by`, `accepted_at`, `active
-  1`), `RevokePluginRule :execrows` (any plugin-origin live-or-waiting
+  cleared; the same two gates), `AcceptPluginRule :execrows`
+  (`proposed` or `auto_merged` to `accepted`: `created_by`,
+  `accepted_by`, `accepted_at`, `active 1`; the verbs' accept, the
+  edit's adoption AND the hand-written paths' adoption, R-R10),
+  `RevokePluginRule :execrows` (any plugin-origin live-or-waiting
   lifecycle to `revoked`, `active 0`, `revoked_by`, `revoked_at`,
   `revoked_kind`), `RevokeMergedPluginRulesByPlugin :execrows` (the
   switch OFF: every `auto_merged` row of `(project_id, proposed_by)`),
   `SupersedePluginRuleSiblings :execrows` (`proposed` or `auto_merged`
-  siblings of a key to `revoked` with `superseded`).
+  siblings of a key to `revoked` with `superseded`; run after EVERY
+  merge and re-merge as after an accept, REVIEW ROUND 1, FIX 6),
+  `DismissPluginRuleSuggestions :execrows` (REVIEW ROUND 1, FIX 3,
+  R-R6's suggestions' law: every OPEN `fingerprint` suggestion with
+  `proposed_by = 'custom'` whose `defect_id` is among given defects to
+  `dismissed` with `resolution = 'dismiss'`; called by the switch's OFF,
+  the human revoke and the supersede).
 
 The hand-written SQL that stays hand-written: the pass's ORDER BY
 (`custom_matcher.go`, the customs pass is hand SQL today), the
-pattern-born mint and the release passes (existing), and the projects
+pattern-born mint (existing, extracted as `mintPatternBornTx` with the
+reactivate flag: the human create passes true, the auto-merge false,
+R-R8's gate b), the pair probe (`dupActivePatternTx`, existing: the
+merge's gate a), the release passes (existing), and the projects
 walk in the server (`SELECT id, org_id FROM projects WHERE kind <>
 'virtual' ORDER BY id`, the `pluginEnablingOrgs` precedent's shape).
 The generated `models.go` and `plugin_rules.sql.go` are regenerated with
@@ -625,14 +855,23 @@ needs from an earlier zone is the earlier zone's to expose.
 
 - Zone P, the plugin host: `internal/plugin/protocol.go`
   (`PluginAPI`, `MethodDetectorRules`, the shapes), `resources.go`
-  (the capability), `host.go` (`registerRules`, the hook,
-  `IsPluginRunning`, the adapter's removal), `protodoc.go`, `audit.go`
-  (`AuditRulesRejected`), `errors.go` if a typed refusal is needed,
-  `testplugin/main.go`, the package's tests (`host_test.go`,
-  `detector_adversary_test.go`, `compat_test.go`, a new
+  (the capability, its `importFormats.list` sentence at `:101`),
+  `manifest.go` (the exported `ValidPluginID`, the `Formats` comment at
+  `:132`), `host.go` (`registerRules`, the hook, `IsPluginRunning`, the
+  adapter's removal), `protodoc.go`, `audit.go` (`AuditRulesRejected`),
+  `errors.go` if a typed refusal is needed, `testplugin/main.go` (the
+  double's default answer moved to the current version, R-R2: REVIEW
+  ROUND 1, FIX 7), `internal/plugin/gendocs/main.go:76` (the
+  deprecation sentence), `examples/plugins/hello/main.go` (`:14`,
+  `:131`: the dead `importFormats.list` case), the package's tests
+  (`host_test.go`, `detector_adversary_test.go`, `compat_test.go`, a new
   `rules_test.go`), the generated
   `schemas/plugin-protocol.v1.json` and
-  `docs-site/docs/reference/plugins.md` (`go generate`).
+  `docs-site/docs/reference/plugins.md` (`go generate`). THE VALIDATOR
+  SEAM (REVIEW ROUND 1, FIX 9a): `idPattern` (`manifest.go:155`) is
+  unexported and the PUT handler (zone S, task 4) needs it; zone P
+  exports `plugin.ValidPluginID(id string) bool`, the ONE validator,
+  and the manifest loader and the handler share it.
 - Zone X, the docs the host's drift test and the author guide read:
   `docs-site/docs/how-to/write-a-plugin.md` (the method's section),
   `docs/explanation/plugins.md` (the lifecycle comment's twin).
@@ -641,17 +880,32 @@ needs from an earlier zone is the earlier zone's to expose.
   `internal/db/queries/plugin_rules.sql.go` and `models.go`, and the db
   package's tests.
 - Zone T, the triage rules: `internal/triage/custom_matcher.go`,
-  `custom_patterns.go`, the NEW `plugin_rules.go`,
-  `plugindetector.go` (the interface line), and the tests (the NEW
-  `plugin_rules_test.go`, `custom_patterns_test.go`).
+  `custom_patterns.go` (the mint extracted as `mintPatternBornTx`), the
+  NEW `plugin_rules.go`, `defect_merge.go` and `overrides.go` (the
+  hand-written paths' adoption, R-R10 and R-R14: REVIEW ROUND 1, FIX
+  4), `plugindetector.go` (the interface line), and the tests (the NEW
+  `plugin_rules_test.go`, `custom_patterns_test.go`, and
+  `plugindetector_test.go`, whose `fakePluginHost` at `:732-738` is the
+  interface's only other implementer: REVIEW ROUND 1, FIX 9b).
 - Zone S, the server: `internal/server/routes_plugin.go` (the rules
   channel, its drainer, `bookDetectorRules`, the projects walk),
-  `routes_custom.go` (the four handlers), `openapi.go` (the table) and
-  its golden, `it_plugin_rules_test.go` (NEW).
+  `routes_custom.go` (the four handlers; the PUT reads its plugin id
+  from the `{id}` segment and validates it through
+  `plugin.ValidPluginID`, zone P's seam; its answer carries merged,
+  superseded and skipped), `openapi.go` (the table) and its golden,
+  `it_plugin_rules_test.go` (NEW; the PROJECT-role leg of the PUT's
+  oracle, R-R6: REVIEW ROUND 1, FIX 8).
 - Zone A, the auth route table: `internal/auth/routes.go` (four lines)
   and the RBAC battery's body table for the PUT
   (`internal/server/it_rbac_test.go`, one entry). `internal/auth/audit.go`
-  is READ-ONLY.
+  is READ-ONLY. THE TOKENS (REVIEW ROUND 1, FIX 9c): `ResolveRoute`
+  (`routes.go:839-849`) treats only its LISTED tokens as params and
+  `{pluginId}` is not one, so the PUT's plugin-id segment is `pID`
+  (`{id}`): `proj("custom-patterns", "plugin-opt-ins", pID)`; and the
+  literal `GET .../custom-patterns/plugin-opt-ins` is listed BEFORE
+  `GET .../custom-patterns/{id}`, the `defects/timeline` precedent
+  (`:239-243`: both would fall through to `{id}` with the same scope,
+  the literal keeps the table honest).
 - Zone W, the web: `web/src/components/defects/CustomPatternsSection.vue`,
   `customPatterns.ts`, `CustomPatternEditor.vue`, `CustomRuleControls.vue`
   (the activity labels), `web/src/api/types.ts`, the specs
@@ -662,22 +916,42 @@ Zones P and S both touch the plugin plane's event plumbing: P exposes
 the hook type; S consumes it. Zones T and S share no file. Zones A and
 S share no file (`it_rbac_test.go` is A's for this change).
 
+THE OPENING CONDITION (AGENTS.md rule 3; REVIEW ROUND 1, FIX 9d): zones
+S, T and W open only when the lanes holding their files have landed.
+Today `internal/server/routes_plugin.go` is held by fix-env-planes-close,
+add-full-server-close and fix-lint-context; `internal/triage/` by the
+lint lane's zone Z5 (fix-lint-context); `web/src/components/defects/**`
+by add-ui-page-anatomy lane B. The master does not open S, T or W
+before those land, whatever zone P, X and D's state. At opening, this
+design's `routes_plugin.go:1510`, `:1553`, `:1593` and `:1725` citations
+(`auditInsertTx`, `describeObserved`, `runGenerationDrainer`,
+`bookPluginGeneration`) are RE-READ against the landed file before a
+line is written, and so are `custom_matcher.go:185` and `:247-253`,
+`custom_patterns.go:256` and `:290`, `defect_merge.go:313-357`,
+`overrides.go:108-195` and `:244-252`, and `host.go:779-807`; a shifted
+citation is corrected in the design in the same commit as the code that
+uses it.
+
 ## 6. What stays out, and why
 
 - The customs kind file and the archived order-law and allow-list tests
   (R-R14): untouched.
-- `matcher.go`, `overrides.go`, `retriage.go`, `custom_backfill.go`:
-  untouched; the gated cell is reached through the existing
-  `default` branch.
+- `matcher.go`, `retriage.go`, `custom_backfill.go`: untouched; the
+  gated cell is reached through the existing `default` branch.
+  `overrides.go` and `defect_merge.go` are edited ONLY for the
+  hand-written paths' adoption (R-R14; REVIEW ROUND 1, FIX 4).
 - A plugin PREVIEW of its rules (how many failures each would match):
   the exact preview is the human's at accept; a per-proposal preview at
-  booking is the breadth question (Q-R4) in another coat.
+  booking is the breadth question (Q-R4, ruled) in another coat.
+- A withdrawal inferred from a key missing a later answer (R-R8 rules
+  silence is none; Q-R10).
 - A manifest `rules:` key (R-R2), a priority on the wire (R-R9), a
   target on the wire (R-R3).
 - The detection policy's enabling planes as the project set (R-R8).
 - MCP verbs, a boot key, a first-party rules pack (R-R12).
 - The `importFormats.list` removal's own compat-fixture rewrite is IN
-  (zone P); a change of its own is the alternative (Q-R1).
+  (zone P), RULED (Q-R1, REVIEW ROUND 1); a change of its own was the
+  alternative.
 
 ## 7. Risks and trade-offs
 
@@ -695,40 +969,61 @@ S share no file (`it_rbac_test.go` is A's for this change).
   decides either way; the suggestion's candidate names the pattern-born
   defect, whose provenance (`proposed_by`) the section shows.
 - `plugins:write` at the project plane is a new combination (an admin
-  resource on a project lane). The RBAC battery and the monotonicity
-  property are its oracles; if the property test needs the new lane's
-  class, zone A extends it, and a failure there re-opens Q-R3.
+  resource on a project lane). The RBAC battery (the org columns) and
+  the end-to-end project-role leg (REVIEW ROUND 1, FIX 8) and the
+  monotonicity property are its oracles; if the property test needs the
+  new lane's class, zone A extends it, and a failure there re-opens
+  Q-R3.
 - The API bump to 1.3.0 removes the last 1.0.x format adapter: a 1.0.x
   format plugin is refused at spawn from now on, named. Alpha law; the
-  first-party plugins are unaffected (R-R2).
-- The switch ON merges every waiting proposal at once (R-R6). The UI
-  says how many before the flip; each merge is fenced and audited.
+  first-party plugins are unaffected (R-R2). The test double answered
+  1.0.0 by default, so every test declaring the capability over it
+  would have been refused with the plugin; the double's default moves
+  and the three foreign packages stay green unedited (REVIEW ROUND 1,
+  FIX 7).
+- The switch ON merges every waiting proposal at once, newest content
+  per key (R-R6, R-R8). The UI says how many before the flip; each
+  merge is fenced and audited; a held pair or a voided pattern-born
+  defect skips its proposal and is counted, never failing the
+  project's booking (REVIEW ROUND 1, FIX 2 and FIX 5).
+- A hostile or careless rules plugin with the switch on opens one
+  medium-confidence suggestion per failure shape the project sees
+  (R-R4's honest bound; REVIEW ROUND 1, FIX 3 and Q-R4). OFF clears
+  them in its transaction. The owner reads that number before the
+  first opt-in.
+- The hand-written paths adopt a plugin row before a human's write
+  (R-R10, FIX 4): without the adoption the cross-column CHECK would
+  fail the whole merge; the adoption is what keeps the merge atomic.
+- The cross-column CHECK rides `ADD COLUMN` on SQLite (probed) and is
+  Postgres's to prove in the up/down cycle (Q-R2); a refusal there
+  re-opens the trigger alternative, not the fence.
 
 ## 8. Questions: the ruled ones and the owner's
 
-RULED here (the advice's letter or the house's law), none gating; the
-owner's contrary word re-opens the named ruling:
+RULED (the opus review of record, round 1, ruled Q-R1 to Q-R8; none
+BLOCKED; REVIEW ROUND 1); the owner's contrary word re-opens the named
+ruling:
 
-- Q-R1: the 1.3.0 bump carries the `importFormats.list` removal in
-  this change (R-R2). Alternative: a change of its own first.
-- Q-R2: the cross-column laws are the writers', pinned by a db surface
-  test; column CHECKs are added if SQLite's `ADD COLUMN` accepts them
-  on both dialects (R-R3). Alternative: a trigger pair (00059's shape).
-- Q-R3: the opt-in is the project ADMIN's (`plugins:write` at the
-  project plane). Alternative: the maintainer's rung
-  (`project-settings:write`), if "project admin" was meant loosely.
-- Q-R4: no breadth guard at auto-merge (R-R11). Alternative: a broad
-  proposal (the exact preview over 10%) waits for a human; costs the
-  booking its bounded attempt unless sampled.
-- Q-R5: no MCP verbs (R-R12).
-- Q-R6: no first-party rules pack in this change (R-R12).
-- Q-R7: the switch ON merges the waiting proposals (R-R6). Alternative:
-  only proposals that arrive while it is on.
-- Q-R8: "the confirm gate stays" is read as "an auto-merged rule never
-  attaches; its matches are suggestions" (R-R4). If the owner meant that
-  an auto-merged standalone may attach to its own pattern-born defect,
-  the cell, its pin and the DoS reading change; the priority cap and
-  the no-target law stand.
+| Q | Ruling | Decided by |
+|---|---|---|
+| Q-R1 | The removal of `importFormats.list` rides 1.3.0 in this change (R-R2), PROVIDED FIX 7 (the test double's default answer) is done. | House law (`MethodDeprecationsRemovedIn = "1.3.0"`, `protocol.go:78`) plus the owner's ruling 3 of 2026-12-02 ("We are in alpha without customer, just add breaking api changes") |
+| Q-R2 | The cross-column CHECK is TAKEN as well as the writers' law (R-R3, 4.1): FIX 4 showed the writers' law alone does not hold. SQLite accepts and enforces the CHECK on `ADD COLUMN`, and `DROP COLUMN` still works (probed); Postgres is left to the up/down cycle test. No trigger needed. | Reviewer |
+| Q-R3 | `plugins:write` at the project plane, admin only (R-R6), PROVIDED FIX 8 (the project-role leg) is done. | Advice: "a project admin has opted" |
+| Q-R4 | No breadth check at auto-merge (R-R11; the advice lists five fences, not six), but the cost is stated honestly per FIX 3 (R-R4: one suggestion per shape). The owner may reopen it after reading the real number. | Advice |
+| Q-R5 | No MCP verbs (R-R12). | House posture (the JS authoring ruling) |
+| Q-R6 | No first-party rules pack (R-R12). | Scope; the advice names none |
+| Q-R7 | Turning ON merges the waiting proposals, newest content per key (R-R6, R-R8). | Advice: "opted that one plugin into auto-merge"; see A1 (the count is the last read's, the answer's is true) |
+| Q-R8 | "The confirm gate stays" means the auto_merge-off cell: the rule never attaches (R-R4). If the owner meant that an auto-merged standalone may attach to its own pattern-born defect, the cell, its pin and the DoS reading change; the priority cap and the no-target law stand. | Advice's letter |
+
+NON-GATING, the owner's to contrary: Q-R9 (REVIEW ROUND 1, A5): the PUT
+accepts the project admin's API key as the actor; a key an operator
+hands a plugin as its credential would let that plugin flip its own
+switch (a plugin's own `torp_` token cannot call the API); requiring a
+human session for the PUT is the owner's call. Q-R10 (REVIEW ROUND 1,
+FIX 6): a key missing from a later answer changes nothing (R-R8); the
+alternative is a `withdrawn` revoke kind mirroring the describe's
+snapshot replacement, which adds a fourth transition (a re-proposed
+withdrawn row back to `proposed` with the switch off) and is not taken.
 
 THE OWNER'S, BLOCKED: none. Every question above is a confirmation of
 the advice's letter, not a gap in it; the advice's own "what would
