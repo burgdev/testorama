@@ -3050,3 +3050,19 @@ rowserrcheck 14 to 2, sqlclosecheck 22 to 1; internal/snapshot errcheck,
 errorlint and sqlclosecheck DROPPED, gosec 13 to 6; 1732 to 1660 in
 171 keys. The sonnet review dispatched (4718b2fd). HEARTBEAT 07:07: the
 box quiet, slots free, the tree clean and pushed, two reviews running.
+
+THE Z3 REVIEW (sonnet; the record
+`_work/briefs/code-review-lint-resources-z3.round1.md`): FIX-FIRST on
+ONE item, a REAL message change the lane's "byte-identical" claim hid:
+the `%w` at upload.go:234 prints `%!w(<nil>)` for `--batch-bytes 0`
+(the condition `berr != nil || batchBytesN <= 0` leaves berr nil when
+the value is non-positive; the old text `<nil>` was garbage too): the
+fix splits the condition, `must be > 0 (want e.g. 64mb)` for the value
+and the `%w` for the parse error, the same for --chunk-bytes (unreachable
+today, the same hazard), a third test row red on the old shape. THE
+M-R4 RULING: the closes stay as the convention's form and the test as
+the pin of the fact (the premise verified in tusgo v0.3.0's client.go
+:452 to :459; the recorder not tautological: a mutant stopping its
+record turns both rows red; the closes become real the day tusgo stops
+closing), no nolint, one test comment sharpened. Everything else
+approved. The fix round dispatched (280adc32).
