@@ -233,31 +233,31 @@ func (s *settings) setGlobal(credName, k, v string) error {
 	case keyGitHubCheckName:
 		n := strings.TrimSpace(v)
 		if err := validSurfaceName(n); err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		s.GitHubCheckName = n
 	case keyGitLabStatusName:
 		n := strings.TrimSpace(v)
 		if err := validSurfaceName(n); err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		s.GitLabStatusName = n
 	case keyUnstable:
 		u := strings.ToLower(strings.TrimSpace(v))
 		if err := validUnstable(u); err != nil {
-			return fmt.Errorf("%s: %v (neutral = GitHub neutral / GitLab success with disclosure)", where, err)
+			return fmt.Errorf("%s: %w (neutral = GitHub neutral / GitLab success with disclosure)", where, err)
 		}
 		s.Unstable = u
 	case keyMaxTransportAttempts:
 		n, err := parseInt(v, minMaxTransportAttempts, maxMaxTransportAttempts)
 		if err != nil {
-			return fmt.Errorf("%s: %v (each router redelivery is one attempt)", where, err)
+			return fmt.Errorf("%s: %w (each router redelivery is one attempt)", where, err)
 		}
 		s.MaxTransportAttempts = n
 	case keyEnabled:
 		b, err := parseBool(v)
 		if err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		s.Enabled = b
 	}
@@ -276,7 +276,7 @@ func (s *settings) setProject(credName, pid, k, v string) error {
 	case keyProjEnabled:
 		b, err := parseBool(v)
 		if err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		o.Enabled = &b
 	case keyProjGitHubRepo:
@@ -289,7 +289,7 @@ func (s *settings) setProject(credName, pid, k, v string) error {
 			return fmt.Errorf("%s: must not be empty (unset the key to fall back to run properties)", where)
 		}
 		if err := validGitHubRepo(r); err != nil {
-			return fmt.Errorf("%s: %v (want owner/name, e.g. acme/payroll)", where, err)
+			return fmt.Errorf("%s: %w (want owner/name, e.g. acme/payroll)", where, err)
 		}
 		o.GitHubRepo = &r
 	case keyProjGitLabProj:
@@ -300,13 +300,13 @@ func (s *settings) setProject(credName, pid, k, v string) error {
 			return fmt.Errorf("%s: must not be empty (unset the key to fall back to run properties)", where)
 		}
 		if err := validGitLabProject(p); err != nil {
-			return fmt.Errorf("%s: %v (want the project path, e.g. acme/payroll or acme/group/payroll)", where, err)
+			return fmt.Errorf("%s: %w (want the project path, e.g. acme/payroll or acme/group/payroll)", where, err)
 		}
 		o.GitLabProj = &p
 	case keyProjUnstable:
 		u := strings.ToLower(strings.TrimSpace(v))
 		if err := validUnstable(u); err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		o.Unstable = &u
 	default:

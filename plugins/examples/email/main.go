@@ -162,7 +162,7 @@ func handle(method string, params json.RawMessage) (any, error) {
 			Notification eventNotification `json:"notification"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
-			return nil, fmt.Errorf("event.deliver: bad params: %v", err)
+			return nil, fmt.Errorf("event.deliver: bad params: %w", err)
 		}
 		if p.Notification.Recipient == "" {
 			return map[string]any{"accepted": false,

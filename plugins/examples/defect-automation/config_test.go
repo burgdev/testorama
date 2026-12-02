@@ -6,6 +6,7 @@ package main
 // not ok).
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -94,6 +95,42 @@ func TestParseSettingsStrictness(t *testing.T) {
 		if !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: error %q does not name %q", c.name, err, c.want)
 		}
+	}
+}
+
+// TestParseSettingsUnwrapsCause pins the %w of setGlobal/setProject (seven
+// wrap sites): the parser's message is the CAUSE on the chain
+// (errors.Unwrap reaches it), not only text inside the box; the box
+// keeps the cause's text.
+func TestParseSettingsUnwrapsCause(t *testing.T) {
+	base := map[string]string{"api_url": "http://a", "api_key": "tor_x"}
+	cases := []struct{ key, val, cause string }{
+		{"enabled", "nope", "want a boolean"},
+		{"auto_resolve_after_runs", "soon", "want an integer"},
+		{"flaky_counts_as_pass", "maybe", "want a boolean"},
+		{"resolve_on_issue_closed", "maybe", "want a boolean"},
+		{"project.p1.enabled", "nope", "want a boolean"},
+		{"project.p1.auto_resolve_after_runs", "soon", "want an integer"},
+		{"project.p1.flaky_counts_as_pass", "maybe", "want a boolean"},
+		{"project.p1.resolve_on_issue_closed", "maybe", "want a boolean"},
+	}
+	for _, c := range cases {
+		t.Run(c.key+"="+c.val, func(t *testing.T) {
+			_, err := parseSettings("da", mergeVals(copyVals(base), map[string]string{c.key: c.val}))
+			if err == nil {
+				t.Fatalf("%s=%q parsed", c.key, c.val)
+			}
+			cause := errors.Unwrap(err)
+			if cause == nil {
+				t.Fatalf("%s=%q: the cause is unreachable: the chain ends at the box (%q)", c.key, c.val, err)
+			}
+			if !strings.Contains(cause.Error(), c.cause) {
+				t.Fatalf("%s=%q: cause %q lacks %q", c.key, c.val, cause, c.cause)
+			}
+			if !strings.Contains(err.Error(), cause.Error()) {
+				t.Fatalf("%s=%q: the box %q lost the cause's text %q", c.key, c.val, err, cause)
+			}
+		})
 	}
 }
 

@@ -118,7 +118,7 @@ func (h *harness) build(ctx context.Context) error {
 		var buf strings.Builder
 		c.Stdout, c.Stderr = &buf, &buf
 		if err := c.Run(); err != nil {
-			return fmt.Errorf("go build %s: %v\n%s", pkg, err, buf.String())
+			return fmt.Errorf("go build %s: %w\n%s", pkg, err, buf.String())
 		}
 		return nil
 	}
@@ -176,7 +176,7 @@ func (h *harness) startServer(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case err := <-h.serverDone:
-			return fmt.Errorf("server exited during boot: %v (see %s)", err, logf.Name())
+			return fmt.Errorf("server exited during boot: %w (see %s)", err, logf.Name())
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
@@ -193,10 +193,17 @@ func (h *harness) stopServer() {
 	if h.serverCmd != nil && h.serverCmd.Process != nil {
 		_ = h.serverCmd.Process.Signal(os.Interrupt)
 		select {
-		case <-h.serverDone:
+		case err := <-h.serverDone:
+			// A graceful stop answers nil; a crash before it is the probes'
+			// and serve.log's to report, not the stop's.
+			_ = err
 		case <-time.After(10 * time.Second):
 			_ = h.serverCmd.Process.Kill()
-			<-h.serverDone
+			// A server that ignored Interrupt is killed: the audit's log
+			// names it, with the kill's own exit answer read once.
+			if err := <-h.serverDone; err != nil {
+				fmt.Printf("  server: no stop on Interrupt within 10s; killed: %v\n", err)
+			}
 		}
 	}
 	if h.serverLog != nil {
@@ -402,7 +409,7 @@ func (h *harness) runTimed(ctx context.Context, name string, env []string, arg .
 	rss.stop()
 	_, hwm := rss.peek()
 	if werr != nil {
-		return wall, hwm, fmt.Errorf("%s failed: %v (log: %s)", name, werr, logPath)
+		return wall, hwm, fmt.Errorf("%s failed: %w (log: %s)", name, werr, logPath)
 	}
 	return wall, hwm, nil
 }

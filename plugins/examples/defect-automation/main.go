@@ -266,7 +266,7 @@ func (a *automation) handle(ctx context.Context, method string, params json.RawM
 			Event eventMessage `json:"event"`
 		}
 		if err := jsonUnmarshal(params, &p); err != nil {
-			return nil, fmt.Errorf("event.deliver: bad params: %v", err)
+			return nil, fmt.Errorf("event.deliver: bad params: %w", err)
 		}
 		return a.processEvent(ctx, p.Event)
 

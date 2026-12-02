@@ -5,6 +5,7 @@ package main
 // "poster off"), defaults, and the per-project override resolution.
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -109,6 +110,44 @@ func TestConfigStrictnessTable(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("error %q lacks %q", err.Error(), c.want)
+			}
+		})
+	}
+}
+
+func TestConfigStrictnessUnwrapsCause(t *testing.T) {
+	// One row per wrap site of setGlobal/setProject (nine): the
+	// validator's message is the CAUSE on the chain (errors.Unwrap
+	// reaches it), not only text inside the box, so a caller can read
+	// the cause without parsing; the box keeps the cause's text.
+	cases := []struct{ key, val, cause string }{
+		{"github_check_name", "", "must not be empty"},
+		{"gitlab_status_name", "", "must not be empty"},
+		{"unstable", "wat", "want neutral, success or failure"},
+		{"max_transport_attempts", "x", "want an integer"},
+		{"enabled", "sometimes", "want a boolean"},
+		{"project.payroll.enabled", "sometimes", "want a boolean"},
+		{"project.payroll.github_repo", "a/b/c", "not an owner/name pair"},
+		{"project.payroll.gitlab_project", "a/../b", "invalid path segment"},
+		{"project.payroll.unstable", "wat", "want neutral, success or failure"},
+	}
+	for _, c := range cases {
+		t.Run(c.key+"="+c.val, func(t *testing.T) {
+			m := baseVals()
+			m[c.key] = c.val
+			_, err := parseSettings("ci-feedback", m)
+			if err == nil {
+				t.Fatalf("%s=%q parsed", c.key, c.val)
+			}
+			cause := errors.Unwrap(err)
+			if cause == nil {
+				t.Fatalf("%s=%q: the cause is unreachable: the chain ends at the box (%q)", c.key, c.val, err)
+			}
+			if !strings.Contains(cause.Error(), c.cause) {
+				t.Fatalf("%s=%q: cause %q lacks %q", c.key, c.val, cause, c.cause)
+			}
+			if !strings.Contains(err.Error(), cause.Error()) {
+				t.Fatalf("%s=%q: the box %q lost the cause's text %q", c.key, c.val, err, cause)
 			}
 		})
 	}

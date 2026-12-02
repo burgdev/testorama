@@ -1120,7 +1120,7 @@ backticks, and is better described.
       `visibility.go`, `lint_resources_z4_internal_test.go` (NEW);
       `internal/snapshot/import.go`, `import_security_test.go`,
       `store.go`, `lint_resources_z4_test.go` (NEW).
-- [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
+- [x] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
 
       STARTED (2026-12-02, the master): mechanical's Z5 and Z6 on the
       tree at 3064a196 (the order law kept); two lanes on GLM, visible,
@@ -1149,7 +1149,239 @@ backticks, and is better described.
       `./internal/importfmt/...`, `./plugins/...`,
       `./examples/synthetic/...`); the evidence diff per key. REVIEW:
       sonnet.
+      (THE Z6 HALF, DONE 2026-12-02 16:05, in the clone
+      `$HOME/.tmp-ci/lr6-clone` on `2c92267d` (the brief's `398a5387`
+      plus one ledger-only commit, `openspec/FOLLOWUPS.md` alone, no Go
+      file), the code at commit `4b100915`, this note the commit after
+      it; eleven files touched, the eight the task names plus three test
+      files, +135/-50; the Z5 half is the sibling lane's, and task 3
+      stays open for it. THE READING on a FRESH linter cache (a private
+      `mktemp -d` per run, the fresh-cache spec's R-C1; the committed
+      script on this branch sets none, so the lane's own
+      `GOLANGCI_LINT_CACHE` prefix made each reading fresh): the BEFORE
+      JSON `$HOME/.tmp-ci/lr6-born.json`, 1585 findings in 152 keys
+      (`lr6-logs/before-lint.out`, `before.keys`), THE RECONCILIATION
+      against the born `flg-R4.json` (`lr6-logs/born-flg-R4.zone` against
+      `born-lr6.zone`): 29 and 29; 22 identical at file:line; 7 MOVED by
+      one line (`plugins/examples/defect-automation/config.go` 163 to
+      162, 169 to 168, 175 to 174, 204 to 203, 210 to 209, 216 to 215,
+      222 to 221: mechanical's 3064a196 deleted the `"sort"` import at
+      line 12), NONE gone, NONE new. THE COMMITTED FILE against the
+      fresh BEFORE reading (`lr6-logs/before-vs-committed.diff`): two
+      keys RISEN (`internal/server contextcheck` 1 to 7,
+      `internal/triage contextcheck` 48 to 50: the fresh-cache spec's
+      R-C2 correction, not yet on the file), eleven keys FALLEN
+      (mechanical's wave 3 at 3064a196, whose message defers its
+      baseline commit to the fresh-cache landing: `internal/importfmt
+      ineffassign 3`, `staticcheck 5` and `unused 5` gone;
+      `internal/triage gosec` 127 to 124, `ineffassign 1`, `staticcheck
+      15` and `unused 5` gone, `sqlclosecheck` 39 to 38;
+      `plugins/examples/defect-automation staticcheck 1` and `unused 1`
+      gone; `plugins/examples/email staticcheck 1` gone), and
+      `internal/ingest gosec` at 68, the recorded number (the third key
+      the brief named; R-C4's variance showed once: the AFTER JSON read
+      it at 105, the `write` run a minute later at or under 68, the
+      gate run at 68; nothing of the zone's). THE FIXES, per file (the
+      AFTER tree's lines): `examples/synthetic/audit/explain.go` 4 (THE
+      THREE ROWS deferred right after their error checks, R-LR-1 (a):
+      `:66` `defer planRows.Close()` in the `one` closure, its two bare
+      `planRows.Close()` gone (`:70` on the Scan error path, `:75` after
+      the loop), the `planRows.Err()` check kept after the loop; `:85`
+      `defer exec.Close()`, the `_ = exec.Close()` gone and `execErr`
+      folded into `if err := exec.Err(); err != nil { return err }`;
+      `:120` `defer keyRows.Close()`, its two bare closes gone (`:125`,
+      `:130`); and `:129` THE rows.err CHECK added after the key walk,
+      with its STATED REASON (R-LR-4: a plain `db.db.Query` SELECT over
+      the audit's local scratch sqlite handle, read-only, one
+      connection; a `main` tool whose `main_test.go` holds no DB seam,
+      and the query carries no context to cancel, so the step failure
+      has no seam short of a wrapping driver; the hazard read: a
+      half-read key list hands the since-probe a smaller IN chunk, a
+      wrong measurement served silently, and nothing relies on the
+      partial answer; after, the audit fails). THE ONE-CONNECTION
+      READING, proven: the handle allows ONE connection
+      (`SetMaxOpenConns(1)`), so a defer holding the rows across the
+      next query would deadlock; it does not, because `Next` closes the
+      rows at exhaustion (database/sql's own law) and the defers act on
+      the error paths alone: a scratch test (not committed) ran
+      `explainSuite` on a temp sqlite with the seven tables the probes
+      name, all nine probes and four summary rows in 1.25 s
+      (`lr6-logs/scratch-explain-oneconn.log`; the first attempt's
+      miscount of the summary rows kept as `...-attempt1.log`).
+      `examples/synthetic/audit/harness.go` 5 (`:121`, `:179`, `:405`
+      the three `%v` to `%w`: `go build`'s `c.Run()` error, the boot
+      exit, `runTimed`'s `cmd.Wait()` error; the stated reason for
+      each, M-R3: the operand is an `*exec.ExitError` unwrapped and NO
+      caller on the chain compares, `ExitError`, `errors.Is` and
+      `errors.As` have zero sites in the package, the grep); `:196` THE
+      FIRST WAIT discarded explicitly, `case err := <-h.serverDone:`
+      then `_ = err` with its reason (a graceful stop answers nil,
+      `serve` stopping on `signal.NotifyContext`; a crash before it is
+      the probes' and serve.log's to report); `:199` THE SECOND WAIT
+      HANDLED, not discarded: a blank receive is what staticcheck's
+      S1005 refuses (the first AFTER reading caught my
+      `_ = <-h.serverDone` as a NEW key, `examples/synthetic/audit
+      staticcheck 1`, the route's refusal named it,
+      `write-attempt1-S1005.out`) and a bare receive is what errcheck
+      refuses, so the kill's exit is read and logged on the harness's
+      own printer, `if err := <-h.serverDone; err != nil {
+      fmt.Printf("  server: no stop on Interrupt within 10s; killed:
+      %v\n", err) }` (`:203`); that path has no test: it needs a
+      server that ignores Interrupt for ten seconds; the lane's
+      decision, recorded for the review). `plugins/examples/ci-feedback/config.go`
+      9 (`:236`, `:242`, `:248`, `:254`, `:260`, `:279`, `:292`, `:303`,
+      `:309`: the `%v` to `%w` of `setGlobal`'s and `setProject`'s
+      validator errors, the messages byte-identical: the 17 box texts
+      of the two plugins printed on both trees and `cmp`'d equal,
+      `lr6-logs/msg-ab-before.txt` against `msg-ab-after.txt`);
+      `plugins/examples/defect-automation/config.go` 7 (`:162`, `:168`,
+      `:174`, `:203`, `:209`, `:215`, `:221`: the same). THE CHAIN
+      (M-R3, the chain rule: NO comparison site sits on these chains,
+      every validator a fresh `fmt.Errorf` with no sentinel,
+      `validSurfaceName`, `validUnstable`, `parseInt`, `parseBool`,
+      `validGitHubRepo`, `validGitLabProject` at `config.go:335` to
+      `:425`; the one consumer of `parseSettings`' error, `settings.err`,
+      answers `health.check`'s `detail` text and the refused event's
+      text; so the TEST is the wrapped-cause form):
+      `TestConfigStrictnessUnwrapsCause` in `config_test.go` (nine rows,
+      one per wrap site) and `TestParseSettingsUnwrapsCause` in
+      defect-automation's (eight rows: the seven sites, the `:174` arm
+      twice), each asserting `errors.Unwrap(err)` reaches the
+      validator's message and the box keeps its text; RED on the before
+      tree (the two product files stashed, the tests kept: 17 rows
+      "the cause is unreachable: the chain ends at the box",
+      `lr6-logs/red-before-chain.log`), GREEN after
+      (`green-after-chain.log`); THE MUTANTS, one `%w` put back to `%v`
+      per plugin (`:236` and `:209`): exactly their two rows red, the
+      rest green (`mutant-A.log`, `mutant-B.log`); both files restored
+      byte-identical (`cmp`). `plugins/examples/ci-feedback/main.go:284`,
+      `defect-automation/main.go:269`, `email/main.go:165`: the three
+      `%v` to `%w` on `jsonUnmarshal`'s error, the stated reason: the
+      plugin's error crosses the host's stdio wire as text
+      (`frame{Error: &rpcError{Message: err.Error()}}`, `main.go:127`),
+      so no Go caller holds the chain; `SyntaxTypeError` and
+      `UnmarshalTypeError` have zero comparison sites in the tree, the
+      grep. `plugins/examples/ci-feedback/client.go:82`: THE TYPE
+      ASSERTION TO `errors.As`: the hand-rolled `errorsAs` (an unwrap
+      loop with a bare assertion on the chain's current node) deleted,
+      `terminalErr` calling `errors.As(err, &ae)` directly with the
+      `"errors"` import; equivalent on every chain the loop walked (a
+      superset on `Unwrap() []error` and `As` methods, neither in the
+      plugin, the grep); THE PIN `TestTerminalErrSeesWrappedAPIError`
+      in `poster_test.go` (a `%w`-wrapped 404 reads terminal, a wrapped
+      503 transport): GREEN on both trees (the loop already unwrapped,
+      so the conversion has no red-first of its own), RED under the
+      mutant that puts a bare assertion back (`mutant-C.log`: "a
+      wrapped 404 must read terminal"), while the existing
+      `TestPosterErrorClassification` stays GREEN under the same mutant
+      (the poster hands the `*apiError` over bare: the pin is the new
+      test's). THE KEYS, before to after (the copy
+      `$HOME/.tmp-ci/lr6-baseline.txt`, built as `write` writes: a key
+      at zero has no line; the committed header, ONE `# Regenerated
+      2026-12-02 at 2c92267d: 1585 findings in 154 keys.` line, the
+      zone's seven keys and no other line moved,
+      `lr6-logs/baseline.diff`): `examples/synthetic/audit errcheck 2`,
+      `errorlint 3`, `rowserrcheck 1` and `sqlclosecheck 3` DROPPED,
+      `gosec 12` LOWERED to 8 (the four G104 on the bare
+      `planRows.Close()` and `keyRows.Close()` lines this class's
+      defers replaced, the cross-class lines; the eight left are L5's:
+      G204 x4, G302, G304, G703 in harness.go, G306 in report.go);
+      `plugins/examples/ci-feedback errorlint 11`,
+      `plugins/examples/defect-automation errorlint 8`,
+      `plugins/examples/email errorlint 1` DROPPED; 1618 findings to
+      1585, 161 keys to 154; the three lines the brief named untouched
+      at their committed values (`internal/ingest gosec 68`,
+      `internal/server contextcheck 1`, `internal/triage contextcheck
+      48`), mechanical's eleven fallen keys untouched as committed (not
+      this lane's to lower: named above). THE REFUSAL, recorded
+      (`lr6-logs/write.out`, the fresh `write` on the copy, exit 1,
+      nothing written): "write: refused, 2 key(s) would rise":
+      `internal/server contextcheck: counted 7, recorded 1` and
+      `internal/triage contextcheck: counted 50, recorded 48`. THE
+      GATES, the logs under `$HOME/.tmp-ci/lr6-logs/`: M-R1 the AFTER
+      JSON (`$HOME/.tmp-ci/lr6-after.json`, 1589 findings on that
+      reading, the ingest variance above, `Report.Warnings` absent, no
+      typecheck issue) holds ZERO of the five linters in the zone's
+      files (`after-lr6.zone` empty); the zone's 22 left are L4's six
+      noctx and L5's sixteen gosec. TWO READINGS VOIDED and re-taken,
+      recorded: the first AFTER and the first `write` overlapped the
+      M-R7 scratch (the void line appended to `email/main.go` and
+      restored within seconds; the linter's typecheck read it,
+      `VOID-after-scratch-overlap.*`); the re-taken pair on the
+      untouched tree is the evidence. M-R5 `write` refused the two
+      out-of-zone rises alone, nothing of the zone's; the diff's greps
+      over 135 added lines: form one 0, form two 0 (`added.txt`; every
+      added `Close` a `defer`); no `//nolint` written (the grep 0), so
+      no sqlclosecheck suppression to list. M-R6 `git status` on
+      `scripts/lint-baseline.txt` empty; the gate's verdict names the
+      copy. M-R7 a scratch void directive at `email/main.go:320` fails
+      the guard before the linter runs (`m7-guard.out`: "void //nolint
+      directive at plugins/examples/email/main.go:320 ... nothing
+      linted", exit 1; the file restored byte-identical, `cmp`). THE
+      GATE: `GOLANGCI_LINT_CACHE=$(mktemp -d)
+      LINT_BASELINE=$HOME/.tmp-ci/lr6-baseline.txt just lint` on the
+      committed tree, 1552 findings read, RED on 13 keys and NONE of
+      the zone's (`justlint.out`): the two contextcheck rises above,
+      and eleven "fell without the file being lowered", exactly
+      mechanical's eleven (`internal/importfmt ineffassign 3`,
+      `staticcheck 5`, `unused 5`; `internal/triage gosec 127`,
+      `ineffassign 1`, `sqlclosecheck 39`, `staticcheck 15`, `unused
+      5`; `plugins/examples/defect-automation staticcheck 1`, `unused
+      1`; `plugins/examples/email staticcheck 1`); `internal/ingest
+      gosec` read 68, its recorded number, green on this run. M-R8
+      (`just testf '.' <pkg> 20m`, ONCE each): `./plugins/...` GREEN (8
+      packages with tests; ci-feedback 3.2 s, defect-automation 1.1 s,
+      email 1.0 s, txt-report 1.2 s, cucumberjson 1.9 s, junit 2.3 s,
+      otr 1.7 s, xcresult 4.1 s; 0 FAIL; `m8-plugins.log`);
+      `./examples/synthetic/...` GREEN (audit 1.0 s, gen 25.8 s; 0
+      FAIL; `m8-examples-synthetic.log`), re-run on the committed tree
+      after the `:203` re-form (audit 1.0 s, gen 27.5 s; 0 FAIL;
+      `m8-examples-synthetic-committed.log`). `just build` exit 0
+      (`build.log`), `just vet` exit 0 (`vet.log`), gofmt 0 files over
+      the tracked and untracked Go files (`gofmt.log`); the vocabulary
+      gate OK, 3031 files walked (`vocab.log`), the L-word 0, the em
+      dash 0 and `//nolint` 0 over the 135 added lines;
+      `npx --no-install openspec validate fix-lint-resources --strict`
+      valid (`openspec.log`). No Go battery, no race slot, no `pkill`,
+      no `pgrep`. THE SPEC WAS SILENT ON, decided and recorded: (1) the
+      two errcheck waits took DIFFERENT forms (`:196` the design's `_
+      =` with the reason; `:199` handled by a log line, because the
+      two linters refuse each other's discard form on a bare receive);
+      (2) the kill path's log line has no test (a server ignoring
+      Interrupt for ten seconds is the fixture it needs); (3) the chain
+      tests sit in the existing `config_test.go` files and the
+      `terminalErr` pin in `poster_test.go` (no new file: the rows
+      extend the existing strictness tables); (4) `execErr` folded
+      into the direct `rows.Err` check at `:88` (the variable existed
+      for the close that sat between). OUTSIDE THE ZONE, named, not
+      fixed: (1) the two contextcheck keys and mechanical's eleven
+      fallen keys (above: the fresh-cache landing's and 3064a196's
+      deferred baseline commit); (2) `internal/ingest gosec`'s variance
+      (R-C4: 68 and 105 on one unchanged tree within a minute); (3)
+      the zone's 22 remaining findings, L4's and L5's. THE BRIEF's
+      "unset the GIT_AUTHOR_* and GIT_COMMITTER_* variables" read as
+      the Z3 and Z4 lanes read it: the variables CARRY the lane
+      identity (`tbxy-agent[bot]`, the author of every commit on the
+      branch) and the clone's config carries the user's, so the commits
+      keep them; the clone has no hooks (samples only). THE FILES
+      TOUCHED, the master's pathspec (11 + this note):
+      `examples/synthetic/audit/explain.go`, `harness.go`,
+      `plugins/examples/ci-feedback/client.go`, `config.go`,
+      `config_test.go`, `main.go`, `poster_test.go`,
+      `plugins/examples/defect-automation/config.go`,
+      `config_test.go`, `main.go`, `plugins/examples/email/main.go`.
+      STOPPED before the review.
 
+      (LANDED 2026-12-02, the master, THE Z6 HALF: the code 4b100915
+      applied by pathspec onto 5bf61b23; the review of record
+      `_work/briefs/code-review-lint-resources-z6.round1.md` APPROVED:
+      the seventeen box messages byte-identical on both trees, RED
+      first and one mutant per plugin red, the one-connection worry
+      unfounded by `database/sql`'s own `Rows.Next`, the kill's exit
+      handled and its missing test named; the refusal on the two
+      contextcheck rises reproduced, none of the red keys Z6's. THE
+      BASELINE COMMIT IS DEFERRED to the fresh-cache landing. THE Z5
+      HALF's review is owed.)
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 308 findings, 99 files; the
       largest zone, one lane; it starts when L2's Z7 lane has landed).
       THE PRODUCT SITES FIRST: the twelve rollbacks (ten bare on the

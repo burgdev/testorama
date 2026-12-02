@@ -201,6 +201,18 @@ func TestPosterErrorClassification(t *testing.T) {
 	}
 }
 
+// TestTerminalErrSeesWrappedAPIError pins the errors.As: the *apiError
+// reaches the ack decision through a wrap, terminal or transport by
+// its status alone, whatever layer wrapped it.
+func TestTerminalErrSeesWrappedAPIError(t *testing.T) {
+	if !terminalErr(fmt.Errorf("post: %w", &apiError{Status: http.StatusNotFound})) {
+		t.Fatal("a wrapped 404 must read terminal")
+	}
+	if terminalErr(fmt.Errorf("post: %w", &apiError{Status: http.StatusServiceUnavailable})) {
+		t.Fatal("a wrapped 503 must read transport")
+	}
+}
+
 // --- Link pagination on the existence probes ---------------------------------------
 
 // TestParseNextLink pins the Link-header extraction (RFC 8288 shapes

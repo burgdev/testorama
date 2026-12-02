@@ -20,6 +20,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -70,26 +71,10 @@ func (e *apiError) IsTerminal() bool {
 }
 
 // terminal reclassifies any error for the engine's ack decision.
+// errors.As walks the chain: a poster wraps the *apiError it answers.
 func terminalErr(err error) bool {
 	var ae *apiError
-	return errorsAs(err, &ae) && ae.IsTerminal()
-}
-
-// errorsAs is errors.As without importing errors twice in callers (kept
-// tiny; the plugin is stdlib-only).
-func errorsAs(err error, target **apiError) bool {
-	for err != nil {
-		if e, ok := err.(*apiError); ok {
-			*target = e
-			return true
-		}
-		u, ok := err.(interface{ Unwrap() error })
-		if !ok {
-			return false
-		}
-		err = u.Unwrap()
-	}
-	return false
+	return errors.As(err, &ae) && ae.IsTerminal()
 }
 
 // apiClientHTTP is the production client.

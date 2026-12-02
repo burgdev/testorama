@@ -281,7 +281,7 @@ func (f *feedback) handle(ctx context.Context, method string, params json.RawMes
 			Event eventMessage `json:"event"`
 		}
 		if err := jsonUnmarshal(params, &p); err != nil {
-			return nil, fmt.Errorf("event.deliver: bad params: %v", err)
+			return nil, fmt.Errorf("event.deliver: bad params: %w", err)
 		}
 		return f.processEvent(ctx, p.Event)
 

@@ -62,17 +62,19 @@ func (a *audit) explainSuite(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("%s: EXPLAIN: %w", surface, err)
 		}
+		// The handle allows ONE connection: the rows are released by
+		// Next at exhaustion (database/sql closes them there), so the
+		// deferred close only ever acts on the error paths above.
+		defer planRows.Close()
 		var bits []string
 		for planRows.Next() {
 			var id, parent, notused int64
 			var detail string
 			if err := planRows.Scan(&id, &parent, &notused, &detail); err != nil {
-				planRows.Close()
 				return err
 			}
 			bits = append(bits, detail)
 		}
-		planRows.Close()
 		if err := planRows.Err(); err != nil {
 			return err
 		}
@@ -83,14 +85,13 @@ func (a *audit) explainSuite(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("%s: exec: %w", surface, err)
 		}
+		defer exec.Close()
 		var n int64
 		for exec.Next() {
 			n++
 		}
-		execErr := exec.Err()
-		_ = exec.Close()
-		if execErr != nil {
-			return execErr
+		if err := exec.Err(); err != nil {
+			return err
 		}
 		row.Rows, row.Wall = n, time.Since(start)
 		row.Verdict = planVerdict(row.Plan)
@@ -118,16 +119,20 @@ func (a *audit) explainSuite(ctx context.Context) error {
 		if kerr != nil {
 			return kerr
 		}
+		defer keyRows.Close()
 		var keys []string
 		for keyRows.Next() {
 			var k string
 			if err := keyRows.Scan(&k); err != nil {
-				keyRows.Close()
 				return err
 			}
 			keys = append(keys, k)
 		}
-		keyRows.Close()
+		// A failed step mid-walk is not a shorter key chunk: the probe
+		// below measures the chunk it was handed, so the walk fails.
+		if err := keyRows.Err(); err != nil {
+			return err
+		}
 		if len(keys) > 0 {
 			ph := strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")
 			args := make([]any, 0, len(keys)+1)

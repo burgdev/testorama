@@ -159,19 +159,19 @@ func (s *settings) setGlobal(credName, k, v string) error {
 	case keyEnabled:
 		b, err := parseBool(v)
 		if err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		s.Enabled = b
 	case keyAutoResolveAfterRuns:
 		n, err := parseInt(v, 0, maxAutoResolveAfterRuns)
 		if err != nil {
-			return fmt.Errorf("%s: %v (0 = rule off, cap %d)", where, err, maxAutoResolveAfterRuns)
+			return fmt.Errorf("%s: %w (0 = rule off, cap %d)", where, err, maxAutoResolveAfterRuns)
 		}
 		s.AutoResolveAfterRuns = n
 	case keyFlakyCountsAsPass, keyResolveOnIssueClosed:
 		b, err := parseBool(v)
 		if err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		if k == keyFlakyCountsAsPass {
 			s.FlakyCountsAsPass = b
@@ -200,25 +200,25 @@ func (s *settings) setProject(credName, pid, k, v string) error {
 	case keyEnabled:
 		b, err := parseBool(v)
 		if err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		o.Enabled = &b
 	case keyAutoResolveAfterRuns:
 		n, err := parseInt(v, 0, maxAutoResolveAfterRuns)
 		if err != nil {
-			return fmt.Errorf("%s: %v (0 = rule off, cap %d)", where, err, maxAutoResolveAfterRuns)
+			return fmt.Errorf("%s: %w (0 = rule off, cap %d)", where, err, maxAutoResolveAfterRuns)
 		}
 		o.AutoResolveAfterRuns = &n
 	case keyFlakyCountsAsPass:
 		b, err := parseBool(v)
 		if err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		o.FlakyCountsAsPass = &b
 	case keyResolveOnIssueClosed:
 		b, err := parseBool(v)
 		if err != nil {
-			return fmt.Errorf("%s: %v", where, err)
+			return fmt.Errorf("%s: %w", where, err)
 		}
 		o.ResolveOnIssueClosed = &b
 	default:
