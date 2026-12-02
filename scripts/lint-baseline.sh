@@ -31,7 +31,13 @@
 #      refused too, and is resolved by rewording, never by an exception.
 #   2. The run: golangci-lint with JSON output, FAIL_ON_WARNINGS=1 in
 #      its environment, its text output on stdout (every finding, the
-#      caps are off). Exit 0 or 1 means findings (none, or some) and
+#      caps are off), on a FRESH, PRIVATE cache: `GOLANGCI_LINT_CACHE`
+#      is pointed at an empty directory the script creates for this one
+#      run and removes afterwards (the caller's own setting is never
+#      read), because a reused cache reuses per-package results after a
+#      callee's body changed, so the interprocedural linters read stale
+#      (openspec fix-lint-gate-fresh-cache, R-C1: a reused cache is
+#      never evidence). Exit 0 or 1 means findings (none, or some) and
 #      the comparison decides. Any other exit (a refused configuration,
 #      a timeout, a typecheck failure) and any warning in the linter's
 #      Report.Warnings (a dead exclusion rule, an unknown linter name in
@@ -85,7 +91,11 @@ command -v jq >/dev/null \
 
 json=""
 files=""
-cleanup() { rm -f "$json" "$files"; }
+# Declared before the trap, empty until step 2: under `set -u` the
+# trap's `rm -rf "$cache"` meets no unbound variable on a `fail` that
+# precedes the run (the guard, `parse_file`, the walked-files floor).
+cache=""
+cleanup() { rm -f "$json" "$files"; rm -rf "$cache"; }
 trap cleanup EXIT
 
 # The Go files: git ls-files in a checkout (the tracked files and the
@@ -185,10 +195,14 @@ show_path() {
 guard_directives
 recorded="$(parse_file "$baseline")"
 
-# Step 2, the run.
+# Step 2, the run, on a fresh, private cache (fix-lint-gate-fresh-cache,
+# R-C1): the empty directory is created here and passed to the one run
+# as a command prefix (no export, no subshell); the EXIT trap's cleanup
+# removes it on every exit, SIGKILL excepted.
 json="$(mktemp "$tmp/lint-baseline.XXXXXX")"
+cache="$(mktemp -d "$tmp/lint-baseline-cache.XXXXXX")"
 status=0
-FAIL_ON_WARNINGS=1 golangci-lint run ./... \
+GOLANGCI_LINT_CACHE="$cache" FAIL_ON_WARNINGS=1 golangci-lint run ./... \
   --output.json.path "$json" --output.text.path stdout || status=$?
 case "$status" in
   0|1) ;;

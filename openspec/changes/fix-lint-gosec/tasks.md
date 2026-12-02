@@ -857,3 +857,51 @@ backticks, and is better described.
       and the main specs carry the final letters ("The lint gate is
       plain and guarded", renamed from the debt list's requirement,
       "The lint gate is honest", and "Hardened static analysis").
+
+- [ ] 9. THE 39 INGEST G701 SITES, READ BY HAND (fix-lint-gate-fresh-cache,
+      design R-C4; RULING R-LG-7's READING, never its directive; the
+      master schedules it before the archive, task 8). WHY THIS TASK
+      EXISTS: gosec's G701 count in `internal/ingest` varies run to run
+      on one tree (2 or 39 G701 in fifteen fresh readings, the key
+      `internal/ingest gosec` 68 or 105; only that key moves), so a
+      reading of it cannot be compared to a file; RULED outcome (a): ONE
+      path-scoped exclusion in `.golangci.yml` (`.golangci.yml:61-72`,
+      under `linters.exclusions.rules`: `path: ^internal/ingest/`,
+      `linters: [gosec]`, `text: G701`), the key 68 to 66 at that
+      change's landing, and the 39 ledgered HERE by file and line,
+      `internal/ingest` unchanged since `e7d94975` where they were read.
+      THE 39 (the 37 of the 1663 reading and the 2 stable ones):
+      `casedesc.go:275`, `globals.go:413`, `labelkinds.go:44`, `:50`,
+      `:78`, `:106`, `requirements.go:261`, `:348`, `:374`, `:395`,
+      `:421`, `:428`, `:438`, `:445`, `:534`, `service.go:818`, `:835`,
+      `:862`, `:1135`, `:2270`, `:2291`, `:2318`, `:2459`, `:2502`,
+      `:2519`, `:2560`, `:2621`, `:3019`, `:3057`, `:3228`, `:3336`,
+      `:3436`, `:3462`, `:3488`, `:4069`, `space.go:71`,
+      `textdict.go:45`, and `owner_shape_seed_test.go:140` and `:200`
+      (design 3.7's two). THE LAW: each statement's VARIABLE PART is
+      read by hand under design 3.7 (R-LG-7): a statement whose text
+      carries a USER VALUE is a SECURITY fault (BLOCKED, the ledger's
+      item 8 as a security bug, fixed in code); a constant text with
+      bound values is recorded as such, naming the list where an
+      identifier comes from one. NO DIRECTIVE is written on any of the
+      39 while the rule stands: exclusion rules run before the nolint
+      filter, so a `//nolint:gosec` on an excluded line is reported
+      unused by nolintlint (a new or higher key, red; the round-2
+      probe); so design 3.7's planned directive at
+      `internal/ingest/owner_shape_seed_test.go:200` (and `:140`) DOES
+      NOT APPLY while the rule stands, and the gosec lanes in flight
+      are told (no R-LG-7 directive on an `internal/ingest` G701 line,
+      fix-lint-gate-fresh-cache R-C5). R-LG-7's other 27 G701 (the 19
+      backfill product sites and 8 test sites, every one in
+      `internal/db`, stable in every reading) stay in the gate and in
+      design 3.7's form, untouched. THE RULE'S EXIT: only when twenty
+      fresh readings WITHOUT it agree on `internal/ingest gosec` (the
+      variance gone, upstream or by code that removes the taint); then
+      R-LG-7's directive form may return, on a line every reading
+      reports. Task 7's deletion of the script does not remove the
+      rule. ORACLE: the 39 verdicts in this task's DONE note, each by
+      file and line (the variable part named: constant, or user value;
+      a fault fixed in code with its test); no `//nolint:gosec` on any
+      of the 39 lines while the rule stands (a grep, zero); the
+      vocabulary gate. REVIEW: OPUS (a gosec finding is a security
+      reading).

@@ -14,7 +14,7 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       scenario, and the experiment's two outcomes. Fix-first verdicts
       get a fix round, then a short re-read. ORACLE: the review record
       in `_work/briefs/`.
-- [ ] 1. THE SCRIPT AND THE RULE (zones: `scripts/lint-baseline.sh`;
+- [x] 1. THE SCRIPT AND THE RULE (zones: `scripts/lint-baseline.sh`;
       `.golangci.yml`: R-C4's rule, the exact text of design R-C4 (the
       round-2 review of record's; under `linters.exclusions.rules`,
       never v1's `issues.exclude-rules`, which v2 ignores in silence),
@@ -48,6 +48,45 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       linter warning; THE RULE'S MUTANT: the path changed to
       `^internal/ingestx/`, `just lint` exits red on `Skipped 0 issues`
       (warn-unused), restored.
+      (DONE, 2026-12-02, the worker lane in its clone, commit `d0b96d23`
+      on `5bf61b23`; the master lands and reviews, task 5 owed. THE
+      SCRIPT: the header's step 2 at `lint-baseline.sh:32-40` (the
+      fresh private cache and its reason); `cache=""` at `:97`, beside
+      `json=""` and `files=""` and before the trap at `:99`;
+      `cleanup` at `:98` reads `rm -f "$json" "$files"; rm -rf "$cache"`;
+      the `mktemp -d "$tmp/lint-baseline-cache.XXXXXX"` at `:203` and
+      the run's command prefix `GOLANGCI_LINT_CACHE="$cache"` at
+      `:205`, no export, no subshell. THE RULE: `.golangci.yml:61-72`,
+      byte-identical to design R-C4's block (md5 `08d24c67`), the last
+      entry of `linters.exclusions.rules`; the header's sentence at
+      `:11-15`; `golangci-lint config verify` passes. THE PROBE
+      (`just lint`, `GOLANGCI_LINT_CACHE=$S/caller` an empty dir):
+      before the edit the dir took 9573 entries (7.7 MB; RED, 97 s);
+      after it 0 entries, no `lint-baseline-cache.*` under `$TMPDIR`,
+      49 s; the shared warm cache untouched by the check gate (24281
+      files, 120705052 bytes, the newest mtime equal before and
+      after). THE READING on `5bf61b23` with the rule, two fresh runs
+      identical as sets: 1583 findings in 152 keys,
+      `internal/ingest gosec 66`, G701 27 tree-wide all in
+      `internal/db`, 0 under `internal/ingest/`, contextcheck 65, no
+      linter warning. That is the design's 1624 minus 41: RED on the
+      three keys named above AND on ELEVEN keys that fell without the
+      file being lowered, every one from `3064a196` (mechanical wave 3,
+      its baseline commit deferred to this landing by the ledger:
+      `internal/importfmt` ineffassign 3, staticcheck 5, unused 5;
+      `internal/triage` gosec 3, ineffassign 1, sqlclosecheck 1,
+      staticcheck 15, unused 5; `plugins/examples/defect-automation`
+      staticcheck 1, unused 1; `plugins/examples/email` staticcheck 1;
+      nine keys to zero). So task 2's "exactly three lines" meets
+      FOURTEEN differing key lines and nine dropped keys at HEAD: the
+      master's to rule at the landing, outside this lane's zone. THE
+      RULE'S MUTANT (`^internal/ingestx/`): exit 2 on
+      `Skipped 0 issues by rules: [Text: "G701", Path: "^internal/ingestx/",
+      Linters: "gosec"]`, nothing compared; restored byte-identical
+      (md5 equal before the mutant and after). THE GUARD REFUSAL (a
+      planted void directive): exit 1 naming the file and the line,
+      no unbound-variable line, no temp file left under `$TMPDIR`. The
+      logs: `~/.tmp-ci/flg-logs/`.)
 - [ ] 2. THE TWO KEYS (the master, at landing, R-C2's form): R-C2's
       procedure: born mode on a scratch route with task 1's script, the
       key lines' diff exactly the three keys (design R-C2), the file
@@ -67,7 +106,7 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       its directive (design R-C4), the key 68 to 66 at the
       landing. The follow-up line is task 4's gosec half. ORACLE: the
       ledger entry, the exclusion rule, the follow-up line.
-- [ ] 4. THE TWO CLASSES' TASK LINES (the master; zones:
+- [x] 4. THE TWO CLASSES' TASK LINES (the master; zones:
       `openspec/changes/fix-lint-context/tasks.md` and
       `openspec/changes/fix-lint-gosec/tasks.md`). The context class's
       residue task: the 8 findings by file and line, Z1 revisit (six)
@@ -79,6 +118,26 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       directive for `internal/ingest/owner_shape_seed_test.go:200` (and
       `:140`) does not apply while the rule stands. ORACLE: the lines
       present, the vocabulary gate green.
+      (DONE, 2026-12-02, the worker lane, commit `d0b96d23`: the context
+      class's task 8 (`fix-lint-context/tasks.md:777`, the 8 by file
+      and line, the six of Z1 as wave 1's revisit and the two of Z5
+      riding with task 3 while that wave is open; the recorded 1 named
+      apart; `routes_plugin.go:1271` at HEAD where design R-C3 read
+      `:1278`, the file moved seven lines up at `5bf61b23`, the
+      recorded 1 now `:1285`; the other six files unchanged since
+      `e7d94975`); the gosec class's task 9 (`fix-lint-gosec/tasks.md:707`,
+      the 39 by file and line: the design's 37 identical to its list
+      and the 2 stable ones, `internal/ingest` unchanged since
+      `e7d94975`; R-LG-7's reading, no directive; design 3.7's
+      directive at `owner_shape_seed_test.go:200` and `:140` named as
+      not applying while the rule stands; the rule's exit and the
+      other 27 stated). Both appended as the files' last tasks, their
+      place before the archive said in their first lines (the gosec
+      archive is `fix-lint-gosec/design.md:759`'s "task 8", so no
+      number there moves). The vocabulary gate `OK` (3027 files
+      walked); no em dash on an added line (0); `openspec validate
+      fix-lint-gate-fresh-cache --strict`, `fix-lint-context --strict`
+      and `fix-lint-gosec --strict` valid.)
 - [ ] 5. THE CODE REVIEW (sonnet, fresh context, against the diff of
       tasks 1 and 4 and this spec). It reads: the cache variable's
       lifetime (the caller's environment untouched after the script),

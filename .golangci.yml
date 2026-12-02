@@ -8,10 +8,11 @@ linters:
   # `//`, so a reason written after a dash or a space is read as linter
   # names and suppresses nothing (nolintlint enforces explanation and
   # specificity; scripts/lint-baseline.sh refuses the void form before
-  # the linter runs). No path-wide exclude is added except the four
-  # rulings of openspec fix-lint-gate, design 7: R-L3 and R-L4 are the
-  # two rules under `exclusions` below, R-L5 and R-L6 the two refusals
-  # recorded there as comments.
+  # the linter runs). No path-wide exclude is added except the five
+  # rulings: the four of openspec fix-lint-gate, design 7 (R-L3 and
+  # R-L4 are the two rules under `exclusions` below, R-L5 and R-L6 the
+  # two refusals recorded there as comments) and R-C4 of
+  # fix-lint-gate-fresh-cache, the third rule, under `rules` below.
   enable:
     - gosec # CWE-classified security issues (G101…G602)
     - bodyclose # response bodies must be closed
@@ -57,6 +58,18 @@ linters:
       # credentials) and G304 (test file paths) are ruled only after
       # the uncapped count by rule is read, and only if they dominate;
       # that reading is fix-lint-gosec's.
+      # R-C4 (fix-lint-gate-fresh-cache, design R-C4): gosec's G701
+      # (taint) is out of the gate in internal/ingest only. Its count
+      # there varies run to run on one tree (68 or 105 for the key in
+      # fourteen fresh readings, 2 or 39 G701), and a reading that
+      # changes between runs cannot be compared to a file. The 39 are
+      # read by hand under fix-lint-gosec. The known cost: a new G701
+      # in internal/ingest is not seen while this rule stands. G701
+      # stays in the gate everywhere else (internal/db's 27 were
+      # stable in every reading).
+      - path: ^internal/ingest/
+        linters: [gosec]
+        text: G701
 
 issues:
   # fix-lint-gate, design 3: the caps are off, so the true count prints

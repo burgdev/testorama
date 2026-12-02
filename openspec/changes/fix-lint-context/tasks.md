@@ -773,3 +773,45 @@ backticks, and is better described.
       `npx --no-install openspec validate fix-lint-context
       --strict` passes; the archive commit carries the change under
       `openspec/changes/archive/` with the tasks' DONE notes whole.
+
+- [ ] 8. THE FRESH CACHE'S RESIDUE (fix-lint-gate-fresh-cache, design
+      R-C3; the master schedules it; paid before the archive, which
+      task 7's oracle forbids while a key of this class remains). The
+      EIGHT findings the day's warm linter cache hid from the baseline's
+      two keys: `scripts/lint-baseline.txt` records
+      `internal/server contextcheck 1` and `internal/triage
+      contextcheck 48` where a fresh, private cache reads 7 and 50 (the
+      keys' correction lands with that change, R-C2); the seventh
+      server finding is the recorded 1 (`routes_plugin.go:1285`, the
+      `breakerClose` chain, tasks 1 and 5's residue; `:1292` in the
+      design's reading at `e7d94975`), NOT this task's. The other
+      EIGHT, real `contextcheck` findings on a fresh cache at
+      `5bf61b23`, by file and line: Z1, a REVISIT of wave 1
+      (`internal/server` product files, six): `routes_admin.go:421`
+      (`Reload->resolve`), `routes_oidc.go:437` (`SessionIDByToken`),
+      `routes_plugin.go:1271` (`EnablePlugin->supervise->spawnAndHandshake`;
+      `:1278` in the design's reading, the file moved seven lines up at
+      `5bf61b23`), `routes_reports.go:231`
+      (`Authenticate->touchLastUsed`), `routes_users.go:439` and `:588`
+      (`SessionIDByToken`); Z5 (`internal/triage` product files, two):
+      `jsdetector_service.go:992` and `jsrun.go:136`
+      (`jsRunnerGet->NewPool->worker->slotRun`). The same law as every
+      other finding of the class (design 3.5): a real fix, or the
+      scoped directive under 3.5's form; a product fault BLOCKED with
+      the finding in the task note and routed. THE ORDER: the two of Z5
+      ride with wave 3's Z5 list (task 3) if that wave is still open
+      when the master dispatches it, and are paid here otherwise; the
+      six of Z1 are taken when no lane holds Z1 (the one-owner law, the
+      preamble). THE READING IS FRESH: the lane's lint leg and its
+      `write` on its copy run through `scripts/lint-baseline.sh` on the
+      private cache it creates (fix-lint-gate-fresh-cache R-C1); a
+      reading taken through a reused cache is void (R-C5), so a lane
+      that started before that change's landing re-copies the corrected
+      committed file before its next `write`. ORACLE: M-C1 (the eight
+      by file; `internal/server contextcheck` and
+      `internal/triage contextcheck` read zero on the lane's copy,
+      from the corrected 7 and 50); M-C7; M-C9 (`just testf '.'
+      ./internal/server` with the heavy manifest's ceiling,
+      `./internal/triage`); the evidence diff per key; the master's
+      lowering as in task 5. REVIEW: OPUS on the product files, the
+      reviewer reading on a fresh cache.
