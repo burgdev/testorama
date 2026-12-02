@@ -3108,3 +3108,11 @@ THE PROGRAM: L2 and L3 through wave 2; L4 and L5 through wave 1. NEXT:
 context's wave 2 on Z3 and Z4 (L4 after L3), then gosec's; mechanical's
 wave 3 on Z5 and Z6 after (L2 first there); the held files after the
 template fixture.
+
+CONTEXT'S WAVE 2 (Z3 alone, 13 findings in 5 files, its Z4 a recorded
+zero; fa0b1950) AND MECHANICAL'S Z5 (34 findings in 22 files, its wave
+3's first zone; 27b8fb0c) STARTED (2026-12-02, 08:50) under the
+master's notes of 08:45 (517d2a62): two zones at a time on the lane
+budget, L4 after L3 on Z3 and L2 first on Z5; mechanical's Z6 follows
+Z5, gosec's wave 2 follows context's on Z3. Opus on context's product
+files, sonnet on the tests, when they report.
