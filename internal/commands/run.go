@@ -289,7 +289,7 @@ func Run(args []string) error {
 			watching = true
 		}
 	}
-	child := exec.Command(cmdArgs[0], cmdArgs[1:]...) //nolint:gosec // opaque by design: the user's own command line
+	child := exec.Command(cmdArgs[0], cmdArgs[1:]...) //nolint:gosec,noctx // opaque by design: the user's own command line; the runner ends the child through its own signal path (R-LC-4)
 	// Failure capture (add-run-artifacts): tee the child's stdio through
 	// tail rings so a failed run can register its exit code + output tail
 	// as run-level globals (allure3's process-error plane). The

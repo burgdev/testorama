@@ -429,7 +429,7 @@ backticks, and is better described.
       two mutants showed before the fix. No Go battery, no race slot,
       no `pkill`, no `pgrep`.
 
-- [ ] 2. WAVE 2, Z3 (`cmd/testorama`, `internal/commands`,
+- [x] 2. WAVE 2, Z3 (`cmd/testorama`, `internal/commands`,
       `internal/commands/full`; Z4's zero recorded; design 4.3 and
       4.4). (THE MASTER'S NOTE, 2026-12-02 08:45: WAVE 2 STARTS NOW on
       Z3: L2's and L3's waves 2 landed at dff33d9c and 1904d6c0, so Z3
@@ -458,6 +458,188 @@ backticks, and is better described.
       named); the evidence diff per key. REVIEW: OPUS on the product
       files (`watch.go` among the six named), sonnet on the added
       tests.
+
+      (DONE 2026-12-02, on a clone of `517d2a62` (`$HOME/.tmp-ci/lc3-clone`,
+      the branch `design-testorama-allure-architecture`), in one lane
+      commit; the logs under `$TMPDIR` with the prefix `flx-z3-`.
+      THE RECONCILIATION: the born JSON (`flg-R4.json`, 2026-11-29)
+      against the lane's own on the current tree
+      (`flx-z3-issues-before.json`, 1632 findings). The class's lines in
+      Z3 read 13 before and 13 after, EVERY ONE at the same file:line
+      (moved 0, gone 0, new 0). The zone's OTHER keys went from 19 to 6
+      under L2's and L3's wave 2: thirteen keys gone (bodyclose in all
+      three directories; errorlint in `cmd/testorama` and
+      `internal/commands`; errcheck in `internal/commands` and `full`;
+      nolintlint in `cmd/testorama` and `internal/commands`; staticcheck
+      in the same two; unused in `internal/commands` and `full`) and two
+      gosec keys lowered (`internal/commands gosec` 53 to 52,
+      `internal/commands/full gosec` 49 to 48); the lane's six Z3 keys
+      equal the committed file's (`flx-z3-reconcile-keys.txt`). BEFORE:
+      `just lint` on the pristine clone with the committed file,
+      `lint-baseline: green: 1632 findings in 164 keys, none above the
+      baseline (scripts/lint-baseline.txt, 2026-12-02)`
+      (`flx-z3-lint-before.log`).
+
+      THE THIRTEEN, by HEAD line. THE SHUTDOWN PATH (R-LC-3):
+      `watch.go:464`, `:479`, `:498` each carry
+      `//nolint:contextcheck // the shutdown path's fresh context is
+      deliberate: the signal context is already canceled (watch.go
+      shutdown)`, design 3.3's form verbatim. THE COMMA LIST (R-LC-4,
+      ruled): `run.go:292` `//nolint:gosec,noctx // opaque by design:
+      the user's own command line; the runner ends the child through its
+      own signal path (R-LC-4)`, the standing reason first; no thread, no
+      test. THE OPENER (R-LC-4): `openBrowser(ctx, url)`
+      (`full/offline.go`), its three lines (`:187`, `:189`, `:195` after)
+      `exec.CommandContext(context.WithoutCancel(ctx), ...)`, the doc
+      comment naming what outlives what; its caller `full/report.go:125`
+      passes `guard.ctx`. `openReportURL(ctx, env, id)`
+      (`full/query.go`), its three lines (`:256`, `:258`, `:260` after) the
+      same form and a comment; its caller `:146` passes the request
+      context (the per-request timeout the command cancels at its
+      return). THE LISTENERS (R-LC-5): `full/serve.go:259`, `:279` (`:263`,
+      `:283` after) `listenCfg.Listen(ctx, "tcp", ...)` on one
+      `net.ListenConfig`, `newTLSListener(ctx, addr, certFile, keyFile)`
+      (`:371` is `:377` after), the serve's signal context at `:77`;
+      `serve_tls_test.go:70`, `:140` follow the signature
+      (compile-forced). ZONE Z4: the recorded zero (the lane's JSON holds
+      no `contextcheck` or `noctx` finding under `internal/query` or
+      `internal/snapshot`; the copy carries no such key). THE FILES
+      TOUCHED: `internal/commands/watch.go`, `run.go`,
+      `internal/commands/full/offline.go`, `query.go`, `report.go`,
+      `serve.go`, `full/serve_tls_test.go` (seven tracked) and the NEW
+      `internal/commands/watch_shutdown_test.go`,
+      `internal/commands/full/opener_context_test.go`,
+      `internal/commands/full/serve_context_test.go`; this directory.
+      Nothing outside Z3 edited.
+
+      M-C5: `TestWatchShutdownFinishesOnFreshContext`
+      (`watch_shutdown_test.go`): an agent prepared against the package's
+      fake executor server with one settled result queued; the loop is
+      handed a context already cancelled; the drain uploads the batch (1
+      upload) and the finish lands (1 finish), the loop returns nil.
+      RED UNDER THE MUTANT (the loop's context parked where `shutdown()`
+      builds its two-minute one), planted alone and reverted
+      byte-identical (`cmp`): `watch_shutdown_test.go:72: M-C5: the
+      shutdown must run on a fresh context, got context canceled`
+      (`flx-z3-mutant-mc5-signalctx.log`); the upload detoured into the
+      journal and the finish never reached the server.
+
+      M-C6 THE OPENER: `TestOpenBrowserOutlivesTheCommand`
+      (`opener_context_test.go`): the opener is this test binary re-exec'd
+      through a symlink named for the platform's opener, first on PATH
+      (a `TestMain` in the package, none existed, answers a flag env
+      before any test runs); the fake opener records its start, holds for
+      a release, then records that it is alive. The command returns in
+      0.16 s while the child is still held; after `cancel()` and the
+      release the child is alive. RED UNDER THE MUTANT
+      (`exec.CommandContext(ctx, ...)`, the parent context):
+      `opener_context_test.go:124: M-C6: the browser was killed by the
+      command's cancel: alive never appeared`
+      (`flx-z3-mutant-mc6-opener-parentctx.log`). M-C6 THE LISTENERS:
+      `TestTLSListenerTakesTheServeContext` (`serve_context_test.go`):
+      a cancelled serve context refuses the bind (`errors.Is(err,
+      context.Canceled)`, no listener); a live one binds and the
+      serve's `Shutdown` closes it (a dial is refused). RED UNDER THE
+      MUTANT (`listenCfg.Listen(context.Background(), ...)` at `:377`):
+      `serve_context_test.go:35: M-C6: a cancelled serve must refuse the
+      bind, got listener=true err=<nil>`
+      (`flx-z3-mutant-mc6-listener-barectx.log`). THE STDLIB'S READING,
+      measured (a probe, then the test): `(*net.ListenConfig).Listen`
+      consults its context in the address resolution and nowhere else; a
+      numeric address (`127.0.0.1:0`) binds under a dead context, a name
+      (`localhost:0`) fails with `operation was canceled` (wrapping
+      `context.Canceled`); the refusal leg uses the name. THE TWO SITES
+      INSIDE `Serve()` (`:263`, `:283`) have no seam (a live boot); the
+      full flavor's e2e serve tests re-run green (below); the redirect
+      listener binds `:80` (root) and is read, not run.
+
+      THE RULINGS WHERE THE SPEC WAS SILENT (recorded for the review).
+      (1) A SIXTH PRODUCT FILE: the opener's thread needs its caller;
+      `full/report.go:125` passes `guard.ctx` (the offline guard's
+      context, cancelled by a real signal only; `stop()` does not
+      cancel it), compile-forced, in Z3. (2) THE REAP: the child would
+      stay a zombie without a `Wait` (no `watchCtx` is armed:
+      `context.WithoutCancel`'s `Done` is nil, `os/exec` arms the
+      watcher only on a non-nil one); `openBrowser` now ends with
+      `go func() { _ = cmd.Wait() }()`, as `openReportURL` already did,
+      its comment saying so. (3) THE WATCH DIRECTIVE'S TEXT: design
+      3.3's quoted form carries no R-LC tag, unlike 3.4's; it is used
+      verbatim (the brief: the design's exact forms), its reason naming
+      the lifetime as 3.5 asks. (4) M-C6 FOR `openReportURL`: its opener
+      runs only when `env.ui.Styled()`, a terminal check on the writer
+      (`cli.newStyleBackend`), and the repo has no pty seam; the start
+      is not observable from a test, so THE STATED READING stands (the
+      browser outlives the command; the request's `cancel()` at the
+      command's return must not kill it), and the detach's form is
+      tested through `openBrowser`: the same three platform openers, the
+      same `WithoutCancel`, the same mutant. (5) A GOSEC KEY LOWERED BY
+      THE CROSS-CLASS LINE, quoted with its class (design 6):
+      `internal/commands/full gosec` 48 to 47; the line is
+      `serve.go:279`'s G102 (`Binds to all network interfaces`, the
+      `:80` redirect listener), L5's: gosec's G102 matches `net.Listen`
+      and not `(*net.ListenConfig).Listen`; the bind on `:80` is
+      unchanged (the redirect listener still opens on every interface
+      when `tls.redirect_http` is on); the six G204s on the opener
+      lines stay (6 before, 6 after), `cmd/testorama gosec` 42 and
+      `internal/commands gosec` 52 unmoved. (6) TWO DIRECTIVES IN A
+      TEST FILE: gosec's taint analysis (G703) reads `os.Args[0]` as a
+      source, and the fake opener writes into the directory it was
+      exec'd from; the two sink lines carry `//nolint:gosec // test: the
+      opener's scratch directory is this test's own t.TempDir()`, the
+      form `serve_tls_test.go` already uses (a directive on the `func`
+      line does not cover the body: nolintlint read it unused).
+
+      THE ORACLES. M-C1: the lane's own JSON on the final tree
+      (`flx-z3-issues-after.json`, 1618 findings) holds ZERO `contextcheck`
+      or `noctx` finding in the zone's files; the three keys read zero
+      on the copy; the gate `LINT_BASELINE=$TMPDIR/fix-lint-context-baseline.txt
+      just lint` GREEN: `lint-baseline: green: 1618 findings in 161 keys,
+      none above the baseline (/home/tobias/.tmp-ci/fix-lint-context-baseline.txt,
+      2026-12-02)` (`flx-z3-lint-after.log`). THE EVIDENCE DIFF (the copy
+      against the committed file, `flx-z3-evidence-diff.txt`): the
+      regenerated header line; `internal/commands contextcheck 3` ->
+      dropped; `internal/commands noctx 1` -> dropped;
+      `internal/commands/full noctx 9` -> dropped; `internal/commands/full
+      gosec 48` -> `47` (the G102, L5's, above); nothing else moved.
+      `write` on the lane's tree refused nothing (`flx-z3-write.log`:
+      1618 = 1632 minus 13 minus the G102); `Report.Warnings` empty;
+      no nolintlint finding in the zone (every directive specific,
+      explained and used). M-C5, M-C6: above. M-C7: `git diff
+      scripts/lint-baseline.txt` empty; the gate's verdict names the
+      copy. M-C8: a scratch void directive (`//nolint:gosec,noctx - void
+      probe //`, `run.go:292`) failed the guard before the linter ran
+      (`lint-baseline: void //nolint directive at internal/commands/run.go:292
+      ...` then `lint-baseline: RED: 1 void //nolint directive(s),
+      nothing linted`, `flx-z3-guard.log`), the file restored
+      byte-identical; every directive the lane wrote parses. M-C9: `just
+      testf '.' ./internal/commands/... 30m` GREEN, `ok
+      .../internal/commands 12.158s`, `ok .../internal/commands/full
+      59.258s` (`flx-z3-mc9-commands.log`); THE SERVE TESTS NAMED: the
+      full flavor's `TestTLSListenerTakesTheServeContext`,
+      `TestTLSListenerRoundTrip`, `TestTLSListenerBadCertFails`,
+      `TestRedirectHandler`, `TestMigrateAtBootDefault`,
+      `TestMigrateAtBootPropagatesError`, `TestMigrateAtBootSkipsWhenOff`,
+      `TestMigrateAtBootSkipOnFreshDB`, `TestIPRatePerMinFromEnv` (all
+      PASS, `flx-z3-mc9-serve-families-v.log`), and its e2e
+      `TestE2EServeDefaultLoopbackAuthFree`, `TestE2EServeInsecureBindOptIn`
+      (the real binary through `full.Serve`; PASS, `ok .../cmd/testorama
+      3.550s`, `flx-z3-mc9-e2e-serve-v.log`); the srv flavor's
+      `TestSrvPortBinding` (`cmd/testorama-srv`) binds Z7's own
+      listener (`serve.go:148`), which no file of this wave reaches: named,
+      not run. The new tests GREEN under race in both runs; the six
+      serve and opener tests with `-v`: `ok .../internal/commands 1.041s`,
+      `ok .../internal/commands/full 1.259s`, six PASS
+      (`flx-z3-tests-green-v.log`). The vocabulary gate: `vocab: OK`, 3013
+      files walked (`flx-z3-vocab.log`); the word: 0 over the diff and
+      the new files; no em dash on an added line; gofmt and vet clean.
+
+      OBSERVATIONS OUTSIDE THE FINDINGS (not fixed): `openBrowser`'s
+      standing comment says the opener is "detached from our process
+      group", but no `SysProcAttr` sets a session and the child stays in
+      the command's process group (its `Start()` is unchanged by this
+      wave). The born JSON's reading of `cmd/testorama` by prefix also
+      lists `cmd/testorama-srv/serve.go:148`, Z7's listener, not this
+      zone's. No Go battery, no race slot, no `pkill`, no `pgrep`.)
 
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
       (48 findings, 13 files): the two helpers take `ctx` first

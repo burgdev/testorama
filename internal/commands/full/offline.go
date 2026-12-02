@@ -175,22 +175,34 @@ func (g *offlineGuard) stop() {
 // openBrowser opens url in the system browser (the --open flag): the
 // platform opener detached from our process group so closing the
 // terminal never kills the report tab.
+//
+// The opener runs on context.WithoutCancel(ctx): the browser outlives
+// the command that opened it, and a cancel of that command (Ctrl-C on
+// the report server) must not kill it (fix-lint-context, R-LC-4).
 // pi-lens-ignore: unused
-func openBrowser(url string) error {
+func openBrowser(ctx context.Context, url string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "rundll32", "url.dll,FileProtocolHandler", url)
 	case "darwin":
-		cmd = exec.Command("open", url)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "open", url)
 	default:
 		path, err := exec.LookPath("xdg-open")
 		if err != nil {
 			return fmt.Errorf("no browser opener found (install xdg-open or open %s manually)", url)
 		}
-		cmd = exec.Command(path, url)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), path, url)
 	}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// Reap the child off the command's path, never blocking it, as
+	// openReportURL does: without a Wait it stays a zombie for the
+	// report server's lifetime. (No context watcher is armed here:
+	// a WithoutCancel context has no Done channel.)
+	go func() { _ = cmd.Wait() }()
+	return nil
 }
 
 // reportRunURL is the SPA deep link for one ingested offline run.

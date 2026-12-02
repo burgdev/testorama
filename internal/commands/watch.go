@@ -461,7 +461,7 @@ func (a *agent) loop(ctx context.Context) error {
 			if a.embedded {
 				return nil // the runner (testo run) owns flush + finish
 			}
-			return a.signalShutdown()
+			return a.signalShutdown() //nolint:contextcheck // the shutdown path's fresh context is deliberate: the signal context is already canceled (watch.go shutdown)
 		case <-a.poke:
 			a.scan()
 		case <-pollTick.C:
@@ -476,7 +476,7 @@ func (a *agent) loop(ctx context.Context) error {
 				if a.embedded {
 					return nil
 				}
-				return a.signalShutdown()
+				return a.signalShutdown() //nolint:contextcheck // the shutdown path's fresh context is deliberate: the signal context is already canceled (watch.go shutdown)
 			}
 			// Quiet window reached, batch cap hit, or oldest pending aged
 			// past batchWait → flush one batch. The journal drains on EVERY
@@ -495,7 +495,7 @@ func (a *agent) loop(ctx context.Context) error {
 				if a.embedded {
 					return nil
 				}
-				return a.signalShutdown()
+				return a.signalShutdown() //nolint:contextcheck // the shutdown path's fresh context is deliberate: the signal context is already canceled (watch.go shutdown)
 			}
 			a.heartbeatOnce(ctx)
 		}

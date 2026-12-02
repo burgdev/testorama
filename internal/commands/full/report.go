@@ -122,7 +122,7 @@ func Report(args []string) error {
 			url, scratch.Counts.Total)
 	}
 	if *open {
-		if oerr := openBrowser(url); oerr != nil {
+		if oerr := openBrowser(guard.ctx, url); oerr != nil {
 			fmt.Fprintf(os.Stderr, "testorama: report: %v\n", oerr)
 		}
 	}

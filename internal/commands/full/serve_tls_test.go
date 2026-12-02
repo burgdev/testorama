@@ -67,7 +67,7 @@ func selfSignedCert(t *testing.T) (certPath, keyPath string) {
 // static cert, and the banner URL renders the https:// scheme.
 func TestTLSListenerRoundTrip(t *testing.T) {
 	certPath, keyPath := selfSignedCert(t)
-	ln, err := newTLSListener("127.0.0.1:0", certPath, keyPath)
+	ln, err := newTLSListener(t.Context(), "127.0.0.1:0", certPath, keyPath)
 	if err != nil {
 		t.Fatalf("newTLSListener: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestTLSListenerRoundTrip(t *testing.T) {
 
 // A broken cert pair is a boot error (never a silent plain-HTTP boot).
 func TestTLSListenerBadCertFails(t *testing.T) {
-	if _, err := newTLSListener("127.0.0.1:0", "/nonexistent/cert.pem", "/nonexistent/key.pem"); err == nil {
+	if _, err := newTLSListener(t.Context(), "127.0.0.1:0", "/nonexistent/cert.pem", "/nonexistent/key.pem"); err == nil {
 		t.Fatal("missing cert files must fail the listener")
 	}
 	// And the both-or-neither contract keeps a lone knob from applying.

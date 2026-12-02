@@ -143,7 +143,7 @@ func testoTestRunCmd(args []string) error {
 	defer cancel()
 
 	if o.open {
-		return openReportURL(o.env, id)
+		return openReportURL(ctx, o.env, id)
 	}
 
 	// The detail endpoint wraps the test run in a {"data": …} envelope.
@@ -240,7 +240,11 @@ func testoTestRunCmd(args []string) error {
 // openReportURL prints (and, on a TTY, opens) the embedded report viewer
 // URL for one test run — `test report` is NOT a command; the report is a
 // VIEW of a run (proposal add-cli-restructure).
-func openReportURL(env testoEnv, testRunID string) error {
+//
+// The opener runs on context.WithoutCancel(ctx): the browser outlives
+// the command that opened it, and the request context's cancel at this
+// command's return must not kill it (fix-lint-context, R-LC-4).
+func openReportURL(ctx context.Context, env testoEnv, testRunID string) error {
 	u := reportURL(env.apiURL, testRunID)
 	fmt.Fprintln(env.ui.Writer(), u)
 	if !env.ui.Styled() { // piped/CI: print only, never spawn a browser
@@ -249,11 +253,11 @@ func openReportURL(env testoEnv, testRunID string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.Command("open", u)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "open", u)
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", u)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "rundll32", "url.dll,FileProtocolHandler", u)
 	default:
-		cmd = exec.Command("xdg-open", u)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "xdg-open", u)
 	}
 	if err := cmd.Start(); err != nil {
 		env.ui.Meta("open %s yourself (no browser launcher: %v)", u, err)
