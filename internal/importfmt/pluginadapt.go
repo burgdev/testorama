@@ -217,12 +217,12 @@ type boundFormat struct {
 
 // Import implements Format over the classify-bound staging.
 func (b *boundFormat) Import(ctx context.Context, loc *Location, opts Options) (*Output, error) {
-	return b.pluginFormat.importStaged(ctx, loc, opts, b.stage)
+	return b.importStaged(ctx, loc, opts, b.stage)
 }
 
 // StreamImport implements StreamingFormat over the classify-bound staging.
 func (b *boundFormat) StreamImport(ctx context.Context, loc *Location, opts Options, _ StreamConfig, em *Emitter) (*Output, error) {
-	return b.pluginFormat.streamStaged(ctx, loc, opts, em, b.stage)
+	return b.streamStaged(ctx, loc, opts, em, b.stage)
 }
 
 // pluginFormat adapts one plugin format registration to importfmt.Format.

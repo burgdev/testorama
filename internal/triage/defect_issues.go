@@ -350,7 +350,7 @@ func composerEnv(snap *DefectIssueSnapshot, format string) string {
 		if format == IssueFormatMarkdown {
 			b.WriteString("- **" + kv[0] + ":** " + inlineCode(kv[1]) + "\n")
 		} else {
-			b.WriteString(fmt.Sprintf("%-8s %s\n", kv[0]+":", oneLine(kv[1])))
+			fmt.Fprintf(&b, "%-8s %s\n", kv[0]+":", oneLine(kv[1]))
 		}
 	}
 	return b.String()
@@ -377,7 +377,7 @@ func composerCases(snap *DefectIssueSnapshot, format string) string {
 	var b strings.Builder
 	for i, c := range snap.Cases {
 		if i == maxCases {
-			b.WriteString(fmt.Sprintf("… and %d more\n", len(snap.Cases)-maxCases))
+			fmt.Fprintf(&b, "… and %d more\n", len(snap.Cases)-maxCases)
 			break
 		}
 		name := c.FullName
@@ -409,14 +409,14 @@ func composerRunLinks(snap *DefectIssueSnapshot, format string) string {
 		if snap.BaseURL != "" {
 			link := snap.BaseURL + "/testruns/" + url.PathEscape(t.TestRunID)
 			if format == IssueFormatMarkdown {
-				b.WriteString(fmt.Sprintf("- [%s](%s)%s\n", mdInline(title), link, when))
+				fmt.Fprintf(&b, "- [%s](%s)%s\n", mdInline(title), link, when)
 			} else {
-				b.WriteString(fmt.Sprintf("  - %s%s\n    %s\n", title, when, link))
+				fmt.Fprintf(&b, "  - %s%s\n    %s\n", title, when, link)
 			}
 		} else if format == IssueFormatMarkdown {
-			b.WriteString(fmt.Sprintf("- %s (run %s)%s\n", mdInline(title), inlineCode(t.TestRunID), when))
+			fmt.Fprintf(&b, "- %s (run %s)%s\n", mdInline(title), inlineCode(t.TestRunID), when)
 		} else {
-			b.WriteString(fmt.Sprintf("  - %s (run %s)%s\n", title, oneLine(t.TestRunID), when))
+			fmt.Fprintf(&b, "  - %s (run %s)%s\n", title, oneLine(t.TestRunID), when)
 		}
 	}
 	return b.String()
@@ -433,7 +433,7 @@ func composerHistory(snap *DefectIssueSnapshot, format string) string {
 		if t.Branch != "" {
 			branch = " (" + oneLine(t.Branch) + ")"
 		}
-		b.WriteString(fmt.Sprintf("%s  %s%s: %d occurrence(s)\n", fmtTime(t.At), title, branch, t.Occurrences))
+		fmt.Fprintf(&b, "%s  %s%s: %d occurrence(s)\n", fmtTime(t.At), title, branch, t.Occurrences)
 	}
 	return b.String()
 }

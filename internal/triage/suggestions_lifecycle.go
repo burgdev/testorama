@@ -338,11 +338,4 @@ func joinSQLSets(sets []string) string {
 	return out
 }
 
-// suggestionQuietCount answers a dismissed row's quiet-failure count
-// for the registry's "N quiet failures since dismissal" line (the
-// design's risk-3 mitigation: an indefinite dismiss must stay
-// observable). It is DismissedSeen by another name for callers that
-// already hold the row.
-func suggestionQuietCount(sg *Suggestion) int64 { return sg.DismissedSeen }
-
 var _ = sql.ErrNoRows // keep the import honest for future point reads

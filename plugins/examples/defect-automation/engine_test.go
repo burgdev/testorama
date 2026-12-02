@@ -839,7 +839,7 @@ func TestTerminalRefusalsRefuseAndTransportRetries(t *testing.T) {
 	r.api.failCalls = 0
 	r.api.proj("p1").terminal = false
 	r.api.projects["p1"].defects["d1"].State = "known"
-	// Swap the client for one that answers 401 once on transition.
+	// Swap the client for one whose Transition answers 401.
 	orig := r.a.api
 	r.a.api = failingClient{apiClient: orig, status: 401}
 	res, err := r.a.processEvent(context.Background(), runFinished("p1", "run1", map[string]string{"caseA": statusPassed}))
@@ -862,19 +862,16 @@ func TestTerminalRefusalsRefuseAndTransportRetries(t *testing.T) {
 	r.a.api = orig
 }
 
-// failingClient wraps an apiClient failing the first Transition call.
+// failingClient wraps an apiClient whose Transition answers `status`
+// on every call (the receiver is a value: a call cannot leave a mark
+// for the next one).
 type failingClient struct {
 	apiClient
 	status int
-	failed bool
 }
 
 func (f failingClient) Transition(ctx context.Context, project, id, to, note string) error {
-	if !f.failed {
-		f.failed = true
-		return &apiError{Status: f.status, Code: "code", Message: "synthetic"}
-	}
-	return f.apiClient.Transition(ctx, project, id, to, note)
+	return &apiError{Status: f.status, Code: "code", Message: "synthetic"}
 }
 
 // --- ignored types --------------------------------------------------------------------

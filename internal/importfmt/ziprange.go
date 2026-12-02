@@ -417,7 +417,7 @@ func (z *zipRangeFetcher) Open(ctx context.Context, p string) (io.ReadCloser, in
 	// The payload: exactly compSize bytes off the stream, decoded per
 	// the method, bounded to the declared uncompressed size.
 	payload := io.LimitReader(resp.Body, m.compSize)
-	var data io.Reader = payload // store
+	data := payload // store
 	if m.method == zipMethodDeflate {
 		data = flate.NewReader(payload)
 	}

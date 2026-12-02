@@ -9,7 +9,6 @@ package main
 
 import (
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -227,16 +226,6 @@ func (s *settings) setProject(credName, pid, k, v string) error {
 			credName, k, keyEnabled, keyAutoResolveAfterRuns, keyFlakyCountsAsPass, keyResolveOnIssueClosed)
 	}
 	return nil
-}
-
-// sortedProjectIDs renders the override projects (error detail).
-func (s *settings) sortedProjectIDs() []string {
-	out := make([]string, 0, len(s.Projects))
-	for pid := range s.Projects {
-		out = append(out, pid)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // --- small parsers -------------------------------------------------------------

@@ -339,24 +339,6 @@ func TestZipRangeHostileZIP64Overflow(t *testing.T) {
 	}
 }
 
-// zeroAt serves size bytes of zeros without materializing them (a sparse
-// backing for range tests that need a large total).
-type zeroAt struct{ size int64 }
-
-func (z zeroAt) ReadAt(p []byte, off int64) (int, error) {
-	if off >= z.size {
-		return 0, io.EOF
-	}
-	n := int64(len(p))
-	if off+n > z.size {
-		n = z.size - off
-	}
-	for i := int64(0); i < n; i++ {
-		p[i] = 0
-	}
-	return int(n), nil
-}
-
 // TestZipRangeCentralDirReadCap pins finding 3: a declared central
 // directory over the read cap is a typed refusal issued BEFORE the
 // directory bytes are fetched (the 512MiB-cdSize-in-a-1GiB-file memory

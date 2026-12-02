@@ -24,8 +24,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
-	"path/filepath"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -38,48 +37,64 @@ var hex64Run = regexp.MustCompile(`[0-9a-f]{64}`)
 
 func TestTheSandboxNeverSeesAHashInSource(t *testing.T) {
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool {
-		return !fi.IsDir() && !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
+	// The production sources, walked by hand: parser.ParseDir is
+	// deprecated (Go 1.25: it ignores build tags when grouping files), and
+	// this tree's source scans read the directory themselves
+	// (env_close_law_test.go, customs_kind_test.go). The same files
+	// ParseDir read under the old filter: every .go of this directory
+	// that is not a test, parsed one by one.
+	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
+	}
+	var names []string
+	var files []*ast.File
+	for _, ent := range entries {
+		name := ent.Name()
+		if ent.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, perr := parser.ParseFile(fset, name, nil, 0)
+		if perr != nil {
+			t.Fatalf("parse %s: %v", name, perr)
+		}
+		names = append(names, name)
+		files = append(files, f)
 	}
 	type jobSite struct{ file, inputs string }
 	var jobs []jobSite
 	var hashSites []string
-	for _, pkg := range pkgs {
-		for name, f := range pkg.Files {
-			base := filepath.Base(name)
-			ast.Inspect(f, func(n ast.Node) bool {
-				switch x := n.(type) {
-				case *ast.CallExpr:
-					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "HostHashKey" {
-						hashSites = append(hashSites, base)
-					}
-				case *ast.CompositeLit:
-					sel, ok := x.Type.(*ast.SelectorExpr)
-					if !ok || sel.Sel.Name != "Job" {
-						return true
-					}
-					for _, elt := range x.Elts {
-						kv, ok := elt.(*ast.KeyValueExpr)
-						if !ok {
-							continue
-						}
-						if k, _ := kv.Key.(*ast.Ident); k == nil || k.Name != "Inputs" {
-							continue
-						}
-						ident, ok := kv.Value.(*ast.Ident)
-						if !ok {
-							t.Errorf("%s: script.Job's Inputs is not a plain identifier (%s) — a hash could be computed on the way to the sandbox", base, fset.Position(kv.Value.Pos()))
-							continue
-						}
-						jobs = append(jobs, jobSite{file: base, inputs: ident.Name})
-					}
+	for i, f := range files {
+		base := names[i]
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.CallExpr:
+				if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "HostHashKey" {
+					hashSites = append(hashSites, base)
 				}
-				return true
-			})
-		}
+			case *ast.CompositeLit:
+				sel, ok := x.Type.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "Job" {
+					return true
+				}
+				for _, elt := range x.Elts {
+					kv, ok := elt.(*ast.KeyValueExpr)
+					if !ok {
+						continue
+					}
+					if k, _ := kv.Key.(*ast.Ident); k == nil || k.Name != "Inputs" {
+						continue
+					}
+					ident, ok := kv.Value.(*ast.Ident)
+					if !ok {
+						t.Errorf("%s: script.Job's Inputs is not a plain identifier (%s): a hash could be computed on the way to the sandbox", base, fset.Position(kv.Value.Pos()))
+						continue
+					}
+					jobs = append(jobs, jobSite{file: base, inputs: ident.Name})
+				}
+			}
+			return true
+		})
 	}
 	// the two production job sites: the consumer's/seed's run, and the preview
 	sort.Slice(jobs, func(i, j int) bool { return jobs[i].file < jobs[j].file })

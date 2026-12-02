@@ -9,7 +9,6 @@ package triage
 
 import (
 	"context"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -145,8 +144,7 @@ func TestPluginGateOffStoresNothing(t *testing.T) {
 // hungHook blocks past the budget then answers — the adversarial shape
 // (a wedged plugin subprocess).
 type hungHook struct {
-	calls   atomic.Int64
-	release sync.Mutex
+	calls atomic.Int64
 }
 
 func (h *hungHook) ID() string      { return "test:hung" }

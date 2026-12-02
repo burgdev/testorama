@@ -327,7 +327,7 @@ func (s *Service) runFingerprintHooks(ctx context.Context, batch []FingerprintRe
 		callCtx, cancel := context.WithTimeout(ctx, FingerprintHookTimeout)
 		ans, err := h.Fingerprints(callCtx, batch)
 		cancel()
-		o := fpOutcomeOK
+		var o fpOutcome
 		switch {
 		case err == nil:
 			o = fpOutcomeOK

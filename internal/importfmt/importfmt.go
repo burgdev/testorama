@@ -113,15 +113,11 @@ type SkippedAttachment struct {
 	Limit int64  `json:"limit"`
 }
 
-// Skip-lane reasons, carried in the report's warnings (the records
-// themselves stay the spec's {name, size, limit} shape).
-const (
-	// reasonAttachmentGate: skipped by Options.MaxAttachmentBytes.
-	reasonAttachmentGate = "attachment size gate"
-	// reasonTotalBudget: skipped because the total-cap budget left no
-	// room (the soft MaxTotalBytes lane).
-	reasonTotalBudget = "total-byte budget"
-)
+// reasonTotalBudget names the total-cap skip lane in the report's
+// warnings (the records themselves stay the spec's {name, size, limit}
+// shape): skipped because the total-cap budget left no room (the soft
+// MaxTotalBytes lane).
+const reasonTotalBudget = "total-byte budget"
 
 // ImportReport summarizes one import: counts plus the gate skips and
 // classification probes (surfaced in batch responses and job progress).

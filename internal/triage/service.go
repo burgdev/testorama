@@ -1306,8 +1306,8 @@ func (s *Service) BulkSuggestions(ctx context.Context, actor, project, action, c
 		} else {
 			aerr = s.DismissSuggestion(ctx, actor, project, id, note, dopts)
 		}
-		switch {
-		case aerr == nil:
+		switch aerr {
+		case nil:
 			if action == "confirm" {
 				confirmed++
 			} else {

@@ -306,12 +306,9 @@ func (m *manifestFetcher) List(_ context.Context, dir string) ([]FileInfo, error
 		}
 		rel := strings.TrimPrefix(p, want+"/")
 		name, isDir := cutFirst(rel)
-		full := name
-		if !isDir {
-			full = want + "/" + name
-		} else {
-			full = want + "/" + name
-		}
+		// the child's manifest-relative path, the same for a file and a
+		// directory (a file's entry under `want` carries the prefix too)
+		full := want + "/" + name
 		if !seen[full] {
 			seen[full] = true
 			out = append(out, FileInfo{Path: full, IsDir: isDir})

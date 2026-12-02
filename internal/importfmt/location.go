@@ -410,13 +410,6 @@ func (l *Location) ReadFileGated(ctx context.Context, p string, limit int64) (da
 	return d, effective, false, nil
 }
 
-func maxOf(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 // fetchPrefix does a bounded GET, returning body (≤ SniffBytes), status
 // (-1 on transport error) and Content-Type.
 func (l *Location) fetchPrefix(ctx context.Context, target string) (body []byte, status int, ctype string) {

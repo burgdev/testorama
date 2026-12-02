@@ -80,7 +80,7 @@ func TestPluginConfigValidationIsBounded(t *testing.T) {
 		if err == nil {
 			t.Fatal("a config that cannot be validated in time must be REFUSED, never accepted unvalidated")
 		}
-		if !strings.Contains(err.Error(), "could not be validated against its schema in time") || !strings.HasPrefix(err.Error(), "The config for plugin:failing-file could not be validated") {
+		if !strings.Contains(err.Error(), "could not be validated against its schema in time") || !strings.HasPrefix(err.Error(), "the config for plugin:failing-file could not be validated") {
 			t.Fatalf("the timeout refusal must stand alone and name the type; got: %v", err)
 		}
 	case <-time.After(bound + 8*time.Second):

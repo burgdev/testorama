@@ -479,10 +479,8 @@ func survivingFramesWithRaw(cfg FingerprintConfig, trace string) []framePair {
 			continue
 		}
 		seen[norm] = true
-		r := raw
-		if strings.HasSuffix(r, "\r") {
-			r = r[:len(r)-1]
-		}
+		// the raw frame keeps its line shape, a trailing CR dropped
+		r := strings.TrimSuffix(raw, "\r")
 		out = append(out, framePair{norm: norm, raw: r})
 	}
 	return out

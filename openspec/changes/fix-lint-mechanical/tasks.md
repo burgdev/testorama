@@ -838,7 +838,7 @@ and is better described.
       lists five of the six global sections, omitting `link_types`: a
       prose omission no linter reports. STOPPED BEFORE THE REVIEW
       (sonnet by mutation is the master's.)
-- [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). (THE
+- [x] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). (THE
       MASTER'S NOTE, 2026-12-02 08:45: WAVE 3 STARTS NOW, Z5 first and
       Z6 beside it as the lane budget allows: L2 is the first class on
       both zones; the box free; the born JSON (`flg-R4.json`,
@@ -882,6 +882,456 @@ and is better described.
       at `:540`, is the anatomy's task 2.B's; the file waits for that
       task to land and is this wave's residue: the sonnet review of
       record, 2026-11-30.)
+      (THE Z5 HALF, DONE 2026-12-02, in the clone `$HOME/.tmp-ci/lm5-clone`
+      on `design-testorama-allure-architecture`, cut from `14bce69a` (the
+      briefed `517d2a62` plus the master's ledger commit, which touched
+      `openspec/FOLLOWUPS.md` alone: the Go tree, the baseline and the
+      justfile identical); the code at ``ad1b5385``; 23 files, 87 lines added, 179 removed;
+      nothing outside Z5 (the list `flm-z5-files-touched.txt`): the
+      twenty-two files the task names plus `internal/triage/plugindetector_config_test.go`,
+      the one site that matched the ST1005 text (a test file of the zone).
+      THE COPY: `$TMPDIR/fix-lint-mechanical-baseline-z5.txt`, under its
+      own name because the design's path holds Z2's copy and Z1's, Z3's
+      and Z4's sit under their suffixes, each to survive its review. THE
+      RECONCILIATION: the born JSON (`flg-R4.json`, 2026-11-29) holds 34
+      class findings in Z5's 22 files (`staticcheck` 20, `unused` 10,
+      `ineffassign` 4); the lane's own JSON on the cut
+      (`flm-z5-before.json`, 08:25, `Report.Warnings` empty, 1632
+      findings in 164 keys, the committed file's own total) holds 34 in
+      the same 22 files: 34 on the born line, identical in linter and
+      text, 0 moved, 0 gone, 0 new (the two lists byte for byte
+      identical, `flm-z5-reconciliation.txt`); the zone's six class keys
+      read the committed numbers (`internal/importfmt ineffassign 3`,
+      `staticcheck 5`, `unused 5`; `internal/triage ineffassign 1`,
+      `staticcheck 15`, `unused 5`). THE PRODUCT FILES FIRST (design 5),
+      26 findings in 17 files. `internal/triage/defect_issues.go` 7
+      (`:353`, `:380`, `:412`, `:414`, `:417`, `:419`, `:436`, every one
+      QF1012 "Use fmt.Fprintf(...) instead of
+      WriteString(fmt.Sprintf(...))"): `b.WriteString(fmt.Sprintf(...))`
+      to `fmt.Fprintf(&b, ...)` on each line, the arguments untouched;
+      `strings.Builder` writes through `io.Writer` and never fails, so
+      the bytes are the same, and M-M7 pins it: a scratch test (never
+      committed, deleted before the AFTER JSON) rendered every arm the
+      seven lines serve (the text environment lines, the "and N more"
+      case line, the run links with and without a base URL in both
+      formats, the history lines, the id fallbacks) into eight bodies
+      whose sha256 is IDENTICAL before and after the edit
+      (`flm-z5-m7-capture-compare.txt`, the combined `d309f675` on both);
+      errcheck's preset excludes the print family, so no errcheck rose.
+      `internal/triage/detector_config.go` 3: `:207` ST1005 twice (the
+      first letter capitalized, the final punctuation): "The config for
+      %s %w. Simplify it or ask the plugin author to." to "the config
+      for %s %w. Simplify it or ask the plugin author to" (the sentence
+      boundary stays; M-M7: the old spelling grepped over the Go tree,
+      the web tree, the docs and `openspec/`: ONE site outside the line,
+      `plugindetector_config_test.go:83`, `strings.HasPrefix(err.Error(),
+      "The config for plugin:failing-file could not be validated")`,
+      updated to the new spelling; the web tree holds none, by the four
+      greps: "The config for", "Simplify it or ask", "plugin author
+      to", "could not be validated against its schema"); the match is
+      live: with the new text and the old assertion the test is RED
+      ("the timeout refusal must stand alone and name the type; got: the
+      config for plugin:failing-file could not be validated against its
+      schema in time. Simplify it or ask the plugin author to",
+      `flm-z5-m7-after-with-old-assertion.log`), green after the update.
+      `:322` `schemaCache` (unused): deleted with its comment; the
+      reading: the Service holds the cache's own two fields (`schemaMu
+      sync.Mutex`, `schemas map[string]*jsonschema.Schema`,
+      `service.go:53` and `:54`), the type was a first form nothing
+      constructs; no build tag on the package's product files; the
+      file's one `reflect` use is `DeepEqual` (`:503` after), no lookup
+      by name; `sync` lost its only user and the import went.
+      `internal/importfmt/pluginadapt.go` 2 (`:220`, `:225`, QF1008
+      "could remove embedded field "pluginFormat" from selector"):
+      `b.pluginFormat.importStaged(...)` to `b.importStaged(...)`,
+      `b.pluginFormat.streamStaged(...)` to `b.streamStaged(...)`: the
+      same method on the same embedded value. `internal/importfmt/importfmt.go`
+      1 (`:120` `reasonAttachmentGate`, unused): born unused in
+      `cfc79b25` (the total-cap lane's warning alone carries a reason,
+      `addSkipTotal`; the per-file gate records `{name, size, limit}`
+      and narrates nothing, `TestAttachmentGateSkipsAndRecords` pinning
+      the record alone; `git log -S` names two commits only, the born
+      one and the spec that names it); deleted with its comment line,
+      the block collapsed to the one const it had left, its doc comment
+      rewritten in the singular. `internal/importfmt/location.go` 1
+      (`:413` `maxOf`, unused): no doc comment, no caller in the package
+      at birth (`5a89db4d`: `git grep` at that commit shows the
+      declaration alone; the tree's other `maxOf` hit is `maxOff`,
+      another word); deleted. `internal/importfmt/parallel.go` 1 (`:109`
+      `fetchResult.skip`, unused): READ TWICE as the brief asks: a field
+      of a RESULT struct (a worker's return value, constructed by
+      `fetchFull` and `fetchGated` and handed to the sink), never a
+      decoder's (no struct tag, no decoder, no config plane reaches it);
+      the history: read at `junit.go:96` and written at `junit.go:135`
+      at birth (`2a52c730`), orphaned when the junit format left the
+      package for its plugin (`423fbbe9`); no reader or writer in the
+      package now; the field deleted with the doc sentence that
+      described it (the struct's first sentence kept). Not a routed
+      knob: nothing fills it. `internal/importfmt/listing.go` 1 (`:309`,
+      ineffassign `full`): the product reading first: `full := name` is
+      overwritten by BOTH arms of the if/else with the same expression
+      `want + "/" + name`, born so (`5a89db4d`: both arms identical
+      since birth), and nothing between reads it; the value the
+      function answers per child is unchanged (the child's
+      manifest-relative path, a file's entry under `want` carrying the
+      prefix too); the store and the two-arm if collapsed to the one
+      expression, the reading kept as a comment; not a product fault
+      (nothing was meant to be returned, logged or written).
+      `internal/importfmt/ziprange.go` 1 (`:420`, QF1011): `var data
+      io.Reader = payload` to `data := payload`; `io.LimitReader`'s
+      declared return type is `io.Reader`, so the inferred type is the
+      same static type and the `flate.NewReader` reassignment compiles
+      as before. `internal/triage/fingerprint_hook.go` 1 (`:330`,
+      ineffassign `o`): `o := fpOutcomeOK` is overwritten by every arm
+      of the switch (`err == nil`, the timeout, the budget, `default`:
+      a closed switch); `var o fpOutcome`; not a product fault (the
+      `err == nil` arm writes the value the dead store held).
+      `internal/triage/defects.go` 1 (`:540`, QF1001): `!(history &&
+      occurredAt < d.recurrenceAnchor())` to `!history || occurredAt >=
+      d.recurrenceAnchor()`, the reading kept as a comment (in history
+      mode an occurrence at or after the anchor reopens, one predating
+      it reopens nothing). THE HOLD ON THIS FILE, READ: it was the
+      anatomy's task 2.B's ("waits for that task to land and is this
+      wave's residue"); 2.B LANDED at `4e4773fa` (2026-12-01, an
+      ancestor of the cut) and touched `internal/triage/defects_test.go`
+      alone in this package (`defects.go` byte-identical to the born
+      tree), so the hold's own condition is met and the finding is paid
+      here as the wave's residue; if the master reads the hold as still
+      standing, this one line reverts by name. `internal/triage/fingerprint.go`
+      1 (`:483`, S1017): `r := raw; if strings.HasSuffix(r, "\r") { r =
+      r[:len(r)-1] }` to `r := strings.TrimSuffix(raw, "\r")`: the
+      suffix is one byte, the slice of `len-1` is the trim when the
+      suffix is present, the unchanged raw line when not.
+      `internal/triage/fpolicy_read.go` 1 (`:294`, QF1001): `!((r >= 'a'
+      && r <= 'z') || r == '_')` to `(r < 'a' || r > 'z') && r != '_'`:
+      the separator class, neither a lowercase letter nor an underscore.
+      `internal/triage/service.go` 1 (`:1309`, QF1002): the tagless
+      `switch { case aerr == nil: ... default: ... }` to `switch aerr {
+      case nil: ... default: ... }`: the same comparison of the
+      interface value against nil, the branches unchanged.
+      `internal/triage/suggestions_runscope.go` 1 (`:128`, QF1002): the
+      tagless switch on `sg.Kind == "fingerprint"`, `"scope"`,
+      `"category"` to `switch sg.Kind { case "fingerprint": ... case
+      "scope": ... case "category": ... default: continue }`, the
+      branches unchanged. `internal/triage/breaker.go` 1 (`:240`,
+      `(*Service).breakerCooldown`, unused): its comment claimed "a tiny
+      helper for tests" and no test names it (the analysis covers
+      tests; `git log -S` names the born commit alone, `ee3cbaf3`);
+      deleted with its comment; `time` lost its only user and the
+      import went. `internal/triage/suggestions_lifecycle.go` 1 (`:346`
+      `suggestionQuietCount`, unused): the registry line's helper ("N
+      quiet failures since dismissal"), born unused (`6f655c72`); the
+      registry reads the row's `DismissedSeen` itself (the dismiss
+      description in `internal/server/openapi.go` names the field);
+      deleted with its comment. `internal/triage/verify.go` 1 (`:615`
+      `(*Service).scopesByDefect`, unused): used at `8b1b622b`
+      (`verify.go:109` and `:130`, the sweep's scope-only batch) and
+      orphaned by `9cb4bb65` ("Resolution policies fix: partial
+      exercises are NEUTRAL"), which split the sweep into
+      `sweepQuietWindow` and `sweepOccurrence`; deleted with its comment
+      (38 lines); `strings` keeps three users. THEN THE TEST FILES, 8
+      findings in 5 files. `internal/importfmt/pluginadapt_test.go` 3
+      (`:72` thrice: ineffassign and SA4006 on `manifest`, SA4017 on
+      the `Sprintf`): the first `manifest := fmt.Sprintf(...)`, the one
+      with `formats: [%s]` and `strings.TrimPrefix(p.name, "junit")`,
+      is overwritten unconditionally by both arms of the if/else that
+      follow; deleted, `var manifest string` declared, the two manifests
+      kept verbatim (the reading kept as a comment); `strings` keeps
+      its other users. `internal/importfmt/ziprange_test.go` 2 (`:344`
+      the `zeroAt` type, `:346` its `ReadAt`): the sparse ReaderAt born
+      beside `prefixSuffixReader` (`d385de9d`) and never used (the
+      tests use the sibling); deleted with its doc comment.
+      `internal/importfmt/adversarial_test.go` 1 (`:98`, ineffassign
+      `rec`): `rec := &pathRecorder{}` in the `t.Run` closure is
+      overwritten by `srv, rec := recordingServer(t, mux)` (a `:=` that
+      declares `srv` and assigns `rec` in the same scope); the recorder
+      the loop below reads is the server's; the dead store deleted.
+      `internal/triage/jshash_boundary_test.go` 1 (`:41`, SA1019):
+      `parser.ParseDir` (deprecated since Go 1.25) replaced by the
+      directory walk: `os.ReadDir(".")`, every `.go` that is not
+      `_test.go` parsed by `parser.ParseFile` one by one, the same
+      files ParseDir read under the old filter, the tree's own idiom for
+      source scans (`internal/server/env_close_law_test.go:63` to
+      `:73`, `it_postgres_rebind_sweep_test.go:389`,
+      `internal/triage/customs_kind_test.go:146`); THE DECISION (the
+      spec said "the walk the deprecation names"): the module the
+      deprecation names, `golang.org/x/tools/go/packages`, is not in
+      go.mod (not even indirect), and a dependency added is go.mod and
+      go.sum, outside the zone, and `packages.Load` shells out to `go
+      list` inside a test; ROUTED as a question if the master wants the
+      module instead. `io/fs` and `path/filepath` lost their users and
+      the imports went, `os` came; the `t.Errorf` message on the
+      re-indented line had its em-dash replaced by a colon (the copy law
+      on an added line; no test asserts on it).
+      `internal/triage/fingerprint_hook_test.go` 1 (`:149` the
+      `hungHook.release` field, unused): a `sync.Mutex` never locked
+      (the hook hangs on `<-ctx.Done()`), born so (`06575a92`); deleted;
+      `sync` lost its only user and the import went (`sync/atomic`
+      stays). THE KEYS, before and after on the copy (the evidence diff
+      `flm-z5-evidence.diff`): the six class keys of the zone DROPPED:
+      `internal/importfmt ineffassign 3`, `staticcheck 5`, `unused 5`;
+      `internal/triage ineffassign 1`, `staticcheck 15`, `unused 5`. TWO
+      CROSS-CLASS LINES lowered with the deletion of `scopesByDefect`
+      (design 6, their class named): `internal/triage gosec 127` to
+      `124` (L5's: three G104 "Errors unhandled" on the dead function's
+      three `rows.Close()` calls, `verify.go:638`, `:645`, `:648` on the
+      born line) and `internal/triage sqlclosecheck 39` to `38` (the
+      resources class's: "Close should use defer" at `:638`). The header
+      line `# Regenerated 2026-12-02 at 05f13954: 1632 findings in 164
+      keys.` to `# Regenerated 2026-12-02 at 14bce69a: 1594 findings in
+      158 keys.` named as the header, never a rise (1594 below the
+      1632: the thirty-eight paid); no other key moved: the zone's
+      other non-class keys read the same numbers (`internal/importfmt
+      errcheck 3`, `gosec 126`; `internal/triage contextcheck 48`,
+      `errcheck 5`, `errorlint 24`, `rowserrcheck 9`), and the 377
+      non-class findings of the zone's directories are the same 377 (by
+      file, linter and text), 41 renumbered by the edits above them
+      (`flm-z5-nonclass-renumbering.txt`), 0 new. THE ROUTE: `write` on
+      the copy accepted (rc=0, `flm-z5-write.log`: "written:
+      /home/tobias/.tmp-ci/fix-lint-mechanical-baseline-z5.txt
+      (2026-12-02 at 14bce69a): 1594 findings in 158 keys"), nothing
+      risen, no new key. ONE LANE SLIP, NAMED: the first `write` and the
+      first gate ran on the WORKTREE's tree, not the clone's (the
+      script's own sha line read `96080b22`, the master's ledger commit
+      of that minute; 1632 findings; the worktree's status clean before
+      and after, nothing written there but the lane's own copy), read
+      so and discarded; the copy restored from the committed file (the
+      sha256 `d1c5a024` on both) and both re-run with the directory and
+      the sha printed inside the run (`flm-z5-write.log`,
+      `flm-z5-lint-gate.log`: `/home/tobias/.tmp-ci/lm5-clone`,
+      `14bce69a`); the cause not found (the same command form ran in the
+      clone before and after). M-M2: the lane's AFTER JSON
+      (`flm-z5-after.json`, `Report.Warnings` empty, 1594 findings)
+      holds ZERO finding of the five linters in the zone's files; the
+      gate's own listing agrees (0 lines). M-M1, one `just testf` per
+      touched file, the family named per file and its match count read
+      through `go test -list` first (an empty match would print `ok`
+      too; `flm-z5-m1-triage-matchcounts.txt`), the logs
+      `flm-z5-m1-<file>.log` and the summaries `flm-z5-m1-summary.txt`
+      (importfmt) and `flm-z5-m1-summary-triage.txt` (triage), every
+      one rc=0 and `ok` under `-race`: `internal/importfmt`:
+      `importfmt.go` (`TestAttachmentGate`, 2 tests) ok 1.642s;
+      `listing.go` (the manifest, static-host and listing families, 11)
+      ok 1.499s; `location.go` (the open-local, file-cap and fetch-bound
+      tests, 7) ok 2.423s; `parallel.go` (`TestParallelWalk`,
+      `TestOrderedPool`, the budget and total-cap tests, 16) ok 12.454s;
+      `pluginadapt.go` (the plugin-format, classify and confidence
+      tests, 8) ok 1.642s; `ziprange.go` (`TestZipRange`, the zip
+      estimates, 12) ok 1.742s; `pluginadapt_test.go` (the same 8) ok
+      1.967s; `ziprange_test.go` (`TestZipRange`, 7) ok 1.988s;
+      `adversarial_test.go` (its fifteen, 17 matched with the siblings)
+      ok 1.759s; then the whole package `just testf '.' ./internal/importfmt/...`
+      ok 128.575s (137 tests). `internal/triage`, each under the 45 m
+      ceiling: `defect_issues.go` (the six composer tests) ok 1.414s;
+      `detector_config.go` (the policy, schema and plugin-config tests,
+      12) ok 161.275s; `fingerprint_hook.go` (the hook health, breaker
+      and facts tests, 7) ok 96.009s; `defects.go` (the stamp, reopen
+      and backfill tests, 6) ok 50.831s; `fingerprint.go` (the
+      surviving-frames and signature tests, 6) ok 1.815s;
+      `fpolicy_read.go` (the fingerprint policy, backfill and candidates
+      tests, 18) ok 238.129s; `service.go` (`TestBulkConfirmOneMembersPass`)
+      ok 7.592s; `suggestions_runscope.go` (the eight run-scope tests) ok
+      48.343s; `breaker.go` (the four breaker tests) ok 26.189s;
+      `suggestions_lifecycle.go` (the dismiss and quiet-window tests,
+      10) ok 62.439s; `verify.go` (the sweep and resolution tests, 16) ok
+      89.372s; `jshash_boundary_test.go` (`TestTheSandboxNeverSeesAHash*`,
+      2) ok 7.468s; `fingerprint_hook_test.go` (its six) ok 46.318s;
+      `plugindetector_config_test.go` (`TestPluginConfig*`, 6, the
+      updated ST1005 assertion among them) ok 63.562s. THE HEAVY RUN,
+      ONCE, on the final tree: `just testf '.' ./internal/triage 45m`
+      ok 2073.854s (367 tests, the wall 2075 s or 34.6 min, the load 1.47 before and 1.31 after, no other test or linter running) (`flm-z5-m1-PKG-triage-all.log`, the load read
+      before and after in the log). `just build` green (`flm-z5-build.log`);
+      `go vet` on the two packages green (`flm-z5-vet.log`); gofmt
+      clean. M-M4: not owed (the zone holds no restored assertion: the
+      three test dead stores were all overwritten before any read, the
+      one `rec` by the very recorder the loop reads). M-M7: the QF1012
+      capture above; the ST1005 text above (one site named, zero
+      misses); no ST1013 in the zone. M-M5 (`flm-z5-m5-planted.log`): a
+      scratch void directive (the dashed form) planted at
+      `internal/triage/verify.go:2` failed `scripts/lint-baseline.sh
+      check` before the linter ran, naming file and line ("void //nolint
+      directive at internal/triage/verify.go:2: the linter list is read
+      up to the first //; write //nolint:<linter> // <reason>", then
+      "RED: 1 void //nolint directive(s), nothing linted", rc=1);
+      removed, the file's sha256 identical before and after
+      (`flm-z5-m5-before.sha`, `flm-z5-m5-after.sha`); the lane wrote no
+      directive, and `Report.Warnings` is empty on every JSON. M-M6:
+      `git diff --quiet HEAD -- scripts/lint-baseline.txt` rc=0; the
+      verdict line names the copy. THE GATE, on the final tree:
+      `LINT_BASELINE=$TMPDIR/fix-lint-mechanical-baseline-z5.txt just
+      lint` rc=0, "lint-baseline: green: 1594 findings in 158 keys, none
+      above the baseline
+      (/home/tobias/.tmp-ci/fix-lint-mechanical-baseline-z5.txt,
+      2026-12-02)" (`flm-z5-lint-gate.log`); the vocabulary gate "vocab:
+      OK" on the lane's tree; no em-dash on an added line (the grep
+      over the diff: 0). THE COMMITS carry the identity the clone
+      resolves with; the master lands by pathspec: the twenty-three
+      files, then this note. OUTSIDE THE ZONE OR THE CLASS, named, not
+      fixed: `internal/triage contextcheck 48` (the context class's);
+      the duplicated doc paragraph on `compiledSchema`
+      (`detector_config.go`: two "// compiledSchema answers" paragraphs,
+      the first still saying "REGISTERED detector", a prose duplication
+      no linter reports); `internal/server/routes_plugin.go:1292` (the
+      context class's task 6, never touched); `openspec/changes/add-full-server-close/proposal.md:12`
+      and `:23` (MD029, another change's file, the pi-lens delta); the
+      master's HEAD moving to `96080b22` (the ledger) while the lane
+      ran, the cause of the slip above. STOPPED BEFORE THE REVIEW
+      (sonnet by mutation is the master's).)
+
+      (THE Z6 HALF, DONE 2026-12-02 09:55, in the clone
+      `$HOME/.tmp-ci/lm6-clone` on `design-testorama-allure-architecture`,
+      cut from `b95b2657` (the briefed `59284e05` plus the master's ledger
+      commit, which touched `openspec/FOLLOWUPS.md` alone: the Go tree, the
+      baseline and the justfile identical); the code at `16463a72`; 3
+      files, 4 lines added, 21 removed; nothing outside
+      `plugins/examples/defect-automation/config.go`,
+      `plugins/examples/defect-automation/engine_test.go` and
+      `plugins/examples/email/render.go`. THE COPY:
+      `$TMPDIR/fix-lint-mechanical-baseline-z6.txt`, under its own name
+      because the design's path holds Z2's lane's copy and Z1's, Z3's,
+      Z4's and Z5's sit under their suffixes. THE RECONCILIATION: the
+      born JSON (`flg-R4.json`, 2026-11-29) holds 3 findings of the five
+      linters in Z6's 3 files (`unused` 1, `staticcheck` 2); the lane's
+      own JSON on the cut (`flm-z6-before.json`, 09:48,
+      `Report.Warnings` empty, 1618 findings in 161 keys, the committed
+      file's own numbers) holds 3 in the same 3 files, every one on its
+      born line with the same linter and text (`flm-z6-reconciliation.txt`):
+      3 on the born line, 0 moved, 0 gone, 0 new; the zone's nine keys
+      read the committed file's numbers. THE FIXES BY FILE (the born
+      line), the product files first.
+      `plugins/examples/defect-automation/config.go:233`
+      (`(*settings).sortedProjectIDs`, unused): 3.1(d), DEAD UNDER EVERY
+      FLAVOR, deleted with its comment ("renders the override projects
+      (error detail)") and the `sort` import that only it used; the
+      reading: no build tag in the package, no `reflect` importer, the
+      wire dispatching on method strings in `main.go`'s handler and no
+      handler reaching it (`.resolve(` at `engine.go:116` and `:316`,
+      `.anyRuleOn(` at `main.go:255`, `.sortedProjectIDs(` nowhere in the
+      package); born in `7e76e763` with its comment and never a call in
+      any historical line (`git log -S`); the name's other holders are
+      the ci-feedback plugin's own helper (another package's, used by its
+      `config_test.go:141`) and this change's spec.
+      `plugins/examples/email/render.go:36` (SA9003, "empty branch"):
+      the empty branch DELETED with its comment; NO PROMISED BEHAVIOUR
+      IS MISSING, nothing BLOCKED: the comment ("The audience's channel
+      address (the To: header).") is a noun phrase naming what the field
+      is, not a sentence promising a write; the To: header is written
+      where the file's own header says the wire path lives, by
+      `buildMessage` (`main.go:259`, from `nt.Recipient`), the recipient
+      being required (`main.go:167` refuses the empty one) and validated
+      (`main.go:208`) before `renderBody` is ever called (`main.go:214`),
+      so the condition held at every render; the header is pinned by
+      `TestBuildMessage` (`render_test.go`: "To: to@example.test"),
+      green. The comment's knowledge has no doc-comment home: the
+      `eventNotification` fields carry none (`main.go:65` to `:72`, a
+      mirror of the wire). `plugins/examples/defect-automation/engine_test.go:874`
+      (SA4005, "ineffective assignment to field failingClient.failed"):
+      the store REMOVED, with the flag it was for and the guard that read
+      it, and the type's comment corrected to what the double does; the
+      reading: `Transition` has a VALUE receiver, so `f.failed = true`
+      wrote the call's own copy and reached no caller; both construction
+      sites (`:844` and `:856` at the born line) build the double with
+      `failed` at its zero value, so the guard was always taken and EVERY
+      call answered the error: the comment's "failing the first
+      Transition call" was false before the edit as after it. The test's
+      claim does not depend on first against every: the seeded defect is
+      `known`, so the delivery makes one hop (known to fixed,
+      `engine.go:448`), refused with the 401 (terminal, accepted=false)
+      or the 500 (transport). Behaviour byte-identical by the two
+      construction sites, and green on both trees (the A/B below). THE
+      LANE'S DECISION, recorded: the design's letter says "the
+      ineffective field store removed"; the lane took the store WITH the
+      flag and guard it left dead in the same double (never true at
+      either site) and corrected the sentence beside it (the change's
+      pattern: Z3's `finishWith` doc, Z4's `ErrGlobalSectionsDenied`
+      doc), rather than leave a guard no call could take under a
+      sentence saying so; a pointer receiver would have made the old
+      comment true by changing the double's behaviour, which this class
+      forbids. THE KEYS, before and after on the copy, three DROPPED:
+      `plugins/examples/defect-automation staticcheck 1`,
+      `plugins/examples/defect-automation unused 1`,
+      `plugins/examples/email staticcheck 1` (`flm-z6-keys-before.txt`
+      against `flm-z6-keys-after.txt`). THE EVIDENCE DIFF
+      (`flm-z6-evidence.diff`, taken on the committed tree): the three
+      dropped lines plus the one header, `# Regenerated 2026-12-02 at
+      6ec8df71: 1618 findings in 161 keys.` to `# Regenerated 2026-12-02
+      at 16463a72: 1615 findings in 158 keys.`, named as the header,
+      never a rise; no other key moved: the zone's non-class keys read
+      the same numbers (`ci-feedback errorlint 11, gosec 3`;
+      `defect-automation errorlint 8, gosec 4`; `email errorlint 1`;
+      `txt-report gosec 1`), and the zone's 28 non-class findings are
+      the same 28 (`flm-z6-m-m2.txt`: 20 unmoved, 8 re-numbered by the
+      import line removed above them, the G101 at `config.go:23` to
+      `:22` and the seven errorlint at `:163` to `:162`, `:169` to
+      `:168`, `:175` to `:174`, `:204` to `:203`, `:210` to `:209`,
+      `:216` to `:215`, `:222` to `:221`). THE ROUTE: `write` on the copy
+      accepted (rc=0, `flm-z6-write.log`: "written:
+      /home/tobias/.tmp-ci/fix-lint-mechanical-baseline-z6.txt
+      (2026-12-02 at 16463a72): 1615 findings in 158 keys"), nothing
+      risen, no new key. M-M2: the lane's AFTER JSON (`flm-z6-after.json`,
+      `Report.Warnings` empty, 1615 findings in 158 keys) holds ZERO
+      finding of the five linters in the zone's files (3 to 0; every
+      linter 31 to 28). M-M1 (`just testf '.' ./plugins/examples/... 20m`,
+      green on the first pass, `flm-z6-testf-plugins-examples.log`):
+      `plugins/examples/ci-feedback` ok 1.581s (39 tests),
+      `plugins/examples/defect-automation` ok 1.022s (33),
+      `plugins/examples/email` ok 1.013s (7), `plugins/examples/txt-report`
+      ok 1.050s (2); the named tests at the two edited sites
+      (`flm-z6-testf-named-MINE.log`):
+      `TestTerminalRefusalsRefuseAndTransportRetries` ok 1.011s,
+      `TestRender|TestBuildMessage` ok 1.011s; THE HEAD A/B with the
+      three files at `b95b2657` and the rest of the tree identical: the
+      same two runs ok 1.010s and 1.011s (`flm-z6-testf-named-HEAD.log`),
+      the tree restored (`git diff HEAD` empty, `16463a72`); `just build`
+      and `just vet` green (`flm-z6-build.log`, `flm-z6-vet.log`); gofmt
+      clean. M-M4: not owed (no assertion restored; the zone's one store
+      is a test double's copy, not a product question). M-M7: not owed
+      (no QF1012, ST1005 or ST1013 in the zone). M-M5
+      (`flm-z6-m5-planted.log`): a scratch void directive (the dashed
+      form) planted at `plugins/examples/email/render.go:2` failed
+      `scripts/lint-baseline.sh check` in 3 s before the linter ran,
+      naming file and line ("void //nolint directive at
+      plugins/examples/email/render.go:2: the linter list is read up to
+      the first //; write //nolint:<linter> // <reason>", then "RED: 1
+      void //nolint directive(s), nothing linted", rc=1); removed, the
+      file's sha256 identical before and after (`flm-z6-m5-removed.txt`);
+      the lane wrote no directive; `Report.Warnings` empty on every JSON.
+      M-M6: `git diff --quiet HEAD -- scripts/lint-baseline.txt` rc=0
+      (`flm-z6-m-m6.txt`); the verdict line names the copy. THE GATE, on
+      the committed tree:
+      `LINT_BASELINE=$TMPDIR/fix-lint-mechanical-baseline-z6.txt just
+      lint` rc=0, "lint-baseline: green: 1615 findings in 158 keys, none
+      above the baseline
+      (/home/tobias/.tmp-ci/fix-lint-mechanical-baseline-z6.txt,
+      2026-12-02)" (`flm-z6-lint.log`); the vocabulary gate "vocab: OK"
+      on the lane's tree (`flm-z6-vocab.log`); no em-dash on an added
+      line (the grep over the code diff and this note: 0). THE COMMITS
+      carry the identity the environment resolves (the bot, the Z5
+      lane's form); this brief, silent on the identity, is named for the
+      master's ruling; the master lands by pathspec: the three files,
+      then this note. OUTSIDE THE CLASS, named, not fixed: the G101 at
+      `config.go:22` (L5's); the tracked 10 MB binary
+      `plugins/examples/defect-automation/defect-automation`, the
+      justfile's own build output (`justfile:104`) committed with the
+      plugin's birth (`7e76e763`). STOPPED BEFORE THE REVIEW (sonnet is
+      the master's.)
+
+      (LANDED 2026-12-02, the master: Z5's code ad1b5385 (23 files,
+      +87/-179) and Z6's 16463a72 (3 files, +4/-21) applied by pathspec
+      from their clones onto f9324896, the Z6 review's nit folded at
+      `engine_test.go:842`; the reviews of record APPROVED: Z5
+      (`_work/briefs/code-review-lint-mechanical-z5.round1.md`: every
+      ruling by mutation, the ST1005 site one across the tree, the
+      QF1012 re-render identical on 16 bodies, the whole triage package
+      `ok 2613.9s` under its ceiling, the fresh-cache difference the
+      two contextcheck keys of the fresh-cache spec's) and Z6
+      (`_work/briefs/code-review-lint-mechanical-z6.round1.md`). THE
+      BASELINE COMMIT IS DEFERRED to the fresh-cache spec's landing: a
+      fresh `write` is refused on the two stale keys it corrects
+      upward (R-C2), and a warm reading is not evidence (R-C5); the
+      nine keys this wave drops (six in Z5, three in Z6) lower in that
+      one write. The committed-tree battery on this landing is owed to
+      the next quiet box.)
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 77 findings, 48 files; the
       STARTED (2026-12-02, the master): Z7 alone, one lane on GLM,
       visible, in its own clone on 9b119110 (mechanical is the first

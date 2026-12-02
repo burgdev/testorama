@@ -69,15 +69,8 @@ func startPluginHost(t *testing.T, disable map[string]bool) *plugin.Host {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		manifest := fmt.Sprintf(`
-id: %s
-name: %s
-version: 1.0.0
-api: ">=1.0.0 <2.0.0"
-entrypoint: ./%s
-capabilities: [provider:results.format]
-formats: [%s]
-`, p.id, p.name, p.name, strings.TrimPrefix(p.name, "junit"))
+		// one manifest per plugin: the same shape, the formats line the plugin's own
+		var manifest string
 		if p.name == "junit" {
 			manifest = fmt.Sprintf(`
 id: %s

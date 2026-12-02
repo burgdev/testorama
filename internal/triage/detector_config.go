@@ -40,7 +40,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/burgdev/testorama/internal/plugin"
@@ -204,7 +203,7 @@ func (s *Service) checkPluginDetectorConfig(reg plugin.DetectorRegistration, raw
 		if errors.Is(err, errPluginConfigValidationTimeout) {
 			// THE BOUND's refusal stands ALONE in the 400 (no key or
 			// producer prefix): it is the sentence an operator reads
-			return fmt.Errorf("The config for %s %w. Simplify it or ask the plugin author to.", typ, err)
+			return fmt.Errorf("the config for %s %w. Simplify it or ask the plugin author to", typ, err)
 		}
 		return fmt.Errorf("detectors.%s (plugin detector %s): %v", reg.ConfigKey, reg.ProducerID, err)
 	}
@@ -314,14 +313,6 @@ func (s *DetectorRegistry) registeredDetectorIDs() string {
 		ids = append(ids, d.ID())
 	}
 	return strings.Join(ids, " | ")
-}
-
-// schemaCache holds one detector's compiled ConfigSchema (compile once
-// per detector — the registry set is fixed at boot; the plugin/JS
-// slices' dynamic registrations invalidate on Register).
-type schemaCache struct {
-	mu    sync.Mutex
-	entry map[string]*jsonschema.Schema
 }
 
 // compiledSchema answers the detector's ConfigSchema compiled (once);

@@ -125,8 +125,8 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 		if serr != nil {
 			return nil, 0, badReq("scan run-scope candidate: %v", serr)
 		}
-		switch {
-		case sg.Kind == "fingerprint":
+		switch sg.Kind {
+		case "fingerprint":
 			// a patternless row (legacy/manual) claims no results — the
 			// occurrences feed's own law
 			if sg.Fingerprint == "" {
@@ -137,13 +137,13 @@ func (s *Service) ListSuggestionsForRun(ctx context.Context, project, testrun, s
 				continue
 			}
 			sg.RunOccurrences = n
-		case sg.Kind == "scope":
+		case "scope":
 			n, ok := caseFails[sg.CaseID]
 			if !ok {
 				continue
 			}
 			sg.RunOccurrences = n
-		case sg.Kind == "category":
+		case "category":
 			// an imported Allure category (add-categories-import): the
 			// row claims exactly the run's failures its DRAFT pair matches
 			// — the seeding's own semantics, answered with the engine's

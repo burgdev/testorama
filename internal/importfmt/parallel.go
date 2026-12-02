@@ -98,15 +98,11 @@ func importConcurrencyFromEnv(def int) int {
 	return n
 }
 
-// fetchResult is one completed (or failed) worker fetch. skip marks a
-// worker-side "nothing to carry" outcome (the junit prefix probe
-// rejecting a non-JUnit XML sibling) — the sink counts it, it never
-// emits.
+// fetchResult is one completed (or failed) worker fetch.
 type fetchResult struct {
 	data []byte
 	size int64 // measured size (the gated path)
 	over bool  // attachment-gate skip: record, never fatal
-	skip bool  // worker decided the file carries nothing
 	err  error
 }
 

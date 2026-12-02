@@ -291,7 +291,8 @@ func fpIsProjectPolicyRead(query string, args []any) bool {
 // the table's name appearing inside a string literal or a column name.
 func fpFromTable(query, table string) bool {
 	words := strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
-		return !((r >= 'a' && r <= 'z') || r == '_')
+		// a separator: neither a lowercase letter nor an underscore
+		return (r < 'a' || r > 'z') && r != '_'
 	})
 	for i := 0; i+1 < len(words); i++ {
 		if words[i] == "from" && words[i+1] == table {

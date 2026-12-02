@@ -537,7 +537,9 @@ func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequen
 	// nothing — the state never regresses from backfill.
 	if wrote {
 		if d.State == StateFixed || d.State == StateVerified {
-			if !(history && occurredAt < d.recurrenceAnchor()) {
+			// in history mode an occurrence at or after the anchor reopens;
+			// one predating it reopens nothing (never a regression from backfill)
+			if !history || occurredAt >= d.recurrenceAnchor() {
 				if err := s.transitionTx(ctx, tx, seq, d, StateKnown, ActorSystem,
 					"reopened by a recurring occurrence after "+d.State, true); err != nil {
 					return false, err

@@ -28,7 +28,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 )
 
 // ErrDetectorBudget is the CPU-pool budget breach signal (S5's pool
@@ -234,9 +233,4 @@ func fpOutcomeName(o fpOutcome) string {
 	default:
 		return "error"
 	}
-}
-
-// cooldownAnswer is a tiny helper for tests: the configured cooldown.
-func (s *Service) breakerCooldown() time.Duration {
-	return time.Duration(s.cfg.DetectorBreakerCooldownMs) * time.Millisecond
 }

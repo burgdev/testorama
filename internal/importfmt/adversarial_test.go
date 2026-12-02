@@ -95,7 +95,6 @@ func TestHostileManifestRefusedAtOpen(t *testing.T) {
 		{"encoded-separator", `["a%2f..%2f../x-result.json"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := &pathRecorder{}
 			mux := http.NewServeMux()
 			mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")

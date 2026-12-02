@@ -610,46 +610,6 @@ func (s *Service) scopeFailureCandidates(ctx context.Context, project string, si
 	return out, rows.Err()
 }
 
-// scopesByDefect loads scope rules for many defects in chunked IN queries
-// (the sweep's scope-only batch, one read instead of N).
-func (s *Service) scopesByDefect(ctx context.Context, defectIDs []string) (map[string][]*DefectScope, error) {
-	out := map[string][]*DefectScope{}
-	for len(defectIDs) > 0 {
-		chunk := defectIDs
-		if len(chunk) > 500 {
-			chunk = chunk[:500]
-		}
-		defectIDs = defectIDs[len(chunk):]
-		qs := strings.Repeat("?,", len(chunk))
-		args := make([]any, len(chunk))
-		for i, id := range chunk {
-			args[i] = id
-		}
-		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-			`SELECT defect_id, id, scope_type, scope_value FROM defect_scopes
-			 WHERE defect_id IN (`+qs[:len(qs)-1]+`) ORDER BY id`), args...)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var defectID string
-			var sc DefectScope
-			if err := rows.Scan(&defectID, &sc.ID, &sc.ScopeType, &sc.ScopeValue); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			sc.DefectID = defectID
-			out[defectID] = append(out[defectID], &sc)
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		rows.Close()
-	}
-	return out, nil
-}
-
 // scopeCandidatesMatch reports whether any candidate failure at or after
 // `since` matches any scope (per-defect window inside the shared scan).
 // Project scope short-circuits: any failure in that project matches.

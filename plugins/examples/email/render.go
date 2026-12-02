@@ -33,9 +33,6 @@ func renderSubject(ev eventMessage, nt eventNotification) string {
 func renderBody(ev eventMessage, nt eventNotification) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Testorama notification for %s\n\n", nt.Audience)
-	if nt.Recipient != "" {
-		// The audience's channel address (the To: header).
-	}
 	switch ev.Type {
 	case "testrun.finished":
 		renderFinished(&b, ev)
