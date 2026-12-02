@@ -3717,3 +3717,40 @@ API gate and the rollup transaction are on it; the server's Close and
 the anatomy waves follow their landings.
 
 RESOURCES' Z5 (417c040f) and A2's fix round (4b0f6ae5) running.
+
+## Resources Z5 and A2's fix round in; the board gated on the 19:10 window (2026-12-02, 17:30)
+
+RESOURCES' Z5 IN (417c040f at 7d82b770, the note 21f68023; the report
+`_work/briefs/impl-lint-resources-z5.report.md`): 79 of 79 (25 defers
+right after their checks, eleven suppressions with the loop as the
+reason, nine rowserrcheck read for the partial-result hazard and none
+relied on, fourteen `%v` to `%w` with the messages byte-identical, eight
+`sql.ErrNoRows` comparisons to `errors.Is` with the bare-sentinel reason,
+eight errcheck in tests); RED FIRST through a driver seam on the read
+pool whose rows fail after the first row ("a failed scan deleted 1 of
+the 2 orphans read so far"), three mutants red; 35 files, +515/-142.
+A2's FIX ROUND 1 (4b0f6ae5: round 0 rebased to 1f04ef09 on f9324896,
+the fix a4259e16, the baselines f4ac60ac; the section in
+`_work/briefs/impl-anatomy-a2.report.md`, the pairs under
+`_work/shots/a2-fix1/`): the `hang` on TorListRow licensed as given
+(prop :87, the lead spanning both rows; the plain form's rules pinned
+verbatim; documented in STYLEGUIDE.md and the chapter's tables; the
+component test gains seven rows), the pitch 43.73 px at 390, 820 and
+1440 against a 38 px floor; "Failing" RULED NOT a different concept
+(the pill's set is the report's exact {failed, broken}); "Show hidden"
+constant with `aria-pressed`; "No test cases yet"; the Description
+card's verbs alone in the aside, the sync line the body's first; the
+pinned state fits 390 and is shot; 36 cells and 36 pairs, the BEFORE
+from a second clone at the base tree; four defects the round's own
+pairs showed, fixed and marked FOUND.
+
+THE QUEUE FOR THE 19:10 WINDOW, staggered by finish, four at a time:
+(1) the lint-cache spec's opus round 3, then its GLM implementation,
+its sonnet review and the landing with the ONE fresh `write` (the two
+keys corrected, the ingest key 68 to 66, the mechanical keys of waves 3
+and 4 and the resources' lowered: CI red until then); (2) the resumes:
+C's opus UI review (9554c8e5), the R9b round 4 (b8ce50e3), the gosec Z3
+(bf7831fe) and Z4 (06bda0fd) sonnet reviews; (3) the server's Close
+opus round 2; (4) the sonnet reviews of mechanical Z7, resources Z6 and
+Z5; (5) A2's opus UI round 2 and sonnet code review. THEN, by the order
+law: context's Z5+Z6, gosec's Z5+Z6, resources' Z7, anatomy wave 4.
