@@ -3754,3 +3754,19 @@ C's opus UI review (9554c8e5), the R9b round 4 (b8ce50e3), the gosec Z3
 opus round 2; (4) the sonnet reviews of mechanical Z7, resources Z6 and
 Z5; (5) A2's opus UI round 2 and sonnet code review. THEN, by the order
 law: context's Z5+Z6, gosec's Z5+Z6, resources' Z7, anatomy wave 4.
+
+## The quiet box used: the whole triage package green on the committed tree; the 19:10 window opened (2026-12-02, 19:15)
+
+THE OWED RE-CHECK on mechanical wave 3's landing (3064a196): the whole
+`internal/triage` package once on the quiet box (load 0.4, no lane
+beside), `just testf '.' ./internal/triage 45m` reading
+`ok ... 1869.362s` (`$HOME/.tmp-ci/triage-committed-3064a196.log`).
+The committed-tree battery and the slot-held leg stay owed to the next
+quiet box.
+
+THE 19:10 WINDOW, four lanes staggered by finish: the lint-cache spec's
+opus round 3 (e12f1303), C's opus UI review resumed by prompt (9554c8e5),
+the sonnet reviews of mechanical Z7 (c0871f3c) and resources Z6
+(d8cc7318). Queued behind them: the server's Close opus round 2, the
+R9b round 4, the gosec Z3 and Z4 and resources Z5 sonnet reviews, A2's
+opus UI round 2 and sonnet code review.
