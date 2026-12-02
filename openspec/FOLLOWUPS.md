@@ -3665,3 +3665,55 @@ beside Z6 (56ad7164; 29 findings, 8 files), on GLM, mechanical's Z5 and
 Z6 being on the tree at 3064a196. Context's Z5+Z6 follows resources'
 landing; gosec's Z5+Z6 follows context's; resources' Z7 follows
 mechanical's Z7 (0af276b3, running).
+
+## Three lint waves in, the server's Close fixed, the demo current; two owner questions (2026-12-02, 16:05)
+
+MECHANICAL WAVE 4, Z7 IN (0af276b3 at 3e0a9095, the note 7811d82c; 44
+Go files, +97/-227; the report `_work/briefs/impl-lint-mechanical-z7.report.md`):
+70 paid (57 product, 13 test), 3 BLOCKED and routed, 4 held (task 6's);
+of the zone's 31 class keys 26 dropped, 1 lowered, 4 standing. The move
+of `plainBackend` and its fourteen methods into `styled_none.go` (15
+`unused`) with its two mutants; fourteen dead declarations deleted with
+their proofs (among them `config/manager.go:327` `bootCriticalKeys`,
+born 297a38f7 and never referenced); two directives deleted; twenty-four
+quickfixes by hand with their readings kept. THE THREE BLOCKED: TWO ARE
+THE OWNER'S (Q-M1) `config/cfgfile/file.go:631` SA4004: the
+`md.Undecoded()` loop ends at its first turn; (a) the early end is
+intended: write it as the single pass (behaviour-preserving, this
+class's fix round), or (b) every unknown key was meant to be reported:
+a product ledger. (Q-M2) `plugin/dispatch.go:122` and `events.go:94`
+SA4006: both constructors fall back to `h.log` and then build with
+`slog.Default()`; the production caller passes `s.log`
+(`routes_plugin.go:417`), which is IGNORED, so the dead-letter warnings
+go through the default logger; (a) carry the given logger (a behaviour
+change: which handler and attributes), or (b) the parameter, its doc and
+the fallback go. The third (`tui/keys.go`'s `isBack` family) is this
+class's fix round. The sonnet review owed (19:10).
+
+RESOURCES' Z6 IN (56ad7164 at 4b100915, the note 6c528902; the report
+`_work/briefs/impl-lint-resources-z6.report.md`): 29/29 (three rows
+deferred right after their checks, the `rows.Err` check with its
+reason, `%v` to `%w` with seventeen box messages byte-identical, the
+hand-rolled `errorsAs` deleted); RED FIRST seventeen rows then green,
+one mutant per plugin; the kill's exit read and logged (HANDLED, not
+discarded: a blank receive is S1005, a bare one errcheck); 1618 to 1585,
+161 to 154 keys in its copy; the refusal on the two contextcheck rises
+recorded. The sonnet review owed (19:10).
+
+THE SERVER'S CLOSE, FIX ROUND 1 (08ad24ea at 71482001 on the merge
+5d8e137d; the section in `_work/briefs/impl-full-server-close.report.md`):
+all four items in the reviewer's words. THE OTEL PIN RED FIRST
+(`serve_stop_test.go:317: the helper took 11.041647077s from SIGTERM to
+exit, over its 5s stop bound`) and GREEN (`SIGTERM to exit:
+3.05430061s`), stable at count=3; the probe's mutant RED (`the settled
+plane ran its release 0 times`) and green restored; PIN B's boot wait
+names a child that died; the gosec directive in 3.2's form; the six
+pins green at count=3; the fresh-cache lint red on the SAME 13 keys as
+the base (the set difference empty both ways). The opus round 2 owed
+(19:10).
+
+THE DEMO REBUILT on 2c92267d (pid 807856, `*:8670`, healthz 200): the
+API gate and the rollup transaction are on it; the server's Close and
+the anatomy waves follow their landings.
+
+RESOURCES' Z5 (417c040f) and A2's fix round (4b0f6ae5) running.
