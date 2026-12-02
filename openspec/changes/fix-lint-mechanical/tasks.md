@@ -883,6 +883,13 @@ and is better described.
       task to land and is this wave's residue: the sonnet review of
       record, 2026-11-30.)
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 77 findings, 48 files; the
+      STARTED (2026-12-02, the master): Z7 alone, one lane on GLM,
+      visible, in its own clone on 9b119110 (mechanical is the first
+      class to visit Z7). The lane reads its class findings on a FRESH
+      linter cache (the spec fix-lint-gate-fresh-cache: a reused cache
+      is not evidence). The report owed at
+      `_work/briefs/impl-lint-mechanical-z7.report.md`; the sonnet
+      review after the Claude limit lifts (14:10).
       largest zone, one lane; the product files before the test files,
       design 5). THE PRODUCT FILES FIRST (60 findings), the `plainBackend`
       MOVE first (`internal/cli/ui.go:75` to `:104`: the family and its

@@ -463,6 +463,14 @@ backticks, and is better described.
       `:85`), wave 4's; (3) `routes_storage.go`: zero findings on this
       tree, untouched.)
 - [ ] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). ZONE Z3
+      STARTED (2026-12-02, the master): Z3 and Z4 beside each other,
+      two lanes on GLM, visible, in their own clones on 9b119110
+      (mechanical, resources and context have visited Z3 and Z4;
+      context has no Z4 wave). The lanes read their class findings on a
+      FRESH linter cache (the spec fix-lint-gate-fresh-cache). The
+      reports owed at `_work/briefs/impl-lint-gosec-z3.report.md` and
+      `_work/briefs/impl-lint-gosec-z4.report.md`; the sonnet review
+      after the Claude limit lifts (14:10).
       (144 findings, 43 files; 20 product, 23 test): the G602 at
       `internal/commands/verbosity.go:283` (read: a real index or a
       stated bound) and Z3's one G115, `cmd/testorama/upload_url_e2e_test.go:376`
