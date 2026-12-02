@@ -482,7 +482,19 @@ and is better described.
       standing after the function it describes, `:170` after the edit),
       no finding of this class. The lane stops here: the review is the
       master's.)
-- [ ] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). ZONE Z3
+- [ ] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). (THE
+      MASTER'S NOTE, 2026-12-02 04:55: WAVE 2 STARTS NOW, both zones:
+      wave 1 landed at 2638c98c, L3, L4 and L5 have landed on Z1 and Z2
+      only, so Z3 and Z4 are L2's first; the box free (the race
+      battery's measurement landed, the fixture's readings not begun,
+      no lane holding a slot); the born JSON (`flg-R4.json`,
+      2026-11-29) is current for these packages except where the
+      landings since touched them: lane B's Go sub-zone (4e4773fa,
+      internal/query/compile.go and fields.go) and the usage view
+      (14241fb0, a server test file): each lane reads the born JSON,
+      then its OWN JSON on the current tree, and reconciles; `just
+      lint` at HEAD reads GREEN at 1796 findings in 183 keys.)
+      ZONE Z3
       (52 findings, 15 files; the product files first, design 5):
       `discovery.go:77` (the unused `gosec` directive; the lane's JSON
       read for a gosec finding on the line or its neighbour),
