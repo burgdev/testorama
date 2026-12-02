@@ -6,7 +6,7 @@
 # fix-lint-mechanical, fix-lint-resources, fix-lint-context,
 # fix-lint-gosec; the last deletes this file and the script.
 # Born 2026-11-29 at 91c6928c: 2487 findings in 193 keys.
-# Regenerated 2026-12-02 at 2e5efc6b: 1732 findings in 175 keys.
+# Regenerated 2026-12-02 at 05f13954: 1632 findings in 164 keys.
 cmd/devtool errcheck 22
 cmd/devtool errorlint 1
 cmd/devtool gosec 47
@@ -16,8 +16,6 @@ cmd/gendocs-cli noctx 1
 cmd/gendocs-cli nolintlint 1
 cmd/testo-client errorlint 1
 cmd/testo-client gosec 4
-cmd/testorama bodyclose 2
-cmd/testorama errorlint 3
 cmd/testorama gosec 42
 cmd/testorama-srv errcheck 6
 cmd/testorama-srv errorlint 2
@@ -44,15 +42,10 @@ internal/blobledger sqlclosecheck 1
 internal/case sqlclosecheck 1
 internal/cli staticcheck 2
 internal/cli unused 15
-internal/commands bodyclose 4
 internal/commands contextcheck 3
-internal/commands errcheck 1
-internal/commands errorlint 14
-internal/commands gosec 53
+internal/commands gosec 52
 internal/commands noctx 1
-internal/commands/full bodyclose 1
-internal/commands/full errcheck 1
-internal/commands/full gosec 49
+internal/commands/full gosec 48
 internal/commands/full noctx 9
 internal/config errcheck 1
 internal/config errorlint 2
@@ -127,11 +120,10 @@ internal/plugin staticcheck 7
 internal/plugin/gendocs gosec 2
 internal/plugin/testplugin gosec 13
 internal/plugin/testplugin noctx 1
-internal/query errcheck 4
-internal/query errorlint 4
-internal/query gosec 34
-internal/query rowserrcheck 14
-internal/query sqlclosecheck 22
+internal/query errcheck 3
+internal/query gosec 14
+internal/query rowserrcheck 2
+internal/query sqlclosecheck 1
 internal/query staticcheck 8
 internal/reports errorlint 3
 internal/reports gosec 5
@@ -140,10 +132,7 @@ internal/reports unused 3
 internal/schedule gosec 1
 internal/script gosec 4
 internal/server contextcheck 1
-internal/snapshot errcheck 1
-internal/snapshot errorlint 4
-internal/snapshot gosec 13
-internal/snapshot sqlclosecheck 2
+internal/snapshot gosec 6
 internal/storage errorlint 2
 internal/storage gosec 21
 internal/tracker errorlint 3
