@@ -7,11 +7,15 @@ form); `.golangci.yml` (task 1: R-C4's rule and the header's sentence);
 line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
 (the hand-review line, the master alone, task 4). Nothing else.
 
-- [ ] 0. THE OPUS SPEC REVIEW OF RECORD (fresh context, against this
+- [x] 0. THE OPUS SPEC REVIEW OF RECORD (fresh context, against this
       change and the readings in the design's table, re-taken by the
       reviewer on fresh caches). It rules on R-C1 to R-C5, the
       MODIFIED requirement's carried text (byte-identical) and the new
       scenario, and the experiment's two outcomes. Fix-first verdicts
+      DONE (2026-12-02): three opus rounds (the records
+      `_work/briefs/spec-review-lint-gate-fresh-cache.round1.md` through
+      `.round3.md`); round 3 APPROVED for implementation once its two
+      small items were folded (c1ffe800).
       get a fix round, then a short re-read. ORACLE: the review record
       in `_work/briefs/`.
 - [x] 1. THE SCRIPT AND THE RULE (zones: `scripts/lint-baseline.sh`;
@@ -41,6 +45,14 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       probe's dir stays empty, the script's own dir is removed, and the
       reading is 1624, red on exactly three keys (the two contextcheck
       keys above the file, `internal/ingest gosec` fell to 66 without
+      DONE (2026-12-02; the lane d2b433f7 at d0b96d23 and 80909e15;
+      the report `_work/briefs/impl-lint-gate-fresh-cache.report.md`):
+      the probe RED (`caller after: 9573 entries`) and GREEN (`caller
+      after: 0 entries`, the script's dir gone, the shared warm cache
+      untouched); the rule byte-identical to design R-C4, `config
+      verify` OK; the three keys red as spec'd; the mutant exit 2 on
+      `Skipped 0 issues`, restored by md5; the guard refusal exit 1 with
+      no unbound line and no temp leaked.
       the file being lowered); task 2, then green. ORACLE: the probe
       before and after, the reading and the mutant's (design 3) in the
       lane's logs; a fresh reading shows `internal/ingest gosec 66`,
@@ -87,7 +99,7 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       planted void directive): exit 1 naming the file and the line,
       no unbound-variable line, no temp file left under `$TMPDIR`. The
       logs: `~/.tmp-ci/flg-logs/`.)
-- [ ] 2. THE TWO KEYS (the master, at landing, R-C2's form): R-C2's
+- [x] 2. THE TWO KEYS (the master, at landing, R-C2's form): R-C2's
       procedure: born mode on a scratch route with task 1's script, the
       key lines' diff exactly the three keys (design R-C2), the file
       assembled from the
@@ -95,6 +107,15 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       `# Regenerated` line and the scratch's key lines; any other key
       line and the landing stops. The consecutive baseline commit
       carries the proof (the 8 findings' lines) in its message.
+      DONE (2026-12-03, the master, R-C2's form): the born write through
+      the NEW script on its fresh cache (`1460 findings in 117 keys`,
+      20 s), the file assembled from the committed header through
+      `# Born`, ONE correction line and the born key lines; THE GUARD
+      PASSED: exactly 51 key lines changed, every one of the record's
+      list (the three named, mechanical wave 3's 11, wave 4's 27,
+      resources Z6's 8, gosec Z4's 2), only the two lawful upward;
+      `just lint` GREEN through the new script at 1460 in 117 keys, no
+      cache dir left under TMPDIR or /tmp.
       ORACLE: the key lines' diff, `just lint` green at 1624 on a warm
       box.
 - [x] 3. THE G701 VARIANCE (the master, R-C4): PROVEN by fourteen
@@ -138,7 +159,7 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       walked); no em dash on an added line (0); `openspec validate
       fix-lint-gate-fresh-cache --strict`, `fix-lint-context --strict`
       and `fix-lint-gosec --strict` valid.)
-- [ ] 5. THE CODE REVIEW (sonnet, fresh context, against the diff of
+- [x] 5. THE CODE REVIEW (sonnet, fresh context, against the diff of
       tasks 1 and 4 and this spec). It reads: the cache variable's
       lifetime (the caller's environment untouched after the script),
       the removal on every exit (the `trap`; the variable declared before the trap; a guard refusal prints no unbound-variable line), the header's sentence,
@@ -146,6 +167,17 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       `linters.exclusions.rules`), the config header's sentence and the
       rule's mutant (task 1); the script's ONE MUTANT (design 3): the
       cache variable removed on a scratch copy, the caller-cache probe
+      DONE (2026-12-02, sonnet; the record
+      `_work/briefs/code-review-lint-gate-fresh-cache.round1.md`):
+      APPROVED, no fix-first item; the caller-cache probe red then
+      green, the guard refusal without an unbound line and with the
+      declaration's removal red on `cache: unbound variable`, the three
+      named keys red as spec'd, the rule byte-identical to design R-C4,
+      its mutant red on `Skipped 0 issues`, the two classes' lines
+      read; THE MASTER'S NOTE confirmed: 1460 findings in the keys at
+      10534fcf, red on 51 keys (the three named, mechanical waves 3 and
+      4, resources Z6, gosec Z4), every line of the ONE write listed by
+      class in the record.
       fills `$S/caller`, restored, the probe empty. ORACLE: the review
       record.
 - [ ] 6. THE MASTER LANDS (strict pathspec: the script, the header,
