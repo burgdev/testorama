@@ -3174,3 +3174,24 @@ as the WHY), an opus spec review, a GLM implementation lane, the code
 review by complexity, the master's landing by strict pathspec. Two
 spec lanes now: the three small server changes together, R9b's
 feature alone.
+
+CONTEXT'S Z3 DONE (clone lc3-clone at bec009d7 on 517d2a62, 11 files,
++494 / -24; the report `_work/briefs/impl-lint-context-z3.report.md`):
+the class's 13 all at their born lines; watch.go's three scoped
+suppressions in design 3.3's verbatim form with M-C5 RED under the
+signal-context mutant; run.go's ruled comma list; the opener form
+`exec.CommandContext(context.WithoutCancel(ctx), ...)` in offline.go
+and query.go with the callers passing their real contexts, M-C6's
+opener reading RED under the parent-context mutant; the serve
+listeners on the serve's signal context, M-C6's listener reading RED
+under the bare-context mutant. Keys: commands contextcheck 3 to 0,
+noctx 1 to 0, full noctx 9 to 0, full gosec 48 to 47 (the G102 on
+serve.go:279, cross-class: gosec matches net.Listen and not
+ListenConfig.Listen); 1632 to 1618 in 161 keys; the commands packages
+and the named serve tests green. TWO SPOTS THE SPEC WAS SILENT ON,
+recorded for the review: a sixth product file (report.go:125, the
+opener's call site, compile-forced) and a reap in openBrowser
+(`go cmd.Wait()`, mirroring openReportURL). THE OPUS PRODUCT REVIEW
+(006b4b82) AND THE SONNET TESTS REVIEW (f9948b77) dispatched, both
+visible in the owner's track from here (the lanes created without the
+hidden flag, the owner's word of 09:05).
