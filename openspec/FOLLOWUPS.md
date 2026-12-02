@@ -3439,3 +3439,55 @@ the only one on a miss) RULED a RELEASE instead (the rows stay open,
 their candidate cleared; a human's dismiss never touched; a mutant: a
 sticky dismiss reds); the ruled adoption in `overrides.go` can never run
 (the query reaches active rows only). The fix round follows.
+
+## The Claude limit at 12:15; two specs FIX-FIRST, their fix rounds on GLM (2026-12-02, 12:25)
+
+THE FIVE-HOUR LIMIT (Claude; resets 14:10 Europe/Zurich) cut two
+reviewers mid-work: Z5's sonnet review (6ee0433b: at its final
+whole-package run, its mutants and oracles done, the record NOT yet
+written) and the rollup transaction's sonnet review (3714f940: at its
+start). BOTH ARE RESUMED BY PROMPT TO THE SAME AGENTS AFTER 14:10 (their
+sessions keep the context); nothing is re-derived. THE ROLLUP
+IMPLEMENTATION is in (b42ad56b at aac923f1 on f873e8e4: the pins red on
+the before tree with the design's exact readings and stable at
+count=3, green after, all four mutants red, `internal/ops` `ok ...
+1513.888s`, the racing pin's added check R-H4's sentence flagged for
+the review).
+
+THE LINT-CACHE SPEC'S OPUS REVIEW (5c8077c0; the record
+`_work/briefs/spec-review-lint-gate-fresh-cache.round1.md`): FIX-FIRST
+on SEVEN, the diagnosis held and R-C1 approved. ITS OWN READINGS add a
+fact: the warm reading MOVES (1618/1 at the day's runs, 1623/6 at its
+run an hour later on the same code): the reused cache is a moving
+target and the pin must not be a count. R-C2's guard as I wrote it can
+never pass (the born mode rewrites `# Born` and writes no `# Regenerated`
+line): key lines only, the committed header kept, one correction line.
+R-C4 not decisive (six more clean runs happen by chance about a third of
+the time; at least 20 runs, gosec's taint source read for a budget, a
+cold GOCACHE, any variance means the exclusion) and outcome (a) UNLAWFUL
+as written (a global G701 exclusion would drop all 29 findings including
+the 19 backfill product sites the gosec class reviews one by one; a
+directive cannot work under nollint): ONE exclusion scoped to
+`internal/ingest/`. "The same count on every machine" unsupported: CI
+pins golangci-lint v2.1.0, this box runs 2.15.0. R-C5's deletion
+exception unsound: a deletion that edits a callee is exactly what the
+reused cache misses. The recorded 1 is `routes_plugin.go:1292` (already
+ledgered). THE FIX ROUND on GLM (ed85ec87); the opus round 2 after
+14:10.
+
+THE R9B ROUND 3 (e3fb416c; the record
+`_work/briefs/spec-review-plugin-supplied-rules.round3.md`): FIX-FIRST
+on TWO, both text-only: the release's "next failure" claim is wrong for
+ATTACHED shapes (the attach's own cleanup at `defects.go:572-579`
+resolves the released row to the attached defect; the miss case with no
+candidate stays open and empty for good, with a candidate it refills):
+the wording, the delta scenario and the test leg split into the two
+cases; two of the three override test legs need their setups (the
+DELETE leg after the PUT leg has set the gate, else 409 at
+`overrides.go:235-237`; the chain leg needs a survivor with no
+signature, else the broaden step creates a second custom and the PUT
+409s). ITEM 3 (the cap refusal's counting) RULED SOUND and not the
+owner's call: it affects audit volume, not rule behaviour. Advisory A9
+(the release also releases a human off-rule's suggestions on the same
+pattern-born defect; temporary) folded once into R-R6. THE FIX ROUND on
+GLM (2d015878); the opus round 4 after 14:10.
