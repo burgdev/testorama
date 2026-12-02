@@ -290,10 +290,11 @@ re-read at opening.
       `TestPluginRuleOverrideVerbsNeverReachAMergedRow` (FIX 4; REVIEW
       ROUND 2, item 2; REVIEW ROUND 3, the setups named. Leg 1: the
       per-defect PUT on a merged rule's pattern-born defect X (minted
-      `computed`, `custom_patterns.go:340`) answers 200 with a NEW human
-      replace custom targeting X and X's gate set, or 409 through the
-      duplicate probe when the pair is the merged row's own; the
-      `auto_merged` row is byte-identical either way. Leg 2, run AFTER
+      `computed`, `custom_patterns.go:340`) drives two pairs in turn: the
+      merged row's own pair answers 409 through the duplicate probe
+      (`dupActivePatternTx`), then a different pair answers 200 with a
+      NEW human replace custom targeting X and X's gate set; the
+      `auto_merged` row is byte-identical after each. Leg 2, run AFTER
       leg 1's landing so X carries the gate (`ClearPatternOverride`
       refuses a gate-less defect with 409 at `overrides.go:235-237`,
       before `defectCustomIDsTx` runs, which would make the leg
@@ -309,9 +310,16 @@ re-read at opening.
       adopts the row, and the per-defect PUT on the survivor rewrites
       that `accepted` row (the new pair, `mode = replace`) whose
       `created_by` is the human. Red: a `defectCustomIDsTx` widened to
-      the pattern-born standalone turns leg 1 red (the CHECK refuses the
-      UPDATE to `replace` and the PUT fails) and leg 2 red (the DELETE
-      removes the merged row); an adoption that leaves `created_by` the
+      the pattern-born standalone turns leg 1 red on both pairs (the own
+      pair finds the merged row as X's one custom and the no-op gate,
+      `overrides.go:128-129`, answers 200 instead of 409; the different
+      pair's UPDATE to `replace` at `overrides.go:137` is refused by the
+      CHECK and the PUT fails); that widening leaves leg 2 vacuous (leg 1
+      never lands, so X stays gate-less and the DELETE answers 409 at
+      `overrides.go:235-237`), so leg 2's mutant is the widening at the
+      DELETE's call alone (`overrides.go:239`, the PUT's call at `:111`
+      left narrow): leg 1 lands, and the DELETE finds both rows and
+      removes the merged one; an adoption that leaves `created_by` the
       plugin turns leg 3 red), plus
       `TestPluginRuleReproposalIsIdempotent` (the second booking writes
       nothing over a persistent skip either: REVIEW ROUND 2, item 3),
