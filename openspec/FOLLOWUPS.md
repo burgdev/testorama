@@ -2898,3 +2898,39 @@ and Z2 by pathspec with the two comment folds and design 3.8's text
 the opus review gave, the baseline lowered with the package's gosec
 key gone. That closes all four classes on internal/server's first two
 zones.
+
+## The gosec class's wave 1 landed: all four classes through on internal/server's first two zones (2026-12-02, 04:50)
+
+THE Z2 REVIEW (sonnet, by mutation; 1a23cbe5; the record
+`_work/briefs/code-review-lint-gosec-z2.round1.md`): FIX-FIRST on FOUR
+TEXT-AND-RENAME items, none behavioural (the url-userinfo directive's
+fact: gosec reads the case's https://u:p@x.test/ as a password in a
+URL, the hostile input the validator refuses; a nolint the census key's
+rename to "plugin grants" cleared; two fixture constants renamed
+un-credential-shaped per R-LG-9 where cheap, scrapeToken to scrapeAuth
+and whSecret to whSigningKey, their directives dropped; a comment
+pointing at a DELETE that is not in that test), the G201 binding ruled
+right by its mutant, the mode literals ruled (no product code reads
+them), every sampled fact true. ALL SIX FOLDS the master's at landing
+(Z1's two comment texts from the opus review, Z2's four), each verified
+after: the build, gofmt, vet, the M-G2 and M-G8 tests and five
+neighbours green, the two renamed tests green, the lint's gosec at zero
+in the package. LANDED at `5536814f` (Z1's ten product files and the
+M-G2 test, Z2's forty-seven test files, design 3.8's sentence, the
+directory; 61 files, +648 / -189) and `b67f9660` (the lowered file,
+consecutive): `internal/server gosec 176` DROPPED, the package's last
+key of the four classes; 184 keys to 183, 1972 findings to 1796; `just
+lint` GREEN. THE PACKAGE internal/server NOW CARRIES ONE KEY of the
+five classes' list: contextcheck 1, the breaker-close chain zone Z5's
+waves pay. THE DEMO REBUILT on edge-b67f9660 (pid 3217540, *:8670,
+healthz 200), the fifth stop-then-swap; the OIDC state deletion cookie
+now Secure behind https, the one visible change of the four classes.
+
+THE PROGRAM'S STATE: wave 1 of L2 (mechanical), L3 (resources), L4
+(context, by the master's deviation) and L5 (gosec) landed on Z1 and
+Z2; the baseline lowered at each landing as each design's task 5 asks;
+the lane gate's lint leg green throughout since the context landing.
+NEXT: each class's wave 2 on its next zones as the designs order them
+(mechanical Z3 and Z4 first, two lanes; then resources' and context's
+and gosec's on the zones the earlier classes have left), the master's
+start note on each task before its lanes.

@@ -576,7 +576,7 @@ backticks, and is better described.
       code), sonnet on the tests; the reviewer re-plants M-G2 and
       M-G5.
 
-- [ ] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (the
+- [x] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (the
       master alone), until the last key reads zero. The wave's code
       lands by strict pathspec; on the committed tree the master runs
       `bash scripts/lint-baseline.sh write` (which refuses any rise or
@@ -590,6 +590,29 @@ backticks, and is better described.
       only; the vocabulary gate; no em-dash on an added line (a grep
       over the diff, zero). AFTER THE LAST WAVE AND TASK 6: the file
       holds its header alone (no key): recorded, and task 7 starts.
+      (DONE FOR WAVE 1, 2026-12-02: the code at 5536814f (Z1's ten
+      product files and the M-G2 test, Z2's forty-seven test files,
+      the reviews' six folds, design 3.8's sentence, this directory;
+      the vocabulary gate 0, no em dash on an added line), THE FILE
+      at b67f9660, consecutive: `internal/server gosec 176` DROPPED,
+      the package's last key of this class, nothing risen, 184 keys
+      to 183, 1972 findings to 1796; `just lint` on the committed
+      tree GREEN. THE REVIEWS OF RECORD: the opus review of Z1
+      (f0f85635) FIX-FIRST on two comment texts (a directive's false
+      fact about ExportYAML; the deletion cookie's comment reason:
+      Secure is no part of a cookie's identity, the gain parity),
+      folded by the master, every ruling standing (the G115, the five
+      G705 with the reports correction right, the G124 product change
+      landing before Z2); the sonnet review of Z2 (1a23cbe5)
+      FIX-FIRST on four text-and-rename items (the url-userinfo
+      directive's fact; a nolint a key rename cleared; two fixture
+      constants renamed un-credential-shaped; a comment pointing at a
+      DELETE that is not there), folded by the master with the two
+      tests green and the lint zero. The master's verification before
+      the commit: the build, gofmt, vet, the M-G2 and M-G8 tests and
+      five neighbours green (TestTrackerWebhookFloodGuardE2E red once
+      in the batch, green alone twice and on HEAD: the load flake),
+      the vocabulary gate.)
 
 - [ ] 6. THE HELD FILES (the residue; the files a wave could not take
       because a lane of another change held them: at the birth 37
