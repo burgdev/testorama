@@ -413,7 +413,7 @@ THE STOP-PATH PINS, in `internal/commands/full` (zone F):
   scenario 'The telemetry flush cannot hold the stop'): the same helper (`serveStopPin`)
   under `TESTORAMA_OTEL=otel://127.0.0.1:1` with a 5 s stop bound; RED under "the
   deferred OTel shutdown on an unbounded context" (11 s); GREEN about 3 s under race
-  (2 s flush + the race runtime's 1 s exit sleep)." (code review of record, round 2.)
+  (2 s flush + the race runtime's 1 s exit sleep). (code review of record, round 2.)
 
 THE OFFLINE PIN, in `internal/offline` (zone O): `TestListenerCloseSettlesItsServer`
 in `offline_test.go`: `Listen()`, `Close()`, then `<-ln.server.WaitPluginTeardown()`
