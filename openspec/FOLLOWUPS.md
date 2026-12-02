@@ -3303,3 +3303,37 @@ STARTED (11687e95). THE SAVE MODEL'S SPEC FOLD lane (67ec82e2)
 running: design 10's deferral lifted by the owner's "Autosave", zone
 F's letter gaining the save model with today's Save-button surfaces
 named.
+
+## The folds landed and the re-reviews dispatched (2026-12-02, 10:40)
+
+THE THREE SMALL SPECS' FIX ROUND (e0780f44): seventeen items folded,
+all three valid, committed at `18418764`: the pins' true variables
+(TESTORAMA_DB and TESTORAMA_STORAGE, the defaults they would have booted
+on named), the AfterFunc mutant's corrected claim with a pin reading the
+derived contexts after s.stop() alone, the stop order, the offline
+Listen failure closing the server (bind-then-build preferred, a clause
+and a scenario in the delta), the MODIFIED text's claim (the tus pool and
+live manager on Close alone), the ninth JobsCtx site; the api gate's
+sentence carried byte-identical with THE ALPHA AMENDMENT after it, the
+general rule reworded, the old-law list in five places with the drift
+pin a new zone M carried; the rollup's racing pin with its exact sets.
+THE R9B SPEC'S FIX ROUND (9f1904ef): all nine items and the eight
+rulings folded, committed at `1d4419be`, with two additions flagged for
+rejection (Q-R9 the admin API key as a plugin credential; Q-R10 the
+missing-key case: silence is not a withdrawal) and advisories A1 to A7.
+THE AUTOSAVE FOLD (67ec82e2): design 10's deferral replaced by the
+owner's "Autosave", the D11 row, task 4.F's letter with every
+Save-button surface named (eight section drafts with Save over a dirty
+note, five create forms whose commit is labelled Save and kept as
+create forms, four already-immediate sections) and the fourteen specs
+that pin them; the delta spec's save-model sentence and scenario folded
+by the master (the lane was bound to two files); committed at
+`432bfae0`. MECHANICAL'S Z6 DONE (clone lm6-clone: the code 16463a72,
+3 files, +4 / -21; the note 38863e8b): sortedProjectIDs gone, the email
+render's empty branch gone with its comment ruled a noun phrase not a
+promise (the To: header written and pinned elsewhere), the test's dead
+store gone with the flag it left dead (recorded); three keys dropped;
+nothing BLOCKED. THE REVIEWS dispatched, each writing its record to a
+file: the three small (667d2e36, opus), R9b (a9aa654e, opus), the
+autosave fold (33c3e36a, opus), Z6 (1f35727a, sonnet); Z5's (6ee0433b)
+running.
