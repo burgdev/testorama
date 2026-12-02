@@ -808,6 +808,10 @@ func (s *Service) GetDashboard(ctx context.Context, org, project, id string, dv 
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
+		// A failed step is the read's error, never a missing dashboard.
+		if err := rows.Err(); err != nil {
+			return nil, s.internalQ(err)
+		}
 		return nil, notFound("dashboard", id)
 	}
 	d, err := scanDashboard(rows)

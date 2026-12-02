@@ -772,6 +772,9 @@ func (s *Service) GetTestRunDetailForView(ctx context.Context, org, project, tes
 		}
 		props[k] = v // last source wins per key
 	}
+	if err := propRows.Err(); err != nil {
+		return nil, "", s.internalQ(err)
+	}
 	public := map[string]string{}
 	for k, v := range props {
 		if !strings.HasPrefix(k, "_") {
@@ -2030,6 +2033,9 @@ func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *
 		it.SpaceIcon = auth.SpaceIconURL(iconSpaceID, iconHash)
 		out = append(out, it)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
 	return out, nil
 }
 
@@ -2328,6 +2334,9 @@ func (s *Service) suggestValues(ctx context.Context, org, project, key string, d
 			}
 			out = append(out, Suggestion{Kind: "value", Value: v, Count: c})
 		}
+		if err := rows.Err(); err != nil {
+			return nil, s.internalQ(err)
+		}
 		return out, nil
 	}
 	// Built-in columns: only simple column expressions.
@@ -2356,6 +2365,9 @@ func (s *Service) suggestValues(ctx context.Context, org, project, key string, d
 			return nil, s.internalQ(err)
 		}
 		out = append(out, Suggestion{Kind: "value", Value: v, Count: c})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
 	}
 	return out, nil
 }
@@ -2819,6 +2831,12 @@ func (s *Service) listFiltersSync(ctx context.Context, org, project string, fv *
 		}
 		out = append(out, *f)
 	}
+	if err := rows.Err(); err != nil {
+		// No error channel here (the listing answers an empty list, the
+		// query failure's own posture above): logged, never a partial list.
+		s.log.Error("list filters", "err", err.Error())
+		return nil
+	}
 	return out
 }
 
@@ -3183,6 +3201,12 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, org, projec
 			strconv.FormatInt(it.Counters.KnownFails, 10), strconv.FormatInt(it.Counters.NewFails, 10),
 			strconv.FormatInt(it.ResultSeq, 10), gate})
 		n++
+	}
+	// The export cap's break leaves the rows unexhausted and unerrored;
+	// only a failed step lands here (a truncated CSV is never served as
+	// complete).
+	if err := rows.Err(); err != nil {
+		return n, s.internalQ(err)
 	}
 	cw.Flush()
 	return n, nil

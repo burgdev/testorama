@@ -10,6 +10,7 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -238,7 +239,8 @@ func TestUploadURLServerLaneHeaderRefusal(t *testing.T) {
 		"--api-url", f.srv.URL, "--project", "p1",
 		"--header", "X-Ci-Auth: tok-1", "http://src.test/report.zip",
 	})
-	if _, ok := err.(UsageError); !ok {
+	var ue UsageError
+	if !errors.As(err, &ue) {
 		t.Fatalf("err = %v (%T), want a UsageError", err, err)
 	}
 	if !strings.Contains(err.Error(), "--header") || !strings.Contains(err.Error(), "--testrun-ref") {
@@ -265,7 +267,8 @@ func TestUploadURLServerLaneEnvHeaderRefusal(t *testing.T) {
 		"--api-url", f.srv.URL, "--project", "p1",
 		"http://src.test/report.zip",
 	})
-	if _, ok := err.(UsageError); !ok {
+	var ue UsageError
+	if !errors.As(err, &ue) {
 		t.Fatalf("err = %v (%T), want a UsageError", err, err)
 	}
 	if !strings.Contains(err.Error(), "TESTORAMA_IMPORT_HEADER") || !strings.Contains(err.Error(), "--testrun-ref") {
@@ -334,7 +337,8 @@ func TestUploadURLServerLaneAllowPrivateRefusal(t *testing.T) {
 		"--api-url", f.srv.URL, "--project", "p1",
 		"--allow-private-hosts", "--retries", "1", "http://10.0.3.30/artifacts/42/allure-report",
 	})
-	if _, ok := err.(UsageError); !ok {
+	var ue UsageError
+	if !errors.As(err, &ue) {
 		t.Fatalf("err = %v (%T), want a UsageError", err, err)
 	}
 	for _, want := range []string{"--allow-private-hosts", "--testrun-ref", "allow_private_hosts"} {
@@ -360,7 +364,8 @@ func TestUploadAllowPrivateHostsRequiresURLSource(t *testing.T) {
 		"--testrun-ref", "ci#1", "--allow-private-hosts",
 		"--results-dir", t.TempDir(),
 	})
-	if _, ok := err.(UsageError); !ok {
+	var ue UsageError
+	if !errors.As(err, &ue) {
 		t.Fatalf("err = %v (%T), want a UsageError", err, err)
 	}
 	if !strings.Contains(err.Error(), "applies only to URL sources") {

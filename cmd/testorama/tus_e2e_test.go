@@ -88,15 +88,18 @@ func tusSSEWatchTopic(t *testing.T, base, topic string) <-chan string {
 		t.Fatalf("SSE connect: %v", err)
 	}
 	ch := make(chan string, 16)
-	go func() {
+	// The body travels as an argument, never as a capture: a goroutine
+	// capturing the response hides it from bodyclose, whatever closes it
+	// (the cleanup below closes it, after the cancel ends the scan).
+	go func(body io.Reader) {
 		defer close(ch)
-		sc := bufio.NewScanner(resp.Body)
+		sc := bufio.NewScanner(body)
 		for sc.Scan() {
 			if line := sc.Text(); strings.HasPrefix(line, "event: ") {
 				ch <- line
 			}
 		}
-	}()
+	}(resp.Body)
 	t.Cleanup(func() {
 		cancel()
 		_ = resp.Body.Close()

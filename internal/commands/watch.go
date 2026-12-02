@@ -109,7 +109,7 @@ func Watch(args []string) error {
 	}
 	pmode, perr := cli.ParseProgressMode(*progressMode)
 	if perr != nil {
-		return fmt.Errorf("watch: --progress: %v", perr)
+		return fmt.Errorf("watch: --progress: %w", perr)
 	}
 	tusLimit, err := tusThresholdFromFlag(*tusThreshold)
 	if err != nil {

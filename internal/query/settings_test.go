@@ -582,9 +582,15 @@ func TestSettingsExportImportProject(t *testing.T) {
 	// nothing applied yet
 	if vars, _ := s.db.Read.QueryContext(ctx,
 		`SELECT COUNT(*) FROM project_vars WHERE project_id = 'proj2'`); vars != nil {
+		defer vars.Close()
 		var count int
-		_ = vars.Scan(&count)
-		_ = vars.Close()
+		// The row is really read: a Scan before Next errors and leaves count at 0.
+		if !vars.Next() {
+			t.Fatalf("count vars: %v", vars.Err())
+		}
+		if err := vars.Scan(&count); err != nil {
+			t.Fatalf("count vars: %v", err)
+		}
 		if count != 0 {
 			t.Fatal("preview wrote data")
 		}

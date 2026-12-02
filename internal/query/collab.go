@@ -329,23 +329,21 @@ func (s *Service) commentAttachments(ctx context.Context, org string, commentIDs
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
+	defer func() { _ = rows.Close() }()
 	var hashes []string
 	byComment := map[string][]CommentAttachment{}
 	for rows.Next() {
 		var id string
 		var a CommentAttachment
 		if err := rows.Scan(&id, &a.Name, &a.Mime, &a.Size, &a.Hash); err != nil {
-			rows.Close()
 			return nil, s.internalQ(err)
 		}
 		byComment[id] = append(byComment[id], a)
 		hashes = append(hashes, a.Hash)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, s.internalQ(err)
 	}
-	rows.Close()
 	// Blob-presence probe: refs whose ledger row is gone render missing
 	// (never fabricated bytes, never a stranded render).
 	live := map[string]bool{}
@@ -362,15 +360,14 @@ func (s *Service) commentAttachments(ctx context.Context, org string, commentIDs
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
+		defer func() { _ = hrows.Close() }()
 		for hrows.Next() {
 			var h string
 			if err := hrows.Scan(&h); err != nil {
-				hrows.Close()
 				return nil, s.internalQ(err)
 			}
 			live[h] = true
 		}
-		_ = hrows.Close()
 		if err := hrows.Err(); err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -479,6 +476,7 @@ func (s *Service) ListComments(ctx context.Context, org, project, caseID string,
 		if err != nil {
 			return nil, 0, 0, s.internalQ(err)
 		}
+		defer func() { _ = rrows.Close() }()
 		for rrows.Next() {
 			var it CommentItem
 			var edited int
@@ -486,7 +484,6 @@ func (s *Service) ListComments(ctx context.Context, org, project, caseID string,
 			var deletedAt sql.NullInt64
 			if err := rrows.Scan(&it.ID, &it.CaseID, &parent, &it.Author, &it.AuthorName, &it.Body, &it.CreatedAt,
 				&it.EditedAt, &edited, &deletedAt, &it.DeletedBy); err != nil {
-				rrows.Close()
 				return nil, 0, 0, s.internalQ(err)
 			}
 			it.Edited = edited == 1
@@ -500,10 +497,8 @@ func (s *Service) ListComments(ctx context.Context, org, project, caseID string,
 			replyIDs = append(replyIDs, it.ID)
 		}
 		if err := rrows.Err(); err != nil {
-			rrows.Close()
 			return nil, 0, 0, s.internalQ(err)
 		}
-		rrows.Close()
 	}
 	// interleave: after each root, its replies (the root's direction)
 	ids := append(append([]string{}, rootIDs...), replyIDs...)
@@ -623,20 +618,18 @@ func (s *Service) DeleteComment(ctx context.Context, org, project, caseID, comme
 	if err != nil {
 		return s.internalQ(err)
 	}
+	defer func() { _ = rows.Close() }()
 	var hashes []string
 	for rows.Next() {
 		var h string
 		if err := rows.Scan(&h); err != nil {
-			rows.Close()
 			return s.internalQ(err)
 		}
 		hashes = append(hashes, h)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return s.internalQ(err)
 	}
-	rows.Close()
 	if len(hashes) > 0 {
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(
 			`DELETE FROM case_comment_attachments WHERE comment_id = ?`), commentID); err != nil {
@@ -937,20 +930,18 @@ func (s *Service) CaseChangelog(ctx context.Context, org, project, caseID string
 	if err != nil {
 		return nil, 0, s.internalQ(err)
 	}
+	defer func() { _ = rows.Close() }()
 	var total int64
 	for rows.Next() {
 		var n int64
 		if err := rows.Scan(&n); err != nil {
-			rows.Close()
 			return nil, 0, s.internalQ(err)
 		}
 		total += n
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, 0, s.internalQ(err)
 	}
-	rows.Close()
 
 	listQ := `SELECT id, actor, action, old_value, new_value, source_ip, created_at
 		FROM audit_log WHERE target IN (?, ?)

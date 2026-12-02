@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -54,7 +55,7 @@ func LatestKey(project string) string {
 // Pointer reads the latest pointer; nil (no error) when none exists.
 func (s *Store) Pointer(ctx context.Context, project string) (*Pointer, error) {
 	r, err := s.st.Get(ctx, LatestKey(project))
-	if err == storage.ErrNotFound {
+	if errors.Is(err, storage.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {
@@ -133,7 +134,7 @@ func (s *Store) ReadLatest(ctx context.Context, project string) (*Snapshot, []by
 
 func (s *Store) read(ctx context.Context, key string) (*Snapshot, []byte, error) {
 	r, err := s.st.Get(ctx, key)
-	if err == storage.ErrNotFound {
+	if errors.Is(err, storage.ErrNotFound) {
 		return nil, nil, fmt.Errorf("snapshot: %s: not found", key)
 	}
 	if err != nil {

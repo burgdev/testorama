@@ -1882,17 +1882,16 @@ func (s *Service) ProjectDerivedProps(ctx context.Context, org, project string, 
 	if err != nil {
 		return 0, s.internalQ(err)
 	}
+	defer func() { _ = rows.Close() }()
 	type keyed struct{ key, regex string }
 	var keyedRules []keyed
 	for rows.Next() {
 		var k keyed
 		if err := rows.Scan(&k.key, &k.regex); err != nil {
-			_ = rows.Close()
 			return 0, s.internalQ(err)
 		}
 		keyedRules = append(keyedRules, k)
 	}
-	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return 0, s.internalQ(err)
 	}
@@ -1908,16 +1907,15 @@ func (s *Service) ProjectDerivedProps(ctx context.Context, org, project string, 
 	if err != nil {
 		return 0, s.internalQ(err)
 	}
+	defer func() { _ = runs.Close() }()
 	var runIDs []string
 	for runs.Next() {
 		var id string
 		if err := runs.Scan(&id); err != nil {
-			_ = runs.Close()
 			return 0, s.internalQ(err)
 		}
 		runIDs = append(runIDs, id)
 	}
-	_ = runs.Close()
 	if err := runs.Err(); err != nil {
 		return 0, s.internalQ(err)
 	}
@@ -1946,7 +1944,7 @@ func (s *Service) ProjectDerivedProps(ctx context.Context, org, project string, 
 		for prows.Next() {
 			var p kv
 			if err := prows.Scan(&p.k, &p.v); err != nil {
-				_ = prows.Close()
+				_ = prows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the per-run loop: a defer would stack one close per run until the function returns
 				return 0, s.internalQ(err)
 			}
 			runProps = append(runProps, p)
@@ -2033,7 +2031,7 @@ func (s *Service) typedPropDefs(ctx context.Context, ids []string) (map[string]f
 		for rows.Next() {
 			var key, parent, typ string
 			if err := rows.Scan(&key, &parent, &typ); err != nil {
-				_ = rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the per-project loop: a defer would stack one close per member until the function returns
 				return nil, err
 			}
 			if !model.ValidPropType(typ) {

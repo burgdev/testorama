@@ -9,6 +9,7 @@ package snapshot_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -135,11 +136,7 @@ func TestGlobalSectionsDeniedWithoutAuthorization(t *testing.T) {
 }
 
 func asErrGlobalSections(err error, target **snapshot.ErrGlobalSectionsDenied) bool {
-	if e, ok := err.(*snapshot.ErrGlobalSectionsDenied); ok {
-		*target = e
-		return true
-	}
-	return false
+	return errors.As(err, target)
 }
 
 // globalTableState renders every instance-global table's full contents —
@@ -283,11 +280,7 @@ func TestTrackerEgressLaneGuard(t *testing.T) {
 }
 
 func asErrBadTracker(err error, target **snapshot.ErrBadTrackerDef) bool {
-	if e, ok := err.(*snapshot.ErrBadTrackerDef); ok {
-		*target = e
-		return true
-	}
-	return false
+	return errors.As(err, target)
 }
 
 // TestTrackerRowShapeGuard: name/type shape failures refuse too (the

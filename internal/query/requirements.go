@@ -821,15 +821,14 @@ func (s *Service) RequirementMatrix(ctx context.Context, org, project string, o 
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var run MatrixRun
 		if err := rows.Scan(&run.ID, &run.ExternalRef, &run.Title, &run.CreatedAt, &run.Verdict); err != nil {
-			_ = rows.Close()
 			return nil, s.internalQ(err)
 		}
 		m.Runs = append(m.Runs, run)
 	}
-	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -891,7 +890,7 @@ func (s *Service) RequirementMatrix(ctx context.Context, org, project string, o 
 			var reqID, runID string
 			var c MatrixCell
 			if err := crow.Scan(&reqID, &runID, &c.Cases, &c.Passed); err != nil {
-				_ = crow.Close()
+				_ = crow.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the requirement-chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, s.internalQ(err)
 			}
 			cells, ok := m.Cells[reqID]

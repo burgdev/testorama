@@ -2,6 +2,7 @@
 package query
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -94,8 +95,8 @@ func TestParseErrors(t *testing.T) {
 	}
 	// Error detail includes position/token (spec 04).
 	_, err := ParseFilter("platform=xx=1")
-	fe, ok := err.(*FilterError)
-	if !ok {
+	var fe *FilterError
+	if !errors.As(err, &fe) {
 		t.Fatalf("want FilterError, got %T", err)
 	}
 	if fe.Position == 0 || !strings.Contains(fe.Error(), "position") {

@@ -104,7 +104,14 @@ func TestTLSListenerRoundTrip(t *testing.T) {
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MaxVersion: tls.VersionTLS11}, //nolint:gosec // test: must offer only TLS1.1
 		},
 	}
-	if _, err := oldClient.Get("https://" + ln.Addr().String() + "/api/v1/health"); err == nil {
+	// The refused handshake must never answer; if it does, the answer is
+	// released before the test fails (a deferred close runs on t.Fatal's
+	// Goexit too).
+	resp11, err := oldClient.Get("https://" + ln.Addr().String() + "/api/v1/health")
+	if resp11 != nil {
+		defer resp11.Body.Close()
+	}
+	if err == nil {
 		t.Fatal("TLS1.1-only client must be rejected by the TLS1.2 floor")
 	}
 	floorClient := &http.Client{

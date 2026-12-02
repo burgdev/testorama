@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -385,7 +386,8 @@ func TestUploadURLThinRefusal(t *testing.T) {
 		"--api-url", "http://x.test", "--project", "p1", "--testrun-ref", "ci#1",
 		"http://src.test/report.zip",
 	})
-	if _, ok := err.(UsageError); !ok {
+	var ue UsageError
+	if !errors.As(err, &ue) {
 		t.Fatalf("err = %v (%T), want a UsageError", err, err)
 	}
 	if !strings.Contains(err.Error(), "full testorama binary") {

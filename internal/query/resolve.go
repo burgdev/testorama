@@ -101,17 +101,17 @@ func (s *Service) ResolveRefs(ctx context.Context, org, project string, tokens [
 			var n int64
 			var id string
 			if err := rows.Scan(&tail, &n, &id); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the per-kind loop: a defer would stack one close per kind until the function returns
 				return nil, s.internalQ(err)
 			}
 			countByTail[tail] = n
 			idByTail[tail] = id
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, s.internalQ(err)
 		}
-		rows.Close()
+		_ = rows.Close()
 		for _, t := range toks {
 			tail := strings.ToUpper(t[len(t)-7:])
 			if n, ok := countByTail[tail]; ok {

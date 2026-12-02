@@ -865,6 +865,7 @@ func (s *Service) EffectiveSettings(ctx context.Context, org, principal, project
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var name, val string
 			if rows.Scan(&name, &val) == nil && strings.HasPrefix(name, uiKeyPrefix) {
@@ -876,10 +877,8 @@ func (s *Service) EffectiveSettings(ctx context.Context, org, principal, project
 			}
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
 			return nil, s.internalQ(err)
 		}
-		rows.Close()
 	}
 	out := make([]EffectiveEntry, 0, len(overlappingKeys))
 	for _, key := range overlappingKeys {
@@ -1672,7 +1671,7 @@ func ParseSettingsDoc(raw []byte, wantPlane string) (*SettingsExportDoc, error) 
 	}
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &probe); err != nil {
-		return nil, fmt.Errorf("not a JSON document: %v", err)
+		return nil, fmt.Errorf("not a JSON document: %w", err)
 	}
 	known := map[string]bool{"schema_version": true, "plane": true, "project": true,
 		"settings": true, "label_kinds": true, "filter_groups": true, "vars": true,
@@ -1692,7 +1691,7 @@ func ParseSettingsDoc(raw []byte, wantPlane string) (*SettingsExportDoc, error) 
 	}
 	var doc SettingsExportDoc
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, fmt.Errorf("malformed document: %v", err)
+		return nil, fmt.Errorf("malformed document: %w", err)
 	}
 	if doc.SchemaVersion != SettingsSchemaVersion {
 		return nil, fmt.Errorf("schema_version %d not supported (this build understands %d only)",
@@ -1784,22 +1783,20 @@ func (s *Service) ExportProject(ctx context.Context, org, project string) (*Sett
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var src RequirementSourceExport
 			var enabled int
 			if err := rows.Scan(&src.Name, &src.LabelName, &src.LinkType, &src.KeyPattern,
 				&src.URLTemplate, &enabled, &src.Position); err != nil {
-				_ = rows.Close()
 				return nil, s.internalQ(err)
 			}
 			src.Enabled = enabled == 1
 			doc.RequirementSources = append(doc.RequirementSources, src)
 		}
 		if err := rows.Err(); err != nil {
-			_ = rows.Close()
 			return nil, s.internalQ(err)
 		}
-		_ = rows.Close()
 	}
 	{
 		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
@@ -1809,19 +1806,17 @@ func (s *Service) ExportProject(ctx context.Context, org, project string) (*Sett
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var name string
 			if err := rows.Scan(&name); err != nil {
-				_ = rows.Close()
 				return nil, s.internalQ(err)
 			}
 			doc.RequirementHidden = append(doc.RequirementHidden, name)
 		}
 		if err := rows.Err(); err != nil {
-			_ = rows.Close()
 			return nil, s.internalQ(err)
 		}
-		_ = rows.Close()
 	}
 	if mode, dims, ok, err := s.readMetricsConfig(ctx, org, project); err != nil {
 		return nil, s.internalQ(err)
@@ -2054,13 +2049,18 @@ func (s *Service) ImportProject(ctx context.Context, org, project, actor string,
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var v VarExport
 			if rows.Scan(&v.Name, &v.Value, &v.Description) == nil {
 				currentVars[v.Name] = v
 			}
 		}
-		_ = rows.Close()
+		// A partial current-vars map would diff existing vars as adds:
+		// the read fails, the diff is never computed against a half read.
+		if err := rows.Err(); err != nil {
+			return nil, s.internalQ(err)
+		}
 	}
 	for _, v := range doc.Vars {
 		switch cur, ok := currentVars[v.Name]; {
@@ -2408,6 +2408,9 @@ func mustReqSourcesForImport(s *Service, ctx context.Context, org, project strin
 		src.Enabled = enabled == 1
 		out = append(out, src)
 	}
+	if err := rows.Err(); err != nil {
+		return nil // the empty list, as a failed query reads: never a half read
+	}
 	return out
 }
 
@@ -2429,6 +2432,9 @@ func mustHiddenGlobalNames(s *Service, ctx context.Context, org, project string)
 			return nil
 		}
 		out = append(out, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil // the empty list, as a failed query reads: never a half read
 	}
 	return out
 }

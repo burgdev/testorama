@@ -129,7 +129,12 @@ func main() {
 	case "help", "-h", "--help":
 		if len(args) > 1 {
 			if g, ok := full.AllGroups[args[1]]; ok {
-				full.WriteGroupHelp(os.Stdout, g)
+				// A help page lost to a closed stdout is a failure, not a silent
+				// success: the write's error is the command's (exit 1).
+				if err := full.WriteGroupHelp(os.Stdout, g); err != nil {
+					commands.RenderError(os.Stderr, "testorama", err)
+					exitCode(err, 1)
+				}
 			} else {
 				fmt.Fprintf(os.Stderr, "testorama: unknown group %q (test | defect | triage | set | admin)\n\n", args[1])
 				usage()
@@ -188,7 +193,9 @@ func main() {
 			// (the relevant surface), exit 2.
 			fmt.Fprintf(os.Stderr, "testorama: %v\n\n", err)
 			if g, ok := full.AllGroups[gue.Group]; ok {
-				full.WriteGroupHelp(os.Stderr, g)
+				// The group's help on a usage error: a page lost to a closed
+				// stderr is captured by the exit path, exit 2 either way.
+				exitCode(full.WriteGroupHelp(os.Stderr, g), 2)
 			} else {
 				usage()
 			}

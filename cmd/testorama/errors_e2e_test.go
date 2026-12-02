@@ -8,6 +8,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -63,7 +64,8 @@ func TestE2EFailingCommandReachesErrorDSN(t *testing.T) {
 	if err == nil {
 		t.Fatalf("init unexpectedly succeeded (want the clobber refusal):\n%s", out)
 	}
-	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 1 {
 		t.Fatalf("init exit = %v, want exit code 1", err)
 	}
 

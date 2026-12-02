@@ -144,11 +144,11 @@ type tusLane struct {
 	apiKey    string
 	project   string
 	testRunID string
-	pg        *progress       // nil = silent
-	journal   *journal        // nil = no cross-process resume (tests)
-	tty       bool            // text mode: \r progress line on a terminal
-	retries   int             // total attempts per retryable failure; 0 = tusDefaultAttempts. The upload lane wires --retries here (review fix — the budget was a hardcoded 8 before, invisible to the flag)
-	tr        *http.Transport // lazily built per lane; shared across the run's files so connections persist
+	pg        *progress         // nil = silent
+	journal   *journal          // nil = no cross-process resume (tests)
+	tty       bool              // text mode: \r progress line on a terminal
+	retries   int               // total attempts per retryable failure; 0 = tusDefaultAttempts. The upload lane wires --retries here (review fix: the budget was a hardcoded 8 before, invisible to the flag)
+	tr        http.RoundTripper // lazily built per lane (*http.Transport, see transport); an http.RoundTripper so a test can record Close through it (fix-lint-resources M-R4)
 }
 
 // tusDefaultAttempts preserves the pre-flag budget for the lanes without
@@ -357,6 +357,13 @@ func (t *tusLane) uploadFile(ctx context.Context, root, rel, resultFile string) 
 		if location == "" {
 			up := tusgo.Upload{}
 			resp, cerr := tc.CreateUpload(&up, size, false, meta)
+			if resp != nil {
+				// The caller owns the body of a returned *http.Response. tusgo's
+				// tusRequest already read it to its end and closed the real body
+				// (it hands back an io.NopCloser), so this is the convention's
+				// close, a no-op today: one per attempt, bounded by the budget.
+				defer resp.Body.Close()
+			}
 			if cerr != nil {
 				if attempt < budget-1 && tusRetryable(cerr, resp) {
 					sleep(ctx, delay)
@@ -373,7 +380,11 @@ func (t *tusLane) uploadFile(ctx context.Context, root, rel, resultFile string) 
 
 		up := tusgo.Upload{Location: location, RemoteSize: size}
 		st := tusgo.NewUploadStream(tc, &up)
-		if _, serr := st.Sync(); serr != nil {
+		sresp, serr := st.Sync()
+		if sresp != nil {
+			defer sresp.Body.Close() // Sync's answer, the object st.LastResponse holds: the convention's close, as above
+		}
+		if serr != nil {
 			if errors.Is(serr, tusgo.ErrUploadDoesNotExist) {
 				// Swept/expired (TTL, server wipe): drop the DEAD journal entry
 				// by location so a fresher twin can surface, then recreate.

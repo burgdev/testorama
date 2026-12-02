@@ -494,15 +494,17 @@ func e2eSSEWait(t *testing.T, base, topic, want string, trigger func()) {
 	}
 	defer resp.Body.Close()
 	seen := make(chan string, 1)
-	go func() {
-		sc := bufio.NewScanner(resp.Body)
+	// The body travels as an argument, never as a capture: a goroutine
+	// capturing the response hides it from bodyclose, whatever closes it.
+	go func(body io.Reader) {
+		sc := bufio.NewScanner(body)
 		for sc.Scan() {
 			if line := sc.Text(); strings.HasPrefix(line, "event: "+want) {
 				seen <- line
 				return
 			}
 		}
-	}()
+	}(resp.Body)
 	time.Sleep(300 * time.Millisecond) // let the stream establish first
 	trigger()
 	select {

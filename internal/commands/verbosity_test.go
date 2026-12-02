@@ -419,9 +419,11 @@ func TestDebugTransportTracePeekPreservesMidFileBody(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := (DebugTransport{Base: base}).RoundTrip(req); err != nil {
+		resp, err := (DebugTransport{Base: base}).RoundTrip(req)
+		if err != nil {
 			t.Fatal(err)
 		}
+		defer resp.Body.Close()
 		if string(baseSaw) != payload {
 			t.Fatalf("base transport saw %q, want exactly the mid-file payload %q — the peek rewound the body", baseSaw, payload)
 		}
@@ -454,9 +456,11 @@ func TestDebugTransportNoBodyPeekBelowTrace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := (DebugTransport{Base: base}).RoundTrip(req); err != nil {
+		resp, err := (DebugTransport{Base: base}).RoundTrip(req)
+		if err != nil {
 			t.Fatal(err)
 		}
+		defer resp.Body.Close()
 		if body.reads != 0 {
 			t.Fatalf("request body read %d times below trace — the peek must be gated on trace", body.reads)
 		}

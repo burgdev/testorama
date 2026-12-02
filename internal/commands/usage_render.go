@@ -21,7 +21,10 @@ import (
 func RenderUsage(w io.Writer, text string, headers ...string) {
 	u := cli.New(w)
 	if !u.Styled() {
-		io.WriteString(w, text)
+		// The usage page is written on the exit path (help exits 0, a usage
+		// error 2) by the mains' void usage(), so no caller can act on a
+		// lost page: the write's error is discarded explicitly (R-LR-5).
+		_, _ = io.WriteString(w, text)
 		return
 	}
 	headerSet := make(map[string]bool, len(headers))

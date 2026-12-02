@@ -211,7 +211,9 @@ func (s *Service) CreateGroupingPreset(ctx context.Context, org, project, name, 
 
 // getPresetRow loads one row with read scoping (an invisible preset is
 // a 404, never a 403 — no oracle, the saved-filter law).
-func (s *Service) getPresetRow(ctx context.Context, project, id string, gv *GroupingPresetViewer) (*GroupingPreset, bool) {
+// A read that FAILS answers the reporter's 500 for the caller to
+// return: a failed read is not a missing preset.
+func (s *Service) getPresetRow(ctx context.Context, project, id string, gv *GroupingPresetViewer) (*GroupingPreset, bool, *ingest.APIError) {
 	var p GroupingPreset
 	var fav int
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -220,14 +222,13 @@ func (s *Service) getPresetRow(ctx context.Context, project, id string, gv *Grou
 		Scan(&p.ID, &p.ProjectID, &p.Name, &p.Context, &p.GroupBy, &p.Scope, &p.Owner,
 			&fav, &p.Position, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !gv.sees(&p)) {
-		return nil, false
+		return nil, false, nil
 	}
 	if err != nil {
-		s.internalQ(err)
-		return nil, false
+		return nil, false, s.internalQ(err)
 	}
 	p.Favorite = fav == 1
-	return &p, true
+	return &p, true, nil
 }
 
 // UpdateGroupingPreset merges changes into one preset: content edits
@@ -235,7 +236,10 @@ func (s *Service) getPresetRow(ctx context.Context, project, id string, gv *Grou
 // rights; re-scoping is management (maintainer+).
 func (s *Service) UpdateGroupingPreset(ctx context.Context, org, project, id string,
 	name, groupBy, scope *string, favorite *bool, position *int, gv *GroupingPresetViewer) (*GroupingPreset, *ingest.APIError) {
-	p, ok := s.getPresetRow(ctx, project, id, gv)
+	p, ok, aerr := s.getPresetRow(ctx, project, id, gv)
+	if aerr != nil {
+		return nil, aerr
+	}
 	if !ok {
 		return nil, notFound("grouping-preset", id)
 	}
@@ -303,7 +307,10 @@ func (s *Service) UpdateGroupingPreset(ctx context.Context, org, project, id str
 // DeleteGroupingPreset removes one preset (edit rights; an invisible
 // preset is a 404).
 func (s *Service) DeleteGroupingPreset(ctx context.Context, org, project, id string, gv *GroupingPresetViewer) *ingest.APIError {
-	p, ok := s.getPresetRow(ctx, project, id, gv)
+	p, ok, aerr := s.getPresetRow(ctx, project, id, gv)
+	if aerr != nil {
+		return aerr
+	}
 	if !ok {
 		return notFound("grouping-preset", id)
 	}

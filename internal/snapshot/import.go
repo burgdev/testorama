@@ -185,7 +185,10 @@ func (im *Importer) Import(ctx context.Context, project string, body []byte) (*I
 	if err != nil {
 		return nil, fmt.Errorf("snapshot: begin import tx: %w", err)
 	}
-	defer tx.Rollback()
+	// The rollback undoes a failed or abandoned import (importSections'
+	// error, a panic, a cancelled context); its error adds nothing to
+	// the one returned, and after the commit it is only sql.ErrTxDone.
+	defer func() { _ = tx.Rollback() }()
 	if err := im.importSections(ctx, tx, project, &snap, summary); err != nil {
 		return nil, err
 	}
@@ -360,11 +363,11 @@ func (im *Importer) importHidden(ctx context.Context, tx *sql.Tx, project string
 	if err != nil {
 		return fmt.Errorf("snapshot: hidden-result runs: %w", err)
 	}
+	defer func() { _ = runRows.Close() }()
 	var rederive []string
 	for runRows.Next() {
 		var id, lifecycle string
 		if err := runRows.Scan(&id, &lifecycle); err != nil {
-			runRows.Close()
 			return err
 		}
 		rederive = append(rederive, id)
@@ -376,16 +379,13 @@ func (im *Importer) importHidden(ctx context.Context, tx *sql.Tx, project string
 			counts, derr = ingest.RefreshCounters(ctx, tx, im.d.Rebind, id)
 		}
 		if derr != nil {
-			runRows.Close()
 			return fmt.Errorf("snapshot: re-derive counters for %s: %w", id, derr)
 		}
 		_ = counts
 	}
 	if err := runRows.Err(); err != nil {
-		runRows.Close()
 		return err
 	}
-	runRows.Close()
 	sum.Counts["hidden_rederived"] = len(rederive)
 
 	// Case maintenance: cases with hidden results (their aggregates
@@ -397,20 +397,18 @@ func (im *Importer) importHidden(ctx context.Context, tx *sql.Tx, project string
 	if err != nil {
 		return fmt.Errorf("snapshot: hidden-affected cases: %w", err)
 	}
+	defer func() { _ = caseRows.Close() }()
 	var cases []string
 	for caseRows.Next() {
 		var id string
 		if err := caseRows.Scan(&id); err != nil {
-			caseRows.Close()
 			return err
 		}
 		cases = append(cases, id)
 	}
 	if err := caseRows.Err(); err != nil {
-		caseRows.Close()
 		return err
 	}
-	caseRows.Close()
 	if len(cases) > 0 {
 		m := testcase.NewMaintainer(im.d, nil)
 		if err := m.Maintain(ctx, tx, project, "", cases, im.now().UnixMilli(), testcase.ReasonRepair,

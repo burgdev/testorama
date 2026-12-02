@@ -552,7 +552,7 @@ backticks, and is better described.
       `npx --no-install openspec validate fix-lint-resources --strict`
       valid (`flr-z1r1-openspec.log`). No Go battery, no race slot,
       no `pkill`, no `pgrep`. The logs under `$TMPDIR` (`~/.tmp-ci`).
-- [ ] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). (THE
+- [x] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). (THE
       MASTER'S NOTE, 2026-12-02 06:25: WAVE 2 STARTS NOW, both zones:
       L2's wave 2 landed at dff33d9c, so Z3 and Z4 are L3's; the box
       free (the race battery's measurement landed, the fixture's
@@ -589,6 +589,537 @@ backticks, and is better described.
       by mutation (the reviewer re-plants M-R5: a bare `Close` in a
       scratch copy, which the diff's grep names).
 
+      (THE Z3 HALF, DONE 2026-12-02 06:40, in the clone
+      `$HOME/.tmp-ci/lr3-clone`, the code at commit `af5a66ac` on
+      `014a1742` (the brief's `272dfa25` plus one ledger-only commit,
+      `openspec/FOLLOWUPS.md` alone), this note the commit after it:
+      sixteen files, the thirteen the task names, `cmd/testorama/main.go`
+      (the two callers the returned write of `full/groups.go:481`
+      cascades to, a Z3 product file) and two NEW test files, +378/-41;
+      the Z4 half is the sibling lane's, and task 2 stays open for it.
+      THE RECONCILIATION (`flg-R4.json` against the lane's own
+      `$HOME/.tmp-ci/flr-z3-before.json` on the tree, the five linters
+      filtered to `cmd/testorama`, `internal/commands`,
+      `internal/commands/full`; `flr-z3-born.zone` against
+      `flr-z3-before.zone`): 26 and 26; 25 identical at file:line; 1
+      MOVED (`internal/commands/upload_stream_test.go` 391 to 388:
+      mechanical's `dff33d9c` deleted three lines above it, the file's
+      only change since the born tree), NONE gone, NONE new; the lane's
+      own keys byte-identical to the committed file, 1732 in 175
+      (`flr-z3-before.keys.c`). THE FIXES, per file:
+      `internal/commands/upload.go` 8 (the `%v` to `%w` at `:156`,
+      `:175`, `:211`, `:220`, `:228`, `:234`, `:244`, `:248`, the message
+      byte-identical); `internal/commands/watch.go` 1 (`:112` the
+      `%w`); `internal/commands/tus.go` 2 (THE PRODUCT BODYCLOSE: `:365`
+      `defer resp.Body.Close()` under `if resp != nil` right after
+      `CreateUpload`, `:385` the same on `Sync`'s captured answer
+      `sresp`; the convention's form, THE PREMISE below; and
+      `tusLane.tr` widened from `*http.Transport` to
+      `http.RoundTripper` at `:151`, the one product change the test's
+      seam needed, `tusTransport()` still built lazily);
+      `internal/commands/full/groups.go` 1 (`:484` the write's error
+      RETURNED: `WriteGroupHelp` returns `error` at `:403`,
+      `GroupHelpCmd` returns its call at `:45`, the ten `return
+      GroupHelpCmd(...)` callers of the package unchanged);
+      `internal/commands/usage_render.go` 1 (`:27` `_, _ =
+      io.WriteString` with its reason, THE SPEC WAS SILENT ON (2));
+      `cmd/testorama/main.go` 2 (`:134` `help <group>`: the returned
+      error rendered and `exitCode(err, 1)`, a help page lost to a
+      closed stdout is a failure, not a silent 0; `:198` the usage
+      error's page: `exitCode(full.WriteGroupHelp(os.Stderr, g), 2)`, a
+      page lost to a closed stderr captured by the exit path, exit 2
+      either way); `internal/commands/upload_serverlane_test.go` 4
+      (`:243`, `:271`, `:341`, `:368`) and `upload_stream_test.go` 1
+      (`:390`): `err.(UsageError)` to `errors.As(err, &ue)`, the form
+      `main.go:205` already uses on the same box;
+      `cmd/testorama/errors_e2e_test.go` 1 (`:68`),
+      `autodiscovery_e2e_test.go` 2 (`:397`, `:416`):
+      `err.(*exec.ExitError)` to `errors.As`, the stated reason:
+      `exec.Cmd.Wait` returns `&ExitError{}` bare at os/exec/exec.go:946
+      (go1.27.4) and `CombinedOutput` returns `Wait`'s error
+      unwrapped, nothing on the path wraps; `internal/commands/
+      verbosity_test.go` 2 (`:426`, `:463`: the discarded `RoundTrip`
+      answer captured, `defer resp.Body.Close()` after the error
+      check); `internal/commands/full/serve_tls_test.go` 1 (`:110` to
+      `:113`: the TLS1.1 client's answer captured, `defer
+      resp11.Body.Close()` under a nil check before the test fails on
+      the answer it must never get); `cmd/testorama/e2e_test.go` 1
+      (`:499`) and `tus_e2e_test.go` 1 (`:94`): the SSE reader goroutine
+      takes the body as an ARGUMENT, `go func(body io.Reader) { ... }
+      (resp.Body)`, never as a capture (the Z2 lane's shape: a
+      goroutine's closure is an `*ssa.Go`, bodyclose's `isClosureCalled`
+      sees no Call and reports the captured response open whatever
+      closes it; `e2e_test.go`'s `defer resp.Body.Close()` at `:497` and
+      `tus_e2e_test.go`'s `t.Cleanup` close were already there, the
+      latter kept in its `_ =` form). THE CHAIN (M-R3, one test,
+      `TestUploadUsageErrorUnwrapsCause` in the new
+      `internal/commands/lint_resources_z3_internal_test.go`): the eight
+      `%w` and the five test assertions sit on one chain, `Upload`'s
+      `UsageError` box; two of the eight carry a cause a test can reach:
+      `:156` (a malformed `TESTORAMA_IMPORT_JOB_TIMEOUT`:
+      `time.ParseDuration`'s error, an UNEXPORTED type, so the reach is
+      read with `errors.Unwrap` twice) and `:211` (`--global-stdout` on a
+      missing file: `os.Open`'s exported `*fs.PathError` through
+      `globalArtifactInputs`'s own `%w`, reached with `errors.As`);
+      both rows RED on the before text of `upload.go`
+      (`flr-z3-red-before.log`: "the cause is unreachable ... the chain
+      ends at the box" and "errors.As(err, &*fs.PathError) = false"),
+      GREEN after (`flr-z3-green-after.log`), RED under the mutant that
+      puts `:156` and `:211` back to `%v` (`flr-z3-mutant-B.log`); the
+      caller's comparison (`errors.As(err, &ue)` on the box) holds on
+      both rows and the message is byte-identical. THE OTHER SIX `%w`
+      and the FIVE `errors.As`, the stated reason, no caller on the
+      chain compares against a sentinel: `:175` and `watch.go:112`
+      (`cli.ParseProgressMode` a fresh `fmt.Errorf` at
+      internal/cli/progressbar.go:50), `:220`, `:228`, `:234`, `:244`
+      (`units.ParseBytes` plain `fmt.Errorf`s at internal/units/units.go:35
+      to 78, no exported sentinel), `:248` (`importRequestHeaders` a
+      plain `fmt.Errorf` at `upload.go:1672` and `:1676`); the one
+      consumer of `Upload`'s and `Watch`'s error, `main.go`, does
+      `errors.As` on the `UsageError` box at `:205`, reachable before and
+      after; the five assertions compare the box itself, the bare
+      `UsageError` value at every site today, and `errors.As` matches it
+      identically. THE PREMISE, CORRECTED (a ruling for the review,
+      M-R4): the body at `tus.go:359` and `:376` was never open. tusgo
+      v0.3.0's `tusRequest` (client.go:452 to 459) reads every response
+      body to its end, closes the REAL body under its own defer, and
+      swaps in an `io.NopCloser(bytes.NewReader(bodyBytes))` before
+      `CreateUpload` and `Sync` hand the response back; the two findings
+      were bodyclose's false positive. The test, M-R4's named seam
+      (`TestTusUploadFileClosesResponseBodies`, the same new file: a
+      recording `http.RoundTripper` under `DebugTransport` through
+      `tusLane.tr`, a fake tus endpoint answering OPTIONS, POST (201 or a
+      5xx) and HEAD-at-offset), is GREEN on the before tree on both
+      paths (`flr-z3-mr4-before.log`), GREEN after
+      (`flr-z3-green-after.log`), and GREEN under the mutant that removes
+      both closes (`flr-z3-mutant-C.log`) while bodyclose returns the two
+      findings (`flr-z3-mutant-C.bodyclose.json`): the test is the PIN
+      of the fact the closes rest on, and the closes are the
+      convention's form on a returned `*http.Response` (a no-op on the
+      NopCloser today, one defer per attempt, bounded by the budget, the
+      comment at `:361` naming the library's lines), keeping the product
+      file free of a suppression; the alternative, `//nolint:bodyclose`
+      with that reason at the two lines, is named for the review.
+      `full/groups.go:481` RETURNED AND TESTED (M-R2):
+      `TestGroupHelpCmdSurfacesWriteError` in the new
+      `internal/commands/full/lint_resources_z3_internal_test.go`,
+      `GroupHelpCmd` through a swapped `os.Stdout`: a pipe whose read end
+      is closed (EPIPE, a pipe's write end being no fd 1 or 2) RED on the
+      before tree ("GroupHelpCmd returned nil for a closed stdout",
+      `flr-z3-red-before-full.log`), GREEN after
+      (`flr-z3-green-after-full.log`), RED under the mutant that swallows
+      the write again (`flr-z3-mutant-A.log`); the control row (an open
+      pipe takes the page, nil) green throughout. THE KEYS, before and
+      after (the copy `flr-z3-baseline.txt`, a copy of the committed
+      file, `write` refused nothing, `flr-z3-write.out`):
+      `cmd/testorama bodyclose` 2 DROPPED, `cmd/testorama errorlint` 3
+      DROPPED, `internal/commands bodyclose` 4 DROPPED,
+      `internal/commands errcheck` 1 DROPPED, `internal/commands
+      errorlint` 14 DROPPED, `internal/commands/full bodyclose` 1
+      DROPPED, `internal/commands/full errcheck` 1 DROPPED,
+      `internal/commands gosec` 53 LOWERED to 52 and
+      `internal/commands/full gosec` 49 LOWERED to 48 (the cross-class
+      lines: the G104 beside each `io.WriteString`, `usage_render.go:24`
+      and `groups.go:481`, this class's edits); `cmd/testorama gosec` 42,
+      `internal/commands contextcheck` 3, `noctx` 1 and
+      `internal/commands/full noctx` 9 unchanged; no other package's key
+      moved (`flr-z3-baseline.diff`); the header `# Regenerated
+      2026-12-02 at 014a1742: 1704 findings in 168 keys.` replaces the
+      committed `at 2e5efc6b: 1732 ... 175` line. THE GATES, each with
+      its log under `$HOME/.tmp-ci/`: M-R1 the lane's JSON on the final
+      tree (`flr-z3-after.json`, 1704 findings, `Report.Warnings`
+      absent) holds ZERO of the five linters in the zone's files
+      (`flr-z3-after.zone` empty); the zone's 155 remaining findings are
+      L4's and L5's (142 gosec, 10 noctx, 3 contextcheck;
+      `flr-z3-after.zone-all`); no `//nolint` written by the lane (the
+      grep over the added lines: zero), so no sqlclosecheck suppression
+      to list. M-R5 `write` exit 0, the gosec keys LOWERED as above,
+      nothing risen; the diff's grep over 378 added lines: form one 0,
+      form two 0 (`flr-z3-added.txt`; every added `Close` a defer, a
+      checked `if err := ...; err != nil`, a `t.Cleanup(srv.Close)` method
+      value or a return). M-R6 `git status` on `scripts/lint-baseline.txt`
+      empty; the gate's verdict names the copy. M-R7 a scratch void
+      directive in `watch.go` fails the guard before the linter runs
+      (`flr-z3-m7-guard.out`: "void //nolint directive at
+      internal/commands/watch.go:1365 ... nothing linted", exit 1; the
+      scratch removed, the file byte-identical). The gate:
+      `LINT_BASELINE=$HOME/.tmp-ci/flr-z3-baseline.txt just lint` GREEN,
+      "1704 findings in 168 keys, none above the baseline"
+      (`flr-z3-justlint.out`). The vocabulary gate
+      (`scripts/check-vocabulary.sh`): OK, 3009 files walked
+      (`flr-z3-vocab.out`); the L-word on the added lines: zero; the
+      em-dash on the added lines: zero (two header dashes of the lane's
+      own and a product-title match reworded, and the `tus.go:150`
+      `retries` comment's dash, a line gofmt re-emits for the one char
+      wider `http.RoundTripper`, its separator reworded to a colon);
+      gofmt clean; `just vet` clean (`flr-z3-vet.out`). M-R8 (`just
+      testf '.' <pkg>`): `./internal/commands/...` GREEN on the first
+      run (`internal/commands` 12.5s, `internal/commands/full` 79.0s, no
+      failed subtest; `flr-z3-m8-commands.log`); `./cmd/testorama` GREEN
+      with the e2e recipe's own 5m bound on the first run (130.4s, no
+      failed subtest; `flr-z3-m8-cmd-testorama.log`); no red to re-run
+      alone. THE SPEC WAS SILENT ON three points, decided and recorded:
+      (1) the copy's name (`flr-z3-baseline.txt`, the Z2 lane's
+      precedent, so the two lanes of wave two share no copy); (2)
+      `usage_render.go:24`'s `io.WriteString` DISCARDED EXPLICITLY with
+      its reason (`_, _ =`), not returned: its three callers are the
+      mains' void `usage()` on the exit path (help exits 0, a usage
+      error 2), and two of them, `cmd/testorama-srv/main.go:120` and
+      `cmd/testo-client/main.go:114`, are Z7's, so a returned error
+      would hand each of those packages a new errcheck key, a rise the
+      route refuses; no caller can act on a lost page, and the master's
+      ruling named `groups.go:481` alone as returned; (3) the two new
+      test files as the homes of the three pins
+      (`lint_resources_z3_internal_test.go` in each package, the Z1
+      lane's precedent; no existing file of the zone fits the tus body
+      pin or the help page pin). OUTSIDE THE ZONE, named, not fixed: (1)
+      the 155 findings above (L4's contextcheck and noctx, L5's gosec:
+      the G304, G301, G306, G104 and G122 of the three packages); (2)
+      ROUTED, a hand-over for Z7: `RenderUsage`'s write error is
+      discarded here by the zone law; if the owner wants it returned, the
+      three mains' `usage()` grow a return in one edit across Z3 and Z7
+      (`cmd/testorama/main.go:270`, `cmd/testorama-srv/main.go:120`,
+      `cmd/testo-client/main.go:114`); (3) NOTED, not a finding of this
+      class: `upload.go:175` and `watch.go:112` return a plain error, not
+      a `UsageError`, for a malformed `--progress`, so the CLI exits 1
+      where every other flag error exits 2; unchanged by this lane (the
+      `%w` keeps the message byte-identical) and named for the owner.
+      THE BRIEF's "unset the GIT_AUTHOR_* and GIT_COMMITTER_* variables
+      so the lane identity lands" read against the lane's environment:
+      the variables CARRY the lane identity (`tbxy-agent[bot]`, the
+      author of every lane commit on the branch) and the clone's own
+      config carries the user's, so the commits keep them; the clone
+      has no hooks (`.git/hooks` holds samples only). THE FILES
+      TOUCHED, the master's pathspec (16): `cmd/testorama/
+      autodiscovery_e2e_test.go`, `cmd/testorama/e2e_test.go`,
+      `cmd/testorama/errors_e2e_test.go`, `cmd/testorama/main.go`,
+      `cmd/testorama/tus_e2e_test.go`, `internal/commands/full/groups.go`,
+      `internal/commands/full/serve_tls_test.go`,
+      `internal/commands/full/lint_resources_z3_internal_test.go` (NEW),
+      `internal/commands/tus.go`, `internal/commands/upload.go`,
+      `internal/commands/upload_serverlane_test.go`,
+      `internal/commands/upload_stream_test.go`,
+      `internal/commands/usage_render.go`, `internal/commands/verbosity_test.go`,
+      `internal/commands/watch.go`,
+      `internal/commands/lint_resources_z3_internal_test.go` (NEW), plus
+      this note. STOPPED before the review.
+
+      ROUND 1 OF THE REVIEW (2026-12-02; sonnet, fresh, by mutation,
+      `_work/briefs/code-review-lint-resources-z3.round1.md`: FIX-FIRST on
+      ONE item, every other ruling APPROVED; the one item and the one
+      comment TAKEN in the fix round's commit on top of `a4bf1144`, the
+      clone `lr3-clone`, the worktree untouched). ITEM 1, THE `%w` OF A
+      NIL ERROR at `upload.go:234` (and `:244`, unreachable today): the
+      review read the brief's "messages byte-identical" against the
+      tree and found it false on a reachable path; the condition
+      `berr != nil || batchBytesN <= 0` made `berr` nil whenever the
+      value was not positive (`units.ParseBytes` answers 0 and nil for
+      "0", `strconv.ParseUint` at internal/units/units.go:59 taking the
+      integer part), so after the lane's `%w` conversion
+      `testorama upload --batch-bytes 0` printed `upload: --batch-bytes:
+      %!w(<nil>) (want e.g. 64mb)` (before the lane: the same shape with
+      `<nil>`); no test pinned either text. THE FIX: `:233` to `:238`
+      split, `if berr != nil { ... %w ... }` then `if batchBytesN <= 0
+      { return UsageError{errors.New("upload: --batch-bytes: must be > 0
+      (want e.g. 64mb)")} }`; `:246` to `:251` the same split for
+      `--chunk-bytes`, `if cherr != nil` kept on the `%w` and `if
+      chunkBytesN < 0 { return UsageError{errors.New("upload:
+      --chunk-bytes: must be ≥ 0 (want e.g. 20mb, or 0 for no bound)")}
+      }` added (unreachable today, `units.ParseBytes` answers no negative
+      with a nil error, `--chunk-bytes -5` taking the `%w` path; the same
+      hazard). The `<nil>` text is NOT kept (the ruling): a `%v` of the
+      error operand would bring the errorlint finding back, and `<nil>`
+      was garbage; the two range refusals are their own messages, the
+      form `--batch-files` and `--chunk-files` already take at `:240`
+      and `:243`. THE PIN: the third row of
+      `TestUploadUsageErrorUnwrapsCause` (`:85`, the same file), `Upload`
+      on a complete invocation (`--api-url http://x.test --project p1
+      --testrun-ref ci#1 --results-dir <tmp> --batch-bytes 0`), asserting
+      the `UsageError` box, no `%!` in its text (the shape), and the text
+      exactly `upload: --batch-bytes: must be > 0 (want e.g. 64mb)` (the
+      wording); RED FIRST on the before text of `upload.go`, the row
+      alone (`flr-z3r1-red-before.log`: `err = "upload: --batch-bytes:
+      %!w(<nil>) (want e.g. 64mb)": a %-verb formatted a nil cause
+      (units.ParseBytes answers 0, nil for "0"), want the range check's
+      own message`), GREEN after, 3 of 3 rows
+      (`flr-z3r1-green-after-v.log`); the test's doc names the row and
+      the ruling. THE RULING ON M-R4 (the review's words, RECORDED): the
+      closes STAY as the convention's form and the test is the PIN of
+      the fact, one comment sharpened, no `//nolint`. The premise
+      VERIFIED in tusgo v0.3.0's client.go:452 to :459 (read again this
+      round in the module cache): `tusRequest` keeps `defer
+      response.Body.Close()` at `:452`, reads the body to its end at
+      `:455` (`io.ReadAll(response.Body)`), and swaps in
+      `response.Body = io.NopCloser(bytes.NewReader(bodyBytes))` at
+      `:459` before `CreateUpload` and `Sync` (stream.go:252, through
+      `GetUpload`'s `tusRequest` at stream.go:458) hand the response back;
+      the body at `tus.go:359` and `:376` was never open. The recorder
+      is NOT tautological (the review's measurement): with
+      `recordedBody.Close` stopped recording, both rows fail, "3 of 3"
+      and "2 of 2 response bodies left open"; with both product closes
+      removed the test stays green and bodyclose returns `tus.go:359`
+      and `:376`, so the test pins the contract that makes the closes a
+      no-op, not the closes. WHY THE CLOSES STAY: `net/http` gives the
+      caller the duty to close; the closes keep tus.go suppression-free
+      (a `//nolint:bodyclose` would add a counted suppression to a
+      product file for a finding true to the API); they become real the
+      day tusgo stops closing or buffering; the cost is one defer per
+      attempt, bounded by the retry budget and a no-op on a NopCloser.
+      THE COMMENT sharpened (non-blocking, TAKEN):
+      `TestTusUploadFileClosesResponseBodies`'s doc (`:191` to `:205`)
+      now says it stays green if the two product closes are removed
+      (tusgo closes the real body and hands back an `io.NopCloser`, the
+      library's lines named): it pins the contract that makes them a
+      no-op and goes red if tusgo ever stops closing; the closes are the
+      convention's form on a returned `*http.Response`, keeping tus.go
+      suppression-free. THE GATES, the logs under `$HOME/.tmp-ci/`:
+      `just testf '.' './internal/commands/...' 20m` GREEN on the first
+      run (`internal/commands` 12.9s, `internal/commands/full` 105.5s,
+      no failed subtest; `flr-z3r1-m8-commands.log`);
+      `LINT_BASELINE=$HOME/.tmp-ci/flr-z3r1-baseline.txt just lint`
+      GREEN, "1704 findings in 168 keys, none above the baseline"
+      (`flr-z3r1-justlint.out`); the copy (the committed file, `write`
+      at `a4bf1144` on the fix round's tree, nothing refused,
+      `flr-z3r1-write.out`) differs from the lane's copy
+      `flr-z3-baseline.txt` in the header's sha alone: THE KEY SET
+      UNCHANGED (`flr-z3r1-baseline-diff.log`); errorlint stays DROPPED
+      for `cmd/testorama` and `internal/commands`, the two new
+      `errors.New` lines (`:237`, `:250`) and the two kept `%w` lines
+      (`:234`, `:247`) carry NO finding, the test file none, `upload.go`'s
+      eight G304s (L5's class, `:1011` to `:2295`) unchanged; gofmt
+      clean (`flr-z3r1-gofmt.log`); `just vet` clean (`flr-z3r1-vet.out`);
+      the vocabulary gate `OK: 3011 files walked`
+      (`flr-z3r1-vocab.out`), the L-word 0, the em dash 0 and
+      `//nolint` 0 over the 36 added lines of the two Go files;
+      `npx --no-install openspec validate fix-lint-resources --strict`
+      valid (`flr-z3r1-openspec.out`). No Go battery, no race slot, no
+      `pkill`, no `pgrep`. THE BRIEF's "unset the GIT_AUTHOR_* and
+      GIT_COMMITTER_* variables so the lane identity lands" read as the
+      lane read it (above): the variables CARRY the lane identity
+      (`tbxy-agent[bot]`) and the clone's config the user's, so the
+      commit keeps them; the clone has no hooks (samples only). THE
+      FILES TOUCHED, the master's pathspec (3):
+      `internal/commands/upload.go`,
+      `internal/commands/lint_resources_z3_internal_test.go`, plus this
+      note.
+
+      (DONE 2026-12-02 07:00, THE Z4 HALF (the Z3 lane's half is its
+      own): the clone `$HOME/.tmp-ci/lr4-clone` on `014a1742` (the
+      brief's `272dfa25` plus one ledger-only commit,
+      `openspec/FOLLOWUPS.md` alone, no Go file); 18 files touched, the
+      14 product files and 4 test files, +106/-75, plus two NEW test
+      files (`internal/query/lint_resources_z4_internal_test.go`,
+      package query, because its tests reach `suggestValues`' two
+      branches through `Suggest` and the two `must*` helpers directly;
+      `internal/snapshot/lint_resources_z4_test.go`, package
+      snapshot_test) and this note. THE RECONCILIATION (`flg-R4.json`
+      against the lane's own `$HOME/.tmp-ci/flr-z4-before.json` on the
+      tree, 1732 findings in 175 keys, byte-identical to the committed
+      file under `LC_ALL=C`; `flr-z4-reconcile.txt`): 51 and 51; 37
+      identical at file:line; 14 MOVED in 5 files (`compare.go` 1
+      (604 to 605), `dashboards_test.go` 2 (1048 to 1046, 1070 to
+      1068), `requirements.go` 2 (828 to 827, 895 to 894), `service.go`
+      6 (788 to 761, 2042 to 2015, 2344 to 2318, 2373 to 2347, 2832 to
+      2806, 3187 to 3154), `internal/snapshot/import.go` 3 (204 to 188,
+      383 to 367, 420 to 404): mechanical's wave 2 dff33d9c deleting
+      unused helpers above them), NONE gone, NONE new, every per-file
+      total identical; the HELD six excluded (`requirements_test.go` 3,
+      `readpaths_baseline_test.go` 2, `failures_census_plan_test.go` 1);
+      MINE: 45 in 18 files. THE SIX rows.err CHECKS of `service.go`
+      (M-R2, R-LR-4; the lines the AFTER tree's), each read for the
+      partial-result hazard, none serving a partial answer a caller
+      relies on (every one returned what it had collected and nil on a
+      failed step; after, the read fails): `:775`
+      `GetTestRunDetailForView`'s properties read TESTED
+      (`TestGetTestRunDetailPropsRowsErrAborts`: a failed step after
+      the first property row served the detail with 1 of 2 properties
+      before, the 500 after); `:2036` `Projects` TESTED (the listing
+      read so far, 1 of 2, before); `:2337` and `:2369`
+      `suggestValues`' two branches TESTED (both through `Suggest`:
+      `env==` the property branch, `external_ref==` the built-in
+      column; 1 of 2 suggestions before); `:2834` `listFiltersSync`
+      TESTED (the helper has NO error channel: its query failure logs
+      and answers an empty list, and the step failure takes the same
+      posture, logged with the query failure's own line and nil,
+      never the 1 of 2 filters it used to answer); `:3208`
+      `WriteTestRunsCSV` TESTED (the rows written so far flushed and
+      answered (n, nil) before, a truncated export served as complete;
+      the export cap's own `break` leaves the rows unexhausted and
+      UNERRORED, so the check after the loop reads nil there, and the
+      check stands before the flush). THE SEAM: a driver wrapper on the
+      read pool (the Z1 lane's rows shape on `querycount_test.go`'s
+      connector, `z4StepSeam` in the new test file) whose rows cancel
+      the query's context and fail the step after the first row (five
+      sites), or fail with a plain driver error while the context stays
+      live (the detail site, where a cancelled context fails the before
+      tree's follow-up reads too: the Z1 lane's `previewRun` reading).
+      RED FIRST on the before tree (the 14 product files' changes
+      stashed, the tests kept): all nine tests RED with their partial
+      result or 404 named (`flr-z4-red-before-query.log`,
+      `flr-z4-red-before-query-suggest.log`: 1 property, 1 project, 1
+      suggestion in each branch, 1 filter, (1, nil), the two 404s,
+      counts `vars.add:1 vars.keep:1`, 1 row of 2 and 1 of 2); GREEN
+      after (`flr-z4-green-after-query.log`, 80.7 s); THE MUTANTS, two
+      scratch edits at a time (`Projects`' check removed;
+      `getPresetRow` swallowing the error again): exactly their two
+      tests RED, `TestListFiltersRowsErrAborts` GREEN beside them
+      (`flr-z4-mutant.log`); both files restored byte-identical
+      (`cmp`). THE OTHER PRODUCT rows.err SITES: `dashboards.go:812`
+      `GetDashboard` TESTED (`TestGetDashboardReadErrorIs500`: a failed
+      first step read as "no row" and answered the 404 of a missing
+      dashboard before, the 500 after; a missing dashboard stays the
+      404); `settings.go:2061` `ImportProject`'s current-vars read
+      TESTED (`TestImportProjectVarsRowsErrAborts`: the diff was
+      computed against HALF the project's vars before, an existing var
+      diffed as an add; the 500 after); `settings.go:2411` and `:2436`
+      the two `must*` best-effort helpers TESTED
+      (`TestMustReadsForImportAnswerEmptyOnRowsErr`: their contract is
+      "an empty list on error"; a failed step answered the rows read so
+      far before, nil after). THE REPORTER (`grouping_presets.go:226`,
+      R-LR-5) HANDLED, not discarded: `internalQ` logs the line with
+      its correlation id AND returns the 500; `getPresetRow` called it
+      for the log alone and answered (nil, false), so BOTH callers
+      answered the 404 of a missing preset for a FAILED read. The
+      helper returns `(*GroupingPreset, bool, *ingest.APIError)` now
+      (`:228`); `UpdateGroupingPreset` (`:239`) and
+      `DeleteGroupingPreset` (`:310`) return the 500. TESTED
+      (`TestGetPresetRowReadErrorIs500`: a cancelled context fails the
+      row read: 404 before, 500 after, both callers; a missing preset
+      stays 404; under the mutant the 404 is back). THE sqlclosecheck
+      SITES, defers right after the error check (the rows auto-close at
+      exhaustion, so the defer's only effect is on the error paths,
+      which return at once): `collab.go` `:332`, `:363`, `:479`,
+      `:621`, `:933` (the 13 bare `rows.Close()`/`rrows.Close()`
+      statements gone with them); `milestones.go` `:1885` and `:1910`;
+      `settings.go` `:868` (the org plane; two bare closes gone),
+      `:1786` and `:1809` (the export's two requirement reads; six
+      `_ =` closes gone), `:2052` (the import's vars read);
+      `requirements.go:824` (the matrix's run read);
+      `internal/snapshot/import.go` `:366` and `:400` (`importHidden`'s
+      two reads over the write tx; the seven bare closes gone). THE
+      SEVEN SUPPRESSIONS, inline, the loop as the reason (R-LR-1 (a)),
+      the explicit close kept: `milestones.go:1947` (the per-run loop,
+      on the write tx), `milestones.go:2034` (`typedPropDefs`'s
+      per-project loop), `compare.go:606` (`defaultBaseRun`'s page
+      loop; its stale comment "closes here via defer" corrected to the
+      explicit close the code is), `failures.go:204` (the key-chunk
+      loop), `requirements.go:893` (the requirement-chunk loop),
+      `resolve.go:104` (the per-kind loop; its two other BARE closes at
+      `:111` and `:114` became `_ =`, the form), `results_params.go:110`
+      (the id-chunk loop). THE errorlint SITES: `settings.go:1674` and
+      `:1694` the two `%v` to `%w` on `json.Unmarshal`'s error, the
+      stated reason (the one product caller, `routes_settings.go:394`,
+      writes `err.Error()` as a 400; the three tests compare the text
+      or nil; no `json.SyntaxTypeError`/`UnmarshalTypeError`
+      comparison anywhere in the tree: `grep`); `visibility.go:65` the
+      second `%w` (`ParseFilter`'s error), the stated reason (no
+      exported sentinel of `ParseFilter` exists for a caller to match:
+      `ErrStandingParse` stays the first wrap and the one comparison,
+      `visibility.go:139`, is unchanged; `visibility_test.go:623` still
+      green); `rsql_test.go:99` and `import_security_test.go:139` and
+      `:283` the type assertions to `errors.As` (the producers return
+      the typed error bare: `rsql.go:48`, `import.go:219`, `:788` to
+      `:799`); `snapshot/store.go:58` and `:137` the two `==` to
+      `errors.Is`, TESTED (`TestPointerMatchesWrappedNotFound`,
+      `TestReadVersionNamesWrappedNotFound`: a wrapped
+      `storage.ErrNotFound` read as a failure before, as "no snapshot"
+      and the store's own not-found error after; the bare sentinel, the
+      two real producers' form at `fs.go:276` and `s3.go:199`, the
+      control green on both trees; RED first
+      `flr-z4-red-before-snapshot.log`, GREEN
+      `flr-z4-green-after-snapshot.log`). THE errcheck SITE:
+      `import.go:191` the deferred rollback discarded explicitly with
+      its reason (it undoes a failed or abandoned import; after the
+      commit it is only `sql.ErrTxDone`; no two-phase read: the caller
+      never needs its error). THE TEST FILES: `dashboards_test.go`
+      `:1063` the defer and `:1074` `rows.Err()` (t.Fatalf) on the
+      EXPLAIN read; `settings_test.go` `:585` the defer and `:589`
+      `rows.Err()` in the `!Next` branch, THE READ MADE REAL: the count
+      was `Scan` without `Next`, which errors on go1.27.4
+      (`sql.go:3425`) and leaves count at 0, a vacuous "preview wrote
+      data" assertion before; green with the row really read (the spec
+      was silent on it: decided and recorded). THE KEYS, before and
+      after (the copy `flr-z4-baseline.txt`, the committed file's copy,
+      `write` at `014a1742` on the lane's tree, nothing refused, exit
+      0, `flr-z4-write.log`: "written ... 1660 findings in 171 keys";
+      `flr-z4-baseline-diff.log`): `internal/query errcheck` 4 to 3
+      (the held `requirements_test.go`'s three), `errorlint` 4 to
+      DROPPED, `gosec` 34 to 14, `rowserrcheck` 14 to 2 (the held
+      files' two), `sqlclosecheck` 22 to 1 (the held
+      `readpaths_baseline_test.go`'s), `staticcheck` 8 unchanged (the
+      held file's); `internal/snapshot errcheck` 1, `errorlint` 4 and
+      `sqlclosecheck` 2 DROPPED, `gosec` 13 to 6; NO other package's
+      key moved; 175 keys to 171, 1732 findings to 1660; the header
+      `# Regenerated 2026-12-02 at 014a1742: 1660 findings in 171
+      keys.` the one added line. THE GOSEC LOWERING is the cross-class
+      lines only (`flr-z4-g104-left.txt`): 27 G104 on bare `Close()`
+      statements this class's defers and `_ =` replaced (collab.go 13,
+      resolve.go 3, settings.go 2, dashboards_test.go 2,
+      snapshot/import.go 7); every other rule flat (G115 4, G304 3,
+      G101 2, G703, G306, G302, G301, G122 each 1);
+      `import_security_test.go`'s five G104 on bare `rows.Close()`
+      MOVED (+1 the import line; the two helpers' shorter bodies), not
+      left: L5's. THE GATES, logs under `$HOME/.tmp-ci/`: M-R1 the
+      AFTER JSON (`flr-z4-after.json`, `Report.Warnings` absent) holds
+      ZERO finding of the five linters in the 18 files; the zone's six
+      remaining are the three held files' exactly
+      (`failures_census_plan_test.go:148`,
+      `readpaths_baseline_test.go:264` and `:298`,
+      `requirements_test.go:102`, `:235`, `:236`; `flr-z4-after.zone`).
+      M-R5 `write` refused nothing; the gosec keys LOWERED as above;
+      the diff's greps over 106 added lines: form one 0, form two 0
+      (`flr-z4-added.txt`; every added `Close` a `defer func() { _ =
+      ... }()`, a `defer x.Close()`, a `_ =` or a `t.Cleanup(func() {
+      _ = ... })`); the two new test files the same, 0 and 0. M-R6
+      `git status` shows `scripts/lint-baseline.txt` untouched,
+      byte-identical to HEAD; the gate's verdict names the copy. M-R7 a
+      scratch void directive at `visibility.go:362` fails the guard
+      with "nothing linted", exit 1, the linter never run
+      (`flr-z4-m7-guard.log`; the scratch removed, the file restored
+      byte-identical); `Report.Warnings` empty, so every directive the
+      lane wrote parses; the nolintlint set identical before and after
+      (5, none the lane's). The gate: `LINT_BASELINE=$HOME/.tmp-ci/flr-z4-baseline.txt
+      just lint` GREEN, "1660 findings in 171 keys, none above the
+      baseline" (`flr-z4-justlint.log`). The vocabulary gate
+      (`scripts/check-vocabulary.sh`): OK, 3009 files walked
+      (`flr-z4-vocab.log`); the L-word on the added lines 0; em-dash
+      on the added lines 0 (the `getPresetRow` doc's pre-existing one
+      left on its own untouched line); gofmt clean; `just build` and
+      `just vet` exit 0 (`flr-z4-build.log`, `flr-z4-vet.log`). M-R8
+      (`just testf '.' <pkg> 25m`, ONCE each): `./internal/snapshot`
+      GREEN 207 s (`flr-z4-m8-snapshot.log`), `./internal/query` GREEN
+      856.8 s (`flr-z4-m8-query.log`), 0 failed tests and 0 failed
+      subtests on either, both under the 25 m ceiling. No Go battery,
+      no race slot, no `pkill`, no `pgrep`. OUTSIDE THE ZONE, named,
+      not fixed: (1) the three held files' six findings (task 6's);
+      (2) OBSERVED, no finding of the class: `service.go:2823`
+      `getFilterRow` holds `getPresetRow`'s OLD posture (a failed read
+      answers (nil, false) and its callers the 404) without even the
+      log line; the same fix shape would fit it, but no linter names
+      it, so it is the master's call; (3) OBSERVED: the two `must*`
+      helpers' documented contract ("an empty list on error", "the
+      apply pass still validates") makes a failed read diff every
+      source as an add in the PREVIEW; pre-existing and documented; the
+      check now makes the mid-iteration path match it, never a half
+      read; (4) `import_security_test.go`'s five G104 on bare
+      `rows.Close()` (`:64`, `:74`, `:86`, `:499`, `:511` of the after
+      tree): L5's, untouched. STOPPED before the review. THE SPEC WAS
+      SILENT ON, decided and recorded: the two test files' names and
+      packages (above); the step-error seam for the detail site (the
+      brief's cancelled context cannot tell its two trees apart); the
+      reporter HANDLED through the helper's third return rather than
+      discarded (the error has meaning: a failed read is not a missing
+      preset, and both callers can return it); the stale comment at
+      `compare.go` corrected beside its suppression; the vacuous count
+      read at `settings_test.go` made real. THE FILES TOUCHED, the
+      master's pathspec (20 + this note): `internal/query/collab.go`,
+      `compare.go`, `dashboards.go`, `dashboards_test.go`,
+      `failures.go`, `grouping_presets.go`, `milestones.go`,
+      `requirements.go`, `resolve.go`, `results_params.go`,
+      `rsql_test.go`, `service.go`, `settings.go`, `settings_test.go`,
+      `visibility.go`, `lint_resources_z4_internal_test.go` (NEW);
+      `internal/snapshot/import.go`, `import_security_test.go`,
+      `store.go`, `lint_resources_z4_test.go` (NEW).
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
       (80 findings, 34 files): `internal/triage/detector_config.go` 7
       (errorlint: the conversions with the chain rule),

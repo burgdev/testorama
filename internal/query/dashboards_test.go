@@ -1060,17 +1060,19 @@ func TestWidgetCountsByLabelProjectScope(t *testing.T) {
 		if err != nil {
 			t.Fatalf("explain: %v", err)
 		}
+		defer rows.Close()
 		var plan strings.Builder
 		for rows.Next() {
 			var seq, parent, notused int64
 			var detail string
 			if err := rows.Scan(&seq, &parent, &notused, &detail); err != nil {
-				rows.Close()
 				t.Fatal(err)
 			}
 			plan.WriteString(detail + " | ")
 		}
-		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatalf("explain rows: %v", err)
+		}
 		got := plan.String()
 		if !strings.Contains(got, "SEARCH lv USING COVERING INDEX") || !strings.Contains(got, "project_id=? AND kind=?") {
 			t.Fatalf("plan lost the project-scoped dictionary seek:\n%s", got)

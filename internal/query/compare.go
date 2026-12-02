@@ -593,7 +593,8 @@ func (s *Service) defaultBaseRun(ctx context.Context, sc *pscope, project, curre
 			return "", "", s.internalQ(err)
 		}
 		// Per-page cursors auto-close on exhaustion; the early-return
-		// hit path closes here via defer. Miss pages fully drain before
+		// hit path closes here explicitly (a defer inside the page loop
+		// would stack one close per page). Miss pages fully drain before
 		// the next iteration, so at most ONE open cursor exists at a time.
 		scanned := 0
 		var lastAt int64
@@ -602,7 +603,7 @@ func (s *Service) defaultBaseRun(ctx context.Context, sc *pscope, project, curre
 			var id, candBranch string
 			var at int64
 			if err := rows.Scan(&id, &at, &candBranch); err != nil {
-				_ = rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the page loop: a defer would stack one close per page until the function returns
 				return "", "", s.internalQ(err)
 			}
 			scanned++

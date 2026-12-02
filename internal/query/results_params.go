@@ -107,7 +107,7 @@ func (s *Service) resultParamsByID(ctx context.Context, ids []string) (map[strin
 		for rows.Next() {
 			var id, raw string
 			if err := rows.Scan(&id, &raw); err != nil {
-				_ = rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the id-chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, err
 			}
 			var parsed []ResultParam

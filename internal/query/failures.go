@@ -201,7 +201,7 @@ func (s *Service) FailureGroups(ctx context.Context, org, project, run string, l
 			var since int64
 			var sinceRun string
 			if err := sinceRows.Scan(&key, &since, &sinceRun); err != nil {
-				_ = sinceRows.Close()
+				_ = sinceRows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the key-chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, s.internalQ(err)
 			}
 			if g, ok := byKey[key]; ok && g != nil {

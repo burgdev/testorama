@@ -153,7 +153,7 @@ func Upload(args []string) error {
 		if d, perr := time.ParseDuration(v); perr == nil {
 			*jobTimeout = d
 		} else {
-			return UsageError{fmt.Errorf("upload: TESTORAMA_IMPORT_JOB_TIMEOUT: %v", perr)}
+			return UsageError{fmt.Errorf("upload: TESTORAMA_IMPORT_JOB_TIMEOUT: %w", perr)}
 		}
 	}
 	fs.Usage = SubUsage(fs, "testo upload --api-url URL --project P [SOURCE-URL | --testrun-ref REF --results-dir DIR] [flags]",
@@ -172,7 +172,7 @@ func Upload(args []string) error {
 	}
 	pmode, perr := cli.ParseProgressMode(*progressMode)
 	if perr != nil {
-		return fmt.Errorf("upload: --progress: %v", perr)
+		return fmt.Errorf("upload: --progress: %w", perr)
 	}
 	if *retries < 1 {
 		return errors.New("upload: --retries must be ≥ 1")
@@ -208,7 +208,7 @@ func Upload(args []string) error {
 	// dir) or alongside a dir/URL upload.
 	globals, gerr := globalArtifactInputs(*globalStdout, *globalStderr, *globalError)
 	if gerr != nil {
-		return UsageError{fmt.Errorf("upload: %v", gerr)}
+		return UsageError{fmt.Errorf("upload: %w", gerr)}
 	}
 	if len(globals) > 0 && strings.TrimSpace(*testRunRef) == "" && srcURL != "" {
 		return UsageError{errors.New("upload: --global-stdout/--global-stderr/--global-error need --testrun-ref on URL sources (the ref-less lane's run resolves server-side, after the CLI is gone)")}
@@ -217,7 +217,7 @@ func Upload(args []string) error {
 	if *maxAttachment != "" {
 		g, gerr := units.ParseBytes(*maxAttachment)
 		if gerr != nil {
-			return UsageError{fmt.Errorf("upload: --max-attachment: %v", gerr)}
+			return UsageError{fmt.Errorf("upload: --max-attachment: %w", gerr)}
 		}
 		gate = g
 	}
@@ -225,13 +225,16 @@ func Upload(args []string) error {
 	if *maxTotal != "" {
 		m, merr := units.ParseBytes(*maxTotal)
 		if merr != nil {
-			return UsageError{fmt.Errorf("upload: --max-total: %v", merr)}
+			return UsageError{fmt.Errorf("upload: --max-total: %w", merr)}
 		}
 		maxTotalB = m
 	}
 	batchBytesN, berr := units.ParseBytes(*batchBytesFlag)
-	if berr != nil || batchBytesN <= 0 {
-		return UsageError{fmt.Errorf("upload: --batch-bytes: %v (want e.g. 64mb)", berr)}
+	if berr != nil {
+		return UsageError{fmt.Errorf("upload: --batch-bytes: %w (want e.g. 64mb)", berr)}
+	}
+	if batchBytesN <= 0 {
+		return UsageError{errors.New("upload: --batch-bytes: must be > 0 (want e.g. 64mb)")}
 	}
 	if *batchFilesFlag <= 0 {
 		return UsageError{errors.New("upload: --batch-files must be ≥ 1")}
@@ -240,12 +243,15 @@ func Upload(args []string) error {
 		return UsageError{errors.New("upload: --chunk-files must be ≥ 0 (0 = the classic single-batch lane)")}
 	}
 	chunkBytesN, cherr := units.ParseBytes(*chunkBytesFlag)
-	if cherr != nil || chunkBytesN < 0 {
-		return UsageError{fmt.Errorf("upload: --chunk-bytes: %v (want e.g. 20mb, or 0 for no bound)", cherr)}
+	if cherr != nil {
+		return UsageError{fmt.Errorf("upload: --chunk-bytes: %w (want e.g. 20mb, or 0 for no bound)", cherr)}
+	}
+	if chunkBytesN < 0 {
+		return UsageError{errors.New("upload: --chunk-bytes: must be ≥ 0 (want e.g. 20mb, or 0 for no bound)")}
 	}
 	reqHeaders, herr := importRequestHeaders(*headers)
 	if herr != nil {
-		return UsageError{fmt.Errorf("upload: %v", herr)}
+		return UsageError{fmt.Errorf("upload: %w", herr)}
 	}
 
 	// Client settings + project/URL autodiscovery (add-run-autodiscovery).

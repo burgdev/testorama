@@ -393,7 +393,8 @@ func TestE2EUploadRefusesGuess(t *testing.T) {
 	if err == nil {
 		t.Fatalf("upload must refuse the guess, got success:\n%s", out)
 	}
-	if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() == 0 {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() == 0 {
 		t.Fatalf("upload must exit non-zero, got %v", err)
 	}
 	combined := string(out)
@@ -411,7 +412,8 @@ func TestE2EUploadRefusesGuess(t *testing.T) {
 	if err2 == nil {
 		t.Fatalf("unreachable server must fail the upload:\n%s", out2)
 	}
-	if ee, ok := err2.(*exec.ExitError); !ok || ee.ExitCode() != 2 {
+	var ee *exec.ExitError
+	if !errors.As(err2, &ee) || ee.ExitCode() != 2 {
 		t.Fatalf("server-unreachable exit code = %v, want 2:\n%s", err2, out2)
 	}
 	if strings.Contains(string(out2), "refusing") {

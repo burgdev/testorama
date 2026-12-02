@@ -38,10 +38,11 @@ type groupSpec struct {
 	subs  []subEntry // subcommand entries, in help order
 }
 
-// GroupHelpCmd prints a group's help page to stdout (exit 0 path).
+// GroupHelpCmd prints a group's help page to stdout (exit 0 path): the
+// page's write error is its return, so a page lost to a closed stdout
+// fails the command instead of answering a silent success.
 func GroupHelpCmd(g *groupSpec) error {
-	WriteGroupHelp(os.Stdout, g)
-	return nil
+	return WriteGroupHelp(os.Stdout, g)
 }
 
 // --- group dispatchers --------------------------------------------------------
@@ -396,8 +397,10 @@ func groupHasPositional(sets []*pflag.FlagSet, args []string) bool {
 // block, per-subcommand flags (first occurrence wins — the shared
 // connection flags render once) and examples. Plain text when piped; bold
 // headers + accented command phrases on a TTY (same parity law as the
-// root usage).
-func WriteGroupHelp(w io.Writer, g *groupSpec) {
+// root usage). The page is built in memory and written once: the write's
+// error is returned (a CLI writing to a closed pipe exits with the error
+// instead of silently losing the page).
+func WriteGroupHelp(w io.Writer, g *groupSpec) error {
 	u := cli.New(w)
 	styled := u.Styled()
 	head := func(s string) string {
@@ -478,5 +481,6 @@ func WriteGroupHelp(w io.Writer, g *groupSpec) {
 		}
 		b.WriteString("\n")
 	}
-	io.WriteString(w, strings.TrimRight(b.String(), "\n")+"\n")
+	_, err := io.WriteString(w, strings.TrimRight(b.String(), "\n")+"\n")
+	return err
 }

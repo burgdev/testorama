@@ -62,7 +62,7 @@ func NewVisibility(preds []StandingPredicate) (*Visibility, error) {
 		}
 		ast, err := ParseFilter(p.Predicate)
 		if err != nil {
-			return nil, fmt.Errorf("%w (source %s): %v", ErrStandingParse, p.Source, err)
+			return nil, fmt.Errorf("%w (source %s): %w", ErrStandingParse, p.Source, err)
 		}
 		if ast == nil {
 			continue
