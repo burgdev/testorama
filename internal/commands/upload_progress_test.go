@@ -26,7 +26,7 @@ func pinResults(t *testing.T, prefix string) string {
 	root := t.TempDir()
 	for _, name := range []string{"ra-result.json", "rb-result.json", "rc-result.json"} {
 		body := `{"name":"t` + strings.TrimSuffix(strings.TrimPrefix(name, prefix+"r"), "-result.json") + `","status":"passed","labels":{}}`
-		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -73,17 +73,25 @@ func configExportCmd(args []string) error {
 	}
 	// toml/json/env render the file schema (add-config-file); yaml stays
 	// the config-dir schema (spec 09 export/import round-trip).
+	var out []byte
 	switch *format {
 	case "yaml":
-		os.Stdout.Write(config.ExportYAML(mgr.Current(), *effective))
+		out = config.ExportYAML(mgr.Current(), *effective)
 	case "toml":
-		os.Stdout.Write(config.ExportTOML(mgr.Effective()))
+		out = config.ExportTOML(mgr.Effective())
 	case "json":
-		os.Stdout.Write(config.ExportJSON(mgr.Effective()))
+		out = config.ExportJSON(mgr.Effective())
 	case "env":
-		os.Stdout.Write(config.ExportEnv(mgr.Effective()))
+		out = config.ExportEnv(mgr.Effective())
 	default:
 		return commands.UsageErr("unknown --format %q (yaml | toml | json | env)", *format)
+	}
+	// A lost stdout (a full disk or a device that refuses the write:
+	// ENOSPC, EIO; a closed pipe on fd 1 ends the process by SIGPIPE
+	// before the write returns) is the export's failure, not a silent
+	// exit 0 having printed nothing (fix-lint-gosec, R-LG-2).
+	if _, err := os.Stdout.Write(out); err != nil {
+		return fmt.Errorf("config export: write to stdout: %w", err)
 	}
 	return nil
 }

@@ -299,12 +299,12 @@ func copyTree(src, dst string) error {
 		}
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return os.MkdirAll(target, 0o750)
 		}
 		if !d.Type().IsRegular() { // symlinks/specials: not loader-relevant
 			return nil
 		}
-		data, err := os.ReadFile(p)
+		data, err := os.ReadFile(p) //nolint:gosec // G122: the walk is the operator's config dir (TESTORAMA_CONFIG_DIR: the subject of this command), read file by file into its staged copy; G304: p is the walk's own path under that root (fix-lint-gosec, R-LG-4, R-LG-5)
 		if err != nil {
 			return err
 		}
@@ -312,7 +312,7 @@ func copyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(target, data, info.Mode().Perm())
+		return os.WriteFile(target, data, info.Mode().Perm()) //nolint:gosec // G703: target is the staging copy's own path (the MkdirTemp stage joined with filepath.Rel(src, p), src the operator's config dir); the mode is the source file's own (copyTree mirrors the operator's file modes) (fix-lint-gosec, R-LG-4)
 	})
 }
 
@@ -356,7 +356,7 @@ func setProjectCmd(args []string) error {
 	id := fs.Arg(0)
 	path := filepath.Join(cfg.ConfigDir, "projects", id+".yaml")
 	pf := config.ProjectFile{}
-	if raw, err := os.ReadFile(path); err == nil {
+	if raw, err := os.ReadFile(path); err == nil { //nolint:gosec // G304: the user's own argument: the project id given to `testo set project`, joined under the operator's config dir, the file this command edits (fix-lint-gosec, R-LG-4)
 		if err := yaml.Unmarshal(raw, &pf); err != nil {
 			return fmt.Errorf("testo set project: %s is not valid project YAML: %w", path, err)
 		}
@@ -414,21 +414,21 @@ func setProjectCmd(args []string) error {
 		return serr
 	}
 	stagePath := filepath.Join(stage, "projects", id+".yaml")
-	if err := os.MkdirAll(filepath.Dir(stagePath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(stagePath), 0o750); err != nil {
 		return err
 	}
-	if err := os.WriteFile(stagePath, out, 0o644); err != nil {
+	if err := os.WriteFile(stagePath, out, 0o600); err != nil {
 		return err
 	}
 	if _, err := config.LoadDir(stage); err != nil {
 		return commands.UsageErr("testo set project: refusing to write — %v", err)
 	}
 	// Atomic land: tmp in the TARGET dir (same filesystem) + rename.
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
 	tmp := path + ".testorama.tmp"
-	if err := os.WriteFile(tmp, out, 0o644); err != nil {
+	if err := os.WriteFile(tmp, out, 0o600); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {

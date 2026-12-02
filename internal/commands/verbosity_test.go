@@ -384,14 +384,14 @@ func midFileBody(t *testing.T) (body *readSpy, payload string) {
 	t.Helper()
 	payload = "PAYLOAD-0123456789"
 	p := filepath.Join(t.TempDir(), "body.bin")
-	if err := os.WriteFile(p, append([]byte("HEADER!!"), []byte(payload)...), 0o644); err != nil {
+	if err := os.WriteFile(p, append([]byte("HEADER!!"), []byte(payload)...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Open(p)
+	f, err := os.Open(p) //nolint:gosec // G304: the test's own path, a child of t.TempDir() (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	if _, err := f.Seek(int64(len("HEADER!!")), io.SeekStart); err != nil {
 		t.Fatal(err)
 	}

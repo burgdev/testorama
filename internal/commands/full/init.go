@@ -147,7 +147,7 @@ func Init(args []string) error {
 	if _, err := os.Stat(".testorama.toml"); err == nil && !*force {
 		return fmt.Errorf("testo init: .testorama.toml already exists — edit it, or pass --force to write %s alongside it (both present: %s wins)", target, target)
 	}
-	if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(target, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("testo init: %w", err)
 	}
 

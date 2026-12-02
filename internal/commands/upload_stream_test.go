@@ -138,11 +138,11 @@ func (f *fakeStream) run(ctx context.Context, rawURL string, o URLStreamOptions,
 	batches := [][]string{{"a-result.json", "b-attachment.png"}, {"c-result.json"}}
 	for i, names := range batches {
 		dir := filepath.Join(tDir(f.t), fmt.Sprintf("batch-%d", i))
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return nil, err
 		}
 		for _, n := range names {
-			if err := os.WriteFile(filepath.Join(dir, n), []byte("content-of-"+n), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, n), []byte("content-of-"+n), 0o600); err != nil {
 				return nil, err
 			}
 		}
@@ -159,7 +159,7 @@ func (f *fakeStream) run(ctx context.Context, rawURL string, o URLStreamOptions,
 func tDir(t *testing.T) string {
 	t.Helper()
 	d := filepath.Join(t.TempDir(), "staging")
-	if err := os.MkdirAll(d, 0o755); err != nil {
+	if err := os.MkdirAll(d, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	return d

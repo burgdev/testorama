@@ -134,7 +134,7 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 	}
 	phost, perr := importfmt.SpawnCLIPlugins(ctx, reg, pluginRoot, importfmt.PluginFormatOptions{})
 	if perr != nil {
-		loc.Close()
+		_ = loc.Close() // an abort path: the spawn's own error is returned; the close only releases the fetcher (a staged archive, a read body)
 		return nil, perr
 	}
 	if phost != nil {
@@ -144,7 +144,7 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 	if o.FormatID != "" {
 		f, ok := reg.Get(o.FormatID)
 		if !ok {
-			loc.Close()
+			_ = loc.Close() // an abort path: the usage error is returned; the close only releases the fetcher
 			return nil, fmt.Errorf("unknown --import-format %q (registered: %s)",
 				o.FormatID, strings.Join(reg.IDs(), ", "))
 		}
@@ -152,7 +152,7 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 	} else {
 		f, cerr := reg.Classify(ctx, loc)
 		if cerr != nil {
-			loc.Close()
+			_ = loc.Close() // an abort path: the classify error is returned; the close only releases the fetcher
 			return nil, cerr
 		}
 		format = f
@@ -164,7 +164,7 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 	if !o.NoResume {
 		j, err = importfmt.OpenJournal(spoolRoot, rawURL, o.Ref)
 		if err != nil {
-			loc.Close()
+			_ = loc.Close() // an abort path: the journal's own error is returned; the close only releases the fetcher
 			return nil, err
 		}
 	}
@@ -186,7 +186,7 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 		importfmt.StreamConfig{BatchFiles: o.BatchFiles, BatchBytes: o.BatchBytes}, j, sink)
 	if serr != nil {
 		if !o.KeepOpen {
-			loc.Close()
+			_ = loc.Close() // an abort path: the stream's error is returned; the close only releases the fetcher
 		}
 		return nil, fmt.Errorf("import %s: %w", format.ID(), serr)
 	}
@@ -204,7 +204,7 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 	if o.KeepOpen {
 		res.Snapshot = &urlSnapshot{loc: loc, rec: rec}
 	} else {
-		loc.Close()
+		_ = loc.Close() // the success path's release: the stream is complete; a read-side close and the staged file's removal, no reader for its error
 	}
 	return res, nil
 }

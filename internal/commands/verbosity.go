@@ -280,7 +280,7 @@ func SplitVerbosityFlags(args []string) (rest []string, err error) {
 					return nil, fmt.Errorf("%s needs a value", a)
 				}
 				i++
-				if err := feedVerbosity(a, args[i]); err != nil {
+				if err := feedVerbosity(a, args[i]); err != nil { //nolint:gosec // G602: args[i] is in range by the check above: i+1 >= len(args) returned, then i++, so i < len(args) (fix-lint-gosec, R-LG-8)
 					return nil, err
 				}
 			} else if err := feedVerbosity(a, val); err != nil {

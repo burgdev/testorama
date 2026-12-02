@@ -91,7 +91,7 @@ func LoadStoredCredential() (*StoredCredential, string) {
 	if p == "" {
 		return nil, ""
 	}
-	data, err := os.ReadFile(p)
+	data, err := os.ReadFile(p) //nolint:gosec // G304: the CLI's own login store: TESTORAMA_CLI_STATE, else the user config dir's testorama/cli.json, written 0600 inside a 0700 directory by SaveStoredCredential (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return nil, "" // absent/unreadable = not logged in; no noise
 	}

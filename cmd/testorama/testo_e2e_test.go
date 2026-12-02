@@ -34,11 +34,12 @@ const fixtureDir = "../../internal/ingest/testdata/allure2"
 
 // bashScriptFile writes a fixture script to a temp file and returns its
 // path — the exec sites then invoke a literal `bash <file>`, never an
-// interpolated shell string.
+// interpolated shell string. The file is read by bash, never executed by
+// its path: 0600 is all it needs.
 func bashScriptFile(t *testing.T, script string) string {
 	t.Helper()
 	f := filepath.Join(t.TempDir(), "fixture.sh")
-	if err := os.WriteFile(f, []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(f, []byte(script), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -50,7 +51,7 @@ func testoSeedRun(t *testing.T, base, project, ref, dir string, script string, w
 	t.Helper()
 	bin := testoramaBin(t)
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run",
+	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
 		"--api-url", base, "--project", project, "--testrun-ref", ref,
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
@@ -541,7 +542,7 @@ func TestE2ETestoExitCodes(t *testing.T) {
 
 	exitOf := func(args ...string) int {
 		t.Helper()
-		cmd := exec.Command(bin, args...)
+		cmd := exec.Command(bin, args...) //nolint:gosec // G204: the suite's own binary under test (testoramaBin) with this helper's callers' literal arguments (fix-lint-gosec, R-LG-6)
 		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 		err := cmd.Run()
 		if err == nil {
@@ -593,7 +594,7 @@ func TestE2ETestoRunStreamsChildOutput(t *testing.T) {
 		`echo child-says-hello; exit 0`, -1)
 	_ = out // (json progress mode; the echo asserts via the process's own stdout)
 	var buf bytes.Buffer
-	cmd := exec.Command(bin, "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin) wrapping a bash script the test wrote into its own temp dir; nosemgrep: dangerous-exec-command, a test-controlled fixture script (fix-lint-gosec, R-LG-6)
 		"--api-url", base, "--project", "e2e-stdout", "--testrun-ref", "so#2",
 		"--results-dir", t.TempDir(), "--format", "json", "--",
 		"bash", bashScriptFile(t, "echo child-says-hello"))
@@ -860,7 +861,7 @@ func TestE2ETestoRunFinishFailsExitOne(t *testing.T) {
 	t.Cleanup(finFailing.Close)
 
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin) wrapping a bash script the test wrote into its own temp dir; nosemgrep: dangerous-exec-command, a test-controlled fixture script (fix-lint-gosec, R-LG-6)
 		"--api-url", finFailing.URL, "--project", "e2e-finfail", "--testrun-ref", "ff#1",
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
@@ -979,8 +980,8 @@ func TestE2ETestResultsAndDefectDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	var l full.TestRunList
 	if err := json.Unmarshal(body, &l); err != nil || len(l.Data) != 1 {
 		t.Fatalf("testruns: %v %s", err, body)
@@ -990,8 +991,8 @@ func TestE2ETestResultsAndDefectDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
 	body, _ = io.ReadAll(resp.Body)
-	resp.Body.Close()
 	var rl full.ResultList
 	if err := json.Unmarshal(body, &rl); err != nil || len(rl.Data) == 0 {
 		t.Fatalf("results: %v %s", err, body)
@@ -1062,7 +1063,7 @@ func TestE2ETestoRunTerminatorChildArgvVerbatim(t *testing.T) {
 	bin := testoramaBin(t)
 
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin) wrapping a bash script the test wrote into its own temp dir; nosemgrep: dangerous-exec-command, a test-controlled fixture script (fix-lint-gosec, R-LG-6)
 		"--api-url", base, "--project", "e2e-term", "--testrun-ref", "term#1",
 		"--results-dir", t.TempDir(), "--format", "json", "--title", "wrapper-title",
 		"--", "bash", bashScriptFile(t, `printf 'child-saw:%s\n' "$@"`),

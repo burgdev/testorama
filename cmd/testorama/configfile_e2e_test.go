@@ -91,7 +91,7 @@ sweep_interval = "30s"
 // output + exit status (a real operator invocation).
 func runConfigCmd(t *testing.T, bin, cfgPath string, args ...string) (string, error) {
 	t.Helper()
-	cmd := exec.Command(bin, append([]string{"--config", cfgPath}, args...)...)
+	cmd := exec.Command(bin, append([]string{"--config", cfgPath}, args...)...) //nolint:gosec // G204: the suite's own binary under test (testoramaBin) with the test's own scratch config path and the callers' constant arguments (fix-lint-gosec, R-LG-6)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

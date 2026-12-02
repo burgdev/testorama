@@ -161,7 +161,7 @@ func TestUploadBatchLaneRidesExecutorHeader(t *testing.T) {
 	f := newFakeExecutorServer(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "environment.properties"),
-		[]byte("ci.exit_code=0\n"), 0o644); err != nil {
+		[]byte("ci.exit_code=0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, errOut := captureOutput(t, func() error {

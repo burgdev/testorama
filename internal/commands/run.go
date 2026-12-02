@@ -176,7 +176,7 @@ func Run(args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(root, 0o755); err != nil {
+		if err := os.MkdirAll(root, 0o755); err != nil { //nolint:gosec // G301: the user's own results directory (-d), created for the wrapped test command to write and for the user's tools to read (a CI artifact collector may be another principal): 0755 is the user's mkdir default, not the service's own directory (fix-lint-gosec, R-LG-3)
 			return fmt.Errorf("testo run: results dir: %w", err)
 		}
 	} else {
@@ -470,7 +470,7 @@ func exitCodeOf(cmd *exec.Cmd, waitErr error) (code int, signaled bool, sigNum i
 func mergeEnvProperties(dir string, kv map[string]string) error {
 	path := filepath.Join(dir, "environment.properties")
 	var lines []string
-	if data, err := os.ReadFile(path); err == nil {
+	if data, err := os.ReadFile(path); err == nil { //nolint:gosec // G304: the user's own results dir (dir) under a constant file name, the Allure environment.properties (fix-lint-gosec, R-LG-4)
 		for _, l := range strings.Split(string(data), "\n") {
 			l = strings.TrimSpace(l)
 			if l == "" {
@@ -497,7 +497,7 @@ func mergeEnvProperties(dir string, kv map[string]string) error {
 		lines = append(lines, k+"="+kv[k])
 	}
 	tmp := path + ".testo.tmp"
-	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil { //nolint:gosec // G306: the user's results tree's own Allure environment.properties, read by the user's tools and whoever collects the results (the same reader as the results dir itself; the tmp file is renamed over it); G703: the user's own results dir under that constant name (fix-lint-gosec, R-LG-3, R-LG-4)
 		return err
 	}
 	return os.Rename(tmp, path)

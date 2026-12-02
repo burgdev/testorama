@@ -253,11 +253,11 @@ func openReportURL(ctx context.Context, env testoEnv, testRunID string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.CommandContext(context.WithoutCancel(ctx), "open", u)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "open", u) //nolint:gosec // G204: the argv carries reportURL(env.apiURL, testRunID): the operator's own API URL (--api-url, TESTORAMA_API_URL, [cli] api_url, or the stored login, which testo login admits only with an http:// or https:// prefix) with the id PathEscape'd; the opener is the platform constant (fix-lint-gosec, R-LG-6)
 	case "windows":
-		cmd = exec.CommandContext(context.WithoutCancel(ctx), "rundll32", "url.dll,FileProtocolHandler", u)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "rundll32", "url.dll,FileProtocolHandler", u) //nolint:gosec // G204: the argv carries reportURL(env.apiURL, testRunID): the operator's own API URL (--api-url, TESTORAMA_API_URL, [cli] api_url, or the stored login, which testo login admits only with an http:// or https:// prefix) with the id PathEscape'd; the opener is the platform constant (fix-lint-gosec, R-LG-6)
 	default:
-		cmd = exec.CommandContext(context.WithoutCancel(ctx), "xdg-open", u)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "xdg-open", u) //nolint:gosec // G204: the argv carries reportURL(env.apiURL, testRunID): the operator's own API URL (--api-url, TESTORAMA_API_URL, [cli] api_url, or the stored login, which testo login admits only with an http:// or https:// prefix) with the id PathEscape'd; the opener is the platform constant (fix-lint-gosec, R-LG-6)
 	}
 	if err := cmd.Start(); err != nil {
 		env.ui.Meta("open %s yourself (no browser launcher: %v)", u, err)

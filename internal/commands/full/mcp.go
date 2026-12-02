@@ -57,7 +57,7 @@ func MCP(args []string) error {
 	if url == "" {
 		url, urlNote = commands.StoredAPIURL("")
 		if urlNote != "" {
-			slog.Info("testo mcp: " + urlNote)
+			slog.Info("testo mcp", "note", urlNote)
 		}
 	}
 	if url == "" {
@@ -65,7 +65,7 @@ func MCP(args []string) error {
 	}
 	key, keyNote := commands.StoredAPIKey(url, *apiKey)
 	if keyNote != "" && keyNote != urlNote {
-		slog.Info("testo mcp: " + keyNote)
+		slog.Info("testo mcp", "note", keyNote)
 	}
 
 	// A human running `testo mcp` in a terminal would sit in front of a

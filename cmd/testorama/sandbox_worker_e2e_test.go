@@ -147,7 +147,7 @@ func TestShippedBinaryOwnsTheSandboxWorkerArm(t *testing.T) {
 	}
 	bin := staticTestoramaBin(t)
 	// the argv law: the arm refuses arguments, by name (never "unknown subcommand")
-	if out, err := exec.Command(bin, script.WorkerSubcommand, "extra").CombinedOutput(); err == nil ||
+	if out, err := exec.Command(bin, script.WorkerSubcommand, "extra").CombinedOutput(); err == nil || //nolint:gosec // G204: the suite's own binary under test (testoramaBin) with the worker subcommand of this package's own script package and a constant argument (fix-lint-gosec, R-LG-6)
 		!strings.Contains(string(out), "sandbox-worker takes no arguments") {
 		t.Fatalf("the arm must refuse arguments by name: err=%v out=%s", err, out)
 	}

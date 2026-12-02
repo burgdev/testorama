@@ -122,7 +122,7 @@ func planChunks(root string, files []string, maxFiles int, maxBytes int64) [][]s
 // fileHash is the per-file sha256 the resume probe keys on (the
 // per-run content-dedup identity, fix-upload-dedup).
 func fileHash(p string) (string, error) {
-	f, err := os.Open(p)
+	f, err := os.Open(p) //nolint:gosec // G304: the user's own results dir: p is a walked file under the root the uploader was handed (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return "", err
 	}

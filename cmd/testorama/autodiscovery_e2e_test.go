@@ -189,7 +189,7 @@ func scratchGitRepo(t *testing.T, name string) string {
 		t.Skip("git not available")
 	}
 	repo := filepath.Join(t.TempDir(), name)
-	if err := os.MkdirAll(repo, 0o755); err != nil {
+	if err := os.MkdirAll(repo, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
@@ -197,7 +197,7 @@ func scratchGitRepo(t *testing.T, name string) string {
 		{"git", "config", "user.email", "t@example.com"},
 		{"git", "config", "user.name", "t"},
 	} {
-		cmd := exec.Command(args[0], args[1:]...)
+		cmd := exec.Command(args[0], args[1:]...) //nolint:gosec // G204: the suite's own command: git, from this helper's constant table (init, config), run in the test's scratch repository (fix-lint-gosec, R-LG-6)
 		cmd.Dir = repo
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%v: %v: %s", args, err, out)
@@ -248,7 +248,7 @@ func TestE2ERunAutodiscovery(t *testing.T) {
 	// on building the test binary. Dogfood mode off for the pre-warm,
 	// whatever the shell holds: the compile is the same, and an inert run
 	// writes no result file into the module's tree.
-	prewarm := exec.Command("go", "-C", root, "test", "./internal/dogfood/", "-run", "TestDogfoodAdapter", "-count=1")
+	prewarm := exec.Command("go", "-C", root, "test", "./internal/dogfood/", "-run", "TestDogfoodAdapter", "-count=1") //nolint:gosec // G204: the Go toolchain over this repository's own sources, pre-warming the compile cache for the test it wraps (fix-lint-gosec, R-LG-6)
 	prewarm.Dir = scratch
 	prewarm.Env = append(os.Environ(), "TESTORAMA_DOGFOOD=0")
 	if out, err := prewarm.CombinedOutput(); err != nil {
@@ -260,7 +260,7 @@ func TestE2ERunAutodiscovery(t *testing.T) {
 	// output aimed, by an absolute path, at the hidden nested dir under the
 	// scratch repository's build/.
 	var out strings.Builder
-	cmd := exec.Command(bin, "run",
+	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
 		"-a", base, "-R", "e2e-auto-{VERSION}", "--format", "json", "--",
 		"go", "-C", root, "test", "./internal/dogfood/", "-run", "TestDogfoodAdapter", "-count=1")
 	cmd.Dir = scratch
@@ -355,7 +355,7 @@ func e2eAssertProjectHasKey(t *testing.T, base, project, key string) {
 func e2eFilterMatchesRun(t *testing.T, base, project, filter, runID string) bool {
 	t.Helper()
 	u := base + "/api/v1/projects/" + project + "/testruns?limit=50&filter=" + url.QueryEscape(filter)
-	resp, err := http.Get(u)
+	resp, err := http.Get(u) //nolint:gosec // G107: the test's own server URL, started by the harness and passed in (fix-lint-gosec, R-LG-6)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +388,7 @@ func TestE2EUploadRefusesGuess(t *testing.T) {
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
 	gitDirRepo(t, "Guess_Repo")
 
-	out, err := exec.Command(bin, "upload",
+	out, err := exec.Command(bin, "upload", //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
 		"-a", "http://127.0.0.1:1", "-R", "refuse#1", "-d", dir).CombinedOutput()
 	if err == nil {
 		t.Fatalf("upload must refuse the guess, got success:\n%s", out)
@@ -407,7 +407,7 @@ func TestE2EUploadRefusesGuess(t *testing.T) {
 
 	// --project- opts in: the refusal is gone; the (unreachable) server
 	// is what fails now — exit 2, no "refusing" line.
-	out2, err2 := exec.Command(bin, "upload", "--project-",
+	out2, err2 := exec.Command(bin, "upload", "--project-", //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
 		"-a", "http://127.0.0.1:1", "-R", "refuse#1", "-d", dir).CombinedOutput()
 	if err2 == nil {
 		t.Fatalf("unreachable server must fail the upload:\n%s", out2)
@@ -428,7 +428,7 @@ func TestE2EInitRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 
 	// init writes the starter config into the working directory.
-	initRun := exec.Command(bin, "init")
+	initRun := exec.Command(bin, "init") //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
 	initRun.Dir = dir
 	if out, err := initRun.CombinedOutput(); err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
@@ -439,7 +439,7 @@ func TestE2EInitRoundTrip(t *testing.T) {
 	}
 
 	// Validate parses: config export reads the file through the loader.
-	if out, err := exec.Command(bin, "--config", cfgPath, "config", "export", "--format", "toml").CombinedOutput(); err != nil {
+	if out, err := exec.Command(bin, "--config", cfgPath, "config", "export", "--format", "toml").CombinedOutput(); err != nil { //nolint:gosec // G204: the suite's own binary under test (testoramaBin) with the test's own scratch config path and constant arguments (fix-lint-gosec, R-LG-6)
 		t.Fatalf("config export must parse the starter file: %v\n%s", err, out)
 	}
 

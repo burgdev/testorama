@@ -106,7 +106,7 @@ func TestInitRefusesExisting(t *testing.T) {
 	if err := Init([]string{"--force"}); err != nil {
 		t.Fatalf("--force: %v", err)
 	}
-	if b, _ := os.ReadFile(existing); !strings.Contains(string(b), "[server]") {
+	if b, _ := os.ReadFile(existing); !strings.Contains(string(b), "[server]") { //nolint:gosec // G304: the test's own file: the starter config Init wrote into the test's scratch cwd (fix-lint-gosec, R-LG-4)
 		t.Fatal("--force must replace the file with the starter")
 	}
 

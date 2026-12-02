@@ -492,7 +492,7 @@ func TestUploadStatusCliTTYGate(t *testing.T) {
 	if err != nil {
 		t.Skipf("no %s to pin the closed-file case: %v", os.DevNull, err)
 	}
-	closed.Close()
+	_ = closed.Close() // closed on purpose: the case under test is a closed file
 	if cliTTY(closed) {
 		t.Fatal("closed file must degrade to non-TTY")
 	}

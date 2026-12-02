@@ -311,7 +311,7 @@ func TestE2EUploadURLNoRefUPAssigned(t *testing.T) {
 	dir := t.TempDir()
 	for i := 0; i < 2; i++ {
 		body := fmt.Sprintf(`{"uuid":"u%d","name":"case %d","status":"passed","start":1700000000000,"stop":1700000001000}`, i, i)
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("u%d-result.json", i)), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("u%d-result.json", i)), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -352,7 +352,7 @@ func genLargeResultsZip(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	p := filepath.Join(dir, "big-allure-results.zip")
-	f, err := os.Create(p)
+	f, err := os.Create(p) //nolint:gosec // G304: the test's own path, a child of t.TempDir() (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func genLargeResultsZip(t *testing.T) string {
 	}
 	buf := make([]byte, 1<<20)
 	for i := range buf { // incompressible-ish fill: store keeps the size anyway
-		buf[i] = byte(i * 31)
+		buf[i] = byte(i * 31) //nolint:gosec // G115: a fixture's fill byte: the index is below 1<<20, times 31 it fits an int, and the low byte is the point (fix-lint-gosec, R-LG-1)
 	}
 	for i := 0; i < 110; i++ {
 		w, cerr := zw.CreateHeader(&zip.FileHeader{
@@ -403,7 +403,7 @@ func TestE2EUploadURLStreamingLargeZip(t *testing.T) {
 	base := startE2EServer(t)
 	bin := testoramaBin(t)
 	p := genLargeResultsZip(t)
-	fr, err := os.Open(p)
+	fr, err := os.Open(p) //nolint:gosec // G304: the test's own path: the zip genLargeResultsZip wrote under t.TempDir() (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}

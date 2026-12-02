@@ -524,7 +524,7 @@ func TestE2EMCPMetricSeries(t *testing.T) {
 		}
 		t.Fatalf("metrics settings: %v %s", err, body)
 	}
-	respH.Body.Close()
+	defer respH.Body.Close()
 
 	// A run carrying a CSV metric attachment (the carrier shapes live in
 	// docs/guides/dashboards/ and internal/server/it_metrics_test.go).
@@ -547,11 +547,11 @@ func TestE2EMCPMetricSeries(t *testing.T) {
 		},
 	}
 	rb, _ := json.Marshal(result)
-	if err := os.WriteFile(filepath.Join(dir, "00-boot-result.json"), rb, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "00-boot-result.json"), rb, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "boot.csv"),
-		[]byte("metric,value,unit,device\nboot_ms,1234,ms,SN-MCP-1\n"), 0o644); err != nil {
+		[]byte("metric,value,unit,device\nboot_ms,1234,ms,SN-MCP-1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// The fixtures pre-exist in the results dir (no self-copy): the

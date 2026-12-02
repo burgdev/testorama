@@ -77,10 +77,10 @@ func setProjectHarness(t *testing.T, id string) string {
 func TestSetProjectRefusesUnknownFieldsWithoutForce(t *testing.T) {
 	path := setProjectHarness(t, "acme")
 	original := []byte("# operator-managed\nfrobnicate: true\nretention:\n  days: 5\n")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, original, 0o644); err != nil {
+	if err := os.WriteFile(path, original, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,7 +88,7 @@ func TestSetProjectRefusesUnknownFieldsWithoutForce(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "--force") || !strings.Contains(err.Error(), "frobnicate") {
 		t.Fatalf("want refusal naming the unknown field and --force, got: %v", err)
 	}
-	after, rerr := os.ReadFile(path)
+	after, rerr := os.ReadFile(path) //nolint:gosec // G304: the test's own path, a child of t.TempDir() (fix-lint-gosec, R-LG-4)
 	if rerr != nil || string(after) != string(original) {
 		t.Fatalf("refused write must leave the file byte-identical:\n%q\nerr=%v", after, rerr)
 	}
@@ -97,7 +97,7 @@ func TestSetProjectRefusesUnknownFieldsWithoutForce(t *testing.T) {
 	if err := setProjectCmd([]string{"acme", "--quota", "10gb", "--force"}); err != nil {
 		t.Fatalf("force write: %v", err)
 	}
-	normalized, _ := os.ReadFile(path)
+	normalized, _ := os.ReadFile(path) //nolint:gosec // G304: the test's own path, a child of t.TempDir() (fix-lint-gosec, R-LG-4)
 	if strings.Contains(string(normalized), "frobnicate") {
 		t.Fatalf("--force kept the unknown field:\n%s", normalized)
 	}
@@ -114,14 +114,14 @@ func TestSetProjectRetentionZeroClears(t *testing.T) {
 	if err := setProjectCmd([]string{"acme", "--retention-days", "30"}); err != nil {
 		t.Fatalf("set retention: %v", err)
 	}
-	set, _ := os.ReadFile(path)
+	set, _ := os.ReadFile(path) //nolint:gosec // G304: the test's own path, a child of t.TempDir() (fix-lint-gosec, R-LG-4)
 	if !strings.Contains(string(set), "days: 30") {
 		t.Fatalf("retention not written:\n%s", set)
 	}
 	if err := setProjectCmd([]string{"acme", "--retention-days", "0"}); err != nil {
 		t.Fatalf("clear retention: %v", err)
 	}
-	cleared, _ := os.ReadFile(path)
+	cleared, _ := os.ReadFile(path) //nolint:gosec // G304: the test's own path, a child of t.TempDir() (fix-lint-gosec, R-LG-4)
 	if strings.Contains(string(cleared), "days: 30") {
 		t.Fatalf("--retention-days=0 must clear the override:\n%s", cleared)
 	}
@@ -137,12 +137,12 @@ func TestSetProjectRetentionZeroClears(t *testing.T) {
 func TestSetProjectRefusesWhenDirWouldNotValidate(t *testing.T) {
 	path := setProjectHarness(t, "acme")
 	broken := filepath.Join(filepath.Dir(path), "other.yaml")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	// a pre-existing INVALID project file: the staged LoadDir must fail
 	// and the write must not land — for acme.yaml OR anything else.
-	if err := os.WriteFile(broken, []byte("storage:\n  quota_bytes: -7\n"), 0o644); err != nil {
+	if err := os.WriteFile(broken, []byte("storage:\n  quota_bytes: -7\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := setProjectCmd([]string{"acme", "--quota", "10gb"}); err == nil {

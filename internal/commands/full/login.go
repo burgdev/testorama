@@ -189,7 +189,7 @@ func runLogin(o loginOptions) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	var lr loginWire
-	body, err := json.Marshal(loginRequest{Login: o.login, Password: o.password, SessionName: o.sessionName})
+	body, err := json.Marshal(loginRequest{Login: o.login, Password: o.password, SessionName: o.sessionName}) //nolint:gosec // G117: the login body by design: the password makes exactly one trip, this request to the operator's API URL (refused above unless http:// or https://; https in front of TLS termination), and is never logged, never stored, never echoed (fix-lint-gosec, R-LG-8)
 	if err != nil {
 		return fmt.Errorf("testo login: encode the login request: %w", err)
 	}
@@ -536,7 +536,7 @@ func runWhoami(o whoamiOptions) error {
 	ui.Header("testo whoami", url)
 	credLabel := keySrc
 	if key == "" {
-		credLabel = "none (auth mode none or anonymous read)"
+		credLabel = "none (auth mode none or anonymous read)" //nolint:gosec // G101: a label of the credential's origin printed by whoami, not a credential (fix-lint-gosec, R-LG-9)
 	}
 	ui.Meta("server: %s (from %s)", url, urlSrc)
 	ui.Meta("credential: %s", credLabel)

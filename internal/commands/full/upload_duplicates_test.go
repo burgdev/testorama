@@ -67,18 +67,17 @@ func multipliedDB(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	type srcRow struct{ id, caseID, filename string }
 	var srcs []srcRow
 	for rows.Next() {
 		var r srcRow
 		var latest int
 		if err := rows.Scan(&r.id, &r.caseID, &r.filename, &latest); err != nil {
-			rows.Close()
 			t.Fatal(err)
 		}
 		srcs = append(srcs, r)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +141,7 @@ func ingestTestFiles(t *testing.T) []ingest.FileInput {
 	}
 	out := make([]ingest.FileInput, 0, len(names))
 	for _, n := range names {
-		data, err := os.ReadFile(filepath.Join("..", "..", "ingest", "testdata", "allure2", n))
+		data, err := os.ReadFile(filepath.Join("..", "..", "ingest", "testdata", "allure2", n)) //nolint:gosec // G304: a committed fixture of the repository, internal/ingest/testdata/allure2, named by the constant table above (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatalf("read fixture %s: %v", n, err)
 		}

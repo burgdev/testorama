@@ -184,15 +184,15 @@ func openBrowser(ctx context.Context, url string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
-		cmd = exec.CommandContext(context.WithoutCancel(ctx), "rundll32", "url.dll,FileProtocolHandler", url)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "rundll32", "url.dll,FileProtocolHandler", url) //nolint:gosec // G204: the argv carries this process's own URL, the offline report's loopback listener (scratch.Listen binds 127.0.0.1 and renders Base) joined with the run id; the opener is the platform constant, or xdg-open found by LookPath (fix-lint-gosec, R-LG-6)
 	case "darwin":
-		cmd = exec.CommandContext(context.WithoutCancel(ctx), "open", url)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), "open", url) //nolint:gosec // G204: the argv carries this process's own URL, the offline report's loopback listener (scratch.Listen binds 127.0.0.1 and renders Base) joined with the run id; the opener is the platform constant, or xdg-open found by LookPath (fix-lint-gosec, R-LG-6)
 	default:
 		path, err := exec.LookPath("xdg-open")
 		if err != nil {
 			return fmt.Errorf("no browser opener found (install xdg-open or open %s manually)", url)
 		}
-		cmd = exec.CommandContext(context.WithoutCancel(ctx), path, url)
+		cmd = exec.CommandContext(context.WithoutCancel(ctx), path, url) //nolint:gosec // G204: the argv carries this process's own URL, the offline report's loopback listener (scratch.Listen binds 127.0.0.1 and renders Base) joined with the run id; the opener is the platform constant, or xdg-open found by LookPath (fix-lint-gosec, R-LG-6)
 	}
 	if err := cmd.Start(); err != nil {
 		return err

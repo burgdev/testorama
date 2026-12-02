@@ -1008,7 +1008,7 @@ func mergeStagedEnvProps(dir string, names []string, props map[string]string) []
 	}
 	var existing []byte
 	if has {
-		existing, _ = os.ReadFile(filepath.Join(dir, envPropsName))
+		existing, _ = os.ReadFile(filepath.Join(dir, envPropsName)) //nolint:gosec // G304: the URL lane's staged batch dir (the spooler's own scratch, b.Dir) under a constant file name (fix-lint-gosec, R-LG-4)
 	}
 	body := envPropsContent(existing, props)
 	if len(body) == 0 {
@@ -1743,7 +1743,7 @@ func zipDirStream(ctx context.Context, root, reportURL string, envProps map[stri
 			if filepath.Base(rel) == "executor.json" && reportURL != "" {
 				sawExecutor = true
 				exec := map[string]any{}
-				if data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
+				if data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))); err == nil { //nolint:gosec // G304: the user's own results dir (root) joined with rel, a walked path under it (fix-lint-gosec, R-LG-4)
 					_ = json.Unmarshal(data, &exec)
 				}
 				exec["reportUrl"] = reportURL
@@ -1759,13 +1759,13 @@ func zipDirStream(ctx context.Context, root, reportURL string, envProps map[stri
 			}
 			if filepath.Base(rel) == "environment.properties" && len(envProps) > 0 {
 				sawEnvProps = true
-				body, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+				body, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))) //nolint:gosec // G304: the user's own results dir (root) joined with rel, a walked path under it (fix-lint-gosec, R-LG-4)
 				if w, cerr := zw.Create(rel); cerr == nil {
 					_, _ = w.Write(envPropsContent(body, envProps))
 				}
 				continue
 			}
-			f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+			f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel))) //nolint:gosec // G304: the user's own results dir (root) joined with rel, a walked path under it (fix-lint-gosec, R-LG-4)
 			if err != nil {
 				continue
 			}
@@ -2152,7 +2152,7 @@ func zipSelectedStream(ctx context.Context, root string, rels []string, reportUR
 			if filepath.Base(rel) == "executor.json" && reportURL != "" {
 				sawExecutor = true
 				exec := map[string]any{}
-				if raw, rerr := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))); rerr == nil {
+				if raw, rerr := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))); rerr == nil { //nolint:gosec // G304: the user's own results dir (root) joined with rel, a walked path under it (fix-lint-gosec, R-LG-4)
 					_ = json.Unmarshal(raw, &exec)
 				}
 				exec["reportUrl"] = reportURL
@@ -2169,14 +2169,14 @@ func zipSelectedStream(ctx context.Context, root string, rels []string, reportUR
 			}
 			if filepath.Base(rel) == "environment.properties" && len(envProps) > 0 {
 				sawEnvProps = true
-				body, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+				body, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))) //nolint:gosec // G304: the user's own results dir (root) joined with rel, a walked path under it (fix-lint-gosec, R-LG-4)
 				if w, cerr := zw.Create(rel); cerr == nil {
 					_, _ = w.Write(envPropsContent(body, envProps))
 					zs.zipped = append(zs.zipped, rel)
 				}
 				continue
 			}
-			f, oerr := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+			f, oerr := os.Open(filepath.Join(root, filepath.FromSlash(rel))) //nolint:gosec // G304: the user's own results dir (root) joined with rel, a walked path under it (fix-lint-gosec, R-LG-4)
 			if oerr != nil {
 				continue
 			}
@@ -2292,7 +2292,7 @@ func globalArtifactInputs(stdout, stderr string, errs []string) ([]model.RunArti
 // smaller) — a CI stdout can be huge; the diagnostic tail is the part
 // the run's globals fold wants.
 func readTailBytes(path string, cap int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: the user's own path: --global-stdout or --global-stderr of testo run (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return nil, err
 	}

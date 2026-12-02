@@ -160,7 +160,7 @@ var envRefKey = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\}`)
 // A present-but-unreadable file IS an error (silent property loss is
 // worse than a loud failure).
 func readEnvPropsFile(path string) (map[string]string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the user's own path: the env file given as --env-file or [cli] env_file (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil

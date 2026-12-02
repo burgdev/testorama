@@ -29,7 +29,7 @@ import (
 // result references attachment file "att-i.txt" written alongside.
 func writeResults(t *testing.T, dir string, n, attachEvery int) {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < n; i++ {
@@ -37,12 +37,12 @@ func writeResults(t *testing.T, dir string, n, attachEvery int) {
 		body := fmt.Sprintf(`{"historyId":"h-%d","name":"t%d","fullName":"S.t%d","status":"passed","start":1,"stop":2`, i, i, i)
 		if attachEvery > 0 && i%attachEvery == 0 {
 			att := fmt.Sprintf("att-%d.txt", i)
-			if err := os.WriteFile(filepath.Join(dir, att), []byte(fmt.Sprintf("attachment bytes %d", i)), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, att), []byte(fmt.Sprintf("attachment bytes %d", i)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			body += `,"attachments":[{"name":"log","source":"` + att + `","type":"text/plain"}]`
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body+"}"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body+"}"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

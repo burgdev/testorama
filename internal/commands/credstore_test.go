@@ -79,7 +79,7 @@ func TestStoredCredentialNeverKeepsPasswords(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(p)
+	raw, err := os.ReadFile(p) //nolint:gosec // G304: the test's own store: the path credTestEnv pins through TESTORAMA_CLI_STATE, under t.TempDir() (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}

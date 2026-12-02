@@ -65,7 +65,7 @@ func testoramaBin(t *testing.T) string {
 		}
 		e2eBuild.dir = dir
 		bin := filepath.Join(dir, "testorama")
-		out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput()
+		out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput() //nolint:gosec // G204: the suite's own build of the binary under test: the Go toolchain over this package, into the suite's temp dir (fix-lint-gosec, R-LG-6)
 		if err != nil {
 			e2eBuild.err = fmt.Errorf("go build: %w: %s", err, out)
 			return
@@ -452,11 +452,11 @@ func e2eWriteFixtureNewerThan(t *testing.T, dir, name string, stamp time.Time) {
 func e2eWriteFixture(t *testing.T, dir, name string) {
 	t.Helper()
 	src := filepath.Join("..", "..", "internal", "ingest", "testdata", "allure2", name)
-	data, err := os.ReadFile(src)
+	data, err := os.ReadFile(src) //nolint:gosec // G304: a committed fixture of the repository, internal/ingest/testdata/allure2, named by the caller (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil { //nolint:gosec // G703: the test's own path: that fixture copied into a child of the caller's temp dir (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
 	}
 }
@@ -468,7 +468,7 @@ func e2eRun(t *testing.T, name string, args ...string) (stdout, stderr string, e
 
 func e2eRunEnv(t *testing.T, env []string, name string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
-	cmd := exec.Command(name, args...)
+	cmd := exec.Command(name, args...) //nolint:gosec // G204: the harness's own command: e2eRun's callers pass this package's built binary with the harness's own arguments (temp dirs, ports, URLs it started), never input (fix-lint-gosec, R-LG-6)
 	cmd.Env = env
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
@@ -1184,7 +1184,7 @@ func TestE2EUploadExecutorMerge(t *testing.T) {
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
 	exec := `{"name":"Jenkins","type":"jenkins","buildName":"merge-e2e-job","buildOrder":424242,` +
 		`"buildUrl":"https://ci.example.test/job/merge/424242","reportUrl":"https://old.example.test/424242"}`
-	if err := os.WriteFile(filepath.Join(dir, "executor.json"), []byte(exec), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "executor.json"), []byte(exec), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	stdout, stderr, err := e2eRun(t, bin, "upload", "--api-url", base, "--project", "e2e-merge",
@@ -1357,8 +1357,8 @@ func TestE2ECIUploadWatchDuringContinuousWrites(t *testing.T) {
 	stop := func() { stopOnce.Do(func() { close(stopCh) }) }
 	defer stop()
 	go func() {
-		f, err := os.OpenFile(filepath.Join(dir, "churn-progress.txt"),
-			os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		f, err := os.OpenFile(filepath.Join(dir, "churn-progress.txt"), //nolint:gosec // G304: the test's own path, a child of t.TempDir() (fix-lint-gosec, R-LG-4)
+			os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if err != nil {
 			return
 		}

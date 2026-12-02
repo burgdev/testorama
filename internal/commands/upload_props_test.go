@@ -348,14 +348,14 @@ func TestUploadURLSourcePropsMergeStaged(t *testing.T) {
 		onEstimate func(URLEstimate), onBatch func(URLStreamBatch) error,
 		onProgress func(int, int64, string)) (*URLStreamResult, error) {
 		bd := tDir(t)
-		if err := os.MkdirAll(bd, 0o755); err != nil {
+		if err := os.MkdirAll(bd, 0o750); err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(filepath.Join(bd, "a-result.json"), []byte("{}\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(bd, "a-result.json"), []byte("{}\n"), 0o600); err != nil {
 			return nil, err
 		}
 		if err := os.WriteFile(filepath.Join(bd, "environment.properties"),
-			[]byte("milestone=staged-ms\nstaged.key=staged-value\n"), 0o644); err != nil {
+			[]byte("milestone=staged-ms\nstaged.key=staged-value\n"), 0o600); err != nil {
 			return nil, err
 		}
 		if err := onBatch(URLStreamBatch{Index: 1, Last: true, Dir: bd,

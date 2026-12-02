@@ -31,21 +31,21 @@ func jobEnv() (*config.Config, *db.DB, storage.Storage, error) {
 		return nil, nil, nil, err
 	}
 	if err := d.Migrate(ctx); err != nil {
-		d.Close()
+		_ = d.Close() // an abort path: the step's own error is returned; closing the just-opened pools releases idle connections
 		return nil, nil, nil, err
 	}
 	st, err := storage.Open(cfg.StorageURL)
 	if err != nil {
-		d.Close()
+		_ = d.Close() // an abort path: the step's own error is returned; closing the just-opened pools releases idle connections
 		return nil, nil, nil, err
 	}
 	// Fail loud on retention/GC env typos, exactly like Serve.
 	if _, err := ops.RetentionFromEnv(os.Getenv); err != nil {
-		d.Close()
+		_ = d.Close() // an abort path: the env typo's error is returned; closing the just-opened pools releases idle connections
 		return nil, nil, nil, err
 	}
 	if _, err := ops.GCIntervalFromEnv(nil); err != nil {
-		d.Close()
+		_ = d.Close() // an abort path: the env typo's error is returned; closing the just-opened pools releases idle connections
 		return nil, nil, nil, err
 	}
 	return cfg, d, st, nil

@@ -503,6 +503,180 @@ backticks, and is better described.
       `./cmd/testorama` with the e2e fixture's bound, `./internal/query`,
       `./internal/snapshot`); the evidence diff per key. REVIEW: OPUS
       on the product files, sonnet on the tests.
+      (THE Z3 HALF DONE, 2026-12-02, BY THE Z3 LANE, in its own clone of
+      the branch, HEAD f586aa15 (one ledger commit past the d353c469 the
+      brief names); the code at b5e3ccf5 in the clone (41 files changed
+      plus one NEW test file `internal/commands/full/config_export_test.go`,
+      220 insertions and 138 deletions; the worktree never edited, nothing
+      pushed). THE READING BEFORE, on a FRESH linter cache (the spec
+      fix-lint-gate-fresh-cache, R-C1: `GOLANGCI_LINT_CACHE` an empty
+      dir; `lg3-born.json`, 1626 findings in 161 keys, that spec's own
+      fresh number): 141 gosec findings in 41 files (the born
+      `flg-R4.json`: 144 in 43), RECONCILED by file, line and rule
+      (`lg3-logs/z3-reconciliation.txt`): STAYED 97, MOVED 44 (line
+      shifts), GONE 3 (`full/groups.go:481` and `usage_render.go:24`,
+      two G104 paid by the resources class 1904d6c0; `full/serve.go:279`,
+      the G102, left when the context class 6ec8df71 replaced
+      `net.Listen` with `listenCfg.Listen`, which gosec's G102 does not
+      read: nothing left to direct); 144 = 97 + 44 + 3. By rule: G304
+      33, G306 30, G204 27, G104 22 (born 24), G301 15, G703 4, G122 2,
+      and one each of G302, G710, G706, G602, G117, G115, G107, G101;
+      product 56 in 18 files, test 85 in 23. THE FIXES (141 = 67 fixed
+      plus 74 under 70 directives, each in the parsed form with its rule
+      id, its fact and `(fix-lint-gosec, R-LG-n)`; `lg3-logs/census.txt`):
+      G104 22: `full/config.go` :78 to :84, the four stdout writes,
+      HANDLED through one checked write (M-G3: `TestConfigExportSurfacesStdoutWriteError`,
+      four formats, RED at HEAD `configExportCmd returned nil for a dead
+      stdout`, `lg3-logs/mg3-red-HEAD.log`; GREEN after `ok 1.128s`,
+      `mg3-green.log`; the control row green on both trees), a product
+      behaviour change by design 3.3 (a lost stdout now exits non-zero);
+      `full/urlsource.go` :137, :147, :155, :167, :189, :207 and
+      `full/job.go` :34, :39, :44, :48 `_ = x.Close()` with the reason on
+      the line (abort paths returning their own error; :207 the success
+      path's release, a read-side close and the staged file's removal);
+      the tests in the close form (`testo_e2e_test.go` :983, :994 and
+      `mcp_e2e_test.go:527` a `defer` after the error check;
+      `upload_duplicates_test.go` :76, :81 one `defer rows.Close()`, the
+      two bare closes gone; `tus_e2e_test.go:56` `_, _ = rng.Read`,
+      math/rand never fails; `verbosity_test.go:394` and
+      `runstatus_test.go:495` `_ =` with the reason). G306 29, G301 14
+      and G302 1 as the literals 0600 and 0750 (the tests' own files;
+      `testo_e2e_test.go:41` the bash fixture 0600: read by bash, never
+      executed by path). G706 1: `full/mcp.go` :68 (and :60, the same
+      concatenation) in the structured form, no directive needed. THE
+      MODES, product (R-LG-3; M-G4: the package `ok 200.970s`,
+      `cmd/testorama-srv` `ok 80.235s`; the modes as the built binary
+      leaves them, `lg3-logs/mg4-modes.log`): `full/setcmd.go` :420 and
+      :431 the project file and its staged copy 0600; :302, :417, :427
+      the scratch and the config dir's `projects/` 0750 (where `set
+      project` creates a missing config dir, that parent is created
+      0750 where it was 0755: the product's own convention reads the
+      config dir 0700, export.go:222); `full/init.go:150` the starter
+      config 0600. THE DIRECTIVES, 70 lines, 74 findings: G304 33 and
+      G703 4 under R-LG-4 (the user's own results dir: `upload.go` 8,
+      `tus.go` 3, `watch.go` 2, `upload_chunk.go:125`; the user's own
+      arguments: `setcmd.go:359` the project id, `run.go` :473 the env
+      file name and :500, `discovery.go:163` the env file; the
+      operator's config dir in the staged copy `setcmd.go` :307, :315;
+      the service's own: `credstore.go:94` the 0600 login store,
+      `watch.go:1242` the journal under TMPDIR with the ref through
+      `url.QueryEscape`, `upload.go:1011` the staged batch dir; the
+      tests' own `t.TempDir()` paths and the committed fixtures); G204
+      27 and G107 1 under R-LG-6 (the suite's own binary, git, go
+      toolchain and server URL; the two openers: `offline.go` :187,
+      :189, :195 with the process's own loopback listener URL,
+      `query.go` :256, :258, :260 with the operator's configured API
+      URL and the id through `url.PathEscape`); G122 2 beside its G304
+      (R-LG-5: the user's walked results dir `tus.go:607`, the
+      operator's config dir `setcmd.go:307`); G115 `upload_url_e2e_test.go:376`
+      the fixture's fill byte, the bound stated (R-LG-1); G602
+      `verbosity.go:283` the guarded index, the bound stated (R-LG-8);
+      G117 `login.go:192` the login body by design (R-LG-8); G101
+      `login.go:539` a label (R-LG-9); G710 `serve.go:394` the
+      scheme-upgrade redirect whose host is the request's own Host
+      header, never a parameter (R-LG-8; the probe
+      `lg3-logs/g710-host-probe.log`: a Host carrying `@` or `/` is
+      refused by net/http with 400 before the handler runs); G301
+      `run.go:179` and G306 `run.go:500`, the user's results dir and
+      its Allure environment.properties, KEPT under the directive
+      naming the reader (R-LG-3; the readings corrected for the
+      review, below). THE KEYS: `cmd/testorama gosec` 42,
+      `internal/commands gosec` 52, `internal/commands/full gosec` 47
+      DROPPED on the copy `$HOME/.tmp-ci/lg3-baseline.txt`; 1626 to
+      1485 findings, 161 to 158 keys, exactly the zone's 141 and
+      nothing else (`lg3-logs/evidence.diff`). THE ROUTE: the copy in
+      R-C2's form (the committed header through its Born line, the
+      correction line, the fresh key lines), because `write` on a
+      fresh cache REFUSES the committed file on exactly the two keys
+      R-C2 names (`internal/server contextcheck` 1 to 7,
+      `internal/triage contextcheck` 48 to 50;
+      `lg3-logs/rC2-write-refused-on-plain-copy.log`, `rC2-at-HEAD.diff`;
+      the correction has not landed); on that copy `write` refused
+      nothing (`lg3-logs/baseline-write.log`). THE ORACLES, logs under
+      `$HOME/.tmp-ci/lg3-logs/`: M-G1 the lane's JSON after
+      (`lg3-after.json`, on b5e3ccf5, a fresh cache) reads 1485 in 158
+      and ZERO findings of ANY linter in the zone's files. M-G5 no
+      `Report.Warnings`; nolintlint 5 tree-wide before and after, none
+      in the zone; the void form planted at `run.go:164` fails the
+      guard in 12s naming file and line, `nothing linted`
+      (`mg5-guard-void.log`), the file restored byte-identical. M-G6
+      `scripts/lint-baseline.txt` and `.sh` unchanged by the lane.
+      M-G7 `just testf '.' ./internal/commands/...` `ok 13.372s` and
+      `ok 200.970s`; `./cmd/testorama` with the recipe's default 20m
+      `ok 136.860s`. `LINT_BASELINE=<the copy> just lint` on the
+      committed tree, a fresh cache: `green: 1485 findings in 158
+      keys, none above the baseline` (`lint-gate-final.log`); TWO of
+      the lane's nine fresh full readings red on `internal/ingest
+      gosec 105`, the R-C4 variance (37 G701 more; one at load 26 to
+      29, one at 7 to 15),
+      (`lint-gate-run1-ingest-outlier.log`; the second, a re-taken
+      `write` on a plain copy, `rC2-write-refused-on-plain-copy.log`),
+      RULED by the master while this lane ran (158fa203, outcome (a):
+      the path-scoped exclusion, the key 68 to 66 at that spec's
+      landing); the other seven read 68.
+      `just build`, `just vet`, gofmt clean; the vocabulary gate OK
+      (3034 files); no em-dash on an added line. BLOCKED: none; nothing
+      held for task 6. READINGS CORRECTED FOR THE OPUS REVIEW: (1)
+      `run.go:500` is no state file (design 3.4 and this task read it
+      so): `mergeEnvProperties` writes the user's results tree's
+      Allure `environment.properties`, renamed over the operator's or
+      the framework's own file, so R-LG-3's second clause names its
+      readers; one literal restores the design's 0600 if the review
+      overrules. (2) `run.go:179`, the results dir given as `-d`, the
+      same reading. OUTSIDE THE ZONE, named, not fixed: the R-C4
+      outlier (above); the linter's lock is `os.TempDir()/golangci-lint.lock`,
+      shared by every lane whatever its cache (this lane's lint runs
+      took a private TMPDIR, which makes the lock private: R-C1's
+      private cache alone does not); the zone's older `//nolint:gosec`
+      directives in earlier forms, parsed and lawful, left as found.
+      FIX ROUND 1 (2026-12-02, the Z3 lane, on the sonnet review of record,
+      `_work/briefs/code-review-lint-gosec-z3.round1.md`: FIX-FIRST on three
+      text-and-test items, no product behaviour change; every oracle was
+      green). The clone REBASED onto 5151ef06 first: the two commits now
+      43b2ea4c (the code) and e51e8ab7 (this note), the patch identical
+      but for serve.go's hunk header (the server's Close, 5bf61b23, put 39
+      lines above the G710 directive, which is at `serve.go:433` on the
+      rebased tree; every other line reference in this note unmoved: only
+      `serve.go` and `serve_stop_test.go` moved in the zone). F1, the
+      reconciliation's split above corrected: STAYED 97, MOVED 44, 144 =
+      97 + 44 + 3, recomputed from the lane's own `R4-z3.tsv` (144)
+      against `born-z3.tsv` (141) by multiset of file, line and rule (the
+      born-only 47 against the mine-only 44, matched by file and rule: 44
+      moved; 3 gone, the same three; 0 new); the same two figures in the
+      lane's report are corrected by its FIX ROUND 1 section. F2,
+      `TestConfigExportSurfacesStdoutWriteError` reads the ambient config
+      dir no more: its body's first line
+      `t.Setenv("TESTORAMA_CONFIG_DIR", t.TempDir())`, the control row's
+      form. The reviewer's scenario reproduced WITHOUT the line: a broken
+      `testorama.yaml` under an ambient TESTORAMA_CONFIG_DIR turned the
+      test RED against the FIXED code for an unrelated reason, `the error
+      does not name the export's write: config: testorama.yaml: yaml: ...`
+      four times (`lg3-logs/fix1/f2-immunity-B-mutant.log`); WITH the line
+      the same dir leaves it GREEN (`f2-immunity-A-fixed.log`). The oracle
+      holds: with the F2 test, HEAD's `config.go` (the four discarded
+      writes) RED `--- FAIL: TestConfigExportSurfacesStdoutWriteError`,
+      four times `config_export_test.go:40: configExportCmd returned nil for
+      a dead stdout, want the write's error`, `FAIL ... 0.208s`
+      (`f2-red-HEAD.log`); the fixed `config.go` GREEN `ok ... 1.139s`
+      (`f2-green.log`). F3, the comments corrected (`config.go` above the
+      checked write, `config_export_test.go` the header): the silent exit
+      0 was real for a write that RETURNS an error (ENOSPC on a full disk,
+      EIO); a closed pipe on fd 1 ends the process by SIGPIPE before the
+      write returns; the test's pipe is not fd 1 and returns EPIPE, which
+      is why the test is valid. Only the prose claimed too much. THE GATES,
+      on the rebased tree with the three edits (logs under
+      `lg3-logs/fix1/`): `just testf '.' ./internal/commands 10m` `ok
+      12.704s` (`testf-commands.log`); `just testf '.'
+      ./internal/commands/full 20m` `ok 184.464s` (`testf-full.log`); `just
+      vet` exit 0 (`vet.log`); gofmt 0 files; `just lint` with the lane's
+      copy on a FRESH cache (private TMPDIR): RED on 46 keys, EVERY one
+      "fell without the file being lowered" (counts other lanes lowered
+      after the copy was taken: mechanical Z7, resources Z6, the server's
+      Close), 0 new, 0 higher, 0 in the zone's three packages, 0 findings
+      of any linter in the zone's files (1341 tree-wide; `lint-gate.log`);
+      the vocabulary gate `vocab: OK`; `openspec validate fix-lint-gosec
+      --strict` valid. Files: `config.go`, `config_export_test.go`, this
+      note.
       (THE Z4 HALF DONE, 2026-12-02, BY THE Z4 LANE, in its own clone
       of the branch, `$HOME/.tmp-ci/lg4-clone` over `f586aa15` (the
       brief named `d353c469`: one ledger commit past it,

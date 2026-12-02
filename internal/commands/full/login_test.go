@@ -166,7 +166,7 @@ func TestLoginSessionFlow(t *testing.T) {
 	if fi := storeStat(t, store); fi.Mode().Perm() != 0o600 {
 		t.Errorf("store mode = %v, want 0600", fi.Mode().Perm())
 	}
-	raw, _ := os.ReadFile(store)
+	raw, _ := os.ReadFile(store) //nolint:gosec // G304: the test's own store: the path pinned through TESTORAMA_CLI_STATE, under t.TempDir() (fix-lint-gosec, R-LG-4)
 	if strings.Contains(string(raw), "s3cret!") {
 		t.Errorf("the password leaked into the store: %s", raw)
 	}

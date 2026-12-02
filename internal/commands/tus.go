@@ -297,7 +297,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // (the result JSON's path; the server resolves it to the result row).
 func (t *tusLane) uploadFile(ctx context.Context, root, rel, resultFile string) error {
 	abs := filepath.Join(root, filepath.FromSlash(rel))
-	f, err := os.Open(abs)
+	f, err := os.Open(abs) //nolint:gosec // G304: the user's own results dir (root) joined with rel, a walked path under it (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return err
 	}
@@ -604,7 +604,7 @@ func scanAllResultRefs(root string) map[string][]string {
 		if info, ierr := d.Info(); ierr != nil || info.Size() > 4<<20 {
 			return nil // pathological result JSON: not an attachment carrier
 		}
-		data, rerr := os.ReadFile(p)
+		data, rerr := os.ReadFile(p) //nolint:gosec // G122: the walk is the user's own results dir, the root the tus lane was handed (the attachment-ref index); G304: p is the walk's own path under that root (fix-lint-gosec, R-LG-4, R-LG-5)
 		if rerr != nil {
 			return nil
 		}

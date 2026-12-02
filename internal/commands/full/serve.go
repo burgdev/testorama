@@ -430,7 +430,7 @@ func newTLSListener(ctx context.Context, addr, certFile, keyFile string) (net.Li
 func redirectHandler(tlsPort string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		target := "https://" + redirectHost(r.Host, tlsPort) + r.RequestURI
-		http.Redirect(w, r, target, http.StatusPermanentRedirect)
+		http.Redirect(w, r, target, http.StatusPermanentRedirect) //nolint:gosec // G710: the target's host is the request's own Host header (never a parameter or a body value), its port swapped for the TLS listener's: the scheme-upgrade redirect stays on the host the client itself addressed; the path is the request's own origin-form target through http.Redirect (fix-lint-gosec, R-LG-8)
 	})
 }
 

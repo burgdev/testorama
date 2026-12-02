@@ -1001,7 +1001,7 @@ func zipFiles(root string, rels []string) (data []byte, zipped []string, err err
 		if err != nil || !info.Mode().IsRegular() {
 			continue // deleted since queued; upsert semantics make skips safe
 		}
-		f, err := os.Open(path)
+		f, err := os.Open(path) //nolint:gosec // G304: the user's own results dir (root) joined with rel, a walked name under it (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			continue
 		}
@@ -1239,7 +1239,7 @@ func openJournal(ref string) (*journal, error) {
 	}
 	path := filepath.Join(os.TempDir(), "testorama-agent-"+enc+".jsonl")
 	j := &journal{path: path, nextID: 1}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the agent's own journal under os.TempDir, its name the fixed testorama-agent- prefix plus url.QueryEscape of the ref and a fixed suffix (every separator percent-encoded: one path segment); G703: the same path, the ref through that escape (fix-lint-gosec, R-LG-4)
 	if errors.Is(err, os.ErrNotExist) {
 		return j, nil
 	}

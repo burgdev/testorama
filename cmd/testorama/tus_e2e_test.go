@@ -38,12 +38,12 @@ func tusVideoFixture(t *testing.T, dir, videoName string, size int64) {
 		`{"name":"records the session","fullName":"Video.session","status":"passed",
 		  "start":1767139200000,"stop":1767139202000,
 		  "attachments":[{"name":"session video","source":%q,"type":"video/mp4"}]}`,
-		videoName)), 0o644); err != nil {
+		videoName)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	rng := rand.New(rand.NewSource(42)) //nolint:gosec // fixture bytes, not crypto
 	buf := make([]byte, 1<<20)
-	f, err := os.Create(filepath.Join(dir, videoName))
+	f, err := os.Create(filepath.Join(dir, videoName)) //nolint:gosec // G304: the test's own path, a child of t.TempDir() under the constant video name (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func tusVideoFixture(t *testing.T, dir, videoName string, size int64) {
 		if rem := size - written; rem < int64(n) {
 			n = int(rem)
 		}
-		rng.Read(buf[:n])
+		_, _ = rng.Read(buf[:n]) // math/rand's Rand.Read never fails (len(p) bytes, a nil error)
 		if _, err := f.Write(buf[:n]); err != nil {
 			t.Fatal(err)
 		}
@@ -405,7 +405,7 @@ func TestE2ETusRunInheritsWatch(t *testing.T) {
 	sse := tusSSEWatch(t, base)
 
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run",
+	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
 		"--api-url", base, "--project", "e2e-tus", "--testrun-ref", "run#1",
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
@@ -475,7 +475,7 @@ func TestE2ETusResumeAfterKill(t *testing.T) {
 	// before the first PATCH — a kill can never lose it). The journal lives
 	// in the CHILD's TMPDIR — read the exact file, not the test's TempDir.
 	journalPath := filepath.Join(tmp, "testorama-agent-"+url.QueryEscape("resume#1")+".jsonl")
-	jdata, err := os.ReadFile(journalPath)
+	jdata, err := os.ReadFile(journalPath) //nolint:gosec // G304: the child process's own journal under the test's temp dir (its TMPDIR), its name built as the product builds it (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("journal file: %v", err)
 	}
@@ -494,7 +494,7 @@ func TestE2ETusResumeAfterKill(t *testing.T) {
 	// Run 2: the same command resumes from the recorded location.
 	patchBytes.Store(0)
 	out2 := &syncBuf{}
-	cmd2 := exec.Command(bin, upArgs...)
+	cmd2 := exec.Command(bin, upArgs...) //nolint:gosec // G204: the suite's own binary under test (testoramaBin), the same argv as the first run (fix-lint-gosec, R-LG-6)
 	cmd2.Stdout, cmd2.Stderr = out2, out2
 	cmd2.Env = append(os.Environ(), "TMPDIR="+tmp)
 	if err := cmd2.Run(); err != nil {

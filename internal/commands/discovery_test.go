@@ -83,7 +83,7 @@ func gitDirRepo(t *testing.T, name string) string {
 	}
 	parent := t.TempDir()
 	repo := filepath.Join(parent, name)
-	if err := os.MkdirAll(repo, 0o755); err != nil {
+	if err := os.MkdirAll(repo, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
@@ -91,7 +91,7 @@ func gitDirRepo(t *testing.T, name string) string {
 		{"git", "config", "user.email", "t@example.com"},
 		{"git", "config", "user.name", "t"},
 	} {
-		cmd := exec.Command(args[0], args[1:]...)
+		cmd := exec.Command(args[0], args[1:]...) //nolint:gosec // G204: the suite's own command: git, from this helper's constant table (init, config), run in the test's scratch repository (fix-lint-gosec, R-LG-6)
 		cmd.Dir = repo
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%v: %v: %s", args, err, out)
@@ -122,7 +122,7 @@ func TestReadEnvPropsFileParity(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "env")
 	body := "# comment\n! bang comment\n\nVERSION=1.2.3\nBUILD = 42\nempty=\nspaces around = kept \nnovaluekey\n"
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	props, err := readEnvPropsFile(path)
@@ -180,10 +180,10 @@ func TestExpandEnvTemplate(t *testing.T) {
 
 func writeDiscoveryFile(t *testing.T, path, content string, mtime time.Time) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(path, mtime, mtime); err != nil {
@@ -324,7 +324,7 @@ func TestResolveDiscoveryRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	sub := filepath.Join(dir, "build")
-	if err := os.MkdirAll(sub, 0o755); err != nil {
+	if err := os.MkdirAll(sub, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	got, err := resolveDiscoveryRoot(&cfgfile.ClientSettings{DiscoveryRoot: "build"})

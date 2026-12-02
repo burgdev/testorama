@@ -97,11 +97,11 @@ func TestTusLaneTransportRidesDebugTransport(t *testing.T) {
 func TestScanResultRefs(t *testing.T) {
 	dir := t.TempDir()
 	video := filepath.Join(dir, "video-1-attachment.mp4")
-	if err := os.WriteFile(video, []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(video, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	write := func(name, body string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -208,14 +208,14 @@ func TestJournalTusEntries(t *testing.T) {
 func TestPartitionByThreshold(t *testing.T) {
 	dir := t.TempDir()
 	mk := func(name string, size int) {
-		if err := os.WriteFile(filepath.Join(dir, name), make([]byte, size), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), make([]byte, size), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	mk("result.json", 100)
 	mk("shot.png", 500)
 	mk("video.mp4", 1200)
-	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	mk(filepath.Join("sub", "trace.zip"), 2000)
@@ -240,10 +240,10 @@ func TestPartitionByThreshold(t *testing.T) {
 func TestZipSelectedStreamExecutorMerge(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "executor.json"),
-		[]byte(`{"type":"jenkins","buildName":"j","reportUrl":"https://old"}`), 0o644); err != nil {
+		[]byte(`{"type":"jenkins","buildName":"j","reportUrl":"https://old"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "r.json"), []byte(`{"name":"r"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "r.json"), []byte(`{"name":"r"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// Consumed request: read the whole body, then finish(nil).
@@ -369,7 +369,7 @@ func TestTusFailClassification(t *testing.T) {
 func TestScanAllResultRefs(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, body string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -377,7 +377,7 @@ func TestScanAllResultRefs(t *testing.T) {
 	write("01-b-result.json", `{"attachments":[{"source":"nested/v.mp4"},{"source":"other.png"}]}`)
 	write("02-c-result.json", `{"attachments":[{"source":"v.mp4"}]}`)
 	write("noise.json", `{"attachments":[`) // unparsable: skipped
-	if err := os.WriteFile(filepath.Join(dir, "v.mp4"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "v.mp4"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
