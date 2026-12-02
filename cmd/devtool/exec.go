@@ -250,13 +250,6 @@ func (p runRecipePlan) run(ctx context.Context, opts commonOpts, command string)
 	return nil
 }
 
-// runNative executes a non-just command (the generator, the watcher)
-// with the same streaming contract. Returns the execResult so callers
-// can decide what a failure means.
-func runNative(ctx context.Context, argv []string, opts execOpts) execResult {
-	return runStream(ctx, argv, opts)
-}
-
 // itoa avoids strconv imports sprinkled through presentation code.
 func itoa(n int) string { return fmt.Sprintf("%d", n) }
 

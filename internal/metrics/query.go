@@ -741,8 +741,8 @@ func (s *QueryService) Chart(ctx context.Context, projectID, name string) (*Char
 	err = s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT pref_json FROM metric_chart_prefs WHERE project_id = ? AND name = ?`),
 		projectID, name).Scan(&prefJSON)
-	switch {
-	case err == nil:
+	switch err {
+	case nil:
 		var pref ChartPref
 		if jerr := json.Unmarshal([]byte(prefJSON), &pref); jerr == nil &&
 			ValidateChartPref([]byte(prefJSON)) == nil {
@@ -754,7 +754,7 @@ func (s *QueryService) Chart(ctx context.Context, projectID, name string) (*Char
 			// past an older write path): fall back to the default, loudly.
 			view.Invalid = true
 		}
-	case err == sql.ErrNoRows:
+	case sql.ErrNoRows:
 		// no stored pref — default stays effective
 	default:
 		return nil, false, err

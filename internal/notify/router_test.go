@@ -92,9 +92,7 @@ func (a *auditRec) actions() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	out := make([]string, len(a.rows))
-	for i, r := range a.rows {
-		out[i] = r
-	}
+	copy(out, a.rows)
 	return out
 }
 

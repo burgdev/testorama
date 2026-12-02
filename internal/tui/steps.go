@@ -173,12 +173,6 @@ func (t *stepTree) toggle() {
 	t.reflatten()
 }
 
-// toggleAt toggles one arbitrary node (mouse clicks).
-func (t *stepTree) toggleAt(i int) {
-	t.cursor = i
-	t.toggle()
-}
-
 // selected is the row under the cursor.
 func (t *stepTree) selected() *treeNode {
 	if t.cursor < 0 || t.cursor >= len(t.flat) {

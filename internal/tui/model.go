@@ -413,7 +413,6 @@ type frameGeom struct {
 	cols      []geomCol
 	tableKind string // runs | results | cases | history | picker
 	paneTop   int    // first line of the scrolling pane (result detail)
-	paneH     int
 }
 
 type geomCol struct {
@@ -1773,12 +1772,6 @@ func (m *Model) rebuildTables() {
 }
 
 // --- search ---------------------------------------------------------------
-
-// applySearch commits the edit buffer as the active filter.
-func (m *Model) applySearch() {
-	m.search.active = strings.ToLower(strings.TrimSpace(m.search.buf))
-	m.rebuildTables()
-}
 
 // clearSearch drops the filter (esc).
 func (m *Model) clearSearch() {

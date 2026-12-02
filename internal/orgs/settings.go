@@ -93,7 +93,7 @@ func validateSetting(key, value string) error {
 			return fmt.Errorf("orgs: ui.density must be one of comfortable|compact (got %q)", value)
 		}
 	case "oidc.issuer":
-		if value != "" && !(strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://")) {
+		if value != "" && !strings.HasPrefix(value, "http://") && !strings.HasPrefix(value, "https://") {
 			return fmt.Errorf("orgs: oidc.issuer must be an http(s) URL")
 		}
 	case "smtp.port":

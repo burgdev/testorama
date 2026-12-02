@@ -15,11 +15,6 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// planCommon is what every planner consumes.
-type planCommon struct {
-	Opts commonOpts
-}
-
 // parseCommon parses a command's flag set (common flags pre-wired) and
 // returns the remaining positional args.
 func parseCommon(fs *pflag.FlagSet, name string, args []string, opts *commonOpts) ([]string, error) {

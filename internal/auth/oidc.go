@@ -317,7 +317,7 @@ func validIssuerEndpoint(raw string) error {
 		return fmt.Errorf("%q is not an absolute URL", raw)
 	}
 	loopback := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopback) {
+	if u.Scheme != "https" && (u.Scheme != "http" || !loopback) {
 		return fmt.Errorf("%q must be https", raw)
 	}
 	return nil

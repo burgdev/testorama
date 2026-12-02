@@ -1490,7 +1490,7 @@ func (m *Model) click(x, y int) (tea.Model, tea.Cmd) {
 	// table rows: select; re-click activates (the run detail's table is
 	// hidden while the grouped tree shows — clicks route to the tree)
 	if m.geom.tableTop >= 0 && y > m.geom.tableTop &&
-		!(m.view == viewRunDetail && m.detail != nil && (m.detail.grouped || m.detail.picker)) {
+		(m.view != viewRunDetail || m.detail == nil || (!m.detail.grouped && !m.detail.picker)) {
 		t := m.activeTable()
 		if t == nil || t.len() == 0 {
 			return m, nil

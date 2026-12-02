@@ -26,10 +26,10 @@ import (
 	"github.com/burgdev/testorama/internal/model"
 )
 
-// go:generate renders the protocol reference artifacts from
-// ProtocolDocument() (protodoc.go): schemas/plugin-protocol.v1.json and
-// docs/reference/plugin-protocol.md. The drift test fails the lane gate
-// when the artifacts are stale.
+// The go:generate directive renders the protocol reference artifacts
+// from ProtocolDocument() (protodoc.go): schemas/plugin-protocol.v1.json
+// and docs/reference/plugin-protocol.md. The drift test fails the lane
+// gate when the artifacts are stale.
 //go:generate go run ./gendocs -root ../..
 
 // Host-side plugin API version (the wire contract's own semver). A plugin

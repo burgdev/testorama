@@ -380,7 +380,7 @@ func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID st
 			return nil, apiErr(400, "bad-hash", fmt.Sprintf("hash %q is not a sha256 hex digest", h), "")
 		}
 		for _, c := range h {
-			if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 				return nil, apiErr(400, "bad-hash", fmt.Sprintf("hash %q is not a sha256 hex digest", h), "")
 			}
 		}

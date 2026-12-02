@@ -39,9 +39,11 @@ type Counts struct {
 }
 
 // styleBackend renders the styled variants of UI output. The plain
-// variants live here (plainBackend) so the default build keeps its
-// byte-identical plain path for pipes/NO_COLOR — the backend only owns
-// the rendering that differs between builds.
+// family (plainBackend) lives in styled_none.go and answers the
+// `nostyle` build alone; under the default tags the backend owns both
+// paths (lipglossBackend, its color profile forced to plain on pipes
+// and under NO_COLOR), the backend owning the rendering that differs
+// between builds.
 type styleBackend interface {
 	// styled reports whether the styled path is active at all.
 	styled() bool
@@ -71,37 +73,6 @@ type styleBackend interface {
 	// only; serialized against the caller's Stop via stopMu).
 	spinnerLoop(w io.Writer, label string, done <-chan struct{}, stopMu *sync.Mutex)
 }
-
-// plainBackend is the zero-dependency renderer: every fragment passes
-// through unchanged. It backs the `nostyle` build AND every non-TTY run
-// of the default build — one plain path, byte-identical everywhere.
-type plainBackend struct{}
-
-func (plainBackend) styled() bool               { return false }
-func (plainBackend) header(title string) string { return title }
-func (plainBackend) meta(s string) string       { return s }
-func (plainBackend) accent(s string) string     { return s }
-func (plainBackend) bold(s string) string       { return s }
-func (plainBackend) status(s string) string     { return s }
-func (plainBackend) marker(level string) string {
-	// Plain markers pad OK to the WARN/FAIL width so columns line up.
-	if level == "OK" {
-		return "OK  "
-	}
-	return level // WARN / FAIL are already 4 chars
-}
-func (plainBackend) fail(s string) string { return s }
-func (plainBackend) warn(s string) string { return s }
-func (plainBackend) good(s string) string { return s }
-func (plainBackend) countsLine(c Counts) string {
-	return fmt.Sprintf("passed=%d failed=%d broken=%d skipped=%d unknown=%d total=%d flaky=%d",
-		c.Passed, c.Failed, c.Broken, c.Skipped, c.Unknown, c.Total, c.Flaky)
-}
-func (plainBackend) table(w io.Writer, headers []string, rows [][]string) {
-	tablePlain(w, headers, rows)
-}
-func (plainBackend) errorPrefix(cmd string) string                               { return cmd + ":" }
-func (plainBackend) spinnerLoop(io.Writer, string, <-chan struct{}, *sync.Mutex) {}
 
 // UI renders one command's output. Construct with New; zero values are
 // not usable.

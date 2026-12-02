@@ -223,7 +223,6 @@ func (r Rule) match(name, mime, caseFullName string) bool {
 type ruleAction struct {
 	keep    bool
 	ttlDays int
-	matched bool
 }
 
 // evalRules returns the first-match action (nil = unmatched; the ladder

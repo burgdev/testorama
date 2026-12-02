@@ -156,7 +156,7 @@ func (h issueTemplateHook) PrefillIssue(ctx context.Context, issue IssueContext)
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return IssuePrefill{}, &ProtocolError{PluginID: h.ID(), Detail: fmt.Sprintf("issueTemplate.prefill result is not valid JSON: %v", err)}
 	}
-	return IssuePrefill{Title: out.Title, Body: out.Body, Labels: out.Labels}, nil
+	return IssuePrefill(out), nil
 }
 
 // requestEventHook adapts a running plugin to RequestEventHook.
@@ -176,7 +176,7 @@ func (h requestEventHook) HandleRequest(ctx context.Context, event RequestEvent)
 	if out.Action == "" {
 		return RequestResponse{}, &ProtocolError{PluginID: h.ID(), Detail: `requestEvent.handle result is missing "action" (allow | deny | suggest)`}
 	}
-	return RequestResponse{Action: out.Action, Mutations: out.Mutations, Reason: out.Reason}, nil
+	return RequestResponse(out), nil
 }
 
 // eventHook adapts a running plugin to EventHook.
@@ -196,7 +196,7 @@ func (h eventHook) DeliverEvent(ctx context.Context, params EventDeliverParams) 
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return EventDeliverResult{}, &ProtocolError{PluginID: h.ID(), Detail: fmt.Sprintf("%s result is not valid JSON: %v", MethodEventDeliver, err)}
 	}
-	return EventDeliverResult{Accepted: out.Accepted, Detail: out.Detail}, nil
+	return EventDeliverResult(out), nil
 }
 
 // --- detector provider (add-detector-plugin-protocol) -----------------------------

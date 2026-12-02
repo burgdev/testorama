@@ -893,9 +893,7 @@ func (m *Model) resultDetailLines(r *resultDetailState, w, h int) []string {
 	treeH := maxInt(h-fixedHeader-2, 2) // history strip + the pane's own slack
 	if r.tree != nil {
 		r.ensureVisible(treeH)
-		for _, line := range r.tree.render(m, w, treeH, r.scroll) {
-			lines = append(lines, line)
-		}
+		lines = append(lines, r.tree.render(m, w, treeH, r.scroll)...)
 	} else {
 		lines = append(lines, m.theme.dim.Render("no steps"))
 	}
@@ -1772,9 +1770,7 @@ func (m *Model) helpSections() []helpSection {
 func (m *Model) keyPairs() [][2]string {
 	var out [][2]string
 	for _, s := range m.helpSections() {
-		for _, p := range s.pairs {
-			out = append(out, p)
-		}
+		out = append(out, s.pairs...)
 	}
 	return out
 }

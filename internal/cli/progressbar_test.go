@@ -156,7 +156,7 @@ func TestProgressBarFrameSequence(t *testing.T) {
 		t.Fatalf("frame sequence mismatch:\ngot:  %q\nwant: %q", got, want)
 	}
 	for _, frame := range []string{"\r\x1b[2K⠋", "\r\x1b[2K↷"} {
-		if !bytes.Contains([]byte(buf.String()), []byte(frame)) {
+		if !bytes.Contains(buf.Bytes(), []byte(frame)) {
 			t.Fatalf("missing frame %q", frame)
 		}
 	}

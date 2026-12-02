@@ -151,15 +151,15 @@ func TestIPRateLimiterBoundedCardinality(t *testing.T) {
 	l2.mu.Unlock()
 	_, _ = l2.Allow("10.9.9.9", base.Add(30*time.Second))
 	l2.mu.Lock()
-	if l2.lastSweep != swept {
+	if !l2.lastSweep.Equal(swept) {
 		t.Fatal("sweep re-ran inside the one-minute window - per-request O(n) cost is back")
 	}
 	l2.mu.Unlock()
 	// ...and one minute later it does run (full and idle entries drop).
 	_, _ = l2.Allow("10.9.9.9", base.Add(11*time.Minute))
 	l2.mu.Lock()
-	if l2.lastSweep == swept || len(l2.buckets) == 0 {
-		t.Fatalf("sweep did not run after the window: lastSweep moved=%v buckets=%d", l2.lastSweep == swept, len(l2.buckets))
+	if l2.lastSweep.Equal(swept) || len(l2.buckets) == 0 {
+		t.Fatalf("sweep did not run after the window: lastSweep moved=%v buckets=%d", !l2.lastSweep.Equal(swept), len(l2.buckets))
 	}
 	l2.mu.Unlock()
 }

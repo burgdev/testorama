@@ -162,9 +162,7 @@ func (m *Model) hlYAML(line string) string {
 
 // yamlKeyEnd finds the key's colon index (-1 when the line has no key).
 func yamlKeyEnd(t string) int {
-	if strings.HasPrefix(t, "- ") {
-		t = t[2:]
-	}
+	t = strings.TrimPrefix(t, "- ")
 	inQ := false
 	for i := 0; i < len(t); i++ {
 		switch t[i] {

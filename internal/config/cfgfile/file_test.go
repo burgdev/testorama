@@ -13,14 +13,6 @@ import (
 	"testing"
 )
 
-// useConfigFile pins an explicit config file for the test (FromEnv
-// resolves through Discover) and clears it on cleanup.
-func useConfigFile(t *testing.T, path string) {
-	t.Helper()
-	SetExplicitConfigFile(path)
-	t.Cleanup(func() { SetExplicitConfigFile("") })
-}
-
 // writeConfigFile writes a TOML fixture.
 func writeConfigFile(t *testing.T, name, content string) string {
 	t.Helper()
@@ -30,50 +22,6 @@ func writeConfigFile(t *testing.T, name, content string) string {
 	}
 	return path
 }
-
-// fullFile is a representative fixture touching every section.
-const fullFile = `
-[server]
-addr = "127.0.0.1:9001"
-base_url = "https://testorama.example"
-api_version = "latest"
-roles = "api"
-sse_poll_interval = "333ms"
-event_window = 8192
-rate_read_per_min = 777
-
-[db]
-url = "sqlite://./file.db"
-
-[storage]
-url = "fs://./file-objects"
-disk_cap = 0.5
-
-[ingest]
-auto_create_projects = false
-heartbeat_timeout = "11m"
-rate_per_min = 42
-
-[auth]
-mode = "single-admin"
-anonymous_read = true
-
-[observability]
-otel_endpoint = "off"
-metrics_max_series = 4242
-
-[jobs]
-sweep_interval = "45s"
-export_cap_rows = 1234
-export_job_ttl = "5m"
-max_export_jobs = 9
-
-[limits]
-max_body_mb = 11
-max_file_mb = 12
-max_multipart_parts = 13
-zip_bomb_factor = 14
-`
 
 // TestConfigFilePrecedence pins defaults < file < env: every fixture
 // knob applies when its env var is unset, and env unconditionally wins

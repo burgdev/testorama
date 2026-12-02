@@ -90,8 +90,8 @@ func validSettingName(name string) error {
 		return fmt.Errorf("invalid setting name %q", name)
 	}
 	for i, c := range name {
-		if !(c == '.' || c == '-' || c == '_' || c == ':' || (c >= 'a' && c <= 'z') ||
-			(c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+		if c != '.' && c != '-' && c != '_' && c != ':' && (c < 'a' || c > 'z') &&
+			(c < 'A' || c > 'Z') && (c < '0' || c > '9') {
 			return fmt.Errorf("invalid setting name %q (want [a-zA-Z0-9._:-])", name)
 		}
 		if c == ':' && (i == 0 || i == len(name)-1) {

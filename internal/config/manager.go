@@ -323,10 +323,6 @@ var importsKeyPaths = []string{
 	"imports.request_timeout",
 }
 
-// bootCriticalKeys are the overlay paths that only apply after restart.
-var bootCriticalKeys = []string{"db", "storage", "auth.mode", "auth.admin_token",
-	"auth.key_pepper", "base_url"}
-
 // bootCriticalFrom extracts the frozen startup values.
 func bootCriticalFrom(c *Config) *Config {
 	frozen := *c

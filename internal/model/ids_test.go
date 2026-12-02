@@ -117,7 +117,7 @@ func TestDeterministicIDAdversarialProperties(t *testing.T) {
 		t.Fatal("different timestamp must mint a different id")
 	}
 	later := DeterministicID(PrefixRun, ts+5, DefaultOrgID, "proj", "ref#1")
-	if !(a < later) {
+	if a >= later {
 		t.Fatalf("deterministic ids must sort by their timestamp: %s >= %s", a, later)
 	}
 }

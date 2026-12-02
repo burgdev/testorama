@@ -1332,7 +1332,7 @@ and is better described.
       nine keys this wave drops (six in Z5, three in Z6) lower in that
       one write. The committed-tree battery on this landing is owed to
       the next quiet box.)
-- [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 77 findings, 48 files; the
+- [x] 4. WAVE 4, Z7 ALONE (design 4.7; 77 findings, 48 files; the
       STARTED (2026-12-02, the master): Z7 alone, one lane on GLM,
       visible, in its own clone on 9b119110 (mechanical is the first
       class to visit Z7). The lane reads its class findings on a FRESH
@@ -1382,6 +1382,416 @@ and is better described.
       mutation over M-M3 and
       M-M5 (the reviewer re-plants both).
 
+      (THE Z7 WAVE, DONE 2026-12-02 15:40, in the clone
+      `$HOME/.tmp-ci/lm7-clone` on `design-testorama-allure-architecture`,
+      cut from `f586aa15` (the briefed `d353c469` plus one ledger commit,
+      `openspec/FOLLOWUPS.md` alone: the Go tree, the baseline and the
+      justfile identical); the code at `3e0a9095`.
+      44 files, 97 lines added, 227 removed; nothing outside Z7. The
+      copy: `$HOME/.tmp-ci/lm7-baseline.txt`; every log under
+      `$HOME/.tmp-ci/lm7-logs/`. THE READINGS ARE FRESH (the spec
+      fix-lint-gate-fresh-cache, R-C1; its script task not landed, so
+      the lane passed `GOLANGCI_LINT_CACHE=$(mktemp -d)` as a command
+      prefix to every linter run, its own and the script's, and read
+      the load before and after each). THE RECONCILIATION: the born
+      JSON (`flg-R4.json`, 2026-11-29) holds 77 class findings in Z7's
+      48 files; the lane's own fresh JSON on the cut
+      (`$HOME/.tmp-ci/lm7-born.json`, 12:55, 123 s, `Report.Warnings`
+      empty, 1626 findings in 161 keys: the fresh-cache spec's own
+      reading) holds 77 in the same 48 files, every one on its born line
+      with the same linter and text (the two lists byte for byte
+      identical, `lm7-z7-born.txt` against `lm7-z7-mine-before.txt`): 77
+      on the born line, 0 moved, 0 gone, 0 new. Against the committed
+      file that fresh reading differs on two keys alone, the context
+      class's (`internal/server contextcheck 1` read 7,
+      `internal/triage contextcheck 48` read 50: R-C2's correction, not
+      landed). THE RESULT: 70 findings paid (57 product, 13 test), 3
+      BLOCKED and routed (below), 4 held (task 6's); the zone's 31
+      class keys: 26 DROPPED, 1 LOWERED, 4 standing with their findings
+      (the BLOCKED one's and the two held files').
+
+      THE PRODUCT FILES FIRST (60 findings: 57 paid, 3 BLOCKED), the
+      move first (task 4's order). (1) THE MOVE (15 `unused`, 3.1(a),
+      M-M3): `plainBackend` and its fourteen methods, `ui.go:74` to
+      `:104`, cut and pasted into `styled_none.go`, the file behind the
+      `nostyle` tag that constructs it (`styled_none.go:12` the type's
+      only namer in the tree, grepped; nothing outside `internal/cli`
+      names it); `fmt` and `sync` follow the family (`styled_none.go`
+      imports `fmt`, `io`, `sync`), `ui.go` keeps both (the interface's
+      `spinnerLoop` signature and the plain core). The moved comment
+      CORRECTED: the type backs the `nostyle` build alone, this file
+      being its only constructor, the default build rendering its plain
+      path through `lipglossBackend` (styled.go) with the color profile
+      forced to plain, so both paths write the same bytes; its old
+      sentence "AND every non-TTY run of the default build" was false
+      at HEAD (`styled.go:58` to `:64` builds `lipglossBackend` for
+      every writer). The interface's doc (`ui.go:41` to `:46` after
+      the edit) CORRECTED with it: the plain family lives in
+      `styled_none.go` and answers the `nostyle` build alone; under the
+      default tags the backend owns both paths. No directive written
+      (the package's one directive is the pre-existing `gosec` one at
+      `progressbar_unix.go:28`, L5's). M-M3 (`lm7-m3-mutant-thin.log`):
+      in the scratch copy `$HOME/.tmp-ci/lm7-scratch` with the family
+      deleted from `styled_none.go`, `just build thin` FAILS rc=1,
+      `internal/cli/styled_none.go:16:55: undefined: plainBackend`; the
+      reach BEFORE the move, the same deletion on HEAD's two files:
+      `just build thin` FAILS rc=1, `styled_none.go:12:55: undefined:
+      plainBackend` (`lm7-m3-before-thin.log`). The lane's tree:
+      `just build` green (`lm7-build.log`), `just build thin` green
+      (8.14 MB, 236 packages, charm/server/db hits 0;
+      `lm7-build-thin.log`), `just build srv` green (49.99 MB, 699
+      packages; `lm7-build-srv.log`), `just testf '.' ./internal/cli` ok
+      1.034s (`lm7-testf-internal_cli.log`), and the same package
+      under the flavor that reaches the family, `GOFLAGS=-tags=nostyle
+      just testf '.' ./internal/cli` ok 1.032s on the scratch
+      (`lm7-cli-nostyle-testf.log`). (2) THE DEAD DECLARATIONS (14
+      `unused`, 3.1(d); the grep over every Go file of the tree names
+      no holder in any tagged file, the package's files import no
+      `reflect`, and the plugin host is no plugin glue), each deleted
+      with its comment: `cmd/devtool/delegates.go:19` `planCommon` (born
+      `49239b10`, never a reference: the planners take `*commonOpts`);
+      `cmd/devtool/exec.go:256` `runNative` (born the same, never a
+      call: the non-just runners call `runStream` directly);
+      `internal/auth/middleware.go:1050` `hexVal` (no doc comment; born
+      `297a38f7` with no caller in `auth`; the `hexVal` of
+      `internal/tui/wash.go:73` is the tui's own);
+      `internal/config/manager.go:327` `bootCriticalKeys` (born
+      `297a38f7`, never a reference: `freezeBoot` names the six fields
+      themselves); `internal/live/manager.go:129` `.lifecycle` and
+      `:130` `.seen` (fields of `activityState`, no tag, no decoder:
+      never set, never read) and `:436` `evt` (a local alias of
+      `outboxEvt`, never used, the line deleted); the `activity` map
+      that held the `activityState` values went with its type and its
+      initializer line (`:147`, `:172`): born `86a46be4` and never
+      read or written after `New` in any historical line
+      (`git log -S'm.activity'` is empty), the live rate cap being
+      `actSilent` and `activityEvery` (THE LANE'S DECISION, recorded:
+      the design names the two fields; an empty struct's map read by
+      nothing is a shape no reader understands, so the map, the type
+      and the initializer line went with them; a deletion, proven by
+      the package's build and tests); `internal/ops/retention.go:226`
+      `ruleAction.matched` (born `83812a75`, never set: the literal at
+      `:234` sets `keep` and `ttlDays`, the unmatched answer being the
+      nil return; no tag); `internal/reports/synthesize.go:803`
+      `suiteGroupChain` (born `04e507be`, never a reference; the live
+      `suitePath` spells its three labels itself) and `:1514`
+      `convertSteps` (born `04e507be`, its last caller gone at
+      `4589d23e`; deleted with its doc, and the one sentence naming it
+      in `convStageList`'s doc, `:1705`, now reads `convStepList`, the
+      function the stages and the steps share); `internal/tui/keys.go:60`
+      `isBack` (born `0828ebe9` with one caller, removed at
+      `7860cd63`); `internal/tui/steps.go:177` `toggleAt` (born
+      `0828ebe9`, never a call: the keyboard path toggles at the
+      cursor); `internal/tui/model.go:416` `frameGeom.paneH` (born
+      `0828ebe9`, never set nor read; the literal at `render.go:37` is
+      keyed) and `:1778` `(*Model).applySearch` (born `0828ebe9`, never
+      a call: `handleSearchKey`, `view.go:714` and `:720`, writes the
+      two lines itself; deleted with its doc). (3) THE DIRECTIVES (2
+      `nolintlint`, 3.5): `internal/tui/wire.go:380` `//nolint:revive`
+      (no reason, and `revive` is not enabled in `.golangci.yml`: it
+      suppresses nothing; the directive deleted, the line kept);
+      `internal/tui/termios_unix.go:20` the `gosec` directive on the
+      `ioctl` signature line (unused for gosec; the file's one gosec
+      finding sits on `:21` under its own directive, which stays): the
+      directive deleted, and the lane's AFTER JSON holds no gosec
+      finding on `:20` or its neighbour (`lm7-after.json`), so none
+      moved. (4) THE QUICKFIXES BY HAND (24 `staticcheck` in the
+      product files, 3.3; the linter's sentence kept): QF1001 (De
+      Morgan, 12 product sites), the condition rewritten so the first
+      offending byte or the refusal is read directly:
+      `internal/auth/oidc.go:320` `u.Scheme != "https" && (u.Scheme !=
+      "http" || !loopback)` (a non-https scheme is refused unless it is
+      http on a loopback host); `internal/auth/scope.go:44`,
+      `internal/model/milestones.go:187`, `internal/model/model.go:285`,
+      `internal/model/proptypes.go:312`, `internal/plugin/token.go:138`
+      and `internal/config/settings.go:93` (the character-class
+      negations: `c != '-' && c != '_' && (c < 'a' || c > 'z') && ...`,
+      each char class the same set); `internal/cli/progressbar.go:93`
+      `v != "" && (k != "CI" || !strings.EqualFold(v, "false"))`;
+      `internal/ingest/service.go:383` `(c < '0' || c > '9') && (c <
+      'a' || c > 'f')` (the sha256 alphabet's lowercase half);
+      `internal/notify/validate.go:30` `(kind != "user" && kind !=
+      "group" && kind != "project") || rest == ""`;
+      `internal/orgs/settings.go:96` `value != "" &&
+      !strings.HasPrefix(value, "http://") && !strings.HasPrefix(value,
+      "https://")`; `internal/tui/view.go:1493` `(m.view !=
+      viewRunDetail || m.detail == nil || (!m.detail.grouped &&
+      !m.detail.picker))`, both levels pushed (the inner `!(a || b)`
+      would read as the next finding). QF1002 (tagged switch, 2):
+      `internal/metrics/query.go:744` `switch err { case nil: ... case
+      sql.ErrNoRows: ... default: ... }`, the branches unchanged;
+      `internal/tui/api.go:344` `switch c := s[i]; c {` with `case
+      '[':`, `case ']':`, `case 'P', 'X', '^', '_':`, the branches
+      unchanged (the three case comments' dashes replaced by colons:
+      the copy law on a changed line). QF1012 (3): `internal/reports/shell.go:151`,
+      `:154`, `:160` `fmt.Fprintf(&b, ...)` for
+      `b.WriteString(fmt.Sprintf(...))` (M-M7: the shell family green,
+      `TestShellInlineOptionsNoScriptBreakout`, `TestShellBenignShapeUnchanged`
+      among them, the bytes identical by the linter's definition). S1011
+      (3): `internal/tui/render.go:896` `lines = append(lines,
+      r.tree.render(m, w, treeH, r.scroll)...)`, `:1775` `out =
+      append(out, s.pairs...)`, and `internal/reports/synthesize.go:1373`
+      `bodySteps = append(bodySteps, attachments...)`; S1016 (3): `internal/plugin/hooks.go:159`,
+      `:179`, `:199` `IssuePrefill(out)`, `RequestResponse(out)`,
+      `EventDeliverResult(out)` for the field-by-field literals (the
+      wire types `issuePrefillResult`, `requestEventResult`,
+      `eventDeliverResult` mirror the host types field for field and
+      tag for tag, `protocol.go:419` to `:525`, and each literal copied
+      every field: the conversion is the same value; it stays legal
+      while they stay identical, which is the point of the mirror);
+      S1017 (1): `internal/tui/highlight.go:165` `t =
+      strings.TrimPrefix(t, "- ")` for the guarded `t = t[2:]` (the
+      prefix is two ASCII bytes). (5) THE DEAD STORE (1 `ineffassign`,
+      R-LM-3): `internal/ops/gc.go:367` `ttlDays := -1` to `var
+      ttlDays int`: every path to the read either assigns it (the rule
+      hit, the large branch, the default) or `continue`s (the exempt
+      hit), so the `-1` was never read, truly overwritten, removed.
+      (6) SA9009: `internal/plugin/protocol.go:29` the prose line
+      `// go:generate renders ...` reworded to `// The go:generate
+      directive renders ...` (never closing the space, the sonnet
+      ruling): `go generate -x ./internal/plugin/` in the scratch runs
+      ONE command (`go run ./gendocs -root ../..`), rc=0, and its diff
+      is empty (the status before and after identical;
+      `lm7-generate.log`, `lm7-generate-x.log`). (7) BLOCKED, ROUTED,
+      NOT FIXED (3 findings; each read as a product question, the
+      proposal's law): `internal/config/cfgfile/file.go:631` SA4004
+      ("the surrounding loop is unconditionally terminated"): the
+      `for _, k := range md.Undecoded()` loop of `validateConfigFile`
+      ends at its first turn, both of its branches returning an error
+      naming the current key (with a suggestion, else the known
+      sections); the reading FOR the intent: the function is a chain
+      of first-error returns (the secrets loop above it returns at the
+      first secret the same way), every path names the key it holds,
+      and no test pins two unknown keys in one file
+      (`file_test.go:227` to `:230`, one each); the reading AGAINST:
+      nothing in the doc says the first unknown key alone is reported,
+      and a user with three typos sees one at a time; the two rulings,
+      for the owner: (a) the early end is the intent: the loop is
+      written as the single pass it is (`if undecoded :=
+      md.Undecoded(); len(undecoded) > 0 { got := undecoded[0].String()
+      ... }`), behaviour-preserving, this class's fix in a fix round;
+      (b) every unknown key was meant to be reported: a behaviour
+      change, the product ledger's (item 8). The key
+      `internal/config/cfgfile staticcheck 1` stands until ruled.
+      `internal/plugin/dispatch.go:122` and `events.go:94` SA4006
+      ("this value of log is never used"): `NewTransformDispatcher` and
+      `NewEventDispatcher` take `log *slog.Logger` ("log may be nil
+      (host logger)"), fall back to `h.log` when it is nil, and then
+      build the struct with `log: slog.Default()`, so the parameter
+      and the fallback are never read (born so at `4017b626`; the same
+      commit `664812e2` for the events dispatcher); the production
+      caller passes the server's logger (`routes_plugin.go:417`,
+      `s.log`), which the dispatcher ignores: its two dead-letter
+      warnings (`dispatch.go:328`, `events.go:262`) go through
+      `slog.Default()` (the bridge the binaries install,
+      `cmd/testorama/main.go:265`), not through the logger it was
+      given. A value that was meant to be written (into the struct)
+      and is not: BLOCKED. The two rulings, for the owner: (a) the
+      dispatcher carries the logger it is given (`if log == nil { log
+      = slog.Default() }` around the host fallback, then `log: log`):
+      a behaviour change in which handler and attributes those
+      warnings carry, the product ledger's; (b) `slog.Default()` is
+      the intent: the parameter, its doc sentence and the fallback go
+      (fifteen call sites pass `nil` or `s.log`). The key
+      `internal/plugin staticcheck` reads 2 until ruled. M-M4: not
+      owed in Z7 (no assertion restored: the one test dead store
+      below was dropped, its value re-stored before any read).
+
+      THEN THE TEST FILES (13 paid of 17; the held 4 are task 6's):
+      `internal/ids/sequencer_pentest_test.go:43` (`ineffassign` and
+      SA4006 on `lastMS`, one edit): the first store deleted and the
+      second (`:60` after the edit) made the declaration (`lastMS, _,
+      _ := decode(...)`), the same id decoded twice, the first value
+      never read (R-LM-3: truly overwritten, dropped; no status, no
+      assertion at stake); `internal/auth/ratelimit_test.go:161` and
+      `:162` QF1009 (inside `TestIPRateLimiterBoundedCardinality`):
+      `l2.lastSweep.Equal(swept)` on the `if` line and
+      `!l2.lastSweep.Equal(swept)` as the Fatalf's `moved` argument,
+      for the two `==` comparisons (the sweep's presence compared by
+      the instant, the truthier comparison); THE LANE'S DECISION,
+      recorded: the third comparison of the same pair, `:154`'s
+      `l2.lastSweep != swept`, unflagged (the linter reads `==` only),
+      rewritten the same way (`!l2.lastSweep.Equal(swept)`) so the
+      test compares one pair one way; `just testf '.' ./internal/auth`
+      green below);
+      `internal/config/cfgfile/file_test.go:18` `useConfigFile` and
+      `:35` `fullFile` (born `983edcc8` in package `config`'s file
+      with their callers; copied into the new package `cfgfile` at
+      `a48e492f` while the callers stayed in `internal/config`
+      (`file_test.go:24`, `:41`, that package's own live copies): no
+      caller ever in `cfgfile`; both deleted with their comments,
+      `fullFile` a forty-two-line fixture); `cmd/gendocs-cli/main_test.go:65` the `gosec,noctx`
+      multi-liner reduced to its `gosec` half with the G204 part of
+      its reason (`//nolint:gosec // G204: the suite's own build of
+      ./cmd/testorama (the _docs-cli recipe's command) into the
+      directory TestMain records; never a path from elsewhere`), the
+      `noctx` half and its context clause dropped (R-L3);
+      `internal/cli/progressbar_test.go:159` S1030 `buf.Bytes()`;
+      `internal/mcp/hosted_test.go:95` ST1013
+      `http.StatusText(http.StatusBadGateway)` (the flagged literal,
+      the argument; `ae.Status` is an `int` field and its `502`
+      comparison stays; M-M7: the same 502 on the wire);
+      `internal/model/ids_test.go:120` QF1001 `if a >= later` for
+      `if !(a < later)` (the linter's comparison form; the same
+      assertion: the ids sort by their timestamp);
+      `internal/notify/router_test.go:95` S1001 `copy(out, a.rows)`;
+      `internal/offline/export_breakout_test.go:28` S1039 the raw
+      string without `fmt.Sprintf` (no verbs, no arguments; the
+      `fmt` import only it used deleted with it);
+      `internal/reports/conformance_attachments_test.go:377`
+      `contextsOf` (born `3a41ba98` with one caller, removed at
+      `64a1dd39`; no doc comment). NOT TOUCHED, the held files:
+      `internal/db/orgs_stamp_test.go:649` (the `err` pair) and
+      `internal/ops/jobs_test.go:276`, `:278` (the two `errcheck`
+      directives): task 6's.
+
+      THE KEYS, before and after (the committed file's key lines
+      against two fresh readings of `3e0a9095`, which agree on every
+      line but one: the lane's AFTER JSON, `lm7-evidence-afterjson.diff`,
+      and the script's own `write` in born mode on a scratch route,
+      `$HOME/.tmp-ci/lm7-born-mode.txt`, absent, every key written and
+      none compared, R-C2's procedure; `lm7-evidence.diff`). DROPPED,
+      26: `cmd/devtool unused 2`; `cmd/gendocs-cli nolintlint 1`;
+      `internal/auth staticcheck 4`, `unused 1`; `internal/cli
+      staticcheck 2`, `unused 15`; `internal/config staticcheck 1`,
+      `unused 1`; `internal/config/cfgfile unused 2`; `internal/ids
+      ineffassign 1`, `staticcheck 1`; `internal/ingest staticcheck 1`;
+      `internal/live unused 3`; `internal/mcp staticcheck 1`;
+      `internal/metrics staticcheck 1`; `internal/model staticcheck 4`;
+      `internal/notify staticcheck 2`; `internal/offline staticcheck 1`;
+      `internal/ops ineffassign 1`, `unused 1`; `internal/orgs
+      staticcheck 1`; `internal/reports staticcheck 4`, `unused 3`;
+      `internal/tui nolintlint 2`, `staticcheck 5`, `unused 4`.
+      LOWERED, 1: `internal/plugin staticcheck 7` to `2` (the two
+      BLOCKED `log` stores). STANDING, 4, their findings named above:
+      `internal/config/cfgfile staticcheck 1`; `internal/db
+      ineffassign 1`, `staticcheck 1`; `internal/ops nolintlint 2`.
+      No other key moved: the 873 non-class findings of Z7's files are
+      the same 873 by file, linter and text (the 95 in the 44 touched
+      files: 79 on their line, 16 re-numbered by the edits above them,
+      0 new, 0 gone; `lm7-nonclass-renumber.txt`), and every key
+      outside the zone reads the committed number but the two the
+      fresh cache names: `internal/server contextcheck 1` read 7 and
+      `internal/triage contextcheck 48` read 50 (the context class's
+      eight residue findings, the fresh-cache spec's R-C2 and R-C3;
+      present in the lane's born reading too), and in ONE of the three
+      fresh runs `internal/ingest gosec 68` read 105 (the G701
+      variance, R-C4: the gosec class's and the master's experiment;
+      the other two runs read 68). THE TOTAL: 1626 findings in 161
+      keys at the cut, 1556 in 135 on the committed tree (the
+      born-mode file reads 1593 in 135: the G701 outlier's 37).
+      THE ROUTE, AND ITS REFUSAL (named, not worked around): `write`
+      on the copy (`lm7-write.log`), read on a fresh private cache,
+      REFUSED: "RED: internal/server contextcheck: counted 7, recorded
+      1", "RED: internal/triage contextcheck: counted 50, recorded
+      48", "write: refused, 2 key(s) would rise; nothing written". The
+      rise is the context class's, present in every fresh reading and
+      all in files outside this zone, and the script refuses any rise;
+      the copy therefore still equals the committed file (sha256
+      `32b65ac1`, `lm7-copy-origin.txt`) and could not be lowered by
+      the tool; no count was moved by hand (R-C5: the master's `write`
+      at landing meets the same rise until the fresh-cache change's
+      task 2 lands). The evidence above is the script's own born-mode
+      reading and the lane's JSON, never an edit. THE GATE:
+      `GOLANGCI_LINT_CACHE=<fresh> LINT_BASELINE=$HOME/.tmp-ci/lm7-baseline.txt
+      just lint` rc=1 (`lm7-lint-gate-text.log`, the verdict lines
+      `lm7-lint-gate-verdict.txt`): "RED: internal/server contextcheck:
+      counted 7, recorded 1" and "RED: internal/triage contextcheck:
+      counted 50, recorded 48" (the context class's), then the 27
+      fell-without-lowering lines that ARE this lane's lowering, each
+      with both numbers (26 keys "counted 0, recorded N" and
+      `internal/plugin staticcheck: counted 2, recorded 7`), and "29
+      key(s) above the baseline (/home/tobias/.tmp-ci/lm7-baseline.txt,
+      2026-12-02)": the rule working as design 6 says, no thirtieth
+      line, so no other key moved; `internal/ingest gosec` read 68 in
+      this run. M-M2: the AFTER JSON (`$HOME/.tmp-ci/lm7-after.json`,
+      `Report.Warnings` empty, 1556 findings in 135 keys) holds 7
+      class findings in the zone and no more (`lm7-z7-after.txt`): the
+      3 BLOCKED (`cfgfile/file.go:631`, `plugin/dispatch.go:122`,
+      `plugin/events.go:94`) and the 4 held; ZERO in the other 45
+      files of the zone; `internal/cli` holds no `unused` finding.
+      M-M1 (`just testf`, one run per touched package, the tree
+      `3e0a9095`, every run green on the first pass, the logs
+      `lm7-testf-<package>.log` and the summary
+      `lm7-testf-summary.txt`; the box shared, the load 3 to 37 over
+      the two hours): `./cmd/devtool` ok 1.063s; `./internal/cli` ok
+      1.034s; `./internal/config` ok 248.5s; `./internal/config/cfgfile`
+      ok 1.045s; `./internal/ids` ok 1.139s; `./internal/live` ok
+      604.3s; `./internal/mcp` ok 2.253s; `./internal/metrics` ok
+      442.0s; `./internal/model` ok 1.057s; `./internal/notify` ok
+      286.1s; `./internal/offline` ok 123.8s; `./internal/orgs` ok
+      378.8s; `./internal/plugin` ok 192.0s; `./internal/reports` ok
+      157.7s; `./internal/tui` ok 14.5s; `./cmd/gendocs-cli` ok 6.364s
+      (the suite builds the fat binary itself); the three heavy rows of
+      `scripts/test-heavy.txt` each alone under its own ceiling:
+      `just testf '.' ./internal/auth 25m` ok 1390.4s on the
+      RE-RUN (the first run hit the ceiling at load 3 to 37, red by
+      the timeout alone: the alarm fired inside `TestUserCRUD`'s
+      bcrypt under `-race`, no test red, `lm7-testf-internal_auth.log`;
+      the heavy list's own reading for the package is 13.9 min alone on
+      a quiet box, green in the quiet run alone of its eleven,
+      `scripts/test-heavy.txt:83` to `:90`; the re-run began at load
+      1.3 and read 10.1 after another lane's spike to 18.6 in between,
+      `lm7-testf-internal_auth.rerun.log`);
+      `just testf '.' ./internal/ingest 25m` ok 1356.4s (22.6 min,
+      the load 3.7 before and 8.6 after);
+      `just testf '.' ./internal/ops 25m` ok 1263.1s (21.0
+      min, the load 5.2 before and 8.7 after). `just build`
+      green (`lm7-build.log`), `just vet` green (`lm7-vet.log`),
+      gofmt clean over the tracked Go files (`lm7-gofmt.log`). M-M5
+      (`lm7-m5-planted.log`, `lm7-m5-removed.txt`): a scratch void
+      directive (the dashed form) planted at `internal/tui/keys.go:2`
+      of the scratch copy failed `scripts/lint-baseline.sh check`
+      before the linter ran, naming file and line ("void //nolint
+      directive at internal/tui/keys.go:2: the linter list is read up
+      to the first //; write //nolint:<linter> // <reason>", then
+      "RED: 1 void //nolint directive(s), nothing linted", rc=1);
+      removed, the file's sha256 identical before and after
+      (`7cf2d872`); the lane wrote one directive's half and it parses
+      (`Report.Warnings` empty on every JSON). ONE LANE SLIP, NAMED:
+      the scratch copy was cut before the code commit, so the
+      `git checkout` that removed the plant restored `f586aa15`'s
+      `keys.go` (the sha256 mismatch showed it); the file was copied
+      back from the clone and verified byte-identical to the committed
+      version; the clone itself was never planted in. M-M6:
+      `scripts/lint-baseline.txt` untouched (`git diff --quiet HEAD --
+      scripts/lint-baseline.txt` rc=0); the verdict line names the
+      copy. The vocabulary gate "vocab: OK" on the lane's tree, 3034
+      files (`lm7-vocab.log`); no em-dash on an added line (the grep
+      over the diff: 0; the three case comments of `tui/api.go`
+      rewritten with colons); `npx --no-install openspec validate
+      fix-lint-mechanical --strict` ends `Change 'fix-lint-mechanical' is
+      valid`, with this note in the file (`lm7-validate.log`). THE COMMITS carry
+      the identity the clone resolves with the author variables unset,
+      as the brief said (the Z1 and Z3 lanes' form); the master lands
+      by pathspec: the forty-four files, then this note. OUTSIDE THE
+      ZONE OR THE CLASS, NAMED, NOT FIXED: the orphaned doc comment in
+      `internal/config/cfgfile/file_test.go` (`:26` to `:28` after the
+      edit: "TestConfigFilePrecedence pins ...", the test itself in
+      package `config`, `internal/config/file_test.go:88`), prose no
+      linter reports; `internal/tui/termios_unix.go:16` to `:18`, a
+      comment carrying an em-dash (prose, unchanged); the pre-existing
+      `//nolint:revive // explicit empty array (CLI parity)` at
+      `internal/reports/shell.go:115`, with its reason and no finding
+      of this class; `scripts/lint-baseline.sh` not yet reading its
+      own private cache (the fresh-cache change's task 1, the lane's
+      prefix standing in); the two context keys and the G701 variance
+      (above). STOPPED BEFORE THE REVIEW (sonnet by mutation is the
+      master's; the reviewer re-plants M-M3 and M-M5.))
+
+      (LANDED 2026-12-02, the master: the code 3e0a9095 applied by pathspec
+      onto 5bf61b23; the review of record
+      `_work/briefs/code-review-lint-mechanical-z7.round1.md` APPROVED:
+      the move's two mutants reproduced, five dead declarations proven
+      across every .go file regardless of tag, the De Morgan rewrites
+      exact by an exhaustive old-versus-new scratch test, the three
+      refused keys none of Z7's. THE MASTER'S LEDGER CORRECTED on the
+      reviewer's N1: the `isBack` family was PAID and proven, not
+      blocked; the blocked findings are the two rulings Q-M1 and Q-M2,
+      the owner's. N2 routed: the `oidc.go:320`, `scope.go:44` and
+      `reports/shell.go` rewrites are pinned by no test (the gap
+      predates the lane). THE BASELINE COMMIT IS DEFERRED to the
+      fresh-cache landing, with wave 3's.)
 - [x] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (zone C,
       the master alone). The wave's code lands by strict pathspec; on
       the committed tree the master runs `bash scripts/lint-baseline.sh

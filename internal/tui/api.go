@@ -341,8 +341,8 @@ func skipEscape(s string, i int) int {
 	if i >= len(s) {
 		return i
 	}
-	switch c := s[i]; {
-	case c == '[': // CSI — params/intermediates then a final 0x40–0x7E
+	switch c := s[i]; c {
+	case '[': // CSI: params/intermediates then a final 0x40-0x7E
 		i++
 		for i < len(s) && s[i] >= 0x20 && s[i] <= 0x3f {
 			i++
@@ -351,7 +351,7 @@ func skipEscape(s string, i int) int {
 			i++
 		}
 		return i
-	case c == ']': // OSC — BEL or ST (ESC \) terminated
+	case ']': // OSC: BEL or ST (ESC \) terminated
 		i++
 		for i < len(s) {
 			if s[i] == 0x07 {
@@ -363,7 +363,7 @@ func skipEscape(s string, i int) int {
 			i++
 		}
 		return i
-	case c == 'P' || c == 'X' || c == '^' || c == '_': // DCS/SOS/PM/APC — ST terminated
+	case 'P', 'X', '^', '_': // DCS/SOS/PM/APC: ST terminated
 		i++
 		for i < len(s) {
 			if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '\\' {

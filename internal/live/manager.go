@@ -125,11 +125,6 @@ type progressState struct {
 	pending  bool
 }
 
-type activityState struct {
-	lifecycle string
-	seen      bool
-}
-
 // Manager owns the SSE hub, the outbox tailer, and the finisher loop.
 type Manager struct {
 	db  *db.DB
@@ -144,7 +139,6 @@ type Manager struct {
 
 	progMu    sync.Mutex
 	progress  map[string]*progressState
-	activity  map[string]activityState
 	actSilent time.Time // last activity-frame emission time (rate cap)
 
 	// waker is the bridge's wake channel (nil unless the notify bridge
@@ -168,8 +162,7 @@ func New(d *db.DB, opt Options) *Manager {
 		opt.SweepInterval = defaultSweep
 	}
 	m := &Manager{db: d, opt: opt, log: slog.Default(),
-		subs: map[*subscriber]struct{}{}, progress: map[string]*progressState{},
-		activity: map[string]activityState{}}
+		subs: map[*subscriber]struct{}{}, progress: map[string]*progressState{}}
 	if m.bridgeEnabled() {
 		m.waker = newWake()
 	}
@@ -433,7 +426,6 @@ func (m *Manager) tail(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
-	type evt = outboxEvt
 	var batch []outboxEvt
 	scanMax := cursor // the table's max id in this statement's snapshot
 	for rows.Next() {

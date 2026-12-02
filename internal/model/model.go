@@ -282,8 +282,8 @@ func ValidLabelKind(kind string) bool {
 		return false
 	}
 	for _, c := range kind {
-		if !(c == '-' || c == '_' || c == '.' || (c >= 'a' && c <= 'z') ||
-			(c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+		if c != '-' && c != '_' && c != '.' && (c < 'a' || c > 'z') &&
+			(c < 'A' || c > 'Z') && (c < '0' || c > '9') {
 			return false
 		}
 	}

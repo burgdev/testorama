@@ -373,11 +373,3 @@ func describeLinks(links []attLink) string {
 	}
 	return strings.Join(parts, ", ")
 }
-
-func contextsOf(links []attLink) []string {
-	out := make([]string, 0, len(links))
-	for _, l := range links {
-		out = append(out, l.name+"->"+l.context)
-	}
-	return out
-}

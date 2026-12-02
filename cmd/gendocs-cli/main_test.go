@@ -62,7 +62,7 @@ func TestMain(m *testing.M) {
 // buildTestorama builds the fat binary to out, the way the _docs-cli
 // recipe does (go build -o <bin> ./cmd/testorama, from this package).
 func buildTestorama(out string) ([]byte, error) {
-	//nolint:gosec,noctx // the suite's own build of ./cmd/testorama (the _docs-cli recipe's command) into the directory TestMain records, before any test exists to own a context; never a path from elsewhere
+	//nolint:gosec // G204: the suite's own build of ./cmd/testorama (the _docs-cli recipe's command) into the directory TestMain records; never a path from elsewhere
 	build := exec.Command("go", "build", "-o", out, "./"+filepath.Join(root, "cmd", "testorama"))
 	build.Dir = "."
 	return build.CombinedOutput()

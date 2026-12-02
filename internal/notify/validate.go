@@ -27,7 +27,7 @@ const (
 func ValidateSubscription(sub *Subscription) error {
 	sub.Audience = strings.TrimSpace(sub.Audience)
 	if kind, rest, ok := strings.Cut(sub.Audience, ":"); !ok || sub.Audience == "" ||
-		!(kind == "user" || kind == "group" || kind == "project") || rest == "" {
+		(kind != "user" && kind != "group" && kind != "project") || rest == "" {
 		return fmt.Errorf("audience %q must be user:<id>, group:<name> or project:<id>", sub.Audience)
 	}
 	if len(sub.Audience) > maxAudienceLen {

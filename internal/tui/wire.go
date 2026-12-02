@@ -377,7 +377,7 @@ type resultDetailDoc struct {
 	Attachments []attLink   `json:"attachments"`
 	History     []histEntry `json:"history"`
 	Retries     []histEntry `json:"retries"`
-	Labels      []struct {  //nolint:revive
+	Labels      []struct {
 		Name  string `json:"name"`
 		Value string `json:"value"`
 	} `json:"labels"`

@@ -8,7 +8,6 @@ package offline
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +24,7 @@ func TestExportShellBreakoutFree(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "11111111-1111-4111-8111-111111111111-result.json"), []byte(res), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ex := fmt.Sprintf(`{
+	ex := `{
 	  "name":   "x</script><script>alert(1)</script>",
 	  "type":   "ci",
 	  "buildName":  "y</script><script>alert(2)</script>",
@@ -33,7 +32,7 @@ func TestExportShellBreakoutFree(t *testing.T) {
 	  "reportName": "z</script><script>alert(3)</script>",
 	  "reportUrl":  "javascript:alert(4)",
 	  "buildUrl":   "https://e/</script><script>alert(5)</script>"
-	}`)
+	}`
 	if err := os.WriteFile(filepath.Join(dir, "executor.json"), []byte(ex), 0o644); err != nil {
 		t.Fatal(err)
 	}

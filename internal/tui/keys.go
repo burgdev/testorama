@@ -56,9 +56,6 @@ func resolveMove(s string) move {
 // isActivate reports the open/expand keys.
 func isActivate(s string) bool { return s == "enter" || s == "l" || s == "right" }
 
-// isBack reports the back keys.
-func isBack(s string) bool { return s == "esc" || s == "h" || s == "left" }
-
 // applyMove moves a cursor (index into rows) by one resolved intent,
 // clamped to [0, n-1]. half is the half-page step, page the full page.
 func applyMove(cur, n, page int, m move) int {

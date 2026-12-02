@@ -364,7 +364,7 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 			rows.Close()
 			return err
 		}
-		ttlDays := -1
+		var ttlDays int
 		if act := evalRules(rules, name, mime, caseName); act != nil {
 			if act.keep {
 				continue // exempt until the result row itself expires

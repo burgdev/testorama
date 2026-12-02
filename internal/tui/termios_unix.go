@@ -17,7 +17,7 @@ import (
 // ioctl is the raw syscall trampoline (SYS_IOCTL on both targets).
 // The unsafe pointer pass is the termios contract itself — the kernel
 // reads/writes the struct in place (audited, fix-cross-build).
-func ioctl(fd uintptr, req uintptr, t *termios) error { //nolint:gosec // deliberate raw ioctl — the struct IS the argument
+func ioctl(fd uintptr, req uintptr, t *termios) error {
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, req, uintptr(unsafe.Pointer(t))) //nolint:gosec // same deliberate pass, same audit
 	if errno != 0 {
 		return errno

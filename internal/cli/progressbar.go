@@ -90,7 +90,7 @@ func RunningUnderCI() bool { return runningUnderCI(os.Getenv) }
 
 func runningUnderCI(getenv func(string) string) bool {
 	for _, k := range ciEnvVars {
-		if v := getenv(k); v != "" && !(k == "CI" && strings.EqualFold(v, "false")) {
+		if v := getenv(k); v != "" && (k != "CI" || !strings.EqualFold(v, "false")) {
 			return true
 		}
 	}

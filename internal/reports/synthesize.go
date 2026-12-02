@@ -800,8 +800,6 @@ func (s *Snapshot) categories() map[string]any {
 
 // --- tree ---------------------------------------------------------------------
 
-const suiteGroupChain = "parentSuite→suite→subSuite"
-
 // groupNode is one tree group (suite path segment).
 type groupNode struct {
 	NodeID    string    `json:"nodeId"`
@@ -1370,9 +1368,7 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 	// folds the result-level attachments into the Test body AFTER the last
 	// top-level step, so they render inline — the attachments array keeps
 	// them for the Attachments tab too.
-	for _, a := range attachments {
-		bodySteps = append(bodySteps, a)
-	}
+	bodySteps = append(bodySteps, attachments...)
 	retries := []map[string]any{}
 	for i := range s.Results {
 		att := &s.Results[i]
@@ -1506,17 +1502,6 @@ func (s *Snapshot) attachmentLinks(r *ResultRow, _ bool) []map[string]any {
 		})
 	}
 	return out
-}
-
-// convertSteps reshapes the stored allure2 steps JSON into the viewer's step
-// shape (stepId/status/steps/…), folding attachment links in as children —
-// the same layout the CLI build emits.
-func convertSteps(s *Snapshot, r *ResultRow, raw string) []map[string]any {
-	var steps []map[string]any
-	if raw == "" || json.Unmarshal([]byte(raw), &steps) != nil {
-		return []map[string]any{}
-	}
-	return convStepList(s, r, steps, "")
 }
 
 // buildSharedStageIndex (fix-report-steps) counts staged fixture
@@ -1702,7 +1687,7 @@ func stagedBody(s *Snapshot, r *ResultRow, raw string) (steps, setup, teardown [
 // convStageList converts before/after stages into the viewer's step
 // shape: one node per stage (its name carries the fixture identity),
 // children = the stage's own steps recursion + attachment children —
-// the exact node shape convertSteps emits, so both report styles and
+// the exact node shape convStepList emits, so both report styles and
 // StepRows render stages with the same machinery.
 //
 // fix-report-steps: a stage whose window is listed VERBATIM by ≥2

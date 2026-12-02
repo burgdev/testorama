@@ -92,7 +92,7 @@ func TestMCPSelfClientAPIErrorEnvelope(t *testing.T) {
 	})
 	c = &selfClient{root: root}
 	_, err = c.CallRaw(context.Background(), "GET", "/api/v1/health", "", nil, nil)
-	if !errors.As(err, &ae) || ae.Status != 502 || ae.Code != http.StatusText(502) || ae.Message != "gateway is sad" {
+	if !errors.As(err, &ae) || ae.Status != 502 || ae.Code != http.StatusText(http.StatusBadGateway) || ae.Message != "gateway is sad" {
 		t.Fatalf("non-JSON envelope = %+v (%v)", ae, err)
 	}
 }
