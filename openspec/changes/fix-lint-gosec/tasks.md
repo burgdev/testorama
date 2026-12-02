@@ -652,6 +652,12 @@ backticks, and is better described.
       than directed (the test's own report file, R-LG-3's first
       clause).
 
+      (THE Z4 HALF LANDED 2026-12-02, the master: the code 16bcd2f6
+      applied by pathspec onto 5151ef06; the review of record
+      `_work/briefs/code-review-lint-gosec-z4.round1.md` APPROVED, two
+      non-blocking notes; THE BASELINE COMMIT IS DEFERRED to the
+      fresh-cache landing. THE Z3 HALF's fix round and re-read are owed.)
+
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
       (253 findings, 49 files; 25 product, 24 test): the G115 of
       `internal/importfmt/ziprange.go` (7: bounds checks against the
