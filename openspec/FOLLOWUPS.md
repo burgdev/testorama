@@ -3641,3 +3641,27 @@ and Z4 (fd2306ee at 16bcd2f6: 20 = 7 fixed + 13 directives; both its
 keys dropped; `write` on a fresh cache refused on exactly the two
 out-of-zone contextcheck keys, as the spec says). Their sonnet reviews
 owed. THE R9B ROUND 4 (opus) owed after the limit's spent lanes.
+
+## The limit cut again at 15:15; the lint-cache spec's fold 2 pushed; resources' wave 3 open (2026-12-02, 15:30)
+
+THE FIVE-HOUR LIMIT cut all four Claude lanes minutes after their
+dispatch: C's opus UI review (9554c8e5), the R9b round 4 (b8ce50e3), the
+gosec Z3 (bf7831fe) and Z4 (06bda0fd) sonnet reviews; it resets at
+19:10. ALL FOUR RESUME BY PROMPT TO THE SAME AGENTS THEN; no verdict
+exists for any (their records are pending). The opus round 3 of the
+lint-cache spec and the opus round 2 of the server's Close queue behind
+them. The lesson for the master: two opus reviews and two sonnet reviews
+beside one UI review is over the budget; stagger by finish, never by
+clock.
+
+THE LINT-CACHE SPEC'S FOLD 2 PUSHED (e3ac47da: the exclusion carried
+through, a THIRD key lowers 68 to 66, every oracle 1624; the rule under
+`linters.exclusions.rules` with its cost comment and its mutant; R-LG-7's
+reading without a directive; the gosec lanes told about design 3.7's
+planned directive at `owner_shape_seed_test.go:200`).
+
+RESOURCES' WAVE 3 OPEN (398a5387): Z5 (417c040f; 80 findings, 34 files)
+beside Z6 (56ad7164; 29 findings, 8 files), on GLM, mechanical's Z5 and
+Z6 being on the tree at 3064a196. Context's Z5+Z6 follows resources'
+landing; gosec's Z5+Z6 follows context's; resources' Z7 follows
+mechanical's Z7 (0af276b3, running).
