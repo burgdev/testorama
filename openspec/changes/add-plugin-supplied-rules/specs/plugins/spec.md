@@ -38,12 +38,12 @@ MCP verb, boot key or manifest key SHALL be added for rules.
 #### Scenario: The same event twice writes one row set
 
 - **WHEN** one `detector.rules` answer is booked twice into one project
-- **THEN** the second booking writes no row and no summary audit row
+- **THEN** the second booking writes no row and no summary audit row, and neither does any later booking that only re-skips (a held pair, a voided pattern-born defect, a tombstone, a cap refusal): a summary audit row needs a change
 
 #### Scenario: The cap holds
 
 - **WHEN** a plugin answers 100 rules and a project already holds 60 live-or-waiting rows of that plugin
-- **THEN** 40 proposals land and the summary audit row counts 60 refused by the cap
+- **THEN** 40 proposals land and the summary audit row counts 60 refused by the cap; a later spawn of the same answer, nothing left to land, writes no row
 
 #### Scenario: Accept records the author
 
@@ -80,17 +80,21 @@ did). Turning the switch ON SHALL, in one transaction, auto-merge, per
 key, the newest `proposed` row of that plugin in that project whose
 regex pair no active row of the project holds and whose pattern-born
 defect is not voided, supersede the key's other contents
-(`revoked_kind = superseded`) and dismiss their open suggestions, with
+(`revoked_kind = superseded`) and release their open suggestions (each
+row stays `open` with its candidate cleared), with
 one audit row per merge; a proposal skipped for a held pair or a
 voided pattern-born defect SHALL stay `proposed` and SHALL be counted
 in the `pattern.opt_in` row, and the answer SHALL carry merged,
 superseded and skipped counts. Turning it OFF SHALL, in one transaction,
 revoke every `auto_merged` row of that plugin in that project
 (`revoked_kind = optin_off`, `active = 0`) with one audit row per
-revocation, dismiss every open suggestion the revoked rows put in the
-queue (none SHALL stay open), and SHALL NOT touch the plugin's
-`accepted` or `proposed` rows; the OFF SHALL apply from the batch after
-the flip (the candidates load once per batch). A row revoked by
+revocation, release every open suggestion the revoked rows put in the
+queue (each SHALL stay `open` with `defect_id` NULL, `proposed_by` and
+`confidence` empty, so the next failure of its shape refills the
+candidate; none SHALL name the revoked rows' pattern-born defects; a
+row a human dismissed SHALL NOT be touched), and SHALL NOT touch the
+plugin's `accepted` or `proposed` rows; the OFF SHALL apply from the
+batch after the flip (the candidates load once per batch). A row revoked by
 the switch SHALL merge again at a later booking while the switch is on;
 a row revoked by a human or as superseded SHALL never merge again.
 
@@ -112,7 +116,7 @@ a row revoked by a human or as superseded SHALL never merge again.
 #### Scenario: Only the newest content of a key merges
 
 - **WHEN** two contents of ONE key wait and the project admin turns the switch on
-- **THEN** the newest becomes `auto_merged`, the other becomes `revoked` with `revoked_kind = superseded` and its open suggestions are dismissed, and the `pattern.opt_in` row says one merged and one superseded
+- **THEN** the newest becomes `auto_merged`, the other becomes `revoked` with `revoked_kind = superseded` and its open suggestions are released (still `open`, no candidate), and the `pattern.opt_in` row says one merged and one superseded
 
 #### Scenario: A held pair is skipped and the flip survives
 
@@ -122,7 +126,7 @@ a row revoked by a human or as superseded SHALL never merge again.
 #### Scenario: Off revokes every merged rule at once
 
 - **WHEN** the project admin turns the switch off while three rules of that plugin are `auto_merged` and a fourth was accepted by a human
-- **THEN** the three become `revoked` with `optin_off` in one transaction, three `pattern.revoke` rows are written, every suggestion the three opened reads `dismissed` (none open), none of the three loads again, and the accepted row is untouched
+- **THEN** the three become `revoked` with `optin_off` in one transaction, three `pattern.revoke` rows are written, every suggestion the three opened is released: it still reads `open` with `defect_id` NULL and `proposed_by` and `confidence` empty, and none names the three rows' pattern-born defects; a later failure of one of the shapes leaves its row open, and a suggestion a human dismissed is untouched; none of the three loads again, and the accepted row is untouched
 
 #### Scenario: A plugin id the host does not know
 
@@ -150,8 +154,10 @@ on the rule: N shapes give N suggestions, shapes already attached to
 known defects included); it SHALL never attach a failure, suppress the
 computed ladder, or write a link. (4) ONE SWITCH: the opt-in SHALL
 revoke every `auto_merged` rule of that plugin in one transaction when
-turned off and dismiss the suggestions they opened in that transaction,
-and a plugin that is not running SHALL contribute no candidate. (5)
+turned off and release the suggestions they opened in that transaction
+(the rows stay `open` with their candidate cleared, never dismissed: a
+dismiss would silence the shape for good), and a plugin that is not
+running SHALL contribute no candidate. (5)
 AUDIT: one `pattern.auto_merge` row SHALL be written per auto-merge IN
 the same transaction as the merge, with the plugin as actor and the
 opt-in's admin as `accepted_by`. The auto-merge writer SHALL never write
@@ -181,17 +187,17 @@ SHALL answer 409 `pattern-not-a-proposal`.
 #### Scenario: The hostile rule's cost is the shape count
 
 - **WHEN** an auto-merged `.*` rule stands in a project and N distinct failure shapes arrive
-- **THEN** N open confirm-gate suggestions name its pattern-born defect (shapes already attached to known defects included), nothing attaches to it, and turning the switch off leaves 0 of them open
+- **THEN** N open confirm-gate suggestions name its pattern-born defect (shapes already attached to known defects included), nothing attaches to it, and turning the switch off leaves 0 of them open naming its pattern-born defect while the N shapes' rows stay `open` with no candidate (`defect_id` NULL, `proposed_by` and `confidence` empty)
 
 #### Scenario: A voided pattern-born defect stays voided
 
 - **WHEN** a proposal's pattern hash owns a defect a human voided (`invalid`) and the switch is on
-- **THEN** the row stays `proposed`, the summary counts it, the defect still reads `invalid`, and a later accept of the row reactivates it
+- **THEN** the row stays `proposed`, counted (always in the flip's answer and `pattern.opt_in` row; in a booking's summary row only when that booking changed a row), the defect still reads `invalid`, and a later accept of the row reactivates it
 
 #### Scenario: A merge supersedes the key's other contents
 
 - **WHEN** content A of a key is `auto_merged` and a later booking brings content B of the same key with the switch on
-- **THEN** B merges, A becomes `revoked` with `revoked_kind = superseded`, A's open suggestions read `dismissed`, and the summary counts one superseded
+- **THEN** B merges, A becomes `revoked` with `revoked_kind = superseded`, A's open suggestions are released (still `open`, no candidate), and the summary counts one superseded
 
 #### Scenario: The accept body may give it a target, the plugin may not
 
@@ -206,16 +212,20 @@ SHALL answer 409 `pattern-not-a-proposal`.
 #### Scenario: A tombstone stays revoked
 
 - **WHEN** a plugin re-proposes a content a human revoked, with the switch on
-- **THEN** the row stays `revoked` and the summary audit row counts one tombstone
+- **THEN** the row stays `revoked`, the booking changes nothing, and no row and no summary audit row is written
 
 ### Requirement: Every plugin rule transition is audited
 
 The system SHALL write `plugin.rules_rejected` (actor `system`) once per
 refused `detector.rules` answer, `pattern.propose` (actor
-`plugin:<id>`) per booking that changed or skipped something, naming the
-counts of new proposals, merges and re-merges, tombstones skipped, held
-pairs skipped, voided pattern-born defects skipped and siblings
-superseded, `pattern.auto_merge`
+`plugin:<id>`) per booking that changed a row (an insert, merge,
+re-merge or supersede) and ONLY per such a booking, naming the counts
+of new proposals, merges and re-merges, siblings superseded and the
+skips it met (tombstones, held pairs, voided pattern-born defects, cap
+refusals); a booking that only re-skips (a held pair, a voided
+pattern-born defect, a tombstone or a cap refusal persist from spawn to
+spawn) SHALL write no row, while the ON flip's answer and its
+`pattern.opt_in` row SHALL always count their skips; `pattern.auto_merge`
 (actor `plugin:<id>`, target `pattern:<id>`, `accepted_by` the
 opt-in's admin) once per auto-merge and re-merge IN the merge's
 transaction, `pattern.opt_in` (actor the admin) per flip with the counts

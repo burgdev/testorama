@@ -130,9 +130,10 @@ above.
   key, the gated cell, the running filter), `custom_patterns.go` (the
   view's fields, the verbs' lifecycle guards), a new `plugin_rules.go`
   (the propose, merge, accept, revoke and opt-in paths), one line of
-  `plugindetector.go` (the host interface), `defect_merge.go` and
-  `overrides.go` (the hand-written paths' adoption of a plugin row,
-  design R-R10 and R-R14), and the tests.
+  `plugindetector.go` (the host interface), `defect_merge.go` (the
+  hand-written path's adoption of a plugin row, design R-R10 and
+  R-R14; `overrides.go` is untouched, its verbs cannot reach a plugin
+  row), and the tests.
 - `internal/server/routes_plugin.go` (the rules event, its drainer, the
   per-project booking), `routes_custom.go` (the four handlers),
   `openapi.go` (the route table and its golden), one end-to-end file.

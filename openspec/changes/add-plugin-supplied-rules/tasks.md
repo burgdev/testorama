@@ -28,10 +28,16 @@ nine items, two of them proven by SQLite probes; the record
 `_work/briefs/spec-review-plugin-supplied-rules.round1.md`) IS FOLDED
 into this change, the items marked REVIEW ROUND 1 in the design, the
 three deltas and these tasks: the partial identity index, the merge's
-held-pair skip, the suggestion bound and its dismiss, the hand-written
-paths' adoption, the no-reactivate merge, the one supersede law, the
-test double's default answer, the project-role leg, the seams; the eight
-rulings as the review ruled them. THE OPENING CONDITION (AGENTS.md rule
+held-pair skip, the suggestion bound, the hand-written path's adoption,
+the no-reactivate merge, the one supersede law, the test double's
+default answer, the project-role leg, the seams; the eight rulings as
+the review ruled them. THE OPUS RE-REVIEW OF RECORD (round 2,
+FIX-FIRST on three items; the record
+`_work/briefs/spec-review-plugin-supplied-rules.round2.md`) IS FOLDED
+too, the items marked REVIEW ROUND 2: the suggestions' RELEASE at OFF,
+revoke and supersede (never a sticky dismiss), `overrides.go` never
+edited (its adoption could not run), and the summary row written only
+when a booking changed a row. THE OPENING CONDITION (AGENTS.md rule
 3, design 5): tasks 3, 4 and 6 (zones T, S, W) open only when the lanes
 holding their files have landed, and the design's line citations are
 re-read at opening.
@@ -48,7 +54,8 @@ re-read at opening.
       `host.go:779` to `:807`; `routes.go:281` to `:293`, `:786` to
       `:795`; `scope.go:87`; `scripts/check-org-scope.sh`). It ruled Q-R1
       to Q-R8 (design 8), none BLOCKED, and its FIX-FIRST round 1 is
-      folded (the header). ZONE: none, a
+      folded (the header), as is its re-review's round 2 (the header;
+      advisory A8 at design 4.2). ZONE: none, a
       reading. ORACLE: the review record;
       `npx --no-install openspec validate add-plugin-supplied-rules
       --strict` ends `Change 'add-plugin-supplied-rules' is valid`.
@@ -143,7 +150,10 @@ re-read at opening.
       (ASCII-only comments, every statement carrying `project_id`, the
       `js_detectors.sql` shape: reads, inserts and the NINE
       compare-and-set transitions, `:execrows`, among them
-      `DismissPluginRuleSuggestions`, R-R6's suggestions' law); `sqlc
+      `ReleasePluginRuleSuggestions`, R-R6's release law: the matched
+      rows stay `open` with `defect_id` NULL, `proposed_by` and
+      `confidence` empty, and a `dismissed` row is never matched;
+      REVIEW ROUND 2, item 1); `sqlc
       generate` with the
       installed v1.30.0 and the generated code committed. Tests:
       `TestPluginRulesSurface` (each unlawful transition through the
@@ -151,7 +161,11 @@ re-read at opening.
       accept of a `revoked` row, a re-merge of a `human` or `superseded`
       row, a switch-OFF that would touch an `accepted` row; every
       `proposed` insert reads `active` 0 and `proposed_by` set; every
-      merge reads the NULL target, `supplement`, flag 0; the ENGINE leg:
+      merge reads the NULL target, `supplement`, flag 0; the release
+      over a seeded `open` and a seeded `dismissed` suggestion of one
+      defect: the open row stays `open` with `defect_id` NULL and
+      `proposed_by` and `confidence` empty, the dismissed row is
+      byte-identical (REVIEW ROUND 2, item 1); the ENGINE leg:
       a raw UPDATE giving an `auto_merged` row a target, a `replace`
       mode or the flag on is REFUSED by the CHECK),
       `TestPluginRuleOptinsDefaultsToOff` (no row, then the upsert, then
@@ -167,8 +181,9 @@ re-read at opening.
       a parameter) red in `TestPluginRulesSurface`.
 - [ ] 3. THE RULES MODEL (zone T: `internal/triage/plugin_rules.go`
       (NEW), `custom_matcher.go`, `custom_patterns.go`,
-      `defect_merge.go` and `overrides.go` (the hand-written paths'
-      adoption, R-R10 and R-R14: REVIEW ROUND 1, FIX 4),
+      `defect_merge.go` (the hand-written path's adoption, R-R10 and
+      R-R14: REVIEW ROUND 1, FIX 4; `overrides.go` is NOT in the zone,
+      its verbs cannot reach a plugin row: REVIEW ROUND 2, item 2),
       `plugindetector.go` (the interface line), `plugin_rules_test.go`
       (NEW), `custom_patterns_test.go`, `plugindetector_test.go` (its
       `fakePluginHost` at `:732-738`, the interface's only other
@@ -187,16 +202,22 @@ re-read at opening.
       transaction: the identity probe, the cap, the insert `proposed`,
       the merge when the opt-in is on, behind its two gates (the pair
       probe through `dupActivePatternTx`: a pair an active row holds
-      SKIPS the merge, the row stays `proposed`, the summary counts it,
+      SKIPS the merge, the row stays `proposed`, the ON answer counts
+      it and the summary row counts it when the booking changed a row,
       the project's booking commits: REVIEW ROUND 1, FIX 2; the void
       probe: a pattern-born defect reading `invalid` SKIPS the merge and
-      counts, the writer never writing `defects.state`: REVIEW ROUND 1,
-      FIX 5), the supersede after EVERY merge and re-merge as after an
+      counts the same way, the writer never writing `defects.state`:
+      REVIEW ROUND 1, FIX 5), the supersede after EVERY merge and
+      re-merge as after an
       accept (REVIEW ROUND 1, FIX 6), the re-merge of an `optin_off`
       row, the tombstone skip, the supersede, the in-tx audit rows through
       `dbqueries`' `InsertAudit` on the tx with the project's org and
-      the 4 KiB bound, the summary row when something changed OR was
-      skipped; the pattern-born defect minted through `mintPatternBornTx`
+      the 4 KiB bound, the summary row ONLY when the booking changed a
+      row (an insert, merge, re-merge or supersede), counting the skips
+      it met when it is written; a booking that only re-skips (a held
+      pair, a voided pattern-born defect, a tombstone, a cap refusal)
+      writes nothing (REVIEW ROUND 2, item 3; R-R7); the pattern-born
+      defect minted through `mintPatternBornTx`
       (the create path's mint, extracted from `custom_patterns.go:290-357`
       with an explicit reactivate flag: the human create passes true and
       keeps today's law, the auto-merge passes false; the proposal's
@@ -205,23 +226,29 @@ re-read at opening.
       key, the NEWEST waiting proposal merged, the key's other contents
       superseded; OFF: the row and every merged rule revoked `optin_off`,
       each through `releaseCustomTx`, and every open suggestion the
-      revoked rows put in the queue dismissed through
-      `DismissPluginRuleSuggestions` in the same transaction (REVIEW
-      ROUND 1, FIX 3); the `pattern.opt_in` row after commit, naming
-      merged, superseded and skipped, the answer carrying the same),
+      revoked rows put in the queue released through
+      `ReleasePluginRuleSuggestions` in the same transaction: the rows
+      stay `open`, `defect_id` NULL, `proposed_by` and `confidence`
+      empty, a `dismissed` row never touched (REVIEW ROUND 1, FIX 3;
+      REVIEW ROUND 2, item 1); the `pattern.opt_in` row after commit,
+      naming merged, superseded and skipped (always counted, whatever
+      the booking's rule), the answer carrying the same),
       `AcceptPluginRule(ctx, actor,
       project, id string, in CustomPatternInput)` (the create path's law
       on the final shape, the mint, the supersede, the lifecycle write,
       `pattern.accept` after commit; 404, 409 `pattern-not-a-proposal`,
       the breadth 409), `RevokePluginRule(ctx, actor, project, id,
       note)` (the release pass for a live row and its open suggestions
-      dismissed, `human`, `pattern.revoke`;
-      400 `pattern-not-plugin-authored`); the hand-written paths
-      (`repointCustomsTx` in `defect_merge.go`, `upsertDefectCustomTx` in
-      `overrides.go`) adopt an `auto_merged` row through `AcceptPluginRule`
-      on the same transaction BEFORE the human's write lands, and
-      `ClearPatternOverride` deletes as today (REVIEW ROUND 1, FIX 4;
-      R-R10); `CustomPattern` gains the nine
+      released the same way, `human`, `pattern.revoke`;
+      400 `pattern-not-plugin-authored`); the hand-written path
+      (`repointCustomsTx`'s standalone walk in `defect_merge.go`) adopts
+      an `auto_merged` row through `AcceptPluginRule` on the same
+      transaction BEFORE the re-point lands; `overrides.go` is NOT
+      edited: `upsertDefectCustomTx` and `ClearPatternOverride` find
+      their rows only through `defectCustomIDsTx`
+      (`target_defect_id = ? AND active = 1`), which an `auto_merged`
+      row can never match (REVIEW ROUND 1, FIX 4; REVIEW ROUND 2, item
+      2; R-R10); `CustomPattern` gains the nine
       fields and `ListCustomPatterns` selects them (the column list and
       the join read extended); `UpdateCustomPattern` adopts an
       `auto_merged` row (the accept with the edits) and answers 409
@@ -239,13 +266,28 @@ re-read at opening.
       booking commits for the whole project, the row stays `proposed`,
       counted; the reverse, a human create over an active plugin row,
       409), `TestPluginRuleAutoMergeNeverReactivatesAVoidedDefect` (FIX
-      5), `TestPluginRuleSuggestionsBoundByShape` (FIX 3: N shapes, N
-      open; OFF, 0 open), `TestPluginRuleMergeSupersedesTheKeysOtherContents`
+      5), `TestPluginRuleSuggestionsBoundByShape` (FIX 3; REVIEW ROUND
+      2, item 1: N shapes, N open; OFF, 0 open naming the pattern-born
+      defect and the N shapes' rows still open with `defect_id` NULL,
+      `proposed_by` and `confidence` empty; a later failure of a
+      released shape leaves its row open, candidate-less, and a human
+      rule's confirm gate on that shape refills its candidate),
+      `TestPluginRuleMergeSupersedesTheKeysOtherContents`
       (FIX 6), `TestPluginRuleOptInOnMergesTheNewestContentPerKey` (FIX
-      6), `TestPluginRuleMergeRepointAdopts`, `TestPluginRuleOverrideUpsertAdopts`,
-      `TestPluginRuleOverrideClearDeletesAPluginRow` (FIX 4), plus
-      `TestPluginRuleReproposalIsIdempotent`, `TestPluginRuleSupersededOnAccept`,
-      `TestPluginRuleTombstoneStaysRevoked`, `TestPluginRuleCapHolds`,
+      6), `TestPluginRuleMergeRepointAdopts`,
+      `TestPluginRuleOverrideVerbsNeverReachAMergedRow` (FIX 4; REVIEW
+      ROUND 2, item 2: the per-defect PUT on a merged rule's
+      pattern-born defect leaves the `auto_merged` row byte-identical, a
+      new human replace custom landing or the duplicate probe's 409 when
+      the pair is the merged row's own; the per-defect DELETE does
+      nothing to it either; after a merge that adopted the row, the
+      per-defect PUT on the survivor rewrites an `accepted` row whose
+      `created_by` is the human), plus
+      `TestPluginRuleReproposalIsIdempotent` (the second booking writes
+      nothing over a persistent skip either: REVIEW ROUND 2, item 3),
+      `TestPluginRuleSupersededOnAccept`,
+      `TestPluginRuleTombstoneStaysRevoked` (changes nothing and writes
+      no row: REVIEW ROUND 2, item 3), `TestPluginRuleCapHolds`,
       `TestPluginRuleEditAdopts`, `TestPluginRuleHumanStandaloneStillAttaches`),
       the stub host answering running or not per plugin id. The archived
       suites (`custom_patterns_test.go`, `customs_kind_test.go`,
@@ -260,9 +302,15 @@ re-read at opening.
       running filter dropped: `TestPluginRuleSilentWhenPluginNotRunning`;
       the pair probe dropped: `TestPluginRuleMergeSkipsAHeldPair` (the
       index fails the booking); the reactivate flag ignored:
-      `TestPluginRuleAutoMergeNeverReactivatesAVoidedDefect`; the dismiss
-      dropped from OFF: `TestPluginRuleSuggestionsBoundByShape` reads open
-      rows after OFF; the adoption dropped from `repointCustomsTx`:
+      `TestPluginRuleAutoMergeNeverReactivatesAVoidedDefect`; the
+      release dropped from OFF: `TestPluginRuleSuggestionsBoundByShape`
+      reads N suggestions naming the pattern-born defect after OFF; the
+      release written as the sticky dismiss instead (the mutant REVIEW
+      ROUND 2, item 1 asks for): a later failure of a released shape
+      leaves its row `dismissed`, and the test reads it red; the
+      summary row written on a re-skip alone:
+      `TestPluginRuleReproposalIsIdempotent` reads a second summary row;
+      the adoption dropped from `repointCustomsTx`:
       `TestPluginRuleMergeRepointAdopts` (the CHECK fails the merge); the
       supersede after a merge dropped:
       `TestPluginRuleMergeSupersedesTheKeysOtherContents`; ON merging
@@ -387,9 +435,12 @@ table carrying the PUT's body;
       D, T, S, A, W), the named mutants red-then-green, and the fold of
       the spec review's round 1 (REVIEW ROUND 1): the partial identity
       index and the two-row up/down seed (FIX 1), the merge's pair probe
-      and void probe (FIX 2, FIX 5), the suggestions' dismiss in OFF,
-      revoke and supersede (FIX 3), the adoption in `repointCustomsTx`
-      and `upsertDefectCustomTx` (FIX 4), the one supersede law (FIX 6),
+      and void probe (FIX 2, FIX 5), the suggestions' RELEASE in OFF,
+      revoke and supersede (FIX 3; REVIEW ROUND 2, item 1: the sticky
+      dismiss is the mutant), the adoption in `repointCustomsTx` alone
+      and `overrides.go` untouched (FIX 4; REVIEW ROUND 2, item 2), the
+      summary row written only on a change (REVIEW ROUND 2, item 3), the
+      accept's CHECK note (A8), the one supersede law (FIX 6),
       the test double's default answer with the three foreign packages
       green unedited (FIX 7), the seams `ValidPluginID`, `fakePluginHost`,
       the `pID` token and the literal's order (FIX 9). Fix-first
