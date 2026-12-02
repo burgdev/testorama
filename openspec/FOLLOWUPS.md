@@ -2878,3 +2878,23 @@ design's text replaced at landing with the reviewer's; the G124 product
 change stands and may land before Z2 (oidcSecure the state cookie's own
 predicate). BOTH FOLDS the master's at landing (comment text with the
 exact replacements, the design 3.8 sentence).
+
+GOSEC'S Z2 DONE (clone lg2-clone: the code 94c28c59, 47 test files,
++164 / -148; the note 4d6a1156; the report
+`_work/briefs/impl-lint-gosec-z2.report.md`): the born JSON's 203 in
+49 files against the lane's 154 in 47 (69 stayed, 84 moved, 50 GONE by
+the resources landing's drains and defers, 1 new: the G301 of
+writeTestConfig itself); 87 fixed by hand (51 closes as defers after
+the error check, six `_ =` with their reasons where a defer would be
+wrong, the mode literals to 0600 and 0750 with no product code reading
+a mode, a G201 BOUND through Rebind rather than suppressed) and 67
+under FIFTY-NINE DIRECTIVES, each parsed with its rule id, its fact
+and its ruling; THE M-G8 TEST HALF in TestOIDCProxySecureCookies, red
+on Z2's copy alone and green with Z1's product line on a scratch. The
+package's gosec key 176 to 22 on the copy (Z1's residue, which Z1's
+own landing pays); the zone's files at zero. The sonnet review by
+mutation dispatched (1a23cbe5). THE WAVE LANDS AS ONE after it: Z1
+and Z2 by pathspec with the two comment folds and design 3.8's text
+the opus review gave, the baseline lowered with the package's gosec
+key gone. That closes all four classes on internal/server's first two
+zones.
