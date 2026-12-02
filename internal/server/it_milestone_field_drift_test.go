@@ -20,8 +20,10 @@ package server_test
 //     milestone-assign / testRun-detail-assigned steps).
 //
 // If this test reds because the field legitimately changed shape: that
-// is a NEW drift — cut a dated version, regenerate the goldens, and
-// update the registry-assertions here to the new documentation.
+// is a NEW drift — regenerate the goldens with -update-golden under
+// review (in alpha a breaking change lands in every version; from the
+// first customer, cut a dated version), and update the
+// registry-assertions here to the new documentation.
 
 import (
 	"encoding/json"
@@ -77,7 +79,7 @@ func TestMilestoneFieldCutPinned(t *testing.T) {
 			continue
 		}
 		if !fieldPresent(t, det.Body, "milestone") {
-			t.Errorf("version %s: testRun-detail golden does not carry the milestone field (the explicit null leg) — the field may only leave the wire via a new dated version", code)
+			t.Errorf("version %s: testRun-detail golden does not carry the milestone field (the explicit null leg) — the field may only leave the wire under review: in alpha a breaking change lands in every version and the goldens regenerate; from the first customer, via a new dated version", code)
 		}
 		// Leg 2: the assigned block's shape.
 		assigned, ok := doc.Steps["testRun-detail-assigned"]
@@ -99,7 +101,7 @@ func TestMilestoneFieldCutPinned(t *testing.T) {
 			continue
 		}
 		if block.Name != wantGateMilestoneName || block.Source != "manual" {
-			t.Errorf("version %s: assigned milestone block = {name: %q, source: %q}, want {name: %q, source: \"manual\"} — shape drift inside the block needs a new dated version", code, block.Name, block.Source, wantGateMilestoneName)
+			t.Errorf("version %s: assigned milestone block = {name: %q, source: %q}, want {name: %q, source: \"manual\"} — shape drift inside the block is a breaking change: in alpha it lands in every version with the goldens regenerated under review; from the first customer, it needs a new dated version", code, block.Name, block.Source, wantGateMilestoneName)
 		}
 	}
 }

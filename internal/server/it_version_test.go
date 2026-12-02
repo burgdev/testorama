@@ -6,9 +6,12 @@
 // both CSV export variants (streaming under the cap, async 202 + job over
 // it — the gate env pins the cap at one row to hit both with the fixture),
 // and the health/projects envelopes; text/csv responses pin the header
-// line + row count (values embed volatile ids/timestamps). A diff without
-// a new dated version fails the build; the red-probe test proves the gate
-// actually reds.
+// line + row count (values embed volatile ids/timestamps). Any diff reds
+// the build; the remedy for an intentional one is the reviewed regen (in
+// alpha a breaking change lands in every version; from the first customer,
+// cut a dated version — the owner's ruling of 2026-12-02: "We are in alpha
+// without customer, just add breaking api changes"). The red-probe test
+// proves the gate actually reds.
 package server_test
 
 import (
@@ -659,8 +662,11 @@ func gateExportOpts(c *config.Config, _ *ingest.Options) { c.ExportCapRows = 1 }
 // TestAPIVersionFixtureGate is the CI contract (spec 10): the fixed
 // scenario replays against every supported version and the canonically
 // compared response set must match the committed golden. Any response
-// drift without a new dated version reds here. /api/v1/events (SSE) is
-// intentionally out: its frames are timing-dependent, not replayable.
+// drift reds here; an intentional one regenerates the goldens with
+// -update-golden under review (in alpha a breaking change lands in every
+// version; from the first customer, cut a dated version). /api/v1/events
+// (SSE) is intentionally out: its frames are timing-dependent, not
+// replayable.
 //
 // GOLDEN REGEN 2026-11-06 (add-review-hygiene fix round, orchestrator
 // ruling — NO version cut, additive-within-major per the API law): two
@@ -682,6 +688,13 @@ func gateExportOpts(c *config.Config, _ *ingest.Options) { c.ExportCapRows = 1 }
 // goldens carried only the explicit-null leg, so a rename inside the
 // block could never red the gate; TestMilestoneFieldCutPinned pins
 // the cut's own documentation.
+//
+// GOLDEN REGEN 2026-12-02 (the owner's ruling of 2026-12-02, verbatim: "We
+// are in alpha without customer, just add breaking api changes"): NO
+// version cut, NO field gated; the case-history entries gained `defects`
+// (fillHistoryDefects, 67f66bd7, 2026-11-19), written into every
+// version; every version's golden regenerates carrying it, one line
+// each, under review.
 func TestAPIVersionFixtureGate(t *testing.T) {
 	t.Parallel()
 	reg := apiversion.Default()
@@ -716,8 +729,8 @@ func TestAPIVersionFixtureGate(t *testing.T) {
 				for _, d := range diffs {
 					t.Errorf("fixture gate: %s", d)
 				}
-				t.Fatalf("response drift at version %q without a new dated version (spec 10); "+
-					"if the change is intentional, cut a dated version (or regenerate with -update-golden after review)", version)
+				t.Fatalf("response drift at version %q (spec 10: the gate compares exact shapes at every version); "+
+					"if the change is intentional, regenerate with -update-golden under review (in alpha a breaking change lands in every version; from the first customer, cut a dated version)", version)
 			}
 		})
 	}

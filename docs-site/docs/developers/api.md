@@ -50,7 +50,12 @@ $ curl -s "$API/api/v1/projects/demo/testruns/lda32ac7…/results?status=failed"
 cut dated versions. Each key carries a pinned default version, and
 any request can preview another with the `Testorama-Version` header;
 deprecated versions signal via response headers. Additive changes
-(new fields, new endpoints) never bump.
+(new fields, new endpoints) never bump. The dated-version cut waits for
+the first customer: in alpha (no customer yet) a breaking change lands
+in every version and the per-version golden fixtures regenerate under
+review — "We are in alpha without customer, just add breaking api
+changes"; from the first customer on, a breaking change cuts a dated
+version and the earlier versions stay frozen.
 
 **Errors** are JSON envelopes with a stable code and a fix:
 
