@@ -3770,3 +3770,71 @@ the sonnet reviews of mechanical Z7 (c0871f3c) and resources Z6
 (d8cc7318). Queued behind them: the server's Close opus round 2, the
 R9b round 4, the gosec Z3 and Z4 and resources Z5 sonnet reviews, A2's
 opus UI round 2 and sonnet code review.
+
+## The 19:10 window's harvest: the server's Close, mechanical Z7 and resources Z6 landed; three server reds older than the session (2026-12-02, 22:10)
+
+THE SERVER'S CLOSE LANDED (5bf61b23; `fix-env-planes-close` archived
+FIRST at 68f3c191, the change archived in this commit): the opus round 2
+(be2b18ab; the record `_work/briefs/code-review-full-server-close.round2.md`)
+APPROVED THE CODE AS DELIVERED at 71482001 (the unbounded-flush mutant
+re-planted red at 11.06 s; green at count=3 3.05 s; THE MARGIN measured:
+about 3.0 s of the 3.05 s are timers (the 2.001 s flush bound and the
+race runtime's 1.006 s exit sleep), real work about 40 ms, about 1.95 s
+of slack: the pin is not load-sensitive; a production stop with OTel on
+takes about 2.03 s; the counting-wrapper probe's mutant red; the eleven
+`^TestServer(Close|Stop)` pins at count=3 `ok 204.6s`), its one item the
+master's fold (36859df0). On the working tree: `^TestServer(Close|Stop)`
+`ok 101.4s`, `^TestServe` `ok 29.3s`, the offline pin `ok 10.4s`. The
+owner's "2. Spec and apply" and "5. Do all this" are APPLIED: Q-E4 and
+Q-E5 closed.
+
+THE WHOLE SERVER PACKAGE ON THE COMMITTED TREE READ RED and the master
+read it honestly: `just testf '.' ./internal/server 45m` cut at the
+timeout with six FAILs before it (`$HOME/.tmp-ci/server-committed-5bf61b23.log`).
+THE SIX BY NAME, ALONE: three PASS (TestExportJobLifecycle,
+TestDefectD0CaseRuns, TestRemoteImportMidStreamFailureFinalizesRun: the
+38-server batch's saturation, the known shape). THREE FAIL ALONE, and
+A BISECT IN CLONES PUT ALL THREE AT 9c9aa34a, THE SESSION'S STARTING
+HEAD: none is today's landings'. ROUTED: (R-S1)
+`TestQueriesRebindSweep`: five query sites in internal/triage read as
+dynamic and not Rebind-wrapped (`fpolicy_read.go:268` and `:270`,
+`jsdetector_service.go:166`, `:170`, `:174`; the lines moved by 4ec488d7
+and 7efeedea, long before this session): a REAL Postgres hazard if the
+query text reaches the driver unrebased, else the sweep's reader not
+recognizing a hoisted literal: the context class's Z5 wave reads it
+first (its turn on those files). (R-S2)
+`TestDefectV2SuggestionOccurrences`: `total = 1, want 2 (the near-miss
+is another suggestion)`: red at 9c9aa34a, GREEN at 8e500eb7, red again
+after, failing alone in 8.8 s: flaky or real, and the R9b lanes must not
+inherit it silently: the suggestions owner's. (R-S3)
+`TestUIPathsSubsetOfGolden`: TWO findings: a UI path the golden does not
+carry (`DELETE /api/v1/projects/*/grouping-presets`, `lib/groupingPresets.ts:21`:
+either the fixture never exercises it or the web calls a route the server
+lacks: the API golden's owner, beside `openapi.go:1352`), and the pin's
+reader catching assertion strings in `views/styleguide/fixtures.ts` as
+paths (`GET /api/v1/login`): fix-web-red-set's.
+
+MECHANICAL Z7 LANDED (76ecc458; the review
+`_work/briefs/code-review-lint-mechanical-z7.round1.md` APPROVED: the
+move's two mutants reproduced, five dead declarations proven across every
+.go file regardless of tag, the De Morgan rewrites exact by an exhaustive
+scratch test; the master's ledger line about the `isBack` family
+CORRECTED: it was paid and proven, the blocked findings are the owner's
+Q-M1 and Q-M2; N2 routed: three rewrites pinned by no test). RESOURCES Z6
+LANDED (75111c36; its review APPROVED). Both baseline commits deferred
+to the fresh-cache landing. The gates on the working tree: `just build`,
+`just build thin`, `just vet`, the nostyle vet, fourteen packages green.
+
+THE LINT-CACHE SPEC APPROVED (its round 3: two small items, folded at
+c1ffe800: 'ready to implement, no round 4'); THE IMPLEMENTATION on GLM
+(d2b433f7: the script's fresh private cache with the variable declared
+before the trap, the rule under `linters.exclusions.rules`, the two
+classes' task lines). C'S UI RE-REVIEW (6c0e80b5; the record
+`_work/briefs/ui-review-anatomy-c.round2.md`): APPROVED, its round-1
+pre-commit approval standing for the four cells; ONE correctness drop
+found outside them (N1: the notice "stored chart preference invalid:
+default applied" dropped from `MetricHistoryPanel.vue` in the first cut)
+plus four P2s: C's second fix round on GLM (d7fe9ec7), then C's sonnet
+code review, then the land. The gosec Z3 and Z4 reviews resumed by
+prompt; resources Z5's sonnet review dispatched (5b47695e). Queued: the
+R9b round 4, A2's opus UI round 2 and sonnet code review.
