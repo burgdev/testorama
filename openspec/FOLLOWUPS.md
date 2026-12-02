@@ -3116,3 +3116,61 @@ master's notes of 08:45 (517d2a62): two zones at a time on the lane
 budget, L4 after L3 on Z3 and L2 first on Z5; mechanical's Z6 follows
 Z5, gosec's wave 2 follows context's on Z3. Opus on context's product
 files, sonnet on the tests, when they report.
+
+## THE OWNER'S RULINGS OF 2026-12-02 (09:10), verbatim, and what each opens
+
+Asked for five rulings, the owner (verbatim): "1. Done 2. Spec and apply
+3. We are in alpha without customer, just add breaking api changes
+4. Yes 5. Do all this". THE FIVE, in the order asked:
+
+1. THE BOX'S POWER PROFILE: Done; verified by the master at 09:05,
+   `/sys/firmware/acpi/platform_profile` reads `performance` (the EPP
+   still `balance_performance`, the governor `powersave`: the
+   firmware's sustained budget is the profile's now; the clocks under
+   the battery's load to be re-read at the next run). WHAT IT OPENS:
+   the committed-tree batteries' sweep rerun (every one of the day
+   read the cuts), THE SLOT-HELD LEG (fix-race-battery-shape task 5:
+   `just _test-tier2` once quiet and once beside a holder battery, the
+   heavy rows' ceilings proven, the slot-held readings written into the
+   manifest's rows), then that change's landing (task 8) and the
+   server battery's shape re-read at full clock (the 4 x 6 default
+   first; the 20 m may hold now). SCHEDULED: the leg on the next
+   window with no compute-heavy lane beside it (the GLM lanes' testf
+   runs at race would be a third battery on the box).
+2. Q-E4, THE FULL SERVER'S STOP PATH: "Spec and apply": a change whose
+   spec says `internal/commands/full/serve.go` calls `srv.Close()` after
+   `httpSrv.Shutdown` (the plugin plane torn down on graceful stop, the
+   bounded wait the env planes' change gave Close), carrying Q-E5 with
+   it ("do all this"): the jobs registry, the triage consumer and the
+   tracker plane deriving their contexts through the same one helper so
+   a caller-supplied JobsCtx, TriageCtx or TrackerCtx also ends on
+   Close. The env planes' change archives on this landing.
+3. THE API VERSION RULING: "We are in alpha without customer, just add
+   breaking api changes": no dated version cut, no field gated; the
+   case-history goldens of EVERY version, the dated 2026-11-09 with
+   them, regenerate carrying `defects` under review, and the
+   versioning law's sentence that a dated version is frozen carries the
+   alpha amendment in the owner's words. `TestAPIVersionFixtureGate`
+   goes green on the landing.
+4. THE ROLLUP IN ONE TRANSACTION: "Yes": a change writing a bucket's
+   rows and its org total in ONE transaction (a read never finds a day
+   with no org row; parallel passes no longer overwrite row by row),
+   the rollup's contract amended in the storage spec (the archived
+   law's "may lag" kept; the write made atomic).
+5. "DO ALL THIS": Q-E5 folded into ruling 2; R9b RULED AS THE ADVICE
+   RECOMMENDS (plugin-supplied tier-0 rules: a plugin PROPOSES, never
+   activates; a per-project, per-plugin auto-merge opt-in; the five
+   guards; `add-plugin-supplied-rules`, a feature, its spec next); THE
+   SLOT COUNT: the rule's arithmetic (RACE_P x slots <= ncu/2 counting
+   logical CPUs the box did not sustain at full clock) re-read against
+   the leg's readings at the new profile, the amendment a spec fold in
+   fix-race-battery-shape if the readings say so; THE SETTINGS SAVE
+   MODEL: the one item the owner's words do not yet word (explicit Save
+   per section against autosave is product behaviour): ASKED, one
+   question, in the reply; nothing dispatched until worded.
+
+THE PIPELINE FOR EACH: a spec (GLM, the owner's words carried verbatim
+as the WHY), an opus spec review, a GLM implementation lane, the code
+review by complexity, the master's landing by strict pathspec. Two
+spec lanes now: the three small server changes together, R9b's
+feature alone.
