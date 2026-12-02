@@ -3881,3 +3881,60 @@ be one of the three or a DOWNWARD lowering of a landed wave's key, the
 master guards it against the four lanes' copies); then resources Z5's
 and gosec Z3's landings; the R9b round 5; A2's opus UI round 2 and
 sonnet code review.
+
+## Midnight: the lint gate honest again; resources Z5 and gosec Z3 landed; the debt list at 1132 in 109 keys (2026-12-03, 00:45)
+
+THE LINT GATE'S FRESH-CACHE CHANGE LANDED AND ARCHIVED (the code f0cf01dc,
+the sonnet review `_work/briefs/code-review-lint-gate-fresh-cache.round1.md`
+APPROVED: the caller-cache probe red then green, the guard refusal with
+no unbound line and the declaration's removal red on `cache: unbound
+variable`, a TERM during the run removing the dir at exit 143, the rule
+byte-identical to design R-C4 with its mutant red on `Skipped 0
+issues`, the three keys red as spec'd, G701 tree-wide 27 all in
+internal/db). THE ONE WRITE (5bc1fd21): the born write through the NEW
+script on its fresh cache (`1460 findings in 117 keys`, 20 s), the file
+assembled from the committed header through `# Born`, ONE correction
+line and the born key lines; THE GUARD PASSED: exactly the review of
+record's 51 lines (the three named, mechanical wave 3's 11, wave 4's
+27, resources Z6's 8, gosec Z4's 2), only the two lawful upward;
+`just lint` GREEN through the new script. Archived at a1a7c53a. FROM
+f0cf01dc ON every `just lint` reads a fresh private cache; a reused
+cache is never evidence.
+
+RESOURCES Z5 LANDED (30c9c974: the code c4e9e2af and the fix e3136071;
+the re-read `_work/briefs/code-review-lint-resources-z5.round2.md`
+APPROVED: the pin red on the pre-fix tree and green at count=3, the
+helper draining the idle list sound) and GOSEC Z3 LANDED (9471fd4d: the
+code 43b2ea4c and the fix 66650b0c; the re-read
+`_work/briefs/code-review-lint-gosec-z3.round2.md` APPROVED: the
+reconciliation 97/44/3 recomputed, the test red on HEAD's config.go and
+green after, immune to a broken ambient config dir, the mutant without
+the Setenv line red). The gates on the working tree: the pin and the
+three tests `ok 22.8s`, `internal/commands` `ok 12.4s`, `full` `ok
+145.1s`, `cmd/testorama` `ok 111.1s`, vet clean. THE BASELINE LOWERED
+through the gate (78d6d475: three gosec keys to zero, four resources
+keys to zero, `internal/importfmt gosec` 126 to 123 and
+`internal/triage gosec` 124 to 19, the cross-class effect of the
+defers): THE DEBT LIST READS 1132 FINDINGS IN 109 KEYS (1618 in 161 when
+the day began). The mechanical class's waves are all landed; the
+resources class's too; the gosec class's Z5+Z6 follows context's.
+
+C'S SONNET CODE REVIEW (cb0088aa; the record
+`_work/briefs/code-review-anatomy-c.round1.md`): FIX-FIRST on ONE real
+hole: Publish and Copy have no door for an UNPINNED board at 640 and up
+(the strip lists only pinned boards; the deleted title-row menu served
+any viewed board; the lane's "strict subset, same conditions" held for
+pinned boards only; at 390 the compact sheet covers it): the wide More
+popover gains the verb block for a board not in the strip, with its
+pin; two P3s (a doubled parenthesis in design 1's Board line; "Publish
+shows only to a maintainer (no disabled twin)" into the scenario's
+THEN). RULED sound: the 33 lifted rows (six causes read in the source),
+the reversal for pinned boards, the `block` option (the HTML
+byte-identical for the existing hosts), N5's "0 points". THE FIX ROUND 3
+on GLM (367c005c), then a short sonnet re-read, then the land.
+
+THE CLAUDE LIMIT behaved oddly past midnight: lanes resumed by prompt
+erred once more on their first step and then ran; the verdicts landed.
+OWED: A2's opus UI round 2 and sonnet code review; C's re-read; the R9B
+round 5 (the fold dfd1621d); context's Z5+Z6 wave (the order law now
+open to it); gosec's Z5+Z6 after it; resources' Z7; anatomy wave 4.
