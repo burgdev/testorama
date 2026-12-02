@@ -785,7 +785,7 @@ evidence. Never a refresh without its diff images; never in CI.
   child does the same when a board exists, and is the zero-row List
   when none does.
 
-## 10. Deferred, with the reason
+## 10. Rulings and deferrals, with the reason
 
 - **The save model of Settings against Preferences** (D11's second
   half): RULED, no longer deferred. Asked whether Settings should

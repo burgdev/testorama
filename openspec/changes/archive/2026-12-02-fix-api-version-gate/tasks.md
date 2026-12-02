@@ -288,7 +288,7 @@ code.
       `api/openapi-v1.json` (editing it rewrites `api/`, which this
       change's regen scenario requires untouched).
             short re-read. ORACLE: the review record and, if fixes, the
-      re-read's note.- [ ] 7. THE MASTER LANDS (zone: strict pathspec, the files of tasks 2
+      re-read's note.- [x] 7. THE MASTER LANDS (zone: strict pathspec, the files of tasks 2
       to 5 and this change's directory, nothing else). `just check` on
       the working tree; commit; the committed tree re-checked (the
       pipeline's check, commit, review, check, commit);
@@ -296,7 +296,18 @@ code.
       versions (the ledger's "goes green on the landing"); the change
       archived, its MODIFIED requirement folded into `api-platform`;
       the ledger's BLOCKED line under "The eight server reds alone
-      under race" closed with the commit. ORACLE: the committed tree
+      DONE (2026-12-02): the lane's six files applied by pathspec from
+      `$HOME/.tmp-ci/avg-clone` at 15de8681 onto 8e500eb7 (37 insertions,
+      13 deletions; the change's directory in the second commit), the
+      working tree green (`TestAPIVersionFixtureGate` `ok ... 18.482s`,
+      `TestMilestoneFieldCutPinned` `ok ... 1.474s`, apiversion `ok ...
+      1.023s`, gofmt empty), committed as e7d94975 and pushed; task 0
+      ticked with its record (`_work/briefs/spec-review-three-small.round2.md`).
+      ROUTED to the ledger: `internal/server/openapi.go:1352` and
+      `api/openapi-v1.json` still say "shape changes cut a new dated
+      version" (outside this change's zones; true again from the first
+      customer). The archive follows in the consecutive commit.
+            under race" closed with the commit. ORACLE: the committed tree
       green, the DONE note with the two hunks, `npx --no-install
       openspec validate fix-api-version-gate --strict` valid until the
       archive, `openspec archive` clean.

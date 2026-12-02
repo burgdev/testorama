@@ -3380,3 +3380,62 @@ RE-REVIEW (a9aa654e) mid-work with a REAL FINDING in its own fold:
 turning the switch OFF dismisses suggestions in a way that can
 permanently silence a human's open triage questions; its verdict
 follows. Z5's review (6ee0433b) running.
+
+## The API gate landed; the autosave fold approved; the lint gate's cache (2026-12-02, 11:40)
+
+THE AUTOSAVE FOLD'S OPUS CONFIRMATION (bcafc70f; the record
+`_work/briefs/spec-review-autosave-fold.round2.md`): APPROVED, the
+fold's debt closed at 8e500eb7; both of the fix lane's own calls RULED
+SOUND (the success toast goes: Preferences' standing settings write
+without one; `caseDescription.spec.ts` F's once A2 lands: one owner at a
+time). Its two doc notes folded by the master (section 10's heading now
+"Rulings and deferrals, with the reason"; `COPY.notSaved` carries its
+file).
+
+FIX-API-VERSION-GATE LANDED (e7d94975; the lane 822156bc at 15de8681,
+the sonnet review fc93f559 APPROVED, the record
+`_work/briefs/code-review-api-version-gate.round1.md`): the goldens
+carry `"defects": []` in the case-history entry of both versions, the
+regen diff exactly two lines and nothing under `api/`; the law in the
+owner's words in the test header, the REGEN entry, the failure message,
+the drift pin, the registry and `api.md`; the gate RED at HEAD and
+RE-PLANTED red by the reviewer with one golden line reverted; the three
+Go files' code hashes identical to HEAD. `TestAPIVersionFixtureGate`
+GOES GREEN on the committed tree: the ledger's BLOCKED line under "The
+eight server reds alone under race" closes with e7d94975. ROUTED (the
+review's N1, not folded): `internal/server/openapi.go:1352` and
+`api/openapi-v1.json` still say "shape changes cut a new dated version";
+true again from the first customer; a one-line follow-up for whoever
+next opens `api/`. The archive follows in the consecutive commit.
+
+THE LINT GATE'S CACHE: A GATE DEFECT FOUND BY THE API-GATE LANE and
+reproduced by the master. On the same tree (e7d94975) the linter reads
+1618 findings through the day's warm cache and 1626 through a fresh
+private one (five fresh runs agreeing): the warm cache hides 8
+`contextcheck` findings, six in `internal/server` (recorded 1) and two
+in `internal/triage` (recorded 48), interprocedural results reused
+after a callee's body changed. CI has no warm cache: at HEAD its lint
+gate is RED on those two keys while every `just lint` on this box is
+green. The day's baseline writes were warm readings; every lane's "no
+new finding" was a warm reading. The deletions stand (a deletion reads
+the same on every cache); the 8 are the context class's residue. ONE
+MORE READING, unexplained: one fresh run counted 39 `G701` in
+`internal/ingest` (gosec 105) where five others counted 2 (gosec 68, the
+recorded number); the load at that moment was not recorded; the
+experiment is spec'd, the key stands at 68. THE LAW (the spec
+`fix-lint-gate-fresh-cache`, cc88298f, R-C1): the gate reads a fresh
+private cache on every run, about 45 s in place of 4 s; a reused cache
+is never evidence; the two keys corrected upward once at the landing
+(R-C2's form: the born diff exactly two lines and the header). The opus
+review dispatched (5c8077c0), re-taking the readings itself.
+
+THE R9B RE-REVIEW (a9aa654e; the record
+`_work/briefs/spec-review-plugin-supplied-rules.round2.md`): FIX-FIRST
+on three, two of them opened by the round-1 wording itself: turning the
+switch OFF as a sticky dismiss would permanently silence a project's
+triage questions for every failure shape the plugin saw (one row per
+shape, the mint's upsert takes the row over, the plugin's suggestion is
+the only one on a miss) RULED a RELEASE instead (the rows stay open,
+their candidate cleared; a human's dismiss never touched; a mutant: a
+sticky dismiss reds); the ruled adoption in `overrides.go` can never run
+(the query reaches active rows only). The fix round follows.
