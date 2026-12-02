@@ -15,10 +15,11 @@ Settings' h3s as they are, and Preferences' row-group headings (today
 `h2` at md/600) by a heading swap only, the rows keeping their grammar,
 rendered in the topic column. The row grammar SHALL stay Preferences' (label
 and hint on the left, control on the right, a rule between rows) and
-Settings' rows SHALL NOT be re-skinned onto it in this change; the save
-model of each (explicit Save per section, autosave) SHALL NOT change
-(deferred with the consultant's words: the owner has not ruled; it
-returns BLOCKED for the owner's wording).
+Settings' rows SHALL NOT be re-skinned onto it in this change; THE SAVE
+MODEL of Settings SHALL be autosave (the owner's ruling of 2026-12-02,
+verbatim "Autosave"): every change persisting at once as Preferences
+does, no pending state and no Save button, the Save-button surfaces
+task 4.F names removed or converted with their specs red-first.
 
 #### Scenario: Preferences names the page
 
@@ -33,7 +34,7 @@ returns BLOCKED for the owner's wording).
 - **WHEN** Settings renders a scope after its lane
 - **THEN** the h1 reads "Settings" above the scope switch and the
   sub-nav as today, the topics are level-2 headers over `TorSection`
-  sub-sections, and each section keeps its explicit Save
+  sub-sections, and each section saves on every change (autosave)
 
 #### Scenario: The two read alike at the top
 

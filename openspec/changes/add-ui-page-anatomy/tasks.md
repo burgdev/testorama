@@ -731,7 +731,64 @@ closeout is the opus cross-surface pass (task 5).
       equal); the sub-sections `TorSection` (Settings' h3s as they
       are; Preferences' row-group `h2`s, `preferences/{Appearance,ConnectionData,Defaults}Section.vue:119`,
       by a heading swap only: the rows keep their grammar); the row
-      grammar and the save model untouched; `StorageView.vue` onto
+      grammar untouched; THE SAVE MODEL: Settings autosaves as
+      Preferences does (the owner's "Autosave", 2026-12-02): every
+      change persisting at once, no pending state and no Save button,
+      the existing Save-button surfaces of SettingsView.vue and its
+      sections removed or converted, their specs red-first where a law
+      is the subject. THE SURFACES TODAY (`web/src/components/settings/`
+      unless named): `SettingsView.vue` holds none (its one "Saved",
+      `:641`, is the Filters empty state's copy). The SECTION DRAFTS,
+      a Save button over a dirty or unsaved note: `CaseVersionLabelForm.vue`
+      (`cvl-save` `:322` in the project scope and `:406` in the
+      global one; "unsaved changes" `:330` and `:414`),
+      `DetectionPolicyForm.vue` (`detection-policy-save` `:766`,
+      `-discard` `:785`, `-unsaved` `:793`), `LinkTypesEditor.vue`
+      (`link-types-save` `:216`, `link-types-dirty` `:253`,
+      `link-types-save-error` `:235`), `MetricsSettingsForm.vue`
+      (`mx-save` `:197`), `TemplateVarsEditor.vue` (per row:
+      `var-save-<name>` `:256` over a `drafts` map and `dirty(i)`,
+      `:59`; its Add variable is already immediate, `:78`),
+      `ReportDefaultsForm.vue` (`report-grouping-tabs-save`, "Save
+      tabs", `:511`; `custom-grouping-save`, "Save hierarchies",
+      `:656`; its Default group by select, `:675` to `:685`, already
+      persists on change, `@update:value="save"`: the page's own
+      precedent), `RequirementsConfigForm.vue` (`rq-save` `:162`, its
+      Discard `:167`) and `ResolutionPolicyForm.vue` (`resolution-save`
+      `:382`, "unsaved changes" `:387`). The CREATE OR EDIT FORMS
+      whose commit is labeled Save, a kind Preferences keeps too
+      (`pref-api-key-save`, `ConnectionDataSection.vue:123`):
+      `GlobalSettingsSection.vue` (`global-upsert` `:262`),
+      `PropertyTypeRegistry.vue` (`pt-editor-save`, "Save type",
+      `:489`), `SpaceIconEditor.vue` (`space-icon-apply`, "Save
+      icon", `:338`), `SpacesSection.vue` (`space-rename-save`
+      `:333`) and `VirtualProjectsSection.vue` (`vp-form-save`, "Save
+      virtual project", `:372`, the form's submit at `:291`); the
+      reach of the ruling over this second kind (a create form
+      commits an entity, and Preferences keeps its own) is written by
+      the lane as a ruling in its report, never a silent keep. Already
+      on the ruling's model, each act its own write:
+      `FilterGroupsEditor.vue`, `LabelKindRegistry.vue`,
+      `GlobalRequirementsSources.vue` and `RequirementsSourcesSection.vue`.
+      THE SPECS THAT PIN THEM TODAY (`web/tests/`):
+      `caseDescription.spec.ts:378`, `:387`, `:423`, `:445`
+      (`cvl-save`); `detectionPolicyForm.spec.ts`
+      (`detection-policy-save` throughout, `-unsaved` at `:259`,
+      `:296`, `:307`, `:352`, `-discard` at `:294` and `:714`);
+      `detectionPolicyPlugins.spec.ts:514` and `:612`;
+      `settingsLinkTypes.spec.ts:45` to `:146` (`link-types-save`,
+      `-dirty`, `-save-error`); `settingsProjectPlane.spec.ts:104`
+      (Save tabs), `:173` and `:189` (`mx-save`), `:362` and `:387`
+      (Save hierarchies); `groupingSettings.spec.ts:410` (Save tabs);
+      `resolutionPolicyForm.spec.ts:94` and `:136`;
+      `settingsAdminPlane.spec.ts:75` and `:89` (`global-upsert`),
+      `:122` (`var-save-base_url`); `propertyTypeRegistry.spec.ts:153`
+      and `:223`; `spaceIconPipeline.spec.ts:175`;
+      `spacesAdmin.spec.ts:118`; `virtualProjectsSpaceBinding.spec.ts:275`,
+      `:294` and `:353` (the form's submit); the journeys
+      `journey/settings-detection-policy.e2e.ts:66`, `:83`, `:88`
+      and `journey/settings-detection-policy-plugins.e2e.ts:113`,
+      `:141`; `rq-save` is pinned by no spec today. `StorageView.vue` onto
       `TorPageHeader` (D9: the three-line description into the
       one-line `description` slot, "Refresh" in `actions`, the
       uppercase KPI eyebrows onto `TorSection` or the licensed

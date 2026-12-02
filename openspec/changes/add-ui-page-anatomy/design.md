@@ -27,7 +27,7 @@ once:
 | lane E | the report among the workspace lanes | thin and last: four swaps gated on pixel equality, or E drops out |
 | lane B | the UI work | begins with the Go `title` field (a sub-zone), so B lands the one bar directly |
 | D10 | `TorPaneHeader` with the back slot and the mode as tabs, the `CompareFilterBar` named among the filters | the same header, and the `CompareFilterBar` is NOT a `TorFilter` grammar (it filters pairs by transition): kept, not unified |
-| D11 | headers plus the row grammar and the save model | F does the headers and, by the spec review's ruling, Storage's and Space's bodies (design 1); the row-grammar re-skin and the save model are cut (the save model deferred with the CONSULTANT's words: the owner has not ruled, and it returns BLOCKED for the owner's wording, design 10) |
+| D11 | headers plus the row grammar and the save model | F does the headers and, by the spec review's ruling, Storage's and Space's bodies (design 1); the row-grammar re-skin stays cut and deferred as it was (design 10); the save model is RULED autosave (the owner's "Autosave", 2026-12-02: Settings saves as Preferences does, every change persisting at once, no pending state and no Save button; design 10) and built by lane F's letter, task 4.F |
 | D9 | Milestones, Storage, Space | kept for all three |
 | the laws | L21 to L30 | plus one for ruling 4 (the status word) |
 | the defect filter's words | the rulings fold the bare words into `title~=`, which under today's `filterRows` (`DefectsView.vue:295` to `:297`) removes every suggestion and mute row under any non-empty filter | the words keep the client text pass over suggestions and mutes; only a term on a field other than `title` removes those kinds (the opus review of record, item 1: design 5's placeholder row, the web-ui-defects delta, task 2.B). The pass reads the committed `title~=` chips' values, never the raw text: the bar's `rawGrammar` (`TorFilter.vue:1083`) maps a bare word to a real `title~=` chip before the host sees it, so the rule is the term's field, not the word's origin (the opus re-review 6, F1: a letter on bare words alone would have hidden the suggestions and mutes again). Each word is its own term on the client too: the old pass matched the whole string as one phrase (`DefectsView.vue:285`), and one bar means one law for its words |
@@ -786,14 +786,18 @@ evidence. Never a refresh without its diff images; never in CI.
 ## 10. Deferred, with the reason
 
 - **The save model of Settings against Preferences** (D11's second
-  half): explicit Save per section against autosave is product
-  behaviour, the owner's call, and the owner has NOT ruled: no words
-  of the owner's exist on it in PRODUCT.md, the archives or the three
-  advice records. Carried with the CONSULTANT's words (the rulings'
-  R1): "Cut: D11's save model (explicit Save against autosave is
-  product behaviour, so carry it as deferred with the owner's words)".
-  It comes back BLOCKED for the owner's wording, never dropped (the
-  spec review, item 8: the quoted sentence is the consultant's).
+  half): RULED, no longer deferred. Asked whether Settings should
+  save by an explicit Save per section or by autosave, the owner said
+  "Autosave" (2026-12-02; the owner's word, verbatim). Settings saves
+  as Preferences does: every change persists at once, with no pending
+  state (no dirty or unsaved note, no Discard) and no Save button;
+  the existing Save-button surfaces and the specs that pin them are
+  lane F's to remove or convert (task 4.F names them). History, in
+  one clause: until that word the subject sat here as deferred for
+  want of the owner's words, carried with the CONSULTANT's cut
+  sentence (the rulings' R1; the spec review's item 8: the sentence
+  was the consultant's, never the owner's), which this ruling
+  retires.
 - **The Settings row-grammar re-skin**: F does the headers, the
   row-group headings' swap and Storage's and Space's bodies (design
   1); the row grammar is Preferences' master and Settings' rows are
