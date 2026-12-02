@@ -2944,3 +2944,37 @@ they report. Two AST advisories on pre-existing code, informational:
 ast-grep's WaitGroup rule on tus.go's pool workers (the dispatcher's
 Add and the worker's deferred Done, the correct shape) and a GORM
 N+1 heuristic on a loop that is not GORM's.
+
+## Mechanical's wave 2 done on both zones, in review (2026-12-02, 05:35)
+
+Z3 (clone lm3-clone: the code 0b4aaa15, 15 files, +56 / -156; the note
+4d96bb80; the report `_work/briefs/impl-lint-mechanical-z3.report.md`):
+the born JSON's 52 in 15 files all on their born lines (current for
+these packages); five deletions in the product files (a void gosec
+directive, (*agent).finish, newClient with its time import,
+firstNonEmptyStr, the setcmd env field), one QF1001 by hand, the 30
+noctx directives of cmd/testorama deleted with the code kept and
+e2e_test.go:171 reduced to its gosec half, ten S1021 merges proven
+textually identical, three unused fields; six keys DROPPED
+(cmd/testorama nolintlint 31 and staticcheck 12; internal/commands
+nolintlint 1, staticcheck 1, unused 4; full unused 3); 1796 to 1744
+in 177 keys; cmd/testorama green under the recipe's own 20 m bound;
+M-M5 planted and refused. The sonnet review dispatched (26fc2d05).
+
+Z4 (clone lm4-clone: the code 8cb85497, 6 files, +9 / -66; the note
+2b8ad56d; the report `_work/briefs/impl-lint-mechanical-z4.report.md`):
+20 on their born lines, none moved by lane B's sub-zone; service.go's
+five unused envelope helpers gone with their section header, two
+rewrites by the linter's own fixes; compare.go's chain to a switch;
+hiddenRunFragment (unexported while claiming to serve five seams
+outside the package that write the field literally) gone;
+GLOBALSECTIONS READ AS A SECURITY SITE FIRST: the gate lives in
+deniedGlobalSections with its six names inline and the map fed
+nothing, so the deletion is safe and one doc sentence repointed; the
+unused struct field UNIFIED rather than deleted (the parameter now
+takes the alias, four callers unchanged); the keys: query staticcheck
+11 to 8, query unused and snapshot unused DROPPED; 1784 in 181 keys;
+snapshot green under race (230 s), the heavy query package green
+under its 25 m ceiling; the held file's 8 named for task 6. The
+sonnet review dispatched (61b348e1). THE WAVE LANDS AS ONE after both,
+with the baseline lowered.
