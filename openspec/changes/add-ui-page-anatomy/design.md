@@ -787,6 +787,8 @@ evidence. Never a refresh without its diff images; never in CI.
 
 ## 10. Rulings and deferrals, with the reason
 
+- The Board's filter bar under the header (reverses add-dashboard-refactoring §4.1, the bar directly under the tabs): the why is the 390 cell (the title was the third row, sharing its line with the scope chip and the menu, truncated for a long name); the bar stays ONE row (the delta's letter), so the wide tiers pay nothing; the archived §4.1 is not edited, the delta supersedes it at archive. (lane C, step 3; the opus UI review of record's R1, 2026-12-02.)
+
 - **The save model of Settings against Preferences** (D11's second
   half): RULED, no longer deferred. Asked whether Settings should
   save by an explicit Save per section or by autosave, the owner said
