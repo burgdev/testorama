@@ -2854,3 +2854,27 @@ verbatim. BLOCKED: none. THE OPUS REVIEW dispatched (f0f85635). A steer
 to the Z2 lane with the scratch text's path failed on the transport;
 the lane's brief already names M-G8's test half, its review will
 catch a miss and the fix round has the text.
+
+THE OPUS REVIEW OF GOSEC'S Z1 (f0f85635; the record
+`_work/briefs/code-review-lint-gosec-z1.round1.md`): FIX-FIRST on TWO
+COMMENT TEXTS, no logic change, every ruling, oracle and mutant
+standing: the directive at routes_admin.go:378 states that
+config.ExportYAML marshals, and it prints the document line by line
+(export.go:28): the text to "config.ExportYAML's line template over the
+effective config, secrets never exported"; the deletion cookie's
+comment at routes_oidc.go:265 to :268 gives a reason that is not true
+(Secure is no part of a cookie's identity: name, domain and path; over
+https a deletion cookie without Secure does replace a Secure one, and
+browsers refuse only over plain http, so the old form already cleared
+the cookie behind the proxy): the gain is PARITY, the text replaced
+with the reviewer's. RULED: the G115 stands (decodeZip reads the boot
+config only, assigned once from FromEnv or FromEnvOnly, both through
+applyEnv's refusal of a non-positive limit; the int64 product may wrap
+but a negative result is caught); all five G705 directives stand; THE
+LANE'S CORRECTION OF DESIGN 3.8 IS RIGHT (every branch of
+Snapshot.Data ends in json.Marshal, which escapes HTML; served as
+application/json under the nosniff baseline; no security fault): the
+design's text replaced at landing with the reviewer's; the G124 product
+change stands and may land before Z2 (oidcSecure the state cookie's own
+predicate). BOTH FOLDS the master's at landing (comment text with the
+exact replacements, the design 3.8 sentence).
