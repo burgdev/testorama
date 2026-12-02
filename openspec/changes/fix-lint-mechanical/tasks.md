@@ -838,7 +838,16 @@ and is better described.
       lists five of the six global sections, omitting `link_types`: a
       prose omission no linter reports. STOPPED BEFORE THE REVIEW
       (sonnet by mutation is the master's.)
-- [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
+- [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). (THE
+      MASTER'S NOTE, 2026-12-02 08:45: WAVE 3 STARTS NOW, Z5 first and
+      Z6 beside it as the lane budget allows: L2 is the first class on
+      both zones; the box free; the born JSON (`flg-R4.json`,
+      2026-11-29) is current for these packages except where the
+      landings since touched them (the usage view 14241fb0, a server
+      test file; lane B's Go sub-zone 4e4773fa in internal/query and
+      internal/triage/defects_test.go): each lane reads the born JSON,
+      then its OWN JSON, and reconciles; `just lint` at HEAD reads
+      GREEN at 1632 findings in 164 keys.) ZONE Z5
       (34 findings, 22 files; the product files first, design 5):
       `internal/triage/defect_issues.go` 7,
       `detector_config.go` 3 (the ST1005 error string: the old text

@@ -431,7 +431,14 @@ backticks, and is better described.
 
 - [ ] 2. WAVE 2, Z3 (`cmd/testorama`, `internal/commands`,
       `internal/commands/full`; Z4's zero recorded; design 4.3 and
-      4.4). ZONE Z3 (13 findings, 5 files): `internal/commands/watch.go:464`,
+      4.4). (THE MASTER'S NOTE, 2026-12-02 08:45: WAVE 2 STARTS NOW on
+      Z3: L2's and L3's waves 2 landed at dff33d9c and 1904d6c0, so Z3
+      is L4's; the box free; the born JSON (`flg-R4.json`, 2026-11-29)
+      predates those two landings on this zone (deletions, defers and
+      error conversions in cmd/testorama and internal/commands): the
+      lane reads the born JSON, then its OWN JSON on the current tree,
+      and reconciles; `just lint` at HEAD reads GREEN at 1632 findings
+      in 164 keys.) ZONE Z3 (13 findings, 5 files): `internal/commands/watch.go:464`,
       `:479`, `:498` (the shutdown path's three scoped suppressions
       naming the reason; M-C5: the shutdown test, red under the mutant
       that hands the shutdown the signal's context), `internal/commands/run.go:292`
