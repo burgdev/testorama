@@ -15,9 +15,7 @@ reorganization); requirement wording is unchanged.
 - `dogfood-tests` — 3 requirements — the allure-go adapter and the dogfood CI lane
 - `ci-build-labels` — 2 requirements — label-gated PR builds and the prerelease flow
 - `ci-release` — 2 requirements — label-driven changelogs and tag-triggered releases
-
 ## Requirements
-
 ### Requirement: Three-tier verify ladder
 
 The repository SHALL expose exactly three verify tiers through `just`:
@@ -81,6 +79,7 @@ the same change that removed the test).
 - **THEN** Tier 1 fails with a message naming the stale entry, and the
   change replaces the entry with the removed test's merged target
   before landing
+
 ### Requirement: Slow-family valve
 
 Tier 2's carve-out SHALL be the committed manifest
@@ -96,6 +95,7 @@ families SHALL NOT be carved from Tier 2.
 - **THEN** tests matching `scripts/server-slow-it.txt` prefixes are
   skipped while every other test — security sweep families included —
   runs
+
 ### Requirement: Coverage in Tier 2
 
 Tier 2 SHALL run the Go tests with `-cover` and merge every battery
@@ -108,6 +108,7 @@ profile as an artifact.
 - **WHEN** Tier 2 completes its battery shards
 - **THEN** the shard profiles and the rest-packages profile merge into
   one file and the run prints the total coverage percentage
+
 ### Requirement: Per-process baseline DB
 
 The server IT harness SHALL build ONE migrated SQLite schema per test
@@ -123,6 +124,7 @@ migration (the bisection valve).
 - **THEN** the harness builds the migrated empty schema once and the
   env receives a copy, keeping from-scratch test semantics without
   per-test migration
+
 ### Requirement: Parallel where isolated
 ITs that own their state (isolated temp SQLite + fs storage, dynamic ports) SHALL carry
 `t.Parallel()`. ITs that mutate process environment variables or share process-global state
@@ -139,6 +141,7 @@ SHALL bound in-shard concurrency (`SERVER_SHARD_PARALLEL`, default 6).
 - **WHEN** an IT family fails in parallel and passes serial (bisection)
 - **THEN** its file is reverted to serial with a comment naming the
   shared state, not deleted from any tier
+
 ### Requirement: SPA initial payload budget
 The web SPA's initial JavaScript payload (the entry chunk plus its static vendor chunks, gzipped) SHALL stay
 under 300KB. The vendor split SHALL assign chunks from the entry's static node_modules
@@ -151,6 +154,7 @@ fallback) rather than risk a cross-chunk cycle.
 - **WHEN** the SPA production build completes
 - **THEN** the gzipped entry chunk plus its static vendor chunks stay
   under 300KB and the check fails the build when exceeded
+
 ### Requirement: Parity capture proves selection
 
 The parity screenshot chore SHALL prove, before capturing any
@@ -174,6 +178,7 @@ without any signal.
   render within the timeout
 - **THEN** the chore fails with an error naming the view and node — no
   screenshot is written for that pair
+
 ### Requirement: Unit-test subsumption trim
 
 The server suite SHALL drop non-server unit tests whose every
@@ -203,6 +208,7 @@ ruling.
 
 - **WHEN** the trim completes
 - **THEN** Tier 2 coverage remains at or above the 79.9% bar
+
 ### Requirement: The regression baseline map
 Every user-found integration bug SHALL be pinned by a regression test in
 the cheapest tier that reproduces it, and the map (bug → pinning test,
@@ -220,6 +226,7 @@ audited against the tree whenever the baseline changes.
 
 - **WHEN** a pinned test is renamed or removed
 - **THEN** the map is updated in the same change; a map entry naming a nonexistent test is treated as a broken pin
+
 ### Requirement: UI paths are a subset of the API golden
 Every `/api/v1/...` request the web SPA can emit SHALL exist in the
 committed OpenAPI golden (`api/openapi-v1.json`) as the same
@@ -245,6 +252,7 @@ in the golden fails the test until removed.
 
 - **WHEN** a core consumer surface (testruns list/detail, results, tree, cases, dashboards data, suggest, metrics) has no live UI call site
 - **THEN** the reverse smoke reds — the hand-written-path failure mode cannot hide behind an empty view
+
 ### Requirement: Foreign-id ownership matrix
 For every parameterized `/projects/{project}/...` API route — derived from the golden route table, so the matrix cannot silently shrink when routes are added — a request carrying a resource id that EXISTS under a different project SHALL answer
 404 (or the route's documented non-404 contract: idempotent purge, upsert into the caller's
@@ -266,6 +274,7 @@ fail the matrix run — a new parameterized route MUST grow a seed.
 
 - **WHEN** a route temporarily accepts a non-404 answer that leaks classification (existence/kind oracle)
 - **THEN** the acceptance carries a KNOWN GAP note naming the defect and the removal condition; the gap is reported to the orchestrator as a fix-first candidate
+
 ### Requirement: Conservation invariants at the ingest→synthesis seam
 After EVERY mutation path (batch upload, changed-content re-upload, explicit create+post+finish, result hide/unhide/delete, run hide/unhide/delete, snapshot export→corrupt→import replay), the stored run counters SHALL equal
 an independent recomputation from the raw result rows (per-case latest visible attempt wins;
@@ -291,6 +300,7 @@ date predicate (stop > 0, or start > 0 and duration > 0).
 
 - **WHEN** a project's stored counters are corrupted and the snapshot is re-imported
 - **THEN** runs holding hidden results re-derive their counters to the recomputed truth
+
 ### Requirement: Migration completeness for statically referenced tables
 Every table name statically referenced in the Go sources' SQL (FROM/JOIN/INTO/UPDATE/TABLE, case-sensitive keywords, comments stripped) SHALL have
 a CREATE TABLE in `internal/db/migrations/` or be an explicitly recorded exception (goose
@@ -302,6 +312,7 @@ test before the query can 500 in production; created-but-unreferenced tables are
 
 - **WHEN** a runtime query references a table no migration creates
 - **THEN** the completeness test reds at commit time with the first reference site (file:line)
+
 ### Requirement: Single entry point
 The repository SHALL provide a `justfile` exposing build, test, lint, run, docker, and docs
 tasks as the canonical developer entry point.
@@ -309,6 +320,7 @@ tasks as the canonical developer entry point.
 #### Scenario: Fresh clone builds
 - **WHEN** a fresh clone runs `just build`
 - **THEN** `bin/testorama` exists and `just test` passes
+
 ### Requirement: Container image
 The project SHALL ship a multi-stage Dockerfile producing a CGO-free static binary in a
 minimal base (scratch or distroless), built by `just docker`.
@@ -316,6 +328,7 @@ minimal base (scratch or distroless), built by `just docker`.
 #### Scenario: Image builds and runs
 - **WHEN** `just docker` completes
 - **THEN** `docker run <image> testorama --version` prints the version without a shell
+
 ### Requirement: CI pipeline
 GitHub Actions SHALL run build, lint, and tests on every PR (integration tests included),
 per docs/specs/09 tiers (single job is enough at this size).
@@ -323,6 +336,7 @@ per docs/specs/09 tiers (single job is enough at this size).
 #### Scenario: PR triggers CI
 - **WHEN** a PR is opened
 - **THEN** CI runs `just check` and blocks merge on failure
+
 ### Requirement: Docs skeleton
 A Zensical site SHALL exist under `docs/` with Diátaxis top-level nav (tutorials, how-to,
 reference, explanation) and a working local preview task (`just docs`).
@@ -330,6 +344,7 @@ reference, explanation) and a working local preview task (`just docs`).
 #### Scenario: Docs preview
 - **WHEN** `just docs` runs
 - **THEN** the site builds and serves locally with the four Diátaxis sections reachable
+
 ### Requirement: Opt-in allure-go adapter for the Go suites
 The Go test suites SHALL be able to emit genuine allure2 results through the
 allure-go adapter behind an opt-in environment switch, such that with the
@@ -365,6 +380,7 @@ counts.
 - **THEN** executor.json and environment.properties are written next to the
   results, with CI context (build name/order/URL) in CI runs and a
   monotonic local fallback so external_ref derivation still resolves
+
 ### Requirement: Real-adapter drift guard
 The dogfood suite SHALL validate the ingest parser against output produced
 by the real allure-go library, not handcrafted fixtures: a spawned palette
@@ -383,6 +399,7 @@ nesting, attachments, containers and context-file semantics.
   four failed (adapter Errorf, raw subtest Fatal/Goexit, top-level
   raw-t.Fatal, fail-then-skip precedence), and each failed result's
   trace carries its error text
+
 ### Requirement: Dogfood CI lane
 A CI lane SHALL run the dogfood suite with allure output on, then exercise
 the product end-to-end on itself: ephemeral loopback server with auth
@@ -401,6 +418,7 @@ sanity check.
 - **WHEN** a contributor runs `just dogfood-loop`
 - **THEN** the identical pipeline runs locally (suite, ephemeral serve,
   upload, REST verify) and prints the report viewer URL
+
 ### Requirement: Label-gated PR builds
 PRs labeled BUILD:cli SHALL produce CLI binary artifacts attached to the run and
 a marker-based PR comment with download instructions, and PRs labeled
@@ -416,6 +434,7 @@ built only when the merged PR carried BUILD:docker.
 #### Scenario: Main merge without the label
 - **WHEN** a PR without BUILD:docker merges to main
 - **THEN** no edge image is built or pushed
+
 ### Requirement: Prerelease flow
 `just release --pre <channel>` SHALL create the next semver prerelease tag whose
 changelog section carries an auto pre-release note, CI SHALL publish prerelease
@@ -433,6 +452,7 @@ prerelease sections into one stable section.
 - **WHEN** rc.2 is cut (new section, rc.1 untouched) and later v0.3.0 stable lands
 - **THEN** all v0.3.0-rc.* sections are folded into the single `## [0.3.0]`
   section (entries unioned, deduped by PR number) and the auto notes are gone
+
 ### Requirement: Label-driven changelogs
 Merged-PR titles SHALL populate CHANGELOG.md grouped by type:* labels
 with `BREAKING` entries first (domains rendered per entry); PRs labeled
@@ -461,6 +481,7 @@ that renders empty SHALL be removed.
   unreleased
 - **THEN** the command warns and requires confirmation (0.x: suggests
   minor)
+
 ### Requirement: Tag-triggered release automation
 A pushed tag matching a strict `vX.Y.Z` shape SHALL produce a GitHub Release with git-cliff notes, goreleaser binaries
 for linux/darwin/windows (amd64+arm64 where applicable) with checksums, a
@@ -761,6 +782,19 @@ string that quotes the bad form is resolved by rewording, never by
 weakening the refusal. The comment in
 `.golangci.yml` SHALL teach the parsed form only.
 
+The reading SHALL come from a fresh, private linter cache: the script
+SHALL point `GOLANGCI_LINT_CACHE` at a directory it creates empty for
+that one run and removes afterwards, so that the count never depends
+on what an earlier run left in a cache, the caller's own cache
+included. A count read from a reused cache is not evidence.
+
+#### Scenario: A caller's cache is never read
+- **WHEN** `just lint` runs with `GOLANGCI_LINT_CACHE` set by the
+  caller to a directory, warm or empty
+- **THEN** the reading equals a run of the linter on a fresh,
+  private cache of the same tree, the caller's directory is left as
+  it was, and the script's own cache directory is gone after the run
+
 #### Scenario: A finding is planted
 - **WHEN** a scratch file carries a finding in a package and linter
   the baseline does not cover
@@ -843,3 +877,4 @@ the file and return `just lint` to the plain run.
 - **THEN** that change deletes the script and the file, `just lint`
   runs the plain `golangci-lint run ./...`, and any finding is red
   again with no baseline in between
+

@@ -180,7 +180,7 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       class in the record.
       fills `$S/caller`, restored, the probe empty. ORACLE: the review
       record.
-- [ ] 6. THE MASTER LANDS (strict pathspec: the script, the header,
+- [x] 6. THE MASTER LANDS (strict pathspec: the script, the header,
       `.golangci.yml`, the three baseline lines in the consecutive
       commit, the context class's task line, the gosec class's task
       line (`openspec/changes/fix-lint-gosec/tasks.md`), this change's
@@ -191,6 +191,16 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       line while R-C4's rule stands); the BLOCKED
       item below ledgered for the owner; the change archived, its
       MODIFIED requirement folded into `ci-release`.
+      DONE (2026-12-03, the master): the lane's five files applied by
+      pathspec from `$HOME/.tmp-ci/flg-clone` (f0cf01dc), the baseline
+      rewritten in the consecutive commit (5bc1fd21: 51 lines, the
+      guard passed against the review of record's list), `just lint`
+      GREEN at 1460 findings in 117 keys through the new script; the
+      change archived in the next commit, its MODIFIED requirement
+      folded into `ci-release`; the lanes told through the ledger (every
+      `just lint` reads fresh from f0cf01dc on; a reused cache is never
+      evidence).
+
       ORACLE: the committed tree green at 1624, the DONE note with the
       two commit shas, `openspec archive` clean.
 - BLOCKED (out of scope here, for the owner; design 4; the spec
