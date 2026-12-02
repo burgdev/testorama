@@ -154,6 +154,8 @@ change's text or code.
       DONE note says so and no file is edited. ORACLE: the note names
       the page or the absence; `just _web-test` is not needed for a
       sentence (the master's `just check` covers the vocabulary gate).
+      AMENDED in task 7's FIX ROUND 1: the sentence carries the 2 s
+      telemetry flush, `-t 30` for the 27 s.
 - [ ] 7. THE CODE REVIEW (sonnet, `review-high`, fresh context, against
 
       THE TIER RAISED TO OPUS by the master (the server's lifecycle). THE

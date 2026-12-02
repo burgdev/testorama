@@ -226,7 +226,7 @@ Shutdown and BEFORE the socket closes:
 err := l.srv.Shutdown(ctx)             // the http.Server: idle connections
 ...
 l.server.Close()                        // the Testorama server: the planes settle (bounded, 15 s worst case)
-if cerr := l.ln.Close(); cerr != nil && err == nil { err = cerr }
+if cerr := l.ln.Close(); cerr != nil && !errors.Is(cerr, net.ErrClosed) && err == nil { err = cerr } // a listener the Shutdown already closed is the idempotent case (net.ErrClosed filtered; code review of record, round 1)
 ```
 
 The callers' LIFO already orders `ln.Close()` before `scratch.Close()`
@@ -409,6 +409,11 @@ THE STOP-PATH PINS, in `internal/commands/full` (zone F):
   loopback port). The marker's position proves "after Shutdown" only
   as "after serving"; the ORDER Shutdown-then-Close is Go's return
   semantics at `:317` and is read by the code review.
+  PIN B's SECOND RUN, `TestServeGracefulStopBoundsTheTelemetryFlush` (the delta's
+  scenario 'The telemetry flush cannot hold the stop'): the same helper (`serveStopPin`)
+  under `TESTORAMA_OTEL=otel://127.0.0.1:1` with a 5 s stop bound; RED under "the
+  deferred OTel shutdown on an unbounded context" (11 s); GREEN about 3 s under race
+  (2 s flush + the race runtime's 1 s exit sleep)." (code review of record, round 2.)
 
 THE OFFLINE PIN, in `internal/offline` (zone O): `TestListenerCloseSettlesItsServer`
 in `offline_test.go`: `Listen()`, `Close()`, then `<-ln.server.WaitPluginTeardown()`
@@ -455,7 +460,11 @@ at `:154` with its `mutate` for the roles):
   `TestServerCloseEndsCallerContextPlanes` reads after `Close`'s waits,
   by which time the `AfterFunc` has most likely fired, so it cannot be
   that mutant's reading).
-- The EXISTING pins stay green unchanged: `TestServerCloseAfterCallerCancelReturnsAtOnce`
+- The EXISTING pins stay green. Two existing probes read `afterStop()`, which the
+  helper's release replaces: the boot-refusal probe (`TestServerCloseAnalyticsBootRefusalSettlesAtBoot`)
+  reads `runCtx.Err()` before Close; the caller-cancel probe reads a counting wrapper of `p.release`,
+  installed before the cancel (code review of record, round 1 item 2; red under "the plugin settle's
+  `p.release()` removed"). Unchanged: `TestServerCloseAfterCallerCancelReturnsAtOnce`'s first half
   (the caller's cancel still settles the plugin plane and a later Close
   returns at once), the serial pin `TestFinishedEnvsLeaveNoPlane` and
   the static law (`TestEveryTestEnvClosesItsServer`), the stopDetServer
