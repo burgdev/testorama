@@ -407,7 +407,7 @@ func (s *Service) runReTriage(ctx context.Context, actor, project, defectID stri
 				var sc scannedRow
 				if err := rows.Scan(&sc.in.resultID, &sc.rid, &sc.in.testRunID, &sc.in.caseID,
 					&sc.in.status, &sc.in.message, &sc.in.trace, &sc.in.stableKey, &sc.in.resultCreatedAt); err != nil {
-					rows.Close()
+					_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the re-triage chunk loop: a defer would stack one close per chunk until the function returns
 					fail(fmt.Errorf("re-triage scan row: %w", err))
 					return
 				}
@@ -415,11 +415,11 @@ func (s *Service) runReTriage(ctx context.Context, actor, project, defectID stri
 				batch = append(batch, sc)
 			}
 			if err := rows.Err(); err != nil {
-				rows.Close()
+				_ = rows.Close()
 				fail(fmt.Errorf("re-triage scan rows: %w", err))
 				return
 			}
-			rows.Close()
+			_ = rows.Close()
 			if len(batch) == 0 {
 				break
 			}

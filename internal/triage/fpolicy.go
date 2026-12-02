@@ -193,7 +193,7 @@ func ParseFingerprintPolicy(raw []byte) (FingerprintPolicy, bool, error) {
 	}
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &probe); err != nil {
-		return FingerprintPolicy{}, false, fmt.Errorf("not a JSON object: %v", err)
+		return FingerprintPolicy{}, false, fmt.Errorf("not a JSON object: %w", err)
 	}
 	var unknown, legacy, detection []string
 	for k, v := range probe {
@@ -223,7 +223,7 @@ func ParseFingerprintPolicy(raw []byte) (FingerprintPolicy, bool, error) {
 	}
 	var p FingerprintPolicy
 	if err := json.Unmarshal(raw, &p); err != nil {
-		return FingerprintPolicy{}, false, fmt.Errorf("malformed policy: %v", err)
+		return FingerprintPolicy{}, false, fmt.Errorf("malformed policy: %w", err)
 	}
 	if p.SignatureAnchor != "" && !validAnchorVocab(p.SignatureAnchor) {
 		return FingerprintPolicy{}, false, fmt.Errorf("signature_anchor %q must be %s", p.SignatureAnchor, ValidFingerprintAnchors())

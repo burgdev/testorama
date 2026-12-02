@@ -380,20 +380,18 @@ func (s *Service) seedScanProjects(ctx context.Context) ([]seedUnit, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	var projects []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		projects = append(projects, id)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
 
 	var pending []seedUnit
 	for _, project := range projects {
@@ -718,16 +716,16 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 		for rows.Next() {
 			var fr factRow
 			if err := rows.Scan(&fr.id, &fr.status, &fr.message, &fr.trace, &fr.stableKey, &fr.createdAt); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the seed's chunk loop: a defer would stack one close per chunk until the function returns
 				return fmt.Errorf("seed scan row: %w", err)
 			}
 			batch = append(batch, fr)
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return fmt.Errorf("seed scan rows: %w", err)
 		}
-		rows.Close()
+		_ = rows.Close()
 		if len(batch) == 0 {
 			break
 		}
@@ -920,21 +918,19 @@ func (s *Service) detectionMarkerGC(ctx context.Context) {
 		s.log.Warn("detection policy: marker GC project scan failed", "err", err.Error())
 		return
 	}
+	defer prows.Close()
 	for prows.Next() {
 		var id string
 		if err := prows.Scan(&id); err != nil {
-			prows.Close()
 			s.log.Warn("detection policy: marker GC project row failed", "err", err.Error())
 			return
 		}
 		live[id] = true
 	}
 	if err := prows.Err(); err != nil {
-		prows.Close()
 		s.log.Warn("detection policy: marker GC project scan failed", "err", err.Error())
 		return
 	}
-	prows.Close()
 
 	for _, prefix := range []string{detectionGenPrefix, seedMarkerPrefix} {
 		upper := prefix + "\U0010FFFF" // above every valid rune: the half-open range's upper bound
@@ -945,9 +941,11 @@ func (s *Service) detectionMarkerGC(ctx context.Context) {
 			continue
 		}
 		var orphans []string
+		var scanErr error // the step that ended the walk early: a failed scan never answers half a list
 		for rows.Next() {
 			var name string
 			if err := rows.Scan(&name); err != nil {
+				scanErr = err
 				break
 			}
 			if !strings.HasPrefix(name, prefix) || markerProjectLive(name, prefix, live) {
@@ -955,7 +953,15 @@ func (s *Service) detectionMarkerGC(ctx context.Context) {
 			}
 			orphans = append(orphans, name)
 		}
-		_ = rows.Close()
+		_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the prefix loop: a defer would stack one close per prefix until the function returns
+		if err := rows.Err(); err != nil {
+			scanErr = err
+		}
+		if scanErr != nil {
+			// the scan's own posture (its query failure, above): the prefix is skipped whole this pass
+			s.log.Warn("detection policy: marker GC scan failed", "prefix", prefix, "err", scanErr.Error())
+			continue
+		}
 		for _, name := range orphans {
 			if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
 				`DELETE FROM settings WHERE name = ?`), name); err != nil {

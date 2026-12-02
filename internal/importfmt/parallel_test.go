@@ -310,7 +310,9 @@ func TestOrderedPoolByteWindowBackpressure(t *testing.T) {
 		}
 		mu.Unlock()
 		time.Sleep(10 * time.Millisecond)
-		w.Write([]byte(`{"uuid":"x","name":"x","status":"passed"}`))
+		if _, err := w.Write([]byte(`{"uuid":"x","name":"x","status":"passed"}`)); err != nil {
+			t.Errorf("write the body: %v", err)
+		}
 		mu.Lock()
 		inflight--
 		mu.Unlock()

@@ -45,6 +45,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -298,7 +299,7 @@ func (s *Service) patternBornDefectTx(ctx context.Context, tx *sql.Tx, project, 
 		 LIMIT 1`),
 		project, fingerprint, fpType)
 	d, err := scanDefect(row)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -321,7 +322,7 @@ func (s *Service) patternBornDefectAnyStateTx(ctx context.Context, tx *sql.Tx, p
 		 LIMIT 1`),
 		project, fingerprint, fpType)
 	d, err := scanDefect(row)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {

@@ -144,7 +144,7 @@ func (s *Service) checkDetectorConfig(id string, raw json.RawMessage) error {
 		return nil
 	}
 	if err := s.validateAgainstSchema(d.ID(), schema, raw); err != nil {
-		return fmt.Errorf("detectors.%s: %v", id, err)
+		return fmt.Errorf("detectors.%s: %w", id, err)
 	}
 	return nil
 }
@@ -205,7 +205,7 @@ func (s *Service) checkPluginDetectorConfig(reg plugin.DetectorRegistration, raw
 			// producer prefix): it is the sentence an operator reads
 			return fmt.Errorf("the config for %s %w. Simplify it or ask the plugin author to", typ, err)
 		}
-		return fmt.Errorf("detectors.%s (plugin detector %s): %v", reg.ConfigKey, reg.ProducerID, err)
+		return fmt.Errorf("detectors.%s (plugin detector %s): %w", reg.ConfigKey, reg.ProducerID, err)
 	}
 	return nil
 }
@@ -252,7 +252,7 @@ func checkInertPluginConfig(raw json.RawMessage) error {
 	}
 	var obj map[string]any
 	if err := json.Unmarshal(raw, &obj); err != nil {
-		return fmt.Errorf("plugin detector config is not a JSON object: %v", err)
+		return fmt.Errorf("plugin detector config is not a JSON object: %w", err)
 	}
 	return nil
 }
@@ -375,10 +375,10 @@ func (s *Service) validateAgainstSchema(detectorID string, schema json.RawMessag
 func (s *Service) validateInstance(compiled *jsonschema.Schema, raw json.RawMessage) error {
 	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 	if err != nil {
-		return fmt.Errorf("not valid JSON: %v", err)
+		return fmt.Errorf("not valid JSON: %w", err)
 	}
 	if err := compiled.Validate(inst); err != nil {
-		return fmt.Errorf("config does not satisfy the detector's schema: %v", err)
+		return fmt.Errorf("config does not satisfy the detector's schema: %w", err)
 	}
 	return nil
 }
@@ -716,11 +716,11 @@ func validateCompiledBounded(compiled *jsonschema.Schema, raw json.RawMessage) e
 	go func() {
 		inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 		if err != nil {
-			done <- fmt.Errorf("not valid JSON: %v", err)
+			done <- fmt.Errorf("not valid JSON: %w", err)
 			return
 		}
 		if err := compiled.Validate(inst); err != nil {
-			done <- fmt.Errorf("config does not satisfy the detector's schema: %v", err)
+			done <- fmt.Errorf("config does not satisfy the detector's schema: %w", err)
 			return
 		}
 		done <- nil

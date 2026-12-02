@@ -56,6 +56,9 @@ func (e *typedEnv) factsOf(t *testing.T, resultID string) map[string]string {
 		}
 		out[ty] = h
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("facts of %s: %v", resultID, err)
+	}
 	return out
 }
 
@@ -76,6 +79,9 @@ func (e *typedEnv) claimsOf(t *testing.T, project, defectID string) map[string]s
 			t.Fatal(err)
 		}
 		out[ty] = h
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("claims of %s: %v", defectID, err)
 	}
 	return out
 }

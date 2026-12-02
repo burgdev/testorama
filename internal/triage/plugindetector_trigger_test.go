@@ -822,6 +822,7 @@ func TestSeedScanCostPerThousandProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer stmt.Close()
 	ids := make([]string, 0, n)
 	for i := 0; i < n; i++ {
 		id := fmt.Sprintf("cost%04d", i)
@@ -829,9 +830,6 @@ func TestSeedScanCostPerThousandProjects(t *testing.T) {
 			t.Fatalf("project %s: %v", id, err)
 		}
 		ids = append(ids, id)
-	}
-	if err := stmt.Close(); err != nil {
-		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)

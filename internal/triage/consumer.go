@@ -194,20 +194,18 @@ func (c *Consumer) pollOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	var batch []outboxEvt
 	for rows.Next() {
 		var e outboxEvt
 		if err := rows.Scan(&e.id, &e.typ, &e.project, &e.testRun, &e.actor, &e.payload); err != nil {
-			rows.Close()
 			return err
 		}
 		batch = append(batch, e)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return err
 	}
-	rows.Close()
 
 	// lastOK: the last event processed (successfully or skipped-as-poison).
 	// Transient failures hold the cursor here; permanent ones advance it.
@@ -240,7 +238,7 @@ func (c *Consumer) pollOnce(ctx context.Context) error {
 			// event, and let the loop retry with backoff. Never advance
 			// past an event that may not have been applied.
 			if lerr := c.persistCursor(ctx, lastOK); lerr != nil {
-				return fmt.Errorf("hold cursor after transient failure (%v): %w", err, lerr)
+				return fmt.Errorf("hold cursor after transient failure (%w): %w", err, lerr)
 			}
 			return fmt.Errorf("triage: process result event %s: %w", e.id, err)
 		}
@@ -285,7 +283,7 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt, ovc *override
 	var p resultPayload
 	if err := json.Unmarshal([]byte(e.payload), &p); err != nil {
 		// Poison payload: permanent — no retry can fix the stored bytes.
-		return fmt.Errorf("%w: unmarshal result.ingested payload: %v", errPermanent, err)
+		return fmt.Errorf("%w: unmarshal result.ingested payload: %w", errPermanent, err)
 	}
 	if p.Status != "failed" && p.Status != "broken" {
 		return nil
@@ -392,18 +390,18 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 		for rows.Next() {
 			var r FingerprintRequest
 			if err := rows.Scan(&r.ResultID, &r.ProjectID, &r.CaseID, &r.Status, &r.Message, &r.Trace, &r.StableKey); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the id-chunk loop: a defer would stack one close per chunk until the function returns
 				c.log.Warn("triage: typed pre-pass scan failed", "err", err.Error())
 				return
 			}
 			texts[r.ResultID] = r
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			c.log.Warn("triage: typed pre-pass rows failed", "err", err.Error())
 			return
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	// (1) builtin heal + (2) the hook requests: only projects with a
 	// gated plugin type pay the hook call. (3) THE JS FAMILY (add-js-

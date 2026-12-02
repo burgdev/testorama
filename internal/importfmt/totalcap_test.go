@@ -259,7 +259,9 @@ func TestEstimateZipUnknownSplitRefuses(t *testing.T) {
 		if r.Method == http.MethodHead {
 			return
 		}
-		w.Write(body)
+		if _, err := w.Write(body); err != nil {
+			t.Errorf("write the zip body: %v", err)
+		}
 	}))
 	t.Cleanup(srv.Close)
 	est, err := EstimateSource(context.Background(), srv.URL, Options{})

@@ -16,6 +16,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -199,7 +200,7 @@ func (s *Service) ListDefectOccurrences(ctx context.Context, project, defectID, 
 	if rrow, err := scanOccView(s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		occSelectSQL+` `+occJoinSQL+` ORDER BY o.created_at, o.result_id LIMIT 1`), defectID)); err == nil {
 		ref = rrow
-	} else if err != sql.ErrNoRows {
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load occurrence reference: %w", err)
 	}
 
@@ -296,7 +297,7 @@ func (s *Service) listDefectRuns(ctx context.Context, defectID, cursor string, l
 	if rrow, err := scanOccView(s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		occSelectSQL+` `+occJoinSQL+` ORDER BY o.created_at, o.result_id LIMIT 1`), defectID)); err == nil {
 		ref = rrow
-	} else if err != sql.ErrNoRows {
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load occurrence reference: %w", err)
 	}
 

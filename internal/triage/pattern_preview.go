@@ -97,10 +97,10 @@ func (s *Service) PatternPreview(ctx context.Context, project, defectID, message
 	if err != nil {
 		return nil, fmt.Errorf("preview own occurrences: %w", err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var rid, message, trace string
 		if err := rows.Scan(&rid, &message, &trace); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		if matcher.matches(preNormalize(message), preNormalize(trace)) {
@@ -112,10 +112,8 @@ func (s *Service) PatternPreview(ctx context.Context, project, defectID, message
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
 
 	// (b) open suggestions the broadened pair would absorb — the exact
 	// candidate set applyOverrideTx walks (this defect's message-tier
@@ -130,10 +128,10 @@ func (s *Service) PatternPreview(ctx context.Context, project, defectID, message
 	if err != nil {
 		return nil, fmt.Errorf("preview suggestions: %w", err)
 	}
+	defer srows.Close()
 	for srows.Next() {
 		var rid, message, trace string
 		if err := srows.Scan(&rid, &message, &trace); err != nil {
-			srows.Close()
 			return nil, err
 		}
 		if !matcher.matches(preNormalize(message), preNormalize(trace)) {
@@ -145,10 +143,8 @@ func (s *Service) PatternPreview(ctx context.Context, project, defectID, message
 		}
 	}
 	if err := srows.Err(); err != nil {
-		srows.Close()
 		return nil, err
 	}
-	srows.Close()
 
 	// (c) failed+broken results of the last 20 runs, owned by OTHER
 	// defects, that the pair would also claim — the rows a save NEVER
@@ -181,12 +177,12 @@ func (s *Service) PatternPreview(ctx context.Context, project, defectID, message
 	if err != nil {
 		return nil, fmt.Errorf("preview other-defect results: %w", err)
 	}
+	defer crows.Close()
 	counted := map[string]bool{} // distinct matched rids (a result owned by two defects joins twice)
 	owners := map[string]bool{}  // distinct owning defects over the MATCHED rids
 	for crows.Next() {
 		var rid, message, trace, owner string
 		if err := crows.Scan(&rid, &message, &trace, &owner); err != nil {
-			crows.Close()
 			return nil, err
 		}
 		if !matcher.matches(preNormalize(message), preNormalize(trace)) {
@@ -202,10 +198,8 @@ func (s *Service) PatternPreview(ctx context.Context, project, defectID, message
 		owners[owner] = true
 	}
 	if err := crows.Err(); err != nil {
-		crows.Close()
 		return nil, err
 	}
-	crows.Close()
 	out.WouldAlsoMatch.Defects = int64(len(owners))
 	return out, nil
 }

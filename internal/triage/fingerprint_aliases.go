@@ -24,6 +24,7 @@ package triage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/burgdev/testorama/internal/ids"
@@ -78,7 +79,7 @@ func (s *Service) aliasDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, pr
 		project, fpType, fingerprint)
 	d, err := scanDefect(row)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("match defect by fingerprint alias: %w", err)
@@ -437,7 +438,7 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 			var sr splitRow
 			if serr := rows.Scan(&sr.in.resultID, &sr.occAt, &sr.in.caseID, &sr.in.testRunID,
 				&sr.in.status, &sr.in.message, &sr.in.trace, &sr.in.stableKey, &sr.in.resultCreatedAt); serr != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, serr
 			}
 			sr.in.project = project
@@ -445,10 +446,10 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 			batch = append(batch, sr)
 		}
 		if rerr := rows.Err(); rerr != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, rerr
 		}
-		rows.Close()
+		_ = rows.Close()
 		if len(batch) == 0 {
 			break
 		}

@@ -217,11 +217,11 @@ func TestJSDetectorServiceCreate(t *testing.T) {
 	// the org tier by a project-tier author: the tier's refusal, blind
 	for _, slug := range []string{"never-existed", "shared"} {
 		_, err = e.svc.Create(ctx, v, jsdetector.CreateInput{Tier: jsdetector.TierOrg, Slug: slug, Code: jsSvcCode})
-		wantForbidden(t, err, jsdetector.TierOrg)
+		_ = wantForbidden(t, err, jsdetector.TierOrg) // the helper fails the test itself; the value is for the callers that read the 403
 	}
 	// a non-author authors nothing
 	_, err = e.svc.Create(ctx, e.vantageOn(e.dev, "pa"), jsdetector.CreateInput{Tier: jsdetector.TierProject, Slug: "devs", Code: jsSvcCode})
-	wantForbidden(t, err, jsdetector.TierProject)
+	_ = wantForbidden(t, err, jsdetector.TierProject) // the helper fails the test itself; the value is for the callers that read the 403
 	// the owner may name another project of the org as the owner
 	other, err := e.svc.Create(ctx, e.vantageOn(e.owner, "pa"), jsdetector.CreateInput{Tier: jsdetector.TierProject, Slug: "flaky", OwnerID: "pm", Code: jsSvcCode})
 	if err != nil || other.OwnerID != "pm" || other.ID == det.ID {
@@ -248,7 +248,7 @@ func TestJSDetectorServiceCreate(t *testing.T) {
 		t.Errorf("create while off = %v, want ErrRuntimeOff", err)
 	}
 	_, err = e.svc.Create(ctx, e.vantageOn(e.dev, "pa"), jsdetector.CreateInput{Tier: jsdetector.TierOrg, Slug: "off", Code: jsSvcCode})
-	wantForbidden(t, err, jsdetector.TierOrg) // the ACL precedes the switch
+	_ = wantForbidden(t, err, jsdetector.TierOrg) // the helper fails the test itself; the value is for the callers that read the 403 (the ACL precedes the switch)
 }
 
 // TestJSDetectorServiceReadsScoped — List answers the vantage's tiers the
@@ -391,7 +391,7 @@ func TestJSDetectorServiceDraftAndDelete(t *testing.T) {
 	if _, err := e.svc.Draft(ctx, e.vantageOn(e.dev, "pa"), det.ID, jsdetector.DraftInput{Code: jsSvcCode}); err == nil {
 		t.Error("a developer drafted")
 	} else {
-		wantForbidden(t, err, jsdetector.TierProject)
+		_ = wantForbidden(t, err, jsdetector.TierProject) // the helper fails the test itself; the value is for the callers that read the 403
 	}
 	// DELETE: the key frees, the active retires, the trail survives
 	if err := e.svc.Delete(ctx, v, det.ID); err != nil {

@@ -51,6 +51,9 @@ func (e *typedEnv) asyncRows(t *testing.T, resultID string) []jsFactRow {
 		}
 		out = append(out, r)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("async facts of %s: %v", resultID, err)
+	}
 	return out
 }
 

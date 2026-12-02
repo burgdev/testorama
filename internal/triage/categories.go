@@ -954,6 +954,7 @@ func (s *Service) SeedCategories(ctx context.Context, org, project, testRun stri
 	if err != nil {
 		return fmt.Errorf("categories import: read run failures: %w", err)
 	}
+	defer rows.Close()
 	type acc struct {
 		rule   *categoryRule
 		count  int64
@@ -966,7 +967,6 @@ func (s *Service) SeedCategories(ctx context.Context, org, project, testRun stri
 	for rows.Next() {
 		var f failRow
 		if err := rows.Scan(&f.id, &f.caseID, &f.status, &f.rawMsg, &f.rawTrace, &f.createdAt); err != nil {
-			rows.Close()
 			return fmt.Errorf("categories import: scan failure row: %w", err)
 		}
 		f.msgHalf, f.traceHalf = preNormalize(f.rawMsg), preNormalize(f.rawTrace)
@@ -989,10 +989,8 @@ func (s *Service) SeedCategories(ctx context.Context, org, project, testRun stri
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return fmt.Errorf("categories import: stream failures: %w", err)
 	}
-	rows.Close()
 
 	// Mint: one transaction, one idempotent upsert per MATCHED rule
 	// (dormant rules — zero matches — seed nothing; the queue never

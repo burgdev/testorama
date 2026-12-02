@@ -48,7 +48,9 @@ func throttleServer(t *testing.T, dir string, refuse int, retryAfter string) (*h
 				}
 				b.WriteString("</table></body></html>")
 				w.Header().Set("Content-Type", "text/html")
-				w.Write([]byte(b.String()))
+				if _, err := w.Write([]byte(b.String())); err != nil {
+					t.Errorf("write the listing: %v", err)
+				}
 				return
 			}
 			http.NotFound(w, r)

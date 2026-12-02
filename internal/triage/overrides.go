@@ -3,6 +3,7 @@ package triage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"regexp"
 
@@ -283,7 +284,7 @@ func (s *Service) ClearPatternOverride(ctx context.Context, actor, project, defe
 func (s *Service) defectById(ctx context.Context, project, id string) (*Defect, error) {
 	d, err := scanDefect(s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT `+defectCols+` FROM defects WHERE project_id = ? AND id = ?`), project, id))
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("defect", id)
 	}
 	if err != nil {

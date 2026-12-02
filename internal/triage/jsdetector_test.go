@@ -168,6 +168,9 @@ func (e *typedEnv) jsFacts(t *testing.T, resultID string) []jsFactRow {
 		}
 		out = append(out, f)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("js facts of %s: %v", resultID, err)
+	}
 	return out
 }
 

@@ -3,6 +3,7 @@ package triage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -228,7 +229,7 @@ func (s *Service) LiftMute(ctx context.Context, actor, project, id string) error
 	defer func() { _ = tx.Rollback() }()
 	var caseID string
 	err = tx.QueryRowContext(ctx, s.db.Rebind(`SELECT case_id FROM mutes WHERE id = ? AND project_id = ?`), id, project).Scan(&caseID)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return notFound("mute", id)
 	}
 	if err != nil {
@@ -273,21 +274,19 @@ func liftDefectMutesTx(ctx context.Context, tx *sql.Tx, rebind func(string) stri
 	if err != nil {
 		return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
 	}
+	defer rows.Close()
 	type lifted struct{ id, project, caseID string }
 	var all []lifted
 	for rows.Next() {
 		var l lifted
 		if err := rows.Scan(&l.id, &l.project, &l.caseID); err != nil {
-			rows.Close()
 			return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
 		}
 		all = append(all, l)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
 	}
-	rows.Close()
 	for _, l := range all {
 		if _, err := tx.ExecContext(ctx, rebind(`DELETE FROM mutes WHERE id = ?`), l.id); err != nil {
 			return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
@@ -315,21 +314,19 @@ func (s *Service) ExpireMutes(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("expire mutes: %w", err)
 	}
+	defer rows.Close()
 	type exp struct{ id, project, caseID, reason string }
 	var expired []exp
 	for rows.Next() {
 		var e exp
 		if err := rows.Scan(&e.id, &e.project, &e.caseID, &e.reason); err != nil {
-			rows.Close()
 			return 0, err
 		}
 		expired = append(expired, e)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return 0, err
 	}
-	rows.Close()
 	for _, e := range expired {
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`DELETE FROM mutes WHERE id = ?`), e.id); err != nil {
 			return 0, fmt.Errorf("expire mutes: %w", err)

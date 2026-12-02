@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -556,7 +557,7 @@ func (s *Service) activeDefectByIDTx(ctx context.Context, tx *sql.Tx, id string)
 		 WHERE id = ? AND state IN `+activeDefectStates), id)
 	d, err := scanDefect(row)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("load override defect %s: %w", id, err)
@@ -608,7 +609,7 @@ func (s *Service) activeDefectByMessageKeyTx(ctx context.Context, tx *sql.Tx, pr
 		 LIMIT 1`), project, messageKey, fp, fpType)
 	d, err := scanDefect(row)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("match defect by message: %w", err)

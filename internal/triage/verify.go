@@ -71,12 +71,12 @@ func (s *Service) SweepVerified(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("verify sweep select: %w", err)
 	}
+	defer rows.Close()
 	var cands []verifyCandidate
 	for rows.Next() {
 		var c verifyCandidate
 		var exempt int
 		if err := rows.Scan(&c.id, &c.project, &c.fixedAt, &exempt); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		if c.fixedAt <= 0 {
@@ -91,7 +91,6 @@ func (s *Service) SweepVerified(ctx context.Context) ([]string, error) {
 		c.exempt = eff.Exempt
 		cands = append(cands, c)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -472,20 +471,18 @@ func (s *Service) scopeCleanStreak(ctx context.Context, project, defectID string
 	if err != nil {
 		return 0, err
 	}
+	defer rows.Close()
 	var order []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			rows.Close()
 			return 0, err
 		}
 		order = append(order, id)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return 0, err
 	}
-	rows.Close()
 	propsCache := map[string]map[string]string{}
 	streak := 0
 	for _, runID := range order { // newest first
@@ -702,6 +699,10 @@ func TestRunPropsIn(ctx context.Context, dbq queryer, rebind func(string) string
 			props[k] = v
 		}
 	}
+	if err := rows.Err(); err != nil {
+		// last source wins per key: a walk that failed mid-way may hold a key at a superseded value, so the answer is the empty namespace (the query failure's own posture)
+		return map[string]string{}
+	}
 	return props
 }
 
@@ -718,6 +719,10 @@ func loadTestRunProps(ctx context.Context, dbq queryer, rebind func(string) stri
 		if err := rows.Scan(&k, &v); err == nil {
 			props[k] = v
 		}
+	}
+	if err := rows.Err(); err != nil {
+		// the same posture as TestRunPropsIn: an empty namespace, never a half-walked map
+		return map[string]string{}
 	}
 	return props
 }

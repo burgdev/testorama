@@ -128,6 +128,7 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 	if err != nil {
 		return nil, fmt.Errorf("case-runs occurrences: %w", err)
 	}
+	defer orows.Close()
 	type matchBody struct {
 		row occBodyRow
 	}
@@ -139,7 +140,6 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 		var message, trace, name, fullName, params, steps string
 		if err := orows.Scan(&row.rid, &row.testRunID, &row.caseID, &row.at,
 			&message, &trace, &name, &fullName, &params, &steps); err != nil {
-			orows.Close()
 			return nil, err
 		}
 		row.msgDig, row.traceDig = digestFields(message), digestFields(trace)
@@ -154,10 +154,8 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 		occByRID[row.rid] = row
 	}
 	if err := orows.Err(); err != nil {
-		orows.Close()
 		return nil, err
 	}
-	orows.Close()
 
 	// Base resolution: explicit (must be this defect's occurrence) or
 	// the oldest — the compare law, restated. An explicit rid naming an
@@ -193,21 +191,19 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 	if err != nil {
 		return nil, fmt.Errorf("case-runs cases: %w", err)
 	}
+	defer crows.Close()
 	type caseKey struct{ name, id string }
 	var caseKeys []caseKey
 	for crows.Next() {
 		var k caseKey
 		if err := crows.Scan(&k.id, &k.name); err != nil {
-			crows.Close()
 			return nil, err
 		}
 		caseKeys = append(caseKeys, k)
 	}
 	if err := crows.Err(); err != nil {
-		crows.Close()
 		return nil, err
 	}
-	crows.Close()
 	// Byte-wise (name, id) — the SAME comparator the keyset walk pages
 	// with, so SQL collation can never split the two sides.
 	sort.Slice(caseKeys, func(i, j int) bool {
@@ -237,6 +233,7 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 	if err != nil {
 		return nil, fmt.Errorf("case-runs rows: %w", err)
 	}
+	defer rrows.Close()
 	groups := map[string]*CaseRunGroup{}
 	delta := CaseRunDelta{}
 	runSet := map[string]bool{}
@@ -244,7 +241,6 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 		var rid, caseID, testRunID, runTitle, status string
 		var at int64
 		if err := rrows.Scan(&rid, &caseID, &testRunID, &runTitle, &at, &status); err != nil {
-			rrows.Close()
 			return nil, err
 		}
 		g := groups[caseID]
@@ -283,10 +279,8 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 		}
 	}
 	if err := rrows.Err(); err != nil {
-		rrows.Close()
 		return nil, err
 	}
-	rrows.Close()
 	delta.Cases, delta.Runs = int64(len(caseKeys)), int64(len(runSet))
 
 	// Page by (caseName, caseId) keyset over the ordered case list. The

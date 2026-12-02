@@ -111,7 +111,7 @@ func ParseResolutionPolicy(raw []byte) (ResolutionPolicy, bool, error) {
 	}
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &probe); err != nil {
-		return ResolutionPolicy{}, false, fmt.Errorf("not a JSON object: %v", err)
+		return ResolutionPolicy{}, false, fmt.Errorf("not a JSON object: %w", err)
 	}
 	var unknown []string
 	for k := range probe {
@@ -126,7 +126,7 @@ func ParseResolutionPolicy(raw []byte) (ResolutionPolicy, bool, error) {
 	}
 	var p ResolutionPolicy
 	if err := json.Unmarshal(raw, &p); err != nil {
-		return ResolutionPolicy{}, false, fmt.Errorf("malformed policy: %v", err)
+		return ResolutionPolicy{}, false, fmt.Errorf("malformed policy: %w", err)
 	}
 	if p.Mode != "" && !validResolutionMode(p.Mode) {
 		return ResolutionPolicy{}, false, fmt.Errorf("mode %q must be %s", p.Mode, ValidResolutionModes())

@@ -722,7 +722,7 @@ func TestPatternPreviewBulkMatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // the seed's undo; after the commit it answers sql.ErrTxDone only
 	if _, err := tx.ExecContext(ctx, e.d.Rebind(
 		`INSERT OR IGNORE INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_at)
 		 VALUES ('cbulk', 'p1', 'sk-cbulk', 'full-name-hash', 'Suite.cbulk', 'cbulk', ?)`), now); err != nil {

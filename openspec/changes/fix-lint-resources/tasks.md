@@ -1382,6 +1382,353 @@ backticks, and is better described.
       contextcheck rises reproduced, none of the red keys Z6's. THE
       BASELINE COMMIT IS DEFERRED to the fresh-cache landing. THE Z5
       HALF's review is owed.)
+
+      (THE Z5 HALF, DONE 2026-12-02 17:10, in the clone
+      `$HOME/.tmp-ci/lr5-clone` on `2c92267d` (the brief's `398a5387` plus
+      one ledger-only commit, `openspec/FOLLOWUPS.md` alone, no Go file), the
+      code at commit `7d82b770`, this note the commit after it: the 34 files
+      the task names (23 product, 11 test), +142/-142, plus one NEW test file,
+      `internal/triage/lint_resources_z5_internal_test.go` (package triage: a
+      driver seam on the read pool, the Z1 and Z4 lanes' rows shape, and the
+      pins); the Z6 half is the sibling lane's, and task 3 stays open for it.
+      THE RECONCILIATION (`flg-R4.json` against the lane's own fresh-cache
+      born reading `$HOME/.tmp-ci/lr5-born.json`, the five linters filtered to
+      the two directories: `lr5-logs/flg-R4.z5-class.txt` against
+      `lr5-logs/lr5-born.z5-class.txt`): 80 and 79; 78 identical at file:line
+      in linter and text; 9 MOVED in 2 files (`detector_config.go` 7: 148 to
+      147, 209 to 208, 256 to 255, 387 to 378, 390 to 381, 728 to 719, 732 to
+      723; `verify.go` 2: 731 to 691 and 750 to 710; mechanical's wave 3
+      deleted lines above them), 1 GONE (`verify.go:638`, a close inside the
+      dead `scopesByDefect` mechanical deleted), NONE new; every per-file total
+      identical but `verify.go`'s (5 to 4); MINE: 79 in 34 files.
+      THE FRESH READINGS (the spec fix-lint-gate-fresh-cache, R-C1 and R-C5;
+      the script on this tree carries no private cache yet): every reading of
+      this lane is one run over `./...` on a private, empty cache
+      (`GOLANGCI_LINT_CACHE=$(mktemp -d)`, 41 to 90 s each; the linter's
+      global lock was contested by the sibling lane once and that reading
+      retaken). The born reading (1622 findings in 152 keys) against the
+      committed file (1618 in 161): the fresh-cache spec's keys read higher
+      (`internal/server contextcheck` 7 over 1, `internal/triage contextcheck`
+      50 over 48, `internal/ingest gosec` 105 over 68 on four of the lane's
+      six readings and within 68 on two: R-C4's subject), and mechanical's
+      wave 3 keys read lower, its landing `3064a196` having deferred the
+      baseline commit to the fresh-cache landing (`internal/importfmt
+      ineffassign` 3, `staticcheck` 5, `unused` 5; `internal/triage
+      ineffassign` 1, `staticcheck` 15, `unused` 5, `gosec` 127 to 124,
+      `sqlclosecheck` 39 to 38; three keys of its Z6). THE sqlclosecheck SITES
+      (38: 35 product reads, one statement, two test reads). 25 DEFERS right
+      after the error check (the rows auto-close at exhaustion, so the defer
+      acts on the error paths alone, which return at once): `case_runs.go`
+      `:131`, `:194`, `:236` (orows, crows, rrows; nine bare closes gone),
+      `categories.go:957`, `consumer.go:197` (pollOnce's outbox read),
+      `custom_patterns.go` `:964`, `:1037` (srows), `:1175`, `:1238` (the
+      four tx reads), `defect_merge.go` `:256`, `:327`,
+      `fingerprint_backfill.go:98` (prows), `mutes.go` `:277`, `:317` (two tx
+      reads), `pattern_preview.go` `:100`, `:131` (srows), `:180` (crows),
+      `seed_job.go` `:383` (seedScanProjects), `:921` (the marker GC's
+      prows), `subject_runs.go` `:126` (walkSubjectRuns: the probe row's
+      break leaves the rows un-exhausted; the defer alone released them at
+      return until the review's item 1 found the reads that follow on the
+      pool, and the fix round's `_ = rows.Close()` at `:168` releases them
+      right after the walk: THE FIX ROUND 1 below), `:359`, `:455`
+      (listSuggestionRuns: the scan cap's break leaves the rows un-exhausted
+      and a read follows, so the post-loop close STAYS, `_ = rows.Close()` at
+      `:475` with its reason; sqlclosecheck reports no explicit close once a
+      defer stands, and the first non-deferred close of a variable only: the
+      probe `lr5-logs/sqlclosecheck-probe/`), `verify.go` `:74`
+      (SweepVerified), `:474` (scopeCleanStreak, the born `:479`); in the
+      tests `suggestions_lifecycle_test.go` `:279`, `:315`, and the statement
+      of `plugindetector_trigger_test.go:825` (deferred after the prepare: the
+      tx closes its statements at Commit and Stmt.Close is idempotent,
+      sql.go). THE ELEVEN SUPPRESSIONS, inline, the loop as the reason
+      (R-LR-1 (a)), the explicit close kept and its two siblings `_ =`:
+      `backfill.go:108` (the chunk loop), `consumer.go:393` (typedPrePass's
+      id-chunk loop), `custom_backfill.go:182` (the chunk loop),
+      `custom_patterns.go:623` (previewPatternPair's page loop),
+      `fingerprint_aliases.go:441` (the chunk loop), `fingerprint_backfill.go`
+      `:149`, `:242`, `:331` (three chunk loops), `retriage.go:410` (the
+      re-triage chunk loop), `seed_job.go` `:719` (seedUnit's chunk loop),
+      `:956` (the marker GC's prefix loop, its close already `_ =`). THE
+      THREE PRODUCT rows.err CHECKS (M-R2, R-LR-4), each read for the
+      partial-result hazard, none serving a partial answer a caller relies
+      on: `seed_job.go:957`, the marker GC's marker scan, TESTED
+      (`TestMarkerGCSkipsPrefixOnRowsErr`: a step failure after the first
+      marker row deleted 1 of 2 orphans before, silently; after, the scan's
+      own posture, its query failure's: a warn line and the prefix skipped
+      whole this pass, the hourly cadence retrying; the Scan error's break
+      was the same swallow and joins the same path); `verify.go:702`
+      TestRunPropsIn and `:723` loadTestRunProps (behind the exported
+      TestRunProps) TESTED (`TestRunPropsRowsErrAnswersEmpty`, both readers:
+      a step failure after the first property row answered 1 of 2 properties
+      before; the contract is "last source wins per key", so a half-walked
+      map may hold a key at a superseded value; after, the empty namespace,
+      the posture both take on a failed query; no error channel exists and
+      none was added, `TestRunProps` being the prefill handler's, Z1's). THE
+      SEAM: `z5StepSeam` in the new file, a driver wrapper on the read pool
+      whose rows fail with a plain driver error after the first row, the
+      context live. RED FIRST on the before tree (the 23 product files'
+      changes stashed, the tests kept; `lr5-logs/lr5-mr2mr3-before.log`): both
+      tests RED with their partial result named ("a failed scan deleted 1 of
+      the 2 orphans", "a failed walk answered 1 propert(y/ies) read so far",
+      twice); GREEN after (`lr5-mr2mr3-after.log`, 18.4 s). THE MUTANTS,
+      scratch edits at a time, each file restored byte-identical (its diff's
+      md5 before and after): A, the GC's failure handling replaced by a
+      discard: exactly its test RED (`lr5-mutant-A.log`); B, both props
+      readers answering the partial map again: exactly their test RED, both
+      readers (`lr5-mutant-B.log`); C, the fourteen `%w` back to `%v`: every
+      M-R3 row RED, the two M-R2 tests GREEN beside them
+      (`lr5-mutant-C.log`). THE errorlint SITES (24). THE FOURTEEN `%v` to
+      `%w`, the message byte-identical: `detector_config.go` `:147`, `:208`,
+      `:255`, `:378`, `:381`, `:719`, `:723`; `fpolicy.go` `:196`, `:226`;
+      `policy.go` `:114`, `:129`; `plugindetector.go:1725` (pluginDidNotRun:
+      two `%w` now, the sentinel and the group's failure); `consumer.go`
+      `:241`, `:286`. THE CHAIN (M-R3): `TestLintResourcesWrappedCauses` in
+      the new file, RED on the before text of every conversion
+      (`lr5-mr2mr3-before.log`: "the cause is unreachable" on every row),
+      GREEN after, RED under mutant C; its rows: pluginDidNotRun reaches the
+      group's failure beside its sentinel; a poison payload reaches its json
+      cause under errPermanent (`processResult` on a zero Consumer; the
+      chain's one comparison, `errors.Is(err, errPermanent)` at
+      `consumer.go:227`, still matches); the json and type causes of
+      checkInertPluginConfig, ParseFingerprintPolicy and
+      ParseResolutionPolicy; the detector config's through
+      ValidateDetectionPolicy (the `beta` fake's schema: checkDetectorConfig's
+      refusal, then validateInstance's and validateCompiledBounded's JSON and
+      schema refusals, reaching `*json.SyntaxError` and
+      `*jsonschema.ValidationError`). The two conversions no test reaches,
+      the stated reason: `consumer.go:241`, the hold-cursor wrap (its chain's
+      one consumer is the consumer's loop, `noteErr` and `err.Error()` at
+      `consumer.go:86` and `:118`; no errors.Is or errors.Unwrap on it
+      anywhere in the tree, and errors.Is on a sentinel a multi-`%w` error
+      carries still matches); `detector_config.go:208` (the chain's one
+      comparison, `errors.Is(err, errPluginConfigValidationTimeout)` at
+      `:203`, reads the verdict BEFORE this wrap, and the branch runs only
+      when the verdict is not the timeout, so the wrap cannot mint a match;
+      the sentinel has no other reader in the tree). THE NINE
+      `sql.ErrNoRows` comparisons to errors.Is, the stated reason (the
+      compared error is produced unwrapped: `(*sql.Row).Scan` answers
+      `sql.ErrNoRows` bare, sql.go:498 on go1.27.4, and `scanDefect`
+      (defects.go:58) and `scanOccView` (defect_views.go:142) hand Scan's
+      error back unwrapped; some thirty sites of the package already read
+      `errors.Is(err, sql.ErrNoRows)`): `custom_matcher.go` `:302`, `:325`,
+      `defect_views.go` `:203`, `:300` (the two `!=`), `fingerprint_aliases.go:82`,
+      `matcher.go` `:560`, `:612`, `mutes.go:232`, `overrides.go:287`;
+      `detector_fixround_test.go:226` the type assertion to errors.As (the
+      producer returns the `*ingest.APIError` bare; the form
+      `custom_patterns.go:1220` already uses). THE errcheck SITES (8, all in
+      tests): `internal/importfmt/parallel_test.go:313`, `retry_test.go:51`,
+      `totalcap_test.go:262`, the three `w.Write` ASSERTED (`t.Errorf` inside
+      the handler: a body that never arrives fails the test's own assertion,
+      and the write's error names why); `jsdetector_service_test.go` `:220`,
+      `:224`, `:251`, `:394`, the four wantForbidden answers DISCARDED with
+      the reason (the helper fails the test itself; the value is for the
+      callers that read the 403's text); `pattern_preview_test.go:725`, the
+      deferred rollback discarded explicitly with its reason (the seed's
+      undo; after the commit it answers `sql.ErrTxDone` only). THE SIX TEST
+      rows.err CHECKS: `jsdetector_test.go:171`, `plugindetector_test.go:54`,
+      `suggestions_lifecycle_test.go` `:287`, `:323`,
+      `typed_fingerprints_test.go` `:59`, `:83` (t.Fatal after the loop; four
+      of the six already deferred their close). THE KEYS. MINE, on the
+      committed file's numbers: `internal/importfmt errcheck` 3 DROPPED and
+      `gosec` 126 LOWERED to 123 (the cross-class lines: the G104 beside each
+      of the three `w.Write`); `internal/triage errcheck` 5, `errorlint` 24,
+      `rowserrcheck` 9 and `sqlclosecheck` 39 DROPPED, `gosec` 127 LOWERED to
+      22 by this lane alone (105 G104 on bare `rows.Close()` statements,
+      every G104 the package held, replaced by the defers and the `_ =`) and
+      to 19 on the tree (the three of mechanical's `scopesByDefect`
+      deletion beside them); `internal/triage contextcheck` 48 unchanged by
+      this lane. THE COPY (`$HOME/.tmp-ci/lr5-baseline.txt`, a copy of the
+      committed file): the fresh `write` on it REFUSED, as the brief
+      foretold, on TWO keys, not three ("internal/server contextcheck:
+      counted 7, recorded 1", "internal/triage contextcheck: counted 50,
+      recorded 48"; `internal/ingest gosec` read within 68 on that run:
+      `lr5-write.log`), nothing written; so the copy is BUILT as `write`
+      writes a key: the tool's own key lines of the lane's tree (`write` in
+      born mode on a scratch route, `lr5-born-keys.txt`, "1435 findings in
+      147 keys", every line identical to the lane's own grouping of the
+      after JSON), the three lines HELD at the committed values as the brief
+      says (`internal/server contextcheck 1`, `internal/triage contextcheck
+      48`, `internal/ingest gosec 68`), and the header `# Regenerated
+      2026-12-02 at 2c92267d: 1390 findings in 147 keys.` (the copy's own
+      sum) in place of the committed `at 6ec8df71: 1618 ... 161` line; the
+      copy parses under the script's own parser (147 keys); its diff against
+      the committed file (`lr5-baseline.diff`): the seven keys of this lane
+      above, mechanical's ten deferred lowerings (named under THE FRESH
+      READINGS), and the header, every line a lowered count or a dropped
+      key. A second copy lowered by this lane's keys ALONE
+      (`lr5-baseline.mine-only.txt`, 1430 in 156) reads, through the gate,
+      the ten deferred keys red as "fell without the file being lowered"
+      beside the held ones (`lr5-justlint-mine-only.out`): the attribution
+      of every moving key in one run. THE GATES, logs under
+      `$HOME/.tmp-ci/lr5-logs/`: M-R1 the AFTER JSON (`lr5-after.json`, 1435
+      findings, `Report.Warnings` absent) holds ZERO of the five linters in
+      the 34 files (`lr5-after.zone` empty); the zone's remaining findings
+      are L4's and L5's (triage: 50 contextcheck and 19 gosec, G304 6, G306 5,
+      G602 2, G703 2, G115, G204, G301 and G404 one each; importfmt: its 123
+      gosec). M-R5 the diff's greps: form one 0, form two 0, over the 142
+      added lines of the modified files and the new file's 373; the gosec
+      keys LOWERED as above, nothing risen (the three held lines are the
+      fresh-cache spec's, read on the tree before this lane's first edit).
+      M-R6 `git status` on `scripts/lint-baseline.txt` empty, the file
+      byte-identical to HEAD; the gate's verdict names the copy. M-R7 a
+      scratch void directive at `verify.go:464` fails the guard before the
+      linter runs (`lr5-m7-guard.log`: "void //nolint directive at
+      internal/triage/verify.go:464 ... nothing linted", exit 1; the scratch
+      removed, the file's diff unchanged); every directive the lane wrote
+      parses (no nolintlint finding on any fresh reading). The gate:
+      `GOLANGCI_LINT_CACHE=<empty> LINT_BASELINE=$HOME/.tmp-ci/lr5-baseline.txt
+      just lint` RED on exactly the two held keys, "2 key(s) above the
+      baseline" (`lr5-justlint.out`): the out-of-zone keys the fresh-cache
+      spec corrects, never this lane's; green on every other key. `just
+      build` and `just vet` exit 0 (`lr5-build.log`, `lr5-vet.log`); gofmt
+      clean; the vocabulary gate OK, 3031 files walked (`lr5-vocab.log`);
+      the L-word, the em-dash and the bare `Close` on the added lines: 0;
+      `openspec validate fix-lint-resources --strict` valid
+      (`lr5-openspec-validate.log`). M-R8 (`just testf '.' <pkg>`, the
+      touched families by name first): the 171 family tests GREEN under race,
+      1475.2 s (`lr5-families.log`); `./internal/importfmt/...` GREEN 121.7 s
+      (`lr5-m8-importfmt.log`); `./internal/triage 45m` ONCE, GREEN 2403.3 s,
+      0 failed test and 0 failed subtest (`lr5-m8-triage.log`), under its
+      ceiling with the box loaded (load 10 at its start, the sibling lane
+      beside). No battery, no race slot, no signal sent to any process.
+      OUTSIDE THE ZONE, named, not fixed: (1) the three held keys (the
+      fresh-cache spec's, R-C2; `internal/ingest gosec` reads 105 or within
+      68 from run to run: R-C4's subject); (2) mechanical's ten deferred
+      lowerings, on the tree at `3064a196`, its landing's own; (3) the
+      zone's L4 and L5 findings above, importfmt's 123 gosec included (G306
+      42, G703 21, G304 14, G301 14, G115 14, G122 5, G104 10 on
+      `archive.go`, `ziprange.go` and two tests); (4) NOTED, no finding of
+      the class: the two TestRunProps readers skip a row that fails to Scan
+      (the before and the after text alike: the key stays absent, never
+      stale); (5) NOTED: the shared worktree moved to `c0f4f346` (the
+      ledger) while this lane ran; the clone is the brief's tree plus one
+      ledger commit. THE SPEC WAS SILENT ON, decided and recorded: (1) the
+      copy's construction after the refusal (above: the tool's lines with
+      the three held, and the second copy for the attribution); (2) the
+      marker GC's Scan-error break folded under the rows.Err posture (the
+      same swallow, one line above the finding); (3) the test file's name
+      and package (`lint_resources_z5_internal_test.go`, package triage: the
+      pins reach pluginDidNotRun, checkInertPluginConfig, validateInstance
+      and validateCompiledBounded, unexported); (4) the probe row's and the
+      scan cap's breaks: the first released by the defer alone (read as
+      nothing following on the pool: WRONG, the review's item 1, three
+      reads follow before the return; the fix round gave it the scan
+      cap's own explicit close, THE FIX ROUND 1 below), the second
+      keeping its explicit close (a read
+      follows). THE BRIEF's "unset the GIT_AUTHOR_* and GIT_COMMITTER_*
+      variables" read against the lane's environment: the variables CARRY
+      the lane identity (`tbxy-agent[bot]`, the author of every lane commit
+      on the branch) and the clone's own config carries the user's, so the
+      commits keep them (the Z3 lane's reading). THE FILES TOUCHED, the
+      master's pathspec (35 + this note): `internal/importfmt/parallel_test.go`,
+      `retry_test.go`, `totalcap_test.go`; `internal/triage/backfill.go`,
+      `case_runs.go`, `categories.go`, `consumer.go`, `custom_backfill.go`,
+      `custom_matcher.go`, `custom_patterns.go`, `defect_merge.go`,
+      `defect_views.go`, `detector_config.go`, `detector_fixround_test.go`,
+      `fingerprint_aliases.go`, `fingerprint_backfill.go`, `fpolicy.go`,
+      `jsdetector_service_test.go`, `jsdetector_test.go`, `matcher.go`,
+      `mutes.go`, `overrides.go`, `pattern_preview.go`,
+      `pattern_preview_test.go`, `plugindetector.go`, `plugindetector_test.go`,
+      `plugindetector_trigger_test.go`, `policy.go`, `retriage.go`,
+      `seed_job.go`, `subject_runs.go`, `suggestions_lifecycle_test.go`,
+      `typed_fingerprints_test.go`, `verify.go`,
+      `lint_resources_z5_internal_test.go` (NEW). STOPPED before the review.
+
+      (THE Z5 FIX ROUND 1, 2026-12-02 23:00, on the review of record
+      `_work/briefs/code-review-lint-resources-z5.round1.md` (sonnet:
+      FIX-FIRST on ONE item, the other 79 rulings APPROVED), in the same
+      clone REBASED onto `5151ef06` (mechanical's Z5, resources' Z6 and
+      mechanical's Z7 landed since `2c92267d`: the code commit applied
+      CLEAN, its 35 files' diff byte-identical, none of the eleven
+      commits touching `internal/triage` or `internal/importfmt`; the
+      note conflicted with the Z6 half's note at this paragraph's place,
+      resolved by keeping BOTH, the master's `[x]` and its LANDED
+      line as landed, this paragraph after them; the two commits now
+      `c4e9e2af` the code and `dcfbb8c1` the note): the fix's code at
+      commit `e3136071`, this note the commit after it. ITEM 1, the
+      reviewer's text verbatim: `internal/triage/subject_runs.go`
+      `walkSubjectRuns`, after the first walk's `rows.Err()` check and
+      before `if len(listed) == 0`, `// the probe row's break leaves the
+      rows un-exhausted: released here, before the reads below` and
+      `_ = rows.Close()` (`:167`, `:168`; the two lines move the file's
+      later sites by two, the defers `:357` to `:359` and `:453` to
+      `:455` and the scan cap's close `:473` to `:475`, the lines above
+      rewritten to the fix round's tree). THE FAULT: the probe row's
+      `break` (`:140`) leaves the rows un-exhausted, so the defer alone
+      held the read connection until the function RETURNED, while the
+      three reads that build the page (`runsProperties`,
+      `classifyLatest`, `pairAttemptsGen`, all on `s.db.Read`) asked the
+      pool for a second connection: eight concurrent full pages hold
+      the pool of eight (`internal/db/db.go:198`) and wait for a ninth
+      until their contexts expire. THE PIN,
+      `TestSubjectRunsProbeRowReleasesReadConn` in the new test file
+      (the reviewer's scratch shape: three runs, the suggestion opened,
+      `ListSuggestionOccurrences(..., "runs", "", "", 1)`, the probe
+      row read and the walk broken on it; the read pool capped at ONE
+      connection by `z5OneReadConn`, which also drains the idle list to
+      exactly one: `SetMaxOpenConns` touches neither the open nor the
+      idle connections (sql.go), and a completed query hands its
+      connection back only while the pool is within the cap and the
+      idle list under it (`putConnDBLocked`), so the pin cannot turn
+      vacuous on a second idle connection; the page must carry the next
+      cursor, proving the probe row was read): RED on the tree before
+      the fix, `lint_resources_z5_internal_test.go:424: a full page (the
+      probe row's break) starved its own follow-up reads: run
+      properties: context deadline exceeded`, `FAIL ... 35.930s`
+      (`lr5-logs/fix1-pin-red.log`); GREEN after, `ok ... 10.304s`
+      (`fix1-pin-green.log`); by name `-count=3`, `ok ... 23.327s`
+      (`fix1-pin-count3.log`). THE THREE NEW TESTS with the fix, `ok
+      ... 18.937s` (`fix1-three-new-tests.log`); the
+      `TestSubjectSuggestionRuns*` family (the reviewer's ask), `ok
+      ... 12.817s` (`fix1-runs-family.log`). THE GATES: `just build`
+      and `just vet` exit 0 (`fix1-build.log`, `fix1-vet.log`); gofmt,
+      0 of the 1182 tracked Go files (`fix1-gofmt.log`); the
+      vocabulary gate OK, 3024 files walked, the L-word 0, the em dash
+      0 and no bare `Close` over the 61 added lines (`fix1-vocab.log`,
+      `fix1-added.txt`); `openspec validate fix-lint-resources
+      --strict` valid (`fix1-openspec-validate.log`). THE LINT on a
+      FRESH cache (`GOLANGCI_LINT_CACHE` an empty `mktemp -d`,
+      `LINT_BASELINE` the round's copy `$HOME/.tmp-ci/lr5-baseline.txt`,
+      built before Z6 and Z7 landed): 1295 findings in 107 keys
+      (`fix1-justlint.out`), ZERO of the five linters in the zone's two
+      packages (what remains is L4's 50 contextcheck and L5's 19 gosec
+      in triage, importfmt's 123 gosec: the round's numbers unmoved),
+      `subject_runs.go` and the test file holding no finding (the
+      explicit close beside its defer raises no sqlclosecheck and no
+      G104); the gate RED on 37 keys, NONE the zone's: the two held
+      keys (`internal/server contextcheck` 7 over 1, `internal/triage
+      contextcheck` 50 over 48: the fresh-cache spec's R-C2;
+      `internal/ingest gosec` read 68, its recorded number, on this
+      run, so the brief's third key did not rise) and 35 keys "fell
+      without the file being lowered", Z6's eight
+      (`examples/synthetic/audit` errcheck 2, errorlint 3, rowserrcheck
+      1, sqlclosecheck 3 and gosec 12 to 8; `plugins/examples/
+      ci-feedback errorlint` 11, `defect-automation errorlint` 8,
+      `email errorlint` 1) and Z7's twenty-seven (`cmd/devtool unused`
+      2, `cmd/gendocs-cli nolintlint` 1, `internal/auth` staticcheck 4
+      and unused 1, `internal/cli` staticcheck 2 and unused 15,
+      `internal/config/cfgfile unused` 2, `internal/config`
+      staticcheck 1 and unused 1, `internal/ids` ineffassign 1 and
+      staticcheck 1, `internal/ingest staticcheck` 1, `internal/live
+      unused` 3, `internal/mcp staticcheck` 1, `internal/metrics
+      staticcheck` 1, `internal/model staticcheck` 4,
+      `internal/notify staticcheck` 2, `internal/offline staticcheck`
+      1, `internal/ops` ineffassign 1 and unused 1, `internal/orgs
+      staticcheck` 1, `internal/plugin staticcheck` 7 to 2,
+      `internal/reports` staticcheck 4 and unused 3, `internal/tui`
+      nolintlint 2, staticcheck 5 and unused 4), both landings'
+      baseline commits deferred to the fresh-cache landing (their
+      notes say so). THE COUNT CORRECTED: the `sql.ErrNoRows`
+      comparisons to errors.Is are NINE, not eight (the diff adds nine
+      `errors.Is` and removes nine comparisons, and this note's own
+      list names nine sites; the review's ruling 5); the 24 stands.
+      THE BRIEF's "unset the GIT_AUTHOR_* and GIT_COMMITTER_* variables"
+      read as the three lanes before read it (above): kept. THE FILES
+      TOUCHED, the master's pathspec (2 + this note):
+      `internal/triage/subject_runs.go`,
+      `internal/triage/lint_resources_z5_internal_test.go`. STOPPED
+      before the re-review.
+
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 308 findings, 99 files; the
       largest zone, one lane; it starts when L2's Z7 lane has landed).
       THE PRODUCT SITES FIRST: the twelve rollbacks (ten bare on the

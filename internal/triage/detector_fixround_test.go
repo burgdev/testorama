@@ -12,6 +12,7 @@ package triage
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -221,8 +222,8 @@ func TestSuggestClaimsHiddenAndRemoveRefused(t *testing.T) {
 	}
 	// the remove verb refuses with a 409 naming the shape
 	_, err = e.svc.RemoveFingerprintClaim(ctx, "human", "p1", out.DefectID, FPTypeMessage, mk, "")
-	apiErr, ok := err.(*ingest.APIError)
-	if !ok || apiErr.Status != 409 {
+	var apiErr *ingest.APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != 409 {
 		t.Fatalf("removing a suggest-only claim must 409, got %v", err)
 	}
 	if !strings.Contains(apiErr.Message, "suggest-only") {

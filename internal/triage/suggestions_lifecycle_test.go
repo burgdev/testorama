@@ -276,15 +276,17 @@ func TestClaimsSurviveFlipsWithoutRekey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var ty, h string
 		if err := rows.Scan(&ty, &h); err != nil {
-			rows.Close()
 			t.Fatal(err)
 		}
 		hashes[ty] = h
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(hashes) < len(activeFloorOf(t, e.svc, "p1")) {
 		t.Fatalf("the confirm-into must claim every type, got %v", hashes)
 	}
@@ -310,15 +312,17 @@ func TestClaimsSurviveFlipsWithoutRekey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var ty, h string
 		if err := rows.Scan(&ty, &h); err != nil {
-			rows.Close()
 			t.Fatal(err)
 		}
 		after[ty] = h
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(after) != len(hashes) {
 		t.Fatalf("the flip must not add or drop claim rows: %d -> %d", len(hashes), len(after))
 	}

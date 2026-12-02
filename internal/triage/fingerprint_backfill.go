@@ -95,19 +95,17 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 		if err != nil {
 			return nil, fmt.Errorf("fingerprint seeding projects scan: %w", err)
 		}
+		defer prows.Close()
 		for prows.Next() {
 			var p string
 			if err := prows.Scan(&p); err != nil {
-				prows.Close()
 				return nil, fmt.Errorf("fingerprint seeding projects scan row: %w", err)
 			}
 			projects = append(projects, p)
 		}
 		if err := prows.Err(); err != nil {
-			prows.Close()
 			return nil, fmt.Errorf("fingerprint seeding projects scan rows: %w", err)
 		}
-		prows.Close()
 	}
 	type factRow struct {
 		id, project, status, message, trace, stableKey string
@@ -148,16 +146,16 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 			for rows.Next() {
 				var fr factRow
 				if err := rows.Scan(&fr.id, &fr.project, &fr.status, &fr.message, &fr.trace, &fr.stableKey, &fr.createdAt); err != nil {
-					rows.Close()
+					_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the chunk loop: a defer would stack one close per chunk until the function returns
 					return nil, fmt.Errorf("fingerprint seeding scan row: %w", err)
 				}
 				batch = append(batch, fr)
 			}
 			if err := rows.Err(); err != nil {
-				rows.Close()
+				_ = rows.Close()
 				return nil, fmt.Errorf("fingerprint seeding scan rows: %w", err)
 			}
-			rows.Close()
+			_ = rows.Close()
 			if len(batch) == 0 {
 				break
 			}
@@ -241,16 +239,16 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 			for rows.Next() {
 				var mr msgRow
 				if err := rows.Scan(&mr.project, &mr.defectID, &mr.mk, &mr.rank, &mr.createdAt); err != nil {
-					rows.Close()
+					_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the chunk loop: a defer would stack one close per chunk until the function returns
 					return nil, fmt.Errorf("message claims scan row: %w", err)
 				}
 				batch = append(batch, mr)
 			}
 			if err := rows.Err(); err != nil {
-				rows.Close()
+				_ = rows.Close()
 				return nil, fmt.Errorf("message claims scan rows: %w", err)
 			}
-			rows.Close()
+			_ = rows.Close()
 			if len(batch) == 0 {
 				break
 			}
@@ -330,16 +328,16 @@ func (s *Service) BackfillFingerprints(ctx context.Context, project string, chun
 		for rows.Next() {
 			var mr membRow
 			if err := rows.Scan(&mr.resultID, &mr.project, &mr.defectID, &mr.occAt); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, fmt.Errorf("fingerprint claims scan row: %w", err)
 			}
 			batch = append(batch, mr)
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, fmt.Errorf("fingerprint claims scan rows: %w", err)
 		}
-		rows.Close()
+		_ = rows.Close()
 		if len(batch) == 0 {
 			break
 		}

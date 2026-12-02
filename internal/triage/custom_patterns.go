@@ -620,16 +620,16 @@ func (s *Service) previewPatternPair(ctx context.Context, project, messageRe, tr
 		for rows.Next() {
 			var r pvRow
 			if err := rows.Scan(&r.id, &r.rid, &r.createdAt, &r.message, &r.trace, &r.matchHeld); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the page loop: a defer would stack one close per page until the function returns
 				return nil, err
 			}
 			batch = append(batch, r)
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, err
 		}
-		rows.Close()
+		_ = rows.Close()
 		if len(batch) == 0 {
 			break
 		}
@@ -961,13 +961,13 @@ func (s *Service) applyCustomNarrowingTx(ctx context.Context, tx *sql.Tx, seq *i
 	if err != nil {
 		return out, fmt.Errorf("load occurrences for re-match: %w", err)
 	}
+	defer rows.Close()
 	type rematch struct{ in matchInput }
 	var queue []rematch
 	for rows.Next() {
 		var in matchInput
 		if err := rows.Scan(&in.resultID, &in.caseID, &in.testRunID, &in.status,
 			&in.message, &in.trace, &in.stableKey, &in.resultCreatedAt); err != nil {
-			rows.Close()
 			return out, err
 		}
 		in.project = tgt.ProjectID
@@ -977,10 +977,8 @@ func (s *Service) applyCustomNarrowingTx(ctx context.Context, tx *sql.Tx, seq *i
 		queue = append(queue, rematch{in: in})
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return out, err
 	}
-	rows.Close()
 	// THE CLAIM RELEASE (fix 6): the shapes being split off leave this
 	// defect in EVERY type before the re-match — otherwise tier 1b
 	// recaptures the detached occurrence and the split undoes itself.
@@ -1036,13 +1034,13 @@ func (s *Service) applyCustomNarrowingTx(ctx context.Context, tx *sql.Tx, seq *i
 	if err != nil {
 		return out, fmt.Errorf("load absorbable suggestions: %w", err)
 	}
+	defer srows.Close()
 	type absorbable struct{ id, caseID, resultID string }
 	var absorb []absorbable
 	for srows.Next() {
 		var ab absorbable
 		var st, msg, tr string
 		if err := srows.Scan(&ab.id, &st, &msg, &tr, &ab.caseID, &ab.resultID); err != nil {
-			srows.Close()
 			return out, err
 		}
 		if matcher.matches(preNormalize(msg), preNormalize(tr)) {
@@ -1050,10 +1048,8 @@ func (s *Service) applyCustomNarrowingTx(ctx context.Context, tx *sql.Tx, seq *i
 		}
 	}
 	if err := srows.Err(); err != nil {
-		srows.Close()
 		return out, err
 	}
-	srows.Close()
 	for _, ab := range absorb {
 		if !autoMerge {
 			// REVIEW FIX 5 (auto_merge off): the absorb RETARGETS at most —
@@ -1176,13 +1172,13 @@ func (s *Service) releaseCustomTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		if rerr != nil {
 			return out, fmt.Errorf("load supplement evidence links: %w", rerr)
 		}
+		defer rows.Close()
 		type evLink struct{ resultID string }
 		var doomed []evLink
 		for rows.Next() {
 			var ev evLink
 			var msg, tr string
 			if serr := rows.Scan(&ev.resultID, &msg, &tr); serr != nil {
-				rows.Close()
 				return out, serr
 			}
 			if matcher.matches(preNormalize(msg), preNormalize(tr)) {
@@ -1190,10 +1186,8 @@ func (s *Service) releaseCustomTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 			}
 		}
 		if serr := rows.Err(); serr != nil {
-			rows.Close()
 			return out, serr
 		}
-		rows.Close()
 		for _, ev := range doomed {
 			if _, derr := tx.ExecContext(ctx, s.db.Rebind(
 				`DELETE FROM defect_occurrences WHERE defect_id = ? AND result_id = ? AND link_kind = 'custom'`), tgt.ID, ev.resultID); derr != nil {
@@ -1241,13 +1235,13 @@ func (s *Service) releaseCustomTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 	if err != nil {
 		return out, fmt.Errorf("load released occurrences: %w", err)
 	}
+	defer rows.Close()
 	type rematch struct{ in matchInput }
 	var queue []rematch
 	for rows.Next() {
 		var in matchInput
 		if err := rows.Scan(&in.resultID, &in.caseID, &in.testRunID, &in.status,
 			&in.message, &in.trace, &in.stableKey, &in.resultCreatedAt); err != nil {
-			rows.Close()
 			return out, err
 		}
 		in.project = old.ProjectID
@@ -1256,10 +1250,8 @@ func (s *Service) releaseCustomTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return out, err
 	}
-	rows.Close()
 	seen := map[string]bool{}
 	for _, rm := range queue {
 		shapes := s.shapesOfResultTx(ctx, tx, s.db.Rebind, cfg, rm.in)

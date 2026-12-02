@@ -105,16 +105,16 @@ func (s *Service) BackfillOccurrences(ctx context.Context, project string, chunk
 			var sc scanned
 			if err := rows.Scan(&sc.in.resultID, &sc.rid, &sc.in.testRunID, &sc.in.caseID, &sc.in.project,
 				&sc.in.status, &sc.in.message, &sc.in.trace, &sc.in.stableKey, &sc.in.resultCreatedAt); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, fmt.Errorf("backfill scan row: %w", err)
 			}
 			batch = append(batch, sc)
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, fmt.Errorf("backfill scan rows: %w", err)
 		}
-		rows.Close()
+		_ = rows.Close()
 		if len(batch) == 0 {
 			break
 		}

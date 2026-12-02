@@ -1722,7 +1722,7 @@ func (s *Service) pluginReaskGroupFor(ctx context.Context, p fpParkRow) (*plugin
 }
 
 // pluginDidNotRun wraps a group failure for the seed path.
-func pluginDidNotRun(err error) error { return fmt.Errorf("%w: %v", errPluginDidNotRun, err) }
+func pluginDidNotRun(err error) error { return fmt.Errorf("%w: %w", errPluginDidNotRun, err) }
 
 // --- the stop mark (design 2.1, THE SENT CONTRACT) --------------------------------
 

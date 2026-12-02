@@ -253,6 +253,7 @@ func (s *Service) voidDefectForMergeTx(ctx context.Context, tx *sql.Tx, seq *ids
 	if err != nil {
 		return out, fmt.Errorf("load void occurrences: %w", err)
 	}
+	defer rows.Close()
 	type pinned struct{ in matchInput }
 	var queue []pinned
 	pinnedSeen := map[string]string{}
@@ -261,7 +262,6 @@ func (s *Service) voidDefectForMergeTx(ctx context.Context, tx *sql.Tx, seq *ids
 		var in matchInput
 		if err := rows.Scan(&in.resultID, &in.caseID, &in.testRunID, &in.status,
 			&in.message, &in.trace, &in.stableKey, &in.resultCreatedAt); err != nil {
-			rows.Close()
 			return out, err
 		}
 		in.project = src.ProjectID
@@ -276,10 +276,8 @@ func (s *Service) voidDefectForMergeTx(ctx context.Context, tx *sql.Tx, seq *ids
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return out, err
 	}
-	rows.Close()
 	for fp, seed := range pinnedSeen {
 		out.pinnedShapes = append(out.pinnedShapes, pinnedShape{fingerprint: fp, fpType: pinnedTypes[fp], seed: seed})
 	}
@@ -326,6 +324,7 @@ func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, src, survivo
 	if err != nil {
 		return fmt.Errorf("load standalone customs for re-point: %w", err)
 	}
+	defer rows.Close()
 	type standalone struct {
 		id         string
 		msg, trace string
@@ -334,16 +333,13 @@ func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, src, survivo
 	for rows.Next() {
 		var c standalone
 		if err := rows.Scan(&c.id, &c.msg, &c.trace); err != nil {
-			rows.Close()
 			return err
 		}
 		cands = append(cands, c)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return err
 	}
-	rows.Close()
 	for _, c := range cands {
 		if patternFingerprintOf(c.msg, c.trace) == src.Fingerprint && patternFPType(c.msg, c.trace) == fpTypeOrTop(src.FpType) {
 			if _, err := tx.ExecContext(ctx, s.db.Rebind(

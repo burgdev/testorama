@@ -123,6 +123,7 @@ func (s *Service) walkSubjectRuns(ctx context.Context, spec subjectRunsSpec, cur
 	if err != nil {
 		return nil, fmt.Errorf("list run rows: %w", err)
 	}
+	defer rows.Close()
 	page := &OccurrencePage{Items: []OccurrenceView{}, Total: total, Limit: limit}
 	var listed []runsRowT
 	for rows.Next() {
@@ -133,7 +134,6 @@ func (s *Service) walkSubjectRuns(ctx context.Context, spec subjectRunsSpec, cur
 			&row.view.TestRunID, &row.view.RunTitle, &row.view.Branch,
 			&row.view.Status, &row.view.DurationMS, &message, &row.view.CreatedAt, &row.view.RunTotal,
 			&name, &trace, &params, &steps, &stableKey, &messageKey); err != nil {
-			rows.Close()
 			return nil, fmt.Errorf("scan run row: %w", err)
 		}
 		if len(listed) == limit {
@@ -162,10 +162,10 @@ func (s *Service) walkSubjectRuns(ctx context.Context, spec subjectRunsSpec, cur
 		listed = append(listed, row)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
+	// the probe row's break leaves the rows un-exhausted: released here, before the reads below
+	_ = rows.Close()
 
 	if len(listed) == 0 {
 		return page, nil
@@ -356,12 +356,12 @@ func (s *Service) pairAttemptsGen(ctx context.Context, classify runsClassifier, 
 	if err != nil {
 		return nil, fmt.Errorf("pair attempts: %w", err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var a attRow
 		var latest int
 		if err := rows.Scan(&a.rid, &a.caseID, &a.runID, &a.status, &a.dur, &a.start, &latest,
 			&a.stableKey, &a.message, &a.trace, &a.messageKey); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		a.latest = latest == 1
@@ -370,10 +370,8 @@ func (s *Service) pairAttemptsGen(ctx context.Context, classify runsClassifier, 
 		raw = append(raw, a)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
 	if len(raw) == 0 {
 		return map[string][]AttemptView{}, nil
 	}
@@ -454,6 +452,7 @@ func (s *Service) listSuggestionRuns(ctx context.Context, sg *Suggestion, cursor
 	if err != nil {
 		return nil, fmt.Errorf("suggestion runs case scan: %w", err)
 	}
+	defer rows.Close()
 	caseSet := map[string]bool{}
 	scanned := 0
 	for rows.Next() {
@@ -463,7 +462,6 @@ func (s *Service) listSuggestionRuns(ctx context.Context, sg *Suggestion, cursor
 		}
 		var caseID, rid, status, stableKey, message, trace string
 		if err := rows.Scan(&caseID, &rid, &status, &stableKey, &message, &trace); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		if FingerprintOfType(cfg, s.detectors, want.fpType, stableKey, status, message, trace) == want.hash {
@@ -471,10 +469,10 @@ func (s *Service) listSuggestionRuns(ctx context.Context, sg *Suggestion, cursor
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
+	// the scan cap's break leaves the rows un-exhausted: released here, before the runs read below
+	_ = rows.Close()
 	if len(caseSet) == 0 {
 		return empty, nil
 	}
