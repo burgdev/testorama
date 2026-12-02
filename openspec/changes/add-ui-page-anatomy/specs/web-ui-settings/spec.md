@@ -18,8 +18,17 @@ and hint on the left, control on the right, a rule between rows) and
 Settings' rows SHALL NOT be re-skinned onto it in this change; THE SAVE
 MODEL of Settings SHALL be autosave (the owner's ruling of 2026-12-02,
 verbatim "Autosave"): every change persisting at once as Preferences
-does, no pending state and no Save button, the Save-button surfaces
-task 4.F names removed or converted with their specs red-first.
+does, no pending state and no Save button over a section's standing
+settings (the law governs those; a form opened by an explicit act,
+Add, Edit, Rename or an upload, that commits one entity whole keeps
+its labelled commit, as Preferences' API key entry does); a text
+field commits on change (blur or Enter), never per keystroke, and a
+value that fails the client's check is never written (the error
+shows at the field and the last saved value stands), as a write the
+server refuses shows its error at the field and keeps the user's
+text; the section drafts task 4.F names are converted red-first:
+every spec asserts the write on commit and that the Save, dirty and
+Discard testids are gone, and fails on today's tree before the edit.
 
 #### Scenario: Preferences names the page
 

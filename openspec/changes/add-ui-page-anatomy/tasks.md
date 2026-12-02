@@ -733,62 +733,109 @@ closeout is the opus cross-surface pass (task 5).
       by a heading swap only: the rows keep their grammar); the row
       grammar untouched; THE SAVE MODEL: Settings autosaves as
       Preferences does (the owner's "Autosave", 2026-12-02): every
-      change persisting at once, no pending state and no Save button,
-      the existing Save-button surfaces of SettingsView.vue and its
-      sections removed or converted, their specs red-first where a law
-      is the subject. THE SURFACES TODAY (`web/src/components/settings/`
+      change persisting at once, no pending state and no Save button
+      over a section's standing settings. The law governs those; a
+      form opened by an explicit act (Add, Edit, Rename, an upload)
+      that commits one entity whole keeps its labelled commit, as
+      Preferences' API key entry does (design 10: a ruling of the
+      spec review of 2026-12-02, item 2, not the lane's to make).
+      THE WRITE'S RULES (design 10): a select or toggle writes on its
+      change; a text field commits on change (blur or Enter), never
+      per keystroke; a value that fails the client's check is never
+      written (the error shows at the field and the last saved value
+      stands: `RequirementsConfigForm.vue`'s `patternError` `:44` is
+      the model, its gate `:75`); a write the server refuses shows
+      its error at the field and the field keeps the user's text
+      (`link-types-save-error` `:235` and `COPY.notSaved` are the
+      models); a standing setting's write is silent on success, as
+      Preferences' selects and toggles are (`DefaultsSection.vue`
+      writes without a toast): the per-write success toast goes with
+      the Save button (`COPY.saved`, `detectionPolicy.ts:882`;
+      `ResolutionPolicyForm.vue:138`), and the journeys that pin it
+      assert the write instead (`journey/settings-detection-policy.e2e.ts:67`,
+      `journey/settings-detection-policy-plugins.e2e.ts:114`).
+      Two acts are not drafts and stay: `DetectionPolicyForm.vue`'s
+      "Stop overriding" (`detection-policy-stop` `:776` and `:810`,
+      its dialog `:834`: the DELETE of a key) and
+      `ReportDefaultsForm.vue`'s pick of Manual, itself a change that
+      persists on the switch (the `manualDraft` flag `:72` and its
+      "mode flips back if left unsaved" go; the tabs it opens then
+      write each of their own changes). RED-FIRST, ONE WORDING with
+      the delta (design 10): every section draft is converted
+      red-first; its spec asserts the write on commit and that the
+      Save, dirty and Discard testids are gone, and fails on today's
+      tree before the edit. THE SURFACES TODAY (`web/src/components/settings/`
       unless named): `SettingsView.vue` holds none (its one "Saved",
       `:641`, is the Filters empty state's copy). The SECTION DRAFTS,
       a Save button over a dirty or unsaved note: `CaseVersionLabelForm.vue`
       (`cvl-save` `:322` in the project scope and `:406` in the
       global one; "unsaved changes" `:330` and `:414`),
       `DetectionPolicyForm.vue` (`detection-policy-save` `:766`,
-      `-discard` `:785`, `-unsaved` `:793`), `LinkTypesEditor.vue`
-      (`link-types-save` `:216`, `link-types-dirty` `:253`,
-      `link-types-save-error` `:235`), `MetricsSettingsForm.vue`
-      (`mx-save` `:197`), `TemplateVarsEditor.vue` (per row:
-      `var-save-<name>` `:256` over a `drafts` map and `dirty(i)`,
-      `:59`; its Add variable is already immediate, `:78`),
-      `ReportDefaultsForm.vue` (`report-grouping-tabs-save`, "Save
-      tabs", `:511`; `custom-grouping-save`, "Save hierarchies",
-      `:656`; its Default group by select, `:675` to `:685`, already
-      persists on change, `@update:value="save"`: the page's own
-      precedent), `RequirementsConfigForm.vue` (`rq-save` `:162`, its
-      Discard `:167`) and `ResolutionPolicyForm.vue` (`resolution-save`
-      `:382`, "unsaved changes" `:387`). The CREATE OR EDIT FORMS
-      whose commit is labeled Save, a kind Preferences keeps too
-      (`pref-api-key-save`, `ConnectionDataSection.vue:123`):
-      `GlobalSettingsSection.vue` (`global-upsert` `:262`),
-      `PropertyTypeRegistry.vue` (`pt-editor-save`, "Save type",
-      `:489`), `SpaceIconEditor.vue` (`space-icon-apply`, "Save
-      icon", `:338`), `SpacesSection.vue` (`space-rename-save`
-      `:333`) and `VirtualProjectsSection.vue` (`vp-form-save`, "Save
-      virtual project", `:372`, the form's submit at `:291`); the
-      reach of the ruling over this second kind (a create form
-      commits an entity, and Preferences keeps its own) is written by
-      the lane as a ruling in its report, never a silent keep. Already
-      on the ruling's model, each act its own write:
+      `-discard` `:785` rendering `COPY.discard`
+      (`detectionPolicy.ts:881`), `-unsaved` `:793` rendering
+      `COPY.unsaved` (`:877`; the `<span>` `:788`); `COPY.saved`
+      `:882`), `LinkTypesEditor.vue` (`link-types-save` `:216`,
+      `link-types-dirty` `:253`, `link-types-save-error` `:235`),
+      `MetricsSettingsForm.vue` (`mx-save` `:197`),
+      `TemplateVarsEditor.vue` (per row: `var-save-<name>` `:256` over
+      a `drafts` map and `dirty(i)`, `:59`; its Add variable is
+      already immediate, `:78`), `ReportDefaultsForm.vue`
+      (`report-grouping-tabs-save`, "Save tabs", `:511`;
+      `custom-grouping-save`, "Save hierarchies", `:656`; its Default
+      group by select, `:675` to `:685`, already persists on change,
+      `@update:value="save"`: the page's own precedent),
+      `RequirementsConfigForm.vue` (`rq-save` `:162`, its Discard
+      `:167`) and `ResolutionPolicyForm.vue` (`resolution-save`
+      `:382`; "unsaved changes": the `<span>` `:387`, its text
+      `:390`). The CREATE OR EDIT FORMS whose commit is labeled Save
+      STAY, each opened by an explicit act that commits one entity
+      whole, a kind Preferences keeps too (`pref-api-key-save`,
+      `ConnectionDataSection.vue:123`): `GlobalSettingsSection.vue`
+      (the add row's `global-upsert` `:262`),
+      `PropertyTypeRegistry.vue` (`editingKey` `:88`, opened by
+      `pt-edit-<key>` `:408`, the editor `:438` to `:489`),
+      `SpaceIconEditor.vue` (the file, the crop `:305`,
+      `space-icon-apply` `:338`), `SpacesSection.vue` (`renamingId`
+      `:41`, the inline rename `:321`, Esc cancels `:328`,
+      `space-rename-save` `:333`) and `VirtualProjectsSection.vue`
+      (`editingId` `:102`, opened by `vp-new` `:271`, `vp-form-save`
+      `:372`, the form's submit `:291`). Their pins need no edit
+      under the ruling: `settingsAdminPlane.spec.ts:75` and `:89`,
+      `propertyTypeRegistry.spec.ts:153` and `:223`,
+      `spaceIconPipeline.spec.ts:175`, `spacesAdmin.spec.ts:118`,
+      `virtualProjectsSpaceBinding.spec.ts:275`, `:294` and `:353`
+      (C's file under fix-web-red-set, untouched). Already on the
+      ruling's model, each act its own write:
       `FilterGroupsEditor.vue`, `LabelKindRegistry.vue`,
       `GlobalRequirementsSources.vue` and `RequirementsSourcesSection.vue`.
-      THE SPECS THAT PIN THEM TODAY (`web/tests/`):
-      `caseDescription.spec.ts:378`, `:387`, `:423`, `:445`
-      (`cvl-save`); `detectionPolicyForm.spec.ts`
-      (`detection-policy-save` throughout, `-unsaved` at `:259`,
-      `:296`, `:307`, `:352`, `-discard` at `:294` and `:714`);
-      `detectionPolicyPlugins.spec.ts:514` and `:612`;
-      `settingsLinkTypes.spec.ts:45` to `:146` (`link-types-save`,
-      `-dirty`, `-save-error`); `settingsProjectPlane.spec.ts:104`
-      (Save tabs), `:173` and `:189` (`mx-save`), `:362` and `:387`
-      (Save hierarchies); `groupingSettings.spec.ts:410` (Save tabs);
+      THE SPECS THAT PIN THE SECTION DRAFTS TODAY (`web/tests/`; F's
+      by file in design 6's row F): `caseDescription.spec.ts:378`,
+      `:387`, `:423`, `:445` (`cvl-save`; the file also covers A2's
+      `CaseDescriptionCard` and `CaseChangelogPanel`, and A2 lands in
+      wave 3 before F: F edits its four lines and nothing else in
+      it); `detectionPolicyForm.spec.ts` (`detection-policy-save`
+      throughout, `-unsaved` at `:259`, `:296`, `:307`, `:352`,
+      `-discard` at `:294` and `:714`); `detectionPolicyPlugins.spec.ts:514`
+      and `:612`; `detectionPolicyModel.spec.ts:631` to `:637` (the
+      product-words test reads `COPY.unsaved` as a fact: the key
+      keeps a string, or the spec names what replaces it, never
+      `undefined`); `settingsLinkTypes.spec.ts:45` to `:146`
+      (`link-types-save`, `-dirty`, `-save-error`);
+      `settingsProjectPlane.spec.ts:104` (Save tabs), `:173` and
+      `:189` (`mx-save`), `:362` and `:387` (Save hierarchies);
       `resolutionPolicyForm.spec.ts:94` and `:136`;
-      `settingsAdminPlane.spec.ts:75` and `:89` (`global-upsert`),
-      `:122` (`var-save-base_url`); `propertyTypeRegistry.spec.ts:153`
-      and `:223`; `spaceIconPipeline.spec.ts:175`;
-      `spacesAdmin.spec.ts:118`; `virtualProjectsSpaceBinding.spec.ts:275`,
-      `:294` and `:353` (the form's submit); the journeys
+      `settingsAdminPlane.spec.ts:122` (`var-save-base_url`);
+      `groupingSettings.spec.ts:410` (Save tabs) is E's under
+      fix-web-red-set and E runs beside F: F routes that request to E
+      (the click goes; the PUT the row asserts lands on the tabs'
+      own acts); the journeys
       `journey/settings-detection-policy.e2e.ts:66`, `:83`, `:88`
       and `journey/settings-detection-policy-plugins.e2e.ts:113`,
-      `:141`; `rq-save` is pinned by no spec today. `StorageView.vue` onto
+      `:141`; `rq-save` is pinned by no spec today, so F writes
+      `web/tests/requirementsConfigForm.spec.ts` (its own, design
+      6's row F), red on today's tree before the edit: a committed
+      change PUTs the `/requirements` config with no `rq-save` and no
+      Discard. `StorageView.vue` onto
       `TorPageHeader` (D9: the three-line description into the
       one-line `description` slot, "Refresh" in `actions`, the
       uppercase KPI eyebrows onto `TorSection` or the licensed

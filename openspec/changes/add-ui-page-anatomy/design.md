@@ -27,7 +27,7 @@ once:
 | lane E | the report among the workspace lanes | thin and last: four swaps gated on pixel equality, or E drops out |
 | lane B | the UI work | begins with the Go `title` field (a sub-zone), so B lands the one bar directly |
 | D10 | `TorPaneHeader` with the back slot and the mode as tabs, the `CompareFilterBar` named among the filters | the same header, and the `CompareFilterBar` is NOT a `TorFilter` grammar (it filters pairs by transition): kept, not unified |
-| D11 | headers plus the row grammar and the save model | F does the headers and, by the spec review's ruling, Storage's and Space's bodies (design 1); the row-grammar re-skin stays cut and deferred as it was (design 10); the save model is RULED autosave (the owner's "Autosave", 2026-12-02: Settings saves as Preferences does, every change persisting at once, no pending state and no Save button; design 10) and built by lane F's letter, task 4.F |
+| D11 | headers plus the row grammar and the save model | F does the headers and, by the spec review's ruling, Storage's and Space's bodies (design 1); the row-grammar re-skin stays cut and deferred as it was (design 10); the save model is RULED autosave (the owner's "Autosave", 2026-12-02: Settings saves as Preferences does, every change persisting at once, no pending state, no Save button over a section's standing settings while a form opened by an explicit act that commits one entity whole keeps its labelled commit; design 10) and built by lane F's letter, task 4.F |
 | D9 | Milestones, Storage, Space | kept for all three |
 | the laws | L21 to L30 | plus one for ruling 4 (the status word) |
 | the defect filter's words | the rulings fold the bare words into `title~=`, which under today's `filterRows` (`DefectsView.vue:295` to `:297`) removes every suggestion and mute row under any non-empty filter | the words keep the client text pass over suggestions and mutes; only a term on a field other than `title` removes those kinds (the opus review of record, item 1: design 5's placeholder row, the web-ui-defects delta, task 2.B). The pass reads the committed `title~=` chips' values, never the raw text: the bar's `rawGrammar` (`TorFilter.vue:1083`) maps a bare word to a real `title~=` chip before the host sees it, so the rule is the term's field, not the word's origin (the opus re-review 6, F1: a letter on bare words alone would have hidden the suggestions and mutes again). Each word is its own term on the client too: the old pass matched the whole string as one phrase (`DefectsView.vue:285`), and one bar means one law for its words |
@@ -164,7 +164,9 @@ are, and Preferences' row-group headings (today `h2` at md/600,
 a heading swap only (the element and its rule; the rows keep their
 grammar and spacing). The row grammar (label + hint on the left,
 control on the right, a rule between rows) is Preferences' and is NOT
-re-skinned onto Settings in this change; nor is the save model.
+re-skinned onto Settings in this change. The save model is ruled, not
+deferred: Settings autosaves (the owner's "Autosave", 2026-12-02;
+design 10; task 4.F).
 Master: Preferences for the row grammar, Settings for the header
 placement.
 
@@ -522,7 +524,7 @@ the request to its owner and waits.
 | A2 | 3, beside C | `web/src/views/{CasesView,CaseDetailView,CaseMetricsView}.vue`; `web/src/components/case/**`; `web/src/components/cases/**` |
 | C | 3, beside A2 | `web/src/views/{DashboardView,DashboardBoardView,DashboardsManage,DashboardsLanding}.vue`; `web/src/components/dashboards/**` (including `BoardWidgetView.vue`, the routed embed); `web/src/components/analytics/**`; `web/src/components/{MetricHistoryPanel,MetricPlot,MetricSparkline}.vue` (the root `Metric*` family, C's with the panel; A2, B, E and F import the panel and route requests to C) |
 | D | 4, beside F and E | `web/src/views/{CompareModeView,CompareEntryView,TestRunCompareView,CompareResultsView}.vue` (`CompareResultsView` has no route of its own: the front door renders it as its page body; `CompareEntryView` is the exempt door, D touches it only if the door's own status line needs the copy); `web/src/components/report/compare/**` (carved out of `report/`: it serves D's views); no spec of its own among the straddlers: `intentTokenMigration.spec.ts` is A1's and `auditFixCluster2.spec.ts` is F's, and D routes its requests in them to their owners |
-| F | 4, beside D and E | `web/src/views/{SettingsView,PreferencesView,StorageView,SpaceView}.vue` (`StorageView.vue` was in the dashboards bucket; `SpaceView.vue` is P's by the audit and moves to F here for D9, once); `web/src/components/settings/**`, `web/src/components/preferences/**` for the header work and the row-group headings' swap (design 1); Storage's and Space's bodies (design 1's ruling); `web/tests/auditFixCluster2.spec.ts` (the wave's straddler: it names D's files 6 times and F's 13; F owns it, D routes its requests in it to F) |
+| F | 4, beside D and E | `web/src/views/{SettingsView,PreferencesView,StorageView,SpaceView}.vue` (`StorageView.vue` was in the dashboards bucket; `SpaceView.vue` is P's by the audit and moves to F here for D9, once); `web/src/components/settings/**`, `web/src/components/preferences/**` for the header work and the row-group headings' swap (design 1); Storage's and Space's bodies (design 1's ruling); `web/tests/auditFixCluster2.spec.ts` (the wave's straddler: it names D's files 6 times and F's 13; F owns it, D routes its requests in it to F); the save-model specs (the autosave ruling, design 10; task 4.F), by file: `detectionPolicyForm.spec.ts`, `detectionPolicyPlugins.spec.ts`, `detectionPolicyModel.spec.ts`, `settingsLinkTypes.spec.ts`, `settingsProjectPlane.spec.ts`, `resolutionPolicyForm.spec.ts`, `settingsAdminPlane.spec.ts` (its `var-save-base_url` pin at `:122` only), `caseDescription.spec.ts` (its `cvl-save` pins at `:378`, `:387`, `:423`, `:445` only: the file also covers A2's `CaseDescriptionCard` and `CaseChangelogPanel`, and A2 lands in wave 3, before F, so the file has one owner when F edits it) and the `journey/settings-*.e2e.ts` journeys; the new `requirementsConfigForm.spec.ts` is F's; `groupingSettings.spec.ts` is E's (fix-web-red-set's map; E runs beside F in wave 4) and F routes its Save-tabs request at `:410` to E |
 | E | 4, thin, gated | `web/src/views/TestRunReportView.vue`; `web/src/components/report/**` minus `compare/**` (so `RunOverviewView.vue` and `ResultDefectsTab.vue`: kept files whose two capitalize sites E retires as named tasks) |
 
 Corrections against the earlier maps, with the reason: the root
@@ -790,9 +792,32 @@ evidence. Never a refresh without its diff images; never in CI.
   save by an explicit Save per section or by autosave, the owner said
   "Autosave" (2026-12-02; the owner's word, verbatim). Settings saves
   as Preferences does: every change persists at once, with no pending
-  state (no dirty or unsaved note, no Discard) and no Save button;
-  the existing Save-button surfaces and the specs that pin them are
-  lane F's to remove or convert (task 4.F names them). History, in
+  state (no dirty or unsaved note, no Discard) and no Save button
+  over a section's standing settings. The law governs those; a form
+  opened by an explicit act (Add, Edit, Rename, an upload) that
+  commits one entity whole keeps its labelled commit, as Preferences'
+  API key entry does (`pref-api-key-save`, `ConnectionDataSection.vue:123`:
+  the spec review of 2026-12-02, item 2, ruled the keep here so the
+  ruling is the change's, never the lane's to write). The write's
+  rules (the same review, item 3): a select or a toggle writes on its
+  change, as Preferences' do; a text field commits on change (blur or
+  Enter), never per keystroke, so no half-typed pattern is stored; a
+  value that fails the client's check is never written (the error
+  shows at the field and the last saved value stands); a write the
+  server refuses shows its error at the field and the field keeps the
+  user's text. A standing setting's write is silent on success, as
+  Preferences' selects and toggles are (`DefaultsSection.vue` writes
+  without a toast): the per-write success toast goes with the Save
+  button, and the journeys that pin it assert the write instead. Two
+  acts are not drafts and stay: DetectionPolicyForm's "Stop
+  overriding" (the DELETE of a key) and ReportDefaultsForm's pick of
+  Manual, which is itself a change and persists on the switch (the
+  `manualDraft` flag and its "flips back if left unsaved" go). Every
+  section draft is converted red-first: its spec asserts the write on
+  commit and that the Save, dirty and Discard testids are gone, and
+  fails on today's tree before the edit. The section drafts and the
+  specs that pin them are lane F's to convert (task 4.F names them;
+  design 6's row F names the spec files). History, in
   one clause: until that word the subject sat here as deferred for
   want of the owner's words, carried with the CONSULTANT's cut
   sentence (the rulings' R1; the spec review's item 8: the sentence

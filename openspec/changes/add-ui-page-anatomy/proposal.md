@@ -205,15 +205,16 @@ Storage subtitle, the Preferences topic sentence; and the two
 `StorageView` sites the spec review found, the refresh error template
 and the as-of stamp's `title`) become a colon or a full stop.
 
-The cuts and the keeps (the rulings' R1): **cut** D11's save model
-(explicit Save against autosave is product behaviour: deferred with
-the consultant's words; the owner has not ruled; it returns BLOCKED
-for the owner's wording), the Settings row-grammar re-skin (F does the
+The cuts and the keeps (the rulings' R1): **cut** the Settings
+row-grammar re-skin (F does the
 headers, the row-group headings' swap and Storage's and Space's
 bodies: the h1 is the page name, a level-2 header per topic,
 `TorSection` per sub-section), and D10's `CompareFilterBar` (it filters pairs by transition, not a `TorFilter`
 grammar; D does the `TorPaneHeader` only); **keep** D9 for Milestones,
-Storage and Space; **add** the Workspace narrow-tier law for Defects
+Storage and Space; **ruled** D11's save model: autosave (the owner's
+"Autosave", 2026-12-02; Settings saves as Preferences does, every
+change persisting at once, task 4.F; design 10; the deferral the
+consultant's words carried is retired); **add** the Workspace narrow-tier law for Defects
 (B), the status-word law (P), and the final opus cross-surface pass
 as the closeout gate rather than a lane.
 
@@ -221,8 +222,7 @@ as the closeout gate rather than a lane.
 and Defects keep the split); the route name `dashboard` and the file
 `DashboardView.vue`; the report's internals (the tree rows, the status
 letters, `.tor-type-v1`, `ComposedResultDetail`) under Allure parity
-(AGENTS.md rule 6; the allure-parity skill); the save model of
-Settings against Preferences; the `CompareFilterBar`; the deliberately
+(AGENTS.md rule 6; the allure-parity skill); the `CompareFilterBar`; the deliberately
 not unified surfaces (`report-compare`, `login`, `not-found`'s
 `TorResourceState` grammar, the styleguide, the bare mounts `?nav=0`
 and `?embed=1`, the landing and project-home redirects); R9b (plugin
@@ -268,9 +268,9 @@ None.
   "n widgets · updated" moves into the header's count/meta).
 - `web-ui-settings`: ADDED. "Settings and Preferences name the page in
   the h1" (the h1 is the page name on both; each topic is a level-2
-  header with `TorSection` sub-sections; the save model is out of
-  scope: deferred with the consultant's words, the owner has not
-  ruled).
+  header with `TorSection` sub-sections; Settings autosaves, the
+  owner's "Autosave" of 2026-12-02: every change persisting at once
+  as Preferences does, task 4.F; design 10).
 
 ## The evidence
 
@@ -446,9 +446,6 @@ open-questions record.
 - The route rename (`dashboard` to `projects`): a later mechanical
   change, if ever (17 source files and 13 test files, no pixel
   change).
-- The save model of Settings against Preferences (explicit Save
-  against autosave): deferred, product behaviour, the owner's call; the
-  owner has NOT ruled (no words of the owner's exist on it in
-  PRODUCT.md, the archives or the three advice records); carried with
-  the consultant's words (design 10), and it returns BLOCKED for the
-  owner's wording.
+- The save model of Settings against Preferences: no longer a
+  follow-up. Ruled by the owner ("Autosave", 2026-12-02) and built in
+  this change (task 4.F; design 10).
