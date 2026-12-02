@@ -3195,3 +3195,42 @@ opener's call site, compile-forced) and a reap in openBrowser
 (006b4b82) AND THE SONNET TESTS REVIEW (f9948b77) dispatched, both
 visible in the owner's track from here (the lanes created without the
 hidden flag, the owner's word of 09:05).
+
+## The rulings' specs written and in opus review; context's Z3 tests approved (2026-12-02, 09:40)
+
+FOUR SPECS LANDED on the tree at `3d8eeb98` (GLM spec lanes, visible
+in the owner's track): `add-full-server-close` (Q-E4 with Q-E5: the
+stop path's ONE `defer closeServer(srv)` after the construction so the
+worker-only stop, the serve error and the boot failures are covered
+too; offline.go:382 in scope at Listener.Close; the env planes'
+archive ordered FIRST, its MODIFIED header living only there until
+then), `fix-api-version-gate` (the alpha amendment in the owner's
+words on the "Fixture gate" requirement, the frozen sentence found as
+"any diff without a new dated version fails the build" at
+api-platform/spec.md:24 and three more places, the goldens regenerating
+with exactly one `"defects": []` line per case-history entry),
+`fix-usage-rollup-transaction` (the transaction wrapping only the
+upserts, the probes on the Read pool before it; a no-op package hook
+as the seam, the querycount driver the fallback if the review rules;
+pins with the exact readings), and `add-plugin-supplied-rules` (1629
+lines: a proposal a custom_patterns row with lifecycle proposed,
+inactive by the load predicate; an auto-merged row standalone,
+supplement, routing flag 0, minting one confirm-gate suggestion on its
+own pattern-born defect and never attaching; human rows sorting before
+every plugin row; the opt-in plugin_rule_optins, absence off,
+revoking every merged rule in one transaction when turned off;
+migration 00060, sqlc; zones P/X, D, T, S, A, W; eight questions
+Q-R1 to Q-R8 the lane called confirmations of the advice's letter).
+THE OPUS SPEC REVIEWS dispatched (c9f1d03a the three small, fe364576
+the feature), each told to rule Q-R1 to Q-R8 where the advice's
+letter decides.
+
+CONTEXT'S Z3: the sonnet tests review (f9948b77) APPROVED, all three
+mutants red at their lines, the recorded limits sound (openReportURL's
+opener under a styled UI with no pty seam; ListenConfig.Listen
+consulting its context only in address resolution, the refusal leg on
+localhost:0; Serve()'s two sites without a seam); the opus product
+review finished with every oracle passed but its verdict text was lost
+with its session (its logs not kept): REDONE as a short record
+(85cbf0d3) told to write its verdict to a file first. From here every
+reviewer writes its record to `_work/briefs/` itself.
