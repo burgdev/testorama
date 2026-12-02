@@ -2934,3 +2934,13 @@ NEXT: each class's wave 2 on its next zones as the designs order them
 (mechanical Z3 and Z4 first, two lanes; then resources' and context's
 and gosec's on the zones the earlier classes have left), the master's
 start note on each task before its lanes.
+
+MECHANICAL'S WAVE 2 STARTED (2026-12-02, 05:00) under the master's note
+of 04:55 on its task 2 (076f21ae): Z3 (cmd/testorama and
+internal/commands, 52 findings; 8f718995) and Z4 (internal/query and
+internal/snapshot, 20, the querycount test file held for task 6;
+4340499d), L2 the first class on both zones; sonnet by mutation when
+they report. Two AST advisories on pre-existing code, informational:
+ast-grep's WaitGroup rule on tus.go's pool workers (the dispatcher's
+Add and the worker's deferred Done, the correct shape) and a GORM
+N+1 heuristic on a loop that is not GORM's.
