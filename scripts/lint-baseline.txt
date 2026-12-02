@@ -6,7 +6,7 @@
 # fix-lint-mechanical, fix-lint-resources, fix-lint-context,
 # fix-lint-gosec; the last deletes this file and the script.
 # Born 2026-11-29 at 91c6928c: 2487 findings in 193 keys.
-# Regenerated 2026-12-02 at 398dda5e: 1796 findings in 183 keys.
+# Regenerated 2026-12-02 at 2e5efc6b: 1732 findings in 175 keys.
 cmd/devtool errcheck 22
 cmd/devtool errorlint 1
 cmd/devtool gosec 47
@@ -19,8 +19,6 @@ cmd/testo-client gosec 4
 cmd/testorama bodyclose 2
 cmd/testorama errorlint 3
 cmd/testorama gosec 42
-cmd/testorama nolintlint 31
-cmd/testorama staticcheck 12
 cmd/testorama-srv errcheck 6
 cmd/testorama-srv errorlint 2
 cmd/testorama-srv gosec 25
@@ -52,14 +50,10 @@ internal/commands errcheck 1
 internal/commands errorlint 14
 internal/commands gosec 53
 internal/commands noctx 1
-internal/commands nolintlint 1
-internal/commands staticcheck 1
-internal/commands unused 4
 internal/commands/full bodyclose 1
 internal/commands/full errcheck 1
 internal/commands/full gosec 49
 internal/commands/full noctx 9
-internal/commands/full unused 3
 internal/config errcheck 1
 internal/config errorlint 2
 internal/config gosec 29
@@ -138,8 +132,7 @@ internal/query errorlint 4
 internal/query gosec 34
 internal/query rowserrcheck 14
 internal/query sqlclosecheck 22
-internal/query staticcheck 11
-internal/query unused 8
+internal/query staticcheck 8
 internal/reports errorlint 3
 internal/reports gosec 5
 internal/reports staticcheck 4
@@ -151,7 +144,6 @@ internal/snapshot errcheck 1
 internal/snapshot errorlint 4
 internal/snapshot gosec 13
 internal/snapshot sqlclosecheck 2
-internal/snapshot unused 1
 internal/storage errorlint 2
 internal/storage gosec 21
 internal/tracker errorlint 3
