@@ -27,8 +27,14 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
       (`GOLANGCI_LINT_CACHE="$cache" FAIL_ON_WARNINGS=1 golangci-lint run ...`,
       no export, no subshell; a child process cannot touch its caller's
       environment anyway), removed by the existing EXIT trap's
-      `cleanup` (`rm -rf`; TERM, INT, HUP and every `fail` path
-      covered, only SIGKILL leaves the named dir behind); the header's
+      `cleanup`; the variable declared BEFORE the trap: `cache=""`
+      beside `json=""` and `files=""` (`lint-baseline.sh:86-87`), so a
+      `fail` before step 2 (the void-directive guard, `parse_file`, the
+      walked-files floor) meets no unbound variable under `set -u`;
+      `cleanup` reads `rm -f "$json" "$files"; rm -rf "$cache"` (TERM,
+      INT, HUP and every `fail` path covered, only SIGKILL leaves the
+      named dir behind; a TERM during the run removes the dir through
+      the EXIT trap, exit 143: the round-3 probe); the header's
       step 2 says the fresh private cache and
       the reason in one sentence. Red-first: the caller-cache probe
       (design 3) before the edit fills `$S/caller` (red); after it, the
@@ -76,7 +82,7 @@ line, the master alone); `openspec/changes/fix-lint-gosec/tasks.md`
 - [ ] 5. THE CODE REVIEW (sonnet, fresh context, against the diff of
       tasks 1 and 4 and this spec). It reads: the cache variable's
       lifetime (the caller's environment untouched after the script),
-      the removal on every exit (the `trap`), the header's sentence,
+      the removal on every exit (the `trap`; the variable declared before the trap; a guard refusal prints no unbound-variable line), the header's sentence,
       the two readings; the rule's text (design R-C4's, verbatim, under
       `linters.exclusions.rules`), the config header's sentence and the
       rule's mutant (task 1); the script's ONE MUTANT (design 3): the

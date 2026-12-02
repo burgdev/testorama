@@ -65,7 +65,14 @@ at step 2, passes it to the one run as a command prefix
 no export, no subshell; a child process cannot touch its caller's
 environment anyway), and the existing EXIT trap's `cleanup` removes it
 (`rm -rf`; TERM, INT, HUP and every `fail` path covered, only SIGKILL
-leaves the named dir behind). The script's own environment carries no
+leaves the named dir behind). The variable is declared BEFORE the trap:
+`cache=""` beside `json=""` and `files=""` (`lint-baseline.sh:86-87`),
+so a `fail` before step 2 meets no unbound variable under `set -u`
+(the script runs under it at `:49`; the trap is set at `:89`), and
+`cleanup` reads `rm -f "$json" "$files"; rm -rf "$cache"` in that
+order, so the json and files temp files never leak (the round-3 probe:
+without the declaration a guard refusal printed `cache: unbound
+variable`). The script's own environment carries no
 other cache setting. Why: the warm cache reuses per-package results
 after a callee's body changed, which no export-data hash records, so
 the interprocedural linters read stale; the proof is section 1's tables
@@ -215,9 +222,11 @@ fix-lint-gosec's deletion of the script does not remove it. So
 fix-lint-gosec design 3.7's planned directive at
 `internal/ingest/owner_shape_seed_test.go:200` (and `:140`) is not
 written while the rule stands; the gosec lanes in flight are told (the
-ledger). A directive cannot serve either way: while the rule stands,
-for the reason above; once it leaves, because `nolintlint` reports an
-unused directive on the runs where the finding is absent. R-LG-7's
+ledger). While the rule stands no directive can serve, for the reason above. A
+directive on a line whose finding comes and goes would be unused on
+the runs where it is absent, which is why the rule leaves only with
+the variance (twenty agreeing readings); only then may R-LG-7's
+directive form return, on a line every reading reports. R-LG-7's
 other 27 G701 are untouched. (b) if 20 runs agree, the agreed count is the
 truth; if it differs from 68 the key is corrected under R-C2's form,
 and anything above 68 joins the gosec class's residue. Until the
