@@ -3234,3 +3234,13 @@ review finished with every oracle passed but its verdict text was lost
 with its session (its logs not kept): REDONE as a short record
 (85cbf0d3) told to write its verdict to a file first. From here every
 reviewer writes its record to `_work/briefs/` itself.
+
+THE SETTINGS SAVE MODEL, RULED (2026-12-02, 09:55): asked "explicit Save
+per section, or autosave as Preferences does?", the owner (verbatim):
+"Autosave". THE RULING: Settings saves as Preferences does, every
+change persisting at once, no pending state and no Save button; D11's
+second half, deferred at the anatomy's design 10 for want of the
+owner's words, now worded. THE FOLD: add-ui-page-anatomy's design 10
+lifts the deferral and zone F's letter (task 7, the Settings family,
+wave 4) gains the save model in the owner's word; a spec lane writes
+the fold, an opus review confirms it, zone F's lane (wave 4) builds it.
