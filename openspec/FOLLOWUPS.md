@@ -3080,3 +3080,31 @@ finding); gofmt, vet, the vocabulary 0. Z3 LANDING-READY (the fold the
 review's own text: the master verifies the row once on the worktree at
 landing). The Z4 review still running, its M-R8 monitor tripped and
 being read.
+
+## Resources' wave 2 landed; L2 and L3 through wave 2 (2026-12-02, 08:40)
+
+THE Z3 FIX ROUND (d69c17a1) and THE Z4 REVIEW (4718b2fd; the record
+`_work/briefs/code-review-lint-resources-z4.round1.md`): APPROVED, no
+fix-first item: the six rows.Err checks correct (listFiltersSync's
+logged-and-nil its existing posture, WriteTestRunsCSV's check before
+the flush so a truncated CSV is no longer served as complete), BOTH
+REAL FIXES verified by mutants (GetDashboard's failed step was the 404
+of a missing dashboard; getPresetRow discarded a 500 so both callers
+answered 404 for a failed read), the seven suppressions truthful, the
+twenty defers safe (rows exhausted before the defer; rows close before
+the rollback on early returns), the two test counts made real (Scan
+without Next errors on go1.27.4). LANDED at `1904d6c0` (37 files,
++1662 / -119) and `d5689ebd` (the lowered file, consecutive): ELEVEN
+KEYS dropped or lowered across cmd/testorama, internal/commands,
+internal/query and internal/snapshot; 175 keys to 164, 1732 findings
+to 1632; `just lint` GREEN. The master's verification: the build,
+gofmt, vet, Z3's three rows, the commands packages, query's rows.Err
+and 500 tests (63 s), snapshot's import tests (87 s), the vocabulary 0.
+THE DEMO REBUILT on edge-d5689ebd (pid 3683283, *:8670, healthz 200),
+the seventh stop-then-swap. ROUTED, for a spec of the query service's
+owner: `service.go:2845` getFilterRow reads any failed read as a 404
+with no log line, the hazard getPresetRow had; no linter names it.
+THE PROGRAM: L2 and L3 through wave 2; L4 and L5 through wave 1. NEXT:
+context's wave 2 on Z3 and Z4 (L4 after L3), then gosec's; mechanical's
+wave 3 on Z5 and Z6 after (L2 first there); the held files after the
+template fixture.

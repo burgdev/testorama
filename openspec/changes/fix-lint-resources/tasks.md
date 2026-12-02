@@ -1204,6 +1204,28 @@ backticks, and is better described.
       master's verification before the commit: the build, gofmt, vet,
       the pin with the tus and blob families and the OIDC family green
       under race.)
+      (DONE FOR WAVE 2, 2026-12-02: the code at 1904d6c0 (Z3's sixteen
+      files with the fix round d69c17a1: the nil cause under %w split
+      into the range checks' own messages, the third test row red on
+      the old shape and green after; Z4's eighteen files; the notes;
+      this directory; the vocabulary gate 0), THE FILE at d5689ebd,
+      consecutive: cmd/testorama bodyclose and errorlint, the commands'
+      bodyclose, errcheck and errorlint, full's bodyclose and errcheck,
+      query's errcheck, errorlint, snapshot's errcheck, errorlint and
+      sqlclosecheck DROPPED; the gosec keys lowered by the cross-class
+      lines; nothing risen, 175 keys to 164, 1732 findings to 1632;
+      `just lint` GREEN. THE REVIEWS OF RECORD: the sonnet Z3 review
+      (52d9613b) FIX-FIRST on one real message change, folded; THE
+      M-R4 RULING: the closes as the convention's form and the test as
+      the pin of the fact, no nolint; the sonnet Z4 review (4718b2fd)
+      APPROVED, the six checks correct, both real fixes verified by
+      mutants, the seven suppressions truthful, the twenty defers
+      safe. A FOLLOW-UP ROUTED: service.go:2845 getFilterRow reads a
+      failed read as a 404 with no log, the hazard getPresetRow had;
+      the query service's owner. The master's verification before the
+      commit: the build, gofmt, vet, Z3's three rows green, the
+      commands packages green, query's rows.Err and 500 tests green,
+      snapshot's import tests green.)
 
 - [ ] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
       lanes have landed, its design 10's rule): nine files, 25 findings
