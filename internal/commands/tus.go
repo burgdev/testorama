@@ -92,7 +92,7 @@ func parseTusThreshold(s string) (int64, error) {
 	}
 	num, unit := t, ""
 	if i := strings.IndexFunc(t, func(r rune) bool {
-		return !(r >= '0' && r <= '9' || r == '.')
+		return (r < '0' || r > '9') && r != '.'
 	}); i >= 0 {
 		num, unit = t[:i], strings.TrimSpace(t[i:])
 	}

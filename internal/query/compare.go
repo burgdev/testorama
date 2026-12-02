@@ -208,13 +208,14 @@ func (s *Service) CompareRuns(ctx context.Context, org, project, current string,
 	}
 
 	baseID, resolved, policy := o.Base, "explicit", ""
-	if baseID == "" {
+	switch baseID {
+	case "":
 		baseID, policy, aerr = s.defaultBaseRun(ctx, sc, project, current, o.ShowHidden)
 		if aerr != nil {
 			return nil, aerr
 		}
 		resolved = "default"
-	} else if baseID == current {
+	case current:
 		return nil, &ingest.APIError{Status: 400, Code: "base-equals-current",
 			Message:  "base and current are the same run: " + current,
 			Guidance: "pick a different ?base= (or drop it — the default base is the previous finished run under the history policy)"}

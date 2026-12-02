@@ -84,7 +84,7 @@ func TestE2EUploadURLIncludeReport(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	var zr *zip.Reader
 	for time.Now().Before(deadline) {
-		resp, gerr := http.Get(base + "/testruns/" + url.PathEscape(res.TestRunID) + "/report/") //nolint:noctx // e2e probe
+		resp, gerr := http.Get(base + "/testruns/" + url.PathEscape(res.TestRunID) + "/report/")
 		if gerr == nil {
 			raw, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
@@ -144,7 +144,7 @@ func TestE2EUploadURLHeaderEnv(t *testing.T) {
 	inner := http.FileServer(http.Dir(filepath.Join("..", "..", "internal", "importfmt", "testdata", "report")))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Ci-Auth") != "tok-123" {
-			http.Error(w, "unauthorized", 401)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		inner.ServeHTTP(w, r)
@@ -178,7 +178,7 @@ func seedRun(t *testing.T, base, project, ref string) {
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req) //nolint:noctx // one-shot seed
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func startE2EServerWithImports(t *testing.T) string {
 	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx // probe loop
+		resp, err := http.Get(base + "/api/v1/health")
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()
@@ -366,8 +366,8 @@ func genLargeResultsZip(t *testing.T) string {
 		if cerr != nil {
 			t.Fatal(cerr)
 		}
-		if _, err = w.Write([]byte(fmt.Sprintf(
-			`{"uuid":"u%03d","name":"case %d","status":"passed","start":1700000000000,"stop":1700000001000}`, i, i))); err != nil {
+		if _, err = fmt.Fprintf(w,
+			`{"uuid":"u%03d","name":"case %d","status":"passed","start":1700000000000,"stop":1700000001000}`, i, i); err != nil {
 			t.Fatal(err)
 		}
 	}

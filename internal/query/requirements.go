@@ -77,7 +77,6 @@ const (
 var (
 	requirementStatusVocab = []string{model.RequirementDraft, model.RequirementActive, model.RequirementDeprecated}
 	requirementSourceVocab = []string{model.RequirementSourceManual, model.RequirementSourceCode, model.RequirementSourceImport}
-	reqLinkSourceVocab     = []string{model.ReqLinkCode, model.ReqLinkManual, model.ReqLinkImport}
 )
 
 // requirementFields is the RSQL field registry for requirement lists.

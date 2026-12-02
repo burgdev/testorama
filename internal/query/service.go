@@ -123,33 +123,6 @@ func NewService(d *db.DB, eo ExportOptions) *Service {
 		jobs: map[string]*ExportJob{}, treeCache: newTreeLRU(defaultTreeCacheEntries)}
 }
 
-// Envelope --------------------------------------------------------------------
-
-type pageInfo struct {
-	Limit  int   `json:"limit"`
-	Offset int   `json:"offset,omitempty"`
-	Total  int64 `json:"total"`
-}
-type pageLinks struct {
-	Next string `json:"next,omitempty"`
-}
-type envelope struct {
-	Data  any        `json:"data"`
-	Page  *pageInfo  `json:"page,omitempty"`
-	Links *pageLinks `json:"links,omitempty"`
-}
-
-func listEnvelope(items any, total int64, limit, offset int, next string) envelope {
-	e := envelope{Data: items, Page: &pageInfo{Limit: limit, Total: total}}
-	if offset > 0 {
-		e.Page.Offset = offset
-	}
-	if next != "" {
-		e.Links = &pageLinks{Next: next}
-	}
-	return e
-}
-
 func (s *Service) internalQ(err error) *ingest.APIError {
 	corr := ids.New()[:12]
 	s.log.Error("query internal error", "correlationId", corr, "err", err.Error())
@@ -2147,9 +2120,10 @@ func splitTail(q string) (string, bool) {
 	for i := 0; i < len(q); i++ {
 		c := q[i]
 		if inQuote != 0 {
-			if c == '\\' {
+			switch c {
+			case '\\':
 				i++
-			} else if c == inQuote {
+			case inQuote:
 				inQuote = 0
 			}
 			continue
@@ -2870,13 +2844,6 @@ func (s *Service) getFilterRow(ctx context.Context, org, project, id string, fv 
 	return f, true
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 // CSV export --------------------------------------------------------------------
 
 // ExportCap reports the configured row cap.
@@ -3223,7 +3190,7 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, org, projec
 
 // WriteResultsCSV streams a testRun's filtered results as CSV.
 func (s *Service) WriteResultsCSV(ctx context.Context, w io.Writer, org, project, testRun string, o ListOpts) (int, *ingest.APIError) {
-	q := *(&o)
+	q := o
 	q.Limit = s.exportCap
 	q.After = "" // exports bypass paging
 	q.Offset = 0

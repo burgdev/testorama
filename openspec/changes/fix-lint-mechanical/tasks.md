@@ -482,7 +482,7 @@ and is better described.
       standing after the function it describes, `:170` after the edit),
       no finding of this class. The lane stops here: the review is the
       master's.)
-- [ ] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). (THE
+- [x] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). (THE
       MASTER'S NOTE, 2026-12-02 04:55: WAVE 2 STARTS NOW, both zones:
       wave 1 landed at 2638c98c, L3, L4 and L5 have landed on Z1 and Z2
       only, so Z3 and Z4 are L2's first; the box free (the race
@@ -519,6 +519,325 @@ and is better described.
       M-M5; M-M6; the evidence diff per key. REVIEW: sonnet, by
       mutation (the reviewer re-plants M-M5 in `cmd/testorama`).
 
+      (THE Z3 HALF, DONE 2026-12-02 05:05, in the clone
+      `$HOME/.tmp-ci/lm3-clone` on `design-testorama-allure-architecture`,
+      cut from `ab6ce50e` (the briefed `076f21ae` plus the master's ledger
+      commit, which touched `openspec/FOLLOWUPS.md` alone: the Go tree, the
+      baseline and the justfile identical); the code at `0b4aaa15`; 15
+      files, 56 lines added, 156 removed; nothing outside the zone (the
+      list `flm-z3-files-touched.txt`). THE COPY:
+      `$TMPDIR/fix-lint-mechanical-baseline-z3.txt`, under its own name
+      because Z2's copy sits at the design's path and Z1's under `-z1`,
+      each to survive its review. THE RECONCILIATION: the born JSON
+      (`flg-R4.json`, 2026-11-29) holds 52 findings of the five linters in
+      Z3's 15 files (`nolintlint` 32, `staticcheck` 13, `unused` 7); the
+      lane's own JSON on the cut (`flm-z3-before.json`, 04:47,
+      `Report.Warnings` empty, 1796 findings, the committed file's own
+      total) holds 52 in the same 15 files, every one on its born line with
+      the same linter and text: 52 on the born line, 0 moved, 0 gone,
+      0 new; the zone's six class keys read the committed file's numbers.
+      THE PRODUCT FILES FIRST (design 5), six findings in six files.
+      `internal/commands/discovery.go:77`: the `gosec` directive ("unused
+      for linter gosec": every argument of the `exec.CommandContext` call
+      a literal, so G204 has nothing to report) deleted; the JSON on the
+      tree read for a gosec finding on the line or its neighbour: none
+      (the file's one gosec finding is `:163` G304, unmoved).
+      `internal/commands/watch.go:926` (`(*agent).finish`, unused): no
+      caller (`run.go:432` and the two watch lanes `:438` and `:543` call
+      `finishWith` with the very arguments its body passed), no build tag
+      in the package, no interface reaching it; deleted, and the one
+      sentence naming it in `finishWith`'s doc (`:903`, "finish() keeps
+      the watch-lane shape") replaced by the true statement: the watch
+      lanes pass `executorFromEnv()` and no hint.
+      `internal/commands/full/aliases.go:20` (`newClient`, unused): the
+      compat alias of `commands.NewClient` the file's header describes; no
+      caller in package `full` (the `newClient` calls elsewhere are
+      `commands.newClient` of `client.go:28` and the conformance plugin's
+      own; the package's files spell `commands.NewClient`, `testo.go:120`
+      and `login.go:184`, `:220`, `:364`, `:514`); no tag, no reflection;
+      deleted with its comment, the `time` import following it (its only
+      user); `client` and `counts` stay. `internal/commands/full/mcp.go:88`
+      (`firstNonEmptyStr`, unused): no caller in `full` (the same-named
+      helpers of importfmt, server, reports and the examples are other
+      packages' own); deleted with its comment.
+      `internal/commands/full/setcmd.go:208` (`setProjectOpts.env`, an
+      unused field): the file's pattern is `testoCommon(fs, &o.env)` in
+      every `set*Flags` and `o.env` through every `set*Cmd`;
+      `setProjectFlags` never calls it and `setProjectCmd` (`:329`) edits a
+      local YAML through `config.FromEnv()`, reading no `o.env`: the
+      sibling pattern's leftover; no struct tag; deleted, the struct's
+      alignment unchanged. `internal/commands/tus.go:95` (QF1001, "could
+      apply De Morgan's law"): `!(r >= '0' && r <= '9' || r == '.')` to
+      `(r < '0' || r > '9') && r != '.'`: the first rune that is neither
+      a digit nor a dot, the token's number and unit split;
+      `TestParseTusThreshold` green. THEN THE TEST FILES, 46 findings in
+      nine files. THE 31 DIRECTIVES of `cmd/testorama` ("unused for linter
+      noctx": R-L3 takes `noctx` out of `_test.go`): the 30 naming `noctx`
+      alone DELETED, the code kept: `autodiscovery_e2e_test.go` 5 (`:332`,
+      `:358`, `:429`, `:440`, `:464`), `configfile_e2e_test.go` 1 (`:104`),
+      `e2e_test.go` 8 (`:275`, `:306`, `:334`, `:835`, `:1196`, `:1481`,
+      `:1488`, `:1509`), `errors_e2e_test.go` 2 (`:59`, `:117`),
+      `mcp_e2e_test.go` 4 (`:582`, `:698`, `:852`, `:897`),
+      `testo_e2e_test.go` 5 (`:122`, `:301`, `:720`, `:978`, `:989`),
+      `tus_e2e_test.go` 2 (`:155`, `:181`), `upload_url_e2e_test.go` 3
+      (`:87`, `:181`, `:223`); `e2e_test.go:171` reduced to its `gosec`
+      half, `//nolint:gosec // G204: the harness's own command, every site
+      passes the harness's own arguments (temp dirs, ports, URLs it
+      started; this package's freshly built binary, bash, a script of this
+      repo), never input`, the `noctx` half and its sentence dropped, the
+      G204 reason kept whole; gofmt reflowed the one neighbour whose
+      trailing comment had been aligned to a deleted directive
+      (`e2e_test.go:1480`, `_ = base`); the package's six other `gosec`
+      directives each suppress a finding and stay.
+      `cmd/testorama/mcp_e2e_test.go` 14: the four directives above (the
+      helpers `apiGetJSONAuth` and
+      `startE2EServerAuthKeys`, `TestE2EMCPMetricSeries`,
+      `TestE2EMCPScopeEnforcement`) and ten S1021 ("should merge variable
+      declaration with assignment on next line": `:305`, `:332`, `:343`,
+      `:381`, `:396`, `:405`, `:432`, `:479` in
+      `TestE2EMCPToolsAndDrillDown`, `:724` and `:748` in
+      `TestE2EMCPScopeEnforcement`): each `var x struct{...}` followed by
+      `x = callToolJSON[struct{...}](...)` merged into
+      `x := callToolJSON[...]`, the declared block proven textually
+      identical to the type argument at all ten (a script refusing any
+      differing site), so `x` keeps its type and its value.
+      `cmd/testorama/upload_url_e2e_test.go` 5: the three directives
+      above; `:147` ST1013, `401` to `http.StatusUnauthorized` (M-M7: the
+      same 401 on the wire, `TestE2EUploadURLHeaderEnv` green); `:369`
+      QF1012, `w.Write([]byte(fmt.Sprintf(...)))` to `fmt.Fprintf(w, ...)`
+      in `genLargeResultsZip` (the bytes identical by the linter's
+      definition; its reader `TestE2EUploadURLStreamingLargeZip` green).
+      `internal/commands/upload_stream_test.go` 3:
+      `fakeImportServer.noLeaseMux` (`:40`, with its comment) and
+      `fakeStream.estimates`, `.progress` (`:117`, `:118`) deleted:
+      declared and never read nor written in the package (the fake's `run`
+      hands the estimate and the progress to the callbacks and records
+      nothing in them; `upload_props_test.go`'s two `fakeStream` values
+      never touch them); gofmt re-aligned the surviving fields of both
+      structs. THE KEYS, before and after on the copy (read from the
+      lane's JSONs, `flm-z3-keys-before.txt` against
+      `flm-z3-keys-after.txt`): the six class keys of the zone's packages
+      DROPPED, zero: `cmd/testorama nolintlint 31`, `staticcheck 12`;
+      `internal/commands nolintlint 1`, `staticcheck 1`, `unused 4`;
+      `internal/commands/full unused 3`. THE EVIDENCE DIFF
+      (`flm-z3-evidence.diff`, taken on the committed tree): six dropped
+      lines and the header, `# Regenerated 2026-12-02 at 398dda5e: 1796
+      findings in 183 keys.` to `# Regenerated 2026-12-02 at 0b4aaa15:
+      1744 findings in 177 keys.`, named as the header, never a rise; no
+      other key moved: the non-class keys of the zone's packages read the
+      same numbers (`cmd/testorama gosec 42`, `bodyclose 2`, `errorlint 3`;
+      `internal/commands gosec 53`, `noctx 1`, `contextcheck 3`, `errcheck
+      1`, `errorlint 14`, `bodyclose 4`; `internal/commands/full gosec
+      49`, `noctx 9`, `errcheck 1`, `bodyclose 1`), and the 183 non-class
+      findings of the zone's directories are the same 183, re-numbered by
+      the deletions above them (`setcmd.go`'s nine gosec by one line,
+      `:303` to `:302` through `:432` to `:431`; `watch.go`'s three by
+      three, `:1007` to `:1004` and `:1245` to `:1242` twice;
+      `mcp_e2e_test.go`'s three, `:594` to `:527`, `:617` to `:550`, `:620`
+      to `:553`; `upload_stream_test.go`'s four, `:143` to `:140`, `:147`
+      to `:144`, `:164` to `:161`, `:391` to `:388`). THE ROUTE: `write`
+      on the copy accepted (rc=0, `flm-z3-write.log`: "written:
+      /home/tobias/.tmp-ci/fix-lint-mechanical-baseline-z3.txt (2026-12-02
+      at 0b4aaa15): 1744 findings in 177 keys"), nothing risen, no new
+      key. M-M2: the lane's AFTER JSON (`flm-z3-after.json`,
+      `Report.Warnings` empty, 1744 findings) holds ZERO finding of the
+      five linters in the zone's 15 files; the gate's own log on the
+      committed tree agrees (no line of those files with those linters
+      among its 1744). M-M1 (`just testf`, both families green on the
+      first pass, `flm-z3-testf.done`): `just testf '.'
+      ./internal/commands/...` ok, `internal/commands` 12.834s and
+      `internal/commands/full` 91.900s (wall 131 s,
+      `flm-z3-testf-__internal_commands____.log`); `just testf '.'
+      ./cmd/testorama` under the recipe's own 20 m bound (the sweep's
+      ceiling for the package, not a heavy row; the fixture bounds its own
+      cleanup through `e2eCleanupBound`) ok 114.849s (wall 119 s, 60 test
+      functions in 9 files, `flm-z3-testf-__cmd_testorama.log`);
+      `just build` green (`flm-z3-build.log`); `just vet` green after the
+      product fixes (`flm-z3-vet-product.log`). M-M4: not owed (the zone
+      holds no dead store; no assertion restored). M-M7: the ST1013 line
+      the same 401 on the wire; the QF1012 line the same bytes (the
+      fixture's reader, the upload URL family, green). M-M5
+      (`flm-z3-m5-planted.log`): a scratch void directive (the dashed
+      form) planted at `cmd/testorama/e2e_test.go:2` failed
+      `scripts/lint-baseline.sh check` before the linter ran, naming file
+      and line ("void //nolint directive at cmd/testorama/e2e_test.go:2:
+      the linter list is read up to the first //; write
+      //nolint:<linter> // <reason>", then "RED: 1 void //nolint
+      directive(s), nothing linted", rc=1); removed, the tree diff's
+      sha256 identical before and after (15c03b74b8ee3770); the one
+      directive kept parses (`Report.Warnings` empty on every JSON).
+      M-M6: `scripts/lint-baseline.txt` untouched (`git diff --quiet HEAD
+      -- scripts/lint-baseline.txt` rc=0); the verdict line names the
+      copy. THE GATE, on the committed tree:
+      `LINT_BASELINE=$TMPDIR/fix-lint-mechanical-baseline-z3.txt just
+      lint` rc=0, "lint-baseline: green: 1744 findings in 177 keys, none
+      above the baseline
+      (/home/tobias/.tmp-ci/fix-lint-mechanical-baseline-z3.txt,
+      2026-12-02)" (`flm-z3-lint.log`). THE COMMITS carry the identity the
+      clone resolves with the author variables unset, as the brief said
+      (the Z1 lane's form); the master lands by pathspec: the fifteen
+      files, then this note. OUTSIDE THE ZONE, named, not fixed:
+      `cmd/gendocs-cli/main_test.go:65`, the `gosec,noctx` multi-liner
+      (Z7's, task 4); `cmd/testorama/sandbox_worker_e2e_test.go:96`, a
+      `gosec` directive whose reason carries an em-dash (no finding of
+      this class; untouched). STOPPED BEFORE THE REVIEW (sonnet by
+      mutation is the master's; the reviewer re-plants M-M5 in
+      `cmd/testorama`).)
+
+      (THE Z4 HALF, DONE 2026-12-02 05:15, in the clone
+      `$HOME/.tmp-ci/lm4-clone` on `design-testorama-allure-architecture`,
+      cut from `ab6ce50e` (the briefed `076f21ae` plus the ledger commit,
+      which touched `openspec/FOLLOWUPS.md` alone: the Go tree, the baseline
+      and the justfile identical); the code at `8cb85497`; 6 files, 9 lines
+      added, 66 removed; nothing outside `internal/query/service.go`,
+      `compare.go`, `hiding.go`, `requirements.go`, `dashboards_test.go` and
+      `internal/snapshot/import.go`; the held file
+      `internal/query/querycount_test.go` untouched. THE COPY:
+      `$TMPDIR/fix-lint-mechanical-baseline-z4.txt`, under its own name
+      because the design's path holds Z2's lane's copy. THE
+      RECONCILIATION: the born JSON (`flg-R4.json`, 2026-11-29) holds 20
+      class findings in Z4's 7 files (`unused` 9, `staticcheck` 11); the
+      lane's own JSON on the cut (`flm-z4-before.json`, 04:47,
+      `Report.Warnings` empty, 1796 findings in 183 keys, the committed
+      file's own numbers) holds 20 in the same 7 files: 20 on the born line,
+      the same linter and text for every one (`flm-z4-reconciliation.txt`:
+      the two lists byte for byte), 0 moved, 0 gone, 0 new (lane B's Go
+      sub-zone, `compile.go` and `fields.go`, carries none;
+      `dashboards_test.go` is unchanged since `91c6928c`); the zone's keys
+      read the committed numbers: `internal/query staticcheck 11`,
+      `unused 8`, `internal/snapshot unused 1`. THE FIXES BY FILE (the
+      born line): `internal/query/service.go` 7: `pageInfo` `:128`,
+      `pageLinks` `:133`, `envelope` `:136`, `listEnvelope` `:142` (unused):
+      one family, deleted together with its `// Envelope` section header
+      (`:126`): the header named the section the family alone filled, and
+      the error helpers that stood under it (`internalQ`, `toAPIErr`,
+      `notFound`, `parseFilterAST`) keep their own doc comments (the spec
+      silent on the header: this lane's decision, recorded). The reading:
+      no build tag on the file (the package's two tags are test files), no
+      `reflect` importer among its product files, and the word-boundary
+      grep over every Go file of the tree names the four inside
+      `internal/query` by nothing but each other (`pageInfo` and
+      `pageLinks` by `envelope` and `listEnvelope`, `envelope` by
+      `listEnvelope`, `listEnvelope` by nothing); every other hit is
+      another package's own declaration of the same name
+      (`internal/mcp/tools.go:115`, `internal/commands/full/testo.go:171`
+      and its alias `wireviews.go:21`, the local types and variables of
+      `it_storage_analytics_test.go:244`, `routes_remoteimport.go:767`,
+      `mcp/prompt.go:188`) or prose about the WIRE envelope; the live
+      list envelope is the server's `writeListEnvelope`
+      (`routes_query.go:144`), rendering the same keys from its own
+      types. `boolInt` `:2873` (unused): no doc comment, no caller in the
+      package (the grep: the seven other `boolInt` are `internal/auth`,
+      `metrics`, `ingest` twice, `db`, `notify` and `examples/synthetic`'s
+      own); deleted. `:2150` (QF1003, "could use tagged switch on c"):
+      `splitTail`'s in-quote chain `if c == '\\' { i++ } else if c ==
+      inQuote { inQuote = 0 }` to `switch c { case '\\': ... case
+      inQuote: ... }`, the linter's own suggested fix; the reading kept:
+      inside a quote a backslash skips the next byte, the quote's own
+      byte closes it, every other byte falls through (no default, as no
+      else before). `:3226` (SA4001, "`*&x` will be simplified to `x`. It
+      will not copy `x`."): `WriteResultsCSV`'s `q := *(&o)` to `q := o`;
+      `o` is a value parameter, the dereference of its own address is the
+      copy itself, and the three fields overwritten on the next lines are
+      overwritten on the copy, the caller's `o` untouched as before.
+      `compare.go:211` (QF1003, "could use tagged switch on baseID"):
+      `CompareRuns`'s `if baseID == "" {...} else if baseID == current
+      {...}` to `switch baseID { case "": ... case current: ... }`; the
+      first match wins in both forms, the branches unchanged (`baseID`,
+      `policy` and `aerr` assigned by `=`, as before). `hiding.go:55`
+      (`hiddenRunFragment`, unused): deleted with its comment; the
+      reading: unexported, while its comment said it served "seams
+      OUTSIDE this package", which cannot reach it; those seams write
+      the predicate literally (`internal/metrics/query.go:44`,
+      `internal/reports/store.go:401` and `:442`,
+      `internal/server/visibility.go:272`, `routes_templates.go:731`:
+      `l.hidden = 0`); the word grepped over Go, markdown, the web tree
+      and the YAML: no other reference; `hiddenRunPred` keeps its
+      callers. `requirements.go:80` (`reqLinkSourceVocab`, unused): the
+      line deleted from the var block, its two siblings used by
+      `requirementFields` (`:86`, `:87` after the edit); no field of the
+      registry names it; the link sources are compared literally
+      (`:628` to `:702` after the edit: `model.ReqLinkManual`,
+      `ReqLinkImport`, `ReqLinkCode`), never through the slice; no other
+      reference by grep. `internal/snapshot/import.go:53` (`globalSections`,
+      unused): READ AS A SECURITY SITE FIRST, then deleted with its doc
+      comment; the reading: the global-sections gate is LIVE
+      (`importSections` calls `deniedGlobalSections` before any write,
+      `:228` born, `:218` after; the function at `:293` born, `:280`
+      after, carries the six names inline: its `counts` map and its
+      ordered slice), the package-level map fed nothing (its plane
+      column, `config` or `plugins`, read nowhere: `globalAuth(name)`
+      answers per name), and the gate is pinned by
+      `import_security_test.go:119` and `hostile_corpus_test.go:108`:
+      the map was the vocabulary's first form, superseded by the
+      function's own list; no byte of behaviour changes. ONE DOC
+      SENTENCE corrected with it: `ErrGlobalSectionsDenied`'s "from the
+      fixed globalSections vocabulary" (`:64` born, `:48` after) named
+      the deleted map; it now reads "from the fixed vocabulary
+      deniedGlobalSections walks, never document bytes" (the dash
+      replaced by a comma: the copy law). `dashboards_test.go:81`
+      (unused, "field u is unused"): NOT DELETED; the finding leaves by
+      UNIFYING: `dashRun`'s parameter `c` (`:40` to `:42` born) carried
+      its own inline copy of the eight-field struct, not the `cnt`
+      alias declared at `:80`, so the two reads of `c.u` (`:51`, `:55`)
+      read the PARAMETER's field and the alias's `u` was set by none of
+      the four `cnt{...}` literals (`:618`, `:619`, `grouping_test.go:31`,
+      `:32`); the field was reached by TYPE IDENTITY alone (the
+      literals assign because the two struct literals were identical),
+      which the linter cannot see: deleting `u` from the alias breaks
+      the build (a seven-field alias no longer assigns to the
+      eight-field parameter), and deleting it from both would hard-code
+      the helper's `cnt_unknown` to a literal, a counter the helper
+      could no longer express. The parameter now takes the alias
+      (`c cnt`, `:41` after): one type, the field read twice (`:49`,
+      `:53` after), the four callers unchanged, M-M1 green. (The
+      classification: not 3.1(d) dead; the structural remedy the flavor
+      cases take, so the finding never arises; no directive.) THE KEYS,
+      before and after on the copy (the evidence diff
+      `flm-z4-evidence.diff`: three class lines plus the one header):
+      `internal/query staticcheck 11` to `8`; `internal/query unused 8`
+      DROPPED; `internal/snapshot unused 1` DROPPED; the header line
+      `# Regenerated 2026-12-02 at 398dda5e: 1796 findings in 183 keys.`
+      to `# Regenerated 2026-12-02 at ab6ce50e: 1784 findings in 181
+      keys.` named as the header, never a rise (1784 below 1796: the
+      twelve paid); no other key moved, no cross-class line (the zone's
+      gosec 34 and 13, errcheck 4 and 1, errorlint 4 and 4,
+      rowserrcheck 14, sqlclosecheck 22 and 2: the same keys, line for
+      line). `write` refused nothing (`flm-z4-write.log`: "written:
+      ... (2026-12-02 at ab6ce50e): 1784 findings in 181 keys"). M-M2:
+      the lane's AFTER JSON (`flm-z4-after.json`, warnings empty, 1784
+      findings in 181 keys) holds EIGHT class findings in the zone, all
+      the held file's (the SA1019 of task 6 at `querycount_test.go:88`,
+      `:94`, `:110`, `:116`, `:131`, `:136`, `:151`, `:155`, named), ZERO
+      in the six files touched and in every other file of the zone.
+      M-M1, one `just testf` per package (the logs
+      `flm-z4-m1-<package>.log`): `just testf '.' ./internal/snapshot`
+      `ok` 229.629s (18 tests); `just testf '.' ./internal/query 25m`
+      `ok` 821.573s (216 tests, one run, inside the heavy package's
+      ceiling); `just build` and `just vet` green on the lane's tree
+      (`flm-z4-build.log`, `flm-z4-vet.log`); gofmt clean. M-M4: not
+      owed (no assertion restored in Z4). M-M5 (`flm-z4-m5-planted.log`):
+      a scratch void directive (the dashed form) planted at
+      `internal/query/hiding.go:2` fails `scripts/lint-baseline.sh check`
+      in 2 s before the linter runs, naming file and line ("void //nolint
+      directive at internal/query/hiding.go:2: the linter list is read
+      up to the first //; write //nolint:<linter> // <reason>", then
+      "RED: 1 void //nolint directive(s), nothing linted", rc=1);
+      removed, the file's sha256 identical before and after
+      (`flm-z4-m5-removed.txt`), and the gate green below; the lane
+      wrote no directive; `Report.Warnings` empty on every JSON. M-M6:
+      `git diff --quiet scripts/lint-baseline.txt` rc=0; the verdict
+      line names the copy. THE GATE: `LINT_BASELINE=$TMPDIR/fix-lint-mechanical-baseline-z4.txt
+      just lint` rc=0, "lint-baseline: green: 1784 findings in 181 keys,
+      none above the baseline
+      (/home/tobias/.tmp-ci/fix-lint-mechanical-baseline-z4.txt,
+      2026-12-02)" (`flm-z4-lint-gate.log`); the vocabulary gate "vocab:
+      OK" on the lane's tree; no em-dash on an added line (the grep
+      over the diff: 0). OUTSIDE THE CLASS, named, not fixed: the
+      `GlobalAuth` field's doc (`import.go:123` born, `:107` after)
+      lists five of the six global sections, omitting `link_types`: a
+      prose omission no linter reports. STOPPED BEFORE THE REVIEW
+      (sonnet by mutation is the master's.)
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
       (34 findings, 22 files; the product files first, design 5):
       `internal/triage/defect_issues.go` 7,

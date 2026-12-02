@@ -152,7 +152,7 @@ func startE2EServerEnvStorage(t *testing.T, extraEnv ...string) (base, storage s
 	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx // probe loop
+		resp, err := http.Get(base + "/api/v1/health")
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()
@@ -178,7 +178,7 @@ func startE2EServerStorage(t *testing.T) (base, storage string) {
 // failure) — the mid-flight liveness asserts use it.
 func e2ePeekTestRun(t *testing.T, base, project, ref string) (e2eTestRunItem, bool) {
 	t.Helper()
-	resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50") //nolint:noctx // e2e poll
+	resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50")
 	if err != nil {
 		return e2eTestRunItem{}, false
 	}

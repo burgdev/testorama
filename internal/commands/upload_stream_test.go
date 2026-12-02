@@ -35,9 +35,8 @@ type fakeImportServer struct {
 	finished int
 	// Upload-lease handshake (add-upload-lease): begins counted, and
 	// whether each batch POST carried X-Testrun-Lease.
-	begins     int
-	leaseHdr   []bool
-	noLeaseMux bool // simulate an older server: no upload-lease route
+	begins   int
+	leaseHdr []bool
 }
 
 func newFakeImportServer(t *testing.T) *fakeImportServer {
@@ -110,12 +109,10 @@ func newFakeImportServer(t *testing.T) *fakeImportServer {
 // fakeStream stages count files across the given batch layout and drives
 // the seam; it records the spool root it was handed.
 type fakeStream struct {
-	mu        sync.Mutex
-	t         *testing.T
-	gotRoot   string
-	gotOpts   URLStreamOptions
-	estimates []URLEstimate
-	progress  [][2]int64
+	mu      sync.Mutex
+	t       *testing.T
+	gotRoot string
+	gotOpts URLStreamOptions
 }
 
 func (f *fakeStream) install(t *testing.T) {

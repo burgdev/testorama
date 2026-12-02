@@ -48,12 +48,6 @@ func andHidden(where string, showHidden bool, pred string) string {
 	return where + " AND " + pred
 }
 
-// hiddenRunFragment is the run predicate for seams OUTSIDE this package
-// (metrics history's run gate, the SSE tail, report synthesis): the
-// alias contract is the caller's — here the testruns table is aliased
-// `l` (the shape every external consumer already uses).
-func hiddenRunFragment() string { return hiddenRunPred }
-
 // DefaultStaleAfterDays is the removed-tests window when a project sets
 // no stale_after_days (openspec add-deletion-hiding: "a case not seen
 // for N days", default 30).

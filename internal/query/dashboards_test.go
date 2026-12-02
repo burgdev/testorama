@@ -38,9 +38,7 @@ func seedDashProject(t *testing.T, s *Service) {
 }
 
 // dashRun seeds one finished run with explicit counters.
-func dashRun(t *testing.T, s *Service, id string, created int64, c struct {
-	p, f, b, sk, u, flaky, known, newF int64
-}, platform string) {
+func dashRun(t *testing.T, s *Service, id string, created int64, c cnt, platform string) {
 	t.Helper()
 	ctx := context.Background()
 	must := func(q string, args ...any) {

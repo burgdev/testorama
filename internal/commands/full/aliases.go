@@ -5,9 +5,8 @@ package full
 // package main with the run/watch/upload family and used its lowercase
 // client aliases directly. The aliases keep those bodies byte-identical;
 // new code should spell commands.Client.
-import (
-	"time"
 
+import (
 	"github.com/burgdev/testorama/internal/commands"
 )
 
@@ -15,8 +14,3 @@ type (
 	client = commands.Client
 	counts = commands.Counts
 )
-
-// newClient keeps the old in-package spelling working.
-func newClient(base, apiKey string, timeout time.Duration) *client {
-	return commands.NewClient(base, apiKey, timeout)
-}

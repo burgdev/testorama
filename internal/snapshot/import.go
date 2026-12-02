@@ -43,25 +43,9 @@ var ErrBadKind = errors.New("snapshot: not a testorama state snapshot (kind mism
 // merging two projects' state.
 var ErrProjectMismatch = errors.New("snapshot: snapshot project does not match the import target project")
 
-// globalSections is the fixed vocabulary of instance-global sections —
-// tables with NO project predicate whose direct API routes sit on the
-// KindGlobal config/plugins planes (auth/routes.go: config:write for
-// settings/template_vars/link_templates/trackers, plugins:write for
-// plugin_state). A project-scoped snapshot document must not silently
-// expand into these namespaces (run-5 HIGH): rows land only when the
-// caller's GlobalAuth callback admits the section.
-var globalSections = map[string]string{
-	"settings":       "config",
-	"template_vars":  "config",
-	"link_templates": "config",
-	"link_types":     "config",
-	"trackers":       "config",
-	"plugin_state":   "plugins",
-}
-
 // ErrGlobalSectionsDenied reports a document carrying instance-global
 // sections the caller is not authorized to restore. Sections names come
-// from the fixed globalSections vocabulary — never document bytes.
+// from the fixed vocabulary deniedGlobalSections walks, never document bytes.
 type ErrGlobalSectionsDenied struct{ Sections []string }
 
 func (e *ErrGlobalSectionsDenied) Error() string {

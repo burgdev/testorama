@@ -83,13 +83,3 @@ func MCP(args []string) error {
 	// Clean stdin EOF (the client closed the pipe) returns nil.
 	return server.ServeStdio(s)
 }
-
-// firstNonEmptyStr returns the first non-empty argument ("" when all are).
-func firstNonEmptyStr(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}

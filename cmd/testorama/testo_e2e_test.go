@@ -119,7 +119,7 @@ func TestE2ETestoRunLiveUploadAndExitCode(t *testing.T) {
 	// which surface through the project properties endpoint (where
 	// `testo properties` reads; testrun detail exposes only executor-sourced
 	// properties).
-	resp, err := http.Get(base + "/api/v1/projects/e2e-run/properties") //nolint:noctx // e2e probe
+	resp, err := http.Get(base + "/api/v1/projects/e2e-run/properties")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestE2ETestoMuteAndTriage(t *testing.T) {
 	}
 	apiGet := func(path string, out any) {
 		t.Helper()
-		resp, err := http.Get(base + path) //nolint:noctx // e2e probe
+		resp, err := http.Get(base + path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -717,7 +717,7 @@ func TestE2ETestoRunTestRunRefReuseUpdatesExitCode(t *testing.T) {
 	// landed server-side (ci.exit_code==0 matches, ==7 no longer does).
 	countByFilter := func(filter string) int {
 		t.Helper()
-		resp, err := http.Get(base + "/api/v1/projects/e2e-reuse/testruns?limit=10&filter=" + //nolint:noctx // e2e probe
+		resp, err := http.Get(base + "/api/v1/projects/e2e-reuse/testruns?limit=10&filter=" +
 			url.QueryEscape(filter))
 		if err != nil {
 			t.Fatal(err)
@@ -975,7 +975,7 @@ func TestE2ETestResultsAndDefectDetail(t *testing.T) {
 	conn := []string{"--api-url", base, "--project", "e2e-res"}
 
 	// Grab a result id + its testrun via the API.
-	resp, err := http.Get(base + "/api/v1/projects/e2e-res/testruns?limit=1") //nolint:noctx // e2e probe
+	resp, err := http.Get(base + "/api/v1/projects/e2e-res/testruns?limit=1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -986,7 +986,7 @@ func TestE2ETestResultsAndDefectDetail(t *testing.T) {
 		t.Fatalf("testruns: %v %s", err, body)
 	}
 	runID := l.Data[0].ID
-	resp, err = http.Get(base + "/api/v1/projects/e2e-res/testruns/" + runID + "/results?limit=10") //nolint:noctx // e2e probe
+	resp, err = http.Get(base + "/api/v1/projects/e2e-res/testruns/" + runID + "/results?limit=10")
 	if err != nil {
 		t.Fatal(err)
 	}

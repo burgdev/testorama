@@ -900,7 +900,8 @@ func (a *agent) postJournalBatch(ctx context.Context, files []string) (*batchRes
 
 // finishWith sends the explicit finish. exec is the executor context
 // stored as testrun properties (spec 02); statusHint is the informational
-// agent hint (never finish_reason). finish() keeps the watch-lane shape.
+// agent hint (never finish_reason). The watch lanes pass executorFromEnv()
+// and no hint.
 // The same context was already pinned at run creation (prepare): storing
 // it again here is idempotent — same source, first value wins — so the
 // explicit finish neither duplicates nor rewrites the arrival-time props.
@@ -921,10 +922,6 @@ func (a *agent) finishWith(ctx context.Context, exec map[string]any, statusHint 
 		return fmt.Errorf("watch: %d batch(es) remain queued offline (see %s)", n, a.journal.path)
 	}
 	return nil
-}
-
-func (a *agent) finish(ctx context.Context) error {
-	return a.finishWith(ctx, executorFromEnv(), "")
 }
 
 // creationExecutor is the executor context the wrapper pins at run

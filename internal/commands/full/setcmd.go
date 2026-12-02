@@ -205,7 +205,6 @@ func setDimsCmd(args []string) error {
 // --- set project <id> ---------------------------------------------------------
 
 type setProjectOpts struct {
-	env           testoEnv
 	quota         string
 	retentionDays int
 	force         bool

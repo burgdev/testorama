@@ -302,17 +302,7 @@ func TestE2EMCPToolsAndDrillDown(t *testing.T) {
 
 	// --- the drill-down ------------------------------------------------------
 	// list_testruns: the seeded run with counters
-	var runs struct {
-		Data []struct {
-			ID      string `json:"id"`
-			Verdict string `json:"verdict"`
-			Counts  struct {
-				Total int64 `json:"total"`
-				Flaky int64 `json:"flaky"`
-			} `json:"counters"`
-		} `json:"data"`
-	}
-	runs = callToolJSON[struct {
+	runs := callToolJSON[struct {
 		Data []struct {
 			ID      string `json:"id"`
 			Verdict string `json:"verdict"`
@@ -329,10 +319,7 @@ func TestE2EMCPToolsAndDrillDown(t *testing.T) {
 	runID := runs.Data[0].ID
 
 	// list_testruns with an RSQL filter (param plumbing)
-	var failedRuns struct {
-		Data []json.RawMessage `json:"data"`
-	}
-	failedRuns = callToolJSON[struct {
+	failedRuns := callToolJSON[struct {
 		Data []json.RawMessage `json:"data"`
 	}](p, "list_testruns", map[string]any{"filter": "verdict==failed"})
 	if len(failedRuns.Data) != 0 {
@@ -340,22 +327,7 @@ func TestE2EMCPToolsAndDrillDown(t *testing.T) {
 	}
 
 	// get_testrun composite: failed_only narrows to the checkout failure
-	var comp struct {
-		TestRun struct {
-			Data struct {
-				ID string `json:"id"`
-			} `json:"data"`
-		} `json:"testrun"`
-		Results struct {
-			Data []struct {
-				ID      string `json:"id"`
-				Status  string `json:"status"`
-				CaseID  string `json:"caseId"`
-				Message string `json:"message"`
-			} `json:"data"`
-		} `json:"results"`
-	}
-	comp = callToolJSON[struct {
+	comp := callToolJSON[struct {
 		TestRun struct {
 			Data struct {
 				ID string `json:"id"`
@@ -378,12 +350,7 @@ func TestE2EMCPToolsAndDrillDown(t *testing.T) {
 	failed := comp.Results.Data[0]
 
 	// get_test_results with the status filter: same row
-	var only struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	only = callToolJSON[struct {
+	only := callToolJSON[struct {
 		Data []struct {
 			ID string `json:"id"`
 		} `json:"data"`
@@ -393,26 +360,13 @@ func TestE2EMCPToolsAndDrillDown(t *testing.T) {
 	}
 
 	// get_report_data: overview widgets + the per-result step tree
-	var overview struct {
-		Statistic json.RawMessage `json:"statistic"`
-	}
-	overview = callToolJSON[struct {
+	overview := callToolJSON[struct {
 		Statistic json.RawMessage `json:"statistic"`
 	}](p, "get_report_data", map[string]any{"testrun_id": runID})
 	if len(overview.Statistic) == 0 {
 		t.Fatal("get_report_data overview: no statistic")
 	}
-	var resultDoc struct {
-		Name   string `json:"name"`
-		Status string `json:"status"`
-		Steps  []struct {
-			Name string `json:"name"`
-		} `json:"steps"`
-		Error struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	resultDoc = callToolJSON[struct {
+	resultDoc := callToolJSON[struct {
 		Name   string `json:"name"`
 		Status string `json:"status"`
 		Steps  []struct {
@@ -429,25 +383,7 @@ func TestE2EMCPToolsAndDrillDown(t *testing.T) {
 	}
 
 	// get_case_history by NAME (resolution ladder) with window stats
-	var hist struct {
-		Case struct {
-			FullName string `json:"fullName"`
-			Flaky    bool   `json:"flaky"`
-		} `json:"case"`
-		History struct {
-			Data []struct {
-				Status string `json:"status"`
-			} `json:"data"`
-		} `json:"history"`
-		Stats struct {
-			Results  int     `json:"results"`
-			Retries  int     `json:"retries"`
-			Failed   int     `json:"failed"`
-			Passed   int     `json:"passed"`
-			PassRate float64 `json:"passRate"`
-		} `json:"stats"`
-	}
-	hist = callToolJSON[struct {
+	hist := callToolJSON[struct {
 		Case struct {
 			FullName string `json:"fullName"`
 			Flaky    bool   `json:"flaky"`
@@ -476,10 +412,7 @@ func TestE2EMCPToolsAndDrillDown(t *testing.T) {
 	}
 
 	// defects surface: empty register, stable schema
-	var defects struct {
-		Data []json.RawMessage `json:"data"`
-	}
-	defects = callToolJSON[struct {
+	defects := callToolJSON[struct {
 		Data []json.RawMessage `json:"data"`
 	}](p, "get_defects", map[string]any{})
 	if len(defects.Data) != 0 {
@@ -579,7 +512,7 @@ func TestE2EMCPMetricSeries(t *testing.T) {
 
 	// Metric extraction is off by default — flip it for the project.
 	req, _ := http.NewRequest(http.MethodPut,
-		base+"/api/v1/projects/e2e-met/metrics/settings", //nolint:noctx // e2e seed
+		base+"/api/v1/projects/e2e-met/metrics/settings",
 		strings.NewReader(`{"mode":"auto","dims":[{"key":"device","class":"identity"}]}`))
 	req.Header.Set("Content-Type", "application/json")
 	respH, err := http.DefaultClient.Do(req)
@@ -695,7 +628,7 @@ func TestE2EMCPScopeEnforcement(t *testing.T) {
 	// Mint the two principals whose matrix the test pins.
 	mintKey := func(name, role string) string {
 		body := fmt.Sprintf(`{"name":%q,"projects":["e2e-scope"],"role":%q}`, name, role)
-		req, _ := http.NewRequest(http.MethodPost, //nolint:noctx // e2e mint
+		req, _ := http.NewRequest(http.MethodPost,
 			base+"/api/v1/admin/keys", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+admin)
@@ -721,12 +654,7 @@ func TestE2EMCPScopeEnforcement(t *testing.T) {
 
 	// --- viewer: reads yes, writes no ----------------------------------------
 	vp := startMCP(t, bin, base, "e2e-scope", viewerKey)
-	var runs struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	runs = callToolJSON[struct {
+	runs := callToolJSON[struct {
 		Data []struct {
 			ID string `json:"id"`
 		} `json:"data"`
@@ -745,12 +673,7 @@ func TestE2EMCPScopeEnforcement(t *testing.T) {
 
 	// --- triager: mute + confirm land, side effects REST-visible -------------
 	tp := startMCP(t, bin, base, "e2e-scope", triagerKey)
-	var hist struct {
-		Case struct {
-			ID string `json:"id"`
-		} `json:"case"`
-	}
-	hist = callToolJSON[struct {
+	hist := callToolJSON[struct {
 		Case struct {
 			ID string `json:"id"`
 		} `json:"case"`
@@ -849,7 +772,7 @@ func apiGetJSON(t *testing.T, base, path string, out any) {
 // apiGetJSONAuth is apiGetJSON with an optional bearer token.
 func apiGetJSONAuth(t *testing.T, base, path, token string, out any) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, base+path, nil) //nolint:noctx // e2e probe
+	req, err := http.NewRequest(http.MethodGet, base+path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -894,7 +817,7 @@ func startE2EServerAuthKeys(t *testing.T) string {
 	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		req, _ := http.NewRequest(http.MethodGet, base+"/api/v1/health", nil) //nolint:noctx // probe
+		req, _ := http.NewRequest(http.MethodGet, base+"/api/v1/health", nil)
 		req.Header.Set("Authorization", "Bearer tor_admin_mcp_e2e")
 		if resp, err := http.DefaultClient.Do(req); err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)

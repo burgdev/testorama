@@ -168,7 +168,7 @@ type e2eProc struct {
 // process group, with WaitDelay set. The site configures cmd (Env, Stdout,
 // Stderr), calls start, and reads exited.
 func newE2EProc(name string, arg ...string) *e2eProc {
-	cmd := exec.Command(name, arg...) //nolint:gosec,noctx // G204: the harness's own command, every site passes the harness's own arguments (temp dirs, ports, URLs it started; this package's freshly built binary, bash, a script of this repo), never input; noctx: the process is ended by the group kill of start's cleanup, never by a context, which would end the child alone
+	cmd := exec.Command(name, arg...) //nolint:gosec // G204: the harness's own command, every site passes the harness's own arguments (temp dirs, ports, URLs it started; this package's freshly built binary, bash, a script of this repo), never input
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = e2eWaitDelay
 	return &e2eProc{cmd: cmd}
@@ -272,7 +272,7 @@ func startE2EServerAddr(t *testing.T, addr string) string {
 	p.start(t)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx // probe loop
+		resp, err := http.Get(base + "/api/v1/health")
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()
@@ -303,7 +303,7 @@ type e2eTestRunItem struct {
 // e2eTestRunByRef finds the testrun with this external ref (fails when absent).
 func e2eTestRunByRef(t *testing.T, base, project, ref string) e2eTestRunItem {
 	t.Helper()
-	resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50") //nolint:noctx // e2e probe
+	resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50")
 	if err != nil {
 		t.Fatalf("list testruns: %v", err)
 	}
@@ -331,7 +331,7 @@ func e2eWaitTestRun(t *testing.T, base, project, ref string, cond func(e2eTestRu
 	var last e2eTestRunItem
 	var found bool
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50") //nolint:noctx // e2e poll
+		resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50")
 		if err == nil {
 			var list struct {
 				Data []e2eTestRunItem `json:"data"`
@@ -832,7 +832,7 @@ func TestE2EUpload(t *testing.T) {
 		t.Fatalf("title: got %q, want %q", l.Title, "Publish e2e")
 	}
 	// Link mode: the report URL rides as executor context → report.url.
-	resp, err := http.Get(base + "/api/v1/projects/e2e-pub/properties") //nolint:noctx // e2e probe
+	resp, err := http.Get(base + "/api/v1/projects/e2e-pub/properties")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1193,7 +1193,7 @@ func TestE2EUploadExecutorMerge(t *testing.T) {
 	}
 	e2eWaitTestRun(t, base, "e2e-merge", "merge#1",
 		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
-	resp, err := http.Get(base + "/api/v1/projects/e2e-merge/properties") //nolint:noctx // e2e probe
+	resp, err := http.Get(base + "/api/v1/projects/e2e-merge/properties")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1478,14 +1478,14 @@ func TestE2EServeDefaultLoopbackAuthFree(t *testing.T) {
 	if !strings.HasPrefix(base, "http://127.0.0.1:") {
 		t.Fatalf("default bind must be loopback with a picked port, banner gave %q", base)
 	}
-	resp, err := http.Get(base + "/api/v1/health") //nolint:noctx // e2e probe
+	resp, err := http.Get(base + "/api/v1/health")
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("health on the banner URL: %v %v", err, resp)
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 	// auth-free by default on loopback: an anonymous list call passes.
-	resp2, err := http.Get(base + "/api/v1/projects") //nolint:noctx // e2e probe
+	resp2, err := http.Get(base + "/api/v1/projects")
 	if err != nil || resp2.StatusCode != http.StatusOK {
 		t.Fatalf("anonymous projects list under default auth: %v %v", err, resp2)
 	}
@@ -1505,8 +1505,8 @@ func TestE2EServeInsecureBindOptIn(t *testing.T) {
 	if !strings.Contains(out.String(), "auth=none on non-loopback") {
 		t.Fatalf("insecure opt-in must log the WARN banner:\n%s", out.String())
 	}
-	_ = base                                                                        // bound (wildcard) URL proven by the banner; loopback probe below is enough
-	resp, err := http.Get("http://127.0.0.1:" + portOfURL(base) + "/api/v1/health") //nolint:noctx // e2e probe
+	_ = base // bound (wildcard) URL proven by the banner; loopback probe below is enough
+	resp, err := http.Get("http://127.0.0.1:" + portOfURL(base) + "/api/v1/health")
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("health after --insecure boot: %v %v", err, resp)
 	}
