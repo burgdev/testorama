@@ -6,7 +6,7 @@
 # fix-lint-mechanical, fix-lint-resources, fix-lint-context,
 # fix-lint-gosec; the last deletes this file and the script.
 # Born 2026-11-29 at 91c6928c: 2487 findings in 193 keys.
-# Regenerated 2026-12-03 at f0cf01dc: the fresh-cache correction (fix-lint-gate-fresh-cache R-C2): internal/server contextcheck 1 to 7 and internal/triage contextcheck 48 to 50, the stale warm readings corrected upward once (the 8 findings are fix-lint-context task 8's); internal/ingest gosec 68 to 66 by R-C4's rule; every other line a downward lowering of a landed wave (mechanical waves 3 and 4, resources Z6, gosec Z4), their baseline commits deferred to this one write.
+# Regenerated 2026-12-03 at 9471fd4d: 1132 findings in 109 keys.
 cmd/devtool errcheck 22
 cmd/devtool errorlint 1
 cmd/devtool gosec 47
@@ -14,7 +14,6 @@ cmd/gendocs-cli gosec 4
 cmd/gendocs-cli noctx 1
 cmd/testo-client errorlint 1
 cmd/testo-client gosec 4
-cmd/testorama gosec 42
 cmd/testorama-srv errcheck 6
 cmd/testorama-srv errorlint 2
 cmd/testorama-srv gosec 25
@@ -32,8 +31,6 @@ internal/auth sqlclosecheck 7
 internal/blobledger gosec 5
 internal/blobledger sqlclosecheck 1
 internal/case sqlclosecheck 1
-internal/commands gosec 52
-internal/commands/full gosec 47
 internal/config errcheck 1
 internal/config errorlint 2
 internal/config gosec 29
@@ -49,8 +46,7 @@ internal/db sqlclosecheck 14
 internal/db staticcheck 1
 internal/dogfood gosec 6
 internal/ids gosec 6
-internal/importfmt errcheck 3
-internal/importfmt gosec 126
+internal/importfmt gosec 123
 internal/ingest errcheck 7
 internal/ingest errorlint 2
 internal/ingest gosec 66
@@ -105,11 +101,7 @@ internal/tracker gosec 8
 internal/tracker rowserrcheck 1
 internal/tracker sqlclosecheck 3
 internal/triage contextcheck 50
-internal/triage errcheck 5
-internal/triage errorlint 24
-internal/triage gosec 124
-internal/triage rowserrcheck 9
-internal/triage sqlclosecheck 38
+internal/triage gosec 19
 internal/tui errcheck 10
 internal/tui gosec 39
 internal/tui noctx 5
