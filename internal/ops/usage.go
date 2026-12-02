@@ -187,6 +187,11 @@ func bucketDay(now time.Time) string {
 	return now.UTC().Format("2006-01-02")
 }
 
+// usageRowWritten fires after one usage_snapshots row landed inside
+// WriteUsageSnapshots's write ("" = the org-total row). A no-op in
+// production; the pins replace it to read between the rows (R-H4).
+var usageRowWritten = func(projectID string) {}
+
 // WriteUsageSnapshots upserts today's per-project rows and the org-total
 // row (project_id sentinel ”) from the LEDGER usage the caller already
 // computed — per comes from ProjectUsageAll, global from GlobalUsage; no
@@ -194,6 +199,19 @@ func bucketDay(now time.Time) string {
 // counts (result rows, live attachments, pinned bytes) and the DB-bytes
 // probes complete the row; a probe failure fails the write (the caller
 // treats snapshots best-effort).
+//
+// The bucket lands WHOLE (openspec fix-usage-rollup-transaction): the
+// counts and probes read on the Read pool first, then every row, each
+// project's and the org-total last, is upserted in ONE transaction on
+// the Write pool. A read never finds the day with project rows and no
+// org row, never a half-overwritten day. Two writers racing (the quota,
+// analytics and refresh passes are three leases) serialize on the Write
+// pool's one connection (SQLite) or on the rows' locks (Postgres: every
+// writer upserts the projects by id, the org row last, so two never
+// deadlock) and the last writer's bucket stands whole. A write that
+// fails midway rolls back: the day's previous set stands whole. No
+// caller may hold a write transaction around this call — the Write pool
+// has one connection, so a nested BeginTx would wait forever.
 func WriteUsageSnapshots(ctx context.Context, d *db.DB, now time.Time, per map[string]int64, global int64) error {
 	day := bucketDay(now)
 	projects, err := listProjects(ctx, d)
@@ -243,11 +261,18 @@ func WriteUsageSnapshots(ctx context.Context, d *db.DB, now time.Time, per map[s
 	if dberr != nil {
 		return dberr
 	}
+	// The write lock is held for the N + 1 upserts alone: everything
+	// above read on the Read pool, before the transaction opened.
+	tx, err := d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("usage: snapshot begin %s: %w", day, err)
+	}
+	defer func() { _ = tx.Rollback() }() // a no-op after Commit
 	upsert := func(projectID string, blob, projDB, results, atts, pinnedBytes int64) error {
 		// org_id went REAL with the tenancy migration (task 1.8: the
 		// NULL-pending column from 00030 is now NOT NULL; slice 1 stamps
 		// the default org, slice 2 threads the caller's).
-		_, err := d.Write.ExecContext(ctx, d.Rebind(`
+		_, err := tx.ExecContext(ctx, d.Rebind(`
 			INSERT INTO usage_snapshots (bucket_day, project_id, org_id, blob_bytes, db_bytes,
 				result_rows, attachment_count, pinned_blob_bytes, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -268,11 +293,15 @@ func WriteUsageSnapshots(ctx context.Context, d *db.DB, now time.Time, per map[s
 		if err := upsert(p, per[p], perDB[p], resultRows[p], attCount[p], pinned[p]); err != nil {
 			return err
 		}
+		usageRowWritten(p) // THE SEAM (R-H3): after the row, inside the write
 	}
+	// The org-total row LAST inside the transaction: it is the row a
+	// reader needs, and it lands with the rest.
 	if err := upsert("", global, dbBytes, totalResults, totalAtts, pinned[""]); err != nil {
 		return err
 	}
-	return nil
+	usageRowWritten("")
+	return tx.Commit()
 }
 
 // UsageTrendPoint is one day of the usage time series.
