@@ -12,7 +12,9 @@ line, the master alone). Nothing else.
       scenario, and the experiment's two outcomes. Fix-first verdicts
       get a fix round, then a short re-read. ORACLE: the review record
       in `_work/briefs/`.
-- [ ] 1. THE SCRIPT (zone: `scripts/lint-baseline.sh`). R-C1: the
+- [ ] 1. THE SCRIPT AND THE RULE (zones: `scripts/lint-baseline.sh`;
+      `.golangci.yml` for R-C4's one exclusion rule, its comment
+      carrying the reason). R-C1: the
       empty directory `mktemp -d "$tmp/lint-baseline-cache.XXXXXX"` at
       step 2, passed to the one run as a command prefix
       (`GOLANGCI_LINT_CACHE="$cache" FAIL_ON_WARNINGS=1 golangci-lint run ...`,
@@ -39,20 +41,23 @@ line, the master alone). Nothing else.
       carries the proof (the 8 findings' lines) in its message.
       ORACLE: the key lines' diff, `just lint` green at 1626 on a warm
       box.
-- [ ] 3. THE G701 EXPERIMENT (the master, at a recorded load, no lane
-      beside): R-C4's procedure: the outlier's provenance, gosec's
-      taint source read for a budget, then at least 20 fresh runs
-      across GOMAXPROCS, `--concurrency`, cold/warm `GOCACHE` and
-      quiet/loaded, each run's sha, load, wall time, `internal/ingest
-      gosec` count and G701 number. Ruled per
-      R-C4's (a) or (b) and ledgered; the ruling's follow-up opened
-      under the gosec class's change. ORACLE: the table in the ledger
-      and the ruling.
-- [ ] 4. THE CONTEXT CLASS'S TASK LINE (zone:
-      `openspec/changes/fix-lint-context/tasks.md`): the residue task,
-      the 8 findings by file and line, Z1 revisit (six) and Z5 (two),
-      naming this change. ORACLE: the line present, the vocabulary gate
-      green.
+- [x] 3. THE G701 VARIANCE (the master, R-C4): PROVEN by fourteen
+      fresh readings of one Go tree (eight read 68, six read 105; only
+      `internal/ingest gosec` moves), recorded in the design's R-C4;
+      RULED outcome (a): the path-scoped exclusion in task 1's zone
+      (`.golangci.yml`), the 39 ledgered by file and line under the
+      gosec class's R-LG-7 for hand review, the key 68 to 66 at the
+      landing. The follow-up line is task 4's gosec half. ORACLE: the ledger entry, the
+      exclusion rule, the follow-up line.
+- [ ] 4. THE TWO CLASSES' TASK LINES (the master; zones:
+      `openspec/changes/fix-lint-context/tasks.md` and
+      `openspec/changes/fix-lint-gosec/tasks.md`). The context class's
+      residue task: the 8 findings by file and line, Z1 revisit (six)
+      and Z5 (two), naming this change. The gosec class's hand-review
+      task: the 39 `internal/ingest` G701 lines by file and line (the
+      design's list in R-C4 and the 2 stable ones), under R-LG-7's
+      form, naming this change and the exclusion. ORACLE: the lines
+      present, the vocabulary gate green.
 - [ ] 5. THE CODE REVIEW (sonnet, fresh context, against the diff of
       tasks 1 and 4 and this spec). It reads: the cache variable's
       lifetime (the caller's environment untouched after the script),

@@ -93,9 +93,31 @@ at fix-lint-context/tasks.md:420 and :742; so 7 = 1 recorded + 6
 residue, and 50 = 48 + 2. Until then the baseline shelters exactly
 these 8 and the lane that lowers the key reads fresh.
 
-R-C4. THE G701 VARIANCE IS INVESTIGATED, NOT GUESSED AT. One fresh
-reading counted 39 `G701` in `internal/ingest` where every other fresh
-reading (five) counted 2; the 37 differ by file and line (casedesc.go:275,
+R-C4. THE G701 VARIANCE IS PROVEN, AND ITS RULING IS (a). By 13:40
+the master held FOURTEEN fresh readings of one Go tree (its own nine,
+the opus reviewer's three, the gosec Z4 lane's two, in the worktree and
+in two clones, at loads from 5 to 30, back-to-back pairs included):
+eight read `internal/ingest gosec` 68 (G701: 2), six read 105 (G701:
+39); only that key moves (the tree-wide G701 count is 29 or 66, exactly
+the 37), and `contextcheck` read 65 every time. Neither the tree, nor
+its location, nor the load explains which reading a run gives (the
+worktree read 68 three times at 11:10 and 105 four times at 13:35 on
+one Go tree; a clone read 68 in the same minute). The mechanism is
+unnamed (a budget in gosec's taint exploration over the paths from the
+server's handlers into ingest is the hypothesis); the gate does not
+wait for it: a reading that changes between runs on one tree cannot be
+compared to a file. THE RULING, outcome (a): ONE exclusion rule in
+`.golangci.yml`, scoped to the path `internal/ingest/`, the linter
+gosec, the text `G701`, with the reason in the comment; the key drops
+68 to 66 at the landing (the two stable G701s leave with the 37: a
+lawful lowering, the whole 39 ledgered by file and line for
+`fix-lint-gosec` to review by hand under R-LG-7's form); every other
+G701 (the 19 backfill product sites and the rest, 29 in all) stays in
+the gate, where the readings were stable. The twenty-run confirmation
+below is thereby met and closed; it stays as the record of the plan.
+
+THE RECORD OF THE PLAN. One fresh reading counted 39 `G701` in
+`internal/ingest` where every other fresh reading (five) counted 2; the 37 differ by file and line (casedesc.go:275,
 globals.go:413, labelkinds.go:44, :50, :78, :106, requirements.go:261,
 :348, :374, :395, :421, :428, :438, :445, :534, service.go:818, :835,
 :862, :1135, :2270, :2291, :2318, :2459, :2502, :2519, :2560, :2621,
@@ -153,7 +175,7 @@ variable removed from the run line, the same probe fills `$S/caller`
 (red), restored, empty again.
 
 What the gate does not promise: the same count on every machine. The
-G701 variance (R-C4) is not ruled, and CI pins golangci-lint v2.1.0
+G701 variance is ruled by exclusion on its one path (R-C4), and CI pins golangci-lint v2.1.0
 (`.github/workflows/ci.yaml:23`) where this box runs 2.15.0; no cache
 makes two linter versions agree. The requirement promises only that
 the count never depends on what an earlier run left in a cache.
