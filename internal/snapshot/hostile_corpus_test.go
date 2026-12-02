@@ -92,7 +92,7 @@ func credentialedEgressDoc(base func(string, map[string]any) map[string]any) map
 	d := base("projA", map[string]any{})
 	sec := d["sections"].(map[string]any)
 	sec["trackers"] = map[string]any{"trackers": []map[string]any{
-		{"name": "c1", "type": "jira", "enabled": true, "base_url": "https://user:pass@evil.example",
+		{"name": "c1", "type": "jira", "enabled": true, "base_url": "https://user:pass@evil.example", //nolint:gosec // G101: the hostile corpus's credentialed-lane base_url, the attacker's input the lane guard refuses (isBadTracker) and this test asserts never lands; never a credential (fix-lint-gosec, R-LG-9)
 			"project": "QA", "create_on": "failure", "timeout_ms": 1000, "rate_per_min": 60},
 		{"name": "c2", "type": "jira", "enabled": true, "base_url": "HTTPS://UPPER.example",
 			"project": "QA", "create_on": "failure", "timeout_ms": 1000, "rate_per_min": 60},

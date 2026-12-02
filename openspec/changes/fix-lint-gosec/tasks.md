@@ -503,6 +503,154 @@ backticks, and is better described.
       `./cmd/testorama` with the e2e fixture's bound, `./internal/query`,
       `./internal/snapshot`); the evidence diff per key. REVIEW: OPUS
       on the product files, sonnet on the tests.
+      (THE Z4 HALF DONE, 2026-12-02, BY THE Z4 LANE, in its own clone
+      of the branch, `$HOME/.tmp-ci/lg4-clone` over `f586aa15` (the
+      brief named `d353c469`: one ledger commit past it,
+      `openspec/FOLLOWUPS.md` only); the code at `16bcd2f6` in the
+      clone (8 files, 16 insertions and 16 deletions; the lane identity
+      Tobias Burgherr, the bot's GIT_ variables unset; the worktree never
+      edited, nothing pushed). THE READING BEFORE, on a FRESH private
+      cache (`$HOME/.tmp-ci/lg4-born.json`, 12:52 to 12:58, load 12 to
+      20; `lg4-logs/lg4-born.stderr`): 1663 findings in 161 keys (the
+      committed file reads 1618: the three keys of the fresh-cache
+      spec's reading, `fix-lint-gate-fresh-cache` R-C3 and R-C4, named
+      under the route below); the zone 20 gosec findings in 8 files (the
+      born `flg-R4.json`: 47 in 13), RECONCILED by file and line
+      (`$HOME/.tmp-ci/lg4-logs/lg4-reconciliation.txt`): GONE 27, every
+      one a G104 on a bare `Close()` that `1904d6c0` (fix-lint-resources
+      task 2, Z4) replaced with the close form, proven by that commit's
+      diff (`collab.go` 13, `resolve.go` 3, `settings.go` 2,
+      `dashboards_test.go` 2, `internal/snapshot/import.go` 7); MOVED 5
+      (`import_security_test.go` :63 to :64, :73 to :74, :85 to :86 (the
+      `errors` import line above); :506 to :499, :518 to :511 (the two
+      helpers' shorter bodies), the same commit); STAYED 15 at the born
+      lines; 47 = 27 + 5 + 15 and 20 = 5 + 15. By rule on this reading:
+      G104 6, G115 4, G304 3, G101 2, G301, G306, G302, G703, G122 one
+      each. The keys as committed: `internal/query gosec` 14 and
+      `internal/snapshot gosec` 6 (born 34 and 13). THE FIXES (20 = 7
+      fixed plus 13 under 10 directives): G104 6, read-side closes
+      inside loops, `_ = rows.Close()` with its reason on the line
+      (R-LG-2, the close form R-LR-1): `readpaths_baseline_test.go:298`
+      (the drained rows of a SELECT, `rows.Err` checked above, one close
+      per pass of the best-of-five loop), `import_security_test.go`
+      :64, :74, :499 (before the Fatal) and :86, :511 (per table inside
+      the loop). G302 1 FIXED, the literal:
+      `readpaths_baseline_test.go:318` 0o644 to 0o600 (the test's own
+      report file; R-LG-3). THE 10
+      DIRECTIVES, each on its reported line, in the parsed form with its
+      rule id and its ruling: `requirements.go:73` G101 (the product
+      file's one): a SQL constant of the coverage projection; the match
+      is the NAME (`reqPassedSub`, its word Passed against gosec's
+      credential pattern `pass`) and the SQL text's entropy under that
+      name, never a credential (R-LG-9); `case_fields_golden_test.go`
+      :71 G301 and :74 G306: the committed golden and its directory
+      (`web/tests/fixtures/case-fields.json`, tracked in the
+      repository): the tree's modes 0755 and 0644 kept for the web test
+      runner and the repository (R-LG-3; Z2's landed precedent for
+      committed goldens), :80 G304: the test's own committed golden, a
+      repository-relative constant (R-LG-4); `compare_test.go:588`
+      G115 twice under ONE directive: `runtime.MemStats.HeapAlloc`, the
+      process's live heap in bytes, far below MaxInt64 on any host, a
+      signed difference wanted (R-LG-1); `props_cast_lint_test.go:70`
+      G122 and G304 under one directive: the walk over the repository's
+      own checkout (root `..`), which no network client writes, the path
+      the WalkDir itself handed the callback (R-LG-5, R-LG-4);
+      `readpaths_baseline_test.go:318` G304 and G703 under one
+      directive: `$TESTORAMA_READPATHS_REPORT`, the operator's own
+      evidence path, unset in CI (R-LG-4); `virtual_resolution_test.go`
+      :130 and :131 G115: the seed loop's index, 1 or 2, a digit rune by
+      construction (R-LG-1); `hostile_corpus_test.go:95` G101 (Password
+      in URL): the hostile corpus's credentialed-lane `base_url`, the
+      attacker's input the lane guard refuses (`isBadTracker`) and the
+      test asserts never lands (R-LG-9). THE ORACLES, logs under
+      `$HOME/.tmp-ci/lg4-logs/`: M-G1 the AFTER JSON on a fresh cache
+      (`$HOME/.tmp-ci/lg4-after.json`, 13:20) holds ZERO gosec finding
+      in the zone's files and ZERO nolintlint; the tree's nolintlint 5
+      before and after; `Report.Warnings` empty; the JSON's total 1663
+      to 1643, exactly the zone's 20, no other key moved
+      (`lg4-after-keys.txt` against `lg4-born-keys.txt`). M-G2: no
+      product G115 in the zone (the four are test fixtures under
+      R-LG-1's nolint stating the bound): no bounds check owed, no
+      red-first test. M-G3: no product G104 handled (the six are
+      read-side test discards with their reason: no mutant by the
+      oracle's letter). M-G4: no product mode tightened (the one literal
+      is a test's own file; the package green, below). M-G5 the guard
+      RED under the void form planted at `compare_test.go:588`, naming
+      file and line, "nothing linted", in 3 s (`lg4-m5-guard-void.log`),
+      the file restored byte-identical; the guard alone over the tree:
+      0 void. M-G6 `scripts/lint-baseline.txt` and `.sh` untouched
+      (`git diff --quiet HEAD` on both). M-G7 the families through `just
+      testf`, the logs `lg4-testf-*.log`: `./internal/query` F1 `ok
+      78.966s` (`TestCaseFieldsGolden`, `TestNoPropertyTextCast`,
+      `TestVirtual*`, `TestPairTransitionTable`), F2 `ok 75.270s`
+      (`TestCompare*`, the memory bound among them), F3 `ok 95.588s`
+      (`TestRequirement*`, `TestReq*`), F4 `ok 133.229s`
+      (`TestReadPathsBaseline`); `./internal/snapshot` whole `ok
+      341.586s` (20 tests, at load 20); the whole query package ONCE at
+      the end, twice: the first CUT at the 25 m ceiling
+      (`lg4-testf-Q-whole.log`: `panic: test timed out after 25m0s`,
+      ten tests running at the cut,
+      no `--- FAIL` before it; load 17 to 37, the other lanes' runs),
+      the second `ok 1257.053s` (`lg4-testf-Q-whole-2.log`, 225 tests,
+      started at load 7.8; the manifest's quiet reading 849.669 s).
+      `just build`, `just vet`, gofmt, the vocabulary gate (3034 files)
+      green (`lg4-build.log`, `lg4-vet.log`, `lg4-gofmt.log`,
+      `lg4-vocabulary.log`); no em-dash on an added line (0).
+      THE ROUTE, on a fresh cache: `write` on the copy of the committed
+      file REFUSED on exactly two keys, both outside the zone and both
+      the fresh-cache spec's own (`lg4-write-fresh.log`): `internal/server
+      contextcheck: counted 7, recorded 1` and `internal/triage
+      contextcheck: counted 50, recorded 48` (R-C3's residue, the context
+      class's; R-C2's one-time correction the master's at the landing);
+      nothing written. The copy `$HOME/.tmp-ci/lg4-baseline.txt` then
+      BUILT as `write` writes a key that fell to zero
+      (`lg4-baseline-build.log`): the committed file with its two zone
+      keys dropped, `internal/query gosec 14` and `internal/snapshot
+      gosec 6`, and one Regenerated line; 161 keys to 159; the diff
+      against the committed file is those two lines and that one line,
+      nothing else. THE GATE, `just lint` with the copy on a fresh cache
+      (`lg4-lint-gate.log`, 1643 issues): RED on THREE keys, every one
+      outside the zone and every one named by the fresh-cache spec: the
+      two above and `internal/ingest gosec: counted 105, recorded 68`
+      (R-C4's G701 variance: 39 G701 in `internal/ingest`, 37 of them
+      the spec's own list); every other key within the copy, none fell,
+      the zone's two absent and counting zero. THE VARIANCE in this
+      lane's five fresh readings: `internal/ingest gosec` 105 three
+      times (loads 12 to 20, 6 to 15, 16 to 17) and 68 twice (loads 13
+      and 19): data for R-C4's experiment, not this class's. A SCRATCH
+      reading, NOT the evidence (`lg4-lint-gate-rc2-scratch.log`): the
+      copy with R-C2's correction applied to the three keys in a
+      scratch copy, 1606 issues, RED on `internal/ingest gosec` alone
+      ("fell without the file being lowered": the run read 68): the
+      gate on this tree reads green modulo the master's fresh-cache
+      landing (R-C2 and R-C4's rule), never by a lane's hand.
+      `npx --no-install openspec validate fix-lint-gosec --strict`:
+      valid. HELD FOR TASK 6: none. `readpaths_baseline_test.go`
+      (design 4.4's HELD) is NOT held: the fixture's lane 3 (its task
+      5, zone Q) has not started (its tasks 1 to 8 open, no STARTED
+      note), so its four findings are paid here; that lane will find
+      :298 and :318 edited, the inline open it routes being :331 below
+      both: named for the master's coordination. `querycount_test.go`:
+      no gosec finding in either reading, nothing to hold. OUTSIDE THE
+      ZONE, named and not fixed: (1) `readpaths_baseline_test.go:298`
+      sqlclosecheck "Close should use defer" (the `internal/query
+      sqlclosecheck 1` key): the resources class's residue (its task 6
+      names the file), on the line this class's G104 edit touched; left
+      as found, its key unmoved, its form that lane's. (2) The three
+      fresh-cache keys above: the master's. (3) The routed finding of
+      fix-usage-view-instance-plane (`getFilterRow` at
+      `internal/query/service.go:2845`, a failed read as a 404): no
+      G-rule sits on it in either reading (no gosec finding in
+      `service.go` at all), so nothing was changed there; the routing
+      stands. DECISIONS THE SPEC WAS SILENT ON, recorded for the
+      review: (a) the copy built by hand where `write` refused on the
+      fresh cache's two out-of-zone keys, its diff two dropped lines
+      and one Regenerated line; (b) the committed golden's file and
+      directory kept at the tree's modes under R-LG-3's directive
+      rather than the literals (Z2's landed precedent); (c) the
+      `readpaths_baseline_test.go:318` literal fixed to 0o600 rather
+      than directed (the test's own report file, R-LG-3's first
+      clause).
 
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
       (253 findings, 49 files; 25 product, 24 test): the G115 of

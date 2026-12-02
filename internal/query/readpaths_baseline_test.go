@@ -295,7 +295,7 @@ func timeSQL(ctx context.Context, t *testing.T, d *db.DB, report *os.File, name,
 		if err := rows.Err(); err != nil {
 			t.Fatal(err)
 		}
-		rows.Close()
+		_ = rows.Close() // read-side: the rows of a drained SELECT (rows.Err checked above), closed per pass of the best-of-five loop where a defer would stack five cursors
 		if el := time.Since(start); el < best {
 			best = el
 		}
@@ -315,7 +315,7 @@ func readPathsReport() *os.File {
 	if p == "" {
 		return nil
 	}
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600) //nolint:gosec // G304: p is $TESTORAMA_READPATHS_REPORT, the operator's own evidence path for this instrument (unset in CI: stdout only); G703: the same environment variable, the operator's configuration, never a network input (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return nil
 	}

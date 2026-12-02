@@ -67,7 +67,7 @@ func TestNoPropertyTextCast(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		raw, rerr := os.ReadFile(path)
+		raw, rerr := os.ReadFile(path) //nolint:gosec // G122: the walk is over this repository's own checkout (root .., two levels above the package), which no network client writes; G304: path is a .go file that same WalkDir handed this callback under that root (fix-lint-gosec, R-LG-5, R-LG-4)
 		if rerr != nil {
 			return rerr
 		}

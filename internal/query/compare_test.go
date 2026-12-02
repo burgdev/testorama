@@ -585,7 +585,7 @@ func TestCompareScanMemoryBounded(t *testing.T) {
 	if res.Total != n || res.Delta.NewlyFailing != 1 || res.Delta.Unchanged != n-1 || len(res.Items) != 10 {
 		t.Fatalf("pairing: total=%d items=%d delta=%+v", res.Total, len(res.Items), res.Delta)
 	}
-	if grew := int64(after) - int64(before); grew > 12<<20 {
+	if grew := int64(after) - int64(before); grew > 12<<20 { //nolint:gosec // G115: before and after are runtime.MemStats.HeapAlloc, this process's live heap in bytes, far below MaxInt64 on any host; the subtraction wants a signed difference (fix-lint-gosec, R-LG-1)
 		t.Fatalf("request retained %+d bytes for 2×%d rows of 6KB bodies — the digest boundary is leaking body text (un-hashed WIP retained ~%dMB)",
 			grew, n, (3*n*2*6<<10)>>20)
 	}

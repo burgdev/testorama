@@ -61,7 +61,7 @@ func globalTableState(t *testing.T, d *db.DB) string {
 		for rows.Next() {
 			vals, err := rows.Columns()
 			if err != nil {
-				rows.Close()
+				_ = rows.Close() // read-side: the rows of a SELECT, closed before the fatal (nothing was written)
 				t.Fatal(err)
 			}
 			// generic scan: every global table is TEXT/INTEGER — use raw bytes
@@ -71,7 +71,7 @@ func globalTableState(t *testing.T, d *db.DB) string {
 				ptrs[i] = &cols[i]
 			}
 			if err := rows.Scan(ptrs...); err != nil {
-				rows.Close()
+				_ = rows.Close() // read-side: the rows of a SELECT, closed before the fatal (nothing was written)
 				t.Fatalf("scan %s: %v", tbl, err)
 			}
 			for i, c := range cols {
@@ -83,7 +83,7 @@ func globalTableState(t *testing.T, d *db.DB) string {
 			}
 			b.WriteRune('\n')
 		}
-		rows.Close()
+		_ = rows.Close() // read-side: the drained rows of a SELECT, closed per table inside the loop (a defer would stack one per table)
 	}
 	return b.String()
 }
@@ -496,7 +496,7 @@ func projectBytes(t *testing.T, d *db.DB, project string) string {
 				ptrs[i] = &vals[i]
 			}
 			if err := rows.Scan(ptrs...); err != nil {
-				rows.Close()
+				_ = rows.Close() // read-side: the rows of a SELECT, closed before the fatal (nothing was written)
 				t.Fatal(err)
 			}
 			for _, c := range vals {
@@ -508,7 +508,7 @@ func projectBytes(t *testing.T, d *db.DB, project string) string {
 			}
 			b.WriteRune('\n')
 		}
-		rows.Close()
+		_ = rows.Close() // read-side: the drained rows of a SELECT, closed per table inside the loop (a defer would stack one per table)
 	}
 	return b.String()
 }

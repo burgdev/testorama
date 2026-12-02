@@ -127,8 +127,8 @@ func vpDefectSeed(t *testing.T, s *Service) {
 		VALUES ('dfc_foreign', ?, 'other', ?, 'dgt-run', 1)`, vpRes(2), vpCase(2))
 }
 
-func vpRes(i int) string  { return "res-vp-" + string(rune('0'+i)) }
-func vpCase(i int) string { return "case-vp-" + string(rune('0'+i)) }
+func vpRes(i int) string  { return "res-vp-" + string(rune('0'+i)) }  //nolint:gosec // G115: i is the seed loop's index, 1 or 2 (vpDefectSeed's two cases and results), so '0'+i is a digit rune by construction (fix-lint-gosec, R-LG-1)
+func vpCase(i int) string { return "case-vp-" + string(rune('0'+i)) } //nolint:gosec // G115: the same index, 1 or 2 (vpDefectSeed's loop), a digit rune by construction (fix-lint-gosec, R-LG-1)
 
 // TestVirtualDefectTree pins the defect-grouped tree through a virtual
 // id: the member project's confirmed defects group exactly as they do

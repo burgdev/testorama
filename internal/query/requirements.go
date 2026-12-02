@@ -70,7 +70,7 @@ type RequirementDetail struct {
 // leave the case surfaces, requirements coverage included.
 const (
 	reqCasesSub  = `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl JOIN test_cases hc ON hc.id = rl.case_id AND hc.hidden = 0 WHERE rl.requirement_id = q.id)`
-	reqPassedSub = `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl JOIN test_cases hc ON hc.id = rl.case_id AND hc.hidden = 0 JOIN case_aggregates a ON a.case_id = rl.case_id AND a.current_status = 'passed' WHERE rl.requirement_id = q.id)`
+	reqPassedSub = `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl JOIN test_cases hc ON hc.id = rl.case_id AND hc.hidden = 0 JOIN case_aggregates a ON a.case_id = rl.case_id AND a.current_status = 'passed' WHERE rl.requirement_id = q.id)` //nolint:gosec // G101: a SQL constant of the coverage projection, the match is the word Passed of its name (the count of passed cases), never a credential (fix-lint-gosec, R-LG-9)
 	reqCoverSub  = `(CASE WHEN ` + reqCasesSub + ` > 0 THEN CAST(` + reqPassedSub + ` AS DOUBLE PRECISION) / ` + reqCasesSub + ` * 100 ELSE NULL END)`
 )
 

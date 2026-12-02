@@ -68,16 +68,16 @@ func TestCaseFieldsGolden(t *testing.T) {
 
 	goldenPath := filepath.Join("..", "..", "web", "tests", "fixtures", "case-fields.json")
 	if *goldenUpdate {
-		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o755); err != nil { //nolint:gosec // G301: the committed golden's directory (web/tests/fixtures, tracked in the repository): 0755 is the tree's directory mode, kept for the web test runner that reads the fixture beside it (fix-lint-gosec, R-LG-3)
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(goldenPath, got, 0o644); err != nil {
+		if err := os.WriteFile(goldenPath, got, 0o644); err != nil { //nolint:gosec // G306: the committed golden (web/tests/fixtures/case-fields.json) rewritten under -update: 0644 is the tree's file mode, kept for the web tests and the repository (fix-lint-gosec, R-LG-3)
 			t.Fatal(err)
 		}
 		t.Logf("golden rewritten: %s", goldenPath)
 		return
 	}
-	want, err := os.ReadFile(goldenPath)
+	want, err := os.ReadFile(goldenPath) //nolint:gosec // G304: the test's own committed golden, a repository-relative constant joined to web/tests/fixtures/case-fields.json (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("golden missing (%s): run `go test ./internal/query -run TestCaseFieldsGolden -update` and commit it with the fields.go change: %v", goldenPath, err)
 	}
