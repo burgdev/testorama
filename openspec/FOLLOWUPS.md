@@ -3004,3 +3004,11 @@ waves so far: L2 through wave 2, L3, L4 and L5 through wave 1. NEXT:
 resources' wave 2 on Z3 and Z4 (L3 after L2), then context's and
 gosec's, then mechanical's wave 3 (Z5 with Z6), the held files after
 the template fixture.
+
+RESOURCES' WAVE 2 STARTED (2026-12-02, 06:30) under the master's note
+of 06:25 on its task 2 (272dfa25): Z3 (cmd/testorama and
+internal/commands, 26 findings; 0bff4078) and Z4 (internal/query and
+internal/snapshot, 51, six rows.Err checks red first; the three held
+files never touched; 8d0edb55), L3 after L2 on both zones; sonnet by
+mutation when they report. THE LANE GATE at HEAD: 1732 findings in
+175 keys, green.
