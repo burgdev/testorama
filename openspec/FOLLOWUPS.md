@@ -4632,3 +4632,27 @@ sites; a THIRD file flagged of the same shape,
 `internal/auth/context_detach_test.go`'s `openRecordedDB`: joins the
 next round); its re-read owed. The micro lineage B and R9b's landing
 wait for R9b's re-review.
+
+## The clock correction; the layout review approved; lane 2's second round (2026-12-03, 23:50)
+
+THE CLOCK: the beat headings in this ledger from about "2026-12-03,
+20:10" onward carried times inferred from the master's own count, not
+the box clock: they run about two hours ahead (the box read 23:47 when
+the master wrote "01:45"). The commit timestamps and the box clock are
+the record; the headings' order and facts stand. THE LAYOUT'S GLM
+REVIEW (237ed48d; the record
+`_work/briefs/code-review-repo-layout.round1.md`): APPROVED: the pin
+green on the tree in both modes and red with exactly the seven
+violations on the base; every design mutant and five more red; the
+reference sweep zero outside historical records; the docs byte-identical
+two ways; the pipes agreed pre-existing. ONE RULED FIX (I1: a tracked
+non-ASCII path under `.captures/` reads green in repo mode because
+`git ls-files` quotes it: `core.quotePath=false` in the pin and its twin
+in `check-vocabulary.sh`), three verbatim folds, one citation: the fix
+round on the parked lane. THE LANDING HOLDS for the owner's NOTICE
+wording (NOTICE:12, README:91, SECURITY:49 and PRODUCT.md:91) and
+opus's re-confirmation of the spec. LANE 2 OF THE DB-TEMPLATE CHANGE:
+its re-read APPROVED-WITH-FOLDS (one count fold); a second fix round
+on the parked lane for the third file of the same shape
+(`context_detach_test.go`'s `openRecordedDB`). The Claude window
+reopens at 01:40 (the box clock).
