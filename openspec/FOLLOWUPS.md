@@ -4222,3 +4222,55 @@ context Z7, anatomy E (beside F's fix round 2), the db-template helper,
 the two spec drafts (Q-M2's and the server red set's); the landings of
 D, resources Z7 and the Z3 comment fix; the archives of the two landed
 changes.
+
+## Full width: D and resources Z7 landed, the debt list at 601 in 69, GLM's ceiling measured (2026-12-03, 10:40)
+
+THE DEBT LIST READS 601 FINDINGS IN 69 KEYS (1618 in 161 when the day
+began): resources Z7 landed (5fbabdcc: the code f94259ae and the fix
+966c6a1d, 98 files by pathspec; build and vet clean on the working tree;
+the review of record and its re-read APPROVED) and its keys lowered
+through the gate (217b8f28: the first write refused by the linter's
+machine-wide lock under seven lanes' lint legs, the second green). THE
+MASTER'S GO RE-CHECKS on this landing and on D's are OWED to the quiet
+window (the owner's ruling 5): the box read load 60 at D's `just check
+web`, not evidence; the lanes' and the reviewers' full gates stand.
+
+D LANDED (7e4b5b19; the opus UI rounds and the sonnet review of record;
+THE SEVEN RULINGS in design 10: the compare head lives in the views,
+the chips read Allure's capitalized word, the `.bt-label` row dropped,
+"Compare whole runs" a route in nav, the defect mode's back link
+"‹ Defects", the Results tab within the law, the h1's 70 to 95px drop at
+820 and 390 a closeout question; on the closeout list: a `tor-btn`
+icon-only variant for the four 26px controls, `seed-variants.sh` into
+`seed-journey.sh`, the `.pvt-c-param.differs` contrast).
+
+THE Z3 COMMENT FIX LANDED (aad083e8): serve.go's two listener comments
+say what the bind consults; the predecessor's review (006b4b8, frozen 23
+hours on a permission) finished on release and was archived. TWO
+CHANGES ARCHIVED (4278e2c7): fix-usage-view-instance-plane and
+fix-sqlc-generate.
+
+GOSEC Z6 IN (722012a5 at 8dba614c: 34 of 34, 11 fixed, 23 directives;
+its review the FIRST under ruling 1: a fresh-context GLM review by
+mutation, 41a01e77). F's FIX ROUND 2 IN (1e5a1d23 at 9c1db4ce: the
+global Off writing again; the client's gate moved inside the run
+callback of four forms; the body composed from every dirty draft at run
+time; MetricsSettingsForm's snapshots; its sonnet re-read 615398f4
+running: product code).
+
+THE Q-M2 SPEC (fix-plugin-logger-carry) DRAFTED (b2d4df10, committed
+e44d7b5b: the real seams `routes_plugin.go:410` passing `s.log` and
+`routes_notify.go:196` passing `nil`; R-L1 to R-L4) and REVIEWED by opus
+(933b3a4b; the record `_work/briefs/spec-review-plugin-logger-carry.round1.md`):
+FIX-FIRST on five (three test-writing details that would turn the pin
+red: the cells' recorders read only their own submission's addition,
+`*syncBuffer` for the host's concurrent writes, slog's quoted values in
+the reason check; the zone collision with fix-lint-resources, MOOT since
+5fbabdcc; `:395` to `:394`), the rulings and the delta approved; the fix
+round on GLM (8e01ae9b).
+
+GLM'S CEILING MEASURED: nine concurrent lanes drew TWO 429s (code 1302,
+"Rate limit reached for requests"): about SEVEN is the width; Q-M1's
+fix round and the server-red-set spec draft are QUEUED for the next
+free slots. RUNNING: gosec Z5, context Z7, anatomy E, the db-template
+helper, R9b's zone S, the Q-M2 fix, gosec Z6's review.
