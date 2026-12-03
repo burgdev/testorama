@@ -240,7 +240,7 @@ re-read at opening.
       delegates to the extracted `detectorTextDefect` (one text law,
       byte-identical messages, the G13 rows green); (f) the branch moved
       by one commit (1c0d5385) outside the zones while the lane ran.
-- [ ] 2. THE MIGRATION AND THE QUERIES (zone D:
+- [x] 2. THE MIGRATION AND THE QUERIES (zone D:
       `internal/db/migrations/00060_plugin_rules.sql`,
       `internal/db/queries/plugin_rules.sql`, the regenerated
       `plugin_rules.sql.go` and `models.go`, the db package's tests).
@@ -282,6 +282,88 @@ re-read at opening.
       scripts/check-org-scope.sh` clean (the lint `just _sec-orgscope`
       runs); the mutant (a merge statement that copies `auto_merge` from
       a parameter) red in `TestPluginRulesSurface`.
+      DONE (2026-12-03, zone D, in the clone `$HOME/.tmp-ci/r9d-clone`):
+      `00060_plugin_rules.sql` as design 4.1 spells it (the nine columns
+      with their DEFAULTs, the two vocabulary CHECKs, the fence's
+      cross-column CHECK on `lifecycle`, the PARTIAL identity index
+      `WHERE proposed_by <> ''`, the live index, `plugin_rule_optins`;
+      one portable file; the Down in `00056`'s form, each column taking
+      its CHECK with it). `plugin_rules.sql`: the fifteen statements of
+      4.2 by name (ASCII-only comments, every statement carrying
+      `project_id`; the seven lifecycle transitions each a `:execrows`
+      compare-and-set naming its from-state and spelling the fenced
+      columns literally; `ReleasePluginRuleSuggestions` is a RELEASE:
+      the row stays `open`, `defect_id` NULL, `proposed_by` and
+      `confidence` empty, `state = 'open'` in the WHERE; its slice
+      reads `[]*string` because the pilot config emits pointers for
+      nullable columns). The generated `plugin_rules.sql.go` and
+      `models.go` through the installed sqlc v1.30.0, never by hand:
+      THE FINDING -- the committed `sqlc.yaml` cannot generate at all
+      (its schema dir feeds the `.postgres.sql` twins to the sqlite
+      engine, fatal; `keys.sql`/`settings.sql` carry em dashes that
+      corrupt the `SELECT *` rewrite; exit 1, nothing written, on the
+      untouched tree), and `models.go` was stale since 3aa018ad (no
+      `CustomPattern`, no `link_kind`, pre-00057 `Defect` columns);
+      the lane's narrowed recipe (`$HOME/.tmp-ci/r9d-sqlc/sqlc-r9d.yaml`:
+      the schema as the shared files plus the SQLite twins, exactly
+      what `dialectFS` shows the engine, and the two ASCII query files)
+      reproduces `js_detectors.sql.go` byte-identically, so its
+      `plugin_rules.sql.go` and `models.go` are the generated truth
+      (the structs other packages use -- `ApiKey`, `AuditLog`,
+      `JsDetector*` -- unchanged). ORACLES, each RED before the
+      migration and GREEN after: `TestPluginRuleIdentityIndexIsPartial`
+      (FIX 1's probe: two ''-identity rows admitted, the plugin's second
+      same-identity row refused), `TestPluginRulePairIndexHeldPair`
+      (FIX 2's probe: the proposed row of a held pair admitted, its
+      activation REFUSED by `uq_custom_patterns_pair`),
+      `TestPluginRulesSurface` (every unlawful transition 0 rows; every
+      merge the NULL target, supplement, flag 0; the release over a
+      seeded open and dismissed suggestion: the open row open and
+      candidate-less, the dismissed byte-identical; the ENGINE leg:
+      a raw UPDATE giving an `auto_merged` row a target, `replace` or
+      the flag REFUSED by the CHECK, and A8's same-statement accept
+      accepted), `TestPluginRuleOptinsDefaultsToOff` (no row, the
+      upsert, the flip), `TestUpgrade00060PluginRules` (SQLite: two
+      00056-era rows seeded in ONE project before the Up, both
+      `authored` with '' identity after; the Down reverses to 15
+      columns with the rows intact; the re-Up converges) and
+      `TestUpgrade00060PluginRulesPostgres` (the same cycle on embedded
+      Postgres 17, the CHECK on ADD COLUMN applied and enforced, its
+      constraint pinned by definition -- Postgres names it
+      `custom_patterns_check1`, a multi-column CHECK is the table's).
+      RED lines (`$HOME/.tmp-ci/r9d-logs/10-red-before-migration.log`,
+      `10b-red-before-migration-updown.log`): "no column named
+      proposed_by", "no such table: plugin_rule_optins", "after the
+      Up: version=59 err=<nil>, want 60" on both engines. GREEN
+      (`11-green-oracle.log`, `12-green-six-verbose.log`, Postgres PASS
+      4.74s, not skipped; `38-green-oracle-final.log` after the lint
+      fix): `just testf '^Test(PluginRule|Migrat|Migration|Goose|Down)'
+      ./internal/db` ok. THE MUTANTS RED: the merge copying the flag
+      on (`20-mutant-merge-flag.log`: the merge reads 0 rows -- the
+      ENGINE's CHECK refuses it before the writer can land it); the
+      unpartial identity index (`21-mutant-unpartial-index.log`:
+      "UNIQUE constraint failed: custom_patterns.project_id,
+      proposed_by, rule_key, content_hash" on SQLite, "could not create
+      unique index" SQLSTATE 23505 on Postgres, three tests red); the
+      release written as the sticky dismiss (`22-mutant-sticky-dismiss.log`:
+      the released row reads `dismissed`). Each restored, the
+      generated file re-diffed identical. GATES through `just`, logs
+      under `$HOME/.tmp-ci/r9d-logs/`: `just build` (30), `just vet`
+      (31), `just fmt` no file changed (32), `just testf '.'
+      ./internal/db/... 30m` ok 1497s (33), `just lint` green "1132
+      findings in 109 keys, none above the baseline" (34; the lane's
+      own first run was red by three keys in the test file's
+      foreign_key_check block -- fixed in the file, the baseline
+      untouched), `just _sec-orgscope` PASS with 110 tenant-owned
+      tables (36b), `bash scripts/check-vocabulary.sh` OK, 0 in the
+      zone (35), `npx --no-install openspec validate
+      add-plugin-supplied-rules --strict` valid (37). OUTSIDE THE ZONE,
+      NAMED NOT FIXED: `sqlc.yaml` (a schema list without the
+      `.postgres.sql` twins, and the ASCII-ifying of `keys.sql` /
+      `settings.sql`'s comment lines, would make `sqlc generate` run
+      again for every lane); inside the zone, `upgrade_00059_test.go`'s
+      top-version pin after its crash re-run moved from `Up(ctx)` to
+      `UpTo(ctx, 59)` (00060 made the bare `Up` land at 60).
 - [ ] 3. THE RULES MODEL (zone T: `internal/triage/plugin_rules.go`
       (NEW), `custom_matcher.go`, `custom_patterns.go`,
       `defect_merge.go` (the hand-written path's adoption, R-R10 and
