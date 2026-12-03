@@ -4679,3 +4679,19 @@ closed in the pin and its vocabulary twin, each mutant red then green):
 its landing holds for the owner's NOTICE wording and opus's
 re-confirmation. OPEN: Q-M1's fix round, the server-red-set spec draft,
 gosec's Z7 (the lint program's last wave).
+
+## Heartbeat 00:07 (2026-12-04): six at the cap; lane 2 of the db-template change approved through round 2
+
+Clock 00:07 (Dec 4). Six running: gosec Z7 (the lint program's last
+wave), Q-M1's fix round, the server-red-set spec draft, the db-template
+db/query/ops lane, R9b's second fix round, and lane 2 until its round
+closed: LANE 2's SECOND FIX ROUND DONE (93411da8 at 1b67b2d1 on a merge
+of the tip: `context_detach_test.go` routed, 13 copy sites, both
+packages' families green, lint at 405/46); its three zone lines folded
+by the master (A8); lane 2 parked until the change lands. Landed since
+the last beat: none new (the auto-vacuum fix 01810d9b and the micro
+lineage A 4f6bddcf before it). The box: load 8.5, the governor still
+`powersave`, the demo 200 on 01810d9b, the inhibitor held, the tree
+clean and pushed. Claude reopens at 01:40: owed then the three fallback
+re-confirmations (the layout and auto-vacuum specs, R9b's re-review
+after its second round) and the auto-vacuum fix's sonnet review.

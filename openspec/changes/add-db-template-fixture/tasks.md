@@ -395,7 +395,11 @@ edited by any task.
       (`busy_retry_test.go:61`) and its inline test at `:176`, the
       inline tests at `busy_attachment_test.go:51` and
       `commit_probe_test.go:133` (the probe keeps its env gate), and
-      a new `dbtemplate_main_test.go`; `owner_shape_seed_test.go`
+      a new `dbtemplate_main_test.go`;
+      `lint_resources_z7_internal_test.go` in both packages (`z7DB`, the fix
+      round of the code review: the shape the design routes, landed after its
+      tree) and auth's `context_detach_test.go` (`openRecordedDB`, the second
+      fix round: the same shape, landed after its tree); `owner_shape_seed_test.go`
       untouched (the seeder's database is its product); (c) THE AFTER
       READING, under 60 m, or 1.25x its own before reading once that
       is written in the note; (d) THE LEAVING READING, one sweep for
