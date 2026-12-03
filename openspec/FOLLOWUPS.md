@@ -4516,3 +4516,14 @@ verbatim, applied in the same round. THE FIX LANE (1806e0c8) on the
 combined tree d0245921 (W's UI fix round merged): each item pinned red
 then green, the mutants re-planted; then the re-review (opus: logic
 changes), then the landing train.
+
+## The Claude limit again at 23:15 (resets 01:40); the layout re-check on the fallback profile (2026-12-03, 23:20)
+
+THE FIVE-HOUR LIMIT cut the layout spec's round-2 opus read on its
+first step (no other Claude lane was running). Per the heartbeat rule
+the re-check went to the FALLBACK review profile (GLM, fresh context,
+plan mode): its verdict is marked FALLBACK in
+`_work/briefs/spec-review-repo-layout.round2.md` and opus re-confirms
+it when the window reopens at 01:40. Everything else on the board is
+GLM and unaffected: R9b's fix round, the auto-vacuum fold, the micro
+lane, the db-template auth/ingest lane, gosec Z5's review.
