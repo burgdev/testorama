@@ -3989,3 +3989,62 @@ LANE'S FOURTH FIX ROUND on GLM (1a40ef89) with the A/B; THE RULING for
 every UI lane from now on: THE LANE'S LAST GATE IS THE FULL
 `just check web`, the base tree's known reds named, a load flake re-run
 alone and named; a zone slice is a working gate, never the last.
+
+## Anatomy wave 3 landed; the demo current; R9b's wire and migration in with a gate hole found (2026-12-03, 03:30)
+
+A2 LANDED (e4c292a5; the sonnet code review
+`_work/briefs/code-review-anatomy-a2.round1.md` APPROVED beside the opus
+UI round 3: the `hang` additive and default off (six hosts' HTML
+identical modulo one v-if comment), the three lifted rows' mutants red,
+the law red first, the glyph pin red both ways, the copy pins red, the
+last baseline diff row 11's band alone). C LANDED (324635b5; the sonnet
+re-read `_work/briefs/code-review-anatomy-c.round2.md` APPROVED; the
+one conflict at the landing, `designLaw/migratedViews.ts`, merged
+additively: both lanes' entries kept). THE MASTER'S RULING on the
+landing's stop: `spaceRouting.spec.ts` asserted the MID-NAVIGATION path
+against the letter's own ruling (design 1: project-home redirects onto
+the default board), against the product (`ProjectHomeRedirect.vue:29`,
+f0bc8040, byte-identical at base and HEAD) and against its own title;
+the lane's R1 (the shell pre-warmed, the END state asserted, +13/-3)
+applied as a ZONE EXTENSION of that one spec for this landing;
+fix-web-red-set's owner told. THE FULL `just check web` AT EACH LANDING:
+A2's under load 38 (the two base reds plus three files red only in the
+full run and green alone, 78 tests, and green at the base tree); C's on
+a quieter box (the two base reds alone, 280 files green, 3920 tests).
+THE DEMO REBUILT on 324635b5 (pid 2273066, `*:8670`, healthz 200): the
+server's Close, the API gate, the rollup transaction and both anatomy
+lanes are on it.
+
+ANATOMY WAVE 4 OPEN (40d4ad45): D (443b93d8, the compare modes) beside
+F (aec14ddf, Settings autosave and its anatomy, the owner's "Autosave"),
+on GLM, on 324635b5; E alone after them, its four swaps gated on pixel
+equality or it drops out. THE RULING since C's landing is in the letter:
+THE LANE'S LAST GATE IS THE FULL `just check web`.
+
+R9B TASKS 1 AND 2 IN: zone P with X (360a43a0 at b788ccf0 in
+`$HOME/.tmp-ci/r9p-clone`: `PluginAPI = "1.3.0"`, `CapTriageRules` in
+the registry, the manifest gate, the host's `validateRules` under the
+call budget, the eight oracles and four mutants red then green, the
+schema and the docs regenerated through `go generate`, `just docs
+build` SUCCESS) and zone D (d3ca142f at 85a82e0a in `$HOME/.tmp-ci/r9d-clone`:
+the migration 00060 as design 4.1 spells it, fifteen sqlc statements,
+the six oracles red before and green after, the Down reversing; the
+upgrade pin moved to `UpTo(ctx, 59)`). TASK 3, zone T, OPEN (0de5764a)
+on both clones' commits. A GATE HOLE FOUND BY TASK 2 (BLOCKED, a spec
+owed): `sqlc generate` CANNOT RUN ON THIS TREE: no `just` recipe exists
+for it (the `[generate]` group has only `openapi` and `config-schema`),
+and the committed `sqlc.yaml` exits 1 writing nothing (its schema dir
+feeds the `.postgres.sql` twins to the sqlite engine; `keys.sql` and
+`settings.sql`'s em dashes since 6fc7110b corrupt the `SELECT *`
+rewrite): `models.go` has been STALE since 3aa018ad (29 tables missing;
+the 00059 lane hand-merged its 31 lines). The lane generated through a
+narrowed recipe reproducing `js_detectors.sql.go` byte-identically; its
+`models.go` is the generated truth (+482/-104). THE SPEC TO WRITE
+(`fix-sqlc-generate`): a `just sqlc` recipe; the config's schema list
+without the Postgres twins; the two query files' comments ASCII; the
+generated code regenerated and committed; the ratchet: a committed-tree
+pin that `just sqlc` leaves no diff. Until it lands, every lane that
+adds a query generates through the narrowed recipe and says so.
+
+CONTEXT Z5 (e91ff8ed) and RESOURCES Z7 (0ddeb576) still in their
+whole-package runs.
