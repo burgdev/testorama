@@ -109,6 +109,7 @@ import {
   optInFlipWords,
   patternBackfillStatus,
   patternShortId,
+  pluginIdOf,
   provenanceWords,
   revokeCustomPattern,
   revokeSentence,
@@ -616,7 +617,10 @@ function pairWords(row: CustomPattern): string {
                 class="cps-prov"
                 :title="provenanceWords(row)"
                 :data-testid="`custom-patterns-provenance-${row.id}`"
-              >{{ provenanceWords(row) }}</span>
+              ><span class="cps-prov-id">plugin {{ pluginIdOf(row.proposedBy) }}</span>{{ row.ruleKey ? ' · ' : '' }}<span
+                 v-if="row.ruleKey"
+                 class="cps-prov-key"
+               >{{ row.ruleKey }}</span></span>
               <span
                 class="cps-author"
                 :title="authorLine(row)"
@@ -836,7 +840,10 @@ function pairWords(row: CustomPattern): string {
                       class="cps-prov"
                       :title="provenanceWords(row)"
                       :data-testid="`plugin-proposal-badge-${row.id}`"
-                    >{{ provenanceWords(row) }}</span>
+                    ><span class="cps-prov-id">plugin {{ pluginIdOf(row.proposedBy) }}</span>{{ row.ruleKey ? ' · ' : '' }}<span
+                       v-if="row.ruleKey"
+                       class="cps-prov-key"
+                     >{{ row.ruleKey }}</span></span>
                     <span
                       class="cps-author"
                       :title="authorLine(row)"
@@ -1212,8 +1219,23 @@ function pairWords(row: CustomPattern): string {
 .cps-pmeta .cps-prov,
 .cps-pmeta .cps-author,
 .cps-pmeta .cps-facts {
-  display: block;
   flex: 0 1 auto;
+}
+.cps-pmeta .cps-author,
+.cps-pmeta .cps-facts {
+  display: block;
+}
+/* inside the badge the plugin id gives way BEFORE the key (the key is
+   the rule's identity inside its plugin: "plugin testorama.jour… ·
+   rule-3" keeps it where one ellipsis at the end lost it); the badge
+   itself stays the inline-flex chip, its whole text on the title */
+.cps-prov-id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cps-prov-key {
+  flex: none;
 }
 .cps-pmeta .cps-fact {
   flex: 0 10 auto;
