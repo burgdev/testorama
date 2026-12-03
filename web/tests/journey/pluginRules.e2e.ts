@@ -188,7 +188,7 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   await expect(page.getByTestId(`plugin-proposal-id-${first.id}`)).toHaveText(/^CPT-[0-9A-Z]{7}$/)
   await expect(row).toContainText('matches nothing')
   // the switch block, with the consequence BEFORE the flip
-  await expect(page.getByTestId(`plugin-opt-in-consequence-${pluginId}`)).toHaveText('3 proposals waiting, about to be merged.')
+  await expect(page.getByTestId(`plugin-opt-in-consequence-${pluginId}`)).toHaveText('Turning it on: 3 proposals waiting, about to be merged.')
   await expect(page.getByTestId(`plugin-opt-in-switch-${pluginId}`)).toHaveAttribute('aria-checked', 'false')
   await clean('the section with the proposals and the switch')
 
@@ -210,7 +210,7 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   await expect(page.getByTestId('plugin-proposals').getByTestId('tor-section-count')).toHaveText('2')
   await expect(page.getByTestId(`custom-patterns-row-${first.id}`)).toContainText('accepted by')
   await expect(page.getByTestId(`custom-patterns-row-${first.id}`)).toContainText(`plugin ${pluginId} · ${first.ruleKey}`)
-  await expect(page.getByTestId(`plugin-opt-in-consequence-${pluginId}`)).toHaveText('2 proposals waiting, about to be merged.')
+  await expect(page.getByTestId(`plugin-opt-in-consequence-${pluginId}`)).toHaveText('Turning it on: 2 proposals waiting, about to be merged.')
   await clean('the accept')
 
   // ── the switch ON: one PUT, the answer's true counts in place ───
