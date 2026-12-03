@@ -15,15 +15,14 @@ stalls 30 s and errors.
 
 ## What changes
 
-- The pragma is applied ONCE, by the migration step, on the schema
-  connection (where the write lock is already held), never in the
-  per-connection DSN; the setting persists in the database file.
-- The DSN keeps every other pragma as is.
-- A pin: a read connection first opened during an open write transaction
-  answers within a second (red on today's tree, green after).
+- The pragma leaves the read pool's DSN; the write pool keeps it (fresh files are created INCREMENTAL, as today); the setting persists in the file.
+- The write pool's DSN keeps every pragma as is; the read pool's DSN drops
+  only the auto-vacuum one (the other seven take no lock at open).
+- Two pins: a read connection first opened during an open write
+  transaction answers within a second (red on today's tree, green
+  after), and a fresh file is created incremental before any
+  migration runs (its mutant: the pragma gone from the write DSN).
 
 ## Impact
 
-`internal/db/db.go`, `internal/db/migrate*.go` (the migration step's
-pragma list), the pin. Behaviour: a connection opened under a writer no
-longer stalls; `auto_vacuum` stays as the file's setting.
+`internal/db/db.go` (the two DSNs, the comments at the DSN and at Migrate's conversion), `internal/query/querycount_test.go`'s `sqliteTestReadDSN` (the read-DSN mirror, dropped in lockstep), the pins. Behaviour: a connection opened under a writer no longer stalls; `auto_vacuum` stays as the file's setting.

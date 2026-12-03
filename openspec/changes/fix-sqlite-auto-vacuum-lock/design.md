@@ -12,24 +12,25 @@
 
 ## 2. Rulings
 
-R-V1. THE PRAGMA MOVES TO THE MIGRATION. `Migrate` (SQLite) executes
-`PRAGMA auto_vacuum = INCREMENTAL` on its own connection before the
-migrations apply, once; the setting lives in the file (a database
-created before this change keeps its setting: the migration step sets
-it on the next run, where changing it is allowed only outside a
-transaction: the step runs before any migration, in its own
-transaction-free statement). The DSN no longer carries it.
+R-V1. THE PRAGMA LEAVES THE READ POOL. `openSQLite` builds two DSNs: the write pool's keeps `_pragma=auto_vacuum(INCREMENTAL)` (the driver runs it before `journal_mode(WAL)`, so a fresh file is created INCREMENTAL as today); the read pool's drops it, so opening a read connection never takes the write lock. The setting lives in the file header: removing it from the read DSN changes no existing database (an INCREMENTAL file stays INCREMENTAL; a plain VACUUM keeps it). `Migrate`'s one-time conversion stays unchanged as the safety net for files still NONE (pre-change files, or a fresh file first touched by a read connection). A pragma in Migrate before the migrations is rejected: by then `journal_mode(WAL)` has created page 1 and the setting is fixed.
 
-R-V2. THE PIN. `TestReadConnectionOpenedUnderWriterAnswersAtOnce`: a
-write transaction held open on the write pool; a fresh read-pool
-connection opened and queried: RED today (busy timeout, 30 s), GREEN
-after (under a second). The test sets a short busy timeout so the red
-is quick.
+R-V2. THE PINS. (a) `TestReadConnectionOpenedUnderWriterAnswersAtOnce`: a file migrated and closed; reopened WITHOUT Migrate (both pools empty; `openSQLite` does not ping); a write transaction begun on the write pool (`_txlock=immediate` takes the lock at BEGIN); under it, a read-pool query (its connection opens now) answers within a second with no error. A watchdog fails the test at 2 s; the transaction rolls back in cleanup so the stalled open drains. No product seam. The mutant that puts the pragma back in the read DSN reds it. (b) the fresh-file scenario: `PRAGMA auto_vacuum` is 2 after the write pool's first table, before any Migrate. The mutant that drops the pragma from the write DSN reds it, and Migrate's conversion would hide that mutant, so the pin runs before Migrate.
 
-R-V3. THE OTHER PRAGMAS stay in the DSN untouched (`foreign_keys`,
-`journal_mode`, `busy_timeout`, the synchronous setting): none takes
-the write lock at open; each named in the design with the reason.
+R-V3. THE OTHER PRAGMAS stay in both DSNs: `busy_timeout`, `foreign_keys`, `synchronous`, `cache_size`, `mmap_size` and `journal_size_limit` are connection-local settings that touch no page; `journal_mode(WAL)` is persistent but on a file already in WAL it is a no-op that takes no lock (the finding's scratch 1 shows all seven green under a held write lock); it writes page 1 only when it creates a fresh file, when no writer can hold that file.
+
+Comments (VERBATIM-TRIVIAL, for the implementer). The DSN comment at `openSQLite` ("on a database created before this change the connection-level pragma is inert until Migrate's one-time VACUUM…") and Migrate's conversion comment ("Fresh databases carry the flag from creation (openSQLite's DSN)") are both rewritten to say "the write pool's DSN". The new comment states WHY the read DSN omits the pragma: it takes the write lock at open (cite this change).
 
 ## 3. Out of scope
 
 The Postgres engine (its own plumbing), the template helper (landed).
+
+## 4. The read-DSN mirrors (the master's line, 2026-12-03)
+
+Six test helpers mirror the read pool's DSN "so drift is visible"
+(`z7ReadDSN`/`z1ReadDSN` in `internal/auth`, `internal/ingest`,
+`internal/config`, `internal/triage`, `internal/ops`
+`lint_resources_z*_internal_test.go` and `internal/server`'s
+`lint_resources_z1_internal_test.go`): each drops the auto-vacuum pragma
+with the read DSN, in task 1's zone. The template helper's
+`warmReadPool` workaround is not this change's (it lands nowhere).
+
