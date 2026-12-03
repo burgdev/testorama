@@ -2,14 +2,26 @@
  * Project-plane section specs: ReportDefaultsForm (the grouping row is
  * an InheritableSetting: inherit = no row, manual = the chips editor;
  * F1 retired the ProjectDefaults KV card with its four dead keys),
- * MetricsSettingsForm saves mode+dims; RequirementsSourcesSection lists
+ * MetricsSettingsForm and ReportDefaultsForm AUTOSAVE (add-ui-page-anatomy
+ * task 4.F, design 10: the owner's "Autosave": every change persists at
+ * once, no Save button, no pending state); RequirementsSourcesSection lists
  * the effective sources; FilterGroupsEditor creates/renames/reorders/
  * deletes.
+ *
+ * The sonnet code review of round 1, fix round 2: ReportDefaultsForm's
+ * item 2 (a held write composed its body when it ran, so an incomplete
+ * hierarchy committed meanwhile was written: the write re-checks the gate
+ * inside the callback) and item 3 (a held hierarchies write replaced by a
+ * later tab act lost the hierarchies edit: one write now sends both keys,
+ * composed when it runs); MetricsSettingsForm's item 4 (a write's answer
+ * replaced the editor's rows, dropping a row Add dim opened meanwhile:
+ * the answer moves only the snapshot). Each with the held round trip.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
+import { useToastStore } from '@/stores/toast'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -88,7 +100,7 @@ describe('ReportDefaultsForm — the grouping row inherits (W2)', () => {
     expect(eff).toContain('the built-in default')
   })
 
-  it('Manual opens the editor as a draft (no unlock step); Save tabs PUTs the row', async () => {
+  it('Manual opens the editor (no unlock step) and the switch itself PUTs the row at once; no Save tabs, no pending state', async () => {
     stubApi({
       '/report/settings': { data: {} },
       '/settings': { data: [] },
@@ -96,36 +108,50 @@ describe('ReportDefaultsForm — the grouping row inherits (W2)', () => {
     })
     const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
+    // the pending-state grammar is gone
+    expect(w.find('[data-testid="report-grouping-tabs-save"]').exists()).toBe(false)
+    expect(w.find('[data-testid="custom-grouping-save"]').exists()).toBe(false)
+    expect(w.text()).not.toMatch(/Save tabs|Save hierarchies|unsaved|\bSave\b/)
+    const puts = () => apiMock.mock.calls.filter(
+      ([p, o]) => String(p).endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
+    ) as unknown as Array<[string, { body: { values: Record<string, unknown> } }]>
     await w.find('[data-testid="manual-mode-grouping_options"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="report-grouping-tabs"]').exists()).toBe(true)
-    // draft seed: the built-in default list
+    // the switch is a change: the built-in default list (the seed) is written at once, never a draft
     expect(w.find('[data-testid="report-tab-suites"]').exists()).toBe(true)
-    await w.find('[data-testid="report-grouping-tabs-save"]').trigger('click')
+    expect(puts()).toHaveLength(1)
+    expect(puts()[0]![1]).toEqual(expect.objectContaining({ body: { values: { grouping_options: ['suites'] } } }))
+    // the mode stays Manual: the row is stored
+    expect(w.find('[data-testid="manual-mode-grouping_options"]').classes()).toContain('on')
+    // a tab add is a change: written at once
+    await w.find('[data-testid="report-tab-add-behaviors"]').trigger('click')
     await flushPromises()
-    const put = apiMock.mock.calls.find(
-      ([p, o]) => String(p).endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
-    )
-    expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { grouping_options: ['suites'] } } }))
+    expect(puts()).toHaveLength(2)
+    expect(puts()[1]![1]).toEqual({ method: 'PUT', body: { values: { grouping_options: ['suites', 'behaviors'] } } })
+    // silent on success
+    expect(useToastStore().toasts.map((t) => t.text)).toEqual([])
   })
 
-  it('DRAFT RESET: Inherit with an unsaved Manual draft and NO stored row folds locally (no dead DELETE)', async () => {
+  it('the Manual switch wrote the row, so Inherit DELETEs it (never the dead DELETE of a draft: there is no draft any more)', async () => {
     stubApi({
       '/report/settings': { data: {} },
-      '/settings': { data: [] }, // nothing stored
+      '/settings': { data: [] }, // nothing stored before the switch
       'group-by': { data: [{ key: 'suite', label: 'Suites', source: 'builtin' }] },
     })
     const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
-    // open a draft, dirty it (add behaviors), then back to Inherit
     await w.find('[data-testid="manual-mode-grouping_options"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="report-tab-add-behaviors"]').trigger('click')
+    await flushPromises()
+    // back on Inherit: the row the switch wrote is deleted (the server 404s a missing key, so the DELETE is issued only because a row WAS written)
     await w.find('[data-testid="inherit-mode-grouping_options"]').trigger('click')
     await flushPromises()
-    // the server 404s a missing key: the client must not even ask
-    const del = apiMock.mock.calls.find(([, o]) => (o as { method?: string })?.method === 'DELETE')
-    expect(del).toBeUndefined()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/grouping_options',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
     // the editor folds, the preview states the inherited truth again
     expect(w.find('[data-testid="report-grouping-tabs"]').exists()).toBe(false)
     expect(w.find('[data-testid="inherit-eff-grouping_options"]').text()).toContain('the built-in default')
@@ -157,39 +183,100 @@ describe('ReportDefaultsForm — the grouping row inherits (W2)', () => {
   })
 })
 
-describe('MetricsSettingsForm', () => {
-  it('loads mode+dims, adds a dim row, and PUTs the whole config', async () => {
-    stubApi({
-      '/metrics/settings': { data: { mode: 'auto', dims: [{ key: 'branch', class: 'identity' }] } },
-    })
+describe('MetricsSettingsForm autosaves (no mx-save)', () => {
+  const puts = () => apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'PUT') as unknown as Array<[string, { body: unknown }]>
+
+  it('a committed dim key PUTs the whole config at once; a mode pick writes on its change; silent on success', async () => {
+    // the read answers the stored config; a PUT echoes what it was sent (the server's own answer)
+    apiMock.mockImplementation((_path: string, init?: { method?: string; body?: unknown }) =>
+      Promise.resolve({ data: init?.method === 'PUT' ? init.body : { mode: 'auto', dims: [{ key: 'branch', class: 'identity' }] } }))
     const w = mount(MetricsSettingsForm, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
     expect(w.find('[data-testid="mx-mode-auto"]').element.getAttribute('type')).toBe('radio')
+    // the pending-state grammar is gone
+    expect(w.find('[data-testid="mx-save"]').exists()).toBe(false)
+    expect(w.text()).not.toMatch(/\bSave\b|unsaved/)
 
+    // Add dim opens an empty row: nothing valid to write yet
     await w.find('[data-testid="mx-add-dim"]').trigger('click')
+    await flushPromises()
     const inputs = w.findAll('input[placeholder^="dim key"]')
     expect(inputs).toHaveLength(2)
+    expect(puts()).toHaveLength(0)
+    // the key's commit (setValue fires input + change: the native commit) writes the whole config
     await inputs[1].setValue('arch')
-    await w.find('[data-testid="mx-save"]').trigger('click')
     await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith(
+    expect(puts()).toHaveLength(1)
+    expect(puts()[0]).toEqual([
       '/api/v1/projects/demo/metrics/settings',
-      expect.objectContaining({
-        method: 'PUT',
-        body: { mode: 'auto', dims: [{ key: 'branch', class: 'identity' }, { key: 'arch', class: 'identity' }] },
-      }),
-    )
+      { method: 'PUT', body: { mode: 'auto', dims: [{ key: 'branch', class: 'identity' }, { key: 'arch', class: 'identity' }] } },
+    ])
+    // a mode pick is a change: written at once
+    await w.find('[data-testid="mx-mode-strict"]').setValue(true)
+    await flushPromises()
+    expect(puts()).toHaveLength(2)
+    expect(puts()[1]![1]).toEqual(expect.objectContaining({ body: { mode: 'strict', dims: [{ key: 'branch', class: 'identity' }, { key: 'arch', class: 'identity' }] } }))
+    expect(useToastStore().toasts.map((t) => t.text)).toEqual([])
+    w.unmount()
   })
 
-  it('refuses to save a dim with an empty key', async () => {
+  it('a row Add dim opens while a write is in flight stays when the write lands; the snapshot alone moves (the code review, item 4)', async () => {
+    const STORED = { mode: 'off', dims: [{ key: 'branch', class: 'identity' }] }
+    const pending: Array<() => void> = []
+    apiMock.mockImplementation((_path: string, init?: { method?: string; body?: unknown }) =>
+      init?.method === 'PUT'
+        ? new Promise((resolve) => pending.push(() => resolve({ data: init.body })))
+        : Promise.resolve({ data: STORED }))
+    const w = mount(MetricsSettingsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    const inputs = () => w.findAll('input[placeholder^="dim key"]')
+    // the stored row's key commits: PUT 1 in flight
+    await inputs()[0]!.setValue('br')
+    await flushPromises()
+    expect(pending).toHaveLength(1)
+    // Add dim while the write is in flight: an empty row opens
+    await w.find('[data-testid="mx-add-dim"]').trigger('click')
+    expect(inputs()).toHaveLength(2)
+    // the write lands: the editor's rows stay the user's (the empty row is
+    // still there, its note at the field); the response moves only the snapshot
+    pending.shift()?.()
+    await flushPromises()
+    expect(inputs(), 'the row Add dim opened stays').toHaveLength(2)
+    expect((inputs()[0]!.element as HTMLInputElement).value).toBe('br')
+    expect(w.find('[data-testid="mx-dim-error-1"]').text()).toContain('dim key is required')
+    // the snapshot is what was sent: the committed row alone is not dirty; the filled key's commit writes the list
+    apiMock.mockImplementation((_path: string, init?: { method?: string; body?: unknown }) =>
+      Promise.resolve({ data: init?.method === 'PUT' ? init.body : STORED }))
+    await inputs()[1]!.setValue('arch')
+    await flushPromises()
+    const put = apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method === 'PUT').at(-1)
+    expect((put![1] as { body: { mode: string; dims: unknown[] } }).body).toEqual({ mode: 'off', dims: [{ key: 'br', class: 'identity' }, { key: 'arch', class: 'identity' }] })
+    w.unmount()
+  })
+
+  it('a dim with an empty key is never written: the error at the field, the last saved value standing; the filled key writes', async () => {
     stubApi({ '/metrics/settings': { data: { mode: 'off' } } })
     const w = mount(MetricsSettingsForm, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
     await w.find('[data-testid="mx-add-dim"]').trigger('click')
-    await w.find('[data-testid="mx-save"]').trigger('click')
+    const empty = w.findAll('input[placeholder^="dim key"]')[0]!
+    // committing the empty key writes nothing; the field says so
+    await empty.setValue('')
     await flushPromises()
-    const put = apiMock.mock.calls.find(([, o]) => (o as { method?: string })?.method === 'PUT')
-    expect(put).toBeUndefined()
+    expect(puts()).toHaveLength(0)
+    expect(empty.attributes('aria-invalid')).toBe('true')
+    expect(w.find('[data-testid="mx-dim-error-0"]').text()).toContain('dim key is required')
+    // a mode pick while a row is invalid writes nothing either (the gate)
+    await w.find('[data-testid="mx-mode-auto"]').setValue(true)
+    await flushPromises()
+    expect(puts()).toHaveLength(0)
+    // the row removed: the gate opens and the held mode change writes
+    await w.findAll('button[aria-label="Remove dim"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(puts()).toHaveLength(1)
+    expect(puts()[0]![1]).toEqual(expect.objectContaining({ body: { mode: 'auto', dims: [] } }))
+    expect(w.find('[data-testid="mx-dim-error-0"]').exists()).toBe(false)
+    w.unmount()
   })
 })
 
@@ -337,8 +424,20 @@ describe('ReportDefaultsForm — custom label hierarchies (report-v3)', () => {
     expect(row.exists()).toBe(true)
     expect(row.findAll('.clevel')).toHaveLength(2)
 
-    // name it (the id follows the name's slug at save)
+    // Add hierarchy opens an empty one: nothing valid to write yet, and the
+    // name field says so at the field (never a toast)
+    expect(row.find('[data-testid="custom-grouping-hierarchy-name"]').attributes('aria-invalid')).toBe('true')
+    expect(row.find('[data-testid="custom-grouping-hierarchy-error"]').text()).toContain('needs a name')
+    const puts = () => apiMock.mock.calls.filter(
+      ([p, o]) => String(p).endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
+    ) as unknown as Array<[string, { body: { values: Record<string, unknown> } }]>
+    expect(puts()).toHaveLength(0)
+    // name it: the commit (setValue fires input + change) writes nothing yet: the levels are empty (the error moves to them)
     await row.find('[data-testid="custom-grouping-hierarchy-name"]').setValue('Platform tree')
+    await flushPromises()
+    expect(puts()).toHaveLength(0)
+    expect(row.find('[data-testid="custom-grouping-hierarchy-name"]').attributes('aria-invalid')).toBe('false')
+    expect(row.find('[data-testid="custom-grouping-hierarchy-error"]').text()).toContain('filled levels')
 
     // the AUTOCOMPLETE SOURCE: typing 'plat' offers the registry's
     // matching keys (platform AND subplatform — both contain 'plat'),
@@ -354,26 +453,29 @@ describe('ReportDefaultsForm — custom label hierarchies (report-v3)', () => {
     expect(offered).not.toContain('severity')
     expect(offered).not.toContain('suite')
     await acs[0]!.vm.$emit('update:value', 'platform')
+    await flushPromises()
+    // typing a level alone writes nothing (one level filled of two: still gated)
+    expect(puts()).toHaveLength(0)
+    // the level's commit (the field's blur) with the second level still empty writes nothing
     await acs[1]!.vm.$emit('update:value', 'subplatform')
     await flushPromises()
-
-    // save: ONE PUT carrying the definitions AND the tab tokens — the
-    // new hierarchy's token appended (visible by default)
-    await w.find('[data-testid="custom-grouping-save"]').trigger('click')
+    expect(puts()).toHaveLength(0)
+    await acs[1]!.vm.$emit('blur')
     await flushPromises()
-    const put = apiMock.mock.calls.find(
-      ([p, o]) => String(p).endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
-    )
-    expect(put).toBeTruthy()
-    const body = (put![1] as { body: { values: Record<string, unknown> } }).body.values
+    // the commit of the last level writes: ONE PUT carrying the definitions AND the tab tokens — the
+    // new hierarchy's token appended (visible by default); no Save hierarchies
+    expect(w.find('[data-testid="custom-grouping-save"]').exists()).toBe(false)
+    expect(puts()).toHaveLength(1)
+    const body = puts()[0]![1].body.values
     expect(body.custom_groupings).toEqual([
       { id: 'platform-tree', name: 'Platform tree', icon: undefined, levels: ['platform', 'subplatform'] },
     ])
     expect(body.grouping_options).toEqual(['suites', 'custom:platform-tree'])
+    expect(row.find('[data-testid="custom-grouping-hierarchy-error"]').exists()).toBe(false)
     w.unmount()
   })
 
-  it('deleting a hierarchy drops its definition AND its tab token in the same save', async () => {
+  it('deleting a hierarchy writes at once: its definition AND its tab token drop in the same write', async () => {
     stubForm([
       { key: 'grouping_options', value: ['suites', 'custom:plat'] },
       { key: 'custom_groupings', value: [
@@ -384,14 +486,100 @@ describe('ReportDefaultsForm — custom label hierarchies (report-v3)', () => {
     await flushPromises()
     await w.find('[data-testid="custom-grouping-plat-rm"]').trigger('click')
     await flushPromises()
-    await w.find('[data-testid="custom-grouping-save"]').trigger('click')
-    await flushPromises()
     const put = apiMock.mock.calls.find(
       ([p, o]) => String(p).endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
     )
     const body = (put![1] as { body: { values: Record<string, unknown> } }).body.values
     expect(body.custom_groupings).toEqual([])
     expect(body.grouping_options).toEqual(['suites']) // no stale token left behind
+    w.unmount()
+  })
+
+  /** the form's surface with the round trip the test HOLDS: each PUT
+   *  resolves when released (a change made while a write is in flight is
+   *  held); `bodies` is what reached the wire, in order */
+  function stubFormHeld(kv: { key: string; value: unknown }[]): { bodies: Array<{ values: Record<string, unknown> }>; release: () => void } {
+    const pending: Array<() => void> = []
+    const bodies: Array<{ values: Record<string, unknown> }> = []
+    apiMock.mockImplementation((path: string, init?: { method?: string; body?: { values: Record<string, unknown> } }) => {
+      if (path.includes('/settings/label-kinds')) return Promise.resolve(REGISTRY)
+      if (path.includes('/report/settings')) return Promise.resolve({ data: { defaultGroupBy: 'suite' } })
+      if (path.includes('/settings') && init?.method === 'PUT') {
+        bodies.push(init.body!)
+        return new Promise((resolve) => pending.push(() => resolve({ data: null })))
+      }
+      if (path.includes('/settings')) return Promise.resolve({ data: kv })
+      if (path.includes('group-by')) return Promise.resolve({ data: [{ key: 'suite', label: 'Suites', source: 'builtin' }] })
+      return Promise.resolve({})
+    })
+    return { bodies, release: () => pending.shift()?.() }
+  }
+  const STORED_PLAT = [
+    { key: 'grouping_options', value: ['suites', 'custom:plat'] },
+    { key: 'custom_groupings', value: [
+      { id: 'plat', name: 'Platform tree', levels: ['platform', 'subplatform'] },
+    ] },
+  ]
+
+  it('an incomplete hierarchy committed while its rename is held behind a write in flight never reaches the wire (the code review, item 2)', async () => {
+    const { bodies, release } = stubFormHeld(STORED_PLAT)
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    // a tab move: PUT 1 in flight
+    await w.find('[data-testid="report-tab-suites-down"]').trigger('click')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    // the hierarchy is renamed: its write is held behind PUT 1
+    const name = w.find('[data-testid="custom-grouping-plat-name"]')
+    await name.setValue('Plat')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    // the name is cleared and blurred: incomplete, the gate refuses it, nothing is enqueued
+    await name.setValue('')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    expect(name.attributes('aria-invalid')).toBe('true')
+    expect(w.find('[data-testid="custom-grouping-plat-error"]').text()).toContain('needs a name')
+    // PUT 1 lands; the held write runs: the hierarchies are incomplete and
+    // the tabs are already written, so it finds nothing to write
+    release()
+    await flushPromises()
+    expect(bodies, 'the held write wrote nothing').toHaveLength(1)
+    const written = bodies.map((b) => JSON.stringify(b.values.custom_groupings ?? []))
+    for (const c of written) expect(c, 'the incomplete hierarchy never reaches the wire').not.toContain('"name":""')
+    // the field keeps the user's text; the last saved value stands
+    expect((name.element as HTMLInputElement).value).toBe('')
+    w.unmount()
+  })
+
+  it('a hierarchies edit held behind a write in flight reaches the server when a later tab act replaces it as the held write (the code review, item 3)', async () => {
+    const { bodies, release } = stubFormHeld(STORED_PLAT)
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    // a tab move: PUT 1 in flight
+    await w.find('[data-testid="report-tab-suites-down"]').trigger('click')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    // the hierarchy is renamed: its write is held behind PUT 1
+    await w.find('[data-testid="custom-grouping-plat-name"]').setValue('Plat')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    // a tab add: the LAST held write wins, and it is the tab act's
+    await w.find('[data-testid="report-tab-add-behaviors"]').trigger('click')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    // PUT 1 lands; the held write runs: one PUT carrying BOTH edits
+    release()
+    await flushPromises()
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]!.values.custom_groupings, 'the rename reached the wire').toEqual([
+      { id: 'plat', name: 'Plat', icon: undefined, levels: ['platform', 'subplatform'] },
+    ])
+    expect(bodies[1]!.values.grouping_options).toEqual(['custom:plat', 'suites', 'behaviors'])
+    // the editor agrees with the server: nothing left dirty
+    expect((w.find('[data-testid="custom-grouping-plat-name"]').element as HTMLInputElement).value).toBe('Plat')
+    expect(w.find('[data-testid="custom-groupings-error"]').exists()).toBe(false)
+    expect(w.find('[data-testid="report-grouping-tabs-error"]').exists()).toBe(false)
     w.unmount()
   })
 })

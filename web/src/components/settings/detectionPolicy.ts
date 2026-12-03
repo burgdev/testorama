@@ -664,7 +664,7 @@ export function guardIssues(draft: PolicyDraft, ctx: GuardContext, stored: Recor
           kind: 'forbidden',
           field: 'enabled',
           entry: e,
-          message: `${e} is stored on this project, but no live detector answers this name. Remove it to save.`,
+          message: `${e} is stored on this project, but no live detector answers this name. Remove it to save the other changes.`,
         })
       } else if (!isBuiltinWindow(e) && !isAsyncType(e)) {
         out.push({ kind: 'role', field: 'enabled', entry: e, message: `${e} is not an active type.` })
@@ -874,12 +874,7 @@ export const COPY = {
     'Which detectors run on this project, what matching tries first, and what proposes a merge when nothing attaches. Fields on Inherit take the value from the plane above.',
   helpLink: 'How policies pick detectors',
   carried: (n: number): string => `Per-detector settings: ${n.toLocaleString()} ${n === 1 ? 'entry' : 'entries'}, carried unchanged`,
-  unsaved: 'unsaved changes',
-  save: 'Save',
-  saving: 'Saving…',
   stopOverriding: 'Stop overriding',
-  discard: 'Discard changes',
-  saved: 'Detection policy saved for this project',
   stopped: 'This project inherits the detection policy again',
   notSaved: 'Not saved.',
   notStopped: 'Not cleared.',
@@ -892,7 +887,7 @@ export const COPY = {
     'JS detectors are off on this server (triage.js_detectors). Ticked JS detector types are saved, but they do not run until an operator turns them on.',
   draftOnly: 'Not activated yet. Saved, but it keys nothing until a version is activated.',
   forbidden:
-    'Stored on this project, but no live detector answers this name for this project any more. It may have been deleted, or the project moved to another space. Remove it to save.',
+    'Stored on this project, but no live detector answers this name for this project any more. It may have been deleted, or the project moved to another space. Remove it to save the other changes.',
   // the handoff on Inherit (design.md §10 item 1): the sentence parts
   // carry their leading space so a viewer's line can end one sentence earlier
   focusInherit: '{type} is not ticked. This project inherits its active types.',
@@ -908,8 +903,8 @@ export const COPY = {
   // a stored JS entry while the candidates are unknown (design.md §10 item 2)
   checkingRow: 'Stored on this project. Checking whether a live detector still answers this name…',
   uncheckedRow: 'Stored on this project, but it could not be checked: JS detectors and plugin types could not be loaded.',
-  issueLoading: 'JS detectors are still loading, so {types} cannot be checked yet. Save once the list is in.',
-  issueFailed: 'JS detectors and plugin types could not be loaded, so {types} cannot be checked. Retry, then save.',
+  issueLoading: 'JS detectors are still loading, so {types} cannot be checked yet. Changes are saved once the list is in.',
+  issueFailed: 'JS detectors and plugin types could not be loaded, so {types} cannot be checked. Retry, then the change is saved.',
   // a stored JS matching type that is not a candidate (design.md §10 item 6)
   orphanPrimary: '{type} is the matching type stored on this project, but no live detector answers this name. Choose another matching type, or set the row to Inherit.',
   retry: 'Retry',
@@ -952,7 +947,7 @@ export const COPY = {
   stopDropsMap: (n: number, names: string): string =>
     n === 0
       ? 'This project sets an empty per-detector settings map today, which replaces the planes above. Stopping overriding lets theirs apply again.'
-      : `This also drops this project's per-detector settings: ${n.toLocaleString()} ${n === 1 ? 'entry' : 'entries'}${names ? ` (${names})` : ''}. To keep them and inherit everything else, cancel and Save instead.`,
+      : `This also drops this project's per-detector settings: ${n.toLocaleString()} ${n === 1 ? 'entry' : 'entries'}${names ? ` (${names})` : ''}. To keep them and inherit everything else, cancel and set the rows to Inherit instead.`,
   invalidTitle: 'The stored policy cannot be read',
   invalidIntro: 'This project stores a policy the server cannot read, so the editor is read-only.',
   invalidWays: 'Fix the stored value through the API, or stop overriding below.',

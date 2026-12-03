@@ -22,10 +22,23 @@ const pushMock = vi.fn()
  * per-test segment is the case under test — the id form, the slug
  * form (the server's canonical after heal), the reserved general */
 const routeState = { params: { spaceId: 'sp-42' } as Record<string, string>, query: {} }
-vi.mock('vue-router', () => ({
-  useRoute: () => routeState,
-  useRouter: () => ({ push: pushMock, replace: vi.fn() }),
-}))
+vi.mock('vue-router', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    useRoute: () => routeState,
+    useRouter: () => ({ push: pushMock, replace: vi.fn() }),
+    // the row is the link (TorListRow with href): a RouterLink that pushes
+    // its `to` on click, the way the real one navigates
+    RouterLink: defineComponent({
+      name: 'RouterLink',
+      props: { to: { type: [Object, String], required: true } },
+      setup(props, { slots }) {
+        return () =>
+          h('a', { class: 'rl', onClick: (e: Event) => { e.preventDefault(); pushMock(props.to) } }, slots.default?.())
+      },
+    }),
+  }
+})
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -77,9 +90,22 @@ describe('SpaceView (space landing page)', () => {
     )
     const w = mount(SpaceView)
     await flushPromises()
-    expect(w.find('[data-testid="space-title"]').text()).toBe('Platform')
+    expect(w.find('h1').text()).toBe('Platform')
     const members = w.findAll('[data-testid="space-member"]')
     expect(members.map((m) => m.find('.tor-mono').text())).toEqual(['alpha', 'beta'])
+  })
+
+  it('an empty figure is said in words (the UI review of anatomy lane F, round 1, item 4): a space with no runs has no pass rate item in the header and the member reads "no pass rate", never "—"', async () => {
+    stubProjectsApi([proj('alpha', 'sp-42'), proj('beta', 'sp-42')], {})
+    const w = mount(SpaceView)
+    await flushPromises()
+    const count = w.find('[data-testid="tor-page-header-count"]').text()
+    expect(count).toContain('2 projects')
+    expect(count).toContain('0 test cases in the newest runs')
+    expect(count).not.toContain('pass rate')
+    expect(count).not.toContain('—')
+    for (const m of w.findAll('[data-testid="space-member"]')) expect(m.text()).toContain('no pass rate')
+    expect(w.text()).not.toMatch(/—\s*pass/)
   })
 
   it('derives aggregate health from the members\' newest runs only', async () => {
@@ -94,8 +120,10 @@ describe('SpaceView (space landing page)', () => {
     await flushPromises()
     // beta has no runs: the aggregate is alpha's alone, beta is the
     // no-runs rollup entry (never counted as passing)
-    expect(w.find('[data-testid="space-subtitle"]').text()).toContain('10 test cases')
-    expect(w.find('[data-testid="space-subtitle"]').text()).toContain('80% pass rate')
+    // the count line is the header's (TorPageHeader's count + meta: D9)
+    expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('2 projects')
+    expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('10 test cases')
+    expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('80% pass rate')
     const roll = w.findAll('.roll').map((r) => r.text())
     expect(roll.some((t) => t.includes('passed') && t.includes('1'))).toBe(true)
     expect(roll.some((t) => t.includes('no runs') && t.includes('1'))).toBe(true)
@@ -113,7 +141,7 @@ describe('SpaceView (space landing page)', () => {
     )
     const w = mount(SpaceView)
     await flushPromises()
-    expect(w.find('[data-testid="space-title"]').text()).toBe('Platform')
+    expect(w.find('h1').text()).toBe('Platform')
     expect(w.findAll('[data-testid="space-member"]').map((m) => m.find('.tor-mono').text())).toEqual(['alpha', 'beta'])
   })
 
@@ -122,7 +150,7 @@ describe('SpaceView (space landing page)', () => {
     stubProjectsApi([proj('alpha', 'sp-42'), proj('solo', ''), proj('solo2', '')], {})
     const w = mount(SpaceView)
     await flushPromises()
-    expect(w.find('[data-testid="space-title"]').text()).toBe('General')
+    expect(w.find('h1').text()).toBe('General')
     expect(w.findAll('[data-testid="space-member"]').map((m) => m.find('.tor-mono').text())).toEqual(['solo', 'solo2'])
   })
 
@@ -138,7 +166,8 @@ describe('SpaceView (space landing page)', () => {
     stubProjectsApi([proj('alpha', 'sp-42', { testruns: 3 })], {})
     const w = mount(SpaceView)
     await flushPromises()
-    await w.find('[data-testid="space-member"]').trigger('click')
+    // the row is the link: a click on it navigates through the row's own route
+    await w.find('[data-testid="space-member"] a').trigger('click')
     expect(pushMock).toHaveBeenCalledWith({ name: 'testruns', params: { spaceId: 'sp-42', project: 'alpha' } })
   })
 

@@ -30,6 +30,7 @@ import { useToastStore } from '@/stores/toast'
 import { useProjectsStore } from '@/stores/projects'
 import { vpSpaceOf, vpSpaceLabel } from '@/lib/vpSpace'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import type { SpaceRecord, VirtualProject } from '@/api/types'
 
 const toast = useToastStore()
@@ -255,14 +256,17 @@ onMounted(() => {
     class="vps"
     data-testid="vp-section"
   >
-    <header class="head">
-      <h2>Virtual projects</h2>
+    <div class="head">
+      <TorPaneHeader
+        :level="2"
+        title="Virtual projects"
+      />
       <p>
         Read-only combined views over real projects. Space bound: pick the
         space first, then members from that space only. A view carries no
         runs of its own; every row belongs to a member project.
       </p>
-    </header>
+    </div>
 
     <button
       v-if="!editingId"
@@ -479,11 +483,6 @@ export default { name: 'VirtualProjectsSection' }
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-4);
-}
-.head h2 {
-  margin: 0 0 4px;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .head p {
   margin: 0;

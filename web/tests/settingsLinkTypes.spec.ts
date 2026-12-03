@@ -4,10 +4,24 @@
  * icon picker (the LINK_ICONS palette), the builtin issue protections
  * (key locked, lifecycle locked, never removable), and the in-use 409
  * guidance surfacing.
+ *
+ * AUTOSAVE (add-ui-page-anatomy task 4.F, design 10: the owner's
+ * "Autosave"): every act is a change that PUTs the full list at once (a
+ * label or key commit on its change, a state toggle, a reorder, an icon
+ * pick, an add, a remove); no Save button, no dirty note. A blank label
+ * or key is never written (the error at the field); the in-use 409 shows
+ * its guidance, the refused removal undone (the server's list is the
+ * truth) and the other rows keeping the user's text.
+ *
+ * The sonnet code review of round 1, item 2 (fix round 2): a write held
+ * behind one in flight composes its body when it RUNS, so a blank label
+ * committed meanwhile was carried by the held write. The write re-checks
+ * the gate inside the callback; pinned with the held round trip.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { useToastStore } from '@/stores/toast'
 import LinkTypesEditor from '@/components/settings/LinkTypesEditor.vue'
 import { LINK_ICONS } from '@/lib/linkIcons'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -29,6 +43,12 @@ function mountEditor() {
   return mount(LinkTypesEditor, { global: { plugins: [createPinia()] } })
 }
 
+type Call = [string, { method: 'PUT'; body: { types: { key: string; label: string; icon: string; hasState?: boolean }[] } }]
+const puts = (): Call[] => apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method === 'PUT') as Call[]
+/** the server's own answer to a PUT: the list it was sent (the read echoes it) */
+const echo = () => apiMock.mockImplementation(async (_p: string, init?: { method?: string; body?: { types: unknown[] } }) =>
+  init?.method === 'PUT' ? { data: { types: init.body?.types } } : SEED)
+
 beforeEach(() => {
   setActivePinia(createPinia())
   apiMock.mockReset()
@@ -42,44 +62,116 @@ describe('LinkTypesEditor: load + write model', () => {
     const rows = w.findAll('[data-testid^="link-type-row-"]')
     expect(rows).toHaveLength(3)
     expect(w.find('[data-testid="link-type-row-issue"]').exists()).toBe(true)
-    expect(w.find('[data-testid="link-types-save"]').attributes('disabled')).toBeDefined()
+    // the pending-state grammar is gone (autosave): no Save, no dirty note
+    expect(w.find('[data-testid="link-types-save"]').exists()).toBe(false)
+    expect(w.find('[data-testid="link-types-dirty"]').exists()).toBe(false)
+    expect(w.text()).not.toMatch(/\bSave\b|Unsaved/)
     w.unmount()
   })
 
-  it('an edit dirties the editor; Save PUTs the full ordered list', async () => {
+  it('a committed label PUTs the full ordered list at once; typing alone never writes', async () => {
+    echo()
     const w = mountEditor()
     await flushPromises()
-    await w.find('[data-testid="link-type-label-issue"]').setValue('Ticket')
-    expect(w.find('[data-testid="link-types-dirty"]').exists()).toBe(true)
-    expect(w.find('[data-testid="link-types-save"]').attributes('disabled')).toBeUndefined()
-    apiMock.mockResolvedValueOnce({ data: { types: SEED.data.types } })
-    await w.find('[data-testid="link-types-save"]').trigger('click')
+    const label = w.find('[data-testid="link-type-label-issue"]')
+    ;(label.element as HTMLInputElement).value = 'Tick'
+    await label.trigger('input')
     await flushPromises()
-    const put = apiMock.mock.calls.find((c) => (c[1] as { method?: string } | undefined)?.method === 'PUT')
-    expect(put).toBeTruthy()
-    const body = (put![1] as { body: { types: { key: string; label: string; icon: string }[] } }).body
+    expect(puts()).toHaveLength(0)
+    // setValue fires input + change: the native commit (blur or Enter)
+    await label.setValue('Ticket')
+    await flushPromises()
+    expect(puts()).toHaveLength(1)
+    const body = puts()[0]![1].body
     expect(body.types.map((t) => t.key)).toEqual(['issue', 'requirement', 'other'])
     expect(body.types[0]!.label).toBe('Ticket')
     // the builtin's hasState stays locked: the PUT omits it (server keeps true)
-    expect(body.types[0]!).not.toHaveProperty('hasState')
+    expect(body.types[0]).not.toHaveProperty('hasState')
     expect(body.types[1]).toHaveProperty('hasState', false)
     w.unmount()
   })
 
-  it('the in-use 409 surfaces with its guidance (which types keep rows)', async () => {
+  it('a blank label is never written: the error at the field, the last saved list standing; the refilled label writes', async () => {
+    echo()
     const w = mountEditor()
     await flushPromises()
-    await w.find('[data-testid="link-type-remove-requirement"]').trigger('click')
+    const label = w.find('[data-testid="link-type-label-other"]')
+    await label.setValue('')
+    await flushPromises()
+    expect(puts()).toHaveLength(0)
+    expect(label.attributes('aria-invalid')).toBe('true')
+    expect(w.find('[data-testid="link-type-error-other"]').text()).toContain('label')
+    // a toggle on another row while a label is blank writes nothing either (the gate)
+    await w.find('[data-testid="link-type-state-requirement"]').trigger('change')
+    await flushPromises()
+    expect(puts()).toHaveLength(0)
+    // the field keeps the user's text; the refilled commit writes both held changes
+    expect((label.element as HTMLInputElement).value).toBe('')
+    await label.setValue('Misc')
+    await flushPromises()
+    expect(puts()).toHaveLength(1)
+    const body = puts()[0]![1].body
+    expect(body.types.filter((t) => t.key === 'other')[0]!.label).toBe('Misc')
+    expect(body.types.filter((t) => t.key === 'requirement')[0]).toHaveProperty('hasState', true)
+    expect(w.find('[data-testid="link-type-error-other"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a blank label committed while another row\'s edit is held behind a write in flight never reaches the wire (the code review, item 2)', async () => {
+    const pending: Array<() => void> = []
+    const bodies: Array<{ types: { key: string; label: string }[] }> = []
+    apiMock.mockImplementation((_p: string, init?: { method?: string; body?: { types: { key: string; label: string }[] } }) => {
+      if (init?.method === 'PUT') {
+        bodies.push(init.body!)
+        return new Promise((resolve) => pending.push(() => resolve({ data: { types: init.body?.types } })))
+      }
+      return Promise.resolve(SEED)
+    })
+    const w = mountEditor()
+    await flushPromises()
+    // `other`'s label commits: PUT 1 in flight
+    await w.find('[data-testid="link-type-label-other"]').setValue('Misc')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    // `requirement`'s label commits: held behind PUT 1
+    await w.find('[data-testid="link-type-label-requirement"]').setValue('Spec')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    // the built-in's label is cleared and blurred: the gate refuses it, nothing is enqueued
+    await w.find('[data-testid="link-type-label-issue"]').setValue('')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    expect(w.find('[data-testid="link-type-label-issue"]').attributes('aria-invalid')).toBe('true')
+    // PUT 1 lands; the held write runs: no PUT carries the blank label
+    pending.shift()?.()
+    await flushPromises()
+    expect(bodies.map((b) => b.types.find((t) => t.key === 'issue')?.label), 'the blank label never reaches the wire').not.toContain('')
+    // the field keeps the user's text
+    expect((w.find('[data-testid="link-type-label-issue"]').element as HTMLInputElement).value).toBe('')
+    w.unmount()
+  })
+
+  it('the in-use 409 surfaces with its guidance (which types keep rows); the rows keep the edit', async () => {
+    echo()
+    const w = mountEditor()
+    await flushPromises()
     apiMock.mockRejectedValueOnce(
       Object.assign(new Error('cannot drop link types still in use: requirement (1 link)'), {
         guidance: 'remove their links first, or keep the types in the registry',
       }),
     )
-    await w.find('[data-testid="link-types-save"]').trigger('click')
+    // the remove is the write: the refusal answers it
+    await w.find('[data-testid="link-type-remove-requirement"]').trigger('click')
     await flushPromises()
+    expect(puts()).toHaveLength(1)
     const err = w.find('[data-testid="link-types-save-error"]')
     expect(err.text()).toContain('requirement (1 link)')
     expect(err.text()).toContain('Remove their links first')
+    // the refused removal is undone: the type is still on the server, so its row returns (the
+    // server's list is the truth); the text edits of the other rows stay; the error can be dismissed
+    expect(w.find('[data-testid="link-type-row-requirement"]').exists()).toBe(true)
+    await err.find('button.dismiss').trigger('click')
+    expect(w.find('[data-testid="link-types-save-error"]').exists()).toBe(false)
     w.unmount()
   })
 })
@@ -109,16 +201,15 @@ describe('the LINK_ICONS palette law', () => {
 })
 
 describe('LinkTypesEditor: ordering + icons', () => {
-  it('the arrow buttons reorder and the PUT carries the new order', async () => {
+  it('the arrow buttons reorder and the PUT carries the new order at once', async () => {
+    echo()
     const w = mountEditor()
     await flushPromises()
-    // move requirement (row 2) up above issue
+    // move requirement (row 2) up above issue: the move is the write
     await w.findAll('[data-testid^="link-type-row-"]')[1]!.find('button[aria-label^="Move"]').trigger('click')
-    apiMock.mockResolvedValueOnce({ data: { types: SEED.data.types } })
-    await w.find('[data-testid="link-types-save"]').trigger('click')
     await flushPromises()
-    const put = apiMock.mock.calls.find((c) => (c[1] as { method?: string } | undefined)?.method === 'PUT')
-    const body = (put![1] as { body: { types: { key: string }[] } }).body
+    expect(puts()).toHaveLength(1)
+    const body = puts()[0]![1].body
     expect(body.types.map((t) => t.key)).toEqual(['requirement', 'issue', 'other'])
     w.unmount()
   })
@@ -136,19 +227,31 @@ describe('LinkTypesEditor: ordering + icons', () => {
     w.unmount()
   })
 
-  it('Add type appends an editable row whose key and hasState ride the PUT', async () => {
+  it('Add type is the write (the fresh row rides the PUT at once); its key stays editable and its label and hasState each write', async () => {
+    echo()
     const w = mountEditor()
     await flushPromises()
     await w.find('[data-testid="link-types-add"]').trigger('click')
-    await w.find('[data-testid="link-type-label-type-4"]').setValue('Spec')
-    await w.find('[data-testid="link-type-state-type-4"]').trigger('change')
-    apiMock.mockResolvedValueOnce({ data: { types: SEED.data.types } })
-    await w.find('[data-testid="link-types-save"]').trigger('click')
     await flushPromises()
-    const put = apiMock.mock.calls.find((c) => (c[1] as { method?: string } | undefined)?.method === 'PUT')
-    const body = (put![1] as { body: { types: { key: string; hasState?: boolean }[] } }).body
-    expect(body.types.map((t) => t.key)).toContain('type-4')
-    expect(body.types.find((t) => t.key === 'type-4')).toMatchObject({ label: 'Spec', hasState: true })
+    // the add is the write: the fresh row with its placeholder label
+    expect(puts()).toHaveLength(1)
+    expect(puts()[0]![1].body.types.map((t) => t.key)).toContain('type-4')
+    expect(puts()[0]![1].body.types).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'type-4', label: 'Type 4', hasState: false })]))
+    // the fresh row's key stays editable across the write (the session's own row)
+    expect(w.find('[data-testid="link-type-key-type-4"]').attributes('readonly')).toBeUndefined()
+    // the key's commit writes (a fresh key is a rename through the full replace)
+    await w.find('[data-testid="link-type-key-type-4"]').setValue('spec')
+    await flushPromises()
+    expect(puts()).toHaveLength(2)
+    expect(puts()[1]![1].body.types.map((t) => t.key)).toContain('spec')
+    expect(puts()[1]![1].body.types.map((t) => t.key)).not.toContain('type-4')
+    await w.find('[data-testid="link-type-label-spec"]').setValue('Spec')
+    await w.find('[data-testid="link-type-state-spec"]').trigger('change')
+    await flushPromises()
+    const body = puts().at(-1)![1].body
+    expect(body.types).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'spec', label: 'Spec', hasState: true })]))
+    // silent on success
+    expect(useToastStore().toasts.map((t) => t.text)).toEqual([])
     w.unmount()
   })
 })

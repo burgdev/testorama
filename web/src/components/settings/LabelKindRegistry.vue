@@ -18,6 +18,7 @@ import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { LabelKind } from '@/api/types'
 
@@ -223,11 +224,13 @@ async function onDrop(i: number) {
     class="card registry"
     aria-labelledby="lk-h"
   >
-    <header class="card-head">
+    <div class="card-head">
       <div>
-        <h2 id="lk-h">
-          Label kinds
-        </h2>
+        <TorPaneHeader
+          id="lk-h"
+          :level="2"
+          title="Label kinds"
+        />
         <p class="hint">
           The property registry: which result label kinds exist and where each is offered.
           Drafts were discovered in recent results: confirm the ones that stay.
@@ -250,7 +253,7 @@ async function onDrop(i: number) {
           :size="14"
         />
       </button>
-    </header>
+    </div>
 
     <p
       v-if="loading && !kinds.length"
@@ -476,11 +479,6 @@ async function onDrop(i: number) {
 }
 .card-head > div {
   flex: 1;
-}
-h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .hint {
   margin: 4px 0 0;

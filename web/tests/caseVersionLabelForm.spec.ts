@@ -1,0 +1,248 @@
+/**
+ * CaseVersionLabelForm's autosave spec (add-ui-page-anatomy task 4.F,
+ * design 10; the opus UI review of round 1, items 3 and 5). The
+ * component's other cases (the qualified-key editor on both planes, the
+ * client-side shape law) live in caseDescription.spec.ts, A2's file with
+ * its four `cvl` lines; this file is F's.
+ *
+ * Item 3 (P1): the Manual switch is a change, so it persists on the
+ * switch in EVERY case. A project with no stored row and no global key
+ * used to show Manual and write nothing (the seeded '' equalled the
+ * absent stored ''), so a reload flipped the row back to Inherit: the
+ * "flips back if left unsaved" grammar design 10 retires. The switch
+ * now writes the seeded value directly (as ResolutionPolicyForm's does).
+ *
+ * Item 5 (P2): an invalid key paints its field with the house
+ * invalid-border rule the other forms carry (`[aria-invalid='true']`
+ * → the danger border). Pinned at source (jsdom computes no CSS).
+ *
+ * The sonnet code review of round 1 (fix round 2):
+ *   Item 1 (P1): the GLOBAL scope's Off button wrote nothing (`qualified
+ *   = ''` with no commit; the key input then disabled, so no change could
+ *   commit it either): a reload brought the old key back. It writes at
+ *   once now, pinned with the re-mount reading Off.
+ *   Item 2 (P1): a write held behind one in flight composes its body when
+ *   it RUNS, so a key failing the shape law typed meanwhile was written.
+ *   The write re-checks the gate inside the callback. Pinned with the
+ *   sequence: one write in flight, a valid key held, `bad!` committed.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/client')>()
+  return {
+    ...actual,
+    api: (...a: unknown[]) => apiMock(...a),
+    apiBlob: vi.fn(),
+    storedKey: () => '',
+  }
+})
+
+import CaseVersionLabelForm from '@/components/settings/CaseVersionLabelForm.vue'
+
+type Route = { re: RegExp; resp: unknown; status?: number; method?: string }
+const routes: Route[] = []
+function routeApi(re: RegExp, resp: unknown, status = 200, method?: string) {
+  routes.push({ re, resp, status, method })
+}
+function installApiRouter() {
+  apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+    const method = opts?.method ?? 'GET'
+    const r = [...routes].reverse().find((x) => x.re.test(path) && (x.method ?? 'GET') === method)
+    if (!r) throw new Error(`unexpected api call: ${method} ${path}`)
+    if ((r.status ?? 200) >= 400) throw new Error('rejected by the server')
+    return Promise.resolve(r.resp)
+  })
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  routes.length = 0
+  apiMock.mockReset()
+  installApiRouter()
+})
+afterEach(() => {
+  routes.length = 0
+})
+
+const KEY = 'cases.version_label'
+const put = (value: string) => ['/api/v1/projects/p1/settings', expect.objectContaining({ method: 'PUT', body: { values: { [KEY]: value } } })] as const
+
+describe('CaseVersionLabelForm: the Manual switch persists on the switch (design 10)', () => {
+  it('project scope, no project row, no global key: picking Manual PUTs cases.version_label at once (the Off value); a re-mount reads the mode still Manual', async () => {
+    routeApi(/^\/api\/v1\/settings$/, { data: [] }) // the global plane: no key
+    routeApi(/\/projects\/p1\/settings$/, { data: [] }) // the project plane: no row
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
+    await flushPromises()
+    expect(w.find('[data-testid="inherit-mode-cases.version_label"]').attributes('aria-checked')).toBe('true')
+    // the write's answer, then the read after it finds the row the switch wrote
+    routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
+    routeApi(/\/projects\/p1\/settings$/, { data: [{ key: KEY, value: '' }] })
+    await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(...put(''))
+    expect(w.find('[data-testid="manual-mode-cases.version_label"]').attributes('aria-checked')).toBe('true')
+    expect(apiMock).not.toHaveBeenCalledWith('/api/v1/projects/p1/settings/cases.version_label', expect.objectContaining({ method: 'DELETE' }))
+    // a re-mount (the reload's grammar): the stored row answers, so the
+    // row is still Manual, never flipped back to Inherit
+    w.unmount()
+    const again = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
+    await flushPromises()
+    expect(again.find('[data-testid="manual-mode-cases.version_label"]').attributes('aria-checked')).toBe('true')
+    expect(again.find('[data-testid="inherit-mode-cases.version_label"]').attributes('aria-checked')).toBe('false')
+  })
+
+  it('project scope, a global key set: picking Manual PUTs the global key (the seeded effective value), as before', async () => {
+    routeApi(/^\/api\/v1\/settings$/, { data: [{ name: KEY, value: '"label:version"' }] })
+    routeApi(/\/projects\/p1\/settings$/, { data: [] })
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
+    await flushPromises()
+    routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
+    routeApi(/\/projects\/p1\/settings$/, { data: [{ key: KEY, value: 'label:version' }] })
+    await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(...put('label:version'))
+    expect((w.find('[data-testid="cvl-key"]').element as HTMLInputElement).value).toBe('version')
+  })
+
+  it('project scope, a stored row: the Manual switch has nothing to send (the row is already Manual) and writes nothing', async () => {
+    routeApi(/^\/api\/v1\/settings$/, { data: [] })
+    routeApi(/\/projects\/p1\/settings$/, { data: [{ key: KEY, value: 'property:v' }] })
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
+    await flushPromises()
+    expect(w.find('[data-testid="manual-mode-cases.version_label"]').attributes('aria-checked')).toBe('true')
+    await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
+    await flushPromises()
+    expect(apiMock).not.toHaveBeenCalledWith('/api/v1/projects/p1/settings', expect.objectContaining({ method: 'PUT' }))
+  })
+})
+
+describe('CaseVersionLabelForm: the global scope\'s Off writes at once (the code review, item 1)', () => {
+  it('global scope, a stored key: clicking Off PUTs the JSON-encoded empty string once; a re-mount reads Off', async () => {
+    routeApi(/^\/api\/v1\/settings$/, { data: [{ name: KEY, value: '"label:a"' }] })
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'global' } })
+    await flushPromises()
+    expect((w.find('[data-testid="cvl-key"]').element as HTMLInputElement).value).toBe('a')
+    // the write's answer
+    routeApi(/^\/api\/v1\/settings$/, { data: null }, 200, 'PUT')
+    await w.find('[data-testid="cvl-qual-off"]').trigger('click')
+    await flushPromises()
+    const puts = apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method === 'PUT')
+    expect(puts, 'the global Off PUTs at once').toHaveLength(1)
+    expect(puts[0]).toEqual(['/api/v1/settings', { method: 'PUT', body: { name: KEY, value: '""', secret: false } }])
+    // the editor reads Off: the key input is Off's (disabled)
+    expect(w.find('[data-testid="cvl-qual-off"]').attributes('aria-checked')).toBe('true')
+    expect((w.find('[data-testid="cvl-key"]').element as HTMLInputElement).disabled).toBe(true)
+    // a re-mount (the reload's grammar) reads the row the click wrote: still Off
+    routeApi(/^\/api\/v1\/settings$/, { data: [{ name: KEY, value: '""' }] })
+    w.unmount()
+    const again = mount(CaseVersionLabelForm, { props: { scope: 'global' } })
+    await flushPromises()
+    expect(again.find('[data-testid="cvl-qual-off"]').attributes('aria-checked')).toBe('true')
+    expect((again.find('[data-testid="cvl-key"]').element as HTMLInputElement).value).toBe('')
+    again.unmount()
+  })
+})
+
+describe('CaseVersionLabelForm: a client-invalid key is never written, held or not (the code review, item 2)', () => {
+  it('global scope: a valid key held behind a write in flight, then `bad!` committed: the PUTs never carry `bad!`; the error at the field, the text kept', async () => {
+    const stored = [{ name: KEY, value: '"label:a"' }]
+    const pending: Array<() => void> = []
+    const values: string[] = []
+    // the round trip the test holds: each PUT resolves when released
+    apiMock.mockImplementation((path: string, opts?: { method?: string; body?: { value?: string } }) => {
+      if (path === '/api/v1/settings' && opts?.method === 'PUT') {
+        values.push(opts.body!.value!)
+        return new Promise((resolve) => pending.push(() => resolve({ data: null })))
+      }
+      if (path === '/api/v1/settings') return Promise.resolve({ data: stored })
+      throw new Error(`unexpected api call: ${path}`)
+    })
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'global' } })
+    await flushPromises()
+    const key = () => w.find('[data-testid="cvl-key"]')
+    const type = async (v: string) => {
+      ;(key().element as HTMLInputElement).value = v
+      await key().trigger('input')
+    }
+    // `b` commits: PUT 1 in flight
+    await type('b')
+    await key().trigger('change')
+    await flushPromises()
+    expect(values).toEqual(['"label:b"'])
+    // `c` commits: held behind PUT 1
+    await type('c')
+    await key().trigger('change')
+    await flushPromises()
+    expect(values).toHaveLength(1)
+    // `bad!` commits: the gate refuses it, nothing is enqueued
+    await type('bad!')
+    await key().trigger('change')
+    await flushPromises()
+    expect(values).toHaveLength(1)
+    expect(key().attributes('aria-invalid')).toBe('true')
+    expect(w.find('.key-err').text()).toContain('1-128 chars')
+    // PUT 1 lands; the held write runs: it composes from the live state, so
+    // without the gate inside the callback it would carry `bad!`
+    pending.shift()?.()
+    await flushPromises()
+    expect(values, 'the invalid key never reaches the wire').not.toContain('"label:bad!"')
+    // the field keeps the user's text; the last saved value stands
+    expect((key().element as HTMLInputElement).value).toBe('bad!')
+    expect(w.find('[data-testid="cvl-qual-off"]').attributes('aria-checked')).toBe('false')
+    w.unmount()
+  })
+})
+
+describe('CaseVersionLabelForm: the global editor\'s effective note never names a value that was not written (fix round 2, found in the item 2 pair)', () => {
+  it('global scope: while the key fails the shape law, or after a refused write, the note names the stored value; a saved change moves it', async () => {
+    const stored = [{ name: KEY, value: '"label:a"' }]
+    let refuse = false
+    apiMock.mockImplementation((path: string, opts?: { method?: string; body?: { value?: string } }) => {
+      if (path === '/api/v1/settings' && opts?.method === 'PUT') {
+        if (refuse) return Promise.reject(new Error('rejected by the server'))
+        stored[0] = { name: KEY, value: opts.body!.value! }
+        return Promise.resolve({ data: null })
+      }
+      if (path === '/api/v1/settings') return Promise.resolve({ data: stored })
+      throw new Error(`unexpected api call: ${path}`)
+    })
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'global' } })
+    await flushPromises()
+    const key = w.find('[data-testid="cvl-key"]')
+    const note = () => w.find('.eff-note').text()
+    expect(note()).toContain('label:a')
+    // an invalid key: never written, so never announced as effective
+    await key.setValue('bad!')
+    await flushPromises()
+    expect(key.attributes('aria-invalid')).toBe('true')
+    expect(note(), 'the note names the stored value while the key is invalid').toContain('label:a')
+    expect(note()).not.toContain('bad!')
+    // a valid key whose write the server refuses: still not what the server holds
+    refuse = true
+    await key.setValue('c')
+    await flushPromises()
+    expect(w.find('[data-testid="cvl-save-error"]').exists()).toBe(true)
+    expect(note(), 'the note names the stored value after a refusal').toContain('label:a')
+    expect(note()).not.toContain('label:c')
+    // the write lands: the note moves with it
+    refuse = false
+    await key.setValue('c2')
+    await flushPromises()
+    expect(note()).toContain('label:c2')
+    w.unmount()
+  })
+})
+
+describe('CaseVersionLabelForm: an invalid key paints its field (item 5)', () => {
+  it("the key input carries the house invalid-border rule: .key-in[aria-invalid='true'] → the danger border, the rule the other forms carry", () => {
+    const css = readFileSync(join(import.meta.dirname, '../src/components/settings/CaseVersionLabelForm.vue'), 'utf8')
+    const rule = /\.key-in\[aria-invalid='true'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule).toMatch(/border-color:\s*var\(--color-intent-danger-text\)/)
+  })
+})

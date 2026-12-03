@@ -15,11 +15,29 @@
  * The qualified key (label:<kind> | property:<key>) is validated
  * client-side with the same shape law as the server's
  * ParseCaseVersionKey, so a typo never becomes a silent 400 toast.
+ *
+ * AUTOSAVE (add-ui-page-anatomy task 4.F, design 10: the owner's
+ * "Autosave"): a standing setting, so every change persists at once
+ * with no pending state (no Save button, no "unsaved changes" note).
+ * The qualifier picks and Off write on their change; the key commits on
+ * its change (blur or Enter: the native event), never per keystroke; a
+ * key that fails the shape law is never written (the note at the field,
+ * the field marked invalid, the last saved value standing). The Manual
+ * switch is a change: it seeds the key from the global plane and writes
+ * at once (never a draft). A write is silent on success; a refusal
+ * shows its error under the key and the field keeps the user's text.
+ *
+ * A write held behind one in flight composes its body when it RUNS, so
+ * it re-checks the shape law inside the callback (the sonnet code review
+ * of round 1, item 2: a gate held only when the write is enqueued let a
+ * key typed meanwhile be written).
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import { useToastStore } from '@/stores/toast'
+import { useWriteQueue } from './autosave'
 import InheritableSetting from './InheritableSetting.vue'
 import type { InheritLayer, InheritMode } from './inheritable'
 
@@ -27,7 +45,12 @@ const props = defineProps<{ scope: 'global' | 'project'; project?: string }>()
 
 const toast = useToastStore()
 const loading = ref(true)
-const saving = ref(false)
+const queue = useWriteQueue()
+/** the last refused write's error, under the key (the field keeps the user's text) */
+const saveError = ref('')
+/** Manual picked while nothing is stored yet: keeps the editor open; the
+ *  switch itself writes at once, so the flag outlives only a refused write
+ *  or a seeded value the shape law refuses */
 const manualDraft = ref(false)
 
 const SETTING_KEY = 'cases.version_label'
@@ -65,11 +88,18 @@ const keyError = computed(() => {
   return ''
 })
 
+/** a qualifier pick is a change: written at once */
 function setQualifier(q: Qualifier) {
   qualified.value = `${q}:${keyPart.value.trim()}`
+  commit()
 }
 function setKey(k: string) {
   qualified.value = `${qualifier.value}:${k}`
+}
+/** Off is a change too */
+function setOff() {
+  qualified.value = ''
+  commit()
 }
 
 /** the save body's value: '' when the editor holds no usable key */
@@ -87,6 +117,18 @@ const dirty = computed(() => {
 function displayValue(v: string | null | undefined): string {
   if (v === null || v === undefined) return ''
   return v === '' ? 'off · revisions untagged' : v
+}
+
+/** the global editor's effective note: what every project without its own
+ *  key reads. The editor's value (every change persists at once), EXCEPT
+ *  while the key fails the shape law or the last write was refused: the
+ *  editor's value is then NOT what the server holds, and the note names
+ *  the stored value (the last saved value standing, the same truth the
+ *  field's error tells; the note used to announce an invalid key as
+ *  effective: fix round 2, found in the item 2 pair) */
+function effectiveNote(): string {
+  const v = keyError.value || saveError.value ? globalRaw.value : saveValue()
+  return displayValue(v) || 'off · revisions untagged'
 }
 
 const layers = computed<InheritLayer[]>(() => {
@@ -117,9 +159,15 @@ function unwrapGlobal(raw: string | undefined): string | null {
   }
 }
 
-async function load() {
-  loading.value = true
-  manualDraft.value = false
+/** `seed` (the mount, a project change): the editor takes the stored
+ *  value and the Manual flag resets; after a write the planes are read
+ *  again WITHOUT the skeleton and WITHOUT touching the editor (a key
+ *  the user is typing into is never replaced under them) */
+async function load(seed = true) {
+  if (seed) {
+    loading.value = true
+    manualDraft.value = false
+  }
   try {
     const glob = api<{ data?: { name: string; value?: string }[] }>('/api/v1/settings')
       .then((res) => {
@@ -141,7 +189,7 @@ async function load() {
       projectRaw.value = null
     }
     await Promise.all([glob, proj])
-    qualified.value = (isProject.value ? projectRaw.value : globalRaw.value) ?? ''
+    if (seed) qualified.value = (isProject.value ? projectRaw.value : globalRaw.value) ?? ''
   } catch (err) {
     toast.error(failText('The version label setting did not load', err))
   } finally {
@@ -150,65 +198,80 @@ async function load() {
 }
 
 onMounted(load)
-watch(() => props.project, load)
+watch(() => props.project, () => load())
 
 // ── writes ────────────────────────────────────────────────────────────────
 
-async function save() {
-  if (keyError.value) {
-    toast.error(keyError.value)
-    return
-  }
-  saving.value = true
-  try {
-    if (isProject.value && props.project) {
-      await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings`, {
-        method: 'PUT',
-        body: { values: { [SETTING_KEY]: saveValue() } },
-      })
-    } else {
-      // the global runtime-settings row stores the JSON-encoded value
-      // (the Go reader unmarshals it as a JSON string)
-      await api('/api/v1/settings', {
-        method: 'PUT',
-        body: { name: SETTING_KEY, value: JSON.stringify(saveValue()), secret: false },
-      })
+function write(): void {
+  if (keyError.value || loading.value) return
+  queue.run(async () => {
+    // the gate again, when the write runs: a held write composes from the
+    // live state, and the key typed meanwhile may fail the shape law
+    if (keyError.value) return
+    saveError.value = ''
+    try {
+      if (isProject.value && props.project) {
+        await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings`, {
+          method: 'PUT',
+          body: { values: { [SETTING_KEY]: saveValue() } },
+        })
+      } else {
+        // the global runtime-settings row stores the JSON-encoded value
+        // (the Go reader unmarshals it as a JSON string)
+        await api('/api/v1/settings', {
+          method: 'PUT',
+          body: { name: SETTING_KEY, value: JSON.stringify(saveValue()), secret: false },
+        })
+      }
+      // silent on success; the planes are read again behind the scenes
+      await load(false)
+    } catch (err) {
+      saveError.value = failText('The version label was not saved', err)
     }
-    toast.success(
-      saveValue()
-        ? `Revisions now tag with ${saveValue()}`
-        : 'Revisions stay untagged (the version label is off)',
-    )
-    await load()
-  } catch (err) {
-    toast.error(failText('The version label was not saved', err))
-  } finally {
-    saving.value = false
-  }
+  })
+}
+
+/** a change of the standing setting: written when the key moved and passes the shape law */
+function commit(): void {
+  if (keyError.value || !dirty.value) return
+  write()
 }
 
 async function resetToInherit() {
-  if (!isProject.value || !props.project) return
+  const project = props.project
+  if (!isProject.value || !project) return
   if (!hasStored.value) {
     manualDraft.value = false
     qualified.value = globalRaw.value ?? ''
     return
   }
-  saving.value = true
-  try {
-    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/${SETTING_KEY}`, { method: 'DELETE' })
-    manualDraft.value = false
-    toast.success('This project inherits the global version label again')
-    await load()
-  } catch (err) {
-    toast.error(failText('The version label was not reset', err))
-  } finally {
-    saving.value = false
-  }
+  queue.run(async () => {
+    try {
+      await api(`/api/v1/projects/${encodeURIComponent(project)}/settings/${SETTING_KEY}`, { method: 'DELETE' })
+      manualDraft.value = false
+      toast.success('This project inherits the global version label again')
+      await load()
+    } catch (err) {
+      toast.error(failText('The version label was not reset', err))
+    }
+  })
 }
 
+/** the Manual switch is a change: the key seeds from the global plane and
+ *  writes at once (never a draft). With no stored row the switch writes
+ *  the seeded value DIRECTLY (the global key, or '' = Off): the value is
+ *  the switch's own act, so the row persists on the switch in EVERY case
+ *  (the UI review of round 1, item 3: through commit() the seeded ''
+ *  equalled the absent stored '', nothing was written, and a reload
+ *  flipped the row back to Inherit). With a stored row the switch has
+ *  nothing new to send; the editor opens on the stored key */
 function onMode(m: InheritMode) {
-  if (m === 'manual') manualDraft.value = true
+  if (m !== 'manual') return
+  manualDraft.value = true
+  if (!hasStored.value) {
+    qualified.value = globalRaw.value ?? ''
+    write()
+  }
 }
 </script>
 
@@ -218,18 +281,18 @@ function onMode(m: InheritMode) {
     aria-labelledby="cvl-h"
     data-testid="case-version-label-form"
   >
-    <header class="head">
-      <div>
-        <h2 id="cvl-h">
-          Case version label
-        </h2>
-        <p class="hint">
-          Which label kind or run property tags a case's manual revisions. Each
-          edit still increments the revision number; the tag rides beside it
-          (revision 7 at 2.4.1). Empty leaves revisions untagged.
-        </p>
-      </div>
-    </header>
+    <div class="head">
+      <TorPaneHeader
+        :level="2"
+        title="Case version label"
+      />
+      <p class="hint">
+        Which label kind or run property tags a case's manual revisions. Each
+        edit still increments the revision number; the tag rides beside it
+        (revision 7 at 2.4.1). Empty leaves revisions untagged. Every change
+        saves at once.
+      </p>
+    </div>
 
     <p
       v-if="loading"
@@ -248,7 +311,7 @@ function onMode(m: InheritMode) {
       scope="project"
       :mode="mode"
       :layers="layers"
-      :can-edit="!saving"
+      :can-edit="!loading"
       @update:mode="onMode"
       @reset="resetToInherit"
     >
@@ -282,7 +345,7 @@ function onMode(m: InheritMode) {
             title="No tag: revisions carry only their increment"
             data-qual="off"
             data-testid="cvl-qual-off"
-            @click="qualified = ''"
+            @click="setOff"
           >
             Off
           </button>
@@ -297,8 +360,10 @@ function onMode(m: InheritMode) {
             :value="keyPart"
             :disabled="!qualified"
             :aria-label="qualified ? `The ${qualifier} key` : 'The key (enable a qualifier first)'"
+            :aria-invalid="!!keyError"
             data-testid="cvl-key"
             @input="setKey(($event.target as HTMLInputElement).value)"
+            @change="commit"
           >
         </div>
         <p
@@ -314,21 +379,14 @@ function onMode(m: InheritMode) {
         >
           {{ QUALIFIERS.find((q) => q.value === qualifier)?.hint }}
         </p>
-        <div class="actions">
-          <button
-            class="btn primary"
-            type="button"
-            :disabled="saving || !dirty || !!keyError"
-            data-testid="cvl-save"
-            @click="save"
-          >
-            {{ saving ? 'Saving…' : 'Save' }}
-          </button>
-          <span
-            v-if="dirty"
-            class="dirty-note"
-          >unsaved changes</span>
-        </div>
+        <p
+          v-if="saveError"
+          class="key-err"
+          role="alert"
+          data-testid="cvl-save-error"
+        >
+          {{ saveError }}
+        </p>
       </div>
     </InheritableSetting>
 
@@ -366,7 +424,7 @@ function onMode(m: InheritMode) {
           title="No tag: revisions carry only their increment"
           data-qual="off"
           data-testid="cvl-qual-off"
-          @click="qualified = ''"
+          @click="setOff"
         >
           Off
         </button>
@@ -381,8 +439,10 @@ function onMode(m: InheritMode) {
           :value="keyPart"
           :disabled="!qualified"
           :aria-label="qualified ? `The ${qualifier} key` : 'The key (enable a qualifier first)'"
+          :aria-invalid="!!keyError"
           data-testid="cvl-key"
           @input="setKey(($event.target as HTMLInputElement).value)"
+          @change="commit"
         >
       </div>
       <p
@@ -398,24 +458,17 @@ function onMode(m: InheritMode) {
       >
         {{ QUALIFIERS.find((q) => q.value === qualifier)?.hint }}
       </p>
-      <div class="actions">
-        <button
-          class="btn primary"
-          type="button"
-          :disabled="saving || !dirty || !!keyError"
-          data-testid="cvl-save"
-          @click="save"
-        >
-          {{ saving ? 'Saving…' : 'Save' }}
-        </button>
-        <span
-          v-if="dirty"
-          class="dirty-note"
-        >unsaved changes</span>
-      </div>
+      <p
+        v-if="saveError"
+        class="key-err"
+        role="alert"
+        data-testid="cvl-save-error"
+      >
+        {{ saveError }}
+      </p>
       <p class="eff-note">
         Effective in every project without its own key:
-        <span class="tor-mono">{{ displayValue(saveValue()) || 'off · revisions untagged' }}</span>
+        <span class="tor-mono">{{ effectiveNote() }}</span>
       </p>
     </div>
   </section>
@@ -431,11 +484,6 @@ function onMode(m: InheritMode) {
   flex-direction: column;
   gap: var(--tor-space-3);
   box-shadow: var(--tor-shadow-sm);
-}
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .hint {
   margin: 4px 0 0;
@@ -522,6 +570,12 @@ function onMode(m: InheritMode) {
   opacity: 0.55;
   cursor: default;
 }
+/* an invalid key paints its field: the house invalid-border rule the
+   other forms carry (MetricsSettingsForm, LinkTypesEditor,
+   ReportDefaultsForm, RequirementsConfigForm) */
+.key-in[aria-invalid='true'] {
+  border-color: var(--color-intent-danger-text);
+}
 .key-err {
   margin: 0;
   color: var(--color-intent-danger-text);
@@ -532,37 +586,6 @@ function onMode(m: InheritMode) {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
   max-width: 64ch;
-}
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  border-top: 1px solid var(--color-border-subtle);
-  padding-top: var(--tor-space-2);
-}
-.btn {
-  height: 28px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.btn.primary {
-  background: var(--color-intent-primary-bg);
-  border-color: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-on-bg);
-}
-.btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.dirty-note {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
 }
 .eff-note {
   margin: 0;

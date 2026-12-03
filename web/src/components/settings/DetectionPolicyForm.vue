@@ -8,9 +8,21 @@
  * Fallback, Suggestions; `pinnable` is never passed: the chain is fixed
  * and no /source write exists for this key), the carried detectors map
  * and the two formula knobs stated (never edited here), the live
- * sentence, and the actions: Save (the PUT; dirty, clean, something
- * set), Stop overriding (the DELETE of the key; the draft sets nothing
- * and a row is stored), Discard changes.
+ * sentence, and the actions: Stop overriding (the DELETE of the key;
+ * the draft sets nothing and a row is stored).
+ *
+ * AUTOSAVE (add-ui-page-anatomy task 4.F, design 10: the owner's
+ * "Autosave"): the policy is a standing setting, so every change
+ * persists at once with no pending state (no Save button, no "unsaved
+ * changes" note, no Discard). A change the guard blocks is never
+ * written (the issue names why) and writes itself once the guard
+ * passes; the Manual switch is a change (it seeds from the effective
+ * value and writes); Inherit is a change (a PUT without the field, or
+ * nothing to PUT when the draft sets nothing: then Stop overriding is
+ * the way). A write is silent on success and moves the stored state to
+ * what it sent without a reload (the skeleton never flashes on a
+ * change); a refusal is the inline alert with focus moved to it, the
+ * row it names marked, the draft kept.
  *
  * THE ROUND-TRIP (D2): the layer is COMPOSED field by field from the
  * draft (a field on Inherit is omitted, never sent as null); the stored
@@ -53,9 +65,12 @@ import { canMaintainProject } from '@/lib/collab'
 import { errorLine, errorText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useAuthStore } from '@/stores/auth'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import { useToastStore } from '@/stores/toast'
+import { useWriteQueue } from './autosave'
 import DetectionPolicyActiveTypes from './DetectionPolicyActiveTypes.vue'
 import DetectionPolicyChain from './DetectionPolicyChain.vue'
+import DetectionPolicyIssue from './DetectionPolicyIssue.vue'
 import DetectionPolicyInheritedPlugins from './DetectionPolicyInheritedPlugins.vue'
 import InheritableSetting from './InheritableSetting.vue'
 import type { InheritMode } from './inheritable'
@@ -91,6 +106,7 @@ import {
   tier0Of,
   viewOf,
   type PluginNoteContexts,
+  type GuardIssue,
   type PolicyDraft,
   type PolicyField,
 } from './detectionPolicy'
@@ -168,7 +184,8 @@ watch(
 // ── the draft ──────────────────────────────────────────────────────────
 
 const draft = ref<PolicyDraft>(emptyDraft())
-const saving = ref(false)
+/** the PUT queue: one write at a time; a change during a write is held and composed when it runs */
+const queue = useWriteQueue()
 const alertText = ref('')
 const refused = ref<string[]>([])
 const alertEl = ref<HTMLElement | null>(null)
@@ -185,7 +202,8 @@ function seed(): void {
     : emptyDraft()
 }
 
-/** Manual starts from the EFFECTIVE value: the switch never changes behavior by itself */
+/** Manual starts from the EFFECTIVE value (the switch never changes
+ *  behavior by itself) and is a change: it writes at once */
 function goManual(field: PolicyField): void {
   const fields = read.value?.fields
   if (!fields || !canEdit.value) return
@@ -195,8 +213,11 @@ function goManual(field: PolicyField): void {
 function goInherit(field: PolicyField): void {
   setField(field, undefined)
 }
+/** every move of the draft is a change (the chain's and the checklist's
+ *  emits land here): written when the gate is open, held when not */
 function setField(field: PolicyField, value: string | string[] | undefined): void {
   draft.value = { ...draft.value, [field]: value }
+  commit()
 }
 function onMode(field: PolicyField, mode: InheritMode): void {
   if (mode === 'manual') goManual(field)
@@ -214,15 +235,23 @@ const view = computed(() => (read.value ? viewOf(draft.value, read.value.fields)
 const issues = computed(() =>
   read.value ? guardIssues(draft.value, { limits: limits.value, candidates: candidates.value, candidatesState: candidatesState.value }, storedLayer.value) : [],
 )
+/** the guard's issues AT THE FIELD (the UI review of round 1, item 2; design 10):
+ *  an issue about a row renders inside that row, under its control, which
+ *  is marked aria-invalid while it has one; the issues about the whole
+ *  policy (`field === 'body'`) stay in the foot list */
+const issuesFor = (field: PolicyField): GuardIssue[] => issues.value.filter((i) => i.field === field)
+const bodyIssues = computed(() => issues.value.filter((i) => i.field === 'body'))
 const notes = computed(() => (read.value ? guardNotes(draft.value, read.value.fields) : []))
 const dirty = computed(() => (read.value ? draftIsDirty(draft.value, storedLayer.value) : false))
 const setsAny = computed(() => draftSetsAny(draft.value))
 const rowStored = computed(() => Boolean(read.value?.stored))
 const editable = computed(() => dialect.value === 'detection' || dialect.value === 'none')
 
-/** Save: dirty, clean, something to send (a field set, or the carried
- *  detectors map alone: design.md §10 item 3), and the caller may write */
-const canSave = computed(
+/** the write's gate: dirty, clean (no issue), something to send (a field
+ *  set, or the carried detectors map alone: design.md §10 item 3), and
+ *  the caller may write. A change that passes it writes at once; a change
+ *  the guard blocks is held in the draft and writes when the gate opens */
+const canWrite = computed(
   () => canEdit.value && editable.value && dirty.value && composeBody(draft.value, storedLayer.value) !== null && issues.value.length === 0,
 )
 /** Stop overriding: the draft sets nothing and a row is stored */
@@ -369,56 +398,65 @@ async function showRefusal(err: unknown, fallback: string): Promise<void> {
   alertEl.value?.focus()
 }
 
-async function save(): Promise<void> {
-  if (!canSave.value || saving.value) return
-  const body = composeBody(draft.value, storedLayer.value)
-  if (!body) return
-  saving.value = true
-  alertText.value = ''
-  refused.value = []
-  try {
-    await api(settingsPath.value, { method: 'PUT', body })
-    toast.success(COPY.saved)
-    await load()
-  } catch (err) {
-    await showRefusal(err, COPY.notSaved)
-  } finally {
-    saving.value = false
-  }
+/** the write: the body composed when it RUNS (a held write carries every
+ *  change made meanwhile); silent on success; the stored state moves to
+ *  what was sent, in place (the read's own fields need no reload: every
+ *  row on Manual reads the draft, the Inherit previews the planes above) */
+function write(): void {
+  queue.run(async () => {
+    if (!canWrite.value || !read.value) return
+    const body = composeBody(draft.value, storedLayer.value)
+    if (!body) return
+    alertText.value = ''
+    refused.value = []
+    try {
+      await api(settingsPath.value, { method: 'PUT', body })
+      const layer = (body as { values: { fingerprint_policy: Record<string, unknown> } }).values.fingerprint_policy
+      read.value = { ...read.value, stored: { ...(read.value.stored ?? { updatedAt: '', updatedBy: '' }), dialect: 'detection', layer } }
+    } catch (err) {
+      await showRefusal(err, COPY.notSaved)
+    }
+  })
 }
+
+/** a change of the policy: written when the gate is open; held when the
+ *  guard blocks it (the write comes when the guard passes: the watch below) */
+function commit(): void {
+  if (canWrite.value) write()
+}
+
+/** the candidates read landing IS a held change's chance to write: a tick
+ *  made while the list was unknown (the guard's issue) writes when the
+ *  read answers, and after a Retry. The draft's own moves commit through
+ *  setField; this watch never doubles a change's write */
+watch([candidatesState, candidates, runtime], () => commit())
 
 const stopOpen = ref(false)
 /** the per-detector settings the DELETE would take with the key */
 const stopDropsText = computed(() => (carried.value ? COPY.stopDropsMap(Object.keys(carried.value).length, Object.keys(carried.value).join(', ')) : ''))
 /** Stop overriding: with a carried map the whole key goes, so it asks first */
 function askStop(): void {
-  if (!canEdit.value || saving.value) return
+  if (!canEdit.value || queue.isBusy()) return
   if (carried.value) stopOpen.value = true
   else void stopOverriding()
 }
 
 async function stopOverriding(): Promise<void> {
   stopOpen.value = false
-  if (!canEdit.value || saving.value) return
-  saving.value = true
-  alertText.value = ''
-  try {
-    await api(`${settingsPath.value}/fingerprint_policy`, { method: 'DELETE' })
-    toast.success(COPY.stopped)
-    // the stored row is gone: the read answers without it
-    await load()
-  } catch (err) {
-    await showRefusal(err, COPY.notStopped)
-  } finally {
-    saving.value = false
-  }
+  if (!canEdit.value) return
+  queue.run(async () => {
+    alertText.value = ''
+    try {
+      await api(`${settingsPath.value}/fingerprint_policy`, { method: 'DELETE' })
+      toast.success(COPY.stopped)
+      // the stored row is gone: the read answers without it
+      await load()
+    } catch (err) {
+      await showRefusal(err, COPY.notStopped)
+    }
+  })
 }
 
-function discard(): void {
-  seed()
-  alertText.value = ''
-  refused.value = []
-}
 
 /** the help: the guide's own section, a new tab (the docs-link law) */
 const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
@@ -428,18 +466,16 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
   <section
     ref="formEl"
     class="card"
-    aria-labelledby="detection-policy-title"
+    :aria-label="COPY.cardTitle"
     data-testid="detection-policy-form"
   >
-    <header class="card-head">
-      <div>
-        <h3 id="detection-policy-title">
-          {{ COPY.cardTitle }}
-        </h3>
-        <p class="card-sub">
-          {{ COPY.cardIntro }}
-        </p>
-      </div>
+    <div class="card-head">
+      <TorPaneHeader
+        :level="2"
+        :title="COPY.cardTitle"
+        class="topic-head"
+        data-testid="detection-policy-title"
+      />
       <a
         :href="helpHref"
         target="_blank"
@@ -450,7 +486,10 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         name="external"
         :size="12"
       /></a>
-    </header>
+    </div>
+    <p class="card-sub">
+      {{ COPY.cardIntro }} Every change saves at once.
+    </p>
 
     <TorSkeleton v-if="loading" />
     <TorErrorState
@@ -692,8 +731,16 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
             :focus="focus"
             :warning="read.vocabulary.types.find((t) => t.name === 'assertion_strict')?.warning ?? ''"
             :refused="refused"
+            :aria-invalid="issuesFor('enabled').length ? 'true' : undefined"
             @update:model-value="setField('enabled', $event)"
             @retry-candidates="loadCandidates"
+          />
+          <!-- the guard's issues about this row, at the row (item 2) -->
+          <DetectionPolicyIssue
+            v-for="(issue, i) in issuesFor('enabled')"
+            :key="i"
+            :issue="issue"
+            @retry="loadCandidates"
           />
         </InheritableSetting>
 
@@ -710,35 +757,30 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
           :can-edit="canEdit"
           :notes="notes"
           :candidates-state="candidatesState"
+          :issues="issues"
           @manual="goManual"
           @reset="goInherit"
           @update="setField"
+          @retry-candidates="loadCandidates"
         />
 
-        <!-- the guard: what blocks the save, each naming its entry -->
+        <!-- the guard: what blocks the write about the WHOLE policy (the
+             unresolved candidates, the byte cap); an issue about a row
+             renders at that row (item 2) -->
         <ul
-          v-if="issues.length"
+          v-if="bodyIssues.length"
           class="dp-issues"
           aria-label="What blocks saving"
           data-testid="detection-policy-issues"
         >
           <li
-            v-for="(issue, i) in issues"
+            v-for="(issue, i) in bodyIssues"
             :key="i"
           >
-            <span
-              class="dp-issue-text"
-              data-testid="detection-policy-issue"
-            >{{ issue.message }}</span>
-            <button
-              v-if="issue.retry"
-              type="button"
-              class="tor-btn small ghost tor-ring-inset tor-hit dp-issue-retry"
-              data-testid="detection-policy-issues-retry"
-              @click="loadCandidates"
-            >
-              {{ COPY.retry }}
-            </button>
+            <DetectionPolicyIssue
+              :issue="issue"
+              @retry="loadCandidates"
+            />
           </li>
         </ul>
 
@@ -754,46 +796,23 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
           {{ alertText }}
         </p>
 
+        <!-- Stop overriding is the one act that is not a standing setting's
+             change (the DELETE of the key); the policy's own changes write
+             themselves (design 10), so there is no Save, no unsaved note,
+             no Discard -->
         <div
-          v-if="canEdit"
+          v-if="canEdit && showStop"
           class="actions"
         >
           <button
             type="button"
-            class="tor-btn primary tor-ring-inset tor-hit"
-            :disabled="!canSave || saving"
-            :title="canSave ? '' : issues.length ? issues[0]!.message : ''"
-            data-testid="detection-policy-save"
-            @click="save"
-          >
-            {{ saving ? COPY.saving : COPY.save }}
-          </button>
-          <button
-            v-if="showStop"
-            type="button"
             class="tor-btn ghost tor-ring-inset tor-hit"
-            :disabled="saving"
+            :disabled="queue.busy.value"
             data-testid="detection-policy-stop"
             @click="askStop"
           >
             {{ COPY.stopOverriding }}
           </button>
-          <button
-            v-if="canEdit && dirty"
-            type="button"
-            class="tor-btn ghost tor-ring-inset tor-hit"
-            data-testid="detection-policy-discard"
-            @click="discard"
-          >
-            {{ COPY.discard }}
-          </button>
-          <span
-            v-if="dirty"
-            class="dp-unsaved"
-            data-testid="detection-policy-unsaved"
-          >
-            {{ COPY.unsaved }}
-          </span>
         </div>
       </template>
 
@@ -806,7 +825,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
           v-if="showStop"
           type="button"
           class="tor-btn ghost tor-ring-inset tor-hit"
-          :disabled="saving"
+          :disabled="queue.busy.value"
           data-testid="detection-policy-stop"
           @click="askStop"
         >
@@ -854,7 +873,6 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         <button
           type="button"
           class="tor-btn primary tor-ring-inset tor-hit"
-          :disabled="saving"
           data-testid="detection-policy-stop-ok"
           @click="stopOverriding"
         >
@@ -954,11 +972,6 @@ export default { name: 'DetectionPolicyForm' }
   justify-content: space-between;
   gap: var(--tor-space-3);
   flex-wrap: wrap;
-}
-.card-head h3 {
-  margin: 0;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
 }
 .card-sub {
   margin: 2px 0 0;
@@ -1079,16 +1092,10 @@ export default { name: 'DetectionPolicyForm' }
   color: var(--color-intent-danger-text);
   max-width: 72ch;
 }
-.dp-issue-text {
-  /* beside the Retry at desktop (it wraps below only when the line is too narrow) */
-  flex: 1 1 16ch;
-  min-width: 0;
-}
-.dp-issues li {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px var(--tor-space-3);
+/* each issue's line (the text beside its Retry) is DetectionPolicyIssue's
+   own; in the list the items carry no gap of their own (the list's pitch) */
+.dp-issues .dp-issue {
+  margin: 0;
 }
 .dp-alert {
   margin: 0;
@@ -1109,10 +1116,6 @@ export default { name: 'DetectionPolicyForm' }
   gap: var(--tor-space-2);
   border-top: 1px solid var(--color-border-subtle);
   padding-top: var(--tor-space-3);
-}
-.dp-unsaved {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
 }
 
 .dp-rw {

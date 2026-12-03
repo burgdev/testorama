@@ -4,6 +4,12 @@
  * template vars with locked rows read-only + the env allowlist, the
  * vars-file error notice, and the users-&-groups entry card (M3 fills
  * the surface — M1 shows no dead link).
+ *
+ * The sonnet code review of round 1, item 3 (fix round 2): the write
+ * queue keeps the LAST held write, and `writeRow(name)` carried only its
+ * own row's draft, so of rows a, b, c committed within one round trip,
+ * b's edit (its held write replaced by c's) never reached the server.
+ * The write composes its body from EVERY dirty draft when it runs.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -114,12 +120,20 @@ describe('Integrations — template variables (TemplateVarsEditor, mounted direc
     expect(w.text()).toContain('{env.HOME}')
   })
 
-  it('saving a var PUTs the full editable set (locked rows ride along server-side)', async () => {
+  it('a committed var PUTs the full editable set at once (autosave, design 10: no var-save; locked rows ride along server-side)', async () => {
     const w = mount(TemplateVarsEditor, { attachTo: document.body })
     await flushPromises()
+    // the pending-state grammar is gone
+    expect(w.find('[data-testid="var-save-base_url"]').exists()).toBe(false)
+    expect(w.text()).not.toMatch(/\bSave\b|unsaved/)
     const valueInputs = w.findAll('input[aria-label^="Value of"]')
-    await valueInputs[0].setValue('https://qa.example')
-    await w.find('[data-testid="var-save-base_url"]').trigger('click')
+    // typing alone never writes: the value commits on its change (blur or Enter)
+    ;(valueInputs[0]!.element as HTMLInputElement).value = 'https://qa.'
+    await valueInputs[0]!.trigger('input')
+    await flushPromises()
+    expect(apiMock.mock.calls.find(([p, o]) => p === '/api/v1/config/vars' && (o as { method?: string })?.method === 'PUT')).toBeUndefined()
+    // setValue fires input + change: the native commit
+    await valueInputs[0]!.setValue('https://qa.example')
     await flushPromises()
     const call = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/config/vars' && (o as { method?: string })?.method === 'PUT')
     expect(call?.[1]).toEqual(
@@ -132,6 +146,54 @@ describe('Integrations — template variables (TemplateVarsEditor, mounted direc
         },
       }),
     )
+  })
+
+  it('rows a, b, c committed within one round trip all reach the server (the code review, item 3: the held write composes from every dirty draft)', async () => {
+    // the server's list, the read echoing what the last PUT wrote
+    let server = [
+      { name: 'a', value: '1', description: '', locked: false },
+      { name: 'b', value: '2', description: '', locked: false },
+      { name: 'c', value: '3', description: '', locked: false },
+    ]
+    const pending: Array<() => void> = []
+    const bodies: Array<{ vars: { name: string; value: string }[] }> = []
+    apiMock.mockImplementation((path: string, init?: { method?: string; body?: { vars: typeof server } }) => {
+      if (path === '/api/v1/config/vars' && init?.method === 'PUT') {
+        bodies.push(init.body!)
+        return new Promise((resolve) => pending.push(() => {
+          server = init.body!.vars
+          resolve({ data: { vars: server, env: [] } })
+        }))
+      }
+      if (path === '/api/v1/config/vars') return Promise.resolve({ data: { vars: server, env: [] } })
+      return Promise.resolve({})
+    })
+    const w = mount(TemplateVarsEditor, { attachTo: document.body })
+    await flushPromises()
+    const value = (name: string) => w.find(`input[aria-label="Value of ${name}"]`)
+    const puts = () => bodies.map((b) => b.vars.map((v) => `${v.name}=${v.value}`).join(','))
+    // a commits: PUT 1 in flight
+    await value('a').setValue('A')
+    await flushPromises()
+    expect(puts()).toEqual(['a=A,b=2,c=3'])
+    // b commits: held behind PUT 1
+    await value('b').setValue('B')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    // c commits: the LAST held write wins
+    await value('c').setValue('C')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    // PUT 1 lands; the held write runs
+    pending.shift()?.()
+    await flushPromises()
+    expect(bodies).toHaveLength(2)
+    // every row's edit reached the wire: b's rode the write c's commit held
+    expect(puts()[1]).toBe('a=A,b=B,c=C')
+    // the editor agrees with the server: no row left dirty, no error
+    expect((value('b').element as HTMLInputElement).value).toBe('B')
+    expect(w.find('[data-testid^="var-error-"]').exists()).toBe(false)
+    w.unmount()
   })
 
   it('shows the vars-file error notice when present (visible, not fatal)', async () => {

@@ -138,7 +138,7 @@ describe('the states of §5', () => {
     expect(input.checked).toBe(true)
     expect(input.disabled).toBe(true)
     expect(text('[data-testid="detection-policy-type-js:p.gone"]')).toContain(
-      'Stored on this project, but no live detector answers this name for this project any more. It may have been deleted, or the project moved to another space. Remove it to save.',
+      'Stored on this project, but no live detector answers this name for this project any more. It may have been deleted, or the project moved to another space. Remove it to save the other changes.',
     )
     // the disabled checkbox emits nothing
     await setTick('js:p.gone', false)

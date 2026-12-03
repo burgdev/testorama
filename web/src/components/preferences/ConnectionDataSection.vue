@@ -90,7 +90,7 @@ function onPrefsImported() {
     <div class="rows">
       <SettingRow
         label="API key"
-        help="A bearer key this browser sends with every request. A credential, not a preference — it never syncs."
+        help="A bearer key this browser sends with every request. A credential, not a preference: it never syncs."
       >
         <div class="key-slot">
           <input
@@ -238,11 +238,6 @@ function onPrefsImported() {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-h2 {
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  margin: 0;
 }
 .section-desc {
   margin: 0 0 var(--tor-space-2);

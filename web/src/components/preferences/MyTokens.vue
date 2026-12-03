@@ -34,6 +34,7 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import TorCopyButton from '@/components/ui/TorCopyButton.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import type { PatToken } from '@/api/types'
 
 const toast = useToastStore()
@@ -156,20 +157,11 @@ function revokeCopy(t: PatToken): string {
 </script>
 
 <template>
-  <section
+  <TorSection
     class="card"
-    aria-labelledby="tk-h"
+    title="My tokens"
   >
-    <header class="head">
-      <div>
-        <h2 id="tk-h">
-          My tokens
-        </h2>
-        <p class="hint">
-          Personal access tokens are API keys capped at your own effective
-          scopes at mint. The secret is shown exactly once.
-        </p>
-      </div>
+    <template #aside>
       <button
         v-if="!unavailable"
         class="primary"
@@ -183,7 +175,11 @@ function revokeCopy(t: PatToken): string {
         />
         Mint token
       </button>
-    </header>
+    </template>
+    <p class="hint">
+      Personal access tokens are API keys capped at your own effective
+      scopes at mint. The secret is shown exactly once.
+    </p>
 
     <!-- the MCP endpoint row: what an agent client needs besides a
          token — the hosted /mcp URL (copy button, docs pointer) -->
@@ -346,10 +342,10 @@ function revokeCopy(t: PatToken): string {
          for acting on a form; the stack owns Esc, focus and the mask) -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
     <TorDialog transient :open="mintOpen"
-      title="Mint a personal token"
-      :width="480"
-      data-testid="pat-mint-dialog"
-      @update:open="(v: boolean) => (mintOpen = v)"
+               title="Mint a personal token"
+               :width="480"
+               data-testid="pat-mint-dialog"
+               @update:open="(v: boolean) => (mintOpen = v)"
     >
       <label class="field">
         <span>Name <em>(required)</em></span>
@@ -406,12 +402,12 @@ function revokeCopy(t: PatToken): string {
          way out. Done takes focus on entry (TorDialog's autofocus pass) -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
     <TorDialog transient :open="!!revealed"
-      title="Token minted"
-      :width="480"
-      data-testid="pat-reveal"
-      :dirty="() => !!revealed"
-      dirty-label="The token is shown only once — close without saving it?"
-      @update:open="(v: boolean) => { if (!v) revealed = null }"
+               title="Token minted"
+               :width="480"
+               data-testid="pat-reveal"
+               :dirty="() => !!revealed"
+               dirty-label="The token is shown only once: close without saving it?"
+               @update:open="(v: boolean) => { if (!v) revealed = null }"
     >
       <p class="onetime">
         This is the only time the full token is shown: store it now.
@@ -435,27 +431,20 @@ function revokeCopy(t: PatToken): string {
         </button>
       </template>
     </TorDialog>
-  </section>
+  </TorSection>
 </template>
 
 <style scoped>
+/* the card is the TorSection (the heading is the primitive's: its head
+   owns the room under it, so the card's own flex gap is gone) */
 .card {
+  min-width: 0;
+}
+/* the card's rows keep their rhythm inside the section's body */
+.card :deep(.tor-section-body) {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-.head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--tor-space-3);
-}
-.head > div {
-  flex: 1;
-}
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .hint {
   margin: 4px 0 0;

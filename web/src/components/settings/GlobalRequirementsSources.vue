@@ -19,6 +19,7 @@ import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import TorInlineForm from '@/components/ui/TorInlineForm.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 
@@ -168,11 +169,13 @@ function removeCopy(s: ReqSourceRow): string {
     aria-labelledby="grs-h"
     data-testid="global-req-sources"
   >
-    <header class="head">
+    <div class="head">
       <div>
-        <h2 id="grs-h">
-          Traceability sources
-        </h2>
+        <TorPaneHeader
+          id="grs-h"
+          :level="2"
+          title="Traceability sources"
+        />
         <p class="hint">
           The base list every project inherits. Projects add their own
           sources and hide globals they don't use; they never edit these
@@ -192,7 +195,7 @@ function removeCopy(s: ReqSourceRow): string {
         />
         Add source
       </button>
-    </header>
+    </div>
 
     <!-- the create form (I3, audit cluster 2): the ONE inline-form
          primitive owns the well, the labels and the field fills -->
@@ -384,7 +387,6 @@ function removeCopy(s: ReqSourceRow): string {
 }
 .head { display: flex; align-items: flex-start; gap: var(--tor-space-3); }
 .head > div { flex: 1; }
-.head h2 { margin: 0; font-size: var(--tor-text-base); font-weight: 600; }
 .hint { margin: 4px 0 0; font-size: var(--tor-text-sm); color: var(--color-text-muted); max-width: 68ch; }
 .state { margin: 0; font-size: var(--tor-text-sm); color: var(--color-text-muted); }
 .state.bad { color: var(--color-intent-danger-text); }

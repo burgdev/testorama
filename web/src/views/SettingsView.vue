@@ -19,6 +19,17 @@
  * inherited at every level). Inheritable rows state their source and
  * effective value through InheritableSetting; this view only picks
  * WHICH plane a pane edits.
+ *
+ * THE ANATOMY (add-ui-page-anatomy task 4.F, design 1): the page name
+ * on TorPageHeader (the h1; the scope sentence its one-line description,
+ * the rest behind the "?" trigger), the scope switch under it, the
+ * sub-nav and the topic column. Each topic's heading is a
+ * TorPaneHeader level 2 rendered by the topic's own component (an h2 at
+ * the pane rule, visibly above the row-group labels); its title row
+ * carries no inset here (the rule below): the topics are cards, three
+ * with a 16px inset of their own, and the heading's first glyph must
+ * share the content's x in every one of them. The header owns the
+ * space below it, so the page's own gap starts at the scope row.
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -28,6 +39,7 @@ import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
 import { useProjectsStore } from '@/stores/projects'
 import ScopeEmptyState from '@/components/settings/ScopeEmptyState.vue'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
+import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 
 // section components (re-mounted by section + scope target)
 import ReportDefaultsForm from '@/components/settings/ReportDefaultsForm.vue'
@@ -323,15 +335,11 @@ function onEmptyNavigate(query: Record<string, string>) {
 
 <template>
   <section class="settings">
-    <header class="head">
-      <h1 class="title">
-        Settings
-      </h1>
-      <p class="sub">
-        Scopes stack global → space → project; explicit beats inherited.
-        Topics stay in place at every scope. My account is yours alone.
-      </p>
-    </header>
+    <TorPageHeader title="Settings">
+      <template #description>
+        Scopes stack global → space → project; explicit beats inherited. Topics stay in place at every scope. My account is yours alone.
+      </template>
+    </TorPageHeader>
 
     <!-- the SCOPE SWITCHER: what these settings apply to -->
     <div
@@ -775,24 +783,10 @@ export default { name: 'SettingsView' }
 .settings {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-4);
+  /* the page header owns the space below it (TorPageHeader's own
+     margin-block-end); the rows under the scope row keep their gap */
+  gap: 0;
   max-width: 1080px;
-}
-.head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-tight);
-}
-.sub {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
 }
 
 /* the scope switcher: segmented control + the which-one select */
@@ -846,6 +840,19 @@ export default { name: 'SettingsView' }
   grid-template-columns: 220px 1fr;
   gap: var(--tor-space-6);
   align-items: start;
+  margin-top: var(--tor-space-4);
+}
+
+/* THE TOPIC HEADS (TorPaneHeader level 2, rendered by each topic
+   component): the title row carries no inset inside a Settings topic.
+   The primitive's 12px is the pane's (there to meet the list rows'
+   inset); a topic is a card, three of them with a 16px inset of their
+   own, so the head is neither hung (the Defects overview's bleed would
+   push the glyph 12px past a padded card's content edge) nor padded:
+   zeroed, the h2's first glyph and the rows below share one x in every
+   topic, and the heading sits where the hand h2 did */
+.settings-body :deep(.tor-pane-header-titlerow) {
+  padding: 0;
 }
 
 /* the left nav: the scope caption + topics, then My account */
@@ -916,6 +923,7 @@ export default { name: 'SettingsView' }
 
 .about {
   border-top: 1px solid var(--color-border-subtle);
+  margin-top: var(--tor-space-4);
   padding-top: var(--tor-space-4);
 }
 .about dl {

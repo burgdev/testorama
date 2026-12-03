@@ -12,13 +12,36 @@
  *                   table) — constrained to the active tabs above, fed
  *                   by the server's own group-by options
  *                   (GET /results/group-by), never a hand-list.
+ *
+ * AUTOSAVE (add-ui-page-anatomy task 4.F, design 10: the owner's
+ * "Autosave"): standing settings, so every change persists at once with
+ * no pending state (no "Save tabs", no "Save hierarchies", no success
+ * toast). The Manual switch is itself a change that persists on the
+ * switch (the tabs it opens then write each of their own changes); a
+ * tab add, remove or move writes; Inherit is the DELETE. A hierarchy's
+ * name commits on its change (blur or Enter), a level on its field's
+ * blur, an icon pick on its change; the client's shape law gates the
+ * write: an incomplete hierarchy (a name missing, a level empty, a
+ * level repeated) is never written, its error at its field, the last
+ * saved value standing, and the write lands on the commit that
+ * completes it. A refused write shows its error at the row and the
+ * fields keep the user's text.
+ *
+ * ONE WRITE for the two keys (`writeGrouping`), composed when it RUNS
+ * (the sonnet code review of round 1, items 2 and 3): the queue keeps
+ * the last held write, so a hierarchies write held behind one in flight
+ * and replaced by a later tab act still carries the hierarchies; and
+ * the shape law is re-checked when the write runs, so an incomplete
+ * hierarchy committed meanwhile is never written.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { NAutoComplete, NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
-import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import { useToastStore } from '@/stores/toast'
+import { useWriteQueue } from './autosave'
 import InheritableSetting from './InheritableSetting.vue'
 import type { InheritLayer, InheritMode } from './inheritable'
 import type { ReportSettings } from '@/api/types'
@@ -36,8 +59,13 @@ const toast = useToastStore()
 const current = ref('')
 const options = ref<{ label: string; value: string }[]>([])
 const loading = ref(true)
-const saving = ref(false)
 const loadedGroupBy = ref('')
+/** the refused writes' errors, each at its row (the fields keep the user's text) */
+const groupByError = ref('')
+const tabsError = ref('')
+const customsError = ref('')
+/** one write at a time per setting: the three settings never race each other's read */
+const queue = useWriteQueue()
 
 /** the grouping_options tab vocabulary — the setting's accepted values
  *  (validated server-side; the honest 400 lists the same set). FILES is
@@ -64,16 +92,16 @@ const tabLabel = (token: string) => {
  *  server had when the form loaded — save() compares against it */
 const tabs = ref<string[]>(['suites'])
 const loadedTabs = ref<string[]>(['suites'])
-const savingTabs = ref(false)
 /** does a grouping_options row exist at this project? (no row = the
  *  built-in Suites-only default answers — the inherit mode) */
 const hasStoredTabs = ref(false)
-/** Manual picked while nothing is stored yet: the editor opens as a
- *  draft; Save tabs commits it (mode flips back if left unsaved) */
-const manualDraft = ref(false)
+/** the Manual intent while nothing is stored: the switch WRITES at once,
+ *  so this outlives only a refused write (the editor stays open on its
+ *  error; it is never an unsaved draft) */
+const manualIntent = ref(false)
 
 const groupingMode = computed<InheritMode>(() =>
-  manualDraft.value || hasStoredTabs.value ? 'manual' : 'inherit')
+  manualIntent.value || hasStoredTabs.value ? 'manual' : 'inherit')
 
 /** the resolution chain for the grouping row, outermost first, this
  *  project last (space/global layers join here when their stores land) */
@@ -87,32 +115,36 @@ const groupingLayers = computed<InheritLayer[]>(() => [
   },
 ])
 
+/** the Manual switch is a change that persists on the switch: the tabs
+ *  (the built-in default list when nothing is stored) are written at once */
 function onGroupingMode(mode: InheritMode) {
-  if (mode === 'manual') manualDraft.value = true
+  if (mode !== 'manual') return
+  manualIntent.value = true
+  writeGrouping()
 }
 
-/** dropping the override: a PURE draft (Manual opened, nothing stored,
- *  never saved) folds back locally — the server 404s a DELETE for a
- *  missing key and there is nothing to delete anyway (review round);
- *  a stored row issues a DELETE and reloads, every report renders the
- *  built-in Suites-only default again */
+/** dropping the override: a stored row issues a DELETE and the read
+ *  reloads, every report renders the built-in Suites-only default again;
+ *  with nothing stored (a Manual whose write was refused) the editor
+ *  folds locally: the server 404s a DELETE for a missing key and there
+ *  is nothing to delete */
 async function resetTabs() {
   if (!hasStoredTabs.value) {
-    manualDraft.value = false
+    manualIntent.value = false
     tabs.value = [...loadedTabs.value]
     return
   }
-  savingTabs.value = true
-  try {
-    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/grouping_options`, { method: 'DELETE' })
-    manualDraft.value = false
-    await load()
-    toast.success('Grouping tabs now inherit: reports render the built-in default')
-  } catch (err) {
-    toast.error(failText('Grouping tabs not reset', err))
-  } finally {
-    savingTabs.value = false
-  }
+  queue.run(async () => {
+    tabsError.value = ''
+    try {
+      await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/grouping_options`, { method: 'DELETE' })
+      manualIntent.value = false
+      await load(false)
+      toast.success('Grouping tabs now inherit: reports render the built-in default')
+    } catch (err) {
+      tabsError.value = failText('Grouping tabs not reset', err)
+    }
+  })
 }
 
 const inactiveTabs = computed(() =>
@@ -137,7 +169,6 @@ interface CustomGrouping {
 }
 const customs = ref<CustomGrouping[]>([])
 const loadedCustoms = ref<CustomGrouping[]>([])
-const savingCustoms = ref(false)
 /** the autocomplete source: the project's label registry (the spec's
  *  "autocomplete from the project's EXISTING label keys") */
 const labelKeys = ref<string[]>([])
@@ -167,6 +198,8 @@ function levelOptions(g: CustomGrouping, i: number): { label: string; value: str
     .map((k) => ({ label: k, value: k }))
 }
 
+/** New hierarchy opens an empty one: nothing valid to write yet (the
+ *  name field says so at the field); the fields' commits write */
 function addCustom() {
   if (customs.value.length >= CUSTOM_MAX_COUNT) return
   const base = 'hierarchy'
@@ -176,19 +209,24 @@ function addCustom() {
   customs.value = [...customs.value, { id, name: '', levels: ['', ''] }]
 }
 
+/** a removal is a change: written at once */
 function removeCustom(id: string) {
   customs.value = customs.value.filter((c) => c.id !== id)
   // the token goes with the definition (the editor never leaves a stale
   // token for the read side to self-heal)
   tabs.value = tabs.value.filter((t) => t !== `custom:${id}`)
+  commitCustoms()
 }
 
+/** a level added is a change (the new level is empty: gated until filled) */
 function addLevel(g: CustomGrouping) {
   if (g.levels.length < CUSTOM_MAX) g.levels = [...g.levels, '']
+  commitCustoms()
 }
 
 function removeLevel(g: CustomGrouping, i: number) {
   if (g.levels.length > CUSTOM_MIN) g.levels = g.levels.filter((_, j) => j !== i)
+  commitCustoms()
 }
 
 /** the name → id slug (server law: [a-z0-9-]); collisions get -2, -3… */
@@ -201,51 +239,94 @@ function slugify(name: string): string {
   return id
 }
 
-async function saveCustoms() {
-  // client-side mirrors of the server's shape law (the honest 400 names
-  // the rest): 2-5 distinct non-empty levels, a name, valid ids
-  for (const g of customs.value) {
-    if (!g.name.trim()) {
-      toast.error('Every hierarchy needs a name')
-      return
-    }
-    if (g.levels.length < CUSTOM_MIN || g.levels.some((l) => !l.trim())) {
-      toast.error(`“${g.name || g.id}” needs ${CUSTOM_MIN}-${CUSTOM_MAX} filled levels`)
-      return
-    }
-    if (new Set(g.levels).size !== g.levels.length) {
-      toast.error(`“${g.name}” repeats a level key`)
-      return
-    }
-  }
-  savingCustoms.value = true
-  try {
-    // ids follow the slug of the (possibly just-typed) name; a NEW
-    // hierarchy's token appends to the tabs — visible by default,
-    // hide-able like every tab (the item-9 law)
-    customs.value = customs.value.map((g) => ({ ...g, id: g.id && loadedCustoms.value.some((c) => c.id === g.id) ? g.id : slugify(g.name) || g.id }))
-    for (const c of customs.value) {
-      const tok = `custom:${c.id}`
-      if (!tabs.value.includes(tok)) tabs.value = [...tabs.value, tok]
-    }
-    const values: Record<string, unknown> = {
-      custom_groupings: customs.value.map(({ id, name, icon, levels }) => ({
+/** the client's shape law, one hierarchy at a time: the first rule it
+ *  fails, in words (the honest 400 names the rest); '' when it passes */
+function customError(g: CustomGrouping): string {
+  if (!g.name.trim()) return 'Every hierarchy needs a name.'
+  if (g.levels.length < CUSTOM_MIN || g.levels.some((l) => !l.trim())) return `"${g.name || g.id}" needs ${CUSTOM_MIN}-${CUSTOM_MAX} filled levels.`
+  if (new Set(g.levels).size !== g.levels.length) return `"${g.name}" repeats a level key.`
+  return ''
+}
+
+/** THE WRITE: one PUT per change of either key, composed when the write
+ *  RUNS. The hierarchies ride it when their drafts moved AND every one
+ *  passes the shape law (the definitions + the grouping_options tokens:
+ *  ids follow the slug of the possibly just-typed name; a NEW
+ *  hierarchy's token appends to the tabs, visible by default and
+ *  hide-able like every tab, the item-9 law); the tabs ride every write
+ *  (a tab act's own change, the Manual switch's intent, or a token the
+ *  hierarchies moved). One function for both rows: the queue keeps the
+ *  LAST held write, and a write composing only its caller's key dropped
+ *  the other row's held edit (the code review, item 3). The gate stands
+ *  when the write runs: a hierarchy made incomplete after the write was
+ *  enqueued is never written (item 2); with the tabs unchanged too, the
+ *  held write has nothing to write and writes nothing. Silent on
+ *  success; a refusal shows its error at each row whose change rode the
+ *  write, and the fields keep the user's text. */
+function writeGrouping(): void {
+  if (loading.value) return
+  queue.run(async () => {
+    // the client's gate, when the write runs
+    const customsGo = customsDirty.value && !customs.value.some((g) => customError(g))
+    // nothing that may be written moved: the write before this one wrote
+    // the tabs, and the hierarchies are clean or incomplete
+    if (!customsGo && !manualIntent.value && JSON.stringify(tabs.value) === JSON.stringify(loadedTabs.value)) return
+    tabsError.value = ''
+    if (customsGo) customsError.value = ''
+    const values: Record<string, unknown> = {}
+    if (customsGo) {
+      customs.value = customs.value.map((g) => ({ ...g, id: g.id && loadedCustoms.value.some((c) => c.id === g.id) ? g.id : slugify(g.name) || g.id }))
+      for (const c of customs.value) {
+        const tok = `custom:${c.id}`
+        if (!tabs.value.includes(tok)) tabs.value = [...tabs.value, tok]
+      }
+      values.custom_groupings = customs.value.map(({ id, name, icon, levels }) => ({
         id, name: name.trim(), icon: icon || undefined, levels,
-      })),
-      grouping_options: tabs.value,
+      }))
     }
-    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings`, {
-      method: 'PUT',
-      body: { values },
-    })
-    loadedCustoms.value = JSON.parse(JSON.stringify(customs.value))
-    loadedTabs.value = [...tabs.value]
-    toast.success('Custom hierarchies saved')
-  } catch (err) {
-    toast.error(failText('Custom hierarchies not saved', err))
-  } finally {
-    savingCustoms.value = false
-  }
+    const tabsGo = manualIntent.value || JSON.stringify(tabs.value) !== JSON.stringify(loadedTabs.value)
+    values.grouping_options = tabs.value
+    try {
+      await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings`, {
+        method: 'PUT',
+        body: { values },
+      })
+      if (customsGo) loadedCustoms.value = JSON.parse(JSON.stringify(customs.value))
+      loadedTabs.value = [...tabs.value]
+      hasStoredTabs.value = true
+      manualIntent.value = false
+    } catch (err) {
+      if (customsGo) customsError.value = failText('Custom hierarchies not saved', err)
+      if (tabsGo) tabsError.value = failText('Grouping tabs not saved', err)
+    }
+  })
+}
+
+/** a change of the hierarchies: written when every hierarchy passes the
+ *  shape law (an incomplete one is never written: its error at its
+ *  field, the last saved value standing) and something moved. The gate
+ *  here keeps an empty hold from being made; the write re-checks it */
+function commitCustoms(): void {
+  if (!customsDirty.value) return
+  if (customs.value.some((g) => customError(g))) return
+  writeGrouping()
+}
+
+/** the name's commit (the native change: blur or Enter) */
+function onCustomName(g: CustomGrouping): void {
+  g.name = g.name.trim()
+  commitCustoms()
+}
+
+/** a level's commit (the field's blur: a pick from the list or typed text) */
+function commitCustomsFrom(): void {
+  commitCustoms()
+}
+
+/** an icon pick is a change: written at once */
+function setIcon(g: CustomGrouping, v: string | null): void {
+  g.icon = v ?? undefined
+  commitCustoms()
 }
 
 /** the default group-by vocabulary: the ACTIVE tabs only (a default
@@ -276,9 +357,12 @@ function keyOf(token: string): string {
   }
 }
 
-async function load() {
+/** `seed` (the mount, a project change): the skeleton shows and the editor
+ *  takes the stored state; after a DELETE the planes are read again
+ *  WITHOUT the skeleton, the editor taking the stored state */
+async function load(seed = true) {
   if (!props.project) return
-  loading.value = true
+  if (seed) loading.value = true
   try {
     const [rep, groupBy, kv] = await Promise.all([
       api<{ data?: ReportSettings }>(`/api/v1/projects/${encodeURIComponent(props.project)}/report/settings`),
@@ -297,7 +381,7 @@ async function load() {
     // the raw grouping_options row (absent → the Suites-only default)
     const storedRow = kv.data?.find((e) => e.key === 'grouping_options')
     hasStoredTabs.value = Boolean(storedRow)
-    manualDraft.value = false
+    manualIntent.value = false
     const stored = storedRow?.value
     tabs.value = Array.isArray(stored) && stored.length > 0 && stored.every((t) => typeof t === 'string')
       ? (stored as string[])
@@ -315,7 +399,7 @@ async function load() {
   } catch (err) {
     toast.error(failText('Report defaults did not load', err))
   } finally {
-    loading.value = false
+    if (seed) loading.value = false
   }
 }
 
@@ -342,9 +426,12 @@ watch(() => props.project, () => {
   void loadLabelKeys()
 })
 
-async function save(v: string | null) {
+/** the default group by: a select, written on its change (the page's own
+ *  precedent); silent on success; a refusal shows its error at the field
+ *  and the select returns to the last saved value */
+async function save(v: string | null): Promise<void> {
   if (!v) return
-  saving.value = true
+  groupByError.value = ''
   try {
     const res = await api<{ data?: ReportSettings }>(`/api/v1/projects/${encodeURIComponent(props.project)}/report/settings`, {
       method: 'PUT',
@@ -352,21 +439,21 @@ async function save(v: string | null) {
     })
     current.value = res.data?.defaultGroupBy ?? v
     loadedGroupBy.value = current.value
-    toast.success('Report defaults saved')
   } catch (err) {
-    toast.error(failText('Report defaults not saved', err))
+    groupByError.value = failText('Report defaults not saved', err)
     current.value = loadedGroupBy.value
-  } finally {
-    saving.value = false
   }
 }
 
+/** each tab act is a change: written at once */
 function addTab(token: string) {
   if (!tabs.value.includes(token)) tabs.value = [...tabs.value, token]
+  writeGrouping()
 }
 
 function removeTab(token: string) {
   tabs.value = tabs.value.filter((t) => t !== token)
+  writeGrouping()
 }
 
 function moveTab(i: number, dir: -1 | 1) {
@@ -375,25 +462,7 @@ function moveTab(i: number, dir: -1 | 1) {
   const next = [...tabs.value]
   ;[next[i], next[j]] = [next[j]!, next[i]!]
   tabs.value = next
-}
-
-async function saveTabs() {
-  savingTabs.value = true
-  try {
-    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings`, {
-      method: 'PUT',
-      body: { values: { grouping_options: tabs.value } },
-    })
-    loadedTabs.value = [...tabs.value]
-    hasStoredTabs.value = true
-    manualDraft.value = false
-    toast.success('Grouping tabs saved')
-  } catch (err) {
-    toast.error(failText('Grouping tabs not saved', err))
-    tabs.value = [...loadedTabs.value]
-  } finally {
-    savingTabs.value = false
-  }
+  writeGrouping()
 }
 </script>
 
@@ -402,18 +471,17 @@ async function saveTabs() {
     class="card"
     aria-labelledby="rd-h"
   >
-    <header class="head">
-      <div>
-        <h2 id="rd-h">
-          Report defaults
-        </h2>
-        <p class="hint">
-          How test results group in reports. The Flat list is always
-          offered regardless; every tab here is hide-able, all of them
-          too (only Flat stays).
-        </p>
-      </div>
-    </header>
+    <div class="head">
+      <TorPaneHeader
+        :level="2"
+        title="Report defaults"
+      />
+      <p class="hint">
+        How test results group in reports. The Flat list is always
+        offered regardless; every tab here is hide-able, all of them
+        too (only Flat stays). Every change saves at once.
+      </p>
+    </div>
 
     <!-- the grouping row as an INHERITABLE SETTING (W2): the explicit
          source selector replaces the silent unset; inherit = no row at
@@ -424,7 +492,7 @@ async function saveTabs() {
       scope="project"
       :mode="groupingMode"
       :layers="groupingLayers"
-      :can-edit="!savingTabs"
+      :can-edit="!loading"
       @update:mode="onGroupingMode"
       @reset="resetTabs"
     >
@@ -450,7 +518,7 @@ async function saveTabs() {
               <button
                 type="button"
                 class="tbtn"
-                :disabled="i === 0 || savingTabs"
+                :disabled="i === 0"
                 :aria-label="`Move ${tabLabel(tok)} tab up`"
                 :data-testid="`report-tab-${tok}-up`"
                 @click="moveTab(i, -1)"
@@ -461,7 +529,7 @@ async function saveTabs() {
               <button
                 type="button"
                 class="tbtn"
-                :disabled="i === tabs.length - 1 || savingTabs"
+                :disabled="i === tabs.length - 1"
                 :aria-label="`Move ${tabLabel(tok)} tab down`"
                 :data-testid="`report-tab-${tok}-down`"
                 @click="moveTab(i, 1)"
@@ -472,7 +540,6 @@ async function saveTabs() {
               <button
                 type="button"
                 class="tbtn rm"
-                :disabled="savingTabs"
                 :aria-label="`Remove the ${tabLabel(tok)} tab`"
                 :data-testid="`report-tab-${tok}-rm`"
                 @click="removeTab(tok)"
@@ -496,7 +563,6 @@ async function saveTabs() {
             :key="tok"
             type="button"
             class="tabadd"
-            :disabled="savingTabs"
             :aria-label="`Add the ${tabLabel(tok)} tab`"
             :data-testid="`report-tab-add-${tok}`"
             @click="addTab(tok)"
@@ -504,15 +570,14 @@ async function saveTabs() {
             + {{ tabLabel(tok) }}
           </button>
         </div>
-        <button
-          type="button"
-          class="tabsave"
-          :disabled="savingTabs || (!manualDraft && tabs.join() === loadedTabs.join())"
-          data-testid="report-grouping-tabs-save"
-          @click="saveTabs"
+        <p
+          v-if="tabsError"
+          class="row-err"
+          role="alert"
+          data-testid="report-grouping-tabs-error"
         >
-          {{ savingTabs ? 'saving…' : 'Save tabs' }}
-        </button>
+          {{ tabsError }}
+        </p>
       </div>
     </InheritableSetting>
 
@@ -563,17 +628,18 @@ async function saveTabs() {
               class="cicon"
               :consistent-menu-width="false"
               :data-testid="`custom-grouping-${g.id}-icon`"
-              @update:value="(v: string | null) => (g.icon = v ?? undefined)"
+              @update:value="(v: string | null) => setIcon(g, v)"
             />
             <input
               v-model="g.name"
-              n
               class="cname"
               type="text"
               placeholder="Hierarchy name"
               :aria-label="`Name for the custom hierarchy ${g.id}`"
+              :aria-invalid="!g.name.trim()"
               :data-testid="`custom-grouping-${g.id}-name`"
               maxlength="64"
+              @change="onCustomName(g)"
             >
             <button
               type="button"
@@ -588,6 +654,14 @@ async function saveTabs() {
               />
             </button>
           </div>
+          <p
+            v-if="customError(g)"
+            class="row-err"
+            role="alert"
+            :data-testid="`custom-grouping-${g.id}-error`"
+          >
+            {{ customError(g) }}
+          </p>
           <ol class="clevels">
             <li
               v-for="(_, li) in g.levels"
@@ -602,11 +676,12 @@ async function saveTabs() {
                 <NAutoComplete
                   :value="g.levels[li]"
                   :options="levelOptions(g, li)"
-                  :input-props="{ 'aria-label': `Level ${li + 1} label key for ${g.name || g.id}` }"
+                  :input-props="{ 'aria-label': `Level ${li + 1} label key for ${g.name || g.id}`, 'aria-invalid': !g.levels[li]!.trim() }"
                   placeholder="label key (e.g. platform)"
                   size="small"
                   clearable
                   @update:value="(v: string) => (g.levels[li] = v)"
+                  @blur="commitCustomsFrom"
                 />
               </span>
               <span
@@ -616,7 +691,7 @@ async function saveTabs() {
                 <button
                   type="button"
                   class="tbtn rm"
-                  :disabled="g.levels.length <= CUSTOM_MIN || savingCustoms"
+                  :disabled="g.levels.length <= CUSTOM_MIN"
                   :aria-label="`Remove level ${li + 1} from ${g.name || g.id}`"
                   :data-testid="`custom-grouping-${g.id}-level-${li + 1}-rm`"
                   @click="removeLevel(g, li)"
@@ -631,38 +706,35 @@ async function saveTabs() {
             v-if="g.levels.length < CUSTOM_MAX"
             type="button"
             class="cadd-level"
-            :disabled="savingCustoms"
             :data-testid="`custom-grouping-${g.id}-add-level`"
             @click="addLevel(g)"
           >
             + level
           </button>
         </div>
+        <p
+          v-if="customsError"
+          class="row-err"
+          role="alert"
+          data-testid="custom-groupings-error"
+        >
+          {{ customsError }}
+        </p>
         <div class="customs-actions">
           <button
             v-if="customs.length < CUSTOM_MAX_COUNT"
             type="button"
             class="cadd"
-            :disabled="savingCustoms"
             data-testid="custom-grouping-add"
             @click="addCustom"
           >
             + New hierarchy
           </button>
-          <button
-            type="button"
-            class="tabsave"
-            :disabled="savingCustoms || (!customsDirty && !customs.length)"
-            data-testid="custom-grouping-save"
-            @click="saveCustoms"
-          >
-            {{ savingCustoms ? 'saving…' : 'Save hierarchies' }}
-          </button>
         </div>
         <p class="customs-note">
           Levels autocomplete from this project's label registry; a result
           missing a mid-level key attaches under its nearest known parent
-          (no Unknown nodes). Saving adds the hierarchy to the tabs above.
+          (no Unknown nodes). A completed hierarchy joins the tabs above.
         </p>
       </div>
     </div>
@@ -676,7 +748,7 @@ async function saveTabs() {
         :value="current || null"
         :options="groupByOptions"
         :loading="loading"
-        :disabled="saving || !groupByOptions.length"
+        :disabled="loading || !groupByOptions.length"
         placeholder="Choose a grouping"
         data-testid="report-default-groupby"
         class="sel"
@@ -684,6 +756,14 @@ async function saveTabs() {
         @update:value="save"
       />
     </div>
+    <p
+      v-if="groupByError"
+      class="row-err"
+      role="alert"
+      data-testid="report-default-groupby-error"
+    >
+      {{ groupByError }}
+    </p>
   </section>
 </template>
 
@@ -692,11 +772,6 @@ async function saveTabs() {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .hint {
   margin: 4px 0 0;
@@ -815,26 +890,15 @@ async function saveTabs() {
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
 }
-.tabsave {
-  align-self: flex-start;
-  padding: 2px 12px;
-  min-height: 26px;
-  border: 1px solid var(--color-accent-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-intent-primary-text);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
+/* a refused write's line, at its row */
+.row-err {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  color: var(--color-intent-danger-text);
 }
-.tabsave:hover:not(:disabled) {
-  background: var(--color-nav-item-bg-active-hover, var(--color-accent-bg-subtle));
+.cname[aria-invalid='true'] {
+  border-color: var(--color-intent-danger-text);
 }
-.tabsave:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 /* the custom-hierarchy editor (report-v3): definition rows with their
  * level chain — the same chip/control rhythm as the tabs editor above */
 .customs {

@@ -116,11 +116,6 @@ watchEffect(() => {
   flex-direction: column;
   gap: var(--tor-space-3);
 }
-h2 {
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  margin: 0;
-}
 .section-desc {
   margin: 0 0 var(--tor-space-2);
   font-size: var(--tor-text-sm);

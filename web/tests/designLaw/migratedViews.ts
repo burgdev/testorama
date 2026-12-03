@@ -81,6 +81,14 @@ export const MIGRATED_VIEWS: readonly MigratedView[] = [
   { path: 'web/src/views/CasesView.vue', rows: ['web/src/views/CasesView.vue'] },
   { path: 'web/src/views/CaseDetailView.vue', rows: [] },
   { path: 'web/src/views/CaseMetricsView.vue', rows: [] },
+  // lane F (task 4.F): the Settings family (the page name on
+  // TorPageHeader, the topic on TorPaneHeader level 2; no rows) and the two
+  // Lists whose bodies render in the view (Storage's per-project table, Space's
+  // member list: L30's structural arm and L35's file prong read them)
+  { path: 'web/src/views/SettingsView.vue', rows: [] },
+  { path: 'web/src/views/PreferencesView.vue', rows: [] },
+  { path: 'web/src/views/StorageView.vue', rows: ['web/src/views/StorageView.vue'] },
+  { path: 'web/src/views/SpaceView.vue', rows: ['web/src/views/SpaceView.vue'] },
   // lane D (task 4.D): the compare family, three Workspace members. The
   // run-pair page (testrun-compare) and the three compare modes
   // (compare-mode: history, matrix, defect) lead the split with the

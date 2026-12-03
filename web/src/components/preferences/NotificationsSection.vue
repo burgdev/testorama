@@ -14,6 +14,7 @@ import { relTime } from '@/lib/format'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import TorInlineForm from '@/components/ui/TorInlineForm.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import { NSelect } from 'naive-ui'
 import type { DigestMode, NotificationChannel, NotificationEventType, NotificationSubscription } from '@/api/types'
 
@@ -143,21 +144,11 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
 </script>
 
 <template>
-  <section
+  <TorSection
     class="card"
-    aria-labelledby="ns-h"
+    title="My notifications"
   >
-    <header class="head">
-      <div>
-        <h2 id="ns-h">
-          My notifications
-        </h2>
-        <p class="hint">
-          Routing rules for events you care about: which event type, to
-          which channel, optionally scoped by project and filtered by a
-          payload predicate, digest-batched with quiet hours.
-        </p>
-      </div>
+    <template #aside>
       <button
         class="primary"
         type="button"
@@ -170,7 +161,12 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
         />
         Subscribe
       </button>
-    </header>
+    </template>
+    <p class="hint">
+      Routing rules for events you care about: which event type, to
+      which channel, optionally scoped by project and filtered by a
+      payload predicate, digest-batched with quiet hours.
+    </p>
 
     <!-- channel plugins -->
     <p
@@ -373,27 +369,20 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
         </template>
       </tbody>
     </table>
-  </section>
+  </TorSection>
 </template>
 
 <style scoped>
+/* the card is the TorSection (the heading is the primitive's: its head
+   owns the room under it, so the card's own flex gap is gone) */
 .card {
+  min-width: 0;
+}
+/* the card's rows keep their rhythm inside the section's body */
+.card :deep(.tor-section-body) {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-.head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--tor-space-3);
-}
-.head > div {
-  flex: 1;
-}
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .hint {
   margin: 4px 0 0;

@@ -12,11 +12,24 @@
  *
  * The effective line states the resolved mode + N + bound with the
  * plane that answered (the provenance badge's settings-side twin).
+ *
+ * AUTOSAVE (add-ui-page-anatomy task 4.F, design 10: the owner's
+ * "Autosave"): a standing setting, so every change persists at once with
+ * no pending state (no Save button, no unsaved note). The Manual switch
+ * is a change: it seeds the editor from the EFFECTIVE value and writes
+ * it at once (the switch never changes behavior by itself, and it is
+ * never a draft); a mode pick, a committed number (the native change of
+ * the field) and Inherit (the DELETE) each write. A write is silent on
+ * success; a refusal shows its error and the fields keep the user's
+ * text. After a write the stored snapshot is what was written (the
+ * server's own read stays the truth of the chain below, read on load).
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import { useToastStore } from '@/stores/toast'
+import { useWriteQueue } from './autosave'
 import InheritableSetting from './InheritableSetting.vue'
 import { radioKeyNav } from './rovingRadio'
 import type { EffectiveResolution, ResolutionPolicy } from '@/api/types'
@@ -26,7 +39,9 @@ const props = defineProps<{ scope: 'global' | 'project'; project?: string }>()
 
 const toast = useToastStore()
 const loading = ref(true)
-const saving = ref(false)
+const queue = useWriteQueue()
+/** the last refused write's error, shown at the form (the fields keep the user's text) */
+const saveError = ref('')
 
 /** the editor's working copy (partial; null fields = not overridden here) */
 const mode = ref<'manual' | 'occurrence' | 'quietWindow' | ''>('')
@@ -34,7 +49,7 @@ const n = ref<number | null>(null)
 const withinDays = ref<number | null>(null)
 /** what each plane stores + the resolved answer (loaded state) */
 const eff = ref<EffectiveResolution | null>(null)
-const globalRow = ref<{ set: boolean; policy: ResolutionPolicy } | null>(null)
+const globalRow = ref<{ set: boolean; policy: ResolutionPolicy; default?: Partial<ResolutionPolicy> } | null>(null)
 
 const MODES: { value: 'manual' | 'occurrence' | 'quietWindow'; label: string; hint: string }[] = [
   { value: 'occurrence', label: 'Occurrence', hint: 'N consecutive green runs (or clean scope-matching runs) after fixed_at verify; the default.' },
@@ -44,12 +59,14 @@ const MODES: { value: 'manual' | 'occurrence' | 'quietWindow'; label: string; hi
 
 const isProject = computed(() => props.scope === 'project')
 
+/** THIS plane's stored layer, the write's snapshot: seeded by load, moved
+ *  to what each write sent (the server's read on load stays the truth) */
+const stored = ref<Partial<ResolutionPolicy> | undefined>(undefined)
 /** does THIS plane store a layer? */
-const hasStored = computed(() => {
-  if (isProject.value) return Boolean(eff.value?.layers?.project)
-  return Boolean(globalRow.value?.set)
-})
+const hasStored = computed(() => stored.value !== undefined)
 const groupingMode = computed<InheritMode>(() => (hasStored.value || manualDraft.value ? 'manual' : 'inherit'))
+/** Manual with nothing to write (an empty partial): the editor stays open
+ *  until Inherit folds it; the Manual switch normally writes at once */
 const manualDraft = ref(false)
 
 /** the resolution chain for the InheritableSetting preview */
@@ -68,8 +85,7 @@ const layers = computed<InheritLayer[]>(() => {
     chain.push({ plane: 'global', set: false, value: '' })
   }
   if (isProject.value) {
-    const stored = eff.value?.layers?.project
-    chain.push({ plane: 'project', set: Boolean(stored), value: '', display: stored ? policyText(stored) : '' })
+    chain.push({ plane: 'project', set: stored.value !== undefined, value: '', display: stored.value ? policyText(stored.value) : '' })
   }
   return chain
 })
@@ -98,11 +114,11 @@ async function load() {
     ])
     if (effRes) eff.value = effRes.data
     if (globRes) globalRow.value = globRes.data
-    // seed the editor from THIS plane's stored layer
-    const stored = isProject.value ? eff.value?.layers?.project : globalRow.value?.set ? globalRow.value.policy : undefined
-    mode.value = stored?.mode ?? ''
-    n.value = stored?.n ?? null
-    withinDays.value = stored?.withinDays ?? null
+    // seed the editor and the snapshot from THIS plane's stored layer
+    stored.value = isProject.value ? eff.value?.layers?.project : globalRow.value?.set ? globalRow.value.policy : undefined
+    mode.value = stored.value?.mode ?? ''
+    n.value = stored.value?.n ?? null
+    withinDays.value = stored.value?.withinDays ?? null
   } finally {
     loading.value = false
   }
@@ -112,9 +128,8 @@ onMounted(load)
 watch(() => props.project, load)
 
 const dirty = computed(() => {
-  const stored = isProject.value ? eff.value?.layers?.project : globalRow.value?.set ? globalRow.value.policy : undefined
   const now = { mode: mode.value, n: n.value, withinDays: withinDays.value }
-  const before = { mode: stored?.mode ?? '', n: stored?.n ?? null, withinDays: stored?.withinDays ?? null }
+  const before = { mode: stored.value?.mode ?? '', n: stored.value?.n ?? null, withinDays: stored.value?.withinDays ?? null }
   return JSON.stringify(now) !== JSON.stringify(before)
 })
 
@@ -127,49 +142,73 @@ function policyBody(): ResolutionPolicy {
   return body
 }
 
-async function save() {
-  saving.value = true
-  try {
-    if (isProject.value && props.project) {
-      await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings`, {
-        method: 'PUT',
-        body: { values: { resolution_policy: policyBody() } },
-      })
-      toast.success('Defect verification policy saved for this project')
-    } else {
-      await api('/api/v1/admin/triage/resolution-policy', { method: 'PUT', body: policyBody() })
-      toast.success('Global defect verification policy saved')
+/** the write: silent on success, the snapshot moves to what was sent; a
+ *  refusal shows its error and the fields keep the user's text. An empty
+ *  partial (nothing set) writes nothing: there is no layer to store */
+function write(): void {
+  const body = policyBody()
+  if (!Object.keys(body).length || loading.value) return
+  queue.run(async () => {
+    saveError.value = ''
+    try {
+      if (isProject.value && props.project) {
+        await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings`, {
+          method: 'PUT',
+          body: { values: { resolution_policy: body } },
+        })
+        if (eff.value) eff.value = { ...eff.value, layers: { ...eff.value.layers, project: body } }
+      } else {
+        await api('/api/v1/admin/triage/resolution-policy', { method: 'PUT', body })
+        globalRow.value = { set: true, policy: body }
+      }
+      stored.value = body
+      manualDraft.value = false
+    } catch (err) {
+      saveError.value = failText('Policy not saved', err)
     }
-    await load()
-  } catch (err) {
-    toast.error(failText('Policy not saved', err))
-  } finally {
-    saving.value = false
-  }
+  })
+}
+
+/** a change of the standing setting: written when there is something new to send */
+function commit(): void {
+  if (dirty.value) write()
 }
 
 async function resetToInherit() {
-  if (!isProject.value || !props.project) return
+  const project = props.project
+  if (!isProject.value || !project) return
   if (!hasStored.value) {
     manualDraft.value = false
     await load()
     return
   }
-  saving.value = true
-  try {
-    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/resolution_policy`, { method: 'DELETE' })
-    manualDraft.value = false
-    toast.success('This project inherits the global policy again')
-    await load()
-  } catch (err) {
-    toast.error(failText('Policy not reset', err))
-  } finally {
-    saving.value = false
-  }
+  queue.run(async () => {
+    saveError.value = ''
+    try {
+      await api(`/api/v1/projects/${encodeURIComponent(project)}/settings/resolution_policy`, { method: 'DELETE' })
+      manualDraft.value = false
+      toast.success('This project inherits the global policy again')
+      await load()
+    } catch (err) {
+      saveError.value = failText('Policy not reset', err)
+    }
+  })
 }
 
+/** the Manual switch is a change: the editor seeds from the EFFECTIVE
+ *  value and writes it at once (never a draft; the switch never changes
+ *  behavior by itself) */
 function onMode(m: InheritMode) {
-  if (m === 'manual') manualDraft.value = true
+  if (m !== 'manual') return
+  if (hasStored.value) return
+  const effPolicy = isProject.value ? eff.value?.policy : globalRow.value?.default
+  if (effPolicy) {
+    mode.value = (effPolicy.mode ?? 'occurrence') as typeof mode.value
+    n.value = effPolicy.n ?? null
+    withinDays.value = effPolicy.withinDays ?? null
+    write()
+  }
+  manualDraft.value = true
 }
 
 /** the mode radio's roving keyboard (arrows cycle, Home/End jump) */
@@ -183,8 +222,13 @@ function onModeKey(e: KeyboardEvent) {
   )
   if (next === undefined) return
   e.preventDefault()
-  mode.value = next
+  pickMode(next)
   nextTick(() => modeRowEl.value?.querySelector<HTMLButtonElement>(`[data-mode="${next}"]`)?.focus())
+}
+/** a mode pick is a change: written at once */
+function pickMode(value: 'manual' | 'occurrence' | 'quietWindow') {
+  mode.value = value
+  commit()
 }
 
 const nInput = ref<HTMLInputElement | null>(null)
@@ -193,6 +237,7 @@ function clampN() {
     const v = Number(nInput.value.value)
     n.value = Number.isFinite(v) && v >= 1 ? Math.min(50, Math.round(v)) : null
   }
+  commit()
 }
 const dInput = ref<HTMLInputElement | null>(null)
 function clampDays() {
@@ -200,6 +245,7 @@ function clampDays() {
     const v = Number(dInput.value.value)
     withinDays.value = Number.isFinite(v) && v > 0 ? Math.min(3650, Math.round(v)) : 0
   }
+  commit()
 }
 
 /** the global plane's would-be answer under the editor's current state
@@ -219,18 +265,28 @@ const globalEffText = computed(() =>
     aria-label="Defect verification policy"
     data-testid="resolution-policy-form"
   >
-    <header class="card-head">
-      <div>
-        <h3>Defect verification</h3>
-        <p class="card-sub">
-          How a defect marked fixed reaches verified. Absent fields inherit
-          the plane above{{ isProject ? '' : '; the built-in default answers below the global plane' }}.
-        </p>
-      </div>
-    </header>
+    <div class="card-head">
+      <TorPaneHeader
+        :level="2"
+        title="Defect verification"
+      />
+      <p class="card-sub">
+        How a defect marked fixed reaches verified. Absent fields inherit
+        the plane above{{ isProject ? '' : '; the built-in default answers below the global plane' }}.
+        Every change saves at once.
+      </p>
+    </div>
 
     <TorSkeleton v-if="loading" />
     <template v-else>
+      <p
+        v-if="saveError"
+        class="card-sub bad"
+        role="alert"
+        data-testid="resolution-save-error"
+      >
+        {{ saveError }}
+      </p>
       <InheritableSetting
         v-if="isProject"
         :def="{
@@ -264,7 +320,7 @@ const globalEffText = computed(() =>
             :title="m.hint"
             :data-mode="m.value"
             :data-testid="`resolution-mode-${m.value}`"
-            @click="mode = m.value"
+            @click="pickMode(m.value)"
           >
             {{ m.label }}
           </button>
@@ -332,7 +388,7 @@ const globalEffText = computed(() =>
             :title="m.hint"
             :data-mode="m.value"
             :data-testid="`resolution-mode-${m.value}`"
-            @click="mode = m.value"
+            @click="pickMode(m.value)"
           >
             {{ m.label }}
           </button>
@@ -373,22 +429,6 @@ const globalEffText = computed(() =>
           <span class="tor-mono">{{ globalEffText }}</span>
         </p>
       </div>
-
-      <div class="actions">
-        <button
-          class="btn primary"
-          type="button"
-          :disabled="saving || !dirty"
-          data-testid="resolution-save"
-          @click="save"
-        >
-          {{ saving ? 'Saving…' : 'Save' }}
-        </button>
-        <span
-          v-if="dirty"
-          class="dirty-note"
-        >unsaved changes</span>
-      </div>
     </template>
   </section>
 </template>
@@ -408,11 +448,6 @@ export default { name: 'ResolutionPolicyForm', components: { TorSkeleton } }
   flex-direction: column;
   gap: var(--tor-space-3);
   box-shadow: var(--tor-shadow-sm);
-}
-.card-head h3 {
-  margin: 0;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
 }
 .card-sub {
   margin: 2px 0 0;
@@ -501,38 +536,8 @@ export default { name: 'ResolutionPolicyForm', components: { TorSkeleton } }
   color: var(--color-text-secondary);
 }
 
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  border-top: 1px solid var(--color-border-subtle);
-  padding-top: var(--tor-space-3);
-}
-.btn {
-  height: 28px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.btn.primary {
-  background: var(--color-intent-primary-bg);
-  border-color: var(--color-intent-primary-bg);
-  /* the on-bg ink (fix-b2-tokens B2-02): -text on the fill measured
-   * 1.36:1 light / 1.42:1 dark — a near-invisible label on a primary
-   * action; every other .primary pairs -bg with -on-bg */
-  color: var(--color-intent-primary-on-bg);
-}
-.btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.dirty-note {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
+/* the refused write's line, in the heading's ink sizes */
+.card-sub.bad {
+  color: var(--color-intent-danger-text);
 }
 </style>

@@ -2,10 +2,14 @@
  * DetectionPolicyForm (openspec add-policy-picker, task 12; design.md
  * §4.1, §4.5): the load of both reads, the four rows (pinnable never
  * offered, can-edit by canMaintainProject), Manual seeding from the
- * effective value, the carried line and the read-only facts, Save /
- * Stop overriding / Discard, the inline refusal with focus moved and
- * the row marked, the legacy panel and the rewrite confirmation, the
- * invalid-row state, the load error, the viewer.
+ * effective value, the carried line and the read-only facts, the
+ * AUTOSAVE write (add-ui-page-anatomy task 4.F, design 10: the owner's
+ * "Autosave": every change persists at once, no Save button, no
+ * "unsaved changes" note, no Discard; a change the client's guard
+ * blocks is never written and writes itself once the guard passes),
+ * Stop overriding (the DELETE, kept), the inline refusal with focus
+ * moved and the row marked, the legacy panel and the rewrite
+ * confirmation, the invalid-row state, the load error, the viewer.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openLayers, popLayer } from '@/components/ui/layers'
@@ -93,6 +97,10 @@ const body = (sel: string): Element => {
 }
 const exists = (sel: string): boolean => document.body.querySelector(sel) !== null
 const text = (sel: string): string => document.body.querySelector(sel)?.textContent?.trim() ?? ''
+/** the guard's issue AT A ROW (the UI review of round 1, item 2): the
+ *  issue span inside the named InheritableSetting's body, never the foot */
+const issueAt = (key: string): string => text(`[data-testid="inheritable-${key}"] [data-testid="detection-policy-issue"]`)
+const issueAtExists = (key: string): boolean => exists(`[data-testid="inheritable-${key}"] [data-testid="detection-policy-issue"]`)
 const toasts = (): string[] => useToastStore().toasts.map((t) => t.text)
 type Call = [string, { method: string; body?: unknown }]
 const put = (): Call[] => apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'PUT') as Call[]
@@ -211,8 +219,11 @@ describe('the load', () => {
     expect(text('[data-testid="detection-policy-formula"]')).toBe('Case scoping: off·Signature anchor: top (the failing line)·from the built-in default')
     expect(body('[data-testid="detection-policy-help"]').getAttribute('href')).toBe('/guides/js-detectors/#add-the-detector-to-a-policy')
     expect(body('[data-testid="detection-policy-help"]').getAttribute('target')).toBe('_blank')
-    // nothing stored, nothing dirty: no Save, no Stop
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    // nothing stored, nothing changed: nothing written, no Stop; and no pending-state grammar at all (autosave)
+    expect(put()).toHaveLength(0)
+    expect(exists('[data-testid="detection-policy-save"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-discard"]')).toBe(false)
+    expect(exists('[data-testid="detection-policy-unsaved"]')).toBe(false)
     expect(exists('[data-testid="detection-policy-stop"]')).toBe(false)
   })
 
@@ -237,75 +248,82 @@ describe('the load', () => {
   })
 })
 
-describe('the loop closes (the spec\'s first scenario)', () => {
-  it('tick a JS type, choose it as the matching type, save: the stored layer is what the form composed', async () => {
+describe('the loop closes (the spec\'s first scenario), one write per change', () => {
+  it('Active types to Manual writes at once, the tick writes, the matching type pick writes: each PUT is what the form composed; silent; the read is not reloaded', async () => {
     await mountForm()
-    // Active types: Manual seeds from the EFFECTIVE list (top, bottom ticked)
+    // Active types: Manual seeds from the EFFECTIVE list (top, bottom ticked) and is a change: written at once
     await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
     expect(draft().enabled).toEqual(['top', 'bottom'])
     expect(w!.find('[data-testid="detection-policy-tick-top"]').element).toHaveProperty('checked', true)
+    expect(put()).toHaveLength(1)
+    expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { enabled: ['top', 'bottom'] } } } })
     await setTick('js:p.checkout-shapes', true)
     expect(draft().enabled).toEqual(['top', 'bottom', 'js:p.checkout-shapes'])
-    // Matching type: Manual starts EMPTY (the effective answer is the derivation) and Save is blocked until chosen
+    expect(put()).toHaveLength(2)
+    expect(put()[1]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { enabled: ['top', 'bottom', 'js:p.checkout-shapes'] } } } })
+    // Matching type: Manual starts EMPTY (the effective answer is the derivation): the guard blocks the write until a type is chosen
     await click('[data-testid="manual-mode-fingerprint_policy.primary"]')
     expect(draft().primary).toBe('')
-    expect(text('[data-testid="detection-policy-issues"]')).toContain('Choose a matching type, or set the row to Inherit.')
-    await pick('detection-policy-primary', 'js:p.checkout-shapes')
+    // the issue renders AT THE FIELD (item 2, design 10): inside the Matching type row's body, directly under its
+    // select, which is marked invalid; the foot list holds the whole-policy issues only, so it is not there
+    expect(issueAt('fingerprint_policy.primary')).toBe('Choose a matching type, or set the row to Inherit.')
+    expect(issueAtExists('fingerprint_policy.enabled')).toBe(false)
     expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+    // the control itself is marked invalid (the select's root, the element its testid names)
+    expect(w!.find('[data-testid="detection-policy-primary"]').attributes('aria-invalid')).toBe('true')
+    expect(put()).toHaveLength(2)
+    await pick('detection-policy-primary', 'js:p.checkout-shapes')
+    expect(issueAtExists('fingerprint_policy.primary')).toBe(false)
+    expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+    // the mark leaves with the issue
+    expect(w!.find('[data-testid="detection-policy-primary"]').attributes('aria-invalid')).toBeUndefined()
     // the sentence: the detector first, the built-in rule after, the message identity
     expect(text('[data-testid="detection-policy-sentence"]')).toBe(
       'Failures try Checkout shapes (js:p.checkout-shapes) first. While it is unavailable, matching uses the built-in fallback. When nothing attaches, the message identity proposes a merge.',
     )
-    expect(text('[data-testid="detection-policy-unsaved"]')).toBe('unsaved changes')
-    await click('[data-testid="detection-policy-save"]')
-    expect(put()).toHaveLength(1)
-    const [path, opts] = put()[0] as [string, { method: string; body: unknown }]
+    // the pick is the write: no Save click, no unsaved note, no toast (a standing setting's write is silent)
+    expect(put()).toHaveLength(3)
+    const [path, opts] = put()[2] as [string, { method: string; body: unknown }]
     expect(path).toBe('/api/v1/projects/checkout/settings')
     expect(opts.body).toEqual({
       values: { fingerprint_policy: { enabled: ['top', 'bottom', 'js:p.checkout-shapes'], primary: 'js:p.checkout-shapes' } },
     })
-    // the stable-fact wait (openspec fix-web-red-set, design 2): the toast
-    // is read through the mount's own Pinia, never through whatever Pinia
-    // is active at the moment
-    await waitForFact('the toast "Detection policy saved for this project"', () => {
-      expect(toastsOf(w!).map((t) => t.text)).toContain('Detection policy saved for this project')
-    })
-    // the read is reloaded
-    expect(reads.get).toHaveBeenCalledTimes(2)
+    expect(exists('[data-testid="detection-policy-unsaved"]')).toBe(false)
+    expect(toastsOf(w!).map((t) => t.text)).toEqual([])
+    // the stored state moves to what was written locally: no reload (the skeleton never flashes on a change)
+    expect(reads.get).toHaveBeenCalledTimes(1)
+    expect(w!.find('[data-testid="manual-mode-fingerprint_policy.enabled"]').classes()).toContain('on')
   })
 
-  it('the same-layer bound blocks before the save, naming the entry', async () => {
+  it('the same-layer bound blocks the write, naming the entry; the tick that satisfies it writes', async () => {
     await mountForm()
     await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
     await click('[data-testid="manual-mode-fingerprint_policy.primary"]')
     await pick('detection-policy-primary', 'case_top')
-    expect(text('[data-testid="detection-policy-issues"]')).toBe('The matching type case_top must be ticked under Active types, or set Active types to Inherit.')
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
-    await setTick('case_top', true)
+    // the same-layer issue names the Matching type row: it renders there (item 2), not in the foot
+    expect(issueAt('fingerprint_policy.primary')).toBe('The matching type case_top must be ticked under Active types, or set Active types to Inherit.')
     expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+    expect(put()).toHaveLength(1)
+    await setTick('case_top', true)
+    expect(issueAtExists('fingerprint_policy.primary')).toBe(false)
+    expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+    expect(put()).toHaveLength(2)
+    expect(put()[1]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { enabled: ['top', 'bottom', 'case_top'], primary: 'case_top' } } } })
     // the inherited fallback's window note never blocks
     expect(text('[data-testid="detection-policy-sentence"]')).toContain('Failures match by the failing line, scoped to the testcase (case_top).')
-  })
-
-  it('Discard returns every row to the stored state', async () => {
-    await mountForm()
-    await click('[data-testid="manual-mode-fingerprint_policy.suggest"]')
-    expect(draft().suggest).toEqual(['message'])
-    await click('[data-testid="detection-policy-discard"]')
-    expect(draft().suggest).toBeUndefined()
-    expect(exists('[data-testid="detection-policy-unsaved"]')).toBe(false)
   })
 })
 
 describe('Stop overriding and the per-field removal', () => {
-  it('a stored row: the last set field moved to Inherit leaves nothing to Save; Stop overriding is the DELETE', async () => {
+  it('a stored row: the last set field moved to Inherit leaves nothing to write; Stop overriding is the DELETE', async () => {
     await mountForm({}, read({ stored: { dialect: 'detection', layer: { primary: 'top' } }, fields: { ...read().fields, primary: prov('top', 'project', '') } }))
     expect(w!.find(`[data-testid="manual-mode-fingerprint_policy.primary"]`).classes()).toContain('on')
     expect(exists('[data-testid="detection-policy-stop"]')).toBe(false)
     await click('[data-testid="inherit-mode-fingerprint_policy.primary"]')
     expect(draft().primary).toBeUndefined()
-    expect(text('[data-testid="detection-policy-unsaved"]')).toBe('unsaved changes')
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    expect(exists('[data-testid="detection-policy-unsaved"]')).toBe(false)
+    // nothing set, nothing carried: there is no PUT to make (the whole key goes through Stop overriding)
+    expect(put()).toHaveLength(0)
     await click('[data-testid="detection-policy-stop"]')
     expect(del()).toHaveLength(1)
     expect(del()[0]![0]).toBe('/api/v1/projects/checkout/settings/fingerprint_policy')
@@ -313,25 +331,24 @@ describe('Stop overriding and the per-field removal', () => {
     expect(reads.get).toHaveBeenCalledTimes(2)
   })
 
-  it('one of two stored fields moved to Inherit is a PUT without it (per field, never the whole key)', async () => {
+  it('one of two stored fields moved to Inherit is a PUT without it, at once (per field, never the whole key)', async () => {
     const r = read({ stored: { dialect: 'detection', layer: { primary: 'top', fallback: 'bottom' } } })
     r.fields.primary = prov('top', 'project', '')
     r.fields.fallback = prov('bottom', 'project', '')
     await mountForm({}, r)
     await click('[data-testid="inherit-mode-fingerprint_policy.fallback"]')
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
-    await click('[data-testid="detection-policy-save"]')
+    expect(put()).toHaveLength(1)
     expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { primary: 'top' } } } })
     expect(del()).toHaveLength(0)
   })
 
-  it('the carried detectors map rides the save unchanged and is stated', async () => {
+  it('the carried detectors map rides the write unchanged and is stated', async () => {
     const r = read({ stored: { dialect: 'detection', layer: { primary: 'top', detectors: { fingerprint: { lines: 3 } } } } })
     r.fields.primary = prov('top', 'project', '')
     await mountForm({}, r)
     expect(text('[data-testid="detection-policy-carried"]')).toBe('Per-detector settings: 1 entry, carried unchanged')
     await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
-    await click('[data-testid="detection-policy-save"]')
+    expect(put()).toHaveLength(1)
     expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { primary: 'top', enabled: ['top', 'bottom'], detectors: { fingerprint: { lines: 3 } } } } } })
   })
 })
@@ -344,34 +361,33 @@ describe('the carried map and Stop overriding (design.md §10 item 3)', () => {
     return r
   }
 
-  it('the last field set to Inherit: Save PUTs the carried map alone (never a silent drop), and Stop overriding stays a separate action', async () => {
+  it('the last field set to Inherit PUTs the carried map alone at once (never a silent drop), and Stop overriding stays a separate action', async () => {
     await mountForm({}, withMap())
     expect(text('[data-testid="detection-policy-carried"]')).toBe('Per-detector settings: 2 entries, carried unchanged')
     await click('[data-testid="inherit-mode-fingerprint_policy.enabled"]')
     expect(draft().enabled).toBeUndefined()
-    expect(text('[data-testid="detection-policy-unsaved"]')).toBe('unsaved changes')
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
+    expect(exists('[data-testid="detection-policy-unsaved"]')).toBe(false)
     expect(exists('[data-testid="detection-policy-stop"]')).toBe(true)
-    await click('[data-testid="detection-policy-save"]')
+    // the Inherit pick is the write: the map alone, silent
     expect(put()).toHaveLength(1)
     expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { detectors: { fingerprint: { lines: 3 }, message: {} } } } } })
     expect(del()).toHaveLength(0)
-    await settled(() => expect(toasts()).toContain('Detection policy saved for this project'))
+    expect(toasts()).toEqual([])
   })
 
-  it('Stop overriding with a carried map asks first, naming the per-detector settings it drops: Cancel keeps the draft, the confirm DELETEs the whole key', async () => {
+  it('Stop overriding with a carried map asks first, naming the per-detector settings it drops: Cancel keeps the written state, the confirm DELETEs the whole key', async () => {
     await mountForm({}, withMap())
     await click('[data-testid="inherit-mode-fingerprint_policy.enabled"]')
     await click('[data-testid="detection-policy-stop"]')
     expect(del()).toHaveLength(0)
     const dialog = body('[data-testid="detection-policy-stop-dialog"]')
     expect(dialog.textContent).toContain('This project stops setting a detection policy of its own and inherits the one from the planes above.')
-    expect(dialog.textContent).toContain("This also drops this project's per-detector settings: 2 entries (fingerprint, message). To keep them and inherit everything else, cancel and Save instead.")
+    expect(dialog.textContent).toContain("This also drops this project's per-detector settings: 2 entries (fingerprint, message). To keep them and inherit everything else, cancel and set the rows to Inherit instead.")
     await clickBody('[data-testid="detection-policy-stop-cancel"]')
     await settled(() => expect(exists('[data-testid="detection-policy-stop-dialog"]')).toBe(false))
     expect(del()).toHaveLength(0)
-    // the draft is kept: the map alone is still what Save would send
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
+    // the state is kept: the map alone is what was written
+    expect(put()).toHaveLength(1)
     await click('[data-testid="detection-policy-stop"]')
     await clickBody('[data-testid="detection-policy-stop-ok"]')
     // the stable-fact wait (openspec fix-web-red-set, design 2): the toast
@@ -382,7 +398,7 @@ describe('the carried map and Stop overriding (design.md §10 item 3)', () => {
     })
     expect(del()).toHaveLength(1)
     expect(del()[0]![0]).toBe('/api/v1/projects/checkout/settings/fingerprint_policy')
-    expect(put()).toHaveLength(0)
+    expect(put()).toHaveLength(1)
     expect(reads.get).toHaveBeenCalledTimes(2)
   })
 
@@ -412,7 +428,7 @@ describe('the handoff arrives on Inherit (design.md §10 item 1)', () => {
     expect(w!.find('[data-testid="inherit-mode-fingerprint_policy.enabled"]').classes()).toContain('on')
     expect(draft().enabled).toBeUndefined()
     expect(exists('[data-testid="detection-policy-active-types"]')).toBe(false)
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    expect(put()).toHaveLength(0)
     // focus moved to the row's control
     expect(document.activeElement).toBe(manualOf())
     // the user sets the row: the checklist mounts and the focused row arrives (K1: focus on the checkbox, the one flash)
@@ -421,6 +437,9 @@ describe('the handoff arrives on Inherit (design.md §10 item 1)', () => {
     expect(document.activeElement).toBe(body('[data-testid="detection-policy-tick-js:p.checkout-shapes"]'))
     expect(body('[data-testid="detection-policy-type-js:p.checkout-shapes"]').className).toContain('is-flash')
     expect(draft().enabled).toEqual(['top', 'bottom'])
+    // the Manual switch is a change: the effective list is written at once
+    expect(put()).toHaveLength(1)
+    expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { enabled: ['top', 'bottom'] } } } })
   })
 
   it('a window focus lands the same way; back on Inherit the line returns without stealing focus again', async () => {
@@ -484,7 +503,7 @@ describe('a stored JS entry while the candidates are unknown (design.md §10 ite
     return r
   }
 
-  it('pending: the entry reads as checking, with no Remove, and one issue blocks the save until the list is in', async () => {
+  it('pending: the entry reads as checking, with no Remove, and one issue blocks the write until the list is in (then the held change writes)', async () => {
     let release!: (v: unknown) => void
     await mountForm({}, storedJs(), () => reads.candidates.mockReturnValue(new Promise((res) => { release = res })))
     const row = body('[data-testid="detection-policy-type-js:p.checkout-shapes"]')
@@ -494,18 +513,19 @@ describe('a stored JS entry while the candidates are unknown (design.md §10 ite
     expect(row.textContent).not.toContain('deleted')
     expect(exists('[data-testid="detection-policy-remove-js:p.checkout-shapes"]')).toBe(false)
     expect((row.querySelector('input') as HTMLInputElement).disabled).toBe(true)
-    expect(text('[data-testid="detection-policy-issues"]')).toBe('JS detectors are still loading, so js:p.checkout-shapes cannot be checked yet. Save once the list is in.')
+    expect(text('[data-testid="detection-policy-issues"]')).toBe('JS detectors are still loading, so js:p.checkout-shapes cannot be checked yet. Changes are saved once the list is in.')
     expect(exists('[data-testid="detection-policy-issues-retry"]')).toBe(false)
-    // the save is blocked while the entry is unresolved
+    // the write is blocked while the entry is unresolved: the tick is held, never written
     await setTick('case_top', true)
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
-    // the list arrives: the entry is a candidate, the issue is gone, Save is back
+    expect(put()).toHaveLength(0)
+    // the list arrives: the entry is a candidate, the issue is gone, and the held tick writes itself
     release({ data: [CAND], plane: 'project', runtime: true })
     await flushPromises()
     await flushPromises()
     expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
     expect(body('[data-testid="detection-policy-type-js:p.checkout-shapes"]').className).not.toContain('is-unresolved')
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
+    expect(put()).toHaveLength(1)
+    expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { enabled: ['top', 'case_top', 'js:p.checkout-shapes'] } } } })
   })
 
   it('failed: the entry reads as could not be checked, with no Remove; one issue names the cause and carries Retry', async () => {
@@ -518,9 +538,7 @@ describe('a stored JS entry while the candidates are unknown (design.md §10 ite
     // exactly one guard issue, its Retry on the issue itself
     const items = document.body.querySelectorAll('[data-testid="detection-policy-issues"] li')
     expect(items).toHaveLength(1)
-    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).title).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
+    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then the change is saved.')
     reads.candidates.mockResolvedValue({ data: [CAND], plane: 'project', runtime: true })
     await clickBody('[data-testid="detection-policy-issues-retry"]')
     expect(reads.candidates).toHaveBeenCalledTimes(2)
@@ -533,7 +551,7 @@ describe('a stored JS entry while the candidates are unknown (design.md §10 ite
     await mountForm({}, r, () => reads.candidates.mockRejectedValue(new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')))
     expect(draft().enabled).toBeUndefined()
     expect(exists('[data-testid="detection-policy-active-types"]')).toBe(false)
-    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then save.')
+    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes cannot be checked. Retry, then the change is saved.')
     expect(exists('[data-testid="detection-policy-issues-retry"]')).toBe(true)
     expect(exists('[data-testid="detection-policy-candidates-error"]')).toBe(true)
     // one failed read, one Retry: the one beside the blocking issue
@@ -554,17 +572,18 @@ describe('a stored JS matching type that is not a candidate (design.md §10 item
     return select.props('options') as Array<{ label: string; value: string; disabled?: boolean }>
   }
 
-  it('the select never shows a raw value, one issue names the type, Save is blocked', async () => {
+  it('the select never shows a raw value, one issue names the type, the write is blocked', async () => {
     const r = read({ stored: { dialect: 'detection', layer: { primary: 'js:p.gone' } } })
     r.fields.primary = prov('js:p.gone', 'project', '')
     await mountForm({}, r)
     expect(optionsOf().find((o) => o.value === 'js:p.gone')?.label).toBe('js:p.gone (no live detector answers this name)')
     expect(optionsOf().filter((o) => o.value === 'js:p.gone')).toHaveLength(1)
-    expect(text('[data-testid="detection-policy-issues"]')).toBe('js:p.gone is the matching type stored on this project, but no live detector answers this name. Choose another matching type, or set the row to Inherit.')
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(true)
+    expect(issueAt('fingerprint_policy.primary')).toBe('js:p.gone is the matching type stored on this project, but no live detector answers this name. Choose another matching type, or set the row to Inherit.')
+    expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+    expect(put()).toHaveLength(0)
     // the way out the issue names
     await click('[data-testid="inherit-mode-fingerprint_policy.primary"]')
-    expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
+    expect(issueAtExists('fingerprint_policy.primary')).toBe(false)
   })
 
   it('while the candidates are unknown the option says so and the issue is the unresolved one, never a verdict', async () => {
@@ -572,7 +591,7 @@ describe('a stored JS matching type that is not a candidate (design.md §10 item
     r.fields.primary = prov('js:p.gone', 'project', '')
     await mountForm({}, r, () => reads.candidates.mockReturnValue(new Promise(() => {})))
     expect(optionsOf().find((o) => o.value === 'js:p.gone')?.label).toBe('js:p.gone (checking…)')
-    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors are still loading, so js:p.gone cannot be checked yet. Save once the list is in.')
+    expect(text('[data-testid="detection-policy-issue"]')).toBe('JS detectors are still loading, so js:p.gone cannot be checked yet. Changes are saved once the list is in.')
     w!.unmount()
     document.body.innerHTML = ''
     await mountForm({}, r, () => reads.candidates.mockRejectedValue(new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')))
@@ -584,12 +603,13 @@ describe('a refusal after the read', () => {
   it('the hook\'s 400 renders as the alert with focus moved to it, the row it names marked, the draft kept', async () => {
     await mountForm()
     await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
+    apiMock.mockRejectedValueOnce(new ApiError(400, 'bad-settings-value', 'enabled entry "js:p.checkout-shapes" resolves to no live detector', 'The detector may have been deleted. Remove the entry and make another change.'))
+    // the tick is the write: the refusal answers it
     await setTick('js:p.checkout-shapes', true)
-    apiMock.mockRejectedValueOnce(new ApiError(400, 'bad-settings-value', 'enabled entry "js:p.checkout-shapes" resolves to no live detector', 'The detector may have been deleted. Remove the entry and save again.'))
-    await click('[data-testid="detection-policy-save"]')
+    expect(put()).toHaveLength(2)
     const alert = body('[data-testid="detection-policy-alert"]')
     expect(alert.getAttribute('role')).toBe('alert')
-    expect(alert.textContent).toBe('enabled entry "js:p.checkout-shapes" resolves to no live detector. The detector may have been deleted. Remove the entry and save again.')
+    expect(alert.textContent).toBe('enabled entry "js:p.checkout-shapes" resolves to no live detector. The detector may have been deleted. Remove the entry and make another change.')
     expect(document.activeElement).toBe(alert)
     expect(body('[data-testid="detection-policy-type-js:p.checkout-shapes"]').getAttribute('data-refused')).toBe('true')
     expect(draft().enabled).toEqual(['top', 'bottom', 'js:p.checkout-shapes'])
@@ -740,12 +760,11 @@ describe('the guard notes ride the live form (the wiring, not only the component
 })
 
 describe('the candidates read failed', () => {
-  it('the windows still work and a save goes through', async () => {
+  it('the windows still work and a write goes through', async () => {
     await mountForm({}, read(), () => reads.candidates.mockRejectedValue(new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')))
     expect(exists('[data-testid="detection-policy-candidates-error"]')).toBe(true)
     await click('[data-testid="manual-mode-fingerprint_policy.enabled"]')
     await setTick('case_top', true)
-    await click('[data-testid="detection-policy-save"]')
-    expect(put()[0]![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { enabled: ['top', 'bottom', 'case_top'] } } } })
+    expect(put().at(-1)![1]).toEqual({ method: 'PUT', body: { values: { fingerprint_policy: { enabled: ['top', 'bottom', 'case_top'] } } } })
   })
 })

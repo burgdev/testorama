@@ -381,7 +381,11 @@ describe('ReportDefaultsForm surfaces grouping_options', () => {
     '/settings': { data: tokens.length ? [{ key: 'grouping_options', value: tokens, updatedAt: 1, updatedBy: 'ci' }] : [] },
   })
 
-  it('renders the stored order with position numbers; add/remove/reorder; Save PUTs the array', async () => {
+  // R2 (the UI review of anatomy lane F, round 1): the "Save tabs" button went with the save
+  // model (design 10, lane F); every tab act PUTs the array through the queue, so the PUT this
+  // row asserts lands on the remove above it. F deleted the click in its own commit (E had not
+  // started: one owner at a time) and retitled the row.
+  it('renders the stored order with position numbers; add/remove/reorder; each act PUTs the array', async () => {
     stubApi({
       ...KV(['packages', 'suites']),
       '/report/settings': { data: { defaultGroupBy: 'suite' } },
@@ -407,7 +411,6 @@ describe('ReportDefaultsForm surfaces grouping_options', () => {
     await w.find('[data-testid="report-tab-behaviors-up"]').trigger('click')
     await w.find('[data-testid="report-tab-behaviors-up"]').trigger('click')
     await w.find('[data-testid="report-tab-packages-rm"]').trigger('click')
-    await w.find('[data-testid="report-grouping-tabs-save"]').trigger('click')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/settings',

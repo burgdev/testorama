@@ -59,52 +59,6 @@ async function assertScrollGate(page: Page, where: string) {
   expect(escapers, `${where}: no element crosses the right edge outside [data-scroll]`).toEqual([])
 }
 
-/** the scroller fades the edge that holds more and pins the identity
- * column while the row scrolls away under it.
- *
- * THE AFFORDANCE LAW (B0R2-02 + the listsMobile §2.3 gate): the
- * tables paint the right-edge fade as an ::after OVERLAY on the wrap
- * keyed data-fade (the old mask revealed the same-colored pane
- * background and measured flat at scroll-0); where a surface still
- * uses the mask family, the gradient must point `to left` so the
- * RIGHT edge dissolves. Both assert the edge that HOLDS MORE. */
-async function assertScrollFade(page: Page, where: string, scrollerSel: string, pinSelector: string) {
-  const scroller = page.locator(scrollerSel)
-  await expect(scroller, `${where}: the table scroller renders`).toBeVisible()
-  const state = await scroller.evaluate((el) => el.getAttribute('data-scroll'))
-  expect(['start', 'middle'], `${where}: the table overflows (state=${state})`).toContain(state)
-  // the fade RENDERS (B0-07 + B0R2-02): the overlay family paints the
-  // pane color over the scrolled right edge; the mask family's
-  // gradient points `to left` — either way the RIGHT edge dissolves
-  const affordance = await scroller.evaluate((el) => {
-    const host = el.closest('[data-fade]')
-    if (host && host.getAttribute('data-fade') === 'right') {
-      const after = getComputedStyle(host, '::after')
-      return `overlay:${after.backgroundImage}:${after.content}`
-    }
-    return `mask:${getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage}`
-  })
-  expect(
-    /overlay:.*to right/.test(affordance) || /mask:.*to left/.test(affordance),
-    `${where}: the fade paints the edge that holds more (${affordance.slice(0, 60)})`,
-  ).toBe(true)
-  // §2.6: the identity column stays at the scroller's left edge
-  await scroller.evaluate((el) => {
-    el.scrollLeft = 220
-  })
-  await expect(page.locator(pinSelector).first()).toBeVisible()
-  const pinned = await page.evaluate(
-    ([sel, scSel]) => {
-      const sc = document.querySelector(scSel!)
-      const pin = document.querySelector(sel!)
-      if (!sc || !pin) return null
-      return { pinLeft: Math.round(pin.getBoundingClientRect().left), scLeft: Math.round(sc.getBoundingClientRect().left) }
-    },
-    [pinSelector, scrollerSel],
-  )
-  expect(pinned, `${where}: the pinned identity column exists`).not.toBeNull()
-  expect(Math.abs(pinned!.pinLeft - pinned!.scLeft), `${where}: the identity column stays pinned at the scroller edge`).toBeLessThanOrEqual(2)
-}
 
 test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbars, the document gate', async ({ browser }) => {
   const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
@@ -219,12 +173,18 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
     expect([200, 204, 409]).toContain(del.status())
   }
 
-  // ── STORAGE (§2.4: "the tor-nums table scroll-fade with a sticky
-  //    first column") ─────────────────────────────────────────────────────
+  // ── STORAGE: a List body on the page anatomy (add-ui-page-anatomy task
+  //    4.F, design 1; R-U6 retired "the tor-nums table scroll-fade with a
+  //    sticky first column" on every List): below 1024 the per-project
+  //    table is the two-line TorListRow form, no sideways scroll, no fade
+  //    and no pinned column to assert (the scroll-fade helper this step
+  //    shared with the other Lists left with them) ─────────────────────
   await page.goto('/storage')
-  await page.waitForSelector('.table-pane table')
+  await page.waitForSelector('[data-testid="storage-rows"] > .tor-list-row.is-two-line')
   await assertScrollGate(page, 'storage')
-  await assertScrollFade(page, 'storage', '.table-pane .tscroll[data-scroll]', '.table-pane tbody th[scope="row"]')
+  const storageRows = await page.locator('[data-testid="storage-rows"] > .tor-list-row').count()
+  expect(storageRows, 'storage at 390: the two-line rows, one per project').toBeGreaterThanOrEqual(2)
+  expect(await page.locator('.table-pane table, .table-pane .tscroll, .table-pane .pin').count(), 'storage at 390: no table, no scroller, no pinned column').toBe(0)
 
   expect(failures, 'lists at 390: zero failed fetches').toEqual([])
   await context.close()

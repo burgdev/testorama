@@ -12,6 +12,7 @@ import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { GlobalSettingEntry } from '@/api/types'
 
@@ -115,18 +116,20 @@ function removeCopy(s: GlobalSettingEntry): string {
     class="card"
     aria-labelledby="gs-h"
   >
-    <header class="head">
+    <div class="head">
       <div>
-        <h2 id="gs-h">
-          Runtime settings
-        </h2>
+        <TorPaneHeader
+          id="gs-h"
+          :level="2"
+          title="Runtime settings"
+        />
         <p class="hint">
           Server-wide settings, applied without a restart (environment
           variables win over these rows). Secret-typed values are stored
           write-only: shown as configured, never echoed back.
         </p>
       </div>
-    </header>
+    </div>
 
     <p
       v-if="loading"
@@ -277,11 +280,6 @@ function removeCopy(s: GlobalSettingEntry): string {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .hint {
   margin: 4px 0 0;

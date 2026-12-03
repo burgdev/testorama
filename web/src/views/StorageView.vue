@@ -12,26 +12,38 @@
  * union), and per-project DB bytes are row-proportional estimates.
  * Design: product register, restrained; panes lift with the sm shadow +
  * 1px border per DESIGN.md; tabular figures on every number.
+ *
+ * THE ANATOMY (add-ui-page-anatomy task 4.F, design 1: a List): the page
+ * name on TorPageHeader (D9: the three-line description as its one-line
+ * `description`, the rest behind the "?" trigger; the as-of stamp and
+ * Refresh in `actions`); the KPI labels on the licensed `.tor-eyebrow`
+ * (the hand copy of its form retired); the per-project table's rows are
+ * `TorListRow as="tr"` at 1024 and up and the two-line `as="li"` form
+ * below (the chapter's recipe), so the sticky first column and the
+ * scroll fade retire with the sideways-scrolled table (R-U6).
  */
 import { computed, onMounted, ref } from 'vue'
 import { fetchUsage, refreshUsage, type UsageProjectCard, type UsageTrendPoint, type UsageView } from '@/api/usage'
 import { ApiError } from '@/api/client'
-import { errorText } from '@/lib/errorText'
+import { errorText, failText } from '@/lib/errorText'
 import { humanBytes } from '@/lib/format'
-import { useScrollFades } from '@/composables/useScrollFades'
+import { useViewport } from '@/lib/viewport'
 import MetricSparkline from '@/components/MetricSparkline.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorListRow, { type TorListRowSlot } from '@/components/ui/TorListRow.vue'
+import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 
 const DAYS = 14
 
-// ── the scroll-fade scroller (fable Block 0 R5, §2.3): the per-project
-// table scrolls inside [data-scroll] with edge fades (only while an
-// edge holds more) and pins the PROJECT column (§2.4's storage row:
-// “the tor-nums table scroll-fade with a sticky first column”) — the
-// identity a row keeps while its numbers scroll away
-const tableScrollEl = ref<HTMLElement | null>(null)
-const tableFade = useScrollFades(tableScrollEl)
+// ── the tier (the List tables' switch, design 2): at 1024 and up the
+// semantic table with `TorListRow as="tr"`; below, the two-line rows
+// (no sideways-scrolled table on a phone: R-U6) ──
+const { wide } = useViewport()
+/** the two-line form's recipe (TorListRow's chapter: the List table's
+ *  narrow form): the project and its retention on line 1, the figures
+ *  with the trend on line 2 */
+const NARROW_LINES: readonly (readonly TorListRowSlot[])[] = [['title', 'meta'], ['counts']]
 
 const loading = ref(true)
 const loadErr = ref<{ message: string; guidance?: string } | null>(null)
@@ -125,8 +137,7 @@ async function refresh(): Promise<void> {
   try {
     view.value = await refreshUsage({ scope: 'org', days: DAYS })
   } catch (e) {
-    const c = errorText(e)
-    refreshErr.value = `refresh failed: ${c.message}${c.guidance ? ` — ${c.guidance}` : ''}`
+    refreshErr.value = failText('Refresh failed', e)
   } finally {
     refreshing.value = false
   }
@@ -137,29 +148,23 @@ onMounted(load)
 
 <template>
   <section class="storage">
-    <header class="head">
-      <div class="head-text">
-        <h1 class="title">
-          Storage
-        </h1>
-        <p class="sub">
-          External blobs and database bytes, per org and project, from the hourly usage rollup
-          — every figure is the rollup’s as-of state; uploads landing since then appear on
-          the next sweep or a refresh, never by aggregating the ledger live
-        </p>
-      </div>
-      <div
+    <TorPageHeader title="Storage">
+      <template #description>
+        External blobs and database bytes, per org and project, from the hourly usage rollup: every figure is the rollup’s as-of state; uploads landing since then appear on the next sweep or a refresh, never by aggregating the ledger live
+      </template>
+      <template
         v-if="view"
-        class="freshness"
+        #actions
       >
         <span
           class="stamp"
-          :title="view.as_of ? 'the usage rollup’s last write — the data’s age' : 'no rollup yet: figures answered live'"
+          :title="view.as_of ? 'the usage rollup’s last write: the data’s age' : 'no rollup yet: figures answered live'"
         >{{ asOfLabel }}</span>
         <button
           type="button"
-          class="refresh"
+          class="tor-btn ghost tor-ring-inset tor-hit"
           :disabled="refreshing"
+          data-testid="storage-refresh"
           @click="refresh"
         >
           <span
@@ -168,15 +173,15 @@ onMounted(load)
             aria-hidden="true"
           /> {{ refreshing ? 'Refreshing…' : 'Refresh' }}
         </button>
-        <p
-          v-if="refreshErr"
-          class="refresh-err"
-          role="alert"
-        >
-          {{ refreshErr }}
-        </p>
-      </div>
-    </header>
+      </template>
+    </TorPageHeader>
+    <p
+      v-if="refreshErr"
+      class="refresh-err"
+      role="alert"
+    >
+      {{ refreshErr }}
+    </p>
 
     <TorSkeleton v-if="loading" />
 
@@ -191,22 +196,22 @@ onMounted(load)
       <!-- org totals: a compact stat strip, not a card grid -->
       <section class="pane strip">
         <div class="stat">
-          <span class="stat-label">Org blobs</span>
+          <span class="tor-eyebrow">Org blobs</span>
           <span class="tor-nums stat-value">{{ humanBytes(view.blob_bytes) }}</span>
           <span class="stat-note">union of distinct blobs, dedupe-aware</span>
         </div>
         <div class="stat">
-          <span class="stat-label">Pinned</span>
+          <span class="tor-eyebrow">Pinned</span>
           <span class="tor-nums stat-value">{{ humanBytes(view.pinned_blob_bytes) }}</span>
           <span class="stat-note">pin-protected, counts toward quota</span>
         </div>
         <div class="stat">
-          <span class="stat-label">Database</span>
+          <span class="tor-eyebrow">Database</span>
           <span class="tor-nums stat-value">{{ humanBytes(view.db_bytes) }}</span>
           <span class="stat-note">whole DB, {{ view.db_bytes_method }}</span>
         </div>
         <div class="stat">
-          <span class="stat-label">Rows</span>
+          <span class="tor-eyebrow">Rows</span>
           <span class="tor-nums stat-value">{{ view.result_rows.toLocaleString() }}</span>
           <span class="stat-note">{{ view.attachment_count.toLocaleString() }} live attachment refs</span>
         </div>
@@ -215,7 +220,7 @@ onMounted(load)
       <!-- quota + retention + sweep band -->
       <section class="pane band">
         <div class="quota">
-          <span class="stat-label">Quota</span>
+          <span class="tor-eyebrow">Quota</span>
           <template v-if="quota && quota.bytes">
             <div
               class="bar"
@@ -256,11 +261,10 @@ onMounted(load)
         </dl>
       </section>
 
-      <!-- per-project table -->
-      <section
-        class="pane table-pane"
-        :data-fade="tableFade === 'start' || tableFade === 'middle' ? 'right' : undefined"
-      >
+      <!-- per-project table: a List table (design 1): TorListRow as="tr"
+           at 1024 and up, the two-line rows below (the chapter's recipe);
+           the sticky first column and the scroll fade are gone (R-U6) -->
+      <section class="pane table-pane">
         <div class="table-head">
           <h2 class="table-title">
             Projects
@@ -271,93 +275,130 @@ onMounted(load)
             estimates ({{ projects[0]?.db_bytes_method ?? 'row-proportional' }}).
           </p>
         </div>
-        <div
-          ref="tableScrollEl"
-          class="tscroll"
-          :data-scroll="tableFade"
+        <table
+          v-if="wide"
+          class="tor-nums"
         >
-          <table class="tor-nums">
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                  class="pin pin-1 pin-last"
-                >
-                  Project
-                </th>
-                <th scope="col">
-                  Blobs
-                </th>
-                <th scope="col">
-                  Trend ({{ DAYS }}d)
-                </th>
-                <th scope="col">
-                  Pinned
-                </th>
-                <th scope="col">
-                  DB, estimated
-                </th>
-                <th scope="col">
-                  Rows
-                </th>
-                <th scope="col">
-                  Quota
-                </th>
-                <th scope="col">
-                  Retention
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="p in projects"
-                :key="p.id"
+          <thead>
+            <tr>
+              <th scope="col">
+                Project
+              </th>
+              <th scope="col">
+                Blobs
+              </th>
+              <th scope="col">
+                Trend ({{ DAYS }}d)
+              </th>
+              <th scope="col">
+                Pinned
+              </th>
+              <th scope="col">
+                DB, estimated
+              </th>
+              <th scope="col">
+                Rows
+              </th>
+              <th scope="col">
+                Quota
+              </th>
+              <th scope="col">
+                Retention
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <TorListRow
+              v-for="p in projects"
+              :key="p.id"
+              as="tr"
+              :data-testid="`storage-row-${p.id}`"
+            >
+              <th
+                scope="row"
+                class="cell-project"
               >
-                <th
-                  scope="row"
-                  class="pin pin-1 pin-last"
-                >
-                  {{ p.id }}
-                </th>
-                <td>{{ humanBytes(p.blob_bytes) }}</td>
-                <td>
-                  <MetricSparkline
-                    v-if="points(p.trend).length > 1"
-                    :name="`${p.id} blob bytes`"
-                    :points="points(p.trend)"
-                  />
-                  <span
-                    v-else
-                    class="no-trend"
-                  >no snapshots yet</span>
-                </td>
-                <td>{{ humanBytes(p.pinned_blob_bytes) }}</td>
-                <td>{{ humanBytes(p.db_bytes) }}</td>
-                <td>{{ p.result_rows.toLocaleString() }}</td>
-                <td>
-                  <span
-                    v-if="p.quota && p.quota.bytes"
-                    :class="{ soft: p.quota.over_soft }"
-                  >{{ humanBytes(p.quota.used) }} / {{ humanBytes(p.quota.bytes) }}</span>
-                  <span
-                    v-else
-                    class="muted"
-                  >none</span>
-                </td>
-                <td>
-                  <span
-                    v-if="p.retention.override"
-                    class="override"
-                  >shortened</span>
-                  <span
-                    v-else
-                    class="muted"
-                  >org default</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                {{ p.id }}
+              </th>
+              <td>{{ humanBytes(p.blob_bytes) }}</td>
+              <td>
+                <MetricSparkline
+                  v-if="points(p.trend).length > 1"
+                  :name="`${p.id} blob bytes`"
+                  :points="points(p.trend)"
+                />
+                <span
+                  v-else
+                  class="no-trend"
+                >no snapshots yet</span>
+              </td>
+              <td>{{ humanBytes(p.pinned_blob_bytes) }}</td>
+              <td>{{ humanBytes(p.db_bytes) }}</td>
+              <td>{{ p.result_rows.toLocaleString() }}</td>
+              <td>
+                <span
+                  v-if="p.quota && p.quota.bytes"
+                  :class="{ soft: p.quota.over_soft }"
+                >{{ humanBytes(p.quota.used) }} / {{ humanBytes(p.quota.bytes) }}</span>
+                <span
+                  v-else
+                  class="muted"
+                >none</span>
+              </td>
+              <td>
+                <span
+                  v-if="p.retention.override"
+                  class="override"
+                >shortened</span>
+                <span
+                  v-else
+                  class="muted"
+                >org default</span>
+              </td>
+            </TorListRow>
+          </tbody>
+        </table>
+        <ul
+          v-else
+          class="tor-nums rows"
+          data-testid="storage-rows"
+        >
+          <TorListRow
+            v-for="p in projects"
+            :key="p.id"
+            as="li"
+            :lines="NARROW_LINES"
+            separated
+            :data-testid="`storage-row-${p.id}`"
+          >
+            <template #title>
+              <span class="cell-project">{{ p.id }}</span>
+            </template>
+            <template #meta>
+              <span
+                v-if="p.retention.override"
+                class="override"
+              >shortened retention</span>
+              <span v-else>org retention</span>
+            </template>
+            <template #counts>
+              <MetricSparkline
+                v-if="points(p.trend).length > 1"
+                :name="`${p.id} blob bytes`"
+                :points="points(p.trend)"
+              />
+              <!-- an empty figure is said in words (the UI review of round 1, item 4:
+                   humanBytes renders 0 as "-", which beside its noun reads as a negative
+                   number), the way the quota already does; the wide table keeps its cell
+                   placeholders (a column header names them) -->
+              <span>{{ p.blob_bytes > 0 ? `${humanBytes(p.blob_bytes)} blobs` : 'no blobs' }}</span>
+              <span>{{ p.pinned_blob_bytes > 0 ? `${humanBytes(p.pinned_blob_bytes)} pinned` : 'none pinned' }}</span>
+              <span>{{ p.db_bytes > 0 ? `${humanBytes(p.db_bytes)} DB` : 'no DB bytes' }}</span>
+              <span>{{ p.result_rows.toLocaleString() }} rows</span>
+              <span :class="{ soft: p.quota?.over_soft }">{{ p.quota && p.quota.bytes ? `${humanBytes(p.quota.used)} / ${humanBytes(p.quota.bytes)}` : 'no quota' }}</span>
+            </template>
+          </TorListRow>
+        </ul>
       </section>
     </template>
   </section>
@@ -370,35 +411,9 @@ onMounted(load)
   gap: 16px;
 }
 
-.head .title {
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  margin: 0;
-}
-
-.head .sub {
-  margin: 4px 0 0;
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-base);
-  max-width: 70ch;
-}
-
-.head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-/* freshness: the as-of stamp + the refresh verb (add-usage-precompute) */
-.freshness {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
+/* freshness: the as-of stamp (a fact chip) rides the header's actions
+   beside the Refresh verb (add-usage-precompute; the verb is the house
+   tor-btn ghost since the anatomy put it in the header) */
 .stamp {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
@@ -408,23 +423,8 @@ onMounted(load)
   white-space: nowrap;
 }
 
-.refresh {
-  font-size: var(--tor-text-sm);
-  padding: 4px 12px;
-  border-radius: var(--tor-radius-control);
-  border: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-raised);
-  color: var(--color-text-primary);
-  cursor: pointer;
-  transition: background-color var(--tor-motion-fast) var(--tor-ease-out), border-color var(--tor-motion-fast) var(--tor-ease-out);
-}
-
-.refresh:hover:not(:disabled),
-.refresh:focus-visible {
-  border-color: var(--color-nav-item-text-active);
-}
-
-.refresh:disabled {
+/* the refresh verb while refreshing: progress, not disabled-looking */
+.tor-btn:disabled {
   cursor: progress;
   opacity: 0.7;
 }
@@ -432,7 +432,7 @@ onMounted(load)
 /* S6b (L10/L12): the spinner IS the shared .tor-spin carrier class
  * (base.css — 0.9s/rev, the deliberately mechanical period, off
  * entirely under reduced motion); this rule only sizes it */
-.refresh .spin {
+.spin {
   display: inline-block;
   width: 10px;
   height: 10px;
@@ -477,13 +477,6 @@ onMounted(load)
 .stat:last-child {
   border-right: none;
   margin-right: 0;
-}
-
-.stat-label {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
 }
 
 .stat-value {
@@ -645,59 +638,24 @@ tbody tr:last-child th {
   color: var(--color-intent-warning-text);
 }
 
-/* ── narrow + compact: the scroll-fade table (Block 0 R5, §2.3 + §2.4's
- * storage row) ─────────────────────────────────────────────────────────
- * The pane keeps its padding; the inner .tscroll is the scrollport:
- * bar hidden, the useScrollFades masks on data-scroll mark the edge
- * with more (never at rest), contain: paint keeps the wide table out
- * of the document's scrollable overflow (measured: the 8-column
- * table's box leaks through an overflow clip alone). The PROJECT
- * column pins; border-collapse flips to separate at the tiers (sticky
- * cells are unreliable under collapse; spacing 0 + the existing
- * bottom borders render identically). Wide (≥1024) never enters. */
-@media (max-width: 1023px) {
-  /* B0R2-02: the pane anchors the right-edge fade overlay (::after) —
-   * the retired mask revealed the same-colored pane bg and measured
-   * flat at scroll-0; the overlay paints OVER the scrolled content */
-  .table-pane {
-    position: relative;
-  }
-  .table-pane[data-fade='right']::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    z-index: 3;
-    width: 24px;
-    pointer-events: none;
-    background: linear-gradient(to right, transparent, var(--color-bg-canvas));
-  }
-  .tscroll {
-    overflow-x: auto;
-    scrollbar-width: none;
-    contain: paint;
-  }
-  .tscroll::-webkit-scrollbar {
-    display: none;
-  }
-  .tscroll table {
-    border-collapse: separate;
-    border-spacing: 0;
-    white-space: nowrap;
-    min-width: 100%;
-  }
-  .tscroll .pin {
-    position: sticky;
-    left: 0;
-    z-index: 2;
-    background: var(--color-bg-raised);
-  }
-  .tscroll .pin-last {
-    border-right: 1px solid var(--color-border-subtle);
-  }
-  .tscroll tbody tr:hover .pin {
-    background: var(--color-control-bg-hover);
-  }
+/* the narrow tier's two-line rows (TorListRow as="li"): the list the
+   sticky table became; the figures on line 2 read as chips of text */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rows :deep(.tor-list-row-counts) {
+  /* line 2's only part: it takes the line and wraps its figures (the
+     primitive's part is flex: none, sized by content; five figures
+     outrun a 390 row) */
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--tor-space-2) var(--tor-space-3);
+  color: var(--color-text-secondary);
+}
+.cell-project {
+  font-weight: 500;
 }
 </style>

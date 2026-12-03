@@ -19,6 +19,7 @@ import { api } from '@/api/client'
 import { errorLine, failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import {
   confidenceText,
   enumSuggestionText,
@@ -261,11 +262,13 @@ watch(
     class="card types"
     aria-labelledby="pt-h"
   >
-    <header class="card-head">
+    <div class="card-head">
       <div>
-        <h2 id="pt-h">
-          Value types
-        </h2>
+        <TorPaneHeader
+          id="pt-h"
+          :level="2"
+          title="Value types"
+        />
         <p class="hint">
           One type system for run properties and label values. Types are
           inferred on first sight from real values and confirmed here:
@@ -295,7 +298,7 @@ watch(
           {{ scanning ? 'Scanning…' : 'Rescan values' }}
         </button>
       </div>
-    </header>
+    </div>
 
     <p
       v-if="loadingKeys && !keys.length"
@@ -651,11 +654,6 @@ watch(
 }
 .head-actions {
   flex: none;
-}
-h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 h3.subhead {
   margin: var(--tor-space-2) 0 0;

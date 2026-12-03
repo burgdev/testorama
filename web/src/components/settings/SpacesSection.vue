@@ -23,6 +23,7 @@ import { useToastStore } from '@/stores/toast'
 import { useProjectsStore } from '@/stores/projects'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import SpaceIconEditor from '@/components/settings/SpaceIconEditor.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import type { SpaceRecord } from '@/api/types'
 
 const toast = useToastStore()
@@ -259,12 +260,15 @@ onMounted(() => {
     class="spaces"
     data-testid="spaces-section"
   >
-    <header class="head">
-      <h2>Spaces</h2>
+    <div class="head">
+      <TorPaneHeader
+        :level="2"
+        title="Spaces"
+      />
       <p>
         Single-level containers for projects: every space lists its member projects below, ungrouping and moving happen in place, and a space role fills every member project without its own grant.
       </p>
-    </header>
+    </div>
 
     <form
       class="row"
@@ -570,11 +574,6 @@ export default { name: 'SpacesSection' }
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-4);
-}
-.head h2 {
-  margin: 0 0 4px;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .head p {
   margin: 0;

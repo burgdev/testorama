@@ -579,7 +579,30 @@ closeout is the opus cross-surface pass (task 5).
       matches no run; a stray divider after Env at 390; the
       `TorDetailHeader` level-2 menu row (zone P); the build stamp
       unmasked in the baselines.
-**4.D LANDED (2026-12-03, the master).** The lane 443b93d8 at 7edea4a5
+**4.F LANDED (2026-12-03, the master).** The lane aec14ddf at 5ae2c44a
+      (round 0), its fix rounds a2a28a17 (f557eeb7: the `TorMetaLine`
+      `<wbr>`, the guard's held issue at its row, the Manual switch's
+      direct write, the empty values in words, R2 and R3) and 1e5a1d23
+      (9c1db4ce: the global Off writing again, the client's gate inside
+      the run callback of four forms, the body from every dirty draft at
+      run time, the metrics snapshots, the stale line), rebased onto
+      22c757cd; applied by pathspec (53 files; `migratedViews.ts` merged
+      additively beside D's entries). THE OPUS UI ROUNDS
+      (`_work/briefs/ui-review-anatomy-f.round1.md` FIX-FIRST four,
+      `.round2.md` APPROVED) and THE SONNET REVIEW AND RE-READ
+      (`_work/briefs/code-review-anatomy-f.round1.md` FIX-FIRST on two
+      autosave defects, `.round2.md` APPROVED: every item pinned by
+      planting its fix back out). THE OWNER'S WORD "Autosave" IS APPLIED.
+      THE MASTER'S RULINGS at the landing: the one-line zone extension in
+      P's `TorMetaLine.vue` and P's spec; A2's `caseDescription.spec.ts`
+      CVL row; E's `groupingSettings.spec.ts:410` (R2); A1's three
+      straddlers (R3): all land with F; P, A2, E and A1 TOLD through the
+      ledger. P's task-5 list gains four entries. THE FULL `just check
+      web`: the re-reader's at load 17 to 56 read 15 files red, 13 load
+      flakes and `lastRunsStrip`'s cold-import timeout re-run green 5 of
+      5; the master's committed-tree re-check is OWED to the quiet
+      window (ruling 5).
+      **4.D LANDED (2026-12-03, the master).** The lane 443b93d8 at 7edea4a5
       (round 0), its fix rounds e04e2c4a (8fd1c15d: the zen control's
       rule, the side cards wrapping at 390, the eyebrow pair with a
       second variant seeded, the chip comment's basis, two report
