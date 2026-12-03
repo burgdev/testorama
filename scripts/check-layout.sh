@@ -39,7 +39,10 @@ set -euo pipefail
 in_repo=1
 if git rev-parse --show-toplevel >/dev/null 2>&1; then
   cd "$(git rev-parse --show-toplevel)"
-  list_files() { git ls-files; }
+  # core.quotePath=false: a non-ASCII name would otherwise print
+  # C-quoted (".captures/\303\274ber.png") and match no prefix below —
+  # a tracked file the pin never sees (the review's I1).
+  list_files() { git -c core.quotePath=false ls-files; }
   # The first bytes of the content as INDEXED (a checkout's copy may
   # differ from the index; the index is the tracked truth).
   content_head() { git cat-file -p ":$1" 2>/dev/null | head -c 4 || true; }
@@ -109,7 +112,7 @@ ignored_by_tree() {
 named() {
   local n=$#
   if ((n > 10)); then
-    printf '%s … (+%d more; git ls-files lists them)' "${*:1:10}" "$((n - 10))"
+    printf '%s … (+%d more; git ls-files in a checkout lists them)' "${*:1:10}" "$((n - 10))"
   else
     printf '%s' "$*"
   fi

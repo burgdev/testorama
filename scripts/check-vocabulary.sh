@@ -12,7 +12,10 @@
 set -euo pipefail
 if git rev-parse --show-toplevel >/dev/null 2>&1; then
   cd "$(git rev-parse --show-toplevel)"
-  list_files() { git ls-files; }
+  # core.quotePath=false: a non-ASCII name would otherwise print C-quoted
+  # ("x/\303\274ber.md"), fail the -f test below and never be checked
+  # (fix-repo-layout's I1; check-layout.sh carries the same token).
+  list_files() { git -c core.quotePath=false ls-files; }
 else
   # No git repo (e.g. the committed-tree battery's `git archive` extract):
   # walk the tree, same exclusions, text files only.

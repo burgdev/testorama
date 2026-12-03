@@ -10,8 +10,8 @@
       `web/tests/journey/defects-surfaces-capture.mjs`,
       `docker/Dockerfile.ui.dockerignore`,
       `internal/db/migrations_complete_test.go`, `internal/server/`'s
-      three `it_*_test.go`, `scripts/check-layout.sh`, the two
-      archived `tasks.md` of `2026-11-16-fix-defects-surfaces` and
+      three `it_*_test.go`, `scripts/check-layout.sh`, `scripts/test-heavy.txt`,
+      the two archived `tasks.md` of `2026-11-16-fix-defects-surfaces` and
       `2026-11-18-fix-dashboards-grouping`): R-RL1 to
       R-RL5 and R-RL7's pin RED FIRST, wired into `_ci` and
       `_check-committed-full`, then applied; every moved path's

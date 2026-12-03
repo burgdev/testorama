@@ -1178,7 +1178,8 @@ _docs-screenshots-ensure:
 # wall-clock IT families carved out — the tier's valve) + web vitest +
 # build + thin + the strict docs build (design 9.1 of add-test-strategy:
 # the gate a lane runs must compile what the generators emit now) + the
-# two cheap checks after it: the skill links, and the quarantine checker
+# three cheap checks after it: the skill links, the layout pin (openspec
+# fix-repo-layout, R-RL7) and the quarantine checker
 # (design 7.4 and the journey-battery spec, which place it in Tier 2;
 # the final review's F3 found it in `_web-test` alone, 0.15 s). CI's PR
 # gate (ci.yaml maps PRs here).
