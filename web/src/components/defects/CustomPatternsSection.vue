@@ -802,6 +802,7 @@ function pairWords(row: CustomPattern): string {
                 :lines="[['id', 'title'], ['meta', 'actions']]"
                 separated
                 :data-testid="`plugin-proposal-${row.id}`"
+                :title="row.lifecycle === 'auto_merged' ? provenanceWords(row) : undefined"
               >
                 <template #id>
                   <span
@@ -856,7 +857,16 @@ function pairWords(row: CustomPattern): string {
                       :title="lifecycleFact(row)"
                       :data-testid="`plugin-proposal-state-${row.id}`"
                     >{{ row.lifecycle === 'auto_merged' ? 'auto-merged' : 'proposed' }}</span>
+                    <!-- THE BADGE DROPS OFF MERGED ROWS (fix-micro-2026-12-04
+                         item 6, the UI re-check's P2): on a merged row the
+                         chip's longer word, Matched N and the two verbs on
+                         the same line leave the 350px pane no room for a whole
+                         key, and the shrunk badge painted a clip that read as
+                         a fragment ("· ru" at 1440, "p · rule-3" at 390); a
+                         fragment is worse than nothing, so the row carries
+                         the plugin id and the key on its title instead -->
                     <span
+                      v-if="row.lifecycle !== 'auto_merged'"
                       class="cps-prov"
                       :title="provenanceWords(row)"
                       :data-testid="`plugin-proposal-badge-${row.id}`"
@@ -1261,6 +1271,10 @@ function pairWords(row: CustomPattern): string {
 .cps-pmeta > .cps-author {
   flex: 0 2 auto;
   display: block;
+  /* the line gives way, never below its first word (fix-micro-2026-12-04
+   * item 6, the UI re-check's P2): seven characters keep "author:" whole
+   * at every width, where the 390 fragment "au…" read as nothing */
+  min-width: 7ch;
 }
 .cps-pmeta > .cps-fact {
   flex: 0 10 auto;

@@ -695,7 +695,15 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     expect(first.text()).toContain('matches nothing')
     // the auto-merged row: the author is still the plugin, the switch's admin is named
     const merged = w.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]')
-    expect(merged.find('[data-testid="plugin-proposal-badge-cpt_01MERGED00000000000000000000"]').text()).toBe('plugin rules.demo · rule-2')
+    // THE BADGE DROPS OFF MERGED ROWS (fix-micro-2026-12-04 item 6, the UI
+    // re-check's P2): on the merged row the chip's longer word, Matched N
+    // and the two verbs left the 350px pane no room for a whole key, and
+    // the shrunk badge painted a clip that read as a fragment ("· ru");
+    // the plugin id and the key ride the row's title instead
+    expect(merged.find('[data-testid="plugin-proposal-badge-cpt_01MERGED00000000000000000000"]').exists()).toBe(false)
+    expect(merged.attributes('title')).toBe('plugin rules.demo · rule-2')
+    // the proposed row keeps its badge and carries no row title of its own
+    expect(first.attributes('title')).toBeUndefined()
     expect(merged.find('[data-testid="plugin-proposal-author-cpt_01MERGED00000000000000000000"]').text()).toBe('author: plugin · accepted by user:admin (the switch)')
     expect(merged.text()).toContain('auto-merged')
     expect(merged.text()).toContain('suggestions only')
@@ -824,9 +832,10 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     }
     // the provenance line, in order: the STATE chip first (FIX ROUND 1, the
     // UI review's P0: a rule's lifecycle is visible on the row, never
-    // shrinking or truncating), then the badge, the author, the match
-    // count (auto-merged only, never truncating), the lifecycle fact
-    const expected = { cpt_01PROP0000000000000000000: ['cps-state', 'cps-prov', 'cps-author', 'cps-fact'], cpt_01MERGED00000000000000000000: ['cps-state', 'cps-prov', 'cps-author', 'cps-facts', 'cps-fact'] }
+    // shrinking or truncating), then the badge (a PROPOSED row only: it
+    // drops off the merged row, fix-micro-2026-12-04 item 6), the author,
+    // the match count (auto-merged only, never truncating), the lifecycle fact
+    const expected = { cpt_01PROP0000000000000000000: ['cps-state', 'cps-prov', 'cps-author', 'cps-fact'], cpt_01MERGED00000000000000000000: ['cps-state', 'cps-author', 'cps-facts', 'cps-fact'] }
     const words = { cpt_01PROP0000000000000000000: 'proposed', cpt_01MERGED00000000000000000000: 'auto-merged' }
     for (const id of ['cpt_01PROP0000000000000000000', 'cpt_01MERGED00000000000000000000'] as const) {
       const meta = w.find(`[data-testid="plugin-proposal-${id}"]`).find('.cps-pmeta')
@@ -968,6 +977,12 @@ describe('FIX ROUND 1 (the UI review): the provenance line and the rows, in the 
     expect(bodiesOf('.cps-pmeta > .cps-fact')).toMatch(/flex:\s*0 10 auto/)
     expect(bodiesOf('.cps-pmeta > .cps-author')).toMatch(/flex:\s*0 2 auto/)
     expect(bodiesOf('.cps-pmeta > .cps-prov')).toMatch(/flex:\s*0 1 auto/)
+  })
+
+  it('THE AUTHOR LINE NEVER CLIPS BELOW ITS FIRST WORD (fix-micro-2026-12-04 item 6, the UI re-check\u2019s P2): a min-width floor keeps "author:" whole at every width (the 390 fragment "au…" read as nothing)', () => {
+    const author = bodiesOf('.cps-pmeta > .cps-author')
+    expect(author).toMatch(/flex:\s*0 2 auto/)
+    expect(author).toMatch(/min-width:\s*7ch/)
   })
 
   it('the state chip wears the badge\u2019s chip grammar and its on variant the switch\u2019s accent (the word carries the state, the colour repeats it)', () => {
