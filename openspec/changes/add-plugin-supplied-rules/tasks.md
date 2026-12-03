@@ -788,7 +788,7 @@ re-read at opening.
       the auth package's table tests (`05-auth-table-tests-with-zone-a-
       staged.log`, `^Test(ResolveRoute|PATScope|Scope|Specs|Routes)`,
       zone A's lines staged) are what ran.
-- [ ] 5. THE ROUTE TABLE (zone A: `internal/auth/routes.go`, the RBAC
+- [x] 5. THE ROUTE TABLE (zone A: `internal/auth/routes.go`, the RBAC
       battery's body table in `internal/server/it_rbac_test.go`). R-R6:
       four lines beside the custom-patterns block (`routes.go:281` to
       `:293`): `POST .../custom-patterns/{id}/accept` and
@@ -812,6 +812,121 @@ table carrying the PUT's body;
       `just testf '^Test(ResolveRoute|PATScope|Scope)' ./internal/auth`
       green; a mutant that moves the PUT to `project-settings:write`
       turns the maintainer's column red.
+      DONE (2026-12-03, zone A, in the clone `$HOME/.tmp-ci/r9a-clone`
+      on the seam ad55f89a — the zone's files in `841f31dd`, this note
+      in the commit after it; the logs under `$HOME/.tmp-ci/r9a-logs/`;
+      the report `_work/briefs/impl-r9b-a.report.md`; a CONTINUATION
+      lane: the first lane's tree, uncommitted when the ~11:36 and
+      15:40 reboots closed it, was verified by sha256 against its own
+      saved `routes.go.final` and finished — nothing redone). THE LAW:
+      the four lines stand as the seam staged them, verbatim; the six
+      `custom-patterns/{id}` lines the seam had placed ABOVE them now
+      sit BELOW the literal — a pure move, byte-identical lines (FIX
+      9c: the literal opt-ins read is listed BEFORE the `{id}` read;
+      the seam contradicted its own comment and R-R6); the battery's
+      body entry `{"autoMerge":false}` (OFF arms nothing; the sweep's
+      seed id is a plugin the host does not know — the no-op switch's
+      real 200, not the edge's 400). THE ORACLES (NEW
+      `internal/auth/routes_plugin_rules_test.go`, three tests):
+      `TestResolveRoutePluginRuleLines` — the verb, scope, KindProject
+      and captured project of each line, each spelled once, the `pID`
+      token matching four real plugin ids, the literal before the
+      `{id}` read; `TestResolveRoutePluginRuleUnlawfulVerbsRefused` —
+      fourteen unlawful verb/shape pairs resolve to no rule and the
+      middleware answers the 404 "no such route", to the project-scoped
+      star key and to no credential alike;
+      `TestScopePluginRuleOptInIsTheProjectAdmins` — the project
+      ladder (viewer, developer, maintainer, admin) and the org ladder
+      (viewer, developer, maintainer, the content-blind admin, owner)
+      against the real middleware on the four lines, every refusal
+      naming the missing scope; `read:*` reads the opt-ins and never
+      writes one; the plane — the project admin's star reaches the
+      write at the PROJECT plane and the star gate refuses it on
+      `POST /api/v1/plugins`. RED FIRST (m0: the staged block removed,
+      restored byte-identical, sha256 `b7402868…`):
+      `10-red-first-m0-lines-absent.log` (the scope oracle's fifteen
+      middleware legs all 404; the lines' oracle "resolves to no
+      rule", "spelled 0 times") and `11-red-first-m0-parity.log`
+      (`TestAuthSpecsMatchMountedMux`: the four mux routes missing from
+      the table); green restored, `12-green-m0-restored.log`; planted
+      again on the committed oracle file after the lint fix (below):
+      `70-m0-committed-auth.log`, `71-m0-committed-parity.log`, the same
+      red lines. ORACLES:
+      `TestAuthSpecsMatchMountedMux` ok on the final tree
+      (`55-gate-parity.log`); `just testf '^Test(ResolveRoute|PATScope|
+      Scope)' ./internal/auth` ok (`54-gate-auth-family.log`, 380 s on
+      the committed file; 896 s on the pre-fix file,
+      `54-gate-auth-family.pre-fix.log`);
+      the battery `^TestRBACRouteTableRoleColumns$ ./internal/server`
+      is RED on this branch for PRE-EXISTING lines only, by A/B
+      (`42b-battery-ab.verdict`): the clean seam (A,
+      `01-battery-baseline-ad55f89a.log`) and the final tree (B,
+      `41-battery-with-body-entry.log`) carry the SAME eight lines —
+      six ROLE COLUMN on `/detectors` ("authorship requires the org
+      owner (org tier)", the maintainer column) and two "sweep
+      incomplete" (no seed for `{fingerprint}`, `{defect}`) — none
+      naming custom-patterns: the PUT row's five columns behaved (the
+      four routes' columns probed directly,
+      `40-probe-four-route-columns.log`: the PUT viewer, developer,
+      maintainer and the org admin 403, the owner 200; accept and
+      revoke viewer 403, org admin 403, developer, maintainer and owner
+      at the handler; the opt-ins read 200 for every content role).
+      MUTANTS (each planted, red, restored byte-identical by sha256 —
+      the `.verdict` files): m1 the PUT under
+      `project-settings:write` — the scope oracle red (`maintainer:
+      opt-in write = 200, want 403`; `20-m1-auth-family.log`) and
+      zone S's project-role leg red (`21-m1-s-project-role-leg.log`),
+      the same red on the committed oracle file
+      (`72-m1-committed-auth.log`);
+      AGAINST THE BATTERY ITSELF m1 is NOT red
+      (`m1-put-project-settings.battery.verdict`, `60-m1-battery.log`:
+      the same eight pre-existing lines, none naming the PUT) — the
+      battery's oracle reads the scope FROM the table
+      (`rbacRoleGrants(role, route.Scope.Resource, …)`), and the
+      maintainer carries `project-settings:write`, so a same-role
+      scope swap moves the oracle with the line; m2 the `{pluginId}`
+      token — red, the PUT resolves to no rule (`22-m2-auth-family.log`),
+      zone S's leg red (`24-m2-s-project-role-leg.log`), the parity
+      test BLIND (green, `23-m2-parity-blind.log`: it normalizes every
+      `{…}` to `{}`); m3 the literal after the `{id}` read — red
+      (`25-m3-auth-family.log`), the parity test blind
+      (`26-m3-parity-blind.log`); m4 the PUT at the instance plane
+      (`KindGlobal`) — red (`27-m4-auth-family.log`,
+      `28-m4-s-project-role-leg.log`); m5 the read under
+      `plugins:read` — red (`29-m5-auth-family.log`); m6 a widened
+      verb (GET accept) — the verbs oracle red (`30-m6-auth-family.log`)
+      and the parity test red on the dead entry
+      (`31-m6-parity-dead-entry.log`); m7 accept under `defects:read`
+      — red (`32-m7-auth-family.log`). GATES on the final tree: `just
+      build` (`52-gate-build.log`), `just vet` (`53-gate-vet.log`),
+      gofmt clean (`50-gate-gofmt.log`, re-checked at the commit,
+      `59-gate-gofmt-committed.log`),
+      the vocabulary gate 0 (`57-gate-vocabulary.log`), `just lint`
+      at the baseline (`56-gate-lint.log`; its first run was RED on the
+      oracle file alone — `internal/auth bodyclose: counted 29, recorded
+      26`, `56-gate-lint.red-bodyclose.log`: the package's `c.do` closes
+      bodies through `t.Cleanup`, which bodyclose cannot see, so the
+      three new call sites now close theirs at the site —
+      `62-fix-bodyclose-focused.log` green, the family re-run on the
+      fixed file), `npx --no-install openspec
+      validate add-plugin-supplied-rules --strict` valid
+      (`58-openspec-validate.log`). DECISIONS RECORDED FOR THE REVIEW
+      (the spec silent, or the seam off its own text): (a) the seam's
+      placement — zone S staged the four lines BELOW the `{id}` family
+      with a comment saying "BEFORE"; the move of the six lines is the
+      task's "listed BEFORE" made true, nothing else in the table
+      changed (the only resolution that moves is
+      `GET …/custom-patterns/plugin-opt-ins`, from the `{id}` rule to
+      its own — the same scope, the honest rule); (b) the oracle file
+      is NEW in zone A's package — the zone map names `routes.go` and
+      `it_rbac_test.go` alone; the task's oracles (the lines, the
+      verbs, the scopes) had no home in an existing file; (c) the
+      battery's blind spot (m1) above — the task's "turns the
+      maintainer's column red" is met by the auth family's matrix and
+      zone S's leg, never by the battery; (d) the battery's eight red
+      lines are outside zone A (`/detectors` authorship is org-tier
+      only — the maintainer column; two missing sweep seeds) and are
+      NOT fixed here: flagged for the master.
 - [ ] 6. THE WEB (zone W: `web/src/components/defects/CustomPatternsSection.vue`,
       `customPatterns.ts`, `CustomPatternEditor.vue`,
       `CustomRuleControls.vue`, `web/src/api/types.ts`, the specs and one
