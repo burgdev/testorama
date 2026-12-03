@@ -680,6 +680,178 @@ backticks, and is better described.
       the evidence diff per key. REVIEW: OPUS on the product files,
       sonnet on the added tests.
 
+      (DONE 2026-12-03, THE Z6 HALF, on a clone of `6000cfde`
+      (`$HOME/.tmp-ci/lc6-clone`, the branch
+      `design-testorama-allure-architecture`), in one lane commit; the
+      logs under `$HOME/.tmp-ci/lc6-logs/`, the readings
+      `$HOME/.tmp-ci/lc6-born.json` and `lc6-after.json`, the copy
+      `$HOME/.tmp-ci/lc6-baseline.txt`. The box of this task stays the
+      master's: the Z5 half runs beside this lane.)
+
+      THE RECONCILIATION: the class in Z6 reads 7 before and 7 after on
+      the current tree, every finding of the lane's own JSON at the
+      design's file:line (`harness.go` `:95`, `:132`, `:147`, `:168`;
+      `explain.go` `:84` and `:118`, the design's `:82` and `:117`
+      moved two and one line by resources' Z6 `75111c36`;
+      `plugins/xcresult/db.go:265`): moved 0 beyond that, gone 0, new
+      0. The zone's other keys are gosec's alone and read the same
+      before and after (`lc6-logs/after-z6-keys.txt`). BEFORE: the
+      gate with the committed file, `lint-baseline: green: 1132
+      findings in 109 keys, none above the baseline
+      (scripts/lint-baseline.txt, 2026-12-03)`
+      (`lc6-logs/lint-before.log`); the born JSON 1132 findings,
+      `Report.Warnings` empty. AFTER: `lint-baseline: green: 1125
+      findings in 107 keys, none above the baseline
+      (/home/tobias/.tmp-ci/lc6-baseline.txt, 2026-12-03)`
+      (`lc6-logs/lint-after.log`).
+
+      THE SEVEN, by HEAD line, EVERY ONE FIXED (no suppression, no
+      detach, no directive written: the audit's root is `run()`'s bare
+      `context.Background()` at `main.go:53`, never cancelled at HEAD,
+      so every thread below is behaviour-identical today; Go 1.27's
+      `os/exec` arms the kill watcher only where `Done()` is non-nil
+      (`exec.go:791`), and a bare context arms none). THE THREADS OF
+      THE RUN'S CONTEXT (R-LC-4, R-LC-5): `harness.go:95` (now `:101`)
+      `freePort(ctx)` on `(*net.ListenConfig).Listen(ctx, "tcp",
+      "127.0.0.1:0")`, the context handed in by `newHarness(ctx, ...)`,
+      to which `run()` passes its root (the declaration hoisted above
+      the constructor: one statement moved, the same object and the
+      same lifetime); `harness.go:132` (now `:141`) `gitSHA(ctx)` on
+      `exec.CommandContext(ctx, "git", ...)`, its two callers passing
+      theirs (`build` at `:118`; `writeJSON(ctx, s)` at
+      `report.go:90`, called with `ctx` at `main.go:83`);
+      `harness.go:147` (now `:159`)
+      `exec.CommandContext(ctx, h.binServer, "serve")`: the scratch
+      server belongs to the run (its comment names both ends: the
+      context's kill where the run's context is ever cancelled, the
+      graceful `stopServer` Interrupt otherwise); `harness.go:168`
+      (now `:180`) `http.NewRequestWithContext(ctx, ...)` and
+      `h.client.Do(req)` on it; `explain.go:84` and `:118`
+      `db.db.QueryContext(ctx, ...)` (the closure's EXPLAIN above them
+      and the summary reads below already carried `ctx`). THE ONE
+      SITE WHERE THE DESIGN WROTE `ctx` AND THE SITE HAS NONE:
+      `plugins/xcresult/db.go:265` (now `:268`) takes
+      `db.QueryContext(context.Background(), ...)`: the plugin carries
+      no context anywhere on its chain (`convert(p, cancelled func()
+      bool, prog)` at `convert.go:237`; the host's cancel is a flag
+      that `rpc.go:101` polls between bundles), so there is nothing to
+      thread and this change adds no root: the line takes the
+      package's own standing form (`scanRows` at `db.go:688`,
+      `hasObjectStore` at `bundle.go:60` with its comment,
+      `openBundleDB` at `bundle.go:87`), its comment saying so; not a
+      bare background where a parent's values matter (no parent, no
+      values). Recorded for the review.
+
+      THE TEST (`examples/synthetic/audit/harness_context_test.go`,
+      new; the test binary re-exec'd as the fake child through a flag
+      TestMain answers, the Z3 opener test's shape; a fake child holds
+      five seconds and leaves on its own, so none outlives its test).
+      `TestStartServerReadsTheRunContext`: the health wait's target is
+      a counting `httptest` server whose handler ends the run's
+      context on the FIRST request, then holds; the health wait must
+      answer an error, never ready (M-C4: the request carries the
+      context), and the server child must be gone (M-C6:
+      `errors.Is(signal 0, os.ErrProcessDone)`, the kill landing as
+      the context ends). `TestGitSHAReadsTheRunContext`: `git` is the
+      test binary under its name on PATH; on a dead context `gitSHA`
+      answers `context.Canceled` (Go 1.27's `Start` refuses an
+      already-done context before anything runs, `exec.go:715`).
+      GREEN under race through `just testf`: `ok
+      .../examples/synthetic/audit 1.032s`, two PASS
+      (`lc6-logs/tests-green-v.log`); twenty iterations green
+      (`tests-green-x20.log`); no stray child after any run. RED UNDER
+      THE THREE MUTANTS, each planted alone in `harness.go` and
+      restored byte-identical (`cmp`), only the targeted test red:
+      `:159` back to `exec.Command` -> `harness_context_test.go:140:
+      M-C6: the server child outlived the run's context (still running
+      after startServer returned)` (`mutant-mc6-server-exec-command.log`);
+      `:180` back to `h.client.Get` -> `:129: M-C4: the health wait
+      reported the server ready after the run's context ended`
+      (`mutant-mc4-health-get.log`); `:141` back to `exec.Command` ->
+      `:161: M-C6: git did not end with the run's dead context: sha=""
+      err=<nil>` (`mutant-mc6-git-exec-command.log`).
+
+      THE STATED READINGS WHERE NO TEST IS OWED (recorded for the
+      review). `freePort`, measured on this box (`lc6-logs/probe-freeport-deadctx.log`):
+      `(*net.ListenConfig).Listen` consults its context in the address
+      resolution alone; `127.0.0.1:0` is numeric and binds under a
+      dead context (`localhost:0` fails `operation was canceled`, the
+      Z3 lane's reading confirmed), and the listener closes in the
+      same function: the thread is the context-carrying API on the
+      run's context, with nothing a cancel can reach. `explain.go`'s
+      two statements: the run's root is never cancelled at HEAD, and
+      the closure's first statement (the EXPLAIN, already under `ctx`)
+      stops a dead context at the census walk before either site: a
+      test cannot isolate them without a seam the package does not
+      have (the statements now carry the run's context as their
+      neighbours do). `db.go:268`: no context on the chain, nothing
+      to observe; the linter's verdict is the oracle.
+
+      THE ORACLES. M-C1: the lane's own JSON on the final tree
+      (`lc6-after.json`, 1125 findings) holds ZERO `contextcheck` or
+      `noctx` finding in the zone's files; the two keys dropped on
+      the copy; `write` refused nothing (`lc6-logs/write.log`: 1125 =
+      1132 minus 7; 107 = 109 minus 2 keys). THE EVIDENCE DIFF (the
+      copy against the committed file, `lc6-logs/evidence-diff.txt`):
+      the regenerated header line; `examples/synthetic/audit noctx 6`
+      -> dropped; `plugins/xcresult noctx 1` -> dropped; nothing else
+      moved (no gosec key lowered by a cross-class line: the two G204s
+      on `harness.go:141` and `:159` stay L5's;
+      `examples/synthetic/audit gosec` 8 before and after). THE
+      WHOLE CLASS: `noctx` 17 -> 10, `contextcheck` 65 -> 65 (Z1's
+      and Z5's residues, not this zone's). `Report.Warnings` empty;
+      no nolintlint finding in the zone. M-C4, M-C6: above. M-C7:
+      `git diff scripts/lint-baseline.txt` empty; the gate's verdict
+      names the copy. M-C8: a scratch void directive (a reason written
+      after a dash, planted in a scratch clone) failed the guard
+      before the linter ran (`lint-baseline: void //nolint directive
+      at examples/synthetic/audit/harness.go:95 ...`, then
+      `lint-baseline: RED: 1 void //nolint directive(s), nothing
+      linted`, `lc6-logs/guard.log`), the file restored
+      byte-identical. M-C9: `just testf '.' './examples/synthetic/...'
+      20m` GREEN, `ok .../examples/synthetic/audit 1.038s`, `ok
+      .../examples/synthetic/gen 29.438s`; `just testf '.'
+      './plugins/xcresult/...' 20m` GREEN, `ok .../plugins/xcresult
+      3.650s` (`lc6-logs/mc9-examples-synthetic.log`,
+      `mc9-plugins-xcresult.log`). `just build`, `just vet` and gofmt
+      clean (`lc6-logs/build.log`, `vet.log`); the vocabulary gate
+      `vocab: OK` (3021 files walked, `lc6-logs/vocab.log`); the word
+      0 over the diff and the new file; no em dash on an added line.
+      THE WRITE'S FIRST REFUSAL, answered: the first `write` refused a
+      NEW key, `examples/synthetic/audit errorlint 1`, the new test's
+      own `==` between an error and `os.ErrProcessDone`; rewritten
+      `errors.Is`, the key gone (the three mutants re-planted on the
+      final file, the same lines).
+
+      THE RULINGS WHERE THE SPEC WAS SILENT (recorded for the review).
+      (1) TWO MORE PRODUCT FILES for `gitSHA`'s thread: `report.go`
+      (`writeJSON(ctx, s)`) and `main.go` (the root hoisted one
+      statement; the constructor and `writeJSON` called with it),
+      compile-forced, in Z6. (2) THE SERVER'S TWO ENDS: the design
+      rules `:147` the harness's own (the thread); the comment names
+      both ends because the thread's is a kill (SIGKILL through
+      `CommandContext`) where `stopServer`'s is a graceful Interrupt:
+      at HEAD the run's context is never cancelled, so the kill never
+      lands; a signal-bound root, if one is ever given, makes Ctrl-C
+      end the scratch server by the kill (its state is scratch by the
+      harness's own law). (3) M-C6'S SHAPE FOR THE SERVER: a dead
+      context from the start pins nothing at `:168` (`Start` refuses
+      it before the health wait runs), so the context ends the moment
+      the server is first asked; no timing is assumed, and each
+      mutant is red alone.
+
+      OBSERVATIONS OUTSIDE THE FINDINGS (not fixed): `startServer`
+      opens the serve log before `cmd.Start()` (`harness.go:152`) and
+      returns on a start failure without closing it (`:169`): a file
+      descriptor leaked on that error path, once per failed start,
+      the resources class's to read. golangci-lint's runner lock is a
+      machine-wide flock (`/tmp/golangci-lint.lock`), not the private
+      cache's: two lanes' lint legs serialize on it, the second
+      refusing with `parallel golangci-lint is running` until the
+      first ends. No Go battery, no race slot, no `pkill`; `pgrep`
+      only to wait on that lock and to count stray children, none
+      killed.)
+
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 18 findings, 11 files). THE SIX
       NAMED FILES' REMAINDER FIRST: `internal/auth/sessions.go:305`,
       `:309` (the reap detached: `context.WithoutCancel(ctx)`, the

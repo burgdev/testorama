@@ -44,7 +44,7 @@ type harness struct {
 	reps       int
 }
 
-func newHarness(repo, dir, project string, port int, reps int, ingestWait time.Duration) (*harness, error) {
+func newHarness(ctx context.Context, repo, dir, project string, port int, reps int, ingestWait time.Duration) (*harness, error) {
 	if dir == "" {
 		tmp := os.Getenv("TMPDIR")
 		if tmp == "" {
@@ -60,7 +60,7 @@ func newHarness(repo, dir, project string, port int, reps int, ingestWait time.D
 		return nil, fmt.Errorf("%s has no go.mod — pass -repo <the testorama checkout>", repoAbs)
 	}
 	if port == 0 {
-		port, err = freePort()
+		port, err = freePort(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -91,8 +91,14 @@ func newHarness(repo, dir, project string, port int, reps int, ingestWait time.D
 	return h, nil
 }
 
-func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+// freePort asks the kernel for a port that is free right now on the
+// loopback the scratch server binds, and releases it before returning
+// (the server binds it again). The context is the run's: the
+// context-carrying bind consults it in the address resolution alone,
+// and the numeric loopback address resolves without it.
+func freePort(ctx context.Context) (int, error) {
+	var lc net.ListenConfig
+	l, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err
 	}
@@ -109,7 +115,7 @@ func (h *harness) built() bool {
 // build compiles the server + generator into the scratch bin dir (same
 // shape as `just build`, plus the journey recipe's version ldflag).
 func (h *harness) build(ctx context.Context) error {
-	sha, _ := h.gitSHA()
+	sha, _ := h.gitSHA(ctx)
 	ver := "audit-" + sha
 	build := func(out, pkg string, ldflags string) error {
 		c := exec.CommandContext(ctx, "go", "build", "-ldflags", ldflags, "-o", out, pkg)
@@ -128,8 +134,11 @@ func (h *harness) build(ctx context.Context) error {
 	return build(h.binGen, "./examples/synthetic/gen", "")
 }
 
-func (h *harness) gitSHA() (string, error) {
-	out, err := exec.Command("git", "-C", h.repo, "rev-parse", "--short", "HEAD").Output()
+// gitSHA reads the checkout's short sha for the build's version string.
+// The command is the harness's own and belongs to the run: it takes the
+// run's context.
+func (h *harness) gitSHA(ctx context.Context) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", h.repo, "rev-parse", "--short", "HEAD").Output()
 	if err != nil {
 		return "unknown", err
 	}
@@ -144,7 +153,10 @@ func (h *harness) startServer(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(h.binServer, "serve")
+	// The scratch server belongs to the run and runs on its context (where
+	// that is ever cancelled, the context's kill ends it); the graceful
+	// stop is stopServer's Interrupt.
+	cmd := exec.CommandContext(ctx, h.binServer, "serve")
 	cmd.Env = append(os.Environ(),
 		"TESTORAMA_ADDR="+strings.TrimPrefix(h.baseURL, "http://"),
 		"TESTORAMA_DB=sqlite://"+h.dbPath,
@@ -165,7 +177,11 @@ func (h *harness) startServer(ctx context.Context) error {
 
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
-		resp, err := h.client.Get(h.baseURL + "/healthz")
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.baseURL+"/healthz", nil)
+		if err != nil {
+			return err
+		}
+		resp, err := h.client.Do(req)
 		if err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {

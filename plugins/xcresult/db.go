@@ -262,7 +262,10 @@ func loadBundle(dir string) (*xcBundle, error) {
 }
 
 func (b *xcBundle) loadActions(db *sql.DB) error {
-	rows, err := db.Query(`select rowid, testPlan_fk, host_fk, runDestination_fk, started, finished from Actions order by rowid`)
+	// The plugin's RPC carries no caller context (the host's cancel is a
+	// flag, polled between bundles), so the read runs on the bare
+	// context, as scanRows below does.
+	rows, err := db.QueryContext(context.Background(), `select rowid, testPlan_fk, host_fk, runDestination_fk, started, finished from Actions order by rowid`)
 	if err != nil {
 		return fmt.Errorf("xcresult: Actions: %w", err)
 	}

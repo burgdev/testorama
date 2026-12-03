@@ -81,7 +81,7 @@ func (a *audit) explainSuite(ctx context.Context) error {
 		row.Plan = strings.Join(bits, " | ")
 
 		start := time.Now()
-		exec, err := db.db.Query(q, args...)
+		exec, err := db.db.QueryContext(ctx, q, args...)
 		if err != nil {
 			return fmt.Errorf("%s: exec: %w", surface, err)
 		}
@@ -115,7 +115,7 @@ func (a *audit) explainSuite(ctx context.Context) error {
 	// (ROW_NUMBER over a literal 200-key IN chunk, the batched arg-min —
 	// keys fetched from the run, then the product's exact SQL shape).
 	{
-		keyRows, kerr := db.db.Query(`SELECT DISTINCT message_key FROM test_results WHERE testrun_id = ? AND message_key <> '' LIMIT 200`, run)
+		keyRows, kerr := db.db.QueryContext(ctx, `SELECT DISTINCT message_key FROM test_results WHERE testrun_id = ? AND message_key <> '' LIMIT 200`, run)
 		if kerr != nil {
 			return kerr
 		}

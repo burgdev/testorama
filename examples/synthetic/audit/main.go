@@ -50,11 +50,11 @@ func run() error {
 		return err
 	}
 
-	h, err := newHarness(*repo, *dir, *project, *port, *reps, *timeout)
+	ctx := context.Background()
+	h, err := newHarness(ctx, *repo, *dir, *project, *port, *reps, *timeout)
 	if err != nil {
 		return err
 	}
-	ctx := context.Background()
 
 	if !*skipBuild || !h.built() {
 		if err := h.build(ctx); err != nil {
@@ -80,7 +80,7 @@ func run() error {
 		return err
 	}
 	a.render(os.Stdout, *dir)
-	if err := h.writeJSON(a.snapshot()); err != nil {
+	if err := h.writeJSON(ctx, a.snapshot()); err != nil {
 		return err
 	}
 	if !*keep {
