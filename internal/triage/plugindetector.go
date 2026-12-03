@@ -97,13 +97,17 @@ var errPluginDisabled = errors.New("the plugin is disabled")
 
 // PluginHost is the plugin host's surface the bridge reads (satisfied
 // by *plugin.Host): the describe snapshot (ownership, descriptors,
-// states), the running providers and the per-spawn epochs. The server
+// states), the running providers, the per-spawn epochs and — the rules
+// pass's one read (openspec add-plugin-supplied-rules R-R6) — whether
+// a plugin's process is running: a plugin that is not running
+// contributes no candidate from its auto_merged rules. The server
 // wires it through AttachPluginDetectors at every host load, reload,
 // enable and disable (design section 3; zone S's call).
 type PluginHost interface {
 	DetectorSnapshot() *plugin.DetectorSnapshot
 	DetectorProviders() []plugin.DetectorProvider
 	SpawnEpoch(pluginID string) int64
+	IsPluginRunning(id string) bool
 }
 
 // --- the family adapter ---------------------------------------------------------
