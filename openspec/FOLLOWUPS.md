@@ -4593,3 +4593,18 @@ to the parked lane itself), two verbatim folds. R9B's FIX ROUND DONE
 every pin red then green, five mutants red; `name` refused at the edge
 per the master's ruling); its re-review on the fallback profile
 (2dc47979), opus to re-confirm after 01:40.
+
+## Heartbeat 01:07 (2026-12-04): six at the cap, lineage A on the demo
+
+Six running: anatomy E resumed (b38e3a1c), the auto-vacuum fix's
+fallback review (6ced9a03), R9b's fallback re-review (2dc47979), the
+repo-layout implementation (25b08b8d), the db-template db/query/ops lane
+(4b9bbdb1) and the auth/ingest fix round (93411da8); three implementers
+parked until their landings (the auto-vacuum fix, R9b's fix round, the
+micro lane's lineage B). Landed since the last beat: the micro
+lineage A (4f6bddcf; the rail's Preferences on the demo, rebuilt at
+62b9e66b). The box: load 5.8, the governor still `powersave`, the demo
+200, the inhibitor held, the tree clean and pushed. Claude reopens at
+01:40: owed then the three fallback re-confirmations (the layout and
+auto-vacuum specs, R9b's re-review) and the auto-vacuum fix's sonnet
+review.
