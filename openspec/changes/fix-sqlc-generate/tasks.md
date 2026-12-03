@@ -21,8 +21,9 @@ Nothing else.
       `sed '/^[[:space:]]*--/d' <file> | sha256sum` equal at HEAD and
       after.
 - [ ] 2. THE RECIPE AND THE CONFIG (R-S1; zone: `justfile`,
-      `sqlc.yaml`): `just sqlc`; the `sqlc_version` pin; the schema
-      list of R-S1 verbatim (53 entries in name order, never a glob);
+      `sqlc.yaml`): `just sqlc`, `_sqlc-version` and the `sqlc_version`
+      pin of R-S4's justfile text verbatim; the schema list of R-S1
+      verbatim (53 entries in name order, never a glob);
       the header rewritten. Red-first: `sqlc generate` through the
       committed config exits 1 before (recorded), the recipe succeeds
       after (it does, because task 1 ran: with the em dashes kept, the
@@ -41,9 +42,11 @@ Nothing else.
       line, green on the committed tree; `TestSqlcGeneratedIsCurrent`
       red under a planted edit of a generated file, green on the
       committed tree, skipped when the binary is absent (fatal when
-      `CI` is set); the `sqlc` leg (the version check, `sqlc diff`, the
-      orphan check, the local SKIPPED line); the install step of R-S4
-      in BOTH workflows. ORACLE: the two mutants red.
+      `CI` is set); the `_sqlc-check` leg of R-S4's justfile text
+      verbatim, wired into `_ci` and `_ci-release` (the orphan check,
+      the version check, `sqlc diff`, the local SKIPPED line); the
+      install step of R-S4 in BOTH workflows. ORACLE: the two mutants
+      red.
 - [ ] 5. THE CODE REVIEW (sonnet, fresh context, against the diff of
       tasks 1 to 4 and this spec). ORACLE: the record.
 - [ ] 6. THE MASTER LANDS (strict pathspec); the committed tree

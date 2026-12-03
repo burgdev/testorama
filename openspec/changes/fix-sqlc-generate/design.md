@@ -192,18 +192,70 @@ binary lives:
 
 - The just side. The justfile variable `sqlc_version := "v1.30.0"`.
   `just sqlc` = the version check, then `sqlc generate`. A `sqlc` leg
-  in `_ci` (and in `_ci-release`) = the version check, then `sqlc
-  diff` (read-only, 1.6 s; VERIFIED: exit 0 on the clean regenerated
-  tree, exit 1 with a unified diff headed
-  `--- a/internal/db/queries/keys.sql.go` under a planted line), then
-  the ORPHAN check (`sqlc diff` exits 0 with a stale `orphan.sql.go`
-  present: verified): every `internal/db/queries/*.sql.go` has its
-  `*.sql`.
+  in `_ci` (and in `_ci-release`) = the version check, then the ORPHAN
+  check (binary-free, ahead of the skip; `sqlc diff` exits 0 with a
+  stale `orphan.sql.go` present: verified): every
+  `internal/db/queries/*.sql.go` has its `*.sql`, then `sqlc diff`
+  (read-only, 1.6 s; VERIFIED: exit 0 on the clean regenerated tree,
+  exit 1 with a unified diff headed
+  `--- a/internal/db/queries/keys.sql.go` under a planted line).
 - Absent binary. LOCALLY the leg prints `sqlc: SKIPPED (sqlc
   {{sqlc_version}} not installed; install: go install
   github.com/sqlc-dev/sqlc/cmd/sqlc@{{sqlc_version}})` and passes;
   when `$CI` is non-empty (GitHub sets `CI=true`) absent FAILS.
   Present at the wrong version: FAILS naming both versions.
+- The exact justfile text (the variable beside the other pins, e.g.
+  after `sec_semgrep_version`; the two recipes in the
+  `[group('generate')]` block beside `openapi` at :1222):
+
+  ```just
+  # sqlc: the pinned generator of internal/db/queries (openspec
+  # fix-sqlc-generate). Never edit a generated file: change the query
+  # or the schema, then `just sqlc`.
+  sqlc_version := "v1.30.0"
+
+  # Regenerate internal/db/queries from sqlc.yaml (the only way; never by hand)
+  [group('generate')]
+  sqlc: _sqlc-version
+      sqlc generate
+
+  # (internal) the pin's version check: absent or another version fails, naming the install line
+  _sqlc-version:
+      #!/usr/bin/env bash
+      set -euo pipefail
+      install="go install github.com/sqlc-dev/sqlc/cmd/sqlc@{{ sqlc_version }}"
+      command -v sqlc >/dev/null 2>&1 || { echo "sqlc: sqlc {{ sqlc_version }} not installed; install: $install" >&2; exit 1; }
+      have=$(sqlc version)
+      [ "$have" = "{{ sqlc_version }}" ] || { echo "sqlc: found $have, the pin is {{ sqlc_version }}; install: $install" >&2; exit 1; }
+
+  # (internal) the committed-tree pin: orphans, then the version and sqlc diff.
+  # Absent binary: SKIPPED locally, FAILS when CI is set.
+  [group('verify')]
+  _sqlc-check:
+      #!/usr/bin/env bash
+      set -uo pipefail
+      rc=0
+      for f in internal/db/queries/*.sql.go; do
+          [ -e "$f" ] || continue
+          [ -f "${f%.go}" ] || { echo "sqlc: orphan $f (no ${f%.go}); delete it or restore its query file" >&2; rc=1; }
+      done
+      if ! command -v sqlc >/dev/null 2>&1; then
+          if [ -n "${CI:-}" ]; then
+              echo "sqlc: FAIL (sqlc {{ sqlc_version }} not installed; CI must install it)" >&2; exit 1
+          fi
+          echo "sqlc: SKIPPED (sqlc {{ sqlc_version }} not installed; install: go install github.com/sqlc-dev/sqlc/cmd/sqlc@{{ sqlc_version }})"
+          exit $rc
+      fi
+      just _sqlc-version || exit 1
+      sqlc diff || { echo "sqlc: generated code is stale or hand-edited: change the query or the schema, then just sqlc" >&2; rc=1; }
+      exit $rc
+  ```
+
+  Wiring: `_ci: fmt lint _sqlc-check _test-tier2 _web-vitest build _build-thin _docs-build`
+  (justfile:1173, the dependency inserted after `lint`); in
+  `_ci-release` (justfile:1202) the line `just _sqlc-check` after
+  `just lint`. (`sqlc version` prints exactly `v1.30.0`: read on this
+  box, `/home/tobias/go/bin/sqlc`.)
 - The Go tests in `internal/db`. `TestSqlcSchemaListIsTheSQLiteView`
   (always runs, no binary) reads `sqlc.yaml` (the repo already imports
   `go.yaml.in/yaml/v3`) and fails unless `sql[0].schema` equals, IN
@@ -216,10 +268,24 @@ binary lives:
   exact silent-stale class this change exists to close. The next one
   is `00060_plugin_rules.sql` (zone D, landing after this change):
   its lane appends one line.
-  `TestSqlcGeneratedIsCurrent` runs the same `sqlc diff` from the
-  module root (no temp copy needed) plus the orphan check (binary-free:
-  it runs ahead of the skip, so locally it still runs); `t.Skip` with
-  the install line when absent, `t.Fatal` when absent and `CI` is set.
+  Both tests live in `internal/db` as package `db_test` (like
+  `orgs_stamp_test.go`, which already calls
+  `db.MigrationsFS(db.DialectSQLite)`); `go test` runs in the package
+  directory, so the repo root is `filepath.Join("..", "..")`: the list
+  test reads `../../sqlc.yaml`. `TestSqlcGeneratedIsCurrent`, in
+  order: (1) the orphan check, binary-free, so it runs locally
+  without sqlc: `filepath.Glob(root + "/internal/db/queries/*.sql.go")`,
+  each must have `strings.TrimSuffix(f, ".go")`, `t.Errorf` naming
+  the orphan; (2) `exec.LookPath("sqlc")` absent: `t.Fatal` when
+  `os.Getenv("CI") != ""`, else `t.Skip("sqlc v1.30.0 not installed;
+  install: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0")`;
+  (3) the version guard: `sqlc version`'s trimmed output must equal
+  the version on the `//   sqlc vX` line of
+  `internal/db/queries/models.go` (the pin the generated code
+  records), else `t.Skip` locally / `t.Fatal` under `CI`, naming
+  both; (4) `exec.Command("sqlc", "diff")` with `cmd.Dir = root`: a
+  non-zero exit is `t.Fatalf` with its combined output and "change
+  the query or the schema, then just sqlc; never the generated file".
 - The CI line. TWO workflows run `just check`: `.github/workflows/ci.yaml`
   (the Tier 2 job `ci`, which also runs `just release` in the same
   job) and `release.yml` (its `ci` job). Both get the install step,
