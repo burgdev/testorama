@@ -11,32 +11,39 @@ read each and the owner ruled "Yes to fix repo layout":
 - `.serena/project.yml` configures the Serena MCP server, which is
   disabled on this machine: unused.
 - `.semgrep/` holds the security workflow's rules: config, kept.
-- `docs/` holds two wrapper files the docs build embeds and a
-  machine-local generated directory: a pipeline artifact, not a docs
-  home; `docs-site/docs/` is the home.
+- `docs/` holds two INERT legacy wrapper files nothing reads and the
+  machine-local generated directory the docs build embeds: a pipeline
+  artifact, not a docs home; `docs-site/docs/` is the home.
 - `plugins/` holds the shipped plugins and their kit AND four examples
   (`plugins/examples/`), while two older examples sit in
   `examples/plugins/`: one home for examples.
 - `sdk/go/` is a Go module holding a two-line doc file, the
   `add-plugins-actions` placeholder never filled; nothing imports it
   (the protocol types live in `internal/plugin`, the JSON schema is
-  generated from there).
+  generated from there), but it has live users beyond two comments:
+  the justfile's recipes, the Dependabot entry and the security spec
+  name it, and they break when it is deleted.
 
 ## What changes
 
 - The two screenshot directories untracked and ignored, their files
   moved under `_work/shots/`; `.serena/` deleted; `.semgrep/` kept.
-- The docs wrappers generated under `docs-site/docs/reference/` and
-  the machine-local output under `docs-site/.generated/`; `docs/`
-  deleted.
+- `cmd/gendocs-cli` stages into `docs-site/.generated/docs-cli/`; the
+  two HAND-WRITTEN docs-site wrappers' snippet line follows; the
+  generator's `writeWrapper` and its test deleted; `docs/` deleted.
 - The four `plugins/examples/*` moved to `examples/plugins/*`; every
   living reference follows (docs, recipes, workflows, scripts, the
-  lint zone maps, the demo's seed).
-- `sdk/go/` deleted; the security scan list and the justfile's comments
-  drop it; the docs that name it say the SDK is not shipped.
+  three server tests that build them by path); the tracked example
+  binary `git rm`'d rather than moved.
+- `sdk/go/` deleted; every justfile recipe, the dependabot entry, the
+  security spec's two requirements and the files that name it drop
+  `sdk/go`; the docs that name it say the SDK is not shipped; the
+  licence lines (NOTICE, README, SECURITY) wait for the owner's
+  wording.
 
 ## Impact
 
-Repository layout and references; no behaviour. The lint baseline's
-keys are package directories: the moved packages' keys are renamed
-with their counts unchanged (the master's landing step, design R-RL6).
+Repository layout and references; no product behaviour; the docs
+generator's staging path moves. The lint baseline's keys are package
+directories: none names `plugins/examples` or `examples/plugins`
+today, and the master confirms it at landing (design R-RL6).

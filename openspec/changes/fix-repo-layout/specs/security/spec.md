@@ -23,3 +23,12 @@ report every scanner binary that is missing, naming the install command.
 #### Scenario: Missing tool
 - **WHEN** `osv-scanner` is not installed and `just setup` runs
 - **THEN** setup reports it as missing, with its install command
+
+### Requirement: Automated dependency updates
+`.github/dependabot.yml` SHALL open weekly, grouped update PRs for the
+gomod ecosystem (root), npm (`web/`), github-actions and
+docker. Security updates SHALL NOT wait for the weekly window.
+
+#### Scenario: Actions bump keeps pins
+- **WHEN** Dependabot updates a SHA-pinned action
+- **THEN** the PR updates both the SHA and the trailing version comment
