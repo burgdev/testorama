@@ -107,9 +107,11 @@ Nothing else.
       named in three places on a bump; `just check fast` does not call the
       leg; `StorageMetum`).
       tasks 1 to 4 and this spec). ORACLE: the record.
-- [ ] 6. THE MASTER LANDS (strict pathspec); the committed tree
+- [x] 6. THE MASTER LANDS (strict pathspec); the committed tree
       re-checked (`just check` with its new leg green); the change
       archived, its ADDED requirement folded into `ci-release`.
+      DONE (2026-12-03, the master: landed by strict pathspec, the committed
+      tree re-checked, the change archived in the consecutive commit).
       ORACLE: the DONE note.
 
 ## The master's ledger (not a task of this change; outside its zones)
