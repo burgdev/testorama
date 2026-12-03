@@ -7,6 +7,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"runtime/debug"
@@ -34,7 +35,14 @@ func Run(cfg Config) (err error) {
 				r, crashLogPath())
 		}
 	}()
+	// The run's context (openspec fix-lint-context, R-LC-4): the model's
+	// viewers ($EDITOR, $PAGER) run on it, and the program derives its own
+	// from it, so the run's end reaches both; it ends when Run returns,
+	// never before. The openers (xdg-open, $BROWSER) detach from it.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	m := New(cfg)
+	m.ctx = ctx
 	m.gfx = probeGraphics() // before the program owns the tty (4.2)
 	if m.begun {
 		m.sseMgr = newSSEManager(cfg.Base, cfg.APIKey, cfg.Project)
@@ -44,7 +52,7 @@ func Run(cfg Config) (err error) {
 	// all-motion mouse: wheel + click + RELEASE-style button-less motion
 	// (the hover column wash needs motion reports; cell-motion only
 	// reports while a button is held)
-	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion())
+	p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithAltScreen(), tea.WithMouseAllMotion())
 	_, err = p.Run()
 	if errors.Is(err, tea.ErrProgramPanic) {
 		// Bubble Tea caught a panic itself and restored the terminal —

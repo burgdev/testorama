@@ -1115,7 +1115,7 @@ backticks, and is better described.
       only to wait on that lock and to count stray children, none
       killed.)
 
-- [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 18 findings, 11 files). THE SIX
+- [x] 4. WAVE 4, Z7 ALONE (design 4.7; 18 findings, 11 files). THE SIX
 
       STARTED (2026-12-03, the master): mechanical's and resources' Z7
       on the tree (76ecc458; resources' landing at the tip); one lane on
@@ -1152,6 +1152,16 @@ backticks, and is better described.
       `internal/plugin/testplugin/main.go:390` (`CommandContext` with
       the main context), `cmd/testorama-srv/serve.go:148` (the
       listener), `internal/plugin/process.go:120` (the lifecycle's
+
+      LANDED (2026-12-03, the master: the 22 zone files and the idle
+      reap's oracle (adc2f1c6 rebased, 1945bd2d) by pathspec; the GLM
+      review under ruling 1
+      `_work/briefs/code-review-lint-context-z7.round1.md` FIX-FIRST on
+      ONE test-only item (the idle reap's detach had no red oracle: the
+      reviewer's own test, proven red under both plants and green by the
+      fix lane), one VERBATIM-TRIVIAL design line folded by the master
+      (A8: 4.7's table names `:128` threaded); the baseline lowered
+      through the gate in the consecutive commit.)
       scoped suppression, the group kill named). ORACLE: M-C1 (Z7 by
       file; the eleven keys read zero on the copy); M-C2, M-C3 for the
       session detach; M-C6; M-C7; M-C8; M-C9 (`just testf '.' ./<package>`
@@ -1160,6 +1170,336 @@ backticks, and is better described.
       files (`sessions.go`, `middleware.go`, `bridge.go` among the six
       named), sonnet on the added tests; the reviewer re-plants the
       detach's mutant and the shutdown's.
+
+      (DONE 2026-12-03, on a clone of `e25e1e42` (`$HOME/.tmp-ci/lc7-clone`,
+      the branch `design-testorama-allure-architecture`), REBASED by the
+      continuation lane onto the branch tip `a3f67386` (the stash
+      re-applied with no conflict: four of the 22 files overlap resources'
+      Z7 landing `5fbabdcc`, `sessions.go` (RevokeAllForUser's rows.Err
+      check), `plugin/host.go` (supervise's death wrap), `plugin/process.go`
+      (spawnProcess's group-kill log, the `%w`s), `tui/api_v2_test.go`
+      (v2Server's `w.Write`), each scores of lines from this zone's hunks;
+      this zone's added and removed lines identical before and after the
+      pop, read per file; the other 18 files byte-identical), in one lane
+      commit; the logs under `$HOME/.tmp-ci/lc7-logs/`, the readings
+      `$HOME/.tmp-ci/lc7-born.json` (on `e25e1e42`) and the copy
+      `$HOME/.tmp-ci/lc7-baseline.txt`; the continuation's logs carry the
+      `r2-` prefix and its stage lines `r2-progress.log`. The worktree
+      untouched. The box rebooted at about 11:40 and at 16:18 that day;
+      from the afternoon the owner's CPU rule held (`GOFLAGS=-p=4`,
+      `GOMAXPROCS=4`, one compile-heavy gate at a time, `just lint` once,
+      at the very end).)
+
+      THE RECONCILIATION: the born JSON is the lane's own on `e25e1e42`
+      (a fresh private cache, 1075 findings, `Report.Warnings` empty; the
+      gate GREEN on the pristine clone: `lint-baseline: green: 1075
+      findings in 106 keys, none above the baseline
+      (scripts/lint-baseline.txt, 2026-12-03)`, `lint-before.log`). The
+      class reads 25 in the JSON: Z7's 18 and Z1's residue 7
+      (`internal/server contextcheck 7`: task 8's six and the recorded 1
+      at `routes_plugin.go:1285`, not this zone's). The class in Z7 reads
+      18 before and 0 after: the design's eighteen at its file:line, ONE
+      moved: `offline.go:383` is `:392` (resources' Z7 landing); gone 0,
+      new 0. On `e25e1e42` the after JSON read 1057 in 95 keys
+      (`lc7-after.json`, `after-json-text.log`), zero `contextcheck` or
+      `noctx` outside `internal/server`. AT THE TIP the committed file
+      reads 567 findings in 60 keys (gosec Z6's lowering at `c2750659`),
+      and its eleven keys of this class are all still there; the copy is
+      that file, lowered by `write` on the rebased tree: `lint-baseline: written: /home/tobias/.tmp-ci/lc7-baseline.txt (2026-12-03 at a3f67386): 549 findings in 49 keys` (567 minus the class's 18, 60 minus its 11 keys; nothing refused)
+      (`r2-write.log`); the gate through the copy, run once at the very
+      end on the final tree: `lint-baseline: green: 549 findings in 49 keys, none above the baseline (/home/tobias/.tmp-ci/lc7-baseline.txt, 2026-12-03)` (`r2-lint-after.log`).
+
+      THE EIGHTEEN, by HEAD line. THE DETACH (R-LC-2): `sessions.go:305`,
+      `:309` `s.reap(context.WithoutCancel(ctx), sessionID)` (the expired
+      and the idle reap), one comment above the two naming the move;
+      `:320` `s.touchLastUsed(ctx, sessionID)`, its goroutine
+      `context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)`
+      with its comment (the request's values as they are at the touch,
+      never a principal: Authenticate runs before one is attached; its
+      cancel never reaches it). `bridge.go:153` and `oneshot.go:152`:
+      `context.WithTimeout(context.WithoutCancel(ctx), 2s)` and `5s`, the
+      existing comments kept and COMPLETED (their "fresh" context is now
+      "detached from the dying one" and "detached from the guarded one":
+      the values kept, the cancellation dropped), no directive; a fix
+      with the same semantics. THE STORE METHOD (R-LC-6): `(*KeyStore)
+      AuthenticateContext(ctx, token)` (store.go), the middleware calls
+      it with `r.Context()` (`middleware.go:441`); `Authenticate(token)`
+      stays as its wrapper over `context.Background()` (its callers:
+      `PinnedVersion`, the test files, Z1's residue line
+      `routes_reports.go:231`); the new method threads `ctx` into
+      `LookupAPIKeyByHash` and into `touchLastUsed(ctx, rec, now)` on
+      both paths (the cache hit and the miss), whose goroutine detaches
+      like the session touch. THE CONTEXT-CARRYING APIS (R-LC-4, R-LC-5):
+      `tui/exec.go:114`, `:119` (xdg-open, the text last resort and the
+      binary opener) and `:158` (the browser, through `browserCommand`)
+      `exec.CommandContext(detachedFrom(ctx), ...)` on the package's
+      `detachedFrom` helper (the opener outlives the TUI's cancel);
+      `tui/exec.go:177` `editorCommand(ctx, ed, path)`, that is
+      `exec.CommandContext(ctx, ed, path)` (the viewer the TUI waits
+      for); `cmd/gendocs-cli/main.go:142` `exec.CommandContext(ctx, bin,
+      full...)`, `ctx` threaded from `main` through `run`, `renderCLI`
+      and `capture`; `internal/plugin/testplugin/main.go:390`
+      `exec.CommandContext(context.Background(), exe)` with its comment;
+      `cmd/testorama-srv/serve.go:148` `listenCfg.Listen(ctx, "tcp",
+      cfg.Addr)` on the serve's signal context. THE SUPPRESSIONS (3.2's
+      form): `offline.go:213` (the heartbeat's lifetime),
+      `offline.go:392` (the listener; the thread is the residue, below),
+      `host.go:453` (the design's text verbatim), `process.go:120` (the
+      design's text with the kill sites as they stand at HEAD).
+
+      THE RULINGS WHERE THE SPEC WAS SILENT (recorded for the review).
+      (1) `tui/exec.go:128`: 4.7's table lists it with the detached
+      openers, 3.4's ruling text names three openers (`:114`, `:119`,
+      `:158`) and omits it, and the task's start note follows 3.4.
+      `commandWithArgs` runs the text attachment's `$EDITOR`/`$PAGER`
+      under `tea.ExecProcess`, the loop suspended until it exits:
+      `:177`'s own shape, a viewer the TUI waits for, so THREADED on the
+      TUI's context (mutant 8 pins it); detached it would be a pager
+      left running after the TUI ended, risk 10's own wording. One word
+      to flip (`detachedFrom(ctx)`) if the review rules the table.
+      (2) THE TUI'S CONTEXT: the design threads `:177` on "the TUI's
+      context"; the Model carried none at HEAD and bubbletea v1.3.10's
+      program context is private (`externalCtx`/`ctx`, no message carries
+      it to the model). `Run` makes the run's own
+      (`context.WithCancel(context.Background())`, `defer cancel()`),
+      hands it to the model (`m.ctx`) and to the program
+      (`tea.WithContext`); `New` binds a bare one for the tests' models.
+      No root is added anywhere else, and this one is scoped to one
+      function and ends at its return. THE LIMIT, plainly: at HEAD no
+      path cancels the run's context while a viewer runs (the loop blocks
+      in `p.exec` until the child exits, `tea.go:471`), so the thread is
+      the structure R-LC-4 asks for and the cancel path the tests
+      exercise is the tests' own. (3) `testplugin/main.go:390`: "the
+      plugin's main context" exists nowhere (the plugin imports no
+      `context` at HEAD): the context-carrying API on a bare context with
+      its comment, the Z6 shape ruled right for `plugins/xcresult`'s
+      `db.go:268`; a context that could end the child would defeat the
+      spawnchild mode (the child exists to receive the host's group kill;
+      `TestHostStopKillsPluginChildren` re-runs green). (4) gendocs-cli:
+      `main` has no parent, so it passes a bare context down
+      (behaviour-identical to `exec.Command`; no signal handling added);
+      the three test call sites pass `t.Context()`. (5) `process.go:120`:
+      the design's "(start's cleanup)" names no site at HEAD; the group
+      kill lives in the reaper after Wait (`:160`) and in `kill` on a
+      host stop (`:609`), and the directive says so. (6) `offline.go:213`,
+      THE HEARTBEAT READ: `Boot(guard.ctx, ...)` in both callers, the
+      guard's context cancelled by a real signal only, then the cleanup
+      that closes the scratch; the heartbeat's lifetime is the SCRATCH's
+      (`Close` ends it through `s.hb`), the browse phase's, never the
+      ingest's budget: a thread would end the liveness mark with a
+      caller's ingest timeout and let a later boot's sweep reap a live
+      session, the wrong-lifetime fault 3.2 warns of. The scoped
+      suppression of R-LC-4's owner-ended goroutine family
+      (`host.go:453`'s precedent). (7) `offline.go:392`: the thread, a
+      `ctx` parameter on `(*Scratch) Listen()` (`offline.go:389`, which
+      takes none at HEAD), is compile-forced on two Z3 call sites
+      (`internal/commands/full/report.go:110`, `internal/commands/full/tui_offline.go:65`,
+      both `scratch.Listen()` today, `guard.ctx` once threaded); R-LC-8's
+      cross-zone edit was not confirmed at the
+      dispatch, so the reported line takes the scoped suppression naming
+      the lifetime and THE RESIDUE is task 6's (Z3 named), of
+      `routes_query.go:945`'s precedent. (8) THE TEST SEAM: no product
+      seam was added; the statement's context is observed at the driver
+      (a `driver.Conn` wrapper on the write pool over the same SQLite
+      file), and the order is forced, never raced, by holding the write
+      pool's single connection before the request: the detached statement
+      WAITS in database/sql's pool (observed through `Stats().WaitCount`)
+      until the test has cancelled the request and released the
+      connection, and a context the pool finds cancelled answers the
+      context's error there (the driver's own interrupt is a race the
+      tests never depend on). (9) `internal/tui/main_test.go`: TestMain's
+      fake-child branch, three lines (the children are the test binary
+      re-exec'd, the Z3 and Z6 shape); each subtest its own marker (a
+      stale one proves nothing). (10) One `//nolint:gosec // test:` in
+      the TUI test (G703 reads the marker's path, handed down through
+      the env, as tainted), Z3's form.
+
+      THE TESTS. `internal/auth/context_detach_test.go` (new, package
+      `auth`): `TestSessionTouchRunsDetachedFromRequest` (M-C2 the
+      statement's context carries the request's value, read at the
+      driver; M-C3 the touch lands after the request's cancel),
+      `TestSessionReapRunsDetachedFromRequest` (the same two legs for
+      the expired reap, Authenticate on its own goroutine since the reap
+      is synchronous),
+      `TestIdleReapRunsDetachedFromRequest` (the same two legs for the
+      IDLE reap of a bearer session left past its window: the review's
+      item 1, its red oracle added in the fix round; GREEN on the clean
+      tree, `fix/R3-clean.log`),
+      `TestKeyTouchRunsDetachedFromRequest` (the key touch, through
+      `AuthenticateContext`), `TestKeyLookupRunsOnTheRequestContext`
+      (M-C4: a request already cancelled stops the lookup, no touch is
+      born), `TestMiddlewareKeyLaneHandsTheRequestContext` (the thread
+      at `middleware.go:441`: the touch the middleware spawns carries the
+      request's value and survives its cancel). GREEN under race on the
+      final bytes, `just testf` with `-v`: `ok ... 152.492s`, five PASS
+      (`mc2mc3mc4-green-final.log`; the 26 to 40 s a test is the
+      package's own migration on a loaded box: `TestKeyLifecycle` alone
+      reads 33 s, `compare-keylifecycle.log`), and again on the rebased
+      tree among the auth families below. `internal/tui/exec_context_test.go`
+      (new, package `tui`): `TestViewerEndsWithTheTUIContext` (M-C6, two
+      legs: the edit round-trip's `$EDITOR`, the text attachment's
+      viewer: the child starts, the TUI's cancel ends it),
+      `TestOpenerOutlivesTheTUIContext` (M-C6's reading, three legs: the
+      image and the text attachment's xdg-open, the browser: the opener
+      starts and keeps running under a context the TUI has already
+      cancelled), `TestDetachedFromKeepsValuesAndDropsCancel` (the
+      helper's table: a value kept, the cancel not reaching, a deadline
+      dropped). GREEN under race on the final bytes: `ok ... 7.828s`,
+      `TestChooseOpener` and the three new ones PASS, five subtests PASS
+      (`mc6-green-final.log`); no stray child after any run (`pgrep`,
+      none killed). `api_v2_test.go`'s four `chooseOpener` calls follow
+      the signature (compile-forced). RED UNDER THE FIFTEEN MUTANTS,
+      each planted alone on the final bytes and restored byte-identical
+      (`cmp`), only the targeted test red: the session touch on the
+      parent context -> `context_detach_test.go:268: M-C3: the session
+      touch did not land after the request's cancel`
+      (`mutant-1-sessiontouch-parentctx.log`); on a bare background ->
+      `:270: M-C2 the session touch: the detached context must carry the
+      request's value, got <nil>` (`mutant-2-sessiontouch-barectx.log`);
+      the expired reap on the parent context -> `:301: M-C3: the session
+      reap did not land` (`mutant-3-sessionreap-parentctx.log`); on a
+      bare background -> `:303: M-C2 the session reap: ... got <nil>`
+      (`mutant-4-sessionreap-barectx.log`); the key touch on the parent
+      context -> `:368` in the key touch test and `:425` in the
+      middleware test, the same M-C3 in both
+      (`mutant-5-keytouch-parentctx.log`); the middleware on a bare
+      context -> `:427: M-C2 the middleware's key touch: ... got <nil>`
+      (`mutant-6-middleware-barectx.log`); the lookup on a bare context
+      -> `:389: M-C4: a cancelled request must stop the key lookup, got
+      a usable key` (`mutant-13-keylookup-barectx.log`); the idle reap
+      on the parent context -> `:337: M-C3: the idle reap did not land`
+      (`fix/R1-idle-parentctx.log`); on a bare background -> `:339:
+      M-C2 the idle reap: ... got <nil>` (`fix/R2-idle-barectx.log`);
+      the editor
+      without a context -> `exec_context_test.go:163: M-C6: the viewer outlived the TUI's
+      cancel (still running 10s after it)` (`mutant-7-tui-editor-noctx.log`);
+      the text viewer without a context -> the same line, that leg alone
+      (`mutant-8-tui-textviewer-noctx.log`); the image opener on the
+      parent context -> `:218: M-C6: the opener was refused by the TUI's
+      cancel: context canceled` (`mutant-9-tui-image-opener-parentctx.log`);
+      the text last-resort opener and the browser on the parent context
+      -> the same line, each leg alone (`mutant-10-tui-text-opener-parentctx.log`,
+      `mutant-11-tui-browser-parentctx.log`); the helper returning its
+      argument -> all three opener legs at `:218` and the table test at
+      `:248: the parent's cancel must not reach the detached context`
+      (`mutant-12-tui-detachedfrom-identity.log`). The opener's
+      HEAD form (`exec.Command`, no context) is BEHAVIOUR-IDENTICAL to
+      the detach for a cancelled parent (nothing kills the child either
+      way): no test can tell them apart, and the linter's verdict is the
+      oracle there; the stated reading (the browser outlives the
+      command) is the design's own for that case. The mutants ran on
+      `e25e1e42`'s bytes; the rebase changed no line of this zone's
+      hunks, and the continuation did not re-plant them. Mutants 14 and
+      15 (the idle reap, the review's item 1) were planted alone on the
+      fix round's rebased tree (`aa377704` plus the test), through the
+      devtool (`just dev test`), `sessions.go` restored byte-identical
+      after each; the test's 36 lines at `:305` moved the four citations
+      past it (`:332`, `:353`, `:389`, `:391` read `:368`, `:389`,
+      `:425`, `:427`); the logs under `lc7-logs/fix/` (`fix-round.log`).
+
+      THE ORACLES. M-C1: the lane's own JSON on the final `e25e1e42`
+      tree (`$HOME/.tmp-ci/lc7-after.json`, 1057 findings) holds ZERO
+      `contextcheck` or `noctx` finding outside `internal/server` (the
+      seven there are Z1's residue, above); the class reads 25 -> 7;
+      `Report.Warnings` empty; no nolintlint finding on a file of this
+      wave (the two in `internal/ops` are `jobs_test.go:276`, `:278`,
+      standing). On the rebased tree the continuation reads M-C1 from
+      the gate's own text output of its one `just lint` (every finding
+      printed, the caps off; the owner's CPU rule: no third lint run):
+      zero `contextcheck` or `noctx` finding outside `internal/server` (0 of the class there, 7 in it: Z1's residue, the same seven; `r2-mc1-class-outside-server.txt` empty); the two nolintlint findings the standing pair in `internal/ops/jobs_test.go` (`r2-lint-after.log`). The copy: the tip's committed
+      file (567 in 60) seeded at `$HOME/.tmp-ci/lc7-baseline.txt`, the
+      predecessor's written copy kept as
+      `lc7-logs/baseline-copy-e25e1e42-written.txt` (1057 in 95, its own
+      `write.log`); `write` on the rebased tree refused nothing and wrote
+      `lint-baseline: written: /home/tobias/.tmp-ci/lc7-baseline.txt (2026-12-03 at a3f67386): 549 findings in 49 keys` (567 minus the class's 18, 60 minus its 11 keys; nothing refused) (`r2-write.log`); the gate through the copy, once, at
+      the very end: `lint-baseline: green: 549 findings in 49 keys, none above the baseline (/home/tobias/.tmp-ci/lc7-baseline.txt, 2026-12-03)` (`r2-lint-after.log`). THE EVIDENCE DIFF
+      (the copy against the tip's committed file, `r2-evidence-diff.txt`):
+      the regenerated header line (`567 findings in 60 keys` at `c2750659` becomes `549 findings in 49 keys` at `a3f67386`); eleven keys DROPPED, the design's eleven: `cmd/gendocs-cli noctx 1`, `cmd/testorama-srv noctx 1`, `internal/auth contextcheck 4`, `internal/live contextcheck 1`, `internal/offline contextcheck 1`, `internal/offline noctx 1`, `internal/ops contextcheck 1`, `internal/plugin contextcheck 1`, `internal/plugin noctx 1`, `internal/plugin/testplugin noctx 1`, `internal/tui noctx 5`; nothing else moved (25 diff lines). NO GOSEC KEY LOWERED BY A CROSS-CLASS LINE
+      (the eleven keys above are the whole movement). M-C2, M-C3, M-C4,
+      M-C6: above. M-C7: `git diff scripts/lint-baseline.txt` empty
+      (empty on the rebased tree (`r2-progress.log`, the LT line)); the gate's verdict names the copy. M-C8: a scratch void
+      directive (`//nolint:contextcheck - void probe //`,
+      `internal/live/bridge.go:156`) failed the guard before the linter
+      ran (`lint-baseline: void //nolint directive at
+      internal/live/bridge.go:156 ...` then `lint-baseline: RED: 1 void
+      //nolint directive(s), nothing linted`, `mc8-guard.log`), the file
+      restored byte-identical; the guard passed on the rebased tree in
+      both of the continuation's runs. M-C9, ON `e25e1e42`: `just build`
+      and `just vet` exit 0, gofmt clean (`build.log`, `vet.log`,
+      `fmt.log`). The touched packages: `just testf '.' ./cmd/gendocs-cli
+      30m` GREEN, `ok ... 34.356s` (the three call sites follow,
+      `mc9-cmd-gendocs-cli.log`); `./internal/offline` GREEN, `ok ...
+      182.553s` (`mc9-internal-offline.log`); `./internal/live` GREEN,
+      `ok ... 450.400s` (`mc9-internal-live.log`); `./cmd/testorama-srv`
+      GREEN, `ok ... 82.245s`, fifteen tests
+      (`mc9-cmd-testorama-srv.log`), the listener's `TestSrvPortBinding`
+      and the cold boot's `TestSrvStartupBudget` named with `-v`
+      (`mc9-cmd-testorama-srv-named-v.log`); `internal/ops` (the heavy
+      package) by family: `TestRunOneShotPassSQLite`,
+      `TestAdvisoryPassLockOverlapPG`, `TestAdvisoryPassLockSQLiteNoop`
+      (`mc9-internal-ops-families.log`, `mc9-internal-ops-named-v.log`);
+      `internal/plugin` by family (forty tests: `TestHost`, `TestSupervis`,
+      `TestRequiredPlugin`, `TestDispatchStop`, `TestHeartbeat`,
+      `TestAdminStop`) GREEN, `ok ... 21.685s`
+      (`mc9-internal-plugin-families.log`), eight named with `-v`
+      GREEN, `ok ... 10.087s`, among them `TestHostStopKillsPluginChildren`
+      (the spawnchild mode's group kill) and `TestHostLifecycleRoundTrip`
+      (`mc9-internal-plugin-named-v.log`). `internal/tui` whole GREEN,
+      `ok ... 73.872s` (130 tests, `mc9-internal-tui-whole.log`).
+      `internal/auth` in alphabetical slices under race: `^Test[A-D]`
+      GREEN `ok ... 238.335s` (`mc9-auth-batch-A-D.log`), `^Test[E-L]`
+      GREEN `ok ... 1083.222s` (22 tests, `mc9-auth-batch-E-L.log`);
+      `^Test[M-R]` was TERMINATED by signal 15 when the lane closed
+      (`mc9-auth-batch-M-R.log`), `^Test[S-Z]` never ran; the property
+      test named, `TestPATScopeMonotonicityProperty`, PASS `ok ...
+      849.599s` on the re-run of the same tree (`mc9-auth-property-v-rerun.log`;
+      its first run failed once at load 136 on the test's own loopback
+      client, `context deadline exceeded`, `mc9-auth-property-v.log`).
+      M-C9, ON THE REBASED TREE (the continuation, under the CPU rule):
+      `just build` and `just vet` exit 0, gofmt clean over the tree and over the 22 paths (`r2-build.log`, `r2-vet.log`, `r2-fmt.log`, `r2-fmt-zone.log`); `internal/tui` whole GREEN `ok ... 67.125s` (`r2-tui-whole.log`); `internal/plugin` by family (`TestHost`, `TestSupervis`, `TestRequiredPlugin`, `TestDispatchStop`, `TestHeartbeat`, `TestAdminStop`, `TestProcessGroup`, `TestPluginExitK`) GREEN `ok ... 22.458s` (`r2-plugin-families.log`) and eighteen named with `-v` GREEN `ok ... 7.155s`, among them `TestHostStopKillsPluginChildren`, `TestHostLifecycleRoundTrip`, `TestProcessGroupGone`, `TestPluginExitKillsGroupQuietly` (`r2-plugin-named-v.log`); `cmd/testorama-srv` named: `TestSrvStartupBudget` PASS (the cold start 368 ms against the 500 ms budget; its quiet-box leg SKIPPED itself, "under load, not measurable here", the box at 61% busy), `TestSrvJobsOneShotPG` and `TestSrvPortBinding` PASS, `ok ... 114.648s` (`r2-srv-named-v.log`); `cmd/gendocs-cli` (light) whole GREEN `ok ... 28.567s` (`r2-gendocs-cli-whole.log`); `internal/live`'s `TestBridge*` family, five, PASS `ok ... 137.495s` (`r2-live-bridge.log`); `internal/offline` by family (`TestListen`, `TestListenerClose`, `TestBoot`, `TestSweepReaps`, `TestFixtureBoot`; six) PASS `ok ... 184.907s` (`r2-offline-families.log`); `internal/auth` by family (`TestSession`, `TestKeyLifecycle`, `TestKeyTouch`, `TestKeyLookup`, `TestKeyLastUsed`, `TestKeyExpiry`, `TestMiddleware`, `TestBearerSession`, `TestTokensAndPass`, `TestPATWildcard`, `TestPATMintAndUse`, `TestPATCeiling`, `TestRevoke`, `TestPerKeyLimiter`, `TestPrincipalForProject`, `TestValidTokenFormat`: 35 tests, the five new among them) PASS `ok ... 915.864s` (`r2-auth-families.log`); `internal/ops` named `TestRunOneShotPassSQLite`, `TestAdvisoryPassLockOverlapPG` (docker up), `TestAdvisoryPassLockSQLiteNoop`: the first run RED on `TestRunOneShotPassSQLite` alone, `oneshot_test.go:47: pass: jobs pass: migrate: db: migrate up: partial migration error (type:sql,version:55): context deadline exceeded` at 30.10 s, the test's own 30 s budget (`r2-ops-named-v.log`; the box at load 15 to 26, the migration set the same at the tip as at `e25e1e42`), the same bytes GREEN on the re-run alone at load 5.65: `--- PASS: TestRunOneShotPassSQLite (9.32s)`, `ok ... 10.502s` (`r2-ops-oneshot-rerun.log`): the box's, not the zone's (the zone's one hunk in `oneshot.go` sits in `AcquireAdvisoryPass`'s release closure, which the SQLite path never reaches; the migrate at `:90` runs on the test's own context). The property test was not re-run by the continuation (its green above stands: the rebase changed no byte of `store.go` or `middleware.go`, and `sessions.go`'s one incoming hunk is RevokeAllForUser's).
+      The vocabulary gate exit 0, `vocab: OK`, 3039 files walked, (`r2-vocab.log`; on `e25e1e42`:
+      `vocab: OK`, 3033 files walked, `vocab.log`); the word 0 over the
+      diff and the new files; no em dash on an added line
+      (`added-lines.txt`: 805 added lines, 0 and 0); `openspec validate
+      fix-lint-context --strict` valid, before and after this note was written (`r2-openspec-validate.log`).
+
+      THE FILES TOUCHED: `internal/auth/sessions.go`, `store.go`,
+      `middleware.go`, `internal/live/bridge.go`, `internal/ops/oneshot.go`,
+      `internal/tui/exec.go`, `model.go`, `run.go`, `view.go`,
+      `command.go`, `internal/offline/offline.go`, `internal/plugin/host.go`,
+      `process.go` (the directive on `:120`; gofmt realigned the two
+      trailing comments beside it), `internal/plugin/testplugin/main.go`,
+      `cmd/gendocs-cli/main.go`, `cmd/testorama-srv/serve.go` (sixteen
+      product files); the NEW `internal/auth/context_detach_test.go` and
+      `internal/tui/exec_context_test.go`; compile-forced follows in
+      `internal/tui/api_v2_test.go` (four calls), `internal/tui/main_test.go`
+      (TestMain's branch), `cmd/gendocs-cli/main_test.go` (two) and
+      `cmd/gendocs-cli/docs_mdx_test.go` (one); this directory. Nothing
+      outside Z7 edited.
+
+      THE RESIDUE (task 6, Z3 named): `internal/offline/offline.go:392`
+      keeps its directive until `(*Scratch) Listen()` (`:389`) takes a
+      `ctx` with its two callers, `internal/commands/full/report.go:110`
+      and `internal/commands/full/tui_offline.go:65`, passing `guard.ctx`
+      (the serve's own context,
+      cancelled by a real signal only); then the directive goes
+      (nolintlint flags it unused the moment it is).
+
+      OBSERVATIONS OUTSIDE THE FINDINGS (not fixed): Z1's residue line
+      `routes_reports.go:231` (`s.keys.Authenticate(token)`) now reads
+      "Function `Authenticate` should pass the context parameter" in the
+      linter's mouth (the wrapper's call site, the same line, the same
+      key at 7): when task 8 threads it, `AuthenticateContext(r.Context(),
+      token)` is the call. `internal/server/middleware_auth.go:277`
+      `s.keys.PinnedVersion(auth.TokenFromRequest(r))` resolves the
+      versioning middleware's key pin through `PinnedVersion`, hence the
+      wrapper on a bare context: its lookup and touch run on no
+      request's context (no finding of this class: no context is in
+      scope inside `PinnedVersion`); named for the owner. golangci-lint's
+      runner lock is machine-wide (Z6's note): this lane's lint legs
+      serialized behind other lanes'. No Go battery, no race slot,
+      no `pkill` on a test binary, `pgrep` only to count stray children,
+      none found.
 
 - [x] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (the
       master alone). The wave's code lands by strict pathspec; on the

@@ -212,6 +212,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -387,7 +388,12 @@ func main() {
 				_ = out.Flush()
 			case "spawnchild":
 				if exe, err := os.Executable(); err == nil {
-					c := exec.Command(exe) // no PATH needed: absolute path
+					// A bare context, the context-carrying API's form
+					// (fix-lint-context R-LC-4): the test plugin carries no
+					// context anywhere, and this child's lifetime is the
+					// HOST's group kill, which it exists to receive; a
+					// context that could end it would defeat the mode.
+					c := exec.CommandContext(context.Background(), exe) // no PATH needed: absolute path
 					c.Env = []string{"TESTPLUGIN_MODE=childsleep"}
 					if err := c.Start(); err == nil {
 						fmt.Fprintf(os.Stderr, "TESTPLUGIN-CHILD-PID %d\n", c.Process.Pid)

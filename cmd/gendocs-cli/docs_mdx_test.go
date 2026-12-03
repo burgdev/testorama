@@ -160,7 +160,7 @@ func generateInto(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(dir, "schemas", "config.latest.json"), schema, 0o600); err != nil {
 		t.Fatalf("the scratch root's schema copy: %v", err)
 	}
-	if err := run(dir, testoramaBin); err != nil {
+	if err := run(t.Context(), dir, testoramaBin); err != nil {
 		t.Fatalf("the generator failed on the committed schema and the freshly built binary: %v", err)
 	}
 	for _, page := range generatedPages {

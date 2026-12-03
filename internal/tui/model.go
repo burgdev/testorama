@@ -334,6 +334,12 @@ type Model struct {
 	fetch *fetcher
 	theme *Theme
 
+	// ctx is the TUI's own context (openspec fix-lint-context, R-LC-4):
+	// the viewers it starts and waits for ($EDITOR, $PAGER) run on it, so
+	// the run's end reaches them. New binds a bare one (never cancelled:
+	// the tests' models); Run rebinds the run's own.
+	ctx context.Context
+
 	width, height int
 
 	runs     []RunRow
@@ -429,6 +435,7 @@ func New(cfg Config) *Model {
 	}
 	m := &Model{
 		cfg:     cfg,
+		ctx:     context.Background(),
 		fetch:   newFetcher(apiclient.New(cfg.Base, cfg.APIKey, cfg.Timeout), cfg.Project, cfg.Limit),
 		theme:   NewTheme(cfg.Theme, lipgloss.NewRenderer(stdout())),
 		filter:  0,
@@ -1391,7 +1398,7 @@ func (m *Model) startAttEdit() tea.Cmd {
 	}
 	tmp.Close()
 	v.editPath = tmp.Name()
-	return editAttExecCmd(tmp.Name())
+	return editAttExecCmd(m.ctx, tmp.Name())
 }
 
 // finishAttEdit reads the edited file; unchanged → a no-op toast;

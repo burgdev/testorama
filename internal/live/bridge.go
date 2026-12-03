@@ -148,10 +148,12 @@ func (m *Manager) listenOnce(ctx context.Context) error {
 	}
 	// Return the session to the pool un-LISTENing: a pooled backend that
 	// still holds the registration would silently swallow notifications
-	// for whoever borrows it next (best-effort with a fresh short ctx —
-	// the dying ctx must not cancel the cleanup itself).
+	// for whoever borrows it next (best-effort with a short ctx detached
+	// from the dying one, fix-lint-context R-LC-2: the values are kept, the
+	// cancellation is dropped: the dying ctx must not cancel the cleanup
+	// itself).
 	defer func() {
-		cctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		_, _ = conn.ExecContext(cctx, "UNLISTEN *")
 		cancel()
 		_ = conn.Close()

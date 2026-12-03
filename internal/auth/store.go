@@ -296,7 +296,17 @@ func (s *KeyStore) dropCache(id string) {
 // (unknown, revoked, expired, malformed). Cache-first with a short TTL so
 // the request path stays off the DB; revocations are immediate in-process.
 // Best-effort last_used is refreshed at most once per few minutes.
+//
+// The stdlib's *Context sibling pair (fix-lint-context R-LC-6): a request
+// path calls AuthenticateContext with its own context; this is the
+// wrapper on a bare context for a caller that has none.
 func (s *KeyStore) Authenticate(token string) *KeyRecord {
+	return s.AuthenticateContext(context.Background(), token)
+}
+
+// AuthenticateContext is Authenticate on the caller's context: the lookup
+// runs under it, and the throttled touch outlives it (R-LC-2, the detach).
+func (s *KeyStore) AuthenticateContext(ctx context.Context, token string) *KeyRecord {
 	if !ValidTokenFormat(token) {
 		return nil
 	}
@@ -317,7 +327,7 @@ func (s *KeyStore) Authenticate(token string) *KeyRecord {
 		if e, ok := v.(cacheEntry); ok && now.Sub(e.at) < s.cacheTTL {
 			rec := usable(e.rec, now)
 			if rec != nil {
-				s.touchLastUsed(rec, now)
+				s.touchLastUsed(ctx, rec, now)
 			}
 			return rec
 		}
@@ -333,7 +343,7 @@ func (s *KeyStore) Authenticate(token string) *KeyRecord {
 	// ops and misses run once per TTL per key, so the serialization cost
 	// is negligible.
 	s.revMu.Lock()
-	row, err := s.r.LookupAPIKeyByHash(context.Background(), hash)
+	row, err := s.r.LookupAPIKeyByHash(ctx, hash)
 	if err != nil {
 		s.revMu.Unlock()
 		if errors.Is(err, sql.ErrNoRows) {
@@ -349,7 +359,7 @@ func (s *KeyStore) Authenticate(token string) *KeyRecord {
 	s.revMu.Unlock()
 	rec = usable(rec, now)
 	if rec != nil {
-		s.touchLastUsed(rec, now) // best-effort, off the revMu section
+		s.touchLastUsed(ctx, rec, now) // best-effort, off the revMu section
 	}
 	return rec
 }
@@ -392,8 +402,11 @@ func usable(rec *KeyRecord, now time.Time) *KeyRecord {
 }
 
 // touchLastUsed persists last_used_at at most once per throttle window,
-// detached from the request path (best effort, spec 08).
-func (s *KeyStore) touchLastUsed(rec *KeyRecord, now time.Time) {
+// detached from the request path (best effort, spec 08). The touch
+// outlives the request it was born on: its context is the request's with
+// the cancellation dropped (fix-lint-context R-LC-2, the detach), so a
+// client that hangs up does not lose the touch.
+func (s *KeyStore) touchLastUsed(ctx context.Context, rec *KeyRecord, now time.Time) {
 	if v, ok := s.lastUsed.Load(rec.ID); ok {
 		if t, ok := v.(time.Time); ok && now.Sub(t) < lastUsedThrottle {
 			return
@@ -401,7 +414,10 @@ func (s *KeyStore) touchLastUsed(rec *KeyRecord, now time.Time) {
 	}
 	s.lastUsed.Store(rec.ID, now)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		// The detached context keeps the request's values as they are at
+		// the touch (never a principal: the middleware authenticates before
+		// one is attached) and survives its cancel (fix-lint-context R-LC-2).
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		ms := now.UnixMilli()
 		if err := s.w.TouchAPIKeyLastUsed(ctx, &ms, rec.ID); err != nil {

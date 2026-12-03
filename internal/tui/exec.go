@@ -75,13 +75,26 @@ func (m *Model) openAttachmentCmd(runID, resultID string, att attMeta) tea.Cmd {
 	}
 }
 
+// THE TWO LIFETIMES of a child the TUI starts (openspec fix-lint-context,
+// R-LC-4). A VIEWER the TUI waits for ($EDITOR, $PAGER: tea.ExecProcess
+// suspends the loop until it exits) runs on the TUI's OWN context, so
+// quitting the TUI ends the viewer it started. An OPENER (xdg-open,
+// $BROWSER) must OUTLIVE the command that opened it: it runs on
+// detachedFrom(ctx), the TUI's context with the cancellation dropped
+// (R-LC-2's detach), so a cancel never kills the user's browser.
+// ctx is the model's, the run's own context (Run).
+
+// detachedFrom is the openers' context: the parent's values kept, its
+// cancellation dropped, so the browser outlives the TUI's cancel.
+func detachedFrom(parent context.Context) context.Context { return context.WithoutCancel(parent) }
+
 // execOpenCmd builds the tea.Exec command that suspends the TUI and runs
 // the opener for path. choice follows: text/* (and extensionless unknown
 // small files) → $EDITOR fallback $PAGER; images and other binaries →
 // xdg-open when present; otherwise print the path (the model shows it in
 // the toast — the user can still copy it).
-func execOpenCmd(att attMeta, path string) tea.Cmd {
-	opener, label := chooseOpener(att, path)
+func execOpenCmd(ctx context.Context, att attMeta, path string) tea.Cmd {
+	opener, label := chooseOpener(ctx, att, path)
 	if opener == nil {
 		return func() tea.Msg {
 			return execDoneMsg{label: "saved " + path + " (no opener found — EDITOR, PAGER and xdg-open are all unset)"}
@@ -94,8 +107,11 @@ func execOpenCmd(att attMeta, path string) tea.Cmd {
 	})
 }
 
-// chooseOpener resolves the opener command for one attachment.
-func chooseOpener(att attMeta, path string) (*exec.Cmd, string) {
+// chooseOpener resolves the opener command for one attachment: the
+// text branch's $EDITOR/$PAGER on ctx (the viewer the TUI waits for),
+// the xdg-open branches on detachedFrom(ctx) (the opener that outlives
+// the TUI's cancel).
+func chooseOpener(ctx context.Context, att attMeta, path string) (*exec.Cmd, string) {
 	mime := strings.ToLower(strings.TrimSpace(att.ContentType))
 	name := strings.ToLower(att.DisplayName())
 	isText := strings.HasPrefix(mime, "text/") || mime == "application/json" ||
@@ -104,28 +120,28 @@ func chooseOpener(att attMeta, path string) (*exec.Cmd, string) {
 		// EDITOR/PAGER may carry arguments ("code -w", "less -R") — split
 		// fields and append the file path.
 		if ed := os.Getenv("EDITOR"); ed != "" {
-			return commandWithArgs(ed, path), att.DisplayName() + " (" + ed + ")"
+			return commandWithArgs(ctx, ed, path), att.DisplayName() + " (" + ed + ")"
 		}
 		if pg := os.Getenv("PAGER"); pg != "" {
-			return commandWithArgs(pg, path), att.DisplayName() + " (" + pg + ")"
+			return commandWithArgs(ctx, pg, path), att.DisplayName() + " (" + pg + ")"
 		}
 		// xdg-open as a last resort for text too (a GUI editor may own it)
 		if xdg, err := exec.LookPath("xdg-open"); err == nil {
-			return exec.Command(xdg, path), "xdg-open " + att.DisplayName()
+			return exec.CommandContext(detachedFrom(ctx), xdg, path), "xdg-open " + att.DisplayName()
 		}
 		return nil, ""
 	}
 	if xdg, err := exec.LookPath("xdg-open"); err == nil {
-		return exec.Command(xdg, path), att.DisplayName() + " (xdg-open)"
+		return exec.CommandContext(detachedFrom(ctx), xdg, path), att.DisplayName() + " (xdg-open)"
 	}
 	return nil, ""
 }
 
 // commandWithArgs splits an EDITOR/PAGER value ("code -w") and appends
-// the file path.
-func commandWithArgs(prog, path string) *exec.Cmd {
+// the file path: a viewer the TUI waits for, on the TUI's own context.
+func commandWithArgs(ctx context.Context, prog, path string) *exec.Cmd {
 	fields := strings.Fields(prog)
-	return exec.Command(fields[0], append(fields[1:], path)...)
+	return exec.CommandContext(ctx, fields[0], append(fields[1:], path)...)
 }
 
 // binaryExts are extensions xdg-open owns (images, video, archives,
@@ -143,7 +159,7 @@ func isBinaryExt(ext string) bool { return binaryExts[strings.ToLower(ext)] }
 // openWebCmd opens one URL in the user's browser ($BROWSER wins, then
 // xdg-open) — the [O] web-open law (4.3): every view's context carries
 // a deep link into the web UI.
-func openWebCmd(url string) tea.Cmd {
+func openWebCmd(ctx context.Context, url string) tea.Cmd {
 	bin := os.Getenv("BROWSER")
 	if bin == "" {
 		if xdg, err := exec.LookPath("xdg-open"); err == nil {
@@ -155,15 +171,21 @@ func openWebCmd(url string) tea.Cmd {
 			return execDoneMsg{label: url + " (no browser found — $BROWSER and xdg-open are unset)"}
 		}
 	}
-	c := exec.Command(bin, url)
+	c := browserCommand(ctx, bin, url)
 	return tea.ExecProcess(c, func(err error) tea.Msg {
 		return execDoneMsg{label: url, err: err}
 	})
 }
 
+// browserCommand builds the browser command on the openers' detached
+// context: the browser outlives the TUI's cancel.
+func browserCommand(ctx context.Context, bin, url string) *exec.Cmd {
+	return exec.CommandContext(detachedFrom(ctx), bin, url)
+}
+
 // editAttExecCmd suspends the TUI for $EDITOR on path (the 4.1 EDIT
 // round-trip; the exit lands as execDoneMsg with editedPath set).
-func editAttExecCmd(path string) tea.Cmd {
+func editAttExecCmd(ctx context.Context, path string) tea.Cmd {
 	ed := os.Getenv("EDITOR")
 	if ed == "" {
 		ed = os.Getenv("VISUAL")
@@ -174,8 +196,14 @@ func editAttExecCmd(path string) tea.Cmd {
 				err: fmt.Errorf("no $EDITOR/$VISUAL set — edit %s yourself and re-open", path)}
 		}
 	}
-	c := exec.Command(ed, path)
-	return tea.ExecProcess(c, func(err error) tea.Msg {
+	return tea.ExecProcess(editorCommand(ctx, ed, path), func(err error) tea.Msg {
 		return execDoneMsg{label: path, editedPath: path, err: err}
 	})
+}
+
+// editorCommand builds the $EDITOR/$VISUAL command on the TUI's own
+// context: a viewer the TUI waits for, so the TUI's cancel ends it (the
+// cancel reaches the child through CommandContext, never a signal).
+func editorCommand(ctx context.Context, ed, path string) *exec.Cmd {
+	return exec.CommandContext(ctx, ed, path)
 }

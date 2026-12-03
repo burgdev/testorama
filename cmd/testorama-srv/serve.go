@@ -145,7 +145,10 @@ func serve(args []string) error {
 	// The listener and the liveness/readiness answers exist before any
 	// pool is opened: a cold-starting platform probe gets healthz 200 /
 	// readyz 503 "starting" in microseconds, never a refused connection.
-	ln, err := net.Listen("tcp", cfg.Addr)
+	// The bind runs on the serve's signal context (fix-lint-context
+	// R-LC-5): the listener's lifetime is the serve's own.
+	var listenCfg net.ListenConfig
+	ln, err := listenCfg.Listen(ctx, "tcp", cfg.Addr)
 	if err != nil {
 		return err
 	}

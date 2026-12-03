@@ -207,10 +207,12 @@ func Boot(ctx context.Context, srcDir string, opts BootOptions) (*Scratch, error
 	}
 	// The heartbeat: a touched-file liveness mark so a LATER boot's
 	// sweep never reaps THIS session while it idles through a long
-	// browse.
+	// browse. Its lifetime is the SCRATCH's (Close ends it through
+	// s.hb), not Boot's ingest context: the browse phase outlives the
+	// ingest, and a caller's ingest budget must never bound it.
 	hbCtx, cancel := context.WithCancel(context.Background())
 	s.hb = cancel
-	go s.heartbeat(hbCtx)
+	go s.heartbeat(hbCtx) //nolint:contextcheck // the heartbeat's lifetime is the scratch's own, ended by Scratch.Close (s.hb), never by Boot's ingest context: the browse phase outlives the ingest, and the callers' signal path cancels Boot's context, then runs the cleanup that closes the scratch (fix-lint-context, R-LC-4)
 
 	if err := s.ingest(ctx, srcDir, opts); err != nil {
 		_ = s.Close()
@@ -389,7 +391,7 @@ func (s *Scratch) Listen() (*Listener, error) {
 	cfg.Addr = "127.0.0.1:0"
 	cfg.DBURL = "sqlite://" + s.DBPath
 	cfg.StorageURL = "fs://" + filepath.Join(s.Dir, "blobs")
-	ln, err := net.Listen("tcp", cfg.Addr)
+	ln, err := net.Listen("tcp", cfg.Addr) //nolint:noctx // the listener's lifetime is the offline command's own (the guard's context at the two callers in internal/commands/full, another zone): Listen takes no context at HEAD, and the thread's call sites are the residue task 6 names in the task note (fix-lint-context, R-LC-5)
 	if err != nil {
 		return nil, fmt.Errorf("offline: listen: %w", err)
 	}

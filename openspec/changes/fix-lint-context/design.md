@@ -439,8 +439,8 @@ noctx` 1.
 
 ### 4.7 Z7, the rest (18 findings, 11 files)
 
-`internal/tui/exec.go` 5 (`:114`, `:119`, `:128`, `:158`: the opener,
-detached; `:177`: the editor, threaded), `internal/auth/sessions.go` 3
+`internal/tui/exec.go` 5 (`:114`, `:119`, `:158`: the opener,
+detached; `:128`, `:177`: the viewer the TUI waits for, threaded), `internal/auth/sessions.go` 3
 (`:305`, `:309`, `:320`: the detach), `internal/offline/offline.go` 2
 (`:213` the heartbeat's lifetime, read; `:383` the listener), and one
 each: `internal/auth/middleware.go` (`:441`: the store method, 3.6),

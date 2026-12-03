@@ -150,11 +150,13 @@ func AcquireAdvisoryPass(ctx context.Context, d *db.DB) (release func(), free bo
 		return nil, false, nil
 	}
 	return func() {
-		// Unlock on a FRESH short context: the guarded ctx may already be
-		// dying, and the unlock must still reach the server before the
-		// connection returns to the pool (a pooled session holding the
-		// lock would block every later pass until the pool recycles it).
-		rctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		// Unlock on a short context DETACHED from the guarded one
+		// (fix-lint-context R-LC-2: its values kept, its cancellation
+		// dropped): the guarded ctx may already be dying, and the unlock
+		// must still reach the server before the connection returns to the
+		// pool (a pooled session holding the lock would block every later
+		// pass until the pool recycles it).
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_, _ = conn.ExecContext(rctx, `SELECT pg_advisory_unlock($1)`, AdvisoryPassLockKey)
 		_ = conn.Close()

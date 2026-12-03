@@ -450,7 +450,7 @@ func (h *Host) Start(ctx context.Context) error {
 		}
 		gen := p.nextLoop()
 		h.wg.Add(1)
-		go func(p *pluginState, gen uint64) {
+		go func(p *pluginState, gen uint64) { //nolint:contextcheck // the supervisor's lifetime is the host's, ended by Stop's stopCh; Start's ctx bounds only the settle wait (fix-lint-context, R-LC-4)
 			p.supervise(gen) // supervise owns its own wg.Done
 		}(p, gen)
 	}
