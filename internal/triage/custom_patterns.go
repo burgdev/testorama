@@ -240,8 +240,105 @@ func (s *Service) dupActivePatternTx(ctx context.Context, q queryer, project, me
 	return id, nil
 }
 
-// CreateCustomPattern authors one tier-0 rule (the 2×2 lives here).
+// customPatternShape is a custom pattern's FINAL shape: the body over a
+// base pair with the create path's law applied once, nothing written
+// (openspec add-plugin-supplied-rules, R-R10; the code review of record,
+// item 2: ONE final-shape law for the create and the accept — the
+// accept's second copy had drifted: its dedup ran only on a moved pair
+// and on the proposal's, its compare-and-set activated the OLD pair).
+type customPatternShape struct {
+	messageRe, traceRe string
+	mode, target       string
+	autoMerge          bool
+	priority           int
+	// regexChanged: the final pair differs from the base (the accept's
+	// edit; the create's empty base makes it true whenever a pair is given).
+	regexChanged bool
+}
+
+// resolveCustomPatternShape applies the create path's law to a body
+// over a base pair: the pair law; the defaults (mode replace, the flag
+// on, no target, priority 0); THE 2×2 (fix 8, the owner verbatim: "User
+// can decide for auto merge, then the signature ref is needed"):
+//
+//	ref + auto_merge on  -> attach directly
+//	ref + auto_merge off -> suggestions on the target (confirm gate)
+//	standalone           -> auto_merge=on is a 400; attaches directly
+//	                        to the pattern-born defect anyway.
+//
+// a ref needing a visible target (the honest 404: scope + standing
+// boundary); the dedup (fix 8: one ACTIVE pattern per (project, pair),
+// on the FINAL pair, ALWAYS — never only when the pair moved); and the
+// preview guard (fix 7: a pattern matching >10% of the project's
+// failures needs the explicit confirm). The create passes the empty
+// base and excludes no row; the accept passes the proposal's own pair
+// and excludes the row itself. q carries the dedup probe: the create's
+// read pool (advisory under REVIEW FIX 11, the index maps the race) or
+// the accept's own transaction.
+func (s *Service) resolveCustomPatternShape(ctx context.Context, q queryer, project string, in CustomPatternInput, baseMessageRe, baseTraceRe, excludeID string) (*customPatternShape, error) {
+	sh := &customPatternShape{messageRe: baseMessageRe, traceRe: baseTraceRe, mode: ModeReplace, autoMerge: true}
+	if in.MessageRe != nil && *in.MessageRe != sh.messageRe {
+		sh.messageRe = *in.MessageRe
+		sh.regexChanged = true
+	}
+	if in.TraceRe != nil && *in.TraceRe != sh.traceRe {
+		sh.traceRe = *in.TraceRe
+		sh.regexChanged = true
+	}
+	if err := validatePatternPair(sh.messageRe, sh.traceRe); err != nil {
+		return nil, err
+	}
+	if in.Mode != nil && *in.Mode != "" {
+		sh.mode = *in.Mode
+	}
+	if sh.mode != ModeReplace && sh.mode != ModeSupplement {
+		return nil, badReq("mode must be replace or supplement, got %q", sh.mode)
+	}
+	if in.AutoMerge != nil {
+		sh.autoMerge = *in.AutoMerge
+	}
+	if in.TargetDefectID != nil {
+		sh.target = strings.TrimSpace(*in.TargetDefectID)
+	}
+	if in.Priority != nil {
+		sh.priority = *in.Priority
+	}
+	if sh.target == "" {
+		if in.AutoMerge != nil && sh.autoMerge {
+			return nil, badReq("auto_merge needs a signature reference (the target defect the matches merge into); a standalone pattern always attaches to its own pattern-born defect")
+		}
+		if sh.mode == ModeSupplement {
+			return nil, badReq("mode %q needs a signature reference: replace|supplement only apply WITH a ref (a standalone pattern's computed signature does not exist to replace)", sh.mode)
+		}
+		sh.autoMerge = true // the row's routing truth: standalone attaches directly
+	} else {
+		if _, _, _, _, _, err := s.GetDefect(ctx, project, sh.target); err != nil {
+			return nil, err // the honest 404 (scope + standing boundary)
+		}
+	}
+	// The dedup (fix 8): one ACTIVE pattern per (project, pair) — on the
+	// final pair, always.
+	if dup, err := s.dupActivePatternTx(ctx, q, project, sh.messageRe, sh.traceRe, excludeID); err != nil {
+		return nil, err
+	} else if dup != "" {
+		return nil, conflict("an active custom pattern with this regex pair already exists (%s)", dup)
+	}
+	// The preview guard (fix 7).
+	pv, err := s.previewPatternPair(ctx, project, sh.messageRe, sh.traceRe)
+	if err != nil {
+		return nil, err
+	}
+	if pv.NeedsConfirm && !in.ConfirmBreadth {
+		return nil, &BreadthError{preview: pv}
+	}
+	return sh, nil
+}
+
+// CreateCustomPattern authors one tier-0 rule (the 2×2 lives in
+// resolveCustomPatternShape, shared with the accept).
 func (s *Service) CreateCustomPattern(ctx context.Context, actor, project string, in CustomPatternInput) (*CustomPattern, error) {
+	// The pair law first (a bad regex is a 400 before the project gate's
+	// 404: the body is judged before the address).
 	messageRe, traceRe := "", ""
 	if in.MessageRe != nil {
 		messageRe = *in.MessageRe
@@ -252,25 +349,6 @@ func (s *Service) CreateCustomPattern(ctx context.Context, actor, project string
 	if err := validatePatternPair(messageRe, traceRe); err != nil {
 		return nil, err
 	}
-	mode := ModeReplace
-	if in.Mode != nil && *in.Mode != "" {
-		mode = *in.Mode
-	}
-	if mode != ModeReplace && mode != ModeSupplement {
-		return nil, badReq("mode must be replace or supplement, got %q", mode)
-	}
-	autoMerge := true
-	if in.AutoMerge != nil {
-		autoMerge = *in.AutoMerge
-	}
-	target := ""
-	if in.TargetDefectID != nil {
-		target = strings.TrimSpace(*in.TargetDefectID)
-	}
-	priority := 0
-	if in.Priority != nil {
-		priority = *in.Priority
-	}
 	// The project gate (every sibling surface's honest 404).
 	var one int
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -280,40 +358,14 @@ func (s *Service) CreateCustomPattern(ctx context.Context, actor, project string
 		}
 		return nil, fmt.Errorf("check project: %w", err)
 	}
-	// THE 2×2 (fix 8, the owner verbatim: "User can decide for auto
-	// merge, then the signature ref is needed"):
-	//   ref + auto_merge on  -> attach directly
-	//   ref + auto_merge off -> suggestions on the target (confirm gate)
-	//   standalone           -> auto_merge=on is a 400; attaches directly
-	//                            to the pattern-born defect anyway.
-	if target == "" {
-		if in.AutoMerge != nil && autoMerge {
-			return nil, badReq("auto_merge needs a signature reference (the target defect the matches merge into); a standalone pattern always attaches to its own pattern-born defect")
-		}
-		if mode == ModeSupplement {
-			return nil, badReq("mode %q needs a signature reference: replace|supplement only apply WITH a ref (a standalone pattern's computed signature does not exist to replace)", mode)
-		}
-		autoMerge = true // the row's routing truth: standalone attaches directly
-	} else {
-		if _, _, _, _, _, err := s.GetDefect(ctx, project, target); err != nil {
-			return nil, err // the honest 404 (scope + standing boundary)
-		}
-	}
-	// The dedup (fix 8): one ACTIVE pattern per (project, pair).
-	if dup, err := s.dupActivePatternTx(ctx, s.db.Read, project, messageRe, traceRe, ""); err != nil {
-		return nil, err
-	} else if dup != "" {
-		return nil, conflict("an active custom pattern with this regex pair already exists (%s)", dup)
-	}
-	// The preview guard (fix 7): a pattern matching >10% of the
-	// project's failures needs the explicit confirm.
-	pv, err := s.previewPatternPair(ctx, project, messageRe, traceRe)
+	// THE FINAL SHAPE: the create path's law, run once for the create
+	// and the accept (the 2x2, the dedup on the final pair, the preview
+	// with its 409).
+	shape, err := s.resolveCustomPatternShape(ctx, s.db.Read, project, in, "", "", "")
 	if err != nil {
 		return nil, err
 	}
-	if pv.NeedsConfirm && !in.ConfirmBreadth {
-		return nil, &BreadthError{preview: pv}
-	}
+	messageRe, traceRe, mode, autoMerge, target, priority := shape.messageRe, shape.traceRe, shape.mode, shape.autoMerge, shape.target, shape.priority
 
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -474,10 +526,13 @@ func firstPatternTitle(messageRe, traceRe string) string {
 // new, category the create default (product; no project-level default
 // category exists), fp_type per the pattern's column, fingerprint =
 // the pattern hash, signature = the pattern's own lines (the
-// round-trip law), message_key ” (the message-only tier's partial
+// round-trip law), message_key empty (the message-only tier's partial
 // index excludes it by construction), match_source computed. The title
-// is the pattern's first regex line unless one is given (a proposal's
-// name). Answers the defect (nil when voided).
+// is the pattern's first regex line (a proposal carries no name: the
+// wire refuses one — the code review of record, item 6, RULED — so a
+// plugin's pattern-born defect is titled like any other's; the title
+// parameter stays for a human path that names its defect).
+// Answers the defect (nil when voided).
 func (s *Service) mintPatternBornTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, actor, project, patternID, messageRe, traceRe, title string, reactivate bool) (*Defect, bool, error) {
 	fpType := patternFPType(messageRe, traceRe)
 	fp := patternFingerprintOf(messageRe, traceRe)

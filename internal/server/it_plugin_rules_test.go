@@ -83,9 +83,8 @@ func lawfulRules(n int) []plugin.RuleProposal {
 	rules := make([]plugin.RuleProposal, 0, n)
 	for i := 1; i <= n; i++ {
 		rules = append(rules, plugin.RuleProposal{
-			Key: fmt.Sprintf("rule-%d", i), Name: fmt.Sprintf("Rule %d", i),
-			Description: fmt.Sprintf("The test double's rule %d.", i),
-			MessageRe:   fmt.Sprintf("^timeout in step %d$", i), TraceRe: fmt.Sprintf("at step-%d", i)})
+			Key:       fmt.Sprintf("rule-%d", i),
+			MessageRe: fmt.Sprintf("^timeout in step %d$", i), TraceRe: fmt.Sprintf("at step-%d", i)})
 	}
 	return rules
 }
@@ -563,9 +562,12 @@ func TestPluginRulesVerbsAnswerTheCodes(t *testing.T) {
 	}
 
 	// REVOKE on the authored row: 400, pattern-not-plugin-authored.
+	// FIX ROUND 1 (the code review of record, item 4): the leg reads the CODE
+	// (the spec's R-R10 and the web's isNotPluginAuthored read it), which
+	// the message-only reading let drift to bad-request.
 	status, body = e.admin(http.MethodPost, base+"/"+authored+"/revoke", nil)
-	if status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(body["message"]), "pattern-not-plugin-authored") {
-		t.Fatalf("revoke on an authored row: %d %v, want 400 naming pattern-not-plugin-authored", status, body)
+	if status != http.StatusBadRequest || errCode(body) != "pattern-not-plugin-authored" {
+		t.Fatalf("revoke on an authored row: %d %s, want 400 with code pattern-not-plugin-authored: %v", status, errCode(body), body)
 	}
 }
 

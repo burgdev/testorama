@@ -229,8 +229,9 @@ func (s *Service) loadCustomCandidatesTx(ctx context.Context, tx *sql.Tx, projec
 	// THE DISABLED PLUGIN (R-R6): a plugin that is not RUNNING contributes
 	// no candidate — an operator disable, an opened breaker, a stop, a
 	// reload that removed the plugin: its rules go silent with it and
-	// resume with it, no row changes. Read once per load (per project per
-	// batch) through the attached host; with no host attached, plugins
+	// resume with it, no row changes. Read per auto_merged candidate at
+	// each load (one load per project per batch) through the attached
+	// host; with no host attached, plugins
 	// are off and every plugin row is silent. The switch is still the one
 	// durable control; this is the one that needs no one.
 	h := s.pluginHostOf()

@@ -2573,14 +2573,14 @@ const (
 	RulesRegexCap = 2 << 10
 )
 
-// wireRule is one proposed rule's decode shape. The six refused-by-
+// wireRule is one proposed rule's decode shape. The eight refused-by-
 // presence fields are decoded RAW so their mere PRESENCE can be refused
 // (the describe's refines precedent); every other unknown field is
 // tolerated and ignored (the version law's wire tolerance).
 type wireRule struct {
 	Key            string          `json:"key"`
-	Name           string          `json:"name"`
-	Description    string          `json:"description"`
+	Name           json.RawMessage `json:"name"`
+	Description    json.RawMessage `json:"description"`
 	MessageRe      string          `json:"messageRe"`
 	TraceRe        string          `json:"traceRe"`
 	TargetDefectID json.RawMessage `json:"targetDefectId"`
@@ -2591,22 +2591,37 @@ type wireRule struct {
 	Priority       json.RawMessage `json:"priority"`
 }
 
+// The refusal's two reasons, by field class.
+const (
+	// ruleWhyHuman: the fields guards 1 to 3 are about.
+	ruleWhyHuman = "a proposal is standalone by construction, and a target, a mode, the routing flag and a priority are the human's at accept, never the plugin's"
+	// ruleWhyUnkept: the fields the host accepts nowhere — neither is
+	// stored or shown, so neither is taken (the code review of record,
+	// item 6, RULED: a field is accepted as metadata only if the host
+	// stores and shows it).
+	ruleWhyUnkept = "the host keeps no name and no description for a rule: a proposal is known by its key and shown by its plugin id and key"
+)
+
 // ruleRefusedFields names, in refusal order, the fields whose presence
 // on an entry refuses the whole answer: exactly what a proposal must
-// never carry. A target, a mode, the routing flag and a priority are
-// the human's at accept; refusing them here makes design 3's guards 2
-// and 3 structural (R-R3, R-R4): what the wire cannot say, no row can
-// hold.
+// never carry. A name and a description are accepted nowhere (neither
+// stored nor shown: refused rather than validated and dropped). A
+// target, a mode, the routing flag and a priority are the human's at
+// accept; refusing them here makes design 3's guards 2 and 3
+// structural (R-R3, R-R4): what the wire cannot say, no row can hold.
 var ruleRefusedFields = []struct {
 	name string
 	get  func(*wireRule) json.RawMessage
+	why  string
 }{
-	{"targetDefectId", func(w *wireRule) json.RawMessage { return w.TargetDefectID }},
-	{"target", func(w *wireRule) json.RawMessage { return w.Target }},
-	{"defectId", func(w *wireRule) json.RawMessage { return w.DefectID }},
-	{"mode", func(w *wireRule) json.RawMessage { return w.Mode }},
-	{"autoMerge", func(w *wireRule) json.RawMessage { return w.AutoMerge }},
-	{"priority", func(w *wireRule) json.RawMessage { return w.Priority }},
+	{"name", func(w *wireRule) json.RawMessage { return w.Name }, ruleWhyUnkept},
+	{"description", func(w *wireRule) json.RawMessage { return w.Description }, ruleWhyUnkept},
+	{"targetDefectId", func(w *wireRule) json.RawMessage { return w.TargetDefectID }, ruleWhyHuman},
+	{"target", func(w *wireRule) json.RawMessage { return w.Target }, ruleWhyHuman},
+	{"defectId", func(w *wireRule) json.RawMessage { return w.DefectID }, ruleWhyHuman},
+	{"mode", func(w *wireRule) json.RawMessage { return w.Mode }, ruleWhyHuman},
+	{"autoMerge", func(w *wireRule) json.RawMessage { return w.AutoMerge }, ruleWhyHuman},
+	{"priority", func(w *wireRule) json.RawMessage { return w.Priority }, ruleWhyHuman},
 }
 
 // validateRules validates one detector.rules answer (R-R2's law,
@@ -2615,16 +2630,17 @@ var ruleRefusedFields = []struct {
 // DetectorMaxResponseBytes or not an object, `rules` absent, null or
 // not a list (an entry that does not decode included), more than
 // RulesMaxPerAnswer entries, a malformed key (the detector id shape) or
-// one proposed twice, a missing name, a REFUSED FIELD by presence, and
-// an answer whose every entry was dropped (the plugin is broken, not
-// declining — an EMPTY list is a valid answer and is never that). Any
-// structural failure is a *ProtocolError naming the field (the detail
-// bounded by capDetail; every plugin value it repeats through echo; a
-// refused field's VALUE is named, never echoed). Content: an unclean or
-// over-long name or description, an over-long or non-compiling regex,
-// an empty pair — the entry is dropped and named in drops (the
-// rate-limited log line), the rest stands. The answer is the validated
-// set in the plugin's order (non-nil: empty for {"rules": []}).
+// one proposed twice, a REFUSED FIELD by presence (a name or a
+// description among them: the host keeps neither), and an answer whose
+// every entry was dropped (the plugin is broken, not declining — an
+// EMPTY list is a valid answer and is never that). Any structural
+// failure is a *ProtocolError naming the field (the detail bounded by
+// capDetail; every plugin value it repeats through echo; a refused
+// field's VALUE is named, never echoed). Content: an over-long or
+// non-compiling regex, an empty pair — the entry is dropped and named
+// in drops (the rate-limited log line), the rest stands. The answer is
+// the validated set in the plugin's order (non-nil: empty for
+// {"rules": []}).
 func validateRules(m Manifest, raw json.RawMessage, stderr string) (rules []RuleProposal, drops []string, err error) {
 	perr := func(field, format string, a ...any) error {
 		return &ProtocolError{PluginID: m.ID, Stderr: stderr,
@@ -2658,7 +2674,7 @@ func validateRules(m Manifest, raw json.RawMessage, stderr string) (rules []Rule
 		where := fmt.Sprintf("rules[%d]", i)
 		for _, f := range ruleRefusedFields {
 			if v := f.get(w); len(v) > 0 && string(v) != "null" {
-				return nil, nil, perr(where+"."+f.name, "a rule cannot carry %s: a proposal is standalone by construction, and a target, a mode, the routing flag and a priority are the human's at accept, never the plugin's; the field's presence refuses the answer", f.name)
+				return nil, nil, perr(where+"."+f.name, "a rule cannot carry %s: %s; the field's presence refuses the answer", f.name, f.why)
 			}
 		}
 		if !detectorIDShapeRe.MatchString(w.Key) {
@@ -2668,24 +2684,13 @@ func validateRules(m Manifest, raw json.RawMessage, stderr string) (rules []Rule
 			return nil, nil, perr(where+".key", "rule %s is proposed twice in one answer", echo(w.Key))
 		}
 		seen[w.Key] = true
-		if w.Name == "" {
-			return nil, nil, perr(where+".name", "is empty (a single-line label is required)")
-		}
 		// Content garbage from here: the ENTRY is dropped and named, the
 		// rest of the answer stands.
-		if d := detectorTextDefect(w.Name, DetectorNameCap); d != "" {
-			drops = append(drops, where+".name: "+d)
-			continue
-		}
-		if d := detectorTextDefect(w.Description, DetectorDescriptionCap); d != "" {
-			drops = append(drops, where+".description: "+d)
-			continue
-		}
 		if d := rulePairDefect(w.MessageRe, w.TraceRe); d != "" {
 			drops = append(drops, where+"."+d)
 			continue
 		}
-		rules = append(rules, RuleProposal{Key: w.Key, Name: w.Name, Description: w.Description, MessageRe: w.MessageRe, TraceRe: w.TraceRe})
+		rules = append(rules, RuleProposal{Key: w.Key, MessageRe: w.MessageRe, TraceRe: w.TraceRe})
 	}
 	if len(wire) > 0 && len(drops) == len(wire) {
 		return nil, nil, perr("rules", "every one of the %d entries was dropped as content garbage (a non-compiling or over-long regex, an empty pair, unclean or over-long text): the plugin is broken, not declining", len(wire))

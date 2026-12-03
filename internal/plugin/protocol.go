@@ -668,16 +668,16 @@ type DetectorRulesResult struct {
 // RuleProposal is one proposed rule as the plugin answers it (and as the
 // validated set is stored and reported through Options.OnDetectorRules).
 // Key matches the detector id shape (^[a-z0-9][a-z0-9-]{0,63}$) and is
-// unique in the answer; Name is required, single-line, at most
-// DetectorNameCap bytes; Description at most DetectorDescriptionCap
-// bytes, both under the detector text law; each regex at most
-// RulesRegexCap bytes and compiling under the host's engine; the pair
-// is never both empty. Target, mode, flag and priority do not exist on
-// this shape: they are the human's at accept, never the plugin's.
+// unique in the answer; each regex at most RulesRegexCap bytes and
+// compiling under the host's engine; the pair is never both empty. A
+// name and a description do not exist on this shape: the host stores
+// and shows neither (a proposal is known by its key and shown by its
+// plugin id and key), so their presence on the wire REFUSES the answer
+// rather than being validated and dropped. Target, mode, flag and
+// priority do not exist on it either: they are the human's at accept,
+// never the plugin's.
 type RuleProposal struct {
-	Key         string `json:"key"`
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	MessageRe   string `json:"messageRe"`
-	TraceRe     string `json:"traceRe,omitempty"`
+	Key       string `json:"key"`
+	MessageRe string `json:"messageRe"`
+	TraceRe   string `json:"traceRe,omitempty"`
 }

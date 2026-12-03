@@ -43,6 +43,18 @@ VALUES (?, ?, ?, ?, ?, ?);
 SELECT * FROM plugin_rule_optins
 WHERE project_id = ? AND plugin_id = ?;
 
+-- name: LockPluginRuleOptin :execrows
+-- tenancy: project predicate -- THE BOOKING'S SERIALIZATION POINT (R-R6,
+-- R-R8; the code review of record, item 3): a portable no-op UPDATE of
+-- the project's opt-in row, the booking's FIRST statement. On Postgres
+-- it takes the row lock the flip's upsert (SetPluginRuleOptin) then
+-- waits on, so a flip never commits beside a booking in flight: an OFF
+-- sees every row the booking merged under ON and revokes it. SQLite's
+-- single writer serializes the two anyway. 0 rows = no opt-in row (OFF
+-- by absence): nothing to lock, nothing to merge.
+UPDATE plugin_rule_optins SET auto_merge = auto_merge
+WHERE project_id = ? AND plugin_id = ?;
+
 -- name: ListPluginRuleOptins :many
 -- tenancy: project predicate -- the section's switch block, per plugin
 SELECT * FROM plugin_rule_optins
@@ -138,6 +150,25 @@ WHERE project_id = ? AND id = ? AND lifecycle = 'revoked' AND revoked_kind = 'op
 UPDATE custom_patterns
 SET lifecycle = 'accepted', active = 1,
     created_by = ?, accepted_by = ?, accepted_at = ?
+WHERE project_id = ? AND id = ? AND lifecycle IN ('proposed', 'auto_merged');
+
+-- name: AcceptPluginRuleShaped :execrows
+-- tenancy: project predicate -- the verbs' accept and the edit's
+-- adoption (R-R10: ACCEPT IS AUTHORSHIP): proposed or auto_merged ->
+-- accepted WITH the body's final shape in ONE statement (the code
+-- review of record, item 2: the final pair is written no later than the
+-- activation; REVIEW ROUND 2, A8 allows one statement). The human
+-- becomes created_by AND accepted_by; active, the pair, the target, the
+-- priority, the mode and the flag are the caller's resolved final shape
+-- (the create path's law, run once for both paths). The cross-column
+-- CHECK passes on the RESULT row: it is accepted, no longer
+-- auto_merged. active is the body's (item 1: an adoption honours a
+-- false). Compare-and-set on the from-states. The re-point's adoption
+-- keeps the bare AcceptPluginRule (the CAS alone; the re-point's own
+-- UPDATE fills the target after it, REVIEW ROUND 1, FIX 4).
+UPDATE custom_patterns
+SET lifecycle = 'accepted', active = ?, created_by = ?, accepted_by = ?, accepted_at = ?,
+    message_re = ?, trace_re = ?, target_defect_id = ?, priority = ?, mode = ?, auto_merge = ?, updated_at = ?
 WHERE project_id = ? AND id = ? AND lifecycle IN ('proposed', 'auto_merged');
 
 -- name: RevokePluginRule :execrows

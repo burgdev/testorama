@@ -243,18 +243,20 @@
 //	TESTPLUGIN_RULES_GARBAGE (garbage-structural):
 //	  not-object | rules-missing | rules-null | rules-not-list |
 //	  too-many (101 entries) | duplicate-key | malformed-key |
-//	  name-missing | oversize (4 MiB + 16 of lawful shape)
+//	  oversize (4 MiB + 16 of lawful shape)
 //
 //	TESTPLUGIN_RULES_GARBAGE (garbage-content):
-//	  regex-no-compile | regex-too-long | pair-empty | name-newline |
-//	  name-over-80 | description-over-400 |
+//	  regex-no-compile | regex-too-long | pair-empty |
 //	  unknown-field (LAWFUL: an unknown field is tolerated and stored) |
 //	  all-dropped (EVERY entry garbage: the answer is refused) |
 //	  empty-list (LAWFUL: {"rules": []}, the hook fires with no rule)
 //
 //	TESTPLUGIN_RULES_FIELD=f        the refused field of target-field:
-//	                                 targetDefectId | target | defectId |
-//	                                 mode | autoMerge | priority
+//	                                 name | description | targetDefectId |
+//	                                 target | defectId | mode | autoMerge |
+//	                                 priority (the host keeps no name and
+//	                                 no description: both refuse like a
+//	                                 target)
 //	TESTPLUGIN_RULES_REQUEST_LOG=p  appends one line per registration-time
 //	                                 method the double sees, in order:
 //	                                 initialized, detector.describe,
@@ -1488,14 +1490,14 @@ func (r *rulesDouble) noteMethod(method string) {
 	}
 }
 
-// lawfulRule is rule i as the lawful answer carries it.
+// lawfulRule is rule i as the lawful answer carries it: a key and a
+// pair, nothing else (a name and a description are refused by presence:
+// the host keeps neither).
 func lawfulRule(i int) map[string]any {
 	return map[string]any{
-		"key":         fmt.Sprintf("rule-%d", i),
-		"name":        fmt.Sprintf("Rule %d", i),
-		"description": fmt.Sprintf("The test double's rule %d.", i),
-		"messageRe":   fmt.Sprintf("^timeout in step %d$", i),
-		"traceRe":     fmt.Sprintf("at step-%d", i),
+		"key":       fmt.Sprintf("rule-%d", i),
+		"messageRe": fmt.Sprintf("^timeout in step %d$", i),
+		"traceRe":   fmt.Sprintf("at step-%d", i),
 	}
 }
 
@@ -1547,6 +1549,8 @@ func refusedFieldValue(field string) any {
 		return 100
 	case "mode":
 		return "replace"
+	case "name", "description":
+		return "plugin text the host refuses to keep"
 	default: // targetDefectId, target, defectId
 		return "DFC-01HZZZZZZZZZZZZZZZZZZZZZZZ"
 	}
@@ -1586,10 +1590,6 @@ func (r *rulesDouble) garbageStructural(id *int64) any {
 		rule := lawfulRule(1)
 		rule["key"] = "Bad_Key"
 		return rules(rule)
-	case "name-missing":
-		rule := lawfulRule(1)
-		delete(rule, "name")
-		return rules(rule, lawfulRule(2))
 	case "oversize": // lawful shape over the 4 MiB parse cap
 		doc := rules(lawfulRule(1))
 		doc["pad"] = strings.Repeat("x", rulesResponseCap+16)
@@ -1625,15 +1625,6 @@ func (r *rulesDouble) garbageContent() any {
 		return rules(lawfulRule(1), bad, lawfulRule(3))
 	case "pair-empty":
 		bad["messageRe"], bad["traceRe"] = "", ""
-		return rules(lawfulRule(1), bad, lawfulRule(3))
-	case "name-newline":
-		bad["name"] = "Rule\n2"
-		return rules(lawfulRule(1), bad, lawfulRule(3))
-	case "name-over-80":
-		bad["name"] = strings.Repeat("n", 81)
-		return rules(lawfulRule(1), bad, lawfulRule(3))
-	case "description-over-400":
-		bad["description"] = strings.Repeat("d", 401)
 		return rules(lawfulRule(1), bad, lawfulRule(3))
 	case "unknown-field": // LAWFUL: the wire tolerates what it does not know
 		bad["future"] = map[string]any{"x": 1}

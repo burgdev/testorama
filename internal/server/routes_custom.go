@@ -154,8 +154,6 @@ func (s *Server) writeBreadthOrErr(w http.ResponseWriter, err error) {
 	s.writeErr(w, asAPIErr(err))
 }
 
-// --- the optional backfill --------------------------------------------------
-
 // --- the plugin rules' verbs (openspec add-plugin-supplied-rules) ------------
 //
 // Thin adapters over triage's rules model (internal/triage/plugin_rules.go:

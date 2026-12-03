@@ -473,8 +473,6 @@ with `{}`. Answer the rules this build proposes:
   "rules": [
     {
       "key": "checkout-timeout",
-      "name": "Checkout timeout",
-      "description": "A checkout step that timed out.",
       "messageRe": "timed out after",
       "traceRe": "at checkout"
     }
@@ -485,14 +483,12 @@ with `{}`. Answer the rules this build proposes:
 | Field | Rule |
 | --- | --- |
 | `key` | your stable name for the rule: lowercase letters, digits and hyphens, starting with a letter or a digit, at most 64 characters; unique in the answer. A changed regex is a NEW proposal under the same key |
-| `name` | a single-line label, required, at most 80 bytes. The rules list shows it |
-| `description` | single-line text, at most 400 bytes, optional |
 | `messageRe`, `traceRe` | Go regular expressions (RE2, no backtracking) over the failure's message and trace; each at most 2 KiB; at least one of the two non-empty |
 
-The two text fields follow the detector text law: a control character, a
-line or paragraph separator, a zero-width character or a bidirectional
-control character is refused, because the text is read by every tenant
-of the server as untrusted single-line text.
+That is the whole entry. A rule carries no `name` and no `description`:
+the host stores and shows neither (a proposal is known by its key and
+shown by your plugin id and that key), so an entry carrying either is
+refused whole rather than validated and dropped. The key is the name.
 
 An empty list is a valid answer: `{"rules": []}` is a plugin that
 proposes nothing this spawn. At most 100 entries and 4 MiB per answer.
@@ -508,10 +504,10 @@ and nothing else, and your other capabilities keep running.
 
 | What you answer | What the host does | Why |
 | --- | --- | --- |
-| an entry with `targetDefectId`, `target`, `defectId`, `mode`, `autoMerge` or `priority` | refuses the whole answer; the audit row names the field, never its value | a proposal is standalone by construction; a target, a mode, the routing flag and a priority are the human's at accept, never the plugin's |
-| a result over 4 MiB, not an object, without `rules`, with `rules` null or not a list, with more than 100 entries, with a malformed or repeated `key`, or with an entry that has no `name` | refuses the whole answer | structural garbage: the producer is confused about the contract, and a partial set would be worse than none |
+| an entry with `name`, `description`, `targetDefectId`, `target`, `defectId`, `mode`, `autoMerge` or `priority` | refuses the whole answer; the audit row names the field, never its value | the host keeps no name and no description for a rule (your plugin id and the key name it everywhere); and a proposal is standalone by construction — a target, a mode, the routing flag and a priority are the human's at accept, never the plugin's |
+| a result over 4 MiB, not an object, without `rules`, with `rules` null or not a list, with more than 100 entries, with a malformed or repeated `key` | refuses the whole answer | structural garbage: the producer is confused about the contract, and a partial set would be worse than none |
 | an answer whose every entry was dropped (below) | refuses the whole answer | a producer whose whole answer is garbage is broken, not declining |
-| a regex that does not compile or is over 2 KiB, an empty pair, a `name` or `description` that is unclean or over its cap | drops that entry; the rest of the answer stands; one rate-limited log line per plugin per second counts the drop | content garbage is local: one bad rule must not cost the other ninety-nine |
+| a regex that does not compile or is over 2 KiB, an empty pair | drops that entry; the rest of the answer stands; one rate-limited log line per plugin per second counts the drop | content garbage is local: one bad rule must not cost the other ninety-nine |
 | a field the host does not know | ignores it | the wire ignores unknown fields in both directions |
 | never answer the call | ends the call at its budget (5 seconds by default), writes `plugin.rules_rejected`, and moves on: you run on without rules | one advisory call must not hold the spawn, and a hung rules call is not a hung detector |
 
@@ -544,7 +540,7 @@ rule for as long as it is down: its rows stay, and come back with it.
 - [ ] `configSchema` is draft 2020-12, self-contained and bounded, or `null`
 - [ ] keys depend on the request alone: no clock, randomness, counter or batch position
 - [ ] `detector.detect` answers within the call budget; `progress` does not extend it
-- [ ] `detector.rules` answers a standalone pair per rule: a stable `key`, a clean `name`, compiling regexes — never a target, a mode, a flag or a priority
+- [ ] `detector.rules` answers a standalone pair per rule: a stable `key`, compiling regexes — never a name, a description, a target, a mode, a flag or a priority
 - [ ] `generation` bumps only when the keys change meaning
 - [ ] `shutdown` exits 0 promptly
 - [ ] run `plugins/conformance` against your plugin dir (the gate the

@@ -62,7 +62,7 @@ re-read at opening.
       `:795`; `scope.go:87`; `scripts/check-org-scope.sh`). It ruled Q-R1
       to Q-R8 (design 8), none BLOCKED, and its FIX-FIRST round 1 is
       folded (the header), as is its re-review's round 2 (the header;
-      advisory A8 at design 4.2). ZONE: none, a
+      advisory A8 at design 4.2). ZONE: none, a reading. ORACLE: the review record; `npx --no-install openspec validate add-plugin-supplied-rules --strict` ends `Change 'add-plugin-supplied-rules' is valid`.
       DONE (2026-12-02 and 2026-12-03): FIVE opus rounds, the records
       `_work/briefs/spec-review-plugin-supplied-rules.round1.md` through
       `.round5.md`; round 1 FIX-FIRST nine (two proven by SQLite probes),
@@ -76,10 +76,6 @@ re-read at opening.
       THE LANES: zone P with X and zone D first (2026-12-03, the
       master), zone T after the context class's Z5 lane leaves
       `internal/triage` (the one-owner law), then S, then A beside W.
-
-      reading. ORACLE: the review record;
-      `npx --no-install openspec validate add-plugin-supplied-rules
-      --strict` ends `Change 'add-plugin-supplied-rules' is valid`.
 - [x] 1. THE WIRE (zone P: `internal/plugin/protocol.go`,
       `resources.go` (`:101`'s sentence), `manifest.go` (`:132`'s
       comment, the exported `ValidPluginID`), `host.go`, `protodoc.go`,
@@ -95,7 +91,8 @@ re-read at opening.
       methods `[MethodDetectorRules]`) and the protocol document;
       `MethodDetectorRules = "detector.rules"`, the result shape
       (`DetectorRulesResult{Rules []RuleProposal}`, a proposal `key`,
-      `name`, `description`, `messageRe`, `traceRe`), the refused-by-
+      `messageRe`, `traceRe`; no `name`, no `description` — CODE
+      REVIEW ROUND 1, item 6, RULED: refused by presence, below), the refused-by-
       presence fields decoded raw; `registerRules` once per spawn after
       the detector block, gated by the capability and
       `NegotiatedAtLeast(api, "1.3.0")`, its validation (the caps, the
@@ -405,8 +402,9 @@ re-read at opening.
       defect minted through `mintPatternBornTx`
       (the create path's mint, extracted from `custom_patterns.go:330-338` into `mintPatternBornTx` (`:481-541`)
       with an explicit reactivate flag: the human create passes true and
-      keeps today's law, the auto-merge passes false; the proposal's
-      `name` as its title)), `SetPluginRuleOptIn(ctx,
+      keeps today's law, the auto-merge passes false; the title the
+      pattern's first regex line — CODE REVIEW ROUND 1, item 6, RULED:
+      a proposal carries no name)), `SetPluginRuleOptIn(ctx,
       actor, project, pluginID string, on bool)` (ON: the row and, per
       key, the NEWEST waiting proposal merged, the key's other contents
       superseded; OFF: the row and every merged rule revoked `optin_off`,
@@ -617,10 +615,12 @@ re-read at opening.
       and key inside the loop (a direct caller's bad rule fails its
       project's booking whole -- the oracle's abort leg); (g) a
       duplicate identity within one answer is a no-op (the wire
-      refuses it). NAMED, NOT FIXED: `ReleasePluginRuleSuggestions`
-      carries `sqlc.slice`, whose `?` expansion runs after `Rebind`,
-      so it cannot bind on Postgres (zone D's statement, the first
-      slice in the tree); `auth.boundJSON` is unexported and its file
+      refuses it). NAMED, NOT FIXED (CORRECTED BY THE CODE REVIEW OF
+      RECORD: `ReleasePluginRuleSuggestions`'s `sqlc.slice` expands
+      BEFORE the rebind, which `jsTxQ` and `RebindDB` run on the final
+      string at exec, so it binds on Postgres:
+      `TestUpgrade00060PluginRulesPostgres`'s release leg);
+      `auth.boundJSON` is unexported and its file
       is zone A's read-only, so the in-tx rows carry a twin
       (`boundAuditJSON`, the same 4 KiB and marker).
 - [x] 4. THE WIRING AND THE ROUTES (zone S:
@@ -807,8 +807,7 @@ re-read at opening.
       handler; viewer, developer, maintainer and the content-blind org
       admin refused 403 before any handler runs; the PROJECT-role column
       is task 4's leg in `it_plugin_rules_test.go`, zone S's file: FIX 8),
-      the battery's body
-table carrying the PUT's body;
+      the battery's body table carrying the PUT's body;
       `just testf '^Test(ResolveRoute|PATScope|Scope)' ./internal/auth`
       green; a mutant that moves the PUT to `project-settings:write`
       turns the maintainer's column red.
@@ -927,7 +926,6 @@ table carrying the PUT's body;
       lines are outside zone A (`/detectors` authorship is org-tier
       only — the maintainer column; two missing sweep seeds) and are
       NOT fixed here: flagged for the master.
-- [ ] 6. THE WEB (zone W: `web/src/components/defects/CustomPatternsSection.vue`,
 - [x] 6. THE WEB (zone W: `web/src/components/defects/CustomPatternsSection.vue`,
       `customPatterns.ts`, `CustomPatternEditor.vue`,
       `CustomRuleControls.vue`, `web/src/api/types.ts`, the specs and one
@@ -1122,6 +1120,59 @@ table carrying the PUT's body;
       the `pID` token and the literal's order (FIX 9). Fix-first
       verdicts get a fix round, then a short re-read. ORACLE: the review
       record and, if fixes, the re-read's note.
+      FIX ROUND 1 (2026-12-03, zone T, the record
+      `_work/briefs/code-review-plugin-supplied-rules.round1.md`, opus
+      review-high: FIX-FIRST on items 1, 2 and 3; 4, 5 and 7 riding;
+      6 the master's ruling; V1 to V8 verbatim-trivial, applied here in
+      one commit). WHERE EACH LANDED: (1) the adoption honours the
+      body's `active` — `acceptPluginRuleTx` resolves it and the
+      compare-and-set writes it (`AcceptPluginRuleShaped`); a
+      `{"active": false}` PATCH on an `auto_merged` row leaves it
+      inactive, its confirm-gate suggestions released, nothing
+      attaching; pinned by `TestPluginRuleEditAdoptsHonoursActive`.
+      (2) ONE final-shape law — `resolveCustomPatternShape`
+      (`custom_patterns.go`), called by the create and the accept: the
+      defaults, the 2x2, the dedup on the FINAL pair ALWAYS, the
+      preview; the compare-and-set carries the whole final shape in one
+      statement (`AcceptPluginRuleShaped`, zone D's statement; the
+      re-point keeps the bare `AcceptPluginRule`); a `proposed` row
+      gets no `rehashPatternBornTx`; pinned by
+      `TestPluginRuleAcceptRunsTheFinalShapeLaw` (the held pair's 409,
+      the edited pair's rescue, the foreign defect untouched). (3) the
+      booking's FIRST statement locks the opt-in row
+      (`LockPluginRuleOptin`, zone D's statement, a portable no-op
+      UPDATE): on Postgres the flip's upsert waits for a booking in
+      flight; pinned on Postgres by
+      `TestPluginRuleOffWaitsForABookingOnPostgres` (the booking waits
+      for the held row lock, the OFF queues behind it, the merged row
+      is revoked). (4) the revoke's refusal answers the CODE
+      `pattern-not-plugin-authored` (zone S's single assertion in
+      `TestPluginRulesVerbsAnswerTheCodes` reads `errCode`; the triage
+      pin `TestPluginRuleRevokeRefusesAnAuthoredRowByCode`). (5) the
+      per-plugin isolation leg in `TestPluginRuleOptInOffRevokesEveryMergedRule`
+      (plugin B books under plugin A's ON alone: B stays `proposed`;
+      red under the T9 mutant). (6) RULED by the master: the proposal's
+      `name` is accepted as metadata only if stored and shown, else
+      REFUSED at the edge with the other unknown fields — `name` and
+      `description` join the refused-by-presence list (`host.go`), the
+      wire is `{"key", "messageRe", "traceRe"}`, `RuleProposal` loses
+      both fields, the double and the tests follow, the protocol
+      artifacts regenerated; R-R1's sentence, task 3's clause, the
+      guide and `mintPatternBornTx`'s doc promise amended per the
+      record's recommendation (the description refused by the same
+      principle: the ruling names `name`; the record's item 6 logic
+      applies to it verbatim — RECORDED FOR THE MASTER). (7a) the
+      `pattern.opt_in` row audits the switch as it was, read in the
+      flip's transaction (`TestPluginRuleOptInAuditReadsTheSwitchBeforeTheFlip`);
+      (7b) a superseded sibling's `pattern.revoke` actor is the row's
+      `revokedBy` (`TestPluginRuleSupersededOnAccept`'s actor leg).
+      THE MUTANTS, red on their oracle and restored byte-identical
+      (sha256): item 1 the body's `active` ignored; item 2a the dedup
+      conditioned on a moved pair; item 2b the rehash restored for a
+      `proposed` row; item 3 the lock dropped from the booking; item 5
+      the T9 switch read. The report:
+      `_work/briefs/impl-r9b-fix1.report.md`; the logs under
+      `$HOME/.tmp-ci/r9b-fix1-logs/`.
 - [ ] 8. THE UI REVIEW (opus, `lane-ui-reviewer`, fresh context; the
       advice's "UI review for the switch"). It reads the screenshots
       beside the tokens and the design laws: the proposals group's

@@ -39,6 +39,64 @@ func (q *Queries) AcceptPluginRule(ctx context.Context, createdBy string, accept
 	return result.RowsAffected()
 }
 
+const acceptPluginRuleShaped = `-- name: AcceptPluginRuleShaped :execrows
+UPDATE custom_patterns
+SET lifecycle = 'accepted', active = ?, created_by = ?, accepted_by = ?, accepted_at = ?,
+    message_re = ?, trace_re = ?, target_defect_id = ?, priority = ?, mode = ?, auto_merge = ?, updated_at = ?
+WHERE project_id = ? AND id = ? AND lifecycle IN ('proposed', 'auto_merged')
+`
+
+type AcceptPluginRuleShapedParams struct {
+	Active         int64
+	CreatedBy      string
+	AcceptedBy     string
+	AcceptedAt     *int64
+	MessageRe      string
+	TraceRe        string
+	TargetDefectID *string
+	Priority       int64
+	Mode           string
+	AutoMerge      int64
+	UpdatedAt      int64
+	ProjectID      string
+	ID             string
+}
+
+// tenancy: project predicate -- the verbs' accept and the edit's
+// adoption (R-R10: ACCEPT IS AUTHORSHIP): proposed or auto_merged ->
+// accepted WITH the body's final shape in ONE statement (the code
+// review of record, item 2: the final pair is written no later than the
+// activation; REVIEW ROUND 2, A8 allows one statement). The human
+// becomes created_by AND accepted_by; active, the pair, the target, the
+// priority, the mode and the flag are the caller's resolved final shape
+// (the create path's law, run once for both paths). The cross-column
+// CHECK passes on the RESULT row: it is accepted, no longer
+// auto_merged. active is the body's (item 1: an adoption honours a
+// false). Compare-and-set on the from-states. The re-point's adoption
+// keeps the bare AcceptPluginRule (the CAS alone; the re-point's own
+// UPDATE fills the target after it, REVIEW ROUND 1, FIX 4).
+func (q *Queries) AcceptPluginRuleShaped(ctx context.Context, arg AcceptPluginRuleShapedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, acceptPluginRuleShaped,
+		arg.Active,
+		arg.CreatedBy,
+		arg.AcceptedBy,
+		arg.AcceptedAt,
+		arg.MessageRe,
+		arg.TraceRe,
+		arg.TargetDefectID,
+		arg.Priority,
+		arg.Mode,
+		arg.AutoMerge,
+		arg.UpdatedAt,
+		arg.ProjectID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const countPluginRuleLiveRows = `-- name: CountPluginRuleLiveRows :one
 SELECT COUNT(*) FROM custom_patterns
 WHERE project_id = ? AND proposed_by = ? AND lifecycle IN ('proposed', 'auto_merged', 'accepted')
@@ -327,6 +385,27 @@ func (q *Queries) ListPluginRuleSiblings(ctx context.Context, projectID string, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockPluginRuleOptin = `-- name: LockPluginRuleOptin :execrows
+UPDATE plugin_rule_optins SET auto_merge = auto_merge
+WHERE project_id = ? AND plugin_id = ?
+`
+
+// tenancy: project predicate -- THE BOOKING'S SERIALIZATION POINT (R-R6,
+// R-R8; the code review of record, item 3): a portable no-op UPDATE of
+// the project's opt-in row, the booking's FIRST statement. On Postgres
+// it takes the row lock the flip's upsert (SetPluginRuleOptin) then
+// waits on, so a flip never commits beside a booking in flight: an OFF
+// sees every row the booking merged under ON and revokes it. SQLite's
+// single writer serializes the two anyway. 0 rows = no opt-in row (OFF
+// by absence): nothing to lock, nothing to merge.
+func (q *Queries) LockPluginRuleOptin(ctx context.Context, projectID string, pluginID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, lockPluginRuleOptin, projectID, pluginID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const mergePluginRule = `-- name: MergePluginRule :execrows

@@ -23,8 +23,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/plugin"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
 // stubPluginHost is a PluginHost whose running answer is the test's
@@ -223,7 +225,7 @@ func TestPluginRuleSilentWhenPluginNotRunning(t *testing.T) {
 
 // prop is one proposal of a test answer.
 func prop(key, messageRe, traceRe string) plugin.RuleProposal {
-	return plugin.RuleProposal{Key: key, Name: "rule " + key, MessageRe: messageRe, TraceRe: traceRe}
+	return plugin.RuleProposal{Key: key, MessageRe: messageRe, TraceRe: traceRe}
 }
 
 // ensureP1 seeds the test project the way seedResultFull does when no
@@ -582,7 +584,14 @@ func TestPluginRuleOptInOffRevokesEveryMergedRule(t *testing.T) {
 	if _, err := e.svc.AcceptPluginRule(ctx, "developer", "p1", accepted, CustomPatternInput{}); err != nil {
 		t.Fatal(err)
 	}
+	// FIX ROUND 1 (the code review of record, item 5): guard 4's
+	// per-plugin isolation at the booking — plugin B books while only
+	// plugin A's switch is ON: B's rows stay proposed (red under a switch
+	// read that ignores plugin_id).
 	e.book(t, "beta", prop("b1", `omega\s+boom`, ""))
+	if row := e.rule(t, e.ruleID(t, "beta", "b1")); row.lifecycle != "proposed" || row.active != 0 {
+		t.Fatalf("a booking under ANOTHER plugin's switch merges nothing: %+v", row)
+	}
 	e.optIn(t, "beta", true)
 	// three shapes fail: three open suggestions name the three pattern-born defects
 	e.seedResultFull(t, "r0", "c0", "failed", "unrelated baseline", "at Base (b.ts:1)")
@@ -704,8 +713,8 @@ func TestPluginRuleOptInOnMergesTheNewestContentPerKey(t *testing.T) {
 	if got := e.patternCount(t, `SELECT COUNT(*) FROM defects WHERE project_id = 'p1' AND fingerprint = ?`, patternFingerprintOf(`alpha\s+one`, "")); got != 0 {
 		t.Fatalf("the superseded content mints nothing: %d", got)
 	}
-	if rows := e.audits(t, "pattern.revoke"); len(rows) != 1 || auditField(t, rows[0], "revokedKind") != "superseded" {
-		t.Fatalf("one supersede row: %+v", rows)
+	if rows := e.audits(t, "pattern.revoke"); len(rows) != 1 || auditField(t, rows[0], "revokedKind") != "superseded" || rows[0].actor != "system" {
+		t.Fatalf("one supersede row, the system's (the switch's supersede): %+v", rows)
 	}
 }
 
@@ -1124,6 +1133,12 @@ func TestPluginRuleSupersededOnAccept(t *testing.T) {
 	if row := e.rule(t, a); row.lifecycle != "revoked" || row.revokedKind != "superseded" || row.active != 0 || row.revokedBy != "developer" {
 		t.Fatalf("A superseded by the accept: %+v", row)
 	}
+	// FIX ROUND 1 (the code review of record, item 7b): the sibling's
+	// pattern.revoke row carries the row's revoked_by as its actor (the
+	// accepting human), as R-R7 names: the human, or system for the switch.
+	if rows := e.audits(t, "pattern.revoke"); len(rows) != 1 || rows[0].actor != "developer" || !strings.HasSuffix(rows[0].target, "pattern:"+a) {
+		t.Fatalf("the superseded sibling's pattern.revoke row: actor the accepting human, got %+v", rows)
+	}
 }
 
 // R-R8 (the tombstone): a human-revoked content re-proposed stays
@@ -1233,7 +1248,7 @@ func TestPluginRuleSuggestionsBoundByShape(t *testing.T) {
 	if p == "" {
 		t.Fatal("the merged rule's pattern-born defect")
 	}
-	// N = 4 distinct shapes fail while the rule is on: three misses and the attached one
+	// N = 3 distinct shapes fail while the rule is on: two misses and the attached one
 	shapes := []struct{ msg, trace string }{
 		{"miss one", "at M1 (m.ts:1)"},
 		{"miss two", "at M2 (m.ts:1)"},
@@ -1293,4 +1308,395 @@ func TestPluginRuleSuggestionsBoundByShape(t *testing.T) {
 	if s := e.suggestion(t, "attached shape"); s.state != "confirmed" || s.defectID != d.ID {
 		t.Fatalf("the released ATTACHED shape's later failure resolves its row: %+v (want defect %s)", s, d.ID)
 	}
+}
+
+// --- the code review of record, round 1 (FIX-FIRST): the fix round's pins ---------
+
+// ITEM 1 (guards 1 and 3): the adoption honours the body's `active`.
+// PATCH {"active": false} on an auto_merged row adopts it INACTIVE —
+// accepted, the human the author, a human standalone's cell — releases
+// the confirm-gate suggestions the rule had minted, and nothing
+// attaches: a matching failure resolves as it would with the rule off.
+// RED on the reviewed tree: the accept never read in.Active, the
+// compare-and-set wrote active 1 and the body's UPDATE wrote the
+// standalone's flag on — a fenced, suggest-only plugin regex became an
+// attaching, ladder-suppressing tier-0 rule by the standard toggle.
+func TestPluginRuleEditAdoptsHonoursActive(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+	e.svc.AttachPluginDetectors(&stubPluginHost{running: map[string]bool{"acme": true}})
+	e.optIn(t, "acme", true)
+	e.book(t, "acme", prop("k1", `boom\s+toggled`, ""))
+	id := e.ruleID(t, "acme", "k1")
+	pb := e.patternBorn(t, `boom\s+toggled`, "")
+	if pb == "" {
+		t.Fatal("harness: the merged rule's pattern-born defect")
+	}
+	// one matching failure while the rule is on: the confirm gate's suggestion
+	e.seedResultFull(t, "r0", "c0", "failed", "unrelated baseline", "at Base (b.ts:1)")
+	e.seedResultFull(t, "r1", "c1", "failed", "boom toggled one", "at A (a.ts:1)")
+	e.poll(t)
+	if got := e.openNaming(t, pb); got != 1 {
+		t.Fatalf("harness: one open suggestion names the pattern-born defect before the PATCH: %d", got)
+	}
+	p, err := e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(false)})
+	if err != nil {
+		t.Fatalf("PATCH {active:false} on an auto_merged row: %v", err)
+	}
+	row := e.rule(t, id)
+	if row.lifecycle != "accepted" || row.createdBy != "human" || row.acceptedBy != "human" || row.active != 0 {
+		t.Fatalf("the adoption honours the body: accepted, the human the author, INACTIVE: %+v (answer %+v)", row, p)
+	}
+	if row.target != "" || row.autoMerge != 1 || row.mode != ModeReplace {
+		t.Fatalf("an inactive HUMAN standalone (the create path's cell): %+v", row)
+	}
+	if !p.Standalone || p.Active || p.Lifecycle != "accepted" {
+		t.Fatalf("the answer: %+v", p)
+	}
+	// the rule is off: its confirm-gate suggestions are released (the OFF's and the revoke's release law)
+	if got := e.openNaming(t, pb); got != 0 {
+		t.Fatalf("a switched-off adopted rule leaves no open suggestion naming its pattern-born defect: %d", got)
+	}
+	if s := e.suggestion(t, "boom toggled one"); s.state != "open" || s.defectID != "" || s.proposedBy != "" || s.confidence != "" {
+		t.Fatalf("released: still open, candidate-less: %+v", s)
+	}
+	// nothing attaches
+	e.seedResultFull(t, "r2", "c2", "failed", "boom toggled two", "at B (b.ts:2)")
+	e.poll(t)
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ?`, pb); got != 0 {
+		t.Fatalf("a switched-off adopted rule attaches nothing: %d links on its pattern-born defect", got)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM triage_suggestions WHERE state = 'open' AND defect_id = ?`, pb); got != 0 {
+		t.Fatalf("an inactive rule mints no confirm-gate suggestion either: %d", got)
+	}
+	// and back on: the human standalone attaches directly
+	if _, err := e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	e.seedResultFull(t, "r3", "c3", "failed", "boom toggled three", "at C (c.ts:3)")
+	e.poll(t)
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM defect_occurrences WHERE defect_id = ? AND link_kind = 'match'`, pb); got != 1 {
+		t.Fatalf("switched back on, the human standalone attaches directly: %d match links", got)
+	}
+}
+
+// ITEM 2: ONE final-shape law for the create and the accept. Leg 1: a
+// proposal whose pair an active human rule holds (the switch skipped
+// it, R-R8 gate a) cannot be accepted as it stands — the pair dedup's
+// 409 naming the holder, never the pair index's raw 500. Leg 2: the
+// same accept with an edited, unique pair answers 200 (the human
+// rescues the proposal) and the holder's rule and defect are untouched.
+// Leg 3: a `proposed` row never owned its old hash's pattern-born
+// defect — an accept-with-edit rehashes nothing, so a human rule's
+// defect on the ORIGINAL hash stays where it is and the accepted row
+// mints its own on the final pair.
+func TestPluginRuleAcceptRunsTheFinalShapeLaw(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+	e.ensureP1(t)
+	held, err := e.svc.CreateCustomPattern(ctx, "human", "p1", CustomPatternInput{MessageRe: strPtr(`boom\s+held`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	heldPB := e.patternBorn(t, `boom\s+held`, "")
+	e.optIn(t, "acme", true)
+	e.book(t, "acme", prop("k1", `boom\s+held`, ""))
+	id := e.ruleID(t, "acme", "k1")
+	if row := e.rule(t, id); row.lifecycle != "proposed" || row.active != 0 {
+		t.Fatalf("harness: the held pair stays proposed: %+v", row)
+	}
+	// Leg 1: the accept as proposed — the dedup's 409, naming the holder
+	_, err = e.svc.AcceptPluginRule(ctx, "developer", "p1", id, CustomPatternInput{})
+	if code := apiCode(err); code != "409 conflict" || !strings.Contains(err.Error(), held.ID) {
+		t.Fatalf("leg 1: the accept of a held proposal answers the pair dedup's 409 naming the holder, got %q (%v)", code, err)
+	}
+	if row := e.rule(t, id); row.lifecycle != "proposed" || row.active != 0 || row.createdBy != "plugin:acme" {
+		t.Fatalf("leg 1: the refused accept leaves the row proposed: %+v", row)
+	}
+	if got := e.audits(t, "pattern.accept"); len(got) != 0 {
+		t.Fatalf("leg 1: no accept row over a refusal: %+v", got)
+	}
+	// Leg 2: the same accept with an edited, unique pair
+	p, err := e.svc.AcceptPluginRule(ctx, "developer", "p1", id, CustomPatternInput{MessageRe: strPtr(`held\s+rescued`)})
+	if err != nil {
+		t.Fatalf("leg 2: the accept with an edited unique pair: %v", err)
+	}
+	row := e.rule(t, id)
+	if p.Lifecycle != "accepted" || p.CreatedBy != "developer" || p.MessageRe != `held\s+rescued` || !p.Active {
+		t.Fatalf("leg 2: the rescued proposal: %+v", p)
+	}
+	if row.lifecycle != "accepted" || row.createdBy != "developer" || row.acceptedBy != "developer" || row.active != 1 || row.proposedBy != "plugin:acme" {
+		t.Fatalf("leg 2: the stored row: %+v", row)
+	}
+	if pb := e.patternBorn(t, `held\s+rescued`, ""); pb == "" || pb == heldPB {
+		t.Fatalf("leg 2: the accepted row's pattern-born defect on the FINAL pair: %q (the holder's is %s)", pb, heldPB)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM custom_patterns WHERE id = ? AND message_re = 'boom\s+held' AND lifecycle = 'authored' AND active = 1`, held.ID); got != 1 {
+		t.Fatalf("leg 2: the holder is untouched: %d", got)
+	}
+	if got := e.patternBorn(t, `boom\s+held`, ""); got != heldPB {
+		t.Fatalf("leg 2: the holder's pattern-born defect is untouched: %q, was %s", got, heldPB)
+	}
+	// Leg 3: a proposal whose ORIGINAL pair's pattern-born defect is a human rule's
+	human, err := e.svc.CreateCustomPattern(ctx, "human", "p1", CustomPatternInput{MessageRe: strPtr(`boom\s+steal`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = human
+	humanPB := e.patternBorn(t, `boom\s+steal`, "")
+	if humanPB == "" {
+		t.Fatal("harness: the human rule's pattern-born defect")
+	}
+	e.book(t, "acme", prop("k2", `boom\s+steal`, ""))
+	id2 := e.ruleID(t, "acme", "k2")
+	if row := e.rule(t, id2); row.lifecycle != "proposed" {
+		t.Fatalf("harness: k2 stays proposed (its pair is held): %+v", row)
+	}
+	if _, err := e.svc.AcceptPluginRule(ctx, "developer", "p1", id2, CustomPatternInput{MessageRe: strPtr(`zap\s+other`)}); err != nil {
+		t.Fatalf("leg 3: the accept with an edit: %v", err)
+	}
+	if row := e.rule(t, id2); row.lifecycle != "accepted" || row.createdBy != "developer" {
+		t.Fatalf("leg 3: the accepted row: %+v", row)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM custom_patterns WHERE id = ? AND message_re = 'zap\s+other' AND trace_re = '' AND active = 1`, id2); got != 1 {
+		t.Fatalf("leg 3: the stored row carries the FINAL pair: %d", got)
+	}
+	if got := e.patternBorn(t, `boom\s+steal`, ""); got != humanPB {
+		t.Fatalf("leg 3: the accept's edit moved ANOTHER rule's pattern-born defect off its hash (the probe answers %q, was %s)", got, humanPB)
+	}
+	if got := e.patternBorn(t, `zap\s+other`, ""); got == "" || got == humanPB {
+		t.Fatalf("leg 3: the accepted row's NEW pair owns its own defect: %q", got)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM custom_patterns WHERE id = ? AND message_re = 'boom\s+steal' AND lifecycle = 'authored' AND active = 1`, human.ID); got != 1 {
+		t.Fatalf("leg 3: the human rule is untouched: %d", got)
+	}
+}
+
+// ITEM 4: the revoke's refusal of a human's rule answers the CODE the
+// spec (R-R10) and the web's isNotPluginAuthored read —
+// pattern-not-plugin-authored — not bad-request with the code buried
+// in the message.
+func TestPluginRuleRevokeRefusesAnAuthoredRowByCode(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+	e.ensureP1(t)
+	h, err := e.svc.CreateCustomPattern(ctx, "human", "p1", CustomPatternInput{MessageRe: strPtr(`human\s+rule`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = e.svc.RevokePluginRule(ctx, "developer", "p1", h.ID, "no")
+	if code := apiCode(err); code != "400 pattern-not-plugin-authored" {
+		t.Fatalf("revoke on an authored row: %q, want 400 pattern-not-plugin-authored (%v)", code, err)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM custom_patterns WHERE id = ? AND lifecycle = 'authored' AND active = 1`, h.ID); got != 1 {
+		t.Fatalf("the authored row stands: %d", got)
+	}
+}
+
+// ITEM 7a: the pattern.opt_in row audits the switch as it WAS, read
+// inside the flip's transaction before the upsert — an ON→ON PUT
+// records true→true, an OFF→OFF false→false, never a fabricated
+// "!on → on".
+func TestPluginRuleOptInAuditReadsTheSwitchBeforeTheFlip(t *testing.T) {
+	e := newMatchEnv(t)
+	type flip struct {
+		before, after map[string]any
+	}
+	var rows []flip
+	e.svc.Audit = func(_ context.Context, _, action, _ string, before, after any) {
+		if action != "pattern.opt_in" {
+			return
+		}
+		b, _ := before.(map[string]any)
+		a, _ := after.(map[string]any)
+		rows = append(rows, flip{before: b, after: a})
+	}
+	e.optIn(t, "acme", true)
+	e.optIn(t, "acme", true)
+	e.optIn(t, "acme", false)
+	e.optIn(t, "acme", false)
+	want := [][2]bool{{false, true}, {true, true}, {true, false}, {false, false}}
+	if len(rows) != len(want) {
+		t.Fatalf("one pattern.opt_in row per flip: %d", len(rows))
+	}
+	for i, w := range want {
+		if rows[i].before == nil || rows[i].after == nil || rows[i].before["autoMerge"] != w[0] || rows[i].after["autoMerge"] != w[1] {
+			t.Fatalf("flip %d: autoMerge %v → %v, want %v → %v", i+1, rows[i].before, rows[i].after, w[0], w[1])
+		}
+	}
+}
+
+// ITEM 3 (guard 4 on Postgres): the OFF serializes with a booking in
+// flight. On Postgres (READ COMMITTED, a write pool of more than one
+// connection) a booking that read the switch ON and merged a row,
+// uncommitted, was invisible to an OFF beside it: the switch read OFF
+// and the row stayed auto_merged and active. The booking's FIRST
+// statement now locks the project's opt-in row (a portable no-op
+// UPDATE), so a flip waits for a booking in flight and sees its rows.
+// PINNED with the row lock held by the test: the booking must WAIT for
+// it (on the reviewed tree it runs to its commit), the OFF queues
+// behind the booking, and after both commit the switch reads OFF and
+// the row the booking merged is revoked optin_off. Skips when docker
+// is unavailable.
+func TestPluginRuleOffWaitsForABookingOnPostgres(t *testing.T) {
+	ctx := context.Background()
+	c, err := postgres.Run(ctx, "postgres:17-alpine",
+		postgres.WithDatabase("testorama"),
+		postgres.WithUsername("testorama"),
+		postgres.WithPassword("testorama"),
+	)
+	if err != nil {
+		t.Skipf("docker/Postgres unavailable — the OFF/booking serialization pin skipped (SQLite's single writer serializes the two): %v", err)
+	}
+	t.Cleanup(func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = c.Terminate(shutdownCtx)
+	})
+	dsn, err := c.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Write.ExecContext(ctx, `INSERT INTO projects (id, name, created_at) VALUES ('p1', 'p1', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	var org string
+	if err := d.Read.QueryRowContext(ctx, `SELECT org_id FROM projects WHERE id = 'p1'`).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(d, DefaultSettings())
+	if _, err := svc.SetPluginRuleOptIn(ctx, "admin", "p1", "acme", true); err != nil {
+		t.Fatal(err)
+	}
+	// the test holds the opt-in row's lock
+	t0, err := d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = t0.Rollback() }()
+	var on int
+	if err := t0.QueryRowContext(ctx, `SELECT auto_merge FROM plugin_rule_optins WHERE project_id = $1 AND plugin_id = $2 FOR UPDATE`, "p1", "acme").Scan(&on); err != nil || on != 1 {
+		t.Fatalf("the switch ON, locked by the test: %d %v", on, err)
+	}
+	// a backend waiting for a row lock: the booking's no-op UPDATE waits
+	// on the holder's transactionid, the OFF's ON CONFLICT upsert on the
+	// tuple lock first — both shapes count
+	waiters := func() int {
+		var n int
+		if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_locks WHERE locktype IN ('transactionid', 'tuple') AND NOT granted`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// the booking: it must wait for the lock
+	type booked struct {
+		b   PluginRuleBooking
+		err error
+	}
+	bookCh := make(chan booked, 1)
+	go func() {
+		b, err := svc.ProposePluginRules(ctx, "p1", org, "acme", []plugin.RuleProposal{prop("k1", `boom\s+race`, "")})
+		bookCh <- booked{b, err}
+	}()
+	deadline := time.Now().Add(15 * time.Second)
+	for waiters() < 1 {
+		select {
+		case r := <-bookCh:
+			t.Fatalf("the booking committed while the opt-in row was locked: it never serialized on the switch (%+v, %v)", r.b, r.err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the booking never waited for the opt-in row's lock")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// the OFF: it queues behind the booking (both wait on the test's lock)
+	type flipped struct {
+		out PluginRuleOptInOut
+		err error
+	}
+	offCh := make(chan flipped, 1)
+	go func() {
+		out, err := svc.SetPluginRuleOptIn(ctx, "admin", "p1", "acme", false)
+		offCh <- flipped{out, err}
+	}()
+	deadline = time.Now().Add(15 * time.Second)
+	for waiters() < 2 {
+		select {
+		case r := <-offCh:
+			t.Fatalf("the OFF committed while the opt-in row was locked: %v (%+v)", r.err, r.out)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the OFF never queued behind the booking; the backends: %s", pgBackends(t, ctx, d))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// release: the booking goes first, the OFF after it
+	if err := t0.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	rb := <-bookCh
+	if rb.err != nil {
+		t.Fatalf("the booking: %v", rb.err)
+	}
+	if rb.b.New != 1 || rb.b.Merged != 1 || !rb.b.Changed {
+		t.Fatalf("the booking merged under the ON it read: %+v", rb.b)
+	}
+	ro := <-offCh
+	if ro.err != nil {
+		t.Fatalf("the OFF: %v", ro.err)
+	}
+	if ro.out.Revoked != 1 {
+		t.Fatalf("the OFF sees the row the booking merged and revokes it: %+v", ro.out)
+	}
+	var id string
+	if err := d.Read.QueryRowContext(ctx, `SELECT id FROM custom_patterns WHERE project_id = 'p1' AND proposed_by = 'plugin:acme' AND rule_key = 'k1'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	row, err := svc.GetCustomPattern(ctx, "p1", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Lifecycle != LifecycleRevoked || row.RevokedKind != RevokedKindOptInOff || row.Active || row.RevokedBy != ActorSystem {
+		t.Fatalf("no row merged under ON survives the OFF: %+v", row)
+	}
+	var after int
+	if err := d.Read.QueryRowContext(ctx, `SELECT auto_merge FROM plugin_rule_optins WHERE project_id = 'p1' AND plugin_id = 'acme'`).Scan(&after); err != nil || after != 0 {
+		t.Fatalf("the switch reads OFF: %d %v", after, err)
+	}
+}
+
+// pgBackends renders the container's other backends with their wait
+// events — the failure-path evidence of the serialization pin (which
+// backend waited on what).
+func pgBackends(t *testing.T, ctx context.Context, d *db.DB) string {
+	t.Helper()
+	rows, err := d.Read.QueryContext(ctx, `SELECT pid, state, COALESCE(wait_event_type, ''), COALESCE(wait_event, ''), left(query, 60)
+		FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() ORDER BY pid`)
+	if err != nil {
+		return err.Error()
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var pid int
+		var state, waitType, waitEvent, query string
+		if err := rows.Scan(&pid, &state, &waitType, &waitEvent, &query); err != nil {
+			return err.Error()
+		}
+		out = append(out, fmt.Sprintf("pid=%d state=%s wait=%s/%s q=%q", pid, state, waitType, waitEvent, query))
+	}
+	if err := rows.Err(); err != nil {
+		out = append(out, "rows: "+err.Error())
+	}
+	return strings.Join(out, " | ")
 }

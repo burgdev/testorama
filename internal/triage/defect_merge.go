@@ -308,11 +308,6 @@ func (s *Service) voidDefectForMergeTx(ctx context.Context, tx *sql.Tx, seq *ids
 // source materializes the re-point (its target column fills). The
 // survivor's match_source NEVER flips (the r3 spot: the survivor's own
 // legitimate fingerprint stays live — this code never touches it).
-// repointCustomsTx is the merge's customs RE-POINT (add-custom-patterns,
-// the target-state rule): patterns targeting the source follow the
-// survivor; a standalone custom whose pattern-born defect was the
-// source materializes the re-point. The survivor's gate never flips.
-//
 // THE HAND-WRITTEN PATH ADOPTS (openspec add-plugin-supplied-rules
 // R-R10, REVIEW ROUND 1 FIX 4): this is the ONE hand-written writer that
 // reaches a plugin row around the verbs — an auto_merged standalone

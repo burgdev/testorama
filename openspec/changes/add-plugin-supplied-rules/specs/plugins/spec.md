@@ -23,8 +23,15 @@ SHALL change nothing (its rows stay live-or-waiting and count toward
 the cap). Accepting a proposal (`accepted`)
 SHALL make the accepting human its author (`created_by`) while
 `proposed_by` keeps the plugin, SHALL run the human create path's whole
-law on the final shape (the 2x2, the pair dedup 409, the exact breadth
-preview and its 409, the pattern-born mint for a standalone), and
+law on the final shape through the one law the create runs (the 2x2,
+the pair dedup 409 on the FINAL pair whatever moved — a proposal whose
+own pair an active row holds answers that 409, and the same accept with
+an edited, unique pair is accepted — the exact breadth preview and its
+409, the pattern-born mint for a standalone: a `proposed` row rehashes
+no other rule's defect on an edit), SHALL write the lifecycle and the
+whole final shape in one statement, SHALL honour the body's `active`
+(`{"active": false}` accepts the row inactive: a human's rule, switched
+off, its confirm-gate suggestions released, attaching nothing), and
 SHALL revoke the key's other contents as `superseded`. A plugin whose
 process is not running SHALL contribute no candidate from its
 `auto_merged` rows, read once per batch through the attached host. No
@@ -95,7 +102,10 @@ answers any open suggestion of that shape: an attach resolves it, a
 candidate refills it, a candidate-less miss leaves it open; none SHALL
 name the revoked rows' pattern-born defects; a row a human dismissed
 SHALL NOT be touched), and SHALL NOT touch the plugin's `accepted` or
-`proposed` rows; the OFF SHALL apply from the
+`proposed` rows; a booking's merge and a flip SHALL serialize on the
+project's opt-in row (the booking's first statement takes the row's
+lock), so no row merged under ON survives an OFF that commits; the OFF
+SHALL apply from the
 batch after the flip (the candidates load once per batch). A row revoked by
 the switch SHALL merge again at a later booking while the switch is on;
 a row revoked by a human or as superseded SHALL never merge again.
@@ -230,10 +240,12 @@ spawn) SHALL write no row, while the ON flip's answer and its
 `pattern.opt_in` row SHALL always count their skips; `pattern.auto_merge`
 (actor `plugin:<id>`, target `pattern:<id>`, `accepted_by` the
 opt-in's admin) once per auto-merge and re-merge IN the merge's
-transaction, `pattern.opt_in` (actor the admin) per flip with the counts
-of what it did, `pattern.accept` (actor the human) per accept,
-`pattern.revoke` (actor the human, or `system` for the switch's
-revocations, the kind named) per revocation. The in-transaction rows
+transaction, `pattern.opt_in` (actor the admin) per flip with the switch
+as it was before the flip and the counts of what it did, `pattern.accept`
+(actor the human) per accept,
+`pattern.revoke` (actor the human — the accepting human for a sibling
+an accept supersedes, the row's `revoked_by` — or `system` for the
+switch's and the booking's revocations, the kind named) per revocation. The in-transaction rows
 SHALL carry the project's org as their tenant stamp and bounded
 before/after snapshots with the audit writer's truncation marker, and
 SHALL be written through a statement the booking's own transaction

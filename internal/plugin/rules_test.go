@@ -416,7 +416,7 @@ func TestRulesAskedOncePerSpawnAfterInitialized(t *testing.T) {
 	if first.PluginID != rulesPluginID || ruleKeys(first) != "rule-1,rule-2" {
 		t.Fatalf("the event carries the plugin and its validated set: %+v", first)
 	}
-	if r := first.Rules[0]; r.Name != "Rule 1" || r.MessageRe != "^timeout in step 1$" || r.TraceRe != "at step-1" || r.Description == "" {
+	if r := first.Rules[0]; r.Key != "rule-1" || r.MessageRe != "^timeout in step 1$" || r.TraceRe != "at step-1" {
 		t.Fatalf("the validated rule carries the plugin's fields: %+v", r)
 	}
 	epoch := h.SpawnEpoch(rulesPluginID)
@@ -429,8 +429,8 @@ func TestRulesAskedOncePerSpawnAfterInitialized(t *testing.T) {
 	}
 	// The event's slice is the plugin's own copy: mutating it never
 	// reaches the stored set.
-	first.Rules[0].Name = "mutated"
-	if got := storedRules(h.find(rulesPluginID)); len(got) != 2 || got[0].Name != "Rule 1" {
+	first.Rules[0].MessageRe = "mutated"
+	if got := storedRules(h.find(rulesPluginID)); len(got) != 2 || got[0].MessageRe != "^timeout in step 1$" {
 		t.Fatalf("the stored set is the host's own copy: %+v", got)
 	}
 	// A crash and its respawn: asked again, a second event with a new
@@ -464,15 +464,19 @@ func TestRulesAskedOncePerSpawnAfterInitialized(t *testing.T) {
 // --- guard 2: refused by presence -------------------------------------------------------
 
 // TestRulesRefuseTargetField is design 3's oracle for guard 2 (the
-// plugin-package row): an entry carrying any of the six fields a rule
+// plugin-package row): an entry carrying any of the fields a rule
 // must never have refuses the WHOLE answer — the row
 // plugin.rules_rejected names the field, nothing of that spawn is
 // stored, the hook never fires, the field's VALUE is never echoed, and
 // the plugin keeps its other capabilities (no restart, no breaker count).
 // RED if the refused-by-presence decode is dropped: the entry would be
-// stored and the hook would fire.
+// stored and the hook would fire. FIX ROUND 1 (the code review of record,
+// item 6, RULED): a `name` and a `description` are refused the same way —
+// the host stores and shows neither (a proposal is known by its key and
+// shown by its plugin id and key), so their presence refuses the answer
+// instead of being validated and dropped.
 func TestRulesRefuseTargetField(t *testing.T) {
-	for _, field := range []string{"targetDefectId", "target", "defectId", "mode", "autoMerge", "priority"} {
+	for _, field := range []string{"name", "description", "targetDefectId", "target", "defectId", "mode", "autoMerge", "priority"} {
 		t.Run(field, func(t *testing.T) {
 			rec := &rulesRecorder{}
 			sink := &auditSink{}
@@ -503,7 +507,7 @@ func TestRulesRefuseTargetField(t *testing.T) {
 			if len(row.Detail) > detailCap {
 				t.Fatalf("the row's detail is bounded by capDetail (%d bytes): %q", len(row.Detail), row.Detail)
 			}
-			for _, value := range []string{"DFC-01HZ", "replace", "\"100\"", "true"} {
+			for _, value := range []string{"DFC-01HZ", "replace", "\"100\"", "true", "plugin text the host refuses to keep"} {
 				if strings.Contains(row.Detail, value) {
 					t.Fatalf("a refused field's value is named, never echoed (%q): %q", value, row.Detail)
 				}
@@ -551,7 +555,6 @@ func TestRulesStructuralVersusContent(t *testing.T) {
 		"too-many":       "(rules)",
 		"duplicate-key":  "rules[1].key",
 		"malformed-key":  "rules[0].key",
-		"name-missing":   "rules[0].name",
 		"oversize":       "(result)",
 	}
 	for variant, field := range structural {
@@ -576,12 +579,9 @@ func TestRulesStructuralVersusContent(t *testing.T) {
 		})
 	}
 	content := map[string]string{ // variant → the entry field the drop names
-		"regex-no-compile":     "rules[1].messageRe",
-		"regex-too-long":       "rules[1].messageRe",
-		"pair-empty":           "rules[1].pair",
-		"name-newline":         "rules[1].name",
-		"name-over-80":         "rules[1].name",
-		"description-over-400": "rules[1].description",
+		"regex-no-compile": "rules[1].messageRe",
+		"regex-too-long":   "rules[1].messageRe",
+		"pair-empty":       "rules[1].pair",
 	}
 	for variant, where := range content {
 		t.Run("content/"+variant, func(t *testing.T) {
