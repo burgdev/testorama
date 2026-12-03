@@ -133,7 +133,6 @@ func z7ReadDSN(path string) string {
 		"&_pragma=busy_timeout(30000)" +
 		"&_pragma=foreign_keys(ON)" +
 		"&_pragma=synchronous(NORMAL)" +
-		"&_pragma=auto_vacuum(INCREMENTAL)" +
 		"&_pragma=journal_size_limit(67108864)" +
 		"&_pragma=cache_size(-65536)" +
 		"&_pragma=mmap_size(134217728)"
@@ -181,9 +180,12 @@ func z7Service(t *testing.T) (*Service, string, *bytes.Buffer) {
 	return s, path, logbuf
 }
 
-// z7WriteDSN mirrors db.openSQLite's write-pool DSN (the read one plus
-// the immediate transaction lock).
-func z7WriteDSN(path string) string { return z7ReadDSN(path) + "&_txlock=immediate" }
+// z7WriteDSN mirrors db.openSQLite's write-pool DSN: the read pragmas,
+// plus auto_vacuum (it takes the write lock at open, so it is the write
+// pool's alone) and the immediate transaction lock.
+func z7WriteDSN(path string) string {
+	return z7ReadDSN(path) + "&_pragma=auto_vacuum(INCREMENTAL)&_txlock=immediate"
+}
 
 // z7ArmWrite replaces the DB's write pool with one behind the seam; the
 // raw pool is restored before the DB's own cleanup closes it.
