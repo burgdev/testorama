@@ -1017,6 +1017,25 @@ closeout is the opus cross-surface pass (task 5).
    mutation; the UI review on the pairs by opus before the lane lands
    (the fallback with vision may pre-read).
    **4.E, the report, thin and gated.** FOUR swaps only:
+      **4.E DROPPED OUT (2026-12-04, the lane b38e3a1c; the report
+      `_work/briefs/impl-anatomy-e.report.md`, the evidence under
+      `_work/shots/e-dropped-out/`):** the gate decided. Swaps 1 (the
+      pane head), 2 (the filter bar) and 4 (the pill) are pixel-equal
+      on every cell (swap 1 needs the six INTERIM `:deep` rules the
+      report names for zone P); SWAP 3, the run id in the meta line, is
+      not pixel-equal in any placement: the head has no line that takes
+      the 80px id without growing (58px free against 88 needed at 1440
+      on the parity run, 82 at 390: 8 cells fail in the sub row, 6 of 36
+      in the fact line). THE MASTER'S RULINGS: (i) E stays out and
+      `TestRunReportView.vue` joins `ANATOMY_EXEMPT` at task 5 (the
+      closeout), the why recorded in design 10; (ii) the three equal
+      swaps (the lane's labelled, unlanded patches) and the head
+      redesign become a follow-up spec (`fix-report-anatomy`, BLOCKED on
+      a design ruling for the head's room); (iii) the parity check
+      ledgered: the overview title is OUR addition (the vendored report
+      carries one title over a single column), and the predecessor's "the
+      id fits at every tier" was false (its probe passed those cells on
+      a build that rendered no id).
    `TestRunReportView.vue`'s pane head onto `TorPaneHeader` level 1
       in its two rows (the top row: the crumb row and the Overview
       verb in `nav`, the live dot, ⤢ and ⋮ in `actions`; the title

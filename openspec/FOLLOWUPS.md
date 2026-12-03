@@ -4656,3 +4656,26 @@ its re-read APPROVED-WITH-FOLDS (one count fold); a second fix round
 on the parked lane for the third file of the same shape
 (`context_detach_test.go`'s `openRecordedDB`). The Claude window
 reopens at 01:40 (the box clock).
+
+## Lane E dropped out on its gate; R9b's second fix round; the layout's fix round done (2026-12-04, 00:20)
+
+LANE E DROPPED OUT (b38e3a1c; the report
+`_work/briefs/impl-anatomy-e.report.md`): swaps 1, 2 and 4 pixel-equal
+(swap 1 needs six interim `:deep` rules for zone P); SWAP 3, the run id
+in the meta line, fits no line of the report's head without growing it
+(58 px free against 88 at 1440 on the parity run). RULED: E stays out;
+`TestRunReportView.vue` joins `ANATOMY_EXEMPT` at the anatomy closeout
+(task 5); the three equal swaps and a head redesign become a follow-up
+spec (`fix-report-anatomy`, BLOCKED on a design ruling); LEDGERED: the
+overview title is our addition (the vendored report carries one title
+over a single column) and the predecessor's "the id fits at every tier"
+was false. R9B's ROUND 2 (the fallback 2dc47979): FIX-FIRST on three
+(one a NEW narrow logic defect in the fix round's own code: a
+switched-off adoption's suggestions released by the old pair's hash
+after the rehash; the Postgres pin one-order-only; a decision without an
+oracle), all fold-ready with a tested diff: the second fix round on the
+parked lane. THE LAYOUT'S FIX ROUND DONE (95c68bb8: the non-ASCII hole
+closed in the pin and its vocabulary twin, each mutant red then green):
+its landing holds for the owner's NOTICE wording and opus's
+re-confirmation. OPEN: Q-M1's fix round, the server-red-set spec draft,
+gosec's Z7 (the lint program's last wave).

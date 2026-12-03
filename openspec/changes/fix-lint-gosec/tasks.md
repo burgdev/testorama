@@ -1391,6 +1391,12 @@ backticks, and is better described.
       master's at the landing.)
 
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 547 findings, 125 files; the
+
+      STARTED (2026-12-04, the master): mechanical's, resources' and
+      context's Z7 on the tree; the last wave of the lint program's
+      classes; one lane on GLM in its own clone on the tip; a fresh-
+      context GLM review (ruling 1). The report owed at
+      `_work/briefs/impl-lint-gosec-z7.report.md`.
       longest lane; the master may land it in two or three strict
       pathspecs of ONE worktree, never two lanes in the zone). THE
       PRODUCT SITES, by ruling: the G115 (24: `internal/auth/key.go:53`
