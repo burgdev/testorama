@@ -17,12 +17,13 @@ the owner's approval.
 `just dev-build` once gives the instant `./devtool`). Lanes use
 `dev test <Focus> <pkg>` (focused), `dev build`, `dev check` (lane
 gate), `dev web ...`, `dev docs`, `dev demo ...`, with `--quiet` and
-`--json` for their result lines (the full log to a file). `just lint`,
-`just sqlc`, `just visual` and `just audit-sheets` stay direct until
-the devtool wraps them. Raw `go test`/`npm`/`pnpm` are forbidden in
-lanes. THE BOX (the owner's rulings, 2026-12-03): a lane exports
-`GOFLAGS=-p=4 GOMAXPROCS=4` before its go commands and runs `just
-lint` ONCE, at the end; the heavy whole-package runs and the battery
+`--json` for their result lines (the full log to a file); `dev lint`,
+`dev sqlc`, `dev visual` and `dev audit-sheets` wrap the rest. The
+devtool caps each lane's compile at four workers and the heavy gates
+take a machine-wide compile slot of two (A11). Raw `go test`/`npm`/`pnpm` are forbidden in
+lanes. THE BOX (the owner's rulings, 2026-12-03): a lane runs the
+devtool (its compile capped at four workers; `--uncapped` only for the
+quiet window) and runs `dev lint` ONCE, at the end; the heavy whole-package runs and the battery
 run only in the quiet window the master names; at most six subagents
 run at once and every finished one is archived each beat.
 

@@ -24,6 +24,10 @@ func writeMenu(w io.Writer) {
 	fmt.Fprintln(w, "  -q, --quiet      tails only (suppress streaming output)")
 	fmt.Fprintln(w, "      --json       structured result: {ok, duration, tail, links}")
 	fmt.Fprintln(w, "  -n, --dry-run    print the underlying command, run nothing")
+	fmt.Fprintln(w, "      --uncapped   no compile cap: drop GOMAXPROCS and every -p from GOFLAGS")
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "Compile budget: every command runs at four workers (GOMAXPROCS=4 unless set;")
+	fmt.Fprintln(w, "GOFLAGS gains -p=4 unless it holds a -p); the dry run and the dev: → line show it.")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Commands:")
 	cmds := commands()
@@ -31,7 +35,7 @@ func writeMenu(w io.Writer) {
 		var lines []string
 		for _, c := range cmds {
 			if c.Group == g {
-				lines = append(lines, fmt.Sprintf("  %-10s %s", c.Name, c.Help))
+				lines = append(lines, fmt.Sprintf("  %-12s %s", c.Name, c.Help))
 			}
 		}
 		if len(lines) == 0 {
@@ -52,7 +56,7 @@ func writeMenu(w io.Writer) {
 				fmt.Fprintln(w, "")
 				ungrouped = true
 			}
-			fmt.Fprintf(w, "  %-10s %s\n", c.Name, c.Help)
+			fmt.Fprintf(w, "  %-12s %s\n", c.Name, c.Help)
 		}
 	}
 	fmt.Fprintln(w, "")
@@ -66,7 +70,7 @@ func writeCommandHelp(w io.Writer, c Command) {
 	if c.Group != "" {
 		fmt.Fprintf(w, "  group: %s\n", c.Group)
 	}
-	fmt.Fprintln(w, "  common flags: -q/--quiet, --json, -n/--dry-run")
+	fmt.Fprintln(w, "  common flags: -q/--quiet, --json, -n/--dry-run, --uncapped")
 }
 
 // runHelp is the `dev help` command.

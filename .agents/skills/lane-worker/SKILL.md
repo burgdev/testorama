@@ -22,11 +22,13 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   <Focus> <pkg>` for focused gates (or `./devtool` after `just
   dev-build`), `dev build`, `dev check`, `dev web ...`; `--quiet` and
   `--json` for your result lines, the full log to a file under
-  `$TMPDIR/<lane>-logs/`. `just lint`, `just sqlc`, `just visual` and
-  `just audit-sheets` stay direct until the devtool wraps them.
-- **THE BOX (the owner's rulings, 2026-12-03)**: export
-  `GOFLAGS=-p=4 GOMAXPROCS=4` before every go command (a quarter of
-  the box per compile, the same results); `just lint` ONCE, at the
+  `$TMPDIR/<lane>-logs/`; `dev lint`, `dev sqlc`, `dev visual` and `dev
+  audit-sheets` wrap the rest. The devtool caps your compile at four
+  workers; the heavy gates take a machine-wide compile slot of two.
+- **THE BOX (the owner's rulings, 2026-12-03)**: run the devtool (it
+  caps your compile at four workers: the same results, a quarter of
+  the box; `just` direct only for what it does not wrap, and then
+  export `GOFLAGS=-p=4 GOMAXPROCS=4` yourself); `dev lint` ONCE, at the
   very end, never mid-work; never two compile-heavy gates at once in
   your own lane (build, then typecheck, then the specs, then the
   journey); the web tools with capped workers (`vitest --maxWorkers=3`,

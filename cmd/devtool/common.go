@@ -26,9 +26,10 @@ import (
 // common flag set, POSIX long + short via pflag — the EXISTING dep, not
 // stdlib flag: the owner's ruling 2026-11-22).
 type commonOpts struct {
-	Quiet  bool // -q, --quiet: tails only
-	JSON   bool // --json: structured result
-	DryRun bool // -n, --dry-run: print the underlying command, run nothing
+	Quiet    bool // -q, --quiet: tails only
+	JSON     bool // --json: structured result
+	DryRun   bool // -n, --dry-run: print the underlying command, run nothing
+	Uncapped bool // --uncapped: no compile budget (cap.go): drop GOMAXPROCS and every -p from GOFLAGS
 }
 
 // addCommonFlags wires the common flags into a command's flag set.
@@ -36,6 +37,7 @@ func addCommonFlags(fs *pflag.FlagSet, opts *commonOpts) {
 	fs.BoolVarP(&opts.Quiet, "quiet", "q", false, "tails only (suppress streaming output)")
 	fs.BoolVar(&opts.JSON, "json", false, "structured result: {ok, duration, tail, links}")
 	fs.BoolVarP(&opts.DryRun, "dry-run", "n", false, "print the underlying command, run nothing")
+	fs.BoolVar(&opts.Uncapped, "uncapped", false, "no compile cap: drop GOMAXPROCS and every -p from GOFLAGS (the quiet window)")
 }
 
 // newFlagSet builds a command's flag set named after it.

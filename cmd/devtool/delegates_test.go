@@ -93,6 +93,62 @@ func TestPlanBuild(t *testing.T) {
 	}
 }
 
+// TestPlanWrappers pins R-C3's mappings (openspec add-compile-slot):
+// each wrapper delegates to the right recipe, and each refuses what the
+// recipe cannot carry.
+func TestPlanWrappers(t *testing.T) {
+	cases := []struct {
+		name   string
+		plan   func([]string, *commonOpts) (runRecipePlan, error)
+		args   []string
+		want   []string
+		wantEr string
+	}{
+		{name: "lint", plan: planLint, want: []string{"lint"}},
+		{name: "lint refuses an argument", plan: planLint, args: []string{"fix"}, wantEr: "lint: unexpected argument"},
+		{name: "sqlc", plan: planSqlc, want: []string{"sqlc"}},
+		{name: "sqlc diff", plan: planSqlc, args: []string{"diff"}, want: []string{"_sqlc-check"}},
+		{name: "sqlc refuses another word", plan: planSqlc, args: []string{"generate"}, wantEr: "sqlc: unknown argument"},
+		{name: "sqlc refuses two words", plan: planSqlc, args: []string{"diff", "x"}, wantEr: "sqlc: one argument at most"},
+		{name: "visual", plan: planVisual, want: []string{"visual"}},
+		{name: "visual update", plan: planVisual, args: []string{"update"}, want: []string{"visual", "update"}},
+		{name: "visual refuses another word", plan: planVisual, args: []string{"refresh"}, wantEr: "visual: unknown argument"},
+		{name: "audit-sheets", plan: planAuditSheets, want: []string{"audit-sheets"}},
+		{name: "audit-sheets run and args, each its own element", plan: planAuditSheets,
+			args: []string{"p-after", "light", "1440,390"}, want: []string{"audit-sheets", "p-after", "light", "1440,390"}},
+		{name: "audit-sheets refuses a space inside an argument", plan: planAuditSheets,
+			args: []string{"light dark"}, wantEr: "audit-sheets: argument \"light dark\" holds whitespace"},
+		{name: "audit-sheets flags first", plan: planAuditSheets,
+			args: []string{"--quiet", "p-after"}, want: []string{"audit-sheets", "p-after"}},
+	}
+	for _, c := range cases {
+		var opts commonOpts
+		plan, err := c.plan(c.args, &opts)
+		switch {
+		case c.wantEr != "":
+			if err == nil || !strings.Contains(err.Error(), c.wantEr) {
+				t.Errorf("%s: err = %v, want ~ %q", c.name, err, c.wantEr)
+			}
+		default:
+			if err != nil {
+				t.Errorf("%s: unexpected err %v", c.name, err)
+				continue
+			}
+			if !reflect.DeepEqual(plan.JustArgs, c.want) {
+				t.Errorf("%s: JustArgs = %v, want %v", c.name, plan.JustArgs, c.want)
+			}
+		}
+	}
+	// The quiet flag of the last case parsed into the options.
+	var opts commonOpts
+	if _, err := planAuditSheets([]string{"--quiet"}, &opts); err != nil || !opts.Quiet {
+		t.Errorf("audit-sheets: --quiet: quiet=%v err=%v", opts.Quiet, err)
+	}
+	if _, err := planAuditSheets([]string{"--uncapped"}, &opts); err != nil || !opts.Uncapped {
+		t.Errorf("audit-sheets: --uncapped: uncapped=%v err=%v", opts.Uncapped, err)
+	}
+}
+
 func TestPlanRelease(t *testing.T) {
 	var opts commonOpts
 	plan, err := planRelease(nil, &opts)
