@@ -4555,3 +4555,23 @@ governor still `powersave` (the owner's command stands), the demo 200,
 the inhibitor held, the tree clean and pushed. The Claude window
 reopens at 01:40: owed then are the two re-confirmations and R9b's
 re-review after its fix round.
+
+## A landing accident found and corrected (2026-12-04, 00:55)
+
+THE MICRO LANE (17d089bb) found `TestAPIVersionFixtureGate` RED at
+HEAD: the server-close landing (5bf61b23) had REVERTED all three files
+of the morning's fix-api-version-gate landing (e7d94975: the two
+goldens' `"defects": []` line and the registry's alpha comment): the
+lane's clone was cut before that landing and its fix-round merge
+resolution carried the older files, and the master's landing check ran
+the server-close pins, not the fixture gate. CORRECTED at the commit
+above: the three files restored byte-identical to e7d94975; the gate
+`ok 17.3s`; vet green. THE LESSON, now a landing rule: a landing that
+touches `internal/server` runs the fixture gate by name in its
+committed-tree check, beside its own pins; and the quiet-window battery
+is not optional. THE MICRO LANE's report: two lineages (A on the
+branch: the rail's Preferences fix first, red then green with the
+pair; the Docusaurus key; the sqlc pin comment; B on R9b's tree: the
+OpenAPI wording regenerated through `dev openapi` plus the dated docs
+copy the docs build forces; the R9b citations re-pinned; the badge
+dropping off merged rows); its GLM review owed (A now; B with R9b's).
