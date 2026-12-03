@@ -170,7 +170,7 @@ in this change's text or code.
       `$HOME/.tmp-ci/plc-logs/`. THE CALLERS: none edited; `git diff
       --cached -- internal/server/` empty before the commit. STOPPED
       BEFORE TASK 2 (the sonnet review is the master's).
-- [ ] 2. THE CODE REVIEW (sonnet, `review-medium`, fresh context,
+- [x] 2. THE CODE REVIEW (sonnet, `review-medium`, fresh context,
       against the diff of task 1 and this spec; product code, the
       ruling of 2026-12-03 item 1). It reads: the fallback's order in
       both constructors and that the field is never nil; that the two
@@ -186,10 +186,16 @@ in this change's text or code.
       `want` buffer alone, `dflt` empty at the end), the four mutants'
       reds with their logs, the red on today's tree, and the zones (no
       file outside C and P). Fix-first verdicts get a fix round, then a
+
+      DONE (2026-12-03; the record
+      `_work/briefs/code-review-plugin-logger-carry.round1.md`): APPROVED;
+      the pin green three times under race, RED on the pre-fix tree, the
+      four mutants each red on its own cells and restored by sha256; the
+      citation drift at HEAD true (`lint-baseline.txt:51`, not `:52`).
       short re-read. ORACLE: the review record
       (`_work/briefs/code-review-plugin-logger-carry.round1.md`) and,
       if fixes, the re-read's note.
-- [ ] 3. THE LANDING (zone: strict pathspec, the three files of task 1
+- [x] 3. THE LANDING (zone: strict pathspec, the three files of task 1
       and this change's directory, nothing else; the master's). The
       staged-diff check before the commit stays as the guard (design 3's
       precondition): `git diff --cached -- internal/plugin/dispatch.go
@@ -207,6 +213,11 @@ in this change's text or code.
       lint wave's Q-M2 BLOCKED note closes with this commit (the
       owner's "Yes" and the landing's hash beside it). The DONE note
       carries: the pin's red on today's tree and green after, the four
+
+      DONE (2026-12-03, the master: landed by strict pathspec at 14f3016c
+      (6 files, +297/-11; build, vet and the dispatcher families green on
+      the working tree); the baseline lowered in the consecutive commit;
+      archived after).
       mutants' reds, the baseline's lowered key. ORACLE: the committed
       tree green, the DONE note, `npx --no-install openspec validate
       fix-plugin-logger-carry --strict` valid until the archive,
