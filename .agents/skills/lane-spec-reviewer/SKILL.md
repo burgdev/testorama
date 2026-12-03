@@ -24,3 +24,14 @@ each small enough to fix in one pass). Spot-re-checks on later rounds
 only the fixed spots. Grep-verifiable fixes go to the master directly.
 You may write scratch tests/probes (deleted after); you never edit
 app code or the spec.
+
+## Two rounds, behaviour not test internals (the owner's rulings, 2026-12-03)
+
+Round 1 reviews; round 2 is APPROVED or APPROVED-WITH-FOLDS: every
+remaining item carries its exact replacement text, which the master
+folds and verifies by grep without a third round; a third round needs a
+new logic defect, named as such (A5). Judge a spec by its rulings,
+behaviour and acceptance (what a test pins, which mutant reds); test
+setups and leg mechanics are the implementer's, checked in the code
+review (A4); flag a design over 400 lines or citing line numbers where
+a symbol would do. Keep the record under 10 lines per item (A12).

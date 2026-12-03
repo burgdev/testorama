@@ -11,7 +11,10 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
 - **Zone law**: touch ONLY your brief's zone (the change's zone map or
   the design system's zones.md). Shared files are named hand-overs;
   flag anything outside, never edit it silently.
-- **Never commit.** The master lands with pathspecs.
+- **Never commit.** The master lands with pathspecs. You are PARKED,
+  not archived, until your change lands: expect your own fix round
+  (A7). Test mechanics (setups, legs) are yours: the spec states what a
+  test pins and which mutant reds (A4).
 - **Resume, don't restart**: continuation lanes `git diff` the zone,
   verify the predecessor's claims, complete the remainder; report
   DONE-BY-PREDECESSOR (how verified) vs COMPLETED-BY-ME, honestly.
