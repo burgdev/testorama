@@ -6,15 +6,12 @@
 # fix-lint-mechanical, fix-lint-resources, fix-lint-context,
 # fix-lint-gosec; the last deletes this file and the script.
 # Born 2026-11-29 at 91c6928c: 2487 findings in 193 keys.
-# Regenerated 2026-12-03 at 14f3016c: 565 findings in 59 keys.
+# Regenerated 2026-12-03 at 1612477d: 547 findings in 48 keys.
 cmd/devtool gosec 17
 cmd/gendocs-cli gosec 4
-cmd/gendocs-cli noctx 1
 cmd/testo-client gosec 4
 cmd/testorama-srv gosec 13
-cmd/testorama-srv noctx 1
 internal/apiclient gosec 4
-internal/auth contextcheck 4
 internal/auth gosec 15
 internal/blobledger gosec 2
 internal/config gosec 28
@@ -32,25 +29,18 @@ internal/ingest errcheck 3
 internal/ingest gosec 39
 internal/ingest rowserrcheck 1
 internal/ingest sqlclosecheck 1
-internal/live contextcheck 1
 internal/live gosec 4
 internal/model gosec 2
 internal/netguard gosec 9
-internal/offline contextcheck 1
 internal/offline gosec 42
-internal/offline noctx 1
-internal/ops contextcheck 1
 internal/ops errcheck 1
 internal/ops gosec 14
 internal/ops nolintlint 2
 internal/ops rowserrcheck 3
 internal/ops sqlclosecheck 1
-internal/plugin contextcheck 1
 internal/plugin gosec 23
-internal/plugin noctx 1
 internal/plugin/gendocs gosec 2
 internal/plugin/testplugin gosec 13
-internal/plugin/testplugin noctx 1
 internal/query errcheck 3
 internal/query rowserrcheck 2
 internal/query sqlclosecheck 1
@@ -63,6 +53,5 @@ internal/storage gosec 21
 internal/tracker gosec 2
 internal/triage gosec 19
 internal/tui gosec 29
-internal/tui noctx 5
 internal/units gosec 2
 internal/version gosec 4
