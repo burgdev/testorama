@@ -4274,3 +4274,39 @@ GLM'S CEILING MEASURED: nine concurrent lanes drew TWO 429s (code 1302,
 fix round and the server-red-set spec draft are QUEUED for the next
 free slots. RUNNING: gosec Z5, context Z7, anatomy E, the db-template
 helper, R9b's zone S, the Q-M2 fix, gosec Z6's review.
+
+## Gosec Z6 landed with the first GLM review; R9b's S in, A and W open; the Q-M2 spec approved (2026-12-03, 11:30)
+
+THE FIRST GLM REVIEW UNDER RULING 1 (41a01e77; the record
+`_work/briefs/code-review-lint-gosec-z6.round1.md`): APPROVED, by
+mutation in a clone of its own (the 23 directives stripped and exactly
+23 findings at their sites with the directives' own rules; the 11 fixes
+red before and gone after; the reconciliation's 4 GONE proven by
+75111c36's diff; the keys on a fresh cache; M-G5 re-planted), three
+non-blocking notes (two directive reasons under-stated: the ad-hoc cwd
+branch of `defaultStatePath`, the harness's `-skip-build` reuse;
+`runTimed`'s logs at 0644 beside the 0600 `serve.log`), and an honest
+list of what it could not verify. GOSEC Z6 LANDED (c2750659; the
+baseline lowered at 73f09af6): THE DEBT LIST READS 567 FINDINGS IN 60
+KEYS (1618 in 161 at the day's start).
+
+R9B ZONE S IN (5066eb6a at ad14ee5b, its tip ad55f89a: the wiring, the
+four handlers, the OpenAPI rows and the regenerated golden, six oracles
+red first; THE SEAM, task 5's four route-table lines, staged apart in
+zone A's file because the HTTP oracles could not run without them: the
+design's order had the dependency the other way round; THE MASTER'S
+RULING: A's lane takes that commit as its start). ITS ONE STOP, RULED:
+the merge of the branch's tip conflicts in ONE generated hunk
+(`models.go`'s `CustomPattern`: zone D carries 00060's columns, the
+branch's `just sqlc` run has no 00060): at the landing the master
+appends `"internal/db/migrations/00060_plugin_rules.sql"` to
+`sqlc.yaml`'s schema list and runs `just sqlc` (proven byte-identical to
+zone D's files in the lane's scratch clone), NEVER a hand merge; the
+`sqlc.slice()` rewrite of `pluginRuleRowsTx` rides the final fix round
+(ruling 6). ZONES A (8e1952f8) AND W (0c1776d2) OPEN on S's clone.
+
+THE Q-M2 SPEC APPROVED (its round 2, 8692e800; the fold 5afe0bc5): THE
+IMPLEMENTATION OPEN on GLM (5b9cc2c6, with the citation drift at HEAD
+in its brief, as the reviewer asked). F's sonnet re-read separating
+load timeouts from the base's reds at load 50. QUEUED for GLM slots:
+Q-M1's fix round and the server-red-set spec draft.

@@ -1012,6 +1012,12 @@ backticks, and is better described.
       (Z3's precedent); no finding sat on them. The linter's lock kept
       private by a private TMPDIR; no collision met (the load 44 to 68
       during the readings: the lanes beside).
+      (THE Z6 HALF LANDED 2026-12-03, the master: the code 8dba614c
+      applied by pathspec; THE FIRST REVIEW UNDER THE OWNER'S RULING 1,
+      a fresh-context GLM review by mutation,
+      `_work/briefs/code-review-lint-gosec-z6.round1.md` APPROVED, its
+      three non-blocking notes on the ledger; the baseline lowered
+      through the gate at 73f09af6: 567 findings in 60 keys.)
 
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 547 findings, 125 files; the
       longest lane; the master may land it in two or three strict
