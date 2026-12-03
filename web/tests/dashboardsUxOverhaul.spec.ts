@@ -4,20 +4,41 @@
  *
  *   - ONE save on the leave bar's Save (one PUT, one toast, one nav)
  *   - ONE primary Edit button (the tab strip's; the board header's is gone)
- *   - the filter bar DIRECTLY under the tabs (before the title, before
- *     the widget grid — DESIGN.md §4.1 / the refactoring design's strip
- *     composition)
+ *   - the filter bar UNDER the header, which is the first content row
+ *     under the tabs (openspec add-ui-page-anatomy task 3.C REVERSES the
+ *     ux-overhaul's "directly under the tabs": DESIGN.md "Page anatomy",
+ *     Board; the 390 cell's title was the third row and truncated)
  *   - an empty board renders the teaching EmptyState with the Edit verb;
- *     the footer pluralizes ("1 widget", never "1 widgets")
- *   - Esc exits the bare/TV board (focus mode still wins when active)
+ *     the HEADER's count pluralizes ("1 widget", never "1 widgets"; the
+ *     footer line moved into the header's count/meta)
+ *   - Esc exits the bare/TV board (focus mode still wins when active; the
+ *     alias exit drops only the chrome-off part: `tv` stays, useZen.ts)
  *   - a dirty draft arms beforeunload; the leave bar takes focus on the
  *     safe action (Keep editing) and Esc keeps editing
+ *
+ * THE MOUNT (openspec fix-web-red-set task 5; the quarantine rows 84 to
+ * 91): three causes. (1) The dashboards store's load() awaits the prefs
+ * engine, which parks every waiter while the auth store sits at its
+ * cold-boot 'loading': the mount settles a PRINCIPAL (a key without
+ * maintain reach) first. (2) The layer stack's ROUTER BINDING
+ * (composables/useLayerRouter.ts) lives in main.ts since S6b, so a bare
+ * harness carries no guard and a router.push never raised the ask: the
+ * leave-bar tests raise it the way the binding does, through the stack's
+ * own askTopDirtyLayer() (ui/layers.ts); the traversal block itself stays
+ * the binding's spec (tests/ui/useLayerRouter.spec.ts). (3) The Esc zen
+ * exit is the SHELL's global key (App.vue's installGlobalKeys: the
+ * registry's one owner, ui/keys.ts): the harness registers the shell's
+ * half of the grammar as App.vue does, so Esc exits zen as in the app.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { toastsOf, waitForFact } from './helpers/stableFact'
+import { useAuthStore } from '@/stores/auth'
+import { askTopDirtyLayer, openLayers } from '@/components/ui/layers'
+import { installGlobalKeys } from '@/components/ui/keys'
+import { useZen } from '@/composables/useZen'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -100,16 +121,40 @@ afterEach(() => {
 async function boot(at: string) {
   const pinia = createPinia()
   setActivePinia(pinia)
+  useAuthStore().$patch({ status: 'principal', profile: { kind: 'key', id: 'k1', name: 'key', scopes: [], projects: [] } as never })
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(at)
   await router.isReady()
-  const harness = defineComponent({ template: '<router-view />' })
+  // the SHELL's half of the key grammar (App.vue's installGlobalKeys): the
+  // Esc zen exit is the global binding's, gated on the empty stack
+  let unregister: (() => void) | undefined
+  const harness = defineComponent({
+    setup() {
+      const zen = useZen()
+      unregister = installGlobalKeys({
+        help: () => {},
+        filter: () => {},
+        zen: () => zen.toggle(),
+        zenEsc: () => zen.active.value && openLayers().length === 0,
+        goTo: () => {},
+        yieldSurface: () => false,
+      })
+      return {}
+    },
+    template: '<router-view />',
+  })
   const w = mount(harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
   await flushPromises()
   await nextTick()
   await flushPromises()
   await new Promise((resolve) => setTimeout(resolve, 40))
   await flushPromises()
+  const u = unregister
+  const origUnmount = w.unmount.bind(w)
+  w.unmount = () => {
+    u?.()
+    origUnmount()
+  }
   return { router, w }
 }
 
@@ -122,18 +167,14 @@ async function dirtyViaPalette(w: ReturnType<typeof mount>) {
 }
 
 describe('blocker 3: the leave bar saves ONCE', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 84):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Save-and-leave issues exactly ONE PUT, one toast, and follows the original target', async () => {
+  it('Save on the leave bar issues exactly ONE PUT, one toast, and returns to the view route', async () => {
     world({ boards: [board('me1', 'personal', W2, 'Nightly'), board('p2', 'project', W2, 'Mobile')] })
     const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
     expect(w.find('[data-testid="builder-grid"]').exists()).toBe(true)
     await dirtyViaPalette(w)
-    // leave: blocked, the inline bar rises
-    await router.push('/projects/demo/dashboards/p2')
+    // the stack is asked (what the binding does on a blocked traversal):
+    // the inline bar rises
+    expect(askTopDirtyLayer()).toBe(true)
     await flushPromises()
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(true)
     await w.find('[data-testid="unsaved-save"]').trigger('click')
@@ -147,7 +188,8 @@ describe('blocker 3: the leave bar saves ONCE', () => {
     await waitForFact('exactly one "Dashboard saved" toast', () => {
       expect(toastsOf(w).filter((t) => t.text === 'Dashboard saved')).toHaveLength(1)
     })
-    expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'p2' })
+    expect(router.currentRoute.value.name).toBe('board')
+    expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'me1' })
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(false)
     w.unmount()
   })
@@ -159,41 +201,37 @@ describe('major 8: one Edit surface', () => {
     const { w } = await boot('/projects/demo/dashboards/p1')
     const edits = w.findAll('[data-testid="dashboard-edit"]')
     expect(edits).toHaveLength(1)
-    // it is the strip's right cluster button, not a board-header twin
+    // it is the strip's right cluster button, not a board-header twin (the
+    // header is TorPageHeader, with no actions slot at all)
     expect(edits[0].element.closest('.right')).toBeTruthy()
-    expect(w.find('header.head').find('[data-testid="dashboard-edit"]').exists()).toBe(false)
+    expect(w.find('header.tor-page-header [data-testid="dashboard-edit"]').exists()).toBe(false)
+    expect(w.find('header.tor-page-header [role="toolbar"]').exists()).toBe(false)
     w.unmount()
   })
 })
 
-describe('major 8: the filter bar sits DIRECTLY under the tabs', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 85):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the filter bar precedes the board title and the widget grid', async () => {
+describe('major 8 (REVERSED by add-ui-page-anatomy task 3.C): the filter bar sits UNDER the header', () => {
+  // row 85's old body pinned the ux-overhaul's "the filter bar precedes
+  // the board title"; the Board anatomy reverses it (DESIGN.md "Page
+  // anatomy": the strip, then the header, then the bar, then the grid)
+  it('the header precedes the filter bar, which precedes the widget grid (the title is the first content row under the strip)', async () => {
     world({ boards: [board('p1', 'project', W2, 'Health')] })
     const { w } = await boot('/projects/demo/dashboards/p1')
     const bar = w.find('[data-testid="board-filter-bar"]')
     const grid = w.find('[data-testid="dashboard-grid"]')
-    const title = w.find('header.head .title')
+    const header = w.find('[data-testid="board-header"]')
     expect(bar.exists()).toBe(true)
     expect(grid.exists()).toBe(true)
-    // DOM order: filter bar BEFORE the title header and the grid
-    expect(bar.element.compareDocumentPosition(title.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(header.exists()).toBe(true)
+    // DOM order: the header BEFORE the filter bar BEFORE the grid
+    expect(header.element.compareDocumentPosition(bar.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(bar.element.compareDocumentPosition(grid.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     w.unmount()
   })
 })
 
 describe('major 8: the empty board teaches instead of blanking', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 86):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a widget-less board renders the EmptyState with the Edit verb; the verb opens edit mode', async () => {
+  it('a widget-less board renders the EmptyState with the Edit verb; the verb opens edit mode', async () => {
     world({ boards: [board('me1', 'personal', [], 'Nightly')] })
     const { router, w } = await boot('/projects/demo/dashboards/me1')
     const empty = w.find('[data-testid="board-empty"]')
@@ -207,36 +245,27 @@ describe('major 8: the empty board teaches instead of blanking', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 87):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call text on an empty DOMWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a PROJECT board the caller cannot maintain offers the fork verb (Edit a copy)', async () => {
+  it('a PROJECT board the caller cannot maintain offers the fork verb (Edit a copy)', async () => {
     world({ boards: [board('p1', 'project', [], 'Health')] })
     const { w } = await boot('/projects/demo/dashboards/p1')
     expect(w.find('[data-testid="board-empty-edit"]').text()).toContain('Edit a copy')
     w.unmount()
   })
 
-  it('the footer pluralizes: 1 widget / 2 widgets (never "1 widgets")', async () => {
+  it('the header\'s count pluralizes: 1 widget / 2 widgets (never "1 widgets"); no footer line renders under the grid', async () => {
     world({ boards: [board('me1', 'personal', W2.slice(0, 1), 'One'), board('me2', 'personal', W2, 'Two')] })
     const { w } = await boot('/projects/demo/dashboards/me1')
-    expect(w.find('.foot-meta').text()).toMatch(/1 widget · updated/)
+    expect(w.find('[data-testid="tor-page-header-count"]').text()).toMatch(/^1 widget/)
+    expect(w.find('.foot-meta').exists()).toBe(false)
     w.unmount()
     const { w: w2 } = await boot('/projects/demo/dashboards/me2')
-    expect(w2.find('.foot-meta').text()).toMatch(/2 widgets · updated/)
+    expect(w2.find('[data-testid="tor-page-header-count"]').text()).toMatch(/^2 widgets/)
     w2.unmount()
   })
 })
 
 describe('major 8: Esc exits the bare/TV board', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 88):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected '0' to be undefined, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Esc on a bare board returns to nav-on, filters riding along', async () => {
+  it('Esc on a bare board returns to nav-on, filters riding along', async () => {
     world({ boards: [board('p1', 'project', W2, 'Health')] })
     const { router, w } = await boot('/projects/demo/dashboards/p1?nav=0&v.label.platform=im910')
     expect(w.find('[data-testid="board-bare-header"]').exists()).toBe(true)
@@ -248,25 +277,26 @@ describe('major 8: Esc exits the bare/TV board', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 89):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected '0' to be undefined, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Esc in TV mode exits both tv and nav', async () => {
+  it('Esc in TV mode exits the chrome-off state and keeps tv (the surface\'s own state)', async () => {
     world({ boards: [board('p1', 'project', W2, 'Health')] })
     const { router, w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1')
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
+    // the alias exit drops ONLY the chrome-off part (nav=0): `tv=1` stays,
+    // the surface's own state (useZen.ts's header law, DashboardBoardView
+    // exitBare); row 89's old body expected both gone, against the product
     expect(router.currentRoute.value.query.nav).toBeUndefined()
-    expect(router.currentRoute.value.query.tv).toBeUndefined()
+    expect(router.currentRoute.value.query.tv).toBe('1')
     w.unmount()
   })
 
   it('Esc aimed at a text-entry surface never exits the bare board', async () => {
     world({ boards: [board('p1', 'project', W2, 'Health')] })
     const { router, w } = await boot('/projects/demo/dashboards/p1?nav=0')
+    // the registry's filter law (ui/keys.ts escHeldByTextValue): a text
+    // entry WITH a value consumes the first Esc; an empty one passes it on
     const input = document.createElement('input')
+    input.value = 'draft'
     document.body.appendChild(input)
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
@@ -276,12 +306,7 @@ describe('major 8: Esc exits the bare/TV board', () => {
 })
 
 describe('major 8: the dirty-draft close guard and the leave bar focus', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 90):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a dirty draft arms beforeunload; a clean draft does not', async () => {
+  it('a dirty draft arms beforeunload; a clean draft does not', async () => {
     world({ boards: [board('me1', 'personal', W2, 'Nightly')] })
     const { w } = await boot('/projects/demo/dashboards/me1/edit')
     // clean: the browser close is not guarded
@@ -300,16 +325,11 @@ describe('major 8: the dirty-draft close guard and the leave bar focus', () => {
     expect(ev.defaultPrevented).toBe(false)
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 91):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the leave bar takes focus on Keep editing, and Esc keeps editing (the safe action)', async () => {
+  it('the leave bar takes focus on Keep editing, and Esc keeps editing (the safe action)', async () => {
     world({ boards: [board('me1', 'personal', W2, 'Nightly'), board('p2', 'project', W2, 'Mobile')] })
     const { router, w } = await boot('/projects/demo/dashboards/me1/edit')
     await dirtyViaPalette(w)
-    await router.push('/projects/demo/dashboards/p2')
+    expect(askTopDirtyLayer()).toBe(true)
     await flushPromises()
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(true)
     await nextTick()

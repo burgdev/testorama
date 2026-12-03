@@ -545,9 +545,42 @@ closeout is the opus cross-surface pass (task 5).
       task 3's note; the defect header's swap onto TorDetailHeader PAID
       AS A RECORDED EXCEPTION, design 9, the swap carried to after A2.)
 
-- [ ] 3. ZONES A2 AND C (beside each other; design 6). Both wait for
+- [x] 3. ZONES A2 AND C (beside each other; design 6). Both wait for
 
-      **3.A2 LANDED (2026-12-03, the master).** The lane 1a3a9cb5 at bc29e03d
+            **3.C LANDED (2026-12-03, the master).** The lane f95c3802 at 4e0deff8
+      (round 0, 31 files), its fix rounds fe38b75e (9a28cd7d: the bar
+      ONE row, the two verbs at 390, the cards' lines, the `block` option
+      on `TorEmptyState` LICENSED additive and default off, `tor-btn`
+      primary), d7fe9ec7 (03d7b77d: the "stored chart preference invalid"
+      notice restored and pinned, "0 points", the ellipsis, the popover's
+      footer, the delta's scenario), 367c005c (f715fbcd: the door for an
+      UNPINNED board in the wide More popover with its pin) and
+      451d1108 (f0d4c3a4: R1, `spaceRouting.spec.ts` reading the END
+      state), rebased onto 1c0d5385; applied by pathspec with
+      `migratedViews.ts` merged additively beside A2's entries (40
+      files, +2809/-1271). THE OPUS UI ROUNDS
+      (`_work/briefs/ui-review-anatomy-c.round1.md` FIX-FIRST,
+      `.round2.md` APPROVED with N1) and THE SONNET REVIEW AND RE-READ
+      (`_work/briefs/code-review-anatomy-c.round1.md` FIX-FIRST on the
+      unpinned door, `.round2.md` APPROVED). THE REVERSAL of step 3
+      recorded in design 10 (21e8cb46). THE MASTER'S RULING on the
+      landing's stop: `spaceRouting.spec.ts` asserted the MID-NAVIGATION
+      path against the letter's own ruling (design 1: project-home
+      redirects onto the default board), against the product
+      (`ProjectHomeRedirect.vue:29`, f0bc8040, byte-identical at base and
+      HEAD) and against its own title; the lane's R1 (the shell
+      pre-warmed, the END state asserted) applied as a ZONE EXTENSION of
+      this one spec for this landing, fix-web-red-set's owner told; its
+      sibling tests' 20 s wall-clock timeouts under load are that spec's
+      pre-existing shape (named in the lane's J1). THE FULL `just check
+      web` AT THE LANDING: the two base-tree reds alone
+      (`mobileReportCompact`, `reportBackNavigation`), 280 files green.
+      ON THE CLOSEOUT LIST: the KPI tiles' 1970 date when the filter
+      matches no run; a stray divider after Env at 390; the
+      `TorDetailHeader` level-2 menu row (zone P); the build stamp
+      unmasked in the baselines.
+
+**3.A2 LANDED (2026-12-03, the master).** The lane 1a3a9cb5 at bc29e03d
       (round 0), its fix rounds 4b0f6ae5 (a4259e16: the `hang` on
       `TorListRow`, zone P, LICENSED additive and default off; the copy
       rules; the Description card; 36 pairs) and c62d5c3a (9c3b7059: the

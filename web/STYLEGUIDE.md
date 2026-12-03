@@ -87,7 +87,7 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorNewItemsPill.vue` | [TorNewItemsPill](styleguide/TorNewItemsPill.md) | §8.5's new-items law (with `useLiveList` — arrivals never shift rows) |
 | `ui/TorLiveDot.vue` | [TorLiveDot](styleguide/TorLiveDot.md) | the ONE live connection dot (states of `stores/live.ts`'s `conn`) |
 | `ui/TorIcon.vue` | [TorIcon](styleguide/TorIcon.md) | the one icon path (every glyph in the app: two sources behind one registry, one stroke, the 12/14/16/20/24 ladder — the ~140 direct `allureIcons.*` bypasses and the nine hand-picked sizes) |
-| `ui/TorEmptyState.vue` | [TorEmptyState](styleguide/TorEmptyState.md) | the page state ladder's EMPTY rung |
+| `ui/TorEmptyState.vue` | [TorEmptyState](styleguide/TorEmptyState.md) | the page state ladder's EMPTY rung; `block` (off by default) lets the body span the state's width for a create flow in the slot (the dashboards landing) |
 | `ui/TorErrorState.vue` | [TorErrorState](styleguide/TorErrorState.md) | the page state ladder's ERROR rung |
 | `ui/TorResourceState.vue` | [TorResourceState](styleguide/TorResourceState.md) | the page state ladder's TOP rung — absent/errored resource pages |
 | `ui/TorSkeleton.vue` | [TorSkeleton](styleguide/TorSkeleton.md) | the page state ladder's LOADING rung (the `.tor-shimmer` carrier) |

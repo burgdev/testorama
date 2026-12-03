@@ -138,7 +138,9 @@ record, item 2); NO `TorToolbarMore` of its own: the strip's
 active-tab menu covers every verb the title-row menu had) →
 `TorFilterBar` (the
 `DashboardFilterBar`, which carries the view's `TorFilter`, inside it
-as the search row; Group by in the `quick` slot) → the widget grid
+as the search row; Group by at the search row's right end: the bar is
+one row (the delta's letter; the board has no quick row of its own)
+→ the widget grid
 (one card frame, radius 10). Master: the board (the only one). The
 order of the work is design 6's lane C.
 

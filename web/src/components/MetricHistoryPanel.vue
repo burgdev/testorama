@@ -11,6 +11,13 @@
  * auto-proposed default) is the PRESENTATION layer; composeOption injects
  * the series data and applies the render-sanitize pass (tooltip richText
  * — stored prefs are function-safe, NOT HTML-safe).
+ *
+ * THE SECTION GRAMMAR (openspec add-ui-page-anatomy, task 3.C; design 3,
+ * L27): the plot's heading is a TorSection (an h3 at sm/600, sentence
+ * case; the metric's name, "n points" as its count badge, the unit and
+ * the breakdown as the facts line under it), the card frame where the
+ * plot is one unit. The hand `.plot-title` rule (an h3 at md/600, a
+ * title-named class: L27's finding) is retired.
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -26,6 +33,8 @@ import type {
 import { normalizeGroups, OptionUnsafeError, composeOption } from '@/lib/metricCharts'
 import { runStripPoints } from '@/lib/caseHealth'
 import MetricPlot from './MetricPlot.vue'
+import TorSection from '@/components/ui/TorSection.vue'
+import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
@@ -312,6 +321,21 @@ const composed = computed<Composed>(() => {
 const option = computed(() => composed.value.chart)
 const prefNotice = computed(() => composed.value.notice)
 
+/** the plot's facts line (TorMetaLine: the unit, the breakdown, the
+ *  quarantined points; a hole drops). Two entries stand in for what the
+ *  hand sub-line said before L27 (fix round 2, the opus UI re-review of
+ *  record): "0 points" when the count badge hides zero (TorSection's
+ *  law), and the notice when the server rejected the stored preference
+ *  (ChartView.invalid: the default is in effect, and the reader is told
+ *  why) — its last clause, dropped in the conversion */
+const plotFacts = computed<(string | false)[]>(() => [
+  series.value && series.value.total === 0 ? '0 points' : false,
+  activeMetric.value?.units?.length ? `unit: ${activeMetric.value.units.join('/')}` : false,
+  groupByFull.value ? `grouped by ${groupByFull.value}` : false,
+  series.value?.metric.quarantined ? `⚠ ${series.value.metric.quarantined} quarantined (unit drift)` : false,
+  chart.value?.invalid ? 'stored chart preference invalid: default applied' : false,
+])
+
 // --- status overlay ----------------------------------------------------------------
 
 const strip = computed(() => runStripPoints(history.value))
@@ -394,32 +418,21 @@ function runStatusColor(status: string): string {
         </label>
       </div>
 
-      <div class="plotcard">
-        <div class="plot-head">
-          <h3 class="plot-title">
-            {{ name }}
-            <span
-              v-if="activeMetric?.units?.length"
-              class="plot-unit"
-            >· {{ activeMetric.units.join('/') }}</span>
-            <span
-              v-if="groupByFull"
-              class="plot-group"
-            >· grouped by {{ groupByFull }}</span>
-          </h3>
-          <p
-            v-if="series"
-            class="plot-sub tor-nums"
-          >
-            {{ series.total }} point{{ series.total === 1 ? '' : 's' }}
-            <template v-if="series.metric.quarantined">
-              · ⚠ {{ series.metric.quarantined }} quarantined (unit drift)
-            </template>
-            <template v-if="chart?.invalid">
-              · stored chart preference invalid: default applied
-            </template>
-          </p>
-        </div>
+      <!-- THE PLOT as one unit (the section grammar): TorSection card,
+           the metric's name the heading, "n points" the count badge, the
+           unit and the breakdown the facts line -->
+      <TorSection
+        class="plotcard"
+        :title="name"
+        :count="series ? { n: series.total, noun: 'point' } : undefined"
+        card
+        data-testid="metric-history-plot"
+      >
+        <TorMetaLine
+          v-if="plotFacts.some(Boolean)"
+          class="plot-facts"
+          :items="plotFacts"
+        />
         <p
           v-if="prefNotice"
           class="pref-note"
@@ -456,7 +469,7 @@ function runStatusColor(status: string): string {
             />
           </span>
         </div>
-      </div>
+      </TorSection>
     </template>
   </section>
 </template>
@@ -515,37 +528,14 @@ export default { name: 'MetricHistoryPanel' }
   color: var(--color-text-primary);
   font-size: var(--tor-text-sm);
 }
+/* the plot is one unit: TorSection's card frame is its own (no hand
+   frame, no shadow: DESIGN.md, cards sit on the surface ramp) */
 .plotcard {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  padding: var(--tor-space-3) var(--tor-space-4);
-  box-shadow: var(--tor-shadow-sm);
+  min-width: 0;
 }
-.plot-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--tor-space-3);
-  flex-wrap: wrap;
+.plot-facts {
+  display: block;
   margin-bottom: var(--tor-space-2);
-}
-.plot-title {
-  margin: 0;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.plot-unit,
-.plot-group {
-  color: var(--color-text-muted);
-  font-weight: 400;
-  font-size: var(--tor-text-sm);
-}
-.plot-sub {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
 }
 .pref-note {
   margin: 0 0 var(--tor-space-2);

@@ -43,7 +43,7 @@ export interface MigratedView {
  * view joins here in its own lane's commit (task 1.2's letter: "P's own
  * migrated views or is empty"). `web/src/views/DashboardsLanding.vue`
  * is NOT an exemption: the zero-board landing is a page (design 9) and
- * joins this list with `rows: []` in lane C's commit.
+ * joined this list with `rows: []` in lane C's commit (task 3.C).
  */
 export const MIGRATED_VIEWS: readonly MigratedView[] = [
   // lane P, step 2: the catch-all page, TorResourceState alone
@@ -65,6 +65,15 @@ export const MIGRATED_VIEWS: readonly MigratedView[] = [
   // own table is not among the nine row files (design 3, row L30) and is
   // not named here
   { path: 'web/src/views/MilestonesView.vue', rows: ['web/src/components/milestones/MilestonesTable.vue'] },
+  // lane C (task 3.C): the Board and the Lists of the dashboards section.
+  // The two Lists name their own view file (the Projects table and cards,
+  // the manage list's rows render in the view); the board and the
+  // zero-board landing render no rows (the board's widgets are a grid,
+  // the landing's body is the create flow)
+  { path: 'web/src/views/DashboardBoardView.vue', rows: [] },
+  { path: 'web/src/views/DashboardView.vue', rows: ['web/src/views/DashboardView.vue'] },
+  { path: 'web/src/views/DashboardsManage.vue', rows: ['web/src/views/DashboardsManage.vue'] },
+  { path: 'web/src/views/DashboardsLanding.vue', rows: [] },
   // lane A2 (task 3.A2): the Cases Workspace (its two windows, the flat
   // list and the package tree, render their rows in the view itself:
   // L30's structural arm and L35's file prong read it) and the two
@@ -208,7 +217,12 @@ export const L27_LICENSED_FILES: readonly { path: string; reason: string }[] = [
 
 /**
  * L28's licensed sites, by file (design 3, row L28; design 9): the
- * dashboards edit surface's two pickers, and one PENDING site.
+ * dashboards edit surface's two pickers. The board's OWN filter
+ * (`DashboardFilterBar.vue`) was a third, PENDING entry from lane P's
+ * step 2 until lane C's step 3 (task 3.C, 2026-12-02) wrapped the
+ * component's template in a TorFilterBar: the entry is gone, L28 reads
+ * the file again, and the day its wrapper is removed the law fails
+ * naming the file (the spec's scenario).
  */
 export const L28_LICENSED_FILES: readonly { path: string; reason: string }[] = [
   {
@@ -218,17 +232,6 @@ export const L28_LICENSED_FILES: readonly { path: string; reason: string }[] = [
   {
     path: 'web/src/components/dashboards/WidgetConfigPanel.vue',
     reason: 'the edit surface\'s picker (a widget picker on board-edit): not a page\'s filter, so no wrapper (design 9)',
-  },
-  {
-    // PENDING, and not in design 3's two: found by step 2's own gate.
-    // The board's own filter sits in no TorFilterBar today; lane C's
-    // step 3 wraps the component's template (task 3.C) and removes THIS
-    // entry in the same commit, after which L28 reads the file again
-    // and fails the day its wrapper is removed (the spec's scenario).
-    // Until then it would fail every lane's gate from NotFoundView's
-    // S6b reach, a file no lane before C owns.
-    path: 'web/src/components/dashboards/DashboardFilterBar.vue',
-    reason: 'PENDING lane C\'s step 3 (task 3.C): the board\'s own filter (:429) sits in no TorFilterBar until C wraps the component\'s template; C removes this entry in the wrapper\'s commit',
   },
 ]
 

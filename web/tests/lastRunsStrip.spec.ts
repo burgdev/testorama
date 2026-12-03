@@ -300,7 +300,7 @@ describe('LastRunsStrip: data-in mode (zero fetches)', () => {
     expect(count).toContain('10 of 12 runs')
     expect(count).not.toContain('so far')
     // the heading keeps its fitted-N meaning
-    expect(w.find('.title').text()).toBe('Last 10 runs')
+    expect(w.find('h3.tor-eyebrow').text()).toBe('Last 10 runs')
     expect(w.findAll('[data-testid^="lrs-cell-"]')).toHaveLength(10)
     w.unmount()
   })

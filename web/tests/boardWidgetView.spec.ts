@@ -7,11 +7,20 @@
  * server boundary still ANDs on top), the refresh cadence (?refresh=,
  * the doc default), an optional title bar (?title=0 hides it), and the
  * scheme (?theme=light|dark, restored when the surface goes away).
+ *
+ * THE MOUNT (openspec fix-web-red-set task 5; the quarantine rows 62 to
+ * 66): the dashboards store's load() awaits the prefs engine, which parks
+ * every waiter while the auth store sits at its cold-boot 'loading' (the
+ * probe that never comes in a bare mount), so the view stayed on
+ * "Loading widget…" and no widget request ever left. The mount settles a
+ * PRINCIPAL without maintain reach first (the prefs engine resolves at
+ * once on the local plane).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -106,6 +115,7 @@ afterEach(() => {
 async function boot(at: string) {
   const pinia = createPinia()
   setActivePinia(pinia)
+  useAuthStore().$patch({ status: 'principal', profile: { kind: 'key', id: 'k1', name: 'key', scopes: [], projects: [] } as never })
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(at)
   await router.isReady()
@@ -120,12 +130,7 @@ async function boot(at: string) {
 }
 
 describe('the route', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 62):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected [] to have a length of 1 but got +0, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('resolves by name with meta.bare, and renders the widget SOLO (one request for ONE widget)', async () => {
+  it('resolves by name with meta.bare, and renders the widget SOLO (one request for ONE widget)', async () => {
     world()
     const router = createRouter({ history: createMemoryHistory(), routes })
     const target = router.resolve({ name: 'board-widget', params: { spaceId: 'general', project: 'demo', dashboardId: 'p1', wid: 'w5' } })
@@ -142,12 +147,7 @@ describe('the route', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 63):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected 'Loading widget…' to contain 'Dashboard not found', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('not-found states: an unknown board, an unknown widget', async () => {
+  it('not-found states: an unknown board, an unknown widget', async () => {
     world()
     const { w } = await boot('/spaces/general/projects/demo/dashboards/zzz/widgets/w1')
     expect(w.text()).toContain('Dashboard not found')
@@ -159,12 +159,7 @@ describe('the route', () => {
 })
 
 describe('the inherited URL filter grammar (§5.2)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 64):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected [] to have a length of 1 but got +0, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('?v.*, ?filter, ?from/&to compose into the widget request (pinned AND quick AND ad-hoc)', async () => {
+  it('?v.*, ?filter, ?from/&to compose into the widget request (pinned AND quick AND ad-hoc)', async () => {
     world()
     const { w } = await boot('/spaces/general/projects/demo/dashboards/p1/widgets/w1?v.label.platform=im910&filter=env==prod&from=1000&to=2000')
     const calls = dataCalls()
@@ -204,12 +199,7 @@ describe('the scheme (?theme=light|dark, §5.2)', () => {
 })
 
 describe('the inherited refresh cadence (?refresh=)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 65):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected [] to have a length of 1 but got +0, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('re-fetches the widget on the timer (the URL token overrides the doc default; a change re-arms)', async () => {
+  it('re-fetches the widget on the timer (the URL token overrides the doc default; a change re-arms)', async () => {
     world()
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards/p1/widgets/w1?refresh=60')
     expect(dataCalls()).toHaveLength(1)
@@ -233,12 +223,7 @@ describe('the inherited refresh cadence (?refresh=)', () => {
 })
 
 describe('B1B-08 (fix-b1b-musts): the bare error states carry the design tokens', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 66):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected 'Loading widget…' to contain 'Dashboard not found', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the not-found/loading states are token-styled AND centered in the embed viewport (no chrome)', async () => {
+  it('the not-found/loading states are token-styled AND centered in the embed viewport (no chrome)', async () => {
     world()
     const { w } = await boot('/spaces/general/projects/demo/dashboards/zzz/widgets/w1')
     const p = w.find('.bw-state')

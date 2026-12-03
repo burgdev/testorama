@@ -7,6 +7,14 @@
  * footer offers the same create flow. On create: the chosen scope POSTs
  * through the dashboards store (which auto-pins the board to the
  * caller's tabs) and navigation lands on board-edit.
+ *
+ * THE TRIGGER IS A tor-btn (the button law, base.css; the opus UI review
+ * of record, item 5): `variant="primary"` (the default) is the accent
+ * verb, the List header's one primary (DashboardsManage's); `variant=
+ * "default"` is the plain verb (the law's ghost anatomy) where the door
+ * is not the page's primary path: the landing's "or" line under the
+ * template picker and the compact More sheet's footer. The typed "+" is
+ * the TorIcon `plus`.
  */
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -14,9 +22,14 @@ import { NPopover, NRadioGroup, NRadioButton, NSelect } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { useSpaceNav } from '@/lib/spaceNav'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import type { Dashboard, DashboardTemplate } from '@/api/types'
 
-const props = defineProps<{ project: string }>()
+const props = withDefaults(defineProps<{
+  project: string
+  /** primary: the accent verb (the header's one primary); default: the plain verb */
+  variant?: 'primary' | 'default'
+}>(), { variant: 'primary' })
 const emit = defineEmits<{ created: [d: Dashboard] }>()
 const router = useRouter()
 const { projectParams } = useSpaceNav()
@@ -92,12 +105,16 @@ defineExpose({ open, create, newForm, canMaintain, show })
   >
     <template #trigger>
       <button
-        class="primary"
+        :class="['tor-btn', props.variant === 'primary' ? 'primary' : 'ghost']"
         type="button"
         data-testid="new-dashboard"
         @click="open"
       >
-        + New dashboard
+        <TorIcon
+          name="plus"
+          :size="14"
+        />
+        New dashboard
       </button>
     </template>
     <!-- the §2.5 popover: an inline panel, never a modal -->

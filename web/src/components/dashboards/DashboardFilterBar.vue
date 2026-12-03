@@ -1,11 +1,26 @@
 <script setup lang="ts">
 /**
- * DashboardFilterBar (add-dashboard-refactoring §4, slice C): one 40px
- * row directly under the tab strip — the pinned chips (lock glyph,
- * author-fixed), the quick-filter dropdown chips (≤ 6 author-declared
- * menus whose values come from the facets query, scoped by the pinned
- * filter), the + Filter ad-hoc popover (the one TorFilter), the
- * time-range picker, and Reset when the viewer deviated from defaults.
+ * DashboardFilterBar (add-dashboard-refactoring §4, slice C): the
+ * board's filter bar — the pinned chips (lock glyph, author-fixed), the
+ * quick-filter dropdown chips (≤ 6 author-declared menus whose values
+ * come from the facets query, scoped by the pinned filter), the + Filter
+ * ad-hoc popover (the one TorFilter), the time-range picker, and Reset
+ * when the viewer deviated from defaults.
+ *
+ * ON THE ANATOMY (openspec add-ui-page-anatomy, task 3.C, step 3; DESIGN
+ * md "Page anatomy", Board): the component wraps ITSELF in a
+ * TorFilterBar (the wrapper lives in this template, so the bar is one
+ * bar in view mode under the TorPageHeader and in edit mode under the
+ * builder's edit bar): the chips row, which carries the one TorFilter,
+ * is the bar's SEARCH row (L28: a TorFilter sits inside a TorFilterBar),
+ * and the board grouping (Group by) sits at that row's RIGHT END: the
+ * bar is ONE row (the dashboards delta's letter, "as one row directly
+ * under the header"; design 1's Board line), the way add-dashboard-
+ * refactoring §4.1 had it. The board fills no `quick` slot of its own
+ * (the opus UI review of record, item 1: a quick slot made the bar two
+ * rows at every tier). The edit surface's own pickers (the settings
+ * panel's search, the widget picker) are not page filters and are not
+ * wrapped (design 9).
  *
  * Selections live in the URL (?v.<key>=, ?filter=, ?from/&to=) so a
  * filtered board is shareable; composition into widget queries happens
@@ -31,6 +46,7 @@ import {
 import { fromRsqlChains, isChip, toRsqlChains, tokenToRsql } from '@/lib/rsql'
 import type { DashboardDoc, FacetValue } from '@/api/types'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorFilterBar from '@/components/ui/TorFilterBar.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import TorGroupByPicker from '@/components/filter/TorGroupByPicker.vue'
@@ -263,288 +279,329 @@ const timeSummary = computed(() => {
 </script>
 
 <template>
-  <div
-    class="fbar"
+  <TorFilterBar
+    class="fbarwrap"
     :class="{ collapsed: !hasContent }"
+    label="Board filters"
     data-testid="dashboard-filter-bar"
   >
-    <!-- pinned chips: lock glyph, muted, fixed by the author -->
-    <span
-      v-for="(c, i) in pinnedChips"
-      :key="`p${i}`"
-      class="chip pinned"
-      title="Fixed by the dashboard author"
-      data-testid="filter-pinned-chip"
-    >
-      <TorIcon
-        name="lock"
-        :size="12"
-      />
-      <span class="tor-mono">{{ c.raw || `${c.key} ${c.values}` }}</span>
-    </span>
-
-    <!-- quick-filter dropdown chips (≤ 6, values from the facets query) -->
-    <NPopover
-      v-for="v in vars"
-      :key="v.key"
-      trigger="click"
-      placement="bottom-start"
-      :show-arrow="false"
-      @update:show="(open: boolean) => { if (open) { openVar = v.key; loadVarValues(v.key) } }"
-    >
-      <template #trigger>
-        <button
-          class="chip qvar"
-          :class="{ active: (selection.vars[v.key] ?? []).length > 0 }"
-          type="button"
-          :data-testid="`filter-var-${v.key}`"
+    <!-- THE ONE ROW (the Board anatomy): the chips row, carrying the one
+         TorFilter in its + Filter popover (L28: inside this bar), then
+         Group by at the row's right end (no quick row: the delta's
+         letter, "as one row directly under the header") -->
+    <template #search>
+      <div class="fbar">
+        <!-- pinned chips: lock glyph, muted, fixed by the author -->
+        <span
+          v-for="(c, i) in pinnedChips"
+          :key="`p${i}`"
+          class="chip pinned"
+          title="Fixed by the dashboard author"
+          data-testid="filter-pinned-chip"
         >
-          {{ varLabel(v) }}:
-          <span class="qval">{{ varSummary(v) }}</span>
           <TorIcon
-            name="chevron-down"
+            name="lock"
             :size="12"
           />
-        </button>
-      </template>
-      <!-- the milestone var's token menu (§4): the fixed @current/@previous
-           options — server-resolved at apply time; no facets call, no name
-           list (names/aliases are the builders' RSQL, the hint says so) -->
-      <div
-        v-if="isMilestoneVar(v.key)"
-        class="var-pop"
-        :data-testid="`filter-var-pop-${v.key}`"
-      >
-        <p class="var-title">
-          {{ varLabel(v) }}
-        </p>
-        <ul class="var-list">
-          <li
-            v-for="opt in MILESTONE_TOKEN_OPTIONS"
-            :key="opt.value"
+          <span class="tor-mono">{{ c.raw || `${c.key} ${c.values}` }}</span>
+        </span>
+
+        <!-- quick-filter dropdown chips (≤ 6, values from the facets query) -->
+        <NPopover
+          v-for="v in vars"
+          :key="v.key"
+          trigger="click"
+          placement="bottom-start"
+          :show-arrow="false"
+          @update:show="(open: boolean) => { if (open) { openVar = v.key; loadVarValues(v.key) } }"
+        >
+          <template #trigger>
+            <button
+              class="chip qvar"
+              :class="{ active: (selection.vars[v.key] ?? []).length > 0 }"
+              type="button"
+              :data-testid="`filter-var-${v.key}`"
+            >
+              {{ varLabel(v) }}:
+              <span class="qval">{{ varSummary(v) }}</span>
+              <TorIcon
+                name="chevron-down"
+                :size="12"
+              />
+            </button>
+          </template>
+          <!-- the milestone var's token menu (§4): the fixed @current/@previous
+               options — server-resolved at apply time; no facets call, no name
+               list (names/aliases are the builders' RSQL, the hint says so) -->
+          <div
+            v-if="isMilestoneVar(v.key)"
+            class="var-pop"
+            :data-testid="`filter-var-pop-${v.key}`"
           >
-            <label class="var-opt tor-hit">
-              <input
-                type="checkbox"
-                :checked="(selection.vars[v.key] ?? []).includes(opt.value)"
-                :data-testid="`filter-var-opt-${opt.value}`"
-                @change="toggleVarValue(v.key, opt.value, !!v.multi)"
-              >
-              <span class="var-name">{{ opt.label }}<span class="tor-mono var-token">&nbsp;{{ opt.value }}</span></span>
-            </label>
-            <p class="var-hint">
-              {{ opt.hint }}
+            <p class="var-title">
+              {{ varLabel(v) }}
             </p>
-          </li>
-        </ul>
-        <p class="var-hint var-foot">
-          Names and aliases filter through the pinned or ad-hoc builder
-          (<code class="tor-mono">milestone==1.4.0</code>); unassigned runs read
-          <code class="tor-mono">milestone.isnull==true</code>.
-        </p>
-      </div>
-      <div
-        v-else
-        class="var-pop"
-      >
-        <p class="var-title">
-          {{ varLabel(v) }}
-        </p>
-        <p
-          v-if="varLoading[v.key]"
-          class="var-state"
-        >
-          Loading values…
-        </p>
-        <p
-          v-else-if="varError[v.key]"
-          class="var-state bad"
-        >
-          {{ varError[v.key] }}
-        </p>
-        <ul
-          v-else
-          class="var-list"
-        >
-          <li v-if="!(varValues[v.key] ?? []).length">
-            <span class="var-state">No values yet</span>
-          </li>
-          <li
-            v-for="val in varValues[v.key] ?? []"
-            :key="val.value"
-          >
-            <label class="var-opt tor-hit">
-              <input
-                type="checkbox"
-                :checked="(selection.vars[v.key] ?? []).includes(val.value)"
-                @change="toggleVarValue(v.key, val.value, !!v.multi)"
+            <ul class="var-list">
+              <li
+                v-for="opt in MILESTONE_TOKEN_OPTIONS"
+                :key="opt.value"
               >
-              <span class="var-name">{{ val.value }}</span>
-              <span class="var-count tor-nums">{{ val.count }}</span>
-            </label>
-          </li>
-        </ul>
-      </div>
-    </NPopover>
-
-    <!-- quick favorite chips (fix-filter-unification §4.1): inside the
-         40px row, behind a hairline divider, BEFORE + Filter — one filter
-         row per board, no second row -->
-    <template v-if="quickChips">
-      <span
-        v-if="vars.length || pinned"
-        class="quick-sep"
-        aria-hidden="true"
-      />
-      <TorFilterQuickChips
-        context="dashboard"
-        :filter="pinnedComposite"
-        :project="project"
-        @update:filter="applyQuickChip"
-      />
-    </template>
-
-    <!-- + Filter: the ad-hoc TorFilter popover (block layout, ?filter=) -->
-    <NPopover
-      v-model:show="adhocOpen"
-      trigger="click"
-      placement="bottom-start"
-      :show-arrow="false"
-    >
-      <template #trigger>
-        <button
-          class="chip add"
-          type="button"
-          :class="{ active: !!selection.adhoc }"
-          data-testid="filter-adhoc-trigger"
-        >
-          <TorIcon
-            name="filter"
-            :size="12"
-          />
-          Filter
-        </button>
-      </template>
-      <div class="adhoc-pop">
-        <TorFilter
-          :filter="adhocDraft"
-          context="dashboard"
-          layout="block"
-          :project="project"
-          data-testid="filter-adhoc-builder"
-          @update:filter="applyAdhoc"
-        />
-        <div class="adhoc-actions">
-          <button
-            v-if="editable && adhocDraft.trim()"
-            class="pin-btn"
-            type="button"
-            data-testid="filter-pin"
-            @click="pinAdhoc"
+                <label class="var-opt tor-hit">
+                  <input
+                    type="checkbox"
+                    :checked="(selection.vars[v.key] ?? []).includes(opt.value)"
+                    :data-testid="`filter-var-opt-${opt.value}`"
+                    @change="toggleVarValue(v.key, opt.value, !!v.multi)"
+                  >
+                  <span class="var-name">{{ opt.label }}<span class="tor-mono var-token">&nbsp;{{ opt.value }}</span></span>
+                </label>
+                <p class="var-hint">
+                  {{ opt.hint }}
+                </p>
+              </li>
+            </ul>
+            <p class="var-hint var-foot">
+              Names and aliases filter through the pinned or ad-hoc builder
+              (<code class="tor-mono">milestone==1.4.0</code>); unassigned runs read
+              <code class="tor-mono">milestone.isnull==true</code>.
+            </p>
+          </div>
+          <div
+            v-else
+            class="var-pop"
           >
-            <TorIcon
-              name="lock"
-              :size="12"
+            <p class="var-title">
+              {{ varLabel(v) }}
+            </p>
+            <p
+              v-if="varLoading[v.key]"
+              class="var-state"
+            >
+              Loading values…
+            </p>
+            <p
+              v-else-if="varError[v.key]"
+              class="var-state bad"
+            >
+              {{ varError[v.key] }}
+            </p>
+            <ul
+              v-else
+              class="var-list"
+            >
+              <li v-if="!(varValues[v.key] ?? []).length">
+                <span class="var-state">No values yet</span>
+              </li>
+              <li
+                v-for="val in varValues[v.key] ?? []"
+                :key="val.value"
+              >
+                <label class="var-opt tor-hit">
+                  <input
+                    type="checkbox"
+                    :checked="(selection.vars[v.key] ?? []).includes(val.value)"
+                    @change="toggleVarValue(v.key, val.value, !!v.multi)"
+                  >
+                  <span class="var-name">{{ val.value }}</span>
+                  <span class="var-count tor-nums">{{ val.count }}</span>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </NPopover>
+
+        <!-- quick favorite chips (fix-filter-unification §4.1): inside the
+         row, behind a hairline divider, BEFORE + Filter — one filter row
+         per board, no second row. The chips' root renders at zero width
+         when the project and the viewer have no chip (the opus UI review
+         of record, item 9): an empty root is no flex item here, or the
+         row's gap would set + Filter 6px inside the column edge -->
+        <template v-if="quickChips">
+          <span
+            v-if="vars.length || pinned"
+            class="quick-sep"
+            aria-hidden="true"
+          />
+          <TorFilterQuickChips
+            class="quick-chips"
+            context="dashboard"
+            :filter="pinnedComposite"
+            :project="project"
+            @update:filter="applyQuickChip"
+          />
+        </template>
+
+        <!-- + Filter: the ad-hoc TorFilter popover (block layout, ?filter=) -->
+        <NPopover
+          v-model:show="adhocOpen"
+          trigger="click"
+          placement="bottom-start"
+          :show-arrow="false"
+        >
+          <template #trigger>
+            <button
+              class="chip add"
+              type="button"
+              :class="{ active: !!selection.adhoc }"
+              data-testid="filter-adhoc-trigger"
+            >
+              <TorIcon
+                name="filter"
+                :size="12"
+              />
+              Filter
+            </button>
+          </template>
+          <div class="adhoc-pop">
+            <TorFilter
+              :filter="adhocDraft"
+              context="dashboard"
+              layout="block"
+              :project="project"
+              data-testid="filter-adhoc-builder"
+              @update:filter="applyAdhoc"
             />
-            Pin to dashboard
-          </button>
-          <span class="spacer" />
-          <button
-            class="apply"
-            type="button"
-            data-testid="filter-apply"
-            @click="commitAdhoc"
-          >
-            Apply
-          </button>
-        </div>
-      </div>
-    </NPopover>
+            <div class="adhoc-actions">
+              <button
+                v-if="editable && adhocDraft.trim()"
+                class="pin-btn"
+                type="button"
+                data-testid="filter-pin"
+                @click="pinAdhoc"
+              >
+                <TorIcon
+                  name="lock"
+                  :size="12"
+                />
+                Pin to dashboard
+              </button>
+              <span class="spacer" />
+              <button
+                class="apply"
+                type="button"
+                data-testid="filter-apply"
+                @click="commitAdhoc"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        </NPopover>
 
-    <span class="spacer" />
+        <span class="spacer" />
 
-    <!-- THE BOARD GROUPING (overhaul-grouping task 5): the same
-         dimension picker the test runs list carries — the runs
-         counts-bar widgets follow it; the choice rides ?group_by= so a
-         grouped board is shareable like every other board state -->
-    <TorGroupByPicker
-      :model-value="groupBy"
-      context="dashboard"
-      :project="project"
-      testid="board-group-by"
-      @update:model-value="setGroupBy"
-    />
-
-    <!-- the time-range picker (dashboard-wide, ?from/&to) — hidden in
+        <!-- the time-range picker (dashboard-wide, ?from/&to) — hidden in
          the collapsed state (§4.1: nothing declared = only + Filter) -->
-    <NPopover
-      v-if="hasContent"
-      v-model:show="timeOpen"
-      trigger="click"
-      placement="bottom-end"
-      :show-arrow="false"
-    >
-      <template #trigger>
-        <button
-          class="chip time"
-          :class="{ active: !!timeSummary }"
-          type="button"
-          data-testid="filter-time-trigger"
+        <NPopover
+          v-if="hasContent"
+          v-model:show="timeOpen"
+          trigger="click"
+          placement="bottom-end"
+          :show-arrow="false"
         >
-          <TorIcon
-            name="clock"
-            :size="12"
-          />
-          {{ timeSummary || 'Time range' }}
-        </button>
-      </template>
-      <div class="time-pop">
-        <button
-          v-for="r in (['24h', '7d', '30d', '90d', 'all'] as const)"
-          :key="r"
-          class="time-opt tor-ring-inset"
-          type="button"
-          :data-testid="`filter-time-${r}`"
-          @click="setTimeRange(r)"
-        >
-          {{ r === '24h' ? 'Last 24 hours' : r === '7d' ? 'Last 7 days' : r === '30d' ? 'Last 30 days' : r === '90d' ? 'Last 90 days' : 'All time' }}
-        </button>
-        <div class="time-custom">
-          <span>Custom</span>
-          <input
-            type="date"
-            aria-label="From date"
-            @change="setCustom(($event.target as HTMLInputElement).value, undefined)"
-          >
-          <input
-            type="date"
-            aria-label="To date"
-            @change="setCustom(undefined, ($event.target as HTMLInputElement).value)"
-          >
-        </div>
-      </div>
-    </NPopover>
+          <template #trigger>
+            <button
+              class="chip time"
+              :class="{ active: !!timeSummary }"
+              type="button"
+              data-testid="filter-time-trigger"
+            >
+              <TorIcon
+                name="clock"
+                :size="12"
+              />
+              {{ timeSummary || 'Time range' }}
+            </button>
+          </template>
+          <div class="time-pop">
+            <button
+              v-for="r in (['24h', '7d', '30d', '90d', 'all'] as const)"
+              :key="r"
+              class="time-opt tor-ring-inset"
+              type="button"
+              :data-testid="`filter-time-${r}`"
+              @click="setTimeRange(r)"
+            >
+              {{ r === '24h' ? 'Last 24 hours' : r === '7d' ? 'Last 7 days' : r === '30d' ? 'Last 30 days' : r === '90d' ? 'Last 90 days' : 'All time' }}
+            </button>
+            <div class="time-custom">
+              <span>Custom</span>
+              <input
+                type="date"
+                aria-label="From date"
+                @change="setCustom(($event.target as HTMLInputElement).value, undefined)"
+              >
+              <input
+                type="date"
+                aria-label="To date"
+                @change="setCustom(undefined, ($event.target as HTMLInputElement).value)"
+              >
+            </div>
+          </div>
+        </NPopover>
 
-    <!-- Reset: only when the viewer deviated from the board's defaults -->
-    <button
-      v-if="deviated"
-      class="chip reset"
-      type="button"
-      data-testid="filter-reset"
-      @click="reset"
-    >
-      Reset
-    </button>
-  </div>
+        <!-- Reset: only when the viewer deviated from the board's defaults -->
+        <button
+          v-if="deviated"
+          class="chip reset"
+          type="button"
+          data-testid="filter-reset"
+          @click="reset"
+        >
+          Reset
+        </button>
+
+        <!-- THE BOARD GROUPING (overhaul-grouping task 5) at the row's
+             right end: the same dimension picker the test runs list
+             carries — the runs counts-bar widgets follow it; the choice
+             rides ?group_by= so a grouped board is shareable like every
+             other board state. Inside the chips row, so at the narrow
+             tier it flows WITH the chips (the filter geometry) instead
+             of standing a column beside them -->
+        <span class="fbar-groupby">
+          <TorGroupByPicker
+            :model-value="groupBy"
+            context="dashboard"
+            :project="project"
+            testid="board-group-by"
+            @update:model-value="setGroupBy"
+          />
+        </span>
+      </div>
+    </template>
+  </TorFilterBar>
 </template>
 
 <style scoped>
+/* the chips row (the TorFilterBar's search row holds it): wraps per
+   the filter geometry at the filter gap, each chip at the quick-chip
+   height (the tokens: the opus UI review of record, item 9) */
 .fbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 40px;
+  gap: var(--tor-space-1-5);
+  min-height: var(--tor-control-h);
+  flex: 1 1 auto;
+  min-width: 0;
   flex-wrap: wrap;
+}
+/* Group by ends the chips row (margin-left: auto: the row's right end
+   at the wide tiers, after the last chip when the row wraps at the
+   narrow one); the picker keeps its width (one row, the delta's letter).
+   The wrapper is this file's own element: the picker's root is a popover
+   trigger, a class on the component would ride naive-ui's fallthrough */
+.fbar-groupby {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-left: auto;
+}
+/* the quick chips' root at zero width (no chip for this project and
+   viewer) is no flex item: the row's gap would otherwise set + Filter
+   one gap inside the column edge (item 9). The chips themselves are
+   TorFilterQuickChips' own (components/filter, S6b's) */
+.fbar :deep(.quick-chips:empty) {
+  display: none;
 }
 .spacer {
   flex: 1;
@@ -559,9 +616,9 @@ const timeSummary = computed(() => {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 10px;
+  gap: var(--tor-space-1-5);
+  height: var(--tor-filter-quick-h);
+  padding: 0 var(--tor-space-3);
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);

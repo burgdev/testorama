@@ -13,6 +13,7 @@ import {
   verdictTrendOption,
   type RunLabelMode,
 } from '@/lib/dashboardCharts'
+import { CHART_STATUS_PALETTE } from '@/styles/statusPalette'
 
 const points = (n: number, opts: { title?: (i: number) => string; day?: (i: number) => number } = {}) =>
   Array.from({ length: n }, (_, i) => ({
@@ -253,16 +254,18 @@ describe('the builders carry the context (§6.2/§6.4)', () => {
     }
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 71):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected '#ffaca5' not to be '#ffaca5' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('verdictTrendOption: the dark scheme drives the status palette', () => {
+  // row 71's old body expected the dark scheme to paint the status marks
+  // differently from the light one; THE CHART-STATUS RULING (the owner,
+  // 2026-11-22; lib/dashboardCharts.ts statusColor, styles/statusPalette.ts
+  // CHART_STATUS_PALETTE, pinned by statusContrast.spec.ts) says chart
+  // marks paint the DARK status entries in BOTH schemes: one fixed map,
+  // never scheme-keyed. Brought to the product's truth.
+  it('verdictTrendOption: the status palette is the chart-status ruling (scheme-invariant, the dark entries)', () => {
     const light = verdictTrendOption(points(2), { scheme: 'light' })
     const dark = verdictTrendOption(points(2), { scheme: 'dark' })
-    const failedLight = (light.series as { itemStyle: { color: string } }[]).find((s) => (s as unknown as { name: string }).name === 'failed')
-    const failedDark = (dark.series as { itemStyle: { color: string } }[]).find((s) => (s as unknown as { name: string }).name === 'failed')
-    expect(failedLight?.itemStyle.color).not.toBe(failedDark?.itemStyle.color)
+    const failedOf = (opt: { series: { name?: string; itemStyle?: { color?: string } }[] }) => opt.series.find((s) => s.name === 'failed')?.itemStyle?.color
+    expect(failedOf(light as never)).toBe(failedOf(dark as never))
+    // and it is the palette's dark binding (CHART_STATUS_PALETTE), the same ink on both schemes
+    expect(failedOf(light as never)).toBe(CHART_STATUS_PALETTE.failed)
   })
 })

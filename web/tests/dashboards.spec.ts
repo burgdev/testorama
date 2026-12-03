@@ -31,6 +31,9 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { project: 'demo' }, query: {} }),
   useRouter: () => ({ replace: replaceMock, push: pushMock, resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
   onBeforeRouteLeave: () => {},
+  // the manage rows are TorListRow with `href` (the row is the link: task
+  // 3.C), so the link component must exist on the mock
+  RouterLink: { props: ['to'], template: '<a class="rl" :href="typeof to === \'string\' ? to : \'#\'"><slot /></a>' },
 }))
 
 vi.mock('@/composables/useTheme', async () => {
@@ -71,6 +74,12 @@ beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
   apiMock.mockImplementation(() => Promise.resolve({ data: [] }))
+  // THE MOUNT (openspec fix-web-red-set task 5; the quarantine rows 82 and
+  // 83): the dashboards store's load() awaits the prefs engine, which
+  // parks every waiter while the auth store sits at its cold-boot
+  // 'loading'; a settled key principal (no maintain reach) lets the
+  // store settle, so the manage list leaves "Loading dashboards…"
+  useAuthStore().$patch({ status: 'principal', profile: { kind: 'key', id: 'k1', name: 'key', scopes: [], projects: [] } as never })
 })
 afterEach(() => {
   document.body.innerHTML = ''
@@ -203,12 +212,7 @@ describe('DashboardBuilder — the grid builder', () => {
 })
 
 describe('DashboardsManage — the full list (the old DashboardsView, now the manage child)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 82):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected 'Dashboards Project boards are shared…' to contain 'No dashboards yet', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('EMPTY state lands on the template picker (never a blank page)', async () => {
+  it('EMPTY state lands on the template picker (never a blank page)', async () => {
     apiMock.mockImplementation((p: string) => {
       if (p.endsWith('/dashboards/templates'))
         return Promise.resolve({ data: [
@@ -222,15 +226,14 @@ describe('DashboardsManage — the full list (the old DashboardsView, now the ma
     await flushPromises()
     expect(w.text()).toContain('No dashboards yet')
     expect(w.findAll('.tpl')).toHaveLength(3)
+    // the List anatomy (task 3.C): ONE TorEmptyState owns the picker, the
+    // count reads "0 dashboards" above it
+    expect(w.findAll('[data-testid="dashboards-empty"]')).toHaveLength(1)
+    expect(w.find('[data-testid="tor-page-header-count"]').text()).toBe('0 dashboards')
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 83):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('create-from-template POSTs the template doc as a personal dashboard', async () => {
+  it('create-from-template POSTs the template doc as a personal dashboard', async () => {
     // (the list GET answers [] so the EMPTY STATE owns the picker; the
     // POST answers the created board — the store auto-pins it after)
     apiMock.mockImplementation((p: string, o?: { method?: string }) => {
@@ -247,6 +250,7 @@ describe('DashboardsManage — the full list (the old DashboardsView, now the ma
     })
     const w = mount(DashboardsManage, { attachTo: document.body })
     await flushPromises()
+    expect(w.find('[data-testid="dashboards-empty"] [data-testid="template-trends"]').exists()).toBe(true)
     await w.find('[data-testid="template-trends"]').trigger('click')
     await flushPromises()
     const post = apiMock.mock.calls.find(([p, o]) => String(p).endsWith('/dashboards') && !String(p).includes('templates') && (o as { method?: string })?.method === 'POST')

@@ -3,10 +3,20 @@
  * door on the projects landing — admin-gated (hidden without
  * projects:write reach), the name+description dialog, the create POST
  * and navigation into the fresh project, and the honest collision error.
+ *
+ * THE DIALOG (openspec fix-web-red-set task 5; the quarantine rows 140 to
+ * 144): TorDialog is the layer stack's rung (S6b): its panel teleports
+ * into the stack's layer container under the document, not into the
+ * wrapper's subtree, so the dialog's fields are read through the
+ * document, the mount attaches to the body, the dialog's LEAVE is a fact
+ * awaited (the stable-fact wait), and the stack's capture-phase Esc owner
+ * is the key registry (App.vue installs it once; the spec does the same).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { waitForFact } from './helpers/stableFact'
+import { installKeyRegistry } from '@/components/ui/keys'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -24,6 +34,8 @@ vi.mock('vue-router', () => ({
 
 const DashboardView = (await import('@/views/DashboardView.vue')).default
 const { useAuthStore } = await import('@/stores/auth')
+// the stack's capture-phase Esc owner is the key registry (App.vue's call)
+installKeyRegistry()
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -52,10 +64,23 @@ async function mountLanding(profile: unknown) {
   setActivePinia(pinia)
   const auth = useAuthStore()
   auth.profile = profile as never
-  const wrapper = mount(DashboardView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
+  const wrapper = mount(DashboardView, { global: { plugins: [pinia], stubs: { RouterLink: true } }, attachTo: document.body })
   await flushPromises()
   return wrapper
 }
+
+/** the dialog's fields, read through the document (TorDialog teleports
+ *  its panel into the layer container under the body) */
+const q = (sel: string) => document.querySelector<HTMLElement>(sel)
+const qForm = () => q('[data-testid="project-create-dialog"] form') as HTMLFormElement
+/** a text field's value, set the way a typing user does (input event) */
+function type(sel: string, value: string) {
+  const el = q(sel) as HTMLInputElement
+  el.value = value
+  el.dispatchEvent(new Event('input'))
+}
+const submit = () => qForm().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+const dialog = () => q('[data-testid="project-create-dialog"]')
 
 describe('New project — the admin-gated door', () => {
   it('is hidden without the right: viewer key, project-scoped wildcard, plain user', async () => {
@@ -89,12 +114,7 @@ describe('New project — the admin-gated door', () => {
 describe('New project — the dialog flow', () => {
   const adminProfile = { kind: 'admin', id: 'admin', name: 'admin', scopes: ['*:*'], projects: [] }
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 140):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('creates through the API and navigates into the fresh project', async () => {
+  it('creates through the API and navigates into the fresh project', async () => {
     stubApi({
       list: { data: [{ id: 'solo', name: 'solo', createdAt: 0, testruns: 1, lastTestRunAt: 1 }] },
       create: { data: { id: 'edge-service', name: 'Edge Service', description: 'the edge', createdAt: 2, testruns: 0 } },
@@ -102,13 +122,15 @@ describe('New project — the dialog flow', () => {
     const w = await mountLanding(adminProfile)
 
     await w.find('[data-testid="project-new"]').trigger('click')
-    expect(w.find('[data-testid="project-create-dialog"]').exists()).toBe(true)
+    await flushPromises()
+    expect(dialog()).not.toBeNull()
     // the slug preview mirrors the server's derivation grammar
-    await w.find('[data-testid="project-create-name"]').setValue('Edge Service')
-    expect(w.find('.slug-hint').text()).toContain('edge-service')
-    await w.find('[data-testid="project-create-description"]').setValue('the edge')
-    await w.find('[data-testid="project-create-submit"]').trigger('submit')
-
+    type('[data-testid="project-create-name"]', 'Edge Service')
+    await flushPromises()
+    expect(q('.slug-hint')?.textContent).toContain('edge-service')
+    type('[data-testid="project-create-description"]', 'the edge')
+    await flushPromises()
+    submit()
     await flushPromises()
     const call = apiMock.mock.calls.find(
       (c) => c[0] === '/api/v1/projects' && (c[1] as { method?: string })?.method === 'POST',
@@ -117,22 +139,19 @@ describe('New project — the dialog flow', () => {
     expect((call![1] as { body: unknown }).body).toEqual({ name: 'Edge Service', description: 'the edge' })
     // FIRST_SECTION = dashboards since add-dashboard-refactoring §1.2
     expect(routerMock.push).toHaveBeenCalledWith({ name: 'dashboards', params: { spaceId: 'general', project: 'edge-service' } })
-    // the dialog closed on success
-    expect(w.find('[data-testid="project-create-dialog"]').exists()).toBe(false)
+    // the dialog closed on success (its leave is a fact awaited)
+    await waitForFact('the dialog left the document after the create', () => expect(dialog()).toBeNull())
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 141):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call setValue on an empty DOMWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('omits the description when blank (undefined, never an empty string)', async () => {
+  it('omits the description when blank (undefined, never an empty string)', async () => {
     stubApi({})
     const w = await mountLanding(adminProfile)
     await w.find('[data-testid="project-new"]').trigger('click')
-    await w.find('[data-testid="project-create-name"]').setValue('Solo')
-    await w.find('[data-testid="project-create-submit"]').trigger('submit')
+    await flushPromises()
+    type('[data-testid="project-create-name"]', 'Solo')
+    await flushPromises()
+    submit()
     await flushPromises()
     const call = apiMock.mock.calls.find(
       (c) => c[0] === '/api/v1/projects' && (c[1] as { method?: string })?.method === 'POST',
@@ -141,12 +160,7 @@ describe('New project — the dialog flow', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 142):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call setValue on an empty DOMWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('keeps the dialog open with the honest collision error on 409', async () => {
+  it('keeps the dialog open with the honest collision error on 409', async () => {
     stubApi({
       createError: Object.assign(new Error('a project already exists with name "Edge"'), {
         status: 409,
@@ -155,45 +169,39 @@ describe('New project — the dialog flow', () => {
     })
     const w = await mountLanding(adminProfile)
     await w.find('[data-testid="project-new"]').trigger('click')
-    await w.find('[data-testid="project-create-name"]').setValue('Edge')
-    await w.find('[data-testid="project-create-submit"]').trigger('submit')
     await flushPromises()
-    const err = w.find('[data-testid="project-create-error"]')
-    expect(err.exists()).toBe(true)
-    expect(err.text()).toContain('already exists')
-    expect(w.find('[data-testid="project-create-dialog"]').exists()).toBe(true)
+    type('[data-testid="project-create-name"]', 'Edge')
+    await flushPromises()
+    submit()
+    await flushPromises()
+    const err = q('[data-testid="project-create-error"]')
+    expect(err).not.toBeNull()
+    expect(err?.textContent).toContain('already exists')
+    expect(dialog()).not.toBeNull()
     expect(routerMock.push).not.toHaveBeenCalled()
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 143):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call element on an empty DOMWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a blank name never reaches the API (submit disabled)', async () => {
+  it('a blank name never reaches the API (submit disabled)', async () => {
     stubApi({})
     const w = await mountLanding(adminProfile)
     await w.find('[data-testid="project-new"]').trigger('click')
-    const submit = w.find('[data-testid="project-create-submit"]')
-    expect((submit.element as HTMLButtonElement).disabled).toBe(true)
-    await submit.trigger('submit')
+    await flushPromises()
+    const submitBtn = q('[data-testid="project-create-submit"]') as HTMLButtonElement
+    expect(submitBtn.disabled).toBe(true)
+    submit()
     await flushPromises()
     expect(apiMock.mock.calls.some((c) => c[0] === '/api/v1/projects' && (c[1] as { method?: string })?.method === 'POST')).toBe(false)
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 144):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Esc closes the dialog without creating', async () => {
+  it('Esc closes the dialog without creating', async () => {
     stubApi({})
     const w = await mountLanding(adminProfile)
     await w.find('[data-testid="project-new"]').trigger('click')
-    await w.find('[data-testid="project-create-dialog"]').trigger('keydown.esc')
-    expect(w.find('[data-testid="project-create-dialog"]').exists()).toBe(false)
+    await flushPromises()
+    dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await waitForFact('the dialog left the document after Esc', () => expect(dialog()).toBeNull())
     w.unmount()
   })
 })

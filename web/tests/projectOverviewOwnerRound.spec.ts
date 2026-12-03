@@ -206,10 +206,15 @@ describe('the pass curve links to the latest run (owner round 3, item 9: trends 
       params: { spaceId: 'general', project: 'alpha', testrunId: 'r5' },
     })
     routerMock.push.mockClear()
-    // the card's own affordance is unchanged: click anywhere else opens
-    // the project (its opening section)
-    await card.trigger('click')
-    expect(routerMock.push).toHaveBeenCalledWith(expect.objectContaining({ params: { spaceId: 'general', project: 'alpha' } }))
+    // the card's own affordance is unchanged: the card opens the project
+    // (its opening section). On the List anatomy (add-ui-page-anatomy task
+    // 3.C) the card is a TorListRow whose LINK is the row: the RouterLink
+    // carries the project's route (the curve stays its own control above it)
+    // (a DOMWrapper's findComponent is typed WrapperLike; the selector
+    // matches the stub's root <a>, so the wrapper is a VueWrapper at runtime)
+    const rowLink = card.findComponent('a.tor-list-row-link') as unknown as { exists: () => boolean; props: (key: string) => unknown }
+    expect(rowLink.exists()).toBe(true)
+    expect(rowLink.props('to')).toEqual({ name: 'dashboards', params: { spaceId: 'general', project: 'alpha' } })
     w.unmount()
   })
 

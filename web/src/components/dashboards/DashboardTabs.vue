@@ -15,7 +15,8 @@
  * personal boards carry a "me" person glyph (a glyph, never a hue).
  * Overflow: tabs beyond the measured strip width collapse into the
  * More popover (searchable, sections Pinned/Project/Personal, a pin
- * toggle per row, and the New dashboard + Manage footer). The tab
+ * toggle per row, the active board's Publish / Copy verbs when it has
+ * no tab of its own, and the New dashboard + Manage footer). The tab
  * context menu (right-click, or the ⋯ on the active tab) carries Set
  * as my default / Set as project default (maintainers) / Unpin /
  * Duplicate / Publish / Copy / Copy link / Open fullscreen (SLICE D:
@@ -532,6 +533,43 @@ async function togglePin(r: Row) {
 const activeBoard = computed(() => boards.value.get(activeId.value) ?? null)
 const editIsCopy = computed(() => activeBoard.value?.scope === 'project' && !canMaintain.value)
 
+/** the active board as the tab menu's row: the compact sheet's board
+ *  verbs run the SAME handler (`onMenuSelect`) under the SAME
+ *  conditions as `menuOptions`. The opus UI review of record, item 2:
+ *  on a board route the strip renders no tabs at compact, so without
+ *  these rows "Publish to project" and "Make a personal copy" were
+ *  unreachable at 390 (the delta's scenario "One menu, in the strip"
+ *  must hold at every tier) */
+const activeRow = computed<Row | null>(() => everyRow.value.find((r) => r.id === activeId.value) ?? null)
+const sheetVerbs = computed<{ key: string; label: string; icon: string }[]>(() => {
+  const r = activeRow.value
+  if (!r) return []
+  const verbs: { key: string; label: string; icon: string }[] = []
+  if (r.scope === 'personal' && canMaintain.value) verbs.push({ key: 'publish', label: 'Publish to project', icon: 'users' })
+  if (r.scope === 'project') verbs.push({ key: 'copy', label: 'Make a personal copy', icon: 'copy' })
+  return verbs
+})
+
+/** a sheet verb: the active row is the menu's row, the sheet closes,
+ *  the tab menu's own handler runs the verb */
+function sheetVerb(key: string) {
+  menuRow.value = activeRow.value
+  sheetOpen.value = false
+  void onMenuSelect(key)
+}
+
+/** a verb in the wide More popover (the sonnet code review of record,
+ *  round 1, item 1): a board the user UNPINNED and then opened (the
+ *  popover's own row, Manage's link-row) has no tab at 640 and up, so
+ *  no ⋮ of its own; the popover's verb block is its door, under the
+ *  same two conditions (`sheetVerbs`). The active row is the menu's
+ *  row, the popover closes, the tab menu's own handler runs the verb */
+function moreVerb(key: string) {
+  menuRow.value = activeRow.value
+  moreShow.value = false
+  void onMenuSelect(key)
+}
+
 /** Open fullscreen (§5.1 → S6b §7.6): the board's ZEN surface, written
  *  as `?zen=1` through the flag builder (the one chrome-off spelling,
  *  L20; the legacy `?nav=0` board links stay readable as aliases —
@@ -886,9 +924,38 @@ defineExpose({
                 </li>
               </ul>
             </section>
+            <!-- the active board's two verbs when it has no tab in the strip (a
+                 board the user unpinned): the popover is their door at 640 and
+                 up, where the strip renders no ⋮ for them (the sonnet code
+                 review of record, round 1, item 1); the tab menu's own
+                 conditions, its own handler -->
+            <div
+              v-if="!activeInStrip && sheetVerbs.length"
+              class="more-verbs"
+              data-testid="more-verbs"
+            >
+              <button
+                v-for="v in sheetVerbs"
+                :key="v.key"
+                class="more-open tor-ring-inset"
+                type="button"
+                :data-testid="`more-${v.key}`"
+                @click="moreVerb(v.key)"
+              >
+                <TorIcon
+                  :name="v.icon"
+                  :size="14"
+                />
+                {{ v.label }}
+              </button>
+            </div>
             <footer class="more-foot">
+              <!-- the same door grammar at both tiers: the popover's footer is a
+                   menu's row too, not the page's primary path: the plain verb
+                   (the opus UI re-review of record, round 2, N3) -->
               <DashboardNewPopover
                 :project="props.project"
+                variant="default"
                 @created="moreShow = false"
               />
               <router-link
@@ -983,6 +1050,23 @@ defineExpose({
             />
             Open fullscreen
           </button>
+          <!-- the active board's two verbs (the tab menu's own, under its
+               own conditions): the strip renders no tabs here, so the
+               sheet is their door at this tier -->
+          <button
+            v-for="v in sheetVerbs"
+            :key="v.key"
+            class="dsheet-row tor-ring-inset"
+            type="button"
+            :data-testid="`sheet-${v.key}`"
+            @click="sheetVerb(v.key)"
+          >
+            <TorIcon
+              :name="v.icon"
+              :size="16"
+            />
+            {{ v.label }}
+          </button>
           <!-- D4 (the owner's ruling, verbatim "Hidden"): Edit does not
                render at compact — the honest note says why and where -->
           <p
@@ -1054,8 +1138,11 @@ defineExpose({
             </ul>
           </section>
           <footer class="more-foot">
+            <!-- the sheet's footer is a menu's row, not the page's primary
+                 path: the plain verb (the opus UI review of record, item 5) -->
             <DashboardNewPopover
               :project="props.project"
+              variant="default"
               @created="sheetOpen = false"
             />
             <router-link
@@ -1589,21 +1676,21 @@ a[role='tab'][aria-selected='true']::after {
   padding-top: var(--tor-space-2);
   border-top: 1px solid var(--color-border-subtle);
 }
-.more-foot .primary {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--color-intent-primary-bg);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-on-bg);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-  cursor: pointer;
+/* the active board's verbs (no tab in the strip): the footer's own
+   separator above, the open row's own button grammar below (its hover,
+   its inset ring), left-aligned so the glyph leads the label */
+.more-verbs {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--tor-space-2);
+  border-top: 1px solid var(--color-border-subtle);
 }
-.more-foot .primary:hover {
-  background: var(--color-intent-primary-bg-hover);
+.more-verbs .more-open {
+  flex: none;
+  justify-content: flex-start;
 }
+/* the footer's New dashboard door is DashboardNewPopover's tor-btn (the
+   button law's floor carries it here too; the popover's hand rule is gone) */
 .more-manage {
   color: var(--color-link-text);
   text-decoration: none;

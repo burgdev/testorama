@@ -21,10 +21,25 @@
  * area (Esc/Back return); the auto-refresh cadence (?refresh=, min
  * 30s, overriding the doc default) and the SSE run-finish trigger ride
  * useBoardAutoRefresh.
+ *
+ * THE BOARD ANATOMY (openspec add-ui-page-anatomy, task 3.C; DESIGN.md
+ * "Page anatomy", Board): the tab strip (DashboardTabs, the shell's)
+ * stays above everything, then TorPageHeader (the board's name; the
+ * scope "Shared with project" / "Only you" as the meta; "n widgets"
+ * as the count and "updated …" as the meta: the header carries the
+ * title, the meta and the count ONLY, no actions slot, since the ONE
+ * primary Edit stays the strip's and the strip's active-tab menu
+ * covers every verb the title-row menu had: that menu is deleted, its
+ * two verbs a strict subset of DashboardTabs' own), then the filter
+ * bar (DashboardFilterBar, its TorFilter inside a TorFilterBar: view
+ * mode under the header, edit mode under the builder's edit bar), then
+ * the widget grid. This REVERSES add-dashboard-refactoring §4.1 (the
+ * bar directly under the tabs): the gain is the 390 cell, where the
+ * title was the third row and truncated. The footer's "n widgets ·
+ * updated" line moved into the header's count/meta and renders once.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NDropdown } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -37,7 +52,7 @@ import { useZen } from '@/composables/useZen'
 import { copyText } from '@/lib/clipboard'
 import { dirtyAskArmed, popLayer, pushLayer, resolveDirtyAsk, type LayerHandle } from '@/components/ui/layers'
 import { installKeyRegistry, registerKey } from '@/components/ui/keys'
-import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 import DashboardRuntime from '@/components/dashboards/DashboardRuntime.vue'
 import DashboardFilterBar from '@/components/dashboards/DashboardFilterBar.vue'
 import DashboardBuilder from '@/components/dashboards/DashboardBuilder.vue'
@@ -274,39 +289,25 @@ function cancelEdit() {
   router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: dashboardId.value } })
 }
 
-// ── the header menu: the scope moves (§2.5) ────────────────────────────
+// ── the header's facts (the Board anatomy): the count and the meta ──────
+// The title-row menu is GONE (add-ui-page-anatomy, task 3.C, step 1):
+// its two verbs, Publish to project and Make a personal copy, are a
+// strict subset of the active tab's menu (DashboardTabs.vue's
+// menuOptions), which stays the one menu. The scope moves live there.
 
-const boardMenu = computed(() => {
-  const items: { key: string; label: string; disabled?: boolean }[] = []
-  if (dashboard.value?.scope === 'personal') {
-    items.push({ key: 'publish', label: 'Publish to project', disabled: !canMaintain.value })
-  }
-  if (dashboard.value?.scope === 'project') {
-    items.push({ key: 'copy', label: 'Make a personal copy' })
-  }
-  return items
-})
+/** "5 widgets" / "1 widget": the header's count (pluralize is the
+ *  header's own helper; the foot line it replaces hand-rolled it) */
+const widgetCount = computed(() => ({ n: dashboard.value?.doc?.widgets.length ?? 0, noun: 'widget' }))
 
-async function onBoardMenu(key: string) {
-  const d = dashboard.value
-  if (!d) return
-  try {
-    if (key === 'publish') {
-      await store.publishToProject(project.value, d.id)
-      toast.success(`"${d.doc?.name ?? d.name}" is now shared with the project`)
-    } else if (key === 'copy') {
-      const copy = await store.makePersonalCopy(project.value, d.id)
-      if (copy) {
-        toast.success(`Your copy of "${d.doc?.name ?? d.name}" was created`)
-        router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: copy.id } })
-      }
-    }
-  } catch (err) {
-    toast.error(`Not done: ${(err as Error).message}`)
-  }
-}
+/** the meta line: the scope (§2.5: a fact, never a status hue), the
+ *  updated stamp, and the save in flight; a hole drops (TorMetaLine) */
+const boardMeta = computed<(string | false)[]>(() => [
+  dashboard.value ? (dashboard.value.scope === 'project' ? 'Shared with project' : 'Only you') : false,
+  dashboard.value ? `updated ${relTime(dashboard.value.updatedAt)}` : false,
+  saving.value ? 'saving…' : false,
+])
 
-defineExpose({ startEdit, onBoardMenu, saveDoc, cancelEdit, editing })
+defineExpose({ startEdit, saveDoc, cancelEdit, editing })
 
 // ── the filter bar (§4): the viewer's selections live in the URL — a
 // filtered board is shareable; the runtime composes them client-side
@@ -480,11 +481,27 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       </span>
     </div>
 
-    <!-- the filter bar (§4.1): one row DIRECTLY under the tabs (the
-         design's strip composition: tabs, filter bar, board); collapses
-         to a single + Filter when the board declares nothing. Edit mode
-         mounts its own draft-bound bar inside the builder. The BARE
-         board hides it — its read-only chips ride the slim header. -->
+    <!-- THE BOARD ANATOMY (add-ui-page-anatomy, task 3.C): the header
+         is the FIRST content row under the tab strip (the title, the
+         scope as the meta, the count; no actions: the one Edit is the
+         strip's, and no menu of its own: the strip's active-tab menu
+         covers every verb the title-row menu had). The scope mark
+         (§2.5) reads as the meta fact it is, never a status hue. -->
+    <TorPageHeader
+      v-if="dashboard && !bare"
+      :title="dashboard.doc?.name ?? dashboard.name"
+      :count="widgetCount"
+      :meta="boardMeta"
+      data-testid="board-header"
+    />
+
+    <!-- the filter bar UNDER the header (the Board anatomy; reverses
+         add-dashboard-refactoring §4.1's bar-directly-under-the-tabs):
+         the DashboardFilterBar carries the view's one TorFilter inside
+         its own TorFilterBar. Collapses to a single + Filter when the
+         board declares nothing. Edit mode mounts its own draft-bound bar
+         inside the builder, under the edit bar. The BARE board hides it
+         — its read-only chips ride the slim header. -->
     <DashboardFilterBar
       v-if="dashboard?.doc && !editing && !bare"
       :project="project"
@@ -506,50 +523,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       :tv="tv"
       @exit="exitBare"
     />
-
-    <header
-      v-if="dashboard && !bare"
-      class="head"
-    >
-      <div class="head-main">
-        <h1 class="title">
-          {{ dashboard.doc?.name ?? dashboard.name }}
-        </h1>
-        <!-- the scope mark (§2.5): icon + label, muted, no status hue -->
-        <span
-          class="scope-mark"
-          :data-scope="dashboard.scope"
-        >
-          <TorIcon
-            :name="dashboard.scope === 'project' ? 'users' : 'user'"
-            :size="12"
-          />
-          {{ dashboard.scope === 'project' ? 'Shared with project' : 'Only you' }}
-        </span>
-      </div>
-      <span
-        v-if="saving"
-        class="state"
-      >saving…</span>
-      <NDropdown
-        v-if="boardMenu.length"
-        :options="boardMenu"
-        trigger="click"
-        @select="onBoardMenu"
-      >
-        <button
-          class="iconbtn"
-          type="button"
-          aria-label="Dashboard actions"
-          data-testid="board-menu"
-        >
-          <TorIcon
-            name="more"
-            :size="16"
-          />
-        </button>
-      </NDropdown>
-    </header>
 
     <p
       v-if="loading"
@@ -612,21 +585,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
         @cancel="cancelEdit"
       />
     </template>
-
-    <p
-      v-if="dashboard && !editing && !bare"
-      class="foot-meta"
-    >
-      {{ dashboard.doc?.widgets.length ?? 0 }} widget{{ (dashboard.doc?.widgets.length ?? 0) === 1 ? '' : 's' }} · updated {{ relTime(dashboard.updatedAt) }}
-    </p>
   </section>
 </template>
 
 <style scoped>
+/* the page: a column of the leave bar, the header, the filter bar and
+   the body. NO gap of the page's under the header: TorPageHeader owns
+   the space below it (--tor-space-4, its chapter), and the rows after
+   the filter bar take the page's rhythm through their own margin */
 .view {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-4);
   min-width: 0;
 }
 /* the BARE board (§5.1): App.vue's embed shell owns the viewport, so
@@ -645,6 +614,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 .view.bare.tv .runtime {
   padding-top: 44px;
 }
+/* the filter bar's row under the header: the page's rhythm to the grid */
+.view > [data-testid='board-filter-bar'] {
+  margin-block-end: var(--tor-space-4);
+}
 /* the inline leave-confirm bar: part of the surface, never a modal */
 .leave-bar {
   display: flex;
@@ -652,6 +625,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
   justify-content: space-between;
   gap: var(--tor-space-3);
   flex-wrap: wrap;
+  margin-block-end: var(--tor-space-3);
   padding: var(--tor-space-2) var(--tor-space-3);
   border: 1px solid var(--color-accent-border);
   border-radius: var(--tor-radius-control);
@@ -697,57 +671,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-}
-.head-main {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  flex: 1;
-  min-width: 0;
-}
-.title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-tight);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* the scope mark (§2.5): icon + label, muted — scope is not a status,
- * never a hue */
-.scope-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-}
-.iconbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-.iconbtn:hover,
-.iconbtn:focus-visible {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
 .state {
   margin: 0;
   font-size: var(--tor-text-sm);
@@ -776,10 +699,5 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
   
   
   border-radius: var(--tor-radius-control);
-}
-.foot-meta {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
 }
 </style>

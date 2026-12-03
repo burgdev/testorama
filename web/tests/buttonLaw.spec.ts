@@ -138,8 +138,10 @@ describe('B1BR2-03 — the vocabulary law walks EVERY file (not just the named f
   // law was pinned per file. The generalized check: EVERY <button> in
   // web/src whose static class list uses the vocabulary (primary/ghost/
   // small) must carry the tor-btn carrier, or the file's OWN <style> must
-  // define that vocabulary class (the opt-out surfaces: CaseCommentsPanel,
-  // DashboardView, LoginView style their own .ghost/.primary).
+  // define that vocabulary class (the opt-out surfaces: CaseCommentsPanel
+  // and LoginView style their own .ghost/.primary; DashboardView's own
+  // sheet burned down with add-ui-page-anatomy task 3.C, its header's
+  // primary and its dialog's buttons on the tor-btn carrier).
   const VOCAB = ['primary', 'ghost', 'small'] as const
   it('no <button> uses the vocabulary without the carrier or its own sheet', () => {
     const offenders: string[] = []
@@ -177,7 +179,6 @@ describe('the floor is opt-in (the review fix: no leak into scoped sheets)', () 
   it('scoped sheets with their own .primary/.ghost do NOT opt in (the leak surfaces)', () => {
     for (const f of [
       'src/components/cases/CaseCommentsPanel.vue',
-      'src/views/DashboardView.vue',
       'src/views/LoginView.vue',
     ] as const) {
       let src: string

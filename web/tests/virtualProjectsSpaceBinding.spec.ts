@@ -27,6 +27,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { usePrefsStore } from '@/stores/prefs'
 import { NSelect } from 'naive-ui'
 
 const apiMock = vi.fn()
@@ -56,7 +57,9 @@ beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
   Element.prototype.scrollTo = () => {}
-  localStorage.removeItem('tor-projects-view')
+  // the prefs bucket (the registered projects_view pref's home) and every
+  // legacy key: a fresh device for every test
+  localStorage.clear()
 })
 afterEach(() => {
   document.body.innerHTML = ''
@@ -469,15 +472,14 @@ describe('DashboardView: virtual projects carry the (view) marker + derived spac
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 249):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call text on an empty DOMWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('list rows: the subline carries the binding and the honest member count', async () => {
+  it('list rows: the subline carries the binding and the honest member count', async () => {
     stubOverviewApi()
-    localStorage.setItem('tor-projects-view', 'list')
+    // row 249's old body set the legacy `tor-projects-view` localStorage
+    // key; the view is the prefs store's registered `projects_view`
+    // (add-settings-redesign R1), written through the mount's Pinia
+    usePrefsStore().set('projects_view', 'list')
     const w = await mountOverview()
+    expect(w.find('.ptable').exists()).toBe(true)
     expect(w.find('[data-testid="project-list-viewmark"]').text()).toBe('(view)')
     expect(w.find('[data-testid="project-list-space"]').text()).toBe('Space: Payments · 2 members')
     w.unmount()

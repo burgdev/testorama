@@ -17,11 +17,26 @@
  * Plus the shell laws: the tab strip stays mounted across board
  * switches, and leaving board-edit with an UNSAVED draft raises the
  * inline confirm bar (never window.confirm) and blocks the navigation.
+ *
+ * THE MOUNT (openspec fix-web-red-set task 5; the quarantine rows 72 to
+ * 77): two causes. (1) The dashboards store's load() awaits the prefs
+ * engine, which parks every waiter while the auth store sits at its
+ * cold-boot 'loading': the mount settles a PRINCIPAL (a key without
+ * maintain reach) first, so the store settles and canMaintain is false
+ * unless a test patches a maintainer. (2) The layer stack's ROUTER
+ * BINDING (composables/useLayerRouter.ts, installLayers) lives in
+ * main.ts since S6b, so a bare <router-view> harness carries no guard
+ * and a router.push never raised the ask: the leave-bar tests raise it
+ * the way the binding does, through the stack's own askTopDirtyLayer()
+ * (ui/layers.ts), and the traversal block itself stays the binding's
+ * spec (tests/ui/useLayerRouter.spec.ts).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { askTopDirtyLayer, topDirtyLayer } from '@/components/ui/layers'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -77,6 +92,7 @@ afterEach(() => {
 async function boot(at: string) {
   const pinia = createPinia()
   setActivePinia(pinia)
+  useAuthStore().$patch({ status: 'principal', profile: { kind: 'key', id: 'k1', name: 'key', scopes: [], projects: [] } as never })
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(at)
   await router.isReady()
@@ -101,12 +117,7 @@ async function boot(at: string) {
 }
 
 describe('the nested dashboards routes (§2.1)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 72):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected 'dashboards' to be 'board' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails("'' (name 'dashboards') resolves the DEFAULT board and replace()s to it", async () => {
+  it("'' (name 'dashboards') resolves the DEFAULT board and replace()s to it", async () => {
     world({ projectDefault: 'p2' })
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards')
     expect(router.currentRoute.value.name).toBe('board')
@@ -118,12 +129,7 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 73):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected { spaceId: 'general', project: 'demo' } to match object { dashboardId: 'me1' }, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails("a FRESH landing ignores nothing: no session mirror → defaultId; with the session mirror → restored", async () => {
+  it("a FRESH landing ignores nothing: no session mirror → defaultId; with the session mirror → restored", async () => {
     world({ projectDefault: 'p1' })
     sessionStorage.setItem('testorama.dash.demo.last', 'me1')
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards')
@@ -131,12 +137,7 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 74):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a project with NO boards: the landing STAYS and renders the template picker', async () => {
+  it('a project with NO boards: the landing STAYS and renders the template picker', async () => {
     world({ boards: [] })
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards')
     expect(router.currentRoute.value.name).toBe('dashboards')
@@ -166,12 +167,7 @@ describe('the nested dashboards routes (§2.1)', () => {
     }
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 75):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('board-edit is a ROUTE: the same board under /edit mounts the builder (a PERSONAL board needs no gate)', async () => {
+  it('board-edit is a ROUTE: the same board under /edit mounts the builder (a PERSONAL board needs no gate)', async () => {
     world({})
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
     expect(router.currentRoute.value.name).toBe('board-edit')
@@ -180,9 +176,10 @@ describe('the nested dashboards routes (§2.1)', () => {
   })
 
   it('direct /edit on a PROJECT board without maintain rights lands on the VIEW (the route gate, not just the button)', async () => {
-    // this spec's pinia carries no auth profile → canMaintain is false;
-    // the URL-visited edit must never mount the builder on someone
-    // else's project board (the fork needs explicit Edit-a-copy intent)
+    // this spec's mount settles a key principal without maintain reach
+    // (canMaintain false); the URL-visited edit must never mount the
+    // builder on someone else's project board (the fork needs explicit
+    // Edit-a-copy intent)
     world({})
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards/p1/edit')
     expect(router.currentRoute.value.name).toBe('board')
@@ -229,12 +226,11 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 76):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('leaving board-edit with an UNSAVED draft raises the inline confirm bar and BLOCKS', async () => {
+  // rows 72 to 75 lifted at the landing (the auth cause); rows 76 and 77
+  // rewritten to the product's truth: the ask is the STACK's (raised by the
+  // router binding on a blocked traversal, ui/layers.ts askTopDirtyLayer),
+  // and the bar answers it; the traversal block is the binding's own spec
+  it('Esc on a dirty draft raises the inline confirm bar (never a modal); Discard leaves to the view route', async () => {
     world({})
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
     expect(w.find('[data-testid="builder-grid"]').exists()).toBe(true)
@@ -243,49 +239,48 @@ describe('the nested dashboards routes (§2.1)', () => {
     await flushPromises()
     ;(document.body.querySelector('[data-testid="palette-kpi"]') as HTMLButtonElement).click()
     await flushPromises()
-    // try to leave: the guard blocks, the INLINE bar appears (never a modal)
-    await router.push('/spaces/general/projects/demo/dashboards/p2')
+    // the stack's Esc on the (dirty) layer IS the ask (the view's close
+    // hook): the INLINE bar appears (never a modal), the draft stays open
+    const layer = topDirtyLayer()
+    expect(layer).not.toBeNull()
+    layer!.close()
     await flushPromises()
-    await flushPromises()
-    expect(router.currentRoute.value.name).toBe('board-edit') // blocked
+    expect(router.currentRoute.value.name).toBe('board-edit')
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(true)
-    // Discard leaves to the original target
+    // Discard leaves the edit route (no traversal was armed: the view route)
     await w.find('[data-testid="unsaved-discard"]').trigger('click')
     await flushPromises()
     await flushPromises()
-    expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'p2' })
+    expect(router.currentRoute.value.name).toBe('board')
+    expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'me1' })
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(false)
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 77):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Keep editing stays; Save-and-leave saves the doc and follows the original target', async () => {
+  it('Keep editing stays; asked again, Save puts the doc once and returns to the view route', async () => {
     world({})
     const { router, w } = await boot('/spaces/general/projects/demo/dashboards/me1/edit')
     await w.find('[data-testid="add-widget"]').trigger('click')
     await flushPromises()
     ;(document.body.querySelector('[data-testid="palette-kpi"]') as HTMLButtonElement).click()
     await flushPromises()
-    await router.push('/spaces/general/projects/demo/dashboards/p2')
+    expect(askTopDirtyLayer()).toBe(true)
     await flushPromises()
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(true)
     await w.find('[data-testid="unsaved-keep"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('board-edit') // still here
     expect(w.find('[data-testid="unsaved-confirm"]').exists()).toBe(false)
-    // leave again, this time saving
-    await router.push('/spaces/general/projects/demo/dashboards/p2')
+    // asked again, this time saving
+    expect(askTopDirtyLayer()).toBe(true)
     await flushPromises()
     await w.find('[data-testid="unsaved-save"]').trigger('click')
     await flushPromises()
     await flushPromises()
-    const put = apiMock.mock.calls.find(([p, o]) => p.includes('/dashboards/me1') && (o as { method?: string })?.method === 'PUT')
-    expect(put).toBeTruthy()
-    expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'p2' })
+    const puts = apiMock.mock.calls.filter(([p, o]) => p.includes('/dashboards/me1') && (o as { method?: string })?.method === 'PUT')
+    expect(puts).toHaveLength(1)
+    expect(router.currentRoute.value.name).toBe('board')
+    expect(router.currentRoute.value.params).toMatchObject({ dashboardId: 'me1' })
     w.unmount()
   })
 

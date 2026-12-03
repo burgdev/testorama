@@ -20,6 +20,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import DashboardView from '@/views/DashboardView.vue'
+import { usePrefsStore } from '@/stores/prefs'
 import { NAV_ITEMS, FIRST_SECTION, sectionRouteOf } from '@/lib/nav'
 import { routes } from '@/router/routes'
 import type { ProjectItem } from '@/api/types'
@@ -43,7 +44,9 @@ vi.mock('vue-router', async (importOriginal) => {
 
 beforeEach(() => {
   apiMock.mockReset()
-  localStorage.removeItem('tor-projects-view')
+  // the prefs bucket (the registered projects_view pref's home) and every
+  // legacy key: a fresh device for every test
+  localStorage.clear()
 })
 afterEach(() => {
   document.body.innerHTML = ''
@@ -119,6 +122,11 @@ describe('DashboardView (promoted projects overview)', () => {
       if (path.includes('/testruns')) return Promise.resolve({ data: [] })
       return Promise.reject(new Error(`unmocked ${path}`))
     })
+    // the prefs engine (add-settings-redesign R1): the `projects_view` pref
+    // is a registered key of the prefs STORE, so a fresh mount re-boots the
+    // engine from the device's bucket (the legacy localStorage key was
+    // migrated once and is written by nobody)
+    usePrefsStore().reboot()
     const wrapper = mount(DashboardView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
     await flushPromises()
     return wrapper
@@ -140,44 +148,53 @@ describe('DashboardView (promoted projects overview)', () => {
     wrapper.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 139):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected null to be 'list' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('item 1: CARDS by default — a card per project; the toggle swaps to the list table and persists (localStorage)', async () => {
+  // row 139's old body read the legacy `tor-projects-view` localStorage key
+  // and clicked the card itself; the pref is the prefs store's registered
+  // `projects_view` (add-settings-redesign R1) and, on the List anatomy
+  // (add-ui-page-anatomy task 3.C), the card is a TorListRow whose LINK is
+  // the row: both read through their own homes.
+  it('item 1: CARDS by default — a card per project; the toggle swaps to the list table and persists (the projects_view pref)', async () => {
     const wrapper = await mountLanding([proj('alpha'), proj('beta')])
     // default view: cards, no table
     expect(wrapper.find('[data-testid="projects-cards"]').exists()).toBe(true)
     expect(wrapper.find('.pcard').exists()).toBe(true)
     expect(wrapper.find('.tablewrap').exists()).toBe(false)
-    // a card click opens the project's Test runs
-    await wrapper.find('.pcard').trigger('click')
-    expect(push).toHaveBeenCalledWith({ name: FIRST_SECTION, params: { spaceId: 'general', project: 'alpha' } })
+    // a card IS the link to the project's opening section (the row is the
+    // link: its RouterLink carries the route)
+    const link = wrapper.findAllComponents({ name: 'RouterLink' })[0]
+    expect(link).toBeTruthy()
+    expect(link!.props('to')).toEqual({ name: FIRST_SECTION, params: { spaceId: 'general', project: 'alpha' } })
     // the toggle swaps to the list table
     await wrapper.find('[data-testid="projects-view-list"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('.tablewrap').exists()).toBe(true)
     expect(wrapper.find('[data-testid="projects-cards"]').exists()).toBe(false)
-    expect(localStorage.getItem('tor-projects-view')).toBe('list')
+    // the choice is the prefs store's registered key (read through the mount's own Pinia)
+    const pinia = wrapper.vm.$.appContext.config.globalProperties.$pinia as never
+    expect(usePrefsStore(pinia).get('projects_view')).toBe('list')
     // the row navigation keeps working in list view
     push.mockClear()
     const row = wrapper.find('tbody tr')
     await row.trigger('click')
     expect(push).toHaveBeenCalledWith({ name: FIRST_SECTION, params: { spaceId: 'general', project: 'alpha' } })
-    // the choice reloads: a fresh mount starts on the stored view
+    // the choice reloads: a fresh mount (re-booted from the bucket) starts on the stored view
     wrapper.unmount()
     const second = await mountLanding([proj('alpha'), proj('beta')])
     expect(second.find('.tablewrap').exists()).toBe(true)
     second.unmount()
   })
 
-  it('project cards and rows navigate to the opening section (FIRST_SECTION) on click', async () => {
+  it('project cards and rows navigate to the opening section (FIRST_SECTION): the card through its link, the row through its click', async () => {
     replace.mockClear()
     push.mockClear()
     const wrapper = await mountLanding([proj('alpha'), proj('beta')])
-    const card = wrapper.find('.pcard')
-    await card.trigger('click')
+    // the card: the row is the link (TorListRow's href)
+    const link = wrapper.findAllComponents({ name: 'RouterLink' })[0]
+    expect(link!.props('to')).toEqual({ name: FIRST_SECTION, params: { spaceId: 'general', project: 'alpha' } })
+    // the list row: the click opens
+    await wrapper.find('[data-testid="projects-view-list"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('tbody tr').trigger('click')
     expect(push).toHaveBeenCalledWith({ name: FIRST_SECTION, params: { spaceId: 'general', project: 'alpha' } })
     wrapper.unmount()
   })

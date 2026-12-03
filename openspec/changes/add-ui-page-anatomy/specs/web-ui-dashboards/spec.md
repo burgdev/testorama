@@ -52,7 +52,10 @@ count/meta and SHALL NOT render twice.
 - **WHEN** a board renders in view mode
 - **THEN** the title row carries no menu of its own; "Publish to
   project" and "Make a personal copy" are reached from the active
-  tab's menu, and the "More" trigger of the strip stays (the tabs law)
+  tab's menu, or the strip's More sheet at the compact tier (where the
+  strip renders no tabs); Publish shows only to a maintainer (no
+  disabled twin), and the "More" trigger of the strip stays (the
+  tabs law)
 
 #### Scenario: The count sits in the header
 

@@ -600,7 +600,7 @@ describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed 
     expect(reachOf([view()], '```zone S2\nweb/src/views/FixtureView.vue\nweb/src/components/ui/**\n```').inReach('web/src/components/ui/TorPageHeader.vue')).toBe(false)
   })
 
-  it('L28: a TorFilter sits inside a TorFilterBar; the edit surface\'s two pickers are licensed by file, and the board\'s own filter pending lane C', () => {
+  it('L28: a TorFilter sits inside a TorFilterBar; the edit surface\'s two pickers are licensed by file, and the board\'s own bar is no longer (lane C wrapped it)', () => {
     // planted: a TorFilter directly in the view's header row, no bar above it
     const loose = both(['  <div class="row">', '    <h1>Test runs</h1>', '    <TorFilter', '      :filter="f"', '      context="testruns"', '    />', '  </div>'].join('\n'), '  <div />')
     expect(run('L28', loose, anatomyOf([view()]))).toEqual([
@@ -609,19 +609,25 @@ describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed 
     // the look-alike: the bar above it (a slot template between is fine)
     const wrapped = both('  <TorFilterBar>\n    <template #search>\n      <TorFilter :filter="f" />\n    </template>\n  </TorFilterBar>', '')
     expect(run('L28', wrapped, anatomyOf([view()]))).toEqual([])
-    // the licensed set, pinned: the two pickers, then the pending board filter
+    // the licensed set, pinned: the two pickers and no third (the board's
+    // own filter was PENDING until lane C's step 3 wrapped
+    // DashboardFilterBar.vue in its TorFilterBar, task 3.C)
     expect(L28_LICENSED_FILES.map((x) => x.path)).toEqual([
       'web/src/components/dashboards/DashboardSettingsPanel.vue',
       'web/src/components/dashboards/WidgetConfigPanel.vue',
-      'web/src/components/dashboards/DashboardFilterBar.vue',
     ])
-    expect(L28_LICENSED_FILES.slice(0, 2).every((x) => /edit surface's picker/.test(x.reason))).toBe(true)
-    expect(L28_LICENSED_FILES[2]?.reason).toMatch(/^PENDING lane C's step 3 \(task 3\.C\)/)
+    expect(L28_LICENSED_FILES.every((x) => /edit surface's picker/.test(x.reason))).toBe(true)
+    expect(L28_LICENSED_FILES.some((x) => /DashboardFilterBar\.vue$/.test(x.path)), 'the board\'s own bar is licensed no more: lane C wrapped it').toBe(false)
     // each licensed file passes with its loose TorFilter; the same tag in any other file fails
     const licensed = new Map(L28_LICENSED_FILES.map((x) => [x.path, sfc('  <div class="adhoc-pop">\n    <TorFilter :filter="q" context="dashboard" />\n  </div>')] as [string, string]))
     expect(run('L28', licensed, anatomyOf([view()]))).toEqual([])
     expect(run('L28', new Map([...licensed, [ZONE, sfc('  <TorFilter :filter="q" />')]] as [string, string][]), anatomyOf([view()]))).toEqual([
       `${ZONE}:5 L28: a TorFilter outside every TorFilterBar (a filter sits inside its surface's bar)`,
+    ])
+    // the board's own bar, the day its wrapper is removed: the same loose
+    // tag under its real path is no licensed site any more
+    expect(run('L28', new Map([['web/src/components/dashboards/DashboardFilterBar.vue', sfc('  <div class="adhoc-pop">\n    <TorFilter :filter="q" context="dashboard" />\n  </div>')]]), anatomyOf([view()]))).toEqual([
+      'web/src/components/dashboards/DashboardFilterBar.vue:6 L28: a TorFilter outside every TorFilterBar (a filter sits inside its surface\'s bar)',
     ])
   })
 

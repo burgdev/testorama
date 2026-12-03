@@ -72,8 +72,13 @@ test('nav: the project switcher footer keeps All projects reachable', async ({ p
   // fix-one-shell M10: the switcher exists only IN PROJECT SCOPE — the
   // journey starts on the global projects overview, so walk into a
   // project first (the cards are the way in), then use the switcher's
-  // footer action to come back
-  await page.getByTestId('projects-cards').getByText('demo', { exact: true }).click()
+  // footer action to come back. On the List anatomy (add-ui-page-anatomy
+  // task 3.C) a card is a TorListRow whose ROW is the link (the stretched
+  // anchor intercepts a click aimed at the name), so the way in is the
+  // link, by its accessible name (the row's parts in visual order)
+  // (the curve stays its own control above the row link: the click lands
+  // on the name's corner of the card, where a reader aims for the project)
+  await page.getByTestId('projects-cards').getByRole('link', { name: /^demo\b/ }).first().click({ position: { x: 24, y: 24 } })
   await expect(page).toHaveURL(/\/projects\/demo\/dashboards/)
   await page.getByTestId('project-switcher').click()
   await page.getByTestId('switcher-all-projects').click()

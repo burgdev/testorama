@@ -127,10 +127,17 @@ describe('the reversed redirect: /projects/{p}/… redirects TO the space-scoped
     // WARM the lazy route components up front (the dashboardShellRoutes
     // law): the resolver chain lands on REAL views whose dynamic
     // imports (the report's echarts/preact graph) are real module
-    // loads — a flush-only boot asserts before they settle
+    // loads — a flush-only boot asserts before they settle. The
+    // project-home resolver replaces onto the dashboards shell (M5,
+    // add-dashboard-refactoring §2.1; design.md "Landing and
+    // project-home redirect onto the default board"), so that shell
+    // is warmed too: left cold, the replace is still in flight at the
+    // assertion and the test reads the mid-navigation path by timing
     await Promise.all([
       import('@/views/ProjectSpaceRedirect.vue'),
       import('@/views/ProjectHomeRedirect.vue'),
+      import('@/views/DashboardsShell.vue'),
+      import('@/views/DashboardsLanding.vue'),
       import('@/views/TestRunsView.vue'),
       import('@/views/TestRunReportView.vue'),
     ])
@@ -179,8 +186,11 @@ describe('the reversed redirect: /projects/{p}/… redirects TO the space-scoped
 
   it('the bare project landing redirects through to the dashboards shell path', async () => {
     const { router, w } = await boot('/projects/demo', [proj('demo', 'sp1', 'Platform')])
-    expect(router.currentRoute.value.path).toBe('/spaces/sp1/projects/demo')
-    expect(router.currentRoute.value.name).toBe('project-home')
+    // project-home is a resolver: it replaces onto the dashboards shell
+    // INSIDE the same space-scoped URL (the space segment is the law;
+    // the path's move onto /dashboards is the letter's, design.md)
+    expect(router.currentRoute.value.path).toBe('/spaces/sp1/projects/demo/dashboards')
+    expect(router.currentRoute.value.name).toBe('dashboards')
     w.unmount()
   })
 })

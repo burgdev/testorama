@@ -8,6 +8,16 @@
  * scope-moving row actions. All data flows through the dashboards store
  * now (the ONE data home); delete is an INLINE confirm row (never
  * the native confirm — the impeccable law).
+ *
+ * ON THE LIST ANATOMY (openspec add-ui-page-anatomy, task 3.C; DESIGN.md
+ * "Page anatomy", List): TorPageHeader (the page name, the count "n
+ * dashboards" through `count`, the one-line description, the New
+ * dashboard door in `actions`), then the body: the two groups' rows are
+ * TorListRow (the row is the link to the board: the name in `title`,
+ * the widget count and the updated stamp in `meta`, the default chip and
+ * the row menu (or the inline confirm) in `actions`), and the empty
+ * state is the one TorEmptyState with the template picker as its body
+ * (L35: the hand empty section's paragraph is gone).
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -16,8 +26,14 @@ import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { relTime } from '@/lib/format'
+import { pluralize } from '@/lib/plural'
+import type { RouteLocationRaw } from 'vue-router'
 import DashboardTemplatePicker from '@/components/dashboards/DashboardTemplatePicker.vue'
 import DashboardNewPopover from '@/components/dashboards/DashboardNewPopover.vue'
+import TorPageHeader from '@/components/ui/TorPageHeader.vue'
+import TorListRow from '@/components/ui/TorListRow.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import type { Dashboard, DashboardTemplate } from '@/api/types'
 
 const route = useRoute()
@@ -134,52 +150,65 @@ async function onRowMenu(key: string, d: Dashboard) {
 // TestRunReportView onMenu pattern — portal nodes are not clickable in jsdom)
 defineExpose({ onRowMenu, canMaintain, confirmingDelete, reallyRemove })
 
-function open(d: Dashboard) {
-  // HOT BUG GUARD: never build a board URL without both params
-  if (!project.value || !d.id) return
-  router.push({ name: 'board', params: { ...projectParams(project.value), dashboardId: d.id } })
+/** the row's route (the row is the link: TorListRow's href carries the
+ *  board URL; both params come from the row and the route, never built
+ *  without them) */
+function boardRoute(d: Dashboard): RouteLocationRaw {
+  return { name: 'board', params: { ...projectParams(project.value), dashboardId: d.id } }
 }
+
+/** the row's facts: the widget count (through the one pluralize helper,
+ *  the header's: the opus UI review of record, item 14), the updated
+ *  stamp (the old title-only hover fact, now a visible fact) */
+function rowMeta(d: Dashboard): string[] {
+  return [pluralize(d.doc?.widgets.length ?? 0, 'widget'), `updated ${relTime(d.updatedAt)}`]
+}
+
 </script>
 
 <template>
-  <section class="dashboards">
-    <header class="head">
-      <h1 class="title">
-        Dashboards
-      </h1>
-      <div class="head-row">
-        <p class="sub">
-          Project boards are shared (maintainers curate); personal boards are
-          yours alone.
-        </p>
+  <section
+    class="dashboards"
+    data-testid="dashboards-manage"
+  >
+    <!-- THE LIST HEADER (the List anatomy): the page name, the count
+         through `count` ("4 dashboards"; "0 dashboards" over the empty
+         state), the description on one line, the New dashboard door (the
+         §2.5 scope chooser) as the one primary action -->
+    <TorPageHeader
+      title="Dashboards"
+      :count="{ n: dashboards.length, noun: 'dashboard' }"
+    >
+      <template #actions>
         <DashboardNewPopover :project="project" />
-      </div>
-    </header>
+      </template>
+      <template #description>
+        Project boards are shared (maintainers curate); personal boards are
+        yours alone.
+      </template>
+    </TorPageHeader>
 
-    <p
-      v-if="loading"
-      class="state"
-    >
-      Loading dashboards…
-    </p>
+    <TorSkeleton v-if="loading" />
 
-    <!-- EMPTY STATE: the template picker (shared with the shell landing) -->
-    <section
+    <!-- EMPTY STATE: the template picker (shared with the shell landing)
+         as the one TorEmptyState's body (L35); `block` lets it span the
+         state's width (the landing's twin) -->
+    <TorEmptyState
       v-else-if="!dashboards.length"
-      class="empty"
-      aria-label="Create your first dashboard"
+      title="No dashboards yet"
+      hint="Start from a default template: it creates your personal copy you can rearrange freely."
+      block
+      data-testid="dashboards-empty"
     >
-      <h2>No dashboards yet</h2>
-      <p class="empty-hint">
-        Start from a default template: it creates <strong>your personal
-          copy</strong> you can rearrange freely.
-      </p>
-      <DashboardTemplatePicker
-        :templates="templates"
-        :creating="creating"
-        @create="createFromTemplate"
-      />
-    </section>
+      <div class="empty-body">
+        <DashboardTemplatePicker
+          class="empty-picker"
+          :templates="templates"
+          :creating="creating"
+          @create="createFromTemplate"
+        />
+      </div>
+    </TorEmptyState>
 
     <template v-else>
       <!-- PROJECT boards -->
@@ -193,7 +222,7 @@ function open(d: Dashboard) {
         </h2>
         <p
           v-if="!projectBoards.length"
-          class="state"
+          class="notice"
         >
           No shared boards yet: maintainers create them with New dashboard.
         </p>
@@ -201,64 +230,68 @@ function open(d: Dashboard) {
           v-else
           class="list"
         >
-          <li
+          <!-- the row is the link to the board (TorListRow's href); the
+               name in title, the facts in meta, the default chip and the
+               menu (or the inline confirm) in actions -->
+          <TorListRow
             v-for="d in projectBoards"
             :key="d.id"
             class="row"
+            :href="boardRoute(d)"
+            :data-testid="`dashboard-row-${d.id}`"
           >
-            <button
-              class="row-open"
-              type="button"
-              :title="`updated ${relTime(d.updatedAt)}`"
-              @click="open(d)"
-            >
+            <template #title>
               <span class="row-name">{{ d.doc?.name ?? d.name }}</span>
-              <span class="row-meta">{{ d.doc?.widgets.length ?? 0 }} widgets</span>
-            </button>
-            <span
-              v-if="defaultId === d.id"
-              class="default-chip"
-              title="The project home opens here"
-            >default</span>
-            <!-- the inline confirm replaces the native confirm (the law) -->
-            <span
-              v-if="confirmingDelete === d.id"
-              class="confirm"
-              :data-testid="`confirm-delete-${d.id}`"
-            >
-              <span class="confirm-q">Delete?</span>
-              <button
-                class="danger"
-                type="button"
-                :data-testid="`confirm-delete-yes-${d.id}`"
-                @click="reallyRemove(d)"
+            </template>
+            <template #meta>
+              <span class="tor-nums">{{ rowMeta(d).join(' · ') }}</span>
+            </template>
+            <template #actions>
+              <span
+                v-if="defaultId === d.id"
+                class="default-chip"
+                title="The project home opens here"
+              >default</span>
+              <!-- the inline confirm replaces the native confirm (the law) -->
+              <span
+                v-if="confirmingDelete === d.id"
+                class="confirm"
+                :data-testid="`confirm-delete-${d.id}`"
               >
-                Delete
-              </button>
-              <button
-                class="ghost"
-                type="button"
-                @click="confirmingDelete = ''"
+                <span class="confirm-q">Delete?</span>
+                <button
+                  class="danger"
+                  type="button"
+                  :data-testid="`confirm-delete-yes-${d.id}`"
+                  @click="reallyRemove(d)"
+                >
+                  Delete
+                </button>
+                <button
+                  class="ghost"
+                  type="button"
+                  @click="confirmingDelete = ''"
+                >
+                  Keep
+                </button>
+              </span>
+              <NDropdown
+                v-else
+                :options="rowMenu(d)"
+                trigger="click"
+                @select="(key: string) => onRowMenu(key, d)"
               >
-                Keep
-              </button>
-            </span>
-            <NDropdown
-              v-else
-              :options="rowMenu(d)"
-              trigger="click"
-              @select="(key: string) => onRowMenu(key, d)"
-            >
-              <button
-                class="iconbtn"
-                type="button"
-                :aria-label="`Actions for ${d.doc?.name ?? d.name}`"
-                :data-testid="`row-menu-${d.id}`"
-              >
-                ⋯
-              </button>
-            </NDropdown>
-          </li>
+                <button
+                  class="iconbtn"
+                  type="button"
+                  :aria-label="`Actions for ${d.doc?.name ?? d.name}`"
+                  :data-testid="`row-menu-${d.id}`"
+                >
+                  ⋯
+                </button>
+              </NDropdown>
+            </template>
+          </TorListRow>
         </ul>
       </section>
 
@@ -273,7 +306,7 @@ function open(d: Dashboard) {
         </h2>
         <p
           v-if="!personalBoards.length"
-          class="state"
+          class="notice"
         >
           None yet: create one with New dashboard or from a template below.
         </p>
@@ -281,58 +314,59 @@ function open(d: Dashboard) {
           v-else
           class="list"
         >
-          <li
+          <TorListRow
             v-for="d in personalBoards"
             :key="d.id"
             class="row"
+            :href="boardRoute(d)"
+            :data-testid="`dashboard-row-${d.id}`"
           >
-            <button
-              class="row-open"
-              type="button"
-              :title="`updated ${relTime(d.updatedAt)}`"
-              @click="open(d)"
-            >
+            <template #title>
               <span class="row-name">{{ d.doc?.name ?? d.name }}</span>
-              <span class="row-meta">{{ d.doc?.widgets.length ?? 0 }} widgets</span>
-            </button>
-            <span
-              v-if="confirmingDelete === d.id"
-              class="confirm"
-              :data-testid="`confirm-delete-${d.id}`"
-            >
-              <span class="confirm-q">Delete?</span>
-              <button
-                class="danger"
-                type="button"
-                :data-testid="`confirm-delete-yes-${d.id}`"
-                @click="reallyRemove(d)"
+            </template>
+            <template #meta>
+              <span class="tor-nums">{{ rowMeta(d).join(' · ') }}</span>
+            </template>
+            <template #actions>
+              <span
+                v-if="confirmingDelete === d.id"
+                class="confirm"
+                :data-testid="`confirm-delete-${d.id}`"
               >
-                Delete
-              </button>
-              <button
-                class="ghost"
-                type="button"
-                @click="confirmingDelete = ''"
+                <span class="confirm-q">Delete?</span>
+                <button
+                  class="danger"
+                  type="button"
+                  :data-testid="`confirm-delete-yes-${d.id}`"
+                  @click="reallyRemove(d)"
+                >
+                  Delete
+                </button>
+                <button
+                  class="ghost"
+                  type="button"
+                  @click="confirmingDelete = ''"
+                >
+                  Keep
+                </button>
+              </span>
+              <NDropdown
+                v-else
+                :options="rowMenu(d)"
+                trigger="click"
+                @select="(key: string) => onRowMenu(key, d)"
               >
-                Keep
-              </button>
-            </span>
-            <NDropdown
-              v-else
-              :options="rowMenu(d)"
-              trigger="click"
-              @select="(key: string) => onRowMenu(key, d)"
-            >
-              <button
-                class="iconbtn"
-                type="button"
-                :aria-label="`Actions for ${d.doc?.name ?? d.name}`"
-                :data-testid="`row-menu-${d.id}`"
-              >
-                ⋯
-              </button>
-            </NDropdown>
-          </li>
+                <button
+                  class="iconbtn"
+                  type="button"
+                  :aria-label="`Actions for ${d.doc?.name ?? d.name}`"
+                  :data-testid="`row-menu-${d.id}`"
+                >
+                  ⋯
+                </button>
+              </NDropdown>
+            </template>
+          </TorListRow>
         </ul>
       </section>
 
@@ -370,51 +404,33 @@ function open(d: Dashboard) {
   gap: var(--tor-space-4);
   max-width: 920px;
 }
-.head {
+/* the header owns the space below it (TorPageHeader: --tor-space-4); the
+   page's gap starts with the first group */
+.dashboards > :deep(.tor-page-header) + .grp {
+  margin-top: calc(-1 * var(--tor-space-4));
+}
+/* the group's "none yet" line: `.notice`, never `.state` (the
+   TorEmptyState root's class: a parent's scoped rule reaches the child's
+   root, the landing's lesson) */
+.notice {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+}
+/* the empty state's body: the picker at the state's width (the state's
+   slot is a centered row) */
+.empty-body {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-2);
-}
-.head-row {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--tor-space-3);
+  width: 100%;
+  min-width: 0;
 }
-.title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-tight);
-}
-.sub {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
-}
-.state {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
-}
-.empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-3);
-  padding: var(--tor-space-6);
-  border: 1px dashed var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-canvas);
-}
-.empty h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-}
-.empty-hint {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-secondary);
+/* the picker spans the state's content width (the column centers its
+   items, which would shrink the grid to its own content: two columns at
+   1440 instead of three, the opus UI review of record's item 4) */
+.empty-picker {
+  width: 100%;
 }
 .tpl-row {
   display: flex;
@@ -450,6 +466,9 @@ function open(d: Dashboard) {
 }
 .grp-h {
   margin: 0;
+  /* the rows' own inset (TorListRow's 8px): the heading sits over the
+     names, not 8px left of them (the opus UI review of record, item 12) */
+  padding-inline-start: var(--tor-space-2);
   font-size: var(--tor-text-base);
   font-weight: 600;
   color: var(--color-text-secondary);
@@ -461,6 +480,8 @@ function open(d: Dashboard) {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
+/* the rows are TorListRow (the row is the link): the hairline between
+   them, the name at the text size, no hand row rule (L30) */
 .list {
   list-style: none;
   margin: 0;
@@ -469,42 +490,19 @@ function open(d: Dashboard) {
   flex-direction: column;
 }
 .row {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  padding: 8px 0;
   border-bottom: 1px solid var(--color-border-subtle);
 }
-.row-open {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--tor-space-3);
-  border: 0;
-  background: none;
-  padding: 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
 .row-name {
+  min-width: 0;
   font-size: var(--tor-text-base);
   font-weight: 500;
   color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.row-open:hover .row-name {
+.row:hover .row-name {
   color: var(--color-link-text);
-  text-decoration: underline;
-}
-.row-open:focus-visible {
-  
-  
-  border-radius: var(--tor-radius-control);
-}
-.row-meta {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
 }
 .default-chip {
   padding: 1px 8px;

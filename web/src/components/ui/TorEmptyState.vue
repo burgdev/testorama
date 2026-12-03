@@ -3,8 +3,17 @@
  * Shared empty state (DESIGN.md v2 §2): centered muted copy over the mono
  * logo mark at ~8% opacity — illustration-free, branded. The default slot
  * carries the teal verb link ("what to do next").
+ *
+ * `block` (add-ui-page-anatomy, lane C's fix round; the master's ruling on
+ * the opus UI review's item 4, additive and off by default): the zero-row
+ * List whose empty state IS the create flow (the dashboards landing and
+ * its manage twin, design 9) passes it, and the body and the slot take the
+ * state's whole content width, so a picker in the slot lays its cards out
+ * over the frame (three across at 1440, inside the inset at 390) instead
+ * of shrinking to its own content. The title and the hint stay centered
+ * copy; nothing else moves.
  */
-defineProps<{ title: string; hint?: string }>()
+defineProps<{ title: string; hint?: string; block?: boolean }>()
 defineEmits<{ retry: [] }>()
 </script>
 
@@ -16,7 +25,10 @@ defineEmits<{ retry: [] }>()
       alt=""
       aria-hidden="true"
     >
-    <div class="state-body">
+    <div
+      class="state-body"
+      :class="{ block }"
+    >
       <p class="state-title">
         {{ title }}
       </p>
@@ -26,7 +38,10 @@ defineEmits<{ retry: [] }>()
       >
         {{ hint }}
       </p>
-      <div class="state-action">
+      <div
+        class="state-action"
+        :class="{ block }"
+      >
         <slot />
       </div>
     </div>
@@ -80,6 +95,13 @@ defineEmits<{ retry: [] }>()
   display: flex;
   justify-content: center;
   margin-top: var(--tor-space-1);
+}
+/* `block`: the body and the slot span the state's content width (the
+   centered items become stretched ones; the text keeps its centering) */
+.state-body.block,
+.state-action.block {
+  align-self: stretch;
+  width: 100%;
 }
 .state-action :deep(a) {
   color: var(--color-link-text);

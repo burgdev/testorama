@@ -1,0 +1,251 @@
+/**
+ * The Projects list on the page anatomy (openspec add-ui-page-anatomy,
+ * task 3.C; DESIGN.md "Page anatomy", List; the member "Projects
+ * (`dashboard`, `DashboardView.vue`)").
+ *
+ * TorPageHeader (the page name; the count "4 projects" / "0 projects"
+ * through `count`; the view toggle and the primary "New project" in
+ * `actions`), then the body: at 1024 and up the pref's form (the cards,
+ * each a TorListRow whose slots carry the card's parts and whose `href`
+ * makes the row the link; or the table, each row a TorListRow as="tr"),
+ * and below 1024 the two-line TorListRow rows (R-U6: never a
+ * sideways-scrolled table). The `projects_view` pref is the prefs
+ * store's registered key (add-settings-redesign R1: the legacy
+ * localStorage key was migrated once, so a spec reading that key reads
+ * a storage nobody writes: quarantine row 139's cause).
+ *
+ * The mount is a REAL router over the real routes (TorListRow's href is
+ * a RouterLink) with a settled PRINCIPAL auth (the prefs engine parks
+ * every waiter while the auth store sits at its cold-boot 'loading').
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { defineComponent, nextTick } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  storedKey: () => '',
+  storeKey: () => {},
+}))
+const { useViewportMock } = vi.hoisted(() => ({ useViewportMock: { wide: true } }))
+vi.mock('@/lib/viewport', async () => {
+  const { computed } = await import('vue')
+  return { useViewport: () => ({ wide: computed(() => useViewportMock.wide), compact: computed(() => !useViewportMock.wide) }) }
+})
+
+const { routes } = await import('@/router/routes')
+const DashboardView = (await import('@/views/DashboardView.vue')).default
+import { useAuthStore } from '@/stores/auth'
+import { usePrefsStore } from '@/stores/prefs'
+import { piniaOf, waitForFact } from './helpers/stableFact'
+import type { ProjectItem } from '@/api/types'
+
+const admin = { kind: 'admin', id: 'admin', name: 'admin', scopes: ['*:*'], projects: [] }
+
+function proj(id: string, extra: Partial<ProjectItem> = {}): ProjectItem {
+  return { id, name: id, createdAt: 0, testruns: 1, lastTestRunAt: 1, ...extra } as ProjectItem
+}
+
+/** the listing answers `list`; a project in `runs` has that latest-run
+ *  window (runs[0] is the latest verdict/counters the view reads) */
+function stubApi(list: ProjectItem[], runs: Record<string, unknown[]> = {}) {
+  apiMock.mockImplementation((path: string) => {
+    if (path === '/api/v1/projects') return Promise.resolve({ data: list })
+    if (path.includes('/testruns')) {
+      const id = path.split('/testruns')[0]?.split('/').pop() ?? ''
+      return Promise.resolve({ data: runs[id] ?? [] })
+    }
+    return Promise.resolve({ data: [] })
+  })
+}
+
+beforeEach(() => {
+  apiMock.mockReset()
+  localStorage.clear()
+  useViewportMock.wide = true
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+/** the mount: a real router over the real routes, the view at /projects,
+ *  the listing answering `list` */
+async function mountLanding(list: ProjectItem[], profile: unknown = admin, runs: Record<string, unknown[]> = {}) {
+  stubApi(list, runs)
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const auth = useAuthStore()
+  auth.$patch({ status: profile ? 'principal' : 'signed-out', profile: profile as never })
+  const prefs = usePrefsStore()
+  prefs.reboot()
+  prefs.ensureStarted()
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push('/projects')
+  await router.isReady()
+  const harness = defineComponent({ template: '<DashboardView />' })
+  const w = mount(harness, { global: { plugins: [pinia, router], components: { DashboardView } }, attachTo: document.body })
+  await flushPromises()
+  await nextTick()
+  await flushPromises()
+  return { w, router }
+}
+
+describe('the header: TorPageHeader with the count and the actions', () => {
+  it('one h1 "Projects" on TorPageHeader; the count "4 projects" under it (through the count prop)', async () => {
+    const { w } = await mountLanding([proj('alpha'), proj('beta'), proj('gamma'), proj('delta')])
+    const header = w.find('header.tor-page-header')
+    expect(header.exists()).toBe(true)
+    expect(w.findAll('h1')).toHaveLength(1)
+    expect(header.find('h1').text()).toBe('Projects')
+    expect(header.find('[data-testid="tor-page-header-count"]').text()).toBe('4 projects')
+    // no hand header, no hand title or subtitle rule (L27, L34)
+    expect(w.find('header.head').exists()).toBe(false)
+    expect(w.find('.subtitle').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('"1 project" pluralizes; the count reads "0 projects" over the empty state', async () => {
+    const { w } = await mountLanding([proj('solo')])
+    expect(w.find('[data-testid="tor-page-header-count"]').text()).toBe('1 project')
+    w.unmount()
+    const { w: w0 } = await mountLanding([])
+    expect(w0.find('[data-testid="tor-page-header-count"]').text()).toBe('0 projects')
+    expect(w0.text()).toContain('No projects yet')
+    w0.unmount()
+  })
+
+  it('"New project" is the primary in the actions (a tor-btn, admin-gated); the view toggle rides the actions too', async () => {
+    const { w } = await mountLanding([proj('alpha')])
+    const actions = w.find('.tor-page-header-actions')
+    expect(actions.exists()).toBe(true)
+    const primary = actions.find('[data-testid="project-new"]')
+    expect(primary.exists()).toBe(true)
+    expect(primary.classes()).toContain('tor-btn')
+    expect(primary.classes()).toContain('primary')
+    expect(actions.find('[data-testid="projects-view-toggle"]').exists()).toBe(true)
+    // the toggle comes first, the primary last (the List's recorded order)
+    const order = actions.findAll(':scope > *').map((c) => c.attributes('data-testid'))
+    expect(order[order.length - 1]).toBe('project-new')
+    w.unmount()
+    // a viewer never sees a dead button
+    const { w: wv } = await mountLanding([proj('alpha')], { kind: 'key', id: 'k1', name: 'viewer', scopes: ['read:*'], projects: ['x'] })
+    expect(wv.find('[data-testid="project-new"]').exists()).toBe(false)
+    wv.unmount()
+  })
+})
+
+describe('the body at the wide tier: the Cards form and the table, every row a TorListRow', () => {
+  it('cards by default: each card is a TorListRow (li) whose slots carry the parts, and the row is the link', async () => {
+    const { w, router } = await mountLanding([proj('alpha'), proj('beta')])
+    const cards = w.find('[data-testid="projects-cards"]')
+    expect(cards.exists()).toBe(true)
+    expect(cards.element.tagName).toBe('UL')
+    const rows = cards.findAll(':scope > li')
+    expect(rows).toHaveLength(2)
+    for (const r of rows) expect(r.classes()).toContain('tor-list-row')
+    // no hand row (L30): the li IS the primitive, and the link is the row's
+    expect(cards.find('li.pcard:not(.tor-list-row)').exists()).toBe(false)
+    expect(rows[0]!.find('a.tor-list-row-link').exists()).toBe(true)
+    // the hero name in the title slot, the ring in counts, the foot in meta
+    expect(rows[0]!.find('.tor-list-row-title .pc-name').text()).toBe('alpha')
+    expect(rows[0]!.find('.tor-list-row-counts [data-testid="project-card-ring"]').exists()).toBe(true)
+    expect(rows[0]!.find('.tor-list-row-meta .pc-meta').exists()).toBe(true)
+    // the row is the link: the click navigates into the project (the stretched anchor)
+    await rows[0]!.find('a.tor-list-row-link').trigger('click')
+    // the lazy child route awaits its dynamic import: wait for the fact
+    await waitForFact('the project\'s dashboards route after the card click', () => {
+      expect(router.currentRoute.value.params).toMatchObject({ project: 'alpha' })
+      expect(router.currentRoute.value.name).toBe('dashboards')
+    })
+    w.unmount()
+  })
+
+  it('the list pref swaps to the table: each row a TorListRow as="tr" (no hand <tr>), the click opens the project', async () => {
+    stubApi([proj('alpha'), proj('beta')])
+    const { w, router } = await mountLanding([proj('alpha'), proj('beta')])
+    await w.find('[data-testid="projects-view-list"]').trigger('click')
+    await flushPromises()
+    const table = w.find('.ptable')
+    expect(table.exists()).toBe(true)
+    expect(w.find('[data-testid="projects-cards"]').exists()).toBe(false)
+    const trs = table.findAll('tbody tr')
+    expect(trs).toHaveLength(2)
+    for (const tr of trs) expect(tr.classes()).toContain('tor-list-row')
+    expect(table.find('tbody tr:not(.tor-list-row)').exists()).toBe(false)
+    await trs[1]!.trigger('click')
+    await waitForFact('the project\'s dashboards route after the row click', () => {
+      expect(router.currentRoute.value.params).toMatchObject({ project: 'beta' })
+    })
+    w.unmount()
+  })
+})
+
+describe('the pref through the prefs store (add-settings-redesign R1), and the narrow tier', () => {
+  it('the toggle writes the registered projects_view pref through the mount\'s own Pinia; a fresh mount re-reads it (reboot)', async () => {
+    const { w } = await mountLanding([proj('alpha')])
+    expect(usePrefsStore(piniaOf(w)).get('projects_view')).toBe('cards')
+    await w.find('[data-testid="projects-view-list"]').trigger('click')
+    await flushPromises()
+    const prefs = usePrefsStore(piniaOf(w))
+    expect(prefs.get('projects_view')).toBe('list')
+    w.unmount()
+    // the choice reloads: a fresh mount (its own Pinia, re-booted from the bucket) starts on the list
+    const { w: second } = await mountLanding([proj('alpha')])
+    expect(second.find('.ptable').exists()).toBe(true)
+    expect(second.find('[data-testid="projects-cards"]').exists()).toBe(false)
+    second.unmount()
+  })
+
+  it('below 1024 the body is the two-line TorListRow rows whatever the pref says: no table, no scroller, hairlines', async () => {
+    stubApi([proj('alpha'), proj('beta')])
+    useViewportMock.wide = false
+    const { w } = await mountLanding([proj('alpha'), proj('beta')])
+    expect(w.find('.ptable').exists()).toBe(false)
+    expect(w.find('.tablewrap').exists()).toBe(false)
+    expect(w.find('[data-testid="projects-cards"]').exists()).toBe(false)
+    // the view toggle is the wide tiers' only (no dead control on a phone)
+    expect(w.find('[data-testid="projects-view-toggle"]').exists()).toBe(false)
+    const list = w.find('[data-testid="projects-rows"]')
+    expect(list.exists()).toBe(true)
+    const rows = list.findAll(':scope > li.tor-list-row')
+    expect(rows).toHaveLength(2)
+    for (const r of rows) expect(r.classes()).toContain('tor-list-row-sep')
+    // two lines: the verdict and the name on the first, the figures on the second
+    expect(rows[0]!.findAll('.tor-list-row-line')).toHaveLength(2)
+    expect(rows[0]!.find('.tor-list-row-line .tor-list-row-title .pname-main').text()).toBe('alpha')
+    expect(rows[0]!.find('a.tor-list-row-link').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the narrow second line reads left to right: the runs and the relative time in meta (never a lone right-aligned count), the pass rate the one figure in counts; a description rides meta first', async () => {
+    // alpha has a latest run (3 of 3 passed) and no description; beta has
+    // a description and no run
+    useViewportMock.wide = false
+    const { w } = await mountLanding(
+      [proj('alpha', { testruns: 22, lastTestRunAt: Date.now() - 3_600_000 }), proj('beta', { description: 'A phone app', testruns: 5, lastTestRunAt: 0 })],
+      admin,
+      { alpha: [{ id: 'r1', verdict: 'passed', counters: { passed: 3, total: 3 } }] },
+    )
+    const alpha = w.find('[data-testid="project-row-alpha"]')
+    const beta = w.find('[data-testid="project-row-beta"]')
+    // line 2 is [meta, counts]: meta holds the runs and the time, counts the figure
+    expect(alpha.find('.tor-list-row-line:last-child .tor-list-row-meta').text()).toContain('22 runs')
+    expect(alpha.find('.tor-list-row-line:last-child .tor-list-row-meta').text()).toContain('1h ago')
+    // the meta is the line's FIRST part (the left), counts its last (the right end)
+    const parts = alpha.find('.tor-list-row-line:last-child').findAll(':scope > .tor-list-row-part')
+    expect(parts.map((p) => p.classes().filter((c) => c.startsWith('tor-list-row-') && c !== 'tor-list-row-part'))).toEqual([['tor-list-row-meta'], ['tor-list-row-counts']])
+    // the pass rate the card and the table carry, in the card foot's words
+    expect(alpha.find('.tor-list-row-counts').text()).toBe('100% pass')
+    // a description rides meta before the figures, the separator TorMetaLine's
+    const betaMeta = beta.find('.tor-list-row-line:last-child .tor-list-row-meta')
+    expect(betaMeta.text()).toBe('A phone app·5 runs')
+    expect(betaMeta.find('.prow-sep[aria-hidden="true"]').exists()).toBe(true)
+    // no run, no figure: the status slot already says "no runs yet"
+    expect(beta.find('.tor-list-row-counts').text()).toBe('')
+    expect(beta.find('.tor-list-row-status').text()).toBe('no runs yet')
+    w.unmount()
+  })
+})

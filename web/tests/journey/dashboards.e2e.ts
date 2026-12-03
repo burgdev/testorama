@@ -50,8 +50,13 @@ test('dashboards: create-from-template → board renders non-zero KPIs', async (
   await page.goto('/projects/demo/dashboards')
   await appReady(page)
   // empty project: the landing child stays on the template picker (the
-  // empty state IS the landing — never a blank page)
-  await expect(page.getByRole('heading', { name: 'No dashboards yet' })).toBeVisible()
+  // empty state IS the landing — never a blank page). On the List anatomy
+  // (openspec add-ui-page-anatomy task 3.C) the state is the one
+  // TorEmptyState (its title is the primitive's paragraph, not a heading)
+  // under the page header and its count
+  await expect(page.getByTestId('dashboards-landing-header')).toBeVisible()
+  await expect(page.getByTestId('dashboards-landing-empty')).toContainText('No dashboards yet')
+  await expect(page.getByTestId('tor-page-header-count')).toHaveText('0 dashboards')
 
   // create from the KPI-carrying template (server template "last-test-runs")
   await page.getByTestId('template-last-test-runs').first().click()

@@ -24,6 +24,11 @@
  * exclamation, check, dash, question), the accessible name and the
  * hover title. A purged history says so (the endpoint's explicit
  * state), never "No history yet".
+ *
+ * THE HEADING (openspec add-ui-page-anatomy, task 3.C; design 3, L32):
+ * the strip's heading is the licensed `.tor-eyebrow` (base.css's muted
+ * caps form), not a hand copy of it: the `.title` rule (xs/600/uppercase
+ * with caps tracking) is retired.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -184,7 +189,7 @@ function titleOf(cell: LastRunCell): string {
     data-testid="lrs-strip"
   >
     <div class="head">
-      <h3 class="title">
+      <h3 class="tor-eyebrow">
         Last {{ cells.length }} runs
       </h3>
       <p
@@ -305,13 +310,8 @@ export default { name: 'LastRunsStrip' }
   justify-content: space-between;
   gap: var(--tor-space-3);
 }
-.title {
+.tor-eyebrow {
   margin: 0;
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
-  color: var(--color-text-muted);
 }
 .count {
   margin: 0;

@@ -13,7 +13,18 @@
  * the latest number ("And the circle with the latest number") — an
  * SVG ring whose arc is the latest pass rate and whose hue is the
  * latest run's verdict. The LIST view (the table) keeps its columns;
- * the choice persists per user in localStorage.
+ * the choice persists per user in the registered `projects_view` pref.
+ *
+ * ON THE LIST ANATOMY (openspec add-ui-page-anatomy, task 3.C; DESIGN.md
+ * "Page anatomy", List): TorPageHeader (the page name, the count "4
+ * projects" through `count`, the view toggle and the primary "New
+ * project" in `actions`), then the body: at 1024 and up the pref's
+ * form (the cards, the Cards form, each a TorListRow whose slots carry
+ * the card's parts; or the table, each row a TorListRow as="tr"), and
+ * below 1024 the two-line TorListRow rows (the List's narrow law: never
+ * a sideways-scrolled table, R-U6). The state ladder stays
+ * (TorSkeleton, TorErrorState, TorEmptyState: the count line reads
+ * "0 projects" above it).
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -29,6 +40,7 @@ import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { vpSpaceOf, vpSpaceLabel } from '@/lib/vpSpace'
 import { spaceSegmentOf } from '@/lib/spaceNav'
+import { useViewport } from '@/lib/viewport'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
@@ -36,6 +48,9 @@ import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
+import TorPageHeader from '@/components/ui/TorPageHeader.vue'
+import TorListRow, { type TorListRowSlot } from '@/components/ui/TorListRow.vue'
+import type { RouteLocationRaw } from 'vue-router'
 
 const router = useRouter()
 const projects = useProjectsStore()
@@ -125,6 +140,19 @@ const view = computed<ProjectsView>(() => projectsViewPref.value.value)
 function setView(v: ProjectsView) {
   projectsViewPref.set(v)
 }
+
+// ── the tier (lib/viewport: the one source): wide is the pref's form (the
+// cards or the table); below 1024 the two-line rows. jsdom computes no
+// media query and defaults wide ──
+const { wide } = useViewport()
+
+/** the row recipes (TorListRow's chapter: the host's order, the host's
+ *  lines). THE CARD: the name over the ring on the first line, the
+ *  description, the pass curve and the foot on the second (the meta
+ *  part is the card's column). THE NARROW ROW: the verdict and the
+ *  name on the first line, the description and the figures on the second */
+const CARD_LINES: readonly (readonly TorListRowSlot[])[] = [['title', 'counts'], ['meta']]
+const NARROW_LINES: readonly (readonly TorListRowSlot[])[] = [['status', 'title'], ['meta', 'counts']]
 
 const loading = ref(true)
 /** the project's recent runs, newest first (the trend source AND the
@@ -222,6 +250,15 @@ function passRate(p: { id: string }): string {
   const r = passPctOf(p.id)
   return r === null ? EMPTY_VALUE : `${r}%`
 }
+/** the narrow row's one figure (the counts slot): the latest run's pass
+ *  rate in the card foot's words, nothing when there is no run (the
+ *  status slot says "no runs yet") */
+function narrowPass(p: { id: string }): string {
+  const l = latest.value[p.id]
+  if (!l) return ''
+  const r = passRatePct(l.counters)
+  return r === null ? 'no results' : `${r}% pass`
+}
 function passPctOf(id: string): number | null {
   const l = latest.value[id]
   return l ? passRatePct(l.counters) : null
@@ -301,10 +338,16 @@ const cards = computed<ProjectCard[]>(() =>
 /** the ring's circumference (r=18): the arc length is pct% of it */
 const RING_C = 2 * Math.PI * 18
 
+/** the row's route: the project's opening section (§1.2), the space
+ *  segment from the listing (the virtual-project binding) */
+function projectRoute(id: string): RouteLocationRaw {
+  return { name: FIRST_SECTION, params: { spaceId: spaceSegmentOf(id, projects.items), project: id } }
+}
+
 function open(id: string) {
   // "Open with dashboards": entering a project lands on the opening
   // section (§1.2), never a hard-coded one
-  void router.push({ name: FIRST_SECTION, params: { spaceId: spaceSegmentOf(id, projects.items), project: id } })
+  void router.push(projectRoute(id))
 }
 
 /** the pass curve links to its LATEST run's report (owner round 3,
@@ -327,41 +370,25 @@ function retry() {
 </script>
 
 <template>
-  <section class="landing">
-    <header class="head">
-      <div>
-        <h1 class="title">
-          Projects
-        </h1>
-        <p
-          v-if="projects.items.length"
-          class="subtitle tor-nums"
-        >
-          {{ projects.items.length }} project{{ projects.items.length === 1 ? '' : 's' }}
-        </p>
-      </div>
-      <!-- New project (openspec add-project-create): the explicit-create
-           door, admin-gated. Sits before the view toggle; hidden entirely
-           without the right (a viewer never sees a dead button). -->
-      <div class="head-actions">
-        <button
-          v-if="auth.canCreateProjects"
-          type="button"
-          class="newproject"
-          data-testid="project-new"
-          @click="openCreateDialog"
-        >
-          <TorIcon
-            name="plus"
-            :size="14"
-          />
-          New project
-        </button>
+  <section
+    class="landing"
+    data-testid="projects-view"
+  >
+    <!-- THE LIST HEADER (the List anatomy): the page name, the count
+         through `count` ("4 projects", "0 projects" over the empty state),
+         the actions on the count line (the view toggle, then the primary
+         last, at the right). The toggle is the wide tiers' only: below
+         1024 the body is the two-line rows whatever the pref says -->
+    <TorPageHeader
+      title="Projects"
+      :count="{ n: projects.items.length, noun: 'project' }"
+    >
+      <template #actions>
         <!-- the view toggle (item 1): cards (default) or the list table,
              persisted per user. Segmented control — one aria-pressed ON
              state, keyboard-native buttons. -->
         <div
-          v-if="projects.items.length"
+          v-if="wide && projects.items.length"
           class="viewtoggle"
           role="group"
           aria-label="Projects view"
@@ -398,8 +425,24 @@ function retry() {
             <span class="tor-sr">List view</span>
           </button>
         </div>
-      </div>
-    </header>
+        <!-- New project (openspec add-project-create): the explicit-create
+             door, admin-gated. Hidden entirely without the right (a viewer
+             never sees a dead button). -->
+        <button
+          v-if="auth.canCreateProjects"
+          type="button"
+          class="tor-btn primary"
+          data-testid="project-new"
+          @click="openCreateDialog"
+        >
+          <TorIcon
+            name="plus"
+            :size="14"
+          />
+          New project
+        </button>
+      </template>
+    </TorPageHeader>
 
     <TorSkeleton v-if="loading" />
     <TorErrorState
@@ -414,29 +457,33 @@ function retry() {
       hint="Upload results for a project and it appears here: curl -F files=@results.zip <server>/api/v1/projects/<name>/uploads"
     />
     <template v-else>
-      <!-- CARDS (owner round 2026-11-09): ONLY project cards on the
-           overview — the recent-runs rail is GONE ("I just wanna see
-           the project cards, not recent run cards"). The NAME is the
-           hero; the pass curve ("I prefer graph with pas courve") and
-           the verdict ring with the latest number carry the health
-           story. The most recently active project keeps the raised
-           emphasis the list's is-recent row has. -->
+      <!-- CARDS (owner round 2026-11-09; the Cards form, 1024 and up):
+           ONLY project cards on the overview — the recent-runs rail is
+           GONE ("I just wanna see the project cards, not recent run
+           cards"). The NAME is the hero; the pass curve ("I prefer graph
+           with pas courbe") and the verdict ring with the latest number
+           carry the health story. Each card is a TorListRow (L30): the
+           name and its marks in `title`, the ring in `counts` (the line's
+           right end), the description, the curve and the foot in `meta`
+           (the card's column); the row is the link (the project), the
+           curve its own link (the latest run). The most recently active
+           project keeps the raised emphasis the list's is-recent row has. -->
       <ul
-        v-if="view === 'cards'"
+        v-if="wide && view === 'cards'"
         class="pcards"
         data-testid="projects-cards"
       >
-        <li
+        <TorListRow
           v-for="c in cards"
           :key="c.p.id"
           class="pcard"
           :class="{ 'is-recent': c.p.id === recentId }"
-          tabindex="0"
+          :lines="CARD_LINES"
+          :href="projectRoute(c.p.id)"
           :title="`Open ${c.p.name || c.p.id}`"
-          @click="open(c.p.id)"
-          @keydown.enter.prevent="open(c.p.id)"
+          :data-testid="`project-card-${c.p.id}`"
         >
-          <div class="pc-top">
+          <template #title>
             <span class="pc-name">{{ c.p.name || c.p.id }}</span>
             <!-- virtual projects (space bound, add-space-scope): the
                  (view) marker (the switcher's vocabulary) + the space
@@ -459,6 +506,8 @@ function retry() {
                 data-testid="project-card-space"
               >{{ vpSpace(c.p.id) }}</span>
             </span>
+          </template>
+          <template #counts>
             <!-- the circle with the latest number (owner): the arc is the
                  latest pass rate, the hue is the latest run's verdict —
                  color never the only signal (the aria-label names both) -->
@@ -512,65 +561,69 @@ function retry() {
               </svg>
               <span class="ring-num tor-nums">—</span>
             </span>
-          </div>
-          <span
-            v-if="c.p.description"
-            class="pc-desc"
-          >{{ c.p.description }}</span>
-          <!-- the pass curve (owner: graph preferred, a lone dot when
-               only one run plots); pure SVG polyline, stretched to the
-               card's width, non-scaling stroke. The curve is a LINK to
-               the latest run's report (owner round 3, item 9) — real
-               anchor (middle-click works), click stopped so the card's
-               own project-open stays quiet, Enter stopped at the anchor
-               so the card's Enter handler does not fire too -->
-          <a
-            v-if="(c.trend.polyline || c.trend.dot) && c.run"
-            class="pc-trend-link"
-            :href="safeHref(reportRoutePath(c.p.id, c.run.id, spaceSegmentOf(c.p.id, projects.items)))"
-            :title="`Open the latest run's report: ${c.run.title || c.run.id}`"
-            :aria-label="`pass rate over the last ${c.n} run${c.n === 1 ? '' : 's'}${c.pct !== null ? `, latest ${c.pct}%` : ''}, opens the latest run's report`"
-            data-testid="project-card-trend-link"
-            @click.stop.prevent="openLatestRun(c.p.id, c.run)"
-            @keydown.enter.stop
-          >
-            <svg
-              class="pc-trend"
-              viewBox="0 0 160 32"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              data-testid="project-card-trend"
+          </template>
+          <template #meta>
+            <span
+              v-if="c.p.description"
+              class="pc-desc"
+            >{{ c.p.description }}</span>
+            <!-- the pass curve (owner: graph preferred, a lone dot when
+                 only one run plots); pure SVG polyline, stretched to the
+                 card's width, non-scaling stroke. The curve is a LINK to
+                 the latest run's report (owner round 3, item 9) — real
+                 anchor (middle-click works), click stopped so the row's
+                 own project-open stays quiet, Enter stopped at the anchor
+                 so the row's link does not fire too -->
+            <a
+              v-if="(c.trend.polyline || c.trend.dot) && c.run"
+              class="pc-trend-link"
+              :href="safeHref(reportRoutePath(c.p.id, c.run.id, spaceSegmentOf(c.p.id, projects.items)))"
+              :title="`Open the latest run's report: ${c.run.title || c.run.id}`"
+              :aria-label="`pass rate over the last ${c.n} run${c.n === 1 ? '' : 's'}${c.pct !== null ? `, latest ${c.pct}%` : ''}, opens the latest run's report`"
+              data-testid="project-card-trend-link"
+              @click.stop.prevent="openLatestRun(c.p.id, c.run)"
+              @keydown.enter.stop
             >
-              <polyline
-                v-if="c.trend.polyline"
-                :points="c.trend.polyline"
-                fill="none"
-                stroke="var(--color-intent-primary-bg)"
-                stroke-width="1.5"
-                stroke-linejoin="round"
-                stroke-linecap="round"
-                vector-effect="non-scaling-stroke"
-              />
-              <circle
-                v-if="c.trend.dot"
-                :cx="c.trend.dot.x"
-                :cy="c.trend.dot.y"
-                r="2.5"
-                fill="var(--color-intent-primary-bg)"
-              />
-            </svg>
-          </a>
-          <span
-            v-else
-            class="pc-notrend"
-          >no runs yet</span>
-          <span class="pc-meta tor-nums">{{ c.pct !== null ? `${c.pct}% pass` : (c.run ? 'no results' : 'no runs') }} · {{ c.p.testruns }} run{{ c.p.testruns === 1 ? '' : 's' }}{{ c.p.lastTestRunAt ? ` · ${relTime(c.p.lastTestRunAt)}` : '' }}</span>
-        </li>
+              <svg
+                class="pc-trend"
+                viewBox="0 0 160 32"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                data-testid="project-card-trend"
+              >
+                <polyline
+                  v-if="c.trend.polyline"
+                  :points="c.trend.polyline"
+                  fill="none"
+                  stroke="var(--color-intent-primary-bg)"
+                  stroke-width="1.5"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                  vector-effect="non-scaling-stroke"
+                />
+                <circle
+                  v-if="c.trend.dot"
+                  :cx="c.trend.dot.x"
+                  :cy="c.trend.dot.y"
+                  r="2.5"
+                  fill="var(--color-intent-primary-bg)"
+                />
+              </svg>
+            </a>
+            <span
+              v-else
+              class="pc-notrend"
+            >no runs yet</span>
+            <span class="pc-meta tor-nums">{{ c.pct !== null ? `${c.pct}% pass` : (c.run ? 'no results' : 'no runs') }} · {{ c.p.testruns }} run{{ c.p.testruns === 1 ? '' : 's' }}{{ c.p.lastTestRunAt ? ` · ${relTime(c.p.lastTestRunAt)}` : '' }}</span>
+          </template>
+        </TorListRow>
       </ul>
 
-      <!-- LIST: the projects table (the pre-toggle presentation) -->
+      <!-- LIST (1024 and up): the projects table (the pre-toggle
+           presentation). Each row a TorListRow as="tr" (L30): the six
+           cells through the default slot (the table's own columns) -->
       <div
-        v-else
+        v-else-if="wide"
         class="tablewrap"
       >
         <table class="ptable">
@@ -603,12 +656,14 @@ function retry() {
             </tr>
           </thead>
           <tbody>
-            <tr
+            <TorListRow
               v-for="p in projects.items.slice(0, 20)"
               :key="p.id"
-              class="tor-ring-inset"
+              as="tr"
+              class="prow tor-ring-inset"
               :class="{ 'is-recent': p.id === recentId }"
               tabindex="0"
+              :data-testid="`project-row-${p.id}`"
               @click="open(p.id)"
               @keydown.enter.prevent="open(p.id)"
             >
@@ -656,10 +711,71 @@ function retry() {
               <td class="muted tor-nums">
                 {{ p.lastTestRunAt ? relTime(p.lastTestRunAt) : EMPTY_VALUE }}
               </td>
-            </tr>
+            </TorListRow>
           </tbody>
         </table>
       </div>
+
+      <!-- BELOW 1024: the two-line rows (the List's narrow law, D4 and
+           R-U6: never a sideways-scrolled table). The verdict and the
+           name on the first line; the second line reads LEFT to right:
+           the description (or the virtual project's binding), then the
+           runs and the relative time in `meta`, and the pass rate as the
+           one figure in `counts` at the right end (the opus UI review
+           of record, items 10 and 11: the facts start at the left, never
+           a lone right-aligned count across 820px; the pass rate the card
+           and the table carry rides the row too). Hairlines through
+           `separated`; the row is the link -->
+      <ul
+        v-else
+        class="prows"
+        data-testid="projects-rows"
+      >
+        <TorListRow
+          v-for="p in projects.items.slice(0, 20)"
+          :key="p.id"
+          :lines="NARROW_LINES"
+          separated
+          :href="projectRoute(p.id)"
+          :data-testid="`project-row-${p.id}`"
+        >
+          <template #status>
+            <TorStatusLabel
+              v-if="latest[p.id]"
+              :status="latest[p.id]!.verdict || 'unknown'"
+            />
+            <span
+              v-else
+              class="none"
+            >no runs yet</span>
+          </template>
+          <template #title>
+            <span class="pname-main">{{ p.name || p.id }}<template v-if="p.kind === 'virtual'"> <span
+              class="pname-view"
+              data-testid="project-list-viewmark"
+            >(view)</span></template></span>
+          </template>
+          <template #meta>
+            <span
+              v-if="p.kind === 'virtual'"
+              data-testid="project-list-space"
+            >{{ vpSubline(p) }}</span>
+            <span v-else-if="p.description">{{ p.description }}</span>
+            <span
+              v-if="p.kind === 'virtual' || p.description"
+              class="prow-sep"
+              aria-hidden="true"
+            >·</span>
+            <span class="tor-nums">{{ p.testruns }} run{{ p.testruns === 1 ? '' : 's' }}{{ p.lastTestRunAt ? ` · ${relTime(p.lastTestRunAt)}` : '' }}</span>
+          </template>
+          <template #counts>
+            <span
+              v-if="narrowPass(p)"
+              class="tor-nums"
+            >{{ narrowPass(p) }}</span>
+          </template>
+        </TorListRow>
+      </ul>
     </template>
 
     <!-- New project dialog (S6b: TorDialog — §7.8's "right rung, wrong
@@ -717,7 +833,7 @@ function retry() {
         <div class="dialog-actions">
           <button
             type="button"
-            class="ghost"
+            class="tor-btn ghost"
             :disabled="creating"
             @click="closeCreateDialog"
           >
@@ -725,7 +841,7 @@ function retry() {
           </button>
           <button
             type="submit"
-            class="primary"
+            class="tor-btn primary"
             :disabled="creating || !newName.trim()"
             data-testid="project-create-submit"
           >
@@ -741,57 +857,9 @@ function retry() {
 .landing {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-4);
 }
-.head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--tor-space-4);
-  flex-wrap: wrap;
-}
-.title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-tight);
-}
-.subtitle {
-  margin: 2px 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
-
-/* header actions: the New project door + the view toggle side by side */
-.head-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-}
-
-/* the primary door: quiet solid intent button, real hover/focus/active
- * states (impeccable: real affordance, visible focus) */
-.newproject {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid var(--color-intent-primary-bg);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-on-bg);
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-.newproject:hover {
-  background: var(--color-intent-primary-bg-hover);
-  border-color: var(--color-intent-primary-bg-hover);
-}
-.newproject:active {
-  background: var(--color-intent-primary-bg-active);
-  border-color: var(--color-intent-primary-bg-active);
-}
+/* the header owns the space below it (TorPageHeader: --tor-space-4); the
+   primary door is the T1 `tor-btn primary` (no hand copy of the button) */
 
 /* the create dialog's BODY (S6b: TorDialog owns the surface, the
  * header and the footer; the form grammar below stays) */
@@ -848,37 +916,6 @@ function retry() {
   gap: var(--tor-space-2);
   margin-top: var(--tor-space-1);
 }
-.primary {
-  padding: 6px 14px;
-  border: 1px solid var(--color-intent-primary-bg);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-on-bg);
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-.primary:hover:not(:disabled) {
-  background: var(--color-intent-primary-bg-hover);
-  border-color: var(--color-intent-primary-bg-hover);
-}
-.primary:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.ghost {
-  padding: 6px 14px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: none;
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.ghost:hover:not(:disabled) {
-  background: var(--color-row-bg-hover);
-  color: var(--color-text-primary);
-}
 
 /* the cards/list toggle (item 1): a quiet segmented control at the
  * header's right edge — the ON state carries the accent tint, both
@@ -912,9 +949,12 @@ function retry() {
 }
 
 /* project cards (owner round 2026-11-09): the NAME is the hero —
- * lg/600 with the verdict ring beside it, the pass curve under, the
- * meta line pinned to the foot. No nested cards: the curve and the
- * ring are bare SVG atoms on the card's own surface */
+ * lg/600 with the verdict ring beside it (the first line: TorListRow's
+ * title and counts), the description, the pass curve and the meta line
+ * in the second line's meta part (the card's column). No nested cards:
+ * the curve and the ring are bare SVG atoms on the card's own surface.
+ * The row IS the TorListRow (L30): the card frame rides its root, the
+ * hover is the primitive's (background only) */
 .pcards {
   list-style: none;
   margin: 0;
@@ -924,30 +964,46 @@ function retry() {
   gap: var(--tor-space-3);
 }
 .pcard {
-  display: flex;
-  flex-direction: column;
+  /* the grid stretches every card of a row to the tallest: the lines
+     start at the top, so the names share one line (the primitive's
+     default centers a shorter card's lines: the opus UI review of
+     record, item 3) */
+  justify-content: flex-start;
   gap: var(--tor-space-2);
   padding: var(--tor-space-4);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
-  box-shadow: var(--tor-shadow-sm);
-  cursor: pointer;
-  min-width: 0;
-}
-.pcard:hover {
-  background: var(--color-accent-bg-subtle);
-  border-color: var(--color-accent-border);
 }
 .pcard.is-recent {
   background: var(--color-bg-raised);
   box-shadow: inset 0 0 0 1px var(--color-accent-border);
 }
-/* the hero row: name grows, the ring rides the right edge */
-.pc-top {
-  display: flex;
+/* the card's column: the meta part is the card's second line, stacked.
+   The line takes the rest of the card's height and its part stretches
+   with it, so the curve's own auto margin (below) carries the curve AND
+   the foot to the card's bottom: the feet share one bottom line across
+   a row, as the before's column had it */
+.pcard :deep(.tor-list-row-line:last-child) {
+  flex: 1 1 auto;
+  align-items: stretch;
+}
+.pcard :deep(.tor-list-row-meta) {
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--tor-space-2);
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-primary);
+  white-space: normal;
+  overflow: visible;
+}
+.pcard :deep(.tor-list-row-title) {
   align-items: center;
-  gap: var(--tor-space-3);
+  gap: var(--tor-space-2);
+}
+.pcard :deep(.tor-list-row-counts) {
+  align-items: center;
 }
 .pc-name {
   flex: 1;
@@ -1070,13 +1126,15 @@ function retry() {
   color: var(--color-text-muted);
   font-weight: 400;
 }
-/* the pass curve (owner: "I prefer graph with pas courve"): a bare
+/* the pass curve (owner: "I prefer graph with pas courbe"): a bare
  * polyline atom stretched to the card's width — the MetricSparkline
  * geometry, unboxed (no nested card). The anchor (item 9) makes the
- * curve a link to the latest run's report: pointer cursor, quiet
- * hover lift of the stroke, visible focus ring (the card's own focus
- * ring stays for the project-open affordance) */
+ * curve a link to the latest run's report: its own control above the
+ * row's stretched link (the project), pointer cursor, quiet hover lift
+ * of the stroke, the global focus ring */
 .pc-trend-link {
+  position: relative;
+  z-index: 1;
   display: block;
   margin-top: auto;
   border-radius: var(--tor-radius-control);
@@ -1142,7 +1200,7 @@ function retry() {
 .ptable tbody tr:last-child td {
   border-bottom: 0;
 }
-.ptable tbody tr {
+.ptable tbody tr.prow {
   cursor: pointer;
 }
 /* teal hover row */
@@ -1179,6 +1237,25 @@ function retry() {
   color: var(--color-text-muted);
 }
 .none {
+  color: var(--color-text-muted);
+}
+/* BELOW 1024: the two-line rows' frame (the tablewrap's frame without
+   the scroller), the rows the primitive's */
+.prows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-pane);
+  background: var(--color-bg-primary);
+}
+.prows .pname-main {
+  font-weight: 500;
+}
+/* the narrow row's second line: the "·" between the description (or
+   the binding) and the figures, TorMetaLine's separator (muted, 6px
+   about; the part's own 4px gap sits on both sides of it) */
+.prow-sep {
   color: var(--color-text-muted);
 }
 .muted {

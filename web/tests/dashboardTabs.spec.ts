@@ -20,10 +20,20 @@
  *   - SLICE D (§5.1): the right cluster's ⟳ refresh control (the choice
  *     rides ?refresh=; the doc default is the fallback) and the ⛶
  *     fullscreen button
+ *
+ * THE MOUNT (openspec fix-web-red-set task 5; the quarantine rows 78 to
+ * 81): the `dashboards` pref rides the prefs ENGINE (add-settings-redesign
+ * R1), which writes the server plane only for a signed-in user whose
+ * owner is resolved, and coalesces every PUT behind a 400ms timer
+ * (stores/prefs.ts queueFlush). The mount signs in (a user, a maintainer
+ * when asked) and starts the engine before the strip renders, and the
+ * PUT-assertion tests WAIT for the fact (helpers/stableFact: the PUT on
+ * the api mock) instead of reading an instant behind two flushes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -102,19 +112,36 @@ async function mountTabs(opts?: { projectDefault?: string; userPrefs?: unknown; 
   store.userPrefs = (opts?.userPrefs as never) ?? {}
   store.prefsPlane = 'server'
   store.prefsLoaded = true
-  if (opts?.maintainer) {
-    const { useAuthStore } = await import('@/stores/auth')
-    useAuthStore().$patch({
-      status: 'user',
-      profile: {
-        user: { id: 'u1', login: 'maint', display_name: 'Maint', is_admin: false },
-        projects: [{ project: 'demo', roles: ['maintainer'], scopes: ['read:*', 'project-settings:write'], bypasses_standing_filters: false }],
-      } as never,
-    })
-  }
+  await signIn(!!opts?.maintainer)
   const w = mount(DashboardTabs, { props: { project: 'demo' }, attachTo: document.body })
   await flushPromises()
   return w
+}
+
+/** a signed-in user (a maintainer with the project's write scope when
+ *  asked), the prefs engine started and its owner resolved: the account
+ *  plane owns the dashboards pref, so a write reaches the server PUT */
+async function signIn(maintainer: boolean) {
+  const { useAuthStore } = await import('@/stores/auth')
+  useAuthStore().$patch({
+    status: 'user',
+    profile: {
+      user: { id: 'u1', login: maintainer ? 'maint' : 'viewer', display_name: maintainer ? 'Maint' : 'Viewer', is_admin: false },
+      ...(maintainer ? { projects: [{ project: 'demo', roles: ['maintainer'], scopes: ['read:*', 'project-settings:write'], bypasses_standing_filters: false }] } : {}),
+    } as never,
+  })
+  const { usePrefsStore } = await import('@/stores/prefs')
+  const prefs = usePrefsStore()
+  prefs.ensureStarted()
+  await prefs.whenSettled()
+  await flushPromises()
+}
+
+/** the prefs PUT on the api mock (the engine coalesces writes 400ms:
+ *  stores/prefs.ts queueFlush), read through the stable-fact wait */
+const prefsPut = () => apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
+async function awaitPrefsPut(what: string, body: unknown) {
+  await waitForFact(what, () => expect(prefsPut()?.[1]).toEqual(expect.objectContaining({ body })))
 }
 
 describe('the tablist a11y contract (§2.2)', () => {
@@ -187,20 +214,12 @@ describe('the marks and the active law (§2.2)', () => {
 })
 
 describe('Alt+Arrow reorder + drag order persist to the user tabs', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 78):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected undefined to deeply equal ObjectContaining{…}, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Alt+ArrowRight swaps the focused tab with its neighbor and PUTs the order', async () => {
+  it('Alt+ArrowRight swaps the focused tab with its neighbor and PUTs the order', async () => {
     const w = await mountTabs({ projectDefault: 'p1' })
     const tabs = w.findAll('[role="tab"]')
     await tabs[0].trigger('keydown', { key: 'ArrowRight', altKey: true })
     await flushPromises()
-    const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
-    expect(put?.[1]).toEqual(
-      expect.objectContaining({ body: { values: { dashboards: { demo: { tabs: ['p2', 'p1', 'me1'] } } } } }),
-    )
+    await awaitPrefsPut('the prefs PUT carrying the reordered tabs', { values: { dashboards: { demo: { tabs: ['p2', 'p1', 'me1'] } } } })
     // the strip re-rendered in the persisted order — the default board
     // (project default p1) still LEADS (design 2.2: default is always
     // first), so p1 precedes p2 even though user.tabs says ['p2','p1']
@@ -218,12 +237,7 @@ describe('Alt+Arrow reorder + drag order persist to the user tabs', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 79):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected undefined to deeply equal ObjectContaining{…}, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Alt+Arrow on an OVERFLOWED (appended) tab moves the RIGHT board — the full-list index, never the visible one (review defect 4)', async () => {
+  it('Alt+Arrow on an OVERFLOWED (appended) tab moves the RIGHT board — the full-list index, never the visible one (review defect 4)', async () => {
     // fake layout: one tab fits the strip (100px tabs, 122px available)
     // so me2/me1 overflow into More; the ACTIVE board is re-appended
     const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(260)
@@ -245,6 +259,7 @@ describe('Alt+Arrow reorder + drag order persist to the user tabs', () => {
       // it — a blip-blank store refuses to PUT, by design)
       store.prefsPlane = 'server'
       store.prefsLoaded = true
+      await signIn(false)
       const w = mount(DashboardTabs, { props: { project: 'demo' }, attachTo: document.body })
       await flushPromises()
       await flushPromises()
@@ -257,10 +272,7 @@ describe('Alt+Arrow reorder + drag order persist to the user tabs', () => {
       // NOT p1 with... whatever a visible-index reorder would touch
       await tabs[1].trigger('keydown', { key: 'ArrowLeft', altKey: true })
       await flushPromises()
-      const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
-      expect(put?.[1]).toEqual(
-        expect.objectContaining({ body: { values: { dashboards: { demo: { tabs: ['p1', 'p2', 'me2', 'me1'] } } } } }),
-      )
+      await awaitPrefsPut('the prefs PUT moving the overflowed tab in the FULL order', { values: { dashboards: { demo: { tabs: ['p1', 'p2', 'me2', 'me1'] } } } })
       w.unmount()
     } finally {
       cw.mockRestore()
@@ -289,21 +301,13 @@ describe('the More popover (§2.2)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 80):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected undefined to deeply equal ObjectContaining{…}, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a pin toggle on an UNPINNED board materializes the tabs WITH it', async () => {
+  it('a pin toggle on an UNPINNED board materializes the tabs WITH it', async () => {
     // user explicitly unpinned p2 earlier
     const w = await mountTabs({ userPrefs: { demo: { tabs: ['p1', 'me1'] } } })
     const vm = w.vm as unknown as { togglePin: (r: { id: string; pinned: boolean }) => Promise<void> }
     await vm.togglePin({ id: 'p2', pinned: false })
     await flushPromises()
-    const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
-    expect(put?.[1]).toEqual(
-      expect.objectContaining({ body: { values: { dashboards: { demo: { tabs: ['p1', 'me1', 'p2'] } } } } }),
-    )
+    await awaitPrefsPut('the prefs PUT materializing the tabs WITH the unpinned board', { values: { dashboards: { demo: { tabs: ['p1', 'me1', 'p2'] } } } })
     w.unmount()
   })
 })
@@ -374,19 +378,13 @@ describe('the tab context menu (§2.2)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 81):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected undefined to deeply equal ObjectContaining{…}, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Set as my default PUTs the dashboards user pref for this project', async () => {
+  it('Set as my default PUTs the dashboards user pref for this project', async () => {
     const w = await mountTabs({ projectDefault: 'p1' })
     const vm = w.vm as unknown as { openMenu: (r: TabRow, e: MouseEvent) => void; onMenuSelect: (key: string) => Promise<void> }
     vm.openMenu({ id: 'me1', name: 'Nightly', scope: 'personal', widgets: 1, pinned: true }, new MouseEvent('contextmenu'))
     await vm.onMenuSelect('mydefault')
     await flushPromises()
-    const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
-    expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { dashboards: { demo: { default: 'me1' } } } } }))
+    await awaitPrefsPut('the prefs PUT setting my default board', { values: { dashboards: { demo: { default: 'me1' } } } })
     w.unmount()
   })
 
