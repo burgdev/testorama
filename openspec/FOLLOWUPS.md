@@ -4710,3 +4710,22 @@ rounds' substance: the citations' final re-pin is the micro lane's on
 this tree). THE LANDING WAITS for opus's confirmation of the two
 fallback rounds at 01:40 (the law: opus does the logic rounds), then
 ships as a train with the micro change's lineage B.
+
+## The server-red-set spec drafted (2026-12-04, 00:40)
+
+THE SPEC (the draft lane a9f3d208; committed): three real readings.
+R-S2 RULED A TEST WAIT: each upload is its own transaction emitting
+`result.ingested`, the consumer commits each event in its own
+transaction, and `v2OpenSugg` reads the feed as soon as the first
+suggestion exists: the second attach commits later, `total = 1`;
+identical code (no Go file differs between 9c9aa34a and 8e500eb7)
+reading red then green is a race, never a product divergence: the fix
+polls the feed until `page.total == 2`, assertions unchanged. R-S3: THE
+ROUTE EXISTS (`openapi.go:315`, mounted at `routes_grouping_presets.go:25`)
+AND THE GOLDEN CARRIES IT (`api/openapi-v1.json:23018`): the pin's
+READER is the defect (the `base` helper's literal at bracket depth 0
+defeats its forward verb walk); the styleguide fixture strings are the
+same reader's. R-S1: the sweep's reader learns the three shapes and
+walks same-named declarations (a go/parser census beside). Its OPUS
+REVIEW queued for 01:40 (a new spec waits for opus: a fallback verdict
+would cost opus a re-confirmation on top).
