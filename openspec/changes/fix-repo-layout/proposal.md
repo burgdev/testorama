@@ -35,7 +35,8 @@ read each and the owner ruled "Yes to fix repo layout":
   living reference follows (docs, recipes, workflows, scripts, the
   three server tests that build them by path); the tracked example
   binary `git rm`'d rather than moved.
-- `sdk/go/` deleted; every justfile recipe, the dependabot entry, the
+- `sdk/` deleted (the empty module and its README); every justfile
+  recipe, the dependabot entry, the
   security spec's two requirements and the files that name it drop
   `sdk/go`; the docs that name it say the SDK is not shipped; the
   licence lines (NOTICE, README, SECURITY) wait for the owner's

@@ -37,7 +37,7 @@
   point", "Automated dependency updates"), `docker/Dockerfile.ui.dockerignore`
   (`sdk`), `internal/db/migrations_complete_test.go`'s `roots`, and
   `docs-site/docs/developers/test-strategy.md` ("the sdk module").
-- `scripts/lint-baseline.txt` (regenerated at 1612477d): NO `plugins/`
+- `scripts/lint-baseline.txt` (last written at d707912c): NO `plugins/`
   or `examples/` key.
 - The four lint classes' `design.md`: Z6 is `examples/**` and
   `plugins/**` (the union is unchanged); all four Z6 halves have landed.
@@ -66,7 +66,11 @@ wrappers' snippet line becomes `--8<-- ".generated/docs-cli/<page>.md"`
 `_docs-cli` recipe drops `mkdir docs/reference`; `docs-site/README.md`'s
 table and the `snippets.mjs` example follow; the root `.gitignore`'s
 `/docs/` block is removed; the tracked `docs/reference/*` are `git
-rm`'d. `docs/` deleted. Gate: `dev test '.' ./cmd/gendocs-cli` plus
+rm`'d. `docs/` deleted; `docs/_docs-cli/` is regenerated nowhere after
+this, so the landing deletes it on disk in the main checkout (task 3),
+and a copy left in any other checkout shows untracked until deleted (the
+pin reads the index and stays green). Gate: `dev test '.'
+./cmd/gendocs-cli` plus
 the strict docs build. Acceptance: the built CLI and config pages keep
 their titles and content. The docs site's URL prefix is unchanged.
 
@@ -83,8 +87,10 @@ examples are imported by nothing and only built by path. The depth
 stays 3, so relative paths survive. The move is worth it. `fmt`'s roots
 become `cmd internal plugins examples`; `_sec-semgrep`'s roots become
 `cmd internal plugins examples/plugins web/src`. The JS and Python demo
-suites under `examples/demo` stay out of Semgrep, so no new
-p/typescript findings. `plugins/examples/defect-automation/defect-automation`
+suites under `examples/demo` stay out of Semgrep, so no new p/typescript
+findings; `examples/synthetic` (Go) is outside today's roots as well and
+stays out: no regression, and a separate ruling if it should join.
+`plugins/examples/defect-automation/defect-automation`
 (9.6 MB, committed by mistake) is `git rm`'d rather than moved.
 `plugins/examples/defect-automation/README.md`, `email/README.md` and
 `ci-feedback/README.md` are the three READMEs. The four lint classes'
@@ -107,7 +113,9 @@ order text in `test-strategy.md` follows), `_sec-go` its
 `.github/dependabot.yml`'s gomod entry for `directory: /sdk/go`,
 `docker/Dockerfile.ui.dockerignore`'s `sdk`,
 `internal/db/migrations_complete_test.go`'s `roots`, and
-`docs-site/docs/developers/test-strategy.md`'s "the sdk module". The
+`docs-site/docs/developers/test-strategy.md`'s "the sdk module", and
+`scripts/test-heavy.txt`'s "the sdk module, which" comment; each
+justfile recipe's comments go with its legs. The
 security capability's two requirements are MODIFIED, each dropping
 "and `sdk/go`": "Single local security entry point" and "Automated
 dependency updates". The docs that name the SDK say it is not shipped
@@ -131,13 +139,24 @@ check leg): the two directories absent from the index and ignored;
 `.serena` absent; `docs/` absent; no `plugins/examples`;
 `examples/plugins/` holding the six; `sdk/` absent; no tracked ELF
 under `examples/plugins/` (`txt-report/txt-report` is a shell script
-and stays); each violation named with its path. It checks the INDEX
-(`git ls-files`) plus `git check-ignore`, not the disk: existing
-checkouts keep the machine-local `docs/_docs-cli/` and `.captures/`,
-and a disk check would red every one of them. RED FIRST on today's
-tree (eight violations), GREEN after. Mutants: re-adding
-`sdk/go/go.mod` to the index reds, and so does tracking one PNG under
-`.captures/`.
+and stays); each violation named with its path. It reads the INDEX,
+never a checkout's disk (the machine-local `docs/_docs-cli/` and
+`.captures/` stay on disk in existing checkouts, and a disk check would
+red every one), in two listings, as `scripts/check-vocabulary.sh` does:
+in a repository (`_ci`, the RED FIRST) `git ls-files` is the tracked set
+and `git check-ignore` the rules; in `_check-committed-full`'s `git
+archive` extract there is no `.git` (both commands exit 128 there), so
+the tree walk is the tracked set at the sha (`.gitattributes` has no
+`export-ignore`) and a throwaway `git init -q` lets `git check-ignore
+--no-index` read the extract's own `.gitignore` files; an empty list is
+a broken gate, never a clean one. It stays beside `check-vocabulary.sh`
+INSIDE the archive subshell: that is the committed tree, and outside it
+the pin would read the working tree's index. RED FIRST on today's tree
+(seven violations: the ELF check alone reads green today, the ELF
+sitting under `plugins/examples/`; its mutant is the `git mv` before the
+`git rm`), GREEN after. Mutants: re-adding `sdk/go/go.mod` to the index
+reds, tracking one PNG under `.captures/` reds, and in the extract mode
+a `.captures/x.png` planted in a copy reds.
 
 ## 3. Out of scope
 
