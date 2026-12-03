@@ -192,6 +192,57 @@ func TestConfigFileUnknownKeySuggestion(t *testing.T) {
 	}
 }
 
+// TestConfigFileUnknownKeyFirstOnly (fix-lint-mechanical Q-M1, the
+// owner's ruling of 2026-12-03): a file carrying TWO unknown keys fails
+// on the FIRST alone, in document order (md.Undecoded() lists the keys
+// as the file carries them, never sorted), and the second is never
+// named. The validator is a chain of first-error returns (the secrets
+// loop behaves the same), so a file is fixed one typo at a time;
+// reporting every unknown key is a product item on the ledger, not a
+// side effect of this check. Pinned so the check's shape (a loop or a
+// single pass) cannot change which key is reported by accident.
+func TestConfigFileUnknownKeyFirstOnly(t *testing.T) {
+	cases := []struct {
+		name        string
+		file        string
+		first       string
+		second      string
+		mustContain []string
+	}{
+		{
+			name:        "sections, the first with a suggestion",
+			file:        "[sever]\naddr = \":1\"\n\n[jbos]\nsweep_interval = \"1m\"\n",
+			first:       "sever", // sorts after jbos: the document's order is what counts
+			second:      "jbos",
+			mustContain: []string{`unknown key "sever"`, `did you mean "server"?`},
+		},
+		{
+			name:        "top-level leaves, no suggestion",
+			file:        "zonk = 1\nalpha = 2\n",
+			first:       "zonk", // sorts after alpha
+			second:      "alpha",
+			mustContain: []string{`unknown key "zonk"`, "known sections"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeConfigFile(t, "testorama.toml", tc.file)
+			_, err := Load(path)
+			if err == nil {
+				t.Fatalf("two unknown keys (%s, %s) accepted, want an error naming %q alone", tc.first, tc.second, tc.first)
+			}
+			for _, want := range tc.mustContain {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q missing %q", err, want)
+				}
+			}
+			if strings.Contains(err.Error(), tc.second) {
+				t.Errorf("error %q names the second unknown key %q: only the first is reported", err, tc.second)
+			}
+		})
+	}
+}
+
 // TestConfigFileSecretsRejected: any key/token/password/secret field —
 // known or unknown — is refused with a pointer to env/settings-DB.
 

@@ -618,8 +618,17 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 				path, k.String(), secretEnvFor(leaf))
 		}
 	}
-	for _, k := range md.Undecoded() {
-		got := k.String()
+	// Unknown keys: the FIRST in document order (md.Undecoded() lists the
+	// keys as the file carries them) ends the load with an error naming
+	// it; any further unknown key is not reported. The early end is the
+	// intent, written here as the single pass it is: this function is a
+	// chain of first-error returns (the secrets loop above ends the same
+	// way), so a file is fixed one typo at a time. Reporting every
+	// unknown key is a product item on the ledger (fix-lint-mechanical
+	// Q-M1, the owner's ruling of 2026-12-03), never a side effect of
+	// this check; TestConfigFileUnknownKeyFirstOnly pins the first.
+	if undecoded := md.Undecoded(); len(undecoded) > 0 {
+		got := undecoded[0].String()
 		if sug, ok := nearestFileKey(got); ok {
 			return fmt.Errorf("config: %s: unknown key %q — did you mean %q?", path, got, sug)
 		}

@@ -1857,6 +1857,68 @@ and is better described.
       change), with a two-unknown-key test pinning that only the first
       is reported; "report every unknown key" is a product item on the
       ledger, not this class's. The fix round is this task's first item.
+
+      (Q-M1 FIXED 2026-12-04, the fix round, in the clone
+      `$HOME/.tmp-ci/qm1-clone` cut from `e16d2523`: the pin at
+      `da19246d`, the rewrite at `f8f4a64a`, the bot's identity (the
+      environment's GIT_* kept); the worktree never touched.) THE PIN
+      FIRST, on the before tree (`file.go` as `e16d2523` carries it):
+      `TestConfigFileUnknownKeyFirstOnly`,
+      `internal/config/cfgfile/file_test.go:204`, two fixtures, each
+      with the first unknown key sorting AFTER the second, so the pin
+      reads the document's order and never a sorted one: sections
+      (`[sever]`, then `[jbos]`: the error carries `unknown key
+      "sever"` and `did you mean "server"?`, never `jbos`) and
+      top-level leaves (`zonk`, then `alpha`: `unknown key "zonk"` and
+      the known-sections list, never `alpha`); GREEN on the before
+      tree (`just dev test '.' ./internal/config/cfgfile`:
+      `ok ... 1.061s`, `$HOME/.tmp-ci/qm1-logs/pin-before.log`). THE
+      REWRITE (`f8f4a64a`, +11/-2, `qm1-logs/rewrite.diff`): `for _, k
+      := range md.Undecoded() {` and `got := k.String()` became `if
+      undecoded := md.Undecoded(); len(undecoded) > 0 {` and `got :=
+      undecoded[0].String()`; the two error returns unchanged byte
+      for byte; no directive written (the finding is GONE: no SA4004
+      in either lint run); the comment above says why the early end
+      is the intent (a chain of first-error returns, a file fixed one
+      typo at a time; every unknown key is a product item on the
+      ledger, `openspec/FOLLOWUPS.md`'s Q-M1 line). GREEN again: `ok
+      ... 1.047s` (`qm1-logs/pin-after.log`). THE PIN'S TEETH, three
+      mutants planted on `f8f4a64a` by `qm1-logs/plant.py`, each
+      restored byte-identical to its blob (sha256 `5713cb28...`;
+      `qm1-logs/mutants.txt`): every unknown key joined (`unknown key
+      "sever, sever.addr, jbos, jbos.sweep_interval"`), the last key
+      (`"jbos.sweep_interval"`, `"alpha"`), sorted then first
+      (`"jbos"`, `"alpha"`): both subtests red under each
+      (`qm1-logs/mutant-{all,last,sorted}.log`). THE GATES, in order:
+      `just vet` (`go vet ./...`) exit 0 (`qm1-logs/vet.log`; the
+      direct call ran slotted under `/tmp`, outside the justfile's
+      `$HOME/.tmp-ci` pool: named); gofmt 0 files
+      (`qm1-logs/gofmt.log`); the copy `$HOME/.tmp-ci/qm1-baseline.txt`
+      born a byte-identical copy of the committed file (sha256
+      `63b8e502...`, `qm1-logs/copy-origin.txt`), `write` at `f8f4a64a`
+      refusing nothing: "written ... (2026-12-04 at f8f4a64a): 404
+      findings in 45 keys" (`qm1-logs/write.log`); THE EVIDENCE, the
+      copy's diff against the committed file: `internal/config/cfgfile
+      staticcheck 1` DROPPED, the header's `405 findings in 46 keys`
+      to `404 in 45`, every other key line identical, no cross-class
+      line (`qm1-logs/baseline-diff.log`); `LINT_BASELINE=<the copy>
+      just dev lint` ONCE: `lint-baseline: green: 404 findings in 45
+      keys, none above the baseline` (`qm1-logs/lint.log`); the
+      vocabulary gate "vocab: OK" with this note in the file
+      (`qm1-logs/vocab.log`), 0 em-dashes on the added lines and no
+      hit of the gate's word either (`qm1-logs/diff-greps.log`);
+      `npx --no-install openspec validate fix-lint-mechanical
+      --strict` valid (`qm1-logs/openspec.log`). M-M6: the committed
+      file untouched from the cut (`git diff --quiet e16d2523 HEAD --
+      scripts/lint-baseline.txt` rc=0, `qm1-logs/m-m6.txt`). A LANE
+      SLIP, named: the first planting of the three mutants wrote
+      literal escapes into the file (three build failures, not
+      readings), redone from the script, each restore verified; the
+      vocabulary gate's first reading was red on this note itself (it
+      quoted the banned word), reworded before the commit. THE
+      MASTER'S LOWERING: the one key drops, nothing else moves. The
+      report: `_work/briefs/fix-lint-mechanical-qm1.report.md`. A GLM
+      review follows (routine, ruling 1).)
       lanes have landed, its design 10's rule): `internal/query/querycount_test.go`
       (8 SA1019: the counting driver wrapper implements the `Context`
       variants beside the legacy ones, and a test that the counters
