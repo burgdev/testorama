@@ -4397,3 +4397,24 @@ pin green three times under race, red on the pre-fix tree, four mutants
 red on their own cells; the baseline lowered: 565 findings in 59 keys).
 The owner's three rulings of the morning are now all applied (Q-M1's
 fix round queued, Q-M2 landed, the server reds' spec draft queued).
+
+## The advisor on cycle speed; the laws of the evening (2026-12-03, 19:30)
+
+THE OWNER'S LAWS of the evening are in AGENTS.md and the lane skills
+(9dac1fc2): the devtool first, compiles capped at four workers per
+lane, lint once at the end, the heavy runs in the quiet window, six
+subagents at most, finished ones archived, reviews by risk. THE
+COMPILE-SLOT SPEC (0b8f1851) is in opus review. THE ADVISOR'S REPORT
+on cycle speed (opus, read-only; `_work/briefs/advisor-cycle-speed.md`):
+throughput is fine, a change's life is waiting (R9b's five spec rounds:
+15 h of wall time for about 4 h of review; a 23 h permission freeze; a
+14 h sleep); fifteen one-sentence amendments proposed to the owner,
+ranked: A1 a permission-answering plugin, A2 an event-driven master,
+A3 a sleep inhibitor, A7 parked implementers, A5 two-round spec
+reviews, A4 behaviour-not-test-internals specs, A9 reviewers by
+mutation, then the rest. WHAT THE MASTER DOES FROM THIS BEAT WITHOUT A
+RULING: ends its turns instead of sleeping in them (notifications wake
+it); briefs of 200 words and ledger lines of ten that link the records;
+reviewers verify by mutation on the lanes' logged gates; no lint or
+build of its own while lanes run; the code and UI reviews dispatched
+together. The owner's rulings on A1 to A15 are owed.
