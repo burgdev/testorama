@@ -87,8 +87,8 @@ type snapshotT struct {
 	Summary     []summaryRow `json:"summary"`
 }
 
-func (h *harness) writeJSON(s snapshotT) error {
-	sha, _ := h.gitSHA()
+func (h *harness) writeJSON(ctx context.Context, s snapshotT) error {
+	sha, _ := h.gitSHA(ctx)
 	s.GeneratedAt, s.GitSHA = time.Now().UTC(), sha
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {

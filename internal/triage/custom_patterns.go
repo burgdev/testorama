@@ -497,12 +497,12 @@ func (s *Service) mintPatternBornTx(ctx context.Context, tx *sql.Tx, seq *ids.Ev
 			`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`), StateNew, now, reuse.ID); err != nil {
 			return nil, false, fmt.Errorf("reactivate pattern-born defect: %w", err)
 		}
-		if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+		if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 			"defectId": reuse.ID, "change": "pattern-born-reactivate", "patternId": patternID,
 		}); err != nil {
 			return nil, false, err
 		}
-		if err := triageRow(tx, s.db.Rebind, project, reuse.ID, "", actor,
+		if err := triageRow(ctx, tx, s.db.Rebind, project, reuse.ID, "", actor,
 			"pattern-born defect reactivated by custom pattern "+patternID+" (re-created with the same regex)"); err != nil {
 			return nil, false, err
 		}
@@ -527,13 +527,13 @@ func (s *Service) mintPatternBornTx(ctx context.Context, tx *sql.Tx, seq *ids.Ev
 		string(sigJSON), actor, now, now); err != nil {
 		return nil, false, fmt.Errorf("create pattern-born defect: %w", err)
 	}
-	if err := emit(tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
 		"defectId": d.ID, "title": d.Title, "category": d.Category, "state": d.State,
 		"patternId": patternID, "patternBorn": true,
 	}); err != nil {
 		return nil, false, err
 	}
-	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor,
+	if err := triageRow(ctx, tx, s.db.Rebind, project, d.ID, "", actor,
 		"pattern-born defect created by custom pattern "+patternID); err != nil {
 		return nil, false, err
 	}
@@ -572,7 +572,7 @@ func (s *Service) setOverrideGateTx(ctx context.Context, tx *sql.Tx, seq *ids.Ev
 			} else {
 				released += int(cnt)
 			}
-			if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+			if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 				"defectId": defectID, "change": "pattern-gate", "matchSource": MatchOverride,
 			}); err != nil {
 				return released, err
@@ -601,7 +601,7 @@ func (s *Service) setOverrideGateTx(ctx context.Context, tx *sql.Tx, seq *ids.Ev
 		return released, fmt.Errorf("clear override gate: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
-		if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+		if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 			"defectId": defectID, "change": "pattern-gate", "matchSource": MatchComputed,
 		}); err != nil {
 			return released, err
@@ -1014,7 +1014,7 @@ func (s *Service) rehashPatternBornTx(ctx context.Context, tx *sql.Tx, seq *ids.
 		patternFingerprintOf(newMsg, newTrace), patternFPType(newMsg, newTrace), string(sigJSON), nowMillis(), defectID); err != nil {
 		return fmt.Errorf("rehash pattern-born defect: %w", err)
 	}
-	return emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	return emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": defectID, "change": "pattern-rehash",
 	})
 }
@@ -1280,7 +1280,7 @@ func (s *Service) releaseCustomTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 			out.detached++
 		}
 		if out.detached > 0 {
-			if err := triageRow(tx, s.db.Rebind, old.ProjectID, tgt.ID, "", actor,
+			if err := triageRow(ctx, tx, s.db.Rebind, old.ProjectID, tgt.ID, "", actor,
 				fmt.Sprintf("supplement custom pattern %s cleared: %d evidence link(s) removed (the computed matches stay)", old.ID, out.detached)); err != nil {
 				return out, err
 			}
@@ -1372,7 +1372,7 @@ func (s *Service) releaseCustomTx(ctx context.Context, tx *sql.Tx, seq *ids.Even
 		   updated_at = ? WHERE id = ?`), tgt.ID, tgt.ID, nowMillis(), tgt.ID); err != nil {
 			return out, fmt.Errorf("recount occurrences: %w", err)
 		}
-		if err := triageRow(tx, s.db.Rebind, old.ProjectID, tgt.ID, "", actor,
+		if err := triageRow(ctx, tx, s.db.Rebind, old.ProjectID, tgt.ID, "", actor,
 			fmt.Sprintf("custom pattern %s cleared: %d occurrence(s) re-entered triage, %d claim(s) released", old.ID, out.detached, out.released)); err != nil {
 			return out, err
 		}

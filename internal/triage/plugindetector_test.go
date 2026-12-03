@@ -694,7 +694,7 @@ func TestPluginClassifierTableOverTheHostStates(t *testing.T) {
 	if cl := classify(e.svc, trDetType); cl.cause != ParkCauseBreaker || !cl.deterministic {
 		t.Fatalf("running with an open breaker: got %+v, want breaker_disabled/deterministic", cl)
 	}
-	e.svc.breakerClose(trDefaultOrg, trDetProducer, "test")
+	e.svc.breakerClose(ctx, trDefaultOrg, trDetProducer, "test")
 	// STOPPED (host unloaded): owned, producer_down, transient — the next host load re-attaches
 	fx.host.Stop(ctx)
 	if cl := classify(e.svc, trDetType); cl.cause != ParkCauseProducerDown || cl.deterministic {

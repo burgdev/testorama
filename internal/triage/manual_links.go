@@ -89,10 +89,10 @@ func (s *Service) AttachResultDefect(ctx context.Context, actor, project, result
 	if note == "" {
 		note = "manual defect link added to result " + resultID
 	}
-	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
 		return nil, err
 	}
-	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": d.ID, "change": "manual-link", "resultId": resultID, "wrote": wrote,
 	}); err != nil {
 		return nil, err
@@ -142,11 +142,11 @@ func (s *Service) DetachResultDefect(ctx context.Context, actor, project, result
 	if note == "" {
 		note = "manual defect link removed from result " + resultID
 	}
-	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, note); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, defectID, "", actor, note); err != nil {
 		return err
 	}
 	seq := ids.NewEventSequencer()
-	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": defectID, "change": "manual-unlink", "resultId": resultID,
 	}); err != nil {
 		return err

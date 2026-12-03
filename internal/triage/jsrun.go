@@ -133,7 +133,7 @@ func (s *Service) jsRunPinned(ctx context.Context, class script.Class, project s
 		return 0, jsDidNotRun("its breaker is open")
 	}
 	// (3) the run
-	run := s.jsRunnerGet()
+	run := s.jsRunnerGet() //nolint:contextcheck // the CPU pool is the service's own lifetime, built once here and ended by Service.Close (closeJS, Pool.Close's stop), never by a request; a job's context is Run's own argument, the request's (fix-lint-context, R-LC-4)
 	if run == nil {
 		s.hookFallbackWarn(name+"@"+project, "the JS runtime is enabled but its CPU pool is not running — the detector's breaker counts an error")
 		s.setHookHealth(pin.row.id, fpOutcomeError)

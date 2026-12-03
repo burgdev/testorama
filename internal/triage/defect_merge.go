@@ -83,7 +83,7 @@ func (s *Service) UpdateDefect(ctx context.Context, actor, project, id string, t
 	}
 	d.UpdatedAt = now
 	seq := ids.NewEventSequencer()
-	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": d.ID, "change": "edit",
 	}); err != nil {
 		return nil, err
@@ -98,7 +98,7 @@ func (s *Service) UpdateDefect(ctx context.Context, actor, project, id string, t
 		}
 		note = strings.TrimSpace(strings.TrimPrefix(note, "edited "))
 	}
-	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -233,7 +233,7 @@ func (s *Service) voidDefectForMergeTx(ctx context.Context, tx *sql.Tx, seq *ids
 		return out, fmt.Errorf("void source gate: %w", err)
 	}
 	src.MatchSource = MatchOverride
-	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, src.ProjectID, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, src.ProjectID, "", actor, map[string]any{
 		"defectId": src.ID, "change": "pattern-void", "matchSource": MatchOverride,
 	}); err != nil {
 		return out, err
@@ -563,7 +563,7 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	if note == "" {
 		note = fmt.Sprintf("merged into %s (%d occurrence(s) detached, %d suggestion(s) absorbed)", tgt.ID, detached, absorbed)
 	}
-	if err := triageRow(tx, s.db.Rebind, project, tgt.ID, "", actor, note); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, tgt.ID, "", actor, note); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

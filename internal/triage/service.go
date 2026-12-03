@@ -566,10 +566,10 @@ func (s *Service) auditf(ctx context.Context, actor, action, target string, befo
 }
 
 // triageRow appends one action row to the shared triage log (the 00002
-// table, rebuilt NULLabel in 00006: actor, defect, result, note). Empty
-// refs are written as NULL (never ”).
-func triageRow(tx *sql.Tx, rebind func(string) string, projectID, defectID, resultID, actor, note string) error {
-	return triageSubjectRow(context.Background(), tx, rebind, projectID, defectID, resultID, "", actor, note)
+// table, rebuilt NULLabel in 00006: actor, defect, result, note), on the
+// caller's context. Empty refs are written as NULL (never ”).
+func triageRow(ctx context.Context, tx *sql.Tx, rebind func(string) string, projectID, defectID, resultID, actor, note string) error {
+	return triageSubjectRow(ctx, tx, rebind, projectID, defectID, resultID, "", actor, note)
 }
 
 // triageSubjectRow is triageRow's subject-polymorphic core (migration
@@ -1178,7 +1178,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 					return nil, fmt.Errorf("create born custom pattern: %w", err)
 				}
 			}
-			if err := emit(tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
+			if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
 				"defectId": d.ID, "title": d.Title, "category": d.Category, "state": d.State,
 			}); err != nil {
 				return nil, err
@@ -1188,7 +1188,7 @@ func (s *Service) confirmSuggestion(ctx context.Context, actor, project, id, cat
 				// emits for edits on existing defects — the audit plane can
 				// never tell a born-with pattern from a saved one apart by
 				// anything but the ordering with the created event.
-				if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+				if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 					"defectId": d.ID, "change": "pattern-override", "matchSource": MatchOverride,
 				}); err != nil {
 					return nil, err
