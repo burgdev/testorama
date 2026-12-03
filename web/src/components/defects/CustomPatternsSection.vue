@@ -783,7 +783,7 @@ function pairWords(row: CustomPattern): string {
             >
               <TorListRow
                 class="cps-proposal"
-                :lines="[['id', 'title', 'counts', 'actions'], ['meta']]"
+                :lines="[['id', 'title'], ['meta', 'actions']]"
                 separated
                 :data-testid="`plugin-proposal-${row.id}`"
               >
@@ -799,12 +799,6 @@ function pairWords(row: CustomPattern): string {
                     class="cps-pair tor-mono"
                     :title="`${row.messageRe}\n${row.traceRe}`"
                   >{{ pairWords(row) }}</span>
-                </template>
-                <template #counts>
-                  <span
-                    v-if="row.lifecycle === 'auto_merged'"
-                    class="cps-facts tor-nums"
-                  >Matched {{ row.matchCount }}</span>
                 </template>
                 <template #actions>
                   <template v-if="canTriage && acceptingId !== row.id">
@@ -844,6 +838,10 @@ function pairWords(row: CustomPattern): string {
                       class="cps-author"
                       :data-testid="`plugin-proposal-author-${row.id}`"
                     >{{ authorLine(row) }}</span>
+                    <span
+                      v-if="row.lifecycle === 'auto_merged'"
+                      class="cps-facts tor-nums"
+                    >Matched {{ row.matchCount }}</span>
                     <span class="cps-fact">{{ lifecycleFact(row) }}</span>
                   </span>
                 </template>
@@ -1166,8 +1164,19 @@ function pairWords(row: CustomPattern): string {
   display: flex;
   flex-direction: column;
 }
-/* the proposal row's two lines: the pair takes the title's stretch and
-   ellipsizes (TorListRow's own law); the id rides the id slot's floor */
+/* the proposal row's two lines: the id and the pair ALONE on the first (the
+   pair is the content the reader judges before accepting: in this pane,
+   350px wide at 1440 and the viewport's width at 390, it never shares a
+   line with a verb, which squeezed it to "msg ^tim…" in the evidence);
+   the pair takes the title's stretch and ellipsizes (TorListRow's own
+   law). The second line: the provenance (the badge, the author, the
+   match count, the lifecycle fact) as the FLEXIBLE member that
+   ellipsizes before the verbs at its end: the registry row's and the
+   Cases row's same override (a full fact never pushes the verbs off) */
+.cps-proposal :deep(.tor-list-row-meta) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .cps-pid {
   color: var(--color-text-secondary);
 }
@@ -1181,9 +1190,29 @@ function pairWords(row: CustomPattern): string {
   gap: var(--tor-space-1-5);
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-secondary);
+}
+/* the provenance line's members give way in the order the reader may
+   lose them: the lifecycle fact first (the group's note says it again),
+   then the author line and the badge together. A flex item ellipsizes
+   only with a zero min-width and a block box of its own (the badge is
+   inline-flex in the main list: here its text is the box's inline
+   content, so the ellipsis is the badge's own); the heaviest shrink
+   weight carries the loss */
+.cps-pmeta > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cps-pmeta .cps-prov,
+.cps-pmeta .cps-author,
+.cps-pmeta .cps-facts {
+  display: block;
+  flex: 0 1 auto;
+}
+.cps-pmeta .cps-fact {
+  flex: 0 10 auto;
 }
 /* the editor and the strip under a proposal: full-width blocks */
 .cps-rowedit-host {

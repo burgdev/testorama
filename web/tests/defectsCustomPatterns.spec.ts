@@ -802,6 +802,27 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     document.body.innerHTML = ''
   })
 
+  it('a proposal row reads in two lines: the id and the pair alone on the first (the pair is the content the reader judges, never squeezed by a verb), the provenance and the verbs on the second', async () => {
+    const w = await mountSection([
+      proposal(),
+      proposal({ id: 'cpt_01MERGED00000000000000000000', lifecycle: 'auto_merged', active: true, matchCount: 4 }),
+    ])
+    for (const id of ['cpt_01PROP0000000000000000000', 'cpt_01MERGED00000000000000000000']) {
+      const lines = w.find(`[data-testid="plugin-proposal-${id}"]`).findAll('.tor-list-row-line')
+      expect(lines, id).toHaveLength(2)
+      expect(lines[0]!.find('.tor-list-row-title').text(), id).toContain('^timeout in step 1$')
+      expect(lines[0]!.find('.tor-list-row-actions').exists(), id).toBe(false)
+      const order = lines[1]!.findAll('.tor-list-row-part').map((p) => p.classes().find((c) => /^tor-list-row-(meta|actions|counts)$/.test(c)))
+      expect(order, id).toEqual(['tor-list-row-meta', 'tor-list-row-actions'])
+    }
+    // an auto-merged rule's match count rides the provenance line, before the lifecycle fact
+    const mergedMeta = w.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]').find('.tor-list-row-meta').text()
+    expect(mergedMeta.indexOf('Matched 4')).toBeGreaterThan(mergedMeta.indexOf('author: plugin'))
+    expect(mergedMeta.indexOf('Matched 4')).toBeLessThan(mergedMeta.indexOf('auto-merged'))
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
   it('THE MUTANT: no plugin-origin row offers Edit, the activate toggle, the backfill or Delete (the verbs a PATCH or DELETE would refuse or resurrect)', async () => {
     const w = await mountSection([proposal(), proposal({ id: 'cpt_01MERGED00000000000000000000', lifecycle: 'auto_merged', active: true, matchCount: 0 })])
     for (const id of ['cpt_01PROP0000000000000000000', 'cpt_01MERGED00000000000000000000']) {
