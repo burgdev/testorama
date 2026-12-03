@@ -618,9 +618,9 @@ function pairWords(row: CustomPattern): string {
                 :title="provenanceWords(row)"
                 :data-testid="`custom-patterns-provenance-${row.id}`"
               ><span class="cps-prov-id">plugin {{ pluginIdOf(row.proposedBy) }}</span>{{ row.ruleKey ? ' · ' : '' }}<span
-                 v-if="row.ruleKey"
-                 class="cps-prov-key"
-               >{{ row.ruleKey }}</span></span>
+                v-if="row.ruleKey"
+                class="cps-prov-key"
+              >{{ row.ruleKey }}</span></span>
               <span
                 class="cps-author"
                 :title="authorLine(row)"
@@ -841,9 +841,9 @@ function pairWords(row: CustomPattern): string {
                       :title="provenanceWords(row)"
                       :data-testid="`plugin-proposal-badge-${row.id}`"
                     ><span class="cps-prov-id">plugin {{ pluginIdOf(row.proposedBy) }}</span>{{ row.ruleKey ? ' · ' : '' }}<span
-                       v-if="row.ruleKey"
-                       class="cps-prov-key"
-                     >{{ row.ruleKey }}</span></span>
+                      v-if="row.ruleKey"
+                      class="cps-prov-key"
+                    >{{ row.ruleKey }}</span></span>
                     <span
                       class="cps-author"
                       :title="authorLine(row)"
