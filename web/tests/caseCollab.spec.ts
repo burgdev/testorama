@@ -48,9 +48,13 @@ const { routeState, replaceMock } = vi.hoisted(() => ({
   },
   replaceMock: vi.fn(),
 }))
+// RouterLink: the mock's stub for the ui/ primitives that render a link
+// (TorDetailHeader's back link, add-ui-page-anatomy task 3.A2); the
+// mounts that need its `to` stub it again by name
 vi.mock('vue-router', () => ({
   useRoute: () => routeState,
   useRouter: () => ({ replace: replaceMock, push: vi.fn() }),
+  RouterLink: { props: ['to'], template: '<a><slot /></a>' },
 }))
 import type { CaseItem, CaseMemberItem, ChangelogEntry, CommentItem } from '@/api/types'
 
@@ -463,7 +467,9 @@ describe('the case detail header owns responsibility (task 2.2 after fix-case-vi
     armLive()
     const w = await mountDetail(caseItem('c1', 'owned', { ownerId: 'u-1', ownerName: 'Alice Dev' }))
     await flushPromises()
-    expect(w.find('.badge.owner').text()).toBe('Alice Dev')
+    // the owner is a FACT on the header's meta line (add-ui-page-anatomy
+    // task 3.A2: TorDetailHeader + TorMetaLine), no badge chip any more
+    expect(w.find('[data-testid="tor-meta"]').text()).toContain('owner Alice Dev')
     expect(w.find('[data-testid="assign-quick"]').exists()).toBe(false) // owned: no re-own
     w.unmount()
     const w2 = await mountDetail(caseItem('c2', 'free'))
@@ -492,7 +498,7 @@ describe('the case detail header owns responsibility (task 2.2 after fix-case-vi
       '/api/v1/projects/p1/testcases/c2/members/u-7',
       expect.objectContaining({ method: 'PUT', body: { role: 'owner' } }),
     )
-    expect(w.find('.badge.owner').text()).toBe('Zoe QA')
+    expect(w.find('[data-testid="tor-meta"]').text()).toContain('owner Zoe QA')
     // the stable-fact wait (openspec fix-web-red-set, design 2): the toast
     // is read through the mount's own Pinia after the PUT resolved, never
     // at an instant behind one flush
@@ -529,8 +535,8 @@ describe('CaseDetailView collaboration tabs (task 2.1)', () => {
     expect(w.find('[data-testid="case-members"]').exists()).toBe(true)
     expect(w.find('[data-testid="case-comments"]').exists()).toBe(true)
     expect(w.find('[data-testid="case-tab-comments"]').attributes('aria-selected')).toBe('true')
-    // the owner badge rides the header (the list parity surface)
-    expect(w.find('.badge.owner').text()).toBe('Alice Dev')
+    // the owner fact rides the header's meta line (the list parity surface)
+    expect(w.find('[data-testid="tor-meta"]').text()).toContain('owner Alice Dev')
   })
 
   it('deep-links ?tab=activity to the changelog view', async () => {

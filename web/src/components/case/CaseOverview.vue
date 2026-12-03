@@ -23,6 +23,8 @@ import { TreeItemIcon } from '@allurereport/web-components/core'
 import StatusDonut from '@/components/report/StatusDonut.vue'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import type { MetaLineItem } from '@/components/ui/TorPageHeader.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -82,6 +84,20 @@ const freshest = computed(() => {
   return t
 })
 
+/** THE PANE HEAD's meta (add-ui-page-anatomy task 3.A2, D2): the
+ *  right pane's h2 is a TorPaneHeader level 2 titled "Overview", never
+ *  repeating the left pane's "Test cases" or its count; what stays
+ *  is the window's OWN honesty: the FILTERED qualifier (A5) and the
+ *  "over the first N of M" line (the LastRunsStrip pattern), then the
+ *  freshest seen time */
+const headMeta = computed<MetaLineItem[]>(() => [
+  props.filtered ? 'matching cases only' : false,
+  props.total > props.cases.length
+    ? `over the first ${props.cases.length.toLocaleString()} of ${props.total.toLocaleString()}`
+    : false,
+  freshest.value ? `freshest ${relTime(freshest.value)}` : false,
+])
+
 /** the donut's accessible sentence — the FILTERED qualifier rides it
  *  when the window is a subset (A5) */
 const donutAria = computed(() => {
@@ -102,22 +118,21 @@ function open(id: string) {
     class="overview"
     data-testid="case-overview-pane"
   >
-    <header class="ov-head">
-      <h2 class="ov-title">
-        Test cases
-      </h2>
-      <span class="ov-meta tor-nums">
-        <template v-if="filtered">matching cases only · </template><template v-if="total > cases.length">over the first {{ cases.length.toLocaleString() }} of {{ total.toLocaleString() }}</template><template v-else>{{ total.toLocaleString() }} case{{ total === 1 ? '' : 's' }}</template>
-        <template v-if="freshest"> · freshest {{ relTime(freshest) }}</template>
-      </span>
-    </header>
+    <TorPaneHeader
+      :level="2"
+      title="Overview"
+      :meta="headMeta"
+      class="ov-head"
+    />
 
     <div class="ov-grid">
       <!-- LEFT: case totals — the run overview's summary card anatomy
            (the shared donut + center figure + the chips row that
            doubles as its legend) -->
       <div class="ov-card ov-summary">
-        <h2>Case health</h2>
+        <!-- h3 under the pane's h2 "Overview" (the fix round's P2-13,
+             lane finding 10: the card headings sit one level down) -->
+        <h3>Case health</h3>
         <StatusDonut
           :passed="counts.passed"
           :failed="counts.failed"
@@ -166,7 +181,7 @@ function open(id: string) {
            click from the split's detail (the overview is a navigation
            surface, like the run overview's trend) -->
       <div class="ov-card ov-attention">
-        <h2>Needs attention</h2>
+        <h3>Needs attention</h3>
         <p
           v-if="total > cases.length"
           class="ov-dim tor-nums"
@@ -180,8 +195,8 @@ function open(id: string) {
           v-else-if="failingAll.length > failing.length"
           class="ov-dim tor-nums"
         >
-          Newest {{ failing.length }} of {{ failingAll.length.toLocaleString() }} failing cases —
-          the list covers them all.
+          Newest {{ failing.length }} of {{ failingAll.length.toLocaleString() }} failing cases.
+          The list covers them all.
         </p>
         <ul
           v-if="failing.length"
@@ -229,22 +244,9 @@ function open(id: string) {
   flex-direction: column;
   gap: var(--tor-space-4);
 }
-.ov-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--tor-space-3);
-  flex-wrap: wrap;
-}
-.ov-title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-tight);
-}
-.ov-meta {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
+/* the pane head is TorPaneHeader's (level 2: md/600, never larger than
+ * the left pane's h1; its meta line is the window's own facts, the
+ * count line's tor-nums through the primitive) */
 .ov-grid {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
@@ -265,7 +267,7 @@ function open(id: string) {
    * .attn-name already ellipsizes once the track tells the truth) */
   min-width: 0;
 }
-.ov-card h2 {
+.ov-card h3 {
   margin: 0 0 var(--tor-space-3);
   font-size: var(--tor-text-base);
   font-weight: 600;
@@ -276,7 +278,7 @@ function open(id: string) {
   flex-direction: column;
   align-items: center;
 }
-.ov-summary h2 {
+.ov-summary h3 {
   align-self: flex-start;
 }
 .state {

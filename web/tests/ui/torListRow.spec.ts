@@ -13,7 +13,7 @@ import { mount, type ComponentMountingOptions } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import TorListRow from '@/components/ui/TorListRow.vue'
+import TorListRow, { type TorListRowSlot } from '@/components/ui/TorListRow.vue'
 
 const SRC = readFileSync(join(import.meta.dirname, '../../src/components/ui/TorListRow.vue'), 'utf8')
 /** the style block alone: the CSS pins read it, never a doc comment */
@@ -70,7 +70,7 @@ describe('TorListRow: the one line', () => {
   it('the root wears only the primitive\'s classes: no hand row class rides along', () => {
     const w = mountRow()
     const cls = w.element.className.split(/\s+/).filter(Boolean)
-    for (const c of cls) expect(['tor-list-row', 'tor-ring-inset', 'tor-row-on', 'is-dense', 'is-two-line', 'tor-list-row-tall', 'tor-list-row-sep']).toContain(c)
+    for (const c of cls) expect(['tor-list-row', 'tor-ring-inset', 'tor-row-on', 'is-dense', 'is-two-line', 'tor-list-row-tall', 'tor-list-row-sep', 'tor-list-row-hang']).toContain(c)
     expect(cls).toContain('tor-list-row')
     expect(cls).toContain('tor-ring-inset')
   })
@@ -108,6 +108,74 @@ describe('TorListRow: the recipe (the host\'s order, the host\'s lines)', () => 
     expect(names).toEqual(['tor-list-row-id', 'tor-list-row-status', 'tor-list-row-meta', 'tor-list-row-title'])
     const verb = mountRow({ props: { lines: [['id'], ['title']] }, slots: only('id', 'title', 'actions') })
     expect(verb.get('li').attributes('aria-labelledby')!.split(' ')).not.toContain(verb.get('.tor-list-row-actions').attributes('id'))
+  })
+})
+
+describe('TorListRow: the hang (line 2 starts under the title; off by default)', () => {
+  const CASE: readonly (readonly TorListRowSlot[])[] = [['status', 'id', 'title'], ['meta', 'counts']]
+  const CASE_SLOTS = only('status', 'id', 'title', 'meta', 'counts')
+
+  it('hang: the parts before the title form a lead column over both lines; line 1 is the title alone, line 2 the recipe\'s', () => {
+    const w = mountRow({ props: { lines: CASE, hang: true }, slots: CASE_SLOTS })
+    const lead = w.get('.tor-list-row-lead')
+    expect(lead.findAll('.tor-list-row-part').map((p) => p.classes().find((c) => /^tor-list-row-(?:status|id)$/.test(c)))).toEqual(['tor-list-row-status', 'tor-list-row-id'])
+    expect(lines(w)).toEqual([['title'], ['meta', 'counts']])
+    expect(w.get('li').classes()).toContain('tor-list-row-hang')
+    expect(w.get('li').classes()).toContain('is-two-line')
+    // every part is still its own element with its own id: the name and the host's :deep rules hold
+    expect(w.findAll('.tor-list-row-part')).toHaveLength(5)
+  })
+
+  it('off by default: no lead, the plain two-line form exactly as before', () => {
+    const w = mountRow({ props: { lines: CASE }, slots: CASE_SLOTS })
+    expect(w.find('.tor-list-row-lead').exists()).toBe(false)
+    expect(w.get('li').classes()).not.toContain('tor-list-row-hang')
+    expect(lines(w)).toEqual([['status', 'id', 'title'], ['meta', 'counts']])
+  })
+
+  it('a recipe whose title leads line 1 has nothing to hang, `hang` or not (the List table\'s narrow form)', () => {
+    const w = mountRow({ props: { lines: [['title', 'status', 'meta'], ['counts']], hang: true }, slots: only('title', 'status', 'meta', 'counts') })
+    expect(w.find('.tor-list-row-lead').exists()).toBe(false)
+    expect(w.get('li').classes()).not.toContain('tor-list-row-hang')
+    expect(lines(w)).toEqual([['title', 'status', 'meta'], ['counts']])
+  })
+
+  it('the title on line 2 (the run row), or a one-line recipe (the tree\'s branch): nothing hangs', () => {
+    const run = mountRow({ props: { lines: [['status', 'id', 'meta'], ['title', 'counts']], hang: true }, slots: only('status', 'id', 'meta', 'title', 'counts') })
+    expect(run.find('.tor-list-row-lead').exists()).toBe(false)
+    expect(lines(run)).toEqual([['status', 'id', 'meta'], ['title', 'counts']])
+    const branch = mountRow({ props: { lines: [['title']], hang: true }, slots: only('title') })
+    expect(branch.find('.tor-list-row-lead').exists()).toBe(false)
+    expect(branch.get('li').classes()).not.toContain('is-two-line')
+  })
+
+  it('a slot the recipe leaves out still follows on line 1, after the title', () => {
+    const w = mountRow({ props: { lines: [['status', 'title'], ['meta']], hang: true } })
+    expect(lines(w)).toEqual([['title', 'id', 'counts', 'actions'], ['meta']])
+    expect(w.get('.tor-list-row-lead').findAll('.tor-list-row-part')).toHaveLength(1)
+  })
+
+  it('the accessible name is unchanged by the hang: the parts in visual order, the lead\'s first', () => {
+    const w = mountRow({ props: { lines: CASE, hang: true }, slots: CASE_SLOTS })
+    const ids = w.get('li').attributes('aria-labelledby')!.split(' ')
+    expect(ids).toHaveLength(5)
+    expect(ids.map((id) => w.get(`#${id}`).classes().find((c) => /^tor-list-row-(?:status|id|title|meta|counts)$/.test(c)))).toEqual([
+      'tor-list-row-status', 'tor-list-row-id', 'tor-list-row-title', 'tor-list-row-meta', 'tor-list-row-counts',
+    ])
+    // the lead's parts are the named ones, not copies
+    expect(w.get('.tor-list-row-lead .tor-list-row-status').attributes('id')).toBe(ids[0])
+  })
+
+  it('the source pins: the hanging form is a two-column grid, the lead spans both rows, the 38px floor and the inset are the primitive\'s', () => {
+    const hang = /\.tor-list-row-hang\.is-two-line\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(hang).toMatch(/display:\s*grid/)
+    expect(hang).toMatch(/grid-template-columns:\s*auto minmax\(0, 1fr\)/)
+    expect(hang).toMatch(/min-height:\s*38px/)
+    expect(hang).toMatch(/padding-top:\s*var\(--tor-space-1\)/)
+    expect(hang).toMatch(/padding-bottom:\s*var\(--tor-space-1\)/)
+    expect(CSS).toMatch(/\.tor-list-row-lead\s*\{[^}]*grid-row:\s*1 \/ span 2/)
+    // the plain form\'s floor is untouched by the hang (every other row renders as it did)
+    expect(CSS).toMatch(/\.tor-list-row\.is-two-line\s*\{\s*min-height:\s*36px;\s*\}/)
   })
 })
 

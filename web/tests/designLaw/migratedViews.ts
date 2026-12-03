@@ -65,6 +65,13 @@ export const MIGRATED_VIEWS: readonly MigratedView[] = [
   // own table is not among the nine row files (design 3, row L30) and is
   // not named here
   { path: 'web/src/views/MilestonesView.vue', rows: ['web/src/components/milestones/MilestonesTable.vue'] },
+  // lane A2 (task 3.A2): the Cases Workspace (its two windows, the flat
+  // list and the package tree, render their rows in the view itself:
+  // L30's structural arm and L35's file prong read it) and the two
+  // Detail pages, which render no rows
+  { path: 'web/src/views/CasesView.vue', rows: ['web/src/views/CasesView.vue'] },
+  { path: 'web/src/views/CaseDetailView.vue', rows: [] },
+  { path: 'web/src/views/CaseMetricsView.vue', rows: [] },
 ]
 
 /**

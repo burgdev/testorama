@@ -21,11 +21,15 @@ import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
 import { runStripPoints } from '@/lib/caseHealth'
 
-import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorResourceState from '@/components/ui/TorResourceState.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorDetailHeader from '@/components/ui/TorDetailHeader.vue'
+import TorMetaLine from '@/components/ui/TorMetaLine.vue'
+import TorSection from '@/components/ui/TorSection.vue'
+import type { MetaLineItem } from '@/components/ui/TorPageHeader.vue'
+import type { TorStatusKey } from '@/components/ui/TorStatusCount.vue'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 import PaneTabStrip from '@/components/report/PaneTabStrip.vue'
 import TorToolbarMore, { type TorToolbarMoreItem } from '@/components/ui/TorToolbarMore.vue'
@@ -40,17 +44,19 @@ import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import { shortId } from '@/lib/entityId'
+import { pluralize } from '@/lib/plural'
 
 const route = useRoute()
 const router = useRouter()
 const { projectParams } = useSpaceNav()
 const toast = useToastStore()
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** true when rendered as the split view's right pane (fix-case-view
      *  task 3): the case id arrives as ?case= on the LIST route, the
-     *  error state hides its back link (the list owns navigation). */
+     *  error state hides its back link (the list owns navigation), and
+     *  the header is level 2 (an h2 in a pane, the Detail law). */
     embedded?: boolean
   }>(),
   { embedded: false },
@@ -160,6 +166,56 @@ onBeforeUnmount(() => seq++)
 
 // --- hide / unhide / delete (add-deletion-hiding; editor+ server-side) ---
 const hideBusy = ref(false)
+
+/** THE HEADER's FACTS (add-ui-page-anatomy task 3.A2, D6 and D13):
+ *  one TorMetaLine under the TorDetailHeader's title. The triage facts
+ *  lead (the owner, the flaky share, the mute with its reason: the
+ *  header's own badges before, facts now), then the strip's figures
+ *  (the count is the STRIP's dot count: header and strip must agree,
+ *  review B4), then the identity (the full name, else the fn: hash)
+ *  as a fact: the id chip above is the entity's, rule 7. The status
+ *  is the primitive's inline chip (L36's lowercase word) */
+/** THE IDENTITY FACT's break opportunities (the fix round's P2-10): the
+ *  full name is one word to the line breaker (dots are not breaks), so
+ *  at 390 `overflow-wrap: anywhere` cut it wherever the edge fell
+ *  ("com / .journey"). A zero-width space after each dot lets it break
+ *  at the package boundaries first; the rule stays as the last resort.
+ *  The display string alone: titles and the fn: hash elsewhere keep the
+ *  name byte-for-byte (ledgered for the primitive's owner: a rich,
+ *  wrappable item on TorMetaLine, mono like the fn: line) */
+const identityFact = (name: string) => name.replace(/\./g, '.\u200B')
+/** the identity as the header's last fact: the full name, else the
+ *  stable key, else nothing (the id chip above already names it) while
+ *  the case loads; the bare id only before the detail arrives */
+const identityItem = computed<MetaLineItem>(() => {
+  const d = detail.value
+  if (!d) return caseId.value
+  const name = d.fullName || d.stableKey
+  return name ? identityFact(name) : false
+})
+const metaItems = computed<MetaLineItem[]>(() => [
+  detail.value?.ownerName ? `owner ${detail.value.ownerName}` : false,
+  flakyLabel.value,
+  isMuted.value ? (activeMute.value ? `muted: ${activeMute.value.reason}` : 'muted') : false,
+  detail.value ? `${history.value.length.toLocaleString()} ${history.value.length === 1 ? 'run' : 'runs'}` : false,
+  detail.value ? `first seen ${relTime(detail.value.firstSeen)}` : false,
+  detail.value ? `p50 ${humanDuration(detail.value.durationP50 || 0)}` : false,
+  detail.value ? `p95 ${humanDuration(detail.value.durationP95 || 0)}` : false,
+  identityItem.value,
+])
+/** the header's status: the case's current status, else the newest
+ *  result's, else unknown (the chip maps whatever it reads) */
+const statusKey = computed<TorStatusKey>(() =>
+  (detail.value?.currentStatus || history.value[0]?.status || 'unknown') as TorStatusKey,
+)
+/** the header's title: the name, else the full name, else the id */
+const headTitle = computed(() => detail.value?.name || detail.value?.fullName || caseId.value)
+/** "‹ Test cases" (D13: the plural for an entity list): the standalone
+ *  page's back link; the split's right pane has none (the pane's own
+ *  close owns the selection) */
+const backTo = computed(() =>
+  props.embedded ? undefined : { label: 'Test cases', to: { name: 'cases', params: projectParams(project.value) } },
+)
 
 /** the strip's consequence sentence (what the delete does) */
 const deleteCopy = 'The case is hidden immediately. Once its results have expired through retention, the GC removes the case row; unhide before then to cancel.'
@@ -469,65 +525,64 @@ async function onMembersChanged() {
       @retry="loadAll()"
     />
     <template v-else>
-      <header class="head">
-        <div class="head-main">
-          <!-- P1-6 (the opus UX review): the title leads and the STATUS
-               CHIP rides INLINE AFTER IT (the run overview's own
-               ov-title + ov-verdict posture) — never a floating strip
-               above the name -->
-          <div class="title-line">
-            <h1 class="title">
-              {{ detail?.name || detail?.fullName || caseId }}
-            </h1>
-            <TorStatusChip
-              compact
-              :status="detail?.currentStatus || history[0]?.status || 'unknown'"
+      <!-- THE DETAIL HEAD on TorDetailHeader (add-ui-page-anatomy task
+           3.A2; the Detail master, design 2): "‹ Test cases" (D13: the
+           plural for an entity list; none in the split's right pane),
+           the name as the h1 (an h2 in the pane: the Detail law), the
+           CASE- id chip inline with the full id in its title (D6,
+           AGENTS.md rule 7), the status chip inline after the title
+           (L36's lowercase word), the facts as ONE TorMetaLine (the
+           owner, flaky and muted facts, the strip's figures, the full
+           name or fn: hash as a fact), the one assign-me verb and the
+           one TorToolbarMore in `actions`, the tab strip in `tabs`.
+           The inline delete confirm stays under the meta line (the
+           house T2 inline confirm, ux-overhaul F4: in place, never an
+           overlay). -->
+      <TorDetailHeader
+        :id="caseId"
+        kind="case"
+        :title="headTitle"
+        :status="{ key: statusKey }"
+        :back="backTo"
+        :level="embedded ? 2 : 1"
+        data-testid="case-head"
+      >
+        <template #actions>
+          <!-- the owner-less header's one-click self-assign (its home
+               since the list redesign: the header's own verb) -->
+          <button
+            v-if="!detail?.ownerName && collabWrite && meUser"
+            class="assign-quick"
+            type="button"
+            data-testid="assign-quick"
+            :disabled="assigning === caseId"
+            title="take ownership of this case"
+            @click="assignMe"
+          >
+            <TorIcon
+              name="user"
+              :size="12"
             />
-            <span
-              v-if="flakyLabel"
-              class="badge flaky"
-            >{{ flakyLabel }}</span>
-            <span
-              v-if="isMuted"
-              class="badge muted"
-              :title="activeMute ? `muted: ${activeMute.reason}` : 'muted'"
-            >muted</span>
-          </div>
-          <div class="sub-line">
-            <span
-              v-if="detail?.ownerName"
-              class="badge owner"
-              :title="`owner: ${detail.ownerName}`"
-            >{{ detail.ownerName }}</span>
-            <button
-              v-else-if="collabWrite && meUser"
-              class="assign-quick"
-              type="button"
-              data-testid="assign-quick"
-              :disabled="assigning === caseId"
-              title="take ownership of this case"
-              @click="assignMe"
-            >
-              <TorIcon
-                name="user"
-                :size="12"
-              />
-              assign me
-            </button>
-          </div>
+            Assign me
+          </button>
+          <!-- P0-4 (the opus UX review): the case actions (mute/unmute,
+               hide/unhide, delete) live behind the ⋮ header menu (the
+               one TorToolbarMore of this header, L33) -->
+          <TorToolbarMore
+            label="Case actions"
+            testid="case-actions"
+            :items="caseMenu"
+          />
+        </template>
+        <template #meta>
+          <TorMetaLine :items="metaItems" />
           <p
             v-if="detail?.hidden"
-            class="meta"
+            class="meta-note"
             :title="`hidden by ${detail.hiddenBy || 'unknown'}${detail.hiddenReason ? `: ${detail.hiddenReason}` : ''}`"
           >
-            {{ detail.purge ? 'deleted: purge pending' : 'hidden: a new ingest resurrects it' }} — Unhide lives in the ⋮ menu
+            {{ detail.purge ? 'Deleted: purge pending' : 'Hidden: a new ingest resurrects it' }}. Unhide lives in the ⋮ menu.
           </p>
-          <!-- P0-4 (the opus UX review): the case actions (mute/unmute,
-               hide/unhide, delete) live behind the run's ⋮ header menu
-               (TorToolbarMore) — the old naked .case-hide-btn buttons had
-               no CSS anywhere and rendered unstyled in the meta line -->
-          <!-- ux-overhaul F4: the house T2 inline confirm (no
-               native confirm anywhere) -->
           <ConsequenceStrip
             v-if="confirmDelete"
             class="case-confirm"
@@ -540,26 +595,22 @@ async function onMembersChanged() {
             @confirm="hideCase(true, true)"
             @cancel="cancelDelete()"
           />
-          <p class="meta tor-mono">
-            {{ detail?.fullName || detail?.stableKey || caseId }}
-          </p>
-          <p
-            v-if="detail"
-            class="meta tor-nums"
-          >
-            <!-- the count is the STRIP's dot count (one dot per retained
-                 run): header and strip must agree (review B4). -->
-            {{ history.length }} runs · first seen {{ relTime(detail.firstSeen) }} · p50 {{ humanDuration(detail.durationP50 || 0) }} · p95 {{ humanDuration(detail.durationP95 || 0) }}
-          </p>
-        </div>
-        <div class="head-actions">
-          <TorToolbarMore
-            label="Case actions"
-            testid="case-actions"
-            :items="caseMenu"
+        </template>
+        <template #tabs>
+          <!-- P1-6 (the opus UX review): THE RUN'S TAB STRIP — the shared
+               PaneTabStrip (icon + sentence-case label + Counter badge,
+               WAI-ARIA roaming keys, the touch-scroll law + edge fades it
+               carried since fix-mobile-defects-comments) wearing the case
+               sections; ids keep the pinned case-tab-* names -->
+          <PaneTabStrip
+            :tabs="CASE_TABS"
+            :model-value="tab"
+            label="Case sections"
+            id-prefix="case-tab"
+            @update:model-value="setTab($event as CaseTab)"
           />
-        </div>
-      </header>
+        </template>
+      </TorDetailHeader>
 
       <!-- fix-round minor #6: a mutes outage degrades alone — the page
            renders, the note says the badge may be stale -->
@@ -569,7 +620,7 @@ async function onMembersChanged() {
         role="status"
         data-testid="mutes-error"
       >
-        {{ mutesError }} The muted badge falls back to the case row and may be stale.
+        {{ mutesError }} The muted fact falls back to the case row and may be stale.
       </p>
 
       <!-- mute form (reason required, optional expiry: spec 12) -->
@@ -608,19 +659,6 @@ async function onMembersChanged() {
         </button>
       </form>
 
-      <!-- P1-6 (the opus UX review): THE RUN'S TAB STRIP — the shared
-           PaneTabStrip (icon + sentence-case label + Counter badge,
-           WAI-ARIA roaming keys, the touch-scroll law + edge fades it
-           carried since fix-mobile-defects-comments) wearing the case
-           sections; ids keep the pinned case-tab-* names -->
-      <PaneTabStrip
-        :tabs="CASE_TABS"
-        :model-value="tab"
-        label="Case sections"
-        id-prefix="case-tab"
-        @update:model-value="setTab($event as CaseTab)"
-      />
-
       <template v-if="tab === 'runs'">
         <!-- the description block (openspec add-case-descriptions-
              versions): markdown synced from the last result until a
@@ -647,7 +685,9 @@ async function onMembersChanged() {
 
         <!-- the last-10 history strip (add-analytics-foundations §4):
              data-in mode — the view already loaded the full history, so
-             the strip adds ZERO extra fetches; one cell per run, linked -->
+             the strip adds ZERO extra fetches; one cell per run, linked.
+             Its card frame and eyebrow title are the strip's own
+             (analytics/LastRunsStrip.vue, lane C's file: routed) -->
         <div class="chart-card">
           <LastRunsStrip
             :project="project"
@@ -656,21 +696,29 @@ async function onMembersChanged() {
           />
         </div>
 
-        <div class="chart-card">
-          <div class="card-title-row">
-            <h2 class="card-title">
-              Runs over time
-            </h2>
-            <p
-              v-if="history.length"
-              class="card-sub tor-nums"
-            >
-              {{ history.length }} run{{ history.length === 1 ? '' : 's' }} · oldest → newest
-            </p>
-          </div>
+        <!-- THE SECTIONS on TorSection (add-ui-page-anatomy task 3.A2,
+             D7): one heading case (sm/600, sentence case), the count as
+             the muted badge after the label (a BARE figure on both, the
+             tabs' grammar: design 2's "a muted badge after the label";
+             the fix round's P2-11), a card frame only where
+             the section is a unit. Runs over time IS one (a chart: the
+             strip and its edge dates read as one picture), so `card`;
+             the direction note rides the aside (the heading's right) -->
+        <TorSection
+          class="runstrip-card"
+          title="Runs over time"
+          :count="history.length"
+          card
+        >
+          <template
+            v-if="history.length"
+            #aside
+          >
+            <span class="card-sub">oldest → newest</span>
+          </template>
           <p
             v-if="!history.length"
-            class="empty-note"
+            class="tor-empty-note"
           >
             No retained results yet.
           </p>
@@ -682,7 +730,7 @@ async function onMembersChanged() {
             <div
               class="runstrip"
               role="img"
-              :aria-label="`${history.length} runs, oldest to newest: ${history.map((h) => h.status).join(', ')}`"
+              :aria-label="`${pluralize(history.length, 'run')}, oldest to newest: ${history.map((h) => h.status).join(', ')}`"
             >
               <template
                 v-for="(p, i) in strip"
@@ -703,12 +751,18 @@ async function onMembersChanged() {
               {{ absTime(strip[0]?.run.createdAt ?? 0) }} · {{ absTime(strip.at(-1)?.run.createdAt ?? 0) }}
             </p>
           </div>
-        </div>
+        </TorSection>
 
-        <div class="timeline-card">
-          <h2 class="card-title">
-            History <span class="tor-nums">{{ history.length }}</span>
-          </h2>
+        <!-- History is a LIST under its heading, not a unit of its own:
+             plain. It follows a CARD, so the primitive's rule (drawn
+             plain after plain only) does not appear between them; the
+             one --tor-space-4 of the column (.cdetail) separates them,
+             as it does every block under the tabs -->
+        <TorSection
+          class="timeline-card"
+          title="History"
+          :count="history.length"
+        >
           <TorEmptyState
             v-if="!history.length"
             title="No history"
@@ -759,7 +813,7 @@ async function onMembersChanged() {
               </span>
             </li>
           </ul>
-        </div>
+        </TorSection>
       </template>
 
       <!-- the metrics tab's standalone escape (P1-6): the full-screen
@@ -770,7 +824,7 @@ async function onMembersChanged() {
             class="ctab-open"
             :to="{ name: 'case-metrics', params: { ...projectParams(project), caseId } }"
           >
-            open standalone <TorIcon
+            Open standalone <TorIcon
               name="external"
               :size="12"
             />
@@ -843,37 +897,57 @@ async function onMembersChanged() {
   flex-direction: column;
   gap: var(--tor-space-4);
 }
-.head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--tor-space-4);
-  flex-wrap: wrap;
+/* ONE --tor-space-4 BETWEEN EVERY BLOCK UNDER THE TABS (the fix round's
+ * P2-8): the column's gap is that one space, so the blocks carry no
+ * outer margin of their own here. Two primitives bring one: the detail
+ * header's margin-block-end (TorDetailHeader.vue:125) and the rule
+ * `.tor-section + .tor-section` (TorSection.vue:142), which doubled the
+ * gap under the tab strip (33px) and above History (40px). Both are
+ * zeroed IN THIS HOST; INTERIM, for P (the primitives' owner): a
+ * primitive that carries an outer margin double-counts inside any
+ * flex-gap host, and the margin belongs to the host's column (every
+ * column under a TorDetailHeader is one). The rule's centring (the
+ * padding-top and border-top of a plain section after a plain one) is
+ * not a margin and stays */
+.cdetail :deep(.tor-detail-header) {
+  margin-block-end: 0;
 }
-/* P1-6: the title leads; the status chip + the triage badges ride
- * INLINE AFTER IT (the run overview's ov-title + ov-verdict posture) */
-.title-line {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  flex-wrap: wrap;
+.cdetail :deep(.tor-section + .tor-section) {
+  margin-top: 0;
 }
-.title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-tight);
+/* the detail head is TorDetailHeader's (add-ui-page-anatomy task 3.A2:
+ * the back link, the title, the id chip, the status chip, the meta
+ * line, the actions and the tabs; no hand .title rule, L27) */
+/* THE IDENTITY FACT WRAPS WHOLE AND READS AS CODE (the fix round's
+ * P2-10): the meta line's last item is the full name (or the fn:
+ * hash), a 100-character string with no space; TorMetaLine's items
+ * never wrap (the report's facts are short), so at 390 it ran off
+ * the viewport. The LAST item alone is an atomic inline box that may
+ * break inside a word: it wraps WHOLE to its own line (an inline box
+ * never leaves an orphan at the edge: "c / om.journey"), then breaks
+ * at the zero-width opportunities after its dots, `anywhere` staying
+ * the last resort (a hash has no dots); and it reads the mono font,
+ * as the before's fn: line did: it is code (the registry's facts stay
+ * one piece in the text font; ledgered for the primitive's owner: a
+ * rich, wrappable, mono item) */
+:deep(.tor-detail-header-meta .tor-meta-item:last-child) {
+  display: inline-block;
+  max-width: 100%;
+  font-family: var(--tor-font-mono);
+  white-space: normal;
   overflow-wrap: anywhere;
 }
-.sub-line {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  margin: 2px 0 var(--tor-space-2);
-  flex-wrap: wrap;
+/* its separator is atomic too, so it travels WITH the identity: a
+ * wrapped identity leads its line with its dot (the separator-before-
+ * item convention), and line 1 never ends on a dangling one (measured
+ * at 390: the dot sat 7px past the meta box when it was left behind) */
+:deep(.tor-detail-header-meta .tor-meta > :nth-last-child(2)) {
+  display: inline-block;
 }
-.meta {
-  margin: 2px 0 0;
+/* the hidden note under the meta line: a quiet status sentence (the
+ * em dash of the old copy is a full stop, the copy law) */
+.meta-note {
+  margin: var(--tor-space-1) 0 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
   overflow-wrap: anywhere;
@@ -882,11 +956,7 @@ async function onMembersChanged() {
  * header's meta line, never an overlay */
 .case-confirm {
   max-width: 72ch;
-  margin-bottom: var(--tor-space-2);
-}
-.head-actions {
-  display: flex;
-  gap: var(--tor-space-2);
+  margin: var(--tor-space-2) 0 0;
 }
 .action {
   display: inline-flex;
@@ -987,13 +1057,11 @@ async function onMembersChanged() {
 }
 /* the mutes-outage note (fix-round minor #6): quiet status, never an
  * error state — the case page is alive */
-.mutes-note {
+.meta.mutes-note {
+  margin: 0;
   color: var(--color-status-skipped-text);
-}
-.badge.owner {
-  color: var(--color-nav-item-text-active);
-  background: var(--color-accent-bg-subtle);
-  border: 1px solid var(--color-accent-border);
+  font-size: var(--tor-text-sm);
+  overflow-wrap: anywhere;
 }
 /* the owner-less header's one-click self-assign (its new home after the
  * list redesign — quiet until hovered, the header's own verb) */
@@ -1022,36 +1090,22 @@ async function onMembersChanged() {
   opacity: 0.5;
   cursor: default;
 }
-.chart-card,
-.timeline-card {
+/* the LastRunsStrip's card frame (the strip's own eyebrow title is
+ * analytics/LastRunsStrip.vue's, lane C's); the other two sections are
+ * TorSection's (the heading case, the count badge, the card frame
+ * through `card`) */
+.chart-card {
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
   padding: var(--tor-space-3) var(--tor-space-4);
   box-shadow: var(--tor-shadow-sm);
 }
-.card-title {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
-  color: var(--color-text-muted);
-}
-.card-title-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--tor-space-3);
-  margin-bottom: var(--tor-space-3);
-}
-.card-title-row .card-title {
-  margin: 0;
-}
+/* the direction note in the section's aside: a quiet caption */
 .card-sub {
-  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
+  white-space: nowrap;
 }
 /* run strip: ONE row of dots in run order; the time domain is clamped to
  * the data (first dot at 0%, last at 100% — no future padding). Hover/
@@ -1098,11 +1152,6 @@ async function onMembersChanged() {
   justify-content: space-between;
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
-}
-.empty-note {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
 }
 .timeline {
   list-style: none;

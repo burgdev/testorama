@@ -28,6 +28,15 @@
  * Narrow (<1024): the list owns the viewport (the report's narrow
  * posture); a selection NAVIGATES to the standalone case route (the
  * mobile pattern), the Overview button opens the sheet.
+ *
+ * THE PAGE ANATOMY (add-ui-page-anatomy task 3.A2): the pane head is
+ * TorPaneHeader level 1 (the two rows: the Overview verb, the live
+ * dot, the Show hidden toggle or its ⋯; the h1 with its count and
+ * meta), the filter cluster is TorFilterBar (search, quick with the
+ * Group by control at its right end, status), and both windows' rows are
+ * TorListRow (the case recipe: status, index, title over meta and
+ * counts). The hand rules those replaced are gone (L27, L28, L30,
+ * L34 over this file's reach).
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -61,6 +70,10 @@ import TorPopover from '@/components/ui/TorPopover.vue'
 import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import TorFilterBar from '@/components/ui/TorFilterBar.vue'
+import TorListRow, { type TorListRowSlot } from '@/components/ui/TorListRow.vue'
+import type { MetaLineItem } from '@/components/ui/TorPageHeader.vue'
 import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import { useLiveList } from '@/composables/useLiveList'
 import { useLiveStore } from '@/stores/live'
@@ -398,12 +411,14 @@ const {
 } = useVirtualList({
     container: listScrollEl,
     count: computed(() => (tree.value ? treeRows.value.length : healthSorted.value.length)),
-    // the .crow/.group row PITCH as measured on the 1440px journey
-    // viewport (the two-line .crow is 38px; the old 34 estimate made
-    // deep-scroll windows drift ~12% ahead of the true row — coverage
-    // held, the ordinals ran long into unmeasured rows); measured rows
-    // replace the estimate as they mount
-    estimate: 38,
+    // the .crow/.group row PITCH as measured on the journey viewports at
+    // 390, 820 and 1440 (the hanging two-line .crow is 43.73px: its two
+    // lines at the table's leading plus TorListRow's 4px inset above and
+    // below, the fix round's P1-1; the hand row measured 38, and the old
+    // 34 estimate made deep-scroll windows drift ~12% ahead of the true
+    // row — coverage held, the ordinals ran long into unmeasured rows);
+    // measured rows replace the estimate as they mount
+    estimate: 44,
 })
 
 /** the flat list's windowed slice — the rows that actually mount */
@@ -451,13 +466,17 @@ interface QuickFilter {
 const QUICK_FILTERS: QuickFilter[] = [
   {
     key: 'failing',
-    label: 'failing',
+    // design 5: a quick filter is a BUTTON LABEL in sentence case, and
+    // takes the report's word where the concept is shared: the report's
+    // "Failures" is the exact {failed, broken} status set, which is
+    // this pill's predicate on the case's latest status
+    label: 'Failures',
     icon: 'alert',
     pred: 'current_status=in=(failed,broken)',
     title: 'cases whose latest run failed or broke (the last-fails ask)',
   },
-  { key: 'flaky', label: 'flaky', icon: 'flaky', pred: 'flaky==true', title: 'cases that ever disagreed in the trailing window' },
-  { key: 'muted', label: 'muted', icon: 'bell-off', pred: 'muted==true', title: 'cases with an active mute' },
+  { key: 'flaky', label: 'Flaky', icon: 'flaky', pred: 'flaky==true', title: 'cases that ever disagreed in the trailing window' },
+  { key: 'muted', label: 'Muted', icon: 'bell-off', pred: 'muted==true', title: 'cases with an active mute' },
 ]
 
 // THE PILL LAW (the review's fix #6): the pills are SEPARATE STRUCTURED
@@ -755,18 +774,16 @@ function clearAllFilters() {
   })
 }
 
+/** the top row's ⋯ at the compact tier (L33: the one TorToolbarMore
+ *  of this header). The Group by control lives in the filter bar's
+ *  quick slot at EVERY tier (design 2), so the menu holds the one
+ *  toggle the top row carries when wide (design 5: sentence case, one
+ *  aria-pressed shape: THE LABEL NEVER FLIPS, the state rides `on`
+ *  alone, the Test runs precedent, TestRunsView.vue:955) */
 const toolbarMore = computed<TorToolbarMoreItem[]>(() => [
   {
-    key: 'view',
-    label: tree.value ? 'Flat' : 'By package',
-    icon: tree.value ? 'rows' : 'sitemap',
-    title: 'Flat list, or group the names by their package path (the suite tree)',
-    testid: 'more-tree-toggle',
-    action: () => setTree(!tree.value),
-  },
-  {
     key: 'show-hidden',
-    label: showHidden.value ? 'Showing hidden' : 'Show hidden',
+    label: 'Show hidden',
     icon: 'eye',
     on: showHidden.value,
     title: 'Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)',
@@ -774,6 +791,36 @@ const toolbarMore = computed<TorToolbarMoreItem[]>(() => [
     action: () => setShowHidden(!showHidden.value),
   },
 ])
+
+/** THE COUNT LINE (add-ui-page-anatomy task 3.A2, design 5 and L34):
+ *  the total through the header's `count` ("42 test cases", the
+ *  two-word copy law, pluralize's), then the breakdown as the header's
+ *  `meta` facts: the muted count, the stale count, and THE WALK
+ *  HONESTY (add-web-scale): the "N of M" progress rides the meta line
+ *  while pages still land. The count row stays server-true; the
+ *  Load-more button is dead */
+const countMeta = computed<MetaLineItem[]>(() => [
+  mutedCount.value ? `${mutedCount.value.toLocaleString()} muted` : false,
+  staleCount.value ? `${staleCount.value.toLocaleString()} not seen in ${staleDays.value}d` : false,
+  walking.value && hasMore.value ? `loading ${rawRows.value.length.toLocaleString()} of ${total.value.toLocaleString()}` : false,
+])
+
+/** THE ROW RECIPE (TorListRow's `lines`, the chapter's binding): the
+ *  status letter, the index and the name on line 1; the fn: line with
+ *  the counts on line 2. The case order kept (the run tree's leaf
+ *  anatomy): status, index, title, meta; the name over the fn: line at
+ *  every tier, the host's two-line assignment (design 2) */
+const CASE_LINES: readonly (readonly TorListRowSlot[])[] = [['status', 'id', 'title'], ['meta', 'counts']]
+/** the package tree's branch row: the chevron and the name, one line */
+const GROUP_LINES: readonly (readonly TorListRowSlot[])[] = [['title']]
+
+/** the window's measure ref lands on the TorListRow INSTANCE (a
+ *  component root); the virtual list measures the element (A1's
+ *  TestRunTable does the same unwrap) */
+function rowNode(el: unknown): HTMLElement | null {
+  const node = (el as { $el?: unknown } | null)?.$el ?? el
+  return node instanceof HTMLElement ? node : null
+}
 
 function share(c: CaseItem): number {
   return flakyShare(c)
@@ -881,108 +928,62 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   >
     <!-- ── the LEFT pane: the tests, in the run view's anatomy ─────── -->
     <aside class="pane list">
-      <header class="head">
-        <div class="headrow">
-          <button
-            type="button"
-            class="ovbtn tor-hit"
-            data-testid="cases-overview-btn"
-            title="Show the cases overview"
-            @click="onOverviewButton"
-          >
-            <span>Overview</span>
-          </button>
-          <span class="head-spacer" />
-          <!-- THE ONE LIVE DOT (S5, §8.5): the SSE connection's state on
-               the list pane's head — spring pulse = live, muted =
-               retrying; no second dot anywhere on the surface -->
-          <TorLiveDot
-            :state="live.conn"
-            testid="cases-live-dot"
-          />
-          <TorToolbarMore
-            v-if="compact"
-            label="Test cases toolbar, more actions"
-            testid="cases-toolbar-more"
-            :items="toolbarMore"
-          />
-          <div
-            v-else
-            class="head-actions"
-          >
-            <!-- THE GROUPING SELECT (P1-4): the run's 'Flat ▾' control —
-                 the tree-menu-btn pattern the report's sidebar ships,
-                 options Flat / By package -->
-            <TorPopover
-              v-model:open="groupMenuOpen"
-              kind="menu"
-              label="Group the list"
-              placement="bottom-start"
-            >
-              <template #trigger="{ props: tp }">
-                <button
-                  v-bind="tp"
-                  type="button"
-                  class="groupsel-btn"
-                  title="Group the list"
-                  data-testid="cases-grouping"
-                >
-                  <span class="groupsel-label">{{ tree ? 'By package' : 'Flat' }}</span>
-                  <span class="groupsel-caret" :class="{ open: groupMenuOpen }" aria-hidden="true">
-                    <TorIcon name="chevron-down" :size="12" />
-                  </span>
-                </button>
-              </template>
-              <div class="groupsel-pop">
-                <button
-                  type="button"
-                  class="groupsel-item"
-                  role="menuitem"
-                  :class="{ active: !tree }"
-                  data-testid="cases-group-flat"
-                  @click="setGrouping('flat')"
-                >
-                  <TorIcon
-                    name="rows"
-                    :size="14"
-                    class="groupsel-item-icon"
-                  />
-                  <span class="groupsel-item-label">Flat</span>
-                  <span
-                    v-if="!tree"
-                    class="groupsel-check"
-                    aria-hidden="true"
-                  >✓</span>
-                </button>
-                <button
-                  type="button"
-                  class="groupsel-item"
-                  role="menuitem"
-                  :class="{ active: tree }"
-                  data-testid="cases-group-package"
-                  @click="setGrouping('tree')"
-                >
-                  <TorIcon
-                    name="sitemap"
-                    :size="14"
-                    class="groupsel-item-icon"
-                  />
-                  <span class="groupsel-item-label">By package</span>
-                  <span
-                    v-if="tree"
-                    class="groupsel-check"
-                    aria-hidden="true"
-                  >✓</span>
-                </button>
-              </div>
-            </TorPopover>
-
+      <!-- THE PANE HEAD on TorPaneHeader level 1 (add-ui-page-anatomy
+           task 3.A2; design 2's TWO ROWS, the master's form): the TOP
+           row holds the Overview verb in `nav` at the left, the one
+           live dot and the controls at the right; the TITLE row beneath
+           holds the h1 with its count ("42 test cases") and the
+           breakdown as meta facts (L34: no hand count line). The
+           "Show hidden" toggle stays on the top row at the wide tiers
+           and is the one item of the top row's TorToolbarMore at the
+           compact tier (design 2); the Group by control rides the
+           filter bar's quick slot at every tier. The surface's chrome
+           (the raised background, the rule under the head) is the
+           host's: this wrapper. -->
+      <div class="head">
+        <TorPaneHeader
+          :level="1"
+          title="Test cases"
+          :count="{ n: total, noun: 'test case' }"
+          :meta="countMeta"
+          data-testid="cases-head"
+        >
+          <template #nav>
             <button
+              type="button"
+              class="tor-pane-header-verb tor-hit"
+              data-testid="cases-overview-btn"
+              title="Show the cases overview"
+              @click="onOverviewButton"
+            >
+              <span>Overview</span>
+            </button>
+          </template>
+          <template #actions>
+            <!-- THE ONE LIVE DOT (S5, §8.5): the SSE connection's state
+                 on the list pane's head: spring pulse = live, muted =
+                 retrying; no second dot anywhere on the surface. The
+                 primitive's `live` prop is a boolean; the connection
+                 is the store's five states, so the dot rides the
+                 actions slot with its own state (the registry's
+                 precedent, ledgered for the primitive's owner) -->
+            <TorLiveDot
+              :state="live.conn"
+              testid="cases-live-dot"
+            />
+            <TorToolbarMore
+              v-if="compact"
+              label="Test cases toolbar, more actions"
+              testid="cases-toolbar-more"
+              :items="toolbarMore"
+            />
+            <button
+              v-else
               class="quiet-toggle"
               :class="{ on: showHidden }"
               type="button"
               :aria-pressed="showHidden"
-              title="Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)"
+              :title="showHidden ? 'Hidden cases are in the list and their stats' : 'Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)'"
               data-testid="cases-show-hidden"
               @click="setShowHidden(!showHidden)"
             >
@@ -990,144 +991,218 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                 name="eye"
                 :size="14"
               />
-              {{ showHidden ? 'showing hidden' : 'show hidden' }}
+              Show hidden
             </button>
-          </div>
-        </div>
-        <!-- THE TITLE BLOCK (P1-3): the run's own header anatomy — the
-             title at the report's rp-title size/weight (the parity
-             scale's md), the counts riding the meta line below -->
-        <div class="titleblock">
-          <h1 class="title">
-            Test cases
-          </h1>
-          <p
-            v-if="total"
-            class="subtitle tor-nums"
-            data-testid="cases-subtitle"
-          >
-            {{ total.toLocaleString() }} case{{ total === 1 ? '' : 's' }}<template v-if="mutedCount">
-              · {{ mutedCount.toLocaleString() }} muted
-            </template><template v-if="staleCount">
-              · {{ staleCount.toLocaleString() }} not seen in {{ staleDays }}d
-            </template><!-- THE WALK HONESTY (add-web-scale): the "N of M"
-                 progress rides the META LINE while pages still land — the
-                 counts row stays server-true, the Load-more button is dead
-                 --><template v-if="walking && hasMore">
-              · loading {{ rawRows.length.toLocaleString() }} of {{ total.toLocaleString() }}
-            </template>
-          </p>
-        </div>
-      </header>
+          </template>
+        </TorPaneHeader>
+      </div>
 
-      <!-- THE FILTER CLUSTER (the report's rp-controls pattern): the
-           unified TorFilter bar, the quick row with the touch-scroll
-           law, the status row — same components, case fields -->
+      <!-- THE FILTER BAR on TorFilterBar (add-ui-page-anatomy task 3.A2,
+           R-U2; the report's order: SEARCH, then QUICK, then STATUS),
+           sticky against the list. The chrome (the raised surface, the
+           rule, the sticky posture, the container query) is the host's:
+           this wrapper. The Group by control rides `quick` ("Group by:
+           Flat", design 5) at every tier, at the row's right end. -->
       <div class="controls">
-        <div class="search">
-          <TorFilter
-            class="torfilter"
-            context="cases"
-            :filter="filter"
-            placeholder="Search cases: words, milestone:v1.2, owner:u-alice"
-            label="Search test cases (words match names; key:value tokens match the case fields)"
-            @update:filter="(v) => onQuickPatch({ filter: v })"
-          />
-        </div>
-        <div class="quick">
-          <div
-            ref="quickRowEl"
-            class="quick-scroll"
-            :data-scroll="quickFade"
-          >
-            <TorFilterQuickChips
+        <TorFilterBar label="Filter test cases">
+          <template #search>
+            <TorFilter
+              class="torfilter"
               context="cases"
               :filter="filter"
-              :saved="savedId"
+              placeholder="Search cases: words, milestone:v1.2, owner:u-alice"
+              label="Search test cases (words match names; key:value tokens match the case fields)"
               @update:filter="(v) => onQuickPatch({ filter: v })"
-              @update:saved="(v) => onQuickPatch({ saved: v })"
             />
-            <button
-              v-for="f in QUICK_FILTERS"
-              :key="f.key"
-              class="rp-qbtn tor-hit"
-              type="button"
-              :class="{ on: pillOn(f.key) }"
-              :aria-pressed="pillOn(f.key)"
-              :title="f.title"
-              :data-testid="`pill-${f.key}`"
-              @click="togglePill(f.key)"
+          </template>
+          <template #quick>
+            <!-- the quick chips and the pills share one scroller with the
+                 touch-scroll law; Clear pins at the right end -->
+            <div
+              ref="quickRowEl"
+              class="quick-scroll"
+              :data-scroll="quickFade"
             >
-              <!-- P1-4: the run's toolbar icon vocabulary — the status
-                   glyph (alert/bomb), never a close × on a toggle -->
-              <TorIcon
-                v-if="f.icon"
-                :name="f.icon"
-                :size="12"
+              <TorFilterQuickChips
+                context="cases"
+                :filter="filter"
+                :saved="savedId"
+                @update:filter="(v) => onQuickPatch({ filter: v })"
+                @update:saved="(v) => onQuickPatch({ saved: v })"
               />
-              <span class="rp-qbtn-text">{{ f.label }}</span>
+              <button
+                v-for="f in QUICK_FILTERS"
+                :key="f.key"
+                class="rp-qbtn tor-hit"
+                type="button"
+                :class="{ on: pillOn(f.key) }"
+                :aria-pressed="pillOn(f.key)"
+                :title="f.title"
+                :data-testid="`pill-${f.key}`"
+                @click="togglePill(f.key)"
+              >
+                <!-- P1-4: the run's toolbar icon vocabulary — the status
+                     glyph (alert/bomb), never a close × on a toggle -->
+                <TorIcon
+                  v-if="f.icon"
+                  :name="f.icon"
+                  :size="12"
+                />
+                <span class="rp-qbtn-text">{{ f.label }}</span>
+              </button>
+            </div>
+            <button
+              v-if="anyFilterActive"
+              type="button"
+              class="rp-qclear"
+              data-testid="cases-clear-filters"
+              @click="clearAllFilters"
+            >
+              Clear
             </button>
-          </div>
-          <button
-            v-if="anyFilterActive"
-            type="button"
-            class="rp-qclear"
-            data-testid="cases-clear-filters"
-            @click="clearAllFilters"
-          >
-            Clear
-          </button>
-        </div>
-        <!-- THE STATUS ROW IS THE GROUP (fix-report-overview §5.3):
-             TorStatusCounts with the measured name ladder — each
-             .rp-sbtn hosts a TorStatusCount chip (quiet name + the
-             capsule with icon + count; Total gains its Σ); the .on /
-             disabled states stay on the BUTTON, never the count -->
-        <TorStatusCounts
-          ref="statusGroup"
-          class="rp-statusrow"
-          role="group"
-          aria-label="Filter by current status"
-          :data-scroll="statusFade"
-          :counts="groupCounts"
-          :statuses="['failed', 'broken', 'passed', 'skipped']"
-          variant="chip"
-          name="auto"
-          zero="show"
-          overflow="scroll"
-        >
-          <button
-            type="button"
-            class="rp-sbtn rp-sbtn-total"
-            :class="{ on: !statusSet.size }"
-            :aria-pressed="!statusSet.size"
-            :title="`${(serverCounts?.total ?? total).toLocaleString()} cases in this match set${anyFilterActive ? ' (under the active filters)' : ''}`"
-            data-testid="case-status-total"
-            @click="clearStatus"
-          >
-            <TorStatusCount
-              status="total"
-              :count="serverCounts?.total ?? total"
-            />
-          </button>
-          <button
-            v-for="s in STATUS_BUTTONS"
-            :key="s.key"
-            type="button"
-            class="rp-sbtn"
-            :class="[s.key, { on: statusSet.has(s.key) }]"
-            :aria-pressed="statusSet.has(s.key)"
-            :disabled="!statusCounts[s.key]"
-            :title="`${statusCounts[s.key].toLocaleString()} case${statusCounts[s.key] === 1 ? '' : 's'} currently ${s.label.toLowerCase()}${serverCounts ? '' : ' — counting the loaded rows so far'}`"
-            :data-testid="`case-status-${s.key}`"
-            @click="toggleStatus(s.key)"
-          >
-            <TorStatusCount
-              :status="s.key"
-              :count="statusCounts[s.key]"
-            />
-          </button>
-        </TorStatusCounts>
+            <!-- THE GROUPING SELECT (P1-4): "Group by: Flat" / "Group by:
+                 By package" (design 5's form): the tree-menu-btn pattern
+                 the report's sidebar ships, a label + the current pick +
+                 a caret over a popover menu. It TRAILS the quick row,
+                 pinned at its right end beside Clear (the Board's own
+                 Group by sits at its bar's end too), so the chips keep
+                 the before's one line at the default split width; when
+                 it does not fit beside them ("By package" is the
+                 wider pick) it drops WHOLE to its own right-aligned
+                 line and the pills never split for it (the quick row
+                 wraps at every tier: the second fix round's P2-3); on
+                 a phone the chips scroll and this stays in reach -->
+            <span class="groupsel">
+              <span
+                class="groupsel-label"
+                aria-hidden="true"
+              >Group by:</span>
+              <TorPopover
+                v-model:open="groupMenuOpen"
+                kind="menu"
+                label="Group the list"
+                placement="bottom-start"
+              >
+                <template #trigger="{ props: tp }">
+                  <button
+                    v-bind="tp"
+                    type="button"
+                    class="groupsel-btn tor-hit"
+                    :aria-label="`Group by: ${tree ? 'By package' : 'Flat'}`"
+                    title="Group the list"
+                    data-testid="cases-grouping"
+                  >
+                    <span class="groupsel-value">{{ tree ? 'By package' : 'Flat' }}</span>
+                    <span
+                      class="groupsel-caret"
+                      :class="{ open: groupMenuOpen }"
+                      aria-hidden="true"
+                    >
+                      <TorIcon
+                        name="chevron-down"
+                        :size="12"
+                      />
+                    </span>
+                  </button>
+                </template>
+                <div class="groupsel-pop">
+                  <button
+                    type="button"
+                    class="groupsel-item"
+                    role="menuitem"
+                    :class="{ active: !tree }"
+                    data-testid="cases-group-flat"
+                    @click="setGrouping('flat')"
+                  >
+                    <TorIcon
+                      name="rows"
+                      :size="14"
+                      class="groupsel-item-icon"
+                    />
+                    <span class="groupsel-item-label">Flat</span>
+                    <span
+                      v-if="!tree"
+                      class="groupsel-check"
+                      aria-hidden="true"
+                    >✓</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="groupsel-item"
+                    role="menuitem"
+                    :class="{ active: tree }"
+                    data-testid="cases-group-package"
+                    @click="setGrouping('tree')"
+                  >
+                    <TorIcon
+                      name="sitemap"
+                      :size="14"
+                      class="groupsel-item-icon"
+                    />
+                    <span class="groupsel-item-label">By package</span>
+                    <span
+                      v-if="tree"
+                      class="groupsel-check"
+                      aria-hidden="true"
+                    >✓</span>
+                  </button>
+                </div>
+              </TorPopover>
+            </span>
+          </template>
+          <template #status>
+            <!-- THE STATUS ROW IS THE GROUP (fix-report-overview §5.3):
+                 TorStatusCounts with the measured name ladder — each
+                 .rp-sbtn hosts a TorStatusCount chip (quiet name + the
+                 capsule with icon + count; Total gains its Σ); the .on /
+                 disabled states stay on the BUTTON, never the count -->
+            <TorStatusCounts
+              ref="statusGroup"
+              class="rp-statusrow"
+              role="group"
+              aria-label="Filter by current status"
+              :data-scroll="statusFade"
+              :counts="groupCounts"
+              :statuses="['failed', 'broken', 'passed', 'skipped']"
+              variant="chip"
+              name="auto"
+              zero="show"
+              overflow="scroll"
+            >
+              <button
+                type="button"
+                class="rp-sbtn rp-sbtn-total"
+                :class="{ on: !statusSet.size }"
+                :aria-pressed="!statusSet.size"
+                :title="`${(serverCounts?.total ?? total).toLocaleString()} test cases in this match set${anyFilterActive ? ' (under the active filters)' : ''}`"
+                data-testid="case-status-total"
+                @click="clearStatus"
+              >
+                <TorStatusCount
+                  status="total"
+                  :count="serverCounts?.total ?? total"
+                />
+              </button>
+              <button
+                v-for="s in STATUS_BUTTONS"
+                :key="s.key"
+                type="button"
+                class="rp-sbtn"
+                :class="[s.key, { on: statusSet.has(s.key) }]"
+                :aria-pressed="statusSet.has(s.key)"
+                :disabled="!statusCounts[s.key]"
+                :title="`${statusCounts[s.key].toLocaleString()} test case${statusCounts[s.key] === 1 ? '' : 's'} currently ${s.label.toLowerCase()}${serverCounts ? '' : ': counting the loaded rows so far'}`"
+                :data-testid="`case-status-${s.key}`"
+                @click="toggleStatus(s.key)"
+              >
+                <TorStatusCount
+                  :status="s.key"
+                  :count="statusCounts[s.key]"
+                />
+              </button>
+            </TorStatusCounts>
+          </template>
+        </TorFilterBar>
       </div>
 
       <RefreshStaleNote
@@ -1148,7 +1223,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
       />
       <TorEmptyState
         v-else-if="!healthSorted.length"
-        :title="anyFilterActive ? 'No cases match these filters' : 'No cases yet'"
+        :title="anyFilterActive ? 'No test cases match these filters' : 'No test cases yet'"
         :hint="anyFilterActive ? 'Loosen the filters or clear them to see everything.' : 'Upload results and the stable cases appear here.'"
       >
         <button
@@ -1196,20 +1271,51 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             aria-hidden="true"
           />
           <ul class="rows">
-            <li
+            <!-- THE CASE ROW on TorListRow (add-ui-page-anatomy task 3.A2,
+                 D5; L30): the status letter, the index and the name on
+                 line 1, the fn: line with the counts on line 2 (the
+                 chapter's binding, CASE_LINES); the row HANGS
+                 (TorListRow's `hang`, the fix round's P1-1): the
+                 status and the index form a lead column over both
+                 lines, so the fn: line starts under the name and the
+                 status column reads down the list; the pitch is the
+                 primitive's (38px floor and its inset). The selection
+                 is the primitive's (the shared .tor-row-on band + the
+                 status accent through the --tor-row-accent custom
+                 property, never colour alone:
+                 the icon shape and the status name both carry the
+                 status). THE OPEN VERB: one stretched button covers
+                 both lines (one click target, one inset ring); it sits
+                 in the TITLE part (line 1, after the name) and is not
+                 clipped by it: the title part has overflow: hidden but
+                 no position, so the absolutely positioned button's
+                 containing block is the row (position: relative), and
+                 an overflow clips only descendants whose containing
+                 block it is or lies inside; the click rides the row
+                 root beneath it (a click anywhere on the row, the
+                 button's included, opens the case: the shell's
+                 push-or-replace route law, never a static href, the
+                 registry's precedent). THE FLAKY GLYPH rides the
+                 COUNTS, never the lead (the second fix round's P1):
+                 the lead is a per-row `auto` grid column, so a glyph
+                 in it shifts that row's index and name about 14px
+                 right of the column; in the counts it is the first
+                 child beside "N runs · ago", our TreeItemInfo
+                 (Allure's trailing info, flaky before the duration) -->
+            <TorListRow
               v-for="(c, wi) in windowedRows"
               :key="c.id"
-              :ref="(el) => vMeasure(vStart + wi, el as HTMLElement | null)"
+              :ref="(el) => vMeasure(vStart + wi, rowNode(el))"
+              class="crow"
+              :selected="c.id === selectedCase"
+              :lines="CASE_LINES"
+              hang
+              :style="{ '--tor-row-accent': `var(--color-status-${c.currentStatus || 'unknown'}-text)` }"
+              :data-case-row="c.id"
+              :title="`${caseLabel(c)} · ${c.fullName || c.stableKey}${c.muted ? ' · muted' : ''}${c.stale ? ` · not seen in ${staleDays} days` : ''}`"
+              @click="openCase(c.id)"
             >
-              <button
-                class="crow tor-ring-inset"
-                type="button"
-                :class="{ 'tor-row-on': c.id === selectedCase }"
-                :style="{ '--tor-row-accent': `var(--color-status-${c.currentStatus || 'unknown'}-text)` }"
-                :data-case-row="c.id"
-                :title="`${caseLabel(c)} · ${c.fullName || c.stableKey}`"
-                @click="openCase(c.id)"
-              >
+              <template #status>
                 <span class="sicon">
                   <PreactIsland
                     class="sicon-svg"
@@ -1217,27 +1323,29 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                     :island-props="{ status: c.currentStatus || 'unknown' }"
                   />
                 </span>
+              </template>
+              <template #id>
+                <!-- the index is the eye's place-keeper, not a fact of
+                     the case: out of the row's accessible name (the
+                     hand row's aria-hidden on its ordinal, kept) -->
                 <span
                   class="ord tor-nums"
                   aria-hidden="true"
                 >{{ vStart + wi + 1 }}</span>
+              </template>
+              <template #title>
+                <span class="label"><span class="end-bidi">{{ caseLabel(c) }}</span></span>
+                <button
+                  class="crow-open tor-ring-inset"
+                  type="button"
+                  :aria-label="`Open ${caseLabel(c)}`"
+                />
+              </template>
+              <template #meta>
                 <span
-                  v-if="c.flaky"
-                  class="leaf-marker flaky"
-                  :title="`Flaky (retries disagreed in the trailing window: ${Math.round(share(c) * 100)}%)`"
-                >
-                  <TorIcon
-                    name="flaky"
-                    :size="12"
-                  />
-                </span>
-                <span class="crow-main">
-                  <span class="label"><span class="end-bidi">{{ caseLabel(c) }}</span></span>
-                  <span
-                    class="crow-sub tor-mono"
-                    :title="c.fullName || c.stableKey"
-                  ><span class="end-bidi">{{ caseSubtitle(c) }}</span></span>
-                </span>
+                  class="crow-sub tor-mono"
+                  :title="c.fullName || c.stableKey"
+                ><span class="end-bidi">{{ caseSubtitle(c) }}</span></span>
                 <span
                   v-if="c.muted"
                   class="row-badge"
@@ -1251,9 +1359,24 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                   class="row-badge stale"
                   :title="`Not seen in a run within the project's stale window (${staleDays} days)`"
                 >{{ staleDays }}d</span>
+              </template>
+              <template #counts>
+                <!-- the flaky glyph leads the counts (TreeItemInfo's
+                     order: flaky, then the duration); the lead is the
+                     status and the index alone -->
+                <span
+                  v-if="c.flaky"
+                  class="leaf-marker flaky"
+                  :title="`Flaky (retries disagreed in the trailing window: ${Math.round(share(c) * 100)}%)`"
+                >
+                  <TorIcon
+                    name="flaky"
+                    :size="12"
+                  />
+                </span>
                 <span class="crow-meta tor-nums">{{ c.runs }} run{{ c.runs === 1 ? '' : 's' }}<template v-if="c.lastSeen"> · {{ relTime(c.lastSeen) }}</template></span>
-              </button>
-            </li>
+              </template>
+            </TorListRow>
           </ul>
           <div
             class="vpad"
@@ -1281,39 +1404,36 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                  their case id, groups by their path — an index in the
                  key would remount EVERY mounted row each frame the
                  window moves (measured: Δ41ms/frame vs Δ4 for the
-                 flat list's stable ids) -->
-            <li
+                 flat list's stable ids). Every row, branch or leaf, is
+                 a TorListRow (L30): the branch wears the one-line
+                 recipe (chevron + name), the leaf the case recipe,
+                 indented by its depth through the row's own padding;
+                 the leaf hangs (its status is the lead column over
+                 both lines, the fn: line under the name), the branch
+                 has no second line and does not -->
+            <TorListRow
               v-for="(r, i) in windowedTreeRows"
               :key="r.kind === 'case' ? r.leaf!.id : r.path"
-              :ref="(el) => vMeasure(vStart + i, el as HTMLElement | null)"
+              :ref="(el) => vMeasure(vStart + i, rowNode(el))"
+              class="crow"
+              :class="{ group: r.kind === 'group' }"
+              :selected="r.kind === 'case' && r.leaf!.id === selectedCase"
+              :lines="r.kind === 'group' ? GROUP_LINES : CASE_LINES"
+              :hang="r.kind === 'case'"
+              :style="{
+                '--tor-row-accent': r.kind === 'case' ? `var(--color-status-${r.leaf!.currentStatus || 'unknown'}-text)` : undefined,
+                paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)`,
+              }"
+              :data-case-row="r.kind === 'case' ? r.leaf!.id : undefined"
+              :title="r.kind === 'case' ? r.leaf!.fullName || r.leaf!.stableKey : `Group ${r.name}`"
+              @click="r.kind === 'group' ? toggleFold(r.path) : openCase(r.leaf!.id)"
             >
-              <button
-                v-if="r.kind === 'group'"
-                class="row group tor-ring-inset"
-                type="button"
-                :style="{ paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)` }"
-                :aria-expanded="!foldedGroups.has(r.path)"
-                @click="toggleFold(r.path)"
-              >
-                <TorIcon
-                  name="chevron-down"
-                  :size="12"
-                  :class="{ folded: foldedGroups.has(r.path) }"
-                />
-                <span class="row-name">{{ r.name }}</span>
-              </button>
-              <button
-                v-else
-                class="crow tor-ring-inset"
-                type="button"
-                :class="{ 'tor-row-on': r.leaf!.id === selectedCase }"
-                :style="{
-                  '--tor-row-accent': `var(--color-status-${r.leaf!.currentStatus || 'unknown'}-text)`,
-                  paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)`,
-                }"
-                :data-case-row="r.leaf!.id"
-                :title="r.leaf!.fullName || r.leaf!.stableKey"
-                @click="openCase(r.leaf!.id)"
+              <!-- the leaf: the case recipe, no index (the depth is
+                   its place); the flaky glyph rides the counts, as in
+                   the flat window -->
+              <template
+                v-if="r.kind === 'case'"
+                #status
               >
                 <span class="sicon">
                   <PreactIsland
@@ -1322,13 +1442,59 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                     :island-props="{ status: r.leaf!.currentStatus || 'unknown' }"
                   />
                 </span>
-                <span class="crow-main">
-                  <span class="label"><span class="end-bidi">{{ r.name }}</span></span>
+              </template>
+              <!-- the title slot: the branch (the fold toggle, one stretched
+                   verb over the row) or the leaf's name and its open verb -->
+              <template #title>
+                <template v-if="r.kind === 'group'">
+                  <!-- the fold caret on a REAL box: chevron-down is an
+                       Allure icon, whose TorIcon root is display:
+                       contents, so a rotation on the icon root is dead
+                       (fix-icon-consistency B1's law; the grouping
+                       caret wears the same wrapper). Pre-existing on
+                       the branch caret, found in the fix round's
+                       tree pair: a folded branch's chevron never
+                       turned -->
                   <span
-                    class="crow-sub tor-mono"
-                    :title="r.leaf!.fullName || r.leaf!.stableKey"
-                  ><span class="end-bidi">{{ caseSubtitle(r.leaf!) }}</span></span>
-                </span>
+                    class="row-caret"
+                    :class="{ folded: foldedGroups.has(r.path) }"
+                    aria-hidden="true"
+                  >
+                    <TorIcon
+                      name="chevron-down"
+                      :size="12"
+                    />
+                  </span>
+                  <span class="row-name">{{ r.name }}</span>
+                  <button
+                    class="crow-open tor-ring-inset"
+                    type="button"
+                    :aria-expanded="!foldedGroups.has(r.path)"
+                    :aria-label="`${foldedGroups.has(r.path) ? 'Expand' : 'Collapse'} ${r.name}`"
+                  />
+                </template>
+                <template v-else>
+                  <span class="label"><span class="end-bidi">{{ r.name }}</span></span>
+                  <button
+                    class="crow-open tor-ring-inset"
+                    type="button"
+                    :aria-label="`Open ${r.name}`"
+                  />
+                </template>
+              </template>
+              <template
+                v-if="r.kind === 'case'"
+                #meta
+              >
+                <span
+                  class="crow-sub tor-mono"
+                  :title="r.leaf!.fullName || r.leaf!.stableKey"
+                ><span class="end-bidi">{{ caseSubtitle(r.leaf!) }}</span></span>
+              </template>
+              <template
+                v-if="r.kind === 'case'"
+                #counts
+              >
                 <span
                   v-if="r.leaf!.flaky"
                   class="leaf-marker flaky"
@@ -1340,8 +1506,8 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                   />
                 </span>
                 <span class="crow-meta tor-nums">{{ r.leaf!.runs }} run{{ r.leaf!.runs === 1 ? '' : 's' }}<template v-if="r.leaf!.lastSeen"> · {{ relTime(r.leaf!.lastSeen) }}</template></span>
-              </button>
-            </li>
+              </template>
+            </TorListRow>
           </ul>
           <div
             class="vpad"
@@ -1573,74 +1739,40 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
 }
-.headrow {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  min-height: 44px;
-  padding: var(--tor-space-1) var(--tor-space-2);
-}
-.head-spacer {
-  flex: 1;
-}
-.ovbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 26px;
-  padding: 1px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--tor-radius-control);
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-.ovbtn:hover,
-.ovbtn:focus-visible {
-  background: var(--color-control-bg-hover);
-}/* THE TITLE BLOCK (P1-3): the run's own rp-titleblock/rp-title
- * anatomy — the parity scale's md, semibold, the 2-line clamp; the
- * counts ride the meta line below (the run's rp-sub posture) */
-.titleblock {
-  padding: var(--tor-space-1) var(--tor-space-3) var(--tor-space-2);
-}
-.title {
-  margin: 0 0 4px;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--color-text-primary);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.subtitle {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
-.head-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-}
-/* THE GROUPING SELECT (P1-4): the run's 'Flat ▾' — the report
- * sidebar's tree-menu family (button + caret + popover menu, the
- * house popover law) */
+/* THE GROUPING SELECT (P1-4; add-ui-page-anatomy design 5): "Group
+ * by: Flat" — a muted label, then the run's tree-menu family (the
+ * current pick + caret over a popover menu, the house popover law).
+ * It rides the filter bar's quick row at every tier, at the row's
+ * right end (it trails the chips, so they keep their line at the
+ * default split width), and never scrolls away on a phone (a mode
+ * control, not a filter chip) */
 .groupsel {
   position: relative;
   display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-1);
+  flex: none;
+  min-width: 0;
+  margin-left: auto;
+}
+.groupsel-label {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
 }
 .groupsel-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  padding: 2px 8px 2px 10px;
+  gap: var(--tor-space-1);
+  /* the control ladder's height (STYLEGUIDE "32 controls"; the fix
+   * round's P2-6: 30 was off it) and the ladder's first steps as the
+   * inset (the raw 6/8 went with it): at the default 368px pane the
+   * quick row keeps ONE line beside the sentence-case chips ("Failures"
+   * reads 85px where "failing" read 79: the three need 238, the area
+   * is 242; the bundled face makes the widths deterministic) */
+  min-height: var(--tor-control-h);
+  padding: 0 var(--tor-space-1-5) 0 var(--tor-space-1);
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
@@ -1653,7 +1785,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 .groupsel-btn:hover {
   background: var(--color-control-bg-hover);
 }
-.groupsel-label {
+.groupsel-value {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1754,28 +1886,16 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   background: var(--color-bg-raised);
   container-type: inline-size;
 }
-.search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-}
 .torfilter {
   flex: 1;
   min-width: 0;
   max-width: none;
 }
 
-/* the quick row + its touch-scroll law (rp-quick/rp-quick-scroll,
- * copied verbatim from the report's cluster — the chips row and the
- * pills share one scroller; Clear pins at the right end) */
-.quick {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
+/* the quick row's members (the row itself is TorFilterBar's `quick`
+ * slot): the touch-scroll law of the report's cluster (rp-quick-scroll,
+ * copied verbatim — the chips row and the pills share one scroller;
+ * the Group by control TRAILS at the right end, Clear before it) */
 /* THE FADE LAW (fix-report-overview, the owner: "Transisiton is only
  * needed when I can scroll it (only on mobile or with touch)"):
  * fine-pointer desktop WRAPS — every chip reachable, no
@@ -1783,17 +1903,48 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
  * strip + fades live under (pointer: coarse) or the ≤640 tier, and
  * fade the edge that HOLDS MORE ('start' fades the RIGHT edge — the
  * old pair pointed the wrong way and dissolved the first chip). */
+/* the chips area fills the row (flex 1), so Clear and the Group by
+ * control trail it at the right end; on a fine pointer it WRAPS, on a
+ * coarse pointer or at 640 it scrolls sideways (THE FADE LAW below).
+ * The gap is the bar's own (the filter gap): at the default split width
+ * the three pills keep their line beside the Group by control */
 .quick-scroll {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--tor-filter-gap);
   flex: 1 1 auto;
   min-width: 0;
+}
+/* THE QUICK ROW WRAPS AT THE WIDE TIER TOO (the second fix round's
+ * P2-3): the primitive keeps its quick row on one line at 1024 and up
+ * (filter/TorFilterBar), so a trailing control wider than the room
+ * ("By package" for "Flat") shrank the chips area and SPLIT its pills
+ * ("Muted" alone on line 2, the control centred between them). With
+ * the row wrapping, the chips area's hypothetical size is its content
+ * (the pills on one line), so the control drops WHOLE to its own
+ * right-aligned line (its margin-left: auto), as it already does at
+ * 390, and the pills never split for it; when everything fits, one
+ * line as before. INTERIM for P (filter/TorFilterBar): the quick row
+ * should wrap at every tier, the rule below is the host's copy of the
+ * primitive's own narrow-tier rule */
+.controls :deep(.tor-filter-bar-quick) {
+  flex-wrap: wrap;
+  row-gap: var(--tor-filter-gap);
+}
+/* an EMPTY quick-chips toolbar (no saved filter in this context) is a
+ * zero-width flex item that still took a gap of the row's: the three
+ * pills wrapped at the default 368px pane once their labels grew to
+ * sentence case (the fix round's P1-2). The row ignores it; the
+ * primitive's own fix (render nothing when empty: an empty toolbar is
+ * an empty landmark too) is ledgered for P (filter/TorFilterQuickChips) */
+.quick-scroll > .tqc:empty {
+  display: none;
 }
 @media (pointer: coarse), (max-width: 640px) {
   .quick-scroll {
     flex-wrap: nowrap;
+    gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
@@ -1860,7 +2011,6 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   background: var(--color-accent-bg-subtle);
 }
 .rp-qclear {
-  margin-left: auto;
   border: 0;
   background: none;
   color: var(--color-link-text);
@@ -1901,36 +2051,43 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   padding: 4px 0;
 }
 
-/* THE CASE ROW = the report tree's leaf anatomy (TreeNodeRow's law):
- * status icon at the arrow's x, markers, the two-line
- * main (name + mono identity), spacer, the numbers cluster; flat,
- * ~36px, no dividers; selection = the shared .tor-row-on band +
- * the status accent via --tor-row-accent (never color alone: the
- * icon shape and the status name both carry the status) */
+/* THE CASE ROW's box, height, hover and selection are TorListRow's
+ * (add-ui-page-anatomy task 3.A2, D5: the report tree's leaf anatomy,
+ * the two-line master; the shared .tor-row-on band + the status accent
+ * through --tor-row-accent, never colour alone: the icon shape and the
+ * status name both carry the status). What follows is the row's PARTS.
+ * The host sets no height (L30's CSS arm) and paints no hover. */
 .crow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  width: 100%;
-  padding: 0 12px 0 8px;
+  font-size: var(--tor-text-sm);
+  user-select: none;
+}
+/* THE STRETCHED OPEN VERB: one button covers both lines (one click
+ * target, one inset ring: tor-ring-inset, composes with the .tor-row-on
+ * band in the shared layered box-shadow, no local ring rule). It sits
+ * in the TITLE part, after the name (the fix round's P1-4: an earlier
+ * comment said the status part; the code never did), and it is NOT
+ * clipped by that part's overflow: hidden, because the part carries no
+ * position: the absolutely positioned button's containing block is the
+ * row itself (position: relative), and an overflow clips only a
+ * descendant whose containing block it is or lies inside it. So it
+ * spans the whole row; the markers and badges rise above it to keep
+ * their own titles */
+.crow-open {
+  position: absolute;
+  inset: 0;
   border: 0;
+  padding: 0;
   background: none;
   font: inherit;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-primary);
-  text-align: left;
   cursor: pointer;
-  user-select: none;
+}
+/* the fn: line is line 2's flexible member (the primitive's meta part
+ * is `flex: none`; a full name must ellipsize, never push the counts
+ * off the row: the registry row's same override) */
+.crow :deep(.tor-list-row-meta) {
+  flex: 1 1 auto;
   min-width: 0;
-  outline: none;
 }
-.crow:hover {
-  background: var(--color-row-bg-hover);
-}
-/* the focus ring is .tor-ring-inset (tokens.css): the 1px inset ring
- * composes with the .tor-row-on selection bar in the shared layered
- * box-shadow — no local ring rule */
 .sicon {
   display: inline-flex;
   align-items: center;
@@ -1949,11 +2106,18 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   font-size: var(--tor-text-xs);
   text-align: center;
 }
+/* the flaky glyph: the FIRST child of the counts part (Allure's
+ * TreeItemInfo order, the second fix round's P1), so it never widens
+ * the lead column and the name column stays straight on every row.
+ * It rises above the stretched open verb to keep its own title (the
+ * badges' law above); the counts part's own gap spaces it from the
+ * "N runs" text */
 .leaf-marker {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   flex: none;
-  margin-left: -2px;
   color: var(--color-text-muted);
 }
 .leaf-marker.flaky {
@@ -1963,16 +2127,11 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 .leaf-marker :deep(svg) {
   display: inline-flex;
 }
-.crow-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  /* fix round 2 P2 (the UX re-check): the name↔mono-identity gap
-   * read as nearly touching on the desktop rows — one more step */
-  gap: 2px;
-}
+/* the name: line 1's reading text, ellipsizing at the tail (the
+ * front-clipping compact law lives in the 640 block below) */
 .crow .label {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1989,6 +2148,8 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   text-overflow: ellipsis;
 }
 .row-badge {
+  position: relative;
+  z-index: 1;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -2013,33 +2174,30 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   white-space: nowrap;
 }
 
-/* the tree's group rows (chevron + label; the run tree's branch law) */
-.row.group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  min-height: 36px;
-  padding: 0 12px 0 8px;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--tor-text-sm);
+/* the tree's branch rows (chevron + label; the run tree's branch law):
+ * the same TorListRow box, the secondary ink at weight 500 */
+.crow.group {
   color: var(--color-text-secondary);
   font-weight: 500;
-  text-align: left;
-  cursor: pointer;
 }
-.row.group:hover {
-  background: var(--color-row-bg-hover);
+.crow.group :deep(.tor-list-row-title) {
+  gap: 4px;
 }
-/* the group row's ring: the same .tor-ring-inset carrier */
 .row-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:deep(.folded) {
+/* THE FOLD CARET: a real inline-flex box (the icon root is display:
+ * contents), turned with the motion token when the branch folds;
+ * reduced motion is the global rule */
+.row-caret {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.row-caret.folded {
   transform: rotate(-90deg);
 }
 
@@ -2119,12 +2277,13 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 
 /* ══ THE COMPACT TIER (≤640 — the report's phone laws) ═══════════════ */
 @media (max-width: 640px) {
-  /* the owner's density + end-truncation laws (the report tree's
-   * compact block; the letter swap is retired — the status icon stays
-   * the glyph): rows 36 → 30px, long names clip the FRONT (direction rtl + a plaintext child keeps
-   * the tail visible — the full name stays in the title) */
+  /* the owner's end-truncation laws (the report tree's compact block;
+   * the letter swap is retired — the status icon stays the glyph):
+   * long names clip the FRONT (direction rtl + a plaintext child keeps
+   * the tail visible — the full name stays in the open verb's title).
+   * The HEIGHT is the primitive's (the two-line floor; the hand 30px
+   * minimum was below the two lines' own height and changed nothing) */
   .crow {
-    min-height: 30px;
     padding-right: 8px;
   }
   .crow .sicon {
@@ -2140,26 +2299,6 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   }
   .crow .end-bidi {
     unicode-bidi: plaintext;
-  }
-  .row.group {
-    min-height: 30px;
-    padding-right: 8px;
-  }
-  .headrow {
-    min-height: 40px;
-    padding: 2px var(--tor-space-1);
-    gap: var(--tor-space-1);
-  }
-  .ovbtn {
-    padding: 1px 8px;
-  }
-  .title {
-    font-size: var(--tor-text-sm);
-  }
-  .subtitle {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .controls {
     padding: var(--tor-space-1) var(--tor-space-2);

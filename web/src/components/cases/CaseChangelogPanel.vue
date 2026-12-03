@@ -14,6 +14,7 @@ import { absTime, relTime, shortDate } from '@/lib/format'
 
 import { useLiveStore } from '@/stores/live'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import { shortId } from '@/lib/entityId'
 
 const PAGE = 30
@@ -167,19 +168,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
+  <!-- THE SECTION on TorSection (add-ui-page-anatomy task 3.A2, D7):
+       one heading case, the entry count as the muted badge after the
+       label (0 renders nothing), the ledger's one-line note in the
+       aside; plain (a list under its heading, no unit to frame) -->
+  <TorSection
     class="clog"
-    aria-label="Case change log"
+    title="Change log"
+    :count="total"
     data-testid="case-changelog"
   >
-    <header class="head">
-      <h2 class="card-title">
-        Change log <span class="tor-nums">{{ total }}</span>
-      </h2>
+    <template #aside>
+      <!-- a note reads as a sentence (the copy law; the fix round's
+           P2-11 criterion on the hidden note) -->
       <p class="head-note">
-        immutable audit history, newest first
+        Immutable audit history, newest first.
       </p>
-    </header>
+    </template>
 
     <p
       v-if="error"
@@ -191,7 +196,7 @@ onBeforeUnmount(() => {
         type="button"
         @click="load()"
       >
-        retry
+        Retry
       </button>
     </p>
 
@@ -294,9 +299,9 @@ onBeforeUnmount(() => {
       :disabled="loading"
       @click="load(true)"
     >
-      load more ({{ total - entries.length }} older)
+      Load more ({{ total - entries.length }} older)
     </button>
-  </section>
+  </TorSection>
 </template>
 
 <style scoped>
@@ -304,20 +309,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-.head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--tor-space-3);
-}
-.card-title {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
-  color: var(--color-text-muted);
 }
 .head-note {
   margin: 0;

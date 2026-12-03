@@ -85,7 +85,7 @@ const sourceLabel = computed(() => (s: string) =>
         type="button"
         @click="load()"
       >
-        retry
+        Retry
       </button>
     </p>
     <TorSkeleton v-else-if="loading && !rows.length" />

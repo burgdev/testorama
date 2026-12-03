@@ -36,11 +36,27 @@
  * .tor-row-on band and the 2px inset accent in --tor-row-accent (the
  * host sets the accent per row, in its status colour).
  *
+ * THE HANG (`hang`, fix round 1 of the anatomy's lane A2, the master's
+ * ruling; optional, off by default, no existing row changes): a two-line
+ * row whose first line leads with parts BEFORE the title (the case row:
+ * the status and the index) may hang those parts in a LEAD column that
+ * spans both lines, so line 2 starts at the title's x and the lead reads
+ * as one column down the list, each second line under its own name
+ * (the before's hand row had this geometry; the plain form starts line
+ * 2 flush with the row, and a fn: line there reads as the next row's).
+ * The hanging row wears the chapter's two-line geometry WITH ITS AIR
+ * BETWEEN ROWS: the 38px floor, and a --tor-space-1 inset above and below
+ * the lines, so a row's second line sits nearer its own title than the
+ * next row's. A recipe whose title leads line 1, or that has no title
+ * on line 1, has nothing to hang and renders the plain form.
+ *
  * A11Y: the row's accessible name separates its parts: each part is
  * its own element and the root is labelled by the parts in VISUAL
- * order (the registry's treeitem law, structural); `actions` is left
- * out of the name (a verb is not a fact). Hover is background only, no
- * zebra. The meta and id slots read --tor-text-min (the content floor).
+ * order (the registry's treeitem law, structural; aria-labelledby reads
+ * the id order, so the hang's lead wrapper changes nothing in the name);
+ * `actions` is left out of the name (a verb is not a fact). Hover is
+ * background only, no zebra. The meta and id slots read --tor-text-min
+ * (the content floor).
  */
 import { computed, useId, useSlots } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
@@ -66,8 +82,11 @@ const props = withDefaults(
     variant?: 'default' | 'tall'
     /** the narrow List form's hairline between rows (border-subtle) */
     separated?: boolean
+    /** two-line rows: the parts line 1 places before the title hang in a
+     *  lead column spanning both lines (line 2 starts at the title's x) */
+    hang?: boolean
   }>(),
-  { selected: false, href: undefined, dense: false, as: 'li', lines: undefined, variant: 'default', separated: false },
+  { selected: false, href: undefined, dense: false, as: 'li', lines: undefined, variant: 'default', separated: false, hang: false },
 )
 
 const slots = useSlots()
@@ -85,6 +104,27 @@ const recipe = computed<readonly (readonly TorListRowSlot[])[]>(() => {
 })
 
 const twoLine = computed(() => props.as === 'li' && recipe.value.length > 1)
+
+/** THE HANG's lead: line 1's parts before the title, when the row hangs
+ *  and is two-line; empty (the plain form) when the title leads line 1
+ *  or is not on it at all, or when nothing precedes it */
+const lead = computed<readonly TorListRowSlot[]>(() => {
+  if (!props.hang || !twoLine.value) return []
+  const first = recipe.value[0]!
+  const at = first.indexOf('title')
+  return at > 0 ? first.slice(0, at) : []
+})
+/** line 1 without the lead (the hanging form's first grid row) */
+const leadless = computed<readonly TorListRowSlot[]>(() =>
+  lead.value.length ? recipe.value[0]!.slice(lead.value.length) : recipe.value[0]!,
+)
+
+/** the lines as rendered: the hanging form's first line is line 1
+ *  without its lead (the lead is its own grid column); the plain form
+ *  renders the recipe as it is */
+const renderedLines = computed<readonly (readonly TorListRowSlot[])[]>(() =>
+  lead.value.length ? [leadless.value, ...recipe.value.slice(1)] : recipe.value,
+)
 
 /** the tr form: one row of cells, every provided slot in the recipe's order */
 const cells = computed(() => {
@@ -117,6 +157,7 @@ const cls = computed(() => ({
   'is-two-line': twoLine.value,
   'tor-list-row-tall': props.variant === 'tall',
   'tor-list-row-sep': props.separated,
+  'tor-list-row-hang': lead.value.length > 0,
 }))
 </script>
 
@@ -133,8 +174,22 @@ const cls = computed(() => ({
       class="tor-list-row-link"
       :aria-labelledby="labelledby || undefined"
     />
+    <!-- THE HANG's lead: line 1's parts before the title, one column
+         spanning both lines (the hanging form only) -->
+    <span
+      v-if="lead.length > 0"
+      class="tor-list-row-lead"
+    >
+      <span
+        v-for="name in lead"
+        :id="partId(name)"
+        :key="name"
+        class="tor-list-row-part"
+        :class="`tor-list-row-${name}`"
+      ><slot :name="name" /></span>
+    </span>
     <div
-      v-for="(line, li) in recipe"
+      v-for="(line, li) in renderedLines"
       :key="li"
       class="tor-list-row-line"
     >
@@ -211,6 +266,37 @@ const cls = computed(() => ({
 }
 .tor-list-row.tor-list-row-sep:first-child {
   border-top: 0;
+}
+/* THE HANG (`hang`, optional): the row becomes a two-column grid, the
+ * LEAD (line 1's parts before the title) in the first column spanning
+ * both lines and each line in the second, so line 2 starts at the
+ * title's x. The hanging row is the chapter's two-line geometry with
+ * its air BETWEEN rows: the 38px floor and a --tor-space-1 inset above
+ * and below the lines, so a row's second line sits nearer its own title
+ * than the next row's. The plain form is unchanged (36px floor, no
+ * inset): every other row renders as it did */
+.tor-list-row-hang.is-two-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  align-items: center;
+  align-content: center;
+  column-gap: 6px;
+  row-gap: 2px;
+  min-height: 38px;
+  padding-top: var(--tor-space-1);
+  padding-bottom: var(--tor-space-1);
+}
+.tor-list-row-lead {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-1);
+  min-width: 0;
+}
+.tor-list-row-hang > .tor-list-row-line {
+  grid-column: 2;
 }
 .tor-list-row-line {
   display: flex;

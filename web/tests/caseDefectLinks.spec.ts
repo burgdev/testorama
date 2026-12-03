@@ -28,9 +28,12 @@ const { routeState } = vi.hoisted(() => ({
     query: {} as Record<string, string>,
   },
 }))
+// RouterLink: the mock's stub for the ui/ primitives that render a link
+// (TorDetailHeader's back link, add-ui-page-anatomy task 3.A2)
 vi.mock('vue-router', () => ({
   useRoute: () => routeState,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  RouterLink: { props: ['to'], template: '<a><slot /></a>' },
 }))
 
 import { useLiveStore } from '@/stores/live'

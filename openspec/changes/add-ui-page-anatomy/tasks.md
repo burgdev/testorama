@@ -546,6 +546,33 @@ closeout is the opus cross-surface pass (task 5).
       AS A RECORDED EXCEPTION, design 9, the swap carried to after A2.)
 
 - [ ] 3. ZONES A2 AND C (beside each other; design 6). Both wait for
+
+      **3.A2 LANDED (2026-12-03, the master).** The lane 1a3a9cb5 at bc29e03d
+      (round 0), its fix rounds 4b0f6ae5 (a4259e16: the `hang` on
+      `TorListRow`, zone P, LICENSED additive and default off; the copy
+      rules; the Description card; 36 pairs) and c62d5c3a (9c3b7059: the
+      flaky glyph first in the counts as Allure's `TreeItemInfo` orders
+      it; the chapter's default row; the quick row's wrap), rebased onto
+      6000cfde as 2181d447; applied by pathspec (24 files, +1402/-956).
+      THE OPUS UI ROUNDS (`_work/briefs/ui-review-anatomy-a2.round1.md`
+      FIX-FIRST, `.round2.md` FIX-FIRST on one, `.round3.md` APPROVED)
+      and THE SONNET CODE REVIEW
+      (`_work/briefs/code-review-anatomy-a2.round1.md` APPROVED: the
+      `hang` additive, the three lifted rows' mutants red, the law red
+      first, the glyph pin red both ways, the copy pins red, the
+      baselines' last diff row 11's band alone). RULED by the reviews:
+      the pitch 43.73 px (the neighbours 41.7 and 52), no hairline
+      between rows, "Failures" the report's word, Group by at
+      `--tor-control-h`. THE FULL `just check web` AT THE LANDING under
+      load 38: the two base-tree reds plus three files red only in the
+      full run and GREEN alone (78 tests), GREEN at the base tree too.
+      ON THE CLOSEOUT LIST (zone P, the next touch of `TorListRow.vue`):
+      the hang's empty id part when the host omits the slot (guard with
+      `v-if="$slots[name]"`); `hang` with `variant="tall"` drops the
+      floor (document or pin); `TorDetailHeader` at level 2 with no back
+      link gives the menu its own row in the split; the build stamp
+      unmasked in the visual baselines; a removal owner for the interim
+      host `:deep` rules (`CaseDetailView.vue` :912 to :917).
       wave 2's landing.
       STARTED (2026-12-02, the master): wave 2 on the tree at 6aaed1e2;
       the lanes on GLM, visible, file-disjoint, in their own clones on

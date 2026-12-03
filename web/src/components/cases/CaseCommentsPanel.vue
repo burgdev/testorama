@@ -22,6 +22,7 @@ import { useLiveStore } from '@/stores/live'
 import TorMarkdown from '@/components/markdown/TorMarkdown.vue'
 import TorMarkdownEditor from '@/components/markdown/TorMarkdownEditor.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 
 const PAGE = 30
@@ -291,15 +292,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
+  <!-- THE SECTION on TorSection (add-ui-page-anatomy task 3.A2, D7):
+       one heading case, the thread count as the muted badge after the
+       label, the "load earlier" pager as the aside action; plain (a
+       thread under its heading, no unit to frame) -->
+  <TorSection
     class="comments"
-    aria-label="Case comments"
+    title="Comments"
+    :count="total"
     data-testid="case-comments"
   >
-    <header class="head">
-      <h2 class="card-title">
-        Comments <span class="tor-nums">{{ total }}</span>
-      </h2>
+    <template #aside>
       <button
         v-if="hasEarlier"
         class="ghost"
@@ -308,9 +311,9 @@ onBeforeUnmount(() => {
         data-testid="comments-load-earlier"
         @click="load(true)"
       >
-        load earlier ({{ totalRoots - rootCount }} more)
+        Load earlier ({{ totalRoots - rootCount }} more)
       </button>
-    </header>
+    </template>
 
     <p
       v-if="error"
@@ -322,7 +325,7 @@ onBeforeUnmount(() => {
         type="button"
         @click="load()"
       >
-        retry
+        Retry
       </button>
     </p>
 
@@ -456,14 +459,14 @@ onBeforeUnmount(() => {
                   data-testid="comment-edit-save"
                   @click="saveEdit(t.root)"
                 >
-                  save
+                  Save
                 </button>
                 <button
                   class="caction"
                   type="button"
                   @click="editing = null"
                 >
-                  cancel
+                  Cancel
                 </button>
               </template>
             </TorMarkdownEditor>
@@ -505,7 +508,7 @@ onBeforeUnmount(() => {
                 name="reply"
                 :size="12"
               />
-              reply
+              Reply
             </button>
 
             <!-- the reply composer, open on this root -->
@@ -528,14 +531,14 @@ onBeforeUnmount(() => {
                   :data-testid="`reply-post-${t.root.id}`"
                   @click="postReply(t.root.id)"
                 >
-                  reply
+                  Reply
                 </button>
                 <button
                   class="caction"
                   type="button"
                   @click="replyOpen = null"
                 >
-                  cancel
+                  Cancel
                 </button>
               </template>
             </TorMarkdownEditor>
@@ -616,14 +619,14 @@ onBeforeUnmount(() => {
                     data-testid="comment-edit-save"
                     @click="saveEdit(r)"
                   >
-                    save
+                    Save
                   </button>
                   <button
                     class="caction"
                     type="button"
                     @click="editing = null"
                   >
-                    cancel
+                    Cancel
                   </button>
                 </template>
               </TorMarkdownEditor>
@@ -667,7 +670,7 @@ onBeforeUnmount(() => {
         </button>
       </li>
     </ol>
-  </section>
+  </TorSection>
 </template>
 
 <style scoped>
@@ -675,20 +678,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-.head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--tor-space-3);
-}
-.card-title {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
-  color: var(--color-text-muted);
 }
 .feed {
   list-style: none;

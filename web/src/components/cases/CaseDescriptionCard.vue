@@ -32,6 +32,7 @@ import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import TorMarkdown from '@/components/markdown/TorMarkdown.vue'
 import TorMarkdownEditor from '@/components/markdown/TorMarkdownEditor.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -217,58 +218,25 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
+  <!-- THE SECTION on TorSection (add-ui-page-anatomy task 3.A2, D7):
+       one heading case (sm/600, sentence case), the manual-revision
+       count as the muted badge after the label (0 renders nothing, as
+       the old v-if did), the verbs ALONE in the aside (TorSection's
+       contract: the aside is the action; the fix round's P1-3 moved the
+       sync/pin text out of it, into the body's first line, where the
+       before had it under the heading). The head wraps: the aside
+       drops under the heading at a narrow width. A CARD: the
+       description is a unit (a document with its own verbs and label
+       chips) -->
+  <TorSection
     v-if="!absent"
     class="desc"
-    aria-label="Case description"
+    title="Description"
+    :count="desc?.revisionCount"
+    card
     data-testid="case-description"
   >
-    <header class="dhead">
-      <div class="dhead-main">
-        <h2 class="card-title">
-          Description
-          <span
-            v-if="desc?.revisionCount"
-            class="revcount tor-nums"
-            :title="`${desc.revisionCount} manual revision${desc.revisionCount === 1 ? '' : 's'} (Activity tab)`"
-          >{{ desc.revisionCount }}</span>
-        </h2>
-        <!-- the pin state: synced (quiet) vs pinned (the manual chip) -->
-        <p
-          v-if="pinned"
-          class="dstate pinned"
-          data-testid="case-description-pinned"
-        >
-          <TorIcon
-            name="pin"
-            :size="12"
-          />
-          manual edit · later results do not overwrite
-        </p>
-        <p
-          v-else-if="sourceLine"
-          class="dstate"
-          :title="sourceTitle"
-          data-testid="case-description-synced"
-        >
-          {{ sourceLine }}
-        </p>
-        <p
-          v-else-if="error"
-          class="dstate bad"
-          role="alert"
-          data-testid="case-description-error"
-        >
-          {{ error }}
-          <button
-            class="linkbtn"
-            type="button"
-            @click="load()"
-          >
-            retry
-          </button>
-        </p>
-      </div>
+    <template #aside>
       <div
         v-if="canWrite && !editing && !error"
         class="dactions"
@@ -302,7 +270,46 @@ onBeforeUnmount(() => {
           Reset to latest
         </button>
       </div>
-    </header>
+    </template>
+
+    <!-- THE STATE LINE: the body's first line, muted (synced: quiet;
+         pinned: the manual chip, a state worth seeing; a load error:
+         its retry). It wraps with the card, so the pinned state fits a
+         390 pane beside Edit and Reset to latest in the head -->
+    <p
+      v-if="pinned"
+      class="dstate pinned"
+      data-testid="case-description-pinned"
+    >
+      <TorIcon
+        name="pin"
+        :size="12"
+      />
+      manual edit · later results do not overwrite
+    </p>
+    <p
+      v-else-if="sourceLine"
+      class="dstate"
+      :title="sourceTitle"
+      data-testid="case-description-synced"
+    >
+      {{ sourceLine }}
+    </p>
+    <p
+      v-else-if="error"
+      class="dstate bad"
+      role="alert"
+      data-testid="case-description-error"
+    >
+      {{ error }}
+      <button
+        class="linkbtn"
+        type="button"
+        @click="load()"
+      >
+        Retry
+      </button>
+    </p>
 
     <!-- the reset confirm sits in place (the house T2 inline confirm) -->
     <ConsequenceStrip
@@ -402,7 +409,7 @@ onBeforeUnmount(() => {
       v-else-if="loading && !desc"
       :rows="3"
     />
-  </section>
+  </TorSection>
 </template>
 
 <script lang="ts">
@@ -411,55 +418,20 @@ export default { name: 'CaseDescriptionCard', components: { TorSkeleton } }
 </script>
 
 <style scoped>
+/* the section's frame, heading and count badge are TorSection's; the
+ * body is a column at the card's own rhythm */
 .desc {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  padding: var(--tor-space-3) var(--tor-space-4);
-  box-shadow: var(--tor-shadow-sm);
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
 }
-.dhead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--tor-space-3);
-  flex-wrap: wrap;
-}
-.dhead-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.card-title {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
-  color: var(--color-text-muted);
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-/* the manual-revision count riding the title (the quiet-ledger grammar) */
-.revcount {
-  font-size: var(--tor-text-2xs);
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--color-text-muted);
-  padding: 0 6px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-pill);
-  line-height: 14px;
-}
+/* THE STATE LINE (the body's first line): muted, xs, and it WRAPS
+ * with the card (the pinned chip is fit-content up to the card's
+ * width), a --tor-space-2 above whatever follows it */
 .dstate {
-  margin: 0;
+  margin: 0 0 var(--tor-space-2);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   font-size: var(--tor-text-xs);
@@ -473,6 +445,7 @@ export default { name: 'CaseDescriptionCard', components: { TorSkeleton } }
   border-radius: var(--tor-radius-control);
   padding: 1px 8px;
   width: fit-content;
+  max-width: 100%;
 }
 .dstate.bad {
   color: var(--color-intent-danger-text);

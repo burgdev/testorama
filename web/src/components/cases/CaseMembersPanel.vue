@@ -60,10 +60,14 @@ const others = computed(() => members.value.filter((m) => m.role !== 'owner'))
 const iAmOwner = computed(() => !!owner.value && owner.value.userId === props.myUserId)
 const canAssignMe = computed(() => props.canWrite && !!props.myUserId && !iAmOwner.value)
 
+/** the role select's OPTIONS are menu items: sentence case (the copy
+ *  law, STYLEGUIDE "Sentence case for every label, button, heading, tab,
+ *  menu item"); the values stay the API's words, and a member's role
+ *  shown as a fact in the row stays the lowercase word */
 const ROLE_OPTIONS = [
-  { label: 'reviewer', value: 'reviewer' },
-  { label: 'watcher', value: 'watcher' },
-  { label: 'owner', value: 'owner' },
+  { label: 'Reviewer', value: 'reviewer' },
+  { label: 'Watcher', value: 'watcher' },
+  { label: 'Owner', value: 'owner' },
 ]
 
 // --- actions --------------------------------------------------------------
@@ -164,7 +168,9 @@ onBeforeUnmount(() => {
     data-testid="case-members"
   >
     <div class="owner-row">
-      <span class="owner-label">Owner</span>
+      <!-- the muted caps form is the licensed .tor-eyebrow (design 3,
+           L32: no hand copy of it in A2's reach) -->
+      <span class="tor-eyebrow owner-label">Owner</span>
       <template v-if="owner">
         <span
           class="owner-name"
@@ -191,7 +197,7 @@ onBeforeUnmount(() => {
           name="user"
           :size="14"
         />
-        assign me
+        Assign me
       </button>
     </div>
 
@@ -205,7 +211,7 @@ onBeforeUnmount(() => {
         type="button"
         @click="load()"
       >
-        retry
+        Retry
       </button>
     </p>
 
@@ -286,7 +292,7 @@ onBeforeUnmount(() => {
         type="submit"
         :disabled="busy"
       >
-        add member
+        Add member
       </button>
     </form>
   </section>
@@ -309,11 +315,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 .owner-label {
-  font-size: var(--tor-text-xs);
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
-  color: var(--color-text-muted);
   margin-right: var(--tor-space-1);
 }
 .owner-name {

@@ -65,8 +65,10 @@ async function awaitWalkDone(page: Page) {
   await page
     .locator(`[data-testid="cases-list"][data-loaded="${SCALE_TARGET}"]`)
     .waitFor({ timeout: 240_000 })
-  await expect(page.locator('[data-testid="cases-subtitle"]')).toContainText(
-    `${SCALE_TARGET.toLocaleString('en-US')} cases`,
+  // the count line is the pane head's (TorPaneHeader's count, the
+  // two-word copy law: add-ui-page-anatomy task 3.A2)
+  await expect(page.locator('[data-testid="cases-head"] [data-testid="tor-pane-header-count"]')).toContainText(
+    `${SCALE_TARGET.toLocaleString('en-US')} test cases`,
   )
 }
 

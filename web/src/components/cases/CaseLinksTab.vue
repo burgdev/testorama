@@ -17,6 +17,7 @@ import { useToastStore } from '@/stores/toast'
 import { groupLinks, type DefectLinkView, type LinkTypeView } from '@/components/defects/links'
 import { safeHref } from '@/lib/safeUrl'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
@@ -164,7 +165,7 @@ async function remove(l: DefectLinkView) {
         type="button"
         @click="load()"
       >
-        retry
+        Retry
       </button>
     </p>
     <template v-else>
@@ -335,15 +336,15 @@ async function remove(l: DefectLinkView) {
           </ul>
         </section>
       </div>
-      <div
+      <!-- the empty state is TorEmptyState (add-ui-page-anatomy task
+           3.A2, L35's sole-content prong, design 3): the pane's one
+           state, its testid kept -->
+      <TorEmptyState
         v-else-if="!loading"
-        class="lt-empty"
+        title="No links yet"
+        :hint="canWrite ? 'Paste a URL above to link an issue, spec or chat thread to this case.' : undefined"
         data-testid="case-links-empty"
-      >
-        <p class="lt-empty-line">
-          No links yet.{{ canWrite ? ' Paste a URL above to link an issue, spec or chat thread to this case.' : '' }}
-        </p>
-      </div>
+      />
     </template>
   </div>
 </template>
@@ -355,8 +356,7 @@ async function remove(l: DefectLinkView) {
   gap: var(--tor-space-3);
   min-width: 0;
 }
-.lt-note,
-.lt-empty-line {
+.lt-note {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);

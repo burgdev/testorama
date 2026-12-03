@@ -32,6 +32,7 @@ the files a view's `rows` names). A counter roll-up is a `<dl>` or
 | `lines` | `readonly (readonly Slot[])[]` | none | the recipe: one or two arrays of slot names in VISUAL order (the binding, below) |
 | `variant` | `'default' \| 'tall'` | `'default'` | `tall` is the defect row's two-line variant (the chapter's heights) |
 | `separated` | `boolean` | `false` | the narrow List form's hairline between rows (`--color-border-subtle`) |
+| `hang` | `boolean` | `false` | two-line rows: the parts line 1 places BEFORE the title (the case row's status and index) hang in a lead column spanning both lines, so line 2 starts at the title's x; the hanging row wears the chapter's two-line geometry with its air between rows (the heights, below). A recipe whose title leads line 1, or has no title there, has nothing to hang and renders the plain form |
 
 | Slot | Reads |
 |---|---|
@@ -60,9 +61,11 @@ as="tr"               one row of cells: the recipe flattened, the provided slots
 
 The two hosts' bindings, as the styleguide shows them:
 
-- **the case row** (A2): `[['status', 'id', 'title'], ['meta', 'counts']]`,
-  the status letter, the index and the name on line 1, the `fn:` line
-  with the counts on line 2;
+- **the case row** (A2): `[['status', 'id', 'title'], ['meta', 'counts']]`
+  with `hang`, the status letter, the index and the name on line 1,
+  the `fn:` line with the counts on line 2, the fn: line starting
+  under the name (the status and the index are the lead over both
+  lines, one status column down the list);
 - **the defect row** (B, `variant="tall"`): `[['id', 'status', 'meta'],
   ['title']]`, the id chip first, the state word and the age on the id
   line, the title on line 2 (the owner's id-first order,
@@ -76,7 +79,8 @@ The two hosts' bindings, as the styleguide shows them:
 |---|---|---|
 | one line, `as="tr"` | `--tor-row-height`: 34px at the root, 32px inside `.tor-type-v1` | a List table at 1024 and up (Test runs passes 35 today: the token plus the hairline) |
 | one line, `as="li"` | `--tor-row-height` (34px) | the canonical row, the Projects cards |
-| two lines, `default` | a floor of 36px; the pitch measures 37px in the styleguide (the master's own reading is 38: `CasesView.vue:402`) | the Cases row's geometry (`CasesView.vue:1910`, `:402`, `:406`), the lines at the table's leading (`--tor-lh-table`): Test runs' and Milestones' narrow tier read "the same two-line rows Test cases uses"; with `separated` each row after the first is 1px taller (the hairline) |
+| two lines, `default` | a floor of 36px; the pitch measures 37px in the styleguide and 36.25px in a host (the lines at the table's leading, `--tor-lh-table`); with `separated` each row after the first is 1px taller (the hairline): Test runs' narrow rows read 41.7px with it (the review's measurement, 20 gaps of 41 to 42) | the List tables' narrow `as="li"` forms, all with `separated`: Test runs (`TestRunTable.vue:758`, `RunListRow.vue:118`, `TestRunGroupedList.vue:431`) and Milestones (`MilestonesTable.vue:746`). The case row wore this form in the anatomy lane's round 0 and moved to `hang` (the row below): its second line read nearer the next row's title than its own |
+| two lines, `hang` | a floor of 38px and a `--tor-space-1` inset above and below the lines: the pitch measures 43.73px at 390, 820 and 1440 (two lines at the table's leading, 17.55 and 16.19, the 2px between them, the 8px of inset), with 8px of air between two rows against the 2px inside one | the case row since the anatomy lane A2's fix round (the hand row measured 39.5 with its boxes touching; the plain two-line form measured 36.25 and read as a log, its second line nearer the next row's title than its own). The List tables' narrow rows keep `default` + `separated` |
 | two lines, `variant="tall"` | 52px; 44px at 640 and below | the defect row (`RegistryRow.vue:577`, `:880`; the 44px is the owner's ask 9) |
 
 `dense` reads the compact height token when the ladder grows one; the
@@ -111,9 +115,9 @@ switches.
 
 ## Do / don't
 
-- **Do**: pass the tier's height as the estimate (38 for the two-line
-  form, the token for the one-line table row) and let the measured
-  rows replace it.
+- **Do**: pass the tier's height as the estimate (44 for the hanging
+  two-line form, 38 for the plain one, the token for the one-line table
+  row) and let the measured rows replace it.
 - **Do**: set `--tor-row-accent` inline per selected row, in the row's
   status colour, as Cases does.
 - **Don't**: a hand row root (`<li v-for>`, `<tr v-for>`) in a file a

@@ -153,7 +153,7 @@ describe('the fn subtitles read the 12px floor (finding 11, L13)', () => {
     const css = src('src/views/CasesView.vue')
     expect(css).toMatch(/\.crow-sub\s*{[^}]*font-size:\s*var\(--tor-text-min\)/s)
     // the caret: a wrapper span holding the registry's chevron-down at the 12 rung
-    expect(css).toMatch(/<span class="groupsel-caret"[^>]*>\s*<TorIcon name="chevron-down" :size="12" \/>\s*<\/span>/)
+    expect(css).toMatch(/<span[^>]*class="groupsel-caret"[^>]*>\s*<TorIcon[^>]*name="chevron-down"[^>]*:size="12"[^>]*\/>\s*<\/span>/)
     // ...and the wrapper never types a glyph below the floor
     const wrap = css.match(/\.groupsel-caret\s*{([^}]*)}/s)?.[1] ?? ''
     expect(wrap).not.toMatch(/font-size:\s*(?!var\(--tor-text-min\))/)

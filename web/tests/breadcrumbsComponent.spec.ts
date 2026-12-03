@@ -117,14 +117,21 @@ describe('the ONE crumb component (Breadcrumbs)', () => {
 })
 
 describe('case-metrics — the page title replaces the stacked view crumb', () => {
-  it('carries the case NAME as its h1 (kicker + mono id), and NO second breadcrumb nav', async () => {
+  it('carries the case NAME as its h1 (the id chip inline, the back link), and NO second breadcrumb nav', async () => {
+    // add-ui-page-anatomy task 3.A2 (D13): the head is TorDetailHeader's;
+    // the kicker "Case metrics" and the hand .cm-title are retired
     const w = mount(CaseMetrics, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
     expect(w.find('nav[aria-label="Breadcrumb"]').exists()).toBe(false)
-    expect(w.find('.cm-kicker').text()).toBe('Case metrics')
-    expect(w.find('h1.cm-title').text()).toBe('Login works')
-    expect(w.find('.cm-sub').text()).toBe('c1')
+    const head = w.find('[data-testid="case-metrics-head"]')
+    expect(head.exists()).toBe(true)
+    expect(head.find('h1.tor-detail-header-title').text()).toBe('Login works')
+    expect(head.find('.cm-kicker').exists()).toBe(false)
+    // the id chip (TorEntityId's passthrough for a foreign-shaped test id)
+    expect(head.find('.tor-detail-header-id').text()).toBe('c1')
+    // "‹ Test case": the back link to the case page
+    expect(head.find('a.tor-detail-header-verb').text()).toBe('‹Test case')
     w.unmount()
   })
 
@@ -143,7 +150,7 @@ describe('case-metrics — the page title replaces the stacked view crumb', () =
     const w = mount(CaseMetrics, { attachTo: document.body })
     await flushPromises()
     await flushPromises()
-    expect(w.find('h1.cm-title').text()).toBe('c1')
+    expect(w.find('[data-testid="case-metrics-head"] h1.tor-detail-header-title').text()).toBe('c1')
     expect(w.find('.cm-sub').exists()).toBe(false)
     w.unmount()
   })

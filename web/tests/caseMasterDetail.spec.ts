@@ -213,7 +213,7 @@ describe('the left list', () => {
     const tree = w.find('[data-testid="cases-tree"]')
     expect(tree.exists()).toBe(true)
     // single-child chains collapse: com.example.Suite is ONE group
-    const groups = w.findAll('.row.group')
+    const groups = w.findAll('.crow.group')
     expect(groups.map((g) => g.text())).toEqual(['com', 'example.Suite'])
     // the leaf keeps FLAT MODE'S LABEL SOURCE: its own name (edge),
     // the mono subtitle carrying the full identity — never the path's

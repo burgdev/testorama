@@ -21,6 +21,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { usePrefsStore } from '@/stores/prefs'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -74,6 +75,11 @@ vi.mock('vue-router', () => ({
 
 import CasesView from '@/views/CasesView.vue'
 import type { CaseItem } from '@/api/types'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+/** CaseOverview's source, for the heading-level pin (the fix round's P2-13) */
+const OVERVIEW_SRC = readFileSync(join(import.meta.dirname, '../src/components/case/CaseOverview.vue'), 'utf8')
 
 const now = Date.now()
 
@@ -114,8 +120,28 @@ function fetchedFilter(): string | undefined {
   return (call?.[1] as { params?: { filter?: string } } | undefined)?.params?.filter
 }
 
-/** jsdom's window: 1024 wide → the split default is 340, the max 560 */
-const SPLIT_KEY = 'tor.case.listWidth'
+/** jsdom's window: 1024 wide → the split default is 340, the max 560.
+ *  The stored pick is the DEVICE PREF `split.case` in the prefs store's
+ *  device bucket (add-settings-redesign R1), no longer the legacy
+ *  `tor.case.listWidth` localStorage key: fix-web-red-set rows 68 to 70
+ *  seeded and read the legacy key the product stopped reading. The
+ *  bucket is read and written the way the product does. */
+const SPLIT_PREF = 'split.case'
+const DEVICE_BUCKET = 'testorama.prefs.v1:device'
+
+/** the stored pick, as the product stores it (a number), or null */
+function storedPick(): number | null {
+  const raw = localStorage.getItem(DEVICE_BUCKET)
+  if (!raw) return null
+  const v = (JSON.parse(raw) as { values?: Record<string, unknown> }).values?.[SPLIT_PREF]
+  return typeof v === 'number' ? v : null
+}
+/** seed the device bucket the way the product writes it, then re-point
+ *  the store at it (the boot snapshot froze at import) */
+function seedPick(px: number) {
+  localStorage.setItem(DEVICE_BUCKET, JSON.stringify({ v: 1, values: { [SPLIT_PREF]: px }, pending: {} }))
+  usePrefsStore().reboot()
+}
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -124,21 +150,18 @@ beforeEach(() => {
   routeState.params = { project: 'p1' }
   replaceMock.mockClear()
   pushMock.mockClear()
-  localStorage.removeItem(SPLIT_KEY)
+  localStorage.removeItem(DEVICE_BUCKET)
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
-  localStorage.removeItem(SPLIT_KEY)
+  localStorage.removeItem(DEVICE_BUCKET)
 })
 
 describe('the split (the shared useSplitWidth model, the report\'s law)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 68):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected null to be '340' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the divider wears the bounds triad; ←/→ step ±32px, Home/End the bounds, keys persist', async () => {
+  // LIFTED (add-ui-page-anatomy task 3.A2, fix-web-red-set row 68): the
+  // product was right; the row read the legacy localStorage key
+  it('the divider wears the bounds triad; ←/→ step ±32px, Home/End the bounds, keys persist', async () => {
     routeApi(/\/testcases$/, envelope([]))
     const w = mount(CasesView)
     await flushPromises()
@@ -155,7 +178,7 @@ describe('the split (the shared useSplitWidth model, the report\'s law)', () => 
     await div.trigger('keydown', { key: 'ArrowLeft' })
     expect(Number(div.attributes('aria-valuenow'))).toBe(start)
     // discrete keys are one committed intent each — persisted per press
-    expect(localStorage.getItem(SPLIT_KEY)).toBe(String(start))
+    expect(storedPick()).toBe(start)
     await div.trigger('keydown', { key: 'Home' })
     expect(Number(div.attributes('aria-valuenow'))).toBe(240)
     await div.trigger('keydown', { key: 'End' })
@@ -163,12 +186,9 @@ describe('the split (the shared useSplitWidth model, the report\'s law)', () => 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 69):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected null to be '480' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a pointer drag persists on RELEASE only; the stored pick survives a remount', async () => {
+  // LIFTED (add-ui-page-anatomy task 3.A2, fix-web-red-set row 69): the
+  // product was right; the row read the legacy localStorage key
+  it('a pointer drag persists on RELEASE only; the stored pick survives a remount', async () => {
     routeApi(/\/testcases$/, envelope([]))
     const w = mount(CasesView, { attachTo: document.body })
     await flushPromises()
@@ -177,10 +197,10 @@ describe('the split (the shared useSplitWidth model, the report\'s law)', () => 
     await Promise.resolve()
     // a drag position lands immediately (grab-anywhere) but NEVER persists
     expect(Number(w.find('[data-testid="cases-split"]').attributes('aria-valuenow'))).toBe(480)
-    expect(localStorage.getItem(SPLIT_KEY)).toBeNull()
+    expect(storedPick()).toBeNull()
     el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
     await Promise.resolve()
-    expect(localStorage.getItem(SPLIT_KEY)).toBe('480')
+    expect(storedPick()).toBe(480)
     w.unmount()
 
     // the stored pick survives the remount (clamped into today's bounds)
@@ -190,13 +210,10 @@ describe('the split (the shared useSplitWidth model, the report\'s law)', () => 
     w2.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 70):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected 340 to be 480 // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('double-click resets to the default AND FORGETS the stored pick (it follows the pane again)', async () => {
-    localStorage.setItem(SPLIT_KEY, '480')
+  // LIFTED (add-ui-page-anatomy task 3.A2, fix-web-red-set row 70): the
+  // product was right; the row seeded the legacy localStorage key
+  it('double-click resets to the default AND FORGETS the stored pick (it follows the pane again)', async () => {
+    seedPick(480)
     routeApi(/\/testcases$/, envelope([]))
     const w = mount(CasesView)
     await flushPromises()
@@ -205,7 +222,7 @@ describe('the split (the shared useSplitWidth model, the report\'s law)', () => 
     await div.trigger('dblclick')
     expect(Number(div.attributes('aria-valuenow'))).toBe(340)
     // the pick is GONE — the old behavior persisted the numeric default
-    expect(localStorage.getItem(SPLIT_KEY)).toBeNull()
+    expect(storedPick()).toBeNull()
     // unwritten, the default keeps following the pane: widen the window
     // and the width re-derives (460 at 1600)
     const vw = window.innerWidth
@@ -291,7 +308,9 @@ describe('overview when nothing selected (the owner\'s ask)', () => {
     routeState.query = { failing: '1' }
     const w = mount(CasesView)
     await flushPromises()
-    const meta = w.find('.ov-meta')
+    // the pane head is TorPaneHeader level 2 (add-ui-page-anatomy
+    // task 3.A2, D2): its meta line carries the window's own facts
+    const meta = w.find('[data-testid="case-overview-pane"] [data-testid="tor-pane-header-count"]')
     expect(meta.exists()).toBe(true)
     expect(meta.text()).toContain('matching cases only')
     w.unmount()
@@ -347,8 +366,9 @@ describe('the fix-round UX laws', () => {
     const w = mount(CasesView)
     await flushPromises()
     expect(w.find('.flex-spacer').exists()).toBe(false)
-    // the row's main column is the flex-grow child (flex: 1)
-    const main = w.find('[data-case-row="c1"] .crow-main')
+    // the row's title is the flexible member of its line (TorListRow's
+    // title part, add-ui-page-anatomy task 3.A2: flex 1 1 auto)
+    const main = w.find('[data-case-row="c1"] .tor-list-row-title')
     expect(main.exists()).toBe(true)
     w.unmount()
   })
@@ -401,6 +421,138 @@ describe('the fix-round UX laws', () => {
     expect(pushed?.query?.fs).toBe(`case:c1`)
     w2.unmount()
     document.body.innerHTML = ''
+    w2.unmount()
+  })
+})
+
+describe('the fix round of the anatomy lane (the opus UI review of record, round 1)', () => {
+  it('P1-1: the case row HANGS: the status and the index are the lead over both lines, the name and the fn: line share one x, the row is the primitive\'s', async () => {
+    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login')]))
+    const w = mount(CasesView)
+    await flushPromises()
+    const row = w.get('[data-case-row="c1"]')
+    expect(row.classes()).toContain('tor-list-row-hang')
+    const lead = row.get('.tor-list-row-lead')
+    expect(lead.find('.tor-list-row-status').exists()).toBe(true)
+    expect(lead.find('.tor-list-row-id').exists()).toBe(true)
+    expect(lead.find('.tor-list-row-title').exists()).toBe(false)
+    // line 1 is the name alone; line 2 the fn: line and the counts
+    const lines = row.findAll('.tor-list-row-line').map((l) => l.findAll('.tor-list-row-part').map((p) => p.classes().find((c) => /^tor-list-row-(?:title|meta|counts)$/.test(c))))
+    expect(lines).toEqual([['tor-list-row-title'], ['tor-list-row-meta', 'tor-list-row-counts']])
+    w.unmount()
+  })
+
+  it('P2-9: the index is out of the row\'s accessible name (a hidden descendant is skipped when the part is walked)', async () => {
+    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login')]))
+    const w = mount(CasesView)
+    await flushPromises()
+    expect(w.get('[data-case-row="c1"] .tor-list-row-id [aria-hidden="true"]').text()).toBe('1')
+    w.unmount()
+  })
+
+  it('P2-13: the Overview\'s card headings are h3 under the pane\'s h2, and BOTH heading rules moved with them (the summary card centres its children: its heading keeps its start alignment)', () => {
+    const template = OVERVIEW_SRC.slice(OVERVIEW_SRC.indexOf('<template>'), OVERVIEW_SRC.indexOf('</template>\n\n<style') > 0 ? OVERVIEW_SRC.indexOf('</template>\n\n<style') : undefined)
+    expect(template).not.toMatch(/<h2[\s>]/)
+    expect(template).toMatch(/<h3>Case health<\/h3>/)
+    expect(template).toMatch(/<h3>Needs attention<\/h3>/)
+    // the two rules: the card's heading typography, and the summary's start alignment
+    expect(OVERVIEW_SRC).toMatch(/\.ov-card h3\s*\{[^}]*font-size:\s*var\(--tor-text-base\)/)
+    expect(OVERVIEW_SRC).toMatch(/\.ov-summary h3\s*\{\s*align-self:\s*flex-start;/)
+    expect(OVERVIEW_SRC).not.toMatch(/\.ov-(?:card|summary) h2/)
+  })
+
+  it('the tree\'s fold caret turns on a REAL box: a folded branch\'s wrapper carries the class, never the icon root (B1\'s law; found in the fix round\'s tree pair)', async () => {
+    // two cases under one package: a lone case's chain collapses to one leaf
+    routeApi(/\/testcases$/, envelope([
+      caseItem('c1', 'login', { fullName: 'com.journey.v3.ListTest.login' }),
+      caseItem('c2', 'logout', { fullName: 'com.journey.v3.ListTest.logout' }),
+    ]))
+    routeState.query = { view: 'tree' }
+    const w = mount(CasesView)
+    await flushPromises()
+    const first = w.get('[data-testid="cases-tree"] .tor-list-row.group')
+    const caret = first.get('.row-caret')
+    // a wrapper of its own around the icon, so the rotation has a box
+    expect(caret.element.tagName).toBe('SPAN')
+    expect(caret.find('.tor-icon-allure, svg').exists()).toBe(true)
+    expect(caret.classes()).not.toContain('folded')
+    expect(first.get('.crow-open').attributes('aria-expanded')).toBe('true')
+    await first.get('.crow-open').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="cases-tree"] .tor-list-row.group .row-caret').classes()).toContain('folded')
+    expect(w.get('[data-testid="cases-tree"] .tor-list-row.group .crow-open').attributes('aria-expanded')).toBe('false')
+    w.unmount()
+  })
+
+  it('P1-2: the copy rulings (design 5): the quick filters are button labels in sentence case, the report\'s word where the concept is shared', async () => {
+    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login')]))
+    const w = mount(CasesView)
+    await flushPromises()
+    expect(w.get('[data-testid="pill-failing"]').text()).toBe('Failures')
+    expect(w.get('[data-testid="pill-flaky"]').text()).toBe('Flaky')
+    expect(w.get('[data-testid="pill-muted"]').text()).toBe('Muted')
+    w.unmount()
+  })
+
+  it('P1-2: "Show hidden" is one toggle shape: the label never flips, the state rides aria-pressed', async () => {
+    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login')]))
+    const w = mount(CasesView)
+    await flushPromises()
+    const toggle = w.get('[data-testid="cases-show-hidden"]')
+    expect(toggle.text()).toBe('Show hidden')
+    expect(toggle.attributes('aria-pressed')).toBe('false')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(routeState.query.show).toBe('hidden')
+    const on = w.get('[data-testid="cases-show-hidden"]')
+    expect(on.text()).toBe('Show hidden')
+    expect(on.attributes('aria-pressed')).toBe('true')
+    w.unmount()
+  })
+
+  it('P1-2: the empty titles write "test cases" in two words ("No test cases yet"; the filtered variant likewise)', async () => {
+    routeApi(/\/testcases$/, envelope([]))
+    const w = mount(CasesView)
+    await flushPromises()
+    expect(w.get('.state-title').text()).toBe('No test cases yet')
+    w.unmount()
+    routeState.query = { failing: '1' }
+    const w2 = mount(CasesView)
+    await flushPromises()
+    expect(w2.get('.state-title').text()).toBe('No test cases match these filters')
+    w2.unmount()
+  })
+})
+
+describe('the second fix round of the anatomy lane (the opus UI review of record, round 2)', () => {
+  it('P1: the flaky glyph rides the COUNTS, never the lead (Allure\'s TreeItemInfo order: the trailing info, first beside the duration), in both windows: a flaky row\'s lead is the status and the index alone, so its name column is its neighbours\'', async () => {
+    routeApi(/\/testcases$/, envelope([
+      caseItem('c1', 'login', { fullName: 'com.journey.v3.ListTest.login' }),
+      caseItem('c2', 'retried', { fullName: 'com.journey.v3.ListTest.retried', flaky: true }),
+    ]))
+    // the flat window
+    const w = mount(CasesView)
+    await flushPromises()
+    const flat = w.get('[data-case-row="c2"]')
+    expect(flat.find('.tor-list-row-lead .leaf-marker').exists()).toBe(false)
+    const flatCounts = flat.get('.tor-list-row-counts')
+    const flatMarker = flatCounts.get('.leaf-marker.flaky')
+    // the FIRST child of the counts, ahead of "N runs · ago" (TreeItemInfo's order)
+    expect(flatCounts.element.firstElementChild).toBe(flatMarker.element)
+    expect(flatCounts.text()).toMatch(/^\d+ runs? · /)
+    expect(flatMarker.attributes('title')).toMatch(/^Flaky/)
+    // the 12px icon kept: Allure's mark (lineIconBomb2), aria-hidden
+    expect(flatMarker.find('svg[aria-hidden="true"]').exists()).toBe(true)
+    w.unmount()
+    // the tree window: the leaf (no index) likewise
+    routeState.query = { view: 'tree' }
+    const w2 = mount(CasesView)
+    await flushPromises()
+    const leaf = w2.get('[data-testid="cases-tree"] [data-case-row="c2"]')
+    expect(leaf.find('.tor-list-row-lead .leaf-marker').exists()).toBe(false)
+    const leafCounts = leaf.get('.tor-list-row-counts')
+    expect(leafCounts.element.firstElementChild).toBe(leafCounts.get('.leaf-marker.flaky').element)
+    expect(leafCounts.get('.leaf-marker.flaky').attributes('title')).toMatch(/^Flaky/)
     w2.unmount()
   })
 })

@@ -12,7 +12,8 @@ import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
 import { useSpaceNav } from '@/lib/spaceNav'
 
-import TorEntityId from '@/components/ui/TorEntityId.vue'
+import TorDetailHeader from '@/components/ui/TorDetailHeader.vue'
+import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 import { shortId } from '@/lib/entityId'
 
@@ -48,36 +49,28 @@ watch(
     :class="{ embed }"
     data-testid="case-metrics"
   >
-    <!-- ux-overhaul #7: the "Case › name › Metrics" trail is gone — it
-         duplicated the shell crumb (Projects / project / Test cases).
-         The page keeps its subject: the case NAME as the page title
-         (the shareable URL names what it shows), the id beneath it;
-         ?embed=1 stays chrome-free (the iframe surface). -->
-    <header
+    <!-- THE DETAIL HEAD on TorDetailHeader (add-ui-page-anatomy task
+         3.A2, D13): the case NAME as the page title (the shareable URL
+         names what it shows), the CASE- id chip inline with the full id
+         in its title (D6, rule 7), and the back link "‹ Test case"
+         (the page's own name: the parent is the case page). The
+         kicker "CASE METRICS" and the hand .cm-title rule are retired
+         (L27); the page names itself through its one meta fact,
+         "Metrics" (the fix round's P2-12: with the kicker gone nothing
+         on the page said so). ?embed=1 stays chrome-free (the iframe
+         surface). -->
+    <TorDetailHeader
       v-if="!embed"
-      class="cm-head"
+      :id="caseId"
+      kind="case"
+      :title="caseName || shortId('case', caseId)"
+      :back="{ label: 'Test case', to: { name: 'case-detail', params: { ...projectParams(project), caseId } } }"
+      data-testid="case-metrics-head"
     >
-      <p class="cm-kicker">
-        Case metrics
-      </p>
-      <h1
-        class="cm-title"
-        :title="caseName || caseId"
-      >
-        {{ caseName || shortId('case', caseId) }}
-      </h1>
-      <!-- the id under the title is TorEntityId (S5, §3.7: the raw
-           24-char c-hash is never reader-facing — the short badge +
-           the full id in the title, the entity's own link shape) -->
-      <TorEntityId
-        v-if="caseName"
-        :id="caseId"
-        class="cm-sub"
-        kind="case"
-        action="link"
-        :to="{ name: 'case-detail', params: { ...projectParams(project), caseId } }"
-      />
-    </header>
+      <template #meta>
+        <TorMetaLine :items="['Metrics']" />
+      </template>
+    </TorDetailHeader>
     <MetricHistoryPanel
       :project="project"
       :case-id="caseId"
@@ -96,32 +89,6 @@ watch(
   gap: 0;
   padding: 6px;
 }
-/* the page head (ux-overhaul #7): the case NAME as the page title —
- * the same title/sub pattern as SettingsView (kicker names the page
- * type on a shareable deep link; the mono sub carries the full id) */
-.cm-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.cm-kicker {
-  margin: 0;
-  font-size: var(--tor-text-2xs);
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
-  color: var(--color-text-muted);
-}
-.cm-title {
-  margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-tight);
-  overflow-wrap: anywhere;
-}
-.cm-sub {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
-}
+/* the page head is TorDetailHeader's (the back link, the title, the
+ * id chip); the spacing below it is the primitive's */
 </style>

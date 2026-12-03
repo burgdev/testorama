@@ -106,7 +106,7 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorPaneHeader.vue` | [TorPaneHeader](styleguide/TorPaneHeader.md) | the pane heads' title rules (the two-row Workspace head at level 1, the level-2 pane and Settings topic heading) |
 | `ui/TorDetailHeader.vue` | [TorDetailHeader](styleguide/TorDetailHeader.md) | the detail heads (the back link, the title, the id chip, the status chip, the meta line, the tabs) |
 | `ui/TorFilterBar.vue` | [TorFilterBar](styleguide/TorFilterBar.md) | the hand filter rows (search, quick, status in the report's order; one `TorFilter` per bar) |
-| `ui/TorListRow.vue` | [TorListRow](styleguide/TorListRow.md) | the thirteen native row tags of the nine row files (a slot container: the host's order, the host's lines, both heights stated) |
+| `ui/TorListRow.vue` | [TorListRow](styleguide/TorListRow.md) | the thirteen native row tags of the nine row files (a slot container: the host's order, the host's lines, both heights stated; `hang`, off by default, makes the parts line 1 leads with a column spanning both lines, so line 2 starts under the title) |
 | `ui/TorSection.vue` | [TorSection](styleguide/TorSection.md) | the uppercase eyebrow section cards (one heading case, the count badge, the rule between sections) |
 
 The layer stack (`ui/layers.ts`) and the router binding
