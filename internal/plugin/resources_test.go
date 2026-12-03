@@ -20,6 +20,7 @@ func TestValidateCapabilityStringCanonicalOnly(t *testing.T) {
 	for _, canonical := range []string{
 		CapResultsFormat, CapDefectsTemplate, CapAnalyticsCollector,
 		CapResultsTransform, CapRequestsGate, CapEventsObserve,
+		CapTriageDetector, CapTriageRules,
 	} {
 		got, err := ValidateCapabilityString(canonical)
 		if err != nil || got != canonical {

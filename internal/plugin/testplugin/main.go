@@ -40,7 +40,21 @@
 // detect / convert over a synthetic format "testplugin.fmt":
 //
 // TESTPLUGIN_FORMATS=1        enable; caps gain provider:results.format
-// TESTPLUGIN_API=1.1.0        initialize answer api (default 1.0.0)
+//
+//	(format.describe answers one descriptor per
+//	format id the double's OWN manifest declares,
+//	read from TESTORAMA_PLUGIN_DIR's plugin.yaml;
+//	testplugin.fmt when it declares none)
+//
+// TESTPLUGIN_API=1.1.0        the HIGHEST plugin API the double answers
+//
+//	(default: the host's current version, read
+//	from TESTORAMA_PLUGIN_API, else 1.3.0; the
+//	answer is clamped to the host's proposal,
+//	so a 1.0.0 host still gets the 1.0.0 exact
+//	echo; set 1.0.0 explicitly to pin the
+//	1.0.0 answer against a newer host)
+//
 // TESTPLUGIN_EXTRA_CAPS=cap1,cap2
 //
 //	report EXTRA capabilities beyond the
@@ -206,6 +220,47 @@
 //	                                 describe of every spawn after the
 //	                                 FIRST is altered (F4, F5, F6)
 //
+// Rules-provider surface (add-plugin-supplied-rules):
+// TESTPLUGIN_RULES switches the double's rules behaviors. Empty (the
+// default) = no rules surface (the capability is not reported). Any
+// value adds provider:triage.rules to the reported capabilities and
+// raises the initialize answer's api floor to 1.3.0 (the minor the rules
+// wire appeared in). The double's registration-time method log is
+// TESTPLUGIN_RULES_REQUEST_LOG.
+//
+//	ok (ok:N)           lawful: N rules (default 1, at most 100), keys
+//	                     rule-1..rule-N, a compiling pair each
+//	garbage-structural  the answer is refused whole; the shape is
+//	                     TESTPLUGIN_RULES_GARBAGE
+//	garbage-content     three entries, the SECOND dropped; the defect is
+//	                     TESTPLUGIN_RULES_GARBAGE
+//	target-field        the first entry carries a refused field
+//	                     (TESTPLUGIN_RULES_FIELD, default targetDefectId)
+//	hang                H-row: detector.rules never answers (the call
+//	                     budget must bound the spawn, and nothing may
+//	                     count on the breaker)
+//
+//	TESTPLUGIN_RULES_GARBAGE (garbage-structural):
+//	  not-object | rules-missing | rules-null | rules-not-list |
+//	  too-many (101 entries) | duplicate-key | malformed-key |
+//	  name-missing | oversize (4 MiB + 16 of lawful shape)
+//
+//	TESTPLUGIN_RULES_GARBAGE (garbage-content):
+//	  regex-no-compile | regex-too-long | pair-empty | name-newline |
+//	  name-over-80 | description-over-400 |
+//	  unknown-field (LAWFUL: an unknown field is tolerated and stored) |
+//	  all-dropped (EVERY entry garbage: the answer is refused) |
+//	  empty-list (LAWFUL: {"rules": []}, the hook fires with no rule)
+//
+//	TESTPLUGIN_RULES_FIELD=f        the refused field of target-field:
+//	                                 targetDefectId | target | defectId |
+//	                                 mode | autoMerge | priority
+//	TESTPLUGIN_RULES_REQUEST_LOG=p  appends one line per registration-time
+//	                                 method the double sees, in order:
+//	                                 initialized, detector.describe,
+//	                                 detector.rules (the oracle of "asked
+//	                                 once per spawn, after initialized")
+//
 // See examples/plugins/hello for the human-facing reference plugin.
 package main
 
@@ -219,6 +274,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -236,6 +292,18 @@ const (
 	capProviderDetector = "provider:triage.detector"
 	detectorWireMinAPI  = "1.2.0"
 	defaultDetectorType = "failing-file"
+	capProviderRules    = "provider:triage.rules"
+	rulesWireMinAPI     = "1.3.0"
+	// currentAPI mirrors the host's PluginAPI (internal/plugin/protocol.go):
+	// the double's default answer, so every fixture that declares a
+	// capability over it without TESTPLUGIN_API negotiates the host's
+	// current version — the version a real plugin answering "the highest
+	// I implement, clamped to the host's proposal" negotiates. The host's
+	// own environment carries the live value (TESTORAMA_PLUGIN_API), which
+	// wins over this mirror; a raw driver without it gets the mirror.
+	currentAPI       = "1.3.0"
+	rulesResponseCap = detectResponseCap
+	rulesPerAnswer   = 100
 )
 
 // orphanGuard bounds every wait in this double that is meant to be ended
@@ -283,6 +351,10 @@ func main() {
 	if det.mode != "" {
 		caps = append(caps, capProviderDetector)
 	}
+	rules := newRulesDouble(os.Getenv("TESTPLUGIN_RULES"), os.Getenv("TESTPLUGIN_RULES_GARBAGE"))
+	if rules.mode != "" {
+		caps = append(caps, capProviderRules)
+	}
 	// crash-once without its spawn counter is a fixture trap, not a
 	// plugin that never recovers: refuse to start, naming the variable.
 	if det.mode == "crash-once" && det.spawnFile == "" {
@@ -303,9 +375,19 @@ func main() {
 			}
 		}
 	}
-	api := "1.0.0"
-	if v := os.Getenv("TESTPLUGIN_API"); v != "" {
-		api = v
+	// The double answers the highest version it implements, within the
+	// host's proposal (the version law). TESTPLUGIN_API pins that highest
+	// version for a fixture (1.0.0 ONLY when it says so: a double at the
+	// 1.0.0 answer would be refused by a 1.3.0 host for every capability
+	// that needs a later minor); unset, it is the host's CURRENT version
+	// from the environment the host builds (TESTORAMA_PLUGIN_API), else
+	// the mirror constant — so a fixture that declares provider:results.format
+	// over the double negotiates the current version and registers through
+	// format.describe like a real plugin, never through the removed 1.0.x
+	// call (add-plugin-supplied-rules, REVIEW ROUND 1, FIX 7).
+	api := os.Getenv("TESTPLUGIN_API")
+	if api == "" {
+		api = envOr("TESTORAMA_PLUGIN_API", currentAPI)
 	}
 	if mode == "wrongapi" {
 		api = "2.0.0"
@@ -313,9 +395,12 @@ func main() {
 	// A detector double speaks at least the detector wire's minor: a
 	// manifest declaring the capability with a 1.0.0 answer would never
 	// be asked to describe (the host skips describe below 1.2.0) — a
-	// confusing fixture, never a test's intent.
+	// confusing fixture, never a test's intent. A rules double, the same.
 	if det.mode != "" && api < detectorWireMinAPI {
 		api = detectorWireMinAPI
+	}
+	if rules.mode != "" && api < rulesWireMinAPI {
+		api = rulesWireMinAPI
 	}
 	// hostAPI is the initialize params' api, extracted below (the
 	// version law: a 1.1.0-capable double still answers a 1.0.0 host
@@ -341,6 +426,10 @@ func main() {
 			continue
 		}
 		if req.Method == "" || req.ID == nil {
+			// initialized is a notification on the real wire: the registration
+			// log records it here (the request-shaped case below is the
+			// tolerated oddity).
+			rules.noteMethod(req.Method)
 			if req.Method == "shutdown" {
 				_ = out.Flush()
 				os.Exit(0)
@@ -405,6 +494,7 @@ func main() {
 			}
 		case "initialized":
 			// notification in the real protocol; harmless if sent as request
+			rules.noteMethod("initialized")
 			respond(out, req.ID, map[string]any{})
 		case "health.check":
 			if mode == "hang" {
@@ -439,10 +529,8 @@ func main() {
 				fmt.Fprintln(os.Stderr, "testplugin: simulated crash")
 				os.Exit(1)
 			}
-		case "importFormats.list":
-			respond(out, req.ID, map[string]any{
-				"formats": []map[string]any{{"id": "testplugin.fmt", "name": "Testplugin format"}},
-			})
+		case "format.describe":
+			respond(out, req.ID, map[string]any{"formats": describedFormats()})
 			_ = out.Flush()
 			if mode == "stallreads" {
 				// Registration is done; NOW go deaf. The next host write
@@ -450,13 +538,6 @@ func main() {
 				// respect its call budget instead of wedging the writer.
 				waitUntilKilled() // alive but deaf: stdin is never read again
 			}
-		case "format.describe":
-			respond(out, req.ID, map[string]any{
-				"formats": []map[string]any{{
-					"id": "testplugin.fmt", "name": "Testplugin format", "priority": 50,
-					"hints": []string{"marker file"},
-				}},
-			})
 		case "format.detect":
 			{
 				var p struct {
@@ -550,6 +631,7 @@ func main() {
 			// The registration call (once per spawn). describe-hang swallows
 			// it; describe-garbage answers a refused shape; otherwise the
 			// lawful describe (altered on a respawn when the fixture asks).
+			rules.noteMethod("detector.describe")
 			switch det.mode {
 			case "describe-hang":
 				continue
@@ -580,6 +662,9 @@ func main() {
 			}
 		case "detector.detect":
 			det.detect(out, req.ID, req.Params)
+		case "detector.rules":
+			rules.noteMethod("detector.rules")
+			rules.answer(out, req.ID)
 		default:
 			rpcError(out, req.ID, -32601, "method not found: "+req.Method)
 		}
@@ -587,6 +672,50 @@ func main() {
 		_ = handshaken
 	}
 }
+
+// describedFormats is the double's registration-time answer: one
+// descriptor per format id ITS OWN manifest declares. The host requires
+// format.describe to stay within the manifest's `formats:` declaration
+// (a plugin may not invent formats the operator never approved at load),
+// and a fixture's manifest may name any id (internal/server's hung
+// fail-closed fixture copies hello's `formats: [hello.fmt]` over this
+// double); under the removed 1.0.x adapter the double's fixed id slipped
+// through unchecked, under format.describe it would be refused. The
+// declaration is read from TESTORAMA_PLUGIN_DIR's plugin.yaml by a line
+// scan (the double has no YAML library and needs none for the one shape
+// every fixture writes); unreadable, undeclared or unparsable, the
+// double answers its own testplugin.fmt.
+func describedFormats() []map[string]any {
+	ids := []string{"testplugin.fmt"}
+	if dir := os.Getenv("TESTORAMA_PLUGIN_DIR"); dir != "" {
+		//nolint:gosec // TESTORAMA_PLUGIN_DIR is the host-created plugin directory the double runs from (the double only reads its own manifest)
+		if raw, err := os.ReadFile(filepath.Join(dir, "plugin.yaml")); err == nil {
+			if m := manifestFormatsLine.FindSubmatch(raw); m != nil {
+				var declared []string
+				for _, id := range strings.Split(string(m[1]), ",") {
+					if id = strings.Trim(strings.TrimSpace(id), `"'`); id != "" {
+						declared = append(declared, id)
+					}
+				}
+				if len(declared) > 0 {
+					ids = declared
+				}
+			}
+		}
+	}
+	out := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		name := "Testplugin format"
+		if id != "testplugin.fmt" {
+			name += " " + id
+		}
+		out = append(out, map[string]any{"id": id, "name": name, "priority": 50, "hints": []string{"marker file"}})
+	}
+	return out
+}
+
+// manifestFormatsLine finds a manifest's `formats: [a, b]` line.
+var manifestFormatsLine = regexp.MustCompile(`(?m)^\s*formats:\s*\[([^\]]*)\]`)
 
 func respond(out *bufio.Writer, id *int64, result any) {
 	raw, _ := json.Marshal(result)
@@ -1318,6 +1447,205 @@ func writeOversizeLine(out *bufio.Writer, id int64) {
 		_, _ = out.WriteString(chunk[:minInt(len(chunk), detectorWireLine+16-written)])
 	}
 	_ = out.Flush()
+}
+
+// --- the rules double (add-plugin-supplied-rules) ---
+//
+// The proposed-rules surface: TESTPLUGIN_RULES selects the behavior,
+// TESTPLUGIN_RULES_GARBAGE the shape within the garbage behaviors, the
+// file header documents every knob. The LAWFUL answer is deterministic:
+// rule i carries a compiling pair, so two spawns of one plugin answer
+// the same set (the idempotent-booking premise of a later zone).
+
+type rulesDouble struct {
+	mode    string
+	variant string // TESTPLUGIN_RULES_GARBAGE
+	field   string // TESTPLUGIN_RULES_FIELD (target-field)
+	reqLog  string // TESTPLUGIN_RULES_REQUEST_LOG
+	calls   int    // detector.rules calls seen
+}
+
+func newRulesDouble(mode, variant string) *rulesDouble {
+	return &rulesDouble{
+		mode:    mode,
+		variant: variant,
+		field:   envOr("TESTPLUGIN_RULES_FIELD", "targetDefectId"),
+		reqLog:  os.Getenv("TESTPLUGIN_RULES_REQUEST_LOG"),
+	}
+}
+
+// noteMethod appends one registration-time method name to the request
+// log, in arrival order (the oracle of "once per spawn, after
+// initialized, after the detector describe"). No log configured: a no-op.
+func (r *rulesDouble) noteMethod(method string) {
+	if r.reqLog == "" {
+		return
+	}
+	//nolint:gosec // TESTPLUGIN_RULES_REQUEST_LOG names a test fixture path the test itself supplies (the double only appends to it)
+	if f, err := os.OpenFile(r.reqLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+		_, _ = f.Write([]byte(method + "\n"))
+		_ = f.Close()
+	}
+}
+
+// lawfulRule is rule i as the lawful answer carries it.
+func lawfulRule(i int) map[string]any {
+	return map[string]any{
+		"key":         fmt.Sprintf("rule-%d", i),
+		"name":        fmt.Sprintf("Rule %d", i),
+		"description": fmt.Sprintf("The test double's rule %d.", i),
+		"messageRe":   fmt.Sprintf("^timeout in step %d$", i),
+		"traceRe":     fmt.Sprintf("at step-%d", i),
+	}
+}
+
+// answer writes one detector.rules response per the mode. hang leaves
+// the call unanswered and keeps reading.
+func (r *rulesDouble) answer(out *bufio.Writer, id *int64) {
+	r.calls++
+	if r.mode == "hang" {
+		return // never answers; the call budget bounds the spawn
+	}
+	respond(out, id, r.result(id))
+	_ = out.Flush()
+}
+
+// result builds the answer document of the mode.
+func (r *rulesDouble) result(id *int64) any {
+	switch r.mode {
+	case "garbage-structural":
+		return r.garbageStructural(id)
+	case "garbage-content":
+		return r.garbageContent()
+	case "target-field":
+		rule := lawfulRule(1)
+		rule[r.field] = refusedFieldValue(r.field)
+		return map[string]any{"rules": []any{rule, lawfulRule(2)}}
+	default: // ok, ok:N
+		n := 1
+		if strings.HasPrefix(r.mode, "ok:") {
+			if v, err := strconv.Atoi(strings.TrimPrefix(r.mode, "ok:")); err == nil {
+				n = v
+			}
+		}
+		rules := make([]any, 0, n)
+		for i := 1; i <= n; i++ {
+			rules = append(rules, lawfulRule(i))
+		}
+		return map[string]any{"rules": rules}
+	}
+}
+
+// refusedFieldValue is the value the target-field mode puts on the
+// refused field: plausible, and irrelevant — the field's presence is
+// what refuses the answer, the value is never echoed.
+func refusedFieldValue(field string) any {
+	switch field {
+	case "autoMerge":
+		return true
+	case "priority":
+		return 100
+	case "mode":
+		return "replace"
+	default: // targetDefectId, target, defectId
+		return "DFC-01HZZZZZZZZZZZZZZZZZZZZZZZ"
+	}
+}
+
+// garbageStructural builds the answers the host must refuse WHOLE
+// (design R-R2's structural list), one shape per variant. An unknown
+// variant answers the lawful single rule.
+func (r *rulesDouble) garbageStructural(id *int64) any {
+	// rules builds the answer over its entries; called with none it is
+	// {"rules": []} (a variadic called empty is nil, which would marshal
+	// as null — a REFUSED shape, never this one).
+	rules := func(entries ...any) map[string]any {
+		if entries == nil {
+			entries = []any{}
+		}
+		return map[string]any{"rules": entries}
+	}
+	switch r.variant {
+	case "not-object": // a JSON array where the object should be
+		return json.RawMessage("[]")
+	case "rules-missing":
+		return map[string]any{}
+	case "rules-null":
+		return map[string]any{"rules": nil}
+	case "rules-not-list":
+		return map[string]any{"rules": map[string]any{"key": "rule-1"}}
+	case "too-many":
+		entries := make([]any, 0, rulesPerAnswer+1)
+		for i := 1; i <= rulesPerAnswer+1; i++ {
+			entries = append(entries, lawfulRule(i))
+		}
+		return rules(entries...)
+	case "duplicate-key":
+		return rules(lawfulRule(1), lawfulRule(1))
+	case "malformed-key":
+		rule := lawfulRule(1)
+		rule["key"] = "Bad_Key"
+		return rules(rule)
+	case "name-missing":
+		rule := lawfulRule(1)
+		delete(rule, "name")
+		return rules(rule, lawfulRule(2))
+	case "oversize": // lawful shape over the 4 MiB parse cap
+		doc := rules(lawfulRule(1))
+		doc["pad"] = strings.Repeat("x", rulesResponseCap+16)
+		return doc
+	}
+	_ = id
+	return rules(lawfulRule(1))
+}
+
+// garbageContent builds the answers whose SECOND entry (of three) is
+// content garbage the host must DROP, leaving the first and the third
+// (design R-R2's content list), plus the two lawful shapes the content
+// law must not refuse: an unknown field (tolerated) and the empty list.
+// all-dropped makes every entry garbage: the host must refuse. An
+// unknown variant answers three lawful rules.
+func (r *rulesDouble) garbageContent() any {
+	// rules builds the answer over its entries; called with none it is
+	// {"rules": []} (a variadic called empty is nil, which would marshal
+	// as null — a REFUSED shape, never this one).
+	rules := func(entries ...any) map[string]any {
+		if entries == nil {
+			entries = []any{}
+		}
+		return map[string]any{"rules": entries}
+	}
+	bad := lawfulRule(2)
+	switch r.variant {
+	case "regex-no-compile":
+		bad["messageRe"] = "(unclosed"
+		return rules(lawfulRule(1), bad, lawfulRule(3))
+	case "regex-too-long":
+		bad["messageRe"] = strings.Repeat("a", (2<<10)+1)
+		return rules(lawfulRule(1), bad, lawfulRule(3))
+	case "pair-empty":
+		bad["messageRe"], bad["traceRe"] = "", ""
+		return rules(lawfulRule(1), bad, lawfulRule(3))
+	case "name-newline":
+		bad["name"] = "Rule\n2"
+		return rules(lawfulRule(1), bad, lawfulRule(3))
+	case "name-over-80":
+		bad["name"] = strings.Repeat("n", 81)
+		return rules(lawfulRule(1), bad, lawfulRule(3))
+	case "description-over-400":
+		bad["description"] = strings.Repeat("d", 401)
+		return rules(lawfulRule(1), bad, lawfulRule(3))
+	case "unknown-field": // LAWFUL: the wire tolerates what it does not know
+		bad["future"] = map[string]any{"x": 1}
+		return rules(lawfulRule(1), bad, lawfulRule(3))
+	case "all-dropped":
+		first, second := lawfulRule(1), lawfulRule(2)
+		first["traceRe"], second["messageRe"] = "(", "["
+		return rules(first, second)
+	case "empty-list": // LAWFUL: the plugin proposes nothing this spawn
+		return rules()
+	}
+	return rules(lawfulRule(1), lawfulRule(2), lawfulRule(3))
 }
 
 func envOr(key, def string) string {

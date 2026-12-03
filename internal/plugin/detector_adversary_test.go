@@ -335,10 +335,12 @@ func describeRefusalStates(sink *auditSink) []string {
 
 // The capability, its methods and the resource are in the registry at
 // plugin API 1.2.0; the host range is unchanged, so every existing
-// plugin keeps loading.
+// plugin keeps loading. The host's CURRENT version is pinned here since
+// add-plugin-supplied-rules bumped it to 1.3.0 (TestRulesCapabilityInProtocolReference
+// pins that bump's own capability beside it).
 func TestDetectorCapabilityInProtocolReference(t *testing.T) {
-	if PluginAPI != "1.2.0" {
-		t.Fatalf("PluginAPI = %q, want 1.2.0", PluginAPI)
+	if PluginAPI != "1.3.0" {
+		t.Fatalf("PluginAPI = %q, want 1.3.0", PluginAPI)
 	}
 	if PluginAPIRange != ">=1.0.0 <2.0.0" {
 		t.Fatalf("the host range changed: %q", PluginAPIRange)
@@ -388,15 +390,17 @@ func TestDetectorCapabilityInProtocolReference(t *testing.T) {
 		}
 	}
 	// The env a plugin receives names the current API.
-	if !strings.Contains(strings.Join(envForPlugin("x", "/d", nil), "\n"), "TESTORAMA_PLUGIN_API=1.2.0") {
-		t.Fatal("the plugin environment does not carry the 1.2.0 API")
+	if !strings.Contains(strings.Join(envForPlugin("x", "/d", nil), "\n"), "TESTORAMA_PLUGIN_API="+PluginAPI) {
+		t.Fatal("the plugin environment does not carry the current API")
 	}
 }
 
-// An old 1.0.0 plugin loads unchanged on the 1.2.0 host: the recorded
+// An old 1.0.0 plugin loads unchanged on the current host: the recorded
 // 1.0.0 bytes are the oracle (the sh stub where a shell exists, the
-// double at its 1.0.0 answer elsewhere); it negotiates 1.0.0, is never
-// asked to describe, and owns no detector.
+// double at its explicit 1.0.0 answer elsewhere); it negotiates 1.0.0,
+// is never asked to describe, and owns no detector. The recorded plugin
+// carries no format capability: since plugin API 1.3.0 a 1.0.0 FORMAT
+// plugin is refused (compat_test.go, TestImportFormatsListRemovedAt130).
 func TestDetectorOld100PluginLoadsUnchanged(t *testing.T) {
 	manifest := `
 id: testorama.testplugin
@@ -404,20 +408,24 @@ name: Testplugin
 version: 1.0.0
 api: "=1.0.0"
 entrypoint: ./testplugin
-capabilities: [provider:results.format]
+capabilities: [hook:results.transform, provider:defects.template, hook:requests.gate]
 `
 	var h *Host
 	var err error
 	if runtimeGOOS() != "windows" {
-		h, err = startCompatHost(t, manifest, stub100Script(t))
+		stub, _ := stub100Script(t, fixtureInitializeResult100)
+		h, err = startCompatHost(t, manifest, stub)
 	} else {
 		h, err = compatEnvHost(t, manifest, map[string]string{"TESTPLUGIN_API": "1.0.0"})
 	}
 	if err != nil {
-		t.Fatalf("a 1.0.0 plugin must load on the 1.2.0 host: %v", err)
+		t.Fatalf("a 1.0.0 plugin must load on the %s host: %v", PluginAPI, err)
 	}
 	if got := h.find("testorama.testplugin").negotiatedAPI(); got != "1.0.0" {
 		t.Fatalf("negotiated %q, want 1.0.0", got)
+	}
+	if detState(h) != StateRunning {
+		t.Fatalf("a 1.0.0 plugin runs: state %s", detState(h))
 	}
 	if len(h.DetectorProviders()) != 0 {
 		t.Fatal("a plugin without the detector capability exposes no detector provider")

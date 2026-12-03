@@ -49,9 +49,16 @@ import (
 //	         detector.describe (the registration-time descriptor set)
 //	         and detector.detect (batched, Keys-only, never an
 //	         identity); the manifest `detectors:` declaration.
+//	v1.3.0 — add-plugin-supplied-rules: provider:triage.rules;
+//	         detector.rules (the plugin's proposed tier-0 rules, asked
+//	         once per spawn after initialized, carrying no identity and
+//	         no target). The 1.0.x importFormats.list adapter is REMOVED
+//	         with this minor (the deprecation law's due removal): a
+//	         provider:results.format plugin negotiating below 1.1.0 is
+//	         refused at spawn, the removal named.
 const (
 	// PluginAPI is the host's CURRENT plugin API version.
-	PluginAPI = "1.2.0"
+	PluginAPI = "1.3.0"
 	// PluginAPIRange is the range of plugin API versions this host can
 	// speak (major-pinned).
 	PluginAPIRange = ">=1.0.0 <2.0.0"
@@ -59,22 +66,21 @@ const (
 
 // Wire method names.
 const (
-	MethodInitialize     = "initialize"      // request
-	NotifInitialized     = "initialized"     // notification
-	MethodHealthCheck    = "health.check"    // request
-	MethodTransformApply = "transform.apply" // request
-	// MethodImportFormatsList is DEPRECATED (add-plugin-platform):
-	// replaced by format.describe. The host calls it only on plugins
-	// negotiated at 1.0.x (the one-cycle compat adapter); it is removed
-	// on the standard schedule (two protocol minors: MethodDeprecationsRemovedIn).
-	MethodImportFormatsList = "importFormats.list"    // request (deprecated)
-	MethodIssuePrefill      = "issueTemplate.prefill" // request
-	MethodRequestEvent      = "requestEvent.handle"   // request
+	MethodInitialize     = "initialize"            // request
+	NotifInitialized     = "initialized"           // notification
+	MethodHealthCheck    = "health.check"          // request
+	MethodTransformApply = "transform.apply"       // request
+	MethodIssuePrefill   = "issueTemplate.prefill" // request
+	MethodRequestEvent   = "requestEvent.handle"   // request
 	// MethodDeprecationsRemovedIn is the plugin API minor where deprecated
 	// WIRE METHODS die (the deprecation law: two protocol minors after
-	// the deprecation). importFormats.list is the only deprecated method
-	// today. Capability-name aliases are NOT covered: they were dropped
-	// outright in alpha (resources.go).
+	// the deprecation). The one deprecated method, the 1.0.x format
+	// registration call, was REMOVED at 1.3.0 together with the host's
+	// one-cycle adapter for it: no method is deprecated today, and a
+	// format plugin that negotiates below 1.1.0 is refused at spawn with
+	// the removal named (DeprecatedMethodRemovedError). Capability-name
+	// aliases are NOT covered: they were dropped outright in alpha
+	// (resources.go).
 	MethodDeprecationsRemovedIn = "1.3.0"
 	// MethodEventDeliver pushes one routed event to a subscribed plugin
 	// (add-notifications). A REQUEST, not a notification: the response is
@@ -109,6 +115,16 @@ const (
 	// NOT honored for detector.detect (its deadline never moves).
 	MethodDetectorDescribe = "detector.describe" // request → DetectorDescribeResult
 	MethodDetectorDetect   = "detector.detect"   // request → DetectorDetectResult
+
+	// Rules provider (gated by provider:triage.rules; plugin API 1.3.0,
+	// add-plugin-supplied-rules). A host→plugin request, asked ONCE per
+	// process spawn after initialized (and after the detector describe
+	// when the plugin declares both): the plugin's proposed tier-0 rules.
+	// The params are {} — no project, org, case, result or defect id
+	// crosses in either direction; a rules plugin supplies a static set.
+	// A refused answer is a protocol error that costs the plugin its rules
+	// for that spawn and nothing else: its other capabilities keep running.
+	MethodDetectorRules = "detector.rules" // request → DetectorRulesResult
 
 	// NotifProgress (plugin→host, during format.convert): resets the
 	// convert's deadline. A healthy long convert must never trip the
@@ -262,18 +278,15 @@ type transformResult struct {
 
 // --- import formats (add-remote-import D1: registry hook) ------------------------
 
-// ImportFormat is one registered import format descriptor. The actual
-// Format implementation (Sniff/Import) is host-side plumbing owned by
-// the remote-import change; plugins register IDs there.
+// ImportFormat is the id/name pair of one registered import format (the
+// aggregation Host.ImportFormats answers; FormatRegistrations carries the
+// full descriptors). The actual Format implementation (Sniff/Import) is
+// host-side plumbing owned by the remote-import change; plugins register
+// IDs there. Since plugin API 1.3.0 every format plugin registers through
+// format.describe: the 1.0.x id/name registration call is gone.
 type ImportFormat struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-}
-
-// importFormatsResult answers importFormats.list (DEPRECATED: kept
-// one protocol cycle for 1.0.x plugins; format.describe replaces it).
-type importFormatsResult struct {
-	Formats []ImportFormat `json:"formats"`
 }
 
 // --- format conversion (add-plugin-platform; provider:results.format) ------------
@@ -632,4 +645,39 @@ type DetectorDetectEntry struct {
 type DetectorFact struct {
 	Type string `json:"type"`
 	Key  string `json:"key"`
+}
+
+// --- rules provider (add-plugin-supplied-rules; provider:triage.rules) ---
+//
+// A rules plugin PROPOSES tier-0 rules (custom patterns) and never
+// activates them: every proposal lands per project as an inactive,
+// waiting row a human accepts, or the project admin's opt-in merges
+// under a fence. The wire is therefore standalone-only by construction:
+// an entry carries a stable key, a label, an optional description and a
+// regex pair, and NOTHING else — a target, a mode, the routing flag or a
+// priority is refused by PRESENCE (host.go), so a plugin can never say
+// "replace over that defect" or "attach directly" on the wire.
+
+// DetectorRulesResult answers detector.rules: the plugin's proposed
+// rules for this spawn. At most RulesMaxPerAnswer entries; an empty list
+// is a valid answer (the plugin proposes nothing this spawn).
+type DetectorRulesResult struct {
+	Rules []RuleProposal `json:"rules"`
+}
+
+// RuleProposal is one proposed rule as the plugin answers it (and as the
+// validated set is stored and reported through Options.OnDetectorRules).
+// Key matches the detector id shape (^[a-z0-9][a-z0-9-]{0,63}$) and is
+// unique in the answer; Name is required, single-line, at most
+// DetectorNameCap bytes; Description at most DetectorDescriptionCap
+// bytes, both under the detector text law; each regex at most
+// RulesRegexCap bytes and compiling under the host's engine; the pair
+// is never both empty. Target, mode, flag and priority do not exist on
+// this shape: they are the human's at accept, never the plugin's.
+type RuleProposal struct {
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	MessageRe   string `json:"messageRe"`
+	TraceRe     string `json:"traceRe,omitempty"`
 }
