@@ -688,7 +688,13 @@ func (p *pluginState) supervise(gen uint64) {
 		// counts one crash and restarts with backoff (or opens the breaker);
 		// a stop or a plain disable still ends the loop without a crash.
 		detail := pr.deathDetail()
-		death := fmt.Errorf("process exited unexpectedly: %v", pr.deathErr) // read after Dead: ordered by the channel close
+		// deathErr is nil on a clean exit (status 0), and %w of nil prints
+		// "%!w(<nil>)": the wrap is taken only for a real cause, so the text
+		// stays byte-identical in both cases.
+		death := fmt.Errorf("process exited unexpectedly: %v", pr.deathErr) //nolint:errorlint // R-LR-6: a nil deathErr (a clean exit) has no cause to wrap; the real-cause branch below wraps
+		if pr.deathErr != nil {                                             // read after Dead: ordered by the channel close
+			death = fmt.Errorf("process exited unexpectedly: %w", pr.deathErr)
+		}
 		counted, tripped := p.countDeath(gen, pr, death)
 		if !counted {
 			return // stale, or killed by the breaker/disable/stop path

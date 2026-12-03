@@ -538,7 +538,7 @@ func TestDetect(t *testing.T) {
 	}
 	// Directory detection walks to the feature file.
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join("testdata", "oracle", "reference", "names", "wellDefined.json"))

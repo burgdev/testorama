@@ -228,3 +228,14 @@ func shellEntryPoints(t *testing.T) (js, css string) {
 	}
 	return m.MainJS, m.MainCSS
 }
+
+// TestParseI64GarbageIsZero pins parseI64's contract (R-LR-5, the
+// explicit discard): "" and garbage answer 0, like the mount's own parse
+// (routes_reports.go), so the Sscanf error carries nothing on this path.
+func TestParseI64GarbageIsZero(t *testing.T) {
+	for in, want := range map[string]int64{"": 0, " 7 ": 7, "v3": 0, "12x": 12, "-4": -4} {
+		if got := parseI64(in); got != want {
+			t.Errorf("parseI64(%q) = %d, want %d", in, got, want)
+		}
+	}
+}

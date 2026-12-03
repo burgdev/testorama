@@ -15,12 +15,12 @@ import (
 func TestPayloadRefPathConfinement(t *testing.T) {
 	dir := t.TempDir()
 	dataDir := filepath.Join(dir, "Data")
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	// a legitimate store file exists
 	legit := filepath.Join(dataDir, "data.0~abc123")
-	if err := os.WriteFile(legit, []byte("payload"), 0o644); err != nil {
+	if err := os.WriteFile(legit, []byte("payload"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -52,7 +52,7 @@ func TestPayloadRefPathConfinement(t *testing.T) {
 
 	t.Run("a symlink planted in Data cannot escape", func(t *testing.T) {
 		outside := filepath.Join(t.TempDir(), "secret.txt")
-		if err := os.WriteFile(outside, []byte("secret"), 0o644); err != nil {
+		if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		link := filepath.Join(dataDir, "data.0~link")

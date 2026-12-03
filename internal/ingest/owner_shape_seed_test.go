@@ -201,11 +201,14 @@ func timeQuery(ctx context.Context, t *testing.T, d *db.DB, name, q string) {
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
+	defer rows.Close()
 	n := 0
 	for rows.Next() {
 		n++
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	fmt.Printf("query %-24s %12s (%d rows)\n", name, time.Since(start).Truncate(time.Microsecond), n)
 }
 

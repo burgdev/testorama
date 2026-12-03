@@ -358,6 +358,7 @@ func TestDerivedPropsIncremental(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var k, v string
 		var num sql.NullFloat64
@@ -369,7 +370,6 @@ func TestDerivedPropsIncremental(t *testing.T) {
 			num   sql.NullFloat64
 		}{v, num}
 	}
-	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}

@@ -358,12 +358,12 @@ func Reconcile(ctx context.Context, d *db.DB, log *slog.Logger) (fixes, drifted 
 	if qerr != nil {
 		return 0, 0, fmt.Errorf("blobledger: reconcile drift scan: %w", qerr)
 	}
+	defer rows.Close()
 	var examples []string
 	for rows.Next() {
 		var h string
 		var have, want int64
 		if serr := rows.Scan(&h, &have, &want); serr != nil {
-			rows.Close()
 			return 0, 0, serr
 		}
 		drifted++
@@ -372,10 +372,8 @@ func Reconcile(ctx context.Context, d *db.DB, log *slog.Logger) (fixes, drifted 
 		}
 	}
 	if rerr := rows.Err(); rerr != nil {
-		rows.Close()
 		return 0, 0, rerr
 	}
-	rows.Close()
 	if drifted > 0 {
 		log.Warn("blobledger: ledger drift reconciled", "hashes", drifted, "examples", strings.Join(examples, ", "))
 	}

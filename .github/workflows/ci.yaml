@@ -26,6 +26,17 @@ jobs:
           curl -fsSL
           https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
           | sudo tar xz -C /usr/local/bin just
+      # sqlc, the pinned generator of internal/db/queries: `just check`
+      # runs its _sqlc-check leg (sqlc diff on the committed tree; openspec
+      # fix-sqlc-generate). The release tarball, sha256-pinned (sqlc
+      # publishes no checksums file: the pin is ours); `go install` would
+      # compile pg_query_go's C for minutes per run.
+      - name: Install sqlc (pinned; the generated-SQL pin)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sqlc.tgz" https://github.com/sqlc-dev/sqlc/releases/download/v1.30.0/sqlc_1.30.0_linux_amd64.tar.gz
+          echo "468aecee071bfe55e97fcbcac52ea0208eeca444f67736f3b8f0f3d6a106132e  $RUNNER_TEMP/sqlc.tgz" | sha256sum -c -
+          sudo tar xzf "$RUNNER_TEMP/sqlc.tgz" -C /usr/local/bin sqlc
+          sqlc version
       # ── The node toolchain for BOTH tiers (openspec add-test-strategy,
       # design 9.1, the correction of 2026-11-28): pnpm, node, the web
       # dependencies and the docs-site dependencies install on PULL

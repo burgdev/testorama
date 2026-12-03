@@ -426,7 +426,7 @@ func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID st
 		}
 		inList := strings.Join(ph, ",")
 		// Registry half: the stored-row hashes.
-		rows, qerr := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		rows, qerr := s.db.Read.QueryContext(ctx, s.db.Rebind( //nolint:rowserrcheck // R-LR-4: collect, the callee, checks rows.Err() after its walk
 			`SELECT DISTINCT content_hash FROM upload_files
 			 WHERE testrun_id = ? AND status != 'noop' AND content_hash IN (`+inList+`)`), args...)
 		if qerr != nil {
@@ -437,7 +437,7 @@ func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID st
 		}
 		// Blob-plane half: live attachments rows by hash (the record for
 		// registry-skipped files; tombstoned refs never count).
-		rows, qerr = s.db.Read.QueryContext(ctx, s.db.Rebind(
+		rows, qerr = s.db.Read.QueryContext(ctx, s.db.Rebind( //nolint:rowserrcheck // R-LR-4: collect, the callee, checks rows.Err() after its walk
 			`SELECT DISTINCT hash FROM attachments
 			 WHERE testrun_id = ? AND deleted_at IS NULL AND hash IN (`+inList+`)`), args...)
 		if qerr != nil {
@@ -1864,15 +1864,14 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		if derr != nil {
 			return out, fmt.Errorf("select executor-owned props: %w", derr)
 		}
+		defer rows.Close()
 		for rows.Next() {
 			var k string
 			if err := rows.Scan(&k); err != nil {
-				_ = rows.Close()
 				return out, fmt.Errorf("scan executor-owned prop: %w", err)
 			}
 			execOwned[k] = true
 		}
-		_ = rows.Close()
 		if err := rows.Err(); err != nil {
 			return out, fmt.Errorf("executor-owned props: %w", err)
 		}
@@ -1937,12 +1936,18 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			for rows.Next() {
 				var cid string
 				if err := rows.Scan(&cid); err != nil {
-					_ = rows.Close()
+					_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the staged-file loop: a defer would stack one close per file until the function returns
 					return out, fmt.Errorf("scan superseded case: %w", err)
 				}
 				replacedCases[cid] = true
 			}
 			_ = rows.Close()
+			// A walk that fails midway fails the batch: a half-read set of
+			// superseded cases would leave the case layer recomputing only
+			// part of the deletions, silently.
+			if err := rows.Err(); err != nil {
+				return out, fmt.Errorf("superseded cases walk: %w", err)
+			}
 			if _, err := tx.ExecContext(ctx, q(
 				`DELETE FROM test_results WHERE testrun_id = ? AND filename = ?`),
 				p.testRun.ID, out.staged[i].input.Name); err != nil {
@@ -2626,7 +2631,7 @@ func (s *Service) latestResultsForCasesTx(ctx context.Context, tx *sql.Tx, testR
 		for rows.Next() {
 			var caseID, id string
 			if err := rows.Scan(&caseID, &id); err != nil {
-				_ = rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the case-chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, err
 			}
 			latest[caseID] = id
@@ -3030,7 +3035,7 @@ func (s *Service) retireLinkedAttachmentRefs(ctx context.Context, testRunID stri
 		for rows.Next() {
 			var id, refs string
 			if err := rows.Scan(&id, &refs); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the chunk loop: a defer would stack one close per chunk until the function returns
 				slog.Warn("ingest: attachment-ref retirement scan failed (left for the storage backfill)", "err", err.Error())
 				return
 			}
@@ -3039,11 +3044,11 @@ func (s *Service) retireLinkedAttachmentRefs(ctx context.Context, testRunID stri
 			}
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			slog.Warn("ingest: attachment-ref retirement walk failed (left for the storage backfill)", "err", err.Error())
 			return
 		}
-		rows.Close()
+		_ = rows.Close()
 		if len(updates) == 0 {
 			continue
 		}
@@ -3062,7 +3067,7 @@ func (s *Service) retireLinkedAttachmentRefs(ctx context.Context, testRunID stri
 			}
 		}
 		if !ok {
-			tx.Rollback()
+			_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 			return
 		}
 		if err := tx.Commit(); err != nil {
@@ -3239,7 +3244,7 @@ func (s *Service) resultIDsForFiles(ctx context.Context, testRunID string, filen
 			var fn, id string
 			var seq int64
 			if err := rows.Scan(&fn, &id, &seq); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the filename-chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, fmt.Errorf("result id map scan: %w", err)
 			}
 			if b, ok := best[fn]; !ok || seq > b.seq {
@@ -3247,10 +3252,10 @@ func (s *Service) resultIDsForFiles(ctx context.Context, testRunID string, filen
 			}
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, fmt.Errorf("result id map walk: %w", err)
 		}
-		rows.Close()
+		_ = rows.Close()
 		for fn, b := range best {
 			out[fn] = b.id
 		}
@@ -3359,6 +3364,12 @@ func (s *Service) refIndexFor(ctx context.Context, testRunID string, totalInvali
 				resultID: id, resultFile: filename, name: a.Name, mime: a.Type})
 		}
 	}
+	// A walk that fails midway takes the Scan error's posture: the high
+	// water stays where it was, so the next probe re-reads the failed
+	// range instead of skipping what the walk never reached.
+	if err := rows.Err(); err != nil {
+		return st.index.snapshot()
+	}
 	st.highWater = maxSeq
 	return st.index.snapshot()
 }
@@ -3441,16 +3452,16 @@ func (s *Service) aliveResultIDs(ctx context.Context, ids []string) (map[string]
 		for rows.Next() {
 			var id string
 			if err := rows.Scan(&id); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the id-chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, fmt.Errorf("liveness scan: %w", err)
 			}
 			alive[id] = true
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, fmt.Errorf("liveness walk: %w", err)
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	return alive, nil
 }
@@ -3941,17 +3952,23 @@ func (s *Service) maintainTestRunCases(ctx context.Context, projectID, testRunID
 		s.log.Error("case aggregate select", "testrun", testRunID, "err", err.Error())
 		return
 	}
+	defer rows.Close()
 	var caseIDs []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
 			s.log.Error("case aggregate scan", "testrun", testRunID, "err", err.Error())
 			return
 		}
 		caseIDs = append(caseIDs, id)
 	}
-	_ = rows.Close()
+	// A walk that fails midway takes the scan error's posture: nothing is
+	// maintained for a half-read case list (the nightly reconcile is the
+	// drift backstop), and the failure is logged.
+	if err := rows.Err(); err != nil {
+		s.log.Error("case aggregate walk", "testrun", testRunID, "err", err.Error())
+		return
+	}
 	// Same in-tx monotonic id discipline as commitBatch (one sequencer per
 	// transaction; see the comment there).
 	evSeq := ids.NewEventSequencer()

@@ -12,6 +12,15 @@
  * (aria-live=polite). Compact widths (<768px) collapse the rail into a
  * horizontal section list (the master-detail ladder's first rung; the
  * full compact treatment is R3's).
+ *
+ * THE ANATOMY (add-ui-page-anatomy task 4.F, design 1): the PAGE name
+ * on TorPageHeader above the rail and the pane (the h1; the rail's own
+ * copy of it, `.rail-title`, is retired: a second "Preferences" was the
+ * duplicate the anatomy removes); the TOPIC's heading a TorPaneHeader
+ * level 2 in the pane (an h2 at the pane rule, above the row-group
+ * headings the sections render as TorSection h3s). The rail's group
+ * labels wear the licensed `.tor-eyebrow` (the hand copy of its form
+ * retired). Every write here was already instant (the ruling's model).
  */
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -24,6 +33,8 @@ import ProfilePasswordSection from '@/components/preferences/ProfilePasswordSect
 import MyTokens from '@/components/preferences/MyTokens.vue'
 import MySessions from '@/components/preferences/MySessions.vue'
 import ConnectionDataSection from '@/components/preferences/ConnectionDataSection.vue'
+import TorPageHeader from '@/components/ui/TorPageHeader.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -40,7 +51,7 @@ interface SectionDef {
 }
 
 const SECTIONS: SectionDef[] = [
-  { key: 'appearance', label: 'Appearance', desc: 'Theme, density and motion — how Testorama looks to you.' },
+  { key: 'appearance', label: 'Appearance', desc: 'Theme, density and motion: how Testorama looks to you.' },
   { key: 'defaults', label: 'Defaults', desc: 'Start page, list views, compare mode and per-project memories.' },
   { key: 'notifications', label: 'Notifications', desc: 'Your subscriptions: which events reach which channels.' },
   { key: 'profile', label: 'Profile & password', desc: 'Your account identity and credential.', account: true },
@@ -90,96 +101,96 @@ function isActive(key: string): boolean {
 </script>
 
 <template>
-  <div class="prefs-shell">
-    <nav
-      class="prefs-rail"
-      aria-label="Preferences sections"
-    >
-      <p class="rail-title">
-        Preferences
-      </p>
-      <div
-        v-for="g in groups"
-        :key="g.title"
-        class="rail-group"
+  <div class="prefs-page">
+    <TorPageHeader title="Preferences" />
+    <div class="prefs-shell">
+      <nav
+        class="prefs-rail"
+        aria-label="Preferences sections"
       >
-        <p class="rail-eyebrow">
-          {{ g.title }}
-        </p>
-        <router-link
-          v-for="s in g.sections"
-          :key="s.key"
-          class="rail-item"
-          :to="{ name: 'preferences', params: { section: s.key } }"
-          :class="{ active: isActive(s.key) }"
-          :aria-current="isActive(s.key) ? 'page' : undefined"
+        <div
+          v-for="g in groups"
+          :key="g.title"
+          class="rail-group"
         >
-          {{ s.label }}
-        </router-link>
-      </div>
-    </nav>
+          <p class="tor-eyebrow rail-eyebrow">
+            {{ g.title }}
+          </p>
+          <router-link
+            v-for="s in g.sections"
+            :key="s.key"
+            class="rail-item"
+            :to="{ name: 'preferences', params: { section: s.key } }"
+            :class="{ active: isActive(s.key) }"
+            :aria-current="isActive(s.key) ? 'page' : undefined"
+          >
+            {{ s.label }}
+          </router-link>
+        </div>
+      </nav>
 
-    <section
-      class="prefs-pane"
-      aria-label="Preferences topic"
-    >
-      <header
-        v-if="current"
-        class="topic-header"
+      <section
+        class="prefs-pane"
+        aria-label="Preferences topic"
       >
-        <h1>{{ current.label }}</h1>
-        <p class="topic-desc">
-          {{ current.desc }}
+        <template v-if="current">
+          <TorPaneHeader
+            :level="2"
+            :title="current.label"
+            class="topic-head"
+          />
+          <p class="topic-desc">
+            {{ current.desc }}
+          </p>
+        </template>
+        <p
+          class="sync-line"
+          aria-live="polite"
+          data-testid="prefs-sync-line"
+        >
+          {{ prefs.syncLine }}
         </p>
-      </header>
-      <p
-        class="sync-line"
-        aria-live="polite"
-        data-testid="prefs-sync-line"
-      >
-        {{ prefs.syncLine }}
-      </p>
 
-      <div class="topic-body">
-        <AppearanceSection v-if="current?.key === 'appearance'" />
-        <DefaultsSection v-else-if="current?.key === 'defaults'" />
-        <NotificationsSection v-else-if="current?.key === 'notifications'" />
-        <ProfilePasswordSection v-else-if="current?.key === 'profile'" />
-        <MyTokens v-else-if="current?.key === 'tokens'" />
-        <MySessions v-else-if="current?.key === 'sessions'" />
-        <ConnectionDataSection v-else-if="current?.key === 'connection'" />
-      </div>
-    </section>
+        <div class="topic-body">
+          <AppearanceSection v-if="current?.key === 'appearance'" />
+          <DefaultsSection v-else-if="current?.key === 'defaults'" />
+          <NotificationsSection v-else-if="current?.key === 'notifications'" />
+          <ProfilePasswordSection v-else-if="current?.key === 'profile'" />
+          <MyTokens v-else-if="current?.key === 'tokens'" />
+          <MySessions v-else-if="current?.key === 'sessions'" />
+          <ConnectionDataSection v-else-if="current?.key === 'connection'" />
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
+/* the page: the header above, the shell (rail + pane) filling the rest */
+.prefs-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
 .prefs-shell {
   display: grid;
   grid-template-columns: 240px 1fr;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
 }
 .prefs-rail {
   border-right: 1px solid var(--color-border-subtle);
   background: var(--color-bg-canvas);
-  padding: var(--tor-space-5) var(--tor-space-3);
+  padding: var(--tor-space-3);
   overflow-y: auto;
-}
-.rail-title {
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  margin: 0 0 var(--tor-space-4) var(--tor-space-3);
 }
 .rail-group + .rail-group {
   margin-top: var(--tor-space-5);
 }
+/* the rail's group label: the licensed eyebrow (base.css owns the form) */
 .rail-eyebrow {
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  letter-spacing: var(--tor-tracking-caps);
-  text-transform: uppercase;
   color: var(--color-text-muted);
   margin: 0 0 var(--tor-space-1) var(--tor-space-3);
 }
@@ -200,17 +211,24 @@ function isActive(key: string): boolean {
   color: var(--color-nav-item-text-active);
   font-weight: 600;
 }
+/* the pane's top inset: the before's own (24px), so the topic heading
+   keeps its rhythm against the rail's first group label (about 10px
+   above it, as on the Settings page: there the topic sits above the
+   nav's "GLOBAL"); the Settings page's topic sits lower only because
+   its scope row stands between */
 .prefs-pane {
   overflow-y: auto;
   padding: var(--tor-space-6) var(--tor-space-8) var(--tor-space-10);
 }
-.topic-header h1 {
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  margin: 0;
+/* THE TOPIC HEAD (TorPaneHeader level 2): the title row carries no inset
+   inside the pane (the primitive's 12px is the list pane's, there to
+   meet the rows' inset); zeroed, the h2's first glyph, the description
+   and the sections below share one x */
+.topic-head :deep(.tor-pane-header-titlerow) {
+  padding: 0;
 }
 .topic-desc {
-  margin: var(--tor-space-2) 0 0;
+  margin: var(--tor-space-1) 0 0;
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
   max-width: 65ch;
@@ -238,9 +256,6 @@ function isActive(key: string): boolean {
     gap: var(--tor-space-2);
     overflow-x: auto;
     padding: var(--tor-space-3);
-  }
-  .rail-title {
-    display: none;
   }
   .rail-group {
     display: flex;

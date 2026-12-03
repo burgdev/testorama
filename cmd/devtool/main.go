@@ -5,6 +5,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 )
@@ -38,12 +39,16 @@ func run(args []string) int {
 		// already said their piece on their channel; everything else
 		// gets the one-line "dev: …" form (plain — the devtool's stdout
 		// may be piped into --json consumers).
-		switch e := err.(type) {
-		case *usageError:
-			fmt.Fprintf(os.Stderr, "dev: %v\n", e)
-		case *exitError:
-			if e.err != nil {
-				fmt.Fprintf(os.Stderr, "dev: %v\n", e.err)
+		// errors.As, asExitCode's own form: the two typed errors are
+		// answered bare by their producers, so the match is the same one.
+		var ue *usageError
+		var xe *exitError
+		switch {
+		case errors.As(err, &ue):
+			fmt.Fprintf(os.Stderr, "dev: %v\n", ue)
+		case errors.As(err, &xe):
+			if xe.err != nil {
+				fmt.Fprintf(os.Stderr, "dev: %v\n", xe.err)
 			}
 		default:
 			fmt.Fprintf(os.Stderr, "dev: %v\n", err)

@@ -100,16 +100,15 @@ func (m *Manager) finishTimedOut(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	var stale []struct{ id, project string }
 	for rows.Next() {
 		var id, project string
 		if err := rows.Scan(&id, &project); err != nil {
-			_ = rows.Close()
 			return err
 		}
 		stale = append(stale, struct{ id, project string }{id, project})
 	}
-	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}

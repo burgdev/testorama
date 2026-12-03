@@ -151,9 +151,13 @@ describe('the deterministic back of the direct-compare test detail (owner report
   it('a DIRECTLY OPENED compare (one history entry, the shared-link posture) backs to the pair\'s run report — never a history no-op', async () => {
     const { w, router } = await mountAt('/spaces/general/projects/demo/compare?left=rA&right=rB&run=l1', CompareResultsView)
     expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
-    const back = w.find('[data-testid="cmp-back"]')
+    // the back link is TorPaneHeader's own (add-ui-page-anatomy task
+    // 4.D): "‹ Run report", named "Back to Run report" (design 5: the
+    // parent page's name)
+    const back = w.find('a.tor-pane-header-verb')
     expect(back.exists()).toBe(true)
-    expect(back.attributes('title')).toBe('Back to the run report')
+    expect(back.text()).toBe('‹Run report')
+    expect(back.attributes('aria-label')).toBe('Back to Run report')
     // THE pin: with router.back() the click left the route untouched
     // (nothing behind the entry) — the button "did not work"
     await back.trigger('click')
@@ -168,7 +172,7 @@ describe('the deterministic back of the direct-compare test detail (owner report
       '/spaces/general/projects/demo/compare?left=rA&right=rB&run=l1&nav=0&show=hidden',
       CompareResultsView,
     )
-    await w.find('[data-testid="cmp-back"]').trigger('click')
+    await w.find('a.tor-pane-header-verb').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('testrun-report')
     expect(router.currentRoute.value.query.nav).toBe('0')
@@ -182,8 +186,10 @@ describe('the deterministic back of the direct-compare test detail (owner report
 
   it('a compare with NO run context (the guidance state) backs to the runs list — the section-list law', async () => {
     const { w, router } = await mountAt('/spaces/general/projects/demo/compare', CompareResultsView)
-    const back = w.find('[data-testid="cmp-back"]')
-    expect(back.attributes('title')).toBe('Back to test runs')
+    // "‹ Test runs": the section list is the parent when no run resolves
+    const back = w.find('a.tor-pane-header-verb')
+    expect(back.text()).toBe('‹Test runs')
+    expect(back.attributes('aria-label')).toBe('Back to Test runs')
     await back.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('testruns')
@@ -195,7 +201,7 @@ describe('the deterministic back of the direct-compare test detail (owner report
       '/spaces/general/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2&show=hidden',
       CompareResultsView,
     )
-    await w.find('[data-testid="cmp-back"]').trigger('click')
+    await w.find('a.tor-pane-header-verb').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('testrun-report')
     expect(router.currentRoute.value.params.testrunId).toBe('l1')

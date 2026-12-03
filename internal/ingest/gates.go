@@ -18,6 +18,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -644,7 +645,9 @@ func gateMetricInputs(ctx context.Context, tx *sql.Tx, rebind func(string) strin
 			  AND s.testrun_id != ? AND t.created_at < ?
 			ORDER BY t.created_at DESC, t.id DESC
 			LIMIT 1`), projectID, name, testRunID, thisCreated).Scan(&prevID)
-		if err == sql.ErrNoRows {
+		// (*sql.Row).Scan answers sql.ErrNoRows bare (sql.go), so the
+		// wrapping-aware form matches the same value.
+		if errors.Is(err, sql.ErrNoRows) {
 			// The "run purged" state (add-storage-analytics-retention A4):
 			// no LIVE earlier carrier — but the aggregates live forever, so
 			// a purged carrier still leaves its summaries behind. A hit on
@@ -680,7 +683,7 @@ func gateMetricInputs(ctx context.Context, tx *sql.Tx, rebind func(string) strin
 			var cnt int64
 			var mean sql.NullFloat64
 			if err := brows.Scan(&cnt, &mean); err != nil {
-				_ = brows.Close()
+				_ = brows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the per-metric loop: a defer would stack one close per metric until the function returns
 				return err
 			}
 			count += float64(cnt)

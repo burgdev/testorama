@@ -7,6 +7,7 @@ package reports_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,7 +132,7 @@ func TestResultSnapshotShape(t *testing.T) {
 	}
 
 	// Unknown result: the explicit miss, never a fabricated dataset.
-	if _, err := syn.ResultSnapshotFor(e.ctx, "", testRun, "no-such-result"); err != reports.ErrResultNotFound {
+	if _, err := syn.ResultSnapshotFor(e.ctx, "", testRun, "no-such-result"); !errors.Is(err, reports.ErrResultNotFound) {
 		t.Errorf("unknown result err = %v, want ErrResultNotFound", err)
 	}
 }
@@ -306,10 +307,10 @@ func TestAttachmentsFor(t *testing.T) {
 	}
 
 	// Unknown ids stay explicit misses.
-	if _, err := syn.AttachmentsFor(e.ctx, "", testRun, "no-such"); err != reports.ErrResultNotFound {
+	if _, err := syn.AttachmentsFor(e.ctx, "", testRun, "no-such"); !errors.Is(err, reports.ErrResultNotFound) {
 		t.Errorf("unknown result err = %v, want ErrResultNotFound", err)
 	}
-	if _, err := syn.AttachmentsFor(e.ctx, "other-project", testRun, latest.ID); err != reports.ErrTestRunNotFound {
+	if _, err := syn.AttachmentsFor(e.ctx, "other-project", testRun, latest.ID); !errors.Is(err, reports.ErrTestRunNotFound) {
 		t.Errorf("foreign project err = %v, want ErrTestRunNotFound", err)
 	}
 

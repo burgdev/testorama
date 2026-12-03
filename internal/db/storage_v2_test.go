@@ -153,6 +153,9 @@ func TestStorageV2TieBreakParity(t *testing.T) {
 				seen[rid] = value
 			}
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return seen["res_1"]
 	}
 	got := firstByOrder(`SELECT r.id, lv.kind, lv.value
@@ -174,18 +177,20 @@ func TestStorageV2TieBreakParity(t *testing.T) {
 		if err != nil {
 			t.Fatalf("metrics-shaped query: %v", err)
 		}
+		defer rows.Close()
 		first := ""
 		for rows.Next() {
 			var rid, value string
 			if err := rows.Scan(&rid, &value); err != nil {
-				rows.Close()
 				t.Fatal(err)
 			}
 			if first == "" {
 				first = value
 			}
 		}
-		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		if first != "aa" {
 			t.Fatalf("metrics-shaped first value = %q, want aa — the view's plan broke the tie-break law (follow-up: ORDER BY value in metrics)", first)
 		}

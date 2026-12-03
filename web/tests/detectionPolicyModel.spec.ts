@@ -246,7 +246,7 @@ describe('the guard (§4.4): every violation names its entry', () => {
     expect(issues).toHaveLength(1)
     expect(issues[0]!.kind).toBe('forbidden')
     expect(issues[0]!.entry).toBe('js:p.gone')
-    expect(issues[0]!.message).toContain('js:p.gone is stored on this project, but no live detector answers this name. Remove it to save.')
+    expect(issues[0]!.message).toContain('js:p.gone is stored on this project, but no live detector answers this name. Remove it to save the other changes.')
     // a name that is no active type at all reads the same way
     expect(isForbiddenEntry('custom:thing', CAND)).toBe(true)
     expect(isForbiddenEntry('js:p.checkout-shapes', CAND)).toBe(false)
@@ -259,12 +259,12 @@ describe('the guard (§4.4): every violation names its entry', () => {
     expect(loading).toHaveLength(1)
     expect(loading[0]!.kind).toBe('unresolved')
     expect(loading[0]!.entry).toBe('js:p.checkout-shapes, js:p.gone')
-    expect(loading[0]!.message).toBe('JS detectors are still loading, so js:p.checkout-shapes, js:p.gone cannot be checked yet. Save once the list is in.')
+    expect(loading[0]!.message).toBe('JS detectors are still loading, so js:p.checkout-shapes, js:p.gone cannot be checked yet. Changes are saved once the list is in.')
     expect(loading[0]!.retry).toBeUndefined()
     const failed = guardIssues(d, { limits: LIMITS, candidates: [], candidatesState: 'error' }, undefined)
     expect(failed).toHaveLength(1)
     expect(failed[0]!.kind).toBe('unresolved')
-    expect(failed[0]!.message).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes, js:p.gone cannot be checked. Retry, then save.')
+    expect(failed[0]!.message).toBe('JS detectors and plugin types could not be loaded, so js:p.checkout-shapes, js:p.gone cannot be checked. Retry, then the change is saved.')
     expect(failed[0]!.retry).toBe(true)
     // the same layer once the list is in: the gone entry and the gone matching type are forbidden, each naming its entry; the live one is clean
     const ready = guardIssues(d, ctx, undefined)
@@ -283,7 +283,7 @@ describe('the guard (§4.4): every violation names its entry', () => {
     expect(issues[0]!.entry).toBe('js:p.gone')
     expect(issues[0]!.message).toBe('js:p.gone is the matching type stored on this project, but no live detector answers this name. Choose another matching type, or set the row to Inherit.')
     // unknown candidates: unresolved, never deleted
-    expect(guardIssues(draft({ primary: 'js:p.gone' }), { limits: LIMITS, candidates: [], candidatesState: 'loading' }, undefined)[0]!.message).toBe('JS detectors are still loading, so js:p.gone cannot be checked yet. Save once the list is in.')
+    expect(guardIssues(draft({ primary: 'js:p.gone' }), { limits: LIMITS, candidates: [], candidatesState: 'loading' }, undefined)[0]!.message).toBe('JS detectors are still loading, so js:p.gone cannot be checked yet. Changes are saved once the list is in.')
     // a candidate, a plugin type, a window: clean
     expect(guardIssues(draft({ primary: 'js:p.checkout-shapes' }), ctx, undefined)).toEqual([])
     expect(guardIssues(draft({ primary: 'plugin:x' }), ctx, undefined)).toEqual([])
@@ -592,8 +592,8 @@ describe('the handoff on Inherit (design.md §10 item 1)', () => {
 describe('Stop overriding with a carried map (design.md §10 item 3)', () => {
   it('the confirmation names the per-detector settings it drops, and the way to keep them', () => {
     expect(COPY.stopDialogLead).toBe('This project stops setting a detection policy of its own and inherits the one from the planes above.')
-    expect(COPY.stopDropsMap(2, 'fingerprint, message')).toBe("This also drops this project's per-detector settings: 2 entries (fingerprint, message). To keep them and inherit everything else, cancel and Save instead.")
-    expect(COPY.stopDropsMap(1, 'fingerprint')).toBe("This also drops this project's per-detector settings: 1 entry (fingerprint). To keep them and inherit everything else, cancel and Save instead.")
+    expect(COPY.stopDropsMap(2, 'fingerprint, message')).toBe("This also drops this project's per-detector settings: 2 entries (fingerprint, message). To keep them and inherit everything else, cancel and set the rows to Inherit instead.")
+    expect(COPY.stopDropsMap(1, 'fingerprint')).toBe("This also drops this project's per-detector settings: 1 entry (fingerprint). To keep them and inherit everything else, cancel and set the rows to Inherit instead.")
     expect(COPY.stopDropsMap(0, '')).toBe('This project sets an empty per-detector settings map today, which replaces the planes above. Stopping overriding lets theirs apply again.')
     expect(COPY.rewriteMaintainer).toBe('A maintainer can rewrite this.')
   })
@@ -628,13 +628,21 @@ describe('the vocabulary', () => {
     const strings: string[] = []
     // fact values (a type name in the mono face leads): the jargon law only
     const facts: string[] = []
-    // the quiet "unsaved changes" note (every sibling form renders it
-    // lowercase) and the plugin id placeholder (an example id) are facts
-    for (const v of Object.values(COPY)) if (typeof v !== 'function' && v !== COPY.unsaved && v !== COPY.pluginIdPlaceholder && v !== COPY.confidenceUndeclared) strings.push(v)
+    // the plugin id placeholder (an example id) is a fact. The quiet
+    // "unsaved changes" note left with the Save button (add-ui-page-anatomy
+    // task 4.F, design 10: the owner's "Autosave"): the form has no pending
+    // state, so COPY carries no such key and nothing replaces it
+    for (const v of Object.values(COPY)) if (typeof v !== 'function' && v !== COPY.pluginIdPlaceholder && v !== COPY.confidenceUndeclared) strings.push(v)
     strings.push(COPY.carried(2), COPY.carried(1), COPY.stopDropsMap(2, 'fingerprint, message'), COPY.stopDropsMap(0, ''))
     // the parentheticals (an option's or a row's words, a sentence part) are facts: the jargon law only
     const parts: string[] = [WORDS.checking, WORDS.unchecked, WORDS.orphanOption, COPY.focusInheritSet, COPY.focusInheritedSet, WORDS.skippedWord]
-    facts.push(COPY.confidence('high'), COPY.confidenceUndeclared, COPY.unsaved, COPY.pluginIdPlaceholder, ...parts)
+    facts.push(COPY.confidence('high'), COPY.confidenceUndeclared, COPY.pluginIdPlaceholder, ...parts)
+    // the pending-state grammar is gone from the module's copy, by name
+    expect(COPY).not.toHaveProperty('unsaved')
+    expect(COPY).not.toHaveProperty('discard')
+    expect(COPY).not.toHaveProperty('saved')
+    expect(COPY).not.toHaveProperty('save')
+    expect(COPY).not.toHaveProperty('saving')
     for (const w of BUILTIN_WINDOWS) facts.push(valueWords('primary', w), valueWords('fallback', w))
     const views: PolicyDraft[] = [
       draft({ primary: 'top', suggest: ['message'] }),

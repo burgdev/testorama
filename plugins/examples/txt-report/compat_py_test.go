@@ -123,7 +123,7 @@ func drivePython(t *testing.T, initParams map[string]any) (api string, results i
 		for _, e := range ents {
 			if strings.HasSuffix(e.Name(), "-result.json") {
 				resultFiles++
-				raw, _ := os.ReadFile(filepath.Join(scratch, e.Name()))
+				raw, _ := os.ReadFile(filepath.Join(scratch, e.Name())) //nolint:gosec // G304: the test's own scratch (t.TempDir()) joined with a DirEntry name ReadDir listed from that same scratch, a base name without a separator (fix-lint-gosec, R-LG-4)
 				var doc struct {
 					Name   string `json:"name"`
 					Status string `json:"status"`

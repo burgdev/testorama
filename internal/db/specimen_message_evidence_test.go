@@ -101,6 +101,9 @@ func TestSpecimenMessageSearchEvidence(t *testing.T) {
 				counts[w[0]] += n
 			}
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		top, hits := "", int64(0)
 		for w, n := range counts {
 			if n > hits {

@@ -37,6 +37,9 @@ func explainPlan(t *testing.T, s *Service, query string, args ...any) string {
 		}
 		bits = append(bits, detail)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return strings.Join(bits, " | ")
 }
 

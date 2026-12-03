@@ -40,6 +40,9 @@ func specimenQueryPlan(ctx context.Context, t *testing.T, d *DB, name, q string,
 		fmt.Print(detail)
 		first = false
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	fmt.Println()
 }
 
@@ -58,7 +61,7 @@ func specimenTime(ctx context.Context, t *testing.T, d *DB, name, q string, args
 		if err := rows.Err(); err != nil {
 			t.Fatal(err)
 		}
-		rows.Close()
+		_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the timing loop: a defer would stack one close per repetition until the function returns
 		if el := time.Since(start); el < best {
 			best = el
 		}
@@ -101,6 +104,9 @@ func specimenDBStat(ctx context.Context, t *testing.T, d *DB, label string) {
 		if mb >= 0.5 {
 			fmt.Printf("  %-34s %8.2f MiB  (%d pages)\n", name, mb, pages)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 }
 

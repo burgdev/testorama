@@ -47,10 +47,10 @@ const subtitle = computed(() => {
   return sub && sub !== title.value ? sub : ''
 })
 
-function capStatus(s: string | undefined): string {
-  if (!s) return ''
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
+/** the status chips read the lowercase palette word (L36,
+ *  add-ui-page-anatomy task 4.D: the capitalizing retired here, the
+ *  file's one swap; Allure's StatusLabel renders its children
+ *  verbatim, so the word is the status itself) */
 
 /** the durations line: shown only when the DELTA is worth a look (the
  *  tiny-delta law); the title carries the raw numbers always */
@@ -89,7 +89,7 @@ function onKeydown(e: KeyboardEvent) {
             v-if="pair.base"
             class="ph-status"
             :comp="StatusLabel"
-            :island-props="{ status: pair.base.status, children: capStatus(pair.base.status) }"
+            :island-props="{ status: pair.base.status, children: pair.base.status }"
           />
           <span
             v-else
@@ -108,7 +108,7 @@ function onKeydown(e: KeyboardEvent) {
             v-if="pair.current"
             class="ph-status"
             :comp="StatusLabel"
-            :island-props="{ status: pair.current.status, children: capStatus(pair.current.status) }"
+            :island-props="{ status: pair.current.status, children: pair.current.status }"
           />
           <span
             v-else

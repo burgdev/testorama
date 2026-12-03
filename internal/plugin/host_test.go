@@ -277,8 +277,8 @@ func TestHostLoadNegotiatesVersions(t *testing.T) {
 	if err == nil {
 		t.Fatal("incompatible manifest loaded")
 	}
-	inc, ok := err.(*IncompatibleError)
-	if !ok {
+	inc := &IncompatibleError{}
+	if ok := errors.As(err, &inc); !ok { // Load answers the typed error bare
 		t.Fatalf("want IncompatibleError, got %T: %v", err, err)
 	}
 	for _, want := range []string{"testorama.testplugin", ">=2.0.0 <3.0.0", PluginAPI, PluginAPIRange} {
@@ -523,8 +523,8 @@ func TestHostCallTimeoutAndCircuit(t *testing.T) {
 	hook := h.TransformHooks()[0]
 	for i := 0; i < 3; i++ {
 		err := hook.Apply(context.Background(), []model.Result{{Name: "r"}})
-		te, ok := err.(*TimeoutError)
-		if !ok {
+		te := &TimeoutError{}
+		if ok := errors.As(err, &te); !ok { // Apply answers the typed error bare
 			t.Fatalf("call %d: want TimeoutError, got %T %v", i, err, err)
 		}
 		if te.Timeout != 200*time.Millisecond {
@@ -568,8 +568,8 @@ func TestHostDigestPinning(t *testing.T) {
 	if err == nil {
 		t.Fatal("mismatched pin accepted")
 	}
-	de, ok := err.(*DigestError)
-	if !ok {
+	de := &DigestError{}
+	if ok := errors.As(err, &de); !ok { // Load answers the typed error bare
 		t.Fatalf("want DigestError, got %T: %v", err, err)
 	}
 	if de.Want != bad || !strings.Contains(de.Got, "sha256:") {
@@ -794,7 +794,8 @@ func TestHostStalledStdinTimesOut(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		start := time.Now()
 		err := hook.Apply(context.Background(), batch)
-		if _, ok := err.(*TimeoutError); !ok {
+		var te *TimeoutError
+		if !errors.As(err, &te) { // Apply answers the typed error bare
 			t.Fatalf("call %d: want TimeoutError, got %T %v", i, err, err)
 		}
 		if el := time.Since(start); el > 2*time.Second {
@@ -936,8 +937,8 @@ func TestHostDigestRecheckAfterStop(t *testing.T) {
 	if err == nil {
 		t.Fatal("tampered entrypoint accepted under the old pin")
 	}
-	de, ok := err.(*DigestError)
-	if !ok {
+	de := &DigestError{}
+	if ok := errors.As(err, &de); !ok { // Load answers the typed error bare
 		t.Fatalf("want DigestError, got %T: %v", err, err)
 	}
 	if de.Want != pin || !strings.Contains(de.Got, "sha256:") {

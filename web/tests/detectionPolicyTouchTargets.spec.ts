@@ -29,7 +29,10 @@ describe('detection policy touch targets', () => {
         if (!/\btor-hit\b/.test(cls)) bare.push(`${f}: ${m[0].replace(/\s+/g, ' ').slice(0, 120)}`)
       }
     }
-    expect(seen).toBeGreaterThanOrEqual(18)
+    // 16 since add-ui-page-anatomy task 4.F (design 10: the owner's
+    // "Autosave"): the form's Save and Discard buttons left with the
+    // pending state they stood for (18 before)
+    expect(seen).toBeGreaterThanOrEqual(16)
     expect(bare).toEqual([])
   })
 

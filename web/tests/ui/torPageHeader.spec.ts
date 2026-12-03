@@ -109,6 +109,27 @@ describe('TorPageHeader: the title and the count line', () => {
     expect(lineParts(holes)).toEqual({ items: ['4 defects', '2 open'], seps: 1 })
   })
 
+  it('the count line can wrap BETWEEN items: a wbr sits before every separator (never before the first item), so a wrapped line starts with its dot and never ends on one', () => {
+    // the UI review of anatomy lane F, round 1, item 1: Space's header meta
+    // clipped at 390 because the line had no break opportunity (each item
+    // nowrap, the separators glued to them); the separator law of
+    // DefectsOverview's facts line (the dot travels WITH the fact it
+    // introduces) holds here through a wbr before each dot
+    const w = mountHeader({ props: { title: 'Space', count: { n: 2, noun: 'project' }, meta: ['6 test cases in the newest runs', '100% pass rate'] } })
+    const line = w.get('[data-testid="tor-page-header-count"]').get('.tor-meta').element
+    const seps = line.querySelectorAll('.tor-meta-sep')
+    expect(seps).toHaveLength(2)
+    for (const sep of seps) {
+      const prev = sep.previousSibling
+      expect(prev?.nodeType, 'the node before a separator is an element, not a v-if anchor').toBe(Node.ELEMENT_NODE)
+      expect((prev as Element).tagName).toBe('WBR')
+    }
+    expect(line.querySelectorAll('wbr')).toHaveLength(2)
+    // the line never opens on a break: the first child is the first item
+    expect(line.firstElementChild?.tagName).toBe('SPAN')
+    expect(line.firstElementChild?.classList.contains('tor-meta-item')).toBe(true)
+  })
+
   it('no count and no meta: no count line renders', () => {
     const w = mountHeader({ props: { title: 'Login' } })
     expect(w.find('[data-testid="tor-page-header-count"]').exists()).toBe(false)

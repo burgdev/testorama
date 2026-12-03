@@ -1091,7 +1091,10 @@ func TestSuperviseWindowRearmBetweenTheCountAndThePublishOfAFailedSpawnPublishes
 	waitState(t, h, detPluginID, StateDisabled) // the double refuses every describe: the re-armed loop walks the arc to the breaker
 	waitLoops(t, base, "after the breaker opened")
 	select {
-	case <-started:
+	case err := <-started:
+		// The failed spawn's disable is this scenario's expected answer
+		// from Start; the trail below is the assertion.
+		_ = err
 	case <-time.After(10 * time.Second):
 		t.Errorf("Start did not return within 10s after the re-armed plugin settled disabled")
 	}

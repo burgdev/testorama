@@ -5,12 +5,16 @@
  *
  * One page, the two-side composition over C3's pairing API:
  *
- *   header  both run selectors ARE the item-6 RunSwitcher (role=base
- *           with the C3 hint: the default-resolved base carries the
- *           compare-base mark; role=current), the swap button, and
- *           THE filter row — the delta strip (S1: Changed = the four
- *           transitions' union, pressed by default; each class; All
- *           the reset — the old list tabs merged in here).
+ *   head    TorPaneHeader level 1 (add-ui-page-anatomy task 4.D;
+ *           design 2's two rows): the TOP row carries zen, both run
+ *           selectors (the item-6 RunSwitcher: role=base with the C3
+ *           hint, the default-resolved base wearing the compare-base
+ *           mark; role=current), the swap button and the Diff | Side
+ *           by side switch; the TITLE row holds the page's one h1,
+ *           "Compare". Then THE filter row — the delta strip (S1:
+ *           Changed = the four transitions' union, pressed by
+ *           default; each class; All the reset — the old list tabs
+ *           merged in here).
  *   body    ONE layout, both modes (add-compare-refinements S3): the
  *           resizable split — left the change list (the ONE list:
  *           tabs + the grouping law + two-status rows, mounted in
@@ -37,6 +41,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useZen } from '@/composables/useZen'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, ResultDetail, ResultItem, TestRunDetail } from '@/api/types'
@@ -824,8 +829,8 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
 //     top bar (Projects › project › Test runs › this run › Compare —
 //     App.vue renders it from the runContext store this view feeds),
 //     so the pane carries no second breadcrumb. The page's single h1
-//     names the surface; the two selectors below name the subjects.
-const pageTitle = 'Compare'
+//     names the surface (TorPaneHeader's title row: "Compare"); the two
+//     switches in the head's top row name the subjects.
 </script>
 
 <template>
@@ -835,109 +840,119 @@ const pageTitle = 'Compare'
     :data-mode="mode"
     :data-tor-mount="mountN"
   >
-    <!-- the header: the page's h1 + the two selectors + swap + delta
-         strip. ONE SHELL (fix-one-shell M4): the trail lives in the
-         shell's top bar; the pane starts here, below it. -->
-    <header class="cv-head">
-      <div class="cv-selectors">
-        <h1 class="cv-title">
-          {{ pageTitle }}
-        </h1>
-        <button
-          v-if="zen.capable"
-          type="button"
-          class="cv-zen"
-          data-testid="compare-zen"
-          :class="{ on: zenOn }"
-          :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
-          :aria-label="zenOn ? 'Exit zen' : 'Zen'"
-          :aria-pressed="zenOn"
-          @click="zen.toggle()"
-        >
-          <TorIcon
-            name="fullscreen"
-            :size="14"
-          />
-        </button>
-        <span class="cv-side">
-          <span class="cv-side-label">Base</span>
-          <RunSwitcher
-            :project="project"
-            :current="baseId || baseParam"
-            role="base"
-            :exclude="testrunId"
-            :ref-scope="baseDetail?.externalRef || ''"
-            :show-hidden="showHidden"
-            :hint="baseHint"
-            :current-detail="baseDetail"
-            @select="selectBaseRun"
-          />
-        </span>
+    <!-- THE PANE HEAD on TorPaneHeader level 1 (add-ui-page-anatomy
+         task 4.D; design 2's two rows): the TOP row carries zen, the
+         BASE and CURRENT run switches, Swap and the Diff | Side by side
+         switch at the right (the page has no back link today: ONE
+         SHELL, fix-one-shell M4, the trail lives in the shell's top
+         bar); the TITLE row beneath holds the page's one h1,
+         "Compare". The filter row under it is the shared
+         CompareFilterBar (kept: design 9). The wrapper is the
+         surface's chrome. -->
+    <div class="cv-head">
+      <TorPaneHeader
+        class="cv-pane-head"
+        :level="1"
+        title="Compare"
+      >
+        <template #actions>
+          <div class="cv-actions">
+            <button
+              v-if="zen.capable"
+              type="button"
+              class="cv-zen"
+              data-testid="compare-zen"
+              :class="{ on: zenOn }"
+              :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
+              :aria-label="zenOn ? 'Exit zen' : 'Zen'"
+              :aria-pressed="zenOn"
+              @click="zen.toggle()"
+            >
+              <TorIcon
+                name="fullscreen"
+                :size="14"
+              />
+            </button>
+            <span class="cv-side">
+              <span class="cv-side-label">Base</span>
+              <RunSwitcher
+                :project="project"
+                :current="baseId || baseParam"
+                role="base"
+                :exclude="testrunId"
+                :ref-scope="baseDetail?.externalRef || ''"
+                :show-hidden="showHidden"
+                :hint="baseHint"
+                :current-detail="baseDetail"
+                @select="selectBaseRun"
+              />
+            </span>
 
-        <button
-          type="button"
-          class="cv-swap"
-          title="Swap base and current"
-          aria-label="Swap base and current run"
-          :disabled="!baseId || baseId === testrunId"
-          data-testid="compare-swap"
-          @click="swapSides"
-        >
-          <TorIcon
-            class="cv-swap-icon"
-            name="sort"
-            :size="16"
-          />
-        </button>
+            <button
+              type="button"
+              class="cv-swap"
+              title="Swap base and current"
+              aria-label="Swap base and current run"
+              :disabled="!baseId || baseId === testrunId"
+              data-testid="compare-swap"
+              @click="swapSides"
+            >
+              <TorIcon
+                class="cv-swap-icon"
+                name="sort"
+                :size="16"
+              />
+            </button>
 
-        <span class="cv-side">
-          <span class="cv-side-label">Current</span>
-          <RunSwitcher
-            :project="project"
-            :current="testrunId"
-            role="current"
-            :exclude="baseId"
-            :ref-scope="currentDetail?.externalRef || ''"
-            :show-hidden="showHidden"
-            :current-detail="currentDetail"
-            @select="selectCurrentRun"
-          />
-        </span>
+            <span class="cv-side">
+              <span class="cv-side-label">Current</span>
+              <RunSwitcher
+                :project="project"
+                :current="testrunId"
+                role="current"
+                :exclude="baseId"
+                :ref-scope="currentDetail?.externalRef || ''"
+                :show-hidden="showHidden"
+                :current-detail="currentDetail"
+                @select="selectCurrentRun"
+              />
+            </span>
 
-        <span class="cv-head-spacer" />
-        <!-- the mode control (C6/S3): Diff (the pair's content diff) or
-             Side by side (the two detail columns). The change list stays
-             mounted in BOTH modes — it is the ONE list. -->
-        <div
-          class="cv-mode"
-          role="group"
-          aria-label="Compare mode"
-          data-testid="compare-mode"
-        >
-          <button
-            type="button"
-            class="cv-mode-btn tor-ring-inset"
-            :class="{ on: mode === 'diff' }"
-            :aria-pressed="mode === 'diff'"
-            title="The selected pair's content diff"
-            data-testid="compare-mode-diff"
-            @click="setMode('diff')"
-          >
-            Diff
-          </button>
-          <button
-            type="button"
-            class="cv-mode-btn tor-ring-inset"
-            :class="{ on: mode === 'dual' }"
-            :aria-pressed="mode === 'dual'"
-            title="Both runs' test details, side by side"
-            data-testid="compare-mode-dual"
-            @click="setMode('dual')"
-          >
-            Side by side
-          </button>
-        </div>
-      </div>
+            <!-- the mode control (C6/S3): Diff (the pair's content diff) or
+                 Side by side (the two detail columns). The change list stays
+                 mounted in BOTH modes — it is the ONE list. -->
+            <div
+              class="cv-mode"
+              role="group"
+              aria-label="Compare mode"
+              data-testid="compare-mode"
+            >
+              <button
+                type="button"
+                class="cv-mode-btn tor-ring-inset"
+                :class="{ on: mode === 'diff' }"
+                :aria-pressed="mode === 'diff'"
+                title="The selected pair's content diff"
+                data-testid="compare-mode-diff"
+                @click="setMode('diff')"
+              >
+                Diff
+              </button>
+              <button
+                type="button"
+                class="cv-mode-btn tor-ring-inset"
+                :class="{ on: mode === 'dual' }"
+                :aria-pressed="mode === 'dual'"
+                title="Both runs' test details, side by side"
+                data-testid="compare-mode-dual"
+                @click="setMode('dual')"
+              >
+                Side by side
+              </button>
+            </div>
+          </div>
+        </template>
+      </TorPaneHeader>
 
       <!-- the ONE filter row (S1 + B1/D4): the SHARED CompareFilterBar —
            the text filter (case name / full id / stable key, `/` to
@@ -952,7 +967,7 @@ const pageTitle = 'Compare'
         aria-label="Filter the change list"
         @chip="(k) => setStripFilter(k as CompareFilter)"
       />
-    </header>
+    </div>
 
     <!-- the body -->
     <div
@@ -1135,34 +1150,33 @@ const pageTitle = 'Compare'
   background: var(--color-bg-canvas);
 }
 
-/* the header */
+/* the head's wrapper: the surface's chrome (the raised background
+   and the rule under the head) and the filter row's gutter; the two
+   rows' geometry and the title rule are TorPaneHeader's (L27: no hand
+   title here). The filter row sits under the title row's own 8px */
 .cv-head {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-2) var(--tor-space-4) var(--tor-space-1);
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
 }
-.cv-selectors {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-  min-width: 0;
-  flex-wrap: wrap;
+.cv-head > :deep(.cfb) {
+  padding: 0 var(--tor-space-4) var(--tor-space-2);
 }
-/* the page's one h1 (fix-one-shell M4): the split-view title grammar
- * (16px/600 — the report's run title and the registry's "Defects"
- * speak the same step); it names the surface, the two selectors below
- * name the subjects */
-.cv-title {
-  margin: 0;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--color-text-primary);
-  white-space: nowrap;
+/* the controls' cluster: the primitive's actions slot holds ONE
+   wrapping cluster (the primitive's 4px gap along the line, the
+   ladder's 8px between two wrapped lines); the page has no back link,
+   so the cluster takes the top row's whole width and wraps inside it
+   at the narrow tiers, right-aligned as on the wide tier (every
+   switcher reachable at 390) */
+.cv-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--tor-space-1) var(--tor-space-2);
+  min-width: 0;
 }
 /* C2: the shared TorResourceState fills the pane below the header */
 .cv-statewrap {
@@ -1182,6 +1196,30 @@ const pageTitle = 'Compare'
   text-transform: uppercase;
   letter-spacing: var(--tor-tracking-caps);
   color: var(--color-text-muted);
+}
+/* the zen toggle: the ghost anatomy at the 26px icon box, the twin of
+ * the mode pages' .cmv-zen (CompareModeView) beside this page's own
+ * .cv-swap below; the pressed state (.on: zen on) and hover step to the
+ * accent tint (the opus UI review of round 1, P1 item 1: the class had
+ * NO rule on this page, so the control rendered as a browser-default
+ * button in the rebuilt head) */
+.cv-zen {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.cv-zen:hover,
+.cv-zen.on {
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
 }
 .cv-swap {
   flex: none;
@@ -1210,9 +1248,6 @@ const pageTitle = 'Compare'
 .cv-swap-icon :deep(svg) {
   transform: rotate(90deg);
   display: inline-flex;
-}
-.cv-head-spacer {
-  flex: 1;
 }
 /* the mode control: segmented, quiet — a view switcher, not a status */
 .cv-mode {
@@ -1346,8 +1381,8 @@ const pageTitle = 'Compare'
  *    stacking. The header's selectors already wrap; the Diff | Side
  *    by side toggle stays reachable in that row */
 @media (max-width: 1023px) {
-  .cv-head {
-    padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-1);
+  .cv-head > :deep(.cfb) {
+    padding: 0 var(--tor-space-3) var(--tor-space-2);
   }
   .cv-body {
     display: flex;

@@ -789,6 +789,28 @@ evidence. Never a refresh without its diff images; never in CI.
 
 ## 10. Rulings and deferrals, with the reason
 
+- **Lane D's seven rulings (the opus UI review of record, round 1,
+  2026-12-03):** R1 the compare head lives in the three views, not in
+  `CompareShell` (L26 counts headers over the shared `report/compare/**`
+  glob, so a head in the shell read as two for views that never mount
+  it): zone P's next touch gives `reachOf` the import graph or
+  `zones.md` lines for the three views. R2 the compare filter chips read
+  Allure's capitalized status word ("Failed 2 · Broken 1 · Passed 12 ·
+  Skipped 1", L36's count-capsule arm), not design 5's quick-filter row.
+  R3 BaseTrigger's `.bt-label` is a CONTROL label (S-C3 #4), not an R12
+  head: DROPPED from M6's list, never a standing `it.fails`. R4
+  "Compare whole runs" is a route in `nav`, where the contract says nav
+  holds a button. R5 the defect mode's back link reads "‹ Defects". R6
+  the front door's "Results" tab is within the law (12px the floor,
+  28px the shell's own segment height); the closeout's "no new box"
+  check rules the six `compare-entry` cells knowingly. R7 (zone P) at
+  820 and 390 the wrapped controls push the h1 70 to 95px below its
+  1440 place: a closeout question. Also on the closeout list: a
+  `tor-btn` icon-only variant for the four 26px controls (`base.css`'s
+  owner); `seed-variants.sh` folded into `seed-journey.sh`; the light
+  contrast of `.pvt-c-param.differs` (4.37:1) for the `--tor-diff-*`
+  token's owner.
+
 - The Board's filter bar under the header (reverses add-dashboard-refactoring §4.1, the bar directly under the tabs): the why is the 390 cell (the title was the third row, sharing its line with the scope chip and the menu, truncated for a long name); the bar stays ONE row (the delta's letter), so the wide tiers pay nothing; the archived §4.1 is not edited, the delta supersedes it at archive. (lane C, step 3; the opus UI review of record's R1, 2026-12-02.)
 
 - **The save model of Settings against Preferences** (D11's second

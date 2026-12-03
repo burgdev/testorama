@@ -82,8 +82,8 @@ func TestParseBodyDefRefusesSecrets(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"token", "webhook_secret", "password"} {
 		_, err := ParseBodyDef(map[string]any{"name": "x", "type": "github", "repo": "o/r", key: "s3cret"})
-		apiErr, ok := err.(*ingest.APIError)
-		if !ok || apiErr.Status != 400 {
+		apiErr := &ingest.APIError{}
+		if ok := errors.As(err, &apiErr); !ok || apiErr.Status != 400 { // ParseBodyDef answers the typed error bare
 			t.Fatalf("%s: want 400 APIError, got %v", key, err)
 		}
 		if !strings.Contains(apiErr.Message, "secret") || !strings.Contains(apiErr.Guidance, "TESTORAMA_TRACKER") {

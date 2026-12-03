@@ -28,6 +28,9 @@ func labelKindRows(t *testing.T, s *Service, project string) map[string]string {
 		}
 		out[kind] = status
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return out
 }
 

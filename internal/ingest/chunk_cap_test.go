@@ -199,6 +199,9 @@ func TestBatchIngestedEvent(t *testing.T) {
 		}
 		payloads = append(payloads, p)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(payloads) != 1 {
 		t.Fatalf("batch.ingested events = %d, want exactly 1 (payloads: %v)", len(payloads), payloads)
 	}

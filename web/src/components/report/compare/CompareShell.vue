@@ -1,48 +1,47 @@
 <script setup lang="ts">
 /**
  * CompareShell (openspec fix-compare-unified, opus M1+M8+S3+S4): the
- * ONE compare layout the three modes render into —
+ * ONE compare LAYOUT the three modes render into:
  *
- *   row 1   `← back to origin` · h1 · ModeSwitch (M8) · spacer ·
- *           BaseTrigger slot (the pinned base, S3) · Swap ·
- *           Diff | Side by side (the cv-mode anatomy)
- *   row 2   the filter row (slot: CompareFilterBar + the mode's
- *           facets + matrix's Group by, S1/S2)
- *   body    the resizable split — left the mode's RAIL (slot), right
- *           PairHeader over PairDiffPane / DualReport (slot)
+ *   head    the host view's (CompareModeView: TorPaneHeader level 1,
+ *           add-ui-page-anatomy task 4.D; design 2's two rows: "‹ Run
+ *           report" · the mode's verb · zen · ModeSwitch · the pinned
+ *           base · Swap · Diff | Side by side, over the h1 "Compare";
+ *           the filter row under it)
+ *   body    THE SHELL: the resizable split — left the mode's RAIL
+ *           (slot), right PairHeader over PairDiffPane / DualReport
+ *           (slot); the compare keyboard (S4)
  *
- * The grammar that unifies (M1): Base is PINNED (row 1), Target is
- * the rail selection. Swap trades them everywhere. Keyboard (S4):
- * j/k and ↑/↓ step the rail, b sets the base on the focused row,
- * d/s switch Diff/Side by side, `/` the filter (CompareFilterBar's
- * own law). The shell owns the split ratio (the bounds law: 240 min /
- * 560 cap rail, 280 min right) — the same model the run-compare page
- * carries, its own storage key.
+ * The grammar that unifies (M1): Base is PINNED (the head), Target is
+ * the rail selection. Keyboard (S4): j/k and ↑/↓ step the rail, b sets
+ * the base on the focused row, d/s switch Diff/Side by side, `/` the
+ * filter (CompareFilterBar's own law). The shell owns the split ratio
+ * (the bounds law: 240 min / 560 cap rail, 280 min right) — the same
+ * model the run-compare page carries, its own storage key.
  *
- * Presentation + shared chrome only: fetching, filtering truth and
+ * THE HEAD LIVES IN THE VIEW (task 4.D's finding, recorded in the
+ * lane's report): the letter put the TorPaneHeader here, but the
+ * anatomy law L26 counts the level-1 headers over each view's REACH,
+ * and this zone's three views (CompareModeView, TestRunCompareView,
+ * CompareResultsView) share `report/compare/**`: a header in this
+ * file would count for all three (two in all for the other two, red
+ * with no waiver by construction). The head is the page's, as Cases'
+ * and the report's are their view's; the shell is the layout.
+ *
+ * Presentation only: fetching, filtering truth, the head and the
  * per-mode rails live in the host view (CompareModeView).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
 
 import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import { registerKey } from '@/components/ui/keys'
-import { useZen } from '@/composables/useZen'
-import TorIcon from '@/components/ui/TorIcon.vue'
-import ModeSwitch from './ModeSwitch.vue'
-import type { CompareModeKey, ModeSegment } from './compareModes'
+import type { CompareModeKey } from './compareModes'
 
 const props = withDefaults(
   defineProps<{
-    /** the page's h1 (the mode's noun, e.g. "Compare · history") */
-    title: string
-    backTo: RouteLocationRaw
-    backLabel: string
-    segments: ModeSegment[]
     mode: CompareModeKey
-    /** Diff | Side by side (v-model) */
+    /** Diff | Side by side (v-model): the d/s keys write it */
     viewMode: 'diff' | 'dual'
-    canSwap: boolean
     /** the rail's aria label */
     railLabel: string
     /** localStorage key for the split ratio (per surface) */
@@ -53,15 +52,11 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:viewMode': [m: 'diff' | 'dual']
-  'select-mode': [m: CompareModeKey]
-  swap: []
   /** rail selection moved by keyboard (S4) */
   'rail-step': [dir: -1 | 1]
   /** b on the focused rail row (S4) */
   'rail-set-base': []
 }>()
-
-// --- row 1: view mode toggle (the cv-mode anatomy, reused verbatim) ---------------
 
 function setViewMode(m: 'diff' | 'dual') {
   if (props.viewMode === m) return
@@ -80,15 +75,6 @@ function setViewMode(m: 'diff' | 'dual') {
  *  zen toggles — a remount would build a fresh node without it */
 let mountTotal = 0
 const mountN = ref<string | null>(null)
-
-/** ZEN (S6, §7.6): the compare surfaces are ZEN_ROUTES — the toolbar
- *  writer (f/Esc/the exit pill ride the shell + the registry).
- *  `zenOn` is a TOP-LEVEL ref binding — the template unwraps it;
- *  `zen.active` nested inside the plain composable object would
- *  never unwrap (the fix round's vue-tsc catch: the toggle's
- *  on-state was a truthy ref object, always "on") */
-const zen = useZen()
-const zenOn = zen.active
 
 const offs: Array<() => void> = []
 onMounted(() => {
@@ -184,103 +170,6 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
     :data-mode="mode"
     :data-tor-mount="mountN"
   >
-    <header class="csh-head">
-      <div class="csh-row1">
-        <router-link
-          class="csh-back"
-          :to="backTo"
-          :title="backLabel"
-          data-testid="cmp-back"
-        >
-          <TorIcon
-            class="csh-back-icon"
-            name="back"
-            :size="12"
-          />
-          <span>{{ backLabel }}</span>
-        </router-link>
-        <h1 class="csh-title">
-          {{ title }}
-        </h1>
-        <ModeSwitch
-          :segments="segments"
-          :active="mode"
-          @select="(m) => emit('select-mode', m)"
-        />
-        <!-- the mode's own toolbar extras (history's "Compare whole
-             runs" link — M2: the run-scope tool stays reachable) -->
-        <slot name="extra" />
-        <span class="csh-spacer" />
-        <button
-          v-if="zen.capable"
-          type="button"
-          class="csh-zen"
-          data-testid="compare-zen"
-          :class="{ on: zenOn }"
-          :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
-          :aria-label="zenOn ? 'Exit zen' : 'Zen'"
-          :aria-pressed="zenOn"
-          @click="zen.toggle()"
-        >
-          <TorIcon
-            name="fullscreen"
-            :size="14"
-          />
-        </button>
-        <slot name="base" />
-        <button
-          type="button"
-          class="csh-swap"
-          title="Swap base and target"
-          aria-label="Swap base and target"
-          :disabled="!canSwap"
-          data-testid="cmp-swap"
-          @click="emit('swap')"
-        >
-          <TorIcon
-            class="csh-swap-icon"
-            name="sort"
-            :size="16"
-          />
-        </button>
-        <div
-          class="csh-viewmode"
-          role="group"
-          aria-label="Compare presentation"
-          data-testid="cmp-viewmode"
-        >
-          <button
-            type="button"
-            class="csh-viewmode-btn tor-ring-inset"
-            :class="{ on: viewMode === 'diff' }"
-            :aria-pressed="viewMode === 'diff'"
-            title="The pair's content diff (d)"
-            data-testid="cmp-viewmode-diff"
-            @click="setViewMode('diff')"
-          >
-            Diff
-          </button>
-          <button
-            type="button"
-            class="csh-viewmode-btn tor-ring-inset"
-            :class="{ on: viewMode === 'dual' }"
-            :aria-pressed="viewMode === 'dual'"
-            title="Both sides' test details, side by side (s)"
-            data-testid="cmp-viewmode-dual"
-            @click="setViewMode('dual')"
-          >
-            Side by side
-          </button>
-        </div>
-      </div>
-      <div
-        v-if="$slots.filters"
-        class="csh-row2"
-      >
-        <slot name="filters" />
-      </div>
-    </header>
-
     <div
       ref="bodyEl"
       class="csh-body"
@@ -315,138 +204,14 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
 </template>
 
 <style scoped>
+/* the shell fills the page under the host's head (the page is the
+   uncapped frame's flex column) */
 .csh {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
+  flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
-  background: var(--color-bg-canvas);
-}
-.csh-head {
-  flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-2);
-  padding: var(--tor-space-2) var(--tor-space-4) var(--tor-space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-raised);
-}
-.csh-row1 {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-  min-width: 0;
-  flex-wrap: wrap;
-}
-.csh-back {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--color-link-text);
-  text-decoration: none;
-  font-size: var(--tor-text-sm);
-  white-space: nowrap;
-}
-.csh-back:hover {
-  text-decoration: underline;
-}
-.csh-back-icon {
-  display: inline-flex;
-}
-.csh-title {
-  margin: 0;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--color-text-primary);
-  white-space: nowrap;
-}
-.csh-spacer {
-  flex: 1;
-}
-.csh-zen {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-.csh-zen:hover,
-.csh-zen.on {
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-intent-primary-text);
-}
-.csh-swap {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-.csh-swap:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.csh-swap:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-/* the island is display: contents (TorIcon): the orientation applies
- * to the glyph itself */
-.csh-swap-icon :deep(svg) {
-  transform: rotate(90deg);
-  display: inline-flex;
-}
-.csh-viewmode {
-  flex: none;
-  display: inline-flex;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  overflow: hidden;
-  background: var(--color-control-bg);
-}
-.csh-viewmode-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
-  border: 0;
-  background: none;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  line-height: 20px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.csh-viewmode-btn + .csh-viewmode-btn {
-  border-left: 1px solid var(--color-border-subtle);
-}
-.csh-viewmode-btn:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.csh-viewmode-btn.on {
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-.csh-row2 {
-  min-width: 0;
 }
 .csh-body {
   flex: 1;
@@ -493,17 +258,10 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
  *    240+280 tracks exceed the tier), so the body STACKS — the rail
  *    (the change list / occurrences / variants) takes the upper
  *    share and scrolls itself, the pair area takes the rest. The
- *    resizable split drops (§2.4 reduces: drag-resize); the mode
- *    switchers stay in the wrapped head row, reachable. DualReport
+ *    resizable split drops (§2.4 reduces: drag-resize). DualReport
  *    owns the pair area's own stacking (base over target). The two
  *    literal lines are the law's (§2.1: 640/1023 only) ── */
 @media (max-width: 1023px) {
-  .csh-head {
-    padding: var(--tor-space-2) var(--tor-space-3);
-  }
-  .csh-row1 {
-    gap: var(--tor-space-2);
-  }
   .csh-body {
     display: flex;
     flex-direction: column;
@@ -521,14 +279,4 @@ const listCol = computed(() => `minmax(${LIST_MIN_PX}px, ${(split.value * 100).t
     min-height: 0;
   }
 }
-/* the compact gutter tightens one more step (§2.4 shell row's 12px
- * gutter law; the head rows still wrap — every switcher reachable) */
-@media (max-width: 640px) {
-  .csh-head {
-    padding: var(--tor-space-2) var(--tor-space-2);
-  }
-  .csh-title {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}</style>
+</style>

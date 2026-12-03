@@ -833,6 +833,15 @@ backticks, and is better described.
       fresh-cache landing. THE Z3 HALF's fix round and re-read are owed.)
 
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
+
+      STARTED (2026-12-03, the master): context's Z5 and Z6 on the tree
+      (cb8e1711, ec838711; the order law kept); two lanes on GLM,
+      visible, in their own clones on the branch tip. The reports owed at
+      `_work/briefs/impl-lint-gosec-z5.report.md` and
+      `impl-lint-gosec-z6.report.md`. THE OWNER'S RULING (2026-12-03,
+      "Yes" to the master's proposal 1): this wave's code review is a
+      FRESH-CONTEXT GLM REVIEW (routine class), sonnet for product code,
+      opus for specs, UI and the security review.
       (253 findings, 49 files; 25 product, 24 test): the G115 of
       `internal/importfmt/ziprange.go` (7: bounds checks against the
       archive's size and `MaxInt64`, the hostile archives of
@@ -863,6 +872,152 @@ backticks, and is better described.
       per key. REVIEW: OPUS on the product files (the eight G115
       rulings of ziprange and archive read one by one), sonnet on the
       tests.
+
+      (THE Z6 HALF DONE, 2026-12-03, BY THE Z6 LANE, in its own clone of
+      the branch, `$HOME/.tmp-ci/lg6-clone` over `4278e2c7` (the brief
+      named `e25e1e42`: two commits past it, the context Z3 review's
+      fold `aad083e8` and the archive `4278e2c7`, neither in the zone);
+      the code at `8dba614c` in the clone (16 files, 40 insertions and
+      34 deletions; the identity tbxy-agent[bot], the environment's GIT_
+      variables kept; the worktree never edited, nothing pushed). THE
+      READING BEFORE: the gate's own `check` first, on a fresh private
+      cache of its own (`lg6-logs/born-check.log`): `green: 1075
+      findings in 106 keys, none above the baseline`, the committed
+      file's numbers; then the class's JSON on another fresh cache
+      (`$HOME/.tmp-ci/lg6-born.json`, 09:42 to 09:48, load 44 to 68):
+      1075 in 106, `Report.Warnings` empty; the zone 34 gosec findings
+      in 16 files (the born `flg-R4.json`: 38 in 17), RECONCILED by
+      file, line and rule (`lg6-logs/z6-reconciliation.txt`): GONE 4
+      (explain.go :70, :75, :125, :130, G104 on bare `Close()`s that
+      `75111c36` (fix-lint-resources wave 3, the Z6 half) replaced with
+      the deferred close form and `rows.Err`), MOVED 7 (harness.go's six
+      by that commit's and the context class's `ec838711` line shifts:
+      G204 115 to 121, 132 to 141, 147 to 159, 392 to 415; G302 143 to
+      152; G304 382 to 405; config.go's G101 23 to 22), STAYED 27; 38 =
+      27 + 7 + 4 and 34 = 27 + 7; none new. By rule: G304 16, G204 5,
+      G104 4 (born 8), G306 3, G301 3, G703, G302, G101 one each;
+      product 19 in 7 files, test 15 in 9. The keys as committed:
+      `examples/synthetic/audit gosec 8`, `plugins/conformance gosec 2`,
+      `plugins/cucumberjson gosec 2`, `plugins/examples/ci-feedback
+      gosec 3`, `plugins/examples/defect-automation gosec 4`,
+      `plugins/examples/txt-report gosec 1`, `plugins/junit gosec 7`,
+      `plugins/otr gosec 3`, `plugins/xcresult gosec 4` (34).
+      THE FIXES (34 = 11 fixed plus 23 under 23 directives): G302 1 and
+      G306 1 FIXED, the literals (R-LG-3): `harness.go:152` the scratch
+      server's `serve.log` and `report.go:97` the audit's
+      `results.json`, 0o644 to 0o600, the harness's own files under its
+      0700 scratch root, read by the operator who ran the audit; G301 3
+      and G306 2 FIXED, the literals (R-LG-3): the tests' own trees,
+      `junit_test.go:57`, `cucumberjson_test.go:541` and
+      `payload_ref_confinement_test.go` :18 (0o755 to 0o750), :23 and
+      :55 (0o644 to 0o600; `payloadRefPath` reads no mode); G104 4 FIXED
+      in the close form (R-LG-2, R-LR-1): `ci-feedback/state.go` :218,
+      :222 and `defect-automation/state.go` :194, :198, the abort paths
+      after a failed `Write` or `Sync`, `_ = fh.Close()` with its reason
+      on the line (Z3's landed form).
+      THE 23 DIRECTIVES, each on its reported line, in the parsed form
+      with its rule id and `(fix-lint-gosec, R-LG-n)`: G304 16 under
+      R-LG-4: `harness.go:405` the harness's own scratch root (the
+      `-dir` flag, else `$TMPDIR/testorama-audit`) and a sanitized name;
+      `plugins/junit/convert.go` :33 and :224 the host-handed source
+      (`format.detect` and `format.convert`'s path: importfmt's staged
+      source, `pluginadapt.go`'s `stageLocation`, a local import
+      location's root or the service's own `MkdirTemp` staging dir; the
+      walk's entries relative to it; the plugin is the host's own
+      subprocess); `ci-feedback/state.go:213` and
+      `defect-automation/state.go:189` the operator's configuration
+      (`f.path`: the credential's `state_path`, plugins.yaml, delivered
+      by the host over `config.deliver`; else `state.json` under the
+      host-provided `TESTORAMA_PLUGIN_DIR`); the tests' own:
+      `conformance.go` :367, :379, `junit_test.go:123`,
+      `otr_test.go:127` and `compat_py_test.go:126` a `t.TempDir()`
+      scratch joined with a `DirEntry` name `ReadDir` listed from that
+      same scratch (a base name without a separator);
+      `junit_test.go:197` the scratch and a constant name;
+      `otr_test.go:325` the scratch joined with the attachment source
+      the plugin under test wrote into it; the four
+      `conformance_test.go`s (:32, :32, :29, :32) the test's own working
+      directory (`os.Getwd`) and the constant manifest name; G204 5
+      under R-LG-6: `harness.go` :121 (`go build` of two constant
+      package paths into the scratch bin dir), :141 (`git rev-parse` on
+      the `-repo` checkout), :159 (the server binary the harness built
+      itself), :415 (`runTimed`'s argv: every caller's `arg[0]` a binary
+      the harness built, the argv its own literals and scratch paths);
+      `junit_test.go:441` the suite's own `go build` of the plugin under
+      test into its temp dir; G703 `harness.go:80` under R-LG-4: the
+      scratch root's `MkdirAll` (`dir` the user's `-dir` flag, else
+      `$TMPDIR/testorama-audit`; the taint source `os.Getenv` and the
+      flag; `sub` a constant of the literal list); G101
+      `defect-automation/config.go:22` under R-LG-9:
+      `keyFlakyCountsAsPass = "flaky_counts_as_pass"`, the identifier's
+      word Pass against gosec's credential pattern, the value the NAME
+      of a config key.
+      THE KEYS: the nine above DROPPED on the copy
+      `$HOME/.tmp-ci/lg6-baseline.txt`; 1075 to 1041 findings, 106 to 97
+      keys, exactly the zone's 34 and nothing else
+      (`lg6-logs/evidence.diff`: those nine lines and the Regenerated
+      line). THE ROUTE: `write` on the copy refused nothing
+      (`lg6-logs/baseline-write.log`: `written: ... 1041 findings in 97
+      keys`); `LINT_BASELINE=<the copy> just lint` `green: 1041 findings
+      in 97 keys, none above the baseline` naming the copy
+      (`lg6-logs/lint-gate.log`).
+      THE ORACLES, logs under `$HOME/.tmp-ci/lg6-logs/`: M-G1 the AFTER
+      JSON on a fresh cache (`$HOME/.tmp-ci/lg6-after.json`, 10:04)
+      reads ZERO findings of ANY linter in the zone's files
+      (`z6-after-all.tsv`), `Report.Warnings` empty, nolintlint 2
+      tree-wide before and after, none in the zone; the JSON's total
+      1075 to 1041 and the nine keys the only diff (`keys-diff.txt`).
+      M-G2: no G115 in the zone, none owed. M-G3: no product G104
+      HANDLED (the four are abort-path discards with their reason: no
+      mutant by the oracle's letter). M-G4 the two product modes
+      tightened: `just testf '.' ./examples/synthetic/audit 15m` `ok
+      1.053s`; `just testf '.' ./cmd/testorama-srv 15m` `ok 158.721s`
+      (`mg4-srv-startup.log`). M-G5 the void form planted at
+      `plugins/junit/convert.go:33` fails the guard in 12 s naming file
+      and line, "nothing linted", before the linter runs
+      (`m5-guard-void.log`); the file restored byte-identical. M-G6
+      `scripts/lint-baseline.txt` and `.sh` untouched by the lane (the
+      clone's diff: the sixteen zone files alone). M-G7 the nine
+      packages through `just testf`, `15m` each: `./plugins/conformance`
+      `[no test files]`; `./plugins/cucumberjson` `ok 1.981s`;
+      `./plugins/examples/ci-feedback` `ok 3.132s`;
+      `./plugins/examples/defect-automation` `ok 1.056s`;
+      `./plugins/examples/txt-report` `ok 1.192s`; `./plugins/junit` `ok
+      2.877s`; `./plugins/otr` `ok 1.854s`; `./plugins/xcresult` `ok
+      5.871s`; `./examples/synthetic/audit` `ok 1.053s` (`testf-*.log`).
+      `just build` exit 0, `just vet` exit 0, gofmt 0 files, the
+      vocabulary gate `OK` (3025 files), `npx --no-install openspec
+      validate fix-lint-gosec --strict` valid; no em-dash on an added
+      line (0); no pre-existing red met. HELD FOR TASK 6: none.
+      READINGS CORRECTED FOR THE OPUS REVIEW: (1) `harness.go:80` (the
+      G703) is the scratch root's `MkdirAll`, tainted by
+      `os.Getenv("TMPDIR")` and the `-dir` flag, not the `go.mod` stat
+      the design's site list reads it beside (the stat line carries no
+      finding); (2) `defect-automation/config.go:22` (the G101) is the
+      key-NAME constant `keyFlakyCountsAsPass = "flaky_counts_as_pass"`
+      (gosec v2's rule: the identifier's word Pass against the pattern,
+      the value 20 characters over the entropy floor), not a field's doc
+      or default as design 3.9 reads it; the directive names the match.
+      DECISIONS THE SPEC WAS SILENT ON, recorded for the review: (a) the
+      two audit modes FIXED to 0600 rather than directed (design 3.4
+      allows "0600 or the directive"): the scratch root is the harness's
+      own 0700 directory and its reader the operator who ran the audit,
+      no second principal; (b) the four abort-path closes in Z3's landed
+      `_ = x.Close() // an abort path: ...` form, the ruling cited.
+      OUTSIDE THE ZONE, named and not fixed: the zone's older
+      `//nolint:gosec // ...` directives in earlier forms
+      (`conformance.go` :103, :139, :156; the four
+      `conformance_test.go`s' manifest writes;
+      `cucumberjson_test.go:548`): parsed and lawful, left as found
+      (Z3's precedent); no finding sat on them. The linter's lock kept
+      private by a private TMPDIR; no collision met (the load 44 to 68
+      during the readings: the lanes beside).
+      (THE Z6 HALF LANDED 2026-12-03, the master: the code 8dba614c
+      applied by pathspec; THE FIRST REVIEW UNDER THE OWNER'S RULING 1,
+      a fresh-context GLM review by mutation,
+      `_work/briefs/code-review-lint-gosec-z6.round1.md` APPROVED, its
+      three non-blocking notes on the ledger; the baseline lowered
+      through the gate at 73f09af6: 567 findings in 60 keys.)
 
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 547 findings, 125 files; the
       longest lane; the master may land it in two or three strict

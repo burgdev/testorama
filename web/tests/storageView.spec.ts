@@ -185,6 +185,28 @@ describe('StorageView', () => {
     w.unmount()
   })
 
+  it('the narrow two-line rows say an empty figure in words (the UI review of anatomy lane F, round 1, item 4): never "- pinned", the way the quota already says "no quota"', async () => {
+    // the narrow tier (820): matchMedia steered (the viewport.spec pattern); the
+    // two-line TorListRow form renders instead of the wide table
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: /min-width: 641px/.test(q), media: q, addEventListener: () => {}, removeEventListener: () => {} }))
+    try {
+      apiMock.mockResolvedValue({ data: view() })
+      const w = mount(StorageView)
+      await flushPromises()
+      const rows = w.find('[data-testid="storage-rows"]')
+      expect(rows.exists(), 'the narrow form is the <ul> of two-line rows').toBe(true)
+      expect(w.find('table').exists()).toBe(false)
+      // pa carries its figures; pb has 0 pinned bytes: the words, never the dash
+      expect(w.find('[data-testid="storage-row-pa"]').text()).toContain('400 B blobs')
+      expect(w.find('[data-testid="storage-row-pa"]').text()).toContain('100 B pinned')
+      expect(w.find('[data-testid="storage-row-pb"]').text()).toContain('none pinned')
+      expect(rows.text()).not.toMatch(/- blobs|- pinned|- DB/)
+      w.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('renders the as-of stamp and states the rollup delta policy', async () => {
     apiMock.mockResolvedValue({ data: view() })
     const w = mount(StorageView)
@@ -228,7 +250,7 @@ describe('StorageView', () => {
     const w = mount(StorageView)
     await flushPromises()
     expect(w.find('.stat-value').text()).toContain('400 B')
-    await w.find('.refresh').trigger('click')
+    await w.find('[data-testid="storage-refresh"]').trigger('click')
     await flushPromises()
     // the verb POSTs the refresh endpoint with the same query shape
     expect(apiMock).toHaveBeenLastCalledWith('/api/v1/admin/usage/refresh', expect.objectContaining({
@@ -247,9 +269,10 @@ describe('StorageView', () => {
     apiMock.mockRejectedValueOnce(new Error('ledger busy'))
     const w = mount(StorageView)
     await flushPromises()
-    await w.find('.refresh').trigger('click')
+    await w.find('[data-testid="storage-refresh"]').trigger('click')
     await flushPromises()
-    expect(w.text()).toContain('refresh failed')
+    // the failure line (failText's sentence: what happened, then what to do)
+    expect(w.text()).toContain('Refresh failed: ledger busy')
     // the previously rendered figures stay on the page
     expect(w.find('.stat-value').text()).toContain('400 B')
     expect(w.find('table').exists()).toBe(true)

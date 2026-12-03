@@ -21,17 +21,12 @@ export function isModeKey(v: string): v is CompareModeKey {
   return (MODE_KEYS as string[]).includes(v)
 }
 
-/** the mode's display noun (the h1 reads "Compare · {noun}") */
-export const MODE_NOUN: Record<CompareModeKey, string> = {
-  history: 'history',
-  matrix: 'matrix',
-  defect: 'defect',
-}
-
 /** one segment of the mode switch (M8): count badge when known;
- * unavailable modes stay VISIBLE, disabled, with their reason */
-export interface ModeSegment {
-  key: CompareModeKey
+ * unavailable modes stay VISIBLE, disabled, with their reason. The key
+ * is the three mode keys on the shell, and "results" on the direct
+ * compare view (its one segment, add-ui-page-anatomy task 4.D) */
+export interface ModeSegment<K extends string = CompareModeKey> {
+  key: K
   label: string
   count?: number
   disabled: boolean

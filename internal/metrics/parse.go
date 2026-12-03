@@ -159,7 +159,7 @@ func ParseLongCSV(content []byte) (points []Point, matched bool, err error) {
 		if tCol >= 0 && tCol < len(rec) && strings.TrimSpace(rec[tCol]) != "" {
 			t, terr := strconv.ParseFloat(strings.TrimSpace(rec[tCol]), 64)
 			if terr != nil {
-				return nil, true, fmt.Errorf("long csv: row %d: bad t %q: %v", rowNo, rec[tCol], terr)
+				return nil, true, fmt.Errorf("long csv: row %d: bad t %q: %w", rowNo, rec[tCol], terr)
 			}
 			p.OffsetSec = t
 			// A row carrying a t value is a point of a dense series and
@@ -230,7 +230,7 @@ func ParseWideCSV(content []byte) ([]Point, error) {
 		}
 		t, terr := strconv.ParseFloat(strings.TrimSpace(rec[0]), 64)
 		if terr != nil {
-			return nil, fmt.Errorf("wide csv: row %d: bad t %q: %v", rowNo, rec[0], terr)
+			return nil, fmt.Errorf("wide csv: row %d: bad t %q: %w", rowNo, rec[0], terr)
 		}
 		for i, name := range names {
 			cellIdx := i + 1

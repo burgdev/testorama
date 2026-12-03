@@ -193,6 +193,9 @@ func TestExtractPerfStoresRunAnchoredRowsAndSummaries(t *testing.T) {
 		}
 		i++
 	}
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if i != 3 {
 		t.Fatalf("scanned %d rows", i)
 	}
@@ -226,6 +229,9 @@ func TestExtractPerfStoresRunAnchoredRowsAndSummaries(t *testing.T) {
 			t.Fatalf("summary %d: (%s,%s,%d,%v,%v,%v,%s) want %+v", j, name, identity, cnt, minV, maxV, meanV, scope, w)
 		}
 		j++
+	}
+	if err := r2.Err(); err != nil {
+		t.Fatal(err)
 	}
 	if j != 3 {
 		t.Fatalf("scanned %d summaries", j)

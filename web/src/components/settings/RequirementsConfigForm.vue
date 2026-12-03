@@ -6,22 +6,34 @@
  * a url_template with {g0}/{g1..}/{var.*} placeholders.
  *
  * Validation is honest: the regex is checked client-side (an invalid
- * pattern disables Save), everything else is the server's refusal.
+ * pattern is never written: the error shows at the field and the last
+ * saved value stands), everything else is the server's refusal, shown
+ * at the form with the field keeping the user's text.
  * The full Requirements surface (list/matrix/detail) is M4 — this is
  * the extraction configuration only.
+ *
+ * AUTOSAVE (add-ui-page-anatomy task 4.F, design 10: the owner's
+ * "Autosave"): this is a STANDING setting, so every change persists at
+ * once with no pending state (no Save button, no dirty or unsaved note,
+ * no Discard). A text field commits on change (blur or Enter: the
+ * native `change` event), never per keystroke; a write is silent on
+ * success. The client's check gates the whole form's write, as the
+ * Save button's disabled state did.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
-import { useToastStore } from '@/stores/toast'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import { useWriteQueue } from './autosave'
 import type { RequirementsConfig } from '@/api/types'
 
 const props = defineProps<{ project: string }>()
 
-const toast = useToastStore()
 const loaded = ref<RequirementsConfig>({})
 const loading = ref(false)
-const saving = ref(false)
+const queue = useWriteQueue()
+/** the last refused write's error, shown at the form (the field keeps the user's text) */
+const saveError = ref('')
 
 const dirty = computed(() => JSON.stringify(form()) !== JSON.stringify(loaded.value))
 
@@ -71,21 +83,34 @@ async function load() {
 onMounted(load)
 watch(() => props.project, load)
 
-async function save() {
+/** the write: the client's check gates it (an invalid pattern is never
+ *  written, whatever else changed); silent on success; a refusal shows
+ *  its error and the fields keep the user's text. The gate stands twice:
+ *  here, so nothing is held for an empty write, and again when the write
+ *  runs (a held write composes its body from the live state, and the
+ *  pattern typed meanwhile may fail the check: the code review, item 2) */
+function write(): void {
+  if (patternError.value || loading.value) return
+  queue.run(async () => {
+    if (patternError.value) return
+    saveError.value = ''
+    try {
+      const res = await api<{ data: RequirementsConfig }>(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/config`, {
+        method: 'PUT',
+        body: form(),
+      })
+      loaded.value = { ...(res.data ?? form()) }
+    } catch (err) {
+      saveError.value = failText('Requirements settings not saved', err)
+    }
+  })
+}
+
+/** a text field's commit (the native change event: blur or Enter) */
+function commit(): void {
   if (patternError.value) return
-  saving.value = true
-  try {
-    const res = await api<{ data: RequirementsConfig }>(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/config`, {
-      method: 'PUT',
-      body: form(),
-    })
-    loaded.value = { ...(res.data ?? form()) }
-    toast.success('Requirements extraction saved')
-  } catch (err) {
-    toast.error(failText('Requirements settings not saved', err))
-  } finally {
-    saving.value = false
-  }
+  if (!dirty.value) return
+  write()
 }
 </script>
 
@@ -94,17 +119,25 @@ async function save() {
     class="card"
     aria-labelledby="rq-h"
   >
-    <header class="head">
-      <div>
-        <h2 id="rq-h">
-          Requirements extraction
-        </h2>
-        <p class="hint">
-          Which result labels and links carry requirement keys, how the key is
-          read out of the value, and where the requirement lives.
-        </p>
-      </div>
-    </header>
+    <div class="head">
+      <TorPaneHeader
+        :level="2"
+        title="Requirements extraction"
+      />
+      <p class="hint">
+        Which result labels and links carry requirement keys, how the key is
+        read out of the value, and where the requirement lives. Every change
+        saves at once.
+      </p>
+    </div>
+    <p
+      v-if="saveError"
+      class="state bad"
+      role="alert"
+      data-testid="rq-save-error"
+    >
+      {{ saveError }}
+    </p>
 
     <div class="grid">
       <label class="field">
@@ -115,6 +148,7 @@ async function save() {
           type="text"
           placeholder="requirement (empty = off)"
           data-testid="rq-label"
+          @change="commit"
         >
         <small>Which result label kind is a requirement. Empty disables the label source.</small>
       </label>
@@ -126,6 +160,7 @@ async function save() {
           type="text"
           placeholder="requirement (empty = off)"
           data-testid="rq-link"
+          @change="commit"
         >
         <small>Which result link type is a requirement. Empty disables the link source.</small>
       </label>
@@ -138,6 +173,7 @@ async function save() {
           placeholder="REQ-\d+ (regex)"
           data-testid="rq-pattern"
           :aria-invalid="!!patternError"
+          @change="commit"
         >
         <small :class="{ bad: !!patternError }">{{ patternError || 'Regex over the value; group 1 when it has capture groups, else the whole match. Non-matching values are ignored and recorded.' }}</small>
       </label>
@@ -149,29 +185,10 @@ async function save() {
           type="text"
           placeholder="https://tracker.example/req/{g0}"
           data-testid="rq-url"
+          @change="commit"
         >
         <small>Renders the external link for code-sourced requirements: {g0} whole match, {g1..} capture groups, {var.*} template variables.</small>
       </label>
-    </div>
-
-    <div class="actions">
-      <button
-        class="primary"
-        type="button"
-        :disabled="saving || !dirty || !!patternError"
-        data-testid="rq-save"
-        @click="save"
-      >
-        {{ saving ? 'Saving…' : 'Save' }}
-      </button>
-      <button
-        class="ghost"
-        type="button"
-        :disabled="!dirty"
-        @click="() => { labelName = loaded.label_name ?? ''; linkType = loaded.link_type ?? ''; keyPattern = loaded.key_pattern ?? ''; urlTemplate = loaded.url_template ?? '' }"
-      >
-        Discard
-      </button>
     </div>
   </section>
 </template>
@@ -182,16 +199,20 @@ async function save() {
   flex-direction: column;
   gap: var(--tor-space-3);
 }
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-}
 .hint {
   margin: 4px 0 0;
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
   max-width: 68ch;
+}
+/* the refused write's line, under the heading */
+.state {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+}
+.state.bad {
+  color: var(--color-intent-danger-text);
 }
 .grid {
   display: grid;
@@ -231,45 +252,6 @@ small {
 }
 small.bad {
   color: var(--color-intent-danger-text);
-}
-.actions {
-  display: flex;
-  gap: var(--tor-space-2);
-}
-.primary,
-.ghost {
-  height: 30px;
-  padding: 0 14px;
-  border-radius: var(--tor-radius-control);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.primary {
-  border: 1px solid var(--color-intent-primary-bg);
-  background: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-on-bg);
-  font-weight: 500;
-}
-.primary:hover:not(:disabled) {
-  background: var(--color-intent-primary-bg-hover);
-}
-.primary:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.ghost {
-  border: 1px solid var(--color-border-default);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-}
-.ghost:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.ghost:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 /* the tier line (Block 0 R1, lib/viewport.ts) — was 700px */
 @media (max-width: 640px) {

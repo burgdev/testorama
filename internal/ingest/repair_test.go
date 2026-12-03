@@ -42,6 +42,7 @@ func simulatePreLawRelanding(t *testing.T, s *Service, testRunID string, now int
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	type srcRow struct {
 		id, caseID, filename string
 		seq                  int64
@@ -51,12 +52,10 @@ func simulatePreLawRelanding(t *testing.T, s *Service, testRunID string, now int
 		var r srcRow
 		var latest int
 		if err := rows.Scan(&r.id, &r.caseID, &r.filename, &r.seq, &latest); err != nil {
-			rows.Close()
 			t.Fatal(err)
 		}
 		srcs = append(srcs, r)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}

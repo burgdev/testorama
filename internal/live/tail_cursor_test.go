@@ -278,6 +278,7 @@ func BenchmarkTailFilteredBurst(b *testing.B) {
 		if err != nil {
 			b.Fatalf("prepare: %v", err)
 		}
+		defer stmt.Close() // the tx closes its statements at Commit; Close is idempotent
 		last := ""
 		for i := 0; i < n; i++ {
 			id := "evt_b" + padNum(i)
@@ -286,7 +287,6 @@ func BenchmarkTailFilteredBurst(b *testing.B) {
 			}
 			last = id
 		}
-		_ = stmt.Close()
 		if err := tx.Commit(); err != nil {
 			b.Fatalf("commit: %v", err)
 		}

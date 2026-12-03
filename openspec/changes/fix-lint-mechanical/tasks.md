@@ -1850,6 +1850,13 @@ and is better described.
       commands packages green.)
 
 - [ ] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
+
+      Q-M1 RULED BY THE OWNER (2026-12-03, "Yes" to proposal 2):
+      `config/cfgfile/file.go:631`'s `md.Undecoded()` loop is written as
+      THE SINGLE PASS it behaves as (early end intended: no behaviour
+      change), with a two-unknown-key test pinning that only the first
+      is reported; "report every unknown key" is a product item on the
+      ledger, not this class's. The fix round is this task's first item.
       lanes have landed, its design 10's rule): `internal/query/querycount_test.go`
       (8 SA1019: the counting driver wrapper implements the `Context`
       variants beside the legacy ones, and a test that the counters

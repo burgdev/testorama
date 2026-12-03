@@ -44,7 +44,9 @@ func v2Server(t *testing.T) *httptest.Server {
 		"testCase":{"id":"c1","name":"Login","fullName":"acme.Login"}}`)
 	})
 	mux.HandleFunc("/api/v1/projects/acme/testruns/l7f3/results/r9a/attachments/h1", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("attachment bytes"))
+		if _, err := w.Write([]byte("attachment bytes")); err != nil {
+			t.Errorf("attachment bytes: %v", err)
+		}
 	})
 	return httptest.NewServer(mux)
 }

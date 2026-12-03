@@ -7,10 +7,13 @@ testorama-design.
 
 ## The models (the owner's policy)
 
-- **Implementation/fixes: `pi/zai/glm-5.3`** — thinking high for
+- **Implementation/fixes: `pi/zai/glm-5.4`** — thinking high for
   architectural lanes, medium for mechanical ones. Nothing else edits
   app code.
-- **Code reviews: sonnet OR opus by complexity** (rule 1b).
+- **Code reviews by risk (the owner's ruling, 2026-12-03)**: a
+  fresh-context GLM review for routine changes (lint waves, comment-
+  and test-only fixes, helpers); sonnet for product code; opus for
+  specs, UI and security (rule 1b).
 - **Spec reviews, UI reviews, design rulings, advisors: opus** (the
   ui-reviewer/designer hats). The visual-verification tier for ANY
   UI check: **glm-5.3-flash** (did it render) / **sonnet** (component
@@ -22,13 +25,17 @@ testorama-design.
 
 1. **Spec** the change (openspec-propose; the owner's words verbatim).
 2. **Spec review** (opus, the lane-spec-reviewer skill) BEFORE
-   implementation; zai fix rounds until approved; re-review only on
-   logic changes — grep-verifiable fixes the master verifies itself.
+   implementation; zai fix rounds; ROUND 2 IS APPROVED OR
+   APPROVED-WITH-FOLDS (exact text, folded and grep-verified by the
+   master); a third round needs a new logic defect; re-check rounds on
+   sonnet (A5, A6). Specs state behaviour, cite symbols, target 400
+   lines (A4).
 3. **Implement** (zai, lane-worker): openspec-apply-change drives the
    tasks; zone-disciplined; never commits.
 4. **Code review** (lane-code-reviewer) + the **UI review**
-   (lane-ui-reviewer) for UX surfaces; one zai fix round; re-shoots
-   honored.
+   (lane-ui-reviewer) for UX surfaces DISPATCHED TOGETHER on the same
+   commit (A10); one zai fix round answers both; re-shoots honored;
+   VERBATIM-TRIVIAL items the master folds at landing (A8).
 5. **Land**: the master verifies targeted gates itself, commits by
    STRICT PATHSPEC, pushes.
 6. **Catchup — the master's own verification** (the table):
@@ -46,11 +53,22 @@ testorama-design.
 
 ## The board rhythm
 
-- Heartbeat ~30 min: roster, wake/revive lanes, process handoffs,
-  archive finished, demo health, the 3-line status.
-- **2-4 compute-heavy lanes** (contention slows and flakes); lean
-  lanes (spec/doc edits) don't count. FAST checks mid-work (build,
-  focused tests, zone lint); the ONE full battery is post-review
+- Heartbeat hourly (the owner's cadence): roster, wake/revive lanes,
+  process handoffs, archive every finished subagent (the owner's law,
+  2026-12-03), demo health, the 3-line status.
+- **At most SIX RUNNING subagents at once** (the owner's law,
+  2026-12-03; GLM's ceiling about seven: 429s at nine); an
+  implementer is PARKED until its change lands and gets its own fix
+  round (A7); archived on landing. **At most four changes in flight**
+  (A14): a freed slot goes to an in-flight change's next step first.
+  Lanes run in bypass mode until the allowlist plugin answers
+  permissions (A1); the master ends its turns and wakes on finishes
+  (A2); a sleep inhibitor is held while lanes run (A3); briefs of 200
+  words, ledger lines of ten (A12); micro items queue into the daily
+  `fix-micro-<date>` (A13); landings ready in one quiet window ship as
+  a train (A15). THE BOX: every lane caps its compiles
+  (`GOFLAGS=-p=4 GOMAXPROCS=4`), lints once at the end, and the heavy
+  whole-package runs and the battery are the master's quiet-window job
   (step 6).
 - **Continuation pattern** on agent death (resume the tree WIP);
   **double-dispatch guard** (check the roster after create

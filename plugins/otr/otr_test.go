@@ -124,7 +124,7 @@ func loadResults(t *testing.T, scratch string) []map[string]any {
 		if !strings.HasSuffix(e.Name(), "-result.json") {
 			continue
 		}
-		raw, _ := os.ReadFile(filepath.Join(scratch, e.Name()))
+		raw, _ := os.ReadFile(filepath.Join(scratch, e.Name())) //nolint:gosec // G304: the test's own scratch (t.TempDir()) joined with a DirEntry name ReadDir listed from that same scratch, a base name without a separator (fix-lint-gosec, R-LG-4)
 		var m map[string]any
 		if err := json.Unmarshal(raw, &m); err != nil {
 			t.Fatalf("%s: %v", e.Name(), err)
@@ -322,7 +322,7 @@ func TestEventBasedConvert(t *testing.T) {
 		t.Fatalf("attachments wrong: %v", atts)
 	}
 	src := atts[0].(map[string]any)["source"].(string)
-	raw, _ := os.ReadFile(filepath.Join(scratch, src))
+	raw, _ := os.ReadFile(filepath.Join(scratch, src)) //nolint:gosec // G304: the test's own scratch (t.TempDir()) joined with the attachment source the plugin under test wrote into it (its own generated name) (fix-lint-gosec, R-LG-4)
 	var entries []struct {
 		Key   string `json:"key"`
 		Value string `json:"value"`

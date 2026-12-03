@@ -8,8 +8,10 @@
  * pane's OWN background color under the rows, so the sampled pixels
  * stayed flat to the border. The fix: the RIGHT-edge overlay
  * (::after on the wrap, painted OVER the scrolled content) keyed to
- * data-fade. This spec pins that every scroll table SHIPS the overlay
- * rule and retired the mask.
+ * data-fade. Every scroll table once shipped that overlay rule with
+ * the mask retired; the page anatomy has since taken every one of them
+ * out of the family (below), so the loop over the family is gone with
+ * its last member and the retirement is what this spec pins.
  *
  * B0R2-03 (the one-height law): a ~40px empty band sat above the
  * filter input on every filterable route at compact — the block-layout
@@ -21,40 +23,16 @@
  * its table is two-line TorListRow rows (D4 / R-U6), its right-edge
  * overlay, its pinned identity column and the scroll-fade composable
  * are retired; the spec pins the retirement. Milestones (lane A1b) left
- * it by the same law in the same wave; Storage (F) keeps the overlay
- * until its lane, which removes its entry here in its own commit (the
- * straddler's one owner at a time: A1 took Test runs and Milestones
- * out of the list by their causes, A1b edited no line here).
+ * it by the same law in the same wave; Storage left it in lane F (wave
+ * 4), which removed its entry here in its own commit (the straddler's
+ * one owner at a time: A1 took Test runs and Milestones out of the list
+ * by their causes, A1b edited no line here, F took Storage out). The
+ * family is empty: no table below 1024 scrolls.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 const read = (p: string) => readFileSync(`${import.meta.dirname}/../src/${p}`, 'utf8')
-
-const SCROLL_TABLES = [
-  'views/StorageView.vue',
-]
-
-describe('B0R2-02: the visible right-edge fade on every scroll table', () => {
-  for (const file of SCROLL_TABLES) {
-    it(`${file}: the overlay ships, keyed to data-fade, inside the narrow media block`, () => {
-      const css = read(file)
-      // the overlay rule exists, painted OVER content (gradient into the
-      // pane color), pointer-transparent
-      expect(css).toMatch(/\[data-fade='right'\]::after/)
-      expect(css).toMatch(/linear-gradient\(to right, transparent, var\(--color-bg-canvas\)\)/)
-      expect(css).toMatch(/pointer-events: none/)
-      // ...inside the narrow tier (the scroll posture)
-      const media = css.slice(css.indexOf('@media (max-width: 1023px)'))
-      expect(media).toMatch(/\[data-fade='right'\]::after/)
-      // the invisible mask is RETIRED on these tables (its same-color
-      // trap was the defect)
-      expect(css).not.toMatch(/\.tscroll\[data-scroll='start'\][^}]*mask-image/)
-      // the wrap binds the fade state (Vue side)
-      expect(css).toMatch(/:data-fade=/)
-    })
-  }
-})
 
 describe('B0R2-03: the one-height law (no empty chip band at rest)', () => {
   it('the block-layout TorFilter renders NO token lane when the bar is empty', () => {
@@ -94,5 +72,24 @@ describe('B0R2-02 retired on the List master (add-ui-page-anatomy task 2.A1): Te
     // the narrow tier's rows are the primitive's two-line form (A1b's
     // table mounts TorListRow directly: no RunListRow wrapper)
     expect(css).toMatch(/TorListRow/)
+  })
+
+  it('views/StorageView.vue ships no overlay, no mask and no pinned column either (lane F, wave 4): below 1024 the two-line rows, from 1024 a plain table', () => {
+    // the last member of the family: lane F removed its entry here in its
+    // own commit (the UI review of anatomy lane F, ruling R3; A1's landed
+    // text had ruled the straddler's one owner at a time)
+    const css = read('views/StorageView.vue')
+    expect(css).not.toMatch(/\[data-fade='right'\]::after/)
+    expect(css).not.toMatch(/linear-gradient\(to right, transparent, var\(--color-bg-canvas\)\)/)
+    expect(css).not.toMatch(/:data-fade=/)
+    expect(css).not.toMatch(/mask-image/)
+    expect(css).not.toMatch(/\.pin\b/)
+    expect(css).not.toMatch(/useScrollFades/)
+    expect(css).not.toMatch(/\.tscroll/)
+    // the wide tier keeps the semantic table (TorListRow as="tr"); the
+    // narrow tier is the primitive's two-line form (as="li")
+    expect(css).toMatch(/as="tr"/)
+    expect(css).toMatch(/as="li"/)
+    expect(css).toMatch(/data-testid="storage-rows"/)
   })
 })

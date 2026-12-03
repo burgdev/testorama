@@ -251,10 +251,14 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// parseI64 parses a decimal int64 ("" and garbage are 0 — property
-// provenance is best-effort, like the mount's own parse).
+// parseI64 reads a decimal int64 from a property, best-effort (provenance):
+// "" and garbage are 0, and a LEADING integer is read ("12x" is 12, "-4"
+// is -4), where the mount's own parse (routes_reports.go's parseI64) is
+// stricter and answers 0 for any non-digit.
 func parseI64(s string) int64 {
 	var n int64
-	fmt.Sscanf(strings.TrimSpace(s), "%d", &n)
+	// A parse failure IS the 0 answer here (the mount's parse, routes_reports.go's
+	// parseI64, answers 0 for any non-digit): the error carries nothing.
+	_, _ = fmt.Sscanf(strings.TrimSpace(s), "%d", &n)
 	return n
 }

@@ -579,7 +579,48 @@ closeout is the opus cross-surface pass (task 5).
       matches no run; a stray divider after Env at 390; the
       `TorDetailHeader` level-2 menu row (zone P); the build stamp
       unmasked in the baselines.
-
+**4.F LANDED (2026-12-03, the master).** The lane aec14ddf at 5ae2c44a
+      (round 0), its fix rounds a2a28a17 (f557eeb7: the `TorMetaLine`
+      `<wbr>`, the guard's held issue at its row, the Manual switch's
+      direct write, the empty values in words, R2 and R3) and 1e5a1d23
+      (9c1db4ce: the global Off writing again, the client's gate inside
+      the run callback of four forms, the body from every dirty draft at
+      run time, the metrics snapshots, the stale line), rebased onto
+      22c757cd; applied by pathspec (53 files; `migratedViews.ts` merged
+      additively beside D's entries). THE OPUS UI ROUNDS
+      (`_work/briefs/ui-review-anatomy-f.round1.md` FIX-FIRST four,
+      `.round2.md` APPROVED) and THE SONNET REVIEW AND RE-READ
+      (`_work/briefs/code-review-anatomy-f.round1.md` FIX-FIRST on two
+      autosave defects, `.round2.md` APPROVED: every item pinned by
+      planting its fix back out). THE OWNER'S WORD "Autosave" IS APPLIED.
+      THE MASTER'S RULINGS at the landing: the one-line zone extension in
+      P's `TorMetaLine.vue` and P's spec; A2's `caseDescription.spec.ts`
+      CVL row; E's `groupingSettings.spec.ts:410` (R2); A1's three
+      straddlers (R3): all land with F; P, A2, E and A1 TOLD through the
+      ledger. P's task-5 list gains four entries. THE FULL `just check
+      web`: the re-reader's at load 17 to 56 read 15 files red, 13 load
+      flakes and `lastRunsStrip`'s cold-import timeout re-run green 5 of
+      5; the master's committed-tree re-check is OWED to the quiet
+      window (ruling 5).
+      **4.D LANDED (2026-12-03, the master).** The lane 443b93d8 at 7edea4a5
+      (round 0), its fix rounds e04e2c4a (8fd1c15d: the zen control's
+      rule, the side cards wrapping at 390, the eyebrow pair with a
+      second variant seeded, the chip comment's basis, two report
+      sentences) and a7fa6803 (3fcd2f52: the `.bt-label` row dropped from
+      M6), rebased onto 22c757cd; applied by pathspec (16 files). THE
+      OPUS UI ROUNDS (`_work/briefs/ui-review-anatomy-d.round1.md`
+      FIX-FIRST three, `.round2.md` APPROVED) and THE SONNET CODE REVIEW
+      (`_work/briefs/code-review-anatomy-d.round1.md` FIX-FIRST on one
+      test-only P2, folded: `ModeSwitch` type-only, byte-identical
+      compiled output; the head's move sound; the lifted rows' mutants
+      red; the 390 pin reads the template's AST). THE SEVEN RULINGS
+      recorded in design 10. THE FULL `just check web`: the lane's (on
+      8fd1c15d and 3fcd2f52) and both reviewers' gates stand with the
+      base's two reds alone; THE MASTER'S at the landing ran at load 60
+      (seven lanes in their test phases) and is not evidence: the
+      committed-tree re-check is OWED to the quiet window (the owner's
+      ruling 5 of 2026-12-03).
+      
 **3.A2 LANDED (2026-12-03, the master).** The lane 1a3a9cb5 at bc29e03d
       (round 0), its fix rounds 4b0f6ae5 (a4259e16: the `hang` on
       `TorListRow`, zone P, LICENSED additive and default off; the copy
@@ -750,6 +791,7 @@ closeout is the opus cross-surface pass (task 5).
 - [ ] 4. ZONES D, F AND E (design 6; file-disjoint, E thin and
 
       STARTED (2026-12-03, the master): wave 3 on the tree at e4c292a5
+
       (A2) and 324635b5 (C); lanes D and F on GLM, visible, in their
       own clones on 324635b5; E alone after them, gated on pixel
       equality. THE RULING since C's landing: THE LANE'S LAST GATE IS
@@ -760,6 +802,11 @@ closeout is the opus cross-surface pass (task 5).
       `impl-anatomy-f.report.md`, the pairs under `_work/shots/`.
       gated; the master may run D beside F, then E alone). All wait
       for wave 3's landing.
+      LANE E OPENED (2026-12-03, the master, under the owner's "Yes" to
+      full width): beside F's fix round 2 (file-disjoint: E is the report
+      views, F the settings), on GLM; its four swaps gated on pixel
+      equality or E drops out (design 6, row E). The report owed at
+      `_work/briefs/impl-anatomy-e.report.md`.
    **4.D, the compare modes.** `CompareShell.vue` (`components/report/compare/`,
       D's by the carve-out) onto the two-row `TorPaneHeader`
       level 1 (the back link and `actions` on the top row, the h1

@@ -34,7 +34,10 @@ func (f *fakeStream) call(ctx context.Context, argv []string, opts execOpts) exe
 				id = want
 			}
 		}
-		os.WriteFile(opts.StdoutFile,
+		// The fake's stdout file: a write that fails fails the test's own
+		// read of it below (the gen/upload consumer), so the error is
+		// discarded here, where there is no test to fail.
+		_ = os.WriteFile(opts.StdoutFile,
 			[]byte(fmt.Sprintf("{\"event\":\"project\",\"project\":\"x\"}\n{\"event\":\"testrun\",\"testrunId\":%q}\n", id)), 0o644)
 		return execResult{ExitCode: 0}
 	}
@@ -42,10 +45,15 @@ func (f *fakeStream) call(ctx context.Context, argv []string, opts execOpts) exe
 }
 
 // fakeDeps builds hermetic deps rooted at dir (a fake repo root).
-func fakeDeps(dir string, stream *fakeStream) (runDeps, func()) {
+func fakeDeps(t *testing.T, dir string, stream *fakeStream) (runDeps, func()) {
+	t.Helper()
 	wd, _ := os.Getwd()
-	cleanup := func() { os.Chdir(wd) }
-	os.Chdir(dir)
+	cleanup := func() {
+		if err := os.Chdir(wd); err != nil {
+			t.Errorf("restore the cwd %s: %v", wd, err)
+		}
+	}
+	mustChdir(t, dir)
 	clock := time.Date(2026, 11, 22, 9, 0, 0, 0, time.Local)
 	return runDeps{
 		stream:      stream.call,
@@ -60,10 +68,10 @@ func fakeRepoRoot(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, f := range []string{"justfile", "go.mod"} {
-		os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644)
+		mustWriteFile(t, filepath.Join(dir, f), []byte("x"))
 	}
-	os.MkdirAll(filepath.Join(dir, "examples"), 0o755)
-	os.MkdirAll(filepath.Join(dir, ".demo"), 0o755) // the JSONL + state live there
+	mustMkdirAll(t, filepath.Join(dir, "examples"))
+	mustMkdirAll(t, filepath.Join(dir, ".demo")) // the JSONL + state live there
 	return dir
 }
 
@@ -221,7 +229,7 @@ func TestUploadArgv(t *testing.T) {
 func TestExecExamplesHappyPath(t *testing.T) {
 	dir := fakeRepoRoot(t)
 	stream := &fakeStream{}
-	deps, cleanup := fakeDeps(dir, stream)
+	deps, cleanup := fakeDeps(t, dir, stream)
 	defer cleanup()
 
 	var opts commonOpts
@@ -265,7 +273,7 @@ func TestExecExamplesHappyPath(t *testing.T) {
 func TestExecExamplesFailedRunKeepsPriorLinks(t *testing.T) {
 	dir := fakeRepoRoot(t)
 	stream := &fakeStream{failUploadAt: 2, testRunIDs: map[int]string{1: "01HPRIOR"}}
-	deps, cleanup := fakeDeps(dir, stream)
+	deps, cleanup := fakeDeps(t, dir, stream)
 	defer cleanup()
 
 	var opts commonOpts
@@ -288,7 +296,9 @@ func TestExecExamplesFailedRunKeepsPriorLinks(t *testing.T) {
 		t.Fatalf("only run 1 must be persisted: %q", data)
 	}
 	var st runState
-	json.Unmarshal(data, &st)
+	if err := json.Unmarshal(data, &st); err != nil {
+		t.Fatalf("the persisted state is not JSON: %v", err)
+	}
 	if st.TestRunID != "01HPRIOR" || st.Run != 1 {
 		t.Errorf("persisted prior run = %+v", st)
 	}
@@ -297,7 +307,7 @@ func TestExecExamplesFailedRunKeepsPriorLinks(t *testing.T) {
 func TestExecExamplesJSONShape(t *testing.T) {
 	dir := fakeRepoRoot(t)
 	stream := &fakeStream{}
-	deps, cleanup := fakeDeps(dir, stream)
+	deps, cleanup := fakeDeps(t, dir, stream)
 	defer cleanup()
 
 	old := os.Stdout
@@ -330,7 +340,7 @@ func TestExecExamplesJSONShape(t *testing.T) {
 func TestExecExamplesDryRun(t *testing.T) {
 	dir := fakeRepoRoot(t)
 	stream := &fakeStream{}
-	deps, cleanup := fakeDeps(dir, stream)
+	deps, cleanup := fakeDeps(t, dir, stream)
 	defer cleanup()
 
 	old := os.Stdout
@@ -384,12 +394,16 @@ func TestDemoBase(t *testing.T) {
 func TestRequireRepoRoot(t *testing.T) {
 	dir := fakeRepoRoot(t)
 	wd, _ := os.Getwd()
-	defer os.Chdir(wd)
-	os.Chdir(dir)
+	t.Cleanup(func() {
+		if err := os.Chdir(wd); err != nil {
+			t.Errorf("restore the cwd %s: %v", wd, err)
+		}
+	})
+	mustChdir(t, dir)
 	if err := requireRepoRoot(); err != nil {
 		t.Fatalf("repo root check failed: %v", err)
 	}
-	os.Chdir(dir + "/examples")
+	mustChdir(t, dir+"/examples")
 	if err := requireRepoRoot(); err == nil {
 		t.Fatal("subdir must be refused")
 	}

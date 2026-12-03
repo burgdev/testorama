@@ -10,9 +10,10 @@
  * the scroll-fade posture in lane A1b, the same wave (the List anatomy
  * retires the scroller, the pin and the fade on that view too): this
  * spec, A1's by name, takes it out of the scroll-fade loops and pins its
- * retirement by its cause. Storage keeps the posture until its own lane
- * (F), which removes it in its commit (the straddler's one owner at a
- * time).
+ * retirement by its cause. Storage kept the posture until its own lane
+ * (F), which removed it in its commit, wave 4 (the straddler's one owner
+ * at a time): no table below 1024 scrolls any more, and the loop that
+ * pinned the ones that still did is gone with its last member.
  *
  * THE COMPACT TOOLBAR (§2.4) is the page header's `actions` now
  * (TorPageHeader): Auto + refresh inline, the secondary verbs behind the
@@ -28,8 +29,8 @@
  * jsdom lays nothing out and computes no media queries. The DOM wiring
  * is asserted mounted (the tier swap through steered MediaQueryLists,
  * the viewport.spec pattern), the GEOMETRY law is pinned at its source
- * for the tables that still scroll (the scrollLaw precedent), and the
- * narrow window is proven by the numbers with a stubbed scrollport.
+ * as the absence of any scroller below 1024 (the scrollLaw precedent),
+ * and the narrow window is proven by the numbers with a stubbed scrollport.
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -440,49 +441,17 @@ describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scro
   })
 })
 
-describe('the geometry law, pinned at source (jsdom computes no CSS): the tables that still scroll', () => {
-  // Storage alone keeps the scroll-fade posture until lane F (wave 4):
-  // Test runs left the family in lane A1 (this spec's first describe)
-  // and Milestones in lane A1b (the List anatomy retires the scroller,
-  // the pin and the fade on that view too; its retirement is pinned
-  // below). The straddler's one owner at a time: A1b's lane edited no
-  // line here; A1 takes the view out by its cause, and the pin reads
-  // A1b's tree (the two lanes land as one wave)
-  it('the scroller contains paint, hides the bar, and fades ONLY the edge with more', () => {
-    for (const source of [storageVue]) {
-      // contain: paint — the wide-table leak fix (docSW 850/421 measured)
-      expect(ruleHas(source, '.tscroll', 'contain: paint'), 'contain: paint').toBe(true)
-      expect(ruleHas(source, '.tscroll', 'scrollbar-width: none'), 'bar hidden').toBe(true)
-      // B0R2-02: the RIGHT-edge fade is the OVERLAY on the wrap
-      // (painted OVER the scrolled content into the pane color) keyed
-      // to data-fade — the retired mask keyed the same edge but
-      // revealed the pane's own background under the rows (same
-      // color), so at scroll-0 NO affordance ever rendered (the
-      // fade-direction-inversion finding's measured pixels)
-      expect(source.includes("[data-fade='right']::after"), 'the data-fade overlay rule').toBe(true)
-      expect(
-        source.includes('linear-gradient(to right, transparent, var(--color-bg-canvas))'),
-        'right-edge overlay gradient into the recessed canvas tone (visible over plain rows: the pane bg is the rows\' own color)',
-      ).toBe(true)
-      expect(source.includes(':data-fade='), 'the wrap binds the fade state').toBe(true)
-      // the retired mask never returns (its same-color trap was the defect)
-      expect(source.includes('mask-image'), 'no mask on the scroll tables').toBe(false)
-      // no fade at 'end': the pinned column's border is the affordance
-      expect(source.includes(`[data-scroll='end']`), 'no end fade over the pinned identity').toBe(false)
-    }
-  })
-
-  it('the pinned identity: sticky cells with opaque backgrounds and the separator rule', () => {
-    // storage pins its identity at left:0 (cases is a list now;
-    // milestones retired its pin with its scroller, lane A1b)
-    expect(ruleHas(storageVue, '.tscroll .pin', 'left: 0')).toBe(true)
-    // the collapse table flips to separate at the tiers (sticky under
-    // collapse is unreliable; spacing 0 renders the same hairlines)
-    expect(ruleHas(storageVue, '.tscroll table', 'border-collapse: separate')).toBe(true)
-  })
-
-  it('the List master and Milestones LEFT the family (lanes A1 and A1b, the List anatomy): no scroller, no fade, no pin at source', () => {
-    for (const source of [runTableVue, milestonesVue]) {
+describe('the geometry law, pinned at source (jsdom computes no CSS): no table below 1024 scrolls', () => {
+  // Test runs left the family in lane A1 (this spec's first describe),
+  // Milestones in lane A1b and Storage in lane F (wave 4): the List
+  // anatomy retires the scroller, the pin and the fade on every view,
+  // and the retirement is pinned below. The straddler's one owner at a
+  // time: A1b's lane edited no line here; A1 took the views out by their
+  // causes, F took Storage out in its own commit (the UI review of
+  // anatomy lane F, ruling R3), and the two "still scroll" tests went
+  // with the last table they read
+  it('the List master, Milestones and Storage LEFT the family (lanes A1, A1b and F, the List anatomy): no scroller, no fade, no pin at source', () => {
+    for (const source of [runTableVue, milestonesVue, storageVue]) {
       expect(source.includes(':data-scroll='), 'no scroll-fade state bound').toBe(false)
       expect(source.includes('[data-fade='), 'no edge fade on the wrap').toBe(false)
       expect(ruleHas(source, '.pin', 'position: sticky'), 'no pinned identity column').toBe(false)

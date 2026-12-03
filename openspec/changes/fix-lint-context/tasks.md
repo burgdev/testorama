@@ -641,6 +641,57 @@ backticks, and is better described.
       lists `cmd/testorama-srv/serve.go:148`, Z7's listener, not this
       zone's. No Go battery, no race slot, no `pkill`, no `pgrep`.)
 
+      (THE Z3 PRODUCT REVIEW'S FIX ROUND, DONE 2026-12-03, on a clone
+      of `a916701a` (`$HOME/.tmp-ci/lc3fix-clone`), one lane commit;
+      the logs under `$HOME/.tmp-ci/lc3fix-logs/`. THE REVIEW OF
+      RECORD: `_work/briefs/code-review-lint-context-z3-product.round1.md`
+      (opus, a continuation frozen 23 hours on a permission): FIX-FIRST,
+      comment-only; the code approved as written, every oracle and
+      mutant green. ITEM 1, THE REAP COMMENT: already the review's text
+      at `a916701a`, both the comment (`full/offline.go:200-203`) and
+      ruling (2) above; `grep` for the old claim (`CommandContext
+      arms`) reads 0 over the tree; DONE-BY-PREDECESSOR, verified by
+      grep, nothing edited. ITEM 2, THE LISTENER COMMENTS (both parts
+      still on the tree): `full/serve.go`'s comment above `var
+      listenCfg` (`:261-263` before, `:261-266` after; the `var` is
+      `:267`) and `newTLSListener`'s doc (`:408-409` before, `:409-415`
+      after) carried "a serve cancelled before the bind cannot leave a
+      listener open" / "a cancelled serve cannot leave a listener
+      open", design 3.4's own phrase, true of the serve as a whole
+      (the Done arm) and false of the bind itself; replaced with the
+      record's reading: the stdlib consults the context only in the
+      address resolution, a NAMED address is refused under a dead
+      context, a numeric one like the 127.0.0.1:0 default or :80 binds
+      regardless, and the serve's shutdown closes the listeners it
+      serves (the Done arm's `Shutdown` calls, `serve.go:323-329`).
+      Measured again on this box's go1.27.4 by a probe: a dead context
+      binds `127.0.0.1:0`, `:0` and `0.0.0.0:0`, and refuses
+      `localhost:0` wrapping `context.Canceled`
+      (`lc3fix-logs/probe-dead-ctx.txt`). The tag `(fix-lint-context,
+      R-LC-5)` stays on the first comment; no em dash on an added line.
+      Design 3.4's R-LC-5 parenthetical still carries the old phrase:
+      the design's text, not touched here (the master's call). THE
+      PROOF IT IS COMMENT-ONLY: a strip-and-hash (`go/parser` without
+      `ParseComments` + `go/printer`, the output re-parsed to assert 0
+      comment groups; `lc3fix-logs/striphash/main.go`) reads the same
+      sha256 for `serve.go` before and after (`71d0a446e030...`) and
+      for the untouched `offline.go` (`1be18ef63d92...`), the stripped
+      files `cmp`-identical; the raw `serve.go` moved `b017ea449f67...`
+      to `48d47f90b26d...`, `offline.go`'s raw `4535e7d5c47c...` unmoved;
+      `git diff -U0`: 12 changed lines, 0 non-comment
+      (`lc3fix-logs/strip-and-hash-proof.txt`). THE GATES, on the
+      clone: gofmt clean; `just vet` GREEN; `just testf
+      'TestTLSListener|TestOpenBrowser' ./internal/commands/full 5m`
+      GREEN, `ok .../internal/commands/full 1.245s`, the four PASS by
+      name (`TestOpenBrowserOutlivesTheCommand`,
+      `TestTLSListenerTakesTheServeContext`, `TestTLSListenerRoundTrip`,
+      `TestTLSListenerBadCertFails`); `just lint` GREEN on its own
+      fresh cache: `lint-baseline: green: 1075 findings in 106 keys,
+      none above the baseline (scripts/lint-baseline.txt, 2026-12-03)`;
+      the vocabulary gate `vocab: OK`, 3032 files walked. No Go
+      battery, no race slot beyond `testf`'s own, no `pkill`, no
+      `pgrep`.)
+
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
 
       STARTED (2026-12-03, the master): mechanical's and resources' Z5
@@ -1065,6 +1116,12 @@ backticks, and is better described.
       killed.)
 
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 18 findings, 11 files). THE SIX
+
+      STARTED (2026-12-03, the master): mechanical's and resources' Z7
+      on the tree (76ecc458; resources' landing at the tip); one lane on
+      GLM, visible, in its own clone on the branch tip; a fresh-context
+      GLM review (the owner's ruling of 2026-12-03, proposal 1). The
+      report owed at `_work/briefs/impl-lint-context-z7.report.md`.
       NAMED FILES' REMAINDER FIRST: `internal/auth/sessions.go:305`,
       `:309` (the reap detached: `context.WithoutCancel(ctx)`, the
       comment) and `:320` (`touchLastUsed(ctx, id)`:

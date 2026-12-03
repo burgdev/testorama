@@ -259,8 +259,11 @@ func Serve(args []string) error {
 	var ln net.Listener
 	var lerr error
 	// The listen calls take the serve's context: the listener's lifetime is
-	// the serve's, so a serve cancelled before the bind cannot leave a
-	// listener open (fix-lint-context, R-LC-5).
+	// the serve's (fix-lint-context, R-LC-5). The stdlib consults the
+	// context only in the address resolution: a NAMED address is refused
+	// under a dead context, a numeric one like the 127.0.0.1:0 default or
+	// :80 binds regardless; the serve's shutdown closes the listeners it
+	// serves.
 	var listenCfg net.ListenConfig
 	if useTLS {
 		ln, lerr = newTLSListener(ctx, eff.Addr, eff.TLSCertFile, eff.TLSKeyFile)
@@ -406,7 +409,10 @@ const httpRedirectAddr = ":80"
 // newTLSListener binds addr and wraps it in a stdlib TLS listener with
 // the static cert/key pair (load failures are boot errors — a server
 // that believes TLS is on must not come up plain). The bind takes the
-// serve's context: a cancelled serve cannot leave a listener open.
+// serve's context, which the stdlib consults only in the address
+// resolution: a NAMED address is refused under a dead context, a numeric
+// one like the 127.0.0.1:0 default or :80 binds regardless; the serve's
+// shutdown closes the listeners it serves.
 func newTLSListener(ctx context.Context, addr, certFile, keyFile string) (net.Listener, error) {
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {

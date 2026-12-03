@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -112,7 +113,7 @@ func runConformance(t *testing.T, s Storage) {
 	if err := s.Delete(ctx, "conformance/b.txt"); err != nil {
 		t.Errorf("delete (idempotent): %v", err)
 	}
-	if _, err := s.Get(ctx, "conformance/b.txt"); err != ErrNotFound {
+	if _, err := s.Get(ctx, "conformance/b.txt"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("get after delete = %v, want ErrNotFound", err)
 	}
 

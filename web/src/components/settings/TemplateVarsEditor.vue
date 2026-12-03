@@ -10,8 +10,10 @@
 import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
-import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import { useToastStore } from '@/stores/toast'
+import { useWriteQueue } from './autosave'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import type { TemplateVar, TemplateVarsDoc } from '@/api/types'
 
@@ -26,8 +28,12 @@ const newName = ref('')
 const newValue = ref('')
 const newDesc = ref('')
 
-/** draft edits: index → {value, description} — committed per row */
-const drafts = ref(new Map<number, { value: string; description: string }>())
+/** the rows' typed text: name → {value, description}. A field's `input`
+ *  writes here (the user's text, never the wire); its `change` commits */
+const drafts = ref(new Map<string, { value: string; description: string }>())
+/** the refused writes' errors, at the row (name → line) */
+const rowErrors = ref(new Map<string, string>())
+const queue = useWriteQueue()
 
 async function load() {
   loading.value = true
@@ -38,7 +44,8 @@ async function load() {
     vars.value = doc.vars ?? []
     env.value = doc.env ?? []
     fileError.value = doc.vars_file_error ?? ''
-    drafts.value.clear()
+    // the rows' typed text stays (a commit in one row never drops another's)
+    for (const name of [...drafts.value.keys()]) if (!vars.value.some((v) => v.name === name)) drafts.value.delete(name)
   } catch (err) {
     // ux-overhaul F1: message + guidance through the shared helper
     loadError.value = failText('Template variables did not load', err)
@@ -49,32 +56,52 @@ async function load() {
 
 onMounted(load)
 
-function draftOf(i: number): { value: string; description: string } {
-  if (!drafts.value.has(i)) {
-    drafts.value.set(i, { value: vars.value[i]?.value ?? '', description: vars.value[i]?.description ?? '' })
+function draftOf(name: string): { value: string; description: string } {
+  if (!drafts.value.has(name)) {
+    const v = vars.value.find((x) => x.name === name)
+    drafts.value.set(name, { value: v?.value ?? '', description: v?.description ?? '' })
   }
-  return drafts.value.get(i)!
+  return drafts.value.get(name)!
 }
 
-function dirty(i: number): boolean {
-  const d = drafts.value.get(i)
-  if (!d) return false
-  return d.value !== (vars.value[i]?.value ?? '') || d.description !== (vars.value[i]?.description ?? '')
+function dirty(name: string): boolean {
+  const d = drafts.value.get(name)
+  const v = vars.value.find((x) => x.name === name)
+  if (!d || !v) return false
+  return d.value !== v.value || d.description !== (v.description ?? '')
 }
 
-/** PUT takes the FULL editable var set — locked names are skipped server-side */
-async function saveRow(i: number) {
-  const d = draftOf(i)
-  const v = vars.value[i]
-  if (!v) return
-  const body = { vars: vars.value.map((row, j) => (j === i ? { name: row.name, value: d.value, description: d.description } : { name: row.name, value: row.value, description: row.description ?? '' })) }
-  try {
-    await api('/api/v1/config/vars', { method: 'PUT', body })
-    await load()
-    toast.success(`{var.${v.name}} saved`)
-  } catch (err) {
-    toast.error(failText(`{var.${v.name}} not saved`, err))
-  }
+/** the row's write: PUT takes the FULL editable var set (locked names are
+ *  skipped server-side); silent on success; a refusal shows its error at
+ *  the row and the field keeps the user's text.
+ *
+ *  The body is composed when the write RUNS, from EVERY dirty draft, not
+ *  only the committing row's: the queue keeps the last held write, so of
+ *  rows a, b, c committed within one round trip, c's write replaces b's
+ *  as the held one; composing from c's draft alone left b's edit off the
+ *  wire (the code review, item 3). The drafts the write carried are
+ *  cleared together, and a refusal shows at each of their rows. */
+function writeRow(name: string): void {
+  if (!dirty(name) || loading.value) return
+  queue.run(async () => {
+    // the rows whose drafts are dirty NOW (the held write may carry more
+    // rows than the one that enqueued it; none: nothing to write)
+    const carried = vars.value.filter((row) => dirty(row.name)).map((row) => row.name)
+    if (!carried.length) return
+    for (const n of carried) rowErrors.value.delete(n)
+    try {
+      const body = { vars: vars.value.map((row) => {
+        const d = carried.includes(row.name) ? drafts.value.get(row.name) : undefined
+        return { name: row.name, value: d?.value ?? row.value, description: d?.description ?? row.description ?? '' }
+      }) }
+      await api('/api/v1/config/vars', { method: 'PUT', body })
+      // the server's list is the truth; the typed text it now stores is cleared
+      for (const n of carried) drafts.value.delete(n)
+      await load()
+    } catch (err) {
+      for (const n of carried) rowErrors.value.set(n, failText(`{var.${n}} not saved`, err))
+    }
+  })
 }
 
 async function addVar() {
@@ -143,18 +170,18 @@ function removeCopy(v: TemplateVar): string {
     class="card"
     aria-labelledby="tv-h"
   >
-    <header class="head">
-      <div>
-        <h2 id="tv-h">
-          Template variables
-        </h2>
-        <p class="hint">
-          <code class="tor-mono">{var.*}</code> names interpolate into link
-          templates and URL templates. Deployment-locked names are pinned by
-          the environment: visible here, editable there.
-        </p>
-      </div>
-    </header>
+    <div class="head">
+      <TorPaneHeader
+        :level="2"
+        title="Template variables"
+      />
+      <p class="hint">
+        <code class="tor-mono">{var.*}</code> names interpolate into link
+        templates and URL templates. Deployment-locked names are pinned by
+        the environment: visible here, editable there. Every change saves
+        at once.
+      </p>
+    </div>
 
     <p
       v-if="fileError"
@@ -202,7 +229,7 @@ function removeCopy(v: TemplateVar): string {
       </thead>
       <tbody>
         <template
-          v-for="(v, i) in vars"
+          v-for="v in vars"
           :key="v.name"
         >
           <tr
@@ -219,12 +246,12 @@ function removeCopy(v: TemplateVar): string {
             <td>
               <input
                 v-if="!v.locked"
-                v-model="draftOf(i).value"
+                v-model="draftOf(v.name).value"
                 class="in"
                 type="text"
                 maxlength="512"
                 :aria-label="`Value of ${v.name}`"
-                @keydown.enter.prevent="saveRow(i)"
+                @change="writeRow(v.name)"
               >
               <code
                 v-else
@@ -234,13 +261,13 @@ function removeCopy(v: TemplateVar): string {
             <td>
               <input
                 v-if="!v.locked"
-                v-model="draftOf(i).description"
+                v-model="draftOf(v.name).description"
                 class="in desc"
                 type="text"
                 maxlength="256"
                 placeholder="optional note"
                 :aria-label="`Note for ${v.name}`"
-                @keydown.enter.prevent="saveRow(i)"
+                @change="writeRow(v.name)"
               >
               <span
                 v-else
@@ -248,16 +275,6 @@ function removeCopy(v: TemplateVar): string {
               >{{ v.description }}</span>
             </td>
             <td class="acts">
-              <button
-                v-if="!v.locked && confirmingName !== v.name"
-                class="ghost small"
-                type="button"
-                :disabled="!dirty(i)"
-                :data-testid="`var-save-${v.name}`"
-                @click="saveRow(i)"
-              >
-                Save
-              </button>
               <button
                 v-if="!v.locked && confirmingName !== v.name"
                 :ref="setRowTrigger(v.name)"
@@ -273,6 +290,20 @@ function removeCopy(v: TemplateVar): string {
                   :size="14"
                 />
               </button>
+            </td>
+          </tr>
+          <tr
+            v-if="rowErrors.get(v.name)"
+            class="error-row"
+          >
+            <td :colspan="4">
+              <p
+                class="row-err"
+                role="alert"
+                :data-testid="`var-error-${v.name}`"
+              >
+                {{ rowErrors.get(v.name) }}
+              </p>
             </td>
           </tr>
           <tr
@@ -361,11 +392,6 @@ function removeCopy(v: TemplateVar): string {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .hint {
   margin: 4px 0 0;
@@ -470,10 +496,14 @@ tr.locked .name {
   padding: var(--tor-space-1) 0 var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
 }
-.ghost.small {
-  height: 24px;
-  padding: 0 10px;
+/* a refused write's line, at its row */
+.error-row > td {
+  padding: 0 0 var(--tor-space-1);
+}
+.row-err {
+  margin: 0;
   font-size: var(--tor-text-xs);
+  color: var(--color-intent-danger-text);
 }
 .addrow {
   display: flex;

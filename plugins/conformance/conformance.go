@@ -364,7 +364,7 @@ func (c *client) convert(t *testing.T, cfg Config) {
 			}
 			if strings.HasSuffix(e.Name(), "-result.json") {
 				results++
-				raw, _ := os.ReadFile(filepath.Join(scratch, e.Name()))
+				raw, _ := os.ReadFile(filepath.Join(scratch, e.Name())) //nolint:gosec // G304: the test's own scratch (t.TempDir()) joined with a DirEntry name ReadDir listed from that same scratch, a base name without a separator (fix-lint-gosec, R-LG-4)
 				var doc struct {
 					Name   string `json:"name"`
 					Status string `json:"status"`
@@ -376,7 +376,7 @@ func (c *client) convert(t *testing.T, cfg Config) {
 				}
 			}
 			if sum, ok := out.Checksums[e.Name()]; ok && sum != "" {
-				raw, _ := os.ReadFile(filepath.Join(scratch, e.Name()))
+				raw, _ := os.ReadFile(filepath.Join(scratch, e.Name())) //nolint:gosec // G304: the test's own scratch (t.TempDir()) joined with a DirEntry name ReadDir listed from that same scratch, a base name without a separator (fix-lint-gosec, R-LG-4)
 				if got := fmt.Sprintf("%x", sha256Sum(raw)); got != strings.TrimPrefix(sum, "sha256:") {
 					t.Errorf("%s checksum mismatch", e.Name())
 				}

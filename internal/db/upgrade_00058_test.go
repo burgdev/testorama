@@ -245,6 +245,9 @@ func TestUpgrade00058MidFileCrashResumes(t *testing.T) {
 		if fkrows.Next() {
 			t.Fatalf("foreign_key_check reported orphans after the crash re-run")
 		}
+		if err := fkrows.Err(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

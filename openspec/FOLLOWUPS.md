@@ -4122,3 +4122,322 @@ the consistency items. THE FIX ROUND on GLM (6a1e9b5e).
 
 RUNNING: resources Z7's review (4bdd7d6d), R9b's zone T (63aafcd2, on
 the merge ruling).
+
+## D and F approved by their opus UI round 2s; R9b's zone T in; the sqlc spec approved (2026-12-03, 07:25)
+
+D's OPUS UI ROUND 2 (ca106102; the record
+`_work/briefs/ui-review-anatomy-d.round2.md`): APPROVED, the round-1
+pre-commit approval holding (the zen control through the mode pages'
+own rule, the side cards wrapping at 390, the eyebrow pair with a second
+variant seeded, the chip comment's basis Allure's capitalized filter).
+D's round 1 left SEVEN RULINGS for the design, to fold at the landing:
+R1 the compare head lives in the views (L26's reach by import graph, or
+`zones.md` lines for the three views: zone P's next touch); R2 the
+filter chips read Allure's capitalized word; R3 the `.bt-label` row
+DROPPED from M6's list; R4 "Compare whole runs" is a route in `nav`;
+R5 the defect mode's back link "‹ Defects"; R6 the Results tab within
+the law (12px the floor, 28px the shell's segment height); R7 (zone P)
+at 820 and 390 the wrapped controls push the h1 70 to 95px down: a
+closeout question.
+
+F's OPUS UI ROUND 2 (560acf43; the record
+`_work/briefs/ui-review-anatomy-f.round2.md`): APPROVED: all eight
+round-1 items fixed and R2 and R3 done as ruled (E's
+`groupingSettings.spec.ts:410` deleted with a comment citing R2;
+A1's three straddlers retired as A1's landed comments rule, with a
+retirement test); the gate: the base's two reds alone under load 5 to
+33. THE MASTER'S RULINGS at this round: (a) the one-line zone
+extension in P's `TorMetaLine.vue` (`<wbr>` before each separator, its
+assertion in P's spec) is LICENSED and lands with F; (b) F's edit to
+A2's `caseDescription.spec.ts` CVL row (the fix round's direct write
+turned the old assertion stale) is LICENSED and lands with F: A2 TOLD;
+(c) R2's line and R3's three tests land with F: E and A1 TOLD. P's
+task-5 list gains four entries: the flush `TorPaneHeader` title row (a
+prop replacing three hosts' 12px offset), one shared invalid-field
+border reaching `.n-select`, `TorSection`'s head height, and the "save
+model" sentence in `DESIGN.md`. One P2 for F's code review to carry if
+it agrees: `listsScrollTables.spec.ts:32`'s stale "for the tables that
+still scroll".
+
+R9B ZONE T IN (63aafcd2 at 6c1f438a, the clone's tip 21477e8b merging
+the branch over it: the model, the pass, the mint's extraction, the
+edit's and the re-point's adoption, 22 oracles red first then green,
+the mutants red; A10 corrected and FOUND UNDER-COUNTED (28 + 15
+citations shifted, every old token greps 0); ONE conflict with the
+landed Z5 threading in `custom_patterns.go` resolved by carrying Z5's
+`ctx` into the moved code; ONE hand-written read named,
+`pluginRuleRowsTx`, for the final review to rule). ZONE S OPEN
+(5066eb6a) on T's clone.
+
+THE SQLC SPEC APPROVED (its round 2: 'once the three are applied,
+approved without another round'; the folds 22c757cd and 518dd0f4; one
+wording-level nit the fix lane flagged: R-S4's bullet order against the
+recipe's, the recipe verbatim-authoritative). THE IMPLEMENTATION on GLM
+(c48f1231). RESOURCES Z7's REVIEW (4bdd7d6d; the record
+`_work/briefs/code-review-lint-resources-z7.round1.md`): FIX-FIRST on
+ONE real regression (`internal/plugin/host.go:670`: `%w` of a nil
+`deathErr` prints `%!w(<nil>)` on a clean plugin exit; the other
+converted sites checked safe), the fix round on GLM (455b33f9). D's and
+F's sonnet code reviews dispatched (b92b23e4, d587455b).
+
+## THE OWNER RULED "YES" TO FULL WIDTH (2026-12-03, 09:40): six decisions, the master's proposals carried verbatim as rulings
+
+THE OWNER'S WORD (2026-12-03, verbatim, to the master's six proposals):
+"Yes". THE SIX, AS RULED:
+
+1. REVIEW TIERING (the ceiling was the Claude window: about four heavy
+   review lanes per five hours, cutting lanes three times today): a
+   FRESH-CONTEXT GLM CODE REVIEW is lawful for ROUTINE changes (the lint
+   waves, comment- and test-only fixes, the db-template helper); SONNET
+   reviews product code; OPUS reviews specs, UI, and the R9b/security
+   review. Hard rule 2's "(sonnet OR opus by complexity)" reads from
+   today as "sonnet, opus, or GLM by risk" under this ruling (AGENTS.md's
+   wording is the owner's to amend; this ledger line is the record).
+2. Q-M1 RULED (a): `config/cfgfile/file.go:631`'s `md.Undecoded()` loop
+   is written as THE SINGLE PASS it behaves as, no behaviour change, a
+   two-unknown-key test pinning it; "report every unknown key" is a
+   product item on this ledger.
+3. Q-M2 RULED (a): the two plugin constructors CARRY THE GIVEN LOGGER
+   (`plugin/dispatch.go:122`, `events.go:94`; the dead-letter warnings
+   go through the host's logger, not `slog.Default()`): a small spec,
+   `fix-plugin-logger-carry`, written today.
+4. THE THREE SERVER REDS OLDER THAN THE SESSION get one small spec,
+   `fix-server-red-set`: the rebind sweep's reader learns its three
+   shapes (a hoisted const, a pass-through parameter, a lowercase
+   struct-field rebind) and walks every same-named declaration; the
+   UI-paths pin stops catching assertion strings in the styleguide
+   fixtures and the golden gains `DELETE /api/v1/projects/*/grouping-presets`
+   (or the web's call is ruled); the suggestion-occurrences test is made
+   deterministic (red at 9c9aa34a, green at 8e500eb7, red again).
+5. THE BATTERY AND SLOT LEGS (`fix-race-battery-shape` tasks 5 and 8):
+   a one-hour window at the end of the day with no lane running; the
+   master clears the board first.
+6. R9b's ONE HAND-WRITTEN READ (`pluginRuleRowsTx`, a dynamic IN list)
+   against rule 4: REWRITTEN THROUGH `sqlc.slice()` (SQLite supports
+   it), no exception; the rewrite rides the change's final fix round
+   after its opus review; the A and W lanes do not build on its shape.
+
+RUNNING AT FULL WIDTH FROM HERE: the GLM lanes gosec Z5, gosec Z6,
+context Z7, anatomy E (beside F's fix round 2), the db-template helper,
+the two spec drafts (Q-M2's and the server red set's); the landings of
+D, resources Z7 and the Z3 comment fix; the archives of the two landed
+changes.
+
+## Full width: D and resources Z7 landed, the debt list at 601 in 69, GLM's ceiling measured (2026-12-03, 10:40)
+
+THE DEBT LIST READS 601 FINDINGS IN 69 KEYS (1618 in 161 when the day
+began): resources Z7 landed (5fbabdcc: the code f94259ae and the fix
+966c6a1d, 98 files by pathspec; build and vet clean on the working tree;
+the review of record and its re-read APPROVED) and its keys lowered
+through the gate (217b8f28: the first write refused by the linter's
+machine-wide lock under seven lanes' lint legs, the second green). THE
+MASTER'S GO RE-CHECKS on this landing and on D's are OWED to the quiet
+window (the owner's ruling 5): the box read load 60 at D's `just check
+web`, not evidence; the lanes' and the reviewers' full gates stand.
+
+D LANDED (7e4b5b19; the opus UI rounds and the sonnet review of record;
+THE SEVEN RULINGS in design 10: the compare head lives in the views,
+the chips read Allure's capitalized word, the `.bt-label` row dropped,
+"Compare whole runs" a route in nav, the defect mode's back link
+"‹ Defects", the Results tab within the law, the h1's 70 to 95px drop at
+820 and 390 a closeout question; on the closeout list: a `tor-btn`
+icon-only variant for the four 26px controls, `seed-variants.sh` into
+`seed-journey.sh`, the `.pvt-c-param.differs` contrast).
+
+THE Z3 COMMENT FIX LANDED (aad083e8): serve.go's two listener comments
+say what the bind consults; the predecessor's review (006b4b8, frozen 23
+hours on a permission) finished on release and was archived. TWO
+CHANGES ARCHIVED (4278e2c7): fix-usage-view-instance-plane and
+fix-sqlc-generate.
+
+GOSEC Z6 IN (722012a5 at 8dba614c: 34 of 34, 11 fixed, 23 directives;
+its review the FIRST under ruling 1: a fresh-context GLM review by
+mutation, 41a01e77). F's FIX ROUND 2 IN (1e5a1d23 at 9c1db4ce: the
+global Off writing again; the client's gate moved inside the run
+callback of four forms; the body composed from every dirty draft at run
+time; MetricsSettingsForm's snapshots; its sonnet re-read 615398f4
+running: product code).
+
+THE Q-M2 SPEC (fix-plugin-logger-carry) DRAFTED (b2d4df10, committed
+e44d7b5b: the real seams `routes_plugin.go:410` passing `s.log` and
+`routes_notify.go:196` passing `nil`; R-L1 to R-L4) and REVIEWED by opus
+(933b3a4b; the record `_work/briefs/spec-review-plugin-logger-carry.round1.md`):
+FIX-FIRST on five (three test-writing details that would turn the pin
+red: the cells' recorders read only their own submission's addition,
+`*syncBuffer` for the host's concurrent writes, slog's quoted values in
+the reason check; the zone collision with fix-lint-resources, MOOT since
+5fbabdcc; `:395` to `:394`), the rulings and the delta approved; the fix
+round on GLM (8e01ae9b).
+
+GLM'S CEILING MEASURED: nine concurrent lanes drew TWO 429s (code 1302,
+"Rate limit reached for requests"): about SEVEN is the width; Q-M1's
+fix round and the server-red-set spec draft are QUEUED for the next
+free slots. RUNNING: gosec Z5, context Z7, anatomy E, the db-template
+helper, R9b's zone S, the Q-M2 fix, gosec Z6's review.
+
+## Gosec Z6 landed with the first GLM review; R9b's S in, A and W open; the Q-M2 spec approved (2026-12-03, 11:30)
+
+THE FIRST GLM REVIEW UNDER RULING 1 (41a01e77; the record
+`_work/briefs/code-review-lint-gosec-z6.round1.md`): APPROVED, by
+mutation in a clone of its own (the 23 directives stripped and exactly
+23 findings at their sites with the directives' own rules; the 11 fixes
+red before and gone after; the reconciliation's 4 GONE proven by
+75111c36's diff; the keys on a fresh cache; M-G5 re-planted), three
+non-blocking notes (two directive reasons under-stated: the ad-hoc cwd
+branch of `defaultStatePath`, the harness's `-skip-build` reuse;
+`runTimed`'s logs at 0644 beside the 0600 `serve.log`), and an honest
+list of what it could not verify. GOSEC Z6 LANDED (c2750659; the
+baseline lowered at 73f09af6): THE DEBT LIST READS 567 FINDINGS IN 60
+KEYS (1618 in 161 at the day's start).
+
+R9B ZONE S IN (5066eb6a at ad14ee5b, its tip ad55f89a: the wiring, the
+four handlers, the OpenAPI rows and the regenerated golden, six oracles
+red first; THE SEAM, task 5's four route-table lines, staged apart in
+zone A's file because the HTTP oracles could not run without them: the
+design's order had the dependency the other way round; THE MASTER'S
+RULING: A's lane takes that commit as its start). ITS ONE STOP, RULED:
+the merge of the branch's tip conflicts in ONE generated hunk
+(`models.go`'s `CustomPattern`: zone D carries 00060's columns, the
+branch's `just sqlc` run has no 00060): at the landing the master
+appends `"internal/db/migrations/00060_plugin_rules.sql"` to
+`sqlc.yaml`'s schema list and runs `just sqlc` (proven byte-identical to
+zone D's files in the lane's scratch clone), NEVER a hand merge; the
+`sqlc.slice()` rewrite of `pluginRuleRowsTx` rides the final fix round
+(ruling 6). ZONES A (8e1952f8) AND W (0c1776d2) OPEN on S's clone.
+
+THE Q-M2 SPEC APPROVED (its round 2, 8692e800; the fold 5afe0bc5): THE
+IMPLEMENTATION OPEN on GLM (5b9cc2c6, with the citation drift at HEAD
+in its brief, as the reviewer asked). F's sonnet re-read separating
+load timeouts from the base's reds at load 50. QUEUED for GLM slots:
+Q-M1's fix round and the server-red-set spec draft.
+
+## The owner's width law; the box rebooted at 14:45; F landed (2026-12-03, 15:20)
+
+THE OWNER'S RULES (2026-12-03, verbatim: "Run max 6 subagents, make sure
+to archive finished subagents (add it to the heartbeat info)"): AT MOST
+SIX SUBAGENTS AT ONCE (GLM's ceiling measured at about seven: two 429s
+at nine); EVERY FINISHED SUBAGENT ARCHIVED once its report or verdict is
+ledgered, each beat. THE HEARTBEAT RECREATED with both rules in its
+prompt (a23fea54, hourly at :07 Europe/Zurich, 72 h; the predecessor's
+b385de96 deleted: the CLI cannot edit a prompt in place). 123 agents
+archived earlier today, the rest in this beat; the daemon's restart after
+the reboot woke a day-old predecessor agent (the env-planes re-confirm
+ee316c1c, its change landed and archived at 68f3c191): stopped and
+archived. SEVEN LANES WERE MID-WORK AT THE RULING (one over the cap):
+none killed; nothing new starts until five remain; Q-M1's fix round and
+the server-red-set spec draft wait.
+
+THE BOX REBOOTED at 14:45 (the master's wait spanned it): the daemon and
+the lanes came back and re-ran their killed gates; THE DEMO on :8670 did
+not come back: restarted on its last build with `just _demo-restart`
+(pid 37440, healthz 200); the rebuild with F and D on it goes to the
+quiet window.
+
+F LANDED (d5599548: the owner's "Autosave" APPLIED: one write queue, a
+client-invalid value never written, the gate re-checked when the write
+runs, the body from every dirty draft at run time; the opus UI rounds
+FIX-FIRST four then APPROVED; the sonnet review FIX-FIRST on two real
+autosave defects then the re-read APPROVED, every item pinned by planting
+its fix back out; the landing's rulings: P's `TorMetaLine` one-line
+extension, A2's CVL row, E's `:410`, A1's three straddlers all land with
+F: P, A2, E and A1 told; P's task-5 list gains four entries). THE
+DB-TEMPLATE HELPER IN (54c6d071 at ba00b0b6: one build for 64 askers
+under race, the key over the sorted migration set, the sweep, the
+refusals; its GLM review 272a5335 running; the three lanes open on its
+landing).
+
+## Five lanes closed by the reboot's wake, continued in their clones (2026-12-03, 16:00)
+
+THE REBOOT'S WAKE CLOSED FIVE LANES mid-work (E, context Z7, gosec Z5,
+R9b A and W: 'closed' at 15:40, their shells' children dead): their work
+survives in their clones (gosec Z5's code COMMITTED at 32f75651, one
+ahead, clean; the others' edits uncommitted in their working trees:
+context Z7 22 files, E 4, A 3, W 7). CONTINUATIONS dispatched within the
+cap of six (the owner's law), each finishing in its clone rather than
+redoing: gosec Z5 (bbcfb088), R9b A (ab47c2ed), R9b W (0b584597),
+context Z7 (1be9eb7e); E waits for a slot with Q-M1's fix round and
+the server-red-set spec draft. The db-template helper's GLM review
+(272a5335; the record `_work/briefs/code-review-db-template-helper.round1.md`)
+FIX-FIRST on two real findings (the sweep removes a LIVE root in its
+maker's pre-lock window, proven end to end with a widened window; the
+static pin blind to an aliased or dot import): the fix round b5549272.
+THE Q-M2 IMPLEMENTATION IN (5b9cc2c6 at 06b34a21): its sonnet review
+edcd2655 running (product code). The Docusaurus warning the owner
+pasted (`onBrokenMarkdownLinks` deprecated for v4) is a docs-config
+deprecation, not a failure: a micro fix queued with the next docs
+change.
+
+## The box reset twice; the CPU measured; Q-M2 landed (2026-12-03, 18:40)
+
+THE BOX RESET AT 14:45 AND AGAIN AT 16:18 (the master's waits spanned
+both): the daemon restarted, every lane's shells died with their
+children, and five lanes were closed mid-work; all resumed in their
+clones (gosec Z5's code had been committed at 32f75651; the rest
+uncommitted in their working trees), the demo restarted twice
+(`just _demo-restart`). THE OWNER ASKED what uses the CPU. MEASURED at
+load 52 on 20 logical cores (a 28 W laptop CPU): five lanes each in a
+compile-heavy gate at once (two race-instrumented test binaries, a go
+compile, a `vue-tsc -b`, a `golangci-lint`), a second `golangci-lint`
+from the master's own lens (40 per cent), four agent runtimes near 50
+per cent each, the desktop's renderers about 200 per cent; nothing
+coordinates the lanes' compiles (each `go test` builds with 20
+workers). THE RULES FROM HERE: (1) every lane exports `GOFLAGS=-p=4
+GOMAXPROCS=4` before its go commands (a quarter of the box per compile,
+the same results), sent to the five running lanes; (2) `just lint` ONCE
+per lane, at the end (the fresh-cache gate is a full cold lint); (3) the
+heavy whole-package runs only in the quiet window; (4) PROPOSED, the
+owner's nod owed: a machine-wide compile slot in the justfile like the
+race slots (at most two of `testf`, `lint`, `build`, `web build` at
+once), under fix-race-battery-shape.
+
+Q-M2 LANDED AND ARCHIVED (14f3016c, c7ae588b, 3fd6c953: the two
+dispatchers carry the given logger; the sonnet review
+`_work/briefs/code-review-plugin-logger-carry.round1.md` APPROVED: the
+pin green three times under race, red on the pre-fix tree, four mutants
+red on their own cells; the baseline lowered: 565 findings in 59 keys).
+The owner's three rulings of the morning are now all applied (Q-M1's
+fix round queued, Q-M2 landed, the server reds' spec draft queued).
+
+## The advisor on cycle speed; the laws of the evening (2026-12-03, 19:30)
+
+THE OWNER'S LAWS of the evening are in AGENTS.md and the lane skills
+(9dac1fc2): the devtool first, compiles capped at four workers per
+lane, lint once at the end, the heavy runs in the quiet window, six
+subagents at most, finished ones archived, reviews by risk. THE
+COMPILE-SLOT SPEC (0b8f1851) is in opus review. THE ADVISOR'S REPORT
+on cycle speed (opus, read-only; `_work/briefs/advisor-cycle-speed.md`):
+throughput is fine, a change's life is waiting (R9b's five spec rounds:
+15 h of wall time for about 4 h of review; a 23 h permission freeze; a
+14 h sleep); fifteen one-sentence amendments proposed to the owner,
+ranked: A1 a permission-answering plugin, A2 an event-driven master,
+A3 a sleep inhibitor, A7 parked implementers, A5 two-round spec
+reviews, A4 behaviour-not-test-internals specs, A9 reviewers by
+mutation, then the rest. WHAT THE MASTER DOES FROM THIS BEAT WITHOUT A
+RULING: ends its turns instead of sleeping in them (notifications wake
+it); briefs of 200 words and ledger lines of ten that link the records;
+reviewers verify by mutation on the lanes' logged gates; no lint or
+build of its own while lanes run; the code and UI reviews dispatched
+together. The owner's rulings on A1 to A15 are owed.
+
+## The lane laws applied (2026-12-03, 20:10)
+
+THE OWNER: "Do all the lane improvements" (A1 to A15) and the question
+why so many approvals. THE LAWS are in AGENTS.md and the four lane
+skills (f9dcf0d3); the heartbeat recreated with A1, A3, A7, A14
+(026d8c45, 96 h); a sleep inhibitor held while lanes run (A3; the
+prompt file now under `~/.tmp-ci`, `/tmp` having been wiped by the
+reboot). THE CORRECTION on permissions: every prompt the master handled
+today came from a CLAUDE lane (`provider: claude`: auto mode's shell
+heuristics); the GLM lanes never prompt (pi runs with the user's
+permissions by its own docs), so bypass mode on Claude lanes from the
+next dispatch removes the stalls and A1's plugin is optional.
+THE DB-TEMPLATE HELPER LANDED (cc5b0e00; its GLM re-read APPROVED);
+its lane 1 (triage, 5dceed3c) open; lanes 2 and 3 when slots free.
+THE COMPILE-SLOT SPEC APPROVED (0cf90063; two opus rounds, the last two
+lines folded by the master) and its implementation open (8819bebb).
+CONTEXT Z7 DONE (adc2f1c6: 18 of 18, thirteen mutants red; its GLM
+review 53906133 running). THE MICRO SPEC `fix-micro-2026-12-04`
+(a5f83fc6: the Docusaurus deprecation, the OpenAPI description's old
+law, the sqlc version note, the R9b citations) queued for its lane.
+HANDOFF TIMES: from this beat the ledger's landing lines carry
+dispatched/finished/picked-up times (the advisor's measurement ask).

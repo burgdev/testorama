@@ -152,17 +152,16 @@ func (s *Service) RepairUploadDuplicates(ctx context.Context, project string, ap
 	if err != nil {
 		return nil, fmt.Errorf("repair: scan testruns: %w", err)
 	}
+	defer rows.Close()
 	type runRef struct{ id, project string }
 	var runs []runRef
 	for rows.Next() {
 		var r runRef
 		if err := rows.Scan(&r.id, &r.project); err != nil {
-			rows.Close()
 			return nil, fmt.Errorf("repair: scan testrun: %w", err)
 		}
 		runs = append(runs, r)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("repair: testruns: %w", err)
 	}
@@ -381,16 +380,15 @@ func (s *Service) rethreadCaseTx(ctx context.Context, tx *sql.Tx, testRunID, cas
 	if err != nil {
 		return fmt.Errorf("rethread: visible chain %s/%s: %w", testRunID, caseID, err)
 	}
+	defer rows.Close()
 	ids := []string{}
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			rows.Close()
 			return fmt.Errorf("rethread: scan chain: %w", err)
 		}
 		ids = append(ids, id)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("rethread: chain rows: %w", err)
 	}

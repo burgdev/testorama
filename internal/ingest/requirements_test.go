@@ -62,6 +62,9 @@ func reqRequirements(t *testing.T, s *Service, project string) []reqRow {
 		}
 		out = append(out, r)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return out
 }
 
@@ -87,6 +90,9 @@ func reqLinks(t *testing.T, s *Service, project string) []string {
 		}
 		out = append(out, fmt.Sprintf("%s|%s|%s|%d", key, stable, source, created))
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return out
 }
 
@@ -105,6 +111,9 @@ func reqEvents(t *testing.T, s *Service, project string) []string {
 			t.Fatalf("scan event: %v", err)
 		}
 		out = append(out, typ)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return out
 }
@@ -375,6 +384,9 @@ func TestRequirementCoverageSnapshot(t *testing.T) {
 			} else {
 				req++
 			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
 		}
 		return
 	}

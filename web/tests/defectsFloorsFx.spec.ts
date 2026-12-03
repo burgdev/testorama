@@ -36,7 +36,7 @@ const SRC = join(WEB, 'src')
  * COMPARE surface into the unified shell (views/CompareModeView.vue +
  * components/report/compare/**) — the report zone's own laws govern it;
  * the one head-law carryover (.dcv-baselabel) lives on as the shared
- * BaseTrigger's .bt-label (pinned in the M6 head law below). */
+ * BaseTrigger's .bt-label (not pinned by M6: a control label, S-C3 #4). */
 function zoneFiles(): string[] {
   const out: string[] = []
   const walk = (dir: string) => {
@@ -143,9 +143,10 @@ function stripComments(text: string): string {
  * DefectCasesSection .dcases h3, PatternEditor .pat-preview h4,
  * DefectComparePicker .cpick-field > span (Base/Current), IssueComposer
  * .c-sections legend, ServerPreview .svp-h, MuteDefectCases
- * .mc-cases legend (consistency with the composer legend), the unified
+ * .mc-cases legend (consistency with the composer legend). The unified
  * compare shell's BaseTrigger .bt-label (the .dcv-baselabel carryover
- * after fix-compare-unified retired DefectCompareView).
+ * after fix-compare-unified retired DefectCompareView) is not pinned by
+ * M6: a control label, S-C3 #4 (add-ui-page-anatomy 4.D, review R3).
  */
 const LEDGER: Record<string, [number, number]> = {
   'components/defects/compare/CaseRunGroups.vue': [1, 2],
@@ -320,17 +321,11 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
     )
   })
 
-  // QUARANTINE (openspec fix-web-red-set task 3, lane B, re-quarantined
-  // under the owner of the one red line): the form below RUNS the test
-  // and FAILS the run when it passes.
-  // Reason: components/report/compare/BaseTrigger.vue's `.bt-label`
-  //   rule reads font-weight 500 where the R12 head law reads 600; the
-  //   other seven heads are lane B's and pass. The file is lane D's
-  //   (add-ui-page-anatomy zone D: report/compare/**), routed per the
-  //   brief ("a product line in D's BaseTrigger.vue is D's, routed").
-  // Owner: lane D (add-ui-page-anatomy), the BaseTrigger .bt-label weight
-  // Lift: delete this annotation the moment lane D lands the weight.
-  it.fails('M6: the swept heads read the R12 head law (sm 600, sentence case, no tracking)', () => {
+  // M6 (R12): the seven swept section heads. BaseTrigger's .bt-label left
+  // the list (add-ui-page-anatomy 4.D, review R3): it is a CONTROL label on
+  // the trigger's control fill, not a section head, and its 500 is the
+  // S-C3 #4 / R0-a ruling (32bc56bc).
+  it('M6: the swept heads read the R12 head law (sm 600, sentence case, no tracking)', () => {
     const heads: [file: string, sel: string][] = [
       ['components/defects/KeyboardHelp.vue', '.khelp-sec h4 {'],
       ['components/defects/DefectCasesSection.vue', '.dcases h3 {'],
@@ -339,7 +334,6 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
       ['components/defects/IssueComposer.vue', '.c-sections legend {'],
       ['components/defects/MuteDefectCases.vue', '.mc-cases legend {'],
       ['components/defects/pattern/ServerPreview.vue', '.svp-h {'],
-      ['components/report/compare/BaseTrigger.vue', '.bt-label {'],
     ]
     for (const [file, sel] of heads) {
       const text = readFileSync(join(SRC, file), 'utf8')

@@ -385,11 +385,11 @@ func (rs *OIDCResourceServer) validateJWT(ctx context.Context, token string) (*R
 	}
 	header, err := rsB64JSON(parts[0])
 	if err != nil {
-		return nil, fmt.Errorf("header: %v", err)
+		return nil, fmt.Errorf("header: %w", err)
 	}
 	var h rsJWTHeader
 	if err := json.Unmarshal(header, &h); err != nil {
-		return nil, fmt.Errorf("header is not JSON: %v", err)
+		return nil, fmt.Errorf("header is not JSON: %w", err)
 	}
 	if !rsAllowedAlgs[h.Alg] {
 		// alg=none, HMAC, unknown families — one honest refusal before
@@ -404,11 +404,11 @@ func (rs *OIDCResourceServer) validateJWT(ctx context.Context, token string) (*R
 	}
 	payload, err := rsB64JSON(parts[1])
 	if err != nil {
-		return nil, fmt.Errorf("payload: %v", err)
+		return nil, fmt.Errorf("payload: %w", err)
 	}
 	var p rsJWTPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
-		return nil, fmt.Errorf("payload is not JSON: %v", err)
+		return nil, fmt.Errorf("payload is not JSON: %w", err)
 	}
 	if p.Iss != rs.cfg.IssuerURL {
 		return nil, fmt.Errorf("issuer %q is not the configured issuer", p.Iss)
@@ -443,7 +443,7 @@ func (rs *OIDCResourceServer) validateJWT(ctx context.Context, token string) (*R
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
-		return nil, fmt.Errorf("signature encoding: %v", err)
+		return nil, fmt.Errorf("signature encoding: %w", err)
 	}
 	key, err := rs.keyFor(ctx, h.Kid)
 	if err != nil {
@@ -458,7 +458,7 @@ func (rs *OIDCResourceServer) validateJWT(ctx context.Context, token string) (*R
 	}
 	signingInput := []byte(parts[0] + "." + parts[1])
 	if err := rsVerifySig(key, h.Alg, signingInput, sig); err != nil {
-		return nil, fmt.Errorf("signature: %v", err)
+		return nil, fmt.Errorf("signature: %w", err)
 	}
 	email := rsEmailClaim(p.Email)
 	id := &RSIdentity{Sub: p.Sub,
@@ -678,11 +678,11 @@ func (rs *OIDCResourceServer) discovery(ctx context.Context) (rsDiscovery, error
 			wk, d.Issuer, rs.cfg.IssuerURL)
 	}
 	if err := validRSEndpoint(rs.cfg.IssuerURL, d.JWKSURI); err != nil {
-		return rsDiscovery{}, fmt.Errorf("discovery jwks_uri: %v", err)
+		return rsDiscovery{}, fmt.Errorf("discovery jwks_uri: %w", err)
 	}
 	if d.IntrospectionEndpoint != "" {
 		if err := validRSEndpoint(rs.cfg.IssuerURL, d.IntrospectionEndpoint); err != nil {
-			return rsDiscovery{}, fmt.Errorf("discovery introspection_endpoint: %v", err)
+			return rsDiscovery{}, fmt.Errorf("discovery introspection_endpoint: %w", err)
 		}
 	}
 	rs.mu.Lock()
@@ -702,7 +702,7 @@ func (rs *OIDCResourceServer) discoveryFailed(err error) error {
 		rs.log.Warn("oidc rs: discovery refresh failed — serving the stale document", "err", err.Error())
 		return nil
 	}
-	return fmt.Errorf("discovery: %v", err)
+	return fmt.Errorf("discovery: %w", err)
 }
 
 // cachedDiscLocked is the fresh-document check (mu held).
@@ -844,7 +844,7 @@ type rsJWKRaw struct {
 func (rs *OIDCResourceServer) fetchJWKS(ctx context.Context, uri string) (map[string]*rsJWK, error) {
 	var doc rsJWKSDoc
 	if err := rs.fetchJSON(ctx, http.MethodGet, uri, nil, &doc); err != nil {
-		return nil, fmt.Errorf("jwks: %v", err)
+		return nil, fmt.Errorf("jwks: %w", err)
 	}
 	if len(doc.Keys) == 0 {
 		return nil, errors.New("jwks: the document carries no keys")
@@ -941,7 +941,7 @@ func parseJWK(raw rsJWKRaw) (*rsJWK, error) {
 		copy(point[1+2*size-len(yb):], yb)
 		ec, err := ecdsa.ParseUncompressedPublicKey(curve, point)
 		if err != nil {
-			return nil, fmt.Errorf("EC point invalid: %v", err)
+			return nil, fmt.Errorf("EC point invalid: %w", err)
 		}
 		k.ec = ec
 	case "OKP":
@@ -997,7 +997,7 @@ func (rs *OIDCResourceServer) introspect(ctx context.Context, token string) (*RS
 	}
 	if err := rs.fetchJSON(ctx, http.MethodPost, d.IntrospectionEndpoint, form, &resp); err != nil {
 		rs.introNegRecord(token)
-		return nil, fmt.Errorf("introspection: %v", err)
+		return nil, fmt.Errorf("introspection: %w", err)
 	}
 	if !resp.Active {
 		return nil, errors.New("the token is not active at the issuer")
@@ -1006,7 +1006,7 @@ func (rs *OIDCResourceServer) introspect(ctx context.Context, token string) (*RS
 		return nil, fmt.Errorf("introspection names issuer %q, configured %q", resp.Iss, rs.cfg.IssuerURL)
 	}
 	if err := rsAudienceContains(resp.Aud, rs.cfg.Audience); err != nil {
-		return nil, fmt.Errorf("introspection: %v", err)
+		return nil, fmt.Errorf("introspection: %w", err)
 	}
 	if resp.Sub == "" {
 		return nil, errors.New("introspection carries no subject")
@@ -1080,7 +1080,7 @@ func (rs *OIDCResourceServer) fetchJSON(ctx context.Context, method, uri string,
 	}
 	resp, err := rs.hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("%s unreachable: %v", uri, err)
+		return fmt.Errorf("%s unreachable: %w", uri, err)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -1088,7 +1088,7 @@ func (rs *OIDCResourceServer) fetchJSON(ctx context.Context, method, uri string,
 		return fmt.Errorf("%s answered %d", uri, resp.StatusCode)
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("%s carries no JSON document: %v", uri, err)
+		return fmt.Errorf("%s carries no JSON document: %w", uri, err)
 	}
 	return nil
 }

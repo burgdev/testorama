@@ -233,12 +233,21 @@ func (v *Vars) EffectiveFor(ctx context.Context, project string) map[string]stri
 	rows, err := v.db.Read.QueryContext(ctx, v.db.Rebind(
 		`SELECT name, value FROM project_vars WHERE project_id = ?`), project)
 	if err != nil {
-		return out // render-path read: degrade to global, loud below
+		return out // render-path read: degrade to global
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var k, val string
 		if err := rows.Scan(&k, &val); err == nil {
+			out[k] = val
+		}
+	}
+	// A walk that fails midway takes the query failure's own posture: the
+	// project layer is dropped whole and the render degrades to the global
+	// resolution, never a half-read project layer over it.
+	if err := rows.Err(); err != nil {
+		out = map[string]string{}
+		for k, val := range v.Effective(ctx) {
 			out[k] = val
 		}
 	}
@@ -493,13 +502,18 @@ func (v *Vars) Payload(ctx context.Context) VarsPayload {
 	desc := map[string]string{}
 	if rows, err := v.db.Read.QueryContext(ctx, v.db.Rebind(
 		`SELECT name, description FROM template_vars WHERE description IS NOT NULL AND description != ''`)); err == nil {
+		defer rows.Close()
 		for rows.Next() {
 			var k, d string
 			if rows.Scan(&k, &d) == nil {
 				desc[k] = d
 			}
 		}
-		_ = rows.Close()
+		// A walk that fails midway takes the query failure's posture: no
+		// descriptions in the view, never a half-read set.
+		if err := rows.Err(); err != nil {
+			desc = map[string]string{}
+		}
 	}
 	names := map[string]bool{}
 	for k := range v.locked {

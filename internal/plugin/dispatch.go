@@ -121,8 +121,11 @@ func NewTransformDispatcher(h *Host, opts TransformDispatcherOptions, log *slog.
 	if log == nil && h != nil {
 		log = h.log
 	}
+	if log == nil {
+		log = slog.Default() // no host to ask: the field is never nil
+	}
 	return &TransformDispatcher{
-		host: h, log: slog.Default(), opt: opts,
+		host: h, log: log, opt: opts,
 		lanes:    map[string]*dispatchLane{},
 		done:     make(chan struct{}),
 		inflight: make(chan struct{}, opts.MaxInFlight),
@@ -209,7 +212,7 @@ func (t dispatchedTransform) Apply(ctx context.Context, results []model.Result) 
 	j := &dispatchJob{ctx: ctx, results: results, done: make(chan error, 1)}
 	if err := d.admit(ctx, t.lane, j); err != nil {
 		d.noteDropped(t.lane.id, err)
-		return fmt.Errorf("%w: plugin %s: %v", ErrDropped, t.lane.id, err)
+		return fmt.Errorf("%w: plugin %s: %w", ErrDropped, t.lane.id, err)
 	}
 	return <-j.done
 }

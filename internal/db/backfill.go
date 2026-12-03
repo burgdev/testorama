@@ -115,18 +115,18 @@ func (d *DB) storageV2Pass(ctx context.Context, start backfillCursor) (rows, ste
 		for qrows.Next() {
 			var it item
 			if err := qrows.Scan(&it.createdAt, &it.rid, &it.id, &it.steps, &it.atts); err != nil {
-				qrows.Close()
+				_ = qrows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the chunk loop: a defer would stack one close per chunk until the function returns
 				slog.Warn("db: storage_v2 backfill scan failed (retried at next boot)", "err", err.Error())
 				return -1, stepsDone, attsDone
 			}
 			chunk = append(chunk, it)
 		}
 		if err := qrows.Err(); err != nil {
-			qrows.Close()
+			_ = qrows.Close()
 			slog.Warn("db: storage_v2 backfill walk failed (retried at next boot)", "err", err.Error())
 			return -1, stepsDone, attsDone
 		}
-		qrows.Close()
+		_ = qrows.Close()
 		if len(chunk) == 0 {
 			return rows, stepsDone, attsDone // complete: the marker flips in runStorageV2Backfill
 		}
@@ -157,7 +157,7 @@ func (d *DB) storageV2Pass(ctx context.Context, start backfillCursor) (rows, ste
 				if _, err := tx.ExecContext(ctx, d.Rebind(
 					`UPDATE test_results SET steps_json = ?, attachments_json = ? WHERE rid = ?`),
 					newSteps, newAtts, it.rid); err != nil {
-					tx.Rollback()
+					_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 					slog.Warn("db: storage_v2 backfill update failed (retried at next boot)", "err", err.Error())
 					return -1, stepsDone, attsDone
 				}
@@ -171,7 +171,7 @@ func (d *DB) storageV2Pass(ctx context.Context, start backfillCursor) (rows, ste
 		if _, err := tx.ExecContext(ctx, d.Rebind(
 			`UPDATE storage_meta SET value = ? WHERE key = ?`),
 			cursor, backfillKey); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 			slog.Warn("db: storage_v2 backfill marker failed (retried at next boot)", "err", err.Error())
 			return -1, stepsDone, attsDone
 		}

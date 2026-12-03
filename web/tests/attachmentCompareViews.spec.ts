@@ -55,6 +55,8 @@ import { apiBlob } from '@/api/client'
 import { imagePixelDiffUrl } from '@/components/report/compare/imagePixelDiff'
 import { pairAttachments, type AttachmentPair, type AttachmentSide } from '@/components/report/compare/attachmentPairing'
 import { resetCompareModes, saveImageMode } from '@/components/report/compare/compareModePrefs'
+import { usePrefsStore } from '@/stores/prefs'
+import { PREF_REGISTRY } from '@/lib/prefs/registry'
 import { diffTeaser } from '@/components/report/compare/textTeaser'
 import TextCompare from '@/components/report/compare/TextCompare.vue'
 import OnionSkin from '@/components/report/compare/OnionSkin.vue'
@@ -367,19 +369,19 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     expect(w.find('[data-testid="tab-overlay"]').attributes('aria-current')).toBe('true')
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 24):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected null to be 'diff' // Object.is equality, cluster A (re-read 2026-11-30 by lane H of fix-web-red-set: the Pinia shape lifted the P cause; the key tor.compare-mode.image is retired, the mode persists through the preferences store at compareModePrefs.ts:44, so the read is null; D's row)
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('clicking an upstream tab persists the mode for the next pair', async () => {
+  // LIFTED (add-ui-page-anatomy task 4.D, fix-web-red-set appendix row 24):
+  // the row read the retired localStorage key `tor.compare-mode.image`;
+  // the product persists the pick through the preferences store
+  // (compareModePrefs.ts: saveImageMode -> store.set('compare_mode')),
+  // so the read is the store's, the way the product writes it
+  it('clicking an upstream tab persists the mode for the next pair', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
     await openPair(w)
     await flushPromises()
     await w.find('[data-testid="tab-diff"]').trigger('click')
     await nextTick()
-    expect(localStorage.getItem('tor.compare-mode.image')).toBe('diff')
+    expect(usePrefsStore().read(PREF_REGISTRY.compare_mode)).toBe('diff')
     expect(w.find('[data-testid="tab-diff"]').attributes('aria-current')).toBe('true')
     w.unmount()
     // the NEXT pair opens on the persisted mode
@@ -410,12 +412,9 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     expect(w.text()).toContain('Diff image unavailable')
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 27):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected null to be 'onion' // Object.is equality, cluster A (re-read 2026-11-30 by lane H of fix-web-red-set: the Pinia shape lifted the P cause; the key tor.compare-mode.image is retired, the mode persists through the preferences store at compareModePrefs.ts:44, so the read is null; D's row)
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the onion toggle swaps the island for the blend view (and back)', async () => {
+  // LIFTED (add-ui-page-anatomy task 4.D, fix-web-red-set appendix row 27):
+  // the same read as row 24: the store's, not the retired key's
+  it('the onion toggle swaps the island for the blend view (and back)', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
     await openPair(w)
@@ -426,7 +425,7 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     expect(w.find('[data-testid="onion-skin"]').exists()).toBe(true)
     expect(w.find('[data-testid="image-compare"]').exists()).toBe(false)
     expect(toggle.attributes('aria-pressed')).toBe('true')
-    expect(localStorage.getItem('tor.compare-mode.image')).toBe('onion')
+    expect(usePrefsStore().read(PREF_REGISTRY.compare_mode)).toBe('onion')
     // and back: the island returns pinned on side-by-side
     await toggle.trigger('click')
     await flushPromises()

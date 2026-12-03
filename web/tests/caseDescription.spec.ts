@@ -374,23 +374,35 @@ describe('CaseVersionLabelForm', () => {
     routeApi(/\/projects\/p1\/settings$/, { data: [] }) // project: no row
     const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
     await flushPromises()
-    // inherit mode: the editor is hidden until Manual
+    // no Save button at all: the form autosaves (add-ui-page-anatomy task 4.F, design 10)
     expect(w.find('[data-testid="cvl-save"]').exists()).toBe(false)
+    // the Manual switch writes its own act at once (the UI review of round 1, item 3: with no stored
+    // row it PUTs the seeded value, here Off, so the row persists on the switch; F's edit to A2's
+    // test, red by that change: its "typing alone never writes" counted ANY PUT)
+    const puts = () => apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method === 'PUT').length
+    routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
     await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
     await flushPromises()
+    expect(puts(), 'the switch wrote its own act').toBe(1)
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/p1/settings',
+      expect.objectContaining({ method: 'PUT', body: { values: { 'cases.version_label': '' } } }),
+    )
     await w.find('[data-testid="cvl-qual-property"]').trigger('click')
     const key = w.find('[data-testid="cvl-key"]')
     ;(key.element as HTMLInputElement).value = 'build.version'
     await key.trigger('input')
+    // typing alone never writes: the key commits on its change (blur or Enter); the one PUT so far is the switch's own
+    expect(puts(), 'typing alone never writes').toBe(1)
     routeApi(/\/projects\/p1\/settings$/, { data: [{ key: 'cases.version_label', value: 'property:build.version' }] })
-    routeApi(/\/projects\/p1\/settings$/, { data: [] }, 200, 'PUT')
-    await w.find('[data-testid="cvl-save"]').trigger('click')
+    await key.trigger('change')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/p1/settings',
       expect.objectContaining({ method: 'PUT', body: { values: { 'cases.version_label': 'property:build.version' } } }),
     )
-    expect(lastToast()).toContain('property:build.version')
+    // silent on success: the per-write toast went with the Save button
+    expect(w.text()).not.toContain('unsaved')
   })
 
   it('project scope: reset drops the project row (inherit again)', async () => {
@@ -420,7 +432,8 @@ describe('CaseVersionLabelForm', () => {
     ;(key.element as HTMLInputElement).value = 'release'
     await key.trigger('input')
     routeApi(/^\/api\/v1\/settings$/, { data: [{ name: 'cases.version_label', value: '"label:release"' }] }, 200, 'PUT')
-    await w.find('[data-testid="cvl-save"]').trigger('click')
+    // the key's commit (blur or Enter) writes at once: no Save click
+    await key.trigger('change')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/settings',
@@ -440,9 +453,11 @@ describe('CaseVersionLabelForm', () => {
     ;(key.element as HTMLInputElement).value = 'bad kind!'
     await key.trigger('input')
     await flushPromises()
-    // the inline law note renders and the save stays disabled
+    // the inline law note renders at the field, the field is marked invalid, and the commit never writes
     expect(w.find('.key-err').text()).toContain('1-128 chars')
-    expect(w.find('[data-testid="cvl-save"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="cvl-key"]').attributes('aria-invalid')).toBe('true')
+    await key.trigger('change')
+    await flushPromises()
     expect(apiMock).not.toHaveBeenCalledWith('/api/v1/settings', expect.objectContaining({ method: 'PUT' }))
   })
 })

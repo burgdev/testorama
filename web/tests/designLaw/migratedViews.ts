@@ -81,6 +81,26 @@ export const MIGRATED_VIEWS: readonly MigratedView[] = [
   { path: 'web/src/views/CasesView.vue', rows: ['web/src/views/CasesView.vue'] },
   { path: 'web/src/views/CaseDetailView.vue', rows: [] },
   { path: 'web/src/views/CaseMetricsView.vue', rows: [] },
+  // lane F (task 4.F): the Settings family (the page name on
+  // TorPageHeader, the topic on TorPaneHeader level 2; no rows) and the two
+  // Lists whose bodies render in the view (Storage's per-project table, Space's
+  // member list: L30's structural arm and L35's file prong read them)
+  { path: 'web/src/views/SettingsView.vue', rows: [] },
+  { path: 'web/src/views/PreferencesView.vue', rows: [] },
+  { path: 'web/src/views/StorageView.vue', rows: ['web/src/views/StorageView.vue'] },
+  { path: 'web/src/views/SpaceView.vue', rows: ['web/src/views/SpaceView.vue'] },
+  // lane D (task 4.D): the compare family, three Workspace members. The
+  // run-pair page (testrun-compare) and the three compare modes
+  // (compare-mode: history, matrix, defect) lead the split with the
+  // TorPaneHeader (the back link, the title "Compare", the mode switch
+  // as tabs, the base trigger, Swap and the presentation switch in the
+  // actions); the front door renders CompareResultsView as its page
+  // body (compare-results: CompareEntryView is the exempt door). None
+  // renders list rows through a rows file: the compare rail is not among
+  // the nine (design 3, row L30)
+  { path: 'web/src/views/CompareModeView.vue', rows: [] },
+  { path: 'web/src/views/TestRunCompareView.vue', rows: [] },
+  { path: 'web/src/views/CompareResultsView.vue', rows: [] },
 ]
 
 /**

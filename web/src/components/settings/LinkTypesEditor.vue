@@ -12,8 +12,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
-import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import { useWriteQueue } from './autosave'
 import { LINK_ICONS } from '@/lib/linkIcons'
 
 interface TypeRow {
@@ -22,17 +23,16 @@ interface TypeRow {
   icon: string
   hasState: boolean
   builtin: boolean
-  /** new-this-session row (its key still editable) */
+  /** new-this-session row (its key still editable: the add wrote it with
+   *  its placeholder key, the owner renames it through the full replace) */
   fresh?: boolean
 }
 
-const toast = useToastStore()
 const rows = ref<TypeRow[]>([])
 const loading = ref(false)
 const loadError = ref('')
 const saveError = ref('')
-const saving = ref(false)
-const dirty = ref(false)
+const queue = useWriteQueue()
 
 async function load() {
   loading.value = true
@@ -40,7 +40,6 @@ async function load() {
   try {
     const res = await api<{ data: { types: TypeRow[] } }>('/api/v1/config/link-types')
     rows.value = (res.data.types ?? []).map((t) => ({ ...t }))
-    dirty.value = false
   } catch (err) {
     loadError.value = failText('Link types did not load', err)
   } finally {
@@ -50,42 +49,54 @@ async function load() {
 
 onMounted(load)
 
-// --- row edits ---------------------------------------------------------------
+// --- row edits: each is a change that writes at once -----------------------
 
-function touch() {
-  dirty.value = true
+/** the client's check per row: a blank label or key is never written (the
+ *  error at the field); '' when the row passes */
+function rowError(row: TypeRow): string {
+  if (row.builtin) return row.label.trim() ? '' : 'The built-in type needs a label.'
+  if (!row.key.trim()) return 'A key is required.'
+  if (!row.label.trim()) return 'A label is required.'
+  return ''
+}
+/** every row passes the client's check (the gate of the whole write) */
+const rowsValid = computed(() => rows.value.length > 0 && rows.value.every((r) => !rowError(r)))
+
+/** a label's commit: the text is the row's (typed), the write on the change */
+function setLabel(row: TypeRow, label: string) {
+  row.label = label
   saveError.value = ''
 }
 
-function setLabel(row: TypeRow, label: string) {
-  row.label = label
-  touch()
-}
-
+/** a fresh key's commit: the key is the row's (typed), the write on the change */
 function setKey(row: TypeRow, key: string) {
   if (row.builtin) return // the builtin's key is its identity
   row.key = key
-  touch()
+  saveError.value = ''
 }
 
 function toggleState(row: TypeRow) {
   if (row.builtin) return // the lifecycle is locked server-side
   row.hasState = !row.hasState
-  touch()
+  commit()
 }
 
+/** Add type is a change: the fresh row (a free placeholder key and label,
+ *  valid) is written at once; the owner renames it through later writes */
 function addRow() {
   // a free key the seed set never uses; the owner renames everything
   let n = rows.value.length + 1
   while (rows.value.some((r) => r.key === `type-${n}`)) n++
   rows.value.push({ key: `type-${n}`, label: `Type ${n}`, icon: 'link', hasState: false, builtin: false, fresh: true })
-  touch()
+  commit()
 }
 
+/** a removal is a change: written at once (a type links still reference
+ *  refuses the drop: the row returns with the guidance) */
 function dropRow(row: TypeRow) {
   if (row.builtin) return
   rows.value = rows.value.filter((r) => r.key !== row.key)
-  touch()
+  commit()
 }
 
 // --- ordering (native DnD — the arrows stay as the a11y fallback) -------------
@@ -95,7 +106,7 @@ function move(index: number, dir: -1 | 1) {
   if (target < 0 || target >= rows.value.length) return
   const [row] = rows.value.splice(index, 1)
   rows.value.splice(target, 0, row!)
-  touch()
+  commit()
 }
 
 const dragIndex = ref(-1)
@@ -124,7 +135,7 @@ function onDrop(i: number) {
     const [row] = rows.value.splice(cur, 1)
     rows.value.splice(cur + dir, 0, row!)
   }
-  touch()
+  commit()
 }
 
 // --- the icon picker popover ---------------------------------------------------
@@ -138,44 +149,62 @@ function iconOf(row: TypeRow): string {
 function pickIcon(row: TypeRow, icon: string) {
   row.icon = icon
   iconPickerFor.value = ''
-  touch()
+  commit()
 }
 
-// --- save (PUT full replace; list order = position) ------------------------------
+// --- the write (PUT full replace; list order = position) ------------------------
 
-const canSave = computed(
-  () =>
-    dirty.value &&
-    !saving.value &&
-    rows.value.length > 0 &&
-    rows.value.every((r) => r.key.trim() !== '' && r.label.trim() !== ''),
-)
+/** a change: written when every row passes the client's check (a blank
+ *  label or key holds the write; the error is at the field) */
+function commit(): void {
+  if (!rowsValid.value || loading.value) return
+  write()
+}
 
-async function save() {
-  if (!canSave.value) return
-  saving.value = true
-  saveError.value = ''
+function write(): void {
+  queue.run(async () => {
+    // the gate again, when the write runs: a held write composes from the
+    // live rows, and a label cleared meanwhile must not be written (the
+    // code review, item 2)
+    if (!rowsValid.value) return
+    saveError.value = ''
+    try {
+      // the server's list is what was sent: the rows stay the user's (their
+      // text, their fresh flags), nothing is replaced under them
+      await api('/api/v1/config/link-types', {
+        method: 'PUT',
+        body: {
+          types: rows.value.map((r) => ({
+            key: r.key.trim(),
+            label: r.label.trim(),
+            icon: iconOf(r),
+            ...(r.builtin ? {} : { hasState: r.hasState }),
+          })),
+        },
+      })
+    } catch (err) {
+      // the 409 in-use refusal names the types and their counts; the
+      // editor surfaces the guidance verbatim (which rows to keep)
+      saveError.value = failText('Saving link types failed', err)
+      await reconcile()
+    }
+  })
+}
+
+/** after a refusal the list is the server's (a refused removal is undone:
+ *  the type is still there; a refused add or rename is gone), with the
+ *  text of the rows present on both sides kept (the user's edits) */
+async function reconcile(): Promise<void> {
   try {
-    const res = await api<{ data: { types: TypeRow[] } }>('/api/v1/config/link-types', {
-      method: 'PUT',
-      body: {
-        types: rows.value.map((r) => ({
-          key: r.key.trim(),
-          label: r.label.trim(),
-          icon: iconOf(r),
-          ...(r.builtin ? {} : { hasState: r.hasState }),
-        })),
-      },
+    const res = await api<{ data: { types: TypeRow[] } }>('/api/v1/config/link-types')
+    const server = (res.data.types ?? []).map((t) => ({ ...t }))
+    const mine = new Map(rows.value.map((r) => [r.key, r]))
+    rows.value = server.map((t) => {
+      const m = mine.get(t.key)
+      return t.builtin || !m ? t : { ...t, label: m.label, icon: m.icon, hasState: m.hasState }
     })
-    rows.value = (res.data.types ?? []).map((t) => ({ ...t }))
-    dirty.value = false
-    toast.success('Link types saved.')
-  } catch (err) {
-    // the 409 in-use refusal names the types and their counts; the
-    // editor surfaces the guidance verbatim (which rows to keep)
-    saveError.value = failText('Saving link types failed', err)
-  } finally {
-    saving.value = false
+  } catch {
+    /* the read failed too: the rows stay as they are, the error says the rest */
   }
 }
 </script>
@@ -186,15 +215,17 @@ async function save() {
     aria-labelledby="lt-h"
     data-testid="link-types-editor"
   >
-    <header class="head">
+    <div class="head">
       <div>
-        <h2 id="lt-h">
-          Link types
-        </h2>
+        <TorPaneHeader
+          :level="2"
+          title="Link types"
+        />
         <p class="hint">
           The org-wide registry every defect and case link groups by. The
           order below is the render order; Issue is built in (the tracker
-          plane depends on it — relabel it, never remove it).
+          plane depends on it: relabel it, never remove it). Every change
+          saves at once.
         </p>
       </div>
       <div class="head-actions">
@@ -202,7 +233,7 @@ async function save() {
           class="btn"
           type="button"
           data-testid="link-types-add"
-          :disabled="saving"
+          :disabled="loading"
           @click="addRow"
         >
           <TorIcon
@@ -210,17 +241,8 @@ async function save() {
             :size="14"
           /> Add type
         </button>
-        <button
-          class="btn primary"
-          type="button"
-          data-testid="link-types-save"
-          :disabled="!canSave"
-          @click="save"
-        >
-          {{ saving ? 'Saving…' : 'Save' }}
-        </button>
       </div>
-    </header>
+    </div>
 
     <p
       v-if="loadError"
@@ -247,14 +269,6 @@ async function save() {
         />
       </button>
     </p>
-    <p
-      v-else-if="dirty"
-      class="pending"
-      data-testid="link-types-dirty"
-    >
-      Unsaved changes — Save applies the whole list in one write.
-    </p>
-
     <div
       v-if="loading"
       class="loading"
@@ -347,19 +361,23 @@ async function save() {
           :value="row.key"
           :readonly="row.builtin || !row.fresh"
           :title="row.builtin
-            ? 'The builtin type\'s key is its identity — relabel it instead'
-            : row.fresh ? 'The registry key (lowercase slug)' : 'Keys are fixed once saved — add a new type to rename'"
+            ? 'The builtin type\'s key is its identity: relabel it instead'
+            : row.fresh ? 'The registry key (lowercase slug)' : 'Keys are fixed once saved: add a new type to rename'"
           :aria-label="`Key for ${row.label}`"
+          :aria-invalid="row.builtin ? false : !row.key.trim()"
           :data-testid="`link-type-key-${row.key}`"
           @input="setKey(row, ($event.target as HTMLInputElement).value)"
+          @change="commit"
         >
         <input
           class="label"
           type="text"
           :value="row.label"
           aria-label="Label"
+          :aria-invalid="!row.label.trim()"
           :data-testid="`link-type-label-${row.key}`"
           @input="setLabel(row, ($event.target as HTMLInputElement).value)"
+          @change="commit"
         >
         <label class="statetoggle tor-hit">
           <input
@@ -367,7 +385,7 @@ async function save() {
             :checked="row.hasState"
             :disabled="row.builtin"
             :title="row.builtin
-              ? 'Issue keeps its open/closed lifecycle — the tracker plane renders state on it'
+              ? 'Issue keeps its open/closed lifecycle: the tracker plane renders state on it'
               : 'A stateful type carries the open/closed lifecycle'"
             :data-testid="`link-type-state-${row.key}`"
             @change="toggleState(row)"
@@ -379,12 +397,18 @@ async function save() {
           class="badge"
           title="The builtin type: relabelable, never deletable"
         >built in</span>
+        <span
+          v-if="rowError(row)"
+          class="row-err"
+          role="alert"
+          :data-testid="`link-type-error-${row.key}`"
+        >{{ rowError(row) }}</span>
         <button
           class="mini danger"
           type="button"
           :disabled="row.builtin"
           :title="row.builtin
-            ? 'The builtin issue type cannot be removed — the tracker plane depends on it'
+            ? 'The builtin issue type cannot be removed: the tracker plane depends on it'
             : 'Remove this type (refuses while links use it)'"
           :aria-label="`Remove ${row.label}`"
           :data-testid="`link-type-remove-${row.key}`"
@@ -421,11 +445,6 @@ export default { name: 'LinkTypesEditor' }
   gap: var(--tor-space-3);
   flex-wrap: wrap;
 }
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-}
 .hint {
   margin: 2px 0 0;
   max-width: 56ch;
@@ -458,11 +477,6 @@ export default { name: 'LinkTypesEditor' }
   opacity: 0.55;
   cursor: default;
 }
-.btn.primary {
-  background: var(--color-intent-primary-bg);
-  border-color: transparent;
-  color: var(--color-intent-primary-on-bg);
-}
 .err {
   margin: 0;
   color: var(--color-intent-danger-text);
@@ -475,10 +489,14 @@ export default { name: 'LinkTypesEditor' }
   color: inherit;
   cursor: pointer;
 }
-.pending {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
+/* the client's check, at the row (a blank label or key) */
+.row-err {
+  color: var(--color-intent-danger-text);
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
+}
+input[aria-invalid='true'] {
+  border-color: var(--color-intent-danger-text);
 }
 .loading {
   color: var(--color-text-muted);

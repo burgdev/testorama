@@ -11,24 +11,52 @@ import (
 	"testing"
 )
 
+// mustWriteFile, mustMkdirAll and mustChdir fail the test on their error:
+// a fixture that did not land, or a cwd that did not change, would
+// otherwise fail the test's own reads later, or run it in the wrong tree.
+func mustWriteFile(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+func mustMkdirAll(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", dir, err)
+	}
+}
+
+func mustChdir(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("chdir %s: %v", dir, err)
+	}
+}
+
 func chdirTemp(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, f := range []string{"justfile", "go.mod"} {
-		os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644)
+		mustWriteFile(t, filepath.Join(dir, f), []byte("x"))
 	}
-	os.MkdirAll(filepath.Join(dir, "examples"), 0o755)
+	mustMkdirAll(t, filepath.Join(dir, "examples"))
 	wd, _ := os.Getwd()
-	t.Cleanup(func() { os.Chdir(wd) })
-	os.Chdir(dir)
+	t.Cleanup(func() {
+		if err := os.Chdir(wd); err != nil {
+			t.Errorf("restore the cwd %s: %v", wd, err)
+		}
+	})
+	mustChdir(t, dir)
 	return dir
 }
 
 func TestReportFromState(t *testing.T) {
 	dir := chdirTemp(t)
-	os.MkdirAll(filepath.Join(dir, ".demo"), 0o755)
-	os.WriteFile(filepath.Join(dir, stateFile), []byte(
-		`{"ts":"2026-11-22T09:00:00Z","shape":"large","series":"probe","run":1,"ref":"REF1","testrun_id":"01HSTATE","report_url":"http://x/testruns/01HSTATE/report/","seed":42}`+"\n"), 0o644)
+	mustMkdirAll(t, filepath.Join(dir, ".demo"))
+	mustWriteFile(t, filepath.Join(dir, stateFile), []byte(
+		`{"ts":"2026-11-22T09:00:00Z","shape":"large","series":"probe","run":1,"ref":"REF1","testrun_id":"01HSTATE","report_url":"http://x/testruns/01HSTATE/report/","seed":42}`+"\n"))
 
 	f, ok := reportFromState("REF1")
 	if !ok || f.ID != "01HSTATE" {
@@ -38,7 +66,7 @@ func TestReportFromState(t *testing.T) {
 		t.Fatal("missing ref must not resolve")
 	}
 	// Malformed lines are skipped, later exact matches still found.
-	os.WriteFile(filepath.Join(dir, stateFile), []byte("garbage\n"+`{"ref":"R2","testrun_id":"ID2"}`+"\n"), 0o644)
+	mustWriteFile(t, filepath.Join(dir, stateFile), []byte("garbage\n"+`{"ref":"R2","testrun_id":"ID2"}`+"\n"))
 	if f, ok := reportFromState("R2"); !ok || f.ID != "ID2" {
 		t.Fatalf("f = %+v ok=%v", f, ok)
 	}
@@ -50,10 +78,14 @@ func TestReportFromAPI(t *testing.T) {
 			t.Errorf("filter missing: %s", r.URL.RawQuery)
 		}
 		if strings.Contains(r.URL.Path, "examples-huge") {
-			w.Write([]byte(`{"data":[]}`)) // not in this project
+			if _, err := w.Write([]byte(`{"data":[]}`)); err != nil { // not in this project
+				t.Errorf("stub answer: %v", err)
+			}
 			return
 		}
-		w.Write([]byte(`{"data":[{"id":"01HAPIID","title":"Large example suite (seed 42)"}]}`))
+		if _, err := w.Write([]byte(`{"data":[{"id":"01HAPIID","title":"Large example suite (seed 42)"}]}`)); err != nil {
+			t.Errorf("stub answer: %v", err)
+		}
 	}))
 	defer srv.Close()
 	// DEMO_BASE is the HOST part only (justfile semantics); the port
@@ -79,9 +111,9 @@ func TestReportFromAPIDown(t *testing.T) {
 
 func TestRunReportCommand(t *testing.T) {
 	dir := chdirTemp(t)
-	os.MkdirAll(filepath.Join(dir, ".demo"), 0o755)
-	os.WriteFile(filepath.Join(dir, stateFile), []byte(
-		`{"ts":"t","shape":"large","run":1,"ref":"REF1","testrun_id":"01HSTATE","report_url":"u"}`+"\n"), 0o644)
+	mustMkdirAll(t, filepath.Join(dir, ".demo"))
+	mustWriteFile(t, filepath.Join(dir, stateFile), []byte(
+		`{"ts":"t","shape":"large","run":1,"ref":"REF1","testrun_id":"01HSTATE","report_url":"u"}`+"\n"))
 	t.Setenv("DEMO_BASE", "http://127.0.0.1:1")
 	t.Setenv("DEMO_PORT", "")
 

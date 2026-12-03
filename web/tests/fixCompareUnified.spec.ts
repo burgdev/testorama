@@ -314,7 +314,9 @@ describe('the tab in the URL (M7)', () => {
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    const back = cw.find('[data-testid="cmp-back"]')
+    // the back link is TorPaneHeader's own (add-ui-page-anatomy task
+    // 4.D): "‹ Run report" on the compare modes' head
+    const back = cw.find('a.tor-pane-header-verb')
     expect(back.exists()).toBe(true)
     const backHref = back.attributes('href')!
     expect(backHref).toContain('/spaces/general/projects/demo/testruns/l1/report')

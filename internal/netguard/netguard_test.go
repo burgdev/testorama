@@ -36,6 +36,17 @@ func (s *scriptResolver) LookupNetIP(_ context.Context, _ string) ([]net.IP, err
 	return out, nil
 }
 
+// getClosing does the client's GET and closes whatever body came back
+// (the fake transports answer http.NoBody; a refusal answers none): the
+// error is the test's subject, the body is never read.
+func getClosing(c *http.Client, url string) error {
+	resp, err := c.Get(url)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	return err
+}
+
 func kindIs(t *testing.T, err error, want string) {
 	t.Helper()
 	if err == nil {
@@ -363,24 +374,24 @@ func TestRedirectPolicy(t *testing.T) {
 	}
 
 	// Cross-host: refused before the second request.
-	_, err = (&http.Client{
+	err = getClosing(&http.Client{
 		Transport:     &rtRedirect{location: "http://evil.example/b"},
 		CheckRedirect: g.CheckRedirect,
-	}).Get("http://origin.example/a")
+	}, "http://origin.example/a")
 	kindIs(t, err, KindCrossHost)
 
 	// Redirect to a private literal (the SSRF payload): cross-host refusal.
-	_, err = (&http.Client{
+	err = getClosing(&http.Client{
 		Transport:     &rtRedirect{location: "http://169.254.169.254/latest/meta-data/"},
 		CheckRedirect: g.CheckRedirect,
-	}).Get("http://origin.example/a")
+	}, "http://origin.example/a")
 	kindIs(t, err, KindCrossHost)
 
 	// https → http downgrade on the SAME host: refused.
-	_, err = (&http.Client{
+	err = getClosing(&http.Client{
 		Transport:     &rtRedirect{location: "http://origin.example/b"},
 		CheckRedirect: g.CheckRedirect,
-	}).Get("https://origin.example/a")
+	}, "https://origin.example/a")
 	kindIs(t, err, KindSchemeDowngrade)
 }
 
@@ -414,8 +425,7 @@ func (c *chainRT) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestRedirectChainCap(t *testing.T) {
 	g := New(Options{MaxRedirects: 2})
 	hops := &countingRT{}
-	_, err := (&http.Client{Transport: hops, CheckRedirect: g.CheckRedirect}).
-		Get("http://origin.example/a")
+	err := getClosing(&http.Client{Transport: hops, CheckRedirect: g.CheckRedirect}, "http://origin.example/a")
 	kindIs(t, err, KindTooManyRedirects)
 }
 

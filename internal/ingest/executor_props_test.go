@@ -38,6 +38,9 @@ func propsOf(t *testing.T, s *Service, testRunID string) map[string]string {
 		}
 		out[k+"/"+src] = v
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return out
 }
 

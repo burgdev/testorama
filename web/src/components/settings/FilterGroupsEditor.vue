@@ -9,6 +9,7 @@ import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import { NSelect } from 'naive-ui'
 import type { FilterGroup, SavedFilter } from '@/api/types'
@@ -220,17 +221,19 @@ async function commitRename(g: FilterGroup) {
     class="card"
     aria-labelledby="fg-h"
   >
-    <header class="head">
+    <div class="head">
       <div>
-        <h2 id="fg-h">
-          Filter groups
-        </h2>
+        <TorPaneHeader
+          id="fg-h"
+          :level="2"
+          title="Filter groups"
+        />
         <p class="hint">
           Ordered groups that organize this project's saved filters.
           Deleting a group keeps its filters: they become ungrouped.
         </p>
       </div>
-    </header>
+    </div>
 
     <p
       v-if="loading && !groups.length"
@@ -428,11 +431,6 @@ async function commitRename(g: FilterGroup) {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .hint {
   margin: 4px 0 0;

@@ -62,6 +62,9 @@ func readPathsSQLiteIndexes(tb testing.TB, d *db.DB) map[string]bool {
 		}
 		out[n] = true
 	}
+	if err := rows.Err(); err != nil {
+		tb.Fatal(err)
+	}
 	return out
 }
 
@@ -142,16 +145,18 @@ func TestReadPathsIndexPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	idx := map[string]bool{}
 	for rows.Next() {
 		var n string
 		if err := rows.Scan(&n); err != nil {
-			rows.Close()
 			t.Fatal(err)
 		}
 		idx[n] = true
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	readPathsInventory(t, idx, false)
 
 	mfs, err := db.MigrationsFS(db.DialectPostgres)
@@ -265,6 +270,9 @@ func pgCensusPlan(t *testing.T, d *db.DB, project string, keys []string) string 
 			t.Fatal(err)
 		}
 		lines = append(lines, line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return strings.Join(lines, " | ")
 }

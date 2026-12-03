@@ -8,6 +8,7 @@ package links
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -358,18 +359,7 @@ func TestReplaceRegistryProtections(t *testing.T) {
 }
 
 func asErrTypeInUse(err error, target **ErrTypeInUse) bool {
-	for e := err; e != nil; {
-		if iu, ok := e.(*ErrTypeInUse); ok {
-			*target = iu
-			return true
-		}
-		u, ok := err.(interface{ Unwrap() error })
-		if !ok {
-			return false
-		}
-		e = u.Unwrap()
-	}
-	return false
+	return errors.As(err, target) // the same walk the loop did, wrapping-aware by construction
 }
 
 // TestMoveOwnerLinksTx: the merge move — URLs the survivor already

@@ -127,17 +127,19 @@ func TestReconcileNoopAfterRandomRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	want := map[string]int{}
 	for rows.Next() {
 		var h string
 		var n int
 		if err := rows.Scan(&h, &n); err != nil {
-			rows.Close()
 			t.Fatal(err)
 		}
 		want[h] = n
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 
 	for h, n := range want {
 		var got int

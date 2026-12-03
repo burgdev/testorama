@@ -55,6 +55,7 @@ func TestIngestGrowthAudit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runs discover: %v", err)
 	}
+	defer rows.Close()
 	type auditRun struct {
 		id, label string
 		n         int64
@@ -63,12 +64,13 @@ func TestIngestGrowthAudit(t *testing.T) {
 	for rows.Next() {
 		var r auditRun
 		if err := rows.Scan(&r.id, &r.label, &r.n); err != nil {
-			rows.Close()
 			t.Fatal(err)
 		}
 		runs = append(runs, r)
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(runs) == 0 {
 		t.Fatal("no runs in the database")
 	}
@@ -100,6 +102,9 @@ func TestIngestGrowthAudit(t *testing.T) {
 					t.Fatal(err)
 				}
 				*dst = append(*dst, v)
+			}
+			if err := rs.Err(); err != nil {
+				t.Fatal(err)
 			}
 		}
 		grab(`SELECT filename FROM test_results WHERE testrun_id = ?`, growthChunk, &m.fnames)
@@ -219,12 +224,15 @@ func TestIngestGrowthAudit(t *testing.T) {
 				var id, parent, notused int64
 				var detail string
 				if err := planRows.Scan(&id, &parent, &notused, &detail); err != nil {
-					planRows.Close()
+					_ = planRows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the probe loop: a defer would stack one close per probe until the function returns
 					t.Fatal(err)
 				}
 				bits = append(bits, detail)
 			}
-			planRows.Close()
+			if err := planRows.Err(); err != nil {
+				t.Fatal(err)
+			}
+			_ = planRows.Close()
 			plan := strings.Join(bits, " | ")
 
 			var best time.Duration
@@ -240,10 +248,10 @@ func TestIngestGrowthAudit(t *testing.T) {
 					n++
 				}
 				if err := exec.Err(); err != nil {
-					exec.Close()
+					_ = exec.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the repetition loop: a defer would stack one close per repetition until the function returns
 					t.Fatalf("%s [%s]: walk: %v", p.name, label, err)
 				}
-				exec.Close()
+				_ = exec.Close()
 				if w := time.Since(start); rep == 0 || w < best {
 					best = w
 				}

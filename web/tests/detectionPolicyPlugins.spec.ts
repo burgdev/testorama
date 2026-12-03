@@ -506,14 +506,17 @@ describe('The policy editor lists registered plugin types with their state', () 
     // the matching type offers it, by its role, with its display name; it is tickable and choosing it shows the running chip
     expect(valuesOf('detection-policy-primary')).toContain('plugin:failing-file')
     expect(optionsOf('detection-policy-primary').find((o) => o.value === 'plugin:failing-file')?.label).toBe('plugin:failing-file (Failing file)')
+    // the tick is held by the matching row's guard (Manual with no type chosen): never written
     await setTick('plugin:failing-file', true)
+    expect(puts()).toHaveLength(1)
     await pick('detection-policy-primary', 'plugin:failing-file')
     expect(chip(body('[data-testid="detection-policy-primary-plugin"]'))).toEqual({ state: 'running', word: 'Running', title: 'acme.failing-file/failing-file' })
     expect(text('[data-testid="detection-policy-sentence"]')).toContain('Failures try Failing file (plugin:failing-file) first.')
-    // the save writes the registered type exactly as a JS type is written: inside the active set, as ticked
-    await click('[data-testid="detection-policy-save"]')
-    expect(puts()).toHaveLength(1)
-    expect((puts()[0] as Call)[1].body).toEqual({ values: { fingerprint_policy: { enabled: ['top', 'bottom', 'plugin:failing-file'], primary: 'plugin:failing-file' } } })
+    // the pick is the write (autosave, design 10: no Save button): it opens the guard, and the
+    // held tick and the pick are written together, the registered type exactly as a JS type is
+    expect(puts()).toHaveLength(2)
+    expect((puts()[0] as Call)[1].body).toEqual({ values: { fingerprint_policy: { enabled: ['top', 'bottom'] } } })
+    expect((puts()[1] as Call)[1].body).toEqual({ values: { fingerprint_policy: { enabled: ['top', 'bottom', 'plugin:failing-file'], primary: 'plugin:failing-file' } } })
   })
 
   it('A disabled plugin type is honest', async () => {
@@ -607,10 +610,9 @@ describe('The policy editor lists registered plugin types with their state', () 
     expect(input.disabled).toBe(false)
     await setTick('plugin:gone', false)
     expect(exists('[data-testid="detection-policy-type-plugin:gone"]')).toBe(false)
-    // and the form still saves (nothing blocks the save)
+    // and the untick is the write (nothing blocks it: no issue, no Save button)
     expect(exists('[data-testid="detection-policy-issues"]')).toBe(false)
-    expect((body('[data-testid="detection-policy-save"]') as HTMLButtonElement).disabled).toBe(false)
-    await click('[data-testid="detection-policy-save"]')
+    expect(exists('[data-testid="detection-policy-save"]')).toBe(false)
     expect(puts()).toHaveLength(1)
     expect((puts()[0] as Call)[1].body).toEqual({ values: { fingerprint_policy: { enabled: ['top'] } } })
     // the typed "Add a plugin type" entry stays for such names: typed, it is the same unregistered row

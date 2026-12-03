@@ -55,6 +55,13 @@ stop drains admitted work.
 - **THEN** the plugin's status surfaces pending and dropped counters, and stop drains
   admitted jobs before the workers exit
 
+#### Scenario: Dead-letter warnings carry the logger the dispatcher was given
+- **WHEN** a transform job, or an event delivery (the event dispatcher rides the same
+  admission rule), is dead-lettered at admission
+- **THEN** the warning is written through the logger the dispatcher was given, or
+  through its host's logger when none was given, never through the process default
+  logger, and it names the plugin and the reason
+
 ### Requirement: Plugin registration tokens
 Plugin registration SHALL bind one live token per plugin id: minted tokens carry the
 plugin's scopes, only peppered digests are retained, and re-registering rotates the
@@ -839,7 +846,6 @@ plus screenshot-verified evidence per the pipeline law.
   error states, and the visual verification evidence (screenshots
   against the tokens) accompanies the change
 
-
 ### Requirement: The detector provider capability and manifest declaration
 
 The system SHALL define the capability `provider:triage.detector` (plugin API 1.2.0, a new `triage` resource in the registry) gating the wire methods `detector.describe` and `detector.detect`, and SHALL require a manifest declaring it to list its detectors under `detectors:` as `{id, types}` entries whose `types` are `{name, role}` objects (the name `plugin:<slug>` shaped, the role `primary` or `suggest`), so type ownership and role are known at load time before any process speaks.
@@ -1309,3 +1315,4 @@ The system SHALL extend `GET /api/v1/projects/{project}/detection-policy/candida
 
 - **WHEN** an operator disables a plugin that had described a detector with the name `Failing file`
 - **THEN** the plugin's `plugins[]` entries keep that name, description and confidence, with `state` reading `disabled`
+

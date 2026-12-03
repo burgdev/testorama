@@ -15,6 +15,7 @@ import { useToastStore } from '@/stores/toast'
 import { relTime, absTime } from '@/lib/format'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
+import TorSection from '@/components/ui/TorSection.vue'
 import type { SessionInfo } from '@/api/types'
 
 const toast = useToastStore()
@@ -88,21 +89,14 @@ async function revoke(s: SessionInfo) {
 </script>
 
 <template>
-  <section
+  <TorSection
     class="card"
-    aria-labelledby="ss-h"
+    title="My sessions"
   >
-    <header class="head">
-      <div>
-        <h2 id="ss-h">
-          My sessions
-        </h2>
-        <p class="hint">
-          Login sessions for this account: revoke any device you no longer
-          trust. Signing out (the header menu) ends the current one.
-        </p>
-      </div>
-    </header>
+    <p class="hint">
+      Login sessions for this account: revoke any device you no longer
+      trust. Signing out (the header menu) ends the current one.
+    </p>
 
     <p
       v-if="loading"
@@ -208,19 +202,20 @@ async function revoke(s: SessionInfo) {
         </template>
       </tbody>
     </table>
-  </section>
+  </TorSection>
 </template>
 
 <style scoped>
+/* the card is the TorSection (the heading is the primitive's: its head
+   owns the room under it, so the card's own flex gap is gone) */
 .card {
+  min-width: 0;
+}
+/* the card's rows keep their rhythm inside the section's body */
+.card :deep(.tor-section-body) {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-}
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
 }
 .hint {
   margin: 4px 0 0;

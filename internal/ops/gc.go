@@ -236,16 +236,16 @@ func guardSweep(ctx context.Context, d *db.DB, view RetentionView, projects []st
 		for rows.Next() {
 			var id string
 			if err := rows.Scan(&id); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the project loop: a defer would stack one close per project until the function returns
 				return err
 			}
 			ids = append(ids, id)
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	s.RunsProjected = int64(len(ids))
 	if total == 0 || int64(len(ids))*2 <= total {
@@ -351,6 +351,7 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 	if err != nil {
 		return fmt.Errorf("gc: attachments scan: %w", err)
 	}
+	defer rows.Close()
 	type cand struct {
 		id       string
 		hash     string
@@ -361,7 +362,6 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 		var id, name, mime, hash, caseName, status string
 		var size, storedAt int64
 		if err := rows.Scan(&id, &name, &mime, &size, &storedAt, &hash, &caseName, &status); err != nil {
-			rows.Close()
 			return err
 		}
 		var ttlDays int
@@ -380,10 +380,8 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return err
 	}
-	rows.Close()
 	// DELETE-intent candidates (add-deletion-hiding): the hidden+purge
 	// marker expires attachments of hidden results (and of hidden runs)
 	// once past the grace window, independent of stored age — the TTL
@@ -403,19 +401,17 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 	if perr != nil {
 		return fmt.Errorf("gc: attachments purge scan: %w", perr)
 	}
+	defer purgeRows.Close()
 	for purgeRows.Next() {
 		var c cand
 		if err := purgeRows.Scan(&c.id, &c.hash, &c.storedAt); err != nil {
-			purgeRows.Close()
 			return err
 		}
 		expired = append(expired, c)
 	}
 	if err := purgeRows.Err(); err != nil {
-		purgeRows.Close()
 		return err
 	}
-	purgeRows.Close()
 	for _, c := range expired {
 		if opts.DryRun {
 			s.AttachmentsTombstoned++
@@ -479,6 +475,7 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 	if err != nil {
 		return fmt.Errorf("gc: testRun scan: %w", err)
 	}
+	defer rows.Close()
 	type testRun struct {
 		id        string
 		createdAt int64
@@ -488,16 +485,13 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 	for rows.Next() {
 		var l testRun
 		if err := rows.Scan(&l.id, &l.createdAt, &l.pinned); err != nil {
-			rows.Close()
 			return err
 		}
 		testRuns = append(testRuns, l)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return err
 	}
-	rows.Close()
 
 	for _, l := range testRuns {
 		resRows, err := d.Read.QueryContext(ctx, d.Rebind(`
@@ -518,16 +512,16 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 		for resRows.Next() {
 			var r res
 			if err := resRows.Scan(&r.id, &r.status, &r.createdAt, &r.hidden, &r.purge, &r.hiddenAt); err != nil {
-				resRows.Close()
+				_ = resRows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the testrun loop: a defer would stack one close per testrun until the function returns
 				return err
 			}
 			results = append(results, r)
 		}
 		if err := resRows.Err(); err != nil {
-			resRows.Close()
+			_ = resRows.Close()
 			return err
 		}
-		resRows.Close()
+		_ = resRows.Close()
 
 		for _, r := range results {
 			// DELETE intent rides ahead of the TTL: a purge-marked result
@@ -590,16 +584,16 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 		for fileRows.Next() {
 			var f fileRef
 			if err := fileRows.Scan(&f.filename, &f.key); err != nil {
-				fileRows.Close()
+				_ = fileRows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the testrun loop: a defer would stack one close per testrun until the function returns
 				return err
 			}
 			files = append(files, f)
 		}
 		if err := fileRows.Err(); err != nil {
-			fileRows.Close()
+			_ = fileRows.Close()
 			return err
 		}
-		fileRows.Close()
+		_ = fileRows.Close()
 
 		byName := map[string][]fileRef{}
 		for _, f := range files {
@@ -778,7 +772,10 @@ func purgeTestRunRows(ctx context.Context, d *db.DB, project string, ladder Ladd
 	if err != nil {
 		return fmt.Errorf("gc: testRun purge tx: %w", err)
 	}
-	defer tx.Rollback()
+	// The rollback undoes a failed or abandoned purge (a statement's error, a
+	// panic, a cancelled context); its error adds nothing to the one returned,
+	// and after the commit it is only sql.ErrTxDone.
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, d.Rebind(
 		`INSERT INTO run_purge_tombstones (run_id, project_id, purged_at)
 		 SELECT id, project_id, ? FROM testruns WHERE `+runWhere+`
@@ -896,16 +893,16 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		for rows.Next() {
 			var org, h string
 			if err := rows.Scan(&org, &h); err != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the mark-scan loop: a defer would stack one close per scan until the function returns
 				return err
 			}
 			mark[markKey(org, h)] = true
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 
 	// List per org: the blob keys live under {org}/blobs/. Orgs come from
@@ -915,20 +912,18 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 	if err != nil {
 		return fmt.Errorf("gc: org scan: %w", err)
 	}
+	defer orgRows.Close()
 	var orgs []string
 	for orgRows.Next() {
 		var org string
 		if err := orgRows.Scan(&org); err != nil {
-			orgRows.Close()
 			return err
 		}
 		orgs = append(orgs, org)
 	}
 	if err := orgRows.Err(); err != nil {
-		orgRows.Close()
 		return err
 	}
-	orgRows.Close()
 
 	var objs []storage.Object
 	for _, org := range orgs {
@@ -1022,7 +1017,9 @@ func orphaned(ctx context.Context, d *db.DB, orgID, hash string) bool {
 }
 
 func isMissing(err error) bool {
-	return err != nil && (err == storage.ErrNotFound || strings.Contains(err.Error(), storage.ErrNotFound.Error()))
+	// errors.Is: a wrapped ErrNotFound is a miss too; the text clause stays
+	// for a storage backend that answers the sentinel as text alone.
+	return err != nil && (errors.Is(err, storage.ErrNotFound) || strings.Contains(err.Error(), storage.ErrNotFound.Error()))
 }
 
 func toAny(ss []string) []any {

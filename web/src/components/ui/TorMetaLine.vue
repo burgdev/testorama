@@ -10,6 +10,14 @@
  * Items: strings, numbers, false/null/undefined/'' all DROP. Rich
  * items (a status chip inside a fact line) pass as slots when the
  * zones migrate — the separator law is the item list's.
+ *
+ * THE BREAK (anatomy lane F's UI review, round 1, item 1): a `wbr`
+ * sits before every separator and never before the first item, so the
+ * line wraps BETWEEN items: each item is nowrap and the separator is
+ * glued to the item it introduces, so without the break the whole line
+ * is one unbreakable run (Space's header meta clipped at 390). A
+ * wrapped line starts with its dot and never ends on one — the house
+ * separator law of DefectsOverview's facts line.
  */
 import { computed } from 'vue'
 
@@ -32,6 +40,7 @@ const present = computed(() =>
       v-for="(item, i) in present"
       :key="i"
     >
+      <wbr v-if="i > 0">
       <span
         v-if="i > 0"
         class="tor-meta-sep"

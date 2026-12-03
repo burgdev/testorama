@@ -30,6 +30,15 @@
  * wherever the type is enabled (untrusted text, escaped). The typed
  * "Add a plugin type" entry stays for names no loaded plugin owns:
  * unregistered once the candidates are in, unresolved until then.
+ *
+ * THE GUARD'S ISSUES AT THE FIELD (add-ui-page-anatomy task 4.F, the UI
+ * review of round 1, item 2; design 10): the form's guard names the
+ * field each issue is about; each row renders its own issues inside its
+ * InheritableSetting body, directly under its control, and the control
+ * is marked aria-invalid while it has one (on the component's root, the
+ * element its testid names: these selects are not filterable, so Naive
+ * renders no inner input to carry it further). The issues about the whole
+ * policy stay in the form's foot list.
  */
 import { computed, ref } from 'vue'
 import { NSelect, type SelectOption } from 'naive-ui'
@@ -37,6 +46,7 @@ import type { DetectionTypeVocab, PluginPolicyCandidate, PolicyCandidate } from 
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorInlineForm from '@/components/ui/TorInlineForm.vue'
 import DetectionPolicyInheritedPlugins from './DetectionPolicyInheritedPlugins.vue'
+import DetectionPolicyIssue from './DetectionPolicyIssue.vue'
 import DetectionPolicyStateChip from './DetectionPolicyStateChip.vue'
 import InheritableSetting from './InheritableSetting.vue'
 import type { InheritLayer } from './inheritable'
@@ -66,6 +76,7 @@ import {
   policySentence,
   windowWords,
   type ChainField,
+  type GuardIssue,
   type GuardNote,
   type PluginRow,
   type PolicyDraft,
@@ -93,8 +104,11 @@ const props = withDefaults(
     /** the candidates read's state: a stored JS matching type is only
      *  called orphaned once the list is in (design.md §10 items 2 and 6) */
     candidatesState?: 'loading' | 'error' | 'ready'
+    /** the guard's issues, about the draft as it stands (the form computes
+     *  them): each row renders the ones naming its field at its field */
+    issues?: GuardIssue[]
   }>(),
-  { canEdit: true, notes: () => [], candidatesState: 'ready', plugins: () => [] },
+  { canEdit: true, notes: () => [], candidatesState: 'ready', plugins: () => [], issues: () => [] },
 )
 
 const emit = defineEmits<{
@@ -104,6 +118,8 @@ const emit = defineEmits<{
   reset: [field: ChainField]
   /** the editor's value changed */
   update: [field: ChainField, value: string | string[]]
+  /** the Retry on an issue at one of the rows (the failed candidates read) */
+  'retry-candidates': []
 }>()
 
 const rowDef = (field: ChainField): { key: string; label: string; hint: string } => {
@@ -111,6 +127,12 @@ const rowDef = (field: ChainField): { key: string; label: string; hint: string }
   return { key: r.key, label: r.label, hint: r.hint }
 }
 const modeOf = (field: ChainField): 'inherit' | 'manual' => (props.draft[field] === undefined ? 'inherit' : 'manual')
+
+/** the guard's issues about one row: rendered at the row, under its control */
+const issuesFor = (field: ChainField): GuardIssue[] => props.issues.filter((i) => i.field === field)
+/** a control with an issue is marked invalid: the mark on the component's
+ *  root (the element its testid names) while the row has an issue */
+const invalid = (field: ChainField): Record<string, string> | undefined => (issuesFor(field).length ? { 'aria-invalid': 'true' } : undefined)
 
 function onMode(field: ChainField, mode: 'inherit' | 'pinned' | 'manual'): void {
   if (mode === 'manual') emit('manual', field)
@@ -311,7 +333,15 @@ const sentence = computed(() => policySentence(props.view, props.candidates, plu
         :placeholder="COPY.chooseMatching"
         class="dpc-select"
         data-testid="detection-policy-primary"
+        v-bind="invalid('primary')"
         @update:value="pickPrimary"
+      />
+      <!-- the guard's issues about this row, at the row (item 2) -->
+      <DetectionPolicyIssue
+        v-for="(issue, i) in issuesFor('primary')"
+        :key="i"
+        :issue="issue"
+        @retry="emit('retry-candidates')"
       />
       <p
         v-if="asyncPrimaryNote"
@@ -365,7 +395,14 @@ const sentence = computed(() => policySentence(props.view, props.candidates, plu
         :placeholder="COPY.chooseFallback"
         class="dpc-select"
         data-testid="detection-policy-fallback"
+        v-bind="invalid('fallback')"
         @update:value="pickFallback"
+      />
+      <DetectionPolicyIssue
+        v-for="(issue, i) in issuesFor('fallback')"
+        :key="i"
+        :issue="issue"
+        @retry="emit('retry-candidates')"
       />
     </InheritableSetting>
 
@@ -412,6 +449,7 @@ const sentence = computed(() => policySentence(props.view, props.candidates, plu
         name="tor-move"
         class="dpc-list"
         aria-label="Suggestions, in the order they are tried"
+        :aria-invalid="issuesFor('suggest').length ? 'true' : undefined"
         data-testid="detection-policy-suggest-list"
       >
         <li
@@ -496,6 +534,12 @@ const sentence = computed(() => policySentence(props.view, props.candidates, plu
       >
         Nothing on the list. No type proposes a merge when nothing attaches.
       </p>
+      <DetectionPolicyIssue
+        v-for="(issue, i) in issuesFor('suggest')"
+        :key="i"
+        :issue="issue"
+        @retry="emit('retry-candidates')"
+      />
       <NSelect
         v-if="canEdit"
         :value="null"

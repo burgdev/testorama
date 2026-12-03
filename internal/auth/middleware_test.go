@@ -47,6 +47,7 @@ type client struct {
 	t  *testing.T
 }
 
+//bodyclose:handled
 func (c *client) do(method, path, token string) *http.Response {
 	c.t.Helper()
 	req, err := http.NewRequest(method, c.ts.URL+path, nil)

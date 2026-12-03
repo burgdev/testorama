@@ -1,13 +1,16 @@
 /**
  * ResolutionPolicyForm spec (add-resolution-policies): the settings-plane
  * editor — the project scope shows the Inherit/Manual selector with the
- * resolution chain, saving writes the PARTIAL KV through the project
- * settings route, inherit resets by DELETE; the global scope edits the
- * admin row; the effective line names the answering plane.
+ * resolution chain, every change writes the PARTIAL KV through the project
+ * settings route at once (add-ui-page-anatomy task 4.F, design 10: the
+ * owner's "Autosave"; no Save button, no unsaved note), inherit resets by
+ * DELETE; the global scope edits the admin row the same way; the effective
+ * line names the answering plane.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { useToastStore } from '@/stores/toast'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -85,21 +88,30 @@ describe('ResolutionPolicyForm — project scope', () => {
     expect(w.find('[data-testid="resolution-mode-manual"]').attributes('aria-checked')).toBe('true')
   })
 
-  it('saving writes the partial policy through the project settings KV', async () => {
+  it('autosaves (design 10): Manual persists on the switch (seeded from the effective value), a mode pick writes the partial policy; no Save, no unsaved note', async () => {
     const w = await mountForm({ scope: 'project', project: 'acme' })
-    // the selector IS the state: Manual opens the editor (a draft),
-    // then the mode radios live inside it
+    // the pending-state grammar is gone
+    expect(w.find('[data-testid="resolution-save"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('unsaved changes')
+    expect(w.text()).not.toMatch(/\bSave\b/)
+    // the Manual switch is a change: it writes the effective value at once (never a draft)
     await w.find('[data-testid="manual-mode-resolution_policy"]').trigger('click')
-    await w.find('[data-testid="resolution-mode-manual"]').trigger('click')
-    await w.find('[data-testid="resolution-save"]').trigger('click')
     await flushPromises()
-    const call = apiMock.mock.calls.find(
-      (c) => c[0] === '/api/v1/projects/acme/settings',
-    ) as unknown[]
-    expect(call).toBeTruthy()
-    const opts = call![1] as { method: string; body: { values: Record<string, unknown> } }
-    expect(opts.method).toBe('PUT')
-    expect(opts.body.values.resolution_policy).toEqual({ mode: 'manual' })
+    const puts = () => apiMock.mock.calls.filter((c) => c[0] === '/api/v1/projects/acme/settings') as unknown as Array<[string, { method: string; body: { values: Record<string, unknown> } }]>
+    expect(puts()).toHaveLength(1)
+    expect(puts()[0]![1]).toEqual({ method: 'PUT', body: { values: { resolution_policy: { mode: 'occurrence', n: 3 } } } })
+    // a committed number writes too (the native change of the field; N shows under Occurrence)
+    await w.find('[data-testid="resolution-n"]').setValue('5')
+    await flushPromises()
+    expect(puts()).toHaveLength(2)
+    expect(puts()[1]![1]).toEqual({ method: 'PUT', body: { values: { resolution_policy: { mode: 'occurrence', n: 5 } } } })
+    // the mode radio's pick is a change: written at once, no Save click (N rides along as set)
+    await w.find('[data-testid="resolution-mode-manual"]').trigger('click')
+    await flushPromises()
+    expect(puts()).toHaveLength(3)
+    expect(puts()[2]![1]).toEqual({ method: 'PUT', body: { values: { resolution_policy: { mode: 'manual', n: 5 } } } })
+    // silent on success
+    expect(useToastStore().toasts.map((t) => t.text)).toEqual([])
   })
 
   it('inherit reset deletes the project KV key', async () => {
@@ -130,10 +142,10 @@ describe('ResolutionPolicyForm — global scope', () => {
     mockApi({ '/api/v1/admin/triage/resolution-policy': GLOBAL_UNSET })
     const w = await mountForm({ scope: 'global' })
     expect(w.find('[data-testid="inherit-mode-resolution_policy"]').exists()).toBe(false)
-    // tighten N and save: a PARTIAL write (untouched fields stay unset —
-    // the built-in default keeps answering for them)
+    // tighten N: the commit writes the PARTIAL row at once (untouched fields
+    // stay unset — the built-in default keeps answering for them); no Save
+    expect(w.find('[data-testid="resolution-save"]').exists()).toBe(false)
     await w.find('[data-testid="resolution-n"]').setValue('5')
-    await w.find('[data-testid="resolution-save"]').trigger('click')
     await flushPromises()
     const call = apiMock.mock.calls.find(
       (c) => c[0] === '/api/v1/admin/triage/resolution-policy' && (c[1] as { method?: string })?.method === 'PUT',

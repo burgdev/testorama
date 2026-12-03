@@ -456,18 +456,24 @@ func (s *SessionStore) RevokeAllForUser(ctx context.Context, userID, keep string
 	if err != nil {
 		return 0, fmt.Errorf("auth: revoke sessions: %w", err)
 	}
+	defer rows.Close()
 	var doomed []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			rows.Close()
 			return 0, fmt.Errorf("auth: revoke sessions: %w", err)
 		}
 		if id != keep {
 			doomed = append(doomed, id)
 		}
 	}
-	rows.Close()
+	// The ids trim the last-used cache only: the DELETE below is the
+	// revocation, and its callers (password change, admin reset, disable)
+	// read no error from it, so a failed walk is logged and the revoke
+	// proceeds rather than leaving the sessions alive.
+	if err := rows.Err(); err != nil {
+		s.log.Warn("auth: revoke sessions: listing the ids failed; the revoke proceeds", "err", err.Error())
+	}
 	q := `DELETE FROM sessions WHERE user_id = ?`
 	args := []any{userID}
 	if keep != "" {

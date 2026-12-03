@@ -283,7 +283,7 @@ func (s *Service) caseDescStatesTx(ctx context.Context, tx *sql.Tx, caseIDs []st
 			var st descState
 			var pinned int
 			if err := rows.Scan(&id, &pinned, &st.descHash, &st.labelsHash); err != nil {
-				_ = rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the case-chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, fmt.Errorf("scan case description state: %w", err)
 			}
 			st.pinned = pinned == 1

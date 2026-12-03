@@ -444,20 +444,18 @@ func (s *UserStore) listSpaceRoles(ctx context.Context, spaceID string) ([]Space
 		if err != nil {
 			return nil, err
 		}
+		defer rows.Close()
 		for rows.Next() {
 			var r SpaceRole
 			if err := rows.Scan(&r.PrincipalID, &r.Role, &r.StandingFilter, &r.UpdatedAt, &r.UpdatedBy); err != nil {
-				rows.Close()
 				return nil, err
 			}
 			r.Kind = "group"
 			out = append(out, r)
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
 			return nil, err
 		}
-		rows.Close()
 	}
 	{
 		rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
@@ -466,20 +464,18 @@ func (s *UserStore) listSpaceRoles(ctx context.Context, spaceID string) ([]Space
 		if err != nil {
 			return nil, err
 		}
+		defer rows.Close()
 		for rows.Next() {
 			var r SpaceRole
 			if err := rows.Scan(&r.PrincipalID, &r.Role, &r.StandingFilter, &r.UpdatedAt, &r.UpdatedBy); err != nil {
-				rows.Close()
 				return nil, err
 			}
 			r.Kind = "user"
 			out = append(out, r)
 		}
 		if err := rows.Err(); err != nil {
-			rows.Close()
 			return nil, err
 		}
-		rows.Close()
 	}
 	return out, nil
 }
@@ -639,19 +635,17 @@ func (s *UserStore) resolveSpaceAssignments(ctx context.Context, userID, org str
 	if err != nil {
 		return nil, fmt.Errorf("auth: resolve group space roles: %w", err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var spaceID, role, standing, groupID string
 		if err := rows.Scan(&spaceID, &role, &standing, &groupID); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		perSpace[spaceID] = append(perSpace[spaceID], rawAssignment{role, standing, "group:" + groupID})
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
 
 	rows, err = s.d.Read.QueryContext(ctx, s.d.Rebind(
 		`SELECT usr.space_id, usr.role, usr.standing_filter FROM user_space_roles usr
@@ -660,19 +654,17 @@ func (s *UserStore) resolveSpaceAssignments(ctx context.Context, userID, org str
 	if err != nil {
 		return nil, fmt.Errorf("auth: resolve user space roles: %w", err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var spaceID, role, standing string
 		if err := rows.Scan(&spaceID, &role, &standing); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		perSpace[spaceID] = append(perSpace[spaceID], rawAssignment{role, standing, "user"})
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
 	return perSpace, nil
 }
 

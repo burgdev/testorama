@@ -56,6 +56,11 @@ vi.mock('vue-router', async (importOriginal) => {
     ...real,
     useRoute: () => route,
     useRouter: () => ({ push: routerPush, replace: routerReplace, beforeEach: undefined }),
+    // RouterLink: TorPaneHeader's back link imports it DIRECTLY from
+    // vue-router (add-ui-page-anatomy task 4.D), so the mounts' global
+    // stub below never reaches it; the mock hands the same stub to the
+    // direct import
+    RouterLink: { props: ['to'], template: '<a><slot /></a>' },
   }
 })
 

@@ -109,9 +109,9 @@ test('detection policy plugins: enable a plugin type, see its state; an operator
   expect(seen).toBe(plugin.state)
   clean('the plugin type is chosen; its state shows under the matching type')
 
-  // 4. the save: the PUT, the toast, the read reloaded
-  await page.getByTestId('detection-policy-save').click()
-  await expect(page.getByText('Detection policy saved for this project')).toBeVisible()
+  // 4. the write: the pick PUTs at once (autosave, design 10: no Save button, no toast); the server is read
+  await expect(page.getByTestId('detection-policy-save')).toHaveCount(0)
+  await expect.poll(async () => (await effective(page, project)).fields.primary!.source, { timeout: 10_000 }).toBe('project')
   const saved = await effective(page, project)
   expect(saved.fields.enabled!.effective).toContain(type)
   expect(saved.fields.primary!.effective).toBe(type)
@@ -138,7 +138,7 @@ test('detection policy plugins: enable a plugin type, see its state; an operator
   // 7. the policy is reset for the journeys after this one: both rows to Inherit, the stored layer deleted
   await page.getByTestId('inherit-mode-fingerprint_policy.primary').click()
   await page.getByTestId('inherit-mode-fingerprint_policy.enabled').click()
-  await expect(page.getByTestId('detection-policy-save')).toBeDisabled()
+  await expect(page.getByTestId('detection-policy-stop')).toBeVisible()
   await page.getByTestId('detection-policy-stop').click()
   await expect(page.getByText('This project inherits the detection policy again')).toBeVisible()
   expect((await effective(page, project)).stored, 'the stored layer is gone').toBeUndefined()

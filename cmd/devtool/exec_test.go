@@ -67,7 +67,7 @@ func TestRunStreamStdoutFile(t *testing.T) {
 
 func TestScanJSONLFieldIgnoresNoise(t *testing.T) {
 	f := t.TempDir() + "/n.jsonl"
-	os.WriteFile(f, []byte("not json\n{\"event\":\"project\"}\n{\"event\":\"testrun\",\"testrunId\":\"ABC\"}\n"), 0o644)
+	mustWriteFile(t, f, []byte("not json\n{\"event\":\"project\"}\n{\"event\":\"testrun\",\"testrunId\":\"ABC\"}\n"))
 	if got := scanJSONLField(f, "testrunId"); got != "ABC" {
 		t.Fatalf("= %q, want ABC", got)
 	}

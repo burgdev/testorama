@@ -82,6 +82,9 @@ func sqliteIndexNames(tb testing.TB, d *db.DB) map[string]bool {
 		}
 		out[n] = true
 	}
+	if err := rows.Err(); err != nil {
+		tb.Fatal(err)
+	}
 	return out
 }
 
@@ -102,6 +105,9 @@ func sqliteQueryPlan(tb testing.TB, d *db.DB, q string, args ...any) string {
 			tb.Fatal(err)
 		}
 		parts = append(parts, detail)
+	}
+	if err := rows.Err(); err != nil {
+		tb.Fatal(err)
 	}
 	return strings.Join(parts, " | ")
 }
@@ -268,16 +274,18 @@ func TestUploadRegistryIndexPlannerPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	idx := map[string]bool{}
 	for rows.Next() {
 		var n string
 		if err := rows.Scan(&n); err != nil {
-			rows.Close()
 			t.Fatal(err)
 		}
 		idx[n] = true
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if idx["ix_upload_files_latest"] || !idx["ix_upload_files_noop"] || !idx["ix_upload_files_project"] {
 		t.Fatalf("pg index inventory: latest=%v noop=%v project=%v", idx["ix_upload_files_latest"], idx["ix_upload_files_noop"], idx["ix_upload_files_project"])
 	}
@@ -309,6 +317,9 @@ func TestUploadRegistryIndexPlannerPostgres(t *testing.T) {
 				t.Fatal(err)
 			}
 			lines = append(lines, line)
+		}
+		if err := prows.Err(); err != nil {
+			t.Fatal(err)
 		}
 		plan := strings.Join(lines, " | ")
 		if strings.Contains(plan, "Seq Scan on upload_files") {

@@ -407,6 +407,9 @@ func TestUpgrade00055TypedFpColumns(t *testing.T) {
 		if fkrows.Next() {
 			t.Fatalf("foreign_key_check reported orphans after the upgrade dance")
 		}
+		if err := fkrows.Err(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -518,6 +521,9 @@ func TestUpgrade00055MidFileCrashResumes(t *testing.T) {
 		defer fkrows.Close()
 		if fkrows.Next() {
 			t.Fatalf("foreign_key_check reported orphans after the crash re-run")
+		}
+		if err := fkrows.Err(); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

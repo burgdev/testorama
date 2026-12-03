@@ -520,6 +520,9 @@ func TestGatesFinishEventsSequenced(t *testing.T) {
 		}
 		byType[typ] = id
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(byType) != 2 {
 		t.Fatalf("outbox events = %v, want exactly gate.outcome + testrun.finished", byType)
 	}
