@@ -131,7 +131,7 @@ edited by any task.
       task, `package db_test`, the cycle's own reason. THE SPEC'S DEBT IS
       CLOSED on the reviewer's own words; the lanes open when the box is
       free, triage first.)
-- [ ] 1. THE HELPER (zone H, `internal/testutil/dbtemplate/` only;
+- [x] 1. THE HELPER (zone H, `internal/testutil/dbtemplate/` only;
       design 2 to 7): the package with `Copy(t, dir, name) string` and
       `Remove() error`; under `sync.Once`, in this order: the sweep of
       dead owners' roots first (every `testorama-dbtemplate-*` root
@@ -184,6 +184,132 @@ edited by any task.
       under its mutant (a `goose.` token planted in a scratch copy);
       the package's suite green under `-race` (`just testf '.' ./internal/testutil/dbtemplate`);
       the vocabulary gate; no em-dash on an added line; sentence case.
+      (DONE 2026-12-03, in the clone `$TMPDIR/dbt-h-clone`, two commits on
+      4278e2c7 (the helper 6137360f, O4's cleanup f0767969; the note and the
+      pin's count in the commit after them); the report
+      `_work/briefs/impl-db-template-helper.report.md`, every log under
+      `$TMPDIR/dbt-h-logs/`. WHAT LANDED: `internal/testutil/dbtemplate`
+      (dbtemplate.go, dbtemplate_test.go, zone_test.go), its API
+      `Copy(t testing.TB, dir, name string) string` and `Remove() error`.
+      Under a once (`sync.OnceFunc`), in the task's order: the sweep of the
+      dead owners' roots (a root whose owner lock the sweep takes, and one
+      with no owner file past a minute, are removed; a held lock is left,
+      whatever its age); the root from `os.MkdirTemp("",
+      "testorama-dbtemplate-")`, recorded in an atomic before the first
+      fallible step; its `owner` file opened without truncation, flocked
+      for the process's life, the pid written in; the build line
+      `dbtemplate: root <root> pid <pid>`; the key, the SHA-256 over the
+      sorted `.sql` files of `db.MigrationsFS(db.DialectSQLite)` (the name's
+      length, the name, the length, the bytes; the key function takes the
+      set as an `fs.FS`); the build through `db.Open` and `(*DB).Migrate`
+      under `context.Background()` into `<root>/template-<key>.sqlite3`;
+      `PRAGMA wal_checkpoint(TRUNCATE)` on the write pool, the close, the
+      check that no `-wal` and no `-shm` remain, the `0o444`; the copy at
+      `0o644` with its size checked, `dir/name` refused when it exists (the
+      check names the path, `O_EXCL` refuses a late arrival) and nothing
+      written over it; the build error recorded and served to every caller;
+      `Remove()` a no-op before a build and twice, removing the binary's
+      own root alone. THE ORACLES: O1 (a) RED first, the named mutant
+      planted in tree on the key (`o1a-mutant-red.log`: "one existing
+      file's bytes edited: the key reads EQUAL (59)", "a file renamed: the
+      key reads EQUAL (59)"; the added file reads equal there too, the
+      in-tree mutant ignoring its set, the field's reading being (b)), then
+      GREEN (`suite-green-3.log`: three keys differ, a non-migration
+      file's edit changes nothing, the key is deterministic); O1 (b) in
+      the scratch copy `dbt-mut-6137360f-o1b` (`o1b-scratch.log`): the key
+      `e00b2681...` over 53 files becomes `0f346241...` over 54, and a
+      copy's `sqlite_master` lists `scratch_probe`, goose at 60; O2 green
+      (the copy's size and SHA-256 equal the template's: 1,736,704 bytes
+      at this tree); O3 green (399 `sqlite_master` rows and 54
+      `goose_db_version` rows equal, sorted; `journal_mode` wal,
+      `auto_vacuum` 2, `page_size` 4096, `encoding` UTF-8, `user_version`
+      0, `application_id` 0 on both); O4 green under `-race` (64 parallel
+      askers, one build, one distinct hash, no report; the first wave waits
+      on the once: 20 of 64 at the default parallelism, 64 of 64 under
+      `-parallel=64`, `o4-parallel64.log`); O5 green (the root gone after
+      `Remove()`, the no-ops before a build and twice, no root naming the
+      pid; the sweep by its unit test: the free-locked root and the old
+      ownerless root removed, the held root (a child process's flock) and
+      the young ownerless root left, the held root taken once its holder
+      ended); O6 green (119 tables with the fresh migration's counts on
+      both copies, the probe row absent from the second); O8 red by design
+      in the scratch copy `dbt-mut-f0767969-o8` (`o8-scratch-2.log`): the
+      64 askers, their parent and the four asking tests fail naming
+      `version:60` and the SQL error, and `Remove()` still removes the
+      failed build's root; O9 green (`TestZoneHNoProductFileImportsTestutil`
+      with the package under the directory: 491 product files, 782 closure
+      packages, 0 imports, `o9a-zone-guard.log`; the static pin green in
+      the suite) and RED under its two mutants in scratch copies
+      (`o9b-pin-mutant-token.log`: a `goose.` token names the file;
+      `o9c-pin-mutant-sql.log`: a `SELECT 1` names the file and the line).
+      THE GATES (`gate-*.log`): `just build` 0, `just vet` 0, gofmt 0
+      files, `just testf '.' ./internal/testutil/dbtemplate/...` ok (47.6 s
+      on a box at load 25 to 40), `just lint` green against the baseline
+      (1075 findings in 106 keys, none above it, 0 in the zone), the
+      vocabulary gate (3028 files), the openspec validate. WHERE THE SPEC
+      WAS SILENT, the lane's decisions for the review: (1) the once is a
+      `sync.OnceFunc` that `Remove()` re-arms, so a binary run with
+      `-count=2` builds its own template in its second pass instead of
+      copying a removed file, and a second `Remove()` stays a no-op; (2)
+      the build error names the migration by goose's own identity
+      (`version:60`) with the SQL error, not by file: the file name sits on
+      goose's `PartialError`, which the helper may not name (R-T3's
+      letter, the `goose.` token the pin refuses); (3) O4 is 64
+      `t.Parallel()` subtests, each the test goroutine of its own copy,
+      since a Fatal from a raw goroutine is refused by vet and by the
+      testing package; a cleanup reports with `Errorf`, never `Fatalf`: a
+      Goexit in a cleanup skips the `--- FAIL` lines of the parent and of
+      every subtest (seen in O8's first reading, fixed in f0767969);
+      (4) `Copy` refuses an empty `dir`; `TestScratchMigrationIsListed`
+      (O1 (b), by `DBTEMPLATE_SCRATCH_TABLE`) and `TestHelperProcess` (the
+      lock holder) skip in a normal run, by design; (5) the suite's order
+      is the file's, and its first and last tests say so. The review
+      follows: a fresh-context GLM review under the owner's ruling of
+      2026-12-03. THE REVIEW OF RECORD (`_work/briefs/code-review-db-template-helper.round1.md`)
+      ruled FIX-FIRST on two items, both APPLIED IN FIX ROUND 1 (the clone
+      rebased onto f37d30eb first: nothing in the zone had moved).
+      (F1) THE SWEEP'S GRACE COMES BEFORE ITS LOCK PROBE, FOR EVERY ROOT.
+      `acquireOwnerLock` creates `<root>/owner` before it flocks it, and
+      the sweep read that pre-lock state as a dead owner's (an existing
+      owner file whose lock takes), removing a LIVE root younger than the
+      grace; the grace had guarded the root with NO owner file only.
+      `sweepRoot` now stats the root first, leaves anything younger than
+      the grace whatever its files, and probes the lock only past it (the
+      maker untouched; the design's "every one whose lock it takes is
+      removed" reads "every one past the grace whose lock it takes", for
+      the master's ruling; a dead root survives until the next build after
+      its minute). THE PIN, in `TestSweepRemovesDeadOwnersRoots`: a young
+      root WITH an owner file (`sweep-making-`) planted as the pre-lock
+      state and asserted left, the dead roots and the held root made old
+      so each fact is isolated under the fix. RED on the pre-fix tree
+      (`fix1/pin1-unit-red.log`: "the young root with an owner file did not
+      survive the sweep"), GREEN after (`fix1/gate-testf.log`: "left ...
+      sweep-making-... (young, with an owner file: its maker pre-lock)").
+      The reviewer's timeline END TO END, the window widened to 75 s by a
+      plant in a scratch copy of each tree (binary A's root with its owner
+      file pre-lock, binary B's sweep): pre-fix RED (`fix1/e2e-prefix3-timeline.log`:
+      "A's root REMOVED at 5 s old, before A's lock", A red at
+      `TestCopyIsTheTemplateByteForByte`: "the owner file: open
+      .../owner: no such file or directory"); post-fix GREEN
+      (`fix1/e2e-postfix2-timeline.log`: "A's root stood through B's sweep
+      and through every test until A's own Remove", 11 PASS, 0 FAIL).
+      (F2) THE STATIC PIN REFUSES THE MIGRATION LIBRARY'S IMPORT under any
+      name: `forbiddenImport = "github.com/pressly/goose"` (the path or a
+      subpackage of it), since a call through an alias or a dot import
+      carries no `goose.` token. RED under both mutants in scratch copies
+      (`fix1/pin2-alias-red.log`, `fix1/pin2-dot-red.log`: "dbtemplate.go
+      imports github.com/pressly/goose/v3"), GREEN on the source
+      (`fix1/gate-testf.log`: "0 import github.com/pressly/goose"; the
+      summary counts the import hits as it counted the token hits).
+      THE GATES, under the owner's CPU rule of 2026-12-03 (`GOFLAGS=-p=4`,
+      `GOMAXPROCS=4`, `just lint` once, last): `just build` 0, `just vet`
+      0, gofmt 0 files, `just testf '.' ./internal/testutil/dbtemplate/... -v`
+      ok (88.7 s; 11 PASS, 2 SKIP by design), once more at `-parallel=64`
+      ok (65.0 s; O4: 64 askers, 1 build, 1 distinct hash, no report),
+      `just lint` green against the rebased baseline (567 findings in 60
+      keys, none above it, 0 in the zone), the vocabulary gate, the
+      openspec validate. The logs under `$TMPDIR/dbt-h-logs/fix1/`; the
+      report's FIX ROUND 1 carries each line.)
 - [ ] 2. LANE 1, TRIAGE (zone T; design 10): (a) THE BEFORE READING,
       scheduled by the master: the package alone at `-race -count=1`
       through `just testf '.' './internal/triage -v' 60m` (60 m, 1.65x
