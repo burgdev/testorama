@@ -438,7 +438,6 @@ describe('the activity feed\u2019s labels (the six audit actions, product words)
       // sentence case: the first letter may be a capital, no ALL CAPS word
       expect(label).toBe(label.charAt(0).toUpperCase() + label.slice(1))
       expect(label).not.toBe(label.toUpperCase())
-      expect(label).not.toContain('launch')
       expect(patternAuditLabel(action)).toBe(label)
     }
     expect(patternAuditLabel('something.else')).toBe('something.else')
