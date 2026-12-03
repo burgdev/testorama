@@ -3938,3 +3938,54 @@ erred once more on their first step and then ran; the verdicts landed.
 OWED: A2's opus UI round 2 and sonnet code review; C's re-read; the R9B
 round 5 (the fold dfd1621d); context's Z5+Z6 wave (the order law now
 open to it); gosec's Z5+Z6 after it; resources' Z7; anatomy wave 4.
+
+## R9b approved after five rounds, its first two lanes open; A2's UI approved; C's landing stopped by a regression the slice could not see (2026-12-03, 01:45)
+
+ADD-PLUGIN-SUPPLIED-RULES APPROVED (7fe1c85c; the record
+`_work/briefs/spec-review-plugin-supplied-rules.round5.md`): round 4's
+one item folded word for word at dfd1621d, every leg of the override
+test traced against the code and red under its named mutant; A10: every
+`overrides.go` citation one line low since 30c9c974 (an `errors` import),
+corrected by whoever opens zone T at the opening re-read, which must
+list `overrides.go`. FIVE ROUNDS: nine, three, two, one, approved. THE
+LANES OPEN (05a2790b): zone P with X, the wire (360a43a0), and zone D,
+the migration and the queries (d3ca142f); zone T after the context
+class's Z5 lane leaves `internal/triage` (the one-owner law), then S,
+then A beside W; the reviews (opus review-high, opus UI) and the
+landing follow.
+
+CONTEXT Z6 IN (9cabcad7 at a27f7181: 7 of 7 FIXED, no directive; three
+mutants red; the copy 1125 in 107). RESOURCES Z7 (0ddeb576) and CONTEXT
+Z5 (e91ff8ed, its whole-package run under way) running.
+
+A2's OPUS UI ROUND 3 (ae34237f; the record
+`_work/briefs/ui-review-anatomy-a2.round3.md`): APPROVED, the
+round-2 conditional approval applied: the flaky glyph first in the
+counts as Allure's `TreeItemInfo` orders it, row 11 aligned at every
+width and in the tree, the baseline diff recomputed by the reviewer and
+CONFINED to row 11's band (about 2100 px in the box, the rest the build
+stamp); P2-2, P2-3 and P2-6 closed. ON THE CLOSEOUT LIST (not A2's):
+`TorDetailHeader` at level 2 with no back link gives the menu its own
+row in the split (zone P); the build stamp unmasked in the visual
+baselines; the temporary `:deep` margin zeros at `CaseDetailView.vue`
+:912 to :917 need a removal owner. A TRAP for the lane-worker notes:
+Playwright 1.64's bare `--update-snapshots` refreshes only baselines
+over the threshold; `=all` for a small change. A2's sonnet code review
+running (b30be163).
+
+C'S SONNET RE-READ (dd25e58b; the record
+`_work/briefs/code-review-anatomy-c.round2.md`): APPROVED, one P3 that
+undid the master's own round-1 fold (the second `)` was not stray:
+restored at the landing). THE COMMITTED-TREE CHECK STOPPED THE LANDING:
+with C's whole delta applied, `just check web` read 6 files red; the
+six ALONE read three red: two the base tree's known reds
+(`mobileReportCompact`, `reportBackNavigation`) and
+`spaceRouting.spec.ts`'s 'the bare project landing redirects through to
+the dashboards shell path' (`expected '/spaces/sp1/projects/demo/dashboards'
+to be '/spaces/sp1/projects/demo'`); A/B IN A CLONE AT THE BASE TREE:
+`spaceRouting` PASSES there. A regression the zone-sliced reviews
+could not see (the spec is outside C's slice). THE DELTA UNSTAGED, THE
+LANE'S FOURTH FIX ROUND on GLM (1a40ef89) with the A/B; THE RULING for
+every UI lane from now on: THE LANE'S LAST GATE IS THE FULL
+`just check web`, the base tree's known reds named, a load flake re-run
+alone and named; a zone slice is a working gate, never the last.
