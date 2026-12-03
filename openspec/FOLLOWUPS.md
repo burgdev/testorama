@@ -4729,3 +4729,18 @@ same reader's. R-S1: the sweep's reader learns the three shapes and
 walks same-named declarations (a go/parser census beside). Its OPUS
 REVIEW queued for 01:40 (a new spec waits for opus: a fallback verdict
 would cost opus a re-confirmation on top).
+
+## Q-M1 landed (2026-12-04, 00:50)
+
+Q-M1 LANDED (6fcc8233; the GLM review APPROVED: 3000 seeded documents
+byte-identical through `Load` on both trees, 1842 unknown-key errors and
+1567 multi-key documents among them; `Undecoded()`'s document order per
+BurntSushi/toml; SA4004 gone with no directive; the pin green on the
+before tree and after, four mutants red; the baseline f43bdaee): THE
+DEBT LIST READS 404 FINDINGS IN 45 KEYS (1618 in 161 at the day's start).
+ROUTED for the ledger: BurntSushi's `unifyStruct` ranges a map and
+returns the first error, so a file with two wrong-typed values reports
+either one at random (raised in `Load` before the validator; identical at
+both trees; upstream's). The owner's three rulings of 2026-12-03 are
+all landed or in flight: Q-M1 landed, Q-M2 landed, the server reds'
+spec drafted (opus review at 01:40).
