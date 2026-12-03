@@ -15,20 +15,44 @@ The devtool (`just dev`, the one entry since today's law) covers
 `test`, `build`, `check`, `web`, `docs`, `demo`; the lanes still go to
 `just` for `lint`, `sqlc`, `visual` and `audit-sheets`.
 
+## The owner's ruling (2026-12-03, verbatim)
+
+The master's proposal: A machine-wide compile slot in the justfile like the race slots (at most two of `testf`, `lint`, `build`, `web build` at once), under fix-race-battery-shape.
+The owner: "yes do this"
+
+(Provenance: the proposal as the owner ruled on it is the advisor's
+one-sentence item A11, "the master's proposal of 18:40"
+(`_work/briefs/advisor-cycle-speed.md:87-88`); the owner's answer is
+carried by the opus review of record.)
+
 ## What changes
 
 - A machine-wide compile slot: at most two compile-heavy gates at once
-  (`test`, `lint`, `build`, `web build`), the rest queue in order; the
-  battery and the quiet window opt out with one variable.
+  (`test`, `lint`, `build`, `web build`), the rest taking whichever
+  slot is released first (no FIFO order is promised: flock has none);
+  `TESTORAMA_COMPILE_SLOTS=0` turns the slot off (the master's quiet
+  window); CI keeps the slot on, since an ephemeral runner's slots are
+  always free. The race batteries take no compile slot.
 - The devtool caps each command's compile at four workers by default
-  (`GOFLAGS=-p=4`, `GOMAXPROCS=4`), overridable; `just testf` and the
-  battery recipes stay uncapped (the master's quiet window).
+  (`GOMAXPROCS=4` unless GOMAXPROCS is set; `-p=4` appended to the
+  caller's GOFLAGS unless it already holds a `-p` entry), on every
+  delegate, `dev check` and `dev release` included; `--uncapped`
+  removes the caps, the caller's own exports included (the master's
+  quiet window).
 - The devtool wraps `lint`, `sqlc`, `visual` and `audit-sheets`, so a
   lane never leaves it.
+- The archived law "Tier 1 and the focused run `just testf` SHALL take
+  no slot" is MODIFIED: the focused run takes no race slot; it takes a
+  compile slot instead.
 
 ## Impact
 
-- Code: `justfile` (the slot wrapper around four recipes), `cmd/devtool`
-  (the cap, four wrappers, their help lines and tests).
-- Specs: `ci-release` gains "The compile budget".
+- Code: `scripts/compile-slot.sh` (the slot) and its call sites in the
+  `justfile` recipes `testf`, `lint`, `build`, `_web-build`;
+  `cmd/devtool` (the cap, four wrappers, their help lines and tests).
+- Specs: `ci-release` gains "The compile budget" (ADDED) and MODIFIES
+  "The heavy race batteries take a machine-wide slot".
+- Docs: AGENTS.md's commands paragraph (the four recipes "stay direct
+  until the devtool wraps them", :20-22) and the lane-worker skill's
+  export line (:24-26), rewritten by the master at landing.
 - Lanes: nothing to remember; the gates hold the rule.
