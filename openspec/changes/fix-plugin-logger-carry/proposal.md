@@ -110,7 +110,7 @@ the recorder to stderr today.
   `cmd/testorama/main.go:265`, a test, a future format reload) no
   longer splits the warnings from the rest of the server's log.
 - The lint ledger: the two SA4006 findings (`internal/plugin
-  staticcheck 2` in `scripts/lint-baseline.txt:83`) go to 0 at the
+  staticcheck 2` in `scripts/lint-baseline.txt:52`) go to 0 at the
   landing; the master lowers the baseline with the landing commit.
 - Docs: none names the dispatchers' logger (design section 4 reads
   first; none is expected).

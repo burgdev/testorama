@@ -42,7 +42,7 @@ in this change's text or code.
       ORACLE: the review record (`_work/briefs/spec-review-plugin-logger-carry.round1.md`);
       `npx --no-install openspec validate fix-plugin-logger-carry
       --strict` ends `Change 'fix-plugin-logger-carry' is valid`.
-- [ ] 1. THE CODE (design 3's precondition MET: zone C opened after
+- [x] 1. THE CODE (design 3's precondition MET: zone C opened after
       `fix-lint-resources` landed at `5fbabdcc`; zone C, the
       constructors: `internal/plugin/dispatch.go` and
       `internal/plugin/events.go`, the `log:` field and the final
@@ -93,6 +93,83 @@ in this change's text or code.
       then green (`green.log`, `green-count3.log`); the mutant logs
       `M1.log` to `M4.log`; gofmt and `go vet` clean on the three files;
       the constructors' diff is the two edits and nothing else.
+
+      (THE TASK 1 DONE NOTE, 2026-12-03, on the clone `plc-clone` over
+      `5afe0bc5`, the worktree untouched, one commit as the bot.
+      THE RE-READ: every cited line of design 1 at `5afe0bc5`. TRUE and
+      unmoved: `dispatch.go` `:107`, `:108`, `:121` to `:123`, `:122`,
+      `:125`, `:128`, `:207` to `:215`, `:211`, `:212`, `:232` to
+      `:236`, `:326` to `:329`, `:328`; `events.go` `:79`, `:80`, `:93`
+      to `:95`, `:94`, `:97`, `:100`, `:147` to `:150`, `:148`, `:149`,
+      `:179` to `:183`, `:260` to `:263`, `:262`; `host.go:172` to
+      `:175`; `host_test.go:726` to `:741`; `heartbeat_test.go:134`;
+      `events_test.go` `:21`, `:38`, `:53` to `:66`, `:154`, `:186`,
+      `:207`, `:255` to `:296`, `:270`, `:303`; `newHungDispatcher`
+      `:20` to `:46` (as drafted at both trees; the comment's first
+      line is `:19` at both); `plugin_activation_test.go` `:130`,
+      `:207`, `:287`; `routes_plugin.go` `:394`, `:410`, `:412`;
+      `routes_notify.go` `:123`, `:196`; `routes_schedules.go:129`;
+      `server.go:259`; `logging.go:65`; `main.go` `:39`, `:74`, `:265`;
+      `server_close_internal_test.go:92`; `routes_plugin_gen_test.go:129`;
+      the fix-lint-resources design `:453`; the delta `:5` to `:28`
+      byte-identical to `openspec/specs/plugins/spec.md:33` to `:56`.
+      DRIFTED, four, corrected in place in this directory (none moves a
+      ruling): `host.go` `dispatchDropped` `:1477` to `:1483` is `:1483`
+      to `:1489` (the `5fbabdcc` hunk at `:670` added six lines);
+      `dispatch_test.go`'s nil sites `:180`, `:262`, `:354`, `:436` are
+      `:186`, `:268`, `:360`, `:442` (`:38` unmoved; the same landing's
+      hunk at `:160`); `TestDispatchHealthyRoundTrip` `:170` to `:197`
+      is `:176` to `:203` (the same hunk; round 2 had not named it);
+      `scripts/lint-baseline.txt:83` is `:52` (regenerated at
+      `217b8f28`, the file 78 lines). `design.md` `:7` to `:9` now pins
+      the lane's head. THE PIN (`internal/plugin/dispatch_logger_test.go`,
+      new, 202 lines): RED on today's tree, `red.log` and `M1.log`, the
+      four cells at `dispatch_logger_test.go:151`, `transform/given: the
+      warning reached the default logger, want the given one` and the
+      none-given, event/given, event/none given lines in the same words,
+      `:157` the default recorder flagged in each cell, `:164` the
+      default holding the four warnings at the end; GREEN after the
+      carry (`green.log`; `-count=3` `green-count3.log`). THE CARRY:
+      `dispatch.go:124` to `:126` the final fallback and `:128`
+      `log: log`; `events.go:96` to `:98` and `:100`; the diff is those
+      two hunks and nothing else. THE MUTANTS, each red where R-L3
+      says (`M1-M4.diff`, `M2.diff`, `M3.diff` the plantings; `M1.log`
+      to `M4.log` the runs): M1 all four cells red, the default; M2
+      (`if h != nil { log = h.log }`, both constructors) the given
+      cells red (`the warning reached the host logger, want the given
+      one`), the none-given cells green; M3 (the host fallback dropped,
+      both) the none-given cells red (the default), the given green;
+      M4 (`events.go` at `5afe0bc5`) the event cells red (the default),
+      the transform green; each restored byte-identical to the fixed
+      files, sha256 `dispatch.go` `c951182143879e34`, `events.go`
+      `7b92de2160d1c07a` (`fixed.sha256`). THE SUITES: `just testf
+      '^Test(Dispatch|PluginEvent)' ./internal/plugin` ok 11.4 s
+      (`suite-plugin.log`); `just testf '^TestPlugin' ./internal/ingest`
+      ok 115.2 s (`suite-ingest.log`); the whole package `just testf
+      '.' ./internal/plugin 20m` ok 442.7 s under `-race` with the
+      other lanes on the machine (`testf-plugin.log`). THE GATES:
+      `just build` exit 0 (`build.log`); `just vet` exit 0 (`vet.log`);
+      `gofmt -l` on the three files 0 names (`gofmt.log`); `just lint`
+      on the COMMITTED baseline RED on one key alone, `internal/plugin
+      staticcheck: counted 0, recorded 2 (fell without the file being
+      lowered)`, 599 issues (601 less the two SA4006), no finding in
+      the three files (`lint-committed-baseline.log`): the two findings
+      are gone and nothing else moved; the lane's scratch route
+      (`LINT_BASELINE=$HOME/.tmp-ci/plc-baseline.txt`, a copy of the
+      committed file): `scripts/lint-baseline.sh write` lowered it
+      from 601 in 69 keys to 599 in 68 (`lint-scratch-write.log`;
+      `lint-scratch-baseline.diff` is the one line `internal/plugin
+      staticcheck 2` dropped and the header), `just lint` against it
+      GREEN, 599 findings in 68 keys, none above the baseline
+      (`lint.log`); the committed `scripts/lint-baseline.txt` untouched,
+      the master's at the landing (task 3). The vocabulary gate OK
+      (`vocab.log`); `npx --no-install openspec validate
+      fix-plugin-logger-carry --strict` valid (`openspec.log`). The
+      docs re-read: `grep -rl 'dead-letter\|dispatcher' docs-site/docs/`
+      finds no page (`docs-reread.log`). The logs under
+      `$HOME/.tmp-ci/plc-logs/`. THE CALLERS: none edited; `git diff
+      --cached -- internal/server/` empty before the commit. STOPPED
+      BEFORE TASK 2 (the sonnet review is the master's).
 - [ ] 2. THE CODE REVIEW (sonnet, `review-medium`, fresh context,
       against the diff of task 1 and this spec; product code, the
       ruling of 2026-12-03 item 1). It reads: the fallback's order in
@@ -122,7 +199,7 @@ in this change's text or code.
       the change archived, its MODIFIED requirement folded into
       `plugins`; THE LINT LEDGER: the two SA4006 findings
       (`dispatch.go:122`, `events.go:94`) are gone, the key
-      `internal/plugin staticcheck` reads 0 and `scripts/lint-baseline.txt:83`
+      `internal/plugin staticcheck` reads 0 and `scripts/lint-baseline.txt:52`
       is lowered with this landing (the fix-lint-mechanical lane's
       task 5 law: the master lowers the committed file at each
       landing), the fresh-cache lint's set difference against the base

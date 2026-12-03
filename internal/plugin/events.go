@@ -93,8 +93,11 @@ func NewEventDispatcher(h *Host, opts EventDispatcherOptions, log *slog.Logger) 
 	if log == nil && h != nil {
 		log = h.log
 	}
+	if log == nil {
+		log = slog.Default() // no host to ask: the field is never nil
+	}
 	return &EventDispatcher{
-		host: h, log: slog.Default(), opt: opts,
+		host: h, log: log, opt: opts,
 		lanes:    map[string]*eventLane{},
 		done:     make(chan struct{}),
 		inflight: make(chan struct{}, opts.MaxInFlight),

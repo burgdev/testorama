@@ -4,8 +4,9 @@ Source: the owner's ruling of 2026-12-03 (`openspec/FOLLOWUPS.md`,
 `## THE OWNER RULED "YES" TO FULL WIDTH (2026-12-03, 09:40)`, item 3,
 carried verbatim in `proposal.md`), answering Q-M2 of the mechanical
 lint wave 4 (`openspec/changes/fix-lint-mechanical/tasks.md`, the BLOCKED
-note under Z7). Every line reference is at the head of this worktree
-(`4278e2c7`) and is re-read by task 1.
+note under Z7). Every line reference is at the lane's head (`5afe0bc5`): drafted at
+`4278e2c7`, re-read line by line by task 1, the four that had drifted
+corrected in place (the DONE note under task 1 in `tasks.md` records them).
 
 ## 1. Context: what exists, verified in the tree
 
@@ -26,7 +27,7 @@ The fallback's value is dead on arrival in both: the literal reads
 defaults it (`host.go:172` to `:175`), so `h.log` is always a usable
 logger when `h` is non-nil.
 
-`dispatchDropped` (`host.go:1477` to `:1483`) is a no-op for an id the
+`dispatchDropped` (`host.go:1483` to `:1489`) is a no-op for an id the
 host does not know (`h.find(id)` nil): the counter accounting is keyed
 by the plugin, the warning is not.
 
@@ -36,7 +37,7 @@ by the plugin, the warning is not.
 |---|---|---|
 | `internal/server/routes_plugin.go:410` (`startPluginRuntime`, the PRODUCTION transform seam) | `s.log` | `slog.Default()` at the generation's build |
 | `internal/server/routes_notify.go:196` (`dispatcherFor`, the PRODUCTION event seam) | `nil` | `slog.Default()` (the host fallback computed and dropped) |
-| `internal/plugin/dispatch_test.go:38`, `:180`, `:262`, `:354`, `:436` | `nil` | `slog.Default()` |
+| `internal/plugin/dispatch_test.go:38`, `:186`, `:268`, `:360`, `:442` | `nil` | `slog.Default()` |
 | `internal/plugin/events_test.go:154`, `:186`, `:207`, `:270`, `:303` | `nil` | `slog.Default()` |
 | `internal/ingest/plugin_activation_test.go:130`, `:207`, `:287` | `nil` | `slog.Default()` |
 
@@ -69,7 +70,7 @@ dead letter escapes their recorder to stderr.
 
 `dispatch_test.go` (the transform dispatcher against the real
 testplugin subprocess; `newHungDispatcher` `:20` to `:46`,
-`TestDispatchHealthyRoundTrip` `:170` to `:197`, the drop tests below),
+`TestDispatchHealthyRoundTrip` `:176` to `:203`, the drop tests below),
 `events_test.go` (`eventManifest` `:21`, `mkParams` `:38`,
 `startEventHost` `:53` to `:66`, `TestPluginEventDispatcherDrops` `:255`
 to `:296`: the hung plugin, queue 1, three deliveries, the third
@@ -260,7 +261,7 @@ the pin and red under the named mutants.
   lifecycle-only, the warning is the operator's signal). This change
   moves the warning's logger, not its rank.
 - The warning's level, message or attributes: unchanged (R-L4).
-- The lint baseline: `scripts/lint-baseline.txt:83` (`internal/plugin
+- The lint baseline: `scripts/lint-baseline.txt:52` (`internal/plugin
   staticcheck 2`) is the master's to lower at the landing (the
   fix-lint-mechanical lane's task 5 law), never this lane's edit.
 - Docs: no page names the dispatchers' logger (read at the drafting:
