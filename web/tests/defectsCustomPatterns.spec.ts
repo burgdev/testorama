@@ -19,6 +19,18 @@
  *   + kind in words, the attach picker is a combobox on the popover
  *   engine (U10) that POSTs, the detach is a two-step verb that
  *   FAILS on a one-step (S4), and the verbs role-gate (S8).
+ * - THE PLUGIN PROPOSALS GROUP (openspec add-plugin-supplied-rules, task
+ *   6; design R-R1, R-R10): the rows a plugin proposed (lifecycle
+ *   `proposed` or `auto_merged`) in their own TorSection on TorListRow,
+ *   each with its provenance badge (the plugin id and the key), the
+ *   author line ("plugin", or "accepted by" when a human or the
+ *   switch ratified it) and its CPT- id under the ULID display law;
+ *   Accept opens the editor prefilled and its save is the accept (POST
+ *   .../accept, never a create, never a PATCH); a second accept reads
+ *   the 409 pattern-not-a-proposal; Revoke confirms the consequence in
+ *   words and POSTs .../revoke; Delete is ABSENT on every plugin-origin
+ *   row (the mutant: a Delete verb rendered there is red); accepted and
+ *   revoked plugin rows stay in the main list with their provenance.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -66,8 +78,30 @@ function row(over: Partial<CustomPattern> = {}): CustomPattern {
     createdAt: now - 10_000,
     updatedAt: now - 10_000,
     active: true,
+    lifecycle: 'authored',
     ...over,
   }
+}
+
+/** a plugin's proposal as the list answers it (R-R1): inactive,
+ *  standalone, the plugin its author */
+function proposal(over: Partial<CustomPattern> = {}): CustomPattern {
+  return row({
+    id: 'cpt_01PROP0000000000000000000',
+    messageRe: '^timeout in step 1$',
+    traceRe: 'at step-1',
+    targetDefectId: '',
+    mode: 'supplement',
+    autoMerge: false,
+    standalone: true,
+    active: false,
+    createdBy: 'plugin:rules.demo',
+    lifecycle: 'proposed',
+    proposedBy: 'plugin:rules.demo',
+    ruleKey: 'rule-1',
+    contentHash: 'sha-1',
+    ...over,
+  })
 }
 
 /** the api paths + bodies the mocks saw */
@@ -576,6 +610,291 @@ describe('CustomPatternsSection (the registry lane list)', () => {
     await li.find('[data-testid="custom-pattern-cancel"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="custom-patterns-edit-editor"]').exists()).toBe(false)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+})
+
+// ── the plugin proposals group (add-plugin-supplied-rules, task 6) ─────
+
+describe('CustomPatternsSection (the plugin proposals group)', () => {
+  function mountSection(rows: CustomPattern[], opts: { profile?: Record<string, unknown>; accept?: () => unknown } = {}) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.profile = (opts.profile ?? { kind: 'anonymous' }) as never
+    // the server's state as the mock holds it: a write changes what the
+    // next read answers (the list re-reads the row as it is now)
+    const state = rows.map((r) => ({ ...r }))
+    apiMock.mockImplementation((path: string, o?: { method?: string }) => {
+      const method = o?.method ?? 'GET'
+      if (path.endsWith('/custom-patterns/plugin-opt-ins') && method === 'GET') return Promise.resolve({ data: [] })
+      if (path.endsWith('/custom-patterns') && method === 'GET') return Promise.resolve({ data: state.map((r) => ({ ...r })) })
+      if (/\/custom-patterns\/[^/]+\/accept$/.test(path) && method === 'POST') {
+        if (opts.accept) return opts.accept()
+        const id = path.split('/').at(-2)!
+        const i = state.findIndex((r) => r.id === id)
+        if (i >= 0) state[i] = { ...state[i]!, lifecycle: 'accepted', active: true, createdBy: 'me', acceptedBy: 'me' }
+        return Promise.resolve({ data: state[i] })
+      }
+      if (/\/custom-patterns\/[^/]+\/revoke$/.test(path) && method === 'POST') {
+        const id = path.split('/').at(-2)!
+        const i = state.findIndex((r) => r.id === id)
+        if (i >= 0) state[i] = { ...state[i]!, lifecycle: 'revoked', active: false, revokedKind: 'human', revokedBy: 'me' }
+        return Promise.resolve({ data: state[i] })
+      }
+      if (path.endsWith('/custom-patterns/preview') && method === 'POST')
+        return Promise.resolve({
+          data: { messageRe: '', traceRe: '', total: 40, matched: 0, unowned: 0, owned: 0, percent: 0, needsConfirm: false, sampleRids: [], historicalMatchCount: 0 },
+        })
+      if (/\/custom-patterns\/[^/]+\/backfill$/.test(path) && method === 'GET')
+        return Promise.resolve({ data: { state: 'idle', total: 0, scanned: 0, attached: 0, customLinks: 0, startedAt: 0, finishedAt: 0 } })
+      return Promise.resolve({ data: {} })
+    })
+    const w = mount(CustomPatternsSection, {
+      props: { project: 'p1' },
+      global: { plugins: [pinia] },
+      attachTo: document.body,
+    })
+    return flushPromises()
+      .then(() => w.find('[data-testid="custom-patterns-toggle"]').trigger('click'))
+      .then(() => flushPromises())
+      .then(() => w)
+  }
+
+  it('the group holds the proposed and auto-merged rows in a TorSection on TorListRow, each with its badge, author line and CPT- id (the ULID display law)', async () => {
+    const w = await mountSection([
+      row(),
+      proposal(),
+      proposal({ id: 'cpt_01MERGED00000000000000000000', ruleKey: 'rule-2', lifecycle: 'auto_merged', active: true, acceptedBy: 'user:admin', acceptedAt: now - 1000, matchCount: 4 }),
+    ])
+    const group = w.find('[data-testid="plugin-proposals"]')
+    expect(group.exists()).toBe(true)
+    expect(group.element.tagName).toBe('SECTION')
+    expect(group.text()).toContain('Plugin proposals')
+    expect(group.find('[data-testid="tor-section-count"]').text()).toBe('2')
+    // the rows are TorListRow (the primitive's root class), never a hand li
+    const rows = w.findAll('[data-testid^="plugin-proposal-cpt_"]')
+    expect(rows).toHaveLength(2)
+    for (const r of rows) expect(r.classes()).toContain('tor-list-row')
+    // the badge names the plugin id and the key; the id under the display law
+    const first = w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]')
+    const badge = first.find('[data-testid="plugin-proposal-badge-cpt_01PROP0000000000000000000"]')
+    expect(badge.text()).toBe('plugin rules.demo · rule-1')
+    // the badge may ellipsize on a long plugin id (a 350px pane): its whole
+    // text and the author line's ride the title (the display law's twin)
+    expect(badge.attributes('title')).toBe('plugin rules.demo · rule-1')
+    expect(first.find('[data-testid="plugin-proposal-author-cpt_01PROP0000000000000000000"]').text()).toBe('author: plugin')
+    expect(first.find('[data-testid="plugin-proposal-author-cpt_01PROP0000000000000000000"]').attributes('title')).toBe('author: plugin')
+    const id = first.find('[data-testid="plugin-proposal-id-cpt_01PROP0000000000000000000"]')
+    expect(id.text()).toBe('CPT-0000000')
+    expect(id.attributes('title')).toBe('cpt_01PROP0000000000000000000')
+    expect(first.text()).toContain('proposed')
+    expect(first.text()).toContain('matches nothing')
+    // the auto-merged row: the author is still the plugin, the switch's admin is named
+    const merged = w.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]')
+    expect(merged.find('[data-testid="plugin-proposal-badge-cpt_01MERGED00000000000000000000"]').text()).toBe('plugin rules.demo · rule-2')
+    expect(merged.find('[data-testid="plugin-proposal-author-cpt_01MERGED00000000000000000000"]').text()).toBe('author: plugin · accepted by user:admin (the switch)')
+    expect(merged.text()).toContain('auto-merged')
+    expect(merged.text()).toContain('suggestions only')
+    // the human's row stays in the main list, outside the group
+    expect(w.find('[data-testid="custom-patterns-row-pat_01TEST"]').exists()).toBe(true)
+    expect(group.find('[data-testid="custom-patterns-row-pat_01TEST"]').exists()).toBe(false)
+    // the byline counts the patterns apart from the proposals (guard 0 at
+    // the count itself: a proposal matches nothing, so it is no pattern)
+    expect(w.find('.cps-byline').text()).toBe('1 pattern · they match before generated signatures · 2 plugin proposals')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('the group\u2019s note states the guards in words (a proposal matches nothing; the fence; the audit row)', async () => {
+    const w = await mountSection([proposal()])
+    const note = w.find('[data-testid="plugin-proposals-note"]').text()
+    expect(note).toContain('matches nothing until you accept it')
+    // only proposals: the byline names them and says none matches (never
+    // "1 pattern · they match before generated signatures")
+    expect(w.find('.cps-byline').text()).toBe('1 plugin proposal · none matches until accepted')
+    expect(note).toContain('after every human-authored rule')
+    expect(note).toContain('never takes over a defect a human linked')
+    expect(note).toContain('only opens suggestions on its own defect')
+    expect(note).toContain('audit row')
+    expect(note).not.toContain('—')
+    w.unmount()
+  })
+
+  it('Accept opens the editor prefilled with the proposal\u2019s pair; its save is the accept (POST .../accept, never a create, never a PATCH)', async () => {
+    const w = await mountSection([proposal()])
+    await w.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').trigger('click')
+    const editor = w.find('[data-testid="plugin-proposal-editor"]')
+    expect(editor.exists()).toBe(true)
+    expect((editor.find('[data-testid="custom-pattern-msg-input"]').element as HTMLTextAreaElement).value).toBe('^timeout in step 1$')
+    expect((editor.find('[data-testid="custom-pattern-trace-input"]').element as HTMLTextAreaElement).value).toBe('at step-1')
+    expect(editor.find('[data-testid="custom-pattern-accept-hint"]').text()).toContain('makes you its author')
+    // the verb is the accept, and the Delete verb is absent on a plugin-origin row
+    expect(editor.find('[data-testid="custom-pattern-accept"]').exists()).toBe(true)
+    expect(editor.find('[data-testid="custom-pattern-save"]').exists()).toBe(false)
+    expect(editor.find('[data-testid="custom-pattern-delete"]').exists()).toBe(false)
+    await editor.find('[data-testid="custom-pattern-accept"]').trigger('click')
+    await flushPromises()
+    await editor.find('[data-testid="custom-pattern-accept-confirm-ok"]').trigger('click')
+    await flushPromises()
+    const post = calls().find((c) => /\/custom-patterns\/[^/]+\/accept$/.test(c.path) && c.method === 'POST')
+    expect(post).toBeTruthy()
+    expect(post!.path).toBe('/api/v1/projects/p1/custom-patterns/cpt_01PROP0000000000000000000/accept')
+    // the final shape as proposed: standalone, so neither mode nor autoMerge rides the body
+    expect(post!.body).toMatchObject({ messageRe: '^timeout in step 1$', traceRe: 'at step-1', priority: 0 })
+    expect((post!.body as Record<string, unknown>).autoMerge).toBeUndefined()
+    expect((post!.body as Record<string, unknown>).mode).toBeUndefined()
+    expect(calls().some((c) => c.method === 'PATCH')).toBe(false)
+    expect(calls().filter((c) => c.path.endsWith('/custom-patterns') && c.method === 'POST')).toHaveLength(0)
+    // the list re-reads: the row left the group and reads as the human's now
+    expect(w.find('[data-testid="plugin-proposals"]').exists()).toBe(false)
+    const accepted = w.find('[data-testid="custom-patterns-row-cpt_01PROP0000000000000000000"]')
+    expect(accepted.exists()).toBe(true)
+    expect(accepted.text()).toContain('accepted by me')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('a second accept reads the 409 pattern-not-a-proposal in product words and the list re-reads (the row moved on)', async () => {
+    const w = await mountSection([proposal()], {
+      accept: () => Promise.reject(new ApiError(409, 'pattern-not-a-proposal', 'the pattern is not a proposal')),
+    })
+    await w.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').trigger('click')
+    const editor = w.find('[data-testid="plugin-proposal-editor"]')
+    await editor.find('[data-testid="custom-pattern-accept"]').trigger('click')
+    await flushPromises()
+    await editor.find('[data-testid="custom-pattern-accept-confirm-ok"]').trigger('click')
+    await flushPromises()
+    const err = w.find('[data-testid="custom-pattern-error"]')
+    expect(err.exists()).toBe(true)
+    expect(err.text()).toContain('no longer a proposal')
+    expect(err.text()).not.toContain('Server check failed')
+    // the armed confirm resolves under the error (one surface at a time)
+    expect(w.find('[data-testid="custom-pattern-accept-confirm"]').exists()).toBe(false)
+    // the list re-reads after the refusal (the rows as they are now)
+    expect(calls().filter((c) => c.path.endsWith('/custom-patterns') && c.method === 'GET').length).toBeGreaterThanOrEqual(2)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('Revoke is a two-step verb: the strip states the consequence, nothing hits the wire before its verb, then POST .../revoke', async () => {
+    const w = await mountSection([proposal()])
+    await w.find('[data-testid="plugin-proposal-revoke-cpt_01PROP0000000000000000000"]').trigger('click')
+    const strip = w.find('[data-testid="plugin-proposal-revoke-confirm"]')
+    expect(strip.exists()).toBe(true)
+    expect(strip.text()).toContain('stays revoked')
+    expect(strip.text()).toContain('matches nothing today')
+    expect(calls().some((c) => c.method === 'POST')).toBe(false)
+    await w.find('[data-testid="plugin-proposal-revoke-ok"]').trigger('click')
+    await flushPromises()
+    const post = calls().find((c) => /\/custom-patterns\/[^/]+\/revoke$/.test(c.path) && c.method === 'POST')
+    expect(post).toBeTruthy()
+    expect(post!.path).toBe('/api/v1/projects/p1/custom-patterns/cpt_01PROP0000000000000000000/revoke')
+    expect(calls().some((c) => c.method === 'DELETE')).toBe(false)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('the auto-merged row\u2019s revoke consequence names the release and the defect that stays', async () => {
+    const w = await mountSection([proposal({ lifecycle: 'auto_merged', active: true })])
+    await w.find('[data-testid="plugin-proposal-revoke-cpt_01PROP0000000000000000000"]').trigger('click')
+    const strip = w.find('[data-testid="plugin-proposal-revoke-confirm"]')
+    expect(strip.text()).toContain('ends this rule at once')
+    expect(strip.text()).toContain('no longer name its defect')
+    expect(strip.text()).toContain('its defect stays')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('a proposal row reads in two lines: the id and the pair alone on the first (the pair is the content the reader judges, never squeezed by a verb), the provenance and the verbs on the second', async () => {
+    const w = await mountSection([
+      proposal(),
+      proposal({ id: 'cpt_01MERGED00000000000000000000', lifecycle: 'auto_merged', active: true, matchCount: 4 }),
+    ])
+    for (const id of ['cpt_01PROP0000000000000000000', 'cpt_01MERGED00000000000000000000']) {
+      const lines = w.find(`[data-testid="plugin-proposal-${id}"]`).findAll('.tor-list-row-line')
+      expect(lines, id).toHaveLength(2)
+      expect(lines[0]!.find('.tor-list-row-title').text(), id).toContain('^timeout in step 1$')
+      expect(lines[0]!.find('.tor-list-row-actions').exists(), id).toBe(false)
+      const order = lines[1]!.findAll('.tor-list-row-part').map((p) => p.classes().find((c) => /^tor-list-row-(meta|actions|counts)$/.test(c)))
+      expect(order, id).toEqual(['tor-list-row-meta', 'tor-list-row-actions'])
+    }
+    // an auto-merged rule's match count rides the provenance line, before the lifecycle fact
+    const mergedMeta = w.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]').find('.tor-list-row-meta').text()
+    expect(mergedMeta.indexOf('Matched 4')).toBeGreaterThan(mergedMeta.indexOf('author: plugin'))
+    expect(mergedMeta.indexOf('Matched 4')).toBeLessThan(mergedMeta.indexOf('auto-merged'))
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('THE MUTANT: no plugin-origin row offers Edit, the activate toggle, the backfill or Delete (the verbs a PATCH or DELETE would refuse or resurrect)', async () => {
+    const w = await mountSection([proposal(), proposal({ id: 'cpt_01MERGED00000000000000000000', lifecycle: 'auto_merged', active: true, matchCount: 0 })])
+    for (const id of ['cpt_01PROP0000000000000000000', 'cpt_01MERGED00000000000000000000']) {
+      const r = w.find(`[data-testid="plugin-proposal-${id}"]`)
+      expect(r.find(`[data-testid="plugin-proposal-accept-${id}"]`).exists()).toBe(true)
+      expect(r.find(`[data-testid="plugin-proposal-revoke-${id}"]`).exists()).toBe(true)
+      expect(r.find(`[data-testid="custom-patterns-edit-${id}"]`).exists()).toBe(false)
+      expect(r.find(`[data-testid="custom-patterns-toggle-active-${id}"]`).exists()).toBe(false)
+      expect(r.find(`[data-testid="custom-patterns-backfill-${id}"]`).exists()).toBe(false)
+      expect(r.find('[data-testid^="custom-pattern-delete"]').exists()).toBe(false)
+      expect(r.text()).not.toContain('Delete')
+    }
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('an accepted plugin row stays in the main list with its provenance and \u201caccepted by\u201d; its editor offers no Delete (the row is plugin-origin)', async () => {
+    const w = await mountSection([
+      proposal({ id: 'cpt_01ACC000000000000000000000', lifecycle: 'accepted', active: true, createdBy: 'developer', acceptedBy: 'developer', acceptedAt: now - 5000 }),
+    ])
+    expect(w.find('[data-testid="plugin-proposals"]').exists()).toBe(false)
+    const r = w.find('[data-testid="custom-patterns-row-cpt_01ACC000000000000000000000"]')
+    expect(r.exists()).toBe(true)
+    expect(r.find('[data-testid="custom-patterns-provenance-cpt_01ACC000000000000000000000"]').text()).toBe('plugin rules.demo · rule-1')
+    expect(r.find('[data-testid="custom-patterns-provenance-cpt_01ACC000000000000000000000"]').attributes('title')).toBe('plugin rules.demo · rule-1')
+    expect(r.find('[data-testid="custom-patterns-author-cpt_01ACC000000000000000000000"]').attributes('title')).toBe('accepted by developer')
+    expect(r.find('[data-testid="custom-patterns-author-cpt_01ACC000000000000000000000"]').text()).toBe('accepted by developer')
+    // the human's verbs apply (an accepted row is the human's), the Delete does not
+    expect(r.find('[data-testid="custom-patterns-edit-cpt_01ACC000000000000000000000"]').exists()).toBe(true)
+    await r.find('[data-testid="custom-patterns-edit-cpt_01ACC000000000000000000000"]').trigger('click')
+    await flushPromises()
+    const editor = w.find('[data-testid="custom-patterns-edit-editor"]')
+    expect(editor.exists()).toBe(true)
+    expect(editor.find('[data-testid="custom-pattern-delete"]').exists()).toBe(false)
+    expect(editor.find('[data-testid="custom-pattern-save"]').exists()).toBe(true)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('a revoked plugin row is a tombstone in the main list: its kind in words, no verb at all', async () => {
+    const w = await mountSection([
+      proposal({ id: 'cpt_01RVK0000000000000000000000', lifecycle: 'revoked', active: false, revokedKind: 'optin_off' }),
+      proposal({ id: 'cpt_01RVK1000000000000000000000', lifecycle: 'revoked', active: false, revokedKind: 'superseded' }),
+      proposal({ id: 'cpt_01RVK2000000000000000000000', lifecycle: 'revoked', active: false, revokedKind: 'human', revokedBy: 'tester' }),
+    ])
+    expect(w.find('[data-testid="plugin-proposals"]').exists()).toBe(false)
+    const bySwitch = w.find('[data-testid="custom-patterns-row-cpt_01RVK0000000000000000000000"]')
+    expect(bySwitch.find('[data-testid="custom-patterns-author-cpt_01RVK0000000000000000000000"]').text()).toBe('revoked by the switch')
+    expect(w.find('[data-testid="custom-patterns-author-cpt_01RVK1000000000000000000000"]').text()).toBe('superseded by a newer proposal of its key')
+    expect(w.find('[data-testid="custom-patterns-author-cpt_01RVK2000000000000000000000"]').text()).toBe('revoked by tester')
+    for (const id of ['cpt_01RVK0000000000000000000000', 'cpt_01RVK1000000000000000000000', 'cpt_01RVK2000000000000000000000']) {
+      const r = w.find(`[data-testid="custom-patterns-row-${id}"]`)
+      expect(r.find('[data-testid^="custom-patterns-edit-"]').exists()).toBe(false)
+      expect(r.find('[data-testid^="custom-patterns-toggle-active-"]').exists()).toBe(false)
+      expect(r.find('[data-testid^="custom-patterns-backfill-"]').exists()).toBe(false)
+    }
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('the group\u2019s verbs role-gate with the section (a viewer reads the proposals, never a verb)', async () => {
+    const w = await mountSection([proposal()], { profile: { kind: 'key', name: 'viewer-key', scopes: ['read:*'], projects: [] } })
+    const r = w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]')
+    expect(r.exists()).toBe(true)
+    expect(r.text()).toContain('matches nothing')
+    expect(r.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
+    expect(r.find('[data-testid="plugin-proposal-revoke-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
     w.unmount()
     document.body.innerHTML = ''
   })
