@@ -23,8 +23,19 @@ here.
    constant (the sqlc review's note 1).
 4. The R9b spec's `design.md` and `tasks.md`: any citation the landing
    of zones P to W leaves one line off (the opening re-read's list).
+5. THE RAIL'S TAIL GAINS PREFERENCES (the owner, 2026-12-03, verbatim:
+   "on desktop it is not on the left nav bar .. (where settings is
+   as well)"): `web/src/App.vue`'s `tailNavItems` carries
+   `TAIL_PREFERENCES` above `TAIL_SETTINGS` on the wide rail too, every
+   auth state, reversing the earlier ruling quoted in the comment at
+   `App.vue:455-463` ("the wide rail keeps its shape; desktop discovers
+   Preferences through the identity menu"): that menu renders only for a
+   signed-in user (`nav/IdentityCluster.vue:52`), so on an `auth=none`
+   server and for signed-out visitors Preferences had no desktop entry.
+   The comment is rewritten to the new ruling; the nav law spec pins the
+   tail's two items (red first: the rail lacks the Preferences entry).
 
 ## Impact
 
-Docs, comments and one config; no behaviour. One lane, one GLM review,
+Docs, comments, one config, and one nav entry (item 5). One lane, one GLM review,
 one landing.
