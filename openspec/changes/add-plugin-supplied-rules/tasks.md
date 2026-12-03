@@ -49,7 +49,7 @@ advisory A9 (design R-R6). THE OPENING CONDITION (AGENTS.md rule
 holding their files have landed, and the design's line citations are
 re-read at opening.
 
-- [ ] 0. THE OPUS SPEC REVIEW OF RECORD. The review rules on design
+- [x] 0. THE OPUS SPEC REVIEW OF RECORD. The review rules on design
       sections 2 (R-R1 to R-R14: the states, the wire and its refusals,
       standalone-only, the gated cell, the sort key, the switch and who
       flips it, the audit split, the fan-out, the acceptance law, the
@@ -63,6 +63,20 @@ re-read at opening.
       to Q-R8 (design 8), none BLOCKED, and its FIX-FIRST round 1 is
       folded (the header), as is its re-review's round 2 (the header;
       advisory A8 at design 4.2). ZONE: none, a
+      DONE (2026-12-02 and 2026-12-03): FIVE opus rounds, the records
+      `_work/briefs/spec-review-plugin-supplied-rules.round1.md` through
+      `.round5.md`; round 1 FIX-FIRST nine (two proven by SQLite probes),
+      round 2 three (two opened by the round-1 wording: the OFF cleanup
+      as a RELEASE, never a dismiss; the adoption's single path), round
+      3 two (the MISS and ATTACHED split; the override legs' setups),
+      round 4 one (leg 2's mutant), round 5 APPROVED with A10 (every
+      `overrides.go` citation one line low since 30c9c974: corrected at
+      the opening re-read by whoever opens zone T, and `overrides.go`
+      added to that re-read list). Q-R9, Q-R10 and A1 to A10 sound.
+      THE LANES: zone P with X and zone D first (2026-12-03, the
+      master), zone T after the context class's Z5 lane leaves
+      `internal/triage` (the one-owner law), then S, then A beside W.
+
       reading. ORACLE: the review record;
       `npx --no-install openspec validate add-plugin-supplied-rules
       --strict` ends `Change 'add-plugin-supplied-rules' is valid`.
