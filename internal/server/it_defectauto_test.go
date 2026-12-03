@@ -42,7 +42,7 @@ func buildDefectAutoPlugin(t *testing.T) string {
 			return
 		}
 		out := filepath.Join(dir, "defect-automation")
-		cmd := exec.Command("go", "build", "-o", out, "./plugins/examples/defect-automation") //nolint:gosec // G204: the suite's own command, go build of this repository's plugin into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
+		cmd := exec.Command("go", "build", "-o", out, "./examples/plugins/defect-automation") //nolint:gosec // G204: the suite's own command, go build of this repository's plugin into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		cmd.Dir = filepath.Join("..", "..")
 		if raw, err := cmd.CombinedOutput(); err != nil {
 			defectAutoBuildErr = fmt.Errorf("build defect-automation plugin: %w: %s", err, raw)

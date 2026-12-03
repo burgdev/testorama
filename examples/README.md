@@ -24,7 +24,7 @@ the python suite end-to-end; `just examples <runner>` runs any of them.
 | [`config/`](config/) — the deploy wiring | the docker-compose wiring examples (separate-UI deployments, the volume watcher — server wiring, not the demo) | read them · [Serve the web UI separately](../docs/self-hosting/reverse-proxy.md) · [Ingest from a mounted volume](../docs/send-results/volume.md) | — |
 | [`compose/zitadel-postgres/`](compose/zitadel-postgres/) — the complete self-hosting stack | Zitadel (external OIDC login) + one shared Postgres + Testorama — `docker compose up --build` on localhost | [the stack README](compose/zitadel-postgres/README.md) | — |
 | [`ci/`](ci/) — CI publish recipes | GitHub Actions, GitLab CI and Jenkins recipes that publish results into a server | read them · [Send results from CI](../docs/send-results/ci.md) | — |
-| [`plugins/`](plugins/) — example server plugins | hello-world and an ai-verdict emitter (the plugin protocol) | [Write a plugin](../docs/developers/write-a-plugin.md) | — |
+| [`plugins/`](plugins/) — example server plugins | six studies of the plugin protocol: hello-world, an ai-verdict emitter, the ci-feedback, defect-automation and email providers (Go), and txt-report (pure Python) — each with its README | [Write a plugin](../docs/developers/write-a-plugin.md) · each README's `cd examples/plugins/<name>` build line | — |
 
 The three runner suites are **format-parity twins**: same status
 palette (stable passes, a deterministic fail, a broken, a skip, a

@@ -27,26 +27,25 @@ package main
 //
 // THE PAGES, and where the generator writes them (run(), in order):
 //
-//	docs/_docs-cli/cli.md     the CLI reference: every command's help,
-//	                           captured from the binary's own -h output
-//	docs/_docs-cli/config.md  the config reference: the key table rendered
-//	                           from schemas/config.latest.json
-//	docs/reference/<name>.md  the legacy wrapper of the retired docs/ tree
+//	docs-site/.generated/docs-cli/cli.md     the CLI reference: every
+//	                                           command's help, captured from
+//	                                           the binary's own -h output
+//	docs-site/.generated/docs-cli/config.md  the config reference: the key
+//	                                           table rendered from
+//	                                           schemas/config.latest.json
 //
-// The first two are the pages' CONTENT: gitignored staging, which the
-// committed docs-site wrappers (docs-site/docs/reference/<name>.md) embed
-// through remark/snippets.mjs, and what both legs judge. The legacy
-// wrappers are inert (nothing reads the retired tree: the _docs-cli
-// recipe's comment) and are not MDX by design (their {% include %} line
-// is the snippets plugin's legacy carrier), so no leg judges them.
+// Both are the pages' CONTENT: gitignored staging (one docs home, openspec
+// fix-repo-layout R-RL3), which the committed HAND-WRITTEN docs-site
+// wrappers (docs-site/docs/reference/<name>.md) embed through
+// remark/snippets.mjs, and what both legs judge. run() writes nothing
+// else: the wrappers are hand-written and committed.
 //
 // WHAT IS JUDGED: what the generator EMITS NOW. generateInto calls run()
-// (the real emit path, wrappers included) into a root the test owns under
-// its temp dir, laid out as the recipe lays the repository out for it:
-// the committed schema copied in, the legacy wrapper directory present.
-// The committed staging under docs/_docs-cli/ is never read and no
-// tracked page is written; the testing package removes the root on every
-// exit path.
+// (the real emit path) into a root the test owns under its temp dir, laid
+// out as the recipe lays the repository out for it: the committed schema
+// copied in. The committed staging under docs-site/.generated/ is never
+// read and no tracked page is written; the testing package removes the
+// root on every exit path.
 //
 // TWO LEGS, plus the oracles of the oracle itself:
 //   - the scanner (needs no toolchain; runs everywhere): no bare `<`, `{`
@@ -109,8 +108,21 @@ type generatedPage struct {
 
 // generatedPages, in run()'s order.
 var generatedPages = []generatedPage{
-	{"cli.md", "docs/_docs-cli/cli.md", "docs-site/docs/reference/cli.md", cliSays},
-	{"config.md", "docs/_docs-cli/config.md", "docs-site/docs/reference/config.md", configSays},
+	{"cli.md", "docs-site/.generated/docs-cli/cli.md", "docs-site/docs/reference/cli.md", cliSays},
+	{"config.md", "docs-site/.generated/docs-cli/config.md", "docs-site/docs/reference/config.md", configSays},
+}
+
+// snippetRef: how the wrapper's snippet line names the page — the
+// content path relative to docs-site/, one of the plugin's bases (the
+// page dir, docs-site/docs/reference/, is the first). The two must agree
+// by construction: a content path outside docs-site/ could not be named
+// this way, and the wrappers commit this exact line (R-RL3).
+func (p generatedPage) snippetRef() string {
+	rel, ok := strings.CutPrefix(p.content, "docs-site/")
+	if !ok {
+		panic("generatedPage.content must live under docs-site/ (the wrappers' snippet lines resolve against docs-site/): " + p.content)
+	}
+	return rel
 }
 
 // cliSays: every command heading the capture writes.
@@ -136,21 +148,18 @@ func configSays(md string) []string {
 	return out
 }
 
-// generateInto runs the REAL generator (run: both pages, both wrappers)
-// into a fresh root under the test's temp dir, laid out the way the
-// _docs-cli recipe lays the repository out for it: the committed schema
-// in place, the legacy wrapper directory present. It fails when a
-// committed docs-site wrapper no longer embeds the file run() stages:
+// generateInto runs the REAL generator (run: both pages) into a fresh root
+// under the test's temp dir, laid out the way the _docs-cli recipe lays
+// the repository out for it: the committed schema in place. It fails when
+// a committed docs-site wrapper no longer embeds the file run() stages:
 // then this oracle would judge a page nothing builds. The root goes with
 // the test on every exit path (t.TempDir).
 func generateInto(t *testing.T) string {
 	t.Helper()
 	requireTestoramaBin(t)
 	dir := t.TempDir()
-	for _, d := range []string{"schemas", filepath.Join("docs", "reference")} {
-		if err := os.MkdirAll(filepath.Join(dir, d), 0o750); err != nil {
-			t.Fatalf("the scratch root: %v", err)
-		}
+	if err := os.MkdirAll(filepath.Join(dir, "schemas"), 0o750); err != nil {
+		t.Fatalf("the scratch root: %v", err)
 	}
 	schema, err := os.ReadFile(filepath.Join(root, "schemas", "config.latest.json"))
 	if err != nil {
@@ -176,7 +185,7 @@ func generateInto(t *testing.T) string {
 		if err != nil {
 			t.Fatalf("the docs site's wrapper %s missing: %v", page.wrapper, err)
 		}
-		if carrier := "--8<-- \"" + page.content + "\""; !strings.Contains(string(wrapper), carrier) {
+		if carrier := "--8<-- \"" + page.snippetRef() + "\""; !strings.Contains(string(wrapper), carrier) {
 			t.Fatalf("%s no longer embeds %s (the snippet carrier %q is gone): the compile oracle would judge a page nothing builds", page.wrapper, page.content, carrier)
 		}
 	}

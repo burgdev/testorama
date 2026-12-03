@@ -1,20 +1,25 @@
 // Command gendocs-cli renders the two static reference pages that do
 // not come from the OpenAPI spec:
 //
-//	docs/reference/cli.md     every command's help, captured from the
-//	                          REAL binary (-h output == the pflag FlagSets
-//	                          rendered through internal/commands' usage
-//	 			  plumbing — the CLI has no cobra and no registry,
-//	 			  so the help surface IS the source of truth)
-//	docs/reference/config.md  the testorama.toml key table from
-//	                          schemas/config.latest.json (key · env var ·
-//	                          type · default · description, section order
-//	                          preserved from the curated schema)
+//	docs-site/docs/reference/cli.md     every command's help, captured from
+//	                                   the REAL binary (-h output == the
+//	                                   pflag FlagSets rendered through
+//	                                   internal/commands' usage plumbing —
+//	                                   the CLI has no cobra and no registry,
+//	                                   so the help surface IS the source of
+//	                                   truth)
+//	docs-site/docs/reference/config.md  the testorama.toml key table from
+//	                                   schemas/config.latest.json (key · env
+//	                                   var · type · default · description,
+//	                                   section order preserved from the
+//	                                   curated schema)
 //
-// Output lands in the gitignored staging dir docs/_docs-cli/ and is
-// consumed through committed include wrappers (docs/reference/cli.md +
-// config.md) — the same _docs-changelogs/_docs-api pattern. Pages are
-// byte-stable; reruns are no-ops on disk.
+// Output lands in the gitignored staging dir docs-site/.generated/docs-cli/
+// (one docs home: openspec fix-repo-layout, R-RL3) and the two HAND-WRITTEN
+// docs-site wrappers embed it through remark/snippets.mjs — the same
+// _docs-changelogs/_docs-api pattern. Pages are byte-stable; reruns are
+// no-ops on disk. This command writes no wrapper: the wrappers are
+// hand-written (front matter included) and committed.
 //
 // Drift gates, self-asserted: the root help must still name every
 // command in the capture tree (a rename fails the docs build until the
@@ -53,7 +58,7 @@ func run(ctx context.Context, root, bin string) error {
 	if bin == "" {
 		return fmt.Errorf("-bin is required (build ./cmd/testorama first)")
 	}
-	staged := filepath.Join(root, "docs", "_docs-cli")
+	staged := filepath.Join(root, "docs-site", ".generated", "docs-cli")
 	if err := os.MkdirAll(staged, 0o750); err != nil {
 		return err
 	}
@@ -65,9 +70,6 @@ func run(ctx context.Context, root, bin string) error {
 	if err := write(filepath.Join(staged, "cli.md"), []byte(cliMD)); err != nil {
 		return err
 	}
-	if err := writeWrapper(root, "reference/cli.md", "cli.md"); err != nil {
-		return err
-	}
 
 	cfgMD, nrows, err := renderConfig(filepath.Join(root, "schemas", "config.latest.json"))
 	if err != nil {
@@ -76,11 +78,8 @@ func run(ctx context.Context, root, bin string) error {
 	if err := write(filepath.Join(staged, "config.md"), []byte(cfgMD)); err != nil {
 		return err
 	}
-	if err := writeWrapper(root, "reference/config.md", "config.md"); err != nil {
-		return err
-	}
 
-	fmt.Printf("gendocs-cli: cli.md (%d commands) + config.md (%d keys) staged into docs/_docs-cli/\n", ncmds, nrows)
+	fmt.Printf("gendocs-cli: cli.md (%d commands) + config.md (%d keys) staged into docs-site/.generated/docs-cli/\n", ncmds, nrows)
 	return nil
 }
 
@@ -414,11 +413,6 @@ func (m *orderMap) UnmarshalJSON(data []byte) error {
 }
 
 // --- writing -------------------------------------------------------------------
-
-func writeWrapper(root, page, staged string) error {
-	wrapper := fmt.Sprintf("<!-- GENERATED wrapper (just docs cli) — the content lives in _docs-cli/%s -->\n\n{%% include \"../_docs-cli/%s\" %%}\n", staged, staged)
-	return write(filepath.Join(root, "docs", page), []byte(wrapper))
-}
 
 // write is mtime-stable: unchanged content keeps the file as-is.
 func write(path string, data []byte) error {

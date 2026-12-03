@@ -346,7 +346,7 @@ race_slots := env_var_or_default("RACE_SLOTS", "2")
 
 # THE BATTERIES' PARALLELISM (openspec fix-race-battery-shape, design 2,
 # RULING R-S1): the -p of the race batteries' sweeps (_test-tier2 and
-# _test-full, and the sdk module's run in each), ONE variable like the
+# _test-full), ONE variable like the
 # slot count, env-overridable and printed by every run, so an override
 # is auditable. It bounds how many race binaries build and run at once,
 # the multiplier behind the six cuts of 2026-11-29: the sweep ran at
@@ -447,9 +447,9 @@ _test-tier2:
     # a ceiling at or under the sweep's 20 m, 1200 s (such a package is
     # not heavy: the row is removed, not kept); an entry naming no
     # directory; an entry the sweep does not run (internal/server, which
-    # has its own slice; the sdk module, which is another module), since
-    # the sweep could not drop it and the row would run beside another
-    # leg. Each names the entry, and a ceiling names the ceiling.
+    # has its own slice), since the sweep could not drop it and the row
+    # would run beside another leg. Each names the entry, and a ceiling
+    # names the ceiling.
     heavy=$(awk '
         BEGIN { header = 1 }
         /^#/ { if (!header) reason = ($0 !~ /^#[[:space:]]*$/); next }
@@ -541,8 +541,6 @@ _test-tier2:
     echo "test(T2): non-server packages at -race + coverage (p $p$( [ "$heavy_n" -gt 0 ] && echo "; $heavy_n heavy package(s) held for the heavy step"))"
     go test $(printf '%s\n' "$all" | tr '\n' ' ') -p "$p" \
         -race -count=1 -coverprofile="$TMPDIR/cover-rest.out" -covermode=atomic -timeout 20m
-    echo "test(T2): sdk module at -race"
-    (cd sdk/go && go test -race -count=1 -p "$p" -timeout 10m ./...)
     # THE HEAVY STEP (design 4.3): each row ALONE, in the manifest's
     # order, after the sweep (a red sweep fails fast before the long
     # rows), inside the slot the battery holds: go test -race -count=1
@@ -698,7 +696,7 @@ _test-full:
     echo "race-slot: RACE_P $p x $slots slot(s) = $((p * slots)) <= ncpu/2 = $half (ncpu $ncpu)"
 
     # THE ORDER (design 4.3): the server battery, the sweep, the heavy
-    # step, the sdk module. The heavy step runs after the sweep, so a
+    # step. The heavy step runs after the sweep, so a
     # red sweep fails fast before the long rows; each row ALONE, no
     # -p 1 and no -parallel 1 (the serial manifest's reasoning). Tier 3
     # has no coverage, so a row runs without a profile.
@@ -714,7 +712,6 @@ _test-full:
     else
         echo "test(T3): heavy packages: none"
     fi
-    (cd sdk/go && go test -race -count=1 -p "$p" -timeout 10m ./...)
 
 # Server IT battery (openspec add-ci-speed): the internal/server suite
 # split into parallel-safe groups. The package's ITs boot their own
@@ -941,10 +938,12 @@ lint:
 check-design-zones *args:
     @bash scripts/check-design-zones.sh {{ args }}
 
-# Format every Go file we own (root module + future plugin/sdk modules)
+# Format every Go file we own (the root module: cmd, internal, the shipped
+# plugins and the examples — one home for examples, openspec
+# fix-repo-layout R-RL4)
 [group('verify')]
 fmt:
-    @find cmd internal sdk plugins -type f -name '*.go' -print0 2>/dev/null | xargs -0 -r gofmt -w
+    @find cmd internal plugins examples -type f -name '*.go' -print0 2>/dev/null | xargs -0 -r gofmt -w
 
 # Run server locally (once implemented)
 [group('tools')]
@@ -1042,16 +1041,15 @@ _docs-api:
 # command's help captured from a freshly built binary — the pflag
 # FlagSets rendered through the usage plumbing, no registry exists to
 # walk) and reference/config.md (the testorama.toml key table from
-# schemas/config.latest.json). Staged into the retired docs/ tree's
-# _docs-cli/ (machine-local); the committed docs-site wrappers embed it
-# through the snippet plugin. gendocs-cli also rewrites its legacy
-# wrapper files under docs/reference/ — the dir must exist (its output
-# there is inert; nothing reads the retired tree).
+# schemas/config.latest.json). Staged into the gitignored
+# docs-site/.generated/docs-cli/ (one docs home: openspec fix-repo-layout,
+# R-RL3); the committed HAND-WRITTEN docs-site wrappers embed it through
+# the snippet plugin. The generator writes no wrapper.
 [group('docs')]
 _docs-cli:
     #!/usr/bin/env bash
     set -euo pipefail
-    mkdir -p "$TMPDIR/gendocs" docs/reference
+    mkdir -p "$TMPDIR/gendocs"
     go build -o "$TMPDIR/gendocs/testorama" ./cmd/testorama
     go run ./cmd/gendocs-cli -root . -bin "$TMPDIR/gendocs/testorama"
 
@@ -1187,6 +1185,7 @@ _docs-screenshots-ensure:
 [group('verify')]
 _ci: fmt lint _sqlc-check _test-tier2 _web-vitest build _build-thin _docs-build
     @bash scripts/check-skill-links.sh
+    @bash scripts/check-layout.sh
     @bash scripts/check-quarantine.sh
 
 # (internal) the committed-tree pin: orphans, then the version and sqlc diff.
@@ -2303,13 +2302,18 @@ _check-committed-full:
       (cd web && pnpm install --frozen-lockfile && pnpm run check && pnpm run test && pnpm run lint)
       bash scripts/token-lint.sh
       bash scripts/check-vocabulary.sh
+      # The layout pin (openspec fix-repo-layout, R-RL7) reads the index —
+      # here the tree walk, the extract having no .git — and must stay
+      # INSIDE this subshell: this is the committed tree; outside, it would
+      # read the working tree's index instead.
+      bash scripts/check-layout.sh
       bash scripts/check-quarantine.sh
     )
     # The docs leg (design 9.3, R15; task 7.3): from the working tree,
     # OUTSIDE the archive subshell above (an archive has no .git), at
     # the sha the archive was taken from. It clones the repository itself.
     just battery-docs "$sha"
-    echo "committed tree OK (catchup battery: build + vet + lint + race suite + web + token lint + vocab gate + quarantine gate + the docs leg)"
+    echo "committed tree OK (catchup battery: build + vet + lint + race suite + web + token lint + vocab gate + layout gate + quarantine gate + the docs leg)"
 
 # Parity screenshot pairs (layer 5, the board-keeper chore): capture
 # ours + the vendored awesome report on the SAME run, light + dark, per
@@ -2479,7 +2483,8 @@ security gate="":
 # low noise, high signal). govulncheck exits 3 even for module-level
 # (unreachable) advisories, so the BLOCKING decision is parsed from the
 # JSON stream: a finding is reachable when its call stack terminates in
-# OUR module; everything else is report-only. Root module + sdk/go.
+# OUR module; everything else is report-only. Root module only (the sdk
+# module was deleted: openspec fix-repo-layout, R-RL5).
 [group('security')]
 _sec-go:
     #!/usr/bin/env bash
@@ -2489,7 +2494,7 @@ _sec-go:
 
     run_govulncheck() { # workdir main-module
         local dir=$1 mainmod=$2
-        # sanitize the path into a filename: sdk/go -> sdk_go
+        # sanitize the path into a filename: a/b -> a_b (the root's . stays)
         local slug=${dir//\//_}
         local json="$TMPDIR/govulncheck-$slug.json" err="$TMPDIR/govulncheck-$slug.err"
         # FAIL CLOSED: govulncheck exit 0 = clean, 3 = findings found -
@@ -2563,7 +2568,6 @@ _sec-go:
 
     rc=0
     run_govulncheck . github.com/burgdev/testorama || rc=$?
-    run_govulncheck sdk/go github.com/burgdev/testorama/sdk/go || rc=$?
     exit "$rc"
 
 # Lockfile CVEs (osv-scanner, D3): go.sum is REPORT-ONLY (govulncheck is
@@ -2611,7 +2615,6 @@ _sec-deps:
 
     echo "security: go.sum - REPORT ONLY (govulncheck is the Go authority)"
     osv-scanner scan source "${cfg_args[@]}" -L go.sum --format table || true
-    (cd sdk/go && osv-scanner scan source "${cfg_args[@]}" -L go.sum --format table || true)
 
     echo "security: web/pnpm-lock.yaml - BLOCKS at HIGH+"
     osv-scanner scan source "${cfg_args[@]}" -L web/pnpm-lock.yaml --format table || true
@@ -2682,7 +2685,7 @@ _sec-semgrep:
         --config .semgrep/ \
         --config p/golang --config p/gosec --config p/owasp-top-ten \
         --config p/typescript \
-        cmd internal sdk plugins web/src
+        cmd internal plugins examples/plugins web/src
 
 # GitHub Actions hardening (zizmor, task 2.5/3.5). Fix findings in the
 # workflow being added/changed; existing-workflow findings land on the
@@ -2727,13 +2730,9 @@ _sec-licenses:
         --allowed_licenses "$allowed" \
         --ignore modernc.org/mathutil \
         ./cmd/...
-    (cd sdk/go && GOFLAGS={{ sec_go_flags }} go-licenses check \
-        --allowed_licenses "$allowed" \
-        --ignore github.com/burgdev/testorama/sdk/go \
-        ./...)
 
     # no fork replace directives without a documented exception (7.5)
-    if grep -nE '^\s*replace\s' go.mod sdk/go/go.mod; then
+    if grep -nE '^\s*replace\s' go.mod; then
         echo "security: go.mod carries a replace directive - forks need a written justification in DEVELOPMENT.md and the owner's sign-off (task 7.5)" >&2
         exit 1
     fi

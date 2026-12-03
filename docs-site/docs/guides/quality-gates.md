@@ -70,4 +70,4 @@ the read-only key with the `testruns:read` scope only. `passed` posts
 success, `failed` posts failure, and `unstable` posts neutral by
 default (set `unstable` to `success` or `failure`, globally or per
 project). Full setup:
-[plugin README](https://github.com/burgdev/testorama/blob/main/plugins/examples/ci-feedback/README.md).
+[plugin README](https://github.com/burgdev/testorama/blob/main/examples/plugins/ci-feedback/README.md).

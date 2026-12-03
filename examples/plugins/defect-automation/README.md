@@ -101,7 +101,7 @@ corrupt file only forgets in-flight streaks — never correctness
 ## Build
 
 ```sh
-cd plugins/examples/defect-automation && go build -o defect-automation .
+cd examples/plugins/defect-automation && go build -o defect-automation .
 # place plugin.yaml + the binary in the plugins dir (see plugins.yaml dir:)
 ```
 

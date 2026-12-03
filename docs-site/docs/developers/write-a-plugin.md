@@ -5,7 +5,7 @@ on the process's stdin/stdout: one JSON message per line, the same
 framing family as MCP stdio. Nothing else: no linking, no shared
 memory, no HTTP. Any language that can read lines and print JSON
 works; the reference example is ~170 lines of stdlib Go, and a
-complete Python format provider exists in `plugins/examples/txt-report`.
+complete Python format provider exists in `examples/plugins/txt-report`.
 
 Plugins never touch Testorama internals: everything they need is on
 the public wire. The complete method reference is
@@ -110,7 +110,7 @@ schema checks, checksums must match). Make result uuids
 First-party plugins worth reading as studies: `plugins/junit`
 (stdlib-only format provider), `plugins/cucumberjson` (mapping a
 foreign format), `plugins/xcresult` (unpacking a binary bundle), and
-`plugins/examples/txt-report` (the language-independence proof in
+`examples/plugins/txt-report` (the language-independence proof in
 pure Python stdlib).
 
 ## Defect detector providers

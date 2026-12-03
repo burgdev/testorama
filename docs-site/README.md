@@ -45,10 +45,10 @@ the justfile recipes carry the conventions.
 | `static/openapi-specs/current.json` | `just docs api` | `api/openapi-v1.json` |
 | `static/assets/explorer/openapi-v1.json` | `just docs api` | `api/openapi-v1.json` |
 | `src/generated/` + `static/screenshots/` | `just docs screenshots` | the live demo |
-| `docs/_docs-cli/` (repo root) | `just docs cli` | `cmd/gendocs-cli` from the binary |
+| `.generated/docs-cli/` | `just docs cli` | `cmd/gendocs-cli` from the binary |
 
-The committed `docs/reference/{cli,config}.md` wrappers embed the
-staged `_docs-cli` pages through the snippet plugin (below).
+The hand-written `docs/reference/{cli,config}.md` wrappers embed the
+staged `.generated/docs-cli` pages through the snippet plugin (below).
 
 ## The snippet/include compat layer
 
@@ -57,7 +57,7 @@ verbatim:
 
 - fenced `--8<-- "examples/…:section"` — the code fence's language wins,
   the file's `[start:id]`…`[end:id]` window provides the content;
-- `{/* --8<-- "docs/_docs-cli/cli.md" */}` — bare MARKDOWN includes ride
+- `{/* --8<-- ".generated/docs-cli/cli.md" */}` — bare MARKDOWN includes ride
   an MDX comment (a raw `--8<--` line outside a fence can never reach a
   remark plugin: MDX parses `<--` as JSX during parse);
 - `{% include "…" %}` paragraphs — kept for included markdown that

@@ -177,10 +177,10 @@ func TestMigrationsCoverAllStaticallyReferencedTables(t *testing.T) {
 
 	referenced := map[string]string{} // table -> first reference (file:line)
 	ctes := map[string]bool{}
-	// Walk the Go sources that own the SQL: internal/, cmd/, sdk/,
-	// plugins/ — skipping tests (they may hand-roll scaffolding) and
+	// Walk the Go sources that own the SQL: internal/, cmd/, plugins/
+	// — skipping tests (they may hand-roll scaffolding) and
 	// generated/vendor trees.
-	roots := []string{"internal", "cmd", "sdk", "plugins"}
+	roots := []string{"internal", "cmd", "plugins"}
 	for _, root := range roots {
 		base := filepath.Join(repoRoot, root)
 		if _, err := os.Stat(base); err != nil {

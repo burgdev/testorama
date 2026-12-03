@@ -4,7 +4,7 @@
       FIX-FIRST; round 2 fallback APPROVED-WITH-FOLDS, F1 to F8 folded
       (`_work/briefs/spec-review-repo-layout.round2.md`); opus's
       re-confirmation owed after 01:40.
-- [ ] 1. THE LAYOUT (zones: the root, the root `.gitignore`,
+- [x] 1. THE LAYOUT (zones: the root, the root `.gitignore`,
       `docs-site/.gitignore`, the justfile, `.github/dependabot.yml`,
       the workflows, the docs, `cmd/gendocs-cli`,
       `web/tests/journey/defects-surfaces-capture.mjs`,
@@ -23,7 +23,29 @@
       'Test(Notify|DefectAutomation|CIFeedback)' ./internal/server`
       (the risky leg), the docs build (`just dev docs build`),
       `dev lint` once, the vocabulary gate, `openspec validate
-      fix-repo-layout --strict`.
+      fix-repo-layout --strict`. DONE (the lane's report:
+      `_work/briefs/impl-repo-layout.report.md`; logs under
+      `$HOME/.tmp-ci/layout-logs/`): the pin RED FIRST on fed40bd9 with
+      the seven violations named (`.captures/`, `.lane-screenshots/`,
+      `.serena/`, `docs/`, `plugins/examples/`, `sdk/`, the six), GREEN
+      after (4324 files of the index, 4325 of the extract); its mutants
+      red and reverted green: the `git mv` before the `git rm` (the
+      ELF), `sdk/go/go.mod` re-added, one PNG under `.captures/`
+      tracked, a `.captures/x.png` planted in a copy of the extract,
+      and a machine-local ignore rule refused; three guards hold (a
+      misplaced copy, a broken repository, an empty tree). Every moved
+      path's old references grepped to zero outside historical records
+      (the sweep in the report). Gates green: `dev build`, `just vet`,
+      gofmt, the risky leg (`ok internal/server 179 s`), the six (4
+      `ok`, 2 without tests), `./cmd/gendocs-cli` (`ok`; its carrier
+      check followed the docs-site-relative snippet line — the one fix
+      the first run asked for), the docs build (`SUCCESS`; the built CLI
+      and config pages byte-identical to a HEAD build's, the A/B in the
+      report), `dev lint` (405 findings in 46 keys, none above the
+      baseline), the vocabulary gate (3038 files), `openspec validate
+      --strict`. PRE-EXISTING, attributed to HEAD's own build: the
+      config page's table renders as pipe paragraphs (the snippets
+      plugin re-parses included markdown as CommonMark).
 - [ ] 2. THE GLM REVIEW (routine, ruling 1): every reference followed,
       the pin both ways (R-RL7's mutants).
 - [ ] 3. THE MASTER LANDS (strict pathspec) WITH R-RL6's baseline step;

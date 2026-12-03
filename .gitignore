@@ -21,12 +21,6 @@ dist/
 /site/
 docs/_site/
 
-# the retired docs/ tree is machine-local staging only (the site lives
-# in docs-site/): gendocs-cli's _docs-cli output + its inert legacy
-# wrapper files under docs/reference/ land here. ANCHORED — a bare
-# docs/ would also swallow docs-site/docs/ (the handbook itself)
-/docs/
-
 # node (vendored UI tooling, later)
 node_modules/
 
@@ -53,6 +47,11 @@ web/tests/security/.artifacts/
 
 # scratch
 /_work/
+
+# lane evidence captures: never committed (openspec fix-repo-layout,
+# R-RL1 — every lane's shots live untracked under _work/shots/)
+/.captures/
+/.lane-screenshots/
 
 # stray runtime artifacts
 /health.json

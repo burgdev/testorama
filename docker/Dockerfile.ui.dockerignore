@@ -28,7 +28,6 @@ plugins
 pyproject.toml
 schemas
 scripts
-sdk
 sqlc.yaml
 testorama
 uv.lock

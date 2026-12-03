@@ -28,21 +28,6 @@ updates:
     commit-message:
       prefix: go
 
-  # Go - the Apache-2.0 SDK module (separate go.sum, separate review)
-  - package-ecosystem: gomod
-    directory: /sdk/go
-    schedule:
-      interval: weekly
-    # same deliberate 2-day cooldown (user ruling, see above)
-    cooldown:
-      default-days: 2 # zizmor: ignore[dependabot-cooldown]
-    groups:
-      gomod-sdk:
-        applies-to: version-updates
-        patterns: ['*']
-    commit-message:
-      prefix: go-sdk
-
   # npm - the SPA workspace (pnpm lockfile)
   - package-ecosystem: npm
     directory: /web

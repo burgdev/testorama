@@ -166,7 +166,7 @@ rests on it.
 ## Build
 
 ```sh
-cd plugins/examples/ci-feedback && go build -o ci-feedback .
+cd examples/plugins/ci-feedback && go build -o ci-feedback .
 # place plugin.yaml + the binary in the plugins dir (see plugins.yaml dir:)
 ```
 

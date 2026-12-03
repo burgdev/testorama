@@ -37,4 +37,5 @@
       2289/2290, the 1 failure a proven pre-existing main regression,
       see the report), eslint touched clean, go build/vet/gofmt + the
       touched suites green, the live demo verification captured
-      (.lane-screenshots/01–05 + the API pins in the lane report)
+      (.lane-screenshots/01–05 + the API pins in the lane report;
+      evidence under `_work/shots/`, untracked since fix-repo-layout)

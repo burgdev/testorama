@@ -2,10 +2,13 @@ package main
 
 // main_test.go — the CI replay of gendocs-cli's drift gates: the config
 // table must render from the committed schema (order-preserving, env
-// vars found, byte-stable, committed wrapper exact), and the CLI capture
-// must succeed against a freshly built binary with every tree command
-// still answering -h. `just docs cli` is the recipe; this test keeps
-// `go test ./cmd/...` honest from a clean checkout.
+// vars found, byte-stable), and the CLI capture must succeed against a
+// freshly built binary with every tree command still answering -h.
+// `just docs cli` is the recipe; this test keeps `go test ./cmd/...`
+// honest from a clean checkout. (The committed-wrapper pin this file
+// once carried went with the legacy wrappers: the docs-site wrappers are
+// hand-written, and docs_mdx_test.go's generateInto checks that each
+// still embeds the page run() stages — openspec fix-repo-layout, R-RL3.)
 
 import (
 	"flag"
@@ -116,25 +119,6 @@ func TestConfigTableRenders(t *testing.T) {
 	md2, _, err := renderConfig(filepath.Join(root, "schemas", "config.latest.json"))
 	if err != nil || md != md2 {
 		t.Error("config render is not byte-stable")
-	}
-}
-
-// TestCommittedWrappersExact: the committed reference pages must be the
-// generated include wrappers.
-func TestCommittedWrappersExact(t *testing.T) {
-	for _, page := range []struct{ path, staged string }{
-		{"reference/cli.md", "cli.md"},
-		{"reference/config.md", "config.md"},
-	} {
-		raw, err := os.ReadFile(filepath.Join(root, "docs", page.path))
-		if err != nil {
-			t.Errorf("%s missing (run `just docs cli` and commit it): %v", page.path, err)
-			continue
-		}
-		want := "<!-- GENERATED wrapper (just docs cli) — the content lives in _docs-cli/" + page.staged + " -->\n\n{% include \"../_docs-cli/" + page.staged + "\" %}\n"
-		if string(raw) != want {
-			t.Errorf("%s drifted (run `just docs cli` and commit it)", page.path)
-		}
 	}
 }
 

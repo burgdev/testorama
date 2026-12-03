@@ -22,7 +22,7 @@
  *      JSX during parse — before any remark plugin runs — so a bare
  *      snippet line rides an MDX comment expression instead:
  *
- *        {/* --8<-- "docs/_docs-cli/cli.md" *\/}
+ *        {/* --8<-- ".generated/docs-cli/cli.md" *\/}
  *
  *   3. Plain paragraph (legacy forms that survive MDX parse, kept for
  *      included markdown that itself carries snippet lines):

@@ -61,7 +61,7 @@ curl -X POST "$BASE/api/v1/me/notifications" \
 ## Build
 
 ```sh
-cd plugins/examples/email && go build -o email .
+cd examples/plugins/email && go build -o email .
 # place plugin.yaml + the binary in the plugins dir (see plugins.yaml dir:)
 ```
 

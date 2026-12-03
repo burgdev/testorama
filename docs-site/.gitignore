@@ -22,6 +22,12 @@
 # generated schema copies (just docs schemas, from ../../schemas/)
 /static/schemas/
 
+# generated CLI + config reference staging (just docs cli, from
+# cmd/gendocs-cli): embedded by the hand-written docs/reference wrappers
+# through remark/snippets.mjs — one docs home (openspec fix-repo-layout,
+# R-RL3)
+/.generated/
+
 # the generated capture registry + freshness meta (docs-screenshots
 # --ensure) and the machine-local captures themselves
 /src/generated/

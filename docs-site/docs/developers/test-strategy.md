@@ -23,7 +23,7 @@ smoke-fast loop.
 | Gate | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
 | Tier 1, `just test` | the Go sweep of every non-server package (unit and integration, no race), then the serial manifest's packages one at a time, then the server package's unit tests with the smoke manifest, then web vitest (`justfile:234`) | `go test -count=1 -timeout 10m` per package; vitest 20 s per test and hook (`web/vitest.config.ts:17`) | the lane's inner loop, by hand; under 5 minutes on a quiet box; takes no slot |
-| Tier 2, `just check` | format, lint (`scripts/lint-baseline.sh check`, the debt list), the race battery (every non-server package at `-race` with coverage, the sdk module, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check and the quarantine check (`justfile:1169`) | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `-timeout 10m` for the sdk module, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml:64`); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
+| Tier 2, `just check` | format, lint (`scripts/lint-baseline.sh check`, the debt list), the race battery (every non-server package at `-race` with coverage, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check, the layout check and the quarantine check (`justfile:1169`) | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml:64`); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
 | Tier 3, `just release` | format, lint (`scripts/lint-baseline.sh check`, the debt list), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build (`justfile:1198`) | the race suite as Tier 2; the e2e package `-timeout 5m` (`justfile:953`); each journey 30 s (`web/tests/journey/playwright.config.ts:30`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml:80`); hours; takes a race slot |
 
 Beside the ladder sit the batteries and the lane's own runs:
@@ -31,7 +31,7 @@ Beside the ladder sit the batteries and the lane's own runs:
 | Recipe | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
 | `just test-saturated` | Tier 1 under the rig: one busy loop per core for the whole run (`justfile:323`) | Tier 1's; only the per-package timeout is promised | the shared box only, by hand and when a change lands a load-class fix; takes no slot |
-| `just check committed-full` | the committed tree at HEAD: build, vet, lint (`scripts/lint-baseline.sh check`, the committed file's route pinned), the full race suite, the web gates, the token lint, the vocabulary gate, the quarantine gate, then the docs leg (`justfile:2193`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
+| `just check committed-full` | the committed tree at HEAD: build, vet, lint (`scripts/lint-baseline.sh check`, the committed file's route pinned), the full race suite, the web gates, the token lint, the vocabulary gate, the layout gate, the quarantine gate, then the docs leg (`justfile:2193`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
 | `just battery-docs [SHA]` | the docs leg: a local clone at the sha, offline installs, the whole docs build, then a drift check (`justfile:2133`) | three to four minutes | inside the committed-tree battery, and by hand after a landing that touches no Go |
 | `just testf '<focus>' <pkg> [timeout]` | the focused run: one package's tests matching a pattern, at `-race` (`justfile:855`) | the third argument, default 20 m | the lane's inner loop; takes no slot |
 | `just check fast` | cached `go test` on the packages named, no forced race (`justfile:867`) | `go test`'s default | the lane's inner loop; honours `GOFLAGS` |
@@ -410,7 +410,7 @@ is the contract:
 - The guards fail the battery before any test runs, naming the entry
   (a ceiling names the ceiling): an entry naming no directory, an
   entry without its reason, an entry the sweep does not run
-  (`internal/server`, which has its own slice, or the sdk module), a
+  (`internal/server`, which has its own slice), a
   duplicate entry, a ceiling not of that shape, and a ceiling at or
   under 1200 s.
 
@@ -435,9 +435,9 @@ test(T2): heavy: internal/triage at -race, ceiling 45m
 
 Then the package's own `ok` or `FAIL` line, alone. An empty manifest
 prints `test(T2): heavy packages: none`, so it is told from a broken
-one. In `_test-tier2` the order is the sweep, the sdk module, the heavy
+one. In `_test-tier2` the order is the sweep, the heavy
 step, the server battery, the merge; in `_test-full` the server
-battery, the sweep, the heavy step, the sdk module. The heavy step
+battery, the sweep, the heavy step. The heavy step
 always follows the sweep, so a red sweep fails fast before the long
 rows. Tier 3 prints the same lines under `test(T3):`.
 
@@ -771,8 +771,8 @@ unbounded `-p`, not the second slot (openspec fix-race-battery-shape,
 design 2).
 
 The batteries' parallelism is one variable too, `RACE_P`
-(`justfile:361`), passed to `go test` as `-p` for the sweep and the
-sdk module's run in both batteries. It bounds how many race binaries
+(`justfile:361`), passed to `go test` as `-p` for the sweep in both
+batteries. It bounds how many race binaries
 build and run at once, the multiplier behind those six cuts: the sweep
 ran at the default, GOMAXPROCS, up to 20 race binaries in each of two
 slots, every binary fanning out inside through `t.Parallel`.
@@ -981,7 +981,7 @@ on a pristine copy of the commit, `just check committed-full`
 baseline script's `check` against the committed debt list, its route
 pinned: the section above), the
 full race suite (`_test-full`, which takes a slot), the web gates,
-the token lint, the vocabulary gate and the quarantine gate, and its
+the token lint, the vocabulary gate, the layout gate and the quarantine gate, and its
 last line is `committed tree OK`. The working tree is never used
 (lanes share it, and it holds their uncommitted files).
 

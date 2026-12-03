@@ -5,14 +5,16 @@
  * and the run page's Defects tab scoped to its run.
  *
  * Usage: TOR_JOURNEY_BASE=http://127.0.0.1:8891 node tests/journey/defects-surfaces-capture.mjs
- * Writes .captures/fix-defects-surfaces/*.png (relative to web/).
+ * Writes _work/shots/fix-defects-surfaces/*.png (relative to the repo
+ * root, which is gitignored like the rest of _work/shots/ — the lane
+ * evidence home since fix-repo-layout; run it from web/).
  */
 import { chromium } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 const base = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
-const outDir = join(process.cwd(), '..', '.captures', 'fix-defects-surfaces')
+const outDir = join(process.cwd(), '..', '_work', 'shots', 'fix-defects-surfaces')
 mkdirSync(outDir, { recursive: true })
 
 /** the space-scoped defects + report URLs */

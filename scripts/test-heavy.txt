@@ -28,9 +28,8 @@
 #   it) and the owner change;
 # - the path names a directory of the module that the parallel sweep
 #   runs (an entry naming no directory, or no sweep package such as
-#   internal/server, which has its own slice, or the sdk module, which
-#   is another module, fails the battery: the sweep could not drop it
-#   and the row would run beside another leg);
+#   internal/server, which has its own slice, fails the battery: the
+#   sweep could not drop it and the row would run beside another leg);
 # - an entry without its reason, an entry named twice, a ceiling not of
 #   the shape and a ceiling at or under 1200 s fail the battery before
 #   any test runs, naming the entry (a ceiling names the ceiling).

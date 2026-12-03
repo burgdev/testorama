@@ -23,7 +23,8 @@
       Go race battery concurrently, which flakes 1-2 heavy defects
       specs per FULL run, each passing in isolation; captures in
       .captures/fix-defects-surfaces/, six shots, vision-verified at
-      wide/narrow/compact; copy laws checked: no em-dash in UI copy,
+      wide/narrow/compact — evidence under `_work/shots/`, untracked
+      since fix-repo-layout; copy laws checked: no em-dash in UI copy,
       no new font sizes, no new @media; Go: query/triage/server
       focused suites green — the `just check` tier-2 failures are the
       sibling lane's zones, proven on HEAD archives: config +
