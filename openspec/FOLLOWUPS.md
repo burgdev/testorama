@@ -4467,3 +4467,14 @@ item 5 of `fix-micro-2026-12-04` (1845394f), its lane running
 table; `fix-repo-layout` (untrack the two screenshot dirs, drop
 `.serena`, one docs home, all examples under `examples/plugins/`,
 delete the empty `sdk/go`) awaits the owner's yes.
+
+## Heartbeat 22:07 (2026-12-03): six at the cap, nothing new landed
+
+Six running (R9b's review-high and W's fix round, the micro lane with
+the rail's Preferences, the db-template triage and auth/ingest lanes,
+gosec Z5); two finished reviewers archived. gosec Z5's report is in
+(32f75651 + its note): its GLM review waits for a slot. The box: load
+12, the governor still `powersave` (the owner's command stands), the
+demo 200, the inhibitor held, race slots 0/1 free, the tree clean and
+pushed. Owed to the next free slot, in order: gosec Z5's review,
+db-template lane 3, anatomy E, Q-M1, the server-red-set draft.
