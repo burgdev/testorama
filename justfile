@@ -1170,9 +1170,31 @@ _docs-screenshots-ensure:
 # the final review's F3 found it in `_web-test` alone, 0.15 s). CI's PR
 # gate (ci.yaml maps PRs here).
 [group('verify')]
-_ci: fmt lint _test-tier2 _web-vitest build _build-thin _docs-build
+_ci: fmt lint _sqlc-check _test-tier2 _web-vitest build _build-thin _docs-build
     @bash scripts/check-skill-links.sh
     @bash scripts/check-quarantine.sh
+
+# (internal) the committed-tree pin: orphans, then the version and sqlc diff.
+# Absent binary: SKIPPED locally, FAILS when CI is set.
+[group('verify')]
+_sqlc-check:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    rc=0
+    for f in internal/db/queries/*.sql.go; do
+        [ -e "$f" ] || continue
+        [ -f "${f%.go}" ] || { echo "sqlc: orphan $f (no ${f%.go}); delete it or restore its query file" >&2; rc=1; }
+    done
+    if ! command -v sqlc >/dev/null 2>&1; then
+        if [ -n "${CI:-}" ]; then
+            echo "sqlc: FAIL (sqlc {{ sqlc_version }} not installed; CI must install it)" >&2; exit 1
+        fi
+        echo "sqlc: SKIPPED (sqlc {{ sqlc_version }} not installed; install: go install github.com/sqlc-dev/sqlc/cmd/sqlc@{{ sqlc_version }})"
+        exit $rc
+    fi
+    just _sqlc-version || exit 1
+    sqlc diff || { echo "sqlc: generated code is stale or hand-edited: change the query or the schema, then just sqlc" >&2; rc=1; }
+    exit $rc
 
 # Web vitest only — the Tier-1/2 web slice (the FULL web gates stay in
 # _web-test / Tier 3).
@@ -1204,6 +1226,7 @@ _ci-release:
     set -euo pipefail
     just fmt
     just lint
+    just _sqlc-check
     just build
     just _build-thin
     just _test-full
@@ -1234,6 +1257,20 @@ openapi:
 config-schema:
     @mkdir -p "$TMPDIR"
     go test ./internal/config -run TestSchemaGolden -update-golden
+
+# Regenerate internal/db/queries from sqlc.yaml (the only way; never by hand)
+[group('generate')]
+sqlc: _sqlc-version
+    sqlc generate
+
+# (internal) the pin's version check: absent or another version fails, naming the install line
+_sqlc-version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    install="go install github.com/sqlc-dev/sqlc/cmd/sqlc@{{ sqlc_version }}"
+    command -v sqlc >/dev/null 2>&1 || { echo "sqlc: sqlc {{ sqlc_version }} not installed; install: $install" >&2; exit 1; }
+    have=$(sqlc version)
+    [ "$have" = "{{ sqlc_version }}" ] || { echo "sqlc: found $have, the pin is {{ sqlc_version }}; install: $install" >&2; exit 1; }
 
 ### demo ### — runnable example suite + live agent lane (openspec: add-demo-examples)
 #
@@ -2292,6 +2329,11 @@ sec_gitleaks_version := "v8.30.1"
 sec_semgrep_version := "1.184.0"
 sec_zizmor_version := "1.32.0"
 sec_go_licenses_version := "v1.6.0"
+
+# sqlc: the pinned generator of internal/db/queries (openspec
+# fix-sqlc-generate). Never edit a generated file: change the query
+# or the schema, then `just sqlc`.
+sqlc_version := "v1.30.0"
 
 # DAST image pinned BY DIGEST (D2; zaproxy 2.16.0). Resolved with
 # `docker manifest inspect` - bumping means re-resolving + a deliberate
