@@ -4048,3 +4048,36 @@ adds a query generates through the narrowed recipe and says so.
 
 CONTEXT Z5 (e91ff8ed) and RESOURCES Z7 (0ddeb576) still in their
 whole-package runs.
+
+## Context Z6 landed; the debt list at 1125 in 107; R-S1 read: no Postgres hazard (2026-12-03, 04:25)
+
+CONTEXT Z6 LANDED (ec838711; the review
+`_work/briefs/code-review-lint-context-z6.round1.md` APPROVED: three
+mutants red on their own legs, twenty times green under race, the
+`xcresult` site's standing form ruled right since the plugin's RPC chain
+carries no context and threading one would change the RPC for one
+finding; NAMED for the resources class: `startServer` leaks the serve
+log's fd on a `cmd.Start()` failure). THE BASELINE LOWERED (b78685ff):
+THE DEBT LIST READS 1125 FINDINGS IN 107 KEYS.
+
+CONTEXT Z5 IN (e91ff8ed at dd87b7fa: 50 of 50, all contextcheck: the
+two helpers threaded with their 43 call sites, `breakerClose`,
+`syncDetectorFacts` (compute-only confirmed), three suppressions in
+3.2's form, task 8's two on the CPU pool's lifetime; M-C4 pinned with
+its two mutants red; the whole package green in four alphabetical
+batches, 372 of 372, after two cuts on a loaded box). R-S1 READ AND
+CLOSED AS A TEST-READER DEFECT: NONE of the five sites is a Postgres
+hazard; the text reaching the driver is rebound or placeholder-free at
+every one; the sweep's reader misses three shapes (a hoisted const
+`fpProjectPolicyProbe`; a pass-through adapter's parameter whose one
+caller rebinds through helpers; the rebind func as a struct field
+`t.rebind(q)`), and the sibling `:178` is hidden by the walker's
+name-keyed dedup. ROUTED: `TestQueriesRebindSweep`'s reader learns the
+three shapes and walks every same-named declaration (the db pin's
+owner; until then the three server reds are R-S2 and R-S3 alone, both
+pre-existing at the session's start). The sonnet review of Z5
+dispatched (1f3a1299).
+
+THE SQLC SPEC IN REVIEW (bbc9afe7; the spec `fix-sqlc-generate` at
+7d90ee12). RUNNING: resources Z7, anatomy D and F, R9b's zone T
+(resumed on the master's ruling for its one adjacency conflict).

@@ -687,6 +687,15 @@ backticks, and is better described.
       `$HOME/.tmp-ci/lc6-born.json` and `lc6-after.json`, the copy
       `$HOME/.tmp-ci/lc6-baseline.txt`. The box of this task stays the
       master's: the Z5 half runs beside this lane.)
+      (THE Z6 HALF LANDED 2026-12-03, the master: the code a27f7181
+      applied by pathspec at ec838711; the review of record
+      `_work/briefs/code-review-lint-context-z6.round1.md` APPROVED:
+      the three mutants red, twenty times green under race, the
+      `xcresult` site's standing form ruled right (no context on the
+      plugin's RPC chain); the baseline lowered at b78685ff, 1125 in
+      107; NAMED for the resources class: `startServer` leaks the serve
+      log's fd on a `cmd.Start()` failure.)
+
 
       THE RECONCILIATION: the class in Z6 reads 7 before and 7 after on
       the current tree, every finding of the lane's own JSON at the
