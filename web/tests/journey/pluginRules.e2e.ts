@@ -19,7 +19,10 @@
  * books one `proposed` row per rule into every real project (zone S's
  * booking). A NEW plugin id per run (the id carries the run's stamp) gives
  * every run fresh proposals: the identity is per plugin, so the journey
- * is honest on a re-used scratch server too. Nothing here compiles: the
+ * is honest on a re-used scratch server too, and the leftovers of
+ * earlier runs (their own plugins, never the seed's data) leave the
+ * group first through the product's own verbs (sweepEarlierRuns), so
+ * the counts the journey reads are absolute. Nothing here compiles: the
  * binary is the recipe's. The justfile recipe is not touched.
  *
  * THE FLOW: the proposals land (read through the API, then in the
@@ -49,6 +52,8 @@ interface WirePattern {
   lifecycle: string
   proposedBy?: string
   ruleKey?: string
+  messageRe: string
+  traceRe: string
   active: boolean
   revokedKind?: string
   acceptedBy?: string
@@ -111,6 +116,31 @@ async function readOptIn(page: Page, pluginId: string): Promise<WireOptIn | unde
   return ((await res.json()) as { data: WireOptIn[] }).data.find((o) => o.pluginId === pluginId)
 }
 
+/** the leftovers of earlier runs of this file and of the evidence capture
+ *  (THEIR OWN plugins, `testorama.journey.rules*`: never the seed's
+ *  data) leave the group through the product's own verbs, switched off
+ *  first (OFF revokes what a dead run merged), then revoked, so the
+ *  group holds only THIS run's proposals and the counts below are
+ *  absolute on a re-used scratch server too */
+async function sweepEarlierRuns(page: Page): Promise<void> {
+  const list = async () =>
+    ((await (await page.request.get(`/api/v1/projects/${PROJECT}/custom-patterns`)).json()) as { data: WirePattern[] }).data
+  const theirs = (id: string | undefined) => !!id && id.startsWith('testorama.journey.rules')
+  const optIns = ((await (await page.request.get(`/api/v1/projects/${PROJECT}/custom-patterns/plugin-opt-ins`)).json()) as {
+    data: WireOptIn[]
+  }).data
+  for (const o of optIns) {
+    if (!theirs(o.pluginId) || !o.autoMerge) continue
+    const res = await page.request.put(`/api/v1/projects/${PROJECT}/custom-patterns/plugin-opt-ins/${o.pluginId}`, { data: { autoMerge: false } })
+    expect(res.ok(), `the leftover switch of ${o.pluginId} reads off again`).toBe(true)
+  }
+  for (const r of await list()) {
+    if (r.lifecycle !== 'proposed' || !theirs(r.proposedBy?.replace(/^plugin:/, ''))) continue
+    const res = await page.request.post(`/api/v1/projects/${PROJECT}/custom-patterns/${r.id}/revoke`, { data: {} })
+    expect(res.ok(), `the leftover proposal ${r.id} is revoked`).toBe(true)
+  }
+}
+
 /** the first strip the accept editor arms: the plain confirm, or the
  *  breadth confirm when the server's preview is above the line */
 async function confirmAccept(page: Page): Promise<void> {
@@ -121,7 +151,9 @@ async function confirmAccept(page: Page): Promise<void> {
 }
 
 test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switched off, all through the real API', async ({ page, clean }) => {
+  await page.goto('/')
   await appReady(page)
+  await sweepEarlierRuns(page)
   const pluginId = `testorama.journey.rules-${Date.now()}`
   const proposals = await landProposals(page, pluginId)
   const first = proposals[0]!
@@ -135,7 +167,7 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   await expect(group.getByTestId('tor-section-count')).toHaveText('3')
   const row = page.getByTestId(`plugin-proposal-${first.id}`)
   await expect(row).toBeVisible()
-  await expect(page.getByTestId(`plugin-proposal-badge-${first.id}`)).toHaveText(`plugin ${pluginId} · rule-1`)
+  await expect(page.getByTestId(`plugin-proposal-badge-${first.id}`)).toHaveText(`plugin ${pluginId} · ${first.ruleKey}`)
   await expect(page.getByTestId(`plugin-proposal-author-${first.id}`)).toHaveText('author: plugin')
   await expect(page.getByTestId(`plugin-proposal-id-${first.id}`)).toHaveAttribute('title', first.id)
   await expect(page.getByTestId(`plugin-proposal-id-${first.id}`)).toHaveText(/^CPT-[0-9A-Z]{7}$/)
@@ -151,8 +183,8 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   await page.getByTestId(`plugin-proposal-accept-${first.id}`).click()
   const editor = page.getByTestId('plugin-proposals').getByTestId('plugin-proposal-editor')
   await expect(editor).toBeVisible()
-  await expect(editor.getByTestId('custom-pattern-msg-input')).toHaveValue('^timeout in step 1$')
-  await expect(editor.getByTestId('custom-pattern-trace-input')).toHaveValue('at step-1')
+  await expect(editor.getByTestId('custom-pattern-msg-input')).toHaveValue(first.messageRe)
+  await expect(editor.getByTestId('custom-pattern-trace-input')).toHaveValue(first.traceRe)
   await expect(editor.getByTestId('custom-pattern-delete')).toHaveCount(0)
   await editor.getByTestId('custom-pattern-accept').click()
   await confirmAccept(page)
@@ -162,7 +194,7 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   // the list re-read: the row left the group and reads as the human's
   await expect(page.getByTestId('plugin-proposals').getByTestId('tor-section-count')).toHaveText('2')
   await expect(page.getByTestId(`custom-patterns-row-${first.id}`)).toContainText('accepted by')
-  await expect(page.getByTestId(`custom-patterns-row-${first.id}`)).toContainText(`plugin ${pluginId} · rule-1`)
+  await expect(page.getByTestId(`custom-patterns-row-${first.id}`)).toContainText(`plugin ${pluginId} · ${first.ruleKey}`)
   await expect(page.getByTestId(`plugin-opt-in-consequence-${pluginId}`)).toHaveText('2 proposals waiting, about to be merged.')
   await clean('the accept')
 
