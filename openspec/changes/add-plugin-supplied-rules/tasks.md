@@ -812,7 +812,7 @@ table carrying the PUT's body;
       `just testf '^Test(ResolveRoute|PATScope|Scope)' ./internal/auth`
       green; a mutant that moves the PUT to `project-settings:write`
       turns the maintainer's column red.
-- [ ] 6. THE WEB (zone W: `web/src/components/defects/CustomPatternsSection.vue`,
+- [x] 6. THE WEB (zone W: `web/src/components/defects/CustomPatternsSection.vue`,
       `customPatterns.ts`, `CustomPatternEditor.vue`,
       `CustomRuleControls.vue`, `web/src/api/types.ts`, the specs and one
       journey). The lane loads `testorama-design` first (AGENTS.md rule
@@ -847,6 +847,134 @@ table carrying the PUT's body;
       _web-test` green (the specs and the journey), the law spec green,
       the screenshots as evidence; the mutant (a Delete verb rendered on
       a plugin-origin row) red in the spec.
+      DONE (2026-12-03, zone W; the first lane closed by the box's
+      first reset with seven files uncommitted in its clone and its
+      journey never run; finished by its continuation after the second
+      reset. In the clone `$HOME/.tmp-ci/r9w-clone`, the bot's commits:
+      `ee483bc9` (the predecessor's seven files, verified byte-identical
+      to its gold copies, plus the journey's two type errors), then
+      `12117842` and `4d940aae` (the journey: a goto before its first
+      readiness wait, each row's own key and pair read from the API, a
+      sweep of earlier runs' leftovers after the landing), `169d2bc6`
+      (the byline), `503cea92` (the row's two lines), `236d3140` (the
+      vocabulary gate), `a290c0ca` and `5782cee1` (the badge),
+      `7cf68681` (the indentation), this note. The logs
+      `$HOME/.tmp-ci/r9w-logs/`, the predecessor's
+      `$HOME/.tmp-ci/r9w-w/`; the report
+      `_work/briefs/impl-r9b-w.report.md`; the evidence
+      `_work/shots/r9w-5782cee1/` (96 shots: before/after pairs at
+      1440, 820 and 390, light and dark, and the surfaces after). THE
+      DESIGN BASIS (rule 8): the List archetype (`TorSection` over
+      `TorListRow`, the heading's count), the plugin state chip's
+      grammar for the badge (STYLEGUIDE.md, on the control fill at the
+      content floor), the settings archetype's boolean control
+      (`LabelKindRegistry.vue`'s `.offer`: a button `role="switch"` with
+      the word inside, `.on` the accent fill), the Settings autosave
+      model (add-ui-page-anatomy design 10: one write on the change,
+      no success toast, the answer read in place, a refusal at the
+      control), `ConsequenceStrip` for the revoke, `patternShortId`
+      under the ULID display law. WHAT LANDED: the proposals group (the
+      rows of lifecycle `proposed` or `auto_merged`, their badge
+      (`plugin <id> · <key>`, the id giving way before the key), their
+      author line, their `CPT-` id, the group's note stating the
+      guards); Accept (the editor prefilled, `Accept pattern`, POST
+      `/accept`, the 409 `pattern-not-a-proposal` in product words and
+      the list re-read; Delete absent on every plugin-origin row) and
+      Revoke (the strip's consequence, then POST `/revoke`); the main
+      list keeping accepted and revoked plugin rows with their badge
+      and author line, no verb at all on a revoked row; the switch
+      block (one switch per plugin, the facts, the consequence before
+      the flip, the disabled reason, the answer's true counts in a
+      status region, a refusal in an alert at the switch, the list
+      re-read after every flip); the byline counting patterns apart
+      from proposals; the model's types, verbs, refusal predicates,
+      copy, `canFlipPluginRules`, and the six audit labels. EACH
+      ORACLE, RED FIRST THEN GREEN: `pluginRuleOptIn.spec.ts` NEW, 15
+      failed | 1 passed on the base (`RED-pluginRuleOptIn.base.log`),
+      16 passed after; the proposals group's ten in
+      `defectsCustomPatterns.spec.ts`, 10 failed | 31 passed on the
+      base (`RED-defectsCustomPatterns.base.log`), 42 passed after
+      (the group, the badges, the verbs' calls and codes, the 409 on a
+      second accept, the mutant, the row's two lines, the byline, the
+      titles); the M7 ledger red (`g-zone-slice.log`), green after its
+      one line; the byline red (`50-byline-red.log`), the row's recipe
+      red (`90-recipe-red.log`), the titles red (`100-title-red.log`),
+      the vocabulary gate red on the predecessor's own spelled-out
+      assertion (`15-vocabulary.log`, first run), then "vocab: OK:
+      3042 files walked"; the journey red three times on a re-used
+      scratch (no goto; the order assumption; the held pair; the
+      re-proposal on reload), green on the final binary
+      (`21-journey-pluginRules.log`). THE MUTANTS (the predecessor's,
+      each red on its oracle, each planting restored byte-identical to
+      the gold copies, `cmp`): A, a Delete verb on a plugin-origin row
+      (the task's named mutant: `mutant-A.log`); B, the switch not
+      disabled for a reader who cannot flip it (`mutant-B.log`); C, a
+      success toast on the flip (`mutant-C.log`); D, Edit, the toggle
+      and the backfill on a proposal row (`mutant-D.log`); E, the
+      result line reading the count at the last read (`mutant-E.log`).
+      THE GATES, SEQUENCED UNDER THE OWNER'S CPU RULE (2026-12-03):
+      vue-tsc EXIT 0 (`10-vue-tsc.log`, `80-vue-tsc-final.log`, and in
+      `130-web-build.log`); eslint 523 warnings, 0 errors, the base's
+      own count, none in the zone's files (`152-eslint-final.log`);
+      the law spec 94 passed | 2 skipped, 0 pending licences
+      (`102-law-spec-after-title.log`); the zone slice (the Defects
+      family and the opt-in spec, 34 files) 557 passed | 1 expected
+      fail on `12117842` (`30-zone-slice.log`; on the final tree the
+      same files ride the full check below); the journey through the
+      real API
+      against the recipe's scratch server, one worker
+      (`21-journey-pluginRules.log`); THE FULL `just check web` ONCE
+      (`141-check-web.log`, 539 s): token-lint OK, the vocabulary gate
+      OK, the quarantine gate OK, vue-tsc OK, vitest 2 failed | 3947
+      passed | 132 expected fail | 2 skipped over 283 files, no load
+      flake; its lint leg was skipped by the red, so eslint ran alone
+      (above). THE TWO REDS ARE THE BASE'S OWN, neither reading a zone
+      W file: `mobileReportCompact` (a `RegistryRow.vue` media rule)
+      and `reportBackNavigation` (jsdom's "navigation to another
+      Document"); the A/B on the pristine base `ad55f89a` reads the
+      same two lines, 2 failed | 45 passed (`150-ab-base-two-reds.log`).
+      THE SHARED FILE: `web/tests/defectsFloorsFx.spec.ts` carries lane
+      D's M6 quarantine lift (`e44d7b5b` on the branch) and this zone's
+      one ledger line in disjoint hunks (the trial merge reads no
+      conflict marker: `160-merge-tree.txt`). NOT EDITED, BY RULING:
+      `CustomRuleControls.vue` (it is the 2x2 block and holds no
+      activity label; no audit feed exists in the SPA, so the six
+      labels are a vocabulary in `customPatterns.ts`, as this task
+      words it) and `web/src/api/types.ts` (the wire types live beside
+      `CustomPattern`; `MeProfile` is consumed as is); `collab.ts`
+      (outside the zone: the switch's client predicate lives in the
+      model and mirrors its `canTriageDefects`). RULINGS THE SPEC LEFT
+      TO THE ZONE (for the reviews): (a) accepted and revoked plugin
+      rows stay in the MAIN list, the group holds the proposed and the
+      auto-merged only, and a revoked row offers no verb (a PATCH would
+      409, a DELETE would hand the content back as a fresh proposal at
+      the plugin's next spawn, R-R8, the reason no plugin-origin row
+      offers Delete); (b) the switch rides the archetype's control at
+      its size (36x20 at every width): a 390 tap target for the UI
+      review to rule on; (c) the client predicate grants the flip to
+      the admin's and the org owner's wildcards and to the
+      anonymous-admin, the server final on every click; (d) the count
+      before the flip is the opt-in read's at the last read, read
+      beside the patterns list in one `Promise.all`; a failed opt-in
+      read leaves the rules whole and the switches in an error state
+      with a retry; (e) the proposal row reads `[id, title]` then
+      `[meta, actions]`: the pair alone on the first line (the
+      evidence showed "msg ^tim..." beside two verbs at every width in
+      the section's 350px pane), the provenance giving way in the order
+      fact, author, badge, each ellipsizing on its own, the whole text
+      on the title; (f) the byline: "1 pattern · they match before
+      generated signatures · 3 plugin proposals", and only proposals
+      read "3 plugin proposals · none matches until accepted"; (g) the
+      journey's fixture: a new plugin per run registered by appending
+      to the scratch config (the recipe's hot reload spawns it), its
+      own leftovers swept through the product's verbs, never the
+      seed's data, AFTER the landing (the reload re-books every running
+      rules plugin). FOR THE CODE REVIEW, A PRODUCTION COROLLARY OF
+      (g): the API keeps DELETE on an accepted plugin row, and a
+      running plugin re-proposes the deleted content at its next spawn
+      as a fresh `proposed` row; the UI never offers that verb on a
+      plugin-origin row. NOT RUN: the whole `just journey` suite (this
+      journey alone) and the Go gates (not this zone's).
 - [ ] 7. THE CODE REVIEW (opus, `review-high`, fresh context, against
       the diff of tasks 1 to 6 and this spec; the advice's own tier for
       a security-adjacent trust boundary). It reads: every refused-by-
