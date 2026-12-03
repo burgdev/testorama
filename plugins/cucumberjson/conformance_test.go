@@ -29,7 +29,7 @@ func TestConformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest, err := os.ReadFile(filepath.Join(wd, "plugin.yaml"))
+	manifest, err := os.ReadFile(filepath.Join(wd, "plugin.yaml")) //nolint:gosec // G304: the test's own working directory (os.Getwd, the package dir of the checkout) and the constant manifest name (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}

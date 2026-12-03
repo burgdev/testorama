@@ -210,16 +210,16 @@ func (f *fileStateStore) Save(s *state) error {
 	// returning" contract (the ack that follows claims the evidence is
 	// on disk) would be a lie. (The rename itself stays atomic; a
 	// fresh-start Load self-heals anything short of that.)
-	fh, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	fh, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: f.path is the operator's configuration: the credential's state_path (plugins.yaml, delivered by the host over config.deliver), else state.json under the host-provided TESTORAMA_PLUGIN_DIR (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}
 	if _, err := fh.Write(raw); err != nil {
-		fh.Close()
+		_ = fh.Close() // an abort path: the write's own error is returned; the close only releases the descriptor (fix-lint-gosec, R-LG-2)
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}
 	if err := fh.Sync(); err != nil {
-		fh.Close()
+		_ = fh.Close() // an abort path: the sync's own error is returned; the close only releases the descriptor (fix-lint-gosec, R-LG-2)
 		return fmt.Errorf("sync %s: %w", tmp, err)
 	}
 	if err := fh.Close(); err != nil {

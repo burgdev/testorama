@@ -54,7 +54,7 @@ func writeTree(t *testing.T, files map[string]string) string {
 	dir := t.TempDir()
 	for name, body := range files {
 		full := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(full, []byte(body), 0o600); err != nil {
@@ -120,7 +120,7 @@ func readResults(t *testing.T, scratch string) []map[string]any {
 		if !strings.HasSuffix(e.Name(), "-result.json") {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(scratch, e.Name()))
+		raw, err := os.ReadFile(filepath.Join(scratch, e.Name())) //nolint:gosec // G304: the test's own scratch (t.TempDir()) joined with a DirEntry name ReadDir listed from that same scratch, a base name without a separator (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -194,7 +194,7 @@ func TestConvertSuitesDialectMapping(t *testing.T) {
 		t.Errorf("suite timestamp not anchored: %v", first["start"])
 	}
 	// Suite properties → environment.properties.
-	env, err := os.ReadFile(filepath.Join(scratch, "environment.properties"))
+	env, err := os.ReadFile(filepath.Join(scratch, "environment.properties")) //nolint:gosec // G304: the test's own scratch (t.TempDir()) and a constant name the convert wrote (fix-lint-gosec, R-LG-4)
 	if err != nil || !strings.Contains(string(env), "browser=chromium") {
 		t.Fatalf("environment.properties wrong: %q %v", env, err)
 	}
@@ -438,7 +438,7 @@ func buildSelf(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	out := filepath.Join(dir, "junit")
-	cmd := exec.Command("go", "build", "-o", out, ".")
+	cmd := exec.Command("go", "build", "-o", out, ".") //nolint:gosec // G204: the suite's own go build of the plugin under test (cmd.Dir the package dir) into the test's temp dir (fix-lint-gosec, R-LG-6)
 	cmd.Dir = mustwd()
 	if raw, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, raw)

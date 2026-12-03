@@ -19,7 +19,7 @@ const (
 	keyAPIURL                = "api_url"
 	keyAPIKey                = "api_key"
 	keyAutoResolveAfterRuns  = "auto_resolve_after_runs"
-	keyFlakyCountsAsPass     = "flaky_counts_as_pass"
+	keyFlakyCountsAsPass     = "flaky_counts_as_pass" //nolint:gosec // G101: the identifier's word Pass matched gosec's credential pattern; the value is the NAME of the credential's config key, delivered at runtime by the host over config.deliver, never a credential (fix-lint-gosec, R-LG-9)
 	keyResolveOnIssueClosed  = "resolve_on_issue_closed"
 	keyIssueClosedStates     = "issue_closed_states"
 	keyEnabled               = "enabled"

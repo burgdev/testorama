@@ -77,7 +77,7 @@ func newHarness(ctx context.Context, repo, dir, project string, port int, reps i
 		ingestWait: ingestWait,
 	}
 	for _, sub := range []string{"bin", "data", "gen", "logs"} {
-		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil { //nolint:gosec // G703: dir is the harness's own scratch root (the user's -dir flag, else $TMPDIR/testorama-audit) and sub a constant of the literal list (fix-lint-gosec, R-LG-4)
 			return nil, err
 		}
 	}
@@ -118,7 +118,7 @@ func (h *harness) build(ctx context.Context) error {
 	sha, _ := h.gitSHA(ctx)
 	ver := "audit-" + sha
 	build := func(out, pkg string, ldflags string) error {
-		c := exec.CommandContext(ctx, "go", "build", "-ldflags", ldflags, "-o", out, pkg)
+		c := exec.CommandContext(ctx, "go", "build", "-ldflags", ldflags, "-o", out, pkg) //nolint:gosec // G204: the harness's own build: go build of two constant package paths of the -repo checkout into the scratch bin dir (fix-lint-gosec, R-LG-6)
 		c.Dir = h.repo
 		c.Env = os.Environ()
 		var buf strings.Builder
@@ -138,7 +138,7 @@ func (h *harness) build(ctx context.Context) error {
 // The command is the harness's own and belongs to the run: it takes the
 // run's context.
 func (h *harness) gitSHA(ctx context.Context) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", "-C", h.repo, "rev-parse", "--short", "HEAD").Output()
+	out, err := exec.CommandContext(ctx, "git", "-C", h.repo, "rev-parse", "--short", "HEAD").Output() //nolint:gosec // G204: the harness's own git rev-parse on the -repo checkout, a constant argv (fix-lint-gosec, R-LG-6)
 	if err != nil {
 		return "unknown", err
 	}
@@ -149,14 +149,18 @@ func (h *harness) gitSHA(ctx context.Context) (string, error) {
 // fs storage under the scratch dir — the journey recipe's shape) and
 // waits for /healthz.
 func (h *harness) startServer(ctx context.Context) error {
-	logf, err := os.OpenFile(filepath.Join(h.dir, "logs", "serve.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	// 0600: the scratch server's log, the harness's own file under its
+	// 0700 scratch root (the child inherits the descriptor, never the
+	// path); the operator who ran the audit reads it (fix-lint-gosec,
+	// R-LG-3).
+	logf, err := os.OpenFile(filepath.Join(h.dir, "logs", "serve.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
 	// The scratch server belongs to the run and runs on its context (where
 	// that is ever cancelled, the context's kill ends it); the graceful
 	// stop is stopServer's Interrupt.
-	cmd := exec.CommandContext(ctx, h.binServer, "serve")
+	cmd := exec.CommandContext(ctx, h.binServer, "serve") //nolint:gosec // G204: the harness's own server, the binary it built into the scratch bin dir (build above), a constant argv (fix-lint-gosec, R-LG-6)
 	cmd.Env = append(os.Environ(),
 		"TESTORAMA_ADDR="+strings.TrimPrefix(h.baseURL, "http://"),
 		"TESTORAMA_DB=sqlite://"+h.dbPath,
@@ -402,7 +406,7 @@ func parseKB(line string) int64 {
 // stdout/stderr tee to a per-name log under <dir>/logs/.
 func (h *harness) runTimed(ctx context.Context, name string, env []string, arg ...string) (time.Duration, int64, error) {
 	logPath := filepath.Join(h.dir, "logs", sanitize(name)+".log")
-	lf, err := os.Create(logPath)
+	lf, err := os.Create(logPath) //nolint:gosec // G304: h.dir is the harness's own scratch root (the -dir flag, else $TMPDIR/testorama-audit) and the name a sanitized literal of the harness (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -412,7 +416,7 @@ func (h *harness) runTimed(ctx context.Context, name string, env []string, arg .
 
 	ctx, cancel := context.WithTimeout(ctx, h.ingestWait)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, arg[0], arg[1:]...)
+	cmd := exec.CommandContext(ctx, arg[0], arg[1:]...) //nolint:gosec // G204: the harness's own children: every caller's arg[0] is a binary the harness built (binServer, binGen), the argv the harness's own literals and scratch paths (gen, ingest, probeGC) (fix-lint-gosec, R-LG-6)
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = w, w
 	start := time.Now()

@@ -30,7 +30,7 @@ import (
 // probeJUnitFile reports whether one file holds a JUnit-shaped XML
 // document, reading at most cap bytes (the detect bound).
 func probeJUnitFile(path string, capBytes int64) (bool, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: path is the host-handed source: format.detect or format.convert's path, importfmt's staged source (a local import location's root, or the service's own MkdirTemp staging dir), or an entry WalkDir listed under it; the plugin is the host's own subprocess (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return false, err
 	}
@@ -221,7 +221,7 @@ func convert(p convertParams, cancelled func() bool, prog func(done, total int))
 		if !ok {
 			continue // sibling .xml that is not JUnit (coverage.xml etc.)
 		}
-		data, rerr := os.ReadFile(src)
+		data, rerr := os.ReadFile(src) //nolint:gosec // G304: src is p.Path, the host-handed staged source (probeJUnitFile's directive names it), or that root joined with an entry WalkDir listed under it (fix-lint-gosec, R-LG-4)
 		if rerr != nil {
 			out.Warnings = append(out.Warnings, fmt.Sprintf("skipped %s: %v", rel, rerr))
 			continue

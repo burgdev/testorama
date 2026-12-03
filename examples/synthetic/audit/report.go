@@ -94,7 +94,9 @@ func (h *harness) writeJSON(ctx context.Context, s snapshotT) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(h.dir, "results.json"), b, 0o644)
+	// 0600: the audit's own JSON snapshot under its 0700 scratch root;
+	// the operator who ran the audit reads it (fix-lint-gosec, R-LG-3).
+	return os.WriteFile(filepath.Join(h.dir, "results.json"), b, 0o600)
 }
 
 func (a *audit) snapshot() snapshotT {
