@@ -591,8 +591,12 @@ closeout is the opus cross-surface pass (task 5).
       test-only P2, folded: `ModeSwitch` type-only, byte-identical
       compiled output; the head's move sound; the lifted rows' mutants
       red; the 390 pin reads the template's AST). THE SEVEN RULINGS
-      recorded in design 10. THE FULL `just check web` AT THE LANDING:
-      its line in the ledger.
+      recorded in design 10. THE FULL `just check web`: the lane's (on
+      8fd1c15d and 3fcd2f52) and both reviewers' gates stand with the
+      base's two reds alone; THE MASTER'S at the landing ran at load 60
+      (seven lanes in their test phases) and is not evidence: the
+      committed-tree re-check is OWED to the quiet window (the owner's
+      ruling 5 of 2026-12-03).
       
 **3.A2 LANDED (2026-12-03, the master).** The lane 1a3a9cb5 at bc29e03d
       (round 0), its fix rounds 4b0f6ae5 (a4259e16: the `hang` on
