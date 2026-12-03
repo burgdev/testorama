@@ -614,10 +614,12 @@ function pairWords(row: CustomPattern): string {
             <template v-if="isPluginOrigin(row)">
               <span
                 class="cps-prov"
+                :title="provenanceWords(row)"
                 :data-testid="`custom-patterns-provenance-${row.id}`"
               >{{ provenanceWords(row) }}</span>
               <span
                 class="cps-author"
+                :title="authorLine(row)"
                 :data-testid="`custom-patterns-author-${row.id}`"
               >{{ authorLine(row) }}</span>
             </template>
@@ -832,10 +834,12 @@ function pairWords(row: CustomPattern): string {
                   <span class="cps-pmeta">
                     <span
                       class="cps-prov"
+                      :title="provenanceWords(row)"
                       :data-testid="`plugin-proposal-badge-${row.id}`"
                     >{{ provenanceWords(row) }}</span>
                     <span
                       class="cps-author"
+                      :title="authorLine(row)"
                       :data-testid="`plugin-proposal-author-${row.id}`"
                     >{{ authorLine(row) }}</span>
                     <span

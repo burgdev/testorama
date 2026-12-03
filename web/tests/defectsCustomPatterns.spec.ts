@@ -679,8 +679,13 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     for (const r of rows) expect(r.classes()).toContain('tor-list-row')
     // the badge names the plugin id and the key; the id under the display law
     const first = w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]')
-    expect(first.find('[data-testid="plugin-proposal-badge-cpt_01PROP0000000000000000000"]').text()).toBe('plugin rules.demo · rule-1')
+    const badge = first.find('[data-testid="plugin-proposal-badge-cpt_01PROP0000000000000000000"]')
+    expect(badge.text()).toBe('plugin rules.demo · rule-1')
+    // the badge may ellipsize on a long plugin id (a 350px pane): its whole
+    // text and the author line's ride the title (the display law's twin)
+    expect(badge.attributes('title')).toBe('plugin rules.demo · rule-1')
     expect(first.find('[data-testid="plugin-proposal-author-cpt_01PROP0000000000000000000"]').text()).toBe('author: plugin')
+    expect(first.find('[data-testid="plugin-proposal-author-cpt_01PROP0000000000000000000"]').attributes('title')).toBe('author: plugin')
     const id = first.find('[data-testid="plugin-proposal-id-cpt_01PROP0000000000000000000"]')
     expect(id.text()).toBe('CPT-0000000')
     expect(id.attributes('title')).toBe('cpt_01PROP0000000000000000000')
@@ -847,6 +852,8 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     const r = w.find('[data-testid="custom-patterns-row-cpt_01ACC000000000000000000000"]')
     expect(r.exists()).toBe(true)
     expect(r.find('[data-testid="custom-patterns-provenance-cpt_01ACC000000000000000000000"]').text()).toBe('plugin rules.demo · rule-1')
+    expect(r.find('[data-testid="custom-patterns-provenance-cpt_01ACC000000000000000000000"]').attributes('title')).toBe('plugin rules.demo · rule-1')
+    expect(r.find('[data-testid="custom-patterns-author-cpt_01ACC000000000000000000000"]').attributes('title')).toBe('accepted by developer')
     expect(r.find('[data-testid="custom-patterns-author-cpt_01ACC000000000000000000000"]').text()).toBe('accepted by developer')
     // the human's verbs apply (an accepted row is the human's), the Delete does not
     expect(r.find('[data-testid="custom-patterns-edit-cpt_01ACC000000000000000000000"]').exists()).toBe(true)
