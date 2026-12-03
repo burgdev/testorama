@@ -8,6 +8,7 @@ package plugin
 // package compilable elsewhere.
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 )
@@ -15,3 +16,7 @@ import (
 func setNewProcessGroup(*exec.Cmd) {}
 
 func killProcessGroup(p *os.Process) error { return p.Kill() }
+
+// processGroupGone reports whether the single-PID kill's error means
+// there was nothing left to kill (the process was already reaped).
+func processGroupGone(err error) bool { return errors.Is(err, os.ErrProcessDone) }

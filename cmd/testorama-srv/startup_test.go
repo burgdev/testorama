@@ -15,6 +15,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -32,6 +33,14 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 )
+
+// drainBody reads a probe response to its end and closes it: the copy
+// is a drain (its error is the probe's, already read from the status)
+// and the close follows a body read to its end.
+func drainBody(resp *http.Response) {
+	_, _ = io.Copy(io.Discard, resp.Body) // a drain: the status was the probe's answer
+	_ = resp.Body.Close()                 // read to its end
+}
 
 // startPG boots one Postgres for the budget + jobs tests (migrated by
 // the TEST process: serve boots with migrations OFF by default — the
@@ -251,8 +260,7 @@ func TestSrvStartupBudget(t *testing.T) {
 	for time.Now().Before(deadline) {
 		if !healthzSeen {
 			if resp, err := client.Get(base + "/healthz"); err == nil {
-				io.Copy(io.Discard, resp.Body)
-				resp.Body.Close()
+				drainBody(resp)
 				if resp.StatusCode == http.StatusOK {
 					healthzSeen = true
 				}
@@ -260,8 +268,7 @@ func TestSrvStartupBudget(t *testing.T) {
 		}
 		resp, err := client.Get(base + "/readyz")
 		if err == nil {
-			io.Copy(io.Discard, resp.Body)
-			resp.Body.Close()
+			drainBody(resp)
 			if resp.StatusCode == http.StatusOK {
 				readyAt = time.Now()
 				break
@@ -328,7 +335,8 @@ func TestSrvJobsOneShotPG(t *testing.T) {
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
 		code := 0
-		if ee, ok := err.(*exec.ExitError); ok {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) { // exec.Cmd.Wait answers the ExitError bare (exec.go)
 			code = ee.ExitCode()
 		} else if err != nil {
 			t.Fatalf("run jobs: %v", err)
@@ -394,8 +402,7 @@ func TestSrvPortBinding(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if resp, err := client.Get(base + "/healthz"); err == nil {
-			io.Copy(io.Discard, resp.Body)
-			resp.Body.Close()
+			drainBody(resp)
 			up = resp.StatusCode == http.StatusOK
 			if up {
 				break
@@ -408,8 +415,7 @@ func TestSrvPortBinding(t *testing.T) {
 	}
 	// readyz must be the honest "starting" 503 — the DB is unreachable.
 	if resp, err := client.Get(base + "/readyz"); err == nil {
-		io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
+		drainBody(resp)
 		if resp.StatusCode != http.StatusServiceUnavailable {
 			t.Errorf("readyz during heavy init: %d, want 503 starting", resp.StatusCode)
 		}
@@ -436,8 +442,7 @@ func TestSrvPortBinding(t *testing.T) {
 	deadline = time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if resp, err := client.Get(base2 + "/healthz"); err == nil {
-			io.Copy(io.Discard, resp.Body)
-			resp.Body.Close()
+			drainBody(resp)
 			up2 = resp.StatusCode == http.StatusOK
 			if up2 {
 				break
@@ -449,8 +454,7 @@ func TestSrvPortBinding(t *testing.T) {
 		t.Fatalf("TESTORAMA_ADDR did not win over PORT (nothing on %s)", base2)
 	}
 	if resp, err := client.Get(base + "/healthz"); err == nil {
-		io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
+		drainBody(resp)
 		if resp.StatusCode == http.StatusOK {
 			t.Errorf("the first server's port answered for the second boot — PORT overrode TESTORAMA_ADDR")
 		}

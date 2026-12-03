@@ -130,6 +130,9 @@ func (h *planeHarness) triageNotes(t *testing.T) []string {
 		_ = rows.Scan(&n)
 		out = append(out, n)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return out
 }
 
@@ -244,7 +247,8 @@ func TestPlaneWebhookIn(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "signature") {
 		t.Fatalf("unsigned webhook: %v", err)
 	}
-	if apiErr, ok := err.(*ingest.APIError); !ok || apiErr.Status != 401 {
+	apiErr := &ingest.APIError{}
+	if ok := errors.As(err, &apiErr); !ok || apiErr.Status != 401 { // the plane answers the typed error bare
 		t.Fatalf("unsigned webhook must be a 401 APIError, got %v", err)
 	}
 }

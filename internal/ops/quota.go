@@ -702,16 +702,16 @@ func quotaWalkAttachments(ctx context.Context, d *db.DB, view RetentionView, opt
 		for rows.Next() {
 			var c cand
 			if serr := rows.Scan(&c.id, &c.project, &c.name, &c.mime, &c.hash, &c.caseName, &c.storedAt, &c.size); serr != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the page loop: a defer would stack one close per page until the function returns
 				return false, serr
 			}
 			cands = append(cands, c)
 		}
 		if rerr := rows.Err(); rerr != nil {
-			rows.Close()
+			_ = rows.Close()
 			return false, rerr
 		}
-		rows.Close()
+		_ = rows.Close()
 		if len(cands) == 0 {
 			return false, nil // tier exhausted, still over
 		}
@@ -813,17 +813,17 @@ func quotaWalkRawTier(ctx context.Context, d *db.DB, opts QuotaOptions, s *Quota
 			var id string
 			var created int64
 			if serr := rows.Scan(&id, &created); serr != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the page loop: a defer would stack one close per page until the function returns
 				return serr
 			}
 			ids = append(ids, id)
 			lastCreated, lastID = created, id
 		}
 		if rerr := rows.Err(); rerr != nil {
-			rows.Close()
+			_ = rows.Close()
 			return rerr
 		}
-		rows.Close()
+		_ = rows.Close()
 		if len(ids) == 0 {
 			return nil // tier exhausted, still over
 		}
@@ -881,16 +881,16 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 		for rows.Next() {
 			var c cand
 			if serr := rows.Scan(&c.id, &c.project, &c.caseName, &c.createdAt, &c.testRun); serr != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the page loop: a defer would stack one close per page until the function returns
 				return false, serr
 			}
 			cands = append(cands, c)
 		}
 		if rerr := rows.Err(); rerr != nil {
-			rows.Close()
+			_ = rows.Close()
 			return false, rerr
 		}
-		rows.Close()
+		_ = rows.Close()
 		if len(cands) == 0 {
 			return false, nil // ladder exhausted, still over → unreachable
 		}
@@ -908,16 +908,16 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 			for attRows.Next() {
 				var a attRef
 				if serr := attRows.Scan(&a.name, &a.mime, &a.orgID, &a.hash); serr != nil {
-					attRows.Close()
+					_ = attRows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the candidate loop: a defer would stack one close per candidate until the function returns
 					return false, serr
 				}
 				atts = append(atts, a)
 			}
 			if rerr := attRows.Err(); rerr != nil {
-				attRows.Close()
+				_ = attRows.Close()
 				return false, rerr
 			}
-			attRows.Close()
+			_ = attRows.Close()
 			protected := false
 			for _, a := range atts {
 				if act := evalRules(view.RulesFor(c.project), a.name, a.mime, c.caseName); act != nil && act.keep {

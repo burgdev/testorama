@@ -2,6 +2,7 @@ package apiversion
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"reflect"
 	"testing"
@@ -82,8 +83,8 @@ func TestResolveOrderMatrix(t *testing.T) {
 	}
 	// unknown header → 400-class error with the supported list (no floor)
 	_, err = r.Resolve("1999-01-01", "")
-	uns, ok := err.(*UnsupportedError)
-	if !ok {
+	var uns *UnsupportedError
+	if ok := errors.As(err, &uns); !ok { // Resolve answers the typed error bare
 		t.Fatalf("want UnsupportedError, got %T %v", err, err)
 	}
 	if uns.Requested != "1999-01-01" || !reflect.DeepEqual(uns.Supported, []string{"2024-03-01", "2024-09-01", "latest"}) {
@@ -91,8 +92,7 @@ func TestResolveOrderMatrix(t *testing.T) {
 	}
 	// header naming a removed version is also rejected (explicit = no floor)
 	_, err = r.Resolve("2023-06-01", "")
-	uns, ok = err.(*UnsupportedError)
-	if !ok || !uns.Removed {
+	if ok := errors.As(err, &uns); !ok || !uns.Removed {
 		t.Fatalf("removed header: want UnsupportedError{Removed}, got %v", err)
 	}
 }

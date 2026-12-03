@@ -52,7 +52,7 @@ type scratchResultDoc struct {
 func validateScratch(dir string, summary *FormatConvertResult, maxFiles int, maxFileBytes, maxTotalBytes int64) ([]string, map[string]int64, error) {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: reading scratch dir: %v", ErrScratchInvalid, err)
+		return nil, nil, fmt.Errorf("%w: reading scratch dir: %w", ErrScratchInvalid, err)
 	}
 	reject := func(format string, args ...any) error {
 		return fmt.Errorf("%w: %s", ErrScratchInvalid, fmt.Sprintf(format, args...))

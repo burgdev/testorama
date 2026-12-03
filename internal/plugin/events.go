@@ -146,7 +146,7 @@ func (d *EventDispatcher) Deliver(ctx context.Context, pluginID string, params E
 	j := &eventJob{ctx: ctx, params: params, done: make(chan eventJobResult, 1)}
 	if err := d.admit(ctx, lane, j); err != nil {
 		d.noteDropped(lane.id, err)
-		return EventDeliverResult{}, fmt.Errorf("%w: plugin %s: %v", ErrDropped, lane.id, err)
+		return EventDeliverResult{}, fmt.Errorf("%w: plugin %s: %w", ErrDropped, lane.id, err)
 	}
 	out := <-j.done
 	return out.res, out.err

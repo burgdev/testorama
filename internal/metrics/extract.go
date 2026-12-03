@@ -554,6 +554,7 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	type agg struct {
 		unit    string // unit of the LAST point (latest captured_at)
 		cnt     int64
@@ -568,7 +569,6 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 		var value sql.NullFloat64
 		var captured int64
 		if err := rows.Scan(&unit, &typ, &value, &captured, &identity); err != nil {
-			_ = rows.Close()
 			return err
 		}
 		a, ok := byIdentity[identity]
@@ -590,10 +590,8 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 		}
 	}
 	if err := rows.Err(); err != nil {
-		_ = rows.Close()
 		return err
 	}
-	_ = rows.Close()
 
 	for _, identity := range order {
 		a := byIdentity[identity]
@@ -643,19 +641,17 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 	if err != nil {
 		return err
 	}
+	defer krows.Close()
 	for krows.Next() {
 		var identity string
 		if err := krows.Scan(&identity); err != nil {
-			_ = krows.Close()
 			return err
 		}
 		keep[identity] = true
 	}
 	if err := krows.Err(); err != nil {
-		_ = krows.Close()
 		return err
 	}
-	_ = krows.Close()
 	var dead []string
 	srows, serr := tx.QueryContext(ctx, x.db.Rebind(
 		`SELECT identity_json FROM metric_run_summaries
@@ -664,10 +660,10 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 	if serr != nil {
 		return serr
 	}
+	defer srows.Close()
 	for srows.Next() {
 		var identity string
 		if err := srows.Scan(&identity); err != nil {
-			_ = srows.Close()
 			return err
 		}
 		if !keep[identity] {
@@ -675,10 +671,8 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 		}
 	}
 	if err := srows.Err(); err != nil {
-		_ = srows.Close()
 		return err
 	}
-	_ = srows.Close()
 	// Chunked IN-delete keeps the placeholder count portable on both
 	// dialects; a tuple's identities are bounded by the cardinality cap.
 	for start := 0; start < len(dead); start += batchChunk {

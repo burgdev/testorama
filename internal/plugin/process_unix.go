@@ -9,6 +9,7 @@ package plugin
 // kill would orphan them.
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"syscall"
@@ -25,3 +26,8 @@ func setNewProcessGroup(cmd *exec.Cmd) {
 func killProcessGroup(p *os.Process) error {
 	return syscall.Kill(-p.Pid, syscall.SIGKILL)
 }
+
+// processGroupGone reports whether killProcessGroup's error means the
+// group was already empty (ESRCH): the leader is reaped, nothing was
+// left to kill, which is the usual exit and not a failure.
+func processGroupGone(err error) bool { return errors.Is(err, syscall.ESRCH) }

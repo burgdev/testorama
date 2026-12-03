@@ -23,16 +23,24 @@ func pipeServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/projects/acme/testruns", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"data":[{"id":"l1","title":"nightly","lifecycle":"finished","verdict":"failed","counters":{"total":1,"newFails":1}}],"page":{"total":1}}`))
+		if _, err := w.Write([]byte(`{"data":[{"id":"l1","title":"nightly","lifecycle":"finished","verdict":"failed","counters":{"total":1,"newFails":1}}],"page":{"total":1}}`)); err != nil {
+			t.Errorf("fixture response: %v", err)
+		}
 	})
 	mux.HandleFunc("/api/v1/projects/acme/testruns/l1", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"data":{"id":"l1","title":"nightly","lifecycle":"finished","verdict":"failed","counters":{"total":1,"newFails":1},"properties":{}}}`))
+		if _, err := w.Write([]byte(`{"data":{"id":"l1","title":"nightly","lifecycle":"finished","verdict":"failed","counters":{"total":1,"newFails":1},"properties":{}}}`)); err != nil {
+			t.Errorf("fixture response: %v", err)
+		}
 	})
 	mux.HandleFunc("/api/v1/projects/acme/testruns/l1/results", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"data":[{"id":"r1","fullName":"acme.Login","status":"failed","duration":10,"message":"boom"}],"page":{"total":1}}`))
+		if _, err := w.Write([]byte(`{"data":[{"id":"r1","fullName":"acme.Login","status":"failed","duration":10,"message":"boom"}],"page":{"total":1}}`)); err != nil {
+			t.Errorf("fixture response: %v", err)
+		}
 	})
 	mux.HandleFunc("/api/v1/projects/acme/testruns/l1/results/r1/document", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"id":"r1","name":"Login","status":"failed","steps":[{"name":"submit","status":"failed","steps":[]}]}`))
+		if _, err := w.Write([]byte(`{"id":"r1","name":"Login","status":"failed","steps":[{"name":"submit","status":"failed","steps":[]}]}`)); err != nil {
+			t.Errorf("fixture response: %v", err)
+		}
 	})
 	return httptest.NewServer(mux)
 }
@@ -63,9 +71,13 @@ func TestProgramOpensDetailOnEnter(t *testing.T) {
 	// wait for the list to land, then open the detail; ctrl+c quits from
 	// any view (q in the detail pane pops back to the list instead).
 	time.Sleep(500 * time.Millisecond)
-	pw.Write([]byte("\r"))
+	if _, err := pw.Write([]byte("\r")); err != nil {
+		t.Errorf("input enter: %v", err)
+	}
 	time.Sleep(500 * time.Millisecond)
-	pw.Write([]byte("\x03"))
+	if _, err := pw.Write([]byte("\x03")); err != nil {
+		t.Errorf("input ctrl+c: %v", err)
+	}
 	done.Wait()
 	pw.Close()
 
@@ -106,11 +118,17 @@ func TestProgramDrillsToResultDetail(t *testing.T) {
 		}
 	}()
 	time.Sleep(500 * time.Millisecond)
-	pw.Write([]byte("\r"))
+	if _, err := pw.Write([]byte("\r")); err != nil {
+		t.Errorf("input enter: %v", err)
+	}
 	time.Sleep(600 * time.Millisecond)
-	pw.Write([]byte("\r"))
+	if _, err := pw.Write([]byte("\r")); err != nil {
+		t.Errorf("input enter: %v", err)
+	}
 	time.Sleep(600 * time.Millisecond)
-	pw.Write([]byte("\x03"))
+	if _, err := pw.Write([]byte("\x03")); err != nil {
+		t.Errorf("input ctrl+c: %v", err)
+	}
 	done.Wait()
 	pw.Close()
 

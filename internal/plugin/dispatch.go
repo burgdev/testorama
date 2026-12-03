@@ -209,7 +209,7 @@ func (t dispatchedTransform) Apply(ctx context.Context, results []model.Result) 
 	j := &dispatchJob{ctx: ctx, results: results, done: make(chan error, 1)}
 	if err := d.admit(ctx, t.lane, j); err != nil {
 		d.noteDropped(t.lane.id, err)
-		return fmt.Errorf("%w: plugin %s: %v", ErrDropped, t.lane.id, err)
+		return fmt.Errorf("%w: plugin %s: %w", ErrDropped, t.lane.id, err)
 	}
 	return <-j.done
 }

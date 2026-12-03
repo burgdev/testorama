@@ -184,6 +184,7 @@ func TestExtractAllowlistGating(t *testing.T) {
 	setMode(t, d, ModeAuto, DimRule{Key: "device", Class: DimIdentity})
 	x.Extract(context.Background(), "p1", "l1", []Attachment{longCSVAtt(), att2})
 	r := rows(t, d, `SELECT DISTINCT identity_json FROM metric_rows WHERE name = 'boot_ms' ORDER BY identity_json`)
+	defer r.Close() // the helper hands the rows over; the caller closes
 	var ids []string
 	for r.Next() {
 		if err := r.Scan(&identity); err != nil {
@@ -191,7 +192,9 @@ func TestExtractAllowlistGating(t *testing.T) {
 		}
 		ids = append(ids, identity)
 	}
-	r.Close()
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(ids) != 2 {
 		t.Fatalf("identity dim must partition: identities=%v", ids)
 	}
@@ -530,6 +533,7 @@ func TestExtractWideCSVTimeOffset(t *testing.T) {
 		t.Fatalf("wide CSV rows must be dense")
 	}
 	r := rows(t, d, `SELECT captured_at FROM metric_rows ORDER BY captured_at`)
+	defer r.Close() // the helper hands the rows over; the caller closes
 	var ts []int64
 	for r.Next() {
 		var v int64
@@ -538,7 +542,9 @@ func TestExtractWideCSVTimeOffset(t *testing.T) {
 		}
 		ts = append(ts, v)
 	}
-	r.Close()
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(ts) != 2 || ts[0] != 1700000100000 || ts[1] != 1700000100500 {
 		t.Fatalf("captured_at offsets wrong: %v", ts)
 	}

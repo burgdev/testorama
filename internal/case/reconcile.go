@@ -104,16 +104,15 @@ func (m *Maintainer) reconcileScan(ctx context.Context, epsilon float64, detailL
 	if err != nil {
 		return nil, nil, fmt.Errorf("reconcile: list cases: %w", err)
 	}
+	defer rows.Close()
 	var cases []caseRef
 	for rows.Next() {
 		var c caseRef
 		if err := rows.Scan(&c.id, &c.project); err != nil {
-			_ = rows.Close()
 			return nil, nil, fmt.Errorf("reconcile: scan case: %w", err)
 		}
 		cases = append(cases, c)
 	}
-	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("reconcile: iterate cases: %w", err)
 	}

@@ -6,6 +6,7 @@ package orgs
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/model"
@@ -171,7 +172,7 @@ func TestHostRedirectClaimPrune(t *testing.T) {
 		t.Fatal("stale redirect survived the claim")
 	}
 	// renaming onto a LIVE slug still refuses
-	if _, err := s.UpdateOrg(ctx, a.ID, nil, strp("alpha")); err != ErrSlugTaken {
+	if _, err := s.UpdateOrg(ctx, a.ID, nil, strp("alpha")); !errors.Is(err, ErrSlugTaken) {
 		t.Fatalf("rename onto live slug: %v", err)
 	}
 	// the renamed org is empty: deletable, and its redirect rows die with it

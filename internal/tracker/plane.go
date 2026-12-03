@@ -444,6 +444,7 @@ func (p *Plane) tailOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	type evt struct {
 		id, typ, project, payload string
 	}
@@ -451,12 +452,10 @@ func (p *Plane) tailOnce(ctx context.Context) error {
 	for rows.Next() {
 		var e evt
 		if err := rows.Scan(&e.id, &e.typ, &e.project, &e.payload); err != nil {
-			rows.Close()
 			return err
 		}
 		batch = append(batch, e)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
@@ -545,6 +544,7 @@ func (p *Plane) workOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	type cand struct {
 		id, tracker, defect, op, payload, state string
 		attempts                                int
@@ -554,12 +554,10 @@ func (p *Plane) workOnce(ctx context.Context) error {
 	for rows.Next() {
 		var c cand
 		if err := rows.Scan(&c.id, &c.tracker, &c.defect, &c.op, &c.payload, &c.attempts, &c.updated, &c.state); err != nil {
-			rows.Close()
 			return err
 		}
 		cands = append(cands, c)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}

@@ -352,15 +352,14 @@ func (s *Service) reconcileCase(ctx context.Context, tx *sql.Tx, projectID, test
 	if err != nil {
 		return fmt.Errorf("requirement links for %s: %w", caseID, err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var key, reqID string
 		if err := rows.Scan(&key, &reqID); err != nil {
-			_ = rows.Close()
 			return err
 		}
 		existing[key] = reqID
 	}
-	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
@@ -493,17 +492,16 @@ func (s *Service) SnapshotRequirementCoverage(ctx context.Context, org, projectI
 		s.log.Warn("requirement coverage snapshot: read", "project", projectID, "err", err.Error())
 		return
 	}
+	defer rows.Close()
 	var covs []covRow
 	for rows.Next() {
 		var c covRow
 		if err := rows.Scan(&c.id, &c.key, &c.cases, &c.passed); err != nil {
-			_ = rows.Close()
 			s.log.Warn("requirement coverage snapshot: scan", "project", projectID, "err", err.Error())
 			return
 		}
 		covs = append(covs, c)
 	}
-	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		s.log.Warn("requirement coverage snapshot: iterate", "project", projectID, "err", err.Error())
 		return

@@ -258,6 +258,7 @@ func TestFlakyRowFlagMatchesCounter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var f flaggedRow
 		if err := rows.Scan(&f.status, &f.isLatest, &f.caseName); err != nil {
@@ -265,7 +266,6 @@ func TestFlakyRowFlagMatchesCounter(t *testing.T) {
 		}
 		got = append(got, f)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}

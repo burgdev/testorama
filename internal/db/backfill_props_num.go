@@ -96,18 +96,18 @@ func (d *DB) propsNumPass(ctx context.Context, start propsNumCursor) (rows, upda
 		for qrows.Next() {
 			var it item
 			if err := qrows.Scan(&it.testRunID, &it.key, &it.source, &it.value, &it.num); err != nil {
-				qrows.Close()
+				_ = qrows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the chunk loop: a defer would stack one close per chunk until the function returns
 				slog.Warn("db: props_num backfill scan failed (retried at next boot)", "err", err.Error())
 				return -1, updates
 			}
 			chunk = append(chunk, it)
 		}
 		if err := qrows.Err(); err != nil {
-			qrows.Close()
+			_ = qrows.Close()
 			slog.Warn("db: props_num backfill walk failed (retried at next boot)", "err", err.Error())
 			return -1, updates
 		}
-		qrows.Close()
+		_ = qrows.Close()
 		if len(chunk) == 0 {
 			return rows, updates
 		}
@@ -128,7 +128,7 @@ func (d *DB) propsNumPass(ctx context.Context, start propsNumCursor) (rows, upda
 				if _, err := tx.ExecContext(ctx, d.Rebind(
 					`UPDATE testrun_properties SET num_value = NULL WHERE testrun_id = ? AND key = ? AND source = ?`),
 					it.testRunID, it.key, it.source); err != nil {
-					tx.Rollback()
+					_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 					slog.Warn("db: props_num backfill update failed (retried at next boot)", "err", err.Error())
 					return -1, updates
 				}
@@ -141,7 +141,7 @@ func (d *DB) propsNumPass(ctx context.Context, start propsNumCursor) (rows, upda
 			if _, err := tx.ExecContext(ctx, d.Rebind(
 				`UPDATE testrun_properties SET num_value = ? WHERE testrun_id = ? AND key = ? AND source = ?`),
 				n, it.testRunID, it.key, it.source); err != nil {
-				tx.Rollback()
+				_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 				slog.Warn("db: props_num backfill update failed (retried at next boot)", "err", err.Error())
 				return -1, updates
 			}
@@ -150,7 +150,7 @@ func (d *DB) propsNumPass(ctx context.Context, start propsNumCursor) (rows, upda
 		cursor, _ := json.Marshal(propsNumCursor{TestRunID: last.testRunID, Key: last.key, Source: last.source})
 		if _, err := tx.ExecContext(ctx, d.Rebind(
 			`UPDATE storage_meta SET value = ? WHERE key = ?`), string(cursor), propsNumKey); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 			slog.Warn("db: props_num backfill marker failed (retried at next boot)", "err", err.Error())
 			return -1, updates
 		}

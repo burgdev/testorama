@@ -7,6 +7,7 @@ package orgs
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -80,10 +81,10 @@ func TestOrgCRUDLifecycle(t *testing.T) {
 
 	// duplicate slug: 409-shaped ErrSlugTaken (the seeded default org's
 	// slug included)
-	if _, err := s.CreateOrg(ctx, "acme", "Other"); err != ErrSlugTaken {
+	if _, err := s.CreateOrg(ctx, "acme", "Other"); !errors.Is(err, ErrSlugTaken) {
 		t.Fatalf("duplicate slug: %v", err)
 	}
-	if _, err := s.CreateOrg(ctx, "default", "X"); err != ErrSlugTaken {
+	if _, err := s.CreateOrg(ctx, "default", "X"); !errors.Is(err, ErrSlugTaken) {
 		t.Fatalf("default slug: %v", err)
 	}
 
@@ -109,14 +110,14 @@ func TestOrgCRUDLifecycle(t *testing.T) {
 	// delete refusals: the seeded default org is pinned by the instance
 	// consumer rows (infra stamped to it at migration seed) — the honest
 	// 409 is OrgNotEmpty.
-	if err := s.DeleteOrg(ctx, model.DefaultOrgID); err != ErrOrgNotEmpty {
+	if err := s.DeleteOrg(ctx, model.DefaultOrgID); !errors.Is(err, ErrOrgNotEmpty) {
 		t.Fatalf("consumer-pinned org delete: %v", err)
 	}
 	// the fresh org is empty and deletable
 	if err := s.DeleteOrg(ctx, rec.ID); err != nil {
 		t.Fatalf("delete empty org: %v", err)
 	}
-	if _, err := s.GetOrg(ctx, rec.ID); err != ErrOrgNotFound {
+	if _, err := s.GetOrg(ctx, rec.ID); !errors.Is(err, ErrOrgNotFound) {
 		t.Fatalf("deleted org read: %v", err)
 	}
 	// the LAST-ORG guard: with the consumer rows gone, the default org is
@@ -133,7 +134,7 @@ func TestOrgCRUDLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.DeleteOrg(ctx, model.DefaultOrgID); err != ErrLastOrg {
+	if err := s.DeleteOrg(ctx, model.DefaultOrgID); !errors.Is(err, ErrLastOrg) {
 		t.Fatalf("last org delete: %v", err)
 	}
 }
@@ -167,7 +168,7 @@ func TestOrgDeleteRefusesNonEmpty(t *testing.T) {
 		if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(seed.q), rec.ID); err != nil {
 			t.Fatalf("seed %s: %v", name, err)
 		}
-		if err := s.DeleteOrg(ctx, rec.ID); err != ErrOrgNotEmpty {
+		if err := s.DeleteOrg(ctx, rec.ID); !errors.Is(err, ErrOrgNotEmpty) {
 			t.Fatalf("delete with %s: %v", name, err)
 		}
 		if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(seed.cleanup)); err != nil {
@@ -278,7 +279,7 @@ func TestOrgDeleteRefusesLinkTemplatesRow(t *testing.T) {
 		 VALUES ('probe', ?, 'run', 'https://x.test/{run}')`), rec.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteOrg(ctx, rec.ID); err != ErrOrgNotEmpty {
+	if err := s.DeleteOrg(ctx, rec.ID); !errors.Is(err, ErrOrgNotEmpty) {
 		t.Fatalf("link_templates-only org delete: %v", err)
 	}
 	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(

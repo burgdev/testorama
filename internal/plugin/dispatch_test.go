@@ -157,8 +157,14 @@ func TestDispatchFailClosedDrop(t *testing.T) {
 	r2 := applyAsync(hook, "2")
 	waitUntil(t, 2*time.Second, func() bool { return h.Statuses()[0].Pending == 2 }, "job 2 queued")
 	err3 := hook.Apply(context.Background(), []model.Result{{Name: "3"}})
-	<-r1
-	<-r2
+	// The hung plugin answers the two admitted jobs with their timeouts:
+	// the receives are the wait, job 3's drop is the subject.
+	for i, r := range []<-chan error{r1, r2} {
+		var te *TimeoutError
+		if err := <-r; !errors.As(err, &te) {
+			t.Errorf("admitted job %d: want the hung plugin's TimeoutError, got %v", i+1, err)
+		}
+	}
 	if !errors.Is(err3, ErrDropped) {
 		t.Fatalf("job 3: want ErrDropped under fail-closed, got %v", err3)
 	}

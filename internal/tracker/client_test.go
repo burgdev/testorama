@@ -3,6 +3,7 @@ package tracker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -213,8 +214,8 @@ func TestClientCallErrorSurfacesStatus(t *testing.T) {
 		Token: "t", TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
 	_, _, err := NewClient(def, netguard.Options{AllowHosts: []string{"127.0.0.1"}}).CreateIssue(context.Background(), "t", "b", nil)
-	callErr, ok := err.(*CallError)
-	if !ok {
+	callErr := &CallError{}
+	if ok := errors.As(err, &callErr); !ok { // CreateIssue answers the typed error bare
 		t.Fatalf("want CallError, got %v", err)
 	}
 	if callErr.Status != 502 {

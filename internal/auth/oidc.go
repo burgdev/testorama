@@ -274,12 +274,12 @@ func (p *OIDCProvider) Discovery(ctx context.Context) (OIDCDiscovery, error) {
 		"token_endpoint":         d.TokenEndpoint,
 	} {
 		if err := validIssuerEndpoint(ep); err != nil {
-			return OIDCDiscovery{}, fmt.Errorf("%w: discovery %s: %v", ErrOIDCDiscovery, name, err)
+			return OIDCDiscovery{}, fmt.Errorf("%w: discovery %s: %w", ErrOIDCDiscovery, name, err)
 		}
 	}
 	if d.UserInfoEndpoint != "" { // optional in discovery, required by us
 		if err := validIssuerEndpoint(d.UserInfoEndpoint); err != nil {
-			return OIDCDiscovery{}, fmt.Errorf("%w: discovery userinfo_endpoint: %v", ErrOIDCDiscovery, err)
+			return OIDCDiscovery{}, fmt.Errorf("%w: discovery userinfo_endpoint: %w", ErrOIDCDiscovery, err)
 		}
 	}
 	p.mu.Lock()
@@ -291,11 +291,11 @@ func (p *OIDCProvider) Discovery(ctx context.Context) (OIDCDiscovery, error) {
 func (p *OIDCProvider) fetchDiscovery(ctx context.Context, wk string) (OIDCDiscovery, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, wk, nil)
 	if err != nil {
-		return OIDCDiscovery{}, fmt.Errorf("%w: %v", ErrOIDCDiscovery, err)
+		return OIDCDiscovery{}, fmt.Errorf("%w: %w", ErrOIDCDiscovery, err)
 	}
 	resp, err := p.hc.Do(req)
 	if err != nil {
-		return OIDCDiscovery{}, fmt.Errorf("%w: %s unreachable: %v", ErrOIDCDiscovery, wk, err)
+		return OIDCDiscovery{}, fmt.Errorf("%w: %s unreachable: %w", ErrOIDCDiscovery, wk, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -304,7 +304,7 @@ func (p *OIDCProvider) fetchDiscovery(ctx context.Context, wk string) (OIDCDisco
 	var d OIDCDiscovery
 	dec := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
 	if err := dec.Decode(&d); err != nil {
-		return OIDCDiscovery{}, fmt.Errorf("%w: %s carries no JSON document: %v", ErrOIDCDiscovery, wk, err)
+		return OIDCDiscovery{}, fmt.Errorf("%w: %s carries no JSON document: %w", ErrOIDCDiscovery, wk, err)
 	}
 	return d, nil
 }
@@ -394,7 +394,7 @@ func (p *OIDCProvider) StartLogin(ctx context.Context, redirectURI, next, ip str
 	}
 	au, err := url.Parse(d.AuthzEndpoint)
 	if err != nil {
-		return OIDCLogin{}, fmt.Errorf("%w: authorization_endpoint %q: %v", ErrOIDCDiscovery, d.AuthzEndpoint, err)
+		return OIDCLogin{}, fmt.Errorf("%w: authorization_endpoint %q: %w", ErrOIDCDiscovery, d.AuthzEndpoint, err)
 	}
 	au.RawQuery = q.Encode()
 	return OIDCLogin{AuthorizeURL: au.String(), State: state}, nil
@@ -485,12 +485,12 @@ func (p *OIDCProvider) exchange(ctx context.Context, tokenEndpoint, code, redire
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenEndpoint,
 		strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", fmt.Errorf("%w: %v", ErrOIDCExchange, err)
+		return "", fmt.Errorf("%w: %w", ErrOIDCExchange, err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := p.hc.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("%w: %s unreachable: %v", ErrOIDCExchange, tokenEndpoint, err)
+		return "", fmt.Errorf("%w: %s unreachable: %w", ErrOIDCExchange, tokenEndpoint, err)
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -513,12 +513,12 @@ func (p *OIDCProvider) userinfo(ctx context.Context, endpoint, accessToken strin
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return OIDCIdentity{}, fmt.Errorf("%w: %v", ErrOIDCIdentity, err)
+		return OIDCIdentity{}, fmt.Errorf("%w: %w", ErrOIDCIdentity, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	resp, err := p.hc.Do(req)
 	if err != nil {
-		return OIDCIdentity{}, fmt.Errorf("%w: %s unreachable: %v", ErrOIDCIdentity, endpoint, err)
+		return OIDCIdentity{}, fmt.Errorf("%w: %s unreachable: %w", ErrOIDCIdentity, endpoint, err)
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -533,7 +533,7 @@ func (p *OIDCProvider) userinfo(ctx context.Context, endpoint, accessToken strin
 		Name           string `json:"name"`
 	}
 	if err := json.Unmarshal(body, &u); err != nil {
-		return OIDCIdentity{}, fmt.Errorf("%w: userinfo carries no JSON: %v", ErrOIDCIdentity, err)
+		return OIDCIdentity{}, fmt.Errorf("%w: userinfo carries no JSON: %w", ErrOIDCIdentity, err)
 	}
 	if u.Sub == "" {
 		return OIDCIdentity{}, fmt.Errorf("%w: userinfo carries no subject claim", ErrOIDCIdentity)

@@ -1136,7 +1136,7 @@ func ValidateUIExternalURL(v string) error {
 	}
 	u, err := neturl.Parse(v)
 	if err != nil {
-		return fmt.Errorf("config: TESTORAMA_UI_EXTERNAL_URL must be an absolute http(s) URL, got %q: %v", v, err)
+		return fmt.Errorf("config: TESTORAMA_UI_EXTERNAL_URL must be an absolute http(s) URL, got %q: %w", v, err)
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("config: TESTORAMA_UI_EXTERNAL_URL must be an absolute http(s) URL like https://ui.example.com (got %q)", v)

@@ -185,9 +185,15 @@ func TestUpgrade00059TwinsAndShape(t *testing.T) {
 	if fkrows, err := d.Read.QueryContext(ctx, `PRAGMA foreign_key_check`); err != nil {
 		t.Fatalf("foreign_key_check: %v", err)
 	} else {
-		fkrows.Close()
+		// The close is deferred AFTER the probe: the explicit close that
+		// stood here ran BEFORE Next, so the check read a closed cursor and
+		// was vacuous.
+		defer fkrows.Close()
 		if fkrows.Next() {
 			t.Fatal("foreign_key_check reported orphans on a fresh chain")
+		}
+		if err := fkrows.Err(); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

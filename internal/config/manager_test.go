@@ -113,7 +113,9 @@ func TestSettingsDeleteAndAudit(t *testing.T) {
 		audits = append(audits, actor+"/"+action+"/"+target+"/"+ip)
 	})
 	ctx := context.Background()
-	s.Set(ctx, "flag.x", "1", false, "key:k1", "9.9.9.9")
+	if _, err := s.Set(ctx, "flag.x", "1", false, "key:k1", "9.9.9.9"); err != nil {
+		t.Fatalf("set = %v", err)
+	}
 	if ok, err := s.Delete(ctx, "flag.x", "key:k1", "9.9.9.9"); err != nil || !ok {
 		t.Fatalf("delete = %v %v", ok, err)
 	}

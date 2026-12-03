@@ -320,16 +320,15 @@ func (s *Store) ReplaceAPI(ctx context.Context, org string, defs []Def, actor st
 	if err != nil {
 		return err
 	}
+	defer oldRows.Close()
 	var oldNames []string
 	for oldRows.Next() {
 		var n string
 		if err := oldRows.Scan(&n); err != nil {
-			oldRows.Close()
 			return err
 		}
 		oldNames = append(oldNames, n)
 	}
-	oldRows.Close()
 	if err := oldRows.Err(); err != nil {
 		return err
 	}

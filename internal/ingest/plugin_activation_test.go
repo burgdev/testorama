@@ -56,7 +56,7 @@ func buildPluginBins(t *testing.T) (hello, testp string) {
 			cmd := exec.Command("go", "build", "-o", b.out, b.pkg)
 			cmd.Dir = root
 			if out, err := cmd.CombinedOutput(); err != nil {
-				pluginBinsErr = fmt.Errorf("building %s: %v\n%s", b.pkg, err, out)
+				pluginBinsErr = fmt.Errorf("building %s: %w\n%s", b.pkg, err, out)
 				return
 			}
 		}

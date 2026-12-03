@@ -94,17 +94,17 @@ func ProjectDBBytes(ctx context.Context, d *db.DB) (map[string]int64, error) {
 			var p string
 			var n int64
 			if serr := rows.Scan(&p, &n); serr != nil {
-				rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the table loop: a defer would stack one close per table until the function returns
 				return nil, serr
 			}
 			rowShare[p] += n
 			totalRows += n
 		}
 		if rerr := rows.Err(); rerr != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, rerr
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	out := make(map[string]int64, len(rowShare))
 	if totalRows <= 0 {
@@ -152,20 +152,18 @@ func PinnedUsageAll(ctx context.Context, d *db.DB) (map[string]int64, error) {
 	if err != nil {
 		return nil, fmt.Errorf("usage: pinned per-project: %w", err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var p string
 		var n int64
 		if serr := rows.Scan(&p, &n); serr != nil {
-			rows.Close()
 			return nil, serr
 		}
 		per[p] = n
 	}
 	if rerr := rows.Err(); rerr != nil {
-		rows.Close()
 		return nil, rerr
 	}
-	rows.Close()
 	// Global: union over every project's pinned hashes (dedupe across
 	// projects — the same law as GlobalUsage).
 	var global int64
@@ -221,6 +219,7 @@ func WriteUsageSnapshots(ctx context.Context, d *db.DB, now time.Time, per map[s
 	resultRows := map[string]int64{}
 	if rows, qerr := d.Read.QueryContext(ctx,
 		`SELECT project_id, COUNT(*) FROM test_results GROUP BY project_id`); qerr == nil {
+		defer rows.Close()
 		for rows.Next() {
 			var p string
 			var n int64
@@ -228,11 +227,16 @@ func WriteUsageSnapshots(ctx context.Context, d *db.DB, now time.Time, per map[s
 				resultRows[p] = n
 			}
 		}
-		rows.Close()
+		// A walk that fails midway must not land as the day's count: the
+		// write fails, as a probe's failure does (the function's contract).
+		if rerr := rows.Err(); rerr != nil {
+			return fmt.Errorf("usage: snapshot result row count: %w", rerr)
+		}
 	}
 	attCount := map[string]int64{}
 	if rows, qerr := d.Read.QueryContext(ctx,
 		`SELECT project_id, COUNT(*) FROM attachments WHERE deleted_at IS NULL GROUP BY project_id`); qerr == nil {
+		defer rows.Close()
 		for rows.Next() {
 			var p string
 			var n int64
@@ -240,7 +244,9 @@ func WriteUsageSnapshots(ctx context.Context, d *db.DB, now time.Time, per map[s
 				attCount[p] = n
 			}
 		}
-		rows.Close()
+		if rerr := rows.Err(); rerr != nil {
+			return fmt.Errorf("usage: snapshot attachment count: %w", rerr)
+		}
 	}
 	var totalResults, totalAtts int64
 	for _, n := range resultRows {

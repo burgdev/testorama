@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -190,7 +191,7 @@ func TestFSLegacyFlatBlobIsAbsent(t *testing.T) {
 	if ok, err := s.Exists(ctx, key); err != nil || ok {
 		t.Errorf("exists(flat legacy) = %v err=%v, want false", ok, err)
 	}
-	if _, err := s.Get(ctx, key); err != ErrNotFound {
+	if _, err := s.Get(ctx, key); !errors.Is(err, ErrNotFound) {
 		t.Errorf("get(flat legacy) = %v, want ErrNotFound", err)
 	}
 	obj, existed, err := s.PutIfAbsent(ctx, key, strings.NewReader(content))

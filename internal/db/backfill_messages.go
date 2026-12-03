@@ -111,18 +111,18 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 		for qrows.Next() {
 			var it item
 			if err := qrows.Scan(&it.createdAt, &it.rid, &it.message, &it.trace, &it.messageID, &it.traceID); err != nil {
-				qrows.Close()
+				_ = qrows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the chunk loop: a defer would stack one close per chunk until the function returns
 				slog.Warn("db: message_search backfill scan failed (retried at next boot)", "err", err.Error())
 				return -1, msgs, traces
 			}
 			chunk = append(chunk, it)
 		}
 		if err := qrows.Err(); err != nil {
-			qrows.Close()
+			_ = qrows.Close()
 			slog.Warn("db: message_search backfill walk failed (retried at next boot)", "err", err.Error())
 			return -1, msgs, traces
 		}
-		qrows.Close()
+		_ = qrows.Close()
 		if len(chunk) == 0 {
 			return rows, msgs, traces // complete: runMessageSearchBackfill flips the marker
 		}
@@ -146,7 +146,7 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 					if _, err := tx.ExecContext(ctx, d.Rebind(
 						`INSERT INTO messages (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`),
 						it.wantMessageID, it.message, stamp); err != nil {
-						tx.Rollback()
+						_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 						slog.Warn("db: message_search backfill dictionary insert failed (retried at next boot)", "err", err.Error())
 						return -1, msgs, traces
 					}
@@ -160,7 +160,7 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 					if _, err := tx.ExecContext(ctx, d.Rebind(
 						`INSERT INTO traces (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`),
 						it.wantTraceID, it.trace, stamp); err != nil {
-						tx.Rollback()
+						_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 						slog.Warn("db: message_search backfill dictionary insert failed (retried at next boot)", "err", err.Error())
 						return -1, msgs, traces
 					}
@@ -174,7 +174,7 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 				if _, err := tx.ExecContext(ctx, d.Rebind(
 					`UPDATE test_results SET message_id = ?, trace_id = ? WHERE rid = ?`),
 					it.wantMessageID, it.wantTraceID, it.rid); err != nil {
-					tx.Rollback()
+					_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 					slog.Warn("db: message_search backfill update failed (retried at next boot)", "err", err.Error())
 					return -1, msgs, traces
 				}
@@ -186,7 +186,7 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 		if _, err := tx.ExecContext(ctx, d.Rebind(
 			`UPDATE storage_meta SET value = ? WHERE key = ?`),
 			cursor, messageBackfillKey); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 			slog.Warn("db: message_search backfill marker failed (retried at next boot)", "err", err.Error())
 			return -1, msgs, traces
 		}

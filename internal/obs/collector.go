@@ -93,6 +93,13 @@ func (c *testRunCollector) collectActive(ctx context.Context) {
 		}
 		c.active.WithLabelValues(project).Set(n)
 	}
+	// The loop is the function's whole work: a failed walk takes the Scan
+	// error's own posture (return), so the after tree behaves as the
+	// before tree; the check stands because the linter is right that the
+	// error was otherwise lost.
+	if err := rows.Err(); err != nil {
+		return
+	}
 }
 
 func (c *testRunCollector) collectRatio(ctx context.Context) {
@@ -126,5 +133,9 @@ func (c *testRunCollector) collectRatio(ctx context.Context) {
 			continue
 		}
 		c.successRat.WithLabelValues(project).Set(ratio)
+	}
+	// The loop is the function's whole work: as in collectActive.
+	if err := rows.Err(); err != nil {
+		return
 	}
 }

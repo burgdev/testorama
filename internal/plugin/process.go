@@ -156,8 +156,13 @@ func spawnProcess(pluginID, exe string, args []string, env []string, log *slog.L
 		close(p.exited)
 		// Orphaned grandchildren: a plugin's children must not outlive
 		// it (spec 07 isolation). The leader is dead; anything still in
-		// its group gets killed before callers observe the death.
-		killProcessGroup(p.cmd.Process)
+		// its group gets killed before callers observe the death. The
+		// kill is best effort (killProcessGroup's contract): an empty
+		// group, the usual exit, is the success shape and stays quiet;
+		// any other failure is logged with the host's logger, never silent.
+		if kerr := killProcessGroup(p.cmd.Process); kerr != nil && !processGroupGone(kerr) {
+			p.log.Warn("plugin: process group kill after exit failed", "plugin", p.pluginID, "err", kerr.Error())
+		}
 		p.markDead(err)
 	}()
 	return p, nil
@@ -322,7 +327,7 @@ func (p *proc) call(ctx context.Context, method string, params any) (json.RawMes
 	if p.deathErr != nil {
 		dead := p.deathErr
 		p.mu.Unlock()
-		return nil, p.notSent(method, fmt.Errorf("the process already exited (%v)", dead))
+		return nil, p.notSent(method, fmt.Errorf("the process already exited (%w)", dead))
 	}
 	p.nextID++
 	id := p.nextID
@@ -391,7 +396,7 @@ func (p *proc) longCall(ctx context.Context, method string, params any, budget t
 	if p.deathErr != nil {
 		dead := p.deathErr
 		p.mu.Unlock()
-		return nil, p.notSent(method, fmt.Errorf("the process already exited (%v)", dead))
+		return nil, p.notSent(method, fmt.Errorf("the process already exited (%w)", dead))
 	}
 	p.nextID++
 	id := p.nextID
@@ -459,7 +464,7 @@ func (p *proc) longCall(ctx context.Context, method string, params any, budget t
 // notSent answers ErrNotSent for a request that never reached the
 // process; why names what stopped it.
 func (p *proc) notSent(method string, why error) error {
-	return fmt.Errorf("plugin %s: %w: %s: %v", p.pluginID, ErrNotSent, method, why)
+	return fmt.Errorf("plugin %s: %w: %s: %w", p.pluginID, ErrNotSent, method, why)
 }
 
 // diedWaiting answers the one lawful ErrPluginDead: the request was
@@ -507,7 +512,7 @@ func (p *proc) deadErr(method string) error {
 	cause := p.stopCause
 	p.mu.Unlock()
 	if cause != nil {
-		return fmt.Errorf("plugin %s: %w: %w: waiting for %s (the host stopped the process: %v)", p.pluginID, ErrStopped, ErrNotSent, method, cause)
+		return fmt.Errorf("plugin %s: %w: %w: waiting for %s (the host stopped the process: %w)", p.pluginID, ErrStopped, ErrNotSent, method, cause)
 	}
 	return p.diedWaiting(method)
 }

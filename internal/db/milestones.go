@@ -321,15 +321,14 @@ func (d *DB) deriveTestRunMilestone(ctx context.Context, ex MilestoneExecer,
 	if err != nil {
 		return MilestoneDeriveOutcome{}, fmt.Errorf("milestone props read: %w", err)
 	}
+	defer prows.Close()
 	for prows.Next() {
 		var p model.Property
 		if err := prows.Scan(&p.Key, &p.Value, &p.Source); err != nil {
-			_ = prows.Close()
 			return MilestoneDeriveOutcome{}, fmt.Errorf("milestone props scan: %w", err)
 		}
 		props = append(props, p)
 	}
-	_ = prows.Close()
 	if err := prows.Err(); err != nil {
 		return MilestoneDeriveOutcome{}, fmt.Errorf("milestone props read: %w", err)
 	}
@@ -465,16 +464,15 @@ func (d *DB) ReDeriveChunk(ctx context.Context, ex MilestoneExecer, org, project
 	if err != nil {
 		return nil, nil, fmt.Errorf("re-derive chunk select: %w", err)
 	}
+	defer rows.Close()
 	var walked []ReDeriveWalked
 	for rows.Next() {
 		var w ReDeriveWalked
 		if err := rows.Scan(&w.ID, &w.CreatedAt); err != nil {
-			_ = rows.Close()
 			return nil, nil, fmt.Errorf("re-derive chunk scan: %w", err)
 		}
 		walked = append(walked, w)
 	}
-	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("re-derive chunk select: %w", err)
 	}
@@ -549,15 +547,14 @@ func (d *DB) deriveDryOrWet(ctx context.Context, ex MilestoneExecer,
 	if err != nil {
 		return MilestoneDeriveOutcome{}, err
 	}
+	defer prows.Close()
 	for prows.Next() {
 		var p model.Property
 		if err := prows.Scan(&p.Key, &p.Value, &p.Source); err != nil {
-			_ = prows.Close()
 			return MilestoneDeriveOutcome{}, err
 		}
 		props = append(props, p)
 	}
-	_ = prows.Close()
 	if err := prows.Err(); err != nil {
 		return MilestoneDeriveOutcome{}, err
 	}

@@ -569,6 +569,7 @@ func (m *Manager) emitProgress(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	type liveTestRun struct {
 		id, project                                   string
 		seq, total                                    int64
@@ -579,12 +580,10 @@ func (m *Manager) emitProgress(ctx context.Context) error {
 		var l liveTestRun
 		if err := rows.Scan(&l.id, &l.project, &l.seq, &l.total,
 			&l.passed, &l.failed, &l.broken, &l.skipped, &l.unknownCount); err != nil {
-			_ = rows.Close()
 			return err
 		}
 		live = append(live, l)
 	}
-	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}

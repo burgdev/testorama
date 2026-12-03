@@ -46,7 +46,7 @@ func (s *QueryService) visGate(ctx context.Context, project, col string) (string
 	if s.StandingFilter != nil {
 		frag, fargs, err := s.StandingFilter(ctx, project)
 		if err != nil {
-			return "", nil, fmt.Errorf("%w: %v", ErrVisibilityUnavailable, err)
+			return "", nil, fmt.Errorf("%w: %w", ErrVisibilityUnavailable, err)
 		}
 		if frag != "" {
 			inner += " AND (" + frag + ")"
@@ -566,7 +566,7 @@ func (s *QueryService) batchedLabels(ctx context.Context, name string, resultIDs
 		for rows.Next() {
 			var rid, value string
 			if err := rows.Scan(&rid, &value); err != nil {
-				_ = rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the id-chunk loop: a defer would stack one close per chunk until the function returns
 				return err
 			}
 			if _, ok := into[rid]; !ok { // first label wins (deterministic)
@@ -606,7 +606,7 @@ func (s *QueryService) batchedProps(ctx context.Context, key string, testRunIDs 
 		for rows.Next() {
 			var lid, value string
 			if err := rows.Scan(&lid, &value); err != nil {
-				_ = rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the id-chunk loop: a defer would stack one close per chunk until the function returns
 				return err
 			}
 			if _, ok := into[lid]; !ok {
@@ -647,7 +647,7 @@ func (s *QueryService) parameters(ctx context.Context, resultIDs []string) (map[
 		for rows.Next() {
 			var id, raw string
 			if err := rows.Scan(&id, &raw); err != nil {
-				_ = rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the id-chunk loop: a defer would stack one close per chunk until the function returns
 				return nil, err
 			}
 			params := map[string]string{}
@@ -874,6 +874,7 @@ func (s *QueryService) RunMetrics(ctx context.Context, projectID, testRunID stri
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	byName := map[string]*runKeyAgg{}
 	var order []string
 	for rows.Next() {
@@ -881,7 +882,6 @@ func (s *QueryService) RunMetrics(ctx context.Context, projectID, testRunID stri
 		var cnt, lastAt int64
 		var minV, maxV, meanV sql.NullFloat64
 		if err := rows.Scan(&name, &unit, &cnt, &minV, &maxV, &meanV, &lastAt); err != nil {
-			_ = rows.Close()
 			return nil, err
 		}
 		a, ok := byName[name]
@@ -893,10 +893,8 @@ func (s *QueryService) RunMetrics(ctx context.Context, projectID, testRunID stri
 		a.add(cnt, minV, maxV, meanV, unit, lastAt)
 	}
 	if err := rows.Err(); err != nil {
-		_ = rows.Close()
 		return nil, err
 	}
-	_ = rows.Close()
 	if len(order) == 0 {
 		return nil, nil
 	}
@@ -911,13 +909,13 @@ func (s *QueryService) RunMetrics(ctx context.Context, projectID, testRunID stri
 	if verr != nil {
 		return nil, verr
 	}
+	defer valRows.Close()
 	values := map[string][]RunMetricValue{}
 	for valRows.Next() {
 		var name, identity, attachment string
 		var value float64
 		var start, stop int64
 		if err := valRows.Scan(&name, &identity, &value, &start, &stop, &attachment); err != nil {
-			_ = valRows.Close()
 			return nil, err
 		}
 		object := objectOfIdentity(identity)
@@ -925,10 +923,8 @@ func (s *QueryService) RunMetrics(ctx context.Context, projectID, testRunID stri
 			Object: object, Value: value, StartMs: start, StopMs: stop, File: attachment})
 	}
 	if err := valRows.Err(); err != nil {
-		_ = valRows.Close()
 		return nil, err
 	}
-	_ = valRows.Close()
 
 	cfg, cerr := loadConfig(ctx, s.db, projectID)
 	if cerr != nil {
@@ -1034,7 +1030,9 @@ func (s *QueryService) previousRunKey(ctx context.Context, projectID, testRunID,
 		  AND s.testrun_id != ? AND t.created_at < ?`+prevGate+hiddenCaseGate("s")+`
 		ORDER BY t.created_at DESC, t.id DESC
 		LIMIT 1`), append([]any{projectID, name, testRunID, thisCreated}, pgargs...)...).Scan(&prevID)
-	if err == sql.ErrNoRows {
+	// (*sql.Row).Scan answers sql.ErrNoRows bare (sql.go), so the
+	// wrapping-aware form matches the same value.
+	if errors.Is(err, sql.ErrNoRows) {
 		return out, false, nil
 	}
 	if err != nil {

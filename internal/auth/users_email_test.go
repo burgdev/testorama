@@ -7,6 +7,7 @@
 package auth
 
 import (
+	"errors"
 	"github.com/burgdev/testorama/internal/model"
 
 	"context"
@@ -50,7 +51,7 @@ func TestUserEmailUniqueCollision(t *testing.T) {
 	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "alice", Email: "alice@corp.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "mallory", Email: "ALICE@corp.com"}); err != ErrEmailTaken {
+	if _, err := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "mallory", Email: "ALICE@corp.com"}); !errors.Is(err, ErrEmailTaken) {
 		t.Fatalf("duplicate email = %v, want ErrEmailTaken", err)
 	}
 	// A different email is fine; an empty email is fine (many accounts
@@ -63,7 +64,7 @@ func TestUserEmailUniqueCollision(t *testing.T) {
 	}
 	// The UPDATE path collides too.
 	a, _ := s.CreateUser(ctx, NewUser{Org: model.DefaultOrgID, Login: "third"})
-	if _, err := s.UpdateUser(ctx, a.ID, UserUpdate{Email: strPtr("alice@corp.com")}); err != ErrEmailTaken {
+	if _, err := s.UpdateUser(ctx, a.ID, UserUpdate{Email: strPtr("alice@corp.com")}); !errors.Is(err, ErrEmailTaken) {
 		t.Fatalf("duplicate email on update = %v, want ErrEmailTaken", err)
 	}
 }
@@ -152,7 +153,7 @@ func TestOIDCIdentityBinding(t *testing.T) {
 	}
 
 	// Another account cannot take the same subject.
-	if err := s.LinkOIDCIdentity(ctx, "https://sso", "sub-1", b.ID, "bob@corp.com"); err != ErrOIDCIdentityTaken {
+	if err := s.LinkOIDCIdentity(ctx, "https://sso", "sub-1", b.ID, "bob@corp.com"); !errors.Is(err, ErrOIDCIdentityTaken) {
 		t.Fatalf("foreign re-link = %v, want ErrOIDCIdentityTaken", err)
 	}
 	// The same pair re-linked by its owner is a no-op.
@@ -160,14 +161,14 @@ func TestOIDCIdentityBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Unknown subject → ErrNotFound.
-	if _, err := s.UserByOIDCIdentity(ctx, "https://sso", "sub-never"); err != ErrNotFound {
+	if _, err := s.UserByOIDCIdentity(ctx, "https://sso", "sub-never"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown subject = %v, want ErrNotFound", err)
 	}
 	// Deleting the user cascades the binding away.
 	if _, err := s.DeleteUser(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UserByOIDCIdentity(ctx, "https://sso", "sub-1"); err != ErrNotFound {
+	if _, err := s.UserByOIDCIdentity(ctx, "https://sso", "sub-1"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted user's binding survived: %v", err)
 	}
 }

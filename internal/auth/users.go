@@ -1457,19 +1457,17 @@ func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*Effect
 	if err != nil {
 		return nil, fmt.Errorf("auth: resolve group roles: %w", err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var proj, role, standing, groupID string
 		if err := rows.Scan(&proj, &role, &standing, &groupID); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		perProject[proj] = append(perProject[proj], rawAssignment{role, standing, "group:" + groupID})
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
 
 	rows, err = s.d.Read.QueryContext(ctx, s.d.Rebind(
 		`SELECT r.project_id, r.role, r.standing_filter FROM user_project_roles r
@@ -1478,19 +1476,17 @@ func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*Effect
 	if err != nil {
 		return nil, fmt.Errorf("auth: resolve user roles: %w", err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var proj, role, standing string
 		if err := rows.Scan(&proj, &role, &standing); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		perProject[proj] = append(perProject[proj], rawAssignment{role, standing, "user"})
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
 
 	// Space-grant lane (add-spaces): one-grant-covers-many. A space's
 	// grant fills the gap in member projects WITHOUT an explicit

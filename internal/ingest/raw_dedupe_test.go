@@ -163,6 +163,9 @@ func TestRegistrySkipClassification(t *testing.T) {
 			}
 			out[fn] = key
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return out
 	}()
 	for _, keep := range []string{

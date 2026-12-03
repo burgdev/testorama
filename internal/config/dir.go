@@ -663,7 +663,7 @@ func validateProject(id string, pf ProjectFile) error {
 			glob = strings.TrimPrefix(glob, p)
 		}
 		if _, err := path.Match(glob, ""); err != nil {
-			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d].pattern %q is not a valid glob: %v", id, i, r.Pattern, err)
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d].pattern %q is not a valid glob: %w", id, i, r.Pattern, err)
 		}
 		if r.Keep && r.PurgeAfterDays != nil {
 			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d] sets both keep and purge_after_days", id, i)

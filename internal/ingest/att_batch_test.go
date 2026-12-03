@@ -163,6 +163,9 @@ func storedEvents(t *testing.T, s *Service, testRunID string) []map[string]any {
 		}
 		out = append(out, m)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return out
 }
 
