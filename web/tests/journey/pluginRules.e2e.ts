@@ -21,8 +21,8 @@
  * every run fresh proposals: the identity is per plugin, so the journey
  * is honest on a re-used scratch server too, and the leftovers of
  * earlier runs (their own plugins, never the seed's data) leave the
- * group first through the product's own verbs (sweepEarlierRuns), so
- * the counts the journey reads are absolute. Nothing here compiles: the
+ * group before the journey reads a count, through the product's own
+ * verbs (sweepEarlierRuns, after the landing). Nothing here compiles: the
  * binary is the recipe's. The justfile recipe is not touched.
  *
  * THE FLOW: the proposals land (read through the API, then in the
@@ -118,14 +118,19 @@ async function readOptIn(page: Page, pluginId: string): Promise<WireOptIn | unde
 
 /** the leftovers of earlier runs of this file and of the evidence capture
  *  (THEIR OWN plugins, `testorama.journey.rules*`: never the seed's
- *  data) leave the group through the product's own verbs, switched off
- *  first (OFF revokes what a dead run merged), then revoked, so the
+ *  data) leave the way through the product's own verbs, switched off
+ *  first (OFF revokes what a dead run merged), their accepted rules
+ *  deleted (a live human rule of an earlier run would HOLD this run's
+ *  same-key proposal at the flip), then their proposals revoked, so the
  *  group holds only THIS run's proposals and the counts below are
- *  absolute on a re-used scratch server too */
-async function sweepEarlierRuns(page: Page): Promise<void> {
+ *  absolute on a re-used scratch server too. IT RUNS AFTER THE LANDING:
+ *  the config reload that spawned this run's plugin re-books every rules
+ *  plugin still running (R-R8: every real project, at every spawn), so a
+ *  rule deleted before it would come back as a fresh proposal. */
+async function sweepEarlierRuns(page: Page, mine: string): Promise<void> {
   const list = async () =>
     ((await (await page.request.get(`/api/v1/projects/${PROJECT}/custom-patterns`)).json()) as { data: WirePattern[] }).data
-  const theirs = (id: string | undefined) => !!id && id.startsWith('testorama.journey.rules')
+  const theirs = (id: string | undefined) => !!id && id.startsWith('testorama.journey.rules') && id !== mine
   const optIns = ((await (await page.request.get(`/api/v1/projects/${PROJECT}/custom-patterns/plugin-opt-ins`)).json()) as {
     data: WireOptIn[]
   }).data
@@ -135,7 +140,17 @@ async function sweepEarlierRuns(page: Page): Promise<void> {
     expect(res.ok(), `the leftover switch of ${o.pluginId} reads off again`).toBe(true)
   }
   for (const r of await list()) {
-    if (r.lifecycle !== 'proposed' || !theirs(r.proposedBy?.replace(/^plugin:/, ''))) continue
+    if (!theirs(r.proposedBy?.replace(/^plugin:/, ''))) continue
+    // an ACCEPTED row of an earlier run is a live human rule: its pair
+    // would HOLD this run's same-key proposal at the flip (R-R8's gate,
+    // the skip the answer counts), so it goes first, by the verb the
+    // API keeps for accepted rows
+    if (r.lifecycle === 'accepted') {
+      const res = await page.request.delete(`/api/v1/projects/${PROJECT}/custom-patterns/${r.id}`)
+      expect(res.ok(), `the leftover accepted rule ${r.id} is deleted`).toBe(true)
+      continue
+    }
+    if (r.lifecycle !== 'proposed') continue
     const res = await page.request.post(`/api/v1/projects/${PROJECT}/custom-patterns/${r.id}/revoke`, { data: {} })
     expect(res.ok(), `the leftover proposal ${r.id} is revoked`).toBe(true)
   }
@@ -153,9 +168,9 @@ async function confirmAccept(page: Page): Promise<void> {
 test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switched off, all through the real API', async ({ page, clean }) => {
   await page.goto('/')
   await appReady(page)
-  await sweepEarlierRuns(page)
   const pluginId = `testorama.journey.rules-${Date.now()}`
   const proposals = await landProposals(page, pluginId)
+  await sweepEarlierRuns(page, pluginId)
   const first = proposals[0]!
 
   // ── the section: the group with the badges and the ids ──────────
