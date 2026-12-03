@@ -151,6 +151,18 @@ const proposals = computed(() => rows.value.filter(isProposal))
 const humanRows = computed(() => rows.value.filter((r) => !isProposal(r)))
 const hasPluginRows = computed(() => rows.value.some(isPluginOrigin))
 
+/** the disclosure's byline: the patterns apart from the proposals (guard
+ *  0 at the count itself: a proposal matches nothing, so it is no
+ *  pattern; only proposals: the count names them and says so) */
+const byline = computed(() => {
+  const n = humanRows.value.length
+  const p = proposals.value.length
+  const plural = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`
+  if (!n && p) return `${plural(p, 'plugin proposal')} · none matches until accepted`
+  const tail = p ? ` · ${plural(p, 'plugin proposal')}` : ''
+  return `${plural(n, 'pattern')} · they match before generated signatures${tail}`
+})
+
 async function load() {
   const mySeq = ++seq
   loading.value = true
@@ -535,7 +547,7 @@ function pairWords(row: CustomPattern): string {
         :size="12"
       /></span>
       <span class="cps-title">Custom patterns</span>
-      <span class="cps-byline tor-nums">{{ rows.length }} pattern{{ rows.length === 1 ? '' : 's' }} · they match before generated signatures</span>
+      <span class="cps-byline tor-nums">{{ byline }}</span>
     </button>
 
     <div

@@ -695,6 +695,9 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     // the human's row stays in the main list, outside the group
     expect(w.find('[data-testid="custom-patterns-row-pat_01TEST"]').exists()).toBe(true)
     expect(group.find('[data-testid="custom-patterns-row-pat_01TEST"]').exists()).toBe(false)
+    // the byline counts the patterns apart from the proposals (guard 0 at
+    // the count itself: a proposal matches nothing, so it is no pattern)
+    expect(w.find('.cps-byline').text()).toBe('1 pattern · they match before generated signatures · 2 plugin proposals')
     w.unmount()
     document.body.innerHTML = ''
   })
@@ -703,6 +706,9 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     const w = await mountSection([proposal()])
     const note = w.find('[data-testid="plugin-proposals-note"]').text()
     expect(note).toContain('matches nothing until you accept it')
+    // only proposals: the byline names them and says none matches (never
+    // "1 pattern · they match before generated signatures")
+    expect(w.find('.cps-byline').text()).toBe('1 plugin proposal · none matches until accepted')
     expect(note).toContain('after every human-authored rule')
     expect(note).toContain('never takes over a defect a human linked')
     expect(note).toContain('only opens suggestions on its own defect')
