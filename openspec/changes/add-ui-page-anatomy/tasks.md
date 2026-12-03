@@ -748,6 +748,16 @@ closeout is the opus cross-surface pass (task 5).
    the lane lands (the fallback with vision may pre-read).
 
 - [ ] 4. ZONES D, F AND E (design 6; file-disjoint, E thin and
+
+      STARTED (2026-12-03, the master): wave 3 on the tree at e4c292a5
+      (A2) and 324635b5 (C); lanes D and F on GLM, visible, in their
+      own clones on 324635b5; E alone after them, gated on pixel
+      equality. THE RULING since C's landing: THE LANE'S LAST GATE IS
+      THE FULL `just check web` (the base tree's known reds named:
+      `mobileReportCompact`, `reportBackNavigation`; a load flake re-run
+      alone and named). The reports owed at
+      `_work/briefs/impl-anatomy-d.report.md` and
+      `impl-anatomy-f.report.md`, the pairs under `_work/shots/`.
       gated; the master may run D beside F, then E alone). All wait
       for wave 3's landing.
    **4.D, the compare modes.** `CompareShell.vue` (`components/report/compare/`,
