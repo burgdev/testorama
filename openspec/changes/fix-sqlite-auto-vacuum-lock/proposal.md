@@ -25,4 +25,4 @@ stalls 30 s and errors.
 
 ## Impact
 
-`internal/db/db.go` (the two DSNs, the comments at the DSN and at Migrate's conversion), `internal/query/querycount_test.go`'s `sqliteTestReadDSN` (the read-DSN mirror, dropped in lockstep), the pins. Behaviour: a connection opened under a writer no longer stalls; `auto_vacuum` stays as the file's setting.
+`internal/db/db.go` (the two DSNs, the comments at the DSN and at Migrate's conversion), `internal/query/querycount_test.go`'s `sqliteTestReadDSN` and the six read-DSN mirrors of design 4 (each dropped in lockstep), the pins. Behaviour: a connection opened under a writer no longer stalls; `auto_vacuum` stays as the file's setting.

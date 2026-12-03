@@ -11,7 +11,7 @@ A SQLite read-pool connection SHALL NOT take the database's write lock when it o
   raised
 
 #### Scenario: A fresh file is created incremental
-- **WHEN** a new SQLite file is opened and its first table is created through the write pool, with no Migrate conversion run
+- **WHEN** a new SQLite file's first connection is the write pool's and its first table is created through it, with no Migrate conversion run
 - **THEN** `PRAGMA auto_vacuum` reads 2
 
 #### Scenario: An existing database keeps its setting
