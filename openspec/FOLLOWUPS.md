@@ -4695,3 +4695,18 @@ lineage A 4f6bddcf before it). The box: load 8.5, the governor still
 clean and pushed. Claude reopens at 01:40: owed then the three fallback
 re-confirmations (the layout and auto-vacuum specs, R9b's re-review
 after its second round) and the auto-vacuum fix's sonnet review.
+
+## R9b's second fix round done; the landing tree assembled (2026-12-04, 00:30)
+
+R9B's FIX ROUND 2 (1806e0c8 at 4adfdf2a on the combined tree): the
+fallback reviewer's own tested diff byte-identical (applied.sha), pin 1
+RED on the round-1 tree and each pin RED under its mutant, then GREEN;
+the advisory pin D added; V9; the whole triage family and the plugin,
+server, auth and db families (the Postgres legs included) green; lint at
+the baseline in one run. THE LANDING TREE: `r9b-landing` in
+`$HOME/.tmp-ci/r9b-combined` (4adfdf2a + the micro change's lineage B
+a90ad9b3 merged; one conflict in the R9b design, resolved for the fix
+rounds' substance: the citations' final re-pin is the micro lane's on
+this tree). THE LANDING WAITS for opus's confirmation of the two
+fallback rounds at 01:40 (the law: opus does the logic rounds), then
+ships as a train with the micro change's lineage B.
