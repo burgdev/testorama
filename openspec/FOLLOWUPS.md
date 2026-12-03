@@ -4527,3 +4527,16 @@ plan mode): its verdict is marked FALLBACK in
 it when the window reopens at 01:40. Everything else on the board is
 GLM and unaffected: R9b's fix round, the auto-vacuum fold, the micro
 lane, the db-template auth/ingest lane, gosec Z5's review.
+
+## Gosec Z5 landed; two spec re-checks on the fallback profile (2026-12-03, 23:45)
+
+GOSEC Z5 LANDED (e9ba1cad; its GLM review FIX-FIRST on one fold-ready
+item, the lane applying the reviewer's proven patch byte for byte; the
+baseline 0b8596a0): THE DEBT LIST READS 405 FINDINGS IN 46 KEYS (1618 in
+161 at the day's start). Lane 3 of the db-template change open (A14).
+THE LAYOUT and AUTO-VACUUM spec re-checks run on the FALLBACK profile
+(pi has no plan mode: the first dispatch failed on that and was
+re-sent); each verdict marked FALLBACK for opus to re-confirm after
+01:40. The auto-vacuum fold (a7f8c8ea) carries the master's own lines:
+the read-DSN mirrors in seven test helpers drop the pragma with the
+read DSN. Dispatched 23:30.
