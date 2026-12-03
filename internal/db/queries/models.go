@@ -4,6 +4,39 @@
 
 package dbqueries
 
+type AnalyticsDaily struct {
+	BucketDay     string
+	ProjectID     string
+	OrgID         string
+	MilestoneID   string
+	PromotedKey   string
+	PromotedValue string
+	CntRuns       int64
+	CntRunsFailed int64
+	CntPassed     int64
+	CntFailed     int64
+	CntBroken     int64
+	CntSkipped    int64
+	CntUnknown    int64
+	CntTotal      int64
+	CntFlaky      int64
+	CntKnownFails int64
+	CntNewFails   int64
+	DurationMs    int64
+	CntGateRuns   int64
+	CntGatePassed int64
+	CreatedAt     int64
+	UpdatedAt     int64
+}
+
+type AnalyticsState struct {
+	Name      string
+	OrgID     string
+	ValueNum  int64
+	ValueText string
+	UpdatedAt int64
+}
+
 type ApiKey struct {
 	ID               string
 	OrgID            string
@@ -86,6 +119,7 @@ type CaseComment struct {
 	Author     string
 	AuthorName string
 	Body       string
+	ParentID   *string
 	CreatedAt  int64
 	EditedAt   int64
 	Edited     int64
@@ -128,6 +162,19 @@ type CaseReconcileRun struct {
 	DetailsJson      string
 }
 
+type CaseRevision struct {
+	ID        string
+	OrgID     string
+	ProjectID string
+	CaseID    string
+	Number    int64
+	Kind      string
+	Tag       string
+	Author    string
+	Value     string
+	CreatedAt int64
+}
+
 type CaseStatusHistory struct {
 	ID         string
 	OrgID      string
@@ -148,6 +195,33 @@ type CaseWindowConfig struct {
 	WindowDays     int64
 }
 
+type CustomPattern struct {
+	ID             string
+	OrgID          string
+	ProjectID      string
+	MessageRe      string
+	TraceRe        string
+	TargetDefectID *string
+	Priority       int64
+	Mode           string
+	AutoMerge      int64
+	MatchCount     int64
+	LastMatchedAt  *int64
+	CreatedBy      string
+	CreatedAt      int64
+	UpdatedAt      int64
+	Active         int64
+	ProposedBy     string
+	RuleKey        string
+	ContentHash    string
+	Lifecycle      string
+	AcceptedBy     string
+	AcceptedAt     *int64
+	RevokedBy      string
+	RevokedAt      *int64
+	RevokedKind    string
+}
+
 type Dashboard struct {
 	ID        string
 	OrgID     string
@@ -162,30 +236,42 @@ type Dashboard struct {
 }
 
 type Defect struct {
-	ID               string
-	OrgID            string
-	ProjectID        string
-	Title            string
-	State            string
-	Category         string
-	CreatedBy        string
-	CreatedAt        int64
-	UpdatedAt        int64
-	Fingerprint      string
-	Message          string
-	FixedAt          *int64
-	VerifiedAt       *int64
-	Occurrences      int64
-	LastOccurrenceAt *int64
-	Signature        string
-	MessageKey       string
-	MatchSource      string
-	OverrideMessage  string
-	OverrideTrace    string
-	OverriddenBy     string
-	OverriddenAt     *int64
-	VerifyOverride   string
-	VerifyExempt     int64
+	ID                    string
+	OrgID                 string
+	ProjectID             string
+	Title                 string
+	State                 string
+	Category              string
+	CreatedBy             string
+	CreatedAt             int64
+	UpdatedAt             int64
+	Fingerprint           string
+	FpType                string
+	Message               string
+	FixedAt               *int64
+	VerifiedAt            *int64
+	Occurrences           int64
+	LastOccurrenceAt      *int64
+	Signature             string
+	MessageKey            string
+	MatchSource           string
+	VerifyOverride        string
+	VerifyExempt          int64
+	IntroducedMilestoneID *string
+	FixedMilestoneID      *string
+	RootCauseKey          string
+}
+
+type DefectFingerprintAlias struct {
+	ProjectID    string
+	FpType       string
+	Fingerprint  string
+	DefectID     string
+	OrgID        string
+	Source       string
+	CreatedBy    string
+	CreatedAt    int64
+	SeedResultID *string
 }
 
 type DefectLink struct {
@@ -203,6 +289,7 @@ type DefectOccurrence struct {
 	CaseID    string
 	TestrunID string
 	CreatedAt int64
+	LinkKind  string
 }
 
 type DefectScope struct {
@@ -222,6 +309,24 @@ type EventOutbox struct {
 	Actor     string
 	Payload   string
 	CreatedAt int64
+}
+
+type ExternalLink struct {
+	ID        string
+	OrgID     string
+	ProjectID string
+	OwnerKind string
+	OwnerID   string
+	TypeKey   string
+	Url       string
+	Tracker   string
+	Ref       string
+	Title     string
+	State     string
+	StateAt   int64
+	StateBy   string
+	AddedBy   string
+	AddedAt   int64
 }
 
 type FilterFavorite struct {
@@ -284,6 +389,21 @@ type GroupSpaceRole struct {
 	UpdatedBy      string
 }
 
+type GroupingPreset struct {
+	ID        string
+	OrgID     string
+	ProjectID string
+	Name      string
+	Context   string
+	GroupBy   string
+	Scope     string
+	Owner     string
+	Favorite  int64
+	Position  int64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 type Job struct {
 	Name           string
 	OrgID          string
@@ -332,6 +452,7 @@ type LabelKind struct {
 	OrgID       string
 	Kind        string
 	DisplayName string
+	Type        string
 	Position    int64
 	UseTree     int64
 	UseMetadata int64
@@ -341,6 +462,14 @@ type LabelKind struct {
 	FirstSeenAt int64
 	UpdatedAt   int64
 	UpdatedBy   string
+	UseCase     int64
+}
+
+type LabelValue struct {
+	ID        int64
+	ProjectID string
+	Kind      string
+	Value     string
 }
 
 type LinkTemplate struct {
@@ -354,6 +483,28 @@ type LinkTemplate struct {
 	Description *string
 	SortOrder   int64
 	Enabled     int64
+}
+
+type LinkType struct {
+	Key       string
+	OrgID     string
+	Label     string
+	Icon      string
+	HasState  int64
+	Builtin   int64
+	Position  int64
+	UpdatedAt int64
+	UpdatedBy string
+}
+
+type Message struct {
+	Hash      string
+	Text      string
+	CreatedAt int64
+}
+
+type MessagesFt struct {
+	Text string
 }
 
 type MetricChartPref struct {
@@ -415,6 +566,71 @@ type MetricsConfig struct {
 	DimsJson   string
 	BetterJson string
 	UpdatedAt  int64
+}
+
+type Milestone struct {
+	ID          string
+	OrgID       string
+	ProjectID   string
+	Name        string
+	Kind        string
+	Status      string
+	Origin      string
+	TrackerRef  string
+	StartsAt    *int64
+	EndsAt      *int64
+	ReleasedAt  *int64
+	Verdict     *string
+	VerdictAt   *int64
+	Description string
+	CreatedAt   int64
+	UpdatedAt   int64
+	UpdatedBy   string
+}
+
+type MilestoneAlias struct {
+	ProjectID   string
+	OrgID       string
+	MilestoneID string
+	Name        string
+	CreatedAt   int64
+	CreatedBy   string
+}
+
+type MilestoneCase struct {
+	MilestoneID string
+	OrgID       string
+	ProjectID   string
+	CaseID      string
+	TestrunID   string
+	Status      string
+	Known       int64
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type MilestoneSource struct {
+	ID           string
+	OrgID        string
+	ProjectID    string
+	Name         string
+	PropertyKey  string
+	KeyPattern   string
+	NameTemplate string
+	Kind         string
+	Enabled      int64
+	Position     int64
+	CreatedAt    int64
+	UpdatedAt    int64
+	UpdatedBy    string
+}
+
+type MilestoneSourceHide struct {
+	ProjectID string
+	SourceID  string
+	OrgID     string
+	HiddenAt  int64
+	HiddenBy  string
 }
 
 type Mute struct {
@@ -484,6 +700,13 @@ type Org struct {
 	CreatedAt int64
 }
 
+type OrgHostRedirect struct {
+	OldSlug   string
+	OrgID     string
+	NewSlug   string
+	CreatedAt int64
+}
+
 type OrgMember struct {
 	UserID    string
 	OrgID     string
@@ -508,6 +731,15 @@ type PluginRegistration struct {
 	ConfigHash   string
 	Enabled      int64
 	RegisteredAt int64
+}
+
+type PluginRuleOptin struct {
+	ProjectID string
+	OrgID     string
+	PluginID  string
+	AutoMerge int64
+	SetBy     string
+	SetAt     int64
 }
 
 type PluginState struct {
@@ -556,6 +788,23 @@ type ProjectVar struct {
 	Description string
 	UpdatedAt   int64
 	UpdatedBy   string
+}
+
+type PropertyKey struct {
+	ProjectID      string
+	OrgID          string
+	Key            string
+	ParentKey      string
+	Type           string
+	Regex          string
+	Status         string
+	ValuesSeen     int64
+	ValuesMatching int64
+	DistinctValues int64
+	FirstSeenAt    int64
+	UpdatedAt      int64
+	UpdatedBy      string
+	Hidden         int64
 }
 
 type ReportSetting struct {
@@ -627,6 +876,66 @@ type RequirementSourceHide struct {
 	HiddenBy  string
 }
 
+type ResultDescription struct {
+	ResultRid   int64
+	OrgID       string
+	TestrunID   string
+	CaseID      string
+	Description string
+	CreatedAt   int64
+}
+
+type ResultFingerprint struct {
+	ResultID   string
+	OrgID      string
+	ProjectID  string
+	FpType     string
+	DetectorID string
+	FpGen      string
+	Hash       string
+	CreatedAt  int64
+}
+
+type ResultFpPark struct {
+	ResultID      string
+	OrgID         string
+	ProjectID     string
+	FpType        string
+	DetectorID    string
+	FpGen         string
+	Cause         string
+	Attempts      int64
+	ParkedAt      int64
+	NextAttemptAt int64
+	ResolvedAt    *int64
+	Outcome       string
+}
+
+type ResultLabel struct {
+	ResultRid int64
+	LabelID   int64
+}
+
+type RunArtifact struct {
+	Rid        int64
+	ID         string
+	OrgID      string
+	ProjectID  string
+	TestrunID  string
+	Kind       string
+	Name       string
+	Mime       string
+	Size       int64
+	Content    string
+	Hash       string
+	Ref        string
+	SourceFile string
+	MetaJson   string
+	Source     string
+	CreatedAt  int64
+	DeletedAt  *int64
+}
+
 type RunPurgeTombstone struct {
 	RunID     string
 	OrgID     string
@@ -682,6 +991,7 @@ type Session struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	LastUsedAt *int64
+	Delivery   string
 }
 
 type Setting struct {
@@ -693,6 +1003,14 @@ type Setting struct {
 	UpdatedBy string
 }
 
+type SlugHistory struct {
+	OrgID     string
+	Kind      string
+	EntityID  string
+	OldSlug   string
+	CreatedAt int64
+}
+
 type Space struct {
 	ID          string
 	OrgID       string
@@ -701,6 +1019,10 @@ type Space struct {
 	Description string
 	Position    int64
 	CreatedAt   int64
+	IconHash    string
+	IconSize    int64
+	IconMime    string
+	IconAt      int64
 }
 
 type SpaceSetting struct {
@@ -710,6 +1032,11 @@ type SpaceSetting struct {
 	Value     string
 	UpdatedAt int64
 	UpdatedBy string
+}
+
+type StorageMetum struct {
+	Key   string
+	Value string
 }
 
 type TemplateVar struct {
@@ -722,27 +1049,33 @@ type TemplateVar struct {
 }
 
 type TestCase struct {
-	ID                 string
-	OrgID              string
-	ProjectID          string
-	StableKey          string
-	KeyKind            string
-	FullName           string
-	Name               string
-	FirstSeenTestrunID string
-	FirstSeenAt        int64
-	Hidden             int64
-	HiddenBy           string
-	HiddenAt           *int64
-	HiddenReason       string
-	Purge              int64
+	ID                    string
+	OrgID                 string
+	ProjectID             string
+	StableKey             string
+	KeyKind               string
+	FullName              string
+	Name                  string
+	FirstSeenTestrunID    string
+	FirstSeenAt           int64
+	Hidden                int64
+	HiddenBy              string
+	HiddenAt              *int64
+	HiddenReason          string
+	Purge                 int64
+	Description           string
+	DescriptionHash       string
+	DescriptionPinned     int64
+	DescriptionSourceAt   int64
+	LabelsJson            string
+	DescriptionLabelsHash string
 }
 
 type TestLabel struct {
-	Lid       int64
+	Rid       int64
 	OrgID     string
-	ResultID  string
-	Name      string
+	ID        string
+	Kind      string
 	Value     string
 	CreatedAt int64
 }
@@ -784,41 +1117,57 @@ type TestResult struct {
 	HiddenAt        *int64
 	HiddenReason    string
 	Purge           int64
+	MessageKey      string
+	DefectID        string
+	AiVerdict       string
+	MessageID       string
+	TraceID         string
 }
 
 type Testrun struct {
-	ID             string
-	OrgID          string
-	ProjectID      string
-	ExternalRef    *string
-	Title          string
-	Lifecycle      string
-	FinishReason   *string
-	FinishedAt     *int64
-	CreatedAt      int64
-	StartedAt      *int64
-	EndedAt        *int64
-	Verdict        *string
-	ResultSeq      int64
-	CntPassed      int64
-	CntFailed      int64
-	CntBroken      int64
-	CntSkipped     int64
-	CntUnknown     int64
-	CntTotal       int64
-	CntFlaky       int64
-	CntKnownFails  int64
-	CntNewFails    int64
-	Normalizer     string
-	TransformChain string
-	GateOutcome    string
-	GateJson       string
-	Hidden         int64
-	HiddenBy       string
-	HiddenAt       *int64
-	HiddenReason   string
-	Purge          int64
-	Pinned         int64
+	ID               string
+	OrgID            string
+	ProjectID        string
+	ExternalRef      *string
+	Title            string
+	Lifecycle        string
+	FinishReason     *string
+	FinishedAt       *int64
+	CreatedAt        int64
+	StartedAt        *int64
+	EndedAt          *int64
+	Verdict          *string
+	ResultSeq        int64
+	CntPassed        int64
+	CntFailed        int64
+	CntBroken        int64
+	CntSkipped       int64
+	CntUnknown       int64
+	CntTotal         int64
+	CntFlaky         int64
+	CntKnownFails    int64
+	CntNewFails      int64
+	Normalizer       string
+	TransformChain   string
+	GateOutcome      string
+	GateJson         string
+	Hidden           int64
+	HiddenBy         string
+	HiddenAt         *int64
+	HiddenReason     string
+	Purge            int64
+	Pinned           int64
+	MilestoneID      *string
+	MilestoneSource  *string
+	LeaseRefreshedAt *int64
+}
+
+type TestrunDerived struct {
+	TestrunID string
+	OrgID     string
+	Key       string
+	Value     string
+	NumValue  *float64
 }
 
 type TestrunProperty struct {
@@ -827,6 +1176,17 @@ type TestrunProperty struct {
 	Key       string
 	Value     string
 	Source    string
+	NumValue  *float64
+}
+
+type Trace struct {
+	Hash      string
+	Text      string
+	CreatedAt int64
+}
+
+type TracesFt struct {
+	Text string
 }
 
 type Tracker struct {
@@ -896,14 +1256,15 @@ type TrackerWebhookEvent struct {
 }
 
 type Triage struct {
-	ID        string
-	OrgID     string
-	ProjectID string
-	DefectID  *string
-	ResultID  *string
-	Actor     string
-	Note      string
-	CreatedAt int64
+	ID           string
+	OrgID        string
+	ProjectID    string
+	DefectID     *string
+	ResultID     *string
+	Actor        string
+	Note         string
+	CreatedAt    int64
+	SuggestionID *string
 }
 
 type TriageConsumer struct {
@@ -914,29 +1275,45 @@ type TriageConsumer struct {
 }
 
 type TriageSuggestion struct {
-	ID            string
-	OrgID         string
-	ProjectID     string
-	Kind          string
-	Fingerprint   string
-	DefectID      *string
-	CaseID        *string
-	ResultID      *string
-	Category      string
-	State         string
-	SampleStatus  string
-	SampleMessage string
-	SampleTrace   string
-	Occurrences   int64
-	FirstSeenAt   int64
-	LastSeenAt    int64
-	ResolvedAt    *int64
-	ResolvedBy    string
-	UpdatedAt     int64
-	LastResultID  string
-	Confidence    string
-	Signature     string
-	AnchorAt      int64
+	ID              string
+	OrgID           string
+	ProjectID       string
+	Kind            string
+	Fingerprint     string
+	DefectID        *string
+	CaseID          *string
+	ResultID        *string
+	Category        string
+	State           string
+	Resolution      string
+	AbsorbedInto    *string
+	Title           string
+	DraftMessageRe  string
+	DraftTraceRe    string
+	DraftBy         string
+	DraftAt         *int64
+	Note            string
+	Pinned          int64
+	DismissedUntil  *int64
+	DismissedSeen   int64
+	DismissedRunID  string
+	SplitFromDefect *string
+	SampleStatus    string
+	SampleMessage   string
+	SampleTrace     string
+	Occurrences     int64
+	FirstSeenAt     int64
+	LastSeenAt      int64
+	ResolvedAt      *int64
+	ResolvedBy      string
+	UpdatedAt       int64
+	LastResultID    string
+	Confidence      string
+	Signature       string
+	FpType          string
+	AnchorAt        int64
+	RootCauseKey    string
+	ProposedBy      string
 }
 
 type UploadBatch struct {
@@ -1027,6 +1404,7 @@ type VirtualProjectDef struct {
 	CreatedBy string
 	CreatedAt int64
 	UpdatedAt int64
+	SpaceID   *string
 }
 
 type VirtualProjectMember struct {
