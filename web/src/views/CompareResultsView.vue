@@ -21,6 +21,17 @@
  * leftRun/rightRun query). The optional embedded props
  * (leftTestrunId/rightTestrunId) are untouched and pass no caller
  * today (verified) — they stay for embedders that know both runs.
+ *
+ * THE HEAD (add-ui-page-anatomy task 4.D): this view is the compare
+ * front door's PAGE BODY (compare-results; CompareEntryView is the
+ * exempt door), so it wears the Workspace's head, TorPaneHeader level
+ * 1: the back link in the back slot ("‹ Run report", or "‹ Test runs"
+ * when no run resolves: the parent page's name, design 5), the page's
+ * one h1 "Compare" on the title row (never "Compare results": the
+ * mode is a tab), and the mode named as the tab in actions: ONE
+ * segment, "Results", pressed (the fourth mode, the one the shell
+ * cannot host). The status chips read the lowercase palette word
+ * (L36: the capitalizing retired).
  */
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
@@ -39,6 +50,8 @@ import AttachmentsSection from '@/components/report/compare/AttachmentsSection.v
 import { pairAttachments, type AttachmentSide } from '@/components/report/compare/attachmentPairing'
 import { shortId } from '@/lib/entityId'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import ModeSwitch from '@/components/report/compare/ModeSwitch.vue'
 
 reapplyTheme()
 
@@ -229,10 +242,9 @@ const headerDiff = computed(() => {
   }
 })
 
-/** capitalized status label */
-function capStatus(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
+/** the status chips read the lowercase palette word (L36,
+ *  add-ui-page-anatomy task 4.D: the capitalizing retired; Allure's
+ *  StatusLabel renders its children verbatim) */
 
 /** Allure's exact markers beside the status (ladder 3): ⟳ flaky
  *  (retries disagreed) / ⟳ retry (of an earlier attempt) — the same
@@ -307,7 +319,10 @@ const backTarget = computed(() => {
     ? { name: 'testrun-report', params: { ...projectParams(project.value), testrunId: backRun.value }, query, hash }
     : { name: 'testruns', params: projectParams(project.value), query }
 })
-const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Back to test runs'))
+const backLabel = computed(() => (backRun.value ? 'Run report' : 'Test runs'))
+/** the mode as the tab: ONE segment, pressed (design 5: the mode is a
+ *  tab; this page is the direct view, the shell's fourth mode) */
+const RESULTS_SEGMENTS = [{ key: 'results', label: 'Results', disabled: false, reason: '' }]
 
 </script>
 
@@ -316,29 +331,26 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
     class="cmp tor-type-v1"
     data-testid="compare-results"
   >
-    <!-- header (the dev note rides the title's title-attr — the UI copy
-         law: every word on screen earns its place) -->
-    <header class="cmp-head">
-      <h1
-        class="cmp-title"
-        title="Client-side diff of the two synthesized result documents"
+    <!-- THE HEAD (add-ui-page-anatomy task 4.D): the back link leads
+         (the deterministic back: the pair's run report, else the runs
+         list; the dev note rides the h1's title-attr — the UI copy law:
+         every word on screen earns its place), the h1 "Compare" on the
+         title row, the mode as the tab in actions. The wrapper is the
+         surface's chrome. -->
+    <div class="cmp-head">
+      <TorPaneHeader
+        :level="1"
+        title="Compare"
+        :back="{ label: backLabel, to: backTarget }"
       >
-        Compare results
-      </h1>
-      <span class="cmp-spacer" />
-      <router-link
-        class="cmp-close"
-        data-testid="cmp-back"
-        :to="backTarget"
-        :title="backTitle"
-      >
-        <TorIcon
-          name="back"
-          :size="12"
-        />
-        Back
-      </router-link>
-    </header>
+        <template #actions>
+          <ModeSwitch
+            :segments="RESULTS_SEGMENTS"
+            active="results"
+          />
+        </template>
+      </TorPaneHeader>
+    </div>
 
     <!-- guidance (empty entry point) / error / loading -->
     <div
@@ -385,7 +397,7 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
             <div class="cmp-status-row">
               <PreactIsland
                 :comp="StatusLabel"
-                :island-props="{ status: headerDiff.leftStatus, children: capStatus(headerDiff.leftStatus) }"
+                :island-props="{ status: headerDiff.leftStatus, children: headerDiff.leftStatus }"
               />
               <span
                 v-if="markersOf(leftDoc!).flaky"
@@ -449,7 +461,7 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
             <div class="cmp-status-row">
               <PreactIsland
                 :comp="StatusLabel"
-                :island-props="{ status: headerDiff.rightStatus, children: capStatus(headerDiff.rightStatus) }"
+                :island-props="{ status: headerDiff.rightStatus, children: headerDiff.rightStatus }"
               />
               <span
                 v-if="markersOf(rightDoc!).flaky"
@@ -558,44 +570,16 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
   gap: var(--tor-space-3);
   padding: var(--tor-space-4);
 }
+/* the head is TorPaneHeader's (the two rows, the md/600 title rule:
+ * L27); the page sits in the capped content frame as the Lists do,
+ * so the head paints no band of its own. The pane primitive's rows
+ * carry their own inset for a FLUSH pane (8px on the top row, 12px on
+ * the title row); this page's gutter is the root's, so the wrapper
+ * hands the title row's inset back: the h1 flush with the cards below
+ * (as the before's h1 was), the top row's items 4px outside them, the
+ * master's own relation between its two rows kept */
 .cmp-head {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-}
-.cmp-title {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-.cmp-spacer {
-  flex: 1;
-}
-.cmp-close {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  padding: 4px 12px;
-  cursor: pointer;
-  /* a router-link now, not a button (the deterministic-back fix):
-     the anchor carries the button's look, never the UA's link dress */
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.cmp-close:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.cmp-close :deep(.preact-island),
-.cmp-close :deep(svg) {
-  display: inline-flex;
+  margin: 0 calc(var(--tor-space-3) * -1);
 }
 
 .cmp-error {
@@ -682,8 +666,14 @@ const backTitle = computed(() => (backRun.value ? 'Back to the run report' : 'Ba
   background: var(--color-bg-primary);
   overflow: hidden;
 }
+/* the chip, the duration and the time on one row; at the narrow tier the
+ * row WRAPS (the List anatomy's narrow rule: a second line, never a
+ * sideways overflow): a no-wrap flex row shrank the time to its longest
+ * word, one word per line across the column divider at 390 (the opus UI
+ * review of round 1, P1 item 2) */
 .cmp-status-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--tor-space-2);
   margin-bottom: var(--tor-space-1);

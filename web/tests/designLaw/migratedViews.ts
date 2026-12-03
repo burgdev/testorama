@@ -81,6 +81,18 @@ export const MIGRATED_VIEWS: readonly MigratedView[] = [
   { path: 'web/src/views/CasesView.vue', rows: ['web/src/views/CasesView.vue'] },
   { path: 'web/src/views/CaseDetailView.vue', rows: [] },
   { path: 'web/src/views/CaseMetricsView.vue', rows: [] },
+  // lane D (task 4.D): the compare family, three Workspace members. The
+  // run-pair page (testrun-compare) and the three compare modes
+  // (compare-mode: history, matrix, defect) lead the split with the
+  // TorPaneHeader (the back link, the title "Compare", the mode switch
+  // as tabs, the base trigger, Swap and the presentation switch in the
+  // actions); the front door renders CompareResultsView as its page
+  // body (compare-results: CompareEntryView is the exempt door). None
+  // renders list rows through a rows file: the compare rail is not among
+  // the nine (design 3, row L30)
+  { path: 'web/src/views/CompareModeView.vue', rows: [] },
+  { path: 'web/src/views/TestRunCompareView.vue', rows: [] },
+  { path: 'web/src/views/CompareResultsView.vue', rows: [] },
 ]
 
 /**

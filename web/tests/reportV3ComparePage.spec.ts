@@ -458,12 +458,13 @@ describe('C4 — the page header: selectors, swap, delta strip', () => {
     // the view also feeds the shell's run segment (runContext store)
     expect(w.find('[data-testid="compare-breadcrumb"]').exists()).toBe(false)
     expect(w.findComponent({ name: 'Breadcrumbs' }).exists()).toBe(false)
-    // the page's single h1 names the surface (the h1 law); the two
-    // selectors below it name the subjects
+    // the page's single h1 names the surface (the h1 law, on
+    // TorPaneHeader's title row: add-ui-page-anatomy task 4.D); the two
+    // switches above it name the subjects
     const h1 = w.find('h1')
     expect(h1.exists()).toBe(true)
     expect(h1.text()).toBe('Compare')
-    expect(h1.classes()).toContain('cv-title')
+    expect(h1.classes()).toContain('tor-pane-header-title')
     // the loaded run's detail feeds the shell's trail (id-keyed)
     const { useRunContextStore } = await import('@/stores/runContext')
     expect(useRunContextStore().byId[CUR]?.title).toBeTruthy()

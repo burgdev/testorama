@@ -64,14 +64,17 @@ import CompareShell from '@/components/report/compare/CompareShell.vue'
 import BaseTrigger from '@/components/report/compare/BaseTrigger.vue'
 import CompareButton from '@/components/report/compare/CompareButton.vue'
 import FacetMenu from '@/components/report/compare/FacetMenu.vue'
+import ModeSwitch from '@/components/report/compare/ModeSwitch.vue'
 import ParamVariantTable from '@/components/report/compare/ParamVariantTable.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import { useZen } from '@/composables/useZen'
 import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
 import DualReport from '@/components/report/compare/DualReport.vue'
 import PairHeader from '@/components/report/compare/PairHeader.vue'
 import HistoryKeyPicker from '@/components/report/HistoryKeyPicker.vue'
 import type { ComparePairW } from '@/components/report/compare/comparePage'
 import {
-  MODE_NOUN,
   isModeKey,
   type CompareModeKey,
   type PairLineChip,
@@ -656,6 +659,17 @@ watch(
   { immediate: true },
 )
 
+/** the status chips' label: Allure's word WITH its count, the tree status
+ *  filter's grammar ("Failed 2 · Broken 1 · Passed 12 · Skipped 1" in the
+ *  vendored report, `.parity/awesome-light.png`): L36's count-capsule arm
+ *  ("Allure's word in the count capsules, the stat labels and the
+ *  report's result-status line"), the arm the migrated Lists'
+ *  `TorStatusCounts` read under. A filter over the tree is a count, not a
+ *  result's chip: the lowercase palette word is the chip's (the pair
+ *  header's, the direct view's: Allure's `StatusLabel`). "Differs from
+ *  base" is a label, sentence case as any label reads */
+const chipLabel = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 /** the filter chip rows for history/matrix (the shared CompareFilterBar) */
 const hChips = computed<FilterChip[]>(() => {
   const counts = new Map<string, number>()
@@ -664,7 +678,7 @@ const hChips = computed<FilterChip[]>(() => {
   return [
     ...['failed', 'broken', 'passed', 'skipped'].map((s) => ({
       key: s,
-      label: s,
+      label: chipLabel(s),
       count: counts.get(s) ?? 0,
       pressed: hFilter.value.statuses.has(s),
       disabled: (counts.get(s) ?? 0) === 0 && !hFilter.value.statuses.has(s),
@@ -690,7 +704,7 @@ const mChips = computed<FilterChip[]>(() => {
   return [
     ...['failed', 'broken', 'passed', 'skipped'].map((s) => ({
       key: s,
-      label: s,
+      label: chipLabel(s),
       count: counts.get(s) ?? 0,
       pressed: mFilter.value.statuses.has(s),
       disabled: (counts.get(s) ?? 0) === 0 && !mFilter.value.statuses.has(s),
@@ -1007,7 +1021,20 @@ const backTarget = computed(() => {
     : { name: 'testruns', params: projectParams(project.value), query }
 })
 
-const backLabel = computed(() => (mode.value === 'defect' ? 'Back to the defect' : 'Back to the run report'))
+/** the back link's word: the PARENT PAGE'S name (add-ui-page-anatomy
+ *  design 5: "‹ <Parent page name>", the plural for an entity list),
+ *  never a sentence: the run report the compare came from, or the
+ *  Defects registry the defect mode came from (the primitive renders "‹
+ *  label" and names it "Back to label") */
+const backLabel = computed(() => (mode.value === 'defect' ? 'Defects' : 'Run report'))
+const back = computed(() => ({ label: backLabel.value, to: backTarget.value }))
+
+/** ZEN (S6, §7.6): the compare surfaces are ZEN_ROUTES; the toggle
+ *  rides the head's actions (the registry owns f/Esc). `zenOn` is a
+ *  TOP-LEVEL ref binding — the template unwraps it (the run-compare
+ *  page's vue-tsc catch) */
+const zen = useZen()
+const zenOn = zen.active
 
 /** M2: the whole-run pairing link (history mode's toolbar extra) */
 const wholeRunsTo = computed(() =>
@@ -1160,565 +1187,796 @@ const baseMeta = computed(() => {
   }
   return basePolicy.value !== 'explicit' ? 'default' : ''
 })
-
-const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 </script>
 
 <template>
-  <CompareShell
-    :title="pageTitle"
-    :back-to="backTarget"
-    :back-label="backLabel"
-    :segments="segments"
-    :mode="mode"
-    :view-mode="viewMode"
-    :can-swap="canSwap"
-    :rail-label="mode === 'history' ? 'Test attempts' : mode === 'matrix' ? 'Parameter variants' : 'Defect occurrences'"
-    :split-key="`tor.compare-mode-${mode}-split`"
-    @update:view-mode="setViewMode"
-    @select-mode="selectMode"
-    @swap="swap"
-    @rail-step="railStep"
-    @rail-set-base="railSetBase"
-  >
-    <template #extra>
-      <router-link
-        v-if="mode === 'history' && wholeRunsTo"
-        class="cmv-wholetestruns"
-        :to="wholeRunsTo"
-        title="The run-scope pairing: every case of the two runs"
-        data-testid="cmp-wholetestruns"
-      >Compare whole runs</router-link>
-      <!-- several defects: the small menu (M8) -->
-      <div
-        v-if="defectMenuOpen"
-        class="cmv-defmenu"
-        data-testid="cmp-defect-menu"
+  <div class="cmv-page">
+    <!-- THE PANE HEAD on TorPaneHeader level 1 (add-ui-page-anatomy
+         task 4.D; design 2's TWO ROWS, the master's form): the TOP
+         row leads with the back link ("‹ Run report", "‹ Defects": the
+         parent page's name, design 5) and the mode's own verb (history's
+         "Compare whole runs"), and carries the controls at the right:
+         zen, the ModeSwitch (the mode as tabs), the pinned base, Swap,
+         the presentation switch; the TITLE row beneath holds the h1
+         "Compare" (the mode is a tab, never a noun after the title: design 5). The filter
+         row sits under it, then the shell's split. The surface's chrome
+         (the raised background, the rule under the head, the gutters)
+         is the host's: the wrappers. The head lives HERE, not in
+         CompareShell: L26 counts the level-1 headers over each view's
+         reach, and this zone's three views share report/compare/**
+         (CompareShell's own doc carries the finding). -->
+    <div class="cmv-head">
+      <TorPaneHeader
+        class="cmv-pane-head"
+        :level="1"
+        title="Compare"
+        :back="back"
       >
-        <button
-          v-for="d in anchorDefects"
-          :key="d.id"
-          type="button"
-          class="cmv-defopt tor-ring-inset"
-          :title="d.title"
-          @click="selectDefect(d)"
-        >
-          <span class="cmv-defopt-title">{{ d.title }}</span>
-          <span class="cmv-defopt-meta tor-nums">{{ d.occurrences }} occurrences</span>
-        </button>
-      </div>
-    </template>
-
-    <!-- the pinned base trigger (S3): one anatomy, the mode's own menu -->
-    <template #base>
-      <BaseTrigger
-        :label="baseLabel"
-        :meta="baseMeta"
-        :title="`The pinned base: every target in the rail compares against it`"
-      >
-        <div class="cmv-basemenu">
-          <template v-if="mode === 'history'">
+        <template #nav>
+          <!-- history's run-scope tool: a VERB in the head's nav slot (the
+           primitive's verb rule: secondary, sm/500, a 28px minimum) -->
+          <router-link
+            v-if="mode === 'history' && wholeRunsTo"
+            class="cmv-wholetestruns tor-pane-header-verb tor-hit"
+            :to="wholeRunsTo"
+            title="The run-scope pairing: every case of the two runs"
+            data-testid="cmp-wholetestruns"
+          >Compare whole runs</router-link>
+          <!-- several defects: the small menu (M8) -->
+          <div
+            v-if="defectMenuOpen"
+            class="cmv-defmenu"
+            data-testid="cmp-defect-menu"
+          >
             <button
-              v-for="h in historyRows"
-              :key="h.id"
+              v-for="d in anchorDefects"
+              :key="d.id"
               type="button"
-              class="cmv-baseopt tor-ring-inset"
-              :class="{ on: h.id === baseRid }"
-              :data-testid="`cmp-base-${h.id}`"
-              @click="setBase(h.id)"
+              class="cmv-defopt tor-ring-inset"
+              :title="d.title"
+              @click="selectDefect(d)"
             >
-              <span class="cmv-baseopt-main">{{ shortId('run', h.testrun?.id) }} {{ runNameTail(h.testrun?.title) || '' }}</span>
-              <TorMetaLine
-                class="cmv-baseopt-meta"
-                :items="[h.status, absTime(h.createdAt)]"
-              />
+              <span class="cmv-defopt-title">{{ d.title }}</span>
+              <span class="cmv-defopt-meta tor-nums">{{ d.occurrences }} occurrences</span>
             </button>
-          </template>
-          <template v-else-if="mode === 'matrix'">
-            <div class="cmv-baseopt-table">
-              <ParamVariantTable
-                :variants="variants"
-                :base-rid="baseRid"
-                :target-rid="targetRid"
-                @select="setBase"
-              />
-            </div>
-          </template>
-          <template v-else>
-            <button
-              type="button"
-              class="cmv-baseopt tor-ring-inset"
-              :class="{ on: basePolicy !== 'explicit' }"
-              data-testid="cmp-base-oldest"
-              @click="setBase('')"
-            >
-              <span class="cmv-baseopt-main">Oldest occurrence</span>
-              <span class="cmv-baseopt-meta">default</span>
-            </button>
-            <button
-              v-for="r in [...allRows].filter((x) => x.match).sort((a, b) => b.at - a.at)"
-              :key="r.rid"
-              type="button"
-              class="cmv-baseopt tor-ring-inset"
-              :class="{ on: r.rid === baseRid }"
-              :data-testid="`cmp-base-${r.rid}`"
-              @click="setBase(r.rid)"
-            >
-              <span class="cmv-baseopt-main">{{ caseNameOf(groups, r.rid) || r.rid }}</span>
-              <span class="cmv-baseopt-meta tor-nums">
-                <span class="tor-mono">{{ shortId('run', r.testrunId) }}</span>
-                {{ relTime(r.at) }}
-              </span>
-            </button>
-          </template>
-        </div>
-      </BaseTrigger>
-    </template>
-
-    <!-- row 2: the filter row (S1) -->
-    <template #filters>
-      <div class="cmv-filters">
-        <CompareFilterBar
-          v-if="mode === 'defect'"
-          v-model:filter="dFilter.q"
-          :chips="dchips"
-          filter-placeholder="Filter cases and runs…"
-          filter-label="Filter cases and runs"
-          aria-label="Filter the case-run rail"
-          @chip="onDefectChip"
-        />
-        <template v-else>
-          <CompareFilterBar
-            v-if="mode === 'history'"
-            v-model:filter="hText"
-            :chips="hChips"
-            filter-placeholder="Filter attempts…"
-            filter-label="Filter the attempts"
-            aria-label="Filter the attempts rail"
-            @chip="onHistoryChip"
-          />
-          <CompareFilterBar
-            v-else
-            v-model:filter="mText"
-            :chips="mChips"
-            filter-placeholder="Filter parameter values…"
-            filter-label="Filter the variants"
-            aria-label="Filter the variants rail"
-            @chip="onMatrixChip"
-          />
-          <div class="cmv-facets">
-            <template v-if="mode === 'history'">
-              <FacetMenu
-                v-for="src in hFacetSources"
-                :key="src.key"
-                :label="src.key"
-                :values="src.values"
-                :chosen="hFilter.facets[src.key] ?? new Set()"
-                @toggle="(v) => { const s = new Set(hFilter.facets[src.key] ?? new Set()); s.has(v) ? s.delete(v) : s.add(v); hFilter.facets = { ...hFilter.facets, [src.key]: s } }"
-                @clear="() => { const next = { ...hFilter.facets }; delete next[src.key]; hFilter.facets = next }"
-              />
-              <HistoryKeyPicker
-                :rows="historyRows"
-                :project="project"
-              />
-            </template>
-            <template v-else>
-              <FacetMenu
-                v-for="param in mCols.varying"
-                :key="param"
-                :label="param"
-                :values="mFacetSource(param)"
-                :chosen="mFilter.facets[param] ?? new Set()"
-                @toggle="(v) => { const s = new Set(mFilter.facets[param] ?? new Set()); s.has(v) ? s.delete(v) : s.add(v); mFilter.facets = { ...mFilter.facets, [param]: s } }"
-                @clear="() => { const next = { ...mFilter.facets }; delete next[param]; mFilter.facets = next }"
-              />
-              <label
-                v-if="mCols.varying.length >= 2"
-                class="cmv-groupby"
-              >
-                <span class="cmv-groupby-label">Group by</span>
-                <NSelect
-                  :value="groupParam"
-                  :options="[{ label: 'None', value: '' }, ...mCols.varying.map((p) => ({ label: p, value: p }))]"
-                  size="small"
-                  style="width: 140px"
-                  data-testid="cmp-groupby"
-                  @update:value="(v: string) => setGroup(v ?? '')"
-                />
-              </label>
-            </template>
           </div>
         </template>
-      </div>
-    </template>
-
-    <!-- the rail: the mode's list -->
-    <template #rail>
-      <!-- HISTORY: the test's own attempts (M2) -->
-      <div
-        v-if="mode === 'history'"
-        class="cmv-hist"
-        data-testid="cmp-rail-history"
-      >
-        <p
-          v-if="historyLoading"
-          class="cmv-note"
-          aria-busy="true"
-        >
-          loading the test's attempts…
-        </p>
-        <template v-else>
-          <ul class="cmv-hist-list">
-            <li
-              v-for="h in historyRows.filter(hFilterPasses)"
-              :key="h.id"
-              class="cmv-hist-row tor-ring-inset"
-              :class="{ base: h.id === baseRid, target: h.id === targetRid }"
-              :data-testid="`crv-hist-${h.id}`"
-              :data-rid="h.id"
-              tabindex="0"
-              @click="h.id !== baseRid && selectTarget(h.id)"
-              @keydown.enter.prevent="h.id !== baseRid && selectTarget(h.id)"
+        <template #actions>
+          <div class="cmv-actions">
+            <button
+              v-if="zen.capable"
+              type="button"
+              class="cmv-zen"
+              data-testid="compare-zen"
+              :class="{ on: zenOn }"
+              :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
+              :aria-label="zenOn ? 'Exit zen' : 'Zen'"
+              :aria-pressed="zenOn"
+              @click="zen.toggle()"
             >
-              <span class="cmv-hist-lead">
-                <span
-                  v-if="h.id === baseRid"
-                  class="cmv-basemark"
-                  title="Comparison base: the attempt you came from"
-                ><span
-                  class="cmv-basemark-dot"
-                  aria-hidden="true"
-                />base</span>
-                <button
-                  v-else
-                  type="button"
-                  class="cmv-setbase"
-                  title="Set this attempt as the base"
-                  :data-testid="`cmp-setbase-${h.id}`"
-                  @click.stop="setBase(h.id)"
-                >Set as base</button>
-              </span>
-              <span
-                class="cmv-hist-status"
-                :title="h.status"
-              >
-                <PreactIsland
-                  :comp="TreeItemIcon"
-                  :island-props="{ status: h.status }"
-                />
-              </span>
-              <span class="cmv-hist-main">
-                <router-link
-                  class="cmv-hist-run tor-mono"
-                  :to="{ path: reportRoutePath(project, h.testrun?.id ?? runParam, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: {} }"
-                  :title="`Open this exact test in ${h.testrun?.title || h.testrun?.id}`"
-                  @click.stop
-                >{{ h.testrun?.title || h.testrun?.externalRef || shortId('run', h.testrun?.id) }}</router-link>
-                <span
-                  v-if="h.id === resultParam"
-                  class="cmv-hist-current"
-                  title="The attempt you came from"
-                >this attempt</span>
-              </span>
-              <span class="cmv-hist-meta tor-nums">
-                <span>{{ humanDuration(h.duration) }}</span>
-                <span
-                  class="cmv-hist-date"
-                  :title="relTime(h.createdAt)"
-                >{{ absTime(h.createdAt) }}</span>
-              </span>
-              <span class="cmv-hist-dims">
-                <span
-                  v-for="d in historyDims(h)"
-                  :key="`${d.lane}:${d.key}=${d.value}`"
-                  class="cmv-dimchip"
-                  :class="d.lane"
-                  :title="d.lane === 'label' ? `label ${d.key}` : `run property ${d.key}`"
-                >{{ d.key }}={{ d.value }}</span>
-              </span>
-            </li>
-          </ul>
-          <p
-            v-if="!historyRows.filter(hFilterPasses).length"
-            class="cmv-note"
-          >
-            No attempts match the current filter.
-          </p>
-          <p
-            v-if="!historyRows.length && !historyLoading"
-            class="cmv-note"
-          >
-            No other attempt for this test yet.
-          </p>
-        </template>
-      </div>
-
-      <!-- MATRIX: the parameter table (M3+S2) -->
-      <div
-        v-else-if="mode === 'matrix'"
-        class="cmv-matrix"
-        data-testid="cmp-rail-matrix"
-      >
-        <p
-          v-if="matrixLoading"
-          class="cmv-note"
-          aria-busy="true"
-        >
-          loading parameter variants…
-        </p>
-        <ParamVariantTable
-          v-else
-          :variants="variants.filter(mFilterPasses)"
-          :base-rid="baseRid"
-          :target-rid="targetRid"
-          :group-by="groupParam && mCols.varying.includes(groupParam) ? groupParam : ''"
-          @select="selectTarget"
-          @set-base="setBase"
-        >
-          <template #lead="{ variant, isBase }">
-            <CompareButton
-              v-if="!isBase"
-              :to="{
-                name: 'compare-mode',
-                params: { ...projectParams(project), mode: 'matrix' },
-                query: { run: runParam, result: resultParam, base: variant.rid, ...(groupParam ? { group: groupParam } : {}), ...(route.query.tab ? { tab: String(route.query.tab) } : {}) },
-                hash: `#${encodeURIComponent(targetRid || variant.rid)}`,
-              }"
-              label="Compare with this variant"
-              :data-testid="`cmp-varlink-${variant.rid}`"
+              <TorIcon
+                name="fullscreen"
+                :size="14"
+              />
+            </button>
+            <!-- the mode as tabs (design 5): History · Matrix · Defect,
+                 the unavailable modes visible and disabled with their
+                 reason (M8) -->
+            <ModeSwitch
+              :segments="segments"
+              :active="mode"
+              @select="selectMode"
             />
-          </template>
-        </ParamVariantTable>
-      </div>
 
-      <!-- DEFECT: the occurrences (M4, CaseRunGroups) -->
-      <div
-        v-else
-        class="cmv-defect"
-        data-testid="cmp-rail-defect"
-      >
-        <div
-          v-if="selectedRids.length"
-          class="cmv-bulk"
-          data-testid="dcv-bulk-bar"
-        >
-          <span class="cmv-bulk-n tor-nums">{{ selectedRids.length }} selected</span>
-          <button
-            type="button"
-            class="cmv-bulk-btn"
-            :disabled="selectedMatchRows.length === 0 || selectedRowsAll.length < 2"
-            title="The oldest selected match becomes the base; the newest other selected row, the target"
-            data-testid="dcv-bulk-compare"
-            @click="compareSelected"
-          >
-            Compare selected
-          </button>
-          <button
-            type="button"
-            class="cmv-bulk-btn"
-            :disabled="selectedMatchRows.length === 0"
-            title="Pin the selected occurrences for the pattern editor, then open the Signature tab"
-            data-testid="dcv-bulk-split"
-            @click="splitSelected"
-          >
-            Split selected off…
-          </button>
-          <button
-            type="button"
-            class="cmv-bulk-btn"
-            :disabled="selectedCases.length === 0"
-            data-testid="dcv-bulk-mute"
-            @click="muteOpen = true"
-          >
-            Mute selected cases…
-          </button>
-          <button
-            type="button"
-            class="cmv-bulk-btn"
-            :disabled="unlinkedCases.length === 0"
-            data-testid="dcv-bulk-link"
-            @click="linkSelected"
-          >
-            Link cases
-          </button>
-          <button
-            type="button"
-            class="cmv-bulk-clear"
-            data-testid="dcv-bulk-clear"
-            @click="selectedRids = []"
-          >
-            Clear
-          </button>
+            <!-- the pinned base trigger (S3): one anatomy, the mode's own menu -->
+            <BaseTrigger
+              :label="baseLabel"
+              :meta="baseMeta"
+              :title="`The pinned base: every target in the rail compares against it`"
+            >
+              <div class="cmv-basemenu">
+                <template v-if="mode === 'history'">
+                  <button
+                    v-for="h in historyRows"
+                    :key="h.id"
+                    type="button"
+                    class="cmv-baseopt tor-ring-inset"
+                    :class="{ on: h.id === baseRid }"
+                    :data-testid="`cmp-base-${h.id}`"
+                    @click="setBase(h.id)"
+                  >
+                    <span class="cmv-baseopt-main">{{ shortId('run', h.testrun?.id) }} {{ runNameTail(h.testrun?.title) || '' }}</span>
+                    <TorMetaLine
+                      class="cmv-baseopt-meta"
+                      :items="[h.status, absTime(h.createdAt)]"
+                    />
+                  </button>
+                </template>
+                <template v-else-if="mode === 'matrix'">
+                  <div class="cmv-baseopt-table">
+                    <ParamVariantTable
+                      :variants="variants"
+                      :base-rid="baseRid"
+                      :target-rid="targetRid"
+                      @select="setBase"
+                    />
+                  </div>
+                </template>
+                <template v-else>
+                  <button
+                    type="button"
+                    class="cmv-baseopt tor-ring-inset"
+                    :class="{ on: basePolicy !== 'explicit' }"
+                    data-testid="cmp-base-oldest"
+                    @click="setBase('')"
+                  >
+                    <span class="cmv-baseopt-main">Oldest occurrence</span>
+                    <span class="cmv-baseopt-meta">default</span>
+                  </button>
+                  <button
+                    v-for="r in [...allRows].filter((x) => x.match).sort((a, b) => b.at - a.at)"
+                    :key="r.rid"
+                    type="button"
+                    class="cmv-baseopt tor-ring-inset"
+                    :class="{ on: r.rid === baseRid }"
+                    :data-testid="`cmp-base-${r.rid}`"
+                    @click="setBase(r.rid)"
+                  >
+                    <span class="cmv-baseopt-main">{{ caseNameOf(groups, r.rid) || r.rid }}</span>
+                    <span class="cmv-baseopt-meta tor-nums">
+                      <span class="tor-mono">{{ shortId('run', r.testrunId) }}</span>
+                      {{ relTime(r.at) }}
+                    </span>
+                  </button>
+                </template>
+              </div>
+            </BaseTrigger>
+            <button
+              type="button"
+              class="cmv-swap"
+              title="Swap base and target"
+              aria-label="Swap base and target"
+              :disabled="!canSwap"
+              data-testid="cmp-swap"
+              @click="swap"
+            >
+              <TorIcon
+                class="cmv-swap-icon"
+                name="sort"
+                :size="16"
+              />
+            </button>
+            <!-- the presentation switch (the cv-mode anatomy): Diff | Side
+                 by side; d/s write it (the shell's registry) -->
+            <div
+              class="cmv-viewmode"
+              role="group"
+              aria-label="Compare presentation"
+              data-testid="cmp-viewmode"
+            >
+              <button
+                type="button"
+                class="cmv-viewmode-btn tor-ring-inset"
+                :class="{ on: viewMode === 'diff' }"
+                :aria-pressed="viewMode === 'diff'"
+                title="The pair's content diff (d)"
+                data-testid="cmp-viewmode-diff"
+                @click="setViewMode('diff')"
+              >
+                Diff
+              </button>
+              <button
+                type="button"
+                class="cmv-viewmode-btn tor-ring-inset"
+                :class="{ on: viewMode === 'dual' }"
+                :aria-pressed="viewMode === 'dual'"
+                title="Both sides' test details, side by side (s)"
+                data-testid="cmp-viewmode-dual"
+                @click="setViewMode('dual')"
+              >
+                Side by side
+              </button>
+            </div>
+          </div>
+        </template>
+      </TorPaneHeader>
+
+      <!-- the filter row (S1): the shared CompareFilterBar (kept: no
+           TorFilter grammar, design 9) + the mode's facets + matrix's
+           Group by, under the title row -->
+      <div class="cmv-row2">
+        <div class="cmv-filters">
+          <CompareFilterBar
+            v-if="mode === 'defect'"
+            v-model:filter="dFilter.q"
+            :chips="dchips"
+            filter-placeholder="Filter cases and runs…"
+            filter-label="Filter cases and runs"
+            aria-label="Filter the case-run rail"
+            @chip="onDefectChip"
+          />
+          <template v-else>
+            <CompareFilterBar
+              v-if="mode === 'history'"
+              v-model:filter="hText"
+              :chips="hChips"
+              filter-placeholder="Filter attempts…"
+              filter-label="Filter the attempts"
+              aria-label="Filter the attempts rail"
+              @chip="onHistoryChip"
+            />
+            <CompareFilterBar
+              v-else
+              v-model:filter="mText"
+              :chips="mChips"
+              filter-placeholder="Filter parameter values…"
+              filter-label="Filter the variants"
+              aria-label="Filter the variants rail"
+              @chip="onMatrixChip"
+            />
+            <div class="cmv-facets">
+              <template v-if="mode === 'history'">
+                <FacetMenu
+                  v-for="src in hFacetSources"
+                  :key="src.key"
+                  :label="src.key"
+                  :values="src.values"
+                  :chosen="hFilter.facets[src.key] ?? new Set()"
+                  @toggle="(v) => { const s = new Set(hFilter.facets[src.key] ?? new Set()); s.has(v) ? s.delete(v) : s.add(v); hFilter.facets = { ...hFilter.facets, [src.key]: s } }"
+                  @clear="() => { const next = { ...hFilter.facets }; delete next[src.key]; hFilter.facets = next }"
+                />
+                <HistoryKeyPicker
+                  :rows="historyRows"
+                  :project="project"
+                />
+              </template>
+              <template v-else>
+                <FacetMenu
+                  v-for="param in mCols.varying"
+                  :key="param"
+                  :label="param"
+                  :values="mFacetSource(param)"
+                  :chosen="mFilter.facets[param] ?? new Set()"
+                  @toggle="(v) => { const s = new Set(mFilter.facets[param] ?? new Set()); s.has(v) ? s.delete(v) : s.add(v); mFilter.facets = { ...mFilter.facets, [param]: s } }"
+                  @clear="() => { const next = { ...mFilter.facets }; delete next[param]; mFilter.facets = next }"
+                />
+                <label
+                  v-if="mCols.varying.length >= 2"
+                  class="cmv-groupby"
+                >
+                  <span class="cmv-groupby-label">Group by</span>
+                  <NSelect
+                    :value="groupParam"
+                    :options="[{ label: 'None', value: '' }, ...mCols.varying.map((p) => ({ label: p, value: p }))]"
+                    size="small"
+                    style="width: 140px"
+                    data-testid="cmp-groupby"
+                    @update:value="(v: string) => setGroup(v ?? '')"
+                  />
+                </label>
+              </template>
+            </div>
+          </template>
         </div>
-        <p
-          v-if="walkLoading"
-          class="cmv-note"
-          aria-busy="true"
-          data-testid="dcv-loading"
+      </div>
+    </div>
+
+    <!-- the shell: the resizable split, the rail and the pair, the
+         page's flex child under the head (its body fills the rest) -->
+    <CompareShell
+      :mode="mode"
+      :view-mode="viewMode"
+      :rail-label="mode === 'history' ? 'Test attempts' : mode === 'matrix' ? 'Parameter variants' : 'Defect occurrences'"
+      :split-key="`tor.compare-mode-${mode}-split`"
+      @update:view-mode="setViewMode"
+      @rail-step="railStep"
+      @rail-set-base="railSetBase"
+    >
+      <!-- the rail: the mode's list -->
+      <template #rail>
+        <!-- HISTORY: the test's own attempts (M2) -->
+        <div
+          v-if="mode === 'history'"
+          class="cmv-hist"
+          data-testid="cmp-rail-history"
         >
-          <span class="tor-live-dot" /> gathering the case runs…
-        </p>
+          <p
+            v-if="historyLoading"
+            class="cmv-note"
+            aria-busy="true"
+          >
+            loading the test's attempts…
+          </p>
+          <template v-else>
+            <ul class="cmv-hist-list">
+              <li
+                v-for="h in historyRows.filter(hFilterPasses)"
+                :key="h.id"
+                class="cmv-hist-row tor-ring-inset"
+                :class="{ base: h.id === baseRid, target: h.id === targetRid }"
+                :data-testid="`crv-hist-${h.id}`"
+                :data-rid="h.id"
+                tabindex="0"
+                @click="h.id !== baseRid && selectTarget(h.id)"
+                @keydown.enter.prevent="h.id !== baseRid && selectTarget(h.id)"
+              >
+                <span class="cmv-hist-lead">
+                  <span
+                    v-if="h.id === baseRid"
+                    class="cmv-basemark"
+                    title="Comparison base: the attempt you came from"
+                  ><span
+                    class="cmv-basemark-dot"
+                    aria-hidden="true"
+                  />base</span>
+                  <button
+                    v-else
+                    type="button"
+                    class="cmv-setbase"
+                    title="Set this attempt as the base"
+                    :data-testid="`cmp-setbase-${h.id}`"
+                    @click.stop="setBase(h.id)"
+                  >Set as base</button>
+                </span>
+                <span
+                  class="cmv-hist-status"
+                  :title="h.status"
+                >
+                  <PreactIsland
+                    :comp="TreeItemIcon"
+                    :island-props="{ status: h.status }"
+                  />
+                </span>
+                <span class="cmv-hist-main">
+                  <router-link
+                    class="cmv-hist-run tor-mono"
+                    :to="{ path: reportRoutePath(project, h.testrun?.id ?? runParam, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: {} }"
+                    :title="`Open this exact test in ${h.testrun?.title || h.testrun?.id}`"
+                    @click.stop
+                  >{{ h.testrun?.title || h.testrun?.externalRef || shortId('run', h.testrun?.id) }}</router-link>
+                  <span
+                    v-if="h.id === resultParam"
+                    class="cmv-hist-current"
+                    title="The attempt you came from"
+                  >this attempt</span>
+                </span>
+                <span class="cmv-hist-meta tor-nums">
+                  <span>{{ humanDuration(h.duration) }}</span>
+                  <span
+                    class="cmv-hist-date"
+                    :title="relTime(h.createdAt)"
+                  >{{ absTime(h.createdAt) }}</span>
+                </span>
+                <span class="cmv-hist-dims">
+                  <span
+                    v-for="d in historyDims(h)"
+                    :key="`${d.lane}:${d.key}=${d.value}`"
+                    class="cmv-dimchip"
+                    :class="d.lane"
+                    :title="d.lane === 'label' ? `label ${d.key}` : `run property ${d.key}`"
+                  >{{ d.key }}={{ d.value }}</span>
+                </span>
+              </li>
+            </ul>
+            <p
+              v-if="!historyRows.filter(hFilterPasses).length"
+              class="cmv-note"
+            >
+              No attempts match the current filter.
+            </p>
+            <p
+              v-if="!historyRows.length && !historyLoading"
+              class="cmv-note"
+            >
+              No other attempt for this test yet.
+            </p>
+          </template>
+        </div>
+
+        <!-- MATRIX: the parameter table (M3+S2) -->
+        <div
+          v-else-if="mode === 'matrix'"
+          class="cmv-matrix"
+          data-testid="cmp-rail-matrix"
+        >
+          <p
+            v-if="matrixLoading"
+            class="cmv-note"
+            aria-busy="true"
+          >
+            loading parameter variants…
+          </p>
+          <ParamVariantTable
+            v-else
+            :variants="variants.filter(mFilterPasses)"
+            :base-rid="baseRid"
+            :target-rid="targetRid"
+            :group-by="groupParam && mCols.varying.includes(groupParam) ? groupParam : ''"
+            @select="selectTarget"
+            @set-base="setBase"
+          >
+            <template #lead="{ variant, isBase }">
+              <CompareButton
+                v-if="!isBase"
+                :to="{
+                  name: 'compare-mode',
+                  params: { ...projectParams(project), mode: 'matrix' },
+                  query: { run: runParam, result: resultParam, base: variant.rid, ...(groupParam ? { group: groupParam } : {}), ...(route.query.tab ? { tab: String(route.query.tab) } : {}) },
+                  hash: `#${encodeURIComponent(targetRid || variant.rid)}`,
+                }"
+                label="Compare with this variant"
+                :data-testid="`cmp-varlink-${variant.rid}`"
+              />
+            </template>
+          </ParamVariantTable>
+        </div>
+
+        <!-- DEFECT: the occurrences (M4, CaseRunGroups) -->
+        <div
+          v-else
+          class="cmv-defect"
+          data-testid="cmp-rail-defect"
+        >
+          <div
+            v-if="selectedRids.length"
+            class="cmv-bulk"
+            data-testid="dcv-bulk-bar"
+          >
+            <span class="cmv-bulk-n tor-nums">{{ selectedRids.length }} selected</span>
+            <button
+              type="button"
+              class="cmv-bulk-btn"
+              :disabled="selectedMatchRows.length === 0 || selectedRowsAll.length < 2"
+              title="The oldest selected match becomes the base; the newest other selected row, the target"
+              data-testid="dcv-bulk-compare"
+              @click="compareSelected"
+            >
+              Compare selected
+            </button>
+            <button
+              type="button"
+              class="cmv-bulk-btn"
+              :disabled="selectedMatchRows.length === 0"
+              title="Pin the selected occurrences for the pattern editor, then open the Signature tab"
+              data-testid="dcv-bulk-split"
+              @click="splitSelected"
+            >
+              Split selected off…
+            </button>
+            <button
+              type="button"
+              class="cmv-bulk-btn"
+              :disabled="selectedCases.length === 0"
+              data-testid="dcv-bulk-mute"
+              @click="muteOpen = true"
+            >
+              Mute selected cases…
+            </button>
+            <button
+              type="button"
+              class="cmv-bulk-btn"
+              :disabled="unlinkedCases.length === 0"
+              data-testid="dcv-bulk-link"
+              @click="linkSelected"
+            >
+              Link cases
+            </button>
+            <button
+              type="button"
+              class="cmv-bulk-clear"
+              data-testid="dcv-bulk-clear"
+              @click="selectedRids = []"
+            >
+              Clear
+            </button>
+          </div>
+          <p
+            v-if="walkLoading"
+            class="cmv-note"
+            aria-busy="true"
+            data-testid="dcv-loading"
+          >
+            <span class="tor-live-dot" /> gathering the case runs…
+          </p>
+          <p
+            v-else-if="walkError"
+            class="cmv-note bad"
+            role="alert"
+            data-testid="dcv-error"
+          >
+            {{ walkError }}
+          </p>
+          <CaseRunGroups
+            v-else
+            v-model:selected-rids="selectedRids"
+            class="cmv-crg"
+            :view-groups="dgroups"
+            :selected-rid="targetRid"
+            :base-rid="defectBaseRid"
+            :reset-key="`${defectParam}:${defectBaseRid}`"
+            :loading-more="loadingMore"
+            :has-more="hasMore"
+            :more-error="moreError"
+            :total="total"
+            @select="(row) => selectTarget(row.rid)"
+            @more="loadMore"
+          />
+        </div>
+      </template>
+
+      <!-- the right pane: PairHeader + the presentation -->
+      <template #pair>
+        <template v-if="pair">
+          <PairHeader
+            :key="`ph:${pair.current?.rid}`"
+            :pair="pair"
+            :names="new Map()"
+            :neighbors="neighbors"
+            @step="step"
+          >
+            <template #pairline>
+              <p class="cmv-pairline">
+                <span
+                  v-for="(c, i) in pairLine"
+                  :key="i"
+                  class="cmv-pairline-chip"
+                  :class="c.kind"
+                  :title="c.title"
+                >{{ c.text }}</span>
+              </p>
+            </template>
+          </PairHeader>
+          <PairDiffPane
+            v-if="viewMode === 'diff'"
+            :key="pair.current?.rid"
+            :pair="pair"
+            :base-doc="baseDoc"
+            :current-doc="targetDoc"
+            :loading="docsLoading"
+            :error="docsError"
+            :base-run-id="runOf(baseRid)"
+            :current-run-id="runOf(targetRid)"
+            :sections="mode === 'defect' ? DEFECT_SECTIONS : mode === 'matrix' ? MATRIX_SECTIONS : undefined"
+          >
+            <template
+              v-if="mode === 'matrix'"
+              #lead
+            >
+              <p
+                class="cmv-samerun"
+                data-testid="cmp-same-run"
+              >
+                Same run · <span class="tor-mono">{{ shortId('run', runParam) }}</span>
+              </p>
+              <section
+                class="cmv-pdelta"
+                aria-label="Parameters"
+                data-testid="cmp-param-delta"
+              >
+                <!-- the licensed eyebrow (add-ui-page-anatomy task 4.D,
+                   design 3: L32's one muted-caps form, 12px/500): the
+                   box is the card's, the type is the eyebrow's -->
+                <h3 class="cmv-pdelta-title tor-eyebrow">
+                  Parameters
+                </h3>
+                <table class="cmv-pdelta-table">
+                  <thead>
+                    <tr>
+                      <th>parameter</th>
+                      <th>base</th>
+                      <th>target</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="row in matrixDeltaRows"
+                      :key="row.name"
+                      :class="{ changed: row.changed }"
+                      :data-testid="`cmp-pdelta-${row.name}`"
+                    >
+                      <td class="cmv-pdelta-key tor-mono">
+                        {{ row.name }}
+                      </td>
+                      <td class="tor-mono">
+                        {{ row.base || '∅' }}
+                      </td>
+                      <td class="tor-mono">
+                        <span
+                          v-if="row.changed"
+                          class="cmv-pdelta-mark"
+                          aria-hidden="true"
+                        >≠</span>{{ row.target || '∅' }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </section>
+            </template>
+          </PairDiffPane>
+          <DualReport
+            v-else
+            :project="project"
+            :base-run-id="runOf(baseRid)"
+            :current-run-id="runOf(targetRid)"
+            :pair="pair"
+            :base-result="dualBase"
+            :current-result="dualTarget"
+          />
+        </template>
         <p
-          v-else-if="walkError"
+          v-else-if="anchorError"
           class="cmv-note bad"
           role="alert"
-          data-testid="dcv-error"
         >
-          {{ walkError }}
+          {{ anchorError }}
         </p>
-        <CaseRunGroups
+        <p
           v-else
-          v-model:selected-rids="selectedRids"
-          class="cmv-crg"
-          :view-groups="dgroups"
-          :selected-rid="targetRid"
-          :base-rid="defectBaseRid"
-          :reset-key="`${defectParam}:${defectBaseRid}`"
-          :loading-more="loadingMore"
-          :has-more="hasMore"
-          :more-error="moreError"
-          :total="total"
-          @select="(row) => selectTarget(row.rid)"
-          @more="loadMore"
-        />
-      </div>
-    </template>
-
-    <!-- the right pane: PairHeader + the presentation -->
-    <template #pair>
-      <template v-if="pair">
-        <PairHeader
-          :key="`ph:${pair.current?.rid}`"
-          :pair="pair"
-          :names="new Map()"
-          :neighbors="neighbors"
-          @step="step"
+          class="cmv-note"
+          data-testid="cmp-selection-empty"
         >
-          <template #pairline>
-            <p class="cmv-pairline">
-              <span
-                v-for="(c, i) in pairLine"
-                :key="i"
-                class="cmv-pairline-chip"
-                :class="c.kind"
-                :title="c.title"
-              >{{ c.text }}</span>
-            </p>
-          </template>
-        </PairHeader>
-        <PairDiffPane
-          v-if="viewMode === 'diff'"
-          :key="pair.current?.rid"
-          :pair="pair"
-          :base-doc="baseDoc"
-          :current-doc="targetDoc"
-          :loading="docsLoading"
-          :error="docsError"
-          :base-run-id="runOf(baseRid)"
-          :current-run-id="runOf(targetRid)"
-          :sections="mode === 'defect' ? DEFECT_SECTIONS : mode === 'matrix' ? MATRIX_SECTIONS : undefined"
-        >
-          <template
-            v-if="mode === 'matrix'"
-            #lead
-          >
-            <p
-              class="cmv-samerun"
-              data-testid="cmp-same-run"
-            >
-              Same run · <span class="tor-mono">{{ shortId('run', runParam) }}</span>
-            </p>
-            <section
-              class="cmv-pdelta"
-              aria-label="Parameters"
-              data-testid="cmp-param-delta"
-            >
-              <h3 class="cmv-pdelta-title">
-                Parameters
-              </h3>
-              <table class="cmv-pdelta-table">
-                <thead>
-                  <tr>
-                    <th>parameter</th>
-                    <th>base</th>
-                    <th>target</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="row in matrixDeltaRows"
-                    :key="row.name"
-                    :class="{ changed: row.changed }"
-                    :data-testid="`cmp-pdelta-${row.name}`"
-                  >
-                    <td class="cmv-pdelta-key tor-mono">
-                      {{ row.name }}
-                    </td>
-                    <td class="tor-mono">
-                      {{ row.base || '∅' }}
-                    </td>
-                    <td class="tor-mono">
-                      <span
-                        v-if="row.changed"
-                        class="cmv-pdelta-mark"
-                        aria-hidden="true"
-                      >≠</span>{{ row.target || '∅' }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </section>
-          </template>
-        </PairDiffPane>
-        <DualReport
-          v-else
-          :project="project"
-          :base-run-id="runOf(baseRid)"
-          :current-run-id="runOf(targetRid)"
-          :pair="pair"
-          :base-result="dualBase"
-          :current-result="dualTarget"
-        />
+          Pick a target in the rail: its comparison against the base renders here.
+        </p>
       </template>
-      <p
-        v-else-if="anchorError"
-        class="cmv-note bad"
-        role="alert"
-      >
-        {{ anchorError }}
-      </p>
-      <p
-        v-else
-        class="cmv-note"
-        data-testid="cmp-selection-empty"
-      >
-        Pick a target in the rail: its comparison against the base renders here.
-      </p>
-    </template>
-  </CompareShell>
+    </CompareShell>
 
-  <!-- the mute dialog (the same T2 the defect detail uses) -->
-  <MuteDefectCases
-    v-if="muteOpen && defectDetail"
-    :project="project"
-    :defect-title="defectDetail.defect.title"
-    :cases="selectedCases"
-    @done="onMuteDone"
-    @close="muteOpen = false"
-  />
+    <!-- the mute dialog (the same T2 the defect detail uses) -->
+    <MuteDefectCases
+      v-if="muteOpen && defectDetail"
+      :project="project"
+      :defect-title="defectDetail.defect.title"
+      :cases="selectedCases"
+      @done="onMuteDone"
+      @close="muteOpen = false"
+    />
+  </div>
 </template>
 
 <style scoped>
-.cmv-wholetestruns {
+/* THE PAGE: the uncapped content frame's flex column (the head over
+   the shell's split); the canvas behind both */
+.cmv-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--color-bg-canvas);
+}
+/* the head's wrapper: the surface's chrome (the raised background and
+   the rule under the head) is the host's; the two rows' geometry and
+   the title rule are TorPaneHeader's (L27: no hand title here) */
+.cmv-head {
   flex: none;
-  color: var(--color-link-text);
-  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+}
+/* INTERIM for the primitive's owner (zone P, ledgered in the lane's
+   report): TorPaneHeader's top row and actions cluster do not wrap,
+   and this head carries six controls beside the back link and the
+   mode's verb. The top row wraps HERE so the cluster drops WHOLE to
+   its own line when it does not fit beside the back link (the auto
+   margin keeps that line right-aligned, as the cluster is on the wide
+   tier); the cluster wraps inside (`.cmv-actions`). The primitive
+   should own this: a top row whose actions cluster wraps under the
+   back link when it cannot fit */
+.cmv-pane-head :deep(.tor-pane-header-top) {
+  flex-wrap: wrap;
+}
+.cmv-pane-head :deep(.tor-pane-header-actions) {
+  margin-left: auto;
+}
+/* the controls' cluster: the primitive's 4px gap along the line, the
+   ladder's 8px between two wrapped lines (every switcher reachable at
+   390: the compact tier's law since fable Block 0 R6) */
+.cmv-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--tor-space-1) var(--tor-space-2);
+  min-width: 0;
+}
+/* the filter row's own inset: the title row's 8px below it is the gap;
+   the head's gutter is the wrapper's (16 / 12 / 8 by tier) */
+.cmv-row2 {
+  min-width: 0;
+  padding: 0 var(--tor-space-4) var(--tor-space-2);
+}
+.cmv-zen {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.cmv-zen:hover,
+.cmv-zen.on {
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+}
+.cmv-swap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.cmv-swap:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.cmv-swap:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* the island is display: contents (TorIcon): the orientation applies
+ * to the glyph itself */
+.cmv-swap-icon :deep(svg) {
+  transform: rotate(90deg);
+  display: inline-flex;
+}
+/* the presentation switch: segmented, quiet (the cv-mode anatomy) */
+.cmv-viewmode {
+  flex: none;
+  display: inline-flex;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  overflow: hidden;
+  background: var(--color-control-bg);
+}
+.cmv-viewmode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
   font-size: var(--tor-text-xs);
+  line-height: 20px;
+  cursor: pointer;
   white-space: nowrap;
 }
-.cmv-wholetestruns:hover {
-  text-decoration: underline;
+.cmv-viewmode-btn + .cmv-viewmode-btn {
+  border-left: 1px solid var(--color-border-subtle);
 }
+.cmv-viewmode-btn:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.cmv-viewmode-btn.on {
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+@media (max-width: 1023px) {
+  .cmv-row2 {
+    padding: 0 var(--tor-space-3) var(--tor-space-2);
+  }
+}
+@media (max-width: 640px) {
+  .cmv-row2 {
+    padding: 0 var(--tor-space-2) var(--tor-space-2);
+  }
+}
+/* the whole-runs verb wears the primitive's verb rule (the nav slot:
+   the host adds the class and nothing of its own) */
 .cmv-defmenu {
   position: absolute;
   z-index: 50;
@@ -2072,11 +2330,6 @@ const pageTitle = computed(() => `Compare · ${MODE_NOUN[mode.value]}`)
 .cmv-pdelta-title {
   margin: 0;
   padding: 6px var(--tor-space-3);
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
-  color: var(--color-text-secondary);
   border-bottom: 1px solid var(--color-border-subtle);
 }
 .cmv-pdelta-table {

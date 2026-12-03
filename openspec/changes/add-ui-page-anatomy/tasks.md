@@ -579,7 +579,21 @@ closeout is the opus cross-surface pass (task 5).
       matches no run; a stray divider after Env at 390; the
       `TorDetailHeader` level-2 menu row (zone P); the build stamp
       unmasked in the baselines.
-
+**4.D LANDED (2026-12-03, the master).** The lane 443b93d8 at 7edea4a5
+      (round 0), its fix rounds e04e2c4a (8fd1c15d: the zen control's
+      rule, the side cards wrapping at 390, the eyebrow pair with a
+      second variant seeded, the chip comment's basis, two report
+      sentences) and a7fa6803 (3fcd2f52: the `.bt-label` row dropped from
+      M6), rebased onto 22c757cd; applied by pathspec (16 files). THE
+      OPUS UI ROUNDS (`_work/briefs/ui-review-anatomy-d.round1.md`
+      FIX-FIRST three, `.round2.md` APPROVED) and THE SONNET CODE REVIEW
+      (`_work/briefs/code-review-anatomy-d.round1.md` FIX-FIRST on one
+      test-only P2, folded: `ModeSwitch` type-only, byte-identical
+      compiled output; the head's move sound; the lifted rows' mutants
+      red; the 390 pin reads the template's AST). THE SEVEN RULINGS
+      recorded in design 10. THE FULL `just check web` AT THE LANDING:
+      its line in the ledger.
+      
 **3.A2 LANDED (2026-12-03, the master).** The lane 1a3a9cb5 at bc29e03d
       (round 0), its fix rounds 4b0f6ae5 (a4259e16: the `hang` on
       `TorListRow`, zone P, LICENSED additive and default off; the copy

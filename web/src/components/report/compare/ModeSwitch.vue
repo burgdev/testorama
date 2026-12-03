@@ -1,12 +1,16 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="K extends string = CompareModeKey">
 /**
  * ModeSwitch (openspec fix-compare-unified, opus M8): the segmented
- * control History · Matrix · Defect in the shell's row 1 — built from
- * the run-compare page's cv-mode anatomy (32 high, radius 6, active =
- * --color-nav-item-bg-active + -text-active, weight 600). Each
- * segment carries its count Counter; UNAVAILABLE modes stay visible,
- * disabled, with their reason as the tooltip (hiding them would make
- * the modes undiscoverable, and the layout must not jump).
+ * control History · Matrix · Defect in the shell's head — the mode as
+ * tabs (add-ui-page-anatomy task 4.D: design 5's "the mode is a tab") —
+ * built from the run-compare page's cv-mode anatomy (32 high, radius
+ * 6, active = --color-nav-item-bg-active + -text-active, weight 600).
+ * Each segment carries its count Counter; UNAVAILABLE modes stay
+ * visible, disabled, with their reason as the tooltip (hiding them
+ * would make the modes undiscoverable, and the layout must not jump).
+ * The direct compare view (CompareResultsView) mounts it with ONE
+ * segment, "Results", pressed: the fourth mode, the one the shell
+ * cannot host (no run context), named in the same grammar.
  *
  * No auto-switching lives here: the user's click is the only writer.
  */
@@ -15,11 +19,11 @@ import { Counter } from '@allurereport/web-components/core'
 import type { CompareModeKey, ModeSegment } from './compareModes'
 
 defineProps<{
-  segments: ModeSegment[]
-  active: CompareModeKey
+  segments: ModeSegment<K>[]
+  active: K
 }>()
 
-const emit = defineEmits<{ select: [mode: CompareModeKey] }>()
+const emit = defineEmits<{ select: [mode: K] }>()
 </script>
 
 <template>
