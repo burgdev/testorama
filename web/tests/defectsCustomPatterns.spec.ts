@@ -32,6 +32,8 @@
  *   row (the mutant: a Delete verb rendered there is red); accepted and
  *   revoked plugin rows stay in the main list with their provenance.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
@@ -820,10 +822,46 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
       const order = lines[1]!.findAll('.tor-list-row-part').map((p) => p.classes().find((c) => /^tor-list-row-(meta|actions|counts)$/.test(c)))
       expect(order, id).toEqual(['tor-list-row-meta', 'tor-list-row-actions'])
     }
-    // an auto-merged rule's match count rides the provenance line, before the lifecycle fact
-    const mergedMeta = w.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]').find('.tor-list-row-meta').text()
+    // the provenance line, in order: the STATE chip first (FIX ROUND 1, the
+    // UI review's P0: a rule's lifecycle is visible on the row, never
+    // shrinking or truncating), then the badge, the author, the match
+    // count (auto-merged only, never truncating), the lifecycle fact
+    const expected = { cpt_01PROP0000000000000000000: ['cps-state', 'cps-prov', 'cps-author', 'cps-fact'], cpt_01MERGED00000000000000000000: ['cps-state', 'cps-prov', 'cps-author', 'cps-facts', 'cps-fact'] }
+    const words = { cpt_01PROP0000000000000000000: 'proposed', cpt_01MERGED00000000000000000000: 'auto-merged' }
+    for (const id of ['cpt_01PROP0000000000000000000', 'cpt_01MERGED00000000000000000000'] as const) {
+      const meta = w.find(`[data-testid="plugin-proposal-${id}"]`).find('.cps-pmeta')
+      expect(meta.element.firstElementChild?.className, id).toContain('cps-state')
+      expect(meta.findAll(':scope > *').map((c) => c.element.className.split(' ')[0]), id).toEqual(expected[id])
+      const state = meta.find('.cps-state')
+      expect(state.text(), id).toBe(words[id])
+      expect(state.classes().includes('on'), id).toBe(id.startsWith('cpt_01MERGED'))
+      expect(state.attributes('title'), id).toBe(id.startsWith('cpt_01MERGED') ? 'auto-merged · gated: suggestions only, never attaches' : 'proposed · matches nothing until accepted')
+    }
+    const mergedMeta = w.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]').find('.cps-pmeta').text()
     expect(mergedMeta.indexOf('Matched 4')).toBeGreaterThan(mergedMeta.indexOf('author: plugin'))
-    expect(mergedMeta.indexOf('Matched 4')).toBeLessThan(mergedMeta.indexOf('auto-merged'))
+    expect(mergedMeta.indexOf('Matched 4')).toBeLessThan(mergedMeta.indexOf('suggestions only'))
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('THE MUTANT (the UI review, P0): a rule that is ACTING must be told from one that matches nothing; the state chip says which, first, in words', async () => {
+    const w = await mountSection([proposal(), proposal({ id: 'cpt_01MERGED00000000000000000000', lifecycle: 'auto_merged', active: true, matchCount: 4 })])
+    const proposed = w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]').find('.cps-state')
+    const merged = w.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]').find('.cps-state')
+    expect(proposed.text()).not.toBe(merged.text())
+    expect([proposed.text(), merged.text()]).toEqual(['proposed', 'auto-merged'])
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 1 (the UI review): the badge\u2019s separator is its own span with the flex gap painting the spaces; the text and the title stay whole', async () => {
+    const w = await mountSection([proposal()])
+    const badge = w.find('[data-testid="plugin-proposal-badge-cpt_01PROP0000000000000000000"]')
+    const sep = badge.find('.cps-prov-sep')
+    expect(sep.exists()).toBe(true)
+    expect(sep.text()).toBe('\u00b7')
+    expect(badge.text()).toBe('plugin rules.demo \u00b7 rule-1')
+    expect(badge.attributes('title')).toBe('plugin rules.demo \u00b7 rule-1')
     w.unmount()
     document.body.innerHTML = ''
   })
@@ -897,6 +935,62 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     expect(r.find('[data-testid="plugin-proposal-revoke-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
     w.unmount()
     document.body.innerHTML = ''
+  })
+})
+
+// ── FIX ROUND 1 (the UI review of record, round 1): the section's own CSS, read ──
+//
+// jsdom lays nothing out, so "never truncates" and a give-way ORDER are
+// laws of the stylesheet: the rules are read from the SFC's style block
+// the way defectsFloorsFx and mobileReportCompact read theirs.
+
+/** the style block's rules: each rule's selector list and its body (comments stripped) */
+function sectionRules(): { sel: string[]; body: string }[] {
+  const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'defects', 'CustomPatternsSection.vue'), 'utf8')
+  const style = src.slice(src.indexOf('<style'), src.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '')
+  return [...style.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1]!.split(',').map((x) => x.trim()), body: m[2]! }))
+}
+/** every body of the rules whose selector list carries the selector, joined */
+function bodiesOf(selector: string): string {
+  return sectionRules().filter((r) => r.sel.includes(selector)).map((r) => r.body).join('\n')
+}
+
+describe('FIX ROUND 1 (the UI review): the provenance line and the rows, in the stylesheet', () => {
+  it('the state chip and the match count never give way (flex: none, no ellipsis); the give-way order is the fact (10), then the author (2), then the badge (1)', () => {
+    const state = bodiesOf('.cps-pmeta > .cps-state')
+    expect(state).toMatch(/flex:\s*none/)
+    expect(state).toMatch(/overflow:\s*visible/)
+    expect(state).not.toMatch(/ellipsis/)
+    const count = bodiesOf('.cps-pmeta > .cps-facts')
+    expect(count).toMatch(/flex:\s*none/)
+    expect(count).toMatch(/overflow:\s*visible/)
+    expect(count).not.toMatch(/ellipsis/)
+    expect(bodiesOf('.cps-pmeta > .cps-fact')).toMatch(/flex:\s*0 10 auto/)
+    expect(bodiesOf('.cps-pmeta > .cps-author')).toMatch(/flex:\s*0 2 auto/)
+    expect(bodiesOf('.cps-pmeta > .cps-prov')).toMatch(/flex:\s*0 1 auto/)
+  })
+
+  it('the state chip wears the badge\u2019s chip grammar and its on variant the switch\u2019s accent (the word carries the state, the colour repeats it)', () => {
+    const chip = bodiesOf('.cps-state')
+    expect(chip).toMatch(/border:\s*1px solid var\(--color-border-default\)/)
+    expect(chip).toMatch(/background:\s*var\(--color-control-bg\)/)
+    expect(chip).toMatch(/font-size:\s*var\(--tor-text-min\)/)
+    const on = bodiesOf('.cps-state.on')
+    const switchOn = bodiesOf('.cps-switch.on')
+    for (const prop of ['border-color', 'background', 'color']) {
+      const re = new RegExp(`${prop}:\\s*([^;]+);`)
+      expect(on.match(re)?.[1], prop).toBe(switchOn.match(re)?.[1])
+    }
+  })
+
+  it('the badge\u2019s parts sit on a gap and the separator never gives way', () => {
+    expect(bodiesOf('.cps-prov')).toMatch(/gap:\s*var\(--tor-space-1\)/)
+    expect(bodiesOf('.cps-prov-sep')).toMatch(/flex:\s*none/)
+  })
+
+  it('the proposal rows sit in the section\u2019s column (no side padding over the host\u2019s) and the list has its air above', () => {
+    expect(bodiesOf('.cps-proposal')).toMatch(/padding-inline:\s*0/)
+    expect(bodiesOf('.cps-proposals')).toMatch(/margin-top:\s*var\(--tor-space-2\)/)
   })
 })
 

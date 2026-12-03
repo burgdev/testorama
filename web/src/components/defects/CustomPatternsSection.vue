@@ -381,6 +381,13 @@ const flipResults = ref<Record<string, string>>({})
 /** a refused flip's error, per plugin (shown AT the switch) */
 const flipErrors = ref<Record<string, string>>({})
 
+/** the switch row's facts line: how many wait, how many merged, who set
+ *  the switch and when (never set: OFF is the default, the absent row) */
+function optInFacts(o: PluginRuleOptIn): string {
+  const set = o.setBy ? `set by ${o.setBy}${relTime(o.setAt) ? ` · ${relTime(o.setAt)}` : ''}` : 'never set (off by default)'
+  return `${o.waiting} waiting · ${o.merged} merged · ${set}`
+}
+
 /** the switch's consequence line, by state (R-R6: the count at the last
  *  read before the flip; the answer's true counts after it) */
 function switchTitle(o: PluginRuleOptIn): string {
@@ -617,7 +624,10 @@ function pairWords(row: CustomPattern): string {
                 class="cps-prov"
                 :title="provenanceWords(row)"
                 :data-testid="`custom-patterns-provenance-${row.id}`"
-              ><span class="cps-prov-id">plugin {{ pluginIdOf(row.proposedBy) }}</span>{{ row.ruleKey ? ' · ' : '' }}<span
+              ><span class="cps-prov-id">plugin {{ pluginIdOf(row.proposedBy) }}</span><span
+                v-if="row.ruleKey"
+                class="cps-prov-sep"
+              > · </span><span
                 v-if="row.ruleKey"
                 class="cps-prov-key"
               >{{ row.ruleKey }}</span></span>
@@ -836,11 +846,24 @@ function pairWords(row: CustomPattern): string {
                 </template>
                 <template #meta>
                   <span class="cps-pmeta">
+                    <!-- THE STATE CHIP, first and never giving way (the UI
+                         review's P0): a rule that is ACTING is told from one
+                         that matches nothing by the word, on the badge's chip
+                         grammar; .on repeats the switch's own accent -->
+                    <span
+                      class="cps-state"
+                      :class="{ on: row.lifecycle === 'auto_merged' }"
+                      :title="lifecycleFact(row)"
+                      :data-testid="`plugin-proposal-state-${row.id}`"
+                    >{{ row.lifecycle === 'auto_merged' ? 'auto-merged' : 'proposed' }}</span>
                     <span
                       class="cps-prov"
                       :title="provenanceWords(row)"
                       :data-testid="`plugin-proposal-badge-${row.id}`"
-                    ><span class="cps-prov-id">plugin {{ pluginIdOf(row.proposedBy) }}</span>{{ row.ruleKey ? ' · ' : '' }}<span
+                    ><span class="cps-prov-id">plugin {{ pluginIdOf(row.proposedBy) }}</span><span
+                      v-if="row.ruleKey"
+                      class="cps-prov-sep"
+                    > · </span><span
                       v-if="row.ruleKey"
                       class="cps-prov-key"
                     >{{ row.ruleKey }}</span></span>
@@ -936,7 +959,7 @@ function pairWords(row: CustomPattern): string {
                 <button
                   type="button"
                   role="switch"
-                  class="cps-switch tor-ring-inset"
+                  class="cps-switch tor-ring-inset tor-hit"
                   :class="{ on: o.autoMerge }"
                   :aria-checked="o.autoMerge"
                   :aria-disabled="!canFlip || undefined"
@@ -948,13 +971,14 @@ function pairWords(row: CustomPattern): string {
                 >
                   {{ o.autoMerge ? 'on' : 'off' }}
                 </button>
-                <span class="cps-optin-id tor-mono">{{ o.pluginId }}</span>
-                <span class="cps-optin-facts tor-nums">
-                  {{ o.waiting }} waiting · {{ o.merged }} merged ·
-                  <template v-if="o.setBy">set by {{ o.setBy }}<template v-if="relTime(o.setAt)"> · {{ relTime(o.setAt) }}</template></template>
-                  <template v-else>never set (off by default)</template>
-                </span>
+                <span
+                  class="cps-optin-id tor-mono"
+                  :title="o.pluginId"
+                >{{ o.pluginId }}</span>
               </div>
+              <p class="cps-optin-facts tor-nums">
+                {{ optInFacts(o) }}
+              </p>
               <p
                 class="cps-optin-consequence"
                 :data-testid="`plugin-opt-in-consequence-${o.pluginId}`"
@@ -1143,6 +1167,7 @@ function pairWords(row: CustomPattern): string {
   flex: none;
   display: inline-flex;
   align-items: center;
+  gap: var(--tor-space-1);
   padding: 0 6px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
@@ -1171,9 +1196,17 @@ function pairWords(row: CustomPattern): string {
 .cps-proposals {
   list-style: none;
   margin: 0;
+  margin-top: var(--tor-space-2);
   padding: 0;
   display: flex;
   flex-direction: column;
+}
+/* the rows sit in the section's column: TorListRow's own side padding
+   came on top of the host's and inset the ids and the verbs from the
+   heading, the note and the human row (the UI review's item 6); the
+   rows are not activatable, so there is no hover band to pad */
+.cps-proposal {
+  padding-inline: 0;
 }
 /* the proposal row's two lines: the id and the pair ALONE on the first (the
    pair is the content the reader judges before accepting: in this pane,
@@ -1204,26 +1237,56 @@ function pairWords(row: CustomPattern): string {
   white-space: nowrap;
   color: var(--color-text-secondary);
 }
-/* the provenance line's members give way in the order the reader may
-   lose them: the lifecycle fact first (the group's note says it again),
-   then the author line and the badge together. A flex item ellipsizes
-   only with a zero min-width and a block box of its own (the badge is
-   inline-flex in the main list: here its text is the box's inline
-   content, so the ellipsis is the badge's own); the heaviest shrink
-   weight carries the loss */
+/* the provenance line's laws (the UI review's item 1): the state chip
+   and the match count NEVER give way (flex: none, no ellipsis: a status
+   and a count are read whole or not at all); the other members give way
+   in the order the reader may lose them, the heaviest shrink weight
+   carrying the loss: the lifecycle fact first (10: the group's note says
+   it again), then the author line (2), then the badge (1). A flex item
+   ellipsizes only with a zero min-width and a block box of its own */
 .cps-pmeta > * {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cps-pmeta .cps-prov,
-.cps-pmeta .cps-author,
-.cps-pmeta .cps-facts {
+.cps-pmeta > .cps-state,
+.cps-pmeta > .cps-facts {
+  flex: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+.cps-pmeta > .cps-prov {
   flex: 0 1 auto;
 }
-.cps-pmeta .cps-author,
-.cps-pmeta .cps-facts {
+.cps-pmeta > .cps-author {
+  flex: 0 2 auto;
   display: block;
+}
+.cps-pmeta > .cps-fact {
+  flex: 0 10 auto;
+}
+/* THE STATE CHIP: the badge's chip grammar (the word inside, the control
+   fill, L21's secondary on it); .on repeats the switch's own accent so
+   an auto-merged rule ties to the control that merged it. The word
+   carries the state; the colour only repeats it */
+.cps-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-min);
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.cps-state.on {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
 }
 /* inside the badge the plugin id gives way BEFORE the key (the key is
    the rule's identity inside its plugin: "plugin testorama.jour… ·
@@ -1234,11 +1297,9 @@ function pairWords(row: CustomPattern): string {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cps-prov-key {
+.cps-prov-key,
+.cps-prov-sep {
   flex: none;
-}
-.cps-pmeta .cps-fact {
-  flex: 0 10 auto;
 }
 /* the editor and the strip under a proposal: full-width blocks */
 .cps-rowedit-host {
@@ -1305,13 +1366,21 @@ function pairWords(row: CustomPattern): string {
   cursor: default;
   color: var(--color-text-muted);
 }
+/* the id shares the switch's line (the UI review's item 2: a control
+   cut from its plugin reads as a stray chip): it takes the line's rest
+   and ellipsizes, its whole self on the title, never a mid-token break */
 .cps-optin-id {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-text-primary);
   font-size: var(--tor-text-xs);
-  word-break: break-all;
-  min-width: 0;
 }
+/* the facts, a line of their own under the head */
 .cps-optin-facts {
+  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
 }

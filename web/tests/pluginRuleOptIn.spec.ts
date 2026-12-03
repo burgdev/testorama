@@ -25,6 +25,8 @@
  * - THE VOCABULARY: the six audit actions carry product labels in the
  *   client half (patternAuditLabel), the activity feed's words.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -180,6 +182,10 @@ describe('the opt-in switch block (R-R6, the project admin\u2019s switch)', () =
     expect(s.attributes('role')).toBe('switch')
     expect(s.attributes('aria-checked')).toBe('false')
     expect(s.text()).toBe('off')
+    // FIX ROUND 1, item 4 (ruling b): the archetype's 36x20 visual, the
+    // house 44px coarse hit through .tor-hit (the sibling auto-merge
+    // control's own class)
+    expect(s.classes()).toContain('tor-hit')
     // the row's facts: the plugin id, who waits, who merged
     const r = w.find('[data-testid="plugin-opt-in-rules.demo"]')
     expect(r.text()).toContain('rules.demo')
@@ -187,16 +193,16 @@ describe('the opt-in switch block (R-R6, the project admin\u2019s switch)', () =
     expect(r.text()).toContain('0 merged')
   })
 
-  it('the consequence BEFORE the flip: "N proposals waiting, about to be merged" (the count at the last read)', async () => {
+  it('the consequence BEFORE the flip: "Turning it on: N proposals waiting, about to be merged" (the count at the last read; FIX ROUND 1, item 3: under OFF the line names the flip, never an imminent merge)', async () => {
     const w = await mountSection({ optIns: [optIn({ waiting: 3 })] })
     expect(w.find('[data-testid="plugin-opt-in-consequence-rules.demo"]').text()).toBe(
-      '3 proposals waiting, about to be merged.',
+      'Turning it on: 3 proposals waiting, about to be merged.',
     )
   })
 
   it('one waiting proposal reads in the singular; none waiting says so honestly', async () => {
     const w = await mountSection({ optIns: [optIn({ waiting: 1 }), optIn({ pluginId: 'rules.quiet', waiting: 0 })] })
-    expect(w.find('[data-testid="plugin-opt-in-consequence-rules.demo"]').text()).toBe('1 proposal waiting, about to be merged.')
+    expect(w.find('[data-testid="plugin-opt-in-consequence-rules.demo"]').text()).toBe('Turning it on: 1 proposal waiting, about to be merged.')
     expect(w.find('[data-testid="plugin-opt-in-consequence-rules.quiet"]').text()).toContain('No proposal waits')
   })
 
@@ -257,6 +263,44 @@ describe('the opt-in switch block (R-R6, the project admin\u2019s switch)', () =
     await flushPromises()
     expect(sw(w).exists()).toBe(true)
     w.unmount()
+  })
+})
+
+describe('FIX ROUND 1 (the UI review): the switch and its plugin id on one line, the facts on their own', () => {
+  /** the section's style rules, the way defectsCustomPatterns reads them */
+  function bodiesOf(selector: string): string {
+    const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'defects', 'CustomPatternsSection.vue'), 'utf8')
+    const style = src.slice(src.indexOf('<style'), src.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '')
+    return [...style.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((m) => ({ sel: m[1]!.split(',').map((x) => x.trim()), body: m[2]! }))
+      .filter((r) => r.sel.includes(selector)).map((r) => r.body).join('\n')
+  }
+
+  it('the head holds the switch and the id only; the id carries its whole self on the title; the facts are a line of their own', async () => {
+    const w = await mountSection({ optIns: [optIn({ waiting: 3 })] })
+    const head = w.find('[data-testid="plugin-opt-in-rules.demo"] .cps-optin-head')
+    expect(head.exists()).toBe(true)
+    expect(head.element.children).toHaveLength(2)
+    expect(head.element.children[0]!.tagName).toBe('BUTTON')
+    const id = head.find('.cps-optin-id')
+    expect(id.exists()).toBe(true)
+    expect(id.attributes('title')).toBe('rules.demo')
+    expect(head.find('.cps-optin-facts').exists()).toBe(false)
+    const facts = w.find('[data-testid="plugin-opt-in-rules.demo"] .cps-optin-facts')
+    expect(facts.exists()).toBe(true)
+    expect(facts.element.tagName).toBe('P')
+    expect(facts.text()).toContain('3 waiting · 0 merged · never set (off by default)')
+    expect(w.find('[data-testid="plugin-opt-in-rules.demo"]').text()).not.toContain('set by')
+  })
+
+  it('the stylesheet: the id takes the line\u2019s rest and ellipsizes (never a mid-token break); the facts line wraps nowhere', () => {
+    const id = bodiesOf('.cps-optin-id')
+    expect(id).toMatch(/flex:\s*1 1 0/)
+    expect(id).toMatch(/min-width:\s*0/)
+    expect(id).toMatch(/overflow:\s*hidden/)
+    expect(id).toMatch(/text-overflow:\s*ellipsis/)
+    expect(id).toMatch(/white-space:\s*nowrap/)
+    expect(id).not.toMatch(/word-break/)
   })
 })
 

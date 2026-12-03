@@ -569,7 +569,7 @@ export function optInConsequence(entry: PluginRuleOptIn): string {
   if (!entry.autoMerge) {
     if (entry.waiting === 0)
       return 'No proposal waits: turning it on merges nothing now; proposals that land later merge at once.'
-    return `${entry.waiting} proposal${entry.waiting === 1 ? '' : 's'} waiting, about to be merged.`
+    return `Turning it on: ${entry.waiting} proposal${entry.waiting === 1 ? '' : 's'} waiting, about to be merged.`
   }
   if (entry.merged === 0)
     return 'On: new proposals merge at once. Turning it off revokes every auto-merged rule at once (none merged now).'
