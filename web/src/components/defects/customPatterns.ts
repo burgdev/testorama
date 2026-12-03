@@ -18,6 +18,7 @@
  */
 import { api } from '@/api/client'
 import { ApiError } from '@/api/client'
+import type { MeProfile } from '@/api/types'
 
 // --- the wire types -----------------------------------------------------------
 
@@ -42,9 +43,61 @@ export interface CustomPattern {
   createdAt: number
   updatedAt: number
   active: boolean
+  /** WHO authored the rule and WHERE it is in its life (openspec
+   *  add-plugin-supplied-rules, R-R1): every row before that change reads
+   *  `authored`; a plugin's proposal lands `proposed` (inactive by law),
+   *  a human's accept makes it `accepted` (the human its author), the
+   *  project admin's switch `auto_merged` (fenced), and `revoked` ends it
+   *  (`revokedKind` says by what). Optional on the client type only for
+   *  a server predating the change and for fixtures: every row before it
+   *  reads `authored`, and the client reads an absent field the same way. */
+  lifecycle?: CustomPatternLifecycle
+  /** `plugin:<id>` on a plugin-origin row, '' on a human's (never erased) */
+  proposedBy?: string
+  /** the plugin's stable key for the content */
+  ruleKey?: string
+  /** the SHA-256 of the proposed regex pair (the identity's third leg) */
+  contentHash?: string
+  /** the human who accepted, or the admin whose switch allowed a merge */
+  acceptedBy?: string
+  acceptedAt?: number
+  revokedBy?: string
+  revokedAt?: number
+  revokedKind?: CustomPatternRevokedKind
 }
 
 export type CustomPatternMode = 'replace' | 'supplement'
+
+/** the row's life (R-R1): `authored | proposed | accepted | auto_merged | revoked` */
+export type CustomPatternLifecycle = 'authored' | 'proposed' | 'accepted' | 'auto_merged' | 'revoked'
+
+/** what ended a `revoked` row: the switch, a newer content of the key, a human */
+export type CustomPatternRevokedKind = '' | 'optin_off' | 'superseded' | 'human'
+
+/** one plugin's switch as the section reads it (GET .../custom-patterns/
+ *  plugin-opt-ins, R-R6): the flag, who set it and when, and how many of
+ *  its proposals wait and how many rules it merged. A plugin that holds
+ *  plugin-origin rows and no opt-in row reads OFF (the absence is the
+ *  default), with setBy '' and setAt 0. */
+export interface PluginRuleOptIn {
+  pluginId: string
+  autoMerge: boolean
+  setBy: string
+  setAt: number
+  waiting: number
+  merged: number
+}
+
+/** the flip's answer (PUT .../plugin-opt-ins/{id}): the model's own count
+ *  of what the flip did. ON carries merged, superseded and skipped; OFF
+ *  carries revoked. The TRUE counts, against the count at the last read. */
+export interface PluginRuleOptInFlip {
+  autoMerge: boolean
+  merged: number
+  superseded: number
+  skipped: number
+  revoked: number
+}
 
 /** the create/edit body (nil keys keep their values on edit; the
  *  server's shape — only the fields the UI sends) */
@@ -147,6 +200,64 @@ export async function deleteCustomPattern(project: string, id: string): Promise<
   )
 }
 
+/** accept a plugin's proposal (R-R10: accept is authorship). The body is
+ *  the custom pattern input with every field optional: absent fields take
+ *  the proposal's own (its pair, standalone, the flag on). The server
+ *  runs the create path's whole law on the final shape, so the breadth
+ *  and dedup 409s ride the same error vocabulary as a create. */
+export async function acceptCustomPattern(
+  project: string,
+  id: string,
+  input: CustomPatternInput = {},
+): Promise<CustomPattern> {
+  const res = await api<{ data: CustomPattern }>(
+    `/api/v1/projects/${encodeURIComponent(project)}/custom-patterns/${encodeURIComponent(id)}/accept`,
+    { method: 'POST', body: input },
+  )
+  return res.data
+}
+
+/** revoke a plugin-origin rule (R-R10): a tombstone. A live rule runs the
+ *  release pass first and its open suggestions are released (they stay
+ *  open, candidate-less). The answer is the row as it reads afterwards. */
+export async function revokeCustomPattern(
+  project: string,
+  id: string,
+  note = '',
+): Promise<CustomPattern> {
+  const res = await api<{ data: CustomPattern }>(
+    `/api/v1/projects/${encodeURIComponent(project)}/custom-patterns/${encodeURIComponent(id)}/revoke`,
+    { method: 'POST', body: note ? { note } : {} },
+  )
+  return res.data
+}
+
+/** the switches, one per plugin that holds an opt-in row or plugin-origin
+ *  rules (rides defects:read: every reader who sees the proposals sees
+ *  the switch). A server without the route, or a non-list answer, reads
+ *  as no switch. */
+export async function listPluginRuleOptIns(project: string): Promise<PluginRuleOptIn[]> {
+  const res = await api<{ data: PluginRuleOptIn[] }>(
+    `/api/v1/projects/${encodeURIComponent(project)}/custom-patterns/plugin-opt-ins`,
+  )
+  return Array.isArray(res.data) ? res.data : []
+}
+
+/** flip a plugin's switch (rides plugins:write at the project plane:
+ *  the project admin's). The body names the way: the server refuses a
+ *  body that does not say (the switch never moves by omission). */
+export async function setPluginRuleOptIn(
+  project: string,
+  pluginId: string,
+  autoMerge: boolean,
+): Promise<PluginRuleOptInFlip> {
+  const res = await api<{ data: PluginRuleOptInFlip }>(
+    `/api/v1/projects/${encodeURIComponent(project)}/custom-patterns/plugin-opt-ins/${encodeURIComponent(pluginId)}`,
+    { method: 'PUT', body: { autoMerge } },
+  )
+  return res.data
+}
+
 /** the MANDATORY authoring preview: a named pattern previews its stored
  *  pair (or the edits), an unnamed pair validates and walks */
 export async function previewCustomPattern(
@@ -235,6 +346,19 @@ export function isBreadthRefusal(err: unknown): err is ApiError {
  *  pattern's id */
 export function isDedupRefusal(err: unknown): err is ApiError {
   return err instanceof ApiError && err.status === 409 && err.code === 'conflict'
+}
+
+/** the lifecycle refusal (409 pattern-not-a-proposal, R-R10): the row is
+ *  no longer a proposal (an accept on an authored or a revoked row, a
+ *  second accept, a PATCH on a proposed or a revoked row) */
+export function isNotAProposalRefusal(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.status === 409 && err.code === 'pattern-not-a-proposal'
+}
+
+/** the revoke's refusal (400 pattern-not-plugin-authored): an authored
+ *  (human) row; delete it instead */
+export function isNotPluginAuthored(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.status === 400 && err.code === 'pattern-not-plugin-authored'
 }
 
 // --- the copy (one vocabulary, both editors) ---------------------------------------
@@ -348,4 +472,159 @@ export function dedupExistingId(err: unknown): string {
   if (!isDedupRefusal(err)) return ''
   const m = /\((cpt_[0-9A-Za-z]+)\)/.exec(err.message)
   return m?.[1] ?? ''
+}
+
+// --- the plugin proposals and the opt-in (add-plugin-supplied-rules) -------------
+
+/** the plugin id behind a row's `plugin:<id>` provenance ('' for a human's) */
+export function pluginIdOf(proposedBy: string | undefined): string {
+  return (proposedBy ?? '').replace(/^plugin:/, '')
+}
+
+/** a plugin-origin row: proposed, accepted, auto-merged or revoked by a
+ *  human or the switch (provenance is never erased) */
+export function isPluginOrigin(row: Pick<CustomPattern, 'proposedBy'>): boolean {
+  return !!row.proposedBy
+}
+
+/** the proposals group's rows (task 6): waiting, or merged by the switch
+ *  and still the plugin's */
+export function isProposal(row: Pick<CustomPattern, 'lifecycle'>): boolean {
+  return row.lifecycle === 'proposed' || row.lifecycle === 'auto_merged'
+}
+
+/** the provenance badge's words: the plugin id and the key */
+export function provenanceWords(row: CustomPattern): string {
+  const id = pluginIdOf(row.proposedBy)
+  return row.ruleKey ? `plugin ${id} · ${row.ruleKey}` : `plugin ${id}`
+}
+
+/** the author line (task 6: "plugin" or "accepted by"). A proposal and
+ *  an auto-merged rule are the plugin's (a merge names the admin whose
+ *  switch allowed it); an accepted rule is the accepting human's; a
+ *  revoked row says what ended it. */
+export function authorLine(row: CustomPattern): string {
+  if (row.lifecycle === 'revoked') return revokedWords(row)
+  if (row.lifecycle === 'accepted') return `accepted by ${row.acceptedBy || row.createdBy}`
+  if (row.lifecycle === 'auto_merged' && row.acceptedBy)
+    return `author: plugin · accepted by ${row.acceptedBy} (the switch)`
+  return 'author: plugin'
+}
+
+/** what ended a revoked row, in words */
+export function revokedWords(row: CustomPattern): string {
+  switch (row.revokedKind) {
+    case 'optin_off':
+      return 'revoked by the switch'
+    case 'superseded':
+      return 'superseded by a newer proposal of its key'
+    case 'human':
+      return `revoked by ${row.revokedBy || 'a human'}`
+    default:
+      return 'revoked'
+  }
+}
+
+/** the lifecycle fact on a proposal's row: what the rule does TODAY */
+export function lifecycleFact(row: CustomPattern): string {
+  switch (row.lifecycle) {
+    case 'proposed':
+      return 'proposed · matches nothing until accepted'
+    case 'auto_merged':
+      return 'auto-merged · gated: suggestions only, never attaches'
+    case 'accepted':
+      return 'accepted'
+    case 'revoked':
+      return 'revoked · matches nothing'
+    default:
+      return 'authored'
+  }
+}
+
+/** the revoke consequence for a plugin-origin row (the confirm strip's
+ *  copy): what ends, what stays, and why the content stays away */
+export function revokeSentence(row: CustomPattern): string {
+  if (row.lifecycle === 'auto_merged')
+    return 'Revoke ends this rule at once: its open suggestions are released (they stay in the queue and no longer name its defect) and its defect stays. The plugin may propose the content again; it stays revoked.'
+  return 'Revoke keeps this content away for good: the plugin may propose it again at its next start and it stays revoked. A proposal matches nothing today.'
+}
+
+/** the proposals group's note: the five guards in product words (design
+ *  3; the text law is the renderer's: every plugin string renders through
+ *  interpolation, never markup) */
+export const PROPOSALS_NOTE =
+  'A proposal matches nothing until you accept it or a project admin turns the plugin\u2019s switch on. An auto-merged rule is fenced: it routes after every human-authored rule, never takes over a defect a human linked, and only opens suggestions on its own defect. Every merge writes an audit row.'
+
+/** the opt-in block's note: the switch's law (guard 4) and the cap (R-R8) */
+export const OPT_INS_NOTE =
+  'Off is the default and revokes every auto-merged rule of the plugin at once. A plugin holds at most 100 live or waiting rules per project.'
+
+/** the cap, named once (R-R8: 100 live-or-waiting rows per plugin per project) */
+export const PLUGIN_RULES_CAP = 100
+
+/** the consequence BEFORE the flip (R-R6; REVIEW ROUND 1, A1): the count
+ *  at the last read, so the reader knows what the click is about to do.
+ *  The answer's true counts follow it (optInFlipWords). */
+export function optInConsequence(entry: PluginRuleOptIn): string {
+  if (!entry.autoMerge) {
+    if (entry.waiting === 0)
+      return 'No proposal waits: turning it on merges nothing now; proposals that land later merge at once.'
+    return `${entry.waiting} proposal${entry.waiting === 1 ? '' : 's'} waiting, about to be merged.`
+  }
+  if (entry.merged === 0)
+    return 'On: new proposals merge at once. Turning it off revokes every auto-merged rule at once (none merged now).'
+  return `On: new proposals merge at once. Turning it off revokes all ${entry.merged} auto-merged rule${entry.merged === 1 ? '' : 's'} at once.`
+}
+
+/** the flip's answer in words: the TRUE counts of what it did (R-R6:
+ *  merged, superseded and skipped on the way ON; revoked on the way OFF) */
+export function optInFlipWords(out: PluginRuleOptInFlip, on: boolean): string {
+  if (!on) {
+    if (out.revoked === 0) return 'Nothing to revoke: no rule of this plugin was auto-merged.'
+    return `Revoked ${out.revoked} auto-merged rule${out.revoked === 1 ? '' : 's'}: their open suggestions stay in the queue, no longer naming their defects.`
+  }
+  const head = `Merged ${out.merged}, superseded ${out.superseded}, skipped ${out.skipped}.`
+  if (out.skipped === 0) return head
+  return `${head} A skipped proposal\u2019s pair is held by an active rule, or its defect was voided; it stays waiting.`
+}
+
+/** the disabled switch's reason, in words (never title-only) */
+export const PLUGIN_SWITCH_DISABLED_REASON = 'Only a project admin can turn a plugin\u2019s switch.'
+
+/** the 409 pattern-not-a-proposal in product words (R-R10: never the
+ *  server's frame, never "server check failed") */
+export const NOT_A_PROPOSAL_MESSAGE =
+  'This rule is no longer a proposal: it was accepted or revoked since it opened. The list re-reads below.'
+
+/** the flip plane (mirrors the server's plugins:write AT THE PROJECT
+ *  PLANE, R-R6): among project roles only the admin's wildcard grants
+ *  it; the org owner's content wildcard grants it; the content-blind org
+ *  admin's named admin resources never do; the auth=none anonymous-admin
+ *  inherits. The same shape as collab.ts's canTriageDefects (that file is
+ *  outside this change's zone, so the predicate lives here, the client
+ *  half's). The server's word is final on every click. */
+export function canFlipPluginRules(profile: MeProfile | null, project: string): boolean {
+  if (!profile) return false
+  if (profile.global_admin || profile.user?.is_admin) return true
+  if (profile.kind === 'admin' || profile.kind === 'anonymous') return true
+  const inProject = profile.projects?.find((p) => p.project === project)
+  const scopes = [...(inProject?.scopes ?? []), ...(profile.scopes ?? [])]
+  return scopes.some((s) => s === 'plugins:write' || s === 'plugins:*' || s === '*' || s === '*:*')
+}
+
+/** the activity feed's labels for the six audit actions of design R-R7:
+ *  one vocabulary, sentence case, product words. The raw action stays the
+ *  addressable truth (a feed renders the label and titles the action). */
+export const PATTERN_AUDIT_LABELS: Readonly<Record<string, string>> = {
+  'plugin.rules_rejected': 'Plugin rules refused',
+  'pattern.propose': 'Plugin rules proposed',
+  'pattern.auto_merge': 'Rule auto-merged',
+  'pattern.opt_in': 'Auto-merge switched',
+  'pattern.accept': 'Proposal accepted',
+  'pattern.revoke': 'Rule revoked',
+}
+
+/** an audit action's label; an action outside the vocabulary reads as itself */
+export function patternAuditLabel(action: string): string {
+  return PATTERN_AUDIT_LABELS[action] ?? action
 }

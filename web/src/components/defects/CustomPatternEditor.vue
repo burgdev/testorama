@@ -17,6 +17,17 @@
  * the save re-sends with confirmBreadth only after it; a racing 409
  * re-asks, never bypasses; the dedup 409 surfaces inline (the message
  * names the existing pattern).
+ *
+ * THE ACCEPT MODE (openspec add-plugin-supplied-rules, task 6; design
+ * R-R10): opened on a plugin's proposal (`lifecycle` proposed or
+ * auto_merged) the editor is prefilled with the proposal's pair and its
+ * save is the ACCEPT (POST .../accept, never a create, never a PATCH):
+ * the human becomes the rule's author and the create path's whole law
+ * runs on the final shape. The Delete verb is absent on every
+ * plugin-origin row (a deleted proposal returns at the plugin's next
+ * start; the verb that keeps it away is revoke, in the section). The
+ * 409 pattern-not-a-proposal (a second accept, a row that moved on)
+ * reads in product words and the section re-reads (`refresh`).
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useToastStore } from '@/stores/toast'
@@ -32,6 +43,7 @@ import {
   escapeLiteral,
 } from '@/components/defects/signature'
 import {
+  acceptCustomPattern,
   breadthNumbers,
   createCustomPattern,
   DEDUP_MESSAGE,
@@ -39,6 +51,9 @@ import {
   deleteCustomPattern,
   isBreadthRefusal,
   isDedupRefusal,
+  isNotAProposalRefusal,
+  isPluginOrigin,
+  NOT_A_PROPOSAL_MESSAGE,
   patternShortId,
   previewCustomPattern,
   releaseSentence,
@@ -57,12 +72,15 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** the row landed (create or edit) */
+  /** the row landed (create, edit or accept) */
   saved: [row: CustomPattern]
   /** the row was deleted */
   deleted: [id: string]
   /** the dedup 409 named an existing row: open it (the section's verb) */
   'open-existing': [id: string]
+  /** the row moved on under the editor (a 409 pattern-not-a-proposal):
+   *  the section re-reads its list; the id is the row's */
+  refresh: [id: string]
   cancel: []
 }>()
 
@@ -70,6 +88,12 @@ const toastStore = useToastStore()
 
 const isEdit = computed(() => !!props.pattern)
 const standalone = computed(() => !props.pattern?.targetDefectId)
+/** the accept mode: the row under the editor is a plugin's proposal */
+const isAccept = computed(() => props.pattern?.lifecycle === 'proposed' || props.pattern?.lifecycle === 'auto_merged')
+/** a plugin-origin row (any lifecycle): Delete is never offered on it */
+const isPluginRow = computed(() => !!props.pattern && isPluginOrigin(props.pattern))
+/** the verb's words for the commit, by mode */
+const commitVerb = computed(() => (isAccept.value ? 'Accept pattern' : isEdit.value ? 'Save pattern' : 'Create pattern'))
 
 const draftMsg = ref('')
 const draftTrace = ref('')
@@ -104,7 +128,9 @@ const re2Blocked = computed(() => msgRe2.value !== null || traceRe2.value !== nu
 
 const dirty = computed(() => {
   const row = props.pattern
-  if (!row) return true
+  // an accept commits the proposal AS PROPOSED or with edits: never
+  // blocked for being unchanged (the verb is the accept itself)
+  if (!row || isAccept.value) return true
   return (
     draftMsg.value !== row.messageRe ||
     draftTrace.value !== row.traceRe ||
@@ -215,8 +241,8 @@ const consequence = computed(() => {
   if (breadth.value) bits.push(breadthNumbers(breadth.value))
   else bits.push('Checking how many past failures look like this first: the strip only arms for the checked draft.')
   bits.push(ruleSentence(standalone.value, ruleMode.value, ruleAutoMerge.value, targetName.value))
-  if (!isEdit.value)
-    bits.push('Saving creates the pattern and its defect together.')
+  if (isAccept.value) bits.push('Accepting makes you its author.')
+  else if (!isEdit.value) bits.push('Saving creates the pattern and its defect together.')
   return bits.join(' ')
 })
 
@@ -227,7 +253,8 @@ const breadthConsequence = computed(() => {
   const bits: string[] = []
   if (breadth.value) bits.push(breadthNumbers(breadth.value))
   bits.push(ruleSentence(standalone.value, ruleMode.value, ruleAutoMerge.value, targetName.value))
-  if (!isEdit.value) bits.push('Saving creates the pattern and its defect together.')
+  if (isAccept.value) bits.push('Accepting makes you its author.')
+  else if (!isEdit.value) bits.push('Saving creates the pattern and its defect together.')
   bits.push('This is above the 10% breadth line: confirm you want a pattern this wide, or narrow the regex.')
   return bits.join(' ')
 })
@@ -243,6 +270,7 @@ async function onSaveClick() {
 async function save(confirmBreadth = false) {
   if (!canSave.value) return
   saving.value = true
+  const row = props.pattern
   try {
     // STANDALONE (the review's finding 1): a row with no target sends
     // NEITHER mode NOR autoMerge — the server's 2×2 law answers 400 to
@@ -258,15 +286,31 @@ async function save(confirmBreadth = false) {
       priority: rulePriority.value,
       confirmBreadth,
     }
-    const row = props.pattern
-      ? await updateCustomPattern(props.project, props.pattern.id, input)
+    const landed = row
+      ? isAccept.value
+        ? await acceptCustomPattern(props.project, row.id, input)
+        : await updateCustomPattern(props.project, row.id, input)
       : await createCustomPattern(props.project, { ...input, autoMerge: undefined })
-    toastStore.success(props.pattern ? 'Pattern saved.' : 'Pattern created: its defect is born with it.')
+    toastStore.success(
+      isAccept.value
+        ? 'Pattern accepted: you are its author now.'
+        : row
+          ? 'Pattern saved.'
+          : 'Pattern created: its defect is born with it.',
+    )
     breadthArmed.value = false
     saveArmed.value = false
-    emit('saved', row)
+    emit('saved', landed)
   } catch (err) {
-    if (isBreadthRefusal(err)) {
+    if (isNotAProposalRefusal(err)) {
+      // the row moved on under the editor (a second accept, a revoke in
+      // another tab): the product words, every strip disarmed, and the
+      // section re-reads its list (the row reads as it is now)
+      saveArmed.value = false
+      breadthArmed.value = false
+      serverError.value = NOT_A_PROPOSAL_MESSAGE
+      emit('refresh', row?.id ?? '')
+    } else if (isBreadthRefusal(err)) {
       toastStore.error('The pattern grew broader since the check: confirm the breadth numbers to save.')
       await checkBreadth()
       // ONE strip at a time (the review's finding 2): the racing 409
@@ -323,6 +367,14 @@ const targetName = computed(() => {
   return shortId('defect', row.targetDefectId)
 })
 
+/** the accept hint: the proposal's provenance and what the accept does */
+const acceptHint = computed(() => {
+  const row = props.pattern
+  const key = row?.ruleKey ? ` (key ${row.ruleKey})` : ''
+  const who = row?.proposedBy ? row.proposedBy.replace(/^plugin:/, '') : ''
+  return `Proposed by plugin ${who}${key}. Accepting makes you its author: the same checks as a new pattern run on the final shape you see, and its defect is born with it unless it exists already.`
+})
+
 /** U7: the delete consequence, the review's words — the routed count
  *  first, then the standalone tail */
 const deleteCopy = computed(() =>
@@ -339,7 +391,14 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
     data-testid="custom-pattern-editor"
   >
     <p
-      v-if="!isEdit"
+      v-if="isAccept"
+      class="cpe-hint"
+      data-testid="custom-pattern-accept-hint"
+    >
+      {{ acceptHint }}
+    </p>
+    <p
+      v-else-if="!isEdit"
       class="cpe-hint"
       data-testid="custom-pattern-create-hint"
     >
@@ -421,10 +480,10 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
         class="tor-btn primary tor-ring-inset"
         type="button"
         :disabled="!canSave"
-        data-testid="custom-pattern-save"
+        :data-testid="isAccept ? 'custom-pattern-accept' : 'custom-pattern-save'"
         @click="onSaveClick"
       >
-        {{ checking ? 'Checking…' : isEdit ? 'Save pattern' : 'Create pattern' }}
+        {{ checking ? 'Checking…' : commitVerb }}
       </button>
       <button
         class="tor-btn ghost small tor-ring-inset"
@@ -437,7 +496,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
         Check breadth
       </button>
       <button
-        v-if="isEdit && !deleteArmed"
+        v-if="isEdit && !deleteArmed && !isPluginRow"
         class="tor-btn ghost small tor-ring-inset"
         type="button"
         :disabled="saving"
@@ -510,11 +569,11 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
 
     <ConsequenceStrip
       v-if="saveArmed"
-      label="Confirm the custom pattern"
-      testid="custom-pattern-save-confirm"
+      :label="isAccept ? 'Confirm accepting the proposal' : 'Confirm the custom pattern'"
+      :testid="isAccept ? 'custom-pattern-accept-confirm' : 'custom-pattern-save-confirm'"
       :copy="consequence"
-      :verb="isEdit ? 'Save pattern' : 'Create pattern'"
-      verb-testid="custom-pattern-save-confirm-ok"
+      :verb="commitVerb"
+      :verb-testid="isAccept ? 'custom-pattern-accept-confirm-ok' : 'custom-pattern-save-confirm-ok'"
       primary
       tone="plain"
       :busy="saving"
