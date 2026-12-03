@@ -535,6 +535,21 @@ func apiRoutes() []apiRoute {
 			Desc: "The job's live progress (state/total/scanned/attached/customLinks)", Tags: triage, RespRef: "PatternBackfillStatus"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/custom-patterns/{id}/backfill/cancel", Summary: "Cancel a pattern backfill",
 			Desc: "Stop the job after the current chunk (re-runs resume for free)", Tags: triage, NoBody: true, RespRef: "PatternBackfillStatus"},
+		// the plugin rules' verbs (add-plugin-supplied-rules): the two human
+		// verbs under defects:write; the switch is read under defects:read and
+		// written under plugins:write at the project plane
+		{Method: "POST", Path: "/api/v1/projects/{project}/custom-patterns/{id}/accept", Summary: "Accept a plugin proposal",
+			Desc: "Accept a plugin's proposed rule as its author (lifecycle accepted: created_by and accepted_by are the actor, proposed_by keeps the plugin). The body is the authoring body with every field optional: absent accepts the proposal exactly as proposed (standalone, auto-merge on); a present one carries the human's edits and runs the create path's whole law (the 2×2, the pair dedup 409, the exact breadth preview and its 409 with the preview payload). The key's other contents are revoked as superseded. 404 on an unknown or foreign id; 409 pattern-not-a-proposal on an authored or a revoked row",
+			Tags: triage, BodyRef: "CustomPatternInput", RespRef: "CustomPatternView"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/custom-patterns/{id}/revoke", Summary: "Revoke a plugin rule",
+			Desc: "End a plugin-origin rule (proposed, accepted or auto_merged) as a tombstone: lifecycle revoked, revoked_kind human, revoked_by the actor. A live rule releases what it routed and its open suggestions first (they stay open with their candidate cleared, never dismissed). The plugin's next spawn re-proposes the content and the booking changes nothing. 400 on an authored (human) rule, pattern-not-plugin-authored: delete it instead; a second revoke is a 200 no-op answering the row",
+			Tags: triage, BodyRef: "PluginRuleRevokeBody", RespRef: "CustomPatternView"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/custom-patterns/plugin-opt-ins", Summary: "List the plugin rule opt-ins",
+			Desc: "The section's switch block: one entry per plugin that holds an opt-in row or plugin-origin rules in the project, plugin id first, with the flag, who set it and when, how many proposals wait and how many rules it merged. A plugin without an opt-in row reads off: the absence is the default",
+			Tags: triage, RespRef: "PluginRuleOptInList"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/custom-patterns/plugin-opt-ins/{id}", Summary: "Set a plugin rule opt-in",
+			Desc: "Flip the project admin's auto-merge switch for one plugin ({id} is the plugin id; a malformed id refuses 400). On: per key the newest waiting proposal merges fenced (standalone, supplement, the routing flag off: its matches arrive as confirm-gate suggestions on its own pattern-born defect, never as attaches) behind two gates that skip and count (a pair an active rule holds; a voided pattern-born defect), the key's other contents superseded. Off: every auto-merged rule of the plugin is revoked at once (revoked_kind optin_off) and their open suggestions released. The answer and the pattern.opt_in audit row carry the same counts: merged, superseded, skipped, revoked. The body says which way (autoMerge: boolean, required: the switch never moves by omission)",
+			Tags: triage, BodyRef: "PluginRuleOptInBody", RespRef: "PluginRuleOptInOut"},
 		// the manual secondary defect links (add-custom-patterns §7)
 		{Method: "GET", Path: "/api/v1/projects/{project}/results/{result}/defects", Summary: "List a result's defect links",
 			Desc: "The result's defect links (the primary match row first, then the manual/custom evidence rows) — the result detail's defect section read",
@@ -2946,7 +2961,14 @@ func buildSchemas() map[string]any {
 				"matchCount":    num("results this pattern routed (a freshly written link counts once)"),
 				"lastMatchedAt": num("unix ms, nullable"),
 				"active":        boolean("inactive patterns never route"),
-				"createdBy":     str(""), "createdAt": num(""), "updatedAt": num(""),
+				"createdBy":     str("the author: the human who created or accepted it, or plugin:<id> for an auto-merged rule"), "createdAt": num(""), "updatedAt": num(""),
+				"proposedBy":  str("plugin:<id> for a plugin-origin rule, '' for a human's"),
+				"ruleKey":     str("the plugin's stable key for the rule (plugin-origin rows)"),
+				"contentHash": str("SHA-256 of the proposed regex pair: the identity among the plugin's rows"),
+				"lifecycle":   str("authored | proposed | accepted | auto_merged | revoked (a human's rule reads authored)"),
+				"acceptedBy":  str("who accepted it (the human, or the admin whose opt-in merged it)"), "acceptedAt": num("unix ms, nullable"),
+				"revokedBy": str("who or what ended it: the human, or system for the switch"), "revokedAt": num("unix ms, nullable"),
+				"revokedKind": str("optin_off | superseded | human ('' while not revoked)"),
 			})),
 		}),
 		"CustomPatternView": obj("One tier-0 rule", map[string]any{
@@ -2954,6 +2976,33 @@ func buildSchemas() map[string]any {
 				"id": str(""), "messageRe": str(""), "traceRe": str(""), "targetDefectId": str(""),
 				"priority": num(""), "mode": str(""), "autoMerge": boolean(""), "standalone": boolean(""),
 				"matchCount": num(""), "lastMatchedAt": num("nullable"), "active": boolean(""),
+				"createdBy":  str("the author: the human, or plugin:<id> for an auto-merged rule"),
+				"proposedBy": str("plugin:<id> for a plugin-origin rule, '' for a human's"), "ruleKey": str(""), "contentHash": str(""),
+				"lifecycle":  str("authored | proposed | accepted | auto_merged | revoked"),
+				"acceptedBy": str(""), "acceptedAt": num("nullable"),
+				"revokedBy": str(""), "revokedAt": num("nullable"), "revokedKind": str("optin_off | superseded | human"),
+			}),
+		}),
+		"PluginRuleRevokeBody": obj("Revoke body", map[string]any{
+			"note": str("triage-log note"),
+		}),
+		"PluginRuleOptInList": obj("The project's plugin rule opt-ins (plugin id first)", map[string]any{
+			"data": arr(obj("", map[string]any{
+				"pluginId":  str("the plugin's manifest id"),
+				"autoMerge": boolean("the switch; off by default (no opt-in row)"),
+				"setBy":     str("who flipped it last; '' when it was never flipped"), "setAt": num("unix ms; 0 when it was never flipped"),
+				"waiting": num("the plugin's proposals waiting (lifecycle proposed)"), "merged": num("the plugin's auto-merged rules"),
+			})),
+		}),
+		"PluginRuleOptInBody": obj("The switch's body; the field is required", map[string]any{
+			"autoMerge": boolean("true merges the waiting proposals fenced; false revokes every auto-merged rule of the plugin at once"),
+		}, "autoMerge"),
+		"PluginRuleOptInOut": obj("The flip's answer: the flag and the counts of what it did (the pattern.opt_in audit row names the same)", map[string]any{
+			"data": obj("", map[string]any{
+				"autoMerge": boolean("the flag after the flip"),
+				"merged":    num("proposals merged on the way on"), "superseded": num("the keys' other contents revoked as superseded"),
+				"skipped": num("proposals left waiting: a held pair or a voided pattern-born defect"),
+				"revoked": num("auto-merged rules revoked on the way off"),
 			}),
 		}),
 		"CustomPatternInput": obj("Create/edit body (an absent field keeps its value on edit)", map[string]any{

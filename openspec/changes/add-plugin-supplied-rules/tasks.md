@@ -623,7 +623,7 @@ re-read at opening.
       slice in the tree); `auth.boundJSON` is unexported and its file
       is zone A's read-only, so the in-tx rows carry a twin
       (`boundAuditJSON`, the same 4 KiB and marker).
-- [ ] 4. THE WIRING AND THE ROUTES (zone S:
+- [x] 4. THE WIRING AND THE ROUTES (zone S:
       `internal/server/routes_plugin.go`, `routes_custom.go`,
       `openapi.go` and its golden, `it_plugin_rules_test.go` (NEW)).
       R-R6, R-R8, R-R13: the plugin plane's `rulesCh` and `rulesDone`
@@ -663,6 +663,131 @@ re-read at opening.
       (no version cut); the vocabulary gate 0 on the diff; a mutant
       that makes the PUT an instance-plane lane again turns the
       project-admin leg red (200 becomes 403).
+      DONE (2026-12-03, zone S, in the clone `$HOME/.tmp-ci/r9s-clone`,
+      the commit this note rides in; the logs under
+      `$HOME/.tmp-ci/r9s-logs/`; the report
+      `_work/briefs/impl-r9b-s.report.md`). THE OPENING: the design's
+      `routes_plugin.go` citations were re-read at opening — `auditInsertTx`
+      `:1503`, `describeObserved` `:1546`, `runGenerationDrainer` `:1586`,
+      `bookPluginGeneration` `:1718` (each seven lines below the design's,
+      after the server's Close landings) — and `internal/server` was
+      otherwise as the design describes. WHAT LANDED: `routes_plugin.go`:
+      the plane's `rulesCh` (256 slots), `rulesDone` and `rulesBook`
+      (substitutable, the describe's `book`), `rulesObserved` as the
+      host's `OnDetectorRules` (wired in `startPluginRuntime` beside the
+      describe seam), `runRulesDrainer` with `drainBufferedRules` (the
+      generation drainer's shape: the stop looked at without blocking
+      before the wait, so a teardown wins over buffered work), the
+      ladder's three cores made generic (`retryUntilLanded`,
+      `bookAttemptWith`, `bookLastAttemptWith`: the describe-shaped
+      `bookWithRetry` and `bookLastAttempt` keep their names and
+      signatures — the generation oracles' calls — and delegate;
+      `bookAttempt`, whose only caller was the old `bookWithRetry`, is
+      gone, its body `bookAttemptWith`), ONE
+      tuning for both drainers (the `pluginGen*` constants), the
+      planeDone closer waiting `<-p.rulesDone` too, and
+      `bookDetectorRules` (the projects walk `SELECT id, org_id FROM
+      projects WHERE kind <> 'virtual' ORDER BY id`, read whole and
+      closed before the first booking; one `ProposePluginRules` per
+      project; the errors joined per project; an empty set books nothing
+      and walks nothing). `routes_custom.go`: the four handlers mounted
+      (the literal `plugin-opt-ins` before `{id}`), `handleCustomPatternAccept`
+      (an absent body accepts as proposed; a present one is the edits,
+      `writeBreadthOrErr`'s 409 with the preview payload),
+      `handleCustomPatternRevoke` (200 answering the row's view after the
+      verb, the second revoke a 200 no-op), `handlePluginRuleOptInsList`
+      (`ListPluginRuleOptins`, zone D's sqlc, UNION the plugin-origin rows
+      of `ListCustomPatterns`, zone T: `pluginId`, `autoMerge`, `setBy`,
+      `setAt`, `waiting` = `proposed`, `merged` = `auto_merged`; plugin id
+      first; a plugin without an opt-in row reads off),
+      `handlePluginRuleOptInPut` (`plugin.ValidPluginID` at the edge BEFORE
+      the body is read, 400 `malformed-plugin-id`; the body's `autoMerge`
+      REQUIRED, 400 `auto-merge-required`; the 1 MiB authoring cap; the
+      answer the model's own `PluginRuleOptInOut`). `openapi.go`: the four
+      rows, the nine lifecycle fields on both custom-pattern views, the
+      `PluginRuleOptInList`/`PluginRuleOptInBody` (`autoMerge` required)/
+      `PluginRuleOptInOut`/`PluginRuleRevokeBody` schemas; the golden
+      regenerated through `just openapi`. `it_plugin_rules_test.go` (NEW,
+      internal): `TestPluginRulesBookingLandsInEveryRealProject`,
+      `TestPluginRulesVerbsAnswerTheCodes`,
+      `TestPluginRulesOptInOnCountsAHeldPairAndOffRevokes`,
+      `TestPluginRulesOptInProjectRoleLeg`,
+      `TestPluginRulesCloseSettlesABookingInFlight`,
+      `TestPluginRulesCloseSettlesWhenTheBookingNeverLands`.
+      THE LAW, EACH ORACLE RED FIRST (the mechanism's absence, each
+      compile-able) AND GREEN: the wiring — `opts.OnDetectorRules` dropped
+      (`10-red-first-unwired.log`): "the booking did not land 3 proposed
+      rows ... rules-proj-a=0 rules-proj-b=0 ... state running"; the auth
+      — the PUT in its class today, an instance-plane lane
+      (`11-red-first-instance-plane.log`): "the project admin override:
+      403, want 200 ... a project-scoped wildcard never opens this
+      surface"; the teardown — the closer without `<-p.rulesDone`
+      (`12-red-first-closer.log`): "want 2 attempts, got 1" (Close
+      returned before the last attempt). GREEN
+      (`20-oracle-family.log`): `just testf '^Test(PluginRule|PluginRules|
+      ServerClose|Close)' ./internal/server` ok, 190.6 s. THE MUTANTS,
+      each RED under its planting and restored byte-identical (the
+      `.verdict` files carry the sha256 before, planted and restored):
+      m1 the PUT an instance-plane lane again (`11-...`, the design's
+      named mutant: 200 becomes 403), m2 the closer skipping `rulesDone`
+      (`12-...`), m3 the hook unwired (`10-...`), m4 the handler's
+      `ValidPluginID` dropped (`30-mutant-m4-validator-dropped.log`: the
+      code reads `bad-request`, the model's backstop, where the edge says
+      `malformed-plugin-id`), m5 the body's required field read as a
+      silent OFF (`31-mutant-m5-silent-off.log`: `{}`, a null and a typo'd
+      field answer 200 with `autoMerge:false`), m6 the walk's virtual
+      filter dropped (`32-mutant-m6-virtual-filter-dropped.log`: "the
+      virtual project received 3 proposals"). THE CROSS-CHECKS: the
+      plugin-plane family green on the refactored ladder and the
+      three-channel closer (`40-plugin-plane-family.log`: `^Test(Plugin|
+      Plugins|DetectionPolicy)` ok, 337.9 s — the generation oracles, the
+      plane's IT suite, the detector and seed-trigger suites beside
+      zone S's); the mux/table parity and the golden
+      (`04-parity-and-golden-with-zone-a-staged.log`); the drift test and
+      the RBAC battery (`41-table-golden-fixture-rbac.log`). GATES
+      through `just`: `just build` (50), `just vet` (51), `just fmt` no
+      file changed (52), `just lint` (53), `bash
+      scripts/check-vocabulary.sh` OK, 3039 files (54), `just
+      _sec-orgscope` PASS (55), `npx --no-install openspec validate
+      add-plugin-supplied-rules --strict` (56). THE SEAM, OUTSIDE THE
+      ZONE, STAGED AND NAMED (the one file): `internal/auth/routes.go`
+      carries task 5's four lines VERBATIM as the design spells them
+      (`defects:write` accept and revoke; `defects:read` on the literal
+      opt-ins read, listed BEFORE the `{id}` read; `plugins:write` on the
+      PUT, all `KindProject`, the `pID` token) — in a SEPARATE commit,
+      because the middleware 404s a mounted route the table lacks
+      (`03-seam-parity-before-zone-a.log`: `TestAuthSpecsMatchMountedMux`
+      red by exactly the four routes) and no HTTP oracle of this task can
+      run otherwise; the master lands task 5 by pathspec over that file
+      and takes or replaces the lines. `it_rbac_test.go` is NOT touched
+      (zone A's: the battery's PUT body entry is task 5's). RULINGS THE
+      SPEC LEFT TO THE ZONE (recorded for the review): (a) the PUT's
+      body must SAY which way (`autoMerge` required): the spec's body is
+      `{autoMerge: boolean}`, and a missing field would flip a trust
+      switch OFF by omission; (b) the edge's validator answers its own
+      code so the edge's check is an oracle (m4); (c) the opt-ins list is
+      a composition of the two earlier zones' reads, no new SQL; (d) the
+      revoke answers the row's view; (e) the accept's body is optional;
+      (f) Go's decoder matches JSON names case-insensitively, so
+      `automerge` still says which way — the test's typo leg is the
+      snake_case `auto_merge`; (g) the harness seeds its projects BEFORE
+      the boot: the double's first spawn books at once, and a project
+      created after a spawn waits for the next (R-R8) — the first run
+      lost that race (0 rows) and the seed moved. PRE-EXISTING AT THE
+      TIP, PROVEN BY THE A/B ON THE PRISTINE TREE
+      (`42-ab-pristine-tree.log`, the clone's `65795448` with this zone
+      stashed): `TestAPIVersionFixtureGate` red on `case-history` (a
+      `defects: []` field and a `build.url` in the golden's twin) at both
+      dated versions, and `TestRBACRouteTableRoleColumns` red by SIX
+      lines, all `/detectors/...` ("authorship requires the org owner"),
+      the same six with and without this zone — the four routes add none;
+      "the fixture gate green untouched" is therefore not this tip's to
+      give, and no dated version was cut (R-R13). NOT RUN (the package is
+      heavy): the whole of `./internal/server` — the named families
+      above, the close pins (`ServerClose*`, in the oracle family) and
+      the auth package's table tests (`05-auth-table-tests-with-zone-a-
+      staged.log`, `^Test(ResolveRoute|PATScope|Scope|Specs|Routes)`,
+      zone A's lines staged) are what ran.
 - [ ] 5. THE ROUTE TABLE (zone A: `internal/auth/routes.go`, the RBAC
       battery's body table in `internal/server/it_rbac_test.go`). R-R6:
       four lines beside the custom-patterns block (`routes.go:281` to

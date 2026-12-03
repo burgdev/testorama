@@ -131,10 +131,27 @@ type pluginPlane struct {
 	// (design section 9; recordPluginGeneration). genDone closes when
 	// that drainer drained and exited (on the same auditStop signal), so
 	// a describe racing the teardown is still booked before anything
-	// closes the database. planeDone closes when both drainers are gone.
+	// closes the database. planeDone closes when the three drainers are gone
+	// (the audit drainer, the generation drainer, the rules drainer).
 	genCh     chan plugin.DetectorDescribeEvent
 	genDone   chan struct{}
 	planeDone chan struct{}
+
+	// rulesCh carries the rule sets the host reports (its
+	// Options.OnDetectorRules hook: once per process spawn that reached
+	// running with a validated detector.rules answer, an empty list
+	// included, on the plugin's supervise goroutine, which must not block)
+	// to the rules drainer, the one writer of the proposals
+	// (add-plugin-supplied-rules, R-R8: one idempotent booking per real
+	// project). rulesDone closes when that drainer drained and exited (on
+	// the same auditStop signal), so a rules event racing the teardown is
+	// still booked before anything closes the database. rulesBook IS the
+	// booking (bookDetectorRules; a test substitutes a failing or a slowed
+	// one). The retry ladder's tuning is the generation drainer's (genFirst,
+	// genMax, genSlice): one ladder for both drainers.
+	rulesCh   chan plugin.DetectorRulesEvent
+	rulesDone chan struct{}
+	rulesBook func(ctx context.Context, ev plugin.DetectorRulesEvent) error
 
 	// genFirst / genMax bound the generation booking's retry backoff
 	// (pluginGenRetryFirst / pluginGenRetryMax; a test shortens them),
@@ -184,11 +201,14 @@ func (s *Server) initPlugins() {
 		auditDone: make(chan struct{}),
 		genCh:     make(chan plugin.DetectorDescribeEvent, 256),
 		genDone:   make(chan struct{}),
+		rulesCh:   make(chan plugin.DetectorRulesEvent, 256),
+		rulesDone: make(chan struct{}),
 		planeDone: make(chan struct{}),
 		genFirst:  pluginGenRetryFirst,
 		genMax:    pluginGenRetryMax,
 		genSlice:  pluginGenStopSlice,
 		book:      s.bookDetectorDescribe,
+		rulesBook: s.bookDetectorRules,
 		log:       s.log,
 		runCtx:    runCtx,
 		release:   release,
@@ -233,9 +253,19 @@ func (s *Server) initPlugins() {
 	// with one bounded attempt each (drainBuffered), and only then exits
 	// (genDone).
 	go p.runGenerationDrainer()
+	// THE RULES DRAINER (add-plugin-supplied-rules, R-R8): every validated
+	// detector.rules answer the host reports is booked — one idempotent
+	// transaction per real project — off the supervise goroutine, through
+	// the generation drainer's own ladder (retries until it lands, one
+	// bounded attempt at the teardown). It settles on the same signal and
+	// exits (rulesDone) after its drain; planeDone waits for it too, so a
+	// booking in flight at Close lands before the database closes, or not
+	// at all (each project's transaction is whole), and the plane settles.
+	go p.runRulesDrainer()
 	go func() {
 		<-p.auditDone
 		<-p.genDone
+		<-p.rulesDone
 		close(p.planeDone)
 		// The plane settled: release the derived lifecycle (the AfterFunc's
 		// registration and the context's resources), whichever side ended
@@ -391,6 +421,10 @@ func (s *Server) startPluginRuntime(ps *config.PluginsSettings, prev *plugin.Hos
 	// every validated describe, the first after a boot included, is
 	// compared against the persisted last-described generation.
 	opts.OnDetectorDescribe = p.describeObserved
+	// THE RULES SEAM (add-plugin-supplied-rules, R-R8): every validated
+	// detector.rules answer, an empty list included, is booked per project
+	// by the rules drainer.
+	opts.OnDetectorRules = p.rulesObserved
 	host := plugin.NewHost(opts, s.log, s.pluginAuditSink())
 	host.InheritDetectorOwners(prev)
 	// The directory's contents as this generation discovers them: the
@@ -1555,8 +1589,9 @@ func (p *pluginPlane) describeObserved(ev plugin.DetectorDescribeEvent) {
 	}
 }
 
-// Generation booking retries: the first retry waits a quarter of a second,
-// the wait doubles up to half a minute, the attempt itself is bounded, and
+// Booking retries (the ladder BOTH drainers share: the generation's and
+// the rules'): the first retry waits a quarter of a second, the wait
+// doubles up to half a minute, the attempt itself is bounded, and
 // pluginGenStopSlice bounds how long a retry's backoff waits before it
 // looks at the stop signal again (so a teardown is seen within a slice,
 // and at once by an attempt still waiting on the database).
@@ -1621,15 +1656,118 @@ func (p *pluginPlane) drainBuffered() {
 // (then one last bounded attempt). The booking is idempotent: a detector
 // that already booked is a no-op on the retry.
 func (p *pluginPlane) bookWithRetry(stop <-chan struct{}, ev plugin.DetectorDescribeEvent) {
-	wait := p.genFirst
+	retryUntilLanded(stop, ev, p.book, p.genFirst, p.genMax, p.genSlice, p.log,
+		"detector generation bookkeeping", "the next spawn reports the describe again", describePluginID)
+}
+
+// bookLastAttempt is the one bounded attempt a teardown allows before
+// the plane is gone.
+func (p *pluginPlane) bookLastAttempt(ev plugin.DetectorDescribeEvent) {
+	bookLastAttemptWith(ev, p.book, p.log,
+		"detector generation bookkeeping", "the next spawn reports the describe again", describePluginID)
+}
+
+// --- the rules drainer (openspec add-plugin-supplied-rules, R-R8) -----------
+
+// rulesObserved is the host's Options.OnDetectorRules hook. It runs on
+// the plugin's supervise goroutine, which must not block, so it hands
+// the rule set to the rules drainer (one buffered slot per spawn; the
+// buffer is never expected to fill, and a full one waits rather than
+// drops, since a lost answer would wait for the plugin's next spawn to
+// be proposed): describeObserved's shape.
+func (p *pluginPlane) rulesObserved(ev plugin.DetectorRulesEvent) {
+	select {
+	case p.rulesCh <- ev:
+		return
+	default:
+	}
+	select {
+	case p.rulesCh <- ev:
+	case <-p.auditStop: // the plane is down: nothing books rules after teardown
+	}
+}
+
+// runRulesDrainer is the rules drainer's loop, the generation drainer's
+// shape (runGenerationDrainer): it books every rule set the host reports
+// until the plane's teardown begins, then books what is still buffered
+// with one bounded attempt each, and exits (closing rulesDone after the
+// last of it). The stop signal is looked at without blocking before the
+// wait, so a teardown always wins over buffered work: an answer that
+// sits in the buffer when the teardown begins goes through the drain's
+// last attempt by construction, and a proposal reported before the
+// plane went down lands before anything closes the database. An event
+// that arrives after the drain's last read is lost, which is accepted at
+// teardown: the host and its supervise goroutines are stopped by then,
+// and the booking is idempotent, so the next spawn's answer re-proposes
+// the rules.
+func (p *pluginPlane) runRulesDrainer() {
+	defer close(p.rulesDone)
+	for {
+		select {
+		case <-p.auditStop:
+			p.drainBufferedRules()
+			return
+		default:
+		}
+		select {
+		case ev := <-p.rulesCh:
+			p.bookRulesWithRetry(p.auditStop, ev)
+		case <-p.auditStop:
+			p.drainBufferedRules()
+			return
+		}
+	}
+}
+
+// drainBufferedRules books every rule set still in the buffer at
+// teardown, one bounded attempt each (bookRulesLastAttempt): an answer
+// that was reported before the plane went down must still be proposed.
+func (p *pluginPlane) drainBufferedRules() {
+	for {
+		select {
+		case ev := <-p.rulesCh:
+			p.bookRulesLastAttempt(ev)
+		default:
+			return
+		}
+	}
+}
+
+// bookRulesWithRetry books one spawn's rule set and keeps retrying a
+// failed booking with backoff until it lands or the plane's teardown
+// begins (then one last bounded attempt). The booking is idempotent: a
+// project that already booked writes nothing on the retry.
+func (p *pluginPlane) bookRulesWithRetry(stop <-chan struct{}, ev plugin.DetectorRulesEvent) {
+	retryUntilLanded(stop, ev, p.rulesBook, p.genFirst, p.genMax, p.genSlice, p.log,
+		"plugin rules booking", "the next spawn proposes the rules again", rulesPluginID)
+}
+
+// bookRulesLastAttempt is the one bounded attempt a teardown allows
+// before the plane is gone.
+func (p *pluginPlane) bookRulesLastAttempt(ev plugin.DetectorRulesEvent) {
+	bookLastAttemptWith(ev, p.rulesBook, p.log,
+		"plugin rules booking", "the next spawn proposes the rules again", rulesPluginID)
+}
+
+// --- the shared ladder ---------------------------------------------------------
+
+// retryUntilLanded books ev and keeps retrying a failed booking with
+// backoff until it lands or the stop signal closes (then one last
+// bounded attempt, bookLastAttemptWith). Both bookings are idempotent,
+// so a retry that re-walks what already landed writes nothing. what
+// names the booking in the two log lines; again says what re-reports the
+// event after a booking the teardown could not land.
+func retryUntilLanded[E any](stop <-chan struct{}, ev E, book func(context.Context, E) error,
+	first, max, slice time.Duration, log *slog.Logger, what, again string, pluginOf func(E) string) {
+	wait := first
 	for attempt := 1; ; attempt++ {
-		err := p.bookAttempt(stop, ev)
+		err := bookAttemptWith(stop, ev, book, pluginGenAttemptTTL)
 		if err == nil {
 			return
 		}
 		if attempt == 1 || attempt%20 == 0 {
-			p.log.Error("plugins: detector generation bookkeeping failed; retrying with backoff until it lands",
-				"plugin", ev.PluginID, "attempt", attempt, "err", err.Error())
+			log.Error("plugins: "+what+" failed; retrying with backoff until it lands",
+				"plugin", pluginOf(ev), "attempt", attempt, "err", err.Error())
 		}
 		// The backoff, in short slices: a teardown is seen within one slice.
 		deadline := time.Now().Add(wait)
@@ -1638,25 +1776,26 @@ func (p *pluginPlane) bookWithRetry(stop <-chan struct{}, ev plugin.DetectorDesc
 			if left <= 0 {
 				break
 			}
-			timer := time.NewTimer(min(left, p.genSlice))
+			timer := time.NewTimer(min(left, slice))
 			select {
 			case <-timer.C:
 			case <-stop:
 				timer.Stop()
-				p.bookLastAttempt(ev)
+				bookLastAttemptWith(ev, book, log, what, again, pluginOf)
 				return
 			}
 		}
-		wait = min(wait*2, p.genMax)
+		wait = min(wait*2, max)
 	}
 }
 
-// bookAttempt runs one bounded booking. Its context dies with the stop
-// signal: an attempt still waiting on the database when the teardown
-// begins returns at once instead of running out its budget. The watcher
-// goroutine always exits with the attempt.
-func (p *pluginPlane) bookAttempt(stop <-chan struct{}, ev plugin.DetectorDescribeEvent) error {
-	ctx, cancel := context.WithTimeout(context.Background(), pluginGenAttemptTTL)
+// bookAttemptWith runs one bounded booking. Its context dies with the
+// stop signal: an attempt still waiting on the database when the
+// teardown begins returns at once instead of running out its budget (a
+// transaction in flight rolls back whole). The watcher goroutine always
+// exits with the attempt.
+func bookAttemptWith[E any](stop <-chan struct{}, ev E, book func(context.Context, E) error, ttl time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), ttl)
 	watch := make(chan struct{})
 	go func() {
 		defer close(watch)
@@ -1666,22 +1805,27 @@ func (p *pluginPlane) bookAttempt(stop <-chan struct{}, ev plugin.DetectorDescri
 		case <-ctx.Done():
 		}
 	}()
-	err := p.book(ctx, ev)
+	err := book(ctx, ev)
 	cancel()
 	<-watch
 	return err
 }
 
-// bookLastAttempt is the one bounded attempt a teardown allows before
-// the plane is gone.
-func (p *pluginPlane) bookLastAttempt(ev plugin.DetectorDescribeEvent) {
+// bookLastAttemptWith is the one bounded attempt a teardown allows
+// before the plane is gone.
+func bookLastAttemptWith[E any](ev E, book func(context.Context, E) error, log *slog.Logger, what, again string, pluginOf func(E) string) {
 	ctx, cancel := context.WithTimeout(context.Background(), pluginGenLastTryTTL)
 	defer cancel()
-	if ferr := p.book(ctx, ev); ferr != nil {
-		p.log.Error("plugins: detector generation bookkeeping did not land before teardown (the next spawn reports the describe again)",
-			"plugin", ev.PluginID, "err", ferr.Error())
+	if ferr := book(ctx, ev); ferr != nil {
+		log.Error("plugins: "+what+" did not land before teardown ("+again+")",
+			"plugin", pluginOf(ev), "err", ferr.Error())
 	}
 }
+
+// describePluginID / rulesPluginID name the plugin in the ladder's log
+// lines.
+func describePluginID(ev plugin.DetectorDescribeEvent) string { return ev.PluginID }
+func rulesPluginID(ev plugin.DetectorRulesEvent) string       { return ev.PluginID }
 
 // bookDetectorDescribe books one spawn's describes: every detector's
 // generation against its persisted row. The answered error joins every
@@ -1694,6 +1838,72 @@ func (s *Server) bookDetectorDescribe(ctx context.Context, ev plugin.DetectorDes
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// bookDetectorRules books one spawn's rule set (add-plugin-supplied-rules,
+// R-R8, the fan-out): for every REAL project (projects.kind <>
+// 'virtual', oldest id first), ONE transaction ProposePluginRules — the
+// identity probe, the cap, the insert `proposed` (inert), the merge
+// behind its two gates when the project's switch is on — so the first
+// sight of a rules plugin writes up to P × M inert rows across P
+// transactions, and every later spawn is P point reads that write
+// nothing. The project set is the whole real fleet on purpose (a
+// proposal is inert: R-R1; a project's humans decide through the accept
+// and the switch), never the detection policy's enabling planes (design
+// R-R8's WHY). The walk is the ONE hand-written read this change's
+// server side keeps (design 4.2 names it: the pluginEnablingOrgs
+// precedent's shape); everything the booking writes goes through
+// triage's sqlc statements. The answered error joins every project that
+// failed (the ones that booked stay booked, and the retry re-walks them
+// to write nothing: the booking is idempotent). An empty rule set books
+// nothing and walks nothing (R-R2: {"rules": []} is a plugin that
+// proposes nothing this spawn).
+func (s *Server) bookDetectorRules(ctx context.Context, ev plugin.DetectorRulesEvent) error {
+	if len(ev.Rules) == 0 {
+		return nil
+	}
+	if s.tri == nil {
+		return errors.New("plugin rules booking: no triage service attached")
+	}
+	projects, err := s.pluginRuleProjects(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, po := range projects {
+		if _, err := s.tri.ProposePluginRules(ctx, po.id, po.org, ev.PluginID, ev.Rules); err != nil {
+			errs = append(errs, fmt.Errorf("project %s (org %s): %w", po.id, po.org, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// pluginRuleProject is one real project the rules fan-out books into.
+type pluginRuleProject struct{ id, org string }
+
+// pluginRuleProjects walks the real projects (kind <> 'virtual', oldest
+// id first) and answers them whole: the read cursor is closed by the
+// time the caller opens its first booking transaction (the helper's
+// defer), so none is held open across the write pool's work.
+func (s *Server) pluginRuleProjects(ctx context.Context) ([]pluginRuleProject, error) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT id, org_id FROM projects WHERE kind <> 'virtual' ORDER BY id`))
+	if err != nil {
+		return nil, fmt.Errorf("plugin rules projects walk: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var projects []pluginRuleProject
+	for rows.Next() {
+		var po pluginRuleProject
+		if err := rows.Scan(&po.id, &po.org); err != nil {
+			return nil, fmt.Errorf("plugin rules projects walk: %w", err)
+		}
+		projects = append(projects, po)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("plugin rules projects walk: %w", err)
+	}
+	return projects, nil
 }
 
 // bookPluginGeneration compares one producer's described generation
