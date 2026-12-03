@@ -291,6 +291,19 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}", "backfill")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "{id}", "backfill")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}", "backfill", "cancel")),
+		// plugin rules (add-plugin-supplied-rules, R-R6 and R-R10): the two
+		// human verbs ride defects:write like the authoring surface; the
+		// opt-in read rides defects:read and is listed BEFORE the {id} read
+		// (the defects/timeline precedent: ResolveRoute takes the first
+		// match and {id} would take the literal); the opt-in write rides
+		// plugins:write AT THE PROJECT PLANE — the project admin's flat
+		// wildcard grants it there and no other project role carries it
+		// (REVIEW ROUND 1, Q-R3). The plugin-id segment is the pID token
+		// (ResolveRoute treats only its listed tokens as params: FIX 9c).
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", pID, "accept")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", pID, "revoke")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "plugin-opt-ins")),
+		spSegs(http.MethodPut, Scope{"plugins", "write"}, KindProject, proj("custom-patterns", "plugin-opt-ins", pID)),
 		// the manual secondary defect links (add-custom-patterns §7):
 		// a second defect on a result by hand — triage role, audited.
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("results", "{id}", "defects")),
