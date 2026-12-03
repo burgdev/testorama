@@ -57,7 +57,7 @@ re-read at opening.
       guards' oracles and mutants), on the three delta specs (api-platform
       ADDED; plugins ADDED x4; web-ui-defects MODIFIED and ADDED), and on
       the zones' order. It re-reads the cited lines against the tree
-      (`custom_matcher.go:185`, `:247` to `:253`; `custom_patterns.go:256`;
+      (`custom_matcher.go:201`, `:247` to `:253`; `custom_patterns.go:296`;
       `host.go:779` to `:807`; `routes.go:281` to `:293`, `:786` to
       `:795`; `scope.go:87`; `scripts/check-org-scope.sh`). It ruled Q-R1
       to Q-R8 (design 8), none BLOCKED, and its FIX-FIRST round 1 is
@@ -80,7 +80,7 @@ re-read at opening.
       reading. ORACLE: the review record;
       `npx --no-install openspec validate add-plugin-supplied-rules
       --strict` ends `Change 'add-plugin-supplied-rules' is valid`.
-- [ ] 1. THE WIRE (zone P: `internal/plugin/protocol.go`,
+- [x] 1. THE WIRE (zone P: `internal/plugin/protocol.go`,
       `resources.go` (`:101`'s sentence), `manifest.go` (`:132`'s
       comment, the exported `ValidPluginID`), `host.go`, `protodoc.go`,
       `audit.go`, `testplugin/main.go`, `internal/plugin/gendocs/main.go`
@@ -158,7 +158,89 @@ re-read at opening.
       same for `./internal/ingest` and `./internal/server`); the drift test
       `TestProtocolDocsNotDrifted` green on the regenerated artifacts;
       the vocabulary gate 0 on the diff.
-- [ ] 2. THE MIGRATION AND THE QUERIES (zone D:
+      DONE (2026-12-03, the lane; the clone
+      `$HOME/.tmp-ci/r9p-clone` at 05a2790b, the logs under
+      `$HOME/.tmp-ci/r9p-logs/`; the report
+      `_work/briefs/impl-r9b-p.report.md`). THE LAW: `PluginAPI =
+      "1.3.0"`; `CapTriageRules = "provider:triage.rules"` in the
+      registry (provider, `triage`, `rules`, `Since: 1.3.0`, methods
+      `[detector.rules]`, its sentence) and the protocol document;
+      `MethodDetectorRules`, `DetectorRulesResult{Rules
+      []RuleProposal}`, the six refused-by-presence fields decoded raw
+      (`wireRule`); `registerRules` once per spawn after the detector
+      block, gated by the capability and `NegotiatedAtLeast(api,
+      "1.3.0")`, never failing the spawn (one `plugin.rules_rejected`
+      row per refused spawn through `capDetail`/`echo`, no breaker
+      count); the set on the plugin state; `Options.OnDetectorRules`
+      (`DetectorRulesEvent{PluginID, Rules, Epoch}`) after the
+      transition through the describe's notify shape; `Host.IsPluginRunning`
+      (`find` + `curState`); the adapter replaced by the permanent
+      `DeprecatedMethodRemovedError` (errors.go), the constant and its
+      row gone; `TESTPLUGIN_RULES` (`ok:N`, `garbage-structural`,
+      `garbage-content`, `target-field`, `hang`) and
+      `TESTPLUGIN_RULES_REQUEST_LOG` in the double; `go generate
+      ./internal/plugin` (the recipe: no `just` recipe exists for the
+      protocol artifacts) regenerated both artifacts; the author guide's
+      section. RED FIRST: `redfirst-before.log` — `capabilities:
+      "provider:triage.rules" is grammar-shaped but not in the capability
+      registry` (the probe green after: `redfirst-after.log`), and the
+      oracle file does not compile against the old source
+      (`redfirst-oracle-file-before.log`: undefined `CapTriageRules`,
+      `DetectorRulesEvent`, `RuleProposal`, `AuditRulesRejected`,
+      `p.rules`). ORACLE: `just testf '^Test(Rules|Plugin|Detector|
+      ImportFormats|Compat|PreviousMinor|Handshake|WireTolerance|
+      ProtocolDoc)' ./internal/plugin` ok (`oracle-plugin-focused.log`);
+      `just testf '.' ./internal/plugin/...` ok
+      (`gate-testf-plugin-all.log`); the three foreign packages' plugin
+      tests green UNEDITED (`gate-testf-foreign-{importfmt,ingest,server}.log`).
+      MUTANTS (each planted, red, restored byte-identical by sha256 —
+      the `.verdict` files): m1 the refused-by-presence decode dropped —
+      `TestRulesRefuseTargetField` red on all six fields
+      (`mutant-m1-refused-by-presence-dropped.log`); m2 the
+      `NegotiatedAtLeast` gate dropped — `TestRulesBelow130NeverAsked`
+      red (`mutant-m2-negotiated-gate-dropped.log`); m3 the adapter
+      restored — `TestImportFormatsListRemovedAt130` red
+      (`mutant-m3-adapter-restored.log`); m4 the double's default left at
+      1.0.0 — `./internal/ingest` red
+      (`TestPluginSlowTransformDoesNotBlockIngest`,
+      `TestPluginFailClosedRejectsBatch`;
+      `mutant-m4-double-default-100-ingest.log`) and the package's own
+      `TestHostStalledStdinTimesOut` red; `./internal/importfmt` stays
+      GREEN under m4 (`mutant-m4-double-default-100-importfmt.log`): its
+      plugin tests run the REAL junit/otr plugins, never the double, so
+      the design's importfmt citation (`pluginadapt_test.go:78`, `:88`,
+      `:98`, `:330`) is corrected to ingest and server. GATES: `just
+      build`, `just vet`, gofmt clean, `just lint` at the baseline,
+      `just docs build` SUCCESS (a real node_modules: `pnpm install
+      --offline`; the symlinked one fails identically on the PRISTINE
+      tree, `ab-docs-build-head.log` — environmental),
+      `bash scripts/check-vocabulary.sh` OK (`gate-vocabulary.log`),
+      `npx --no-install openspec validate
+      add-plugin-supplied-rules --strict` valid. DECISIONS RECORDED FOR
+      THE REVIEW (the spec silent, or a citation shifted): (a) zone X's
+      paths are stale — `docs-site/docs/how-to/write-a-plugin.md` lives
+      at `docs-site/docs/developers/write-a-plugin.md` (edited) and
+      `docs/explanation/plugins.md` was deleted in 6119e924 (redo-docs):
+      its lifecycle content lives in the author guide's "The lifecycle
+      and the version rule" (edited); the operator page
+      `docs-site/docs/self-hosting/plugins.md` was NOT edited (outside
+      the named files; the master's call); (b) a refused rules answer
+      is an EVENT row at refusal time, From and To `starting` (the
+      `plugin.format_rejected` precedent of a non-transition row in the
+      current state), and never a spawn failure; (c) the double's
+      `format.describe` now answers one descriptor per format id ITS OWN
+      manifest declares (`describedFormats()`, reading the `formats:` line
+      from `TESTORAMA_PLUGIN_DIR`'s plugin.yaml): the foreign
+      `it_plugins_test.go:676` declares `formats: [hello.fmt]` over the
+      double, which the removed adapter never checked and
+      `format.describe` refuses — FIX 7's "green unedited" needed it;
+      (d) the rules manifest gate mirrors the detectors' precedent
+      literally: the range must INCLUDE 1.3.0 (a `>=1.4.0` range is
+      refused, as `>=1.3.0` is for detectors); (e) `cleanDetectorText`
+      delegates to the extracted `detectorTextDefect` (one text law,
+      byte-identical messages, the G13 rows green); (f) the branch moved
+      by one commit (1c0d5385) outside the zones while the lane ran.
+- [x] 2. THE MIGRATION AND THE QUERIES (zone D:
       `internal/db/migrations/00060_plugin_rules.sql`,
       `internal/db/queries/plugin_rules.sql`, the regenerated
       `plugin_rules.sql.go` and `models.go`, the db package's tests).
@@ -200,7 +282,89 @@ re-read at opening.
       scripts/check-org-scope.sh` clean (the lint `just _sec-orgscope`
       runs); the mutant (a merge statement that copies `auto_merge` from
       a parameter) red in `TestPluginRulesSurface`.
-- [ ] 3. THE RULES MODEL (zone T: `internal/triage/plugin_rules.go`
+      DONE (2026-12-03, zone D, in the clone `$HOME/.tmp-ci/r9d-clone`):
+      `00060_plugin_rules.sql` as design 4.1 spells it (the nine columns
+      with their DEFAULTs, the two vocabulary CHECKs, the fence's
+      cross-column CHECK on `lifecycle`, the PARTIAL identity index
+      `WHERE proposed_by <> ''`, the live index, `plugin_rule_optins`;
+      one portable file; the Down in `00056`'s form, each column taking
+      its CHECK with it). `plugin_rules.sql`: the fifteen statements of
+      4.2 by name (ASCII-only comments, every statement carrying
+      `project_id`; the seven lifecycle transitions each a `:execrows`
+      compare-and-set naming its from-state and spelling the fenced
+      columns literally; `ReleasePluginRuleSuggestions` is a RELEASE:
+      the row stays `open`, `defect_id` NULL, `proposed_by` and
+      `confidence` empty, `state = 'open'` in the WHERE; its slice
+      reads `[]*string` because the pilot config emits pointers for
+      nullable columns). The generated `plugin_rules.sql.go` and
+      `models.go` through the installed sqlc v1.30.0, never by hand:
+      THE FINDING -- the committed `sqlc.yaml` cannot generate at all
+      (its schema dir feeds the `.postgres.sql` twins to the sqlite
+      engine, fatal; `keys.sql`/`settings.sql` carry em dashes that
+      corrupt the `SELECT *` rewrite; exit 1, nothing written, on the
+      untouched tree), and `models.go` was stale since 3aa018ad (no
+      `CustomPattern`, no `link_kind`, pre-00057 `Defect` columns);
+      the lane's narrowed recipe (`$HOME/.tmp-ci/r9d-sqlc/sqlc-r9d.yaml`:
+      the schema as the shared files plus the SQLite twins, exactly
+      what `dialectFS` shows the engine, and the two ASCII query files)
+      reproduces `js_detectors.sql.go` byte-identically, so its
+      `plugin_rules.sql.go` and `models.go` are the generated truth
+      (the structs other packages use -- `ApiKey`, `AuditLog`,
+      `JsDetector*` -- unchanged). ORACLES, each RED before the
+      migration and GREEN after: `TestPluginRuleIdentityIndexIsPartial`
+      (FIX 1's probe: two ''-identity rows admitted, the plugin's second
+      same-identity row refused), `TestPluginRulePairIndexHeldPair`
+      (FIX 2's probe: the proposed row of a held pair admitted, its
+      activation REFUSED by `uq_custom_patterns_pair`),
+      `TestPluginRulesSurface` (every unlawful transition 0 rows; every
+      merge the NULL target, supplement, flag 0; the release over a
+      seeded open and dismissed suggestion: the open row open and
+      candidate-less, the dismissed byte-identical; the ENGINE leg:
+      a raw UPDATE giving an `auto_merged` row a target, `replace` or
+      the flag REFUSED by the CHECK, and A8's same-statement accept
+      accepted), `TestPluginRuleOptinsDefaultsToOff` (no row, the
+      upsert, the flip), `TestUpgrade00060PluginRules` (SQLite: two
+      00056-era rows seeded in ONE project before the Up, both
+      `authored` with '' identity after; the Down reverses to 15
+      columns with the rows intact; the re-Up converges) and
+      `TestUpgrade00060PluginRulesPostgres` (the same cycle on embedded
+      Postgres 17, the CHECK on ADD COLUMN applied and enforced, its
+      constraint pinned by definition -- Postgres names it
+      `custom_patterns_check1`, a multi-column CHECK is the table's).
+      RED lines (`$HOME/.tmp-ci/r9d-logs/10-red-before-migration.log`,
+      `10b-red-before-migration-updown.log`): "no column named
+      proposed_by", "no such table: plugin_rule_optins", "after the
+      Up: version=59 err=<nil>, want 60" on both engines. GREEN
+      (`11-green-oracle.log`, `12-green-six-verbose.log`, Postgres PASS
+      4.74s, not skipped; `38-green-oracle-final.log` after the lint
+      fix): `just testf '^Test(PluginRule|Migrat|Migration|Goose|Down)'
+      ./internal/db` ok. THE MUTANTS RED: the merge copying the flag
+      on (`20-mutant-merge-flag.log`: the merge reads 0 rows -- the
+      ENGINE's CHECK refuses it before the writer can land it); the
+      unpartial identity index (`21-mutant-unpartial-index.log`:
+      "UNIQUE constraint failed: custom_patterns.project_id,
+      proposed_by, rule_key, content_hash" on SQLite, "could not create
+      unique index" SQLSTATE 23505 on Postgres, three tests red); the
+      release written as the sticky dismiss (`22-mutant-sticky-dismiss.log`:
+      the released row reads `dismissed`). Each restored, the
+      generated file re-diffed identical. GATES through `just`, logs
+      under `$HOME/.tmp-ci/r9d-logs/`: `just build` (30), `just vet`
+      (31), `just fmt` no file changed (32), `just testf '.'
+      ./internal/db/... 30m` ok 1497s (33), `just lint` green "1132
+      findings in 109 keys, none above the baseline" (34; the lane's
+      own first run was red by three keys in the test file's
+      foreign_key_check block -- fixed in the file, the baseline
+      untouched), `just _sec-orgscope` PASS with 110 tenant-owned
+      tables (36b), `bash scripts/check-vocabulary.sh` OK, 0 in the
+      zone (35), `npx --no-install openspec validate
+      add-plugin-supplied-rules --strict` valid (37). OUTSIDE THE ZONE,
+      NAMED NOT FIXED: `sqlc.yaml` (a schema list without the
+      `.postgres.sql` twins, and the ASCII-ifying of `keys.sql` /
+      `settings.sql`'s comment lines, would make `sqlc generate` run
+      again for every lane); inside the zone, `upgrade_00059_test.go`'s
+      top-version pin after its crash re-run moved from `Up(ctx)` to
+      `UpTo(ctx, 59)` (00060 made the bare `Up` land at 60).
+- [x] 3. THE RULES MODEL (zone T: `internal/triage/plugin_rules.go`
       (NEW), `custom_matcher.go`, `custom_patterns.go`,
       `defect_merge.go` (the hand-written path's adoption, R-R10 and
       R-R14: REVIEW ROUND 1, FIX 4; `overrides.go` is NOT in the zone,
@@ -239,7 +403,7 @@ re-read at opening.
       pair, a voided pattern-born defect, a tombstone, a cap refusal)
       writes nothing (REVIEW ROUND 2, item 3; R-R7); the pattern-born
       defect minted through `mintPatternBornTx`
-      (the create path's mint, extracted from `custom_patterns.go:290-357`
+      (the create path's mint, extracted from `custom_patterns.go:330-338` into `mintPatternBornTx` (`:481-541`)
       with an explicit reactivate flag: the human create passes true and
       keeps today's law, the auto-merge passes false; the proposal's
       `name` as its title)), `SetPluginRuleOptIn(ctx,
@@ -275,7 +439,7 @@ re-read at opening.
       `auto_merged` row (the accept with the edits) and answers 409
       `pattern-not-a-proposal` on `proposed` and `revoked`; `DELETE`
       unchanged; the human create's standalone law (the flag forced on,
-      `custom_patterns.go:256`) re-pinned. Tests: the guards' table in
+      `custom_patterns.go:296`) re-pinned. Tests: the guards' table in
       design 3 by name (`TestPluginRuleProposedMatchesNothing`,
       `TestPluginRuleAcceptRecordsTheAuthor`, `TestPluginRuleFenceHumanFirst`,
       `TestPluginRuleAutoMergeIsStandalone`, `TestPluginRuleAutoMergedSuggestsNeverAttaches`,
@@ -304,34 +468,34 @@ re-read at opening.
       `TestPluginRuleOverrideVerbsNeverReachAMergedRow` (FIX 4; REVIEW
       ROUND 2, item 2; REVIEW ROUND 3, the setups named. Leg 1: the
       per-defect PUT on a merged rule's pattern-born defect X (minted
-      `computed`, `custom_patterns.go:340`) drives two pairs in turn: the
+      `computed`, `custom_patterns.go:525`) drives two pairs in turn: the
       merged row's own pair answers 409 through the duplicate probe
       (`dupActivePatternTx`), then a different pair answers 200 with a
       NEW human replace custom targeting X and X's gate set; the
       `auto_merged` row is byte-identical after each. Leg 2, run AFTER
       leg 1's landing so X carries the gate (`ClearPatternOverride`
-      refuses a gate-less defect with 409 at `overrides.go:235-237`,
+      refuses a gate-less defect with 409 at `overrides.go:237-239`,
       before `defectCustomIDsTx` runs, which would make the leg
       vacuous): the per-defect DELETE on X deletes exactly leg 1's human
       custom and clears the gate; the `auto_merged` row is
       byte-identical. Leg 3, the chain, with a SIGNATURE-LESS survivor (a
       defect created by hand, so the merge's broaden skips as
-      `target-patternless`, `defect_merge.go:194-197`; a survivor with a
+      `target-patternless`, `defect_merge.go:193-196`; a survivor with a
       signature receives a NEW human replace custom from the broaden at
-      `defect_merge.go:424-436`, which runs before the re-point at
-      `:509`, and the PUT would answer 409 on two customs,
-      `overrides.go:115-118`): merge X into that survivor, the re-point
+      `defect_merge.go:455-469`, which runs before the re-point at
+      `:540`, and the PUT would answer 409 on two customs,
+      `overrides.go:116-119`): merge X into that survivor, the re-point
       adopts the row, and the per-defect PUT on the survivor rewrites
       that `accepted` row (the new pair, `mode = replace`) whose
       `created_by` is the human. Red: a `defectCustomIDsTx` widened to
       the pattern-born standalone turns leg 1 red on both pairs (the own
       pair finds the merged row as X's one custom and the no-op gate,
-      `overrides.go:128-129`, answers 200 instead of 409; the different
-      pair's UPDATE to `replace` at `overrides.go:137` is refused by the
+      `overrides.go:129-130`, answers 200 instead of 409; the different
+      pair's UPDATE to `replace` at `overrides.go:138` is refused by the
       CHECK and the PUT fails); that widening leaves leg 2 vacuous (leg 1
       never lands, so X stays gate-less and the DELETE answers 409 at
-      `overrides.go:235-237`), so leg 2's mutant is the widening at the
-      DELETE's call alone (`overrides.go:239`, the PUT's call at `:111`
+      `overrides.go:237-239`), so leg 2's mutant is the widening at the
+      DELETE's call alone (`overrides.go:240`, the PUT's call at `:112`
       left narrow): leg 1 lands, and the DELETE finds both rows and
       removes the merged one; an adoption that leaves `created_by` the
       plugin turns leg 3 red), plus
@@ -368,6 +532,97 @@ re-read at opening.
       `TestPluginRuleMergeSupersedesTheKeysOtherContents`; ON merging
       every content of a key: `TestPluginRuleOptInOnMergesTheNewestContentPerKey`;
       `TestCustomsKindAllowList` green: `customs_kind.go` is untouched).
+      DONE (2026-12-03, zone T, in the clone `$HOME/.tmp-ci/r9t-clone`,
+      the commit this note rides in; the logs under
+      `$HOME/.tmp-ci/r9t-logs/`; the report
+      `_work/briefs/impl-r9b-t.report.md`). THE OPENING: lane D's
+      85a82e0a merged over lane P's b788ccf0 (b497740c) under the
+      master's ruling on the one conflict, this file's two DONE notes
+      kept in task order; the re-read found 30c9c974 had shifted
+      `custom_matcher.go` (+1) and `defect_merge.go` (-2 to -4) beside
+      A10's `overrides.go` (+1), and `plugindetector_test.go` +3: every
+      citation corrected above in the commit that uses it, and
+      `overrides.go` added to design 5's re-read list.
+      WHAT LANDED: `plugin_rules.go` (NEW): `ProposePluginRules` (one
+      transaction per project: the identity probe, the cap, the insert
+      `proposed`, the merge behind its two gates when the switch is on,
+      the re-merge of an `optin_off` row, the tombstone skip, the
+      supersede after every merge with the superseded rows' suggestions
+      released, `pattern.auto_merge` and `pattern.propose` through
+      `dbqueries.InsertAudit` ON THE BOOKING'S TX with the project's
+      org, the summary row only when `Changed`), `SetPluginRuleOptIn`
+      (ON: per key the newest waiting proposal merged, the key's other
+      contents superseded after the merge; OFF: every `auto_merged` row
+      revoked `optin_off`, one `pattern.revoke` row each IN the
+      transaction, every open suggestion released through
+      `ReleasePluginRuleSuggestions` -- the rows stay open,
+      candidate-less; `pattern.opt_in` after commit naming the counts),
+      `AcceptPluginRule` (the create path's whole law on the final
+      shape, the mint with reactivate true, the CAS then the body's
+      columns (A8), the supersede, `pattern.accept` after commit; an
+      `accepted` row's accept is the edit), `RevokePluginRule`
+      (`human`, the release pass for a live row, the suggestions
+      released, 400 on `authored`, a second revoke a no-op);
+      `custom_matcher.go`: the load predicate names the acting
+      lifecycles, the ORDER BY leads with the fence's CASE, the
+      not-running filter read once per load through
+      `PluginHost.IsPluginRunning` (no host: every plugin row silent),
+      the switch's first case `(c.target == "" && c.autoMerge) || ...`;
+      `custom_patterns.go`: the nine fields on `CustomPattern`, the
+      column list and `ListCustomPatterns` extended, `mintPatternBornTx`
+      extracted with the explicit reactivate flag (the create passes
+      true), `UpdateCustomPattern` adopts an `auto_merged` row through
+      the accept and answers 409 `pattern-not-a-proposal` on `proposed`
+      and `revoked` (its transaction is rolled back first: the write
+      pool is the single serialized writer); `defect_merge.go`:
+      `repointCustomsTx` adopts an `auto_merged` standalone through the
+      accept's CAS before the re-point, a `pattern.accept` row naming
+      `merge-repoint` IN the merge's transaction; `plugindetector.go`:
+      the interface line; `plugindetector_test.go`: the double answers
+      running. `overrides.go` untouched (byte-identical to HEAD).
+      THE LAW: the four pass-level oracles RED FIRST against the
+      pre-change pass (`01-red-first-pass-oracles.log`: the proposal
+      attached, the human rule lost, the computed link did not land,
+      the not-running plugin attached) and GREEN after; every oracle of
+      design 3 naming zone T green (`03-plugin-rule-family-green.log`,
+      22 tests; `13-oracle-pattern.log`, the archived suites beside);
+      the sixteen named mutants each RED under its planting and the
+      file restored byte-identical (`m01` to `m16`): the old ORDER BY,
+      the standalone branch without the flag, the lifecycle arm
+      dropped, the audit moved after commit (0 rows with the hook
+      nil), the running filter dropped, the pair probe dropped (the
+      pair index fails the whole booking), the reactivate flag
+      ignored, the release dropped from OFF (3 naming after OFF), the
+      sticky dismiss (the released rows read `dismissed`), the
+      summary row on a re-skip (a second `pattern.propose`), the
+      adoption dropped (the CHECK fails the merge), the supersede
+      dropped, ON merging every content, and the three leg mutants
+      (the widened `defectCustomIDsTx` turns leg 1 red on the own
+      pair: 200 instead of 409; the widening at the DELETE's call
+      alone removes the merged row in leg 2; the adoption leaving
+      `created_by` the plugin turns leg 3 red).
+      RULINGS THE SPEC LEFT TO THE ZONE (recorded for the review): (a)
+      ONE hand-written read, `pluginRuleRowsTx` (the ON flip's per-key
+      walk and the OFF flip's release and per-row rows need the rows;
+      the surface's `:execrows` statements answer a count, never the
+      ids) -- the seam zone D owes is `ListPluginRuleRowsByLifecycle
+      :many`, NAMED in the report; (b) a superseded sibling's open
+      suggestions are released and one `pattern.revoke` row (system,
+      `superseded`) is written per sibling; (c) a skipped newest
+      content leaves its key's older contents proposed (the supersede
+      follows a merge, as after an accept); (d) the cap holds a
+      re-merge too (a row that would become live beyond it stays
+      revoked, counted); (e) the re-point's adoption is the CAS and its
+      row, no supersede; (f) the booking validates each rule's pair
+      and key inside the loop (a direct caller's bad rule fails its
+      project's booking whole -- the oracle's abort leg); (g) a
+      duplicate identity within one answer is a no-op (the wire
+      refuses it). NAMED, NOT FIXED: `ReleasePluginRuleSuggestions`
+      carries `sqlc.slice`, whose `?` expansion runs after `Rebind`,
+      so it cannot bind on Postgres (zone D's statement, the first
+      slice in the tree); `auth.boundJSON` is unexported and its file
+      is zone A's read-only, so the in-tx rows carry a twin
+      (`boundAuditJSON`, the same 4 KiB and marker).
 - [ ] 4. THE WIRING AND THE ROUTES (zone S:
       `internal/server/routes_plugin.go`, `routes_custom.go`,
       `openapi.go` and its golden, `it_plugin_rules_test.go` (NEW)).

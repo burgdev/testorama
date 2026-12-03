@@ -99,26 +99,17 @@ func TestFormatRegistrationViaDescribe(t *testing.T) {
 	if r.State != StateRunning || r.Provider == nil {
 		t.Fatalf("registration not running: %+v", r)
 	}
-	// The legacy ImportFormats() aggregation still serves the adapter.
+	// The id/name aggregation (ImportFormats) is filled from the describe.
 	if imps := h.ImportFormats(); len(imps) != 1 || imps[0].Format.ID != "testplugin.fmt" {
 		t.Fatalf("ImportFormats adapter shape broken: %+v", imps)
 	}
 }
 
-func TestFormatRegistrationLegacyList(t *testing.T) {
-	// A 1.0.0-negotiated plugin registers through the deprecated
-	// importFormats.list (one-cycle adapter): descriptors stay empty,
-	// formats carry id/name.
-	h := startFormatHost(t, nil, nil) // no TESTPLUGIN_API → answers 1.0.0
-	regs := h.FormatRegistrations()
-	if len(regs) != 1 {
-		t.Fatalf("want 1 registration, got %d", len(regs))
-	}
-	if regs[0].Descriptor.ID != "testplugin.fmt" || regs[0].Descriptor.Priority != 0 {
-		t.Fatalf("legacy registration shape broken: %+v", regs[0].Descriptor)
-	}
-}
-
+// The 1.0.x adapter (importFormats.list) is gone since plugin API
+// 1.3.0: its pin, TestFormatRegistrationLegacyList, is replaced by
+// TestImportFormatsListRemovedAt130 (compat_test.go). A format plugin
+// now always registers through format.describe, whatever version at or
+// above 1.1.0 it negotiates.
 func TestFormatDetectAndConvertRoundTrip(t *testing.T) {
 	h := startFormatHost(t, map[string]string{"TESTPLUGIN_FORMATS": "1", "TESTPLUGIN_API": "1.1.0"}, nil)
 	p := provider(t, h)

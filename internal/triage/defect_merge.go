@@ -308,7 +308,24 @@ func (s *Service) voidDefectForMergeTx(ctx context.Context, tx *sql.Tx, seq *ids
 // source materializes the re-point (its target column fills). The
 // survivor's match_source NEVER flips (the r3 spot: the survivor's own
 // legitimate fingerprint stays live — this code never touches it).
-func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, src, survivor *Defect) error {
+// repointCustomsTx is the merge's customs RE-POINT (add-custom-patterns,
+// the target-state rule): patterns targeting the source follow the
+// survivor; a standalone custom whose pattern-born defect was the
+// source materializes the re-point. The survivor's gate never flips.
+//
+// THE HAND-WRITTEN PATH ADOPTS (openspec add-plugin-supplied-rules
+// R-R10, REVIEW ROUND 1 FIX 4): this is the ONE hand-written writer that
+// reaches a plugin row around the verbs — an auto_merged standalone
+// whose pattern-born defect is the source would take a target here,
+// and the fence's cross-column CHECK (an auto_merged row has a NULL
+// target) would refuse the write and fail the WHOLE merge. So the walk
+// adopts first, on this same *sql.Tx, through the accept's
+// compare-and-set (accepted, created_by = accepted_by = the actor, a
+// pattern.accept row naming the path IN the transaction): the fence's
+// column is left by a human's hand BEFORE the re-point lands. The first
+// UPDATE (the rows already targeting the source) needs no adoption: it
+// matches on target_defect_id, which a plugin row never carries.
+func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, actor string, src, survivor *Defect) error {
 	now := nowMillis()
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
 		`UPDATE custom_patterns SET target_defect_id = ?, updated_at = ? WHERE project_id = ? AND target_defect_id = ?`),
@@ -319,7 +336,7 @@ func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, src, survivo
 	// pattern hash (the matcher's own probe). Few customs per project;
 	// the merge is rare — the walk is cheap and total.
 	rows, err := tx.QueryContext(ctx, s.db.Rebind(
-		`SELECT id, message_re, trace_re FROM custom_patterns WHERE project_id = ? AND active = 1 AND target_defect_id IS NULL`),
+		`SELECT id, message_re, trace_re, COALESCE(lifecycle,'authored') FROM custom_patterns WHERE project_id = ? AND active = 1 AND target_defect_id IS NULL`),
 		src.ProjectID)
 	if err != nil {
 		return fmt.Errorf("load standalone customs for re-point: %w", err)
@@ -328,11 +345,12 @@ func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, src, survivo
 	type standalone struct {
 		id         string
 		msg, trace string
+		lifecycle  string
 	}
 	var cands []standalone
 	for rows.Next() {
 		var c standalone
-		if err := rows.Scan(&c.id, &c.msg, &c.trace); err != nil {
+		if err := rows.Scan(&c.id, &c.msg, &c.trace, &c.lifecycle); err != nil {
 			return err
 		}
 		cands = append(cands, c)
@@ -342,6 +360,23 @@ func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, src, survivo
 	}
 	for _, c := range cands {
 		if patternFingerprintOf(c.msg, c.trace) == src.Fingerprint && patternFPType(c.msg, c.trace) == fpTypeOrTop(src.FpType) {
+			if c.lifecycle == LifecycleAutoMerged {
+				org, err := s.projectOrgTx(ctx, tx, src.ProjectID)
+				if err != nil {
+					return err
+				}
+				q := s.pluginRuleQueries(tx)
+				if n, err := q.AcceptPluginRule(ctx, actor, actor, &now, src.ProjectID, c.id); err != nil {
+					return fmt.Errorf("adopt auto-merged custom %s for the re-point: %w", c.id, err)
+				} else if n != 1 {
+					return fmt.Errorf("adopt auto-merged custom %s for the re-point: the row is no longer auto_merged", c.id)
+				}
+				if err := s.auditPluginRuleTx(ctx, tx, org, actor, "pattern.accept", "pattern:"+c.id,
+					map[string]any{"lifecycle": LifecycleAutoMerged},
+					map[string]any{"lifecycle": LifecycleAccepted, "via": "merge-repoint", "defectId": survivor.ID}); err != nil {
+					return err
+				}
+			}
 			if _, err := tx.ExecContext(ctx, s.db.Rebind(
 				`UPDATE custom_patterns SET target_defect_id = ?, updated_at = ? WHERE id = ?`),
 				survivor.ID, now, c.id); err != nil {
@@ -502,7 +537,7 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	// rule): patterns targeting the source follow the survivor; a
 	// standalone custom whose pattern-born defect was the source
 	// materializes the re-point. The survivor's gate never flips.
-	if err := s.repointCustomsTx(ctx, tx, src, tgt); err != nil {
+	if err := s.repointCustomsTx(ctx, tx, actor, src, tgt); err != nil {
 		return nil, err
 	}
 

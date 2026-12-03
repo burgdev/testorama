@@ -199,16 +199,50 @@ func (e *EntrypointError) Error() string {
 }
 
 // isPermanent reports whether an error can never be fixed by restarting:
-// version incompatibility, digest pins and entrypoint refusals are
-// deterministic, so the host disables the plugin immediately instead of
-// retrying. A refused detector.describe is deliberately ABSENT (a
-// ProtocolError wrapped in DetectorDescribeError): its arc is three
-// restarts and THEN the breaker (design 2.1).
+// version incompatibility, digest pins, entrypoint refusals and a removed
+// deprecated method are deterministic, so the host disables the plugin
+// immediately instead of retrying. A refused detector.describe is
+// deliberately ABSENT (a ProtocolError wrapped in DetectorDescribeError): its arc is three
+// restarts and THEN the breaker (design 2.1). A refused detector.rules
+// is absent too, and never reaches this function: it is not a spawn
+// failure at all (registerRules).
 func isPermanent(err error) bool {
 	var inc *IncompatibleError
 	var dig *DigestError
 	var ent *EntrypointError
-	return errors.As(err, &inc) || errors.As(err, &dig) || errors.As(err, &ent)
+	var dep *DeprecatedMethodRemovedError
+	return errors.As(err, &inc) || errors.As(err, &dig) || errors.As(err, &ent) || errors.As(err, &dep)
+}
+
+// DeprecatedMethodRemovedError: a plugin negotiated a plugin API below
+// the minor a capability's current wire method appeared in, and the
+// deprecated method that once served such a plugin is GONE (the
+// deprecation law: two protocol minors after the deprecation,
+// MethodDeprecationsRemovedIn). One case today: provider:results.format
+// negotiated below 1.1.0 on a 1.3.0 host — the 1.0.x id/name format
+// registration call was removed at 1.3.0 together with the host's
+// one-cycle adapter for it, so the spawn is refused with the removal
+// NAMED, permanently (add-plugin-supplied-rules, design R-R2). Like a
+// wrong api range it is deterministic: the host disables the plugin at
+// once instead of retrying, and the fix is the plugin's — answer a
+// version that speaks format.describe, or widen nothing and upgrade.
+// Method names the removed method (the deprecation, in words an author
+// can grep), Negotiated what the process answered.
+type DeprecatedMethodRemovedError struct {
+	PluginID   string
+	Capability string
+	Method     string
+	RemovedIn  string
+	Negotiated string
+	Needs      string // the plugin API minor the capability's current surface speaks
+}
+
+// Error implements error (the message is the contract: the plugin, the
+// removed method, the minor it died in, the version negotiated, the fix).
+func (e *DeprecatedMethodRemovedError) Error() string {
+	return fmt.Sprintf(
+		"plugin %s: capability %s negotiated plugin API %s, below %s: the deprecated %s method was removed at plugin API %s (two protocol minors after its deprecation) and this host no longer serves it — refusing to start; a %s plugin speaks plugin API %s or later and registers through format.describe, so upgrade the plugin or narrow its api range to a version it implements",
+		e.PluginID, e.Capability, e.Negotiated, e.Needs, e.Method, e.RemovedIn, e.Capability, e.Needs)
 }
 
 // DetectorDescribeError wraps a refused detector.describe. It IS the

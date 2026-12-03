@@ -11,7 +11,7 @@
 //
 // Behavior:
 //   - transform.apply          adds the label plugin=testorama.hello
-//   - importFormats.list       registers the "hello.fmt" import format
+//   - format.describe          registers the "hello.fmt" import format
 //   - issueTemplate.prefill    suggests a title/body
 //   - requestEvent.handle      suggests a triage label
 package main
@@ -128,16 +128,9 @@ func handle(method string, params json.RawMessage, hostAPI string) (any, error) 
 		return map[string]any{"results": p.Results}, nil
 		// --8<-- [end:transform]
 
-	case "importFormats.list":
-		// Deprecated since 1.1.0 (served for 1.0.x hosts one cycle).
-		return map[string]any{
-			"formats": []map[string]any{
-				{"id": "hello.fmt", "name": "Hello example format"},
-			},
-		}, nil
-
 	case "format.describe":
-		// The 1.1.0 registration surface (replaces importFormats.list).
+		// The 1.1.0 registration surface: a format plugin speaks 1.1.0 or
+		// later (the 1.0.x registration call was removed at 1.3.0).
 		return map[string]any{
 			"formats": []map[string]any{
 				{"id": "hello.fmt", "name": "Hello example format", "priority": 10, "hints": []string{"example"}},
