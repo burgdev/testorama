@@ -4608,3 +4608,27 @@ lineage A (4f6bddcf; the rail's Preferences on the demo, rebuilt at
 01:40: owed then the three fallback re-confirmations (the layout and
 auto-vacuum specs, R9b's re-review) and the auto-vacuum fix's sonnet
 review.
+
+## The auto-vacuum lock fixed and landed; the layout implemented (2026-12-04, 01:45)
+
+FIX-SQLITE-AUTO-VACUUM-LOCK LANDED AND ARCHIVED (the code c0635bc9 by
+pathspec at 01810d9b; the FALLBACK review by mutation APPROVED: pin (a)
+red at the 2 s watchdog with the pragma re-planted in the read DSN,
+green in 152 to 293 ms; pin (b) red under the write-DSN mutant; the
+driver's lexicographic pragma order confirmed load-bearing on 3.54.1;
+one verbatim comment folded by the master): A READ CONNECTION FIRST
+OPENED UNDER A WRITER NO LONGER STALLS 30 S AND FAILS; fresh files are
+born incremental through the write DSN; sonnet's re-confirmation owed
+at 01:40. THE LAYOUT IMPLEMENTED (25b08b8d at d937ffe7 on fed40bd9: 80
+files, 33 renames; the pin named the seven violations on the base and
+reads OK on the tree in both modes; every R-RL7 mutant red; the
+reference sweep zero outside historical records; the docs build
+byte-identical; a real fix the first gate forced in the docs test's
+carrier check; PRODUCT.md:91 carries the SDK licence line too: the
+owner's NOTICE ruling covers it); its GLM review dispatched. THE
+AUTH/INGEST FIX ROUND DONE (93411da8 at 5a9fd7d5: the two z7 helpers
+routed with the reviewer's patch verbatim, five tests green, 12 Copy
+sites; a THIRD file flagged of the same shape,
+`internal/auth/context_detach_test.go`'s `openRecordedDB`: joins the
+next round); its re-read owed. The micro lineage B and R9b's landing
+wait for R9b's re-review.
