@@ -34,6 +34,12 @@ here.
    server and for signed-out visitors Preferences had no desktop entry.
    The comment is rewritten to the new ruling; the nav law spec pins the
    tail's two items (red first: the rail lacks the Preferences entry).
+6. THE PROPOSAL BADGE'S FRAGMENT (R9b W's UI re-check, one P2): on
+   auto-merged rows the badge shrinks to a fragment ("· ru" at 1440,
+   "p · rule-3" at 390) and the proposed rows' author line shows "a…"
+   at 390: the badge either hides whole when it cannot show the key or
+   drops off merged rows (the lane's choice, one stylesheet assertion
+   either way), the author line never clipping below its first word.
 
 ## Impact
 
