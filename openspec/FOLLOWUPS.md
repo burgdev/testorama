@@ -4366,3 +4366,34 @@ edcd2655 running (product code). The Docusaurus warning the owner
 pasted (`onBrokenMarkdownLinks` deprecated for v4) is a docs-config
 deprecation, not a failure: a micro fix queued with the next docs
 change.
+
+## The box reset twice; the CPU measured; Q-M2 landed (2026-12-03, 18:40)
+
+THE BOX RESET AT 14:45 AND AGAIN AT 16:18 (the master's waits spanned
+both): the daemon restarted, every lane's shells died with their
+children, and five lanes were closed mid-work; all resumed in their
+clones (gosec Z5's code had been committed at 32f75651; the rest
+uncommitted in their working trees), the demo restarted twice
+(`just _demo-restart`). THE OWNER ASKED what uses the CPU. MEASURED at
+load 52 on 20 logical cores (a 28 W laptop CPU): five lanes each in a
+compile-heavy gate at once (two race-instrumented test binaries, a go
+compile, a `vue-tsc -b`, a `golangci-lint`), a second `golangci-lint`
+from the master's own lens (40 per cent), four agent runtimes near 50
+per cent each, the desktop's renderers about 200 per cent; nothing
+coordinates the lanes' compiles (each `go test` builds with 20
+workers). THE RULES FROM HERE: (1) every lane exports `GOFLAGS=-p=4
+GOMAXPROCS=4` before its go commands (a quarter of the box per compile,
+the same results), sent to the five running lanes; (2) `just lint` ONCE
+per lane, at the end (the fresh-cache gate is a full cold lint); (3) the
+heavy whole-package runs only in the quiet window; (4) PROPOSED, the
+owner's nod owed: a machine-wide compile slot in the justfile like the
+race slots (at most two of `testf`, `lint`, `build`, `web build` at
+once), under fix-race-battery-shape.
+
+Q-M2 LANDED AND ARCHIVED (14f3016c, c7ae588b, 3fd6c953: the two
+dispatchers carry the given logger; the sonnet review
+`_work/briefs/code-review-plugin-logger-carry.round1.md` APPROVED: the
+pin green three times under race, red on the pre-fix tree, four mutants
+red on their own cells; the baseline lowered: 565 findings in 59 keys).
+The owner's three rulings of the morning are now all applied (Q-M1's
+fix round queued, Q-M2 landed, the server reds' spec draft queued).
