@@ -11,11 +11,20 @@ Architecture: `DESIGN.md`, `PRODUCT.md`, `openspec/`.
 web UI law + process), `allure-parity`. Skills are added only with
 the owner's approval.
 
-## Commands — always through just
+## Commands — through the devtool, which drives the just recipes
 
-`just help` for the grouped menu. `just check` (lane gate),
-`just testf <Focus> <pkg>` (focused), `just build`, `just web`.
-Raw `go test`/`npm`/`pnpm` are forbidden in lanes.
+`just dev <command>` is the one entry (`dev help` lists everything;
+`just dev-build` once gives the instant `./devtool`). Lanes use
+`dev test <Focus> <pkg>` (focused), `dev build`, `dev check` (lane
+gate), `dev web ...`, `dev docs`, `dev demo ...`, with `--quiet` and
+`--json` for their result lines (the full log to a file). `just lint`,
+`just sqlc`, `just visual` and `just audit-sheets` stay direct until
+the devtool wraps them. Raw `go test`/`npm`/`pnpm` are forbidden in
+lanes. THE BOX (the owner's rulings, 2026-12-03): a lane exports
+`GOFLAGS=-p=4 GOMAXPROCS=4` before its go commands and runs `just
+lint` ONCE, at the end; the heavy whole-package runs and the battery
+run only in the quiet window the master names; at most six subagents
+run at once and every finished one is archived each beat.
 
 ## Hard rules
 
@@ -24,7 +33,9 @@ Raw `go test`/`npm`/`pnpm` are forbidden in lanes.
 2. **THE PIPELINE LAW**: "Spec, review, apply, check, commit, review,
    check, commit" — every change, no exceptions: the spec exists and
    is reviewed (opus) BEFORE implementation; a fresh-context code
-   review after (sonnet OR opus by complexity); UX work additionally
+   review after (GLM for routine changes, sonnet for product code,
+   opus for specs, UI and security: the owner's ruling of 2026-12-03);
+   UX work additionally
    gets the opus UI review; fix-first verdicts get a fix round;
    implementers never commit — the master lands by strict pathspec,
    then the committed tree re-checked. Skipping a review step is a

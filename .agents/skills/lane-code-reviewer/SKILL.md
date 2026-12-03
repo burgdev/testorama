@@ -9,7 +9,7 @@ lanes' WIP is not judged), then the code.
 ## The method
 
 - Verify against the spec's claims, not just the diff's shape: run
-  the targeted tests (`just testf`), read the cited lines, re-derive
+  the targeted tests (`just dev test`, or `just testf`), read the cited lines, re-derive
   the risky logic yourself.
 - Hunt: the tautological test (can it ever fail?); the behavior drift
   across call sites; the concurrency law violations (the single

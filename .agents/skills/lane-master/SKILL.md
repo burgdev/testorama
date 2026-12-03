@@ -7,10 +7,13 @@ testorama-design.
 
 ## The models (the owner's policy)
 
-- **Implementation/fixes: `pi/zai/glm-5.3`** — thinking high for
+- **Implementation/fixes: `pi/zai/glm-5.4`** — thinking high for
   architectural lanes, medium for mechanical ones. Nothing else edits
   app code.
-- **Code reviews: sonnet OR opus by complexity** (rule 1b).
+- **Code reviews by risk (the owner's ruling, 2026-12-03)**: a
+  fresh-context GLM review for routine changes (lint waves, comment-
+  and test-only fixes, helpers); sonnet for product code; opus for
+  specs, UI and security (rule 1b).
 - **Spec reviews, UI reviews, design rulings, advisors: opus** (the
   ui-reviewer/designer hats). The visual-verification tier for ANY
   UI check: **glm-5.3-flash** (did it render) / **sonnet** (component
@@ -46,11 +49,14 @@ testorama-design.
 
 ## The board rhythm
 
-- Heartbeat ~30 min: roster, wake/revive lanes, process handoffs,
-  archive finished, demo health, the 3-line status.
-- **2-4 compute-heavy lanes** (contention slows and flakes); lean
-  lanes (spec/doc edits) don't count. FAST checks mid-work (build,
-  focused tests, zone lint); the ONE full battery is post-review
+- Heartbeat hourly (the owner's cadence): roster, wake/revive lanes,
+  process handoffs, archive every finished subagent (the owner's law,
+  2026-12-03), demo health, the 3-line status.
+- **At most SIX subagents at once** (the owner's law, 2026-12-03;
+  GLM's request ceiling is about seven: 429s at nine); lean
+  lanes (spec/doc edits) count. THE BOX: every lane caps its compiles
+  (`GOFLAGS=-p=4 GOMAXPROCS=4`), lints once at the end, and the heavy
+  whole-package runs and the battery are the master's quiet-window job
   (step 6).
 - **Continuation pattern** on agent death (resume the tree WIP);
   **double-dispatch guard** (check the roster after create
