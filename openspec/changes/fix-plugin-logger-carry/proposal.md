@@ -61,7 +61,7 @@ the recorder to stderr today.
 2. THE CALLERS change nothing: `routes_plugin.go:410` passes `s.log`
    (now honoured); `routes_notify.go:196` passes `nil` and rides the
    host fallback (`rt.host.log`, the same `s.log` the host was built
-   with at `routes_plugin.go:395`). The thirteen test sites that pass
+   with at `routes_plugin.go:394`). The thirteen test sites that pass
    `nil` keep their meaning (the host's logger).
 3. THE CONTRACT, in the `plugins` spec (MODIFIED "Bounded transform
    dispatch (per-plugin backpressure)"): a dead-letter warning is

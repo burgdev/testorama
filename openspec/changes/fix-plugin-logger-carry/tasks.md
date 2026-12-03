@@ -39,11 +39,13 @@ in this change's text or code.
       three buffers' law). It re-reads the cited lines against the tree
       at `4278e2c7` and the lint wave's BLOCKED note (fix-lint-
       mechanical, wave 4, Q-M2). ZONE: none, a reading.
-      ORACLE: the review record (`_work/briefs/spec-review-plugin-logger-carry.md`);
+      ORACLE: the review record (`_work/briefs/spec-review-plugin-logger-carry.round1.md`);
       `npx --no-install openspec validate fix-plugin-logger-carry
       --strict` ends `Change 'fix-plugin-logger-carry' is valid`.
-- [ ] 1. THE CODE (zone C, the constructors: `internal/plugin/dispatch.go`
-      and `internal/plugin/events.go`, the `log:` field and the final
+- [ ] 1. THE CODE (design 3's precondition MET: zone C opened after
+      `fix-lint-resources` landed at `5fbabdcc`; zone C, the
+      constructors: `internal/plugin/dispatch.go` and
+      `internal/plugin/events.go`, the `log:` field and the final
       fallback of each constructor, nothing else; zone P, the pin:
       `internal/plugin/dispatch_logger_test.go`, new; the callers are
       READ, never edited: `routes_plugin.go:410`, `routes_notify.go:196`
@@ -53,15 +55,22 @@ in this change's text or code.
       that changes a RULING comes back as a question, never an edit of
       the spec. THE PIN, RED FIRST (R-L3):
       `TestDispatchersCarryTheGivenLogger`, SERIAL, swaps the process
-      default for the `dflt` recorder and restores it in `t.Cleanup`;
+      default for the `dflt` recorder and restores it in `t.Cleanup`
+      (registered first, so it runs last; each dispatcher's `Stop`
+      registered after its host's); the three recorders are
+      `*syncBuffer` (`host_test.go:726`);
       two healthy started hosts over the `host` recorder (a transform
       plugin, an events plugin); the table {transform, event} x {given,
       none given}, one dispatcher per cell built with `EnqueueTimeout`
       20 ms, `d.inflight` filled to capacity, one submission per cell
       (`hooks[0].Apply` / `Deliver`) dead-lettered at the global budget;
-      per cell: `ErrDropped`, the warning with `plugin=` and `reason=`
-      in the `want` buffer alone, and `dflt` holding no "dead-lettered"
-      at the end. RED on today's tree: every cell's `want` empty, the
+      per cell, over the suffix each recorder gained during the
+      submission (lengths taken before it, design R-L3): `ErrDropped`,
+      the warning with `plugin=<id>` and
+      `reason="global in-flight budget (` in the `want` suffix alone, the
+      other two suffixes free of "dead-lettered"; and `dflt` holding no
+      "dead-lettered" at the end.
+      RED on today's tree: every cell's `want` empty, the
       four warnings in `dflt`, the failure lines naming the cell and
       the buffer the warning reached; the log kept. THEN THE CARRY
       (R-L1): `log: log` in both literals, `if log == nil { log =
@@ -74,8 +83,9 @@ in this change's text or code.
       R-L3 says and restored byte-identical after (the file's sha256 in
       the note): M1 today's tree (all four cells red), M2 the precedence
       inverted (the given cells red), M3 the host fallback dropped (the
-      none-given cells red), M4 one constructor left as it stands (that
-      dispatcher's cells red). The docs re-read: `grep -rl
+      none-given cells red), M4 the event constructor
+      (`NewEventDispatcher`) left as it stands (the event cells red).
+      The docs re-read: `grep -rl
       'dead-letter\|dispatcher' docs-site/docs/` finds no page (design
       4) or names it. ORACLE: `just testf
       '^TestDispatchersCarryTheGivenLogger' ./internal/plugin` red with
@@ -91,7 +101,7 @@ in this change's text or code.
       changed (`routes_plugin.go:410` passes `s.log`, `routes_notify.go:196`
       passes `nil`, the thirteen test sites `nil`) and that the
       production event seam reaches `s.log` through the host built at
-      `routes_plugin.go:395`; the pin's three recorders and the
+      `routes_plugin.go:394`; the pin's three recorders and the
       `SetDefault` swap restored under `t.Cleanup`, its SERIAL claim
       against the package (no `t.Parallel()`), the in-flight fill's
       determinism (nothing drains the channel while no job is admitted,
@@ -103,8 +113,11 @@ in this change's text or code.
       (`_work/briefs/code-review-plugin-logger-carry.round1.md`) and,
       if fixes, the re-read's note.
 - [ ] 3. THE LANDING (zone: strict pathspec, the three files of task 1
-      and this change's directory, nothing else; the master's). `just
-      check` on the working tree; commit; the committed tree
+      and this change's directory, nothing else; the master's). The
+      staged-diff check before the commit stays as the guard (design 3's
+      precondition): `git diff --cached -- internal/plugin/dispatch.go
+      internal/plugin/events.go` shows this change's two hunks alone.
+      `just check` on the working tree; commit; the committed tree
       re-checked (the pipeline's check, commit, review, check, commit);
       the change archived, its MODIFIED requirement folded into
       `plugins`; THE LINT LEDGER: the two SA4006 findings

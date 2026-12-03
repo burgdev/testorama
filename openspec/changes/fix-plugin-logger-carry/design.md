@@ -46,7 +46,7 @@ else. The server's law for its planes: the plane carries `s.log`
 (`routes_notify.go:123`: `s.notify.log = s.log`; `routes_schedules.go:129`
 the same); the dispatchers are the one place the given logger is
 dropped. The host the dispatchers serve is built with `s.log` too
-(`routes_plugin.go:395`: `plugin.NewHost(opts, s.log, s.pluginAuditSink())`),
+(`routes_plugin.go:394`: `plugin.NewHost(opts, s.log, s.pluginAuditSink())`),
 so after the change both production seams write through the one logger.
 
 ### 1.3 What the production binary sees today
@@ -116,7 +116,7 @@ store: `dispatch.go:122` and `events.go:94` are reads now.
 `routes_plugin.go:410` keeps `s.log`: it is now honoured, and it is the
 same logger the host carries. `routes_notify.go:196` keeps `nil`: the
 fallback carries `rt.host.log`, which is `s.log` (the host built at
-`routes_plugin.go:395`). The reviewer reads both lines and the
+`routes_plugin.go:394`). The reviewer reads both lines and the
 fourteen `nil` sites; none is edited. A caller that wanted a different
 logger from its host's now has a parameter that works; none does.
 
@@ -138,8 +138,14 @@ them: `writePlugin`, `testPluginManifest` for the transform host,
 testplugin needs to report the events capability at the handshake), and
 `dflt` (`slog.SetDefault(slog.New(slog.NewTextHandler(&dflt, nil)))`
 at the top of the test, the previous default restored in `t.Cleanup`).
-Three DISTINCT loggers, so the pin can name where the warning went and
-where it did not.
+Each recorder is a `*syncBuffer` (`host_test.go:726`): the host's
+supervisor and reader goroutines write its logger while the test reads,
+and a bare `bytes.Buffer` races under `-race`. THE CLEANUP ORDER
+(`t.Cleanup` is LIFO): the default's restore registered first, then
+each host's `Stop`, then each dispatcher's `Stop`, so the dispatchers
+stop before their hosts and the default comes back last. Three DISTINCT
+loggers, so the pin can name where the warning went and where it did
+not.
 
 THE TABLE, two dispatchers by two shapes, four cells: {transform, event}
 x {given logger, none given}, each cell its own dispatcher over the
@@ -161,14 +167,19 @@ dead-letters: `ErrDropped` wraps "global in-flight budget (N)
 exhausted", `noteDropped` runs. No hang mode, no goroutine choreography,
 one submission per cell, about 20 ms each.
 
-THE READING, per cell: the error is `ErrDropped`; the `want` buffer
-(`given` for the given cells, `host` for the none-given cells) holds
-the warning (`plugin: transform job dead-lettered` or `plugin: event
-delivery dead-lettered`) with `plugin=<id>` and `reason=global
-in-flight budget`; the other recorder does not hold "dead-lettered";
-and `dflt` holds no "dead-lettered" line at the END of the test (the
-ruling's "never the process default", asserted once over all four
-cells).
+THE READING, per cell, over what the cell's submission wrote: before
+the submission the test takes each recorder's length
+(`len(buf.String())`) and after it reads the suffix (the recorders are
+shared across cells, the `host` one by both hosts and `given` by both
+given cells, so a cumulative reading would see an earlier cell's
+warning and turn the fixed tree red). In the suffixes: the error is
+`ErrDropped`; the `want` suffix (`given` for the given cells, `host`
+for the none-given cells) holds the warning (`plugin: transform job
+dead-lettered` or `plugin: event delivery dead-lettered`) with
+`plugin=<id>` and `reason="global in-flight budget (`; the other two
+suffixes hold no "dead-lettered"; and `dflt` holds no "dead-lettered"
+line at the END of the test (the ruling's "never the process default",
+asserted once over all four cells).
 
 TODAY'S RED (M1, the tree as it stands: `log: slog.Default()`): every
 cell's `want` buffer is EMPTY and `dflt` holds all four warnings; the
@@ -186,8 +197,8 @@ THE OTHER MUTANTS, each red where the pin can see it:
   alone): the two NONE-GIVEN cells red (the warning in `dflt`, `host`
   empty); the given cells green. This pins the production event seam's
   shape (`routes_notify.go:196` passes `nil`).
-- M4, one constructor fixed and the other left as it stands: that
-  dispatcher's two cells red, the other's green (the table's rows are
+- M4, the event constructor (`NewEventDispatcher`) left as it stands:
+  the event cells red, the transform cells green (the table's rows are
   the two dispatchers).
 
 THE EXISTING TESTS stay green unchanged: `TestDispatchBoundedNotBlocking`,
@@ -216,6 +227,19 @@ operator-visible line changes in the default deployment.
   `internal/plugin/events.go` (the `log:` field and the final fallback
   in each constructor; nothing else).
 - Zone P, the pin: `internal/plugin/dispatch_logger_test.go` (new).
+
+THE PRECONDITION, MET: `fix-lint-resources` (Z7, its design `:453`)
+owned `internal/plugin/dispatch.go` and `internal/plugin/events.go`
+while its errorlint hunks (`dispatch.go:212`, `events.go:149`: `%v` to
+`%w`) were uncommitted; zone C opens only after that change lands, and
+it landed at `5fbabdcc` (wave 4, by pathspec: `dispatch.go`,
+`events.go` and `host.go` among its files), so the zone C files hold no
+other lane's uncommitted hunk on this head (the working tree clean,
+`git diff --cached` empty). Task 1 re-reads on that head; the
+staged-diff check before the commit stays as the guard (`git diff
+--cached -- internal/plugin/dispatch.go internal/plugin/events.go`
+shows this change's two hunks alone), and the landing never commits a
+file holding another lane's uncommitted hunk.
 
 The callers (`routes_plugin.go`, `routes_notify.go`, the fourteen `nil`
 sites) are READ by task 1 and edited by nobody. THE ORDER: the pin
