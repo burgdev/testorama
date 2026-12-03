@@ -4081,3 +4081,44 @@ dispatched (1f3a1299).
 THE SQLC SPEC IN REVIEW (bbc9afe7; the spec `fix-sqlc-generate` at
 7d90ee12). RUNNING: resources Z7, anatomy D and F, R9b's zone T
 (resumed on the master's ruling for its one adjacency conflict).
+
+## Context wave 3 landed whole; the debt list at 1075 in 106; D and F in; the sqlc spec's six (2026-12-03, 05:20)
+
+CONTEXT Z5 LANDED (cb8e1711; the review
+`_work/briefs/code-review-lint-context-z5.round1.md` APPROVED: every
+thread read, every directive's chain absent by design, the pin's own
+mutant red, the whole package's four batches read; THE RULING on R-S1:
+NONE of the five sites is a Postgres hazard, the sweep's reader has
+three gaps and a name-keyed dedup hiding a sibling: the sweep owner's;
+the nit folded at the landing). THE BASELINE LOWERED (c1f1bbe7): THE
+DEBT LIST READS 1075 FINDINGS IN 106 KEYS (1618 in 161 when the day
+began). The context class's waves are all landed (Z1, Z3, Z5 with Z6);
+Z7 follows mechanical's and resources' Z7 (resources' in review).
+
+ANATOMY D AND F IMPLEMENTED: D (443b93d8 at 7edea4a5: the three compare
+views on the pane head, the front door's body, `capStatus` retired; a
+finding that moved the head into `CompareModeView` because L26 counts
+headers over the shared `report/compare/**` glob; the 390 overflow
+fixed in round 0; the full web gate: the base's two reds and its
+standing ten errors, A/B'd) and F (aec14ddf at 5ae2c44a: the owner's
+"Autosave" through one shared write queue, the headers, Storage's
+table with the scroll table retired, Space's member list; the full web
+gate's seven reds: the base's two, E's `groupingSettings:410`, A1's
+three straddlers pinning at source the retired scroll table, one load
+flake: the two cross-zone effects put to the UI review for its
+ruling). Their opus UI reviews dispatched (5f05b552, 8f5f52d1); the
+sonnet code reviews after.
+
+THE SQLC SPEC'S OPUS REVIEW (bbc9afe7; the record
+`_work/briefs/spec-review-sqlc-generate.round1.md`): FIX-FIRST on six,
+the mechanism sound and PROVEN END TO END by the reviewer's scratch
+runs (an explicit schema list clears the schema errors; the em dashes
+alone break the rewrite; ASCII comments suffice; `sqlc diff` is the
+pin): the schema an explicit ordered list with a binary-free pin
+against `dialectFS`; the oracle named reproducibly; THREE generated
+files move, not one; the absent-binary rule by mtime REJECTED (git
+keeps no mtimes): skip with the reason; TWO workflows run `just check`;
+the consistency items. THE FIX ROUND on GLM (6a1e9b5e).
+
+RUNNING: resources Z7's review (4bdd7d6d), R9b's zone T (63aafcd2, on
+the merge ruling).

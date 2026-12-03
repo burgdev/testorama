@@ -662,6 +662,18 @@ backticks, and is better described.
       `design-testorama-allure-architecture`), in one lane commit; the
       logs under `$HOME/.tmp-ci/lc5-logs/`. Z6's half is the Z6 lane's
       own note.)
+      (THE Z5 HALF LANDED 2026-12-03, the master: the code dd87b7fa
+      applied by pathspec at cb8e1711, the review's nit folded (the
+      test's first comment line ASCII); the review of record
+      `_work/briefs/code-review-lint-context-z5.round1.md` APPROVED with
+      THE RULING on R-S1: none of the five sites a Postgres hazard, the
+      sweep's reader's three gaps (a const Ident, a pass-through
+      parameter, a lowercase struct-field rebind) and its name-keyed
+      dedup hiding `:178`: the sweep owner's; the baseline lowered at
+      c1f1bbe7, 1075 in 106. TASK 6's residue named by the review:
+      `plugindetector.go:336`'s bare context, compile-forced until Z1's
+      `routes_plugin.go:1285` thread lands.)
+
 
       THE RECONCILIATION: the born JSON is the lane's own on `6000cfde`
       (`$HOME/.tmp-ci/lc5-born.json`, a fresh private cache, 1132
