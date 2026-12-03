@@ -191,12 +191,12 @@ func genMultiBatchResultsDir(t *testing.T, dir string, n int) {
 		id := fmt.Sprintf("%08x-aaaa-bbbb-cccc-dddddddddddd", i)
 		body := fmt.Sprintf(`{"uuid":%q,"historyId":"h%d","name":"case %d","fullName":"gen.case%d","status":"passed","start":%d,"stop":%d}`,
 			id, i, i, i, 1700000000000+i, 1700000001000+i)
-		if err := os.WriteFile(filepath.Join(dir, id+"-result.json"), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, id+"-result.json"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "environment.properties"),
-		[]byte("URL=https://example\nBROWSER=chrome\n"), 0o644); err != nil {
+		[]byte("URL=https://example\nBROWSER=chrome\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -250,22 +250,22 @@ func TestMultiBatchImportKeepsFileProperties(t *testing.T) {
 			build: func(t *testing.T, dir string) {
 				// 600 a3 records; the environment widget converts to
 				// environment.properties AFTER every record — final batch.
-				if err := os.MkdirAll(filepath.Join(dir, "data", "test-results"), 0o755); err != nil {
+				if err := os.MkdirAll(filepath.Join(dir, "data", "test-results"), 0o750); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.MkdirAll(filepath.Join(dir, "widgets"), 0o755); err != nil {
+				if err := os.MkdirAll(filepath.Join(dir, "widgets"), 0o750); err != nil {
 					t.Fatal(err)
 				}
 				for i := 0; i < 600; i++ {
 					id := fmt.Sprintf("%08x-aaaa-bbbb-cccc-dddddddddddd", i)
 					body := fmt.Sprintf(`{"id":%q,"name":"case %d","fullName":"gen.case%d","historyId":"h%d","status":"passed","start":%d,"stop":%d}`,
 						id, i, i, i, 1700000000000+i, 1700000001000+i)
-					if err := os.WriteFile(filepath.Join(dir, "data", "test-results", id+".json"), []byte(body), 0o644); err != nil {
+					if err := os.WriteFile(filepath.Join(dir, "data", "test-results", id+".json"), []byte(body), 0o600); err != nil {
 						t.Fatal(err)
 					}
 				}
 				if err := os.WriteFile(filepath.Join(dir, "widgets", "allure_environment.json"),
-					[]byte(`[{"name":"URL","values":["https://example"]},{"name":"BROWSER","values":["chrome"]}]`), 0o644); err != nil {
+					[]byte(`[{"name":"URL","values":["https://example"]},{"name":"BROWSER","values":["chrome"]}]`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			},

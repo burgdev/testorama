@@ -1018,6 +1018,377 @@ backticks, and is better described.
       `_work/briefs/code-review-lint-gosec-z6.round1.md` APPROVED, its
       three non-blocking notes on the ledger; the baseline lowered
       through the gate at 73f09af6: 567 findings in 60 keys.)
+      (THE Z5 HALF DONE, 2026-12-03, BY THE Z5 LANE, in its own clone
+      of the branch, `$HOME/.tmp-ci/lg5-clone`, cut over `e25e1e42`
+      (the brief's tip) and REBASED onto `d5599548` (GitHub's and the
+      worktree's tip alike when the lane returned to its cut session;
+      the eleven commits between touch no file of the zone, the patch
+      byte-identical: `git diff de4cbcfe 32f75651 -- internal/triage
+      internal/importfmt` empty); the code at `32f75651` (was
+      `de4cbcfe` over `e25e1e42`) in the clone (33 files, 374
+      insertions and 140 deletions, no file outside the zone: the 31
+      the findings sat on, `parser_fuzz_test.go` (compile-forced: it
+      calls `zip64Fields`, whose signature gained the error), and the
+      two test files the M-G2 tests extend); the lane identity the
+      environment's `GIT_*` variables (`tbxy-agent[bot]`, kept as the
+      brief says); the worktree never edited, nothing pushed). (THE LANE
+      CONTINUED: the first session was cut at 11:37 and its second killed
+      with the box's reboot at about 16:04; the continuation's first
+      session, begun 16:08, was killed with the second reboot at 16:18
+      and its restart at 18:14 finishes: the code, the reading before
+      it, the mutants and the gates at 15:10 to 15:15 on `32f75651` are
+      the first's, verified by the continuation (the clone clean at
+      `32f75651`; `git diff de4cbcfe 32f75651 -- internal/triage
+      internal/importfmt` empty; every log read to its result line, the
+      census recounted: 61 directive lines, 8 naming two rules, 69
+      findings under them, 73 fixed; `origin` at `a3f67386` when this
+      note was written, two commits past the clone's base `d5599548`,
+      `openspec/FOLLOWUPS.md` alone: the zone and this file
+      byte-identical, no second rebase); the triage batches, this note
+      and the report are the continuation's.) THE
+      READING BEFORE, on a FRESH private cache (`$HOME/.tmp-ci/lg5-born.json`,
+      09:44 to 09:47, load 44 to 61; the committed list's own check read
+      first, `lint-baseline: green: 1075 findings in 106 keys`, the
+      born numbers; `lg5-logs/born-check.log`): at `e25e1e42` **1075
+      findings in 106 keys**, identical to the committed file; the
+      zone **142 gosec findings in 33 files** (the born `flg-R4.json`:
+      253 in 49), zero findings of any other linter in the zone's
+      files; the keys `internal/importfmt gosec 123` and
+      `internal/triage gosec 19`, the committed numbers (unchanged on
+      the tip's file, 567 in 60 at `c2750659`). RECONCILED by file,
+      line and rule (`lg5-logs/z5-reconciliation.txt`): STAYED 115,
+      MOVED 27 (line shifts under the mechanical class's deletions:
+      `pluginadapt_test.go` -7, `adversarial_test.go` -1,
+      `plugindetector*.go` +3 and -2, `seed_job.go` -2, `retry_test.go`
+      and `totalcap_test.go` +2), GONE 111, every one a G104
+      (`lg5-logs/z5-gone-attribution.txt`, each read at its born line
+      in the parent tree): 101 bare `rows.Close()` in the triage
+      product files and 4 in `suggestions_lifecycle_test.go`, the 3
+      `w.Write` of `parallel_test.go`, `retry_test.go` and
+      `totalcap_test.go` (the resources class, `30c9c974`: R-LR-1 and
+      R-LR-5), the 3 `rows.Close()` of the dead `scopesByDefect` (the
+      mechanical class, `3064a196`, which deleted it); NEW 0.
+      253 = 115 + 27 + 111 and 142 = 115 + 27. By rule on this reading:
+      G306 47, G703 23, G304 20, G301 15, G115 15, G104 10, G122 5,
+      G602 2, G404 2, G204 2, G705 1; product 29 in 11 files, test 113
+      in 22 files. THE FIXES (142 = 73 fixed plus 69 under 61
+      directives, each on its reported line in the parsed form with its
+      rule id, its fact and `(fix-lint-gosec, R-LG-n)`; eight lines
+      name two rules; the tags R-LG-1 11, R-LG-3 with R-LG-4 3, R-LG-4
+      35, R-LG-5 with R-LG-4 5, R-LG-6 2, R-LG-8 5;
+      `lg5-logs/census.txt`).
+      THE PRODUCT FILES (29 in 11): `internal/importfmt/archive.go`
+      :185 the G115 BOUNDED, no directive: `zipEntries` refuses a
+      member whose `UncompressedSize64` is above MaxInt64 as a corrupt
+      entry (`importfmt: zip entry %q declares an uncompressed size
+      above MaxInt64: a corrupt entry`), the archive refused whole at
+      indexing; the conversion that follows the check carries none
+      (gosec reads a `> math.MaxInt64` guard on the line above a
+      conversion and stays silent: proven by nolintlint, which read
+      the lane's first directive there as unused); at HEAD the size
+      wrapped negative into the index and the member failed only at
+      Open, as a misleading not-found. `ziprange.go` :294 :298 :302
+      the three G115 of the ZIP64 extra field BOUNDED, no directive:
+      the reads go through one `zip64Field` closure that refuses a
+      value above MaxInt64 (`zip64 extra field (<name>) above MaxInt64:
+      a corrupt record`) before the conversion, `zip64Fields` returns
+      the error, `zipRangeIndex` refuses the archive at index (a
+      range-serving host then falls to the staged download, whose
+      `zipEntries` refuses it too: one reading on both transports); at
+      HEAD the record indexed with a negative size that the estimate
+      summed as exact and Open refused only when opened. :256 :275
+      :276 :277 (the locator offset, the EOCD's entries, cdSize,
+      cdOff) DIRECTIVES stating the bound already in the code, none
+      added: a value above MaxInt64 wraps negative and the next
+      statement refuses it (`zoff < 0`; the caller's `entries <= 0`,
+      `cdSize <= 0`, `cdOff < 0`), a passing value bounded to the
+      archive by the subtraction forms (R-LG-1; the review's own
+      criterion: a check that is not needed). :380 :385 :393 :399
+      :404 :411 and `archive.go` :372 :384 the G104 in the close form,
+      read-side discards with their reason on the line (R-LG-2,
+      R-LR-1): the six abort paths of a range-served member's
+      `resp.Body.Close()` and the two `gz.Close()` of the tar reader.
+      `journal.go` :63 the journal directory 0750 and :156 the journal
+      file 0600; `stream.go` :393 :403 the spool batch directories
+      0750 and :406 the landed files 0600 (R-LG-3, the service's own
+      state: the CLI's per-source spool under
+      `os.TempDir()/testorama-import`, read and written by the same
+      process; on a multi-user host the journal, which carries the
+      source URL, and the landed result files were world-readable
+      there). `pluginadapt.go` :418 the staging subdirectories 0750
+      (under a 0700 MkdirTemp); :443 `os.Create(dst)` under `G304: dst
+      is the staging directory joined with fi.Path, a name
+      Location.List re-verified through safeRel at the fetcher
+      boundary before the Walk handed it over` (R-LG-4, the
+      confinement named: `TestOpenFileRejectsUnsafePaths`,
+      `TestHostileArchiveEntriesNeverOpenable`). `local.go` :114
+      `os.Open(full)` under `G304: the user's own local results
+      directory joined with p after safeRel and joinLocal's own Rel
+      re-check under the root` (R-LG-4).
+      `internal/triage/fingerprint_types.go` :288 `uint32(len(sections))`
+      under `G115: one message's section list (the status, at most
+      MessageLines message lines, at most lines() frames, at most
+      MessageLines kept-literal lines, one raw frame), both knobs
+      capped at 32 by the settings validation (settings.go), so at
+      most 98 sections, far below 2^32` (R-LG-1: the bound the design
+      asked stated, tighter than the ingest caps it named).
+      `plugindetector.go` :1354 under `G404: the probe's sample of at
+      most pluginProbeSample group members, shuffled so the second
+      call sees an unbiased sample; which members are re-sent is no
+      secret and nothing rides on its unpredictability` (R-LG-8).
+      `seed_job.go` :476 `stringSliceEq` under `G602: len(a) != len(b)
+      returned above, so i < len(a) == len(b) keeps both indexes in
+      range` (R-LG-8, a false alarm by construction; `a` and `b` the
+      two slices indexed). `settings.go` :176 and `templates.go` :40
+      under `G304: the operator's configuration` (configDir joined with
+      the constant `triage.yaml`; the server's `ConfigDir/links.yaml`,
+      server.go:561) (R-LG-4).
+      THE TEST FILES (113 in 22): the literals, every G306 0600 and
+      every G301 0750 (the test's own temp files and directories: 44
+      and 11; no chmod or mode assertion anywhere in the zone's
+      tests), the three G306 KEPT under the directive naming the need
+      (the plugin binaries written 0755 so the host the test starts
+      can exec them: `pluginadapt_test.go` :102 :333,
+      `plugindetector_main_test.go` :128, each beside its G703, R-LG-3
+      with R-LG-4); the two G104 `_ =` with the reason (`local_test.go`
+      :132, `pluginadapt_test.go` :551); G703 23: the fixture servers'
+      `os.Stat`/`http.ServeFile` on the path `filepath.Join(dir,
+      filepath.Clean("/"+r.URL.Path))` names the leading-slash Clean
+      join (every `..` collapses at the root before the join:
+      `adversarial_test.go` 4, `importfmt_test.go` 6, `estimate_test.go`
+      2, `retry_test.go` 2, `stream_test.go` 2), the walks' own paths
+      under the test's temp copy (`allure3_test.go` 3), the plugin
+      dirs' binaries (above), `$TESTORAMA_SEED_SCAN_REPORT`, the
+      operator's own evidence path (`plugindetector_trigger_test.go`
+      :985); G304 20 and G122 5: the test's own temp children and
+      committed fixtures, the suite's own built binaries read back, the
+      walks over the test's own tree which no network client writes
+      (`allure3_test.go` :655, `estimate_test.go` :333 :340,
+      `importfmt_test.go` :123 :163, each one line naming both rules,
+      R-LG-5 with R-LG-4); G115 6 (`estimate_test.go` :387 to :393 the
+      fixture's EOCD fields read from uint16 and uint32, `eocd` the
+      index refused above when negative; `ziprange_test.go` :286 the
+      built zip's length minus the EOCD's 22), R-LG-1; G204 2
+      (`pluginadapt_test.go` :48, `plugindetector_main_test.go` :36:
+      the suite's own `go build` of this repository's plugins into the
+      TestMain's temp dir, R-LG-6); G404 1 (`totalcap_test.go` :196,
+      the generator seeded 42 for an incompressible fixture) and G602
+      1 (`fpolicy_read_test.go` :1531, the same shape as the product
+      one), R-LG-8; G705 1 (`synthesize_roundtrip_test.go` :108, the
+      test's own httptest server answering the snapshot's JSON as
+      application/json to the test's own client, R-LG-8).
+      M-G2, RED FIRST (`lg5-logs/mg2-red-HEAD-2.log`, the tests written
+      before any fix, at `e25e1e42`): `TestStagedZipCorruptSizeRefused`
+      (adversarial_test.go, the design's file; the crafting helper
+      `withZip64UncompSize` rewrites the first central record with a
+      ZIP64 extra field carrying the named size) RED on both rows
+      (`an entry size above MaxInt64 must refuse the archive at
+      indexing`), `TestZipRangeCorruptZip64RecordRefused`
+      (ziprange_test.go, where the hostile table and its helpers live)
+      RED on both rows (`zipRangeIndex err = <nil>, want the
+      corrupt-record refusal`); GREEN after (`ok 9.505s`,
+      `mg2-green.log`, with the controls: the same rewrite carrying
+      the honest size indexes and opens on both transports); the
+      mutants, each planted alone, the file restored byte-identical
+      (`lg5-logs/mutants.sh`, `mg2-mutant-*.log`): A the staged
+      bound's threshold lifted to MaxUint64: the staged test RED on
+      both rows; B the zip64Field bound lifted: the range test RED on
+      both rows. The four directive sites hold by the EXISTING-CHECK
+      clause: `TestZipRangeHostileZIP64Overflow` extended with six
+      rows above MaxInt64 (the locator at 2^63 and with every bit set,
+      entries, cdSize, cdOff at 2^63, cdOff with every bit set), each
+      green at HEAD by the check its directive names; the mutants of
+      those checks: C1 `entries <= 0` removed: PANIC
+      `makeslice: cap out of range` on the entries row; C2ab both
+      cdSize sign guards removed: PANIC `slice bounds out of range`;
+      C2 one of the two removed: red on the message (the other guard
+      refusing); C3 `cdOff < 0` removed: the every-bit-set row red on
+      the message (the transport's 416 refusing behind); C4
+      `zoff < 0` removed: GREEN, NOT OBSERVABLE (a negative locator
+      offset never reaches the tail slice, the subtraction form refuses
+      2^63 by its own overflow and the transport refuses -1 with 416,
+      and a hostile server answering a bogus range only hands back a
+      record the same checks validate): recorded as the first of three
+      guards, not as proven. `FuzzZipEOCD` gained a saturated
+      `zip64Fields` call (the bound fuzzed: an error, or no negative).
+      M-G4: the six product modes (`journal.go` 2, `stream.go` 3,
+      `pluginadapt.go` 1): the importfmt package green (below) and
+      `cmd/testorama-srv` `ok 152.062s`
+      (`base-e25e1e42/mg4-srv-startup.log`).
+      THE ORACLES, logs under `$HOME/.tmp-ci/lg5-logs/`: M-G1 the
+      AFTER JSON on a fresh cache, on `e25e1e42` plus the patch
+      (`$HOME/.tmp-ci/lg5-after.json`, 10:13 to 10:16) reads **933
+      findings in 104 keys**, exactly the zone's 142, the two zone keys
+      gone, no other key moved (`base-e25e1e42/after-keys.txt` against
+      `born-keys.txt`), ZERO findings of ANY linter in the zone's
+      files, `Report.Warnings` empty; nolintlint 2 tree-wide before and
+      after (the two `internal/ops` ones, not the zone's); on the
+      rebased tree the gate's own reading, below.
+      M-G5 the void form (a reason written without the
+      second slash) planted at `journal.go:194` fails the guard in
+      23 s naming file and line, `nothing linted`, exit 1; the file
+      restored byte-identical (sha before = after; a first plant in
+      the bare form was lawful to the guard and ran the linter whole:
+      `mg5-guard-wrong-plant-a-bare-directive.log`, named); the guard
+      alone over the tree: 0 void (`mg5-guard-tree.log`). M-G6
+      `scripts/lint-baseline.txt` and `.sh` untouched on either tree
+      (sha, `git status` 0). THE ROUTE: `write` on a plain copy of the
+      committed file (the fresh-cache spec having landed, `f0cf01dc`)
+      refused nothing on either tree (`baseline-write.log`): on
+      `e25e1e42` plus the patch 1075 in 106 to 933 in 104
+      (`base-e25e1e42/`), and on the rebased tree, from the tip's file
+      (567 in 60 at `c2750659`), `written: 425 findings in 58 keys` at
+      `32f75651`; the copy's diff against the committed file
+      (`evidence.diff`) is the two dropped lines, `internal/importfmt
+      gosec 123` and `internal/triage gosec 19`, and the Regenerated
+      line, nothing else. `LINT_BASELINE=<the copy> just lint`, fresh
+      cache, on the rebased committed tree: `lint-baseline: green: 425
+      findings in 58 keys, none above the baseline
+      (/home/tobias/.tmp-ci/lg5-baseline.txt, 2026-12-03)`
+      (`lint-gate.log`; the same gate on `e25e1e42` plus the patch read
+      `green: 933 findings in 104 keys`, `base-e25e1e42/`). By that
+      arithmetic the zone's two packages hold no finding of ANY linter
+      on the rebased tree (a finding there would be a key the copy
+      lacks: red).
+      M-G7 `just testf '.' ./internal/importfmt/... 20m` `ok
+      763.906s` (on `e25e1e42` plus the patch, load 44 to 25;
+      `base-e25e1e42/testf-importfmt.log`); the triage families on that
+      tree: the plugin family (`TestPlugin|TestSeed|TestBreaker|TestDetector`,
+      20 m) CUT at its ceiling under load 60 to 78, its binary eight
+      minutes in the race build, `panic: test timed out after 20m0s`,
+      NO `--- FAIL` before the cut, one test 12 s in
+      (`base-e25e1e42/testf-triage-F1-plugin.log`); the settings,
+      customs, policy and seam families `ok 675.551s`
+      (`base-e25e1e42/testf-triage-F2-settings.log`). The branch moved;
+      the clone rebased; the whole triage package ONCE in four
+      alphabetical batches on the rebased tree: B2-GJ (`^Test[G-J]`, 51
+      tests) `ok 1589.917s`; B4-QZ (`^Test[Q-Z]`, 89) `ok 1626.236s`;
+      B1-AF (`^Test[A-F]`, 102) `ok 1829.034s`; B3-KP (`^Test[K-P]`, 131)
+      `ok 2655.086s`, 44 min under its 45 m ceiling; all four exit 0
+      with no `--- FAIL`, the 373 tests once, 18:20 to 20:29 under
+      `GOFLAGS=-p=4` and `GOMAXPROCS=4`, load 27 to 5
+      (`lg5-logs/testf-triage-B2-GJ.log`, `-B4-QZ.log`, `-B1-AF.log`,
+      `-B3-KP.log`); the plugin family again on it: CUT at its 30 m
+      ceiling (`panic: test timed out after 30m0s`, `FAIL ... 1800.820s`,
+      exit 1), no `--- FAIL` before the cut,
+      `TestPluginSeamOwnershipFlipLeavesTheFormerOwnersShareWhenTheNewOwnerServes`
+      21 s in when the cut fell and the load at 30
+      (`testf-triage-F1-plugin-again.log`); its 77 tests each green in
+      the batches above (TestBreaker and TestDetector in B1-AF,
+      TestPlugin in B3-KP, TestSeed in B4-QZ), so the reading stands on
+      the batches, the dedicated re-read left cut as the first
+      sequence's was. (The first batch
+      sequence was killed with the lane's session at its 11:37 cut and
+      a second start was stopped for the rebase: both logs kept under
+      `lg5-logs/cut1/`; the third, on the rebased tree from 15:07, and
+      the fourth, from 16:11:59, killed by the box's two reboots, at
+      about 16:04 and at 16:18 (`cut2/`, `cut3/`: the fourth SIGTERMed
+      six minutes in, `Recipe 'testf' was terminated on line 861 by
+      signal 15`); the fifth, from 18:15:17 at the full parallelism,
+      stopped at 18:21 for the owner's CPU rule of that hour (`cut4/`);
+      the sixth, under `GOFLAGS=-p=4` and `GOMAXPROCS=4`, smallest
+      batch first, the reading above; no result line in the first
+      five.)
+      `just build` exit 0, `just vet` exit 0, gofmt 0 files; the
+      vocabulary gate OK (3033 files at `e25e1e42`, 3039 on the tip);
+      no em-dash on an added line (0); `openspec validate
+      fix-lint-gosec --strict` valid; all re-taken on the rebased tree.
+      HELD FOR TASK 6: none. `plugindetector_main_test.go` (design,
+      task 6's HELD list) is NOT held: on the tip the template
+      fixture's tasks 1 and 2 still read open with no STARTED note
+      (`internal/testutil/dbtemplate/` absent from the tree at 09:50
+      and at 15:04; a helper lane's tests were seen running in another
+      clone at 15:04, the helper of zone H, not lane 1 of zone T, the
+      one that routes this file), so its five findings are paid here
+      by task 6's own letter (a file never held was paid in its
+      wave); that lane will find :36, :118, :124 and :128 edited, its
+      own edit being the TestMain at :28 above all four: named for the
+      master's coordination. `querycount_test.go` is Z4's and carried
+      no gosec finding (the Z4 note's reading).
+      OUTSIDE THE ZONE, named and not fixed: (1) a PACKAGE-SCOPED
+      `golangci-lint run ./internal/importfmt/... ./internal/triage/...`
+      warns `runner/exclusion_rules: Skipped 0 issues by rules:
+      [Text: "G701", Path: "^internal/ingest/", Linters: "gosec"]`
+      (the fresh-cache spec's R-C4 rule skipping nothing outside its
+      package): an artifact of the partial run, the full run empty;
+      FAIL_ON_WARNINGS would fail a package-scoped run on it, worth a
+      line in that spec. (2) gosec reads a `> math.MaxInt64` guard on
+      the line above a conversion as the bound (this lane's finding,
+      proven twice by nolintlint): Z7's `script/imports.go:70`, `:183`
+      will take the design's "no directive" literally, and any
+      directive written there would be a new nolintlint key. (3) The
+      spool parent `os.TempDir()/testorama-import` is created by
+      whichever of `OpenJournal` or `Spooler.Land` runs first, both
+      now 0750, so the parent is private on a multi-user host; the
+      operator's `TESTORAMA_IMPORT_SPOOL` keeps whatever mode it has
+      (a pre-existing directory is never chmodded).
+      DECISIONS THE SPEC WAS SILENT ON, recorded for the review: (a)
+      the corrupt ZIP64 record refused at the RANGE index too (a
+      behaviour change: a hostile archive that indexed with a
+      negative size is now refused at indexing and by the estimate;
+      the design's table reads "bounds checks against the archive's
+      size and MaxInt64" for these three sites, and the root fix of
+      a corrupt record is its refusal, the staged path's own ruling
+      applied to both transports); (b) the staged archive refused
+      WHOLE on one corrupt entry (the design: "a corrupt entry"), not
+      the entry skipped as an unsafe name is: a corrupt size makes
+      the directory untrustworthy; (c) the four EOCD and locator
+      sites under directives stating the existing checks rather than
+      uint64 guards added before the conversions (the review's "a
+      check that is not needed"); (d) the M-G2 tests split between
+      the design's `adversarial_test.go` (the staged case, the
+      helper) and `ziprange_test.go` (the range case, the hostile
+      table); (e) the fuzz target's saturated call; (f) the Z4 lane's
+      reading on the bot identity kept (the environment's `GIT_*`
+      stay, as the brief says).
+      (THE Z5 HALF, FIX ROUND 1, 2026-12-03, BY THE Z5 LANE'S
+      CONTINUATION, on the review of record
+      `_work/briefs/code-review-lint-gosec-z5.round1.md`: the code at
+      `19217792` in the clone, the identity `tbxy-agent[bot]`. THE
+      REVIEW'S ONE FIX-FIRST ITEM: three `WriteFile` literals of
+      `internal/importfmt/allure3_test.go`, :659 (copyTree), :684 and
+      :753, stayed `0o644` under directives naming G703 alone while
+      suppressing G306 too (design 3.1's "naming every rule that stays";
+      R-LG-3's "a test's own temp files take the literals"): the three
+      now `0o600`, the directives unchanged, each naming every rule it
+      suppresses; the review's patch applied byte for byte (`cmp` of
+      `lg5-logs/fix1-review-patch-lines.txt` against
+      `fix1-my-patch-lines.txt`: empty); `0o644` left in the zone's
+      test files: 0. THE COUNTS: the census above counted the rule ids
+      its directives NAME and read 69 under the 61; the review's strip
+      (every directive cut, gosec alone on the two packages) read 72 as
+      the code stood, the three unnamed G306 the difference; after this
+      fix 73 fixed plus 69 under 61 is EXACT as written above (44 G306
+      fixed = 41 + 3; the three G306 KEPT are the plugin binaries,
+      `pluginadapt_test.go` :102 :333 and `plugindetector_main_test.go`
+      :128, naming the exec need). TWO VERBATIM-TRIVIAL FOLDS in the
+      review's text: `estimate_test.go:393` the ruling made last
+      (`... non-negative; z64 sits where the EOCD was (fix-lint-gosec,
+      R-LG-1)`); `ziprange_test.go:426` the honest control's bare `_ =
+      rc.Close()` given its reason (`// the test's own read-side close:
+      the member was read to its end above`, R-LR-1). THE GATES OF THE
+      ROUND under `GOFLAGS=-p=4` and `GOMAXPROCS=4` (the owner's CPU
+      rule of the day): `just dev test
+      '"TestAllure3|TestMissingIndexedCase|TestHostileAttachmentLink|TestEstimateZip64|TestZipRange"'
+      ./internal/importfmt` (the three touched files' families; the
+      devtool's delegate to `just testf`) `ok 19.377s`
+      (`lg5-logs/fix1-tests.log`); gofmt 0 files (`fix1-gofmt.log`);
+      `LINT_BASELINE=<the copy> just lint` ONCE on a fresh private
+      cache: `lint-baseline: green: 425 findings in 58 keys, none above
+      the baseline (/home/tobias/.tmp-ci/lg5-baseline.txt, 2026-12-03)`,
+      0 findings under `internal/importfmt/` or `internal/triage/` in
+      its listing, nolintlint 2 tree-wide (the `internal/ops/jobs_test.go`
+      pair, not the zone's) (`fix1-lint.log`); the vocabulary gate and
+      `openspec validate --strict` re-taken on the tree carrying this
+      paragraph: `vocab: OK` (3039 files, `vocabulary-fix1.log`) and
+      `Change 'fix-lint-gosec' is valid` (`openspec-validate-fix1.log`).
+      The zone unmoved under the clone (its base to `origin` at
+      `e99e0170`: empty), no rebase. Everything else of the review stands
+      as it read: the four G115 bounds, the ten close-form fixes, the six
+      product modes, the 56 other directives' facts, the reconciliation,
+      the copy, the zone discipline and the vocabulary law, verified on
+      the reviewer's own readings; its four non-blocking notes are the
+      master's at the landing.)
 
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 547 findings, 125 files; the
       longest lane; the master may land it in two or three strict

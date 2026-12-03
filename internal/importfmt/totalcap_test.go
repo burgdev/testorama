@@ -97,7 +97,7 @@ func TestBudgetAttachmentBytesNeverFatal(t *testing.T) {
 func TestImportTotalCapSoftAttachmentsResultsLand(t *testing.T) {
 	dir := t.TempDir()
 	att := func(name string, n int) {
-		if err := os.WriteFile(filepath.Join(dir, name), bytes.Repeat([]byte("x"), n), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), bytes.Repeat([]byte("x"), n), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -106,7 +106,7 @@ func TestImportTotalCapSoftAttachmentsResultsLand(t *testing.T) {
 	// then the attachments decide against what remains.
 	for i := 0; i < 3; i++ {
 		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("aaa-%d-result.json", i)),
-			[]byte(fmt.Sprintf(`{"uuid":"aaa-%d","name":"c","status":"passed","pad":"%-38s"}`, i, "p")), 0o644); err != nil {
+			[]byte(fmt.Sprintf(`{"uuid":"aaa-%d","name":"c","status":"passed","pad":"%-38s"}`, i, "p")), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -193,7 +193,7 @@ func TestImportTotalCapHardForResults(t *testing.T) {
 // rely on the compressed size exceeding their caps).
 func buildZipDir(t *testing.T, results int, attBytes int64) []byte {
 	t.Helper()
-	rnd := rand.New(rand.NewSource(42))
+	rnd := rand.New(rand.NewSource(42)) //nolint:gosec // G404: a generator seeded with 42 for an incompressible fixture attachment: the fixture's reproducibility is the point, its unpredictability nothing (fix-lint-gosec, R-LG-8)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	fw, err := zw.Create("uid-9999-attachment.bin")
@@ -287,7 +287,7 @@ func TestEstimateZipUnknownSplitRefuses(t *testing.T) {
 func TestEstimateListingSplit(t *testing.T) {
 	dir := t.TempDir()
 	genResultsDir(t, dir, 2)
-	if err := os.WriteFile(filepath.Join(dir, "uid-9999-attachment.bin"), bytes.Repeat([]byte("y"), 6000), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "uid-9999-attachment.bin"), bytes.Repeat([]byte("y"), 6000), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	srv := sizedApacheServer(t, dir)

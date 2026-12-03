@@ -40,9 +40,9 @@ func sizedApacheServer(t *testing.T, dir string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
-		st, err := os.Stat(p)
+		st, err := os.Stat(p) //nolint:gosec // G703: the test's own fixture server: dir joined with filepath.Clean("/"+r.URL.Path), rooted at the slash so every .. collapses before the join (dir the test's own tree) (fix-lint-gosec, R-LG-4)
 		if err == nil && !st.IsDir() {
-			http.ServeFile(w, r, p)
+			http.ServeFile(w, r, p) //nolint:gosec // G703: the test's own fixture server: the same joined p, served to the test's own client (fix-lint-gosec, R-LG-4)
 			return
 		}
 		if err != nil || !st.IsDir() {
@@ -259,7 +259,7 @@ func TestEstimateStaticReportRootSummary(t *testing.T) {
 	// No widgets/summary.json in an allure3 tree to begin with; make the
 	// result index junk so only the root summary answers.
 	if err := os.WriteFile(filepath.Join(dir, "test-results.json"),
-		[]byte(`{"unrelated":[1,2,3]}`), 0o644); err != nil {
+		[]byte(`{"unrelated":[1,2,3]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	srv := staticServer(t, dir)
@@ -330,14 +330,14 @@ func writeTestZipTree(t *testing.T, zw *zip.Writer, dir string) {
 		if cerr != nil {
 			return cerr
 		}
-		f, oerr := os.Open(p)
+		f, oerr := os.Open(p) //nolint:gosec // G122: the walk is the test's own tree, which no network client writes (dir); G304: p is the walk's own path under that root (fix-lint-gosec, R-LG-5, R-LG-4)
 		if oerr != nil {
 			return oerr
 		}
 		defer f.Close()
 		_, cerr = f.Write(nil)
 		_ = cerr
-		data, _ := os.ReadFile(p)
+		data, _ := os.ReadFile(p) //nolint:gosec // G122: the walk is the test's own tree, which no network client writes (dir); G304: p is the walk's own path under that root (fix-lint-gosec, R-LG-5, R-LG-4)
 		_, cerr = w.Write(data)
 		return cerr
 	})
@@ -383,14 +383,14 @@ func forceZip64Layout(t *testing.T, raw []byte) []byte {
 
 	z64 := make([]byte, 56)
 	binary.LittleEndian.PutUint32(z64[0:], zipSigEOCD64)
-	binary.LittleEndian.PutUint64(z64[4:], 44) // size of record minus lead
-	binary.LittleEndian.PutUint64(z64[24:], uint64(entries))
-	binary.LittleEndian.PutUint64(z64[32:], uint64(entries))
-	binary.LittleEndian.PutUint64(z64[40:], uint64(cdSize))
-	binary.LittleEndian.PutUint64(z64[48:], uint64(cdOff))
+	binary.LittleEndian.PutUint64(z64[4:], 44)               // size of record minus lead
+	binary.LittleEndian.PutUint64(z64[24:], uint64(entries)) //nolint:gosec // G115: entries, read from the fixture EOCD's uint16 count field: non-negative by construction, at most 65535 (fix-lint-gosec, R-LG-1)
+	binary.LittleEndian.PutUint64(z64[32:], uint64(entries)) //nolint:gosec // G115: entries, the same uint16 count read above: non-negative by construction (fix-lint-gosec, R-LG-1)
+	binary.LittleEndian.PutUint64(z64[40:], uint64(cdSize))  //nolint:gosec // G115: cdSize, read from the fixture EOCD's uint32 size field: non-negative by construction (fix-lint-gosec, R-LG-1)
+	binary.LittleEndian.PutUint64(z64[48:], uint64(cdOff))   //nolint:gosec // G115: cdOff, read from the fixture EOCD's uint32 offset field: non-negative by construction (fix-lint-gosec, R-LG-1)
 	loc := make([]byte, 20)
 	binary.LittleEndian.PutUint32(loc[0:], zipSigLocator64)
-	binary.LittleEndian.PutUint64(loc[8:], uint64(eocd)) // z64 sits where EOCD was
+	binary.LittleEndian.PutUint64(loc[8:], uint64(eocd)) //nolint:gosec // G115: eocd, the index bytes.LastIndex answered (the test fatal above when negative): non-negative; z64 sits where the EOCD was (fix-lint-gosec, R-LG-1)
 
 	out := append([]byte(nil), raw[:eocd]...)
 	out = append(out, z64...)

@@ -415,7 +415,7 @@ func stageLocation(ctx context.Context, loc *Location, opts Options) (*stagedSou
 		}
 		defer rc.Close()
 		dst := filepath.Join(dir, filepath.FromSlash(fi.Path))
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 			return err
 		}
 		n, cerr := copyBounded(rc, dst, fi.Path, opts.MaxFileBytes)
@@ -440,7 +440,7 @@ func stageLocation(ctx context.Context, loc *Location, opts Options) (*stagedSou
 
 // copyBounded copies one file enforcing the single-file cap.
 func copyBounded(r io.Reader, dst, name string, cap int64) (int64, error) {
-	f, err := os.Create(dst)
+	f, err := os.Create(dst) //nolint:gosec // G304: dst is the staging directory (an os.MkdirTemp under the process's temp dir) joined with fi.Path, a name Location.List re-verified through safeRel at the fetcher boundary before the Walk handed it over (no absolute path, no .. segment, no backslash: TestOpenFileRejectsUnsafePaths, TestHostileArchiveEntriesNeverOpenable) (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return 0, err
 	}

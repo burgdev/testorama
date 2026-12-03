@@ -982,7 +982,7 @@ func TestSeedScanCostPerThousandProjects(t *testing.T) {
 	report := strings.Join(lines, "\n")
 	t.Log(report)
 	if path := os.Getenv("TESTORAMA_SEED_SCAN_REPORT"); path != "" {
-		if err := os.WriteFile(path, []byte(report+"\n"), 0o600); err != nil {
+		if err := os.WriteFile(path, []byte(report+"\n"), 0o600); err != nil { //nolint:gosec // G703: $TESTORAMA_SEED_SCAN_REPORT, the operator's own evidence path, unset in CI (fix-lint-gosec, R-LG-4)
 			t.Fatalf("write the scan report: %v", err)
 		}
 	}

@@ -115,7 +115,7 @@ func TestCustomsKindDetectorKindOfTable(t *testing.T) {
 // own package's file by name).
 func readSource(t *testing.T, name string) string {
 	t.Helper()
-	raw, err := os.ReadFile(name)
+	raw, err := os.ReadFile(name) //nolint:gosec // G304: a source file of this package read by its own name, a constant at every call (customs_kind.go) (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}

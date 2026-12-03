@@ -45,7 +45,7 @@ func TestMain(m *testing.M) {
 		{junitBin, "./plugins/junit"},
 		{otrBin, "./plugins/otr"},
 	} {
-		cmd := exec.Command("go", "build", "-o", b.out, b.pkg)
+		cmd := exec.Command("go", "build", "-o", b.out, b.pkg) //nolint:gosec // G204: the suite's own build: go build of this repository's plugins (./plugins/junit and ./plugins/otr, constants) into the TestMain's temp dir; the binary and the argv are the test's own (fix-lint-gosec, R-LG-6)
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "GOCACHE="+os.TempDir()+"/go-cache-fmt")
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -66,7 +66,7 @@ func startPluginHost(t *testing.T, disable map[string]bool) *plugin.Host {
 		{"testorama.otr", "otr", otrBin},
 	} {
 		dir := filepath.Join(root, p.id)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatal(err)
 		}
 		// one manifest per plugin: the same shape, the formats line the plugin's own
@@ -99,7 +99,7 @@ formats: [otr]
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, p.name), raw, 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, p.name), raw, 0o755); err != nil { //nolint:gosec // G306: a plugin binary written 0755 so the plugin host the test starts can exec it; G703: the test's own temp plugin dir (root, a t.TempDir child) joined with the entry's constant name (fix-lint-gosec, R-LG-3, R-LG-4)
 			t.Fatal(err)
 		}
 	}
@@ -156,7 +156,7 @@ func TestPluginFormatJunitRoundTrip(t *testing.T) {
 	}
 
 	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "TEST-core.xml"), []byte(junitTree), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "TEST-core.xml"), []byte(junitTree), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := OpenLocal(src, Options{})
@@ -207,7 +207,7 @@ func TestPluginFormatOtrRoundTrip(t *testing.T) {
 	reg := attachRegistry(t, h)
 
 	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "report.otrxml"), []byte(otrDoc), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "report.otrxml"), []byte(otrDoc), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := OpenLocal(src, Options{})
@@ -255,7 +255,7 @@ func TestCoreFormatsWinBeforePlugins(t *testing.T) {
 	reg := attachRegistry(t, h)
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "x-result.json"),
-		[]byte(`{"name":"r","fullName":"r","status":"passed","uuid":"u1"}`), 0o644); err != nil {
+		[]byte(`{"name":"r","fullName":"r","status":"passed","uuid":"u1"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := OpenLocal(src, Options{})
@@ -277,7 +277,7 @@ func TestPluginDownDistinctUnavailable(t *testing.T) {
 	reg := attachRegistry(t, h)
 
 	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "TEST-core.xml"), []byte(junitTree), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "TEST-core.xml"), []byte(junitTree), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := OpenLocal(src, Options{})
@@ -311,7 +311,7 @@ func startJunitOnlyHost(t *testing.T) *plugin.Host {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "testorama.junit")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	manifest := `
@@ -326,11 +326,11 @@ formats: [junit]
 	if err := os.WriteFile(filepath.Join(dir, plugin.ManifestFile), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(junitBin)
+	raw, err := os.ReadFile(junitBin) //nolint:gosec // G304: junitBin, the path of this suite's own binary built by TestMain into its temp dir, read back to seed the plugin dir (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "junit"), raw, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "junit"), raw, 0o755); err != nil { //nolint:gosec // G306: a plugin binary written 0755 so the plugin host the test starts can exec it; G703: the test's own temp plugin dir joined with the constant name junit (fix-lint-gosec, R-LG-3, R-LG-4)
 		t.Fatal(err)
 	}
 	h := plugin.NewHost(plugin.Options{Enabled: true, Dir: root}, nil, nil)
@@ -388,7 +388,7 @@ func TestConfidenceTieIsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "x.bin"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "x.bin"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := OpenLocal(src, Options{})
@@ -419,7 +419,7 @@ func TestHighestConfidenceWins(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "x.bin"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "x.bin"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := OpenLocal(src, Options{})
@@ -460,7 +460,7 @@ func TestClassifyIsolatesConcurrentStages(t *testing.T) {
     <testcase name="%s" classname="c" time="0.1"/>
   </testsuite>
 </testsuites>`, marker)
-		if err := os.WriteFile(filepath.Join(dir, "TEST-s.xml"), []byte(xml), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "TEST-s.xml"), []byte(xml), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return dir
@@ -548,7 +548,7 @@ func TestClassifyReleasesStageOnEveryNonWinnerPath(t *testing.T) {
 		if loc.Kind != KindArchive {
 			t.Fatalf("location kind %s, want archive", loc.Kind)
 		}
-		t.Cleanup(func() { loc.Close() })
+		t.Cleanup(func() { _ = loc.Close() }) // the test's own location released at cleanup: a read-side close
 		return loc
 	}
 	stagedDirs := func(t *testing.T) int {
@@ -628,7 +628,7 @@ func TestDetectionFailureAbortsNoSilentSkip(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "x.bin"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "x.bin"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := OpenLocal(src, Options{})

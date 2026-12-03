@@ -13,7 +13,7 @@ import (
 func TestSettingsInvalidExcludeRegexFailsLoad(t *testing.T) {
 	dir := t.TempDir()
 	yaml := "fingerprint:\n  exclude:\n    - \"[unclosed\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "triage.yaml"), []byte(yaml), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "triage.yaml"), []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err := LoadSettings(dir)
@@ -28,7 +28,7 @@ func TestSettingsInvalidExcludeRegexFailsLoad(t *testing.T) {
 func TestSettingsValidExcludeLoads(t *testing.T) {
 	dir := t.TempDir()
 	yaml := "fingerprint:\n  exclude:\n    - \"node_modules\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "triage.yaml"), []byte(yaml), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "triage.yaml"), []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s, err := LoadSettings(dir)

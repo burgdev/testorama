@@ -26,7 +26,7 @@ import (
 // genResultsDir writes n minimal allure2 result files into dir.
 func genResultsDir(t *testing.T, dir string, n int) {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < n; i++ {
@@ -42,7 +42,7 @@ func genResultsDir(t *testing.T, dir string, n int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("uid-%04d-result.json", i)), raw, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("uid-%04d-result.json", i)), raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -242,7 +242,7 @@ func TestStreamResumeAfterFailure(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "-result.json") && r.Method == http.MethodGet {
 			atomic.AddInt32(&dataFetches, 1)
 		}
-		http.ServeFile(w, r, filepath.Join(dir, filepath.Clean("/"+r.URL.Path)))
+		http.ServeFile(w, r, filepath.Join(dir, filepath.Clean("/"+r.URL.Path))) //nolint:gosec // G703: the test's own fixture server: dir joined with filepath.Clean("/"+r.URL.Path), rooted at the slash so every .. collapses before the join (dir a t.TempDir child) (fix-lint-gosec, R-LG-4)
 	}))
 	t.Cleanup(srv.Close)
 	url := srv.URL + "/"
@@ -332,7 +332,7 @@ func TestStreamResumeRepublishedSourceNewAttachments(t *testing.T) {
 	dir := t.TempDir()
 	genResultsDir(t, dir, 9)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, filepath.Join(dir, filepath.Clean("/"+r.URL.Path)))
+		http.ServeFile(w, r, filepath.Join(dir, filepath.Clean("/"+r.URL.Path))) //nolint:gosec // G703: the test's own fixture server: dir joined with filepath.Clean("/"+r.URL.Path), rooted at the slash so every .. collapses before the join (dir a t.TempDir child) (fix-lint-gosec, R-LG-4)
 	}))
 	t.Cleanup(srv.Close)
 	url := srv.URL + "/"
@@ -356,7 +356,7 @@ func TestStreamResumeRepublishedSourceNewAttachments(t *testing.T) {
 	// The source is re-published: 4 NEW attachment files appear.
 	for i := 0; i < 4; i++ {
 		att := fmt.Sprintf("uid-%04d-attachment.txt", i)
-		if err := os.WriteFile(filepath.Join(dir, att), []byte("new attachment bytes"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, att), []byte("new attachment bytes"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -407,7 +407,7 @@ func TestStreamJunitFullResumeNewReport(t *testing.T) {
 	}
 	dir := t.TempDir()
 	xml := `<?xml version="1.0"?><testsuites><testsuite name="s" tests="1"><testcase name="t" classname="c"/></testsuite></testsuites>`
-	if err := os.WriteFile(filepath.Join(dir, "TEST-a.xml"), []byte(xml), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "TEST-a.xml"), []byte(xml), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	srv := fileServer(t, dir)
@@ -427,7 +427,7 @@ func TestStreamJunitFullResumeNewReport(t *testing.T) {
 		t.Fatalf("journal marks %d keys, want 1", j1.UploadedCount())
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, "TEST-b.xml"), []byte(xml), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "TEST-b.xml"), []byte(xml), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	j2, err := OpenJournal(jdir, url, "ci#1")
@@ -686,7 +686,7 @@ func TestJournalRefMismatchReset(t *testing.T) {
 	// A journal with NO recorded ref (legacy hand-written) opens for any
 	// ref keeping its marks.
 	raw := `{"source":"https://a.test/report/","uploaded":{"x.json":true}}`
-	if werr := os.WriteFile(filepath.Join(jdir, "journal.json"), []byte(raw), 0o644); werr != nil {
+	if werr := os.WriteFile(filepath.Join(jdir, "journal.json"), []byte(raw), 0o600); werr != nil {
 		t.Fatal(werr)
 	}
 	j4, err := OpenJournal(jdir, "https://a.test/report/", "ref-c")
@@ -705,7 +705,7 @@ func TestJournalRefMismatchReset(t *testing.T) {
 func TestJournalReadCapStatFirst(t *testing.T) {
 	jdir := t.TempDir()
 	p := filepath.Join(jdir, "journal.json")
-	f, err := os.Create(p)
+	f, err := os.Create(p) //nolint:gosec // G304: the test's own journal file (jdir, a t.TempDir child) joined with the constant journal.json (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}

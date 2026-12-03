@@ -63,7 +63,7 @@ func TestSynthesizedReportRoundTripsAsAllure3(t *testing.T) {
 		if e.IsDir() {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(fixDir, e.Name()))
+		data, err := os.ReadFile(filepath.Join(fixDir, e.Name())) //nolint:gosec // G304: the committed ingest fixture (../ingest/testdata/allure2) joined with e.Name(), a directory entry's own single-segment name from the ReadDir above (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatalf("read fixture %s: %v", e.Name(), err)
 		}
@@ -105,7 +105,7 @@ func TestSynthesizedReportRoundTripsAsAllure3(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(data)
+		_, _ = w.Write(data) //nolint:gosec // G705: the test's own httptest server answering snap.Data, the snapshot's own JSON, as application/json to the test's own client (fix-lint-gosec, R-LG-8)
 	}))
 	t.Cleanup(srv.Close)
 

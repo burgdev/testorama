@@ -39,13 +39,13 @@ func staticServer(t *testing.T, dir string) *httptest.Server {
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
-		st, err := os.Stat(p)
+		st, err := os.Stat(p) //nolint:gosec // G703: the test's own static fixture server: dir joined with filepath.Clean("/"+r.URL.Path), rooted at the slash so every .. collapses before the join (fix-lint-gosec, R-LG-4)
 		switch {
 		case err == nil && !st.IsDir():
-			http.ServeFile(w, r, p)
+			http.ServeFile(w, r, p) //nolint:gosec // G703: the test's own static fixture server: the same joined p, served to the test's own client (fix-lint-gosec, R-LG-4)
 		case err == nil && st.IsDir():
 			if idx := filepath.Join(p, "index.html"); fileExists(idx) {
-				http.ServeFile(w, r, idx)
+				http.ServeFile(w, r, idx) //nolint:gosec // G703: idx, the same joined p joined with the constant index.html, served to the test's own client (fix-lint-gosec, R-LG-4)
 				return
 			}
 			http.NotFound(w, r)
@@ -59,7 +59,7 @@ func staticServer(t *testing.T, dir string) *httptest.Server {
 }
 
 func fileExists(p string) bool {
-	_, err := os.Stat(p)
+	_, err := os.Stat(p) //nolint:gosec // G703: p, the fixture server's own joined path (staticServer's p or its index.html child), under the test's own tree (fix-lint-gosec, R-LG-4)
 	return err == nil
 }
 
@@ -69,9 +69,9 @@ func apacheServer(t *testing.T, dir string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
-		st, err := os.Stat(p)
+		st, err := os.Stat(p) //nolint:gosec // G703: the test's own apache-style fixture server: dir joined with filepath.Clean("/"+r.URL.Path), rooted at the slash so every .. collapses before the join (fix-lint-gosec, R-LG-4)
 		if err == nil && !st.IsDir() {
-			http.ServeFile(w, r, p)
+			http.ServeFile(w, r, p) //nolint:gosec // G703: the test's own apache-style fixture server: the same joined p, served to the test's own client (fix-lint-gosec, R-LG-4)
 			return
 		}
 		if err != nil || !st.IsDir() {
@@ -120,7 +120,7 @@ func makeZip(t *testing.T, dir, wrapper string) []byte {
 		if werr != nil {
 			return werr
 		}
-		f, ferr := os.Open(p)
+		f, ferr := os.Open(p) //nolint:gosec // G122: the walk is the test's own tree, which no network client writes (dir); G304: p is the walk's own path under that root (fix-lint-gosec, R-LG-5, R-LG-4)
 		if ferr != nil {
 			return ferr
 		}
@@ -160,7 +160,7 @@ func makeTgz(t *testing.T, dir, wrapper string) []byte {
 		if err := tw.WriteHeader(hdr); err != nil {
 			return err
 		}
-		f, ferr := os.Open(p)
+		f, ferr := os.Open(p) //nolint:gosec // G122: the walk is the test's own tree, which no network client writes (dir); G304: p is the walk's own path under that root (fix-lint-gosec, R-LG-5, R-LG-4)
 		if ferr != nil {
 			return ferr
 		}
@@ -753,7 +753,7 @@ func TestStaticHostRootSummaryMarker(t *testing.T) {
 				if err := os.Remove(idx); err != nil {
 					t.Fatal(err)
 				}
-			} else if err := os.WriteFile(idx, []byte(tc.indexOf), 0o644); err != nil {
+			} else if err := os.WriteFile(idx, []byte(tc.indexOf), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			srv := staticServer(t, dir)

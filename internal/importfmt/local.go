@@ -111,7 +111,7 @@ func (l *localFetcher) Open(_ context.Context, p string) (io.ReadCloser, int64, 
 	if err != nil {
 		return nil, 0, err
 	}
-	f, err := os.Open(full)
+	f, err := os.Open(full) //nolint:gosec // G304: the user's own local results directory (l.root, the path or file URL given to the import) joined with p after safeRel and joinLocal's own Rel re-check under the root (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, 0, &FetchError{Path: p, NotFound: true}

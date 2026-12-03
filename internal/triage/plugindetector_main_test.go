@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 	}
 	here, _ := os.Getwd()
 	triageTestPluginBin = filepath.Join(dir, "testplugin")
-	cmd := exec.Command("go", "build", "-o", triageTestPluginBin, "./testplugin")
+	cmd := exec.Command("go", "build", "-o", triageTestPluginBin, "./testplugin") //nolint:gosec // G204: the suite's own build: go build of this repository's test plugin (./testplugin, a constant) into the TestMain's temp dir; the binary and the argv are the test's own (fix-lint-gosec, R-LG-6)
 	cmd.Dir = filepath.Join(here, "..", "plugin")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		_ = os.RemoveAll(dir)
@@ -115,17 +115,17 @@ func loadPlugins(t *testing.T, svc *Service, ps ...triagePlugin) *pluginFixture 
 	fx := &pluginFixture{svc: svc}
 	for _, p := range ps {
 		dir := filepath.Join(root, p.id)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, plugin.ManifestFile), []byte(triagePluginManifest(p.id, p.slug, p.role)), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		raw, err := os.ReadFile(triageTestPluginBin)
+		raw, err := os.ReadFile(triageTestPluginBin) //nolint:gosec // G304: triageTestPluginBin, the path of this suite's own binary built by TestMain into its temp dir, read back to seed the plugin dir (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "testplugin"), raw, 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "testplugin"), raw, 0o755); err != nil { //nolint:gosec // G306: the test plugin binary written 0755 so the host can exec it; G703: the test's own temp plugin dir (root, a t.TempDir child) joined with the constant name testplugin (fix-lint-gosec, R-LG-3, R-LG-4)
 			t.Fatal(err)
 		}
 		// the double reports provider:triage.detector only with a mode set:

@@ -1528,7 +1528,7 @@ func sameList(a, b []string) bool {
 		return false
 	}
 	for i := range a {
-		if a[i] != b[i] {
+		if a[i] != b[i] { //nolint:gosec // G602: len(a) != len(b) returned above, so i < len(a) == len(b) keeps both indexes in range (fix-lint-gosec, R-LG-8)
 			return false
 		}
 	}

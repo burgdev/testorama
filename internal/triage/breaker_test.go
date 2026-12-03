@@ -381,14 +381,14 @@ func TestSettingsParkKnobs(t *testing.T) {
 	t.Setenv("TESTORAMA_TRIAGE_ASYNC_PARK_MAX_MS", "")
 	// the yaml spelling
 	dir := t.TempDir()
-	if err := os.WriteFile(dir+"/triage.yaml", []byte("detector_breaker_threshold: 7\n"), 0o644); err != nil {
+	if err := os.WriteFile(dir+"/triage.yaml", []byte("detector_breaker_threshold: 7\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s, err = LoadSettings(dir)
 	if err != nil || s.DetectorBreakerThreshold != 7 {
 		t.Fatalf("the yaml knob: %+v %v", s.DetectorBreakerThreshold, err)
 	}
-	if err := os.WriteFile(dir+"/triage.yaml", []byte("async_park_max_ms: 0\n"), 0o644); err != nil {
+	if err := os.WriteFile(dir+"/triage.yaml", []byte("async_park_max_ms: 0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s, err = LoadSettings(dir)

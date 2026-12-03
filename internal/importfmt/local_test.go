@@ -96,7 +96,7 @@ func TestOpenLocalRejectsMissingAndFiles(t *testing.T) {
 		t.Fatal("missing dir: want error")
 	}
 	f := filepath.Join(t.TempDir(), "one.xml")
-	if err := os.WriteFile(f, []byte("<x/>"), 0o644); err != nil {
+	if err := os.WriteFile(f, []byte("<x/>"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := OpenLocal(f, Options{}); err == nil {
@@ -121,7 +121,7 @@ func TestLocalFetcherBoundary(t *testing.T) {
 	// check, not substring).
 	root := t.TempDir()
 	name := "a..b-result.json"
-	if err := os.WriteFile(filepath.Join(root, name), []byte("{}"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, name), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	l2 := &localFetcher{root: root}
@@ -129,7 +129,7 @@ func TestLocalFetcherBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open(%q): %v", name, err)
 	}
-	rc.Close()
+	_ = rc.Close() // the test's own read-side close of a local file opened above
 }
 
 // TestLocalFetcherListMissingIsNotFound: listing a missing subdir maps

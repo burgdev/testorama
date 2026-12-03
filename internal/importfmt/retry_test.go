@@ -32,7 +32,7 @@ func throttleServer(t *testing.T, dir string, refuse int, retryAfter string) (*h
 	hits := map[string]*int64{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
-		if st, err := os.Stat(p); err != nil || st.IsDir() {
+		if st, err := os.Stat(p); err != nil || st.IsDir() { //nolint:gosec // G703: the test's own throttling fixture server: dir joined with filepath.Clean("/"+r.URL.Path), rooted at the slash so every .. collapses before the join (fix-lint-gosec, R-LG-4)
 			if r.URL.Path == "/" || strings.HasSuffix(r.URL.Path, "/") {
 				entries, _ := os.ReadDir(p)
 				var b strings.Builder
@@ -70,7 +70,7 @@ func throttleServer(t *testing.T, dir string, refuse int, retryAfter string) (*h
 			http.Error(w, "throttled", http.StatusServiceUnavailable)
 			return
 		}
-		http.ServeFile(w, r, p)
+		http.ServeFile(w, r, p) //nolint:gosec // G703: the test's own throttling fixture server: the same joined p, served to the test's own client (fix-lint-gosec, R-LG-4)
 	}))
 	t.Cleanup(srv.Close)
 	return srv, hits
@@ -80,7 +80,7 @@ func retryFixtureDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	genResultsDir(t, dir, 2)
-	if err := os.WriteFile(filepath.Join(dir, "uid-0000-attachment.bin"), []byte("attachment-bytes"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "uid-0000-attachment.bin"), []byte("attachment-bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return dir
