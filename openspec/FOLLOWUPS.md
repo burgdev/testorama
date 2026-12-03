@@ -4540,3 +4540,18 @@ re-sent); each verdict marked FALLBACK for opus to re-confirm after
 01:40. The auto-vacuum fold (a7f8c8ea) carries the master's own lines:
 the read-DSN mirrors in seven test helpers drop the pragma with the
 read DSN. Dispatched 23:30.
+
+## Heartbeat 00:07 (2026-12-04): six at the cap, the board on GLM alone
+
+Six running: R9b's fix round (1806e0c8), the micro lane (17d089bb, the
+rail's Preferences first), the db-template auth/ingest lane (93411da8,
+its report in) and db/query/ops lane (4b9bbdb1), the two spec folds
+(layout de628edb, auto-vacuum 282b5c6c); two implementers parked for
+their landings (the triage lane, R9b W). Landed since the last beat:
+gosec Z5 (e9ba1cad; the debt list at 405 in 46). Two specs
+APPROVED-WITH-FOLDS on the fallback profile (opus re-confirms after
+01:40): the layout and the auto-vacuum lock. The box: load 5.8, the
+governor still `powersave` (the owner's command stands), the demo 200,
+the inhibitor held, the tree clean and pushed. The Claude window
+reopens at 01:40: owed then are the two re-confirmations and R9b's
+re-review after its fix round.
