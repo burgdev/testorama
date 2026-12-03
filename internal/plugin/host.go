@@ -2693,7 +2693,7 @@ func validateRules(m Manifest, raw json.RawMessage, stderr string) (rules []Rule
 		rules = append(rules, RuleProposal{Key: w.Key, MessageRe: w.MessageRe, TraceRe: w.TraceRe})
 	}
 	if len(wire) > 0 && len(drops) == len(wire) {
-		return nil, nil, perr("rules", "every one of the %d entries was dropped as content garbage (a non-compiling or over-long regex, an empty pair, unclean or over-long text): the plugin is broken, not declining", len(wire))
+		return nil, nil, perr("rules", "every one of the %d entries was dropped as content garbage (a non-compiling or over-long regex, an empty pair): the plugin is broken, not declining", len(wire))
 	}
 	return rules, drops, nil
 }

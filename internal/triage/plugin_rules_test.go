@@ -1700,3 +1700,278 @@ func pgBackends(t *testing.T, ctx context.Context, d *db.DB) string {
 	}
 	return strings.Join(out, " | ")
 }
+
+// ITEM 1, the release on an EDITED switch-off (the code review, round
+// 2, item 1): an auto_merged row adopted with an edited pair AND
+// switched off in ONE body releases the confirm-gate suggestions its
+// pattern-born defect had minted. RED on the fix round's tree: the
+// release looked the defect up by the OLD hash, after the rehash had
+// moved it onto the final pair, found nothing and released nothing.
+func TestPluginRuleEditAndOffReleasesTheRehashedDefectsSuggestions(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+	e.svc.AttachPluginDetectors(&stubPluginHost{running: map[string]bool{"acme": true}})
+	e.optIn(t, "acme", true)
+	e.book(t, "acme", prop("k1", `boom\s+toggled`, ""))
+	id := e.ruleID(t, "acme", "k1")
+	pb := e.patternBorn(t, `boom\s+toggled`, "")
+	if pb == "" {
+		t.Fatal("harness: the merged rule's pattern-born defect")
+	}
+	e.seedResultFull(t, "r0", "c0", "failed", "unrelated baseline", "at Base (b.ts:1)")
+	e.seedResultFull(t, "r1", "c1", "failed", "boom toggled one", "at A (a.ts:1)")
+	e.poll(t)
+	if got := e.openNaming(t, pb); got != 1 {
+		t.Fatalf("harness: one open suggestion names the pattern-born defect before the PATCH: %d", got)
+	}
+	// the edit and the switch-off in ONE body
+	p, err := e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(false), MessageRe: strPtr(`boom\s+toggled\s+edited`)})
+	if err != nil {
+		t.Fatalf("PATCH {active:false, messageRe} on an auto_merged row: %v", err)
+	}
+	row := e.rule(t, id)
+	if row.lifecycle != "accepted" || row.createdBy != "human" || row.active != 0 || p.MessageRe != `boom\s+toggled\s+edited` {
+		t.Fatalf("the adopted row: accepted, the human the author, INACTIVE, the FINAL pair: %+v (answer %+v)", row, p)
+	}
+	if got := e.patternBorn(t, `boom\s+toggled\s+edited`, ""); got != pb {
+		t.Fatalf("harness: the pattern-born defect followed the edit (the same id): %q, was %s", got, pb)
+	}
+	if got := e.openNaming(t, pb); got != 0 {
+		t.Fatalf("an edited, switched-off adopted rule leaves no open suggestion naming its pattern-born defect: %d", got)
+	}
+	if s := e.suggestion(t, "boom toggled one"); s.state != "open" || s.defectID != "" || s.proposedBy != "" || s.confidence != "" {
+		t.Fatalf("released: still open, candidate-less: %+v", s)
+	}
+}
+
+// ITEM 3, the OTHER order on Postgres (the code review, round 2, item
+// 2): the OFF queues for the opt-in row's lock FIRST, the booking
+// behind it; released, the OFF commits first and the booking reads the
+// switch OFF and merges nothing. Pins that the booking's lock is its
+// FIRST statement, BEFORE its switch read: with the lock below the
+// read, the booking reads the stale ON, waits, and merges a row under
+// the OFF that just committed — the guard 4 hole again. Skips when
+// docker is unavailable.
+func TestPluginRuleOffFirstTheBookingReadsItOffOnPostgres(t *testing.T) {
+	ctx := context.Background()
+	c, err := postgres.Run(ctx, "postgres:17-alpine",
+		postgres.WithDatabase("testorama"),
+		postgres.WithUsername("testorama"),
+		postgres.WithPassword("testorama"),
+	)
+	if err != nil {
+		t.Skipf("docker/Postgres unavailable — the OFF/booking serialization pin skipped (SQLite's single writer serializes the two): %v", err)
+	}
+	t.Cleanup(func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = c.Terminate(shutdownCtx)
+	})
+	dsn, err := c.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Write.ExecContext(ctx, `INSERT INTO projects (id, name, created_at) VALUES ('p1', 'p1', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	var org string
+	if err := d.Read.QueryRowContext(ctx, `SELECT org_id FROM projects WHERE id = 'p1'`).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(d, DefaultSettings())
+	if _, err := svc.SetPluginRuleOptIn(ctx, "admin", "p1", "acme", true); err != nil {
+		t.Fatal(err)
+	}
+	// the test holds the opt-in row's lock
+	t0, err := d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = t0.Rollback() }()
+	var on int
+	if err := t0.QueryRowContext(ctx, `SELECT auto_merge FROM plugin_rule_optins WHERE project_id = $1 AND plugin_id = $2 FOR UPDATE`, "p1", "acme").Scan(&on); err != nil || on != 1 {
+		t.Fatalf("the switch ON, locked by the test: %d %v", on, err)
+	}
+	waiters := func() int {
+		var n int
+		if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_locks WHERE locktype IN ('transactionid', 'tuple') AND NOT granted`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// the OFF queues first
+	type flipped struct {
+		out PluginRuleOptInOut
+		err error
+	}
+	offCh := make(chan flipped, 1)
+	go func() {
+		out, err := svc.SetPluginRuleOptIn(ctx, "admin", "p1", "acme", false)
+		offCh <- flipped{out, err}
+	}()
+	deadline := time.Now().Add(15 * time.Second)
+	for waiters() < 1 {
+		select {
+		case r := <-offCh:
+			t.Fatalf("the OFF committed while the opt-in row was locked: %v (%+v)", r.err, r.out)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the OFF never waited for the opt-in row's lock")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// the booking queues behind it: it must wait for the lock too
+	type booked struct {
+		b   PluginRuleBooking
+		err error
+	}
+	bookCh := make(chan booked, 1)
+	go func() {
+		b, err := svc.ProposePluginRules(ctx, "p1", org, "acme", []plugin.RuleProposal{prop("k1", `boom\s+race`, "")})
+		bookCh <- booked{b, err}
+	}()
+	deadline = time.Now().Add(15 * time.Second)
+	for waiters() < 2 {
+		select {
+		case r := <-bookCh:
+			t.Fatalf("the booking committed while the opt-in row was locked: it never serialized on the switch (%+v, %v)", r.b, r.err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the booking never queued behind the OFF; the backends: %s", pgBackends(t, ctx, d))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// release: the OFF goes first, the booking after it
+	if err := t0.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	ro := <-offCh
+	if ro.err != nil {
+		t.Fatalf("the OFF: %v", ro.err)
+	}
+	rb := <-bookCh
+	if rb.err != nil {
+		t.Fatalf("the booking: %v", rb.err)
+	}
+	if rb.b.Merged != 0 || rb.b.New != 1 {
+		t.Fatalf("the booking reads the switch AFTER the OFF committed and merges nothing (new 1, merged 0): %+v", rb.b)
+	}
+	var id string
+	if err := d.Read.QueryRowContext(ctx, `SELECT id FROM custom_patterns WHERE project_id = 'p1' AND proposed_by = 'plugin:acme' AND rule_key = 'k1'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	row, err := svc.GetCustomPattern(ctx, "p1", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Lifecycle != LifecycleProposed || row.Active {
+		t.Fatalf("no row merges under an OFF: %+v", row)
+	}
+	var after int
+	if err := d.Read.QueryRowContext(ctx, `SELECT auto_merge FROM plugin_rule_optins WHERE project_id = 'p1' AND plugin_id = 'acme'`).Scan(&after); err != nil || after != 0 {
+		t.Fatalf("the switch reads OFF: %d %v", after, err)
+	}
+}
+
+// ITEM 1, the gate (the code review, round 2, item 3): a ref'd replace
+// adopted INACTIVE sets no gate and narrows nothing — the state the
+// edit path leaves after a deactivation; switched back on by the human,
+// the edit path's maintenance sets the gate. RED when the accept's
+// gate/narrowing block ignores the body's `active` (mutant: the `&&
+// active` dropped).
+func TestPluginRuleAdoptAnInactiveRefdReplaceSetsNoGate(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+	e.svc.AttachPluginDetectors(&stubPluginHost{running: map[string]bool{"acme": true}})
+	msg, trace := "boom toggled shape", "at Own.Code.first (code.ts:1)"
+	e.seedResultFull(t, "r0", "c0", "failed", "unrelated baseline", "at Base (b.ts:1)")
+	e.poll(t)
+	// the shape's computed defect: a first failure, its suggestion confirmed
+	e.seedResultFull(t, "r1", "c1", "failed", msg, trace)
+	e.poll(t)
+	sg := e.openFingerprintSuggestion(t)
+	if sg == nil {
+		t.Fatal("harness: the shape's first failure must open a suggestion")
+	}
+	if _, err := e.svc.ConfirmSuggestion(ctx, "human", "p1", sg.ID, "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	x := e.defectByTitle(t, msg)
+	e.optIn(t, "acme", true)
+	e.book(t, "acme", prop("k1", `boom\s+toggled`, ""))
+	id := e.ruleID(t, "acme", "k1")
+	pb := e.patternBorn(t, `boom\s+toggled`, "")
+	// the body: the target, replace, switched off (the breadth confirmed: the pair covers the shape)
+	p, err := e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{TargetDefectID: strPtr(x.ID), Mode: strPtr(ModeReplace), Active: boolPtr(false), ConfirmBreadth: true})
+	if err != nil {
+		t.Fatalf("PATCH {targetDefectId, mode: replace, active: false} on an auto_merged row: %v", err)
+	}
+	row := e.rule(t, id)
+	if row.lifecycle != "accepted" || row.createdBy != "human" || row.active != 0 || row.target != x.ID || row.mode != ModeReplace {
+		t.Fatalf("the adopted row: accepted, the human the author, INACTIVE, a ref'd replace: %+v (answer %+v)", row, p)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND match_source = 'override'`, x.ID); got != 0 {
+		t.Fatalf("an inactive adopted replace sets no gate on its target: %d", got)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND match_source = 'computed'`, x.ID); got != 1 {
+		t.Fatalf("the target keeps computing: %d", got)
+	}
+	// off: the rule routes nothing
+	e.seedResultFull(t, "r2", "c2", "failed", msg, trace)
+	e.poll(t)
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM defect_occurrences WHERE result_id = 'r2' AND defect_id = ?`, pb); got != 0 {
+		t.Fatalf("an inactive adopted replace routes nothing to its pattern-born defect: %d links", got)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM defect_occurrences WHERE result_id = 'r2' AND defect_id = ? AND link_kind = 'match'`, x.ID); got != 1 {
+		t.Fatalf("the computed match still lands on the target: %d", got)
+	}
+	// and back on: the human's edit sets the gate (the edit path's maintenance)
+	if _, err := e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND match_source = 'override'`, x.ID); got != 1 {
+		t.Fatalf("switched back on, the ref'd replace's gate is set: %d", got)
+	}
+}
+
+// ITEM 2, the other half of the rehash law (the code review, round 2,
+// advisory): an `auto_merged` row that OWNED its pattern-born defect
+// rehashes it on an accept-with-edit — the registry rewrite: the SAME
+// defect carries the FINAL pair's hash and nothing stays on the old
+// one. RED when the rehash is dropped (mutant: the lifecycle guard
+// never matches; the mint then answers a second defect on the final
+// pair and leaves the first on the old hash).
+func TestPluginRuleAcceptWithEditRehashesAnOwnedDefect(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+	e.svc.AttachPluginDetectors(&stubPluginHost{running: map[string]bool{"acme": true}})
+	e.optIn(t, "acme", true)
+	e.book(t, "acme", prop("k1", `boom\s+rehash`, ""))
+	id := e.ruleID(t, "acme", "k1")
+	pb := e.patternBorn(t, `boom\s+rehash`, "")
+	if pb == "" {
+		t.Fatal("harness: the merged rule's pattern-born defect")
+	}
+	if _, err := e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{MessageRe: strPtr(`boom\s+rehash\s+edited`)}); err != nil {
+		t.Fatalf("PATCH {messageRe} on an auto_merged row: %v", err)
+	}
+	if row := e.rule(t, id); row.lifecycle != "accepted" || row.createdBy != "human" || row.active != 1 {
+		t.Fatalf("the adopted row: accepted, the human the author, on: %+v", row)
+	}
+	if got := e.patternBorn(t, `boom\s+rehash\s+edited`, ""); got != pb {
+		t.Fatalf("the owned pattern-born defect followed the edit onto the FINAL pair (the same id): %q, was %s", got, pb)
+	}
+	if got := e.patternBorn(t, `boom\s+rehash`, ""); got != "" {
+		t.Fatalf("nothing stays on the OLD hash (no orphan, no second defect): %q", got)
+	}
+}

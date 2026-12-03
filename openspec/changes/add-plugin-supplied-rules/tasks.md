@@ -1173,6 +1173,35 @@ re-read at opening.
       the T9 switch read. The report:
       `_work/briefs/impl-r9b-fix1.report.md`; the logs under
       `$HOME/.tmp-ci/r9b-fix1-logs/`.
+      FIX ROUND 2 (2026-12-03, zone T, A7 — the same implementer; the
+      record `_work/briefs/code-review-plugin-supplied-rules.round2.md`,
+      a FALLBACK verdict (FIX-FIRST on 1, 2, 3; opus re-confirms): the
+      reviewer's tested diff applied byte-identical (`$HOME/.tmp-ci/
+      rv-r9b2-logs/fold/applied.diff`, shas `10e97879…` and `d9d3da97…`)
+      plus V9. (1) A NEW LOGIC DEFECT in round 1's own code, named as
+      such: the switched-off adoption's release looked its defect up by
+      the OLD pair's hash after the rehash had moved it onto the final
+      pair — `PATCH {active:false, messageRe}` released nothing; the
+      release now takes the mint's own `born.ID` (`acceptPluginRuleTx`,
+      block (3)), the probe kept for a final shape with a target; pinned
+      by `TestPluginRuleEditAndOffReleasesTheRehashedDefectsSuggestions`
+      (red at `:1740` on b91d1f61, green on the fold, red again under the
+      old-hash lookup). (2) The Postgres pin was one-order-only: the lock
+      below the switch read stayed green; `TestPluginRuleOffFirstTheBookingReadsItOffOnPostgres`
+      pins "the booking's FIRST statement" (the OFF queues first, the
+      booking reads OFF and merges nothing; red under M3b). (3) The
+      inactive ref'd replace's "no gate, no narrowing" had no oracle:
+      `TestPluginRuleAdoptAnInactiveRefdReplaceSetsNoGate` (red under
+      M1c). The advisory pin D added with the round
+      (`TestPluginRuleAcceptWithEditRehashesAnOwnedDefect`, the rehash
+      law's other half; red under M2d). V9 `host.go:2696` (the "every
+      entry dropped" message no longer names text item 6 removed). The
+      round-1 decisions RULED sound by the re-review (description with
+      name; the release; the unreachable retarget refusal gone; the
+      re-point's bare CAS; zone D's two statements; RULING 6 not
+      applied; the web untouched; the direct lint/sqlc). Report:
+      `_work/briefs/impl-r9b-fix1.report.md`, FIX ROUND 2; the logs
+      under `$HOME/.tmp-ci/r9b-fix2-logs/`.
 - [ ] 8. THE UI REVIEW (opus, `lane-ui-reviewer`, fresh context; the
       advice's "UI review for the switch"). It reads the screenshots
       beside the tokens and the design laws: the proposals group's
