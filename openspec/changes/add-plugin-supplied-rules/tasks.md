@@ -80,7 +80,7 @@ re-read at opening.
       reading. ORACLE: the review record;
       `npx --no-install openspec validate add-plugin-supplied-rules
       --strict` ends `Change 'add-plugin-supplied-rules' is valid`.
-- [ ] 1. THE WIRE (zone P: `internal/plugin/protocol.go`,
+- [x] 1. THE WIRE (zone P: `internal/plugin/protocol.go`,
       `resources.go` (`:101`'s sentence), `manifest.go` (`:132`'s
       comment, the exported `ValidPluginID`), `host.go`, `protodoc.go`,
       `audit.go`, `testplugin/main.go`, `internal/plugin/gendocs/main.go`
@@ -158,6 +158,88 @@ re-read at opening.
       same for `./internal/ingest` and `./internal/server`); the drift test
       `TestProtocolDocsNotDrifted` green on the regenerated artifacts;
       the vocabulary gate 0 on the diff.
+      DONE (2026-12-03, the lane; the clone
+      `$HOME/.tmp-ci/r9p-clone` at 05a2790b, the logs under
+      `$HOME/.tmp-ci/r9p-logs/`; the report
+      `_work/briefs/impl-r9b-p.report.md`). THE LAW: `PluginAPI =
+      "1.3.0"`; `CapTriageRules = "provider:triage.rules"` in the
+      registry (provider, `triage`, `rules`, `Since: 1.3.0`, methods
+      `[detector.rules]`, its sentence) and the protocol document;
+      `MethodDetectorRules`, `DetectorRulesResult{Rules
+      []RuleProposal}`, the six refused-by-presence fields decoded raw
+      (`wireRule`); `registerRules` once per spawn after the detector
+      block, gated by the capability and `NegotiatedAtLeast(api,
+      "1.3.0")`, never failing the spawn (one `plugin.rules_rejected`
+      row per refused spawn through `capDetail`/`echo`, no breaker
+      count); the set on the plugin state; `Options.OnDetectorRules`
+      (`DetectorRulesEvent{PluginID, Rules, Epoch}`) after the
+      transition through the describe's notify shape; `Host.IsPluginRunning`
+      (`find` + `curState`); the adapter replaced by the permanent
+      `DeprecatedMethodRemovedError` (errors.go), the constant and its
+      row gone; `TESTPLUGIN_RULES` (`ok:N`, `garbage-structural`,
+      `garbage-content`, `target-field`, `hang`) and
+      `TESTPLUGIN_RULES_REQUEST_LOG` in the double; `go generate
+      ./internal/plugin` (the recipe: no `just` recipe exists for the
+      protocol artifacts) regenerated both artifacts; the author guide's
+      section. RED FIRST: `redfirst-before.log` — `capabilities:
+      "provider:triage.rules" is grammar-shaped but not in the capability
+      registry` (the probe green after: `redfirst-after.log`), and the
+      oracle file does not compile against the old source
+      (`redfirst-oracle-file-before.log`: undefined `CapTriageRules`,
+      `DetectorRulesEvent`, `RuleProposal`, `AuditRulesRejected`,
+      `p.rules`). ORACLE: `just testf '^Test(Rules|Plugin|Detector|
+      ImportFormats|Compat|PreviousMinor|Handshake|WireTolerance|
+      ProtocolDoc)' ./internal/plugin` ok (`oracle-plugin-focused.log`);
+      `just testf '.' ./internal/plugin/...` ok
+      (`gate-testf-plugin-all.log`); the three foreign packages' plugin
+      tests green UNEDITED (`gate-testf-foreign-{importfmt,ingest,server}.log`).
+      MUTANTS (each planted, red, restored byte-identical by sha256 —
+      the `.verdict` files): m1 the refused-by-presence decode dropped —
+      `TestRulesRefuseTargetField` red on all six fields
+      (`mutant-m1-refused-by-presence-dropped.log`); m2 the
+      `NegotiatedAtLeast` gate dropped — `TestRulesBelow130NeverAsked`
+      red (`mutant-m2-negotiated-gate-dropped.log`); m3 the adapter
+      restored — `TestImportFormatsListRemovedAt130` red
+      (`mutant-m3-adapter-restored.log`); m4 the double's default left at
+      1.0.0 — `./internal/ingest` red
+      (`TestPluginSlowTransformDoesNotBlockIngest`,
+      `TestPluginFailClosedRejectsBatch`;
+      `mutant-m4-double-default-100-ingest.log`) and the package's own
+      `TestHostStalledStdinTimesOut` red; `./internal/importfmt` stays
+      GREEN under m4 (`mutant-m4-double-default-100-importfmt.log`): its
+      plugin tests run the REAL junit/otr plugins, never the double, so
+      the design's importfmt citation (`pluginadapt_test.go:78`, `:88`,
+      `:98`, `:330`) is corrected to ingest and server. GATES: `just
+      build`, `just vet`, gofmt clean, `just lint` at the baseline,
+      `just docs build` SUCCESS (a real node_modules: `pnpm install
+      --offline`; the symlinked one fails identically on the PRISTINE
+      tree, `ab-docs-build-head.log` — environmental),
+      `bash scripts/check-vocabulary.sh` OK (`gate-vocabulary.log`),
+      `npx --no-install openspec validate
+      add-plugin-supplied-rules --strict` valid. DECISIONS RECORDED FOR
+      THE REVIEW (the spec silent, or a citation shifted): (a) zone X's
+      paths are stale — `docs-site/docs/how-to/write-a-plugin.md` lives
+      at `docs-site/docs/developers/write-a-plugin.md` (edited) and
+      `docs/explanation/plugins.md` was deleted in 6119e924 (redo-docs):
+      its lifecycle content lives in the author guide's "The lifecycle
+      and the version rule" (edited); the operator page
+      `docs-site/docs/self-hosting/plugins.md` was NOT edited (outside
+      the named files; the master's call); (b) a refused rules answer
+      is an EVENT row at refusal time, From and To `starting` (the
+      `plugin.format_rejected` precedent of a non-transition row in the
+      current state), and never a spawn failure; (c) the double's
+      `format.describe` now answers one descriptor per format id ITS OWN
+      manifest declares (`describedFormats()`, reading the `formats:` line
+      from `TESTORAMA_PLUGIN_DIR`'s plugin.yaml): the foreign
+      `it_plugins_test.go:676` declares `formats: [hello.fmt]` over the
+      double, which the removed adapter never checked and
+      `format.describe` refuses — FIX 7's "green unedited" needed it;
+      (d) the rules manifest gate mirrors the detectors' precedent
+      literally: the range must INCLUDE 1.3.0 (a `>=1.4.0` range is
+      refused, as `>=1.3.0` is for detectors); (e) `cleanDetectorText`
+      delegates to the extracted `detectorTextDefect` (one text law,
+      byte-identical messages, the G13 rows green); (f) the branch moved
+      by one commit (1c0d5385) outside the zones while the lane ran.
 - [ ] 2. THE MIGRATION AND THE QUERIES (zone D:
       `internal/db/migrations/00060_plugin_rules.sql`,
       `internal/db/queries/plugin_rules.sql`, the regenerated

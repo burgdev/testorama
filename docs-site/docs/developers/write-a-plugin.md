@@ -48,6 +48,7 @@ reference. Use the canonical names (`hook:results.transform`,
 host → plugin: initialize (request)   params: {host, api, apiRange, capabilities}
 plugin → host: result {plugin, api, capabilities}
 host → plugin: initialized (notification)
+host → plugin: format.describe, detector.describe, detector.rules   once per spawn, for the capabilities you declare
 … normal traffic … (requests in both directions per capability)
 host → plugin: shutdown (notification)   plugin must exit 0 promptly
 ```
@@ -64,7 +65,9 @@ negotiation:
 ```
 
 The wire ignores unknown fields in both directions; the manifest
-stays strict. Deprecations last two protocol minors.
+stays strict. Deprecations last two protocol minors, then the method
+is removed: a plugin that would still need it is refused at spawn with
+the removal named.
 
 ## A transform, end to end
 
@@ -85,7 +88,10 @@ fatal for the batch), fail-open declared in the manifest.
 ## Format providers
 
 `provider:results.format` plugins teach Testorama a new input format.
-The wire result of `format.convert` is a small summary; the batch
+The wire is plugin API 1.1.0 or later: a format plugin that negotiates
+below 1.1.0 is refused at spawn (the 1.0.x registration call was
+removed at 1.3.0, its one-cycle host adapter with it). The wire result
+of `format.convert` is a small summary; the batch
 uses the **filesystem**: write a flat allure-results layout into the
 scratch directory you are handed: `*-result.json` files, attachment
 files referenced by `attachments[].source`, optionally
@@ -414,6 +420,118 @@ enabling projects reach you, never across orgs in one call. The JS
 runtime's switch (`triage.js_detectors`) does not govern plugin types:
 they run whenever the plugin host runs them.
 
+## Rule proposals
+
+`provider:triage.rules` plugins propose **tier-0 rules** — the custom
+patterns of [Defects](../guides/defects.md#the-detection-policy-plugin-types-and-their-states)
+— without ever activating them. The wire is plugin API **1.3.0**: your
+manifest's `api:` range must include it, and your `initialize` must
+answer `1.3.0` when the host proposes it (the version rule above). A
+plugin that negotiates below 1.3.0 is never asked, and proposes nothing
+until it speaks 1.3.0. The method shapes are in the [generated
+reference](../reference/plugins.md).
+
+Three facts shape the contract:
+
+- **You propose, a human activates.** Every proposal lands in every
+  project as a waiting rule that matches nothing and suggests nothing.
+  A developer accepts it — it becomes their rule, with whatever target,
+  mode and routing flag they choose — or a project admin opts your plugin
+  into auto-merge for that project. A merged rule is fenced: standalone,
+  behind the confirm gate (its matches arrive as suggestions, never as
+  attaches), and ordered below every human-authored rule whatever any
+  priority says.
+- **A proposal is standalone by construction.** There is no target, no
+  mode, no routing flag and no priority on the wire: an entry that
+  carries one is refused by its mere presence. Those are the human's
+  decisions at accept, never yours.
+- **You see nothing.** The request carries no project, org, case, result
+  or defect id, and neither does your answer: a rules plugin supplies a
+  static set.
+
+Declare the capability alone — there is no `rules:` manifest key,
+because your rules are your runtime content and may change between
+plugin versions without a manifest edit:
+
+```yaml
+api: ">=1.3.0 <2.0.0"
+entrypoint: ./checkout-rules
+capabilities: [provider:triage.rules]
+```
+
+The load refuses the capability on an `api:` range that does not include
+1.3.0.
+
+### Answer the rules call
+
+After `initialized` (and after `detector.describe` when you declare both
+capabilities), the host calls `detector.rules` once per process spawn,
+with `{}`. Answer the rules this build proposes:
+
+```json
+{
+  "rules": [
+    {
+      "key": "checkout-timeout",
+      "name": "Checkout timeout",
+      "description": "A checkout step that timed out.",
+      "messageRe": "timed out after",
+      "traceRe": "at checkout"
+    }
+  ]
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `key` | your stable name for the rule: lowercase letters, digits and hyphens, starting with a letter or a digit, at most 64 characters; unique in the answer. A changed regex is a NEW proposal under the same key |
+| `name` | a single-line label, required, at most 80 bytes. The rules list shows it |
+| `description` | single-line text, at most 400 bytes, optional |
+| `messageRe`, `traceRe` | Go regular expressions (RE2, no backtracking) over the failure's message and trace; each at most 2 KiB; at least one of the two non-empty |
+
+The two text fields follow the detector text law: a control character, a
+line or paragraph separator, a zero-width character or a bidirectional
+control character is refused, because the text is read by every tenant
+of the server as untrusted single-line text.
+
+An empty list is a valid answer: `{"rules": []}` is a plugin that
+proposes nothing this spawn. At most 100 entries and 4 MiB per answer.
+
+### What the host refuses, and why
+
+The host treats a rules answer as untrusted, like a detector's: a
+proposed rule that reached a live row without a human is the risk the
+customs model did not cover. Each refusal below is the smallest one
+that keeps the rest healthy, and **none of them restarts you or counts
+on the breaker**: a refused answer costs you your rules for that spawn
+and nothing else, and your other capabilities keep running.
+
+| What you answer | What the host does | Why |
+| --- | --- | --- |
+| an entry with `targetDefectId`, `target`, `defectId`, `mode`, `autoMerge` or `priority` | refuses the whole answer; the audit row names the field, never its value | a proposal is standalone by construction; a target, a mode, the routing flag and a priority are the human's at accept, never the plugin's |
+| a result over 4 MiB, not an object, without `rules`, with `rules` null or not a list, with more than 100 entries, with a malformed or repeated `key`, or with an entry that has no `name` | refuses the whole answer | structural garbage: the producer is confused about the contract, and a partial set would be worse than none |
+| an answer whose every entry was dropped (below) | refuses the whole answer | a producer whose whole answer is garbage is broken, not declining |
+| a regex that does not compile or is over 2 KiB, an empty pair, a `name` or `description` that is unclean or over its cap | drops that entry; the rest of the answer stands; one rate-limited log line per plugin per second counts the drop | content garbage is local: one bad rule must not cost the other ninety-nine |
+| a field the host does not know | ignores it | the wire ignores unknown fields in both directions |
+| never answer the call | ends the call at its budget (5 seconds by default), writes `plugin.rules_rejected`, and moves on: you run on without rules | one advisory call must not hold the spawn, and a hung rules call is not a hung detector |
+
+A refused answer writes one `plugin.rules_rejected` audit row per spawn,
+naming the field. Fix the answer before you ship: a plugin that is
+refused at every spawn proposes nothing, and nothing in your process
+says so.
+
+### What happens to a proposal
+
+Every proposal lands in every project as a waiting rule that carries
+your plugin id as its provenance; a project's humans decide from
+there. The booking is idempotent: the same answer at a later spawn
+writes nothing new, and a key missing from a later answer changes
+nothing (the wire carries no withdrawal; a human revokes what should
+go away). Turning the project's switch off revokes every rule of yours
+it merged, in one transaction. And a plugin that is not running —
+disabled, stopped, or crashed past the breaker — contributes no merged
+rule for as long as it is down: its rows stay, and come back with it.
+
 ## Checklist
 
 - [ ] `plugin.yaml` with id / api range / entrypoint / capabilities
@@ -426,6 +544,7 @@ they run whenever the plugin host runs them.
 - [ ] `configSchema` is draft 2020-12, self-contained and bounded, or `null`
 - [ ] keys depend on the request alone: no clock, randomness, counter or batch position
 - [ ] `detector.detect` answers within the call budget; `progress` does not extend it
+- [ ] `detector.rules` answers a standalone pair per rule: a stable `key`, a clean `name`, compiling regexes — never a target, a mode, a flag or a priority
 - [ ] `generation` bumps only when the keys change meaning
 - [ ] `shutdown` exits 0 promptly
 - [ ] run `plugins/conformance` against your plugin dir (the gate the
