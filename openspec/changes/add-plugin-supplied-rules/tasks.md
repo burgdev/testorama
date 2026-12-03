@@ -57,7 +57,7 @@ re-read at opening.
       guards' oracles and mutants), on the three delta specs (api-platform
       ADDED; plugins ADDED x4; web-ui-defects MODIFIED and ADDED), and on
       the zones' order. It re-reads the cited lines against the tree
-      (`custom_matcher.go:201`, `:247` to `:253`; `custom_patterns.go:296`;
+      (`custom_matcher.go:201`, `:289` to `:295`; `custom_patterns.go:296`;
       `host.go:779` to `:807`; `routes.go:281` to `:293`, `:786` to
       `:795`; `scope.go:87`; `scripts/check-org-scope.sh`). It ruled Q-R1
       to Q-R8 (design 8), none BLOCKED, and its FIX-FIRST round 1 is
@@ -143,7 +143,7 @@ re-read at opening.
       `resources.go:101`'s description and the hello example's
       `importFormats.list` case and comment lose the method. THE
       VALIDATOR SEAM (FIX 9a): `plugin.ValidPluginID(id string) bool`
-      exported over `idPattern` (`manifest.go:155`), consumed by task 4's
+      exported over `idPattern` (`manifest.go:156`), consumed by task 4's
       PUT handler. ORACLE: `just testf
       '^Test(Rules|Plugin|Detector|ImportFormats|Compat|PreviousMinor|Handshake|WireTolerance|ProtocolDoc)'
       ./internal/plugin` green with the named mutants red (the
@@ -371,7 +371,7 @@ re-read at opening.
       its verbs cannot reach a plugin row: REVIEW ROUND 2, item 2),
       `plugindetector.go` (the interface line), `plugin_rules_test.go`
       (NEW), `custom_patterns_test.go`, `plugindetector_test.go` (its
-      `fakePluginHost` at `:732-738`, the interface's only other
+      `fakePluginHost` at `:735-746`, the interface's only other
       implementer: REVIEW ROUND 1, FIX 9b)). R-R1, R-R3 to R-R5, R-R7,
       R-R9, R-R10, R-R14: `PluginHost` gains `IsPluginRunning(id)
       bool`; `loadCustomCandidatesTx`'s ORDER BY gains the leading

@@ -49,19 +49,19 @@
   `TestProtocolDocsNotDrifted` (`docs_drift_test.go:23`) fails the gate
   when they are stale.
 - `detector.describe` is asked ONCE per process spawn, after
-  `initialized` (`host.go:791` to `:808`, gated by the negotiated
-  version at `:800`; `registerDetectors` `:2043`), validated against the
+  `initialized` (`host.go:816` to `:833`, gated by the negotiated
+  version at `:825`; `registerDetectors` `:2117`), validated against the
   manifest under a text law (`cleanDetectorText`: byte caps, no control, line
   separator, zero-width or bidirectional character), and stored on the
   plugin state; a refusal is a protocol error that follows the
   restarting-then-disabled arc and writes
   `plugin.detector_describe_rejected` (`internal/plugin/audit.go`).
 - The hook `Options.OnDetectorDescribe` (`host.go:115`) fires on the
-  supervise goroutine after the state transition (`:2077`); the server
-  hands it to the generation drainer (`routes_plugin.go:1553`,
-  `runGenerationDrainer` `:1593`), which books it with retries
-  (`bookPluginGeneration` `:1725`) and writes its audit row IN the
-  booking transaction (`auditInsertTx`, `:1510`).
+  supervise goroutine after the state transition (`:2151`); the server
+  hands it to the generation drainer (`routes_plugin.go:1580`,
+  `runGenerationDrainer` `:1621`), which books it with retries
+  (`bookPluginGeneration` `:1928`) and writes its audit row IN the
+  booking transaction (`auditInsertTx`, `:1537`).
 - The wire's seam law: a detect request carries raw text only, "no
   result id, project id, org id, case id, defect id, stored hash or
   domain tag ... in either direction" (the plugins spec, "The detect
@@ -72,9 +72,9 @@
   process, own process group, a CLEAN environment, stdio only. Crash
   isolation and secret hygiene, not trust: a plugin's bytes are
   untrusted content, which is why every surface above validates them.
-- The plugin API: `PluginAPI = "1.2.0"` (`protocol.go:47`),
+- The plugin API: `PluginAPI = "1.2.0"` (`protocol.go:61`),
   `PluginAPIRange = ">=1.0.0 <2.0.0"`; `MethodDeprecationsRemovedIn =
-  "1.3.0"` (`:78`) and the one deprecated method, `importFormats.list`,
+  "1.3.0"` (`:84`) and the one deprecated method, `importFormats.list`,
   is served to 1.0.x plugins by the adapter at `host.go:779` to `:787`
   ("removed at 1.3.0"). `TestDetectorCapabilityInProtocolReference`
   pins the current version (`detector_adversary_test.go:340`);
@@ -91,7 +91,7 @@
   the write pool is one serialized connection and an in-tx write through
   the hook would self-deadlock (`internal/triage/defects.go:826`). The
   server's generation booking writes its row IN its transaction through
-  `auditInsertTx` (`routes_plugin.go:1510`, the JS Activate precedent).
+  `auditInsertTx` (`routes_plugin.go:1537`, the JS Activate precedent).
   The sqlc `InsertAudit` (`internal/db/queries/settings.sql:36`) takes
   any `DBTX`, so a transaction can carry it.
 
@@ -256,7 +256,7 @@ is the one change that must never reach a live row without a human.
 - The result: `{"rules": [{"key", "name", "description?",
   "messageRe", "traceRe"}]}`. At most 100 entries; the answer at most
   `DetectorMaxResponseBytes` (4 MiB). `key` matches
-  `^[a-z0-9][a-z0-9-]{0,63}$` (the detector id shape, `manifest.go:277`)
+  `^[a-z0-9][a-z0-9-]{0,63}$` (the detector id shape, `manifest.go:315`)
   and is unique within the answer; `name` is required, at most 80 bytes
   (`DetectorNameCap`), `description` at most 400 (`DetectorDescriptionCap`),
   both under `cleanDetectorText`'s law; each regex at most 2 KiB, the
@@ -292,13 +292,13 @@ is the one change that must never reach a live row without a human.
   (`DetectorRulesEvent{PluginID, Rules, Epoch}`), fired after the state
   transition like the describe's: a NON-BLOCKING HAND-OFF on the
   supervise goroutine, where the describe's hook runs after the state
-  transition (`host.go:115-124`, `:2072`), consumed by the server's
+  transition (`host.go:115-124`, `:2146`), consumed by the server's
   drainer on its own goroutine (REVIEW ROUND 1, A2). A plugin that
   declared the capability but negotiated
   below 1.3.0 is never asked (a warning, the detector block's shape).
 - The test double gains `TESTPLUGIN_RULES` (`ok` with N rules,
   `garbage-structural`, `garbage-content`, `target-field`, `hang`), the
-  `TESTORAMA_TESTPLUGIN_DETECTOR_MODE` precedent (`testplugin/main.go:70`;
+  `TESTORAMA_TESTPLUGIN_DETECTOR_MODE` precedent (`testplugin/main.go:84`;
   REVIEW ROUND 1, A3).
 
 WHY: the advice's "a `detector.rules` wire method"; the describe's
@@ -351,7 +351,7 @@ standalone create forces the flag on, `custom_patterns.go:296`), and
 the pass's switch (`custom_matcher.go:289`) attaches ANY standalone. So
 the switch gains one line: the standalone branch attaches only when
 the flag is ON; a standalone with the flag OFF falls through to the
-`default` branch (`:253`), which is the supplement+off cell: the
+`default` branch (`:295`), which is the supplement+off cell: the
 computed ladder proceeds UNTOUCHED and the rule's contribution is a
 confirm-gate suggestion on its pattern-born defect. THE CONSEQUENCE,
 stated: an auto-merged rule never attaches a failure, never suppresses
@@ -437,7 +437,7 @@ every instant rather than at merge time.
   project admin has opted", provided that leg exists. The actor may be
   the admin's API key: a key an operator hands a plugin as its
   credential would let that plugin flip its own switch (a plugin's own
-  `torp_` token cannot call the API, `routes_plugin.go:1436-1461`);
+  `torp_` token cannot call the API, `routes_plugin.go:1470-1495`);
   requiring a human session for the PUT is the owner's call, non-gating
   (section 8, Q-R9).
 - ON: one transaction sets the row (`set_by`, `set_at`) and
@@ -678,7 +678,7 @@ the regexes, not from a priority it cannot send.)
   item 2): three hand-written writers of `custom_patterns` are not the
   project-level verbs. ONE reaches a plugin row around the fence:
   `repointCustomsTx` (`defect_merge.go:328-388`: the merge's re-point).
-  Its standalone walk (`:322-355`, `active = 1 AND target_defect_id IS
+  Its standalone walk (`:339-388`, `active = 1 AND target_defect_id IS
   NULL`) fills `target_defect_id` on any ACTIVE standalone row whose
   pattern-born defect is the merge's source, an `auto_merged` row
   included. That walk ADOPTS first, on the same `*sql.Tx`, through the
@@ -687,7 +687,7 @@ the regexes, not from a priority it cannot send.)
   the path), so the fence's column is left by a human's hand BEFORE the
   re-point lands; without the adoption the cross-column CHECK (R-R3)
   refuses the write and fails the whole merge. The walk's first UPDATE
-  (`:315-317`: the rows already targeting the source) needs no
+  (`:332-334`: the rows already targeting the source) needs no
   adoption: it matches on `target_defect_id`, and a plugin row never
   carries one. THE OTHER TWO NEVER REACH A PLUGIN ROW, SO
   `overrides.go` IS NOT EDITED (REVIEW ROUND 2, item 2): the
@@ -696,7 +696,7 @@ the regexes, not from a priority it cannot send.)
   pair and sets `mode = 'replace'` on the row that targets the defect)
   and the per-defect pattern DELETE (`ClearPatternOverride`,
   `overrides.go:226-278`) find their rows ONLY through
-  `defectCustomIDsTx` (`:199-202`: `target_defect_id = ? AND active =
+  `defectCustomIDsTx` (`:200-203`: `target_defect_id = ? AND active =
   1`), and an `auto_merged` row's target is always NULL by the
   cross-column CHECK, so neither verb can ever match one; they reach a
   former plugin row only after the re-point's adoption, when it is an
@@ -763,8 +763,8 @@ The plugins spec's "The customs kind is the platform's view of the
 existing pass" allows an edit to `custom_matcher.go`, `custom_patterns.go`
 and their siblings only when "a master ruling recorded in the design
 names the edit". THIS IS THAT RULING: this change edits
-`internal/triage/custom_matcher.go` (the ORDER BY of `:185`, the
-standalone branch of the switch at `:247`, the candidates' running
+`internal/triage/custom_matcher.go` (the ORDER BY of `:201`, the
+standalone branch of the switch at `:289`, the candidates' running
 filter after the load) and `internal/triage/custom_patterns.go` (the
 API view's new fields and column list, the lifecycle guards on `PATCH`
 and the accept and revoke verbs), adds `internal/triage/plugin_rules.go`
@@ -963,7 +963,7 @@ needs from an earlier zone is the earlier zone's to expose.
   `rules_test.go`), the generated
   `schemas/plugin-protocol.v1.json` and
   `docs-site/docs/reference/plugins.md` (`go generate`). THE VALIDATOR
-  SEAM (REVIEW ROUND 1, FIX 9a): `idPattern` (`manifest.go:155`) is
+  SEAM (REVIEW ROUND 1, FIX 9a): `idPattern` (`manifest.go:156`) is
   unexported and the PUT handler (zone S, task 4) needs it; zone P
   exports `plugin.ValidPluginID(id string) bool`, the ONE validator,
   and the manifest loader and the handler share it.
@@ -981,7 +981,7 @@ needs from an earlier zone is the earlier zone's to expose.
   `overrides.go` is NOT in the zone: REVIEW ROUND 2, item 2),
   `plugindetector.go` (the interface line), and the tests (the NEW
   `plugin_rules_test.go`, `custom_patterns_test.go`, and
-  `plugindetector_test.go`, whose `fakePluginHost` at `:732-738` is the
+  `plugindetector_test.go`, whose `fakePluginHost` at `:735-746` is the
   interface's only other implementer: REVIEW ROUND 1, FIX 9b).
 - Zone S, the server: `internal/server/routes_plugin.go` (the rules
   channel, its drainer, `bookDetectorRules`, the projects walk),
@@ -1019,7 +1019,7 @@ add-full-server-close and fix-lint-context; `internal/triage/` by the
 lint lane's zone Z5 (fix-lint-context); `web/src/components/defects/**`
 by add-ui-page-anatomy lane B. The master does not open S, T or W
 before those land, whatever zone P, X and D's state. At opening, this
-design's `routes_plugin.go:1510`, `:1553`, `:1593` and `:1725` citations
+design's `routes_plugin.go:1537`, `:1580`, `:1621` and `:1928` citations
 (`auditInsertTx`, `describeObserved`, `runGenerationDrainer`,
 `bookPluginGeneration`) are RE-READ against the landed file before a
 line is written, and so are `custom_matcher.go:201` and `:289-295`,
@@ -1119,7 +1119,7 @@ ruling:
 
 | Q | Ruling | Decided by |
 |---|---|---|
-| Q-R1 | The removal of `importFormats.list` rides 1.3.0 in this change (R-R2), PROVIDED FIX 7 (the test double's default answer) is done. | House law (`MethodDeprecationsRemovedIn = "1.3.0"`, `protocol.go:78`) plus the owner's ruling 3 of 2026-12-02 ("We are in alpha without customer, just add breaking api changes") |
+| Q-R1 | The removal of `importFormats.list` rides 1.3.0 in this change (R-R2), PROVIDED FIX 7 (the test double's default answer) is done. | House law (`MethodDeprecationsRemovedIn = "1.3.0"`, `protocol.go:84`) plus the owner's ruling 3 of 2026-12-02 ("We are in alpha without customer, just add breaking api changes") |
 | Q-R2 | The cross-column CHECK is TAKEN as well as the writers' law (R-R3, 4.1): FIX 4 showed the writers' law alone does not hold. SQLite accepts and enforces the CHECK on `ADD COLUMN`, and `DROP COLUMN` still works (probed); Postgres is left to the up/down cycle test. No trigger needed. | Reviewer |
 | Q-R3 | `plugins:write` at the project plane, admin only (R-R6), PROVIDED FIX 8 (the project-role leg) is done. | Advice: "a project admin has opted" |
 | Q-R4 | No breadth check at auto-merge (R-R11; the advice lists five fences, not six), but the cost is stated honestly per FIX 3 (R-R4: one suggestion per shape). The owner may reopen it after reading the real number. | Advice |
