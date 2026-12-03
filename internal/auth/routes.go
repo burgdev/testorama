@@ -285,12 +285,6 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "preview")),
-		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "{id}")),
-		spSegs(http.MethodPatch, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}")),
-		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}")),
-		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}", "backfill")),
-		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "{id}", "backfill")),
-		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}", "backfill", "cancel")),
 		// plugin rules (add-plugin-supplied-rules, R-R6 and R-R10): the two
 		// human verbs ride defects:write like the authoring surface; the
 		// opt-in read rides defects:read and is listed BEFORE the {id} read
@@ -304,6 +298,12 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", pID, "revoke")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "plugin-opt-ins")),
 		spSegs(http.MethodPut, Scope{"plugins", "write"}, KindProject, proj("custom-patterns", "plugin-opt-ins", pID)),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "{id}")),
+		spSegs(http.MethodPatch, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}", "backfill")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "{id}", "backfill")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}", "backfill", "cancel")),
 		// the manual secondary defect links (add-custom-patterns §7):
 		// a second defect on a result by hand — triage role, audited.
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("results", "{id}", "defects")),

@@ -172,6 +172,15 @@ func TestRBACRouteTableRoleColumns(t *testing.T) {
 	idOwner := sweepIDOwnerTable(s)
 	nameOwner := sweepNameOwnerTable(s)
 	bodies := sweepBodies(s)
+	// THE PLUGIN RULES' OPT-IN PUT (add-plugin-supplied-rules task 5, zone
+	// A — the one entry this change adds to the battery's body table): the
+	// body says which way the switch moves (the handler refuses a body that
+	// does not), and OFF is the side a roles walk may write into its own
+	// project without arming anything. The {id} expands to the sweep's own
+	// seed id, a plugin the host does not know: the row lands as the no-op
+	// switch the spec describes ("A plugin id the host does not know"), so
+	// the granted column reads the handler's real 200, not the edge's 400.
+	bodies["PUT /custom-patterns/plugin-opt-ins/{id}"] = `{"autoMerge":false}`
 
 	reached := map[string]int{} // route-class -> granted legs that reached handlers
 	for _, pattern := range sweepMuxPatterns(t) {
