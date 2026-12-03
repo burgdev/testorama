@@ -4418,3 +4418,26 @@ it); briefs of 200 words and ledger lines of ten that link the records;
 reviewers verify by mutation on the lanes' logged gates; no lint or
 build of its own while lanes run; the code and UI reviews dispatched
 together. The owner's rulings on A1 to A15 are owed.
+
+## The lane laws applied (2026-12-03, 20:10)
+
+THE OWNER: "Do all the lane improvements" (A1 to A15) and the question
+why so many approvals. THE LAWS are in AGENTS.md and the four lane
+skills (f9dcf0d3); the heartbeat recreated with A1, A3, A7, A14
+(026d8c45, 96 h); a sleep inhibitor held while lanes run (A3; the
+prompt file now under `~/.tmp-ci`, `/tmp` having been wiped by the
+reboot). THE CORRECTION on permissions: every prompt the master handled
+today came from a CLAUDE lane (`provider: claude`: auto mode's shell
+heuristics); the GLM lanes never prompt (pi runs with the user's
+permissions by its own docs), so bypass mode on Claude lanes from the
+next dispatch removes the stalls and A1's plugin is optional.
+THE DB-TEMPLATE HELPER LANDED (cc5b0e00; its GLM re-read APPROVED);
+its lane 1 (triage, 5dceed3c) open; lanes 2 and 3 when slots free.
+THE COMPILE-SLOT SPEC APPROVED (0cf90063; two opus rounds, the last two
+lines folded by the master) and its implementation open (8819bebb).
+CONTEXT Z7 DONE (adc2f1c6: 18 of 18, thirteen mutants red; its GLM
+review 53906133 running). THE MICRO SPEC `fix-micro-2026-12-04`
+(a5f83fc6: the Docusaurus deprecation, the OpenAPI description's old
+law, the sqlc version note, the R9b citations) queued for its lane.
+HANDOFF TIMES: from this beat the ledger's landing lines carry
+dispatched/finished/picked-up times (the advisor's measurement ask).
