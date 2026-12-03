@@ -4310,3 +4310,38 @@ IMPLEMENTATION OPEN on GLM (5b9cc2c6, with the citation drift at HEAD
 in its brief, as the reviewer asked). F's sonnet re-read separating
 load timeouts from the base's reds at load 50. QUEUED for GLM slots:
 Q-M1's fix round and the server-red-set spec draft.
+
+## The owner's width law; the box rebooted at 14:45; F landed (2026-12-03, 15:20)
+
+THE OWNER'S RULES (2026-12-03, verbatim: "Run max 6 subagents, make sure
+to archive finished subagents (add it to the heartbeat info)"): AT MOST
+SIX SUBAGENTS AT ONCE (GLM's ceiling measured at about seven: two 429s
+at nine); EVERY FINISHED SUBAGENT ARCHIVED once its report or verdict is
+ledgered, each beat. THE HEARTBEAT RECREATED with both rules in its
+prompt (a23fea54, hourly at :07 Europe/Zurich, 72 h; the predecessor's
+b385de96 deleted: the CLI cannot edit a prompt in place). 123 agents
+archived earlier today, the rest in this beat; the daemon's restart after
+the reboot woke a day-old predecessor agent (the env-planes re-confirm
+ee316c1c, its change landed and archived at 68f3c191): stopped and
+archived. SEVEN LANES WERE MID-WORK AT THE RULING (one over the cap):
+none killed; nothing new starts until five remain; Q-M1's fix round and
+the server-red-set spec draft wait.
+
+THE BOX REBOOTED at 14:45 (the master's wait spanned it): the daemon and
+the lanes came back and re-ran their killed gates; THE DEMO on :8670 did
+not come back: restarted on its last build with `just _demo-restart`
+(pid 37440, healthz 200); the rebuild with F and D on it goes to the
+quiet window.
+
+F LANDED (d5599548: the owner's "Autosave" APPLIED: one write queue, a
+client-invalid value never written, the gate re-checked when the write
+runs, the body from every dirty draft at run time; the opus UI rounds
+FIX-FIRST four then APPROVED; the sonnet review FIX-FIRST on two real
+autosave defects then the re-read APPROVED, every item pinned by planting
+its fix back out; the landing's rulings: P's `TorMetaLine` one-line
+extension, A2's CVL row, E's `:410`, A1's three straddlers all land with
+F: P, A2, E and A1 told; P's task-5 list gains four entries). THE
+DB-TEMPLATE HELPER IN (54c6d071 at ba00b0b6: one build for 64 askers
+under race, the key over the sorted migration set, the sweep, the
+refusals; its GLM review 272a5335 running; the three lanes open on its
+landing).
