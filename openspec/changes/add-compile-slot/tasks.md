@@ -5,10 +5,13 @@ call sites in four recipes, the `_web-build-steps` split, the
 justfile:389-390 comment), `cmd/devtool/` (the cap, the four wrappers,
 `help.go`, the tests). Nothing else.
 
-- [ ] 0. THE OPUS SPEC REVIEW OF RECORD (fresh context; it rules the
+- [x] 0. THE OPUS SPEC REVIEW OF RECORD (fresh context; it rules the
       slot's semantics under contention and CI, the cap's placement in
       the devtool against the battery, the wrappers' names). The spec
       delta's MODIFIED requirement (item 4) is in the change before the
+      DONE (2026-12-03): two opus rounds (`_work/briefs/spec-review-compile-slot.round1.md`
+      FIX-FIRST ten, `.round2.md` FIX-FIRST two provenance lines, folded
+      and grep-verified by the master: "implementation may open").
       lane opens.
 - [ ] 1. THE SLOT (zones: `scripts/compile-slot.sh`, `justfile`): the
       script (R-C1: the `<>` descriptor, the poll, the pid, the wait

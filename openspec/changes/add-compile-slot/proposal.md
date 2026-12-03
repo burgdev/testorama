@@ -20,10 +20,11 @@ The devtool (`just dev`, the one entry since today's law) covers
 The master's proposal: A machine-wide compile slot in the justfile like the race slots (at most two of `testf`, `lint`, `build`, `web build` at once), under fix-race-battery-shape.
 The owner: "yes do this"
 
-(Provenance: the proposal as the owner ruled on it is the advisor's
-one-sentence item A11, "the master's proposal of 18:40"
-(`_work/briefs/advisor-cycle-speed.md:87-88`); the owner's answer is
-carried by the opus review of record.)
+(Provenance: the proposal as the owner ruled on it is the master's
+ledger entry, `openspec/FOLLOWUPS.md:4388-4391`; the owner's answer is
+carried by the opus review of record. The advisor's item A11 is a
+different sentence; the owner's ruling on A11 is still owed
+(`FOLLOWUPS.md:4420`).)
 
 ## What changes
 

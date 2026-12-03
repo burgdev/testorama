@@ -155,9 +155,11 @@ exports present and overridable; the dry run's env line pinned
 `--uncapped`, no GOMAXPROCS and no `-p`). The wrappers: each delegates
 to the right recipe (`--dry-run` names it).
 
-R-C5. THE MASTER'S DISCIPLINE (the owner's ruling, verbatim in the
-proposal): the master runs no lint or build of its own while lanes run.
-No code: the master's own conduct.
+R-C5. THE MASTER'S DISCIPLINE (the master's own rule from the beat of
+19:30, taken without a ruling: `FOLLOWUPS.md:4415-4419`; the advisor's
+A11 carries it and the owner's ruling on A11 is owed): the master runs
+no lint or build of its own while lanes run. No code: the master's own
+conduct.
 
 ## 3. Out of scope
 
