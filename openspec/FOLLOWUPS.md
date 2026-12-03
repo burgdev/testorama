@@ -4496,3 +4496,23 @@ other lanes that still migrate; the before reading at speed is owed to
 the quiet window. The lane is parked for its fix round (A7). R9B W's
 UI RE-CHECK (sonnet, A6): APPROVED, the zone can land; one P2 (the
 proposal badge's fragment) routed to the micro change as item 6.
+
+## R9b's review-high: FIX-FIRST on three real defects (2026-12-03, 23:10)
+
+THE REVIEW-HIGH (0b72e01e; the record
+`_work/briefs/code-review-plugin-supplied-rules.round1.md`; sixteen of
+seventeen mutants red on b9e3d87b): (1) a PATCH saying "off" turned an
+auto-merged rule into an attaching human rule (`UpdateCustomPattern`
+hands the row to `AcceptPluginRule`, which ignores `in.Active`: proven
+200 then the next failure attached); (2) the accept's copied 2x2
+drifted from the create path and a held proposal's accept answered 500
+with the raw UNIQUE text; (3) ON POSTGRES the OFF does not serialize
+with a booking in flight (eight writers at READ COMMITTED: the OFF saw
+zero rows and the merged rule stayed active: proven on Postgres 17);
+items 4, 5 and 7 ride; ITEM 6 RULED by the reviewer's own
+recommendation (the proposal's `name` is validated but never stored:
+amend the spec and the author guide, no new column); V1 to V8
+verbatim, applied in the same round. THE FIX LANE (1806e0c8) on the
+combined tree d0245921 (W's UI fix round merged): each item pinned red
+then green, the mutants re-planted; then the re-review (opus: logic
+changes), then the landing train.
