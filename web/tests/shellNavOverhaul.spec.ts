@@ -22,6 +22,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NDropdown, NSelect } from 'naive-ui'
 import { waitForFact } from './helpers/stableFact'
+import { useAuthStore } from '@/stores/auth'
 import { usePrefsStore } from '@/stores/prefs'
 
 const apiMock = vi.fn()
@@ -74,8 +75,8 @@ const RouterLinkStub = {
   template: '<a :href="typeof to === \'string\' ? to : \'\'" :data-to="JSON.stringify(to)"><slot /></a>',
 }
 
-/** who /api/v1/me answers as (per case) */
-let meKind: 'anonymous' | 'principal' | 'user' = 'anonymous'
+/** who /api/v1/me answers as (per case); 'signed-out' = /me 401 */
+let meKind: 'anonymous' | 'principal' | 'user' | 'signed-out' = 'anonymous'
 /** the projects listing (per case) */
 let projectRows: Array<{ id: string; name: string; createdAt: number; testruns: number }> = [
   { id: 'demo', name: 'Project demo', createdAt: 1, testruns: 3 },
@@ -98,6 +99,7 @@ beforeEach(() => {
     if (path.includes('label-kinds')) return Promise.resolve({ data: [] })
     if (path.startsWith('/api/v1/projects') && !path.includes('/test')) return Promise.resolve({ data: projectRows })
     if (path === '/api/v1/me') {
+      if (meKind === 'signed-out') return Promise.reject(Object.assign(new Error('Unauthorized'), { status: 401 }))
       if (meKind === 'principal') return Promise.resolve({ data: { kind: 'key', id: 'k1', name: 'ci-bot', scopes: ['*'] } })
       if (meKind === 'user') return Promise.resolve({ data: { kind: 'user', user: { login: 'tobias', display_name: 'Tobias Q' } } })
       return Promise.resolve({ data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } })
@@ -255,6 +257,54 @@ describe('blocker #4 — the project switch works on every surface', () => {
       w.unmount()
     }
   })
+})
+
+// ── the rail's tail: Preferences above Settings (fix-micro-2026-12-04, the
+// owner's ruling of 2026-12-03: "on desktop it is not on the left nav
+// bar .. (where settings is as well)") ─────────────────────────────────────
+//
+// The earlier ruling (fix-mobile-prefs-settings) kept the wide rail's
+// shape and let desktop discover Preferences through the identity
+// menu, which renders for a signed-in user only (nav/IdentityCluster):
+// auth=none servers and signed-out visitors had NO desktop entry. The
+// tail now carries both personal items on the wide rail too, every
+// auth state, Preferences above Settings (the identity menu's own
+// order), the row exactly once.
+
+describe("the rail's tail carries Preferences above Settings on the wide rail, every auth state", () => {
+  const PERSONAL = ['Preferences', 'Settings']
+  /** the wide rail's tail rows, label by label (data-testid="nav-tail") */
+  const tailLabels = (w: Awaited<ReturnType<typeof mountApp>>) =>
+    w.findAll('[data-testid="nav-tail"] a.nav-item .nav-label').map((l) => l.text())
+  const personalRows = (w: Awaited<ReturnType<typeof mountApp>>) =>
+    tailLabels(w).filter((l) => PERSONAL.includes(l))
+
+  it('the wide rail lists Preferences ABOVE Settings as a rail link, not identity-menu-only', async () => {
+    setRoute('testruns', { project: 'demo' })
+    const w = await mountApp()
+    expect(personalRows(w)).toEqual(['Preferences', 'Settings'])
+    // a real link to the preferences home (a global page: no ?project=),
+    // exactly one row
+    const prefs = w.findAll('[data-testid="nav-tail"] a[href="/preferences"]')
+    expect(prefs.length).toBe(1)
+    expect(prefs[0]?.text()).toContain('Preferences')
+    // Settings keeps its project-wired href right below (blocker #1)
+    expect(settingsHref(w).attributes('href')).toBe('/settings?project=demo')
+    w.unmount()
+  })
+
+  it.each(['anonymous', 'signed-out', 'principal', 'user'] as const)(
+    'EVERY auth state (%s): the Preferences rail entry is there — the identity menu is a signed-in-only surface',
+    async (kind) => {
+      meKind = kind
+      setRoute('testruns', { project: 'demo' })
+      const w = await mountApp()
+      // the leg is not vacuous: the store reached the auth state asked
+      expect(useAuthStore().status).toBe(kind)
+      expect(personalRows(w)).toEqual(['Preferences', 'Settings'])
+      w.unmount()
+    },
+  )
 })
 
 // ── the compact tier (Block 0 R2, D1): the bottom bar's tabs ───────────────

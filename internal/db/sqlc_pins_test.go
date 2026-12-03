@@ -32,6 +32,14 @@ import (
 )
 
 // sqlcInstallLine is the one install line every skip/failure names.
+// The pin lives in the justfile (`sqlc_version`, the _sqlc-check pin);
+// a bump touches it, the sqlc tarball URL + sha256 both CI workflows
+// install (.github/workflows/ci.yaml, release.yml), this constant AND
+// the "sqlc v1.30.0" literals in the two messages below (they do not
+// read it), and, through `just sqlc`, the regenerated code's
+// "sqlc vX.Y.Z" header. Bump this with `sqlc_version`; the guard below
+// compares the BINARY with that header and never reads this constant,
+// so a miss here only stales the message text.
 const sqlcInstallLine = "go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0"
 
 // sqlcVersionRe reads the version the generated code records on its

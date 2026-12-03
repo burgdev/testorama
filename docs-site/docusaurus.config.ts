@@ -94,9 +94,12 @@ const config: Config = {
   organizationName: 'burgdev',
   projectName: 'testorama',
 
-  // the strict gates (zensical --strict equivalent)
+  // the strict gates (zensical --strict equivalent). The markdown-links
+  // gate lives under markdown.hooks (fix-micro-2026-12-04): the top-level
+  // onBrokenMarkdownLinks is deprecated and removed in Docusaurus v4
+  // (the framework's own build warning; configValidation.js migrates it
+  // to markdown.hooks for v3)
   onBrokenLinks: 'throw',
-  onBrokenMarkdownLinks: 'throw',
   onDuplicateRoutes: 'throw',
 
   presets: [
@@ -189,6 +192,11 @@ const config: Config = {
   // webpack's CJS interop for the theme's lib in dev.
   markdown: {
     mermaid: true,
+    hooks: {
+      // the strict markdown-links gate, at its v3.10+ key (see the strict
+      // gates above)
+      onBrokenMarkdownLinks: 'throw',
+    },
   },
 
   themeConfig: {

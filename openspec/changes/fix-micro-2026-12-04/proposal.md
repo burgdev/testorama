@@ -9,7 +9,7 @@ here.
 
 ## What changes (the list)
 
-1. `docs-site/docusaurus.config.js`: `onBrokenMarkdownLinks` is
+1. `docs-site/docusaurus.config.ts`: `onBrokenMarkdownLinks` is
    deprecated for Docusaurus v4; move it to
    `markdown.hooks.onBrokenMarkdownLinks` (the owner's own build output,
    2026-12-03).
