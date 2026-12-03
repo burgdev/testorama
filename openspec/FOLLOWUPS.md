@@ -4441,3 +4441,29 @@ review 53906133 running). THE MICRO SPEC `fix-micro-2026-12-04`
 law, the sqlc version note, the R9b citations) queued for its lane.
 HANDOFF TIMES: from this beat the ledger's landing lines carry
 dispatched/finished/picked-up times (the advisor's measurement ask).
+
+## The compile slot and context Z7 landed; R9b assembled and under its two opus reviews (2026-12-03, 21:30)
+
+THE COMPILE SLOT LANDED AND ARCHIVED (69f4dd80, dd28d6cf; its GLM review
+APPROVED, one VERBATIM-TRIVIAL fold by the master): `testf`, `lint`,
+`build` and the web build take a machine-wide slot of two; the devtool
+caps every lane's compile at four workers (`--uncapped` for the quiet
+window) and wraps `dev lint`, `sqlc`, `visual`, `audit-sheets`; AGENTS.md
+and the lane-worker skill reworded to the wrappers. Dispatched 20:00,
+finished 20:24, landed 21:05. CONTEXT Z7 LANDED (1612477d, the baseline
+d707912c: 547 findings in 48 keys; the GLM review's one test-only item
+fixed by a micro lane with the reviewer's own text, proven both ways).
+Lane finished 19:48, landed 21:20. R9B ASSEMBLED: the combined tree
+`$HOME/.tmp-ci/r9b-combined` at b9e3d87b (A and W over S's seam, the
+branch tip, the generated file resolved as ruled: 00060 in sqlc.yaml's
+list, `just sqlc`; build, vet and the rule families green); ITS TWO
+OPUS REVIEWS dispatched together (A10) on bypass mode (A1): the
+review-high (0b72e01e) running; the UI review FIX-FIRST (4e930f1d: P0 a
+rule's lifecycle invisible on the row; three P1; two P2), its fix round
+sent to the parked W lane itself (A7). THE RAIL'S PREFERENCES (the
+owner: on desktop not in the left nav): RULED from the owner's words,
+item 5 of `fix-micro-2026-12-04` (1845394f), its lane running
+(17d089bb) with item 5 first. THE LAYOUT QUESTIONS answered with a
+table; `fix-repo-layout` (untrack the two screenshot dirs, drop
+`.serena`, one docs home, all examples under `examples/plugins/`,
+delete the empty `sdk/go`) awaits the owner's yes.
