@@ -4575,3 +4575,21 @@ pair; the Docusaurus key; the sqlc pin comment; B on R9b's tree: the
 OpenAPI wording regenerated through `dev openapi` plus the dated docs
 copy the docs build forces; the R9b citations re-pinned; the badge
 dropping off merged rows); its GLM review owed (A now; B with R9b's).
+
+## Lineage A of the micro change landed; R9b's fix round done (2026-12-04, 01:20)
+
+THE MICRO CHANGE'S LINEAGE A LANDED (4f6bddcf; its GLM review
+APPROVED with three verbatim folds): PREFERENCES IS IN THE RAIL'S TAIL
+beside Settings on every width and auth state (the owner's ruling), the
+Docusaurus key moved, the OpenAPI alpha wording, the sqlc pin comment;
+the nav law specs 30/30; the demo rebuilt on it. Lineage B (items 4
+and 6 on R9b's tree) lands with R9b. THE DB-TEMPLATE AUTH/INGEST
+REVIEW (e8fb2269; the record
+`_work/briefs/code-review-db-template-auth-ingest.review.round1.md`):
+FIX-FIRST on one item (the two z7 helper files join the routing: the
+reviewer's patch proven green; a helper's body, so the fix round went
+to the parked lane itself), two verbatim folds. R9B's FIX ROUND DONE
+(1806e0c8 at b91d1f61 on the combined tree: items 1 to 7 and V1 to V8,
+every pin red then green, five mutants red; `name` refused at the edge
+per the master's ruling); its re-review on the fallback profile
+(2dc47979), opus to re-confirm after 01:40.
