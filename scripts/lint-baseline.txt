@@ -6,7 +6,7 @@
 # fix-lint-mechanical, fix-lint-resources, fix-lint-context,
 # fix-lint-gosec; the last deletes this file and the script.
 # Born 2026-11-29 at 91c6928c: 2487 findings in 193 keys.
-# Regenerated 2026-12-03 at ec838711: 1125 findings in 107 keys.
+# Regenerated 2026-12-03 at cb8e1711: 1075 findings in 106 keys.
 cmd/devtool errcheck 22
 cmd/devtool errorlint 1
 cmd/devtool gosec 47
@@ -99,7 +99,6 @@ internal/tracker errorlint 3
 internal/tracker gosec 8
 internal/tracker rowserrcheck 1
 internal/tracker sqlclosecheck 3
-internal/triage contextcheck 50
 internal/triage gosec 19
 internal/tui errcheck 10
 internal/tui gosec 39
