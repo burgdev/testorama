@@ -4478,3 +4478,21 @@ gosec Z5); two finished reviewers archived. gosec Z5's report is in
 demo 200, the inhibitor held, race slots 0/1 free, the tree clean and
 pushed. Owed to the next free slot, in order: gosec Z5's review,
 db-template lane 3, anatomy E, Q-M1, the server-red-set draft.
+
+## A product finding from the triage lane; R9b W's UI approved (2026-12-03, 22:40)
+
+THE FINDING (add-db-template-fixture's triage lane 5dceed3c, proven
+pragma by pragma, `dbt-t-logs/finding-auto-vacuum-lock.md`):
+`openSQLite` applies `auto_vacuum=INCREMENTAL` in the DSN of EVERY
+connection, and that pragma takes the write lock: a read connection
+first opened while a write transaction is open waits out the 30 s busy
+timeout and fails `SQLITE_BUSY`, in production too. THE MASTER'S
+RULINGS: the fix is its own change (`fix-sqlite-auto-vacuum-lock`:
+the pragma once, by the migration step; a pin red first), its opus
+review dispatched; the triage lane's read-pool warm-up is a workaround
+and does NOT land (the routing `a25e5924` lands after the fix, its
+after reading then clean); the zone widens to the two test files of
+other lanes that still migrate; the before reading at speed is owed to
+the quiet window. The lane is parked for its fix round (A7). R9B W's
+UI RE-CHECK (sonnet, A6): APPROVED, the zone can land; one P2 (the
+proposal badge's fragment) routed to the micro change as item 6.
