@@ -4122,3 +4122,60 @@ the consistency items. THE FIX ROUND on GLM (6a1e9b5e).
 
 RUNNING: resources Z7's review (4bdd7d6d), R9b's zone T (63aafcd2, on
 the merge ruling).
+
+## D and F approved by their opus UI round 2s; R9b's zone T in; the sqlc spec approved (2026-12-03, 07:25)
+
+D's OPUS UI ROUND 2 (ca106102; the record
+`_work/briefs/ui-review-anatomy-d.round2.md`): APPROVED, the round-1
+pre-commit approval holding (the zen control through the mode pages'
+own rule, the side cards wrapping at 390, the eyebrow pair with a second
+variant seeded, the chip comment's basis Allure's capitalized filter).
+D's round 1 left SEVEN RULINGS for the design, to fold at the landing:
+R1 the compare head lives in the views (L26's reach by import graph, or
+`zones.md` lines for the three views: zone P's next touch); R2 the
+filter chips read Allure's capitalized word; R3 the `.bt-label` row
+DROPPED from M6's list; R4 "Compare whole runs" is a route in `nav`;
+R5 the defect mode's back link "‹ Defects"; R6 the Results tab within
+the law (12px the floor, 28px the shell's segment height); R7 (zone P)
+at 820 and 390 the wrapped controls push the h1 70 to 95px down: a
+closeout question.
+
+F's OPUS UI ROUND 2 (560acf43; the record
+`_work/briefs/ui-review-anatomy-f.round2.md`): APPROVED: all eight
+round-1 items fixed and R2 and R3 done as ruled (E's
+`groupingSettings.spec.ts:410` deleted with a comment citing R2;
+A1's three straddlers retired as A1's landed comments rule, with a
+retirement test); the gate: the base's two reds alone under load 5 to
+33. THE MASTER'S RULINGS at this round: (a) the one-line zone
+extension in P's `TorMetaLine.vue` (`<wbr>` before each separator, its
+assertion in P's spec) is LICENSED and lands with F; (b) F's edit to
+A2's `caseDescription.spec.ts` CVL row (the fix round's direct write
+turned the old assertion stale) is LICENSED and lands with F: A2 TOLD;
+(c) R2's line and R3's three tests land with F: E and A1 TOLD. P's
+task-5 list gains four entries: the flush `TorPaneHeader` title row (a
+prop replacing three hosts' 12px offset), one shared invalid-field
+border reaching `.n-select`, `TorSection`'s head height, and the "save
+model" sentence in `DESIGN.md`. One P2 for F's code review to carry if
+it agrees: `listsScrollTables.spec.ts:32`'s stale "for the tables that
+still scroll".
+
+R9B ZONE T IN (63aafcd2 at 6c1f438a, the clone's tip 21477e8b merging
+the branch over it: the model, the pass, the mint's extraction, the
+edit's and the re-point's adoption, 22 oracles red first then green,
+the mutants red; A10 corrected and FOUND UNDER-COUNTED (28 + 15
+citations shifted, every old token greps 0); ONE conflict with the
+landed Z5 threading in `custom_patterns.go` resolved by carrying Z5's
+`ctx` into the moved code; ONE hand-written read named,
+`pluginRuleRowsTx`, for the final review to rule). ZONE S OPEN
+(5066eb6a) on T's clone.
+
+THE SQLC SPEC APPROVED (its round 2: 'once the three are applied,
+approved without another round'; the folds 22c757cd and 518dd0f4; one
+wording-level nit the fix lane flagged: R-S4's bullet order against the
+recipe's, the recipe verbatim-authoritative). THE IMPLEMENTATION on GLM
+(c48f1231). RESOURCES Z7's REVIEW (4bdd7d6d; the record
+`_work/briefs/code-review-lint-resources-z7.round1.md`): FIX-FIRST on
+ONE real regression (`internal/plugin/host.go:670`: `%w` of a nil
+`deathErr` prints `%!w(<nil>)` on a clean plugin exit; the other
+converted sites checked safe), the fix round on GLM (455b33f9). D's and
+F's sonnet code reviews dispatched (b92b23e4, d587455b).
