@@ -98,7 +98,7 @@ func (s *Service) StartPatternBackfill(ctx context.Context, actor, project, patt
 	run.cancel = cancel
 	s.backfills[patternID] = run
 	s.backfillMu.Unlock()
-	go s.runPatternBackfill(runCtx, run)
+	go s.runPatternBackfill(runCtx, run) //nolint:contextcheck // the manual backfill outlives the request and is ended by its own handle (CancelPatternBackfill, through run.cancel), unreached by shutdown: the service has no root context at HEAD, so the shutdown gap is named, not closed (fix-lint-context, R-LC-2)
 	st := run.status
 	return &st, nil
 }

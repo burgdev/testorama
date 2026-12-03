@@ -387,11 +387,11 @@ func (s *Service) RemoveFingerprintClaim(ctx context.Context, actor, project, de
 	if note == "" {
 		note = "fingerprint claim removed (split): the shape's occurrences re-enter triage"
 	}
-	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
 		return nil, err
 	}
 	seq := ids.NewEventSequencer()
-	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": d.ID, "change": "fingerprint-claim-removed", "fingerprint": fingerprint, "fpType": fpType,
 	}); err != nil {
 		return nil, err

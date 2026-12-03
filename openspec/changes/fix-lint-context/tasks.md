@@ -656,6 +656,197 @@ backticks, and is better described.
       missing a hoisted literal (fixing nothing outside its class). The
       reports owed at `_work/briefs/impl-lint-context-z5.report.md` and
       `impl-lint-context-z6.report.md`.
+
+      (THE Z5 HALF, DONE 2026-12-03, on a clone of `6000cfde`
+      (`$HOME/.tmp-ci/lc5-clone`, the branch
+      `design-testorama-allure-architecture`), in one lane commit; the
+      logs under `$HOME/.tmp-ci/lc5-logs/`. Z6's half is the Z6 lane's
+      own note.)
+
+      THE RECONCILIATION: the born JSON is the lane's own on `6000cfde`
+      (`$HOME/.tmp-ci/lc5-born.json`, a fresh private cache, 1132
+      findings, the gate GREEN on the pristine clone: `lint-baseline:
+      green: 1132 findings in 109 keys`, `lint-before.log`). The class
+      in Z5 reads 50: the spec's 48 plus task 8's two
+      (`jsdetector_service.go:992`, `jsrun.go:136`), every one
+      `contextcheck`; `internal/importfmt` reads zero (recorded; the
+      copy carries no such key). Two of the spec's lines moved or were
+      named by their site: `breaker.go:82` is `:81`; the backfill's
+      finding is REPORTED at `custom_backfill.go:101`, the `go`
+      statement (the design's `:101` names the `WithCancel` site beside
+      it), and the directive sits on the reported line.
+
+      THE ROUTED READING (the ledger's R-S1, read FIRST; nothing
+      fixed outside the class): NOT ONE of the five is a Postgres
+      hazard; the text reaching the driver is rebound or
+      placeholder-free at every one, and the sweep's reader misses
+      three shapes. `fpolicy_read.go:268`: a HOISTED LITERAL, the
+      package const `fpProjectPolicyProbe` (`:264`,
+      `SELECT value FROM project_settings WHERE 0 = 1`, no `?`);
+      `rebindSweepFoldLiteral` folds string literals, parens and `+`
+      only, so an `*ast.Ident` naming a const reads "dynamic".
+      `:270`: a PASS-THROUGH ADAPTER's parameter
+      (`fpProjectLayerRemoved.QueryRowContext` forwards `query,
+      args...` verbatim to the inner `fpQuerier`); its one product
+      caller is `fpCfgFor` (`:360`), whose five reads wrap their
+      literal in `s.db.Rebind` through a helper taking `rebind`
+      (`projectScopeTx` `fpolicy.go:611`, `globalFingerprintPolicyTx`,
+      `orgFingerprintPolicyTx`, `spaceFingerprintPolicyTx`,
+      `projectFingerprintPolicy` `:705`), and the inner querier is the
+      `*sql.Tx` of `:345`, which rebinds nothing and needs nothing;
+      the reader cannot prove the parameter (`QueryRowContext` is an
+      exported, duplicate-named method; the callers dispatch through
+      the interface). `jsdetector_service.go:166`, `:170`, `:174`: the
+      rebind FUNC AS A STRUCT FIELD, `t.rebind(q)` on `jsTxQ`; all
+      four constructions (`:685`, `:788`, `:882`, `:1539`) pass
+      `rebind: s.db.Rebind`; the reader knows the threaded rebind only
+      as an `*ast.Ident` named `rebind` or a `.Rebind` selector, and a
+      lowercase field selector matches neither arm. ONE OBSERVATION for
+      the owner: the sibling `:178` (`jsTxQ.QueryRowContext`, the same
+      shape) is NOT among the five because the walker keys functions
+      by NAME and walks only the FIRST declaration of a duplicated name
+      (pass 3's `fn.body != fd.Body` returns before inspecting the
+      body): `QueryRowContext` is declared twice in the package
+      (`fpolicy_read.go:266` first, by file order), so `:178` is
+      hidden by the same blind spot; the list of five is partly an
+      artifact of that dedup.
+
+      THE FIFTY, by HEAD line. THE THREADS (R-LC-1): `triageRow(ctx,
+      tx, rebind, ...)` (`service.go:571`) -> `triageSubjectRow(ctx,
+      ...)`; `emit(ctx, tx, rebind, ...)` (`events.go:28`), its
+      statement `tx.ExecContext(ctx, rebind(...))` (`:36`); the 43
+      call sites pass `ctx` (`defects.go` 12, `custom_patterns.go` 9,
+      `defect_merge.go` 4, `manual_links.go` 4, `mutes.go` 4,
+      `retriage.go` 2, `overrides.go` 3, `fingerprint_aliases.go` 2,
+      `service.go` 2, `policy.go` 1); `breaker.go:81`
+      `breakerClose(ctx, org, producer, "manual")` ->
+      `breakerClose(ctx, ...)` (`:133`; its audit under `ctx`, `:140`);
+      `facts.go:222` (the spec's `:219`) `syncDetectorFacts(ctx, ...)`:
+      COMPUTE-ONLY CONFIRMED (the three sync detectors' `Detect` take
+      `_ context.Context` and touch no store, `detector.go:244`,
+      `:278`, `:321`; the writes are `SeedResultFingerprintsTx`'s,
+      `facts.go:57`), so the thread per the ruling (at HEAD the
+      shipped detectors ignore their context: the thread is the
+      request's for a detector that honours it). THE SUPPRESSIONS
+      (R-LC-2, design 3.2's shape verbatim): `retriage.go:172`,
+      `:234` (the kick's lifetime, the shutdown gap named);
+      `custom_backfill.go:101` (the manual cancel named: the run ends
+      through `CancelPatternBackfill`'s `run.cancel`, `:133`). THE TWO
+      OF TASK 8 (R-LC-4's family, `host.go:453`'s):
+      `jsdetector_service.go:992`, `jsrun.go:136`
+      `run := s.jsRunnerGet()`: the CPU pool is the service's own
+      lifetime, built once by `NewPool` (`script/pool.go:257`: its
+      `poolCtx` from a bare context, the workers `go p.worker(i)`) and
+      ended by `Service.Close` -> `closeJS` -> `Pool.Close`'s `stop`
+      (`service.go:256`, `jsdetector.go:549`, `pool.go:717`); a job's
+      context is `Run`'s own argument (`pool.go:344`, `pend.ctx`), the
+      request's at `:1003` and `:147`; `jsRunnerGet` has no context to
+      take (the pool is memoized on first use and shared by every
+      request; a request's context there would end the pool with it),
+      so the directive names the lifetime. No bare
+      `context.Background()` was written where a parent's values
+      matter: the one written (`plugindetector.go:336`, below) has no
+      parent.
+
+      THE RULINGS WHERE THE SPEC WAS SILENT (recorded for the review).
+      (1) `breakerClose`'s signature is compile-forced on its other
+      caller, `resetPluginProducerRecords` (`plugindetector.go:315`,
+      Z5), which is the Z1 residue's own chain (`routes_plugin.go:1285`
+      `s.tri.ResetPluginProducer(id)` -> `ResetPluginProducer`, `:351`
+      -> `:315` -> `:336`): the chain stays context-less as wave 1
+      left it (a cross-zone edit of the Z1 line was not confirmed at
+      this dispatch), and `:336` passes a bare context with a comment
+      naming the residue; the Z1 finding stays where it was (the key's
+      1). (2) `plugindetector_test.go:697` follows the signature
+      (compile-forced; not a fixture file; `ctx` already in scope).
+      (3) `add-retriage-hold-point` has NO directory under
+      `openspec/changes/` (active or archived) and no branch: no lane
+      holds `retriage.go`, and its four findings are paid here.
+      (4) M-C4 MEASURED: on a transaction begun under a live context,
+      `tx.ExecContext` with an already-cancelled context is refused by
+      the driver (`context.Canceled`), so the pin exists.
+
+      THE TEST (M-C4), `context_threads_test.go` (package `triage`,
+      the new file): `TestTriageHelpersRunOnGivenContext` (the
+      transaction begun under a live context, the helpers handed one
+      already cancelled: the error is the context's and no row lands,
+      for `emit` and `triageRow` each) and its control
+      `TestTriageHelpersRunOnALiveContext` (the same transaction on a
+      live context: both rows land and commit; the read pool sees
+      them). GREEN under race: `just testf 'TestTriageHelpersRunOn'
+      ./internal/triage 20m`, `ok ... 9.369s` (`mc4-green.log`). RED
+      UNDER THE MUTANTS, each planted alone and restored byte-identical
+      (`cmp`): `emit`'s statement on a bare context ->
+      `context_threads_test.go:61: M-C4 emit: ... got err=<nil>` and
+      `:73: 1 outbox row(s) landed under a cancelled context, want 0`
+      (`mc4-mutant1-emit-barectx.log`); `triageRow`'s -> `:64` and
+      `:79`, the same for the triage row
+      (`mc4-mutant2-triagerow-barectx.log`); in each run the control
+      leg passed. No test is owed at the breaker thread (the audit
+      goes through the audit hook, nil in the tests that do not
+      assert rows, and `breakerBlocks`'s read was a `QueryRowContext`
+      under the context it already had) nor at the seed (the shipped
+      detectors ignore their context).
+
+      THE ORACLES. M-C1: the lane's own JSON on the final tree
+      (`$HOME/.tmp-ci/lc5-after.json` and the final `lc5-after-final.json`, 1082 findings) holds ZERO
+      `contextcheck` or `noctx` finding in `internal/triage` or
+      `internal/importfmt`; `Report.Warnings` empty; no nolintlint
+      finding in the zone. `write` on the copy refused nothing
+      (`write.log`: `written: ... 1082 findings in 108 keys`); the
+      gate `LINT_BASELINE=$HOME/.tmp-ci/lc5-baseline.txt just lint`
+      GREEN: `lint-baseline: green: 1082 findings in 108 keys, none
+      above the baseline (/home/tobias/.tmp-ci/lc5-baseline.txt,
+      2026-12-03)` (`lint-after.log`). THE EVIDENCE DIFF (the copy
+      against the committed file, `evidence-diff.txt`): the
+      regenerated header line; `internal/triage contextcheck 50` ->
+      dropped; nothing else moved (`internal/triage gosec` 19 stays;
+      no gosec key lowered by a cross-class line). M-C7: `git diff
+      scripts/lint-baseline.txt` empty; the gate's verdict names the
+      copy. M-C8: a scratch void directive (`//nolint:contextcheck -
+      void probe //`, `breaker.go:81`) failed the guard before the
+      linter ran (`lint-baseline: void //nolint directive at
+      internal/triage/breaker.go:81 ...` then `RED: 1 void //nolint
+      directive(s), nothing linted`, `mc8-guard.log`), the file
+      restored byte-identical. M-C9: `just build` and `just vet`
+      clean, gofmt clean; the touched families by name (29 tests:
+      `Breaker|PluginReset|PluginCrashRespawn|PluginHostReload|PluginPerOrgBreaker|PluginAttachKeeps|JSRowID|Retriage|ReTriage|Backfill|TriageHelpers|FPProjectLayerRemoved|FingerprintPolicy`)
+      `ok ... 621.627s` (`mc9-touched-families.log`); THE WHOLE
+      PACKAGE ONCE, `just testf '.' ./internal/triage 45m` (372
+      tests): the single run was CUT TWICE at the ceiling on a loaded box (load 15 to 44 through the first: `FAIL ... 2700.861s`,
+      `TestPluginParkSweepAttachesThePluginFact` running at the cut,
+      `mc9-whole-package-cut-loaded.log`; load 10 to 23 through the
+      second: `FAIL ... 2701.018s`, `TestFingerprintPlanePrecedence`
+      running at the cut, `mc9-whole-package-cut2-loaded.log`), NO
+      `--- FAIL` line before either cut; the package was then run ONCE
+      IN FOUR ALPHABETICAL BATCHES, every test once, 372 of 372:
+      `^Test[A-F]` (102) `ok ... 1289.996s`, `^Test[G-J]` (51) `ok
+      ... 809.258s`, `^Test[K-P]` (130) `ok ... 1176.281s`, `^Test[Q-Z]`
+      (89) `ok ... 855.450s` (`mc9-batch-*-*.log`). The lint readings
+      were re-taken on the final bytes after one comment-only rewording
+      (`lint-after-final.log` the same green, `$HOME/.tmp-ci/lc5-after-final.json`
+      the same zero). The committed-tree battery remains the master's. The vocabulary gate
+      `vocab: OK`, 3021 files walked (`vocab.log`), the word 0 over the
+      diff and the new file; no em dash on an added line; `openspec validate
+      --strict` valid.
+
+      THE FILES TOUCHED: `internal/triage/` `breaker.go`,
+      `custom_backfill.go`, `custom_patterns.go`, `defect_merge.go`,
+      `defects.go`, `events.go`, `facts.go`, `fingerprint_aliases.go`,
+      `jsdetector_service.go`, `jsrun.go`, `manual_links.go`,
+      `mutes.go`, `overrides.go`, `plugindetector.go`, `policy.go`,
+      `retriage.go`, `service.go` (seventeen product files),
+      `plugindetector_test.go` (one line, compile-forced), the NEW
+      `context_threads_test.go`; this directory. Nothing outside Z5
+      edited.
+
+      THE RESIDUE (task 6, Z1 named): `routes_plugin.go:1285`
+      `s.tri.ResetPluginProducer(id)`; the thread:
+      `ResetPluginProducer(ctx, pluginID)` -> `resetPluginProducerRecords(ctx,
+      producer, path)` -> `breakerClose(ctx, ...)` at
+      `plugindetector.go:336` (the bare context and its comment go);
+      the five `plugindetector_records_test.go` call sites follow the
+      signature (compile-forced). Until then the key reads 1.
       (48 findings, 13 files): the two helpers take `ctx` first
       (`triageRow`, `emit`), the 43 call sites pass theirs (ten files;
       the counts in design 3.1), `breaker.go:82` (a thread),

@@ -330,7 +330,10 @@ func (s *Service) resetPluginProducerRecords(producer, path string) {
 	s.breakerMu.Unlock()
 	sort.Strings(orgs)
 	for _, org := range orgs {
-		s.breakerClose(org, producer, path)
+		// the enable's reset carries no request context here: ResetPluginProducer
+		// takes none at HEAD (fix-lint-context, task 6 threads it from the
+		// handler), so these audit rows run under a bare context, as before
+		s.breakerClose(context.Background(), org, producer, path)
 	}
 }
 

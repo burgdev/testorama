@@ -989,7 +989,7 @@ type jsPreviewPass struct {
 // error that is not a budget breach ends the pass (the caller's cancel,
 // an unusable sandbox, a rate limit — mapped to the port's error).
 func (s *Service) jsRunPreviewPass(ctx context.Context, org, code string, inputs []string, order []int) (*jsPreviewPass, error) {
-	run := s.jsRunnerGet()
+	run := s.jsRunnerGet() //nolint:contextcheck // the CPU pool is the service's own lifetime, built once here and ended by Service.Close (closeJS, Pool.Close's stop), never by a request; a job's context is Run's own argument, the request's (fix-lint-context, R-LC-4)
 	if run == nil {
 		return nil, errJSRuntimeUnavailable
 	}

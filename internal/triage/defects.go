@@ -697,7 +697,7 @@ func (s *Service) linkCaseTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequ
 		return fmt.Errorf("link case: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
-		if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+		if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 			"defectId": defectID, "change": "link", "caseId": caseID,
 		}); err != nil {
 			return err
@@ -758,7 +758,7 @@ func (s *Service) CreateDefect(ctx context.Context, actor, project, title, categ
 		d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
 		return nil, fmt.Errorf("create defect: %w", err)
 	}
-	if err := emit(tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectCreated, project, "", actor, map[string]any{
 		"defectId": d.ID, "title": d.Title, "category": d.Category, "state": d.State,
 	}); err != nil {
 		return nil, err
@@ -773,7 +773,7 @@ func (s *Service) CreateDefect(ctx context.Context, actor, project, title, categ
 			return nil, err
 		}
 	}
-	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor, firstNonEmpty(note, "created")); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, d.ID, "", actor, firstNonEmpty(note, "created")); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -914,7 +914,7 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 	}
 	d.State = to
 	d.UpdatedAt = now
-	if err := emit(tx, s.db.Rebind, seq, EventDefectStateChanged, d.ProjectID, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectStateChanged, d.ProjectID, "", actor, map[string]any{
 		"defectId": d.ID, "from": from, "to": to,
 	}); err != nil {
 		return err
@@ -922,7 +922,7 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 	if note == "" {
 		note = from + " → " + to
 	}
-	if err := triageRow(tx, s.db.Rebind, d.ProjectID, d.ID, "", actor, note); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, d.ProjectID, d.ID, "", actor, note); err != nil {
 		return err
 	}
 	_ = systemActor // reopen path logs through the triage row only
@@ -1013,7 +1013,7 @@ func (s *Service) BulkDefects(ctx context.Context, actor, project, action, to, c
 			}
 			if n, _ := res.RowsAffected(); n > 0 {
 				applied++
-				if err := triageRow(tx, s.db.Rebind, project, id, "", actor, firstNonEmpty(note, "category → "+category)); err != nil {
+				if err := triageRow(ctx, tx, s.db.Rebind, project, id, "", actor, firstNonEmpty(note, "category → "+category)); err != nil {
 					return 0, 0, err
 				}
 			}
@@ -1044,7 +1044,7 @@ func (s *Service) AddLink(ctx context.Context, actor, project, defectID, caseID 
 	if err := s.linkCaseTx(ctx, tx, seq, project, defectID, caseID, actor); err != nil {
 		return err
 	}
-	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, "link case "+caseID); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, defectID, "", actor, "link case "+caseID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1072,12 +1072,12 @@ func (s *Service) RemoveLink(ctx context.Context, actor, project, defectID, case
 		return notFound("link", caseID)
 	}
 	seq := ids.NewEventSequencer()
-	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": defectID, "change": "unlink", "caseId": caseID,
 	}); err != nil {
 		return err
 	}
-	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, "unlink case "+caseID); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, defectID, "", actor, "unlink case "+caseID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1143,12 +1143,12 @@ func (s *Service) AddScope(ctx context.Context, actor, project, defectID, typ, v
 		return fmt.Errorf("add scope: %w", err)
 	}
 	seq := ids.NewEventSequencer()
-	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 		"defectId": defectID, "change": "scope", "scope": typ + ":" + value,
 	}); err != nil {
 		return err
 	}
-	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, "add scope "+typ+":"+value); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, defectID, "", actor, "add scope "+typ+":"+value); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1175,7 +1175,7 @@ func (s *Service) RemoveScope(ctx context.Context, actor, project, defectID, sco
 	if n, _ := res.RowsAffected(); n == 0 {
 		return notFound("scope", scopeID)
 	}
-	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, "remove scope "+scopeID); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, defectID, "", actor, "remove scope "+scopeID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

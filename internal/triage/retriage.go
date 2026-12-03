@@ -169,7 +169,7 @@ func (s *Service) StartReTriage(ctx context.Context, actor, project, defectID, t
 	}}
 	s.retri[key] = run
 	s.retriMu.Unlock()
-	s.kickReTriageLane(actor, project, defectID, trigger, run, nil)
+	s.kickReTriageLane(actor, project, defectID, trigger, run, nil) //nolint:contextcheck // the retriage lane outlives the request and ends with its own pass, unreached by shutdown: the service has no root context at HEAD, so the shutdown gap is named, not closed (fix-lint-context, R-LC-2)
 	st := run.status
 	return &st, nil
 }
@@ -231,7 +231,7 @@ func (s *Service) StartFingerprintReTriage(ctx context.Context, actor, project, 
 	}, attachFps: fps}
 	s.retri[key] = run
 	s.retriMu.Unlock()
-	s.kickReTriageLane(actor, project, defectID, trigger, run, fps)
+	s.kickReTriageLane(actor, project, defectID, trigger, run, fps) //nolint:contextcheck // the retriage lane outlives the request and ends with its own pass, unreached by shutdown: the service has no root context at HEAD, so the shutdown gap is named, not closed (fix-lint-context, R-LC-2)
 	st := run.status
 	return &st, nil
 }
@@ -469,7 +469,7 @@ func (s *Service) runReTriage(ctx context.Context, actor, project, defectID stri
 		note := fmt.Sprintf("re-triage pass finished: %d occurrence(s) moved, %d attached (pattern change replayed over the project's failures)", moved, attached)
 		tx, err := s.db.Write.BeginTx(ctx, nil)
 		if err == nil {
-			if err = triageRow(tx, s.db.Rebind, project, defectID, "", actorOrSystem(actor), note); err == nil {
+			if err = triageRow(ctx, tx, s.db.Rebind, project, defectID, "", actorOrSystem(actor), note); err == nil {
 				err = tx.Commit()
 			}
 			if err != nil {
@@ -622,7 +622,7 @@ func (s *Service) retriageChunkTx(ctx context.Context, actor, project string, ba
 			   updated_at = ? WHERE id = ?`), id, id, now, id); uerr != nil {
 			return 0, 0, fmt.Errorf("re-triage recount %s: %w", id, uerr)
 		}
-		if eerr := emit(tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
+		if eerr := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, project, "", actor, map[string]any{
 			"defectId": id, "change": "re-triage",
 		}); eerr != nil {
 			return 0, 0, eerr

@@ -80,7 +80,7 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 		}
 		note += ")"
 	}
-	if err := triageRow(tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, d.ID, "", actor, note); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -177,7 +177,7 @@ func (s *Service) upsertDefectCustomTx(ctx context.Context, tx *sql.Tx, seq *ids
 		pid, d.ProjectID, messageRe, traceRe, d.ID, actor, now, now); err != nil {
 		return out, fmt.Errorf("create custom pattern: %w", err)
 	}
-	if err := emit(tx, s.db.Rebind, seq, EventDefectUpdated, d.ProjectID, "", actor, map[string]any{
+	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, d.ProjectID, "", actor, map[string]any{
 		"defectId": d.ID, "change": "pattern-override", "matchSource": MatchOverride,
 	}); err != nil {
 		return out, err
@@ -265,7 +265,7 @@ func (s *Service) ClearPatternOverride(ctx context.Context, actor, project, defe
 	if note == "" {
 		note = "pattern override cleared; computed fingerprint matching restored"
 	}
-	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, note); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, defectID, "", actor, note); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

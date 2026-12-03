@@ -215,8 +215,11 @@ func (s *Service) shapesOfResultTx(ctx context.Context, q factsQuerier, rebind f
 		return nil // a read failure must not fail the caller's release; the typed claims stay
 	}
 	if len(facts) == 0 {
+		// the seed is compute-only (the sync detectors write nothing; their
+		// facts are written by SeedResultFingerprintsTx), so it runs on the
+		// caller's context: a detector that honours it sees the request's end
 		out := make([]fpShape, 0, len(BuiltinFingerprintTypes))
-		for _, f := range s.syncDetectorFacts(context.Background(), FactSeedInput{
+		for _, f := range s.syncDetectorFacts(ctx, FactSeedInput{
 			ProjectID: in.project, ResultID: in.resultID, Status: in.status,
 			Message: in.message, Trace: in.trace, StableKey: in.stableKey,
 		}) {

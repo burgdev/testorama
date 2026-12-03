@@ -78,7 +78,7 @@ func (s *Service) breakerBlocks(ctx context.Context, q fpQuerier, org, producer 
 		// the manual reset: close + audit (the settings write itself is
 		// the existing admin surface's own audited row; this row records
 		// the breaker's observed transition)
-		s.breakerClose(org, producer, "manual")
+		s.breakerClose(ctx, org, producer, "manual")
 		return false
 	}
 	return nowMillis()-tripAt < s.cfg.DetectorBreakerCooldownMs
@@ -127,15 +127,18 @@ func (s *Service) breakerRecord(ctx context.Context, orgs []string, producer str
 	}
 }
 
-// breakerClose closes one circuit (the manual reset path).
-func (s *Service) breakerClose(org, producer, path string) {
+// breakerClose closes one circuit (the manual reset path) and audits the
+// transition under the caller's context: the row is written on the path
+// that closed the circuit (a match observing the operator's reset, or the
+// enable's own), never detached from it.
+func (s *Service) breakerClose(ctx context.Context, org, producer, path string) {
 	s.breakerMu.Lock()
 	if st := s.breakers[breakKey{org, producer}]; st != nil {
 		st.open = false
 		st.consecutive = 0
 	}
 	s.breakerMu.Unlock()
-	s.breakerAudit(context.Background(), "detector.breaker.reset", org, producer,
+	s.breakerAudit(ctx, "detector.breaker.reset", org, producer,
 		map[string]any{"path": path})
 }
 

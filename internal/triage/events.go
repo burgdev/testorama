@@ -20,10 +20,12 @@ const (
 // Actor values for system-driven actions (spec 01 actor grammar).
 const ActorSystem = "system"
 
-// emit writes one outbox row inside the caller's transaction. Ids come
-// from a per-transaction sequencer so consumers replaying by id see
-// exactly the order the transaction emitted (same discipline as ingest).
-func emit(tx *sql.Tx, rebind func(string) string, seq *ids.EventSequencer, typ, projectID, testRunID, actor string, payload map[string]any) error {
+// emit writes one outbox row inside the caller's transaction, on the
+// caller's context (the transaction was begun under it; the statement
+// says so too). Ids come from a per-transaction sequencer so consumers
+// replaying by id see exactly the order the transaction emitted (same
+// discipline as ingest).
+func emit(ctx context.Context, tx *sql.Tx, rebind func(string) string, seq *ids.EventSequencer, typ, projectID, testRunID, actor string, payload map[string]any) error {
 	if actor == "" {
 		actor = ActorSystem
 	}
@@ -31,7 +33,7 @@ func emit(tx *sql.Tx, rebind func(string) string, seq *ids.EventSequencer, typ, 
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(context.Background(), rebind(
+	_, err = tx.ExecContext(ctx, rebind(
 		`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
 		seq.Next(), typ, projectID, testRunID, actor, raw, nowMillis())

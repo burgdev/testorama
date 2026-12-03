@@ -385,7 +385,7 @@ func (s *Service) writeDefectResolution(ctx context.Context, actor, project, def
 		raw, nowMillis(), defectID, project); err != nil {
 		return nil, fmt.Errorf("save resolution override: %w", err)
 	}
-	if err := triageRow(tx, s.db.Rebind, project, defectID, "", actor, firstNonEmpty(note, "resolution override set")); err != nil {
+	if err := triageRow(ctx, tx, s.db.Rebind, project, defectID, "", actor, firstNonEmpty(note, "resolution override set")); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
