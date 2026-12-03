@@ -750,6 +750,7 @@ closeout is the opus cross-surface pass (task 5).
 - [ ] 4. ZONES D, F AND E (design 6; file-disjoint, E thin and
 
       STARTED (2026-12-03, the master): wave 3 on the tree at e4c292a5
+
       (A2) and 324635b5 (C); lanes D and F on GLM, visible, in their
       own clones on 324635b5; E alone after them, gated on pixel
       equality. THE RULING since C's landing: THE LANE'S LAST GATE IS
@@ -760,6 +761,11 @@ closeout is the opus cross-surface pass (task 5).
       `impl-anatomy-f.report.md`, the pairs under `_work/shots/`.
       gated; the master may run D beside F, then E alone). All wait
       for wave 3's landing.
+      LANE E OPENED (2026-12-03, the master, under the owner's "Yes" to
+      full width): beside F's fix round 2 (file-disjoint: E is the report
+      views, F the settings), on GLM; its four swaps gated on pixel
+      equality or E drops out (design 6, row E). The report owed at
+      `_work/briefs/impl-anatomy-e.report.md`.
    **4.D, the compare modes.** `CompareShell.vue` (`components/report/compare/`,
       D's by the carve-out) onto the two-row `TorPaneHeader`
       level 1 (the back link and `actions` on the top row, the h1

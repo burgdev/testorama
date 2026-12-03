@@ -4179,3 +4179,46 @@ ONE real regression (`internal/plugin/host.go:670`: `%w` of a nil
 `deathErr` prints `%!w(<nil>)` on a clean plugin exit; the other
 converted sites checked safe), the fix round on GLM (455b33f9). D's and
 F's sonnet code reviews dispatched (b92b23e4, d587455b).
+
+## THE OWNER RULED "YES" TO FULL WIDTH (2026-12-03, 09:40): six decisions, the master's proposals carried verbatim as rulings
+
+THE OWNER'S WORD (2026-12-03, verbatim, to the master's six proposals):
+"Yes". THE SIX, AS RULED:
+
+1. REVIEW TIERING (the ceiling was the Claude window: about four heavy
+   review lanes per five hours, cutting lanes three times today): a
+   FRESH-CONTEXT GLM CODE REVIEW is lawful for ROUTINE changes (the lint
+   waves, comment- and test-only fixes, the db-template helper); SONNET
+   reviews product code; OPUS reviews specs, UI, and the R9b/security
+   review. Hard rule 2's "(sonnet OR opus by complexity)" reads from
+   today as "sonnet, opus, or GLM by risk" under this ruling (AGENTS.md's
+   wording is the owner's to amend; this ledger line is the record).
+2. Q-M1 RULED (a): `config/cfgfile/file.go:631`'s `md.Undecoded()` loop
+   is written as THE SINGLE PASS it behaves as, no behaviour change, a
+   two-unknown-key test pinning it; "report every unknown key" is a
+   product item on this ledger.
+3. Q-M2 RULED (a): the two plugin constructors CARRY THE GIVEN LOGGER
+   (`plugin/dispatch.go:122`, `events.go:94`; the dead-letter warnings
+   go through the host's logger, not `slog.Default()`): a small spec,
+   `fix-plugin-logger-carry`, written today.
+4. THE THREE SERVER REDS OLDER THAN THE SESSION get one small spec,
+   `fix-server-red-set`: the rebind sweep's reader learns its three
+   shapes (a hoisted const, a pass-through parameter, a lowercase
+   struct-field rebind) and walks every same-named declaration; the
+   UI-paths pin stops catching assertion strings in the styleguide
+   fixtures and the golden gains `DELETE /api/v1/projects/*/grouping-presets`
+   (or the web's call is ruled); the suggestion-occurrences test is made
+   deterministic (red at 9c9aa34a, green at 8e500eb7, red again).
+5. THE BATTERY AND SLOT LEGS (`fix-race-battery-shape` tasks 5 and 8):
+   a one-hour window at the end of the day with no lane running; the
+   master clears the board first.
+6. R9b's ONE HAND-WRITTEN READ (`pluginRuleRowsTx`, a dynamic IN list)
+   against rule 4: REWRITTEN THROUGH `sqlc.slice()` (SQLite supports
+   it), no exception; the rewrite rides the change's final fix round
+   after its opus review; the A and W lanes do not build on its shape.
+
+RUNNING AT FULL WIDTH FROM HERE: the GLM lanes gosec Z5, gosec Z6,
+context Z7, anatomy E (beside F's fix round 2), the db-template helper,
+the two spec drafts (Q-M2's and the server red set's); the landings of
+D, resources Z7 and the Z3 comment fix; the archives of the two landed
+changes.

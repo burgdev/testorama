@@ -1065,6 +1065,12 @@ backticks, and is better described.
       killed.)
 
 - [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 18 findings, 11 files). THE SIX
+
+      STARTED (2026-12-03, the master): mechanical's and resources' Z7
+      on the tree (76ecc458; resources' landing at the tip); one lane on
+      GLM, visible, in its own clone on the branch tip; a fresh-context
+      GLM review (the owner's ruling of 2026-12-03, proposal 1). The
+      report owed at `_work/briefs/impl-lint-context-z7.report.md`.
       NAMED FILES' REMAINDER FIRST: `internal/auth/sessions.go:305`,
       `:309` (the reap detached: `context.WithoutCancel(ctx)`, the
       comment) and `:320` (`touchLastUsed(ctx, id)`:

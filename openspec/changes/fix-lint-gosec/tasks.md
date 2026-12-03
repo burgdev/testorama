@@ -833,6 +833,15 @@ backticks, and is better described.
       fresh-cache landing. THE Z3 HALF's fix round and re-read are owed.)
 
 - [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
+
+      STARTED (2026-12-03, the master): context's Z5 and Z6 on the tree
+      (cb8e1711, ec838711; the order law kept); two lanes on GLM,
+      visible, in their own clones on the branch tip. The reports owed at
+      `_work/briefs/impl-lint-gosec-z5.report.md` and
+      `impl-lint-gosec-z6.report.md`. THE OWNER'S RULING (2026-12-03,
+      "Yes" to the master's proposal 1): this wave's code review is a
+      FRESH-CONTEXT GLM REVIEW (routine class), sonnet for product code,
+      opus for specs, UI and the security review.
       (253 findings, 49 files; 25 product, 24 test): the G115 of
       `internal/importfmt/ziprange.go` (7: bounds checks against the
       archive's size and `MaxInt64`, the hostile archives of
