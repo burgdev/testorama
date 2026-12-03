@@ -4345,3 +4345,24 @@ DB-TEMPLATE HELPER IN (54c6d071 at ba00b0b6: one build for 64 askers
 under race, the key over the sorted migration set, the sweep, the
 refusals; its GLM review 272a5335 running; the three lanes open on its
 landing).
+
+## Five lanes closed by the reboot's wake, continued in their clones (2026-12-03, 16:00)
+
+THE REBOOT'S WAKE CLOSED FIVE LANES mid-work (E, context Z7, gosec Z5,
+R9b A and W: 'closed' at 15:40, their shells' children dead): their work
+survives in their clones (gosec Z5's code COMMITTED at 32f75651, one
+ahead, clean; the others' edits uncommitted in their working trees:
+context Z7 22 files, E 4, A 3, W 7). CONTINUATIONS dispatched within the
+cap of six (the owner's law), each finishing in its clone rather than
+redoing: gosec Z5 (bbcfb088), R9b A (ab47c2ed), R9b W (0b584597),
+context Z7 (1be9eb7e); E waits for a slot with Q-M1's fix round and
+the server-red-set spec draft. The db-template helper's GLM review
+(272a5335; the record `_work/briefs/code-review-db-template-helper.round1.md`)
+FIX-FIRST on two real findings (the sweep removes a LIVE root in its
+maker's pre-lock window, proven end to end with a widened window; the
+static pin blind to an aliased or dot import): the fix round b5549272.
+THE Q-M2 IMPLEMENTATION IN (5b9cc2c6 at 06b34a21): its sonnet review
+edcd2655 running (product code). The Docusaurus warning the owner
+pasted (`onBrokenMarkdownLinks` deprecated for v4) is a docs-config
+deprecation, not a failure: a micro fix queued with the next docs
+change.
