@@ -4962,3 +4962,20 @@ landing train and its readings, the micro change's review, the lint
 classes' held-files tasks, the anatomy closeout. THE OWNER'S QUEUE,
 unchanged: the NOTICE wording for the repo-layout landing; R9b's
 A-R3-2; the db-template table when the landing train reports.
+
+## The micro change archived; a landing defect of R9b's routed to its fix round (2026-12-04, 04:55)
+
+FIX-MICRO-2026-12-04 ARCHIVED (8fd07f65; the GLM review APPROVED-WITH-
+FOLDS, 22483c61: lineage A true on the landed tree, 79 of 79 specs;
+lineage B byte for byte as merged, three mutants red; the re-pin digits
+only, 47 cites re-read). Three verbatim folds landed (d1221007 the More
+trigger's label in the sheet's new order; 9c96cecf and c25f00fb two
+citations annotated: the fold script stopped twice on a line-end habit
+of mine, each miss caught and committed as a follow-up). FOUND AT HEAD
+BY THE REVIEWER, a landing defect of R9b's: `scripts/docs-versions-
+check.mjs` fails (zone S at ad14ee5b regenerated the canonical OpenAPI
+spec without the dated copy `2026-11-09.json`; the strict docs build
+stops there until it is re-cut; the alpha ruling applies: the dated
+copy is re-cut with each change). ROUTED to R9b's UI fix round 4
+(90a4c0de): the re-cut, the check green, the strict docs build green,
+its own commit.
