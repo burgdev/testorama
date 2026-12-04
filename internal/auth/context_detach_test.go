@@ -21,7 +21,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +28,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // probeKey names the value the tests plant on the request's context.
@@ -92,20 +92,18 @@ type recordedDB struct {
 	records <-chan stmtRecord
 }
 
-// openRecordedDB opens and migrates the scratch database, then replaces
-// its write pool with the recorded one over the same file (the read pool
-// stays the db package's own).
+// openRecordedDB opens the scratch database, a copy of the template the
+// binary migrated once (openspec add-db-template-fixture, design 2 and 6),
+// then replaces its write pool with the recorded one over the same file
+// (the read pool stays the db package's own).
 func openRecordedDB(t *testing.T, match func(query string) bool) *recordedDB {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "auth-context.db")
+	path := dbtemplate.Copy(t, t.TempDir(), "auth-context.db")
 	d, err := db.Open(context.Background(), "sqlite://"+path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	// The driver database/sql registered under "sqlite": opened once for
 	// its Driver(), never connected.
 	dsn := "file:" + path + "?_pragma=busy_timeout(30000)&_pragma=foreign_keys(ON)&_txlock=immediate"

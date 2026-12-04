@@ -25,12 +25,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // z7StepSeam names one read (a predicate on its text) and the step at
@@ -141,19 +141,17 @@ func z7ReadDSN(path string) string {
 		"&_pragma=mmap_size(134217728)"
 }
 
-// z7DB opens a migrated SQLite DB on a temp file; the DB and the file's
-// path (z7ArmRead rebuilds the read pool's DSN from it).
+// z7DB opens the test's own database, a copy of the template the binary
+// migrated once (openspec add-db-template-fixture, design 2 and 6); the DB
+// and the copy's path (z7ArmRead rebuilds the read pool's DSN from it).
 func z7DB(t *testing.T) (*db.DB, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "z7.db")
+	path := dbtemplate.Copy(t, t.TempDir(), "z7.db")
 	d, err := db.Open(context.Background(), "sqlite://"+path)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	return d, path
 }
 

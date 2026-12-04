@@ -4,20 +4,22 @@ import (
 	"github.com/burgdev/testorama/internal/model"
 
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
+// testDB hands the test its own database: a copy of the template the
+// binary migrated once (openspec add-db-template-fixture, design 2 and
+// 6), opened through db.Open with no Migrate. The copy is as a fresh
+// Migrate leaves a file, the migrations' own rows included; a test's
+// rows go into its copy, never into the template.
 func testDB(t *testing.T) *db.DB {
 	t.Helper()
-	d, err := db.Open(context.Background(), "sqlite://"+filepath.Join(t.TempDir(), "auth.db"))
+	d, err := db.Open(context.Background(), "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "auth.db"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
