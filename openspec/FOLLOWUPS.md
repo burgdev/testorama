@@ -5190,3 +5190,18 @@ works untracked (typos-lsp finds it by walking up) but every lane works
 in a fresh clone, where an ignored file does not exist: COMMIT it (the
 fix-typos-dictionary change under review carries it tracked); the same
 for a `.pi-lens.json`.
+
+R9b's fix round 5, the CODE: sonnet round 6 APPROVED-WITH-FOLDS
+(cfdd123b; `_work/briefs/code-review-plugin-supplied-rules.round6.md`):
+no logic defect; three mutants re-planted (the reactivate flag back to
+true: pins 1 and 2 and the Postgres twin red; the `:797` guard dropped:
+pins 1 and 2 red; four web mutants each red on its own pins); the
+delete-strip extension sound and inside the focus law; lint 39 in 14,
+the web check's two allowed reds and the docs build read from the
+lane's logs. ONE VERBATIM FOLD for the landing (F1: design entry 5's
+trailing clause is the master's suggestion the owner approved, not his
+literal words). ROUTED to the next micro: the delete strip's focus
+return and `onDeleted`'s focus on the toggle unpinned; `cancelStrip`
+can aim at a commit verb gone disabled (focus would fall to the body
+if a draft turned invalid while armed). The round lands when opus's
+UI verdict is in (dc6c2195).
