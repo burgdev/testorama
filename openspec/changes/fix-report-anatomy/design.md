@@ -184,14 +184,18 @@ keeps its line count or loses one. Measured:
 - **one measured demo cell grows**: `live-run-44` (finished by timeout)
   at 390, its sub row from one line to two, the head 120 to 140 px
   (+20); the other exception cells keep their line counts;
-- by arithmetic, the floor is about 86 px at 1440 and 110 at 390 (the
-  name width at which the id fits beside the chip and the control; the
-  control's frame around its name is 108.1 px with the manual badge):
-  a resting run's manual milestone name of about 86 to 122 px at 1440
-  (110 to 146 at 390; about 15 to 21 characters, "Release 2026.12.1"
-  is 17) is on one line today and stays on one line after, its name
-  yielding at most the 36 net px; a wider name wraps today already;
-  task 5.1 recomputes these boundaries from the real id's logged width.
+- by arithmetic, the floor follows the WIDEST verdict chip (the chip's
+  width follows its word: failed 52, passed and broken 60, skipped 64,
+  unknown 72, no results 76 measured, 78 by the code review): after the
+  widest chip, the id (80 px, measured at every width) and the control's
+  frame (108.1 px with the manual badge), the 342 px row at 1440 leaves
+  342 - 78 - 16 - 80 - 108.1 = 59.9 px of name and the 366 px row at 390
+  leaves 83.9: the floor is ONE value, 59 px (fix round 1; the first
+  figure, 85 px, was measured with the "failed" chip alone and let the id
+  add a line on every other verdict). A smaller basis costs the narrower
+  chips nothing: the control still grows to the line's leftover. A manual
+  milestone name wider than the leftover is ellipsized and one line
+  before stays one line after; a wider name wraps today already.
 
 RULING E1 (the opus review, round 1): the id never adds a line. A sub
 row on one line before this change is on one line after, on every run,
@@ -212,7 +216,8 @@ the break at its frame plus the floor and grows back to its natural
 width (for example `flex: 1 1 <frame + floor>; min-width: 0;
 max-width: max-content`, its trigger and name free to shrink), and
 the floor is ONE name width at every width: the smaller of the
-measured pair (about 86 px), recomputed by task 5.1.
+measured pair, taken after the widest verdict chip (59 px, the fix
+round's figure; see the arithmetic above).
 
 ## 6. The pixel gate's law for this view
 

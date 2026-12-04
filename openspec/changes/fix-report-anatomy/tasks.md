@@ -58,7 +58,7 @@ before cells are shot on that tree.
       DONE: `TestRunReportView.vue` lifecycle item `v-else-if="run && run.lifecycle !== 'finished'"`.
       DONE: `TorEntityId kind="run" :id="testrunId"`, last child of `.rp-sub`; no host rule on it.
       DONE: `web/tests/reportHeadSubRow.spec.ts` (8 pins), RED first (`fra-logs/pins-red-1.log`: 5 failed), green after (`pins-green-1.log`); the six pin mutants red (`fra-logs/mutants/m-*.log`).
-      DONE: `MilestoneCombobox.vue` `.mst-combo.compact` rules (basis = frame 108.1 + floor 85 px, `min-width: 0; max-width: max-content`, trigger and name free to shrink). The floor is 85, not 86: the real id is 80 px at every width, so the 1440 row leaves 342-52-16-80-108.1 = 85.9 px and 86 broke the line by 0.1 px (the first AFTER probe: band cell +20). Band cell: head equal, name 85.9 px ellipsized of 107.4, title keeps the full name.
+      DONE: `MilestoneCombobox.vue` `.mst-combo.compact` rules (basis = frame 108.1 + floor, `min-width: 0; max-width: max-content`, trigger and name free to shrink). FIX ROUND 1: the floor is **59 px**, after the WIDEST verdict chip (failed 52, passed/broken 60, skipped 64, unknown 72, no results 76 measured; 78 by the review): 342-78-16-80-108.1 = 59.9 at 1440 (83.9 at 390). The first figures, 86 (the spec) and then 85 (task 5.1), were measured with the "failed" chip alone and let the id add a line (head 144.5 to 164.5 at 1440) on a passed, broken or skipped band run. Band cells per verdict word (the run detail's verdict patched on the wire, the real chip renders the word), failed, passed, broken, skipped, unknown, no results, unstable at 1440, 820, 390 in both themes: head and strip top equal to BEFORE, or smaller where BEFORE wrapped (unknown, unstable, no results at 1440: 165 to 144.5); name ellipsized to 85.9 (failed), 77.9 (passed, broken), 73.9 (skipped), 65.9 (unknown), 61.9 (no results) at 1440. Pin: `reportHeadSubRow.spec.ts` "the floor leaves the widest chip, the id and the frame their room" (red at 85, green at 59); mutant "the floor back at 85": band cell 1440 passed/broken/skipped 144.5 to 164.5.
 
 ## 3. The three equal swaps and the INTERIM rules
 
@@ -90,7 +90,7 @@ before cells are shot on that tree.
       `text-transform: capitalize` in a scratch copy of the view),
       each restored and the restore's checksum logged; the anatomy
       block green with the report listed.
-      PARTLY: the report joins `MIGRATED_VIEWS`; L27 and L36 plants red (`fra-logs/mutants/l27-rp-title.log`, `l36-capitalize.log`), restored (md5 00ef8eb4). OWED TO THE LANDING: the tip carries no `ANATOMY_EXEMPT` entry (anat5 not committed), so the lift (remove the entry) is applied where anat5 lands.
+      DONE (fix round 1: the anatomy closeout had landed with the report exempt): the report's `ANATOMY_EXEMPT` entry and its two lines in `designSystemLaw.fixtures.spec.ts` ("the lists, pinned") are deleted, the three stale reasons reworded; the law spec 96 passed and the fixtures spec 43 passed (`fra-logs/fix1-law.log`, `fix1-fixtures.log`); the closeout prints "31 page view(s); 19 migrated, 12 exempt; 0 missing, 0 unknown" (18 and 13 before the lift). L27 and L36 plants red (`fra-logs/mutants/l27-rp-title.log`, `l36-capitalize.log`), restored.
 
 ## 5. The pixel gate
 
@@ -132,7 +132,7 @@ before cells are shot on that tree.
 - [x] 6.2 Copy laws: no em dash in the touched UI copy; the vocabulary
       gate green (testrun, testcase); the status word lowercase.
       DONE with named exceptions: slice green but the two allowed reds (`mobileReportCompact`, `reportBackNavigation`); journeys 89 passed / 2 failed, both in `audit-cells.e2e.ts` and both red on the BEFORE tree too (`fra-logs/journey-ab-before.log`); `dev web lint` 0 errors (the view's indent warnings fixed by `eslint --fix`, whitespace-only); the `report-*` visual baselines are NOT refreshed: they fail on the BEFORE tree with the same magnitude (40524 px vs 41150), stale against this machine, so refreshing them would bake unrelated drift (the master's call at the quiet window).
-      DONE: no em dash in the touched UI copy, 'launch' absent from the diff, the status word lowercase (the two `capitalize` lines gone).
+      DONE: no em dash in the touched UI copy, the vocabulary gate green (the forbidden word absent from the diff), the status word lowercase (the two `capitalize` lines gone).
 
 ## 7. Reviews and landing (the master)
 
