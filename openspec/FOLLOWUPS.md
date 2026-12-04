@@ -5219,7 +5219,7 @@ headings above read "09:05" and "09:25" by counted time; the box read
 load 0.8, the governor still `powersave`, the demo 200, the inhibitor
 held, the tree clean and pushed.
 
-## The typos dictionary approved with folds; its fix round open (2026-12-04, 08:20)
+## The typos dictionary approved with folds; its fix round open (2026-12-04, about 08:10)
 
 FIX-TYPOS-DICTIONARY: the GLM review APPROVED-WITH-FOLDS, 0 fix-first
 (0d93d100; `_work/briefs/code-review-typos-dictionary.round1.md`): the
@@ -5237,3 +5237,32 @@ under-test table split per file; the repo's own `VENDORED.md` no
 longer hidden), five verbatim (F4 to F8). FIX ROUND 1 to the parked
 lane (97d84072) with one count re-run as its oracle; the landing
 follows.
+
+## Two landings: R9b's fix round 5 and the repository layout (2026-12-04, 08:20 by the box clock)
+
+R9B FIX ROUND 5 LANDED (b60d234c the pin, 7cccba1b the ruling's fix,
+7ef65ab3 the three page items, 9c41165a the record; the folds 52a6bcdb):
+sonnet round 6 APPROVED-WITH-FOLDS (three mutants red on their pins,
+the Postgres twin ran) and opus UI round 6 APPROVED-WITH-FOLDS (90 of
+90 keyboard-only focus checks in six contexts; the switched-off
+adoption draws nothing misleading) on the landed tree; the folds: the
+ruling's attribution (the trailing clause is the master's suggestion
+the owner approved) and the editor's main button without the inset ring
+(opus's probe shots under `ui-r9b6`); build, vet, lint once at 39 in
+14, the ruling's pins green. ROUTED to the next micro: eight other
+filled main buttons with the same invisible ring (the detector and
+detection-policy screens), the create editor dropping focus to the
+body, the delete strip's and `onDeleted`'s focus unpinned,
+`cancelStrip` aiming at a disabled verb. THE REPO LAYOUT LANDED
+(8c12dc74 the layout, a8d37d04 the pin's fix, bb692d40 the owner's
+licence wording): the landing train's three commits cherry-picked
+clean onto the tip (no textual conflict; each auto-merge verified an
+exact union; the two `write()` reasons in `gendocs-cli` following the
+move, confirmed); `docs/` deleted with its stale staged pages removed
+from this checkout, `sdk/` gone, the examples under `examples/plugins`;
+NOTICE, README, PRODUCT and SECURITY carry the owner's wording; the
+layout pin OK over 4347 indexed files; build, vet, lint once at 39 in
+14; the vocabulary gate now walks 3047 files. The demo rebuilt. OPEN:
+the committed-tree battery (A9) on the landed tree, and the lint
+program's last pass over the held files (39 findings in three classes);
+then the archives.
