@@ -740,6 +740,11 @@ func (f *fakePluginHost) DetectorSnapshot() *plugin.DetectorSnapshot   { return 
 func (f *fakePluginHost) DetectorProviders() []plugin.DetectorProvider { return nil }
 func (f *fakePluginHost) SpawnEpoch(string) int64                      { return 1 }
 
+// IsPluginRunning: the double answers running for every id — these
+// tests carry no plugin rule rows, so the rules pass's filter never
+// reads it; the stub in plugin_rules_test.go answers per id.
+func (f *fakePluginHost) IsPluginRunning(string) bool { return true }
+
 // TestPluginAdversaryH1EndStateThreeHangsDisableAndFallBackImmediately
 // — H1's end state at the triage side (task 5): three consecutive hangs
 // open the host breaker (for every org), the plugin reads `disabled`,

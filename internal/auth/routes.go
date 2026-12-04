@@ -285,6 +285,19 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "preview")),
+		// plugin rules (add-plugin-supplied-rules, R-R6 and R-R10): the two
+		// human verbs ride defects:write like the authoring surface; the
+		// opt-in read rides defects:read and is listed BEFORE the {id} read
+		// (the defects/timeline precedent: ResolveRoute takes the first
+		// match and {id} would take the literal); the opt-in write rides
+		// plugins:write AT THE PROJECT PLANE — the project admin's flat
+		// wildcard grants it there and no other project role carries it
+		// (REVIEW ROUND 1, Q-R3). The plugin-id segment is the pID token
+		// (ResolveRoute treats only its listed tokens as params: FIX 9c).
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", pID, "accept")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("custom-patterns", pID, "revoke")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "plugin-opt-ins")),
+		spSegs(http.MethodPut, Scope{"plugins", "write"}, KindProject, proj("custom-patterns", "plugin-opt-ins", pID)),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("custom-patterns", "{id}")),
 		spSegs(http.MethodPatch, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}")),
 		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("custom-patterns", "{id}")),

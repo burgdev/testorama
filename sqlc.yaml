@@ -72,6 +72,7 @@ sql:
       - "internal/db/migrations/00057_retire_override_columns.sqlite.sql"
       - "internal/db/migrations/00058_async_detector_substrate.sqlite.sql"
       - "internal/db/migrations/00059_js_detectors.sqlite.sql"
+      - "internal/db/migrations/00060_plugin_rules.sql"
     queries: "internal/db/queries"
     gen:
       go:

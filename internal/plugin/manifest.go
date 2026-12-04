@@ -128,8 +128,9 @@ type Manifest struct {
 	// the distinct unavailable error); the registration-time
 	// format.describe must stay within this set. Min-protocol gate:
 	// required when the manifest's api range includes 1.1.0 and the
-	// capability is declared (a 1.0.0-only plugin registers through the
-	// deprecated importFormats.list instead — no key needed).
+	// capability is declared (a 1.0.0-only range needs no key — but since
+	// plugin API 1.3.0 the host refuses at spawn a format plugin that
+	// negotiates below 1.1.0: the 1.0.x registration adapter is gone).
 	Formats []string `yaml:"formats"`
 	// Scopes declares the Testorama API scopes the plugin will need once
 	// tokens exist (slice 2); registry-checked (each scope's resource
@@ -153,6 +154,15 @@ type Manifest struct {
 // idPattern: identifier-shaped with optional dots (reverse-DNS style);
 // no spaces, no slashes, no case mixing that breaks file systems.
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)*$`)
+
+// ValidPluginID reports whether id is a well-formed plugin id (the
+// manifest id law: lowercase alphanumerics and dashes, dotted
+// reverse-DNS segments, e.g. testorama.hello). THE ONE validator: the
+// manifest loader refuses through it, and every surface that takes a
+// plugin id from a caller — the opt-in PUT handler of
+// add-plugin-supplied-rules (task 4) — checks through it too, so no
+// second spelling of the law can drift from the manifest's.
+func ValidPluginID(id string) bool { return idPattern.MatchString(id) }
 
 // LoadManifest reads and validates plugin.yaml from a plugin directory.
 func LoadManifest(dir string) (Manifest, error) {
@@ -181,7 +191,7 @@ func LoadManifest(dir string) (Manifest, error) {
 // 1.3.0) or canonical role:resource[.qualifier] names; after Validate,
 // m.Capabilities holds the canonical set (HasCapability accepts both).
 func (m Manifest) Validate() error {
-	if !idPattern.MatchString(m.ID) {
+	if !ValidPluginID(m.ID) {
 		return fmt.Errorf("id %q must match %s (e.g. testorama.hello)", m.ID, idPattern.String())
 	}
 	if m.Version == "" {
@@ -265,7 +275,35 @@ func (m Manifest) Validate() error {
 			seenFmt[fid] = true
 		}
 	}
+	if err := m.validateRulesCapability(); err != nil {
+		return err
+	}
 	return m.validateDetectors()
+}
+
+// validateRulesCapability is the manifest-path half of
+// provider:triage.rules (add-plugin-supplied-rules): the capability has
+// NO manifest key (the rules are the plugin's runtime content, free to
+// change between versions without a manifest edit), so the manifest
+// checks one thing — the api range must be able to speak 1.3.0, the
+// plugin API the wire method appeared in (the detectors: gate's
+// precedent). A plugin whose range stops below 1.3.0 could never be
+// asked, so the declaration is a mistake worth refusing at load, naming
+// the minor. The registry check itself (an unknown capability name)
+// already ran over m.Capabilities above.
+func (m Manifest) validateRulesCapability() error {
+	if !m.HasCapability(CapTriageRules) {
+		return nil
+	}
+	rng, err := parseSemRange(m.API)
+	if err != nil {
+		return nil // Validate already refused the unparseable range
+	}
+	v13, _ := parseSemver("1.3.0")
+	if !rng.matches(v13) {
+		return fmt.Errorf("capabilities: %q needs an api range including 1.3.0 (the plugin API it appeared in); api is %q", CapTriageRules, m.API)
+	}
+	return nil
 }
 
 // detectorIDShapeRe pins a detector id; detectorTypeShapeRe pins the

@@ -211,6 +211,15 @@ type CustomPattern struct {
 	CreatedAt      int64
 	UpdatedAt      int64
 	Active         int64
+	ProposedBy     string
+	RuleKey        string
+	ContentHash    string
+	Lifecycle      string
+	AcceptedBy     string
+	AcceptedAt     *int64
+	RevokedBy      string
+	RevokedAt      *int64
+	RevokedKind    string
 }
 
 type Dashboard struct {
@@ -722,6 +731,15 @@ type PluginRegistration struct {
 	ConfigHash   string
 	Enabled      int64
 	RegisteredAt int64
+}
+
+type PluginRuleOptin struct {
+	ProjectID string
+	OrgID     string
+	PluginID  string
+	AutoMerge int64
+	SetBy     string
+	SetAt     int64
 }
 
 type PluginState struct {

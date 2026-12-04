@@ -339,8 +339,9 @@ func TestUpgrade00059MidFileCrashResumes(t *testing.T) {
 	if v, err := provider.GetDBVersion(ctx); err != nil || v != 58 {
 		t.Fatalf("after the Up crash: version=%d err=%v, want 58", v, err)
 	}
-	// the re-run converges — no manual repair, no "already exists"
-	if _, err := provider.Up(ctx); err != nil {
+	// the re-run converges — no manual repair, no "already exists" (to
+	// 00059's own top: later files are each their own cycle test's)
+	if _, err := provider.UpTo(ctx, 59); err != nil {
 		t.Fatalf("re-run after the Up crash (resumability): %v", err)
 	}
 	if n := count(t, d, `SELECT COUNT(*) FROM sqlite_master WHERE name IN ('js_detectors','js_detector_generations','trg_js_detector_generations_immutable','uq_js_detectors_key','ix_js_detectors_suffix','uq_js_detector_generations_active','ix_js_detector_generations_detector')`); n != 7 {

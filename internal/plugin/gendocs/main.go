@@ -73,7 +73,7 @@ func renderMarkdown(doc plugin.DocDocument) string {
 	b.WriteString("- `initialize` carries the host's CURRENT version (`api`) and, since 1.1.0, its full range (`apiRange`).\n")
 	b.WriteString("- The plugin returns the version it WILL speak, inside both ranges; the host accepts it and speaks exactly that version (1.0.0's exact echo survives as the 1.0.0-era plugin's natural answer).\n")
 	b.WriteString("- The wire ignores unknown fields in BOTH directions; the manifest stays strict (`KnownFields`); new manifest keys ship behind a min-protocol gate.\n")
-	b.WriteString("- Deprecations last TWO protocol minors (`importFormats.list`).\n\n")
+	b.WriteString("- Deprecations last TWO protocol minors, then the method is removed: a plugin that would still need it is refused at spawn with the removal named.\n\n")
 
 	b.WriteString("## Capability grammar\n\n")
 	b.WriteString("Every capability is `role:resource[.qualifier]`. Roles are delivery semantics: **provider** (host-initiated request/response supplying a capability), **hook** (in-line pipeline participation, can alter or veto, carries a fail policy), **observer** (fire-and-forget with an ack).\n\n")

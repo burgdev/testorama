@@ -113,6 +113,16 @@ type Options struct {
 	// last-described generation). It runs on the plugin's supervise
 	// goroutine and must not block.
 	OnDetectorDescribe func(DetectorDescribeEvent)
+	// OnDetectorRules, when set, is called once per process spawn that
+	// REACHED RUNNING with a validated detector.rules answer (an empty
+	// list included: a plugin that proposes nothing this spawn is booked
+	// as the no-op it is), after the describe hook and the state
+	// transition — never for a spawn that fails at any step, and never on
+	// a refused answer, which is AuditRulesRejected: the seam the
+	// server's per-project proposal booking rides (add-plugin-supplied-
+	// rules, R-R2 and R-R8). It runs on the plugin's supervise goroutine
+	// and must not block (a non-blocking hand-off to a drainer).
+	OnDetectorRules func(DetectorRulesEvent)
 }
 
 // Host owns every plugin process. Construct with NewHost, then Load,
@@ -227,10 +237,12 @@ type pluginState struct {
 	consecTO int // consecutive call timeouts (reset by any success)
 	proc     *proc
 	upSince  time.Time // when the current process came up (streak reset)
-	formats  []ImportFormat
-	// descriptors are the format.describe answers (plugin API ≥ 1.1);
-	// for 1.0.x plugins they stay nil and `formats` carries the legacy
-	// importFormats.list shapes instead (one-cycle compat adapter).
+	// formats carries every registered format as its id/name pair (the
+	// Host.ImportFormats aggregation); descriptors are the full
+	// format.describe answers (plugin API ≥ 1.1.0 — the only registration
+	// surface since 1.3.0: a format plugin negotiating below 1.1.0 is
+	// refused at spawn, the removed 1.0.x adapter's replacement).
+	formats     []ImportFormat
 	descriptors []FormatDescriptor
 	// negotiated is the plugin API version agreed at handshake ("" =
 	// 1.0.0-era / not yet handshaken).
@@ -248,6 +260,13 @@ type pluginState struct {
 	// with the plugin state — a removed plugin or a changed manifest is a
 	// new state on reload — and the next valid describe replaces it.
 	lastDescribe []DetectorDescriptor
+	// rules is the CURRENT process's validated detector.rules answer
+	// (add-plugin-supplied-rules): nil before the answer, after a refusal
+	// and once the process is gone — a rules set belongs to the process
+	// that answered it, like the describe. An empty, non-nil slice is a
+	// plugin that answered {"rules": []} (a valid answer: it proposes
+	// nothing this spawn); nil is "not asked or refused".
+	rules []RuleProposal
 	// stopping is set the moment the HOST begins ending this plugin's
 	// process deliberately (design 2.1, THE SENT CONTRACT: an operator's
 	// disable, a reload, the server's stop) — BEFORE the shutdown notice
@@ -629,8 +648,10 @@ func (p *pluginState) supervise(gen uint64) {
 		}
 		// The describe hook fires HERE and only here: the spawn succeeded
 		// and the plugin is Running, so the generation bookkeeping never
-		// runs for a spawn that failed at any step.
+		// runs for a spawn that failed at any step. The rules hook follows
+		// it under the same law (notifyDetectorRules).
 		p.notifyDetectorDescribe()
+		p.notifyDetectorRules()
 		// Serve until death or stop.
 		select {
 		case <-p.stopCh:
@@ -746,11 +767,14 @@ func (p *pluginState) spawnAndHandshake(gen uint64) (*proc, error) {
 	}
 	p.setNegotiated(pr.NegotiatedAPI())
 	// Registration hooks: import formats are collected once at start.
-	// Plugin API ≥ 1.1 speaks format.describe (the descriptor surface:
-	// id, name, priority, hints); 1.0.x plugins keep the deprecated
-	// importFormats.list (one-cycle adapter, removed at 1.3.0).
+	// Plugin API ≥ 1.1.0 speaks format.describe (the descriptor surface:
+	// id, name, priority, hints) — the ONLY registration surface since
+	// 1.3.0: the 1.0.x adapter for the deprecated id/name call is gone
+	// (the deprecation law's due removal, MethodDeprecationsRemovedIn),
+	// and a format plugin that negotiates below 1.1.0 is refused here,
+	// permanently, with the removal named.
 	if p.manifest.HasCapability(CapResultsFormat) {
-		if pr.NegotiatedAPI() != "" && NegotiatedAtLeast(pr.NegotiatedAPI(), "1.1.0") {
+		if NegotiatedAtLeast(pr.NegotiatedAPI(), "1.1.0") {
 			raw, err := pr.call(ctx, MethodFormatDescribe, map[string]any{})
 			if err != nil {
 				return fail(fmt.Errorf("plugin %s: %s: %w", p.manifest.ID, MethodFormatDescribe, err))
@@ -783,15 +807,16 @@ func (p *pluginState) spawnAndHandshake(gen uint64) (*proc, error) {
 			p.setDescriptors(out.Formats)
 			p.setFormats(legacy)
 		} else {
-			raw, err := pr.call(ctx, MethodImportFormatsList, map[string]any{})
-			if err != nil {
-				return fail(fmt.Errorf("plugin %s: %s: %w", p.manifest.ID, MethodImportFormatsList, err))
-			}
-			var out importFormatsResult
-			if err := json.Unmarshal(raw, &out); err != nil {
-				return fail(&ProtocolError{PluginID: p.manifest.ID, Detail: fmt.Sprintf("%s result is not valid JSON: %v", MethodImportFormatsList, err), Stderr: pr.StderrTail()})
-			}
-			p.setFormats(out.Formats)
+			// The deprecation's due removal (add-plugin-supplied-rules,
+			// R-R2): the host no longer serves the 1.0.x id/name
+			// registration call, so a format plugin that negotiated below
+			// 1.1.0 can never register — refused permanently, the removal
+			// named (errors.go), never a call to a method that is gone.
+			return fail(&DeprecatedMethodRemovedError{
+				PluginID: p.manifest.ID, Capability: CapResultsFormat,
+				Method: "importFormats.list", RemovedIn: MethodDeprecationsRemovedIn,
+				Negotiated: pr.NegotiatedAPI(), Needs: "1.1.0",
+			})
 		}
 	}
 	// Detector registration (plugin API >= 1.2.0, once per spawn): the
@@ -809,6 +834,20 @@ func (p *pluginState) spawnAndHandshake(gen uint64) (*proc, error) {
 			}
 		} else {
 			h.log.Warn("plugin: declares provider:triage.detector but negotiated a plugin API below 1.2.0; detector.describe is never called, and its types stay unavailable until it speaks 1.2.0",
+				"plugin", p.manifest.ID, "api", pr.NegotiatedAPI())
+		}
+	}
+	// Rules (plugin API >= 1.3.0, once per spawn, after the detector
+	// block: add-plugin-supplied-rules, R-R2). A plugin that declares the
+	// capability but negotiated below 1.3.0 is never asked (a warning,
+	// the detector block's shape): it proposes nothing until it speaks
+	// 1.3.0. A refused answer NEVER fails the spawn (registerRules audits
+	// it and stores nothing): the plugin keeps its other capabilities.
+	if p.manifest.HasCapability(CapTriageRules) {
+		if NegotiatedAtLeast(pr.NegotiatedAPI(), "1.3.0") {
+			p.registerRules(ctx, pr)
+		} else {
+			h.log.Warn("plugin: declares provider:triage.rules but negotiated a plugin API below 1.3.0; detector.rules is never called, and it proposes nothing until it speaks 1.3.0",
 				"plugin", p.manifest.ID, "api", pr.NegotiatedAPI())
 		}
 	}
@@ -990,24 +1029,26 @@ func (p *pluginState) disable(err error) {
 	p.lastErrV = err
 	p.proc = nil
 	p.detectors = nil // the process that answered the describe is gone
+	p.rules = nil     // and the one that answered the rules
 	close(p.changed)
 	p.changed = make(chan struct{})
 	p.mu.Unlock()
 }
 
 // setState publishes a state change. Any transition OUT of running
-// drops the current describe: it belongs to the process that answered
-// it, and a state change off running means that process is going or
-// gone (crash, stop, the breaker, an operator disable through the admin
-// API) — the snapshot then reads declared-but-not-described, keeping the
-// last valid describe's display fields (lastDescribe), whatever the
-// reason the plugin is not serving.
+// drops the current describe AND the current rules: both belong to the
+// process that answered them, and a state change off running means that
+// process is going or gone (crash, stop, the breaker, an operator
+// disable through the admin API) — the snapshot then reads
+// declared-but-not-described, keeping the last valid describe's display
+// fields (lastDescribe), whatever the reason the plugin is not serving.
 func (p *pluginState) setState(s State, detail string) {
 	p.mu.Lock()
 	p.state = s
 	p.lastErr = detail
 	if s != StateRunning {
 		p.detectors = nil
+		p.rules = nil
 	}
 	close(p.changed)
 	p.changed = make(chan struct{})
@@ -1128,6 +1169,7 @@ func (p *pluginState) detachIfCurrent(pr *proc) bool {
 	}
 	p.proc = nil
 	p.detectors = nil // a describe belongs to the process that answered it
+	p.rules = nil     // and so does a rules set
 	return true
 }
 
@@ -1252,6 +1294,7 @@ func (p *pluginState) countDeath(gen uint64, pr *proc, death error) (counted, tr
 	}
 	p.proc = nil
 	p.detectors = nil // a describe belongs to the process that answered it
+	p.rules = nil     // and a rules set too
 	if !p.upSince.IsZero() && time.Since(p.upSince) >= StableUptime {
 		p.consec = 0
 	}
@@ -1499,6 +1542,23 @@ func (h *Host) find(id string) *pluginState {
 	return nil
 }
 
+// IsPluginRunning reports whether plugin id is a loaded plugin whose
+// state is Running — the one read the triage candidates load makes once
+// per batch to silence the `auto_merged` rules of a plugin that is not
+// running (add-plugin-supplied-rules, R-R6: an operator disable, an
+// opened breaker, a stop or a reload that removed the plugin silences
+// its rules with it, no row changed). false for an unknown id, for a
+// plugin that is loaded but not started, restarting, disabled or
+// stopped. A live read of the state (find + curState), never a cached
+// one: the host swaps on every reload and the bridge re-reads per batch.
+func (h *Host) IsPluginRunning(id string) bool {
+	p := h.find(id)
+	if p == nil {
+		return false
+	}
+	return p.curState() == StateRunning
+}
+
 // TransformHooks returns adapters for every RUNNING plugin with the
 // transform capability, id-sorted (deterministic chain order).
 func (h *Host) TransformHooks() []Transform {
@@ -1623,6 +1683,20 @@ const (
 type DetectorDescribeEvent struct {
 	PluginID  string
 	Detectors []DetectorDescriptor
+}
+
+// DetectorRulesEvent is what Options.OnDetectorRules receives (plugin
+// API 1.3.0, add-plugin-supplied-rules): the plugin, the VALIDATED rule
+// set its fresh process just answered (in the plugin's order; empty when
+// it answered {"rules": []}, never nil for a spawn that was asked) and
+// the spawn's epoch (SpawnEpoch: strictly increasing per spawn, so a
+// consumer that books per process can tell a respawn's answer from a
+// duplicate delivery of the same spawn's). The booking rides it per
+// project (R-R8); nothing here names a project, an org or a case.
+type DetectorRulesEvent struct {
+	PluginID string
+	Rules    []RuleProposal
+	Epoch    int64
 }
 
 // DetectorRegistration is one declared detector of one LOADED plugin in
@@ -2128,6 +2202,94 @@ func (h *Host) DetectorCompiledSchema(pluginID, detectorID string) (*jsonschema.
 	return nil, false
 }
 
+// --- registration: the rules at handshake (add-plugin-supplied-rules) ----------
+
+// registerRules calls detector.rules once for this spawn (plugin API
+// 1.3.0, R-R2) under the CALL budget — never the handshake's: one
+// advisory call must not hold the spawn past DefaultCallTimeout — and
+// stores the validated set. It NEVER fails the spawn: a refused answer
+// (a call that errored or timed out, structural garbage, a refused
+// field, an answer whose every entry was dropped) costs the plugin its
+// rules for this spawn and NOTHING else — no restart, no breaker count
+// (there is no breaker for rules: the surface is advisory and inert,
+// and the three-strike law stays with the capabilities that act). One
+// plugin.rules_rejected row per refused spawn names the field, bounded
+// by capDetail with every echoed value through echo. Content garbage
+// drops the ENTRY and is counted in one rate-limited log line per plugin
+// per second (logGarbage). The rules hook is NOT fired here: see
+// notifyDetectorRules.
+func (p *pluginState) registerRules(ctx context.Context, pr *proc) {
+	budget := p.callTimeout()
+	// refuse writes the spawn's one row and one log line; detail is the
+	// whole sentence, already bounded (a validation refusal arrives as
+	// the ProtocolError's own capped detail; a call error is bounded here).
+	refuse := func(detail string) {
+		p.host.audit(AuditRulesRejected, p.manifest.ID, string(StateStarting), string(StateStarting), detail)
+		p.host.log.Warn("plugin: "+detail, "plugin", p.manifest.ID)
+	}
+	// The spawn's own context, narrowed to the call budget: the smaller of
+	// the two bounds the call, and a spawn the host is ending takes the
+	// call with it.
+	rctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	raw, err := pr.call(rctx, MethodDetectorRules, map[string]any{})
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			refuse(capDetail(fmt.Sprintf("%s refused: no answer within the call budget (%s)", MethodDetectorRules, budget)))
+			return
+		}
+		refuse(capDetail(fmt.Sprintf("%s refused: %s", MethodDetectorRules, err)))
+		return
+	}
+	rules, drops, verr := validateRules(p.manifest, raw, pr.StderrTail())
+	if verr != nil {
+		var pe *ProtocolError
+		if errors.As(verr, &pe) {
+			refuse(pe.Detail) // "detector.rules refused (<field>): ...", capped and echoed by the validator
+			return
+		}
+		refuse(capDetail(fmt.Sprintf("%s refused: %s", MethodDetectorRules, verr)))
+		return
+	}
+	if len(drops) > 0 {
+		p.logGarbage(fmt.Sprintf("detector.rules: dropped %d of %d answered entries as content garbage (%s)",
+			len(drops), len(drops)+len(rules), strings.Join(drops, "; ")))
+	}
+	p.setRules(rules)
+}
+
+// notifyDetectorRules fires Options.OnDetectorRules for a spawn that
+// reached Running with a validated detector.rules answer, an empty list
+// included (the describe hook's law, notifyDetectorDescribe): on the
+// supervise goroutine AFTER the state transition, never for a refused
+// answer (that is AuditRulesRejected, which stores nothing), a spawn
+// the host set aside, or a plugin that was never asked (below 1.3.0, or
+// without the capability: its rules stay nil). The event carries the
+// spawn's epoch (p.epoch, the value SpawnEpoch answers) so a consumer
+// can tell a respawn's answer from a redelivery of the same spawn's.
+// The hook must not block.
+func (p *pluginState) notifyDetectorRules() {
+	fn := p.host.opts.OnDetectorRules
+	if fn == nil {
+		return
+	}
+	p.mu.Lock()
+	rules, epoch := p.rules, p.epoch
+	p.mu.Unlock()
+	if rules == nil {
+		return // never asked or refused: nothing to book (an empty answer is non-nil)
+	}
+	copy := append(make([]RuleProposal, 0, len(rules)), rules...)
+	fn(DetectorRulesEvent{PluginID: p.manifest.ID, Rules: copy, Epoch: epoch})
+}
+
+// setRules stores the current process's validated rules (nil = none).
+func (p *pluginState) setRules(r []RuleProposal) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.rules = r
+}
+
 // markStopping marks the plugin and its current process with the cause,
 // the moment the host begins ending it deliberately (design 2.1, THE SENT
 // CONTRACT): before the shutdown notice or the kill. Idempotent — the
@@ -2366,22 +2528,196 @@ func cleanDetectorText(perr func(field, format string, a ...any) error, field, s
 		}
 		return nil
 	}
+	if d := detectorTextDefect(s, max); d != "" {
+		return perr(field, "%s", d)
+	}
+	return nil
+}
+
+// detectorTextDefect is the text law itself, as a verdict: the FIRST
+// defect of s under cleanDetectorText's law (the byte cap, then each
+// character class in the law's order), or "" when s is clean. One law,
+// two callers: the describe refuses through cleanDetectorText, and a
+// proposed rule's text (validateRules) is judged here so content garbage
+// can DROP the entry instead of refusing the answer.
+func detectorTextDefect(s string, max int) string {
 	if len(s) > max {
-		return perr(field, "%d bytes, over the %d-byte cap", len(s), max)
+		return fmt.Sprintf("%d bytes, over the %d-byte cap", len(s), max)
 	}
 	for i, r := range s {
 		switch {
 		case unicode.IsControl(r):
-			return perr(field, "control character U+%04X at byte %d (these are single-line labels)", r, i)
+			return fmt.Sprintf("control character U+%04X at byte %d (these are single-line labels)", r, i)
 		case r == 0x2028 || r == 0x2029:
-			return perr(field, "line or paragraph separator U+%04X at byte %d (these are single-line labels)", r, i)
+			return fmt.Sprintf("line or paragraph separator U+%04X at byte %d (these are single-line labels)", r, i)
 		case detectorZeroWidth(r):
-			return perr(field, "zero-width character U+%04X at byte %d (a plugin cannot break, reorder or hide the text its readers see)", r, i)
+			return fmt.Sprintf("zero-width character U+%04X at byte %d (a plugin cannot break, reorder or hide the text its readers see)", r, i)
 		case detectorBidiControl(r):
-			return perr(field, "bidirectional character U+%04X at byte %d (a plugin cannot reorder or hide the text its readers see)", r, i)
+			return fmt.Sprintf("bidirectional character U+%04X at byte %d (a plugin cannot reorder or hide the text its readers see)", r, i)
 		}
 	}
-	return nil
+	return ""
+}
+
+// --- detector.rules: the proposed rules (add-plugin-supplied-rules, R-R2) ---------
+
+// Rules wire caps (R-R2).
+const (
+	// RulesMaxPerAnswer bounds the entries one detector.rules answer may
+	// carry: more refuses the whole answer (structural garbage).
+	RulesMaxPerAnswer = 100
+	// RulesRegexCap bounds each proposed regex in bytes: Go RE2 cannot
+	// backtrack, so a regex cannot stall the host — the cap bounds the
+	// compile and the stored text. An over-long regex drops its ENTRY
+	// (content garbage).
+	RulesRegexCap = 2 << 10
+)
+
+// wireRule is one proposed rule's decode shape. The eight refused-by-
+// presence fields are decoded RAW so their mere PRESENCE can be refused
+// (the describe's refines precedent); every other unknown field is
+// tolerated and ignored (the version law's wire tolerance).
+type wireRule struct {
+	Key            string          `json:"key"`
+	Name           json.RawMessage `json:"name"`
+	Description    json.RawMessage `json:"description"`
+	MessageRe      string          `json:"messageRe"`
+	TraceRe        string          `json:"traceRe"`
+	TargetDefectID json.RawMessage `json:"targetDefectId"`
+	Target         json.RawMessage `json:"target"`
+	DefectID       json.RawMessage `json:"defectId"`
+	Mode           json.RawMessage `json:"mode"`
+	AutoMerge      json.RawMessage `json:"autoMerge"`
+	Priority       json.RawMessage `json:"priority"`
+}
+
+// The refusal's two reasons, by field class.
+const (
+	// ruleWhyHuman: the fields guards 1 to 3 are about.
+	ruleWhyHuman = "a proposal is standalone by construction, and a target, a mode, the routing flag and a priority are the human's at accept, never the plugin's"
+	// ruleWhyUnkept: the fields the host accepts nowhere — neither is
+	// stored or shown, so neither is taken (the code review of record,
+	// item 6, RULED: a field is accepted as metadata only if the host
+	// stores and shows it).
+	ruleWhyUnkept = "the host keeps no name and no description for a rule: a proposal is known by its key and shown by its plugin id and key"
+)
+
+// ruleRefusedFields names, in refusal order, the fields whose presence
+// on an entry refuses the whole answer: exactly what a proposal must
+// never carry. A name and a description are accepted nowhere (neither
+// stored nor shown: refused rather than validated and dropped). A
+// target, a mode, the routing flag and a priority are the human's at
+// accept; refusing them here makes design 3's guards 2 and 3
+// structural (R-R3, R-R4): what the wire cannot say, no row can hold.
+var ruleRefusedFields = []struct {
+	name string
+	get  func(*wireRule) json.RawMessage
+	why  string
+}{
+	{"name", func(w *wireRule) json.RawMessage { return w.Name }, ruleWhyUnkept},
+	{"description", func(w *wireRule) json.RawMessage { return w.Description }, ruleWhyUnkept},
+	{"targetDefectId", func(w *wireRule) json.RawMessage { return w.TargetDefectID }, ruleWhyHuman},
+	{"target", func(w *wireRule) json.RawMessage { return w.Target }, ruleWhyHuman},
+	{"defectId", func(w *wireRule) json.RawMessage { return w.DefectID }, ruleWhyHuman},
+	{"mode", func(w *wireRule) json.RawMessage { return w.Mode }, ruleWhyHuman},
+	{"autoMerge", func(w *wireRule) json.RawMessage { return w.AutoMerge }, ruleWhyHuman},
+	{"priority", func(w *wireRule) json.RawMessage { return w.Priority }, ruleWhyHuman},
+}
+
+// validateRules validates one detector.rules answer (R-R2's law,
+// CLASSIFIED like the detect wire: structural garbage refuses the WHOLE
+// answer, content garbage drops the ENTRY). Structural: the result over
+// DetectorMaxResponseBytes or not an object, `rules` absent, null or
+// not a list (an entry that does not decode included), more than
+// RulesMaxPerAnswer entries, a malformed key (the detector id shape) or
+// one proposed twice, a REFUSED FIELD by presence (a name or a
+// description among them: the host keeps neither), and an answer whose
+// every entry was dropped (the plugin is broken, not declining — an
+// EMPTY list is a valid answer and is never that). Any structural
+// failure is a *ProtocolError naming the field (the detail bounded by
+// capDetail; every plugin value it repeats through echo; a refused
+// field's VALUE is named, never echoed). Content: an over-long or
+// non-compiling regex, an empty pair — the entry is dropped and named
+// in drops (the rate-limited log line), the rest stands. The answer is
+// the validated set in the plugin's order (non-nil: empty for
+// {"rules": []}).
+func validateRules(m Manifest, raw json.RawMessage, stderr string) (rules []RuleProposal, drops []string, err error) {
+	perr := func(field, format string, a ...any) error {
+		return &ProtocolError{PluginID: m.ID, Stderr: stderr,
+			Detail: capDetail(fmt.Sprintf("%s refused (%s): %s", MethodDetectorRules, field, fmt.Sprintf(format, a...)))}
+	}
+	if len(raw) > DetectorMaxResponseBytes {
+		return nil, nil, perr("result", "%d bytes, over the %d MiB cap", len(raw), DetectorMaxResponseBytes>>20)
+	}
+	var top map[string]json.RawMessage
+	if uerr := json.Unmarshal(raw, &top); uerr != nil || top == nil {
+		return nil, nil, perr("result", "not a JSON object: the answer is {\"rules\": [...]}")
+	}
+	listed, ok := top["rules"]
+	if !ok {
+		return nil, nil, perr("rules", "absent: the answer is {\"rules\": [...]} (an empty list when the plugin proposes nothing)")
+	}
+	if string(listed) == "null" {
+		return nil, nil, perr("rules", "null: the answer is {\"rules\": [...]} (an empty list when the plugin proposes nothing)")
+	}
+	var wire []wireRule
+	if uerr := json.Unmarshal(listed, &wire); uerr != nil {
+		return nil, nil, perr("rules", "not a rules list (%v)", uerr)
+	}
+	if len(wire) > RulesMaxPerAnswer {
+		return nil, nil, perr("rules", "%d entries, over the %d-entry cap", len(wire), RulesMaxPerAnswer)
+	}
+	seen := map[string]bool{}
+	rules = make([]RuleProposal, 0, len(wire))
+	for i := range wire {
+		w := &wire[i]
+		where := fmt.Sprintf("rules[%d]", i)
+		for _, f := range ruleRefusedFields {
+			if v := f.get(w); len(v) > 0 && string(v) != "null" {
+				return nil, nil, perr(where+"."+f.name, "a rule cannot carry %s: %s; the field's presence refuses the answer", f.name, f.why)
+			}
+		}
+		if !detectorIDShapeRe.MatchString(w.Key) {
+			return nil, nil, perr(where+".key", "%s must be 1 to 64 characters of [a-z0-9-] starting with a letter or a digit (the detector id shape)", echo(w.Key))
+		}
+		if seen[w.Key] {
+			return nil, nil, perr(where+".key", "rule %s is proposed twice in one answer", echo(w.Key))
+		}
+		seen[w.Key] = true
+		// Content garbage from here: the ENTRY is dropped and named, the
+		// rest of the answer stands.
+		if d := rulePairDefect(w.MessageRe, w.TraceRe); d != "" {
+			drops = append(drops, where+"."+d)
+			continue
+		}
+		rules = append(rules, RuleProposal{Key: w.Key, MessageRe: w.MessageRe, TraceRe: w.TraceRe})
+	}
+	if len(wire) > 0 && len(drops) == len(wire) {
+		return nil, nil, perr("rules", "every one of the %d entries was dropped as content garbage (a non-compiling or over-long regex, an empty pair): the plugin is broken, not declining", len(wire))
+	}
+	return rules, drops, nil
+}
+
+// rulePairDefect judges a proposal's regex pair under the human path's
+// law (triage's validatePatternPair: never both empty, each compiling
+// under the host's engine) with R-R2's byte cap in front: the first
+// defect, as "<field>: <why>" ("" when the pair is lawful).
+func rulePairDefect(messageRe, traceRe string) string {
+	if messageRe == "" && traceRe == "" {
+		return "pair: empty (a rule needs at least one of messageRe or traceRe)"
+	}
+	for _, f := range []struct{ name, re string }{{"messageRe", messageRe}, {"traceRe", traceRe}} {
+		if f.re == "" {
+			continue
+		}
+		if len(f.re) > RulesRegexCap {
+			return fmt.Sprintf("%s: %d bytes, over the %d-byte cap", f.name, len(f.re), RulesRegexCap)
+		}
+		if _, err := regexp.Compile(f.re); err != nil {
+			return fmt.Sprintf("%s: %s does not compile (%v)", f.name, echo(f.re), err)
+		}
+	}
+	return ""
 }
 
 // detectorZeroWidth reports the zero-width characters of design 2.2's

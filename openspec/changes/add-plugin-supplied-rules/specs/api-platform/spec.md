@@ -10,23 +10,23 @@ host-to-plugin request, `detector.rules`, SHALL call it once per process
 spawn after `initialized` for a plugin whose manifest declares the
 capability and whose negotiation is at least 1.3.0, with the params
 `{}` and under the default call budget, and SHALL accept an answer of at
-most 4 MiB shaped `{"rules": [{"key", "name", "description?",
-"messageRe", "traceRe"}]}` with at most 100 entries, each `key` matching
-`^[a-z0-9][a-z0-9-]{0,63}$` and unique in the answer, `name` present and
-at most 80 bytes, `description` at most 400 bytes, both under the
-detector text law (no control, line separator, zero-width or
-bidirectional character), each regex at most 2 KiB and compiling under
-the host's engine, and the pair never both empty. No project, org, case,
+most 4 MiB shaped `{"rules": [{"key", "messageRe", "traceRe"}]}` with
+at most 100 entries, each `key` matching
+`^[a-z0-9][a-z0-9-]{0,63}$` and unique in the answer, each regex at
+most 2 KiB and compiling under the host's engine, and the pair never
+both empty. A rule SHALL carry no name and no description: the host
+stores and shows neither (a proposal is known by its key and shown by
+its plugin id and key), so neither is taken. No project, org, case,
 result or defect identifier SHALL cross the wire in either direction.
 The host SHALL refuse the WHOLE answer, write `plugin.rules_rejected`
 naming the field, and ask nothing more of the plugin for that spawn,
 when the answer is structurally garbage (over the cap, not an object,
 `rules` absent, null or not a list, over 100 entries, a duplicate or
-malformed key, a missing `name`) or when an entry carries a REFUSED
-FIELD by presence (`targetDefectId`, `target`, `defectId`, `mode`,
-`autoMerge`, `priority`); it SHALL drop only the ENTRY for content
-garbage (a non-compiling or over-long regex, an empty pair, an unclean or
-over-long `name` or `description`), count the drops in one rate-limited
+malformed key) or when an entry carries a REFUSED
+FIELD by presence (`name`, `description`, `targetDefectId`, `target`,
+`defectId`, `mode`, `autoMerge`, `priority`); it SHALL drop only the
+ENTRY for content garbage (a non-compiling or over-long regex, an empty
+pair), count the drops in one rate-limited
 log line per plugin per second, and refuse the answer when every entry
 is dropped; an empty `rules` list SHALL be a valid answer (the plugin
 proposes nothing that spawn) and SHALL NOT be refused as
@@ -47,7 +47,7 @@ SHALL cost the plugin its rules for that spawn and nothing else.
 
 #### Scenario: A target field refuses the whole answer
 
-- **WHEN** an entry carries `targetDefectId` (or `target`, `defectId`, `mode`, `autoMerge`, `priority`)
+- **WHEN** an entry carries `name` (or `description`, `targetDefectId`, `target`, `defectId`, `mode`, `autoMerge`, `priority`)
 - **THEN** the answer is refused, the audit row `plugin.rules_rejected` names the field, no rule of that spawn is stored, and the plugin keeps its other capabilities
 
 #### Scenario: Content garbage drops one entry

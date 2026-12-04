@@ -216,8 +216,12 @@ const LEDGER: Record<string, [number, number]> = {
   // CustomPatternsSection — the registry lane's customs list: the one
   // aux 2xs is the standalone badge (a licensed auxiliary chip); the
   // row verbs ride the base .tor-btn small family (min by its own
-  // sheet), and every note + the row facts ride the xs grammar.
-  'components/defects/CustomPatternsSection.vue': [1, 0],
+  // sheet), and every note + the row facts ride the xs grammar. The two
+  // min uses are the provenance badge and the lifecycle state chip
+  // (add-plugin-supplied-rules): the plugin id, the key and the state's
+  // word are CONTENT the reader must read, at the content floor (the
+  // plugin state chip's own size).
+  'components/defects/CustomPatternsSection.vue': [1, 2],
 }
 
 describe('FX-4 floors and caps — the defect view type laws', () => {

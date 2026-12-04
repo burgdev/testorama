@@ -49,6 +49,7 @@ const (
 	CapRequestsGate       = "hook:requests.gate"           // allow/deny/suggest
 	CapEventsObserve      = "observer:events"              // event consumers
 	CapTriageDetector     = "provider:triage.detector"     // defect detection producers (plugin API 1.2.0)
+	CapTriageRules        = "provider:triage.rules"        // proposed tier-0 rules (plugin API 1.3.0)
 )
 
 // Resource is one entry of the resource registry — the shared
@@ -63,7 +64,7 @@ type Resource struct {
 type CapabilitySpec struct {
 	Role        string   // provider | hook | observer
 	Resource    string   // registry resource name
-	Qualifier   string   // "" | format | template | collector | transform | gate
+	Qualifier   string   // "" | format | template | collector | transform | gate | detector | rules
 	Methods     []string // wire methods the capability gates
 	Since       string   // plugin API minor the capability appeared in
 	Description string
@@ -86,7 +87,7 @@ var registryResources = []Resource{
 	{Name: "analytics", Description: "Product analytics collectors (provider): script injection proposals and server-side event forwarding."},
 	{Name: "requests", Description: "In-flight mutation gates (hook): allow/deny/suggest verdicts on triage operations."},
 	{Name: "events", Description: "Server events (observer): fire-and-forget delivery with an ack (notification channels)."},
-	{Name: "triage", Description: "Triage: defect detection producers (provider). Plugin detectors are declared in the manifest, described at handshake and answer Keys-only detect calls (plugin API 1.2.0)."},
+	{Name: "triage", Description: "Triage: defect detection producers (provider) and proposed tier-0 rules (provider). Plugin detectors are declared in the manifest, described at handshake and answer Keys-only detect calls (plugin API 1.2.0); a rules plugin answers its proposed rules once per spawn, each a standalone regex pair a human accepts or a project admin opts into auto-merging (plugin API 1.3.0)."},
 }
 
 // registryCapabilities is the closed capability set. Unknown grammar
@@ -98,7 +99,7 @@ var registryCapabilities = []CapabilitySpec{
 		Role: RoleProvider, Resource: "results", Qualifier: "format",
 		Methods:     []string{MethodFormatDescribe, MethodFormatDetect, MethodFormatConvert},
 		Since:       "1.1.0",
-		Description: "Supplies result import formats: describe (id, display name, detection hints, priority), detect (verdict + confidence, bounded), convert (path + host-created scratch dir → native allure-results layout written to disk; small JSON summary on the wire). Replaces importFormats.list (deprecated).",
+		Description: "Supplies result import formats: describe (id, display name, detection hints, priority), detect (verdict + confidence, bounded), convert (path + host-created scratch dir → native allure-results layout written to disk; small JSON summary on the wire). A format plugin speaks plugin API 1.1.0 or later: the 1.0.x id/name registration was removed at 1.3.0, and a format plugin negotiating below 1.1.0 is refused at spawn with the removal named.",
 	},
 	{
 		Role: RoleProvider, Resource: "defects", Qualifier: "template",
@@ -135,6 +136,12 @@ var registryCapabilities = []CapabilitySpec{
 		Methods:     []string{MethodDetectorDescribe, MethodDetectorDetect},
 		Since:       "1.2.0",
 		Description: "Defect detection producer: the manifest declares its detectors (detectors:, holding ids, `plugin:<slug>` types and roles, known at load time before any process speaks); describe (once per spawn) repeats each type's role and adds confidence, the formula generation, the needs and the config schema; detect answers KEYS for a batch of failures. Only the declared needs cross the wire (never a result, project, org or case id, never a stored hash); the host alone hashes. Bounded by the call budget: a progress notification never extends a detect call; three consecutive hangs, crashes or refused describes disable the plugin.",
+	},
+	{
+		Role: RoleProvider, Resource: "triage", Qualifier: "rules",
+		Methods:     []string{MethodDetectorRules},
+		Since:       "1.3.0",
+		Description: "Proposed tier-0 rules: detector.rules (once per spawn, after initialized) answers the plugin's proposed rules, each a stable key and a regex pair over the failure's message and trace, and nothing else — no manifest key, no name, no description (the host stores and shows neither), no target, no mode, no routing flag, no priority (a name, description, target, mode, flag or priority field is refused by its mere presence). The params are {}: no project, org, case, result or defect id crosses in either direction. A proposal is INERT: it lands per project as a waiting row a human accepts, or the project admin's opt-in merges under a fence (standalone, the confirm gate, below every human-authored rule). Structural garbage refuses the whole answer (one plugin.rules_rejected audit row per refused spawn, naming the field; the plugin keeps its other capabilities and proposes nothing that spawn); content garbage drops the entry; an empty list is a valid answer. Bounded by the call budget; no breaker counts a rules call.",
 	},
 }
 

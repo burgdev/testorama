@@ -112,6 +112,12 @@ type customCandidate struct {
 	patternFp string          // standalone: the pattern hash probe key
 	mode      string
 	autoMerge bool
+	// lifecycle (authored, accepted, auto_merged — the acting
+	// lifecycles, openspec add-plugin-supplied-rules R-R1) and the
+	// plugin's id for an auto_merged row ('' for a human's): the
+	// disabled-plugin filter reads it once per load (R-R6).
+	lifecycle string
+	pluginID  string
 }
 
 // customDecision is tier-0's answer for one failure (nil = no custom
@@ -179,11 +185,20 @@ func (s *Service) customCandidatesTx(ctx context.Context, tx *sql.Tx, project st
 
 func (s *Service) loadCustomCandidatesTx(ctx context.Context, tx *sql.Tx, project string) ([]customCandidate, error) {
 	s.overrideLoadCount.Add(1) // the per-batch cache's pinned contract: one load per project per batch
+	// THE LOAD PREDICATE names the acting lifecycles (R-R1: a plugin's
+	// proposal is inert — it matches nothing, attaches nothing, suggests
+	// nothing — whether or not a writer forgot active = 0) and THE ORDER
+	// BY leads with the priority fence (R-R5): human-authored rows
+	// (authored, accepted) before every plugin-authored row, whatever the
+	// priorities; then the tier-0 order (priority DESC, created_at ASC,
+	// id — deterministic ties), which among a plugin's rows (every
+	// priority 0, R-R9) is age, then id. The cap is a sort key, never a
+	// stored number.
 	rows, err := tx.QueryContext(ctx, s.db.Rebind(
-		`SELECT id, message_re, trace_re, COALESCE(target_defect_id,''), mode, auto_merge
+		`SELECT id, message_re, trace_re, COALESCE(target_defect_id,''), mode, auto_merge, lifecycle, COALESCE(proposed_by,'')
 		 FROM custom_patterns
-		 WHERE project_id = ? AND active = 1
-		 ORDER BY priority DESC, created_at, id`), project)
+		 WHERE project_id = ? AND active = 1 AND lifecycle IN ('authored','accepted','auto_merged')
+		 ORDER BY CASE WHEN lifecycle IN ('authored','accepted') THEN 0 ELSE 1 END, priority DESC, created_at, id`), project)
 	if err != nil {
 		return nil, fmt.Errorf("load custom patterns: %w", err)
 	}
@@ -191,9 +206,9 @@ func (s *Service) loadCustomCandidatesTx(ctx context.Context, tx *sql.Tx, projec
 	var out []customCandidate
 	for rows.Next() {
 		var c customCandidate
-		var messageRe, traceRe string
+		var messageRe, traceRe, proposedBy string
 		var autoMerge int
-		if err := rows.Scan(&c.id, &messageRe, &traceRe, &c.target, &c.mode, &autoMerge); err != nil {
+		if err := rows.Scan(&c.id, &messageRe, &traceRe, &c.target, &c.mode, &autoMerge, &c.lifecycle, &proposedBy); err != nil {
 			return nil, fmt.Errorf("scan custom pattern: %w", err)
 		}
 		// The pair engine compiles at load (an uncompilable stored
@@ -205,9 +220,29 @@ func (s *Service) loadCustomCandidatesTx(ctx context.Context, tx *sql.Tx, projec
 			c.fpType = patternFPType(messageRe, traceRe)
 			c.patternFp = patternFingerprintOf(messageRe, traceRe)
 		}
+		c.pluginID = pluginIDOfActor(proposedBy)
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// THE DISABLED PLUGIN (R-R6): a plugin that is not RUNNING contributes
+	// no candidate — an operator disable, an opened breaker, a stop, a
+	// reload that removed the plugin: its rules go silent with it and
+	// resume with it, no row changes. Read per auto_merged candidate at
+	// each load (one load per project per batch) through the attached
+	// host; with no host attached, plugins
+	// are off and every plugin row is silent. The switch is still the one
+	// durable control; this is the one that needs no one.
+	h := s.pluginHostOf()
+	kept := out[:0]
+	for _, c := range out {
+		if c.lifecycle == LifecycleAutoMerged && (h == nil || !h.IsPluginRunning(c.pluginID)) {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept, nil
 }
 
 // customPassTx evaluates tier-0 for one failure: the first matching
@@ -245,7 +280,14 @@ func (s *Service) customPassTx(ctx context.Context, tx *sql.Tx, in matchInput, o
 		}
 		dec := &customDecision{pattern: c, target: d}
 		switch {
-		case c.target == "" || (c.mode == ModeReplace && c.autoMerge):
+		// a HUMAN's standalone (the create forces its flag on,
+		// custom_patterns.go:256) attaches directly; an auto-merged
+		// standalone is stored supplement + flag OFF (the gated cell,
+		// openspec add-plugin-supplied-rules R-R4) and falls through to
+		// the default branch: the computed ladder proceeds untouched and
+		// the rule's contribution is a confirm-gate suggestion on its
+		// pattern-born defect — it never attaches, never suppresses.
+		case (c.target == "" && c.autoMerge) || (c.mode == ModeReplace && c.autoMerge):
 			dec.attachTo, dec.suppressComputed = d, true
 		case c.mode == ModeReplace: // auto_merge off: the confirm gate
 			dec.suggestOn, dec.suppressComputed = d, true

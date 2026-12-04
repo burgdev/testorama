@@ -139,12 +139,16 @@ The custom-patterns API SHALL carry on every row the fields `lifecycle`
 (body the custom pattern input, every field optional, scope `defects:write`;
 404 on an unknown or foreign id, 409 `pattern-not-a-proposal` on an
 `authored` or `revoked` row, the create path's 400 and 409 refusals on the
-final shape) and `POST /api/v1/projects/{project}/custom-patterns/{id}/revoke`
+final shape — a proposal whose own pair an active row holds answers the
+pair dedup's 409, and the same accept with an edited pair is accepted)
+and `POST /api/v1/projects/{project}/custom-patterns/{id}/revoke`
 (scope `defects:write`; 400 `pattern-not-plugin-authored` on an `authored`
 row; a second revoke a 200 no-op), and SHALL keep `DELETE` and the `PATCH`
 of `authored` and `accepted` rows as before while a `PATCH` of a
 `proposed` or `revoked` row answers 409 `pattern-not-a-proposal` and a
-`PATCH` of an `auto_merged` row is an accept with the edits. The opt-in
+`PATCH` of an `auto_merged` row is an accept with the edits, the body's
+`active` honoured (`active: false` adopts the rule switched off: it
+attaches nothing). The opt-in
 read and write SHALL be the routes the plugins spec names
 (`custom-patterns/plugin-opt-ins`, read `defects:read`, write
 `plugins:write` at the project plane). Every route SHALL enter the

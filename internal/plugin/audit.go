@@ -25,6 +25,14 @@ const (
 	// the plugin restarts, and the host breaker disables it on the
 	// third consecutive refusal). One row per refused spawn.
 	AuditDetectorDescribeRejected = "plugin.detector_describe_rejected"
+	// AuditRulesRejected: a detector.rules answer was refused (plugin API
+	// 1.3.0, add-plugin-supplied-rules): structural garbage or a refused
+	// field (a target, a mode, the routing flag, a priority). NOT a spawn
+	// failure and never a breaker count: the plugin runs on without its
+	// rules for that spawn, its other capabilities untouched. One row per
+	// refused spawn, the detail naming the field (bounded by capDetail,
+	// every echoed value through echo).
+	AuditRulesRejected = "plugin.rules_rejected"
 	// AuditDetectorOwnerChanged: a plugin type's OWNER changed because
 	// the previous owner's manifest left the plugin directory and the
 	// reload recomputed the id-sorted ownership over the remaining
