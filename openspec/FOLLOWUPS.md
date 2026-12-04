@@ -5408,7 +5408,7 @@ devtool's help text still names the baseline (`delegates.go:296`,
 `registry.go:49`); mechanical's "honest" block predates the
 fresh-cache letter. Opus review whole dispatched.
 
-## The lint gate's end reviewed: land the final form, never the switch (2026-12-04, 10:05)
+## The lint gate's end reviewed: land the final form, never the switch (2026-12-04, about 09:50)
 
 OPUS WHOLE REVIEW of gosec task 7 (7e69e8d4;
 `_work/briefs/code-review-lint-gosec-task7.round1.md`): the guard a
@@ -5435,3 +5435,17 @@ stay in the pathspec. ARCHIVE ORDER (task 8): `fix-lint-mechanical`
 and `fix-lint-gosec` archive in ONE commit, so the main spec never
 loses the fresh-cache rule (mechanical's "honest" block predates that
 letter). M-G11, the first `0 issues`, is owed to the landing merge.
+
+## The report head's spec folded; opus round 2 (2026-12-04, 09:56 by the box clock)
+
+FIX-REPORT-ANATOMY FOLDED (15dbfd54 on 59243e30 in the spec clone;
+`_work/briefs/spec-fold-report-anatomy.round1.md`): the seven items
+verbatim, E1's replacement (the id never adds a line, no head grows;
+the milestone control's name yields width, ellipsized, its full name
+in the control's title, through the compact prop; only a row whose
+name cannot yield enough may carry the id on its second line), the
+owner's two lines verbatim in three places, the master's zone grant in
+design 9, the new scenario; design.md 345 lines under the 400 budget;
+validate strict valid; the vocabulary gate OK. CLOCK CORRECTION: the
+heading above read 10:05 by counted time (about 09:50 by the box).
+Opus round 2 dispatched; the implementation opens on its approval.
