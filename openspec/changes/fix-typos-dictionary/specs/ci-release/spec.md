@@ -7,9 +7,11 @@ The repository SHALL carry its typos dictionary at the root,
 (crate-ci `typos`, which pi-lens runs as `typos-lsp` over the repo
 root); with the file present the runner SHALL inject no default of its
 own, so the file is read alone. The dictionary's word tables SHALL
-carry only a term that names a product concept of Testorama or an
-identifier the repository declares, a fragment included; a real
-misspelling SHALL be fixed in its file, never listed. A shape rule
+carry only a term that names a product concept of Testorama, an
+identifier the repository declares or a third party spells as written
+(a fragment included), or a valid English formation the tokenizer
+misreads; a real misspelling SHALL be fixed in its file, never listed.
+A shape rule
 SHALL name a construct (a numeral, an inflected acronym, a quoted
 span), never a word. An exclusion SHALL name a tree that is not the
 repository's prose. A word that is a test's input or a third-party
@@ -21,8 +23,8 @@ renamed).
 The dictionary SHALL be verified by the engine's own count whenever it
 changes: a count over the tracked tree before and after, through the
 runner the advisory uses, because the runner reports a broken file in
-silence (an unknown key is dropped; an unknown table name makes it
-fall back to its defaults) and a file that parses is no proof that it
+silence (one unknown key or table name makes it discard the whole file
+and serve its defaults) and a file that parses is no proof that it
 is live.
 
 #### Scenario: A domain word the engine misreads
@@ -33,8 +35,9 @@ is live.
 
 #### Scenario: A real misspelling stays visible
 - **WHEN** a tracked file outside an excluded tree carries a real
-  misspelling, in prose or inside an identifier
-- **THEN** the advisory reports it, whatever the dictionary lists
+  misspelling whose spelling the dictionary does not name, in prose or
+  inside an identifier
+- **THEN** the advisory reports it
 
 #### Scenario: A misspelling that is a test's input
 - **WHEN** the engine reads a file whose input is a misspelling by
@@ -43,6 +46,7 @@ is live.
   same word in any other file
 
 #### Scenario: A broken dictionary
-- **WHEN** the dictionary carries an unknown table name
-- **THEN** the runner falls back to its defaults without an error, and
+- **WHEN** the dictionary carries an unknown key or an unknown table name
+- **THEN** the runner discards the whole file and serves its defaults
+  without an error, and
   the before-and-after count shows that the file is not live

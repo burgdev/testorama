@@ -24,6 +24,9 @@
   Identifiers: nine local names and a class block, `HELO`, `flate`,
   `testng`, five more a segment of which is misread. What the engine
   never flags is NOT listed (`testorama`, `allure`, `sqlc`, `ULID`).
+  The cost, accepted: a listed spelling is hidden wherever it is written,
+  a prose typo of that very spelling included (`befores` for "before",
+  `froms` for "forms", `ths` for "this", `nd` for "and").
 - R-TD2 THE SHAPES name a construct, never a word. A hex numeral mixing
   a digit and a letter: it passes 0 of the engine's 95,924 known
   misspellings (a letters-only variant: 20). An acronym with a closed
@@ -32,8 +35,12 @@
   tree, each an inflected acronym; the open shape would pass 11,299
   CamelCase identifiers (`APIError`): rejected.
 - R-TD3 THE SPANS are quoted as written: the owner's words (a span
-  opening within 160 characters after "the owner"); a quoted word an
-  ellipsis cuts; the xcresult oracle's failure message (a test pins it).
+  opening within 40 characters after "the owner" — the tree's nineteen
+  need at most 30; the engine hides the whole match, "the owner" through
+  the closing quote, so a string literal opening in that window is hidden
+  with it: 65 in the tree's code, 167 under a 160-character gap); a quoted
+  word an ellipsis cuts; the xcresult oracle's failure message (a test
+  pins it).
 - R-TD4 FIXED IN FILE, never listed (the words are in the diff and the
   report, not quoted here): an ad-hoc plural in
   `TestQuotaEnforcementOrderOldestFirst`; the non-standard past tense

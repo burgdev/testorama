@@ -3,7 +3,9 @@
 #
 # THE LAW OF THIS FILE
 # - A term enters the word tables only when it names a product concept of
-#   Testorama or an identifier this repo declares (a fragment included).
+#   Testorama, an identifier this repo declares or a third party spells as
+#   written (a fragment included), or is a valid English formation the
+#   tokenizer misreads.
 # - A real misspelling is FIXED IN ITS FILE, never listed.
 # - A shape rule names a construct (a numeral, an inflected acronym, a quoted
 #   span), never a word.
@@ -19,19 +21,20 @@
 # - extend-words matches a word OR a token's segment (camelCase, snake_case,
 #   a digit boundary), case-insensitively.
 # - a type is scoped by a file's BASE NAME (the matcher sees no directory).
-# - a misspelled key here is dropped IN SILENCE; a misspelled table name makes
-#   the server fall back to its defaults without a word. The count is the
-#   only proof that this file is live.
+# - ONE misspelled key OR table name makes the server discard this WHOLE file
+#   and serve its defaults IN SILENCE, every exclusion gone with it. The count
+#   is the only proof that this file is live.
 # - pi-lens injects its own default only while this file is ABSENT: this file
 #   replaces it, so its one entry this tree needs is carried below.
 
 [files]
 # Not this repo's prose: third-party build output and captured tool output,
-# vendored verbatim; and the archive, where the owner's messages stand as
-# they were typed (the vocabulary gate exempts it the same way).
+# vendored verbatim (the vendored viewer's own VENDORED.md stays checked);
+# and the archive, where the owner's messages stand as they were typed (the
+# vocabulary gate exempts it the same way).
 extend-exclude = [
   "docs-site/static/assets/explorer/scalar-standalone.js",
-  "internal/reports/vendor/awesome/*",
+  "internal/reports/vendor/awesome/*.{js,css,json,txt,woff,woff2}",
   "plugins/xcresult/testdata/**/*.xcresult/**",
   "internal/importfmt/testdata/allure3-report/**",
   "openspec/changes/archive/**",
@@ -51,13 +54,16 @@ extend-ignore-identifiers-re = [
 ]
 # Spans that are quoted as they were written:
 # - the owner's words (the spec law carries them verbatim): a quoted span
-#   that opens within 160 characters after "the owner";
+#   that opens within 40 characters after "the owner" (the tree's nineteen
+#   need at most 30). The engine hides the WHOLE match, "the owner" through
+#   the closing quote, so a string literal opening in that window is hidden
+#   with it (65 in the tree's code by the round-1 review's count);
 # - a word an ellipsis cuts off inside quotes: a measured truncation, recorded
 #   as the UI showed it;
 # - the xcresult oracle's aggregated-failure message, reproduced byte for
 #   byte (a test pins it): only inside that message is its spelling kept.
 extend-ignore-re = [
-  "(?si)\\bthe[^\\w\"“”]{1,12}owner\\b[^\"“”]{0,160}?[\"“][^\"“”]{0,600}[\"”]",
+  "(?si)\\bthe[^\\w\"“”]{1,12}owner\\b[^\"“”]{0,40}?[\"“][^\"“”]{0,600}[\"”]",
   "[\"“][A-Za-z]{2,}…['’”\"]",
   "(?i)(?:%[dv]|\\d+|\\bn\\b|an unknown) (?:expected )?failures? (?:have|has) occured",
 ]
@@ -116,24 +122,36 @@ iz = "iz"
 # Tests whose INPUT is a misspelling, by design: the did-you-mean table
 # (chek, reprot), the word-prefix query (asser), the unknown key (modee), the
 # entity-escaped script URL (cript), the escaped noun (functio) and the
-# escaped accent (caf). Each word is accepted in ITS test file alone, and
-# would be a real misspelling anywhere else.
-[type.under-test]
-extend-glob = [
-  "help_test.go",
-  "fts_dialect_test.go",
-  "policy_test.go",
-  "deschtml.go",
-  "deschtml_test.go",
-  "mdx_prose_test.go",
-  "sanitize-option-grammar.spec.ts",
-]
-
-[type.under-test.extend-words]
+# escaped accent (caf). One type per file (the scope is the file's BASE
+# name, each unique in the tree): each word is accepted in the file that
+# tests or reproduces it alone, and would be a real misspelling anywhere else.
+[type.help_test]
+extend-glob = ["help_test.go"]
+[type.help_test.extend-words]
 chek = "chek"
 reprot = "reprot"
+
+[type.fts_dialect_test]
+extend-glob = ["fts_dialect_test.go"]
+[type.fts_dialect_test.extend-words]
 asser = "asser"
+
+[type.policy_test]
+extend-glob = ["policy_test.go"]
+[type.policy_test.extend-words]
 modee = "modee"
+
+[type.deschtml]
+extend-glob = ["deschtml.go", "deschtml_test.go"]
+[type.deschtml.extend-words]
 cript = "cript"
+
+[type.mdx_prose_test]
+extend-glob = ["mdx_prose_test.go"]
+[type.mdx_prose_test.extend-words]
 caf = "caf"
+
+[type.sanitize_option_grammar]
+extend-glob = ["sanitize-option-grammar.spec.ts"]
+[type.sanitize_option_grammar.extend-words]
 functio = "functio"
