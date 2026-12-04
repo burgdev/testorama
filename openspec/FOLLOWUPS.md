@@ -5007,3 +5007,8 @@ and the docs builds until about 06:45 (it parks at its last gate; a
 one-shot releases it when the train has reported). ROUTED: the web
 lanes' last gate must cap its workers (a `just check web` pool cap):
 a lane's spec for the lint classes' follow-ups or the next micro.
+
+ROUTED to the next fix-micro: a `_typos.toml` at the repo root carrying
+the domain words the auxiliary typos runner misreads (`optin`, `optins`:
+the plugin opt-in; any other it names on the landed tree), so the
+advisory stops re-emitting each turn.
