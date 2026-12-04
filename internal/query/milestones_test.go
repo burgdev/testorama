@@ -10,26 +10,25 @@ package query
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
+// newMstTestService is newReqTestService's shape: the database is a copy of
+// the template the binary migrated once (openspec add-db-template-fixture,
+// design 2), opened through db.Open with no Migrate.
 func newMstTestService(t *testing.T) *Service {
 	t.Helper()
-	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	return NewService(d, ExportOptions{})
 }
 

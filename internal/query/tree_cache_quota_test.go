@@ -28,6 +28,7 @@ import (
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/query"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // TestTreeCacheQuotaRowsDeleteInvalidation — the REAL quota ladder
@@ -41,14 +42,14 @@ import (
 func TestTreeCacheQuotaRowsDeleteInvalidation(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	// The database is a copy of the template the binary migrated once
+	// (openspec add-db-template-fixture, design 2), opened through db.Open
+	// with no Migrate.
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatalf("open storage: %v", err)

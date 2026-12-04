@@ -10,11 +10,11 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"path/filepath"
 	"sync"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // queryCounter counts statements issued through the wrapped pool,
@@ -179,19 +179,19 @@ func sqliteTestReadDSN(path string) string {
 
 // newCountingService opens the requirements-test service with its READ
 // pool behind the counting seam. Seeding (the write pool) stays raw;
-// every read the service issues is counted.
+// every read the service issues is counted. The database is a copy of the
+// template the binary migrated once (openspec add-db-template-fixture,
+// design 2), opened through db.Open with no Migrate; the counting pool
+// opens on the copy's path.
 func newCountingService(t *testing.T) (*Service, *queryCounter) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "qc.db")
+	path := dbtemplate.Copy(t, t.TempDir(), "qc.db")
 	ctx := context.Background()
 	d, err := db.Open(ctx, "sqlite://"+path)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	counter := &queryCounter{}
 	wrapped := sql.OpenDB(dsnConnector{
 		drv: &countingDriver{inner: d.Read.Driver(), counter: counter},

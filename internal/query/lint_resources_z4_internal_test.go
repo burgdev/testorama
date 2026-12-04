@@ -21,13 +21,13 @@ import (
 	"database/sql/driver"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // z4StepSeam names one read (a predicate on its text) and the step at
@@ -118,19 +118,18 @@ func (d *z4StepDriver) Open(name string) (driver.Conn, error) {
 	return &z4StepConn{Conn: conn, seam: d.seam}, nil
 }
 
-// z4Service opens a migrated SQLite DB on a temp file; the service and
-// the file's path (z4ArmRead rebuilds the read pool's DSN from it).
+// z4Service opens a migrated SQLite DB on a copy of the template the
+// binary migrated once (openspec add-db-template-fixture, design 2),
+// through db.Open with no Migrate; the service and the file's path
+// (z4ArmRead rebuilds the read pool's DSN from it).
 func z4Service(t *testing.T) (*Service, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "z4.db")
+	path := dbtemplate.Copy(t, t.TempDir(), "z4.db")
 	d, err := db.Open(t.Context(), "sqlite://"+path)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(t.Context()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	s := NewService(d, ExportOptions{})
 	// The reporter's log lines go to the test's buffer, never the default logger.
 	s.log = slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))

@@ -24,24 +24,24 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // bootPropStack boots one SQLite DB shared by the ingest writer and the
 // query reader — the properties ride the REAL write seam
 // (environment.properties in a results batch), so what the filters see
-// is exactly what ingest projected.
+// is exactly what ingest projected. The database is a copy of the template
+// the binary migrated once (openspec add-db-template-fixture, design 2),
+// opened through db.Open with no Migrate.
 func bootPropStack(t *testing.T) (*Service, *ingest.Service, *db.DB) {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatalf("open storage: %v", err)

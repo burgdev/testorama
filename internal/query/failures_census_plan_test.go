@@ -30,11 +30,11 @@ package query
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // censusChunkSQL renders the census's first-occurrence chunk query for
@@ -131,16 +131,15 @@ func seedCensusPlanRows(t *testing.T, d *db.DB) {
 // (see the file comment for what is pinned and what is deliberately
 // left free).
 func TestFailureCensusPlannerSQLite(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "census.sqlite3")
+	// A copy of the template the binary migrated once (openspec
+	// add-db-template-fixture, design 2): the planner reads the plans,
+	// never the migration.
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+path)
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "census.sqlite3"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	defer func() { _ = d.Close() }()
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	seedCensusPlanRows(t, d)
 
 	explain := func(q string, args ...any) string {

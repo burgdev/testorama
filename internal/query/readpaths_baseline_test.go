@@ -28,13 +28,13 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // readPathsFixture describes the seeded scale fixture.
@@ -326,16 +326,15 @@ func readPathsReport() *os.File {
 // hot read paths' plans + timings (the before/after instrument for the
 // whole change; see the file comment for what is asserted vs recorded).
 func TestReadPathsBaseline(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "readpaths.sqlite3")
+	// A copy of the template the binary migrated once (openspec
+	// add-db-template-fixture, design 2): the instrument seeds and reads,
+	// never the migration.
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+path)
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "readpaths.sqlite3"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	defer func() { _ = d.Close() }()
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	fx := seedReadPathsScale(t, d)
 
 	report := readPathsReport()
