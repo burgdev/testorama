@@ -4858,3 +4858,18 @@ of the baseline 40 findings in 15 keys, 31 keys dropped); its GLM
 review open (317d1469). THE SERVER REDS' SPEC: opus round 2
 APPROVED-WITH-FOLDS, four wording folds landed (9f5cd47e, 467b9ef4;
 no third round under A5); implementation open (58f11375).
+
+## The db-template change's three routing lanes all reviewed (2026-12-04, 03:20)
+
+LANE 1 (triage) APPROVED by the GLM review (93384630; the record
+`_work/briefs/code-review-db-template-triage.round1.md`): seven copy
+sites, one `Migrate` left (the Postgres twin), the `TestMain`'s remove
+by design 7; by mutation: the old shape whole reds the static oracle
+and the floor (seven tests back in the 8 to 22 s band), the hybrid
+(copy kept, `Migrate` re-planted) reds the grep alone (the spec's
+review scenario is the oracle that holds there), the remove dropped
+leaves the root standing after the exit, the template opened itself
+reds two tests at their first write (`attempt to write a readonly
+database`). With lane 2 and lane 3 approved, the change waits on the
+docs review and the quiet window's readings ((a) before at speed,
+(d) leaving) before its landing.
