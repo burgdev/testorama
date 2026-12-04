@@ -104,7 +104,7 @@ func uploadFixture(t *testing.T, base, project string) string {
 			// the same reason internal/server's embedFixture strips it)
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, n))
+		data, err := os.ReadFile(filepath.Join(dir, n)) //nolint:gosec // G304: the test's own committed fixture directory (internal/ingest/testdata/allure2) joined with an entry name ReadDir listed from it (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatalf("read %s: %v", n, err)
 		}

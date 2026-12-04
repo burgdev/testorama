@@ -49,7 +49,7 @@ func (c backfillCursor) afterClause(alias string, args *[]any) string {
 // empty table): one marker read, at most one probe chunk.
 func (d *DB) runStorageV2Backfill(ctx context.Context) error {
 	var marker string
-	err := d.Read.QueryRowContext(ctx,
+	err := d.Read.QueryRowContext(ctx, //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		d.Rebind(`SELECT value FROM storage_meta WHERE key = ?`), backfillKey).Scan(&marker)
 	if err == sql.ErrNoRows {
 		return nil // pre-storage_v2 schema state (or a test DB): nothing to do
@@ -74,7 +74,7 @@ func (d *DB) runStorageV2Backfill(ctx context.Context) error {
 	// The marker flips to done INSIDE the last chunk's transaction by
 	// the pass itself; flip it defensively here too (a crash between
 	// the last chunk and this write only costs a no-op rescan).
-	if _, err := d.Write.ExecContext(ctx,
+	if _, err := d.Write.ExecContext(ctx, //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		d.Rebind(`UPDATE storage_meta SET value = 'done' WHERE key = ?`), backfillKey); err != nil {
 		return fmt.Errorf("db: storage_v2 marker done: %w", err)
 	}
@@ -98,7 +98,7 @@ func (d *DB) storageV2Pass(ctx context.Context, start backfillCursor) (rows, ste
 		args := make([]any, 0, 3)
 		where := start.afterClause("r", &args)
 		args = append(args, backfillChunk)
-		qrows, err := d.Read.QueryContext(ctx, d.Rebind(
+		qrows, err := d.Read.QueryContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind: the WHERE clause is afterClause's constant keyset text (its placeholder pair bound) and LIMIT a bound value; no user input reaches the text (fix-lint-gosec, R-LG-7)
 			`SELECT r.created_at, r.rid, r.id, r.steps_json, r.attachments_json
 			 FROM test_results r WHERE `+where+`
 			 ORDER BY r.created_at, r.rid LIMIT ?`), args...)
@@ -154,7 +154,7 @@ func (d *DB) storageV2Pass(ctx context.Context, start backfillCursor) (rows, ste
 			newSteps, stepsWork := backfillSteps(it.steps)
 			newAtts, attsWork, retired := backfillAttachments(it.atts, linked[it.id])
 			if stepsWork || attsWork {
-				if _, err := tx.ExecContext(ctx, d.Rebind(
+				if _, err := tx.ExecContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 					`UPDATE test_results SET steps_json = ?, attachments_json = ? WHERE rid = ?`),
 					newSteps, newAtts, it.rid); err != nil {
 					_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
@@ -168,7 +168,7 @@ func (d *DB) storageV2Pass(ctx context.Context, start backfillCursor) (rows, ste
 		// The cursor is a BOUND VALUE (the SQL stays a fixed literal with
 		// ? placeholders): fmt.Sprintf builds the value, never the SQL.
 		cursor := fmt.Sprintf("%d:%d", last.createdAt, last.rid)
-		if _, err := tx.ExecContext(ctx, d.Rebind(
+		if _, err := tx.ExecContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 			`UPDATE storage_meta SET value = ? WHERE key = ?`),
 			cursor, backfillKey); err != nil {
 			_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
@@ -239,7 +239,7 @@ func (d *DB) linkedAttachmentNames(ctx context.Context, ids []string) (map[strin
 		ph[i] = "?"
 		args = append(args, id)
 	}
-	rows, err := d.Read.QueryContext(ctx, d.Rebind(
+	rows, err := d.Read.QueryContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind: the IN list is strings.Join of the placeholder slice (one ? per bound id); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		`SELECT DISTINCT result_id, name FROM attachments WHERE result_id IN (`+
 			strings.Join(ph, ",")+`)`), args...)
 	if err != nil {

@@ -82,7 +82,7 @@ func TestAttachmentBytesSingleCopy(t *testing.T) {
 	if rc, gerr := s.st.Get(ctx, attKey); gerr != nil {
 		t.Fatalf("blob copy must exist at %s: %v", attKey, gerr)
 	} else {
-		rc.Close()
+		_ = rc.Close() // a read-side close of a store object the test only checked the presence of: no reader for its error (fix-lint-gosec, R-LG-2)
 	}
 	var attName string
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -108,7 +108,7 @@ func TestAttachmentBytesSingleCopy(t *testing.T) {
 	if rc, gerr := s.st.Get(ctx, resultKey); gerr != nil {
 		t.Fatalf("result raw copy must exist: %v", gerr)
 	} else {
-		rc.Close()
+		_ = rc.Close() // a read-side close of a store object the test only checked the presence of: no reader for its error (fix-lint-gosec, R-LG-2)
 	}
 
 	// The unparsable file quarantines with its raw staging AND registry
@@ -297,7 +297,7 @@ func TestAttachmentRegistryReadServesBlob(t *testing.T) {
 	if rc, gerr := s.st.Get(ctx, attKey); gerr != nil {
 		t.Fatalf("blob copy must exist: %v", gerr)
 	} else {
-		rc.Close()
+		_ = rc.Close() // a read-side close of a store object the test only checked the presence of: no reader for its error (fix-lint-gosec, R-LG-2)
 	}
 
 	// The upgrade path: a LEGACY blob-keyed row (pre-v3 build) still
@@ -362,7 +362,7 @@ func TestUnreferencedBinaryKeepsRaw(t *testing.T) {
 	if rc, gerr := s.st.Get(ctx, key); gerr != nil {
 		t.Fatalf("orphan raw copy must exist: %v", gerr)
 	} else {
-		rc.Close()
+		_ = rc.Close() // a read-side close of a store object the test only checked the presence of: no reader for its error (fix-lint-gosec, R-LG-2)
 	}
 }
 

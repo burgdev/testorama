@@ -42,7 +42,7 @@ func runConformance(t *testing.T, s Storage) {
 		t.Fatalf("get: %v", err)
 	}
 	got, err := io.ReadAll(rc)
-	rc.Close()
+	_ = rc.Close() // a read-side close of a store object the test read to its end: no reader for its error (fix-lint-gosec, R-LG-2)
 	if err != nil || string(got) != "hello testorama" {
 		t.Fatalf("round-trip = %q err=%v", got, err)
 	}
@@ -77,7 +77,7 @@ func runConformance(t *testing.T, s Storage) {
 		t.Fatalf("get after repair: %v", err)
 	}
 	got, _ = io.ReadAll(rc)
-	rc.Close()
+	_ = rc.Close() // a read-side close of a store object the test read to its end: no reader for its error (fix-lint-gosec, R-LG-2)
 	if string(got) != "hello testorama" {
 		t.Errorf("corrupt object not repaired: %q", got)
 	}
@@ -152,7 +152,7 @@ func TestFSAtomicWriteOverwrites(t *testing.T) {
 			t.Fatalf("get: %v", err)
 		}
 		got, _ := io.ReadAll(rc)
-		rc.Close()
+		_ = rc.Close() // a read-side close of a store object the test read to its end: no reader for its error (fix-lint-gosec, R-LG-2)
 		if string(got) != content {
 			t.Fatalf("content = %q, want %q", got, content)
 		}

@@ -54,7 +54,7 @@ func TestOfflineRSS16k(t *testing.T) {
 			t.Fatalf("GET %s: %v", p, err)
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body was read to its end; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		if resp.StatusCode != 200 {
 			t.Fatalf("GET %s: %d", p, resp.StatusCode)
 		}
@@ -85,7 +85,7 @@ func TestOfflineRSS16k(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close() // a read-side close of a test response: the body was read to its end; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	if err := json.Unmarshal(body, &ids); err != nil || len(ids.Data) == 0 {
 		t.Fatalf("no result ids: %s", body)
 	}

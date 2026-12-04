@@ -150,18 +150,18 @@ func TestSessionCookieTokenShape(t *testing.T) {
 	if tok := SessionCookieToken(r); tok != "" {
 		t.Fatalf("no cookie → %q, want \"\"", tok)
 	}
-	r.AddCookie(&http.Cookie{Name: HostSessionCookie, Value: "not-a-token"})
+	r.AddCookie(&http.Cookie{Name: HostSessionCookie, Value: "not-a-token"}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	if tok := SessionCookieToken(r); tok != "" {
 		t.Fatalf("junk cookie pre-filter → %q, want \"\"", tok)
 	}
 	r2 := httptest.NewRequest("POST", "/api/v1/x", nil)
-	r2.AddCookie(&http.Cookie{Name: HostSessionCookie, Value: "tor_abcdefabcdefabcdef"})
+	r2.AddCookie(&http.Cookie{Name: HostSessionCookie, Value: "tor_abcdefabcdefabcdef"}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	if tok := SessionCookieToken(r2); tok != "tor_abcdefabcdefabcdef" {
 		t.Fatalf("token-shaped cookie → %q, want it passed through", tok)
 	}
 	// The legacy name is never read.
 	r3 := httptest.NewRequest("POST", "/api/v1/x", nil)
-	r3.AddCookie(&http.Cookie{Name: LegacySessionCookie, Value: "tor_abcdefabcdefabcdef"})
+	r3.AddCookie(&http.Cookie{Name: LegacySessionCookie, Value: "tor_abcdefabcdefabcdef"}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 	if tok := SessionCookieToken(r3); tok != "" {
 		t.Fatal("legacy tor_session cookie must not authenticate post-upgrade (the one-time-logout migration)")
 	}
@@ -215,13 +215,13 @@ func TestCookieWriteOriginGate(t *testing.T) {
 			req2.Header.Set("Origin", origin)
 		}
 		if withCookie {
-			req2.AddCookie(&http.Cookie{Name: HostSessionCookie, Value: e.cookieTok})
+			req2.AddCookie(&http.Cookie{Name: HostSessionCookie, Value: e.cookieTok}) //nolint:gosec // G124: a request's cookie: AddCookie puts the name and the value on the wire, no attributes exist on the request side (fix-lint-gosec, R-LG-8)
 		}
 		resp, err := ts2.Client().Do(req2)
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		return resp.StatusCode
 	}
 
@@ -251,7 +251,7 @@ func TestCookieWriteOriginGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	respB.Body.Close()
+	_ = respB.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	if respB.StatusCode == http.StatusForbidden {
 		t.Fatal("bearer write without Origin hit the cookie gate — the gate is cookie-only by construction")
 	}
@@ -266,7 +266,7 @@ func TestCookieWriteOriginGate(t *testing.T) {
 	if resp, err := ts2.Client().Do(warm); err != nil {
 		t.Fatal(err)
 	} else {
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	}
 	if s := post("https://evil.testorama.io", true); s != http.StatusForbidden {
 		t.Fatalf("cookie write after a bearer request = %d, want 403 — the shared cached principal must not leak ViaCookie=false into the cookie lane", s)

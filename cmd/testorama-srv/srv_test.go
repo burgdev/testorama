@@ -55,7 +55,7 @@ func moduleRoot(t *testing.T) string {
 func overlayJSON(t *testing.T) string {
 	t.Helper()
 	stub := filepath.Join(t.TempDir(), "dist_none.go")
-	if err := os.WriteFile(stub, []byte("package web\n"), 0o644); err != nil {
+	if err := os.WriteFile(stub, []byte("package web\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// The Replace key must be ABSOLUTE. `go test` runs this test (and
@@ -72,7 +72,7 @@ func overlayJSON(t *testing.T) string {
 	// build ./...` elsewhere; it is referenced ONLY through this overlay.
 	ov := filepath.Join(t.TempDir(), "srv_overlay.json")
 	body := fmt.Sprintf(`{"Replace":{"%s":%q}}`, filepath.Join(moduleRoot(t), "web", "distembed_gen.go"), stub)
-	if err := os.WriteFile(ov, []byte(body), 0o644); err != nil {
+	if err := os.WriteFile(ov, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return ov
@@ -107,7 +107,7 @@ func buildSrv(t *testing.T) string {
 		}
 		srvBuildDir = dir
 		bin := filepath.Join(dir, "testo-server")
-		out, err := exec.Command("go", "build", "-overlay", overlayJSON(t),
+		out, err := exec.Command("go", "build", "-overlay", overlayJSON(t), //nolint:gosec // G204: the suite's own command, go build of this repository's server package with the overlay, tags and ldflags the test built from its own temp files: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 			"-trimpath", "-tags", srvTags, "-ldflags", "-s -w",
 			"-o", bin, ".").CombinedOutput()
 		if err != nil {
@@ -126,7 +126,7 @@ func buildSrv(t *testing.T) string {
 // exit code.
 func runSrv(t *testing.T, env []string, args ...string) (string, string, int) {
 	t.Helper()
-	cmd := exec.Command(buildSrv(t), args...)
+	cmd := exec.Command(buildSrv(t), args...) //nolint:gosec // G204: the server binary the suite built itself (buildSrv) and the test's own arguments (fix-lint-gosec, R-LG-6)
 	cmd.Env = append(os.Environ(), env...)
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -185,7 +185,7 @@ func TestSrvClosureGuard(t *testing.T) {
 	// package instead, a tautological 0). The size gate alone
 	// cannot catch a UI-embed regression — the dist adds only ~4MB against
 	// the gate's headroom — this assertion does, exactly.
-	out, err = exec.Command("go", "list", "-overlay", overlayJSON(t),
+	out, err = exec.Command("go", "list", "-overlay", overlayJSON(t), //nolint:gosec // G204: the suite's own command, go list over this repository with the overlay the test built from its own temp files: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		"-tags", srvTags, "-f", `{{len .EmbedFiles}}`, filepath.Join(moduleRoot(t), "web")).CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list EmbedFiles: %v: %s", err, out)

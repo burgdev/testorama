@@ -55,7 +55,7 @@ import (
 // PluginOptions.Digest's shape.
 func entrypointPin(t *testing.T, path string) string {
 	t.Helper()
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the test's own path: the plugin binary the suite built, pinned by its digest (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("read %s for its pin: %v", path, err)
 	}
@@ -83,7 +83,7 @@ func admitTheReader(t *testing.T, path string) *os.File {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: the test's own FIFO under its temp dir, write-opened non-blocking to admit its reader (fix-lint-gosec, R-LG-4)
 		if err == nil {
 			return f
 		}

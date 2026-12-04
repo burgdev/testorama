@@ -53,7 +53,7 @@ func buildPluginBins(t *testing.T) (hello, testp string) {
 			{helloBinPath, "./examples/plugins/hello"},
 			{testpluginBin, "./internal/plugin/testplugin"},
 		} {
-			cmd := exec.Command("go", "build", "-o", b.out, b.pkg)
+			cmd := exec.Command("go", "build", "-o", b.out, b.pkg) //nolint:gosec // G204: the suite's own command, go build of this repository's plugin package into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 			cmd.Dir = root
 			if out, err := cmd.CombinedOutput(); err != nil {
 				pluginBinsErr = fmt.Errorf("building %s: %w\n%s", b.pkg, err, out)
@@ -110,19 +110,19 @@ func TestPluginTransformActivationE2E(t *testing.T) {
 	hello, _ := buildPluginBins(t)
 	root := t.TempDir()
 	dir := filepath.Join(root, "hello")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	src, err := os.ReadFile(filepath.Join("..", "..", "examples", "plugins", "hello", "plugin.yaml"))
 	if err != nil {
 		t.Fatalf("read hello manifest: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "plugin.yaml"), src, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "plugin.yaml"), src, 0o600); err != nil { //nolint:gosec // G703: the test's own temp plugin dir (a child of t.TempDir()) joined with the constant plugin.yaml (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
 	}
-	if raw, err := os.ReadFile(hello); err != nil {
+	if raw, err := os.ReadFile(hello); err != nil { //nolint:gosec // G304: the test's own path: the plugin binary the suite built into its temp dir (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
-	} else if err := os.WriteFile(filepath.Join(dir, "hello"), raw, 0o755); err != nil {
+	} else if err := os.WriteFile(filepath.Join(dir, "hello"), raw, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 		t.Fatal(err)
 	}
 
@@ -183,16 +183,16 @@ func TestPluginSlowTransformDoesNotBlockIngest(t *testing.T) {
 	_, testp := buildPluginBins(t)
 	root := t.TempDir()
 	dir := filepath.Join(root, "tp")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "plugin.yaml"),
 		[]byte(ingestTestPluginManifest("fail-open")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if raw, err := os.ReadFile(testp); err != nil {
+	if raw, err := os.ReadFile(testp); err != nil { //nolint:gosec // G304: the test's own path: the plugin binary the suite built into its temp dir (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
-	} else if err := os.WriteFile(filepath.Join(dir, "testplugin"), raw, 0o755); err != nil {
+	} else if err := os.WriteFile(filepath.Join(dir, "testplugin"), raw, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 		t.Fatal(err)
 	}
 	h := startPluginHost(t, root, plugin.Options{
@@ -263,16 +263,16 @@ func TestPluginFailClosedRejectsBatch(t *testing.T) {
 	_, testp := buildPluginBins(t)
 	root := t.TempDir()
 	dir := filepath.Join(root, "tp")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "plugin.yaml"),
 		[]byte(ingestTestPluginManifest("fail-closed")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if raw, err := os.ReadFile(testp); err != nil {
+	if raw, err := os.ReadFile(testp); err != nil { //nolint:gosec // G304: the test's own path: the plugin binary the suite built into its temp dir (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
-	} else if err := os.WriteFile(filepath.Join(dir, "testplugin"), raw, 0o755); err != nil {
+	} else if err := os.WriteFile(filepath.Join(dir, "testplugin"), raw, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 		t.Fatal(err)
 	}
 	h := startPluginHost(t, root, plugin.Options{

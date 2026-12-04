@@ -86,7 +86,7 @@ func TestImportFile(t *testing.T) {
 	if len(diff) == 0 || !strings.Contains(diff[0], "limits.max_body_mb") {
 		t.Fatalf("diff = %v", diff)
 	}
-	merged, err := os.ReadFile(filepath.Join(dir, "testorama.yaml"))
+	merged, err := os.ReadFile(filepath.Join(dir, "testorama.yaml")) //nolint:gosec // G304: the test's own temp dir joined with the constant testorama.yaml (fix-lint-gosec, R-LG-4)
 	if err != nil || !strings.Contains(string(merged), "max_body_mb: 4") {
 		t.Fatalf("merge failed: %v %q", err, merged)
 	}
@@ -99,7 +99,7 @@ func TestImportFile(t *testing.T) {
 // COMMENT so sourcing the file cannot poison TESTORAMA_DB with a
 // REDACTED url; the header names the vars that need re-providing.
 func TestExportEnvCommentsRedactedDSN(t *testing.T) {
-	c := &Config{
+	c := &Config{ //nolint:gosec // G101: the redaction test's fixture: a DSN or URL with a password (a secret key), which the export and the redactor must mask; never deployed (fix-lint-gosec, R-LG-9)
 		DBURL:      "postgres://testorama:supersecretpw@db.internal:5432/testorama",
 		StorageURL: "fs://./data",
 	}
@@ -128,7 +128,7 @@ func TestExportEnvCommentsRedactedDSN(t *testing.T) {
 // TESTORAMA_DB so an operator restoring from the export knows why the
 // DSN prints REDACTED.
 func TestExportTOMLHeaderNotesRedaction(t *testing.T) {
-	out := string(ExportTOML(&Config{DBURL: "postgres://u:hush@h:5432/x"}))
+	out := string(ExportTOML(&Config{DBURL: "postgres://u:hush@h:5432/x"})) //nolint:gosec // G101: the redaction test's fixture: a DSN or URL with a password (a secret key), which the export and the redactor must mask; never deployed (fix-lint-gosec, R-LG-9)
 	if !strings.Contains(out, "TESTORAMA_DB") || !strings.Contains(out, "REDACTED") {
 		t.Fatalf("TOML header must name the TESTORAMA_DB redaction:\n%s", out)
 	}
@@ -140,7 +140,7 @@ func TestExportTOMLHeaderNotesRedaction(t *testing.T) {
 // TestExportRedactsBaseURL: base_url can carry basic-auth credentials
 // (https://user:pass@host) — every format redacts them.
 func TestExportRedactsBaseURL(t *testing.T) {
-	c := &Config{BaseURL: "https://user:pass@testorama.example"}
+	c := &Config{BaseURL: "https://user:pass@testorama.example"} //nolint:gosec // G101: the redaction test's fixture: a DSN or URL with a password (a secret key), which the export and the redactor must mask; never deployed (fix-lint-gosec, R-LG-9)
 	formats := map[string]string{
 		"yaml": string(ExportYAML(&Snapshot{Eff: c, Sources: map[string]string{}}, false)),
 		"toml": string(ExportTOML(c)),

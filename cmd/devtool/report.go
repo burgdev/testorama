@@ -112,7 +112,7 @@ func reportFromAPI(ctx context.Context, ref string) (foundReport, error) {
 			continue // server down: try the next project, miss honestly
 		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close: the body was read up to the 1 MiB limit and its rest has no reader; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		if resp.StatusCode != http.StatusOK {
 			continue
 		}

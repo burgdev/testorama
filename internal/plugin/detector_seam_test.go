@@ -67,7 +67,7 @@ func seamRecorder(t *testing.T) (map[string]string, func() int) {
 	t.Helper()
 	log := filepath.Join(t.TempDir(), "requests.log")
 	return map[string]string{"TESTPLUGIN_DETECT_REQUEST_LOG": log}, func() int {
-		raw, err := os.ReadFile(log)
+		raw, err := os.ReadFile(log) //nolint:gosec // G304: the test's own temp dir joined with the constant requests.log (fix-lint-gosec, R-LG-4)
 		if os.IsNotExist(err) {
 			return 0
 		}

@@ -60,12 +60,14 @@ func (t *Theme) settleFlashSeq() string {
 	return "\x1b[48;2;" + itoa(r) + ";" + itoa(g) + ";" + itoa(b) + "m"
 }
 
-// hexRGB parses #RRGGBB.
+// hexRGB parses #RRGGBB byte by byte: a multi-byte rune is read as its
+// bytes (neither a hex digit: 0), never as the digit its low byte happens
+// to be (fix-lint-gosec, R-LG-1, oracle M-G2: TestHexRGBParsesBytes).
 func hexRGB(s string) (int, int, int) {
 	s = strings.TrimPrefix(s, "#")
 	v := 0
-	for _, c := range s {
-		v = v*16 + hexVal(byte(c))
+	for i := 0; i < len(s); i++ {
+		v = v*16 + hexVal(s[i])
 	}
 	return v >> 16 & 0xFF, v >> 8 & 0xFF, v & 0xFF
 }

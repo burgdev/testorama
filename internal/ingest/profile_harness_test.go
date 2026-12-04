@@ -128,13 +128,13 @@ type profileOpts struct {
 func profileOptsFromEnv() profileOpts {
 	o := profileOpts{results: 240, logKB: 4, imageKB: 64}
 	if v := os.Getenv("TESTORAMA_PROFILE_RESULTS"); v != "" {
-		fmt.Sscanf(v, "%d", &o.results)
+		_, _ = fmt.Sscanf(v, "%d", &o.results) // an optional knob of the profiling harness: a value that does not parse leaves the default (fix-lint-gosec, R-LG-2)
 	}
 	if v := os.Getenv("TESTORAMA_PROFILE_LOG_KB"); v != "" {
-		fmt.Sscanf(v, "%d", &o.logKB)
+		_, _ = fmt.Sscanf(v, "%d", &o.logKB) // an optional knob of the profiling harness: a value that does not parse leaves the default (fix-lint-gosec, R-LG-2)
 	}
 	if v := os.Getenv("TESTORAMA_PROFILE_IMAGE_KB"); v != "" {
-		fmt.Sscanf(v, "%d", &o.imageKB)
+		_, _ = fmt.Sscanf(v, "%d", &o.imageKB) // an optional knob of the profiling harness: a value that does not parse leaves the default (fix-lint-gosec, R-LG-2)
 	}
 	o.stampOn = strings.EqualFold(os.Getenv("TESTORAMA_PROFILE_STAMP"), "on")
 	if o.results < 12 {
@@ -177,12 +177,12 @@ func buildProfileFixture(o profileOpts) profileFixture {
 	image := func(i int) []byte {
 		b := make([]byte, o.imageKB*1024)
 		b[0], b[1], b[2], b[3] = 0x89, 'P', 'N', 'G' // magic (skip-list byte-identical)
-		rng.Read(b[8:])
+		_, _ = rng.Read(b[8:])                       // math/rand's Read never fails (fix-lint-gosec, R-LG-2)
 		return b
 	}
 	baseImage := image(0)
 	detBlob := make([]byte, 4096)
-	rng.Read(detBlob)
+	_, _ = rng.Read(detBlob) // math/rand's Read never fails (fix-lint-gosec, R-LG-2)
 	hashOf := func(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
 	mkResult := func(i int, atts []attRef, failed bool) []byte {
 		st := "passed"
@@ -357,12 +357,12 @@ func dumpWorld(t *testing.T, q *db.DB, runID string) worldState {
 		var fn, name, mime, hash, ref string
 		var size int64
 		if err := rows.Scan(&fn, &name, &mime, &size, &hash, &ref); err != nil {
-			rows.Close()
+			_ = rows.Close() // an abort path: the scan's own error is fatal on the next line; the close only releases the rows (fix-lint-gosec, R-LG-2)
 			t.Fatal(err)
 		}
 		w.attachments = append(w.attachments, fmt.Sprintf("%s|%s|%s|%d|%s|%s", fn, name, mime, size, hash, ref))
 	}
-	rows.Close()
+	_ = rows.Close() // a read-side close of the harness's rows after its loop: no reader for its error (fix-lint-gosec, R-LG-2)
 	rows, err = q.Read.Query(`
 		SELECT b.hash, b.refcount, b.size, b.compressed_size FROM blobs b
 		WHERE b.hash IN (SELECT hash FROM attachments WHERE testrun_id = ?)
@@ -374,12 +374,12 @@ func dumpWorld(t *testing.T, q *db.DB, runID string) worldState {
 		var hash string
 		var rc, size, comp int64
 		if err := rows.Scan(&hash, &rc, &size, &comp); err != nil {
-			rows.Close()
+			_ = rows.Close() // an abort path: the scan's own error is fatal on the next line; the close only releases the rows (fix-lint-gosec, R-LG-2)
 			t.Fatal(err)
 		}
 		w.ledger = append(w.ledger, fmt.Sprintf("%s|%d|%d|%d", hash, rc, size, comp))
 	}
-	rows.Close()
+	_ = rows.Close() // a read-side close of the harness's rows after its loop: no reader for its error (fix-lint-gosec, R-LG-2)
 	rows, err = q.Read.Query(`
 		SELECT event_type, COALESCE(json_extract(payload, '$.name'), ''),
 		       COALESCE(json_extract(payload, '$.dedup'), '')
@@ -390,12 +390,12 @@ func dumpWorld(t *testing.T, q *db.DB, runID string) worldState {
 	for rows.Next() {
 		var typ, name, dedup string
 		if err := rows.Scan(&typ, &name, &dedup); err != nil {
-			rows.Close()
+			_ = rows.Close() // an abort path: the scan's own error is fatal on the next line; the close only releases the rows (fix-lint-gosec, R-LG-2)
 			t.Fatal(err)
 		}
 		w.events = append(w.events, fmt.Sprintf("%s|%s|%s", typ, name, dedup))
 	}
-	rows.Close()
+	_ = rows.Close() // a read-side close of the harness's rows after its loop: no reader for its error (fix-lint-gosec, R-LG-2)
 	rows, err = q.Read.Query(`
 		SELECT filename, attachments_json FROM test_results
 		WHERE testrun_id = ? AND attachments_json NOT IN ('', '[]')
@@ -406,12 +406,12 @@ func dumpWorld(t *testing.T, q *db.DB, runID string) worldState {
 	for rows.Next() {
 		var fn, refs string
 		if err := rows.Scan(&fn, &refs); err != nil {
-			rows.Close()
+			_ = rows.Close() // an abort path: the scan's own error is fatal on the next line; the close only releases the rows (fix-lint-gosec, R-LG-2)
 			t.Fatal(err)
 		}
 		w.declaredRefs = append(w.declaredRefs, fmt.Sprintf("%s|%s", fn, refs))
 	}
-	rows.Close()
+	_ = rows.Close() // a read-side close of the harness's rows after its loop: no reader for its error (fix-lint-gosec, R-LG-2)
 	for _, tbl := range []string{"defects", "defect_occurrences", "triage_suggestions", "case_revisions"} {
 		var n int64
 		if err := q.Read.QueryRow(`SELECT COUNT(*) FROM ` + tbl).Scan(&n); err != nil {

@@ -1390,13 +1390,11 @@ func (m *Model) startAttEdit() tea.Cmd {
 		m.toast = "edit: " + err.Error()
 		return nil
 	}
-	if _, err := tmp.Write(v.raw); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
+	if err := writeSpool(tmp, v.raw); err != nil {
+		_ = os.Remove(tmp.Name()) // an abort path: the spool's own error is shown; the removal only reclaims the scratch (fix-lint-gosec, R-LG-2)
 		m.toast = "edit: " + err.Error()
 		return nil
 	}
-	tmp.Close()
 	v.editPath = tmp.Name()
 	return editAttExecCmd(m.ctx, tmp.Name())
 }
@@ -1409,7 +1407,7 @@ func (m *Model) finishAttEdit(path string) tea.Cmd {
 		return nil
 	}
 	v.editPath = ""
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: path is the TUI's own spool (v.editPath, the edit file the TUI created under os.TempDir and handed to $EDITOR), read only when it equals the path the editor's exit reported; never a network input (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		m.toast = "edit read: " + err.Error()
 		return nil
@@ -2106,12 +2104,10 @@ func (m *Model) openRunArtifactCmd(runID string, a RunArtifactView) tea.Cmd {
 		if err != nil {
 			return downloadDoneMsg{att: attMeta{ID: a.ID, Name: a.Name, ContentType: a.Mime}, err: err}
 		}
-		if _, err := tmp.Write(data); err != nil {
-			tmp.Close()
-			os.Remove(tmp.Name())
+		if err := writeSpool(tmp, data); err != nil {
+			_ = os.Remove(tmp.Name()) // an abort path: the spool's own error is returned; the removal only reclaims the scratch (fix-lint-gosec, R-LG-2)
 			return downloadDoneMsg{att: attMeta{ID: a.ID, Name: a.Name, ContentType: a.Mime}, err: err}
 		}
-		tmp.Close()
 		return downloadDoneMsg{att: attMeta{ID: a.ID, Name: a.Name, ContentType: a.Mime,
 			OriginalName: a.Name, ContentLength: a.Size}, path: tmp.Name()}
 	}

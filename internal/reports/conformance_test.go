@@ -72,7 +72,7 @@ func loadCorpusFiles(t *testing.T, dir string) []ingest.FileInput {
 		if e.IsDir() {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		data, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // G304: the test's own committed corpus: testdata/conformance joined with an entry name ReadDir listed from it (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatalf("read corpus file %s: %v", e.Name(), err)
 		}
@@ -87,7 +87,7 @@ func loadCorpusFiles(t *testing.T, dir string) []ingest.FileInput {
 // refJSON loads one reference-report file.
 func refJSON(t *testing.T, rel string) map[string]any {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", "conformance", "reference", rel))
+	raw, err := os.ReadFile(filepath.Join("testdata", "conformance", "reference", rel)) //nolint:gosec // G304: the test's own committed reference: testdata/conformance/reference joined with a relative name from the test's own callers (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("read reference %s: %v (regenerate: allure@%s awesome over the frozen corpus)", rel, err, reports.VendoredVersion)
 	}
@@ -169,7 +169,7 @@ func TestConformanceAgainstReferenceReport(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, en := range entries {
-			raw, _ := os.ReadFile(filepath.Join(refDir, en.Name()))
+			raw, _ := os.ReadFile(filepath.Join(refDir, en.Name())) //nolint:gosec // G304: the test's own committed reference joined with an entry name ReadDir listed from it (fix-lint-gosec, R-LG-4)
 			var refG map[string]any
 			if json.Unmarshal(raw, &refG) != nil {
 				continue
@@ -370,7 +370,7 @@ func refResultDetailsByName(t *testing.T) map[string]map[string]any {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // G304: the test's own committed corpus: testdata/conformance joined with an entry name ReadDir listed from it (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -110,7 +110,7 @@ func newStubIssuer(t *testing.T) *stubIssuer {
 		st.challenges[code] = challenge
 		st.mu <- struct{}{}
 		q2 := url.Values{"code": {code}, "state": {q.Get("state")}}
-		http.Redirect(w, r, q.Get("redirect_uri")+"?"+q2.Encode(), http.StatusFound)
+		http.Redirect(w, r, q.Get("redirect_uri")+"?"+q2.Encode(), http.StatusFound) //nolint:gosec // G710: the fake IdP's authorize redirect: redirect_uri is the callback of the test's own client (the provider the test registered), the code and state the fake minted itself; the test's own server (fix-lint-gosec, R-LG-8)
 	})
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
@@ -197,7 +197,7 @@ func TestOIDCPKCERoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	cb, _ := url.Parse(resp.Header.Get("Location"))
 	ident, rerr := p.Redeem(context.Background(), cb.Query().Get("state"), login.State,
 		cb.Query().Get("code"), "http://rp.example.com/cb")
@@ -225,7 +225,7 @@ func TestOIDCVerifierTheft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	cb, _ := url.Parse(resp.Header.Get("Location"))
 	code := cb.Query().Get("code")
 
@@ -251,7 +251,7 @@ func TestOIDCStateBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	cb, _ := url.Parse(resp.Header.Get("Location"))
 	state, code := cb.Query().Get("state"), cb.Query().Get("code")
 	if state != login.State {

@@ -74,7 +74,7 @@ func TestLoadDirPluginsDefaults(t *testing.T) {
 // TestLoadDirPluginsInvalid: every malformed shape is a loud,
 // plugins.yaml-named load error (last-good retention on reload).
 func TestLoadDirPluginsInvalid(t *testing.T) {
-	cases := map[string]string{
+	cases := map[string]string{ //nolint:gosec // G101: a fixture: a plugin env named SECRET_TOKEN, a secret-shaped name the loader must refuse; never a value (fix-lint-gosec, R-LG-9)
 		"unknown key":         "dir: /p\nnot_a_key: 1\n",
 		"missing dir":         "enabled: true\n",
 		"relative dir":        "dir: plugins\n",

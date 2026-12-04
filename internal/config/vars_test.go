@@ -34,10 +34,10 @@ func withEnv(t *testing.T, kv map[string]string, fn func(t *testing.T)) {
 	t.Helper()
 	for k, v := range kv {
 		old, had := os.LookupEnv(k)
-		os.Setenv(k, v)
+		_ = os.Setenv(k, v) // a test's own env write (its keys are valid names), restored by the cleanup (fix-lint-gosec, R-LG-2)
 		t.Cleanup(func() {
 			if had {
-				os.Setenv(k, old)
+				_ = os.Setenv(k, old) // a test's own env write (its keys are valid names), restored by the cleanup (fix-lint-gosec, R-LG-2)
 			} else {
 				os.Unsetenv(k)
 			}
@@ -53,7 +53,7 @@ func TestLockedVarsWin(t *testing.T) {
 	os.Unsetenv("TESTORAMA_VAR_HOST")
 	t.Cleanup(func() {
 		if had {
-			os.Setenv("TESTORAMA_VAR_HOST", old)
+			_ = os.Setenv("TESTORAMA_VAR_HOST", old) // a test's own env write (a valid name), restored by the cleanup (fix-lint-gosec, R-LG-2)
 		}
 	})
 	d := newVarsDB(t)
@@ -68,8 +68,8 @@ func TestLockedVarsWin(t *testing.T) {
 	if got := v.Effective(ctx)["host"]; got != "https://from-db" {
 		t.Fatalf("stored value before lock: %q", got)
 	}
-	os.Setenv("TESTORAMA_VAR_HOST", "https://locked")
-	v2 := NewVars(d, nil, nil) // resolves the locked layer with the env set
+	_ = os.Setenv("TESTORAMA_VAR_HOST", "https://locked") // a test's own env write (a valid name), restored by the cleanup (fix-lint-gosec, R-LG-2)
+	v2 := NewVars(d, nil, nil)                            // resolves the locked layer with the env set
 	if got := v2.Effective(ctx)["host"]; got != "https://locked" {
 		t.Fatalf("locked value must win: %q", got)
 	}
@@ -81,7 +81,7 @@ func TestLockedVarsWin(t *testing.T) {
 	}
 	// Env names lowercase: TESTORAMA_VAR_GITLAB_HOST pins gitlab_host.
 	os.Unsetenv("TESTORAMA_VAR_HOST")
-	os.Setenv("TESTORAMA_VAR_GITLAB_HOST", "https://gl")
+	_ = os.Setenv("TESTORAMA_VAR_GITLAB_HOST", "https://gl") // a test's own env write (a valid name), restored by the cleanup (fix-lint-gosec, R-LG-2)
 	t.Cleanup(func() { os.Unsetenv("TESTORAMA_VAR_GITLAB_HOST") })
 	v3 := NewVars(d, nil, nil)
 	if got := v3.Effective(ctx)["gitlab_host"]; got != "https://gl" {
@@ -95,7 +95,7 @@ func TestLockedVarsWin(t *testing.T) {
 func TestVarsFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "vars.json")
-	if err := os.WriteFile(path, []byte(`{"vars": {"project": "tools/testorama"}}`), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(`{"vars": {"project": "tools/testorama"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	withEnv(t, map[string]string{"TESTORAMA_VARS_FILE": path}, func(t *testing.T) {
@@ -113,7 +113,7 @@ func TestVarsFile(t *testing.T) {
 	})
 
 	yml := filepath.Join(dir, "vars.yaml")
-	if err := os.WriteFile(yml, []byte("flat: yes\nskipped-bad-name!!: no\nnullval:\n"), 0o644); err != nil {
+	if err := os.WriteFile(yml, []byte("flat: yes\nskipped-bad-name!!: no\nnullval:\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	withEnv(t, map[string]string{"TESTORAMA_VARS_FILE": yml}, func(t *testing.T) {
@@ -133,7 +133,7 @@ func TestVarsFile(t *testing.T) {
 	// A broken file is visible, not fatal: payload carries the error,
 	// editable vars still work.
 	bad := filepath.Join(dir, "broken.json")
-	_ = os.WriteFile(bad, []byte("{nope"), 0o644)
+	_ = os.WriteFile(bad, []byte("{nope"), 0o600)
 	withEnv(t, map[string]string{"TESTORAMA_VARS_FILE": bad}, func(t *testing.T) {
 		d := newVarsDB(t)
 		v := NewVars(d, nil, nil)
@@ -191,7 +191,7 @@ func TestEnvAllowlist(t *testing.T) {
 		"MY_PRIVATE_KEY_PATH":    "/x",
 		"TESTORAMA_TEMPLATE_ENV": "GITLAB_HOST,GITLAB_TOKEN,MISSING,MY_PRIVATE_KEY_PATH_PATH,api_key_lower",
 	}, func(t *testing.T) {
-		os.Setenv("api_key_lower", "x") // lowercase api_key also secret-shaped
+		_ = os.Setenv("api_key_lower", "x") // lowercase api_key also secret-shaped // a test's own env write (a valid name), restored by the cleanup (fix-lint-gosec, R-LG-2)
 		t.Cleanup(func() { os.Unsetenv("api_key_lower") })
 		v := NewVars(newVarsDB(t), nil, nil)
 		got := v.EnvVars()
@@ -209,7 +209,7 @@ func TestSetManyAtomic(t *testing.T) {
 	os.Unsetenv("TESTORAMA_VAR_PINNED")
 	t.Cleanup(func() {
 		if had {
-			os.Setenv("TESTORAMA_VAR_PINNED", old)
+			_ = os.Setenv("TESTORAMA_VAR_PINNED", old) // a test's own env write (a valid name), restored by the cleanup (fix-lint-gosec, R-LG-2)
 		} else {
 			os.Unsetenv("TESTORAMA_VAR_PINNED")
 		}
@@ -238,7 +238,7 @@ func TestSetManyAtomic(t *testing.T) {
 	}
 
 	// Same for a locked name mid-list.
-	os.Setenv("TESTORAMA_VAR_PINNED", "locked")
+	_ = os.Setenv("TESTORAMA_VAR_PINNED", "locked") // a test's own env write (a valid name), restored by the cleanup (fix-lint-gosec, R-LG-2)
 	v = NewVars(d, nil, nil)
 	err = v.SetMany(ctx, []VarEntry{
 		{Name: "second", Value: "1"},

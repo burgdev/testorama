@@ -69,7 +69,7 @@ func startPG(t *testing.T) (*db.DB, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() { _ = d.Close() }) // a read-side pool close at the test's end: no reader for its error (fix-lint-gosec, R-LG-2)
 	if err := d.Migrate(ctx); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -84,7 +84,7 @@ func freePort(t *testing.T) int {
 		t.Fatal(err)
 	}
 	p := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
+	_ = ln.Close() // the port probe's listener, closed once its port was read: the error has no reader (fix-lint-gosec, R-LG-2)
 	return p
 }
 
@@ -229,7 +229,7 @@ func TestSrvStartupBudget(t *testing.T) {
 	busy, busyOK := cpuBusy()
 	host := readBoxLoad()
 
-	cmd := exec.Command(bin)
+	cmd := exec.Command(bin) //nolint:gosec // G204: the server binary the test built itself (buildSrv), no arguments (fix-lint-gosec, R-LG-6)
 	cmd.Env = append(os.Environ(),
 		"TESTORAMA_ADDR=127.0.0.1:"+fmt.Sprint(port),
 		"TESTORAMA_DB="+dsn,
@@ -241,7 +241,7 @@ func TestSrvStartupBudget(t *testing.T) {
 	// reading the builder while that goroutine writes is a data race
 	// (seen under -race on the first run of this test).
 	logPath := filepath.Join(t.TempDir(), "boot.log")
-	bootFile, ferr := os.Create(logPath)
+	bootFile, ferr := os.Create(logPath) //nolint:gosec // G304: the test's own temp dir joined with the constant name boot.log (fix-lint-gosec, R-LG-4)
 	if ferr != nil {
 		t.Fatal(ferr)
 	}
@@ -277,7 +277,7 @@ func TestSrvStartupBudget(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	if readyAt.IsZero() {
-		log, _ := os.ReadFile(logPath)
+		log, _ := os.ReadFile(logPath) //nolint:gosec // G304: the test's own boot log, the file the test created in its temp dir (fix-lint-gosec, R-LG-4)
 		t.Fatalf("server never became ready within 30s — boot log:\n%s", log)
 	}
 	elapsed := readyAt.Sub(start)
@@ -310,7 +310,7 @@ func TestSrvStartupBudget(t *testing.T) {
 				busy, quietWindow, srvStartupQuietBusy, host, elapsed.Round(time.Millisecond), srvStartupBudget)
 		}
 		if elapsed >= srvStartupBudget {
-			log, _ := os.ReadFile(logPath)
+			log, _ := os.ReadFile(logPath) //nolint:gosec // G304: the test's own boot log, the file the test created in its temp dir (fix-lint-gosec, R-LG-4)
 			t.Errorf("cold start to readyz took %s (budget %s); boot log:\n%s", elapsed.Round(time.Millisecond), srvStartupBudget, log)
 		}
 	})
@@ -384,7 +384,7 @@ func TestSrvPortBinding(t *testing.T) {
 	port := freePort(t)
 	other := freePort(t)
 
-	cmd := exec.Command(bin)
+	cmd := exec.Command(bin) //nolint:gosec // G204: the server binary the test built itself (buildSrv), no arguments (fix-lint-gosec, R-LG-6)
 	cmd.Env = append(os.Environ(),
 		"PORT="+fmt.Sprint(port),
 		"TESTORAMA_DB=postgres://127.0.0.1:1/nope?sslmode=disable", // unreachable; openPostgres retries ~60s
@@ -427,7 +427,7 @@ func TestSrvPortBinding(t *testing.T) {
 
 	// TESTORAMA_ADDR wins over PORT: a second boot with both set binds
 	// the explicit address only.
-	cmd2 := exec.Command(bin)
+	cmd2 := exec.Command(bin) //nolint:gosec // G204: the server binary the test built itself (buildSrv), no arguments (fix-lint-gosec, R-LG-6)
 	cmd2.Env = append(os.Environ(), "TESTORAMA_ADDR=127.0.0.1:"+fmt.Sprint(other),
 		"PORT="+fmt.Sprint(port),
 		"TESTORAMA_DB=postgres://127.0.0.1:1/nope?sslmode=disable",

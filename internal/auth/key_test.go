@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -42,6 +43,33 @@ func TestValidTokenFormatRejects(t *testing.T) {
 		"tor_0123456789012345678901234567890123456789012345EXTRAEXTRAEXTRAEXTRAEXTRAEXTRA"} {
 		if ValidTokenFormat(bad) {
 			t.Errorf("ValidTokenFormat(%q) = true", bad)
+		}
+	}
+}
+
+// TestValidTokenFormatRefusesMultiByteRunes pins the byte-wise alphabet
+// check (fix-lint-gosec, R-LG-1, oracle M-G2): the body is iterated as BYTES,
+// so a multi-byte rune is never one of the alphabet. RED before the check,
+// where the loop ranged over runes and truncated each to a byte: U+0130
+// (0x130) read as 0x30, the digit 0, and a body of twelve of them passed
+// the format filter; GREEN after; the mutant that ranges over runes again
+// turns it red.
+func TestValidTokenFormatRefusesMultiByteRunes(t *testing.T) {
+	for _, body := range []string{
+		strings.Repeat("\u0130", 12), // U+0130: the low byte 0x30 is '0'
+		strings.Repeat("\u0141", 12), // U+0141: the low byte 0x41 is 'A'
+		strings.Repeat("\u0161", 12), // U+0161: the low byte 0x61 is 'a'
+		"abcdefghij\u0130l",          // one multi-byte rune among base62 bytes
+	} {
+		tok := TokenPrefix + body
+		if ValidTokenFormat(tok) {
+			t.Errorf("ValidTokenFormat(%q) = true, want false: a multi-byte rune is not base62", tok)
+		}
+	}
+	// The control: the ASCII digits and letters the low bytes mimic pass.
+	for _, body := range []string{"000000000000", "AAAAAAAAAAAA", "aaaaaaaaaaaa", "abcdefghij0l"} {
+		if !ValidTokenFormat(TokenPrefix + body) {
+			t.Errorf("ValidTokenFormat(%q) = false, want true", TokenPrefix+body)
 		}
 	}
 }

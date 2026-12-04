@@ -393,7 +393,7 @@ func main() {
 					// context anywhere, and this child's lifetime is the
 					// HOST's group kill, which it exists to receive; a
 					// context that could end it would defeat the mode.
-					c := exec.CommandContext(context.Background(), exe) // no PATH needed: absolute path
+					c := exec.CommandContext(context.Background(), exe) //nolint:gosec // G204: the test plugin re-executes its own binary (os.Executable(): an absolute path, so no PATH lookup; the binary the host started from its validated plugin directory) with no arguments: the child the host's group kill must reach, the test plugin's own mode (fix-lint-gosec, R-LG-6)
 					c.Env = []string{"TESTPLUGIN_MODE=childsleep"}
 					if err := c.Start(); err == nil {
 						fmt.Fprintf(os.Stderr, "TESTPLUGIN-CHILD-PID %d\n", c.Process.Pid)
@@ -481,7 +481,7 @@ func main() {
 				ok := false
 				if fi, err := os.Stat(p.Path); err == nil {
 					if fi.IsDir() {
-						_, err := os.Stat(filepath.Join(p.Path, marker))
+						_, err := os.Stat(filepath.Join(p.Path, marker)) //nolint:gosec // G703: p.Path is the host-handed import location (format.detect's path: importfmt's stageLocation, a local import location's root or the service's own MkdirTemp staging dir; the plugin is the host's own subprocess) and marker the constant testplugin.txt, else the test's own TESTPLUGIN_DETECT_FILE (fix-lint-gosec, R-LG-4)
 						ok = err == nil
 					} else {
 						ok = filepath.Base(p.Path) == marker
@@ -542,7 +542,7 @@ func main() {
 				continue
 			}
 			if eventLog != "" {
-				if f, err := os.OpenFile(eventLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+				if f, err := os.OpenFile(eventLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil { //nolint:gosec // G304: eventLog is the test's own TESTPLUGIN_EVENTLOG, the path the host test handed its own subprocess through the environment; G703: the same source (os.Getenv), the test's own file (fix-lint-gosec, R-LG-4)
 					_, _ = f.Write(append(req.Params, '\n'))
 					_ = f.Close()
 				}
@@ -646,9 +646,9 @@ func convertFixture(out *bufio.Writer, id *int64, path, scratch string, cancelle
 	}
 	var lines []string
 	if fi, err := os.Stat(path); err == nil && !fi.IsDir() {
-		raw, _ := os.ReadFile(path)
+		raw, _ := os.ReadFile(path) //nolint:gosec // G304: path is the host-handed import location (format.convert's path: importfmt's stageLocation, a local import location's root or the service's own MkdirTemp staging dir; the plugin is the host's own subprocess) (fix-lint-gosec, R-LG-4)
 		lines = strings.Split(string(raw), "\n")
-	} else if raw, err := os.ReadFile(filepath.Join(path, marker)); err == nil {
+	} else if raw, err := os.ReadFile(filepath.Join(path, marker)); err == nil { //nolint:gosec // G304: the same host-handed path joined with marker, the constant testplugin.txt else the test's own TESTPLUGIN_DETECT_FILE; G703: the taint source is that environment variable, the test's own (fix-lint-gosec, R-LG-4)
 		lines = strings.Split(string(raw), "\n")
 	}
 	misbehave := os.Getenv("TESTPLUGIN_SCRATCH")
@@ -670,7 +670,7 @@ func convertFixture(out *bufio.Writer, id *int64, path, scratch string, cancelle
 	checksums := map[string]string{}
 	writeFile := func(name string, data []byte) {
 		full := filepath.Join(scratch, name)
-		if err := os.WriteFile(full, data, 0o644); err != nil {
+		if err := os.WriteFile(full, data, 0o600); err != nil {
 			return
 		}
 		h := sha256.Sum256(data)
@@ -711,10 +711,10 @@ func convertFixture(out *bufio.Writer, id *int64, path, scratch string, cancelle
 	case "symlink":
 		_ = os.Symlink("/etc/passwd", filepath.Join(scratch, "evil-result.json"))
 	case "subdir":
-		_ = os.MkdirAll(filepath.Join(scratch, "nested"), 0o755)
-		_ = os.WriteFile(filepath.Join(scratch, "nested", "x-result.json"), []byte(`{"name":"x","status":"passed"}`), 0o644)
+		_ = os.MkdirAll(filepath.Join(scratch, "nested"), 0o750)
+		_ = os.WriteFile(filepath.Join(scratch, "nested", "x-result.json"), []byte(`{"name":"x","status":"passed"}`), 0o600)
 	case "escape":
-		_ = os.WriteFile(filepath.Join(filepath.Dir(scratch), "escaped.txt"), []byte("bad"), 0o644)
+		_ = os.WriteFile(filepath.Join(filepath.Dir(scratch), "escaped.txt"), []byte("bad"), 0o600)
 	case "oversize":
 		n := 512*1024*1024 + 16
 		if v := os.Getenv("TESTPLUGIN_OVERSIZE_BYTES"); v != "" {
@@ -723,10 +723,10 @@ func convertFixture(out *bufio.Writer, id *int64, path, scratch string, cancelle
 			}
 		}
 		big := make([]byte, n)
-		_ = os.WriteFile(filepath.Join(scratch, "big-attachment.bin"), big, 0o644)
+		_ = os.WriteFile(filepath.Join(scratch, "big-attachment.bin"), big, 0o600)
 	case "toomany":
 		for i := 0; i < 32; i++ {
-			_ = os.WriteFile(filepath.Join(scratch, fmt.Sprintf("%08d-attachment.txt", i)), []byte("x"), 0o644)
+			_ = os.WriteFile(filepath.Join(scratch, fmt.Sprintf("%08d-attachment.txt", i)), []byte("x"), 0o600)
 		}
 	case "bad-checksum":
 		checksums["00000000-result.json"] = "deadbeef"

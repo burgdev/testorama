@@ -125,12 +125,12 @@ func TestStorageViewReadPathBudget(t *testing.T) {
 	for idxRows.Next() {
 		var n string
 		if err := idxRows.Scan(&n); err != nil {
-			idxRows.Close()
+			_ = idxRows.Close() // an abort path: the scan's own error is fatal on the next line; the close only releases the rows (fix-lint-gosec, R-LG-2)
 			t.Fatal(err)
 		}
 		have[n] = true
 	}
-	idxRows.Close()
+	_ = idxRows.Close() // a read-side close of the index list after its loop: no reader for its error (fix-lint-gosec, R-LG-2)
 	for _, want := range []string{"ix_attachments_live", "ix_upload_files_project", "ix_results_project"} {
 		if !have[want] {
 			t.Errorf("read-path index %s missing — the owner-shape usage scan regresses to ~14s without it", want)

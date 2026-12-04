@@ -43,7 +43,7 @@ func TestFSBlobFanoutOnDisk(t *testing.T) {
 			t.Fatalf("put %s: %v", key, err)
 		}
 		dst := wantShardPath(root, key)
-		if b, err := os.ReadFile(dst); err != nil || string(b) != content {
+		if b, err := os.ReadFile(dst); err != nil || string(b) != content { //nolint:gosec // G304: the test's own storage root (a t.TempDir()) joined with the sharded path of a key the test itself stored (fix-lint-gosec, R-LG-4)
 			t.Errorf("on-disk %s = (%q, %v), want content at sharded path", dst, b, err)
 		}
 		if _, err := os.Stat(filepath.Join(root, key)); !os.IsNotExist(err) {
@@ -54,7 +54,7 @@ func TestFSBlobFanoutOnDisk(t *testing.T) {
 			t.Fatalf("get %s: %v", key, err)
 		}
 		got, _ := io.ReadAll(rc)
-		rc.Close()
+		_ = rc.Close() // a read-side close of a store object the test read to its end: no reader for its error (fix-lint-gosec, R-LG-2)
 		if string(got) != content {
 			t.Errorf("round-trip = %q, want %q", got, content)
 		}
@@ -180,11 +180,11 @@ func TestFSLegacyFlatBlobIsAbsent(t *testing.T) {
 	ctx := context.Background()
 	content := "legacy-flat"
 	key := blobKeyOf(t, content)
-	if err := os.MkdirAll(filepath.Join(root, blobsPrefix), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, blobsPrefix), 0o750); err != nil {
 		t.Fatalf("mkdir blobs: %v", err)
 	}
 	flat := filepath.Join(root, key)
-	if err := os.WriteFile(flat, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(flat, []byte(content), 0o600); err != nil {
 		t.Fatalf("plant flat blob: %v", err)
 	}
 
@@ -239,7 +239,7 @@ func TestFSBlobDedupAndRepairSharded(t *testing.T) {
 		t.Fatalf("second put-if-absent: existed=%v err=%v, want true", existed, err)
 	}
 	// Corrupt the sharded object on disk; put-if-absent must repair it.
-	if err := os.WriteFile(wantShardPath(root, key), []byte("CORRUPT"), 0o644); err != nil {
+	if err := os.WriteFile(wantShardPath(root, key), []byte("CORRUPT"), 0o600); err != nil {
 		t.Fatalf("corrupt: %v", err)
 	}
 	if _, existed, err := s.PutIfAbsent(ctx, key, strings.NewReader(content)); err != nil || !existed {
@@ -250,7 +250,7 @@ func TestFSBlobDedupAndRepairSharded(t *testing.T) {
 		t.Fatalf("get after repair: %v", err)
 	}
 	got, _ := io.ReadAll(rc)
-	rc.Close()
+	_ = rc.Close() // a read-side close of a store object the test read to its end: no reader for its error (fix-lint-gosec, R-LG-2)
 	if string(got) != content {
 		t.Errorf("after repair = %q, want %q", got, content)
 	}
@@ -374,7 +374,7 @@ func TestCompressedFSBlobSharding(t *testing.T) {
 		t.Fatalf("get: %v", err)
 	}
 	got, err := io.ReadAll(rc)
-	rc.Close()
+	_ = rc.Close() // a read-side close of a store object the test read to its end: no reader for its error (fix-lint-gosec, R-LG-2)
 	if err != nil || string(got) != content {
 		t.Errorf("round-trip = (%q err=%v), want original content", got, err)
 	}

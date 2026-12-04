@@ -39,7 +39,7 @@ type propsNumCursor struct {
 // applied. Cheap when there is nothing to do ('done' marker): one read.
 func (d *DB) runPropsNumBackfill(ctx context.Context) error {
 	var marker string
-	err := d.Read.QueryRowContext(ctx,
+	err := d.Read.QueryRowContext(ctx, //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		d.Rebind(`SELECT value FROM storage_meta WHERE key = ?`), propsNumKey).Scan(&marker)
 	if err == sql.ErrNoRows {
 		return nil // no 00045 on this DB (or a test DB): nothing to do
@@ -59,7 +59,7 @@ func (d *DB) runPropsNumBackfill(ctx context.Context) error {
 	if rows < 0 {
 		return fmt.Errorf("db: props_num backfill failed (marker %q)", marker)
 	}
-	if _, err := d.Write.ExecContext(ctx,
+	if _, err := d.Write.ExecContext(ctx, //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		d.Rebind(`UPDATE storage_meta SET value = 'done' WHERE key = ?`), propsNumKey); err != nil {
 		return fmt.Errorf("db: props_num marker done: %w", err)
 	}
@@ -80,7 +80,7 @@ func (d *DB) propsNumPass(ctx context.Context, start propsNumCursor) (rows, upda
 			return -1, updates
 		}
 		args := []any{start.TestRunID, start.Key, start.Source, propsNumChunk}
-		qrows, err := d.Read.QueryContext(ctx, d.Rebind(
+		qrows, err := d.Read.QueryContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind: the WHERE clause is afterClause's constant keyset text (its placeholder pair bound) and LIMIT a bound value; no user input reaches the text (fix-lint-gosec, R-LG-7)
 			`SELECT testrun_id, key, source, value, num_value FROM testrun_properties
 			 WHERE (testrun_id, key, source) > (?, ?, ?)
 			 ORDER BY testrun_id, key, source LIMIT ?`), args...)
@@ -125,7 +125,7 @@ func (d *DB) propsNumPass(ctx context.Context, start propsNumCursor) (rows, upda
 				if it.num == nil {
 					continue // junk text, correctly NULL already
 				}
-				if _, err := tx.ExecContext(ctx, d.Rebind(
+				if _, err := tx.ExecContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 					`UPDATE testrun_properties SET num_value = NULL WHERE testrun_id = ? AND key = ? AND source = ?`),
 					it.testRunID, it.key, it.source); err != nil {
 					_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
@@ -138,7 +138,7 @@ func (d *DB) propsNumPass(ctx context.Context, start propsNumCursor) (rows, upda
 			if cur, ok2 := it.num.(float64); ok2 && cur == n {
 				continue // already correct
 			}
-			if _, err := tx.ExecContext(ctx, d.Rebind(
+			if _, err := tx.ExecContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 				`UPDATE testrun_properties SET num_value = ? WHERE testrun_id = ? AND key = ? AND source = ?`),
 				n, it.testRunID, it.key, it.source); err != nil {
 				_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
@@ -148,7 +148,7 @@ func (d *DB) propsNumPass(ctx context.Context, start propsNumCursor) (rows, upda
 			updates++
 		}
 		cursor, _ := json.Marshal(propsNumCursor{TestRunID: last.testRunID, Key: last.key, Source: last.source})
-		if _, err := tx.ExecContext(ctx, d.Rebind(
+		if _, err := tx.ExecContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 			`UPDATE storage_meta SET value = ? WHERE key = ?`), string(cursor), propsNumKey); err != nil {
 			_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
 			slog.Warn("db: props_num backfill marker failed (retried at next boot)", "err", err.Error())

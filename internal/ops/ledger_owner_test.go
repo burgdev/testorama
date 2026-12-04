@@ -83,8 +83,8 @@ func TestReconcileNoopAfterRandomRefs(t *testing.T) {
 	exec(`INSERT INTO case_comments (id, org_id, project_id, case_id, author, author_name, body, created_at)
 		VALUES ('cc1', ?, 'p1', 'c1', 'u1', 'u1', 'body', 1)`, model.DefaultOrgID)
 
-	rng := rand.New(rand.NewSource(42))
-	live := map[string]int{} // hash → live refs across all three tables
+	rng := rand.New(rand.NewSource(42)) //nolint:gosec // G404: a seeded fixture generator (seed 42): the ledger ownership scenario must be the same on every run and every machine; unpredictability is never wanted (fix-lint-gosec, R-LG-8)
+	live := map[string]int{}            // hash → live refs across all three tables
 	for i := 0; i < 60; i++ {
 		h := fmt.Sprintf("h%04x", rng.Intn(12)) // 12 distinct hashes
 		switch rng.Intn(4) {

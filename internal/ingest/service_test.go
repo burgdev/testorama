@@ -51,7 +51,7 @@ func fixtureFiles(t *testing.T) []FileInput {
 	names := []string{"00-login-passed-result.json", "01-checkout-failed-result.json"}
 	files := make([]FileInput, 0, len(names)+1)
 	for _, n := range names {
-		data, err := os.ReadFile(filepath.Join("testdata", "allure2", n))
+		data, err := os.ReadFile(filepath.Join("testdata", "allure2", n)) //nolint:gosec // G304: the test's own committed fixture: testdata/allure2 joined with a name from the test's own list (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatalf("read fixture: %v", err)
 		}
@@ -195,7 +195,7 @@ func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
 		}
 		rows = append(rows, x)
 	}
-	r.Close()
+	_ = r.Close() // a read-side close of the test's rows after its loop: no reader for its error (fix-lint-gosec, R-LG-2)
 	if len(rows) != 2 {
 		t.Fatalf("results = %d, want 2", len(rows))
 	}

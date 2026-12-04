@@ -260,5 +260,5 @@ func TestQuarantinedReuploadUnderNewNameDedupes(t *testing.T) {
 
 // readFileFixture is the shared testdata reader (one place for the path).
 func readFileFixture(name string) ([]byte, error) {
-	return os.ReadFile("testdata/allure2/" + name)
+	return os.ReadFile("testdata/allure2/" + name) //nolint:gosec // G304: the test's own committed fixture: testdata/allure2 joined with a name from the test's own callers (fix-lint-gosec, R-LG-4)
 }

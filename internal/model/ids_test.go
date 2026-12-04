@@ -197,7 +197,7 @@ func TestULIDLayoutMatchesSpec(t *testing.T) {
 	for _, ts := range []uint64{0, 1, specTS, 1 << 40, 1 << 47, 1<<48 - 1} {
 		id := encodeULIDBody(ts, e)
 		got, ok := IDTimestamp(PrefixRun + id)
-		if !ok || got != int64(ts) {
+		if !ok || got != int64(ts) { //nolint:gosec // G115: the fixture's timestamp, at most 1<<48-1 (the 48-bit ULID span), far below MaxInt64 (fix-lint-gosec, R-LG-1)
 			t.Errorf("IDTimestamp round trip for ts=%d = %d,%v", ts, got, ok)
 		}
 	}

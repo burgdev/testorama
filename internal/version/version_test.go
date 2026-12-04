@@ -42,13 +42,13 @@ func TestStringFallsBackToDev(t *testing.T) {
 func TestLdflagsInjectionEndToEnd(t *testing.T) {
 	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "testorama")
-	build := exec.Command("go", "build",
+	build := exec.Command("go", "build", //nolint:gosec // G204: the suite's own command, go build of this repository's cmd/testorama into the test's temp dir (the ldflags the test's own): every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		"-ldflags", "-X github.com/burgdev/testorama/internal/version.Version=v9.9.9",
 		"-o", bin, "../../cmd/testorama")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	out, err := exec.Command(bin, "--version").Output()
+	out, err := exec.Command(bin, "--version").Output() //nolint:gosec // G204: the testorama binary the suite built itself (bin, under its temp dir) with the constant argument --version (fix-lint-gosec, R-LG-6)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -61,10 +61,10 @@ func TestLdflagsInjectionEndToEnd(t *testing.T) {
 func TestBinaryReportsVersion(t *testing.T) {
 	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "testorama")
-	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/testorama").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/testorama").CombinedOutput(); err != nil { //nolint:gosec // G204: the suite's own command, go build of this repository's cmd/testorama into the test's temp dir (the ldflags the test's own): every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	out, err := exec.Command(bin, "--version").Output()
+	out, err := exec.Command(bin, "--version").Output() //nolint:gosec // G204: the testorama binary the suite built itself (bin, under its temp dir) with the constant argument --version (fix-lint-gosec, R-LG-6)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}

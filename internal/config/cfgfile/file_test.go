@@ -35,7 +35,7 @@ func TestConfigFileDiscoveryOrder(t *testing.T) {
 	world := t.TempDir()
 	cwdDir, xdgDir, sysDir := filepath.Join(world, "cwd"), filepath.Join(world, "xdg"), filepath.Join(world, "etc")
 	for _, d := range []string{cwdDir, xdgDir, sysDir} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o750); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -80,7 +80,7 @@ func TestConfigFileDiscoveryOrder(t *testing.T) {
 	}
 
 	// XDG file beats system.
-	if err := os.MkdirAll(filepath.Join(xdgDir, "testorama"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(xdgDir, "testorama"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	xdgFile := filepath.Join(xdgDir, "testorama", "config.toml")
@@ -121,7 +121,7 @@ func TestConfigFileDotfileDiscovery(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chdir(oldWD) })
 	world := t.TempDir()
 	cwdDir := filepath.Join(world, "cwd")
-	if err := os.MkdirAll(cwdDir, 0o755); err != nil {
+	if err := os.MkdirAll(cwdDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chdir(cwdDir); err != nil {

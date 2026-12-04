@@ -171,7 +171,7 @@ func (s *Scratch) Export(ctx context.Context, dst string) error {
 			}
 			name := "data/attachments/" + a.Hash + strings.ToLower(path.Ext(a.Name))
 			werr := w.writeStream(name, rc)
-			rc.Close()
+			_ = rc.Close() // a read-side close: the blob stream was copied to its end or the copy's own error is returned; the close only releases the reader (fix-lint-gosec, R-LG-2)
 			if werr != nil {
 				return werr
 			}
@@ -186,7 +186,7 @@ func (s *Scratch) Export(ctx context.Context, dst string) error {
 func checkExportDst(dst string) error {
 	fi, err := os.Stat(dst)
 	if os.IsNotExist(err) {
-		return os.MkdirAll(dst, 0o755)
+		return os.MkdirAll(dst, 0o755) //nolint:gosec // G301: the user's own export destination (testorama report --export DIR), created for the user's browser, static server or artifact collector to read: 0755 is the user's mkdir default for a tree handed to other tools, not the service's own directory (fix-lint-gosec, R-LG-3)
 	}
 	if err != nil {
 		return err
@@ -215,10 +215,10 @@ func (w *exportWriter) write(rel string, data []byte) error {
 
 func (w *exportWriter) writeCT(rel, ctype string, data []byte) error {
 	full := filepath.Join(w.root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil { //nolint:gosec // G301: a subdirectory of the user's own export tree (data, widgets, ...), read by the user's browser or static server: the same reader and default as the destination itself (fix-lint-gosec, R-LG-3)
 		return err
 	}
-	if err := os.WriteFile(full, data, 0o644); err != nil {
+	if err := os.WriteFile(full, data, 0o644); err != nil { //nolint:gosec // G306: a file of the user's own static export (the shell, an asset, a data file), read by the user's browser, a static server or an artifact collector: 0644 is the user's default for a tree handed to other tools (fix-lint-gosec, R-LG-3)
 		return fmt.Errorf("offline export: write %s: %w", rel, err)
 	}
 	return nil
@@ -226,10 +226,10 @@ func (w *exportWriter) writeCT(rel, ctype string, data []byte) error {
 
 func (w *exportWriter) writeStream(rel string, r io.Reader) error {
 	full := filepath.Join(w.root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil { //nolint:gosec // G301: a subdirectory of the user's own export tree (data/attachments), read by the user's browser or static server: the same reader and default as the destination itself (fix-lint-gosec, R-LG-3)
 		return err
 	}
-	f, err := os.Create(full)
+	f, err := os.Create(full) //nolint:gosec // G304: full is the user's own export destination (testorama report --export DIR) joined with a relative name of the report's own contract: a constant of dataFiles, an embedded asset name, a result or case id read from the database, or an attachment's blob hash (a sha256 hex the ingest computed) with the extension path.Ext keeps inside one element (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return fmt.Errorf("offline export: write %s: %w", rel, err)
 	}

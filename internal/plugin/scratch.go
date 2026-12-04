@@ -91,7 +91,7 @@ func validateScratch(dir string, summary *FormatConvertResult, maxFiles int, max
 		}
 		if strings.HasSuffix(name, "-result.json") {
 			resultFiles++
-			data, rerr := os.ReadFile(filepath.Join(dir, name))
+			data, rerr := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // G304: dir is the scratch directory the host created for the plugin's conversion output (its own MkdirTemp under the scratch root) and name a flat base name ReadDir listed from that same directory, refused above unless name == filepath.Base(name); symlinks refused (fix-lint-gosec, R-LG-4)
 			if rerr != nil {
 				return nil, nil, reject("reading %s: %v", name, rerr)
 			}
@@ -120,7 +120,7 @@ func validateScratch(dir string, summary *FormatConvertResult, maxFiles int, max
 		if _, ok := sizes[name]; !ok {
 			return nil, nil, reject("checksum entry %q names a file the scratch dir does not hold", name)
 		}
-		data, rerr := os.ReadFile(filepath.Join(dir, name))
+		data, rerr := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // G304: the same scratch directory, and name a checksum key refused on the line above unless the scratch dir holds that exact flat base name (fix-lint-gosec, R-LG-4)
 		if rerr != nil {
 			return nil, nil, reject("reading %s for checksum: %v", name, rerr)
 		}

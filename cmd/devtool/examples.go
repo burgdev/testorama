@@ -108,7 +108,7 @@ const stateFile = ".demo/dev-examples.jsonl"
 // appendState persists one completed run (best-effort: a state write
 // failure never kills a finished upload).
 func appendState(rec runState) error {
-	f, err := os.OpenFile(stateFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(stateFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -319,7 +319,7 @@ func execExamples(ctx context.Context, cfg examplesConfig, opts commonOpts, deps
 	// The per-run JSONL + the state file live under .demo/ (the demo
 	// server's dir; created here so a healthy-but-foreign server still
 	// works).
-	if err := os.MkdirAll(".demo", 0o755); err != nil {
+	if err := os.MkdirAll(".demo", 0o750); err != nil {
 		return fmt.Errorf("examples: .demo: %w", err)
 	}
 

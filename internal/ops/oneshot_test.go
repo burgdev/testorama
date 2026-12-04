@@ -29,7 +29,7 @@ func sqlitePassDB(t *testing.T) (*db.DB, storage.Storage, *config.Config) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() { _ = d.Close() }) // a read-side pool close at the test's end: no reader for its error (fix-lint-gosec, R-LG-2)
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestAdvisoryPassLockOverlapPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() { _ = d.Close() }) // a read-side pool close at the test's end: no reader for its error (fix-lint-gosec, R-LG-2)
 
 	// A first caller holds the lock on its OWN dedicated connection (a
 	// pass in flight — cron fired mid-pass).

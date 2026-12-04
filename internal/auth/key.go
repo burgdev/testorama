@@ -49,8 +49,11 @@ func ValidTokenFormat(tok string) bool {
 	if tok[:len(TokenPrefix)] != TokenPrefix {
 		return false
 	}
-	for _, c := range tok[len(TokenPrefix):] {
-		if !isBase62(byte(c)) {
+	// Every BYTE of the body must be base62: the string is walked as bytes,
+	// never as runes truncated to a byte (a multi-byte rune's low byte read as
+	// a digit passed the filter; fix-lint-gosec, R-LG-1, oracle M-G2).
+	for i := len(TokenPrefix); i < len(tok); i++ {
+		if !isBase62(tok[i]) {
 			return false
 		}
 	}

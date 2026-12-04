@@ -291,8 +291,8 @@ func spoolHash(r io.Reader) (f *os.File, hash string, size int64, err error) {
 	}
 	defer func() {
 		if err != nil {
-			tmp.Close()
-			os.Remove(tmp.Name())
+			_ = tmp.Close()           // an abort path: the copy's, sync's or seek's own error is returned; the close only releases the descriptor (fix-lint-gosec, R-LG-2)
+			_ = os.Remove(tmp.Name()) // an abort path: the same error is returned; the removal only reclaims the spool (fix-lint-gosec, R-LG-2)
 		}
 	}()
 	h := sha256.New()

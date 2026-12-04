@@ -109,7 +109,7 @@ func stub100Script(t *testing.T) string {
 		"done\n"
 	dir := t.TempDir()
 	path := filepath.Join(dir, "stub100")
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil { //nolint:gosec // G306: a test stub script, written executable so the host under test can run it; the test's own temp dir (fix-lint-gosec, R-LG-3)
 		t.Fatal(err)
 	}
 	return path
@@ -131,7 +131,7 @@ func startCompatHost(t *testing.T, manifest, entry string) (*Host, error) {
 	if err := copyFile(entry, filepath.Join(dir, "testplugin")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(dir, "testplugin"), 0o755); err != nil {
+	if err := os.Chmod(filepath.Join(dir, "testplugin"), 0o755); err != nil { //nolint:gosec // G302: a test plugin's binary, made executable so the host the test starts can run it (fix-lint-gosec, R-LG-3)
 		t.Fatal(err)
 	}
 	h := NewHost(Options{Enabled: true, Dir: root}, nil, nil)
@@ -194,7 +194,7 @@ func compatEnvHost(t *testing.T, manifest string, env map[string]string) (*Host,
 	if err := copyFile(testPluginBin, filepath.Join(dir, "testplugin")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(dir, "testplugin"), 0o755); err != nil {
+	if err := os.Chmod(filepath.Join(dir, "testplugin"), 0o755); err != nil { //nolint:gosec // G302: a test plugin's binary, made executable so the host the test starts can run it (fix-lint-gosec, R-LG-3)
 		t.Fatal(err)
 	}
 	h := NewHost(Options{Enabled: true, Dir: root,

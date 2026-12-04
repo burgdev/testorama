@@ -161,7 +161,7 @@ func TestPluginEventDeliverRoundTrip(t *testing.T) {
 	if !res.Accepted {
 		t.Fatalf("Accepted = false, want true (healthy channel ack)")
 	}
-	raw, rerr := os.ReadFile(sink)
+	raw, rerr := os.ReadFile(sink) //nolint:gosec // G304: the test's own temp dir joined with the constant events.log, the event log the test handed its plugin through the environment (fix-lint-gosec, R-LG-4)
 	if rerr != nil {
 		t.Fatalf("read sink: %v", rerr)
 	}

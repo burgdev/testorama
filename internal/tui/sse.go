@@ -261,7 +261,7 @@ func (r *sseReader) run(ctx context.Context) {
 		if !send(sseMsg{kind: sseStatus, status: "reconnecting"}) {
 			return
 		}
-		wait := backoff + time.Duration(rand.Int63n(int64(200*time.Millisecond)))
+		wait := backoff + time.Duration(rand.Int63n(int64(200*time.Millisecond))) //nolint:gosec // G404: a reconnect backoff's jitter: spread over the window is all it does, unpredictability is never wanted (math/rand is fine) (fix-lint-gosec, R-LG-8)
 		select {
 		case <-ctx.Done():
 			return

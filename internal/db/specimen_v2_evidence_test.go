@@ -72,7 +72,7 @@ func specimenTime(ctx context.Context, t *testing.T, d *DB, name, q string, args
 
 func specimenOneStr(ctx context.Context, t *testing.T, d *DB, q string, args ...any) string {
 	var s string
-	if err := d.Read.QueryRowContext(ctx, d.Rebind(q), args...).Scan(&s); err != nil {
+	if err := d.Read.QueryRowContext(ctx, d.Rebind(q), args...).Scan(&s); err != nil { //nolint:gosec // G701: the statement is a constant of this test file (every probe passes its own literal SQL, the helpers only rebind it); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		t.Fatalf("probe: %v (%s)", err, q)
 	}
 	return s
@@ -80,7 +80,7 @@ func specimenOneStr(ctx context.Context, t *testing.T, d *DB, q string, args ...
 
 func specimenOneInt(ctx context.Context, t *testing.T, d *DB, q string, args ...any) int64 {
 	var n int64
-	if err := d.Read.QueryRowContext(ctx, d.Rebind(q), args...).Scan(&n); err != nil {
+	if err := d.Read.QueryRowContext(ctx, d.Rebind(q), args...).Scan(&n); err != nil { //nolint:gosec // G701: the statement is a constant of this test file (every probe passes its own literal SQL, the helpers only rebind it); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		t.Fatalf("probe: %v (%s)", err, q)
 	}
 	return n
@@ -178,7 +178,7 @@ func TestSpecimenStorageV2Evidence(t *testing.T) {
 		JOIN test_results r ON r.id = l.result_id
 		GROUP BY r.testrun_id ORDER BY COUNT(*) DESC LIMIT 1`)
 	proj := ""
-	if err := d.Read.QueryRowContext(ctx, d.Rebind(
+	if err := d.Read.QueryRowContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this test file (every probe passes its own literal SQL, the helpers only rebind it); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		`SELECT id FROM projects WHERE id = 'examples-large'`)).Scan(&proj); err != nil {
 		proj = specimenOneStr(ctx, t, d, `SELECT r.project_id FROM test_labels l
 			JOIN test_results r ON r.id = l.result_id GROUP BY r.project_id ORDER BY COUNT(*) DESC LIMIT 1`)

@@ -148,7 +148,7 @@ func openSQLite(path string) (*DB, error) {
 		return nil, fmt.Errorf("db: sqlite URL needs a file path")
 	}
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil { //nolint:gosec // G703: dir is filepath.Dir of the service's own database file, the path of the operator's TESTORAMA_DB sqlite URL (the operator's configuration, never a network input); the directory is the service's own, 0750 (fix-lint-gosec, R-LG-4)
 			return nil, fmt.Errorf("db: create data dir: %w", err)
 		}
 	}
@@ -338,7 +338,7 @@ func (d *DB) Migrate(ctx context.Context) error {
 			var pages, pageSize int64
 			perr1 := d.Read.QueryRowContext(ctx, `PRAGMA page_count`).Scan(&pages)
 			perr2 := d.Read.QueryRowContext(ctx, `PRAGMA page_size`).Scan(&pageSize)
-			dbBytes := uint64(pages * pageSize)
+			dbBytes := uint64(pages * pageSize) //nolint:gosec // G115: pages and pageSize are PRAGMA page_count (never negative) and page_size (a power of two, 512 to 65536) scanned as int64; a failed scan leaves 0 and the guard declines on the probe error below; the product is far below MaxInt64 (fix-lint-gosec, R-LG-1)
 			free, ferr := freeBytes(filepath.Dir(d.path))
 			if perr1 != nil || perr2 != nil {
 				// An unknown size would zero the guard's requirement — decline.

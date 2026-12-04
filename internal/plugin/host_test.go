@@ -69,7 +69,7 @@ func buildTestPluginBins(dir string) int {
 		{testPluginBin, "./testplugin", here},
 		{helloBin, "./examples/plugins/hello", root},
 	} {
-		cmd := exec.Command("go", "build", "-o", b.out, b.pkg)
+		cmd := exec.Command("go", "build", "-o", b.out, b.pkg) //nolint:gosec // G204: the suite's own command, go build of this repository's plugin packages into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		cmd.Dir = b.wd
 		if out, err := cmd.CombinedOutput(); err != nil {
 			fmt.Fprintf(os.Stderr, "building %s: %v\n%s", b.pkg, err, out)
@@ -101,7 +101,7 @@ transforms:
 func writePlugin(t *testing.T, root, name, manifest, bin, entry string) {
 	t.Helper()
 	dir := filepath.Join(root, name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, ManifestFile), []byte(manifest), 0o600); err != nil {
@@ -113,11 +113,11 @@ func writePlugin(t *testing.T, root, name, manifest, bin, entry string) {
 }
 
 func copyFile(src, dst string) error {
-	raw, err := os.ReadFile(src)
+	raw, err := os.ReadFile(src) //nolint:gosec // G304: the test's own paths: src the plugin binary the suite built into its temp dir, dst the plugin directory the test created under its temp root (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(dst, raw, 0o755); err != nil {
+	if err := os.WriteFile(dst, raw, 0o755); err != nil { //nolint:gosec // G306: a test plugin's binary, written executable so the host the test starts can run it; G703: the test's own path, the plugin directory this test created under its temp root (fix-lint-gosec, R-LG-3, R-LG-4)
 		return err
 	}
 	return nil
@@ -539,7 +539,7 @@ func TestHostCallTimeoutAndCircuit(t *testing.T) {
 // TestHostDigestPinning: a pinned entrypoint loads and starts; a wrong
 // pin is refused with want/got digests.
 func TestHostDigestPinning(t *testing.T) {
-	raw, err := os.ReadFile(testPluginBin)
+	raw, err := os.ReadFile(testPluginBin) //nolint:gosec // G304: the test's own path: the plugin binary the suite built into its temp dir (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -654,14 +654,14 @@ func TestHostDisabledByConfig(t *testing.T) {
 func TestHostExampleHelloRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "hello")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	src, err := os.ReadFile(filepath.Join("..", "..", "examples", "plugins", "hello", "plugin.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ManifestFile), src, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ManifestFile), src, 0o600); err != nil { //nolint:gosec // G703: the test's own temp plugin dir (a child of t.TempDir()) joined with the constant plugin.yaml (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
 	}
 	if err := copyFile(helloBin, filepath.Join(dir, "hello")); err != nil {
@@ -881,7 +881,7 @@ func TestHostStartDisableIsTyped(t *testing.T) {
 func TestHostSymlinkedEntrypointRefused(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "tp")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, ManifestFile), []byte(testPluginManifest), 0o600); err != nil {
@@ -908,7 +908,7 @@ func TestHostSymlinkedEntrypointRefused(t *testing.T) {
 // state at every load — tampering with the entrypoint after a host stop
 // is caught by the next load, never served from a cache.
 func TestHostDigestRecheckAfterStop(t *testing.T) {
-	raw, err := os.ReadFile(testPluginBin)
+	raw, err := os.ReadFile(testPluginBin) //nolint:gosec // G304: the test's own path: the plugin binary the suite built into its temp dir (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}

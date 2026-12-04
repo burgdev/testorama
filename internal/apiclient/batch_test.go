@@ -23,7 +23,7 @@ import (
 
 func TestZipFilesRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{
@@ -31,7 +31,7 @@ func TestZipFilesRoundTrip(t *testing.T) {
 		"sub/0f1e-attachment.png": "\x89PNG",
 	}
 	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -172,7 +172,7 @@ func TestPostUploadBatchSurfacesAPIError(t *testing.T) {
 // independent of the dead one.
 func TestZipStreamFinishUnwindsFailedAttempt(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a-result.json"), []byte(`{"uuid":"a"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a-result.json"), []byte(`{"uuid":"a"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	zs := ZipFiles(context.Background(), dir, []string{"a-result.json"})

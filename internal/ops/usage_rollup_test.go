@@ -328,12 +328,12 @@ func TestUsageSpecimenBudgets(t *testing.T) {
 
 func copyFile(t *testing.T, src, dst string) error {
 	t.Helper()
-	in, err := os.Open(src)
+	in, err := os.Open(src) //nolint:gosec // G304: the measurement operator's own TESTORAMA_USAGE_SPECIMEN, the owner-shape database copy the acceptance instrument was pointed at, copied into the test's own temp dir; G703: the taint source is that environment variable, the operator's configuration, never a network input (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dst)
+	out, err := os.Create(dst) //nolint:gosec // G304: dst is the test's own working copy, specimen.db under its t.TempDir() (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return err
 	}

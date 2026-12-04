@@ -1108,7 +1108,7 @@ func TestAttEditRoundTripSavesNewVersion(t *testing.T) {
 	}
 
 	// changed bytes → the tus upload flies and lands as NEW
-	if err := os.WriteFile(path, []byte("v2\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("v2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	m.att.editPath = path // re-arm (the unchanged pass cleared it)

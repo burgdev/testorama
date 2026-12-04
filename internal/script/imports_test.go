@@ -200,3 +200,40 @@ func TestParseWasmImportsDrift(t *testing.T) {
 		t.Fatalf("clean module must parse: %v", err)
 	}
 }
+
+// TestParseWasmImportsRefusesOverrunSizes pins the two overrun guards of
+// ParseWasmImports and readName, each compared in uint64 BEFORE the conversion
+// to int (fix-lint-gosec, R-LG-1, oracle M-G2): a section size or a name
+// length above MaxInt64 would convert negative, and on a 32-bit int a size
+// above 2^32 would convert to its low word and slip past an int comparison.
+// The uint64 comparison refuses every such value. GREEN at HEAD as well on
+// this 64-bit host (the old `end < pos` clause caught the negative wrap), so
+// the crafted input does not pass before: the mutant that drops a guard is
+// the oracle (the slice then panics).
+func TestParseWasmImportsRefusesOverrunSizes(t *testing.T) {
+	// ulebAboveMaxInt64 is the ULEB128 encoding of 1<<63 (ten bytes).
+	ulebAboveMaxInt64 := []byte{0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01}
+	head := []byte("\x00asm\x01\x00\x00\x00")
+
+	// (a) a section size above MaxInt64, on the top-level walk
+	mod := append(append([]byte{}, head...), 2)
+	mod = append(mod, ulebAboveMaxInt64...)
+	if _, err := ParseWasmImports(mod); err == nil || !strings.Contains(err.Error(), "overruns the binary") {
+		t.Fatalf("a section size above MaxInt64 must be refused as an overrun, got %v", err)
+	}
+	// (b) a section size one past the binary's end
+	mod = append(append([]byte{}, head...), 2, 3, 0x01)
+	if _, err := ParseWasmImports(mod); err == nil || !strings.Contains(err.Error(), "overruns the binary") {
+		t.Fatalf("a section size past the binary must be refused as an overrun, got %v", err)
+	}
+	// (c) a name length above MaxInt64, inside an import section (count 1)
+	sec := append([]byte{1}, ulebAboveMaxInt64...)
+	if _, err := ParseWasmImports(wasmModule(2, sec)); err == nil || !strings.Contains(err.Error(), "overruns the section") {
+		t.Fatalf("a name length above MaxInt64 must be refused as an overrun, got %v", err)
+	}
+	// (d) a name length one past the section's end: length 5, two bytes present
+	sec = append([]byte{1}, 5, 'e', 'n')
+	if _, err := ParseWasmImports(wasmModule(2, sec)); err == nil || !strings.Contains(err.Error(), "overruns the section") {
+		t.Fatalf("a name length past the section must be refused as an overrun, got %v", err)
+	}
+}

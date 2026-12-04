@@ -20,7 +20,7 @@ import (
 func TestWazeroStaysOutOfTheRootModule(t *testing.T) {
 	read := func(path string) string {
 		t.Helper()
-		b, err := os.ReadFile(path)
+		b, err := os.ReadFile(path) //nolint:gosec // G304: the test's own repository files: go.mod and go.sum of this module, constant relative paths (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatal(err)
 		}

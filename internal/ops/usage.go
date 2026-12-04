@@ -85,7 +85,7 @@ func ProjectDBBytes(ctx context.Context, d *db.DB) (map[string]int64, error) {
 	rowShare := map[string]int64{}
 	var totalRows int64
 	for _, table := range dbAllocTables {
-		q := fmt.Sprintf(`SELECT project_id, COUNT(*) FROM %s GROUP BY project_id`, table)
+		q := fmt.Sprintf(`SELECT project_id, COUNT(*) FROM %s GROUP BY project_id`, table) //nolint:gosec // G201: the statement is a constant of this file through fmt.Sprintf: the one identifier is a table name of the package constant list dbAllocTables above, never a user value; every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		rows, qerr := d.Read.QueryContext(ctx, q)
 		if qerr != nil {
 			return nil, fmt.Errorf("usage: %s row count: %w", table, qerr)

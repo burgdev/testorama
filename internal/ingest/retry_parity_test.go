@@ -32,7 +32,7 @@ func parityFiles(t *testing.T) []FileInput {
 	}
 	files := make([]FileInput, 0, len(names))
 	for _, n := range names {
-		data, err := os.ReadFile(filepath.Join("testdata", "allure2", n))
+		data, err := os.ReadFile(filepath.Join("testdata", "allure2", n)) //nolint:gosec // G304: the test's own committed fixture: testdata/allure2 joined with a name from the test's own list (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatalf("read fixture %s: %v", n, err)
 		}

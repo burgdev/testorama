@@ -127,7 +127,7 @@ func NewVars(d *db.DB, getenv func(string) string, audit AuditFunc) *Vars {
 // varsFromFile reads a JSON or YAML mapping ({"vars": {...}} wrapper
 // allowed, PoC semantics: invalid names skipped, null values empty).
 func varsFromFile(path string) (map[string]string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the operator's configuration: path is the TESTORAMA_VARS_FILE environment variable (EnvVarsFile), the operator's own vars file, never a network input (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

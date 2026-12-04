@@ -91,8 +91,8 @@ func (s *EventSequencer) Next() string {
 	} // clock stepped back: keep the last ms — order beats freshness
 	s.seq++
 	var b [16]byte
-	b[0], b[1], b[2] = byte(s.ms>>40), byte(s.ms>>32), byte(s.ms>>24)
-	b[3], b[4], b[5] = byte(s.ms>>16), byte(s.ms>>8), byte(s.ms)
+	b[0], b[1], b[2] = byte(s.ms>>40), byte(s.ms>>32), byte(s.ms>>24) //nolint:gosec // G115: each shift selects one byte of the 48-bit millisecond stamp (bits 40 to 47, 32 to 39, 24 to 31); the truncation is the encoding (fix-lint-gosec, R-LG-1)
+	b[3], b[4], b[5] = byte(s.ms>>16), byte(s.ms>>8), byte(s.ms)      //nolint:gosec // G115: each shift selects one byte of the 48-bit millisecond stamp (bits 16 to 23, 8 to 15, 0 to 7); the truncation is the encoding (fix-lint-gosec, R-LG-1)
 	copy(b[6:12], s.nonce[:])
 	binary.BigEndian.PutUint32(b[12:16], s.seq)
 	return hex.EncodeToString(b[:])

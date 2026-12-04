@@ -79,7 +79,7 @@ func TestProgramOpensDetailOnEnter(t *testing.T) {
 		t.Errorf("input ctrl+c: %v", err)
 	}
 	done.Wait()
-	pw.Close()
+	_ = pw.Close() // the input pipe's write end once the program returned: the close only signals EOF and releases the descriptor (fix-lint-gosec, R-LG-2)
 
 	if final == nil {
 		t.Fatal("program did not return the model")
@@ -130,7 +130,7 @@ func TestProgramDrillsToResultDetail(t *testing.T) {
 		t.Errorf("input ctrl+c: %v", err)
 	}
 	done.Wait()
-	pw.Close()
+	_ = pw.Close() // the input pipe's write end once the program returned: the close only signals EOF and releases the descriptor (fix-lint-gosec, R-LG-2)
 
 	if final == nil {
 		t.Fatal("program did not return the model")

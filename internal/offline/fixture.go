@@ -50,8 +50,8 @@ func Generate(dir string, opts FixtureOptions) error {
 	if opts.BaseMs == 0 {
 		opts.BaseMs = 1767613200000 // 2026-01-05T09:00:00Z
 	}
-	rng := rand.New(rand.NewSource(opts.Seed))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	rng := rand.New(rand.NewSource(opts.Seed))      //nolint:gosec // G404: a seeded generator is the point: the fixture must be byte-identical on every run and every machine (math/rand is deterministic by seed; unpredictability is never wanted here) (fix-lint-gosec, R-LG-8)
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: the generated fixture tree is an INPUT the operator's own tools read (the offline report export, a tmux smoke run, a diff of two trees): 0755 is the user's mkdir default for a tree handed to other tools, not the service's own directory; G703: dir is the caller's own directory, a t.TempDir() of the fixture, rss and smoke tests or the smoke operator's TESTORAMA_OFFLINE_FIXTURE_OUT (smoke_test.go), never a network input (fix-lint-gosec, R-LG-3, R-LG-4)
 		return err
 	}
 
@@ -81,7 +81,7 @@ func Generate(dir string, opts FixtureOptions) error {
 	rng.Shuffle(len(statuses), func(i, j int) { statuses[i], statuses[j] = statuses[j], statuses[i] })
 
 	writeAtt := func(name string, body string) error {
-		return os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644)
+		return os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644) //nolint:gosec // G306: the fixture's attachment, a file the operator's report export and diff read: 0644 is the user's default for a tree handed to other tools; G703: the same caller's own directory joined with a name the generator itself derived from the seed (id[:8] and a constant suffix) (fix-lint-gosec, R-LG-3, R-LG-4)
 	}
 
 	files := 0
@@ -185,7 +185,7 @@ func Generate(dir string, opts FixtureOptions) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s-result.json", id)), blob, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s-result.json", id)), blob, 0o644); err != nil { //nolint:gosec // G306: the fixture's result file, read by the operator's report export: 0644 is the user's default for a tree handed to other tools; G703: the same caller's own directory joined with a name the generator derived from the seed (the fixture uuid) (fix-lint-gosec, R-LG-3, R-LG-4)
 			return err
 		}
 		files++
@@ -201,12 +201,12 @@ func Generate(dir string, opts FixtureOptions) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "executor.json"), xb, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "executor.json"), xb, 0o644); err != nil { //nolint:gosec // G306: the fixture's executor.json, read by the operator's report export: 0644 is the user's default for a tree handed to other tools; G703: the same caller's own directory joined with the constant name executor.json (fix-lint-gosec, R-LG-3, R-LG-4)
 		return err
 	}
 	env := "GENERATOR=offline-fixture\nSUITE_COUNT=" +
 		fmt.Sprintf("%d", opts.Suites) + "\nRESULTS=" + fmt.Sprintf("%d", files) + "\n"
-	return os.WriteFile(filepath.Join(dir, "environment.properties"), []byte(env), 0o644)
+	return os.WriteFile(filepath.Join(dir, "environment.properties"), []byte(env), 0o644) //nolint:gosec // G306: the fixture's environment.properties, read by the operator's report export: 0644 is the user's default for a tree handed to other tools; G703: the same caller's own directory joined with the constant name environment.properties (fix-lint-gosec, R-LG-3, R-LG-4)
 }
 
 // fixtureUUID derives a deterministic uuid-v4-shaped id for attempt i
@@ -217,9 +217,9 @@ func fixtureUUID(seed int64, i int) string {
 	sum := h.Sum64()
 	b := make([]byte, 8)
 	for k := 0; k < 8; k++ {
-		b[k] = byte(sum >> (8 * k))
+		b[k] = byte(sum >> (8 * k)) //nolint:gosec // G115: the shift selects the k-th byte of an FNV checksum; the truncation is the encoding (fix-lint-gosec, R-LG-1)
 	}
-	hexStr := hex.EncodeToString(append(b, byte(i), byte(i>>8), byte(seed), byte(seed>>8), 0x4a, 0x8e, 0x4b, 0x1f))
+	hexStr := hex.EncodeToString(append(b, byte(i), byte(i>>8), byte(seed), byte(seed>>8), 0x4a, 0x8e, 0x4b, 0x1f)) //nolint:gosec // G115: the fixture's own bytes: the low two bytes of the loop index i and of the seed, truncated on purpose so the id keeps its shape whatever the seed (fix-lint-gosec, R-LG-1)
 	// uuid shape: 8-4-4-4-12, version nibble pinned to 4
 	var sb strings.Builder
 	sb.WriteString(hexStr[0:8])
@@ -241,7 +241,7 @@ func fixtureHex(seed int64, i int, salt string, n int) string {
 	sum := h.Sum64()
 	b := make([]byte, 8)
 	for k := 0; k < 8; k++ {
-		b[k] = byte(sum >> (8 * k))
+		b[k] = byte(sum >> (8 * k)) //nolint:gosec // G115: the shift selects the k-th byte of an FNV checksum; the truncation is the encoding (fix-lint-gosec, R-LG-1)
 	}
 	s := hex.EncodeToString(b)
 	for len(s) < n {

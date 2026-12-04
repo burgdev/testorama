@@ -46,13 +46,13 @@ func TestSchemaGolden(t *testing.T) {
 	}
 	for _, path := range schemaFloatFiles() {
 		if *schemaUpdateGolden {
-			if werr := os.WriteFile(path, doc, 0o644); werr != nil {
+			if werr := os.WriteFile(path, doc, 0o644); werr != nil { //nolint:gosec // G306: a golden file committed to the tree, written by -update-golden: 0644 is the repository's file mode (fix-lint-gosec, R-LG-3)
 				t.Fatalf("write golden %s: %v", path, werr)
 			}
 			t.Logf("golden updated: %s", path)
 			continue
 		}
-		want, rerr := os.ReadFile(path)
+		want, rerr := os.ReadFile(path) //nolint:gosec // G304: the test's own committed artifact: a path of schemaFloatFiles() under this package's sources (fix-lint-gosec, R-LG-4)
 		if rerr != nil {
 			t.Fatalf("read committed artifact %s (run `just config-schema`): %v", path, rerr)
 		}

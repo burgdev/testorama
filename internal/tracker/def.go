@@ -57,7 +57,7 @@ const (
 	// secretGuidanceText is the refusal guidance for API bodies carrying
 	// secret-shaped fields (token / api_token / secret / password /
 	// webhook_secret — parseDef refuses them when withSecrets is false).
-	secretGuidanceText = "secrets are deployment-held: put them in trackers.yaml or TESTORAMA_TRACKER_<NAME>_TOKEN / _WEBHOOK_SECRET"
+	secretGuidanceText = "secrets are deployment-held: put them in trackers.yaml or TESTORAMA_TRACKER_<NAME>_TOKEN / _WEBHOOK_SECRET" //nolint:gosec // G101: a label, not a credential: the refusal guidance naming the environment variables' NAMES (the suffixes _TOKEN and _WEBHOOK_SECRET against gosec's credential pattern), never a value (fix-lint-gosec, R-LG-9)
 )
 
 // Def is one tracker definition. Token/WebhookSecret are resolved from the

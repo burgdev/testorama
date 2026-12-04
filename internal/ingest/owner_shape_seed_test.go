@@ -90,7 +90,7 @@ func TestSeedOwnerShape(t *testing.T) {
 	if dir == "" {
 		t.Skip("evidence seeder: set TESTORAMA_OWNER_SHAPE=<dir> to run")
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: the evidence seeder's output directory, the operator's own TESTORAMA_OWNER_SHAPE, whose evidence files the operator reads: 0755 is the user's default for a tree handed to other tools; G703: the taint source is that environment variable, the operator's own configuration, never a network input (fix-lint-gosec, R-LG-3, R-LG-4)
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -214,7 +214,7 @@ func timeQuery(ctx context.Context, t *testing.T, d *db.DB, name, q string) {
 
 func dirSize(path string) int64 {
 	var total int64
-	_ = filepath.WalkDir(path, func(_ string, e os.DirEntry, err error) error {
+	_ = filepath.WalkDir(path, func(_ string, e os.DirEntry, err error) error { //nolint:gosec // G703: path is the seeder's own output directory (TESTORAMA_OWNER_SHAPE), sized at the end of the run: the operator's configuration, never a network input (fix-lint-gosec, R-LG-4)
 		if err == nil && !e.IsDir() {
 			if fi, serr := e.Info(); serr == nil {
 				total += fi.Size()

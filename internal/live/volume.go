@@ -584,7 +584,7 @@ func readStable(root, rel string, st *watchState) ([]byte, string, bool) {
 	if st.last[rel] != sig {
 		return nil, "", false
 	}
-	data, err := os.ReadFile(p)
+	data, err := os.ReadFile(p) //nolint:gosec // G304: root is the volume mapping's directory (m.Dir, the operator's volumes.yaml) and rel a relative path of the watcher's own WalkDir over that directory (filepath.Rel of the walked path); the operator's configuration, never a network input (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return nil, "", false
 	}
@@ -623,7 +623,7 @@ func (w *mappingWatcher) resolveRef(m config.VolumeMapping, st *watchState) (str
 // readEnvFile parses a KEY=VALUE properties file (comments with # or !,
 // first = splits; empty/missing file → nil).
 func readEnvFile(path string) map[string]string {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the operator's configuration: the volume mapping's dir joined with its env_file (volumes.yaml), read for the testrun_ref placeholders (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return nil
 	}

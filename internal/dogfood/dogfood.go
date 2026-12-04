@@ -156,13 +156,13 @@ func buildContext() executorFile {
 // results dir (allure-go itself never writes these — real-world adapters
 // and CI systems do, and Testorama's ingest parses both).
 func writeContextFiles(dir string) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: the dogfood's allure-results directory (ALLURE_OUTPUT_PATH and ALLURE_OUTPUT_FOLDER, allure-go's own output resolution: the CI's or the developer's configuration), the tree allure-go writes and the upload and the CI's artifact collector read: 0755 is the user's mkdir default for a tree handed to other tools, not the service's own directory (fix-lint-gosec, R-LG-3)
 		fmt.Fprintf(os.Stderr, "dogfood: results dir %s: %v\n", dir, err)
 		return
 	}
 	execData, err := json.MarshalIndent(buildContext(), "", "  ")
 	if err == nil {
-		err = os.WriteFile(filepath.Join(dir, "executor.json"), append(execData, '\n'), 0o644)
+		err = os.WriteFile(filepath.Join(dir, "executor.json"), append(execData, '\n'), 0o644) //nolint:gosec // G306: the dogfood's executor.json in that results tree, read by the upload and allure-report: 0644 is the user's default for a tree handed to other tools (fix-lint-gosec, R-LG-3)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "dogfood: executor.json: %v\n", err)
@@ -184,7 +184,7 @@ func writeContextFiles(dir string) {
 	} else {
 		props = append(props, "ci=false")
 	}
-	if err := os.WriteFile(filepath.Join(dir, "environment.properties"),
+	if err := os.WriteFile(filepath.Join(dir, "environment.properties"), //nolint:gosec // G306: the dogfood's environment.properties, the same tree and reader and default as executor.json; G703: the taint source is that environment variable (ALLURE_OUTPUT_PATH), the operator's configuration, never a network input (fix-lint-gosec, R-LG-3, R-LG-4)
 		[]byte(strings.Join(props, "\n")+"\n"), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "dogfood: environment.properties: %v\n", err)
 	}

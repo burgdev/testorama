@@ -46,7 +46,7 @@ func loadState() tuiState {
 	if p == "" {
 		return s
 	}
-	data, err := os.ReadFile(p)
+	data, err := os.ReadFile(p) //nolint:gosec // G304: p is statePath(), the user's own TESTORAMA_TUI_STATE file, else the XDG config dir's testorama/tui.json: the user's own configuration, never a network input (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return s
 	}
@@ -61,7 +61,7 @@ func saveState(s tuiState) {
 	if p == "" || (s.Base == "" && s.Project == "" && s.Theme == "") {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		return
 	}
 	data, err := json.MarshalIndent(s, "", "  ")

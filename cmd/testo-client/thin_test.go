@@ -41,7 +41,7 @@ func thinBin(t *testing.T) string {
 			return
 		}
 		bin = filepath.Join(dir, "testo-client")
-		out, err := exec.Command("go", "build", "-tags", "nostyle", "-o", bin, ".").CombinedOutput()
+		out, err := exec.Command("go", "build", "-tags", "nostyle", "-o", bin, ".").CombinedOutput() //nolint:gosec // G204: the suite's own command, go build of this repository's cmd/testo-client into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		if err != nil {
 			errText = fmt.Sprintf("go build: %v: %s", err, out)
 		}
@@ -64,7 +64,7 @@ func fatBin(t *testing.T) string {
 			return
 		}
 		bin = filepath.Join(dir, "testorama")
-		out, err := exec.Command("go", "build", "-o", bin, "../testorama").CombinedOutput()
+		out, err := exec.Command("go", "build", "-o", bin, "../testorama").CombinedOutput() //nolint:gosec // G204: the suite's own command, go build of this repository's cmd/testorama into the test's temp dir: every argument a constant or the test's own path (fix-lint-gosec, R-LG-6)
 		if err != nil {
 			errText = fmt.Sprintf("go build: %v: %s", err, out)
 		}
@@ -78,7 +78,7 @@ func fatBin(t *testing.T) string {
 // run executes bin with args and returns stdout, stderr, exit code.
 func run(t *testing.T, bin string, args ...string) (string, string, int) {
 	t.Helper()
-	cmd := exec.Command(bin, args...)
+	cmd := exec.Command(bin, args...) //nolint:gosec // G204: the binary the suite built itself (bin) and the test's own arguments (fix-lint-gosec, R-LG-6)
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -253,7 +253,7 @@ func TestThinUploadE2E(t *testing.T) {
 
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "00-demo-passed-result.json"), []byte(
-		`{"name":"demo","status":"passed","statusDetails":{},"stage":"finished","start":1,"stop":2,"uuid":"u1","historyId":"h1","labels":[{"name":"suite","value":"thin"}]}`), 0o644); err != nil {
+		`{"name":"demo","status":"passed","statusDetails":{},"stage":"finished","start":1,"stop":2,"uuid":"u1","historyId":"h1","labels":[{"name":"suite","value":"thin"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	stdout, stderr, code := run(t, bin, "upload", "--api-url", srv.URL, "--project", "thin-e2e",

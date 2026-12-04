@@ -579,7 +579,7 @@ func secretEnvFor(leaf string) string {
 // errors carry file:line; unknown keys carry a nearest-match
 // suggestion; secret-shaped keys are rejected with an env pointer.
 func Load(path string) (*Root, error) {
-	raw, rerr := os.ReadFile(path)
+	raw, rerr := os.ReadFile(path) //nolint:gosec // G304: the operator's configuration file: the testorama.toml (or the file a command was pointed at) under TESTORAMA_CONFIG_DIR, the operator's own path; this loader is the validator (KnownFields and the secret-shaped key refusal) (fix-lint-gosec, R-LG-4)
 	if rerr != nil {
 		return nil, fmt.Errorf("config: %s unreadable: %w", path, rerr)
 	}

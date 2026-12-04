@@ -99,7 +99,7 @@ func TestSweepReapsStaleKeepsAlive(t *testing.T) {
 
 	mk := func(name string) string {
 		d := filepath.Join(os.TempDir(), DirPrefix+name)
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o750); err != nil {
 			t.Fatal(err)
 		}
 		return d

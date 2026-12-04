@@ -26,7 +26,7 @@ func openOpsDB(t *testing.T) (*db.DB, *storage.FS) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() { _ = d.Close() }) // a read-side pool close at the test's end: no reader for its error (fix-lint-gosec, R-LG-2)
 	if err := d.Migrate(context.Background()); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -273,9 +273,9 @@ func TestRegistryStealAfterWorkerDeath(t *testing.T) {
 		return map[string]any{}, nil
 	}}
 	dead := registry(t, d, 80*time.Millisecond, time.Now)
-	dead.Register(job) //nolint:errcheck
+	_ = dead.Register(job) // a test registry's registration of the test's own job: a refusal would surface in the claim asserted below (fix-lint-gosec, R-LG-2)
 	live := registry(t, d, 80*time.Millisecond, time.Now)
-	live.Register(job) //nolint:errcheck
+	_ = live.Register(job) // a test registry's registration of the test's own job: a refusal would surface in the claim asserted below (fix-lint-gosec, R-LG-2)
 
 	// The dead worker claims but never runs/heartbeats/releases.
 	if ok, err := d.ClaimJob(ctx, "gc", "dead", 80*time.Millisecond, time.Now()); !ok || err != nil {

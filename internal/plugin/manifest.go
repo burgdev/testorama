@@ -156,7 +156,7 @@ var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)*$`
 
 // LoadManifest reads and validates plugin.yaml from a plugin directory.
 func LoadManifest(dir string) (Manifest, error) {
-	raw, err := os.ReadFile(filepath.Join(dir, ManifestFile))
+	raw, err := os.ReadFile(filepath.Join(dir, ManifestFile)) //nolint:gosec // G304: dir is a plugin directory under the operator's configured plugin root (TESTORAMA_PLUGIN_DIR, or the plugin dirs of plugins.yaml), an entry ReadDir listed from that root, joined with the constant plugin.yaml: the operator's configuration, never a network input (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return Manifest{}, fmt.Errorf("plugin manifest: %w", err)
 	}

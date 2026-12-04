@@ -38,7 +38,7 @@ func (f *fakeStream) call(ctx context.Context, argv []string, opts execOpts) exe
 		// read of it below (the gen/upload consumer), so the error is
 		// discarded here, where there is no test to fail.
 		_ = os.WriteFile(opts.StdoutFile,
-			[]byte(fmt.Sprintf("{\"event\":\"project\",\"project\":\"x\"}\n{\"event\":\"testrun\",\"testrunId\":%q}\n", id)), 0o644)
+			[]byte(fmt.Sprintf("{\"event\":\"project\",\"project\":\"x\"}\n{\"event\":\"testrun\",\"testrunId\":%q}\n", id)), 0o600)
 		return execResult{ExitCode: 0}
 	}
 	return execResult{ExitCode: 0}
@@ -253,7 +253,7 @@ func TestExecExamplesHappyPath(t *testing.T) {
 	}
 
 	// The state file carries both runs with per-run links.
-	data, _ := os.ReadFile(filepath.Join(dir, stateFile))
+	data, _ := os.ReadFile(filepath.Join(dir, stateFile)) //nolint:gosec // G304: the test's own temp dir (its fake repo root) joined with the constant state file name (fix-lint-gosec, R-LG-4)
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 	if len(lines) != 2 {
 		t.Fatalf("state lines = %d, want 2: %q", len(lines), data)
@@ -291,7 +291,7 @@ func TestExecExamplesFailedRunKeepsPriorLinks(t *testing.T) {
 	}
 
 	// Run 1 is persisted (resumable); run 2 is not.
-	data, _ := os.ReadFile(filepath.Join(dir, stateFile))
+	data, _ := os.ReadFile(filepath.Join(dir, stateFile)) //nolint:gosec // G304: the test's own temp dir (its fake repo root) joined with the constant state file name (fix-lint-gosec, R-LG-4)
 	if strings.Count(string(data), "\n") != 1 {
 		t.Fatalf("only run 1 must be persisted: %q", data)
 	}
@@ -316,7 +316,7 @@ func TestExecExamplesJSONShape(t *testing.T) {
 	var opts commonOpts
 	cfg, _, _ := planExamples([]string{"huge", "50", "-r", "2", "--json"}, &opts)
 	err := execExamples(context.Background(), cfg, opts, deps)
-	w.Close()
+	_ = w.Close() // the test's own stdout pipe: the reader drained it (or the read is the test's own); the close only releases the descriptor (fix-lint-gosec, R-LG-2)
 	os.Stdout = old
 	out := make([]byte, 1<<20)
 	n, _ := r.Read(out)
@@ -349,7 +349,7 @@ func TestExecExamplesDryRun(t *testing.T) {
 	var opts commonOpts
 	cfg, _, _ := planExamples([]string{"huge", "100", "-r", "2", "-n"}, &opts)
 	err := execExamples(context.Background(), cfg, opts, deps)
-	w.Close()
+	_ = w.Close() // the test's own stdout pipe: the close only releases the descriptor (fix-lint-gosec, R-LG-2)
 	os.Stdout = old
 	out := make([]byte, 1<<16)
 	n, _ := r.Read(out)

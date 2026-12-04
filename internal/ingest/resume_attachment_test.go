@@ -140,7 +140,7 @@ func TestLoneAttachmentResendIsBlobPlaneNoop(t *testing.T) {
 	}
 	// The raw copy must not exist either: one copy of the bytes.
 	if rc, gerr := s.st.Get(ctx, rawKey("proj", runID, "screenshot-1-attachment.png", 1)); gerr == nil {
-		rc.Close()
+		_ = rc.Close() // a read-side close of a store object the test only checked the presence of: no reader for its error (fix-lint-gosec, R-LG-2)
 		t.Error("lone re-send wrote a raw object (single-copy law broken)")
 	}
 

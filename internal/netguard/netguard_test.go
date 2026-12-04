@@ -84,7 +84,7 @@ func newCountingServer(t *testing.T, handler http.Handler) (*httptest.Server, *a
 	}
 	srv := &httptest.Server{
 		Listener: &countListener{Listener: l, hits: hits},
-		Config:   &http.Server{Handler: handler},
+		Config:   &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}, // a test server is a server: the header timeout is set (G112, fix-lint-gosec, R-LG-8)
 	}
 	srv.Start()
 	t.Cleanup(srv.Close)
@@ -157,7 +157,7 @@ func TestLiteralPrivateURLRefusedNoConnection(t *testing.T) {
 	for _, u := range []string{srv.URL + "/x", "http://[::1]/x", "http://169.254.169.254/latest/meta-data/"} {
 		resp, err := client.Get(u)
 		if err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 			t.Fatalf("GET %s: want refusal, got %d", u, resp.StatusCode)
 		}
 		if !Refused(err) {
@@ -180,7 +180,7 @@ func TestIPv6MappedLiteralDialRefused(t *testing.T) {
 	u := "http://[::ffff:127.0.0.1]:" + port + "/x"
 	resp, err := g.Client(5 * time.Second).Get(u)
 	if err == nil {
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		t.Fatal("mapped-literal GET: want refusal")
 	}
 	kindIs(t, err, KindPrivateIP)
@@ -231,7 +231,7 @@ func TestDNSToPrivateFetchRefused(t *testing.T) {
 	// repeats its (private) last answer, so every attempt is refused.
 	resp, err := g.Client(5 * time.Second).Get("http://ci.example.com:" + port + "/report")
 	if err == nil {
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		t.Fatal("DNS-to-private GET: want refusal")
 	}
 	kindIs(t, err, KindPrivateIP)
@@ -264,7 +264,7 @@ func TestDNSRebindingRefusedAtConnect(t *testing.T) {
 	// Step 2: the fetch re-resolves at connect time → private → refused.
 	resp, err := g.Client(5 * time.Second).Get("http://rebind.example.com:" + port + "/report")
 	if err == nil {
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		t.Fatal("rebinding GET: want refusal")
 	}
 	kindIs(t, err, KindPrivateIP)
@@ -368,7 +368,7 @@ func TestRedirectPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("same-host redirect should be followed: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	if fake.calls != 2 {
 		t.Fatalf("expected 2 trips (redirect + target), got %d", fake.calls)
 	}
@@ -457,7 +457,7 @@ func TestRedirectsRealSockets(t *testing.T) {
 	// Cross-host redirect: refused; the target server sees NO connection.
 	resp, err := client.Get(origin.URL + "/x")
 	if err == nil {
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		t.Fatal("cross-host redirect: want refusal")
 	}
 	kindIs(t, err, KindCrossHost)
@@ -484,7 +484,7 @@ func TestRedirectsRealSockets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("same-host redirect should be followed: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	if n := reqs.Load(); n < 2 {
 		t.Fatalf("same-host redirect should reach the target hop, got %d requests", n)
 	}
@@ -503,7 +503,7 @@ func TestAllowPrivateFetchSucceeds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AllowPrivate fetch: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 }
 
 // --- proxy env must not leak through --------------------------------------

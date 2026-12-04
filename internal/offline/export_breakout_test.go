@@ -21,7 +21,7 @@ func TestExportShellBreakoutFree(t *testing.T) {
 	res := `{"uuid":"11111111-1111-4111-8111-111111111111","name":"test_login","status":"failed",
 		"statusDetails":{"message":"boom"},"stage":"finished","start":1,"stop":2}
 	`
-	if err := os.WriteFile(filepath.Join(dir, "11111111-1111-4111-8111-111111111111-result.json"), []byte(res), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "11111111-1111-4111-8111-111111111111-result.json"), []byte(res), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ex := `{
@@ -33,10 +33,10 @@ func TestExportShellBreakoutFree(t *testing.T) {
 	  "reportUrl":  "javascript:alert(4)",
 	  "buildUrl":   "https://e/</script><script>alert(5)</script>"
 	}`
-	if err := os.WriteFile(filepath.Join(dir, "executor.json"), []byte(ex), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "executor.json"), []byte(ex), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "environment.properties"), []byte("A=1\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "environment.properties"), []byte("A=1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -49,7 +49,7 @@ func TestExportShellBreakoutFree(t *testing.T) {
 	if err := s.Export(context.Background(), dst); err != nil {
 		t.Fatalf("export: %v", err)
 	}
-	idx, err := os.ReadFile(filepath.Join(dst, "index.html"))
+	idx, err := os.ReadFile(filepath.Join(dst, "index.html")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with the constant index.html (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}

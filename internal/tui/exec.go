@@ -64,15 +64,38 @@ func (m *Model) openAttachmentCmd(runID, resultID string, att attMeta) tea.Cmd {
 		if err != nil {
 			return downloadDoneMsg{att: att, err: err}
 		}
-		if _, err := tmp.Write(data); err != nil {
-			tmp.Close()
-			os.Remove(tmp.Name())
+		if err := writeSpool(tmp, data); err != nil {
+			_ = os.Remove(tmp.Name()) // an abort path: the spool's own error is returned; the removal only reclaims the scratch (fix-lint-gosec, R-LG-2)
 			return downloadDoneMsg{att: att, err: err}
 		}
-		tmp.Close()
 		_ = base
 		return downloadDoneMsg{att: att, path: tmp.Name(), runID: runID, resultID: resultID}
 	}
+}
+
+// spoolFile is the slice of *os.File writeSpool needs (the seam of the
+// close test: a file whose Close fails).
+type spoolFile interface {
+	Write([]byte) (int, error)
+	Close() error
+	Name() string
+}
+
+// writeSpool writes an attachment's bytes into the temp file the TUI
+// just created and CLOSES it, the close checked: the file was written,
+// so a close that fails (EIO or ENOSPC on the flush, a network
+// filesystem) means the viewer would open a file the TUI cannot vouch
+// for; the error surfaces to the caller, which discards the spool
+// (fix-lint-gosec, R-LG-2; oracle M-G3: TestWriteSpoolSurfacesTheCloseError).
+func writeSpool(tmp spoolFile, data []byte) error {
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close() // an abort path: the write's own error is returned; the close only releases the descriptor (fix-lint-gosec, R-LG-2)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", tmp.Name(), err)
+	}
+	return nil
 }
 
 // THE TWO LIFETIMES of a child the TUI starts (openspec fix-lint-context,
@@ -127,12 +150,12 @@ func chooseOpener(ctx context.Context, att attMeta, path string) (*exec.Cmd, str
 		}
 		// xdg-open as a last resort for text too (a GUI editor may own it)
 		if xdg, err := exec.LookPath("xdg-open"); err == nil {
-			return exec.CommandContext(detachedFrom(ctx), xdg, path), "xdg-open " + att.DisplayName()
+			return exec.CommandContext(detachedFrom(ctx), xdg, path), "xdg-open " + att.DisplayName() //nolint:gosec // G204: xdg is xdg-open from LookPath (a constant name); the argv carries one path, the TUI's own spool under os.TempDir (os.CreateTemp's constant prefix and an extension taken from the attachment, which CreateTemp keeps inside the temp dir by refusing a separator); no shell (fix-lint-gosec, R-LG-6)
 		}
 		return nil, ""
 	}
 	if xdg, err := exec.LookPath("xdg-open"); err == nil {
-		return exec.CommandContext(detachedFrom(ctx), xdg, path), att.DisplayName() + " (xdg-open)"
+		return exec.CommandContext(detachedFrom(ctx), xdg, path), att.DisplayName() + " (xdg-open)" //nolint:gosec // G204: the same opener and the same spool path as the text branch above (xdg-open from LookPath, the TUI's own temp file); no shell (fix-lint-gosec, R-LG-6)
 	}
 	return nil, ""
 }
@@ -141,7 +164,7 @@ func chooseOpener(ctx context.Context, att attMeta, path string) (*exec.Cmd, str
 // the file path: a viewer the TUI waits for, on the TUI's own context.
 func commandWithArgs(ctx context.Context, prog, path string) *exec.Cmd {
 	fields := strings.Fields(prog)
-	return exec.CommandContext(ctx, fields[0], append(fields[1:], path)...)
+	return exec.CommandContext(ctx, fields[0], append(fields[1:], path)...) //nolint:gosec // G204: fields are the user's own $EDITOR or $PAGER split on blanks and the last argument is the TUI's own spool path under os.TempDir; G702: the taint source is that environment variable, the user's own configuration, never a network input: a viewer the TUI waits for, started with an argv and no shell (fix-lint-gosec, R-LG-6)
 }
 
 // binaryExts are extensions xdg-open owns (images, video, archives,
@@ -180,7 +203,7 @@ func openWebCmd(ctx context.Context, url string) tea.Cmd {
 // browserCommand builds the browser command on the openers' detached
 // context: the browser outlives the TUI's cancel.
 func browserCommand(ctx context.Context, bin, url string) *exec.Cmd {
-	return exec.CommandContext(detachedFrom(ctx), bin, url)
+	return exec.CommandContext(detachedFrom(ctx), bin, url) //nolint:gosec // G204: bin is the user's own $BROWSER, else xdg-open from LookPath; the argv carries one URL, webURL()'s deep link: the user's own configured base URL (cfg.Base) with the project PathEscape'd and the run, result or attachment ids the server itself minted; G702: the taint source is that environment variable, $BROWSER: the user's own configuration, one binary and never a shell (fix-lint-gosec, R-LG-6)
 }
 
 // editAttExecCmd suspends the TUI for $EDITOR on path (the 4.1 EDIT
@@ -205,5 +228,5 @@ func editAttExecCmd(ctx context.Context, path string) tea.Cmd {
 // context: a viewer the TUI waits for, so the TUI's cancel ends it (the
 // cancel reaches the child through CommandContext, never a signal).
 func editorCommand(ctx context.Context, ed, path string) *exec.Cmd {
-	return exec.CommandContext(ctx, ed, path)
+	return exec.CommandContext(ctx, ed, path) //nolint:gosec // G204: ed is the user's own $EDITOR or $VISUAL and the path is the TUI's own spool under os.TempDir; G702: the taint source is that environment variable, the user's own configuration, never a network input: a viewer the TUI waits for, an argv and no shell (fix-lint-gosec, R-LG-6)
 }

@@ -36,7 +36,7 @@ func TestValidate(t *testing.T) {
 		"relative url": {Name: "x", Every: time.Hour,
 			Action: Action{Type: ActionImport, URL: "/artifacts/42/"}},
 		"url userinfo": {Name: "x", Every: time.Hour,
-			Action: Action{Type: ActionImport, URL: "https://user:pass@ci.example.test/42/"}},
+			Action: Action{Type: ActionImport, URL: "https://user:pass@ci.example.test/42/"}}, //nolint:gosec // G101: a fixture: a URL with userinfo that the schedule validator must refuse; never deployed (fix-lint-gosec, R-LG-9)
 	}
 	for name, sc := range bad {
 		if err := sc.Validate(); err == nil {

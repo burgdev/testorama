@@ -16,14 +16,14 @@ import (
 // otherwise fail the test's own reads later, or run it in the wrong tree.
 func mustWriteFile(t *testing.T, path string, data []byte) {
 	t.Helper()
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
 }
 
 func mustMkdirAll(t *testing.T, dir string) {
 	t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatalf("mkdir %s: %v", dir, err)
 	}
 }
@@ -130,7 +130,7 @@ func TestRunReportCommand(t *testing.T) {
 	r, w, _ := os.Pipe()
 	os.Stdout = w
 	err := runReport(context.Background(), []string{"REF1"})
-	w.Close()
+	_ = w.Close() // the test's own stdout pipe: the close only releases the descriptor (fix-lint-gosec, R-LG-2)
 	os.Stdout = old
 	out := make([]byte, 1<<16)
 	n, _ := r.Read(out)
@@ -149,7 +149,7 @@ func TestRunReportCommand(t *testing.T) {
 	r, w, _ = os.Pipe()
 	os.Stdout = w
 	err = runReport(context.Background(), []string{"REF1", "--json"})
-	w.Close()
+	_ = w.Close() // the test's own stdout pipe: the close only releases the descriptor (fix-lint-gosec, R-LG-2)
 	os.Stdout = old
 	n, _ = r.Read(out)
 	if err != nil {

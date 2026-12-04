@@ -766,11 +766,11 @@ func freshMigrateTo(t *testing.T, dbPath string, mfs fs.FS) *db.DB {
 	}
 	provider, err := goose.NewProvider(goose.DialectSQLite3, d.Write, mfs)
 	if err != nil {
-		d.Close()
+		_ = d.Close() // an abort path: the setup's own error is fatal on the next line; the close only releases the pools (fix-lint-gosec, R-LG-2)
 		t.Fatalf("provider: %v", err)
 	}
 	if _, err := provider.Up(ctx); err != nil {
-		d.Close()
+		_ = d.Close() // an abort path: the setup's own error is fatal on the next line; the close only releases the pools (fix-lint-gosec, R-LG-2)
 		t.Fatalf("fresh migrate: %v", err)
 	}
 	return d

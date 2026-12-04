@@ -112,7 +112,7 @@ func isTTY(f *os.File) bool {
 // error text in Tail (mirroring shell not-found semantics).
 func runStream(ctx context.Context, argv []string, opts execOpts) execResult {
 	start := time.Now()
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: the registry's own command: argv is the devtool's plan for a justfile recipe (just, pnpm, go and the recipes' own tools), built from the registry's constant tables and the developer's own arguments; G702: the taint source is that command line (os.Args: the devtool's flags and the recipe's arguments), the developer's own input, never a network input; no shell (fix-lint-gosec, R-LG-6)
 	if opts.Dir != "" {
 		cmd.Dir = opts.Dir
 	}
@@ -273,7 +273,7 @@ func itoa(n int) string { return fmt.Sprintf("%d", n) }
 // scanJSONLField extracts the first non-empty value of key from a JSONL
 // file (the watcher's --format json events: one object per line).
 func scanJSONLField(path, key string) string {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: the devtool's own file: the per-run JSONL (.demo/dev-examples-<shape>-r<n>.jsonl) the upload's captured stdout was written to, its name built from the shape table's constant name and the run index (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return ""
 	}

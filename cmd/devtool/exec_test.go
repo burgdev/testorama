@@ -56,7 +56,7 @@ func TestRunStreamStdoutFile(t *testing.T) {
 	if got := scanJSONLField(f, "testrunId"); got != "01HTESTID" {
 		t.Fatalf("testrunId = %q, want 01HTESTID", got)
 	}
-	data, err := os.ReadFile(f)
+	data, err := os.ReadFile(f) //nolint:gosec // G304: the test's own temp file, the StdoutFile the devtool's own run wrote for the test (fix-lint-gosec, R-LG-4)
 	if err != nil || !strings.Contains(string(data), "01HTESTID") {
 		t.Fatalf("stdout file missing the JSONL line: %v %q", err, data)
 	}
@@ -140,7 +140,7 @@ func TestEmitJSON(t *testing.T) {
 	r, w, _ := os.Pipe()
 	os.Stdout = w
 	err := emitJSON(Result{OK: true, Command: "x", Tail: []string{}})
-	w.Close()
+	_ = w.Close() // the test's own stdout pipe: the close only releases the descriptor (fix-lint-gosec, R-LG-2)
 	os.Stdout = old
 	out, _ := readAll(r)
 	if err != nil {

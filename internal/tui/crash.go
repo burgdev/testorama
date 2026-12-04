@@ -42,8 +42,8 @@ func logCrash(where string, r interface{}, stack []byte) {
 	if p == "" {
 		return
 	}
-	_ = os.MkdirAll(filepath.Dir(p), 0o755)
-	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	_ = os.MkdirAll(filepath.Dir(p), 0o750)
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644) //nolint:gosec // G302: the crash log is the file the operator pastes into an issue, 0644 keeps it readable by the operator's own tools inside the user's own config directory (the TUI's directories are 0750); G304: p is crashLogPath(), the directory of the user's own TESTORAMA_TUI_STATE, else the XDG config dir's testorama/ subtree, else the temp dir: the user's own configuration, never a network input (fix-lint-gosec, R-LG-3, R-LG-4)
 	if err != nil {
 		return
 	}

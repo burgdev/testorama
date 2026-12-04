@@ -153,7 +153,7 @@ func DeterministicID(prefix string, ts int64, parts ...string) string {
 	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	var e [10]byte
 	copy(e[:], h[:10])
-	return prefix + encodeULIDBody(uint64(ts), e)
+	return prefix + encodeULIDBody(uint64(ts), e) //nolint:gosec // G115: ts is the ingest clock's UnixMilli (nowMillis, post-epoch and below 2^48 until the year 8921); the encoder takes the low 48 bits (fix-lint-gosec, R-LG-1)
 }
 
 // IDTimestamp extracts the embedded 48-bit unix millisecond from a

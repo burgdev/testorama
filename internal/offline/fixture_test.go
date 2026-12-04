@@ -66,7 +66,7 @@ func TestFixtureShape(t *testing.T) {
 	}
 	// one result file carries the full shape: steps (nested on every
 	// third), attachments, labels, deterministic status details
-	raw, err := os.ReadFile(filepath.Join(dir, entries[0].Name()))
+	raw, err := os.ReadFile(filepath.Join(dir, entries[0].Name())) //nolint:gosec // G304: the test's own generated tree (a t.TempDir() the fixture generator filled) joined with an entry name ReadDir listed from it (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func treeHash(t *testing.T, root string) string {
 	h := sha256.New()
 	for _, rel := range paths {
 		h.Write([]byte(rel))
-		b, err := os.ReadFile(filepath.Join(root, rel))
+		b, err := os.ReadFile(filepath.Join(root, rel)) //nolint:gosec // G304: the test's own generated tree and rel a relative path of the test's own WalkDir over it (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatal(err)
 		}

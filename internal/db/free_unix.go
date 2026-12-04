@@ -12,5 +12,5 @@ func freeBytes(path string) (uint64, error) {
 	if err := unix.Statfs(path, &st); err != nil {
 		return 0, err
 	}
-	return uint64(st.Bavail) * uint64(st.Bsize), nil
+	return uint64(st.Bavail) * uint64(st.Bsize), nil //nolint:gosec // G115: the statfs block size (Bsize) is a positive small integer by construction (the kernel's own f_bsize; the same bound as ops/diskcap_unix.go:17) (fix-lint-gosec, R-LG-1)
 }

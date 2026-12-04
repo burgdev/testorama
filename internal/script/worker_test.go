@@ -2457,7 +2457,7 @@ func TestKernelLimitsFailsClosedOnGetSize(t *testing.T) {
 	k := currentLimits()
 	var fsize syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &fsize); err == nil {
-		want := int64(fsize.Cur)
+		want := int64(fsize.Cur) //nolint:gosec // G115: the kernel's RLIMIT_FSIZE soft limit, a non-negative rlim_t with the infinity sentinel replaced on the next line (fix-lint-gosec, R-LG-1)
 		if fsize.Cur == rlimInfinity {
 			want = -1
 		}

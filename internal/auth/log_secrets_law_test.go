@@ -70,7 +70,7 @@ func TestTokensAndPasswordsNeverLogged(t *testing.T) {
 	const (
 		realPassword  = "Correct-Horse-9xy-LAW"
 		wrongPassword = "Wr0ng-Passw0rd-Zz9-LAW"
-		probeBadToken = "tor_bogus_probe_loglaw_0000000000000000000"
+		probeBadToken = "tor_bogus_probe_loglaw_0000000000000000000" //nolint:gosec // G101: a fixture token for the local test server, deliberately credential-shaped: a bogus probe the stores must refuse and the log law must keep out of every output; never deployed (fix-lint-gosec, R-LG-9)
 		adminPlainTok = "tor_admin_loglaw_0123456789abcdefghijklmnop"
 	)
 	users := NewUserStore(d)

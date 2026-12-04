@@ -45,14 +45,14 @@ func TestSpecimenMessageSearchEvidence(t *testing.T) {
 	probe := func(q string, args ...any) (int64, string) {
 		var n int64
 		var s string
-		if err := d.Read.QueryRowContext(ctx, d.Rebind(q), args...).Scan(&n, &s); err != nil {
+		if err := d.Read.QueryRowContext(ctx, d.Rebind(q), args...).Scan(&n, &s); err != nil { //nolint:gosec // G701: the statement is a constant of this test file (every probe passes its own literal SQL, the helpers only rebind it); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 			t.Fatalf("probe: %v (%s)", err, q)
 		}
 		return n, s
 	}
 	probeStr := func(q string, args ...any) string {
 		var s string
-		if err := d.Read.QueryRowContext(ctx, d.Rebind(q), args...).Scan(&s); err != nil {
+		if err := d.Read.QueryRowContext(ctx, d.Rebind(q), args...).Scan(&s); err != nil { //nolint:gosec // G701: the statement is a constant of this test file (every probe passes its own literal SQL, the helpers only rebind it); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 			t.Fatalf("probe: %v (%s)", err, q)
 		}
 		return s
@@ -83,7 +83,7 @@ func TestSpecimenMessageSearchEvidence(t *testing.T) {
 	// a robust probe term: the most common FIRST WORD of the run's
 	// failing messages (whole tokens keep FTS prefix ≡ LIKE)
 	firstWord := func() string {
-		rows, err := d.Read.QueryContext(ctx, d.Rebind(
+		rows, err := d.Read.QueryContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this test file (every probe passes its own literal SQL, the helpers only rebind it); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 			`SELECT message, COUNT(*) AS n FROM test_results
 			 WHERE testrun_id = ? AND message != '' GROUP BY message ORDER BY n DESC LIMIT 50`), runID)
 		if err != nil {
@@ -121,11 +121,11 @@ func TestSpecimenMessageSearchEvidence(t *testing.T) {
 			JOIN messages_fts f ON f.rowid = m.rowid WHERE messages_fts MATCH ?)`
 	match := `"` + firstWord + `"*`
 	var ftsCount int64
-	if err := d.Read.QueryRowContext(ctx, d.Rebind(ftsSQL), runID, match).Scan(&ftsCount); err != nil {
+	if err := d.Read.QueryRowContext(ctx, d.Rebind(ftsSQL), runID, match).Scan(&ftsCount); err != nil { //nolint:gosec // G701: the statement is a constant of this test file (every probe passes its own literal SQL, the helpers only rebind it); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		t.Fatalf("fts search: %v", err)
 	}
 	var likeCount int64
-	if err := d.Read.QueryRowContext(ctx, d.Rebind(
+	if err := d.Read.QueryRowContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this test file (every probe passes its own literal SQL, the helpers only rebind it); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		`SELECT COUNT(*) FROM test_results WHERE testrun_id = ? AND message LIKE ?`),
 		runID, "%"+firstWord+"%").Scan(&likeCount); err != nil {
 		t.Fatal(err)

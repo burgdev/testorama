@@ -33,7 +33,7 @@ func TestExportWritesStaticReport(t *testing.T) {
 		}
 	}
 	// the shell
-	idx, err := os.ReadFile(filepath.Join(dst, "index.html"))
+	idx, err := os.ReadFile(filepath.Join(dst, "index.html")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with a constant file name of the report (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("index.html: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestExportWritesStaticReport(t *testing.T) {
 		t.Fatal("no attachment blobs exported")
 	}
 	// summary.json is the CLI-parity root file and carries the counters
-	sum, err := os.ReadFile(filepath.Join(dst, "summary.json"))
+	sum, err := os.ReadFile(filepath.Join(dst, "summary.json")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with a constant file name of the report (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("summary.json: %v", err)
 	}
@@ -105,11 +105,11 @@ func TestExportMatchesReportMount(t *testing.T) {
 			t.Fatalf("GET %s: %v", p, err)
 		}
 		served, rerr := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body was read to its end; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		if rerr != nil || resp.StatusCode != 200 {
 			t.Fatalf("GET %s: status %d err %v", p, resp.StatusCode, rerr)
 		}
-		written, err := os.ReadFile(filepath.Join(dst, filepath.FromSlash(p)))
+		written, err := os.ReadFile(filepath.Join(dst, filepath.FromSlash(p))) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with p, a name of the report's constant dataFiles list the test itself iterates (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatalf("exported %s: %v", p, err)
 		}
@@ -128,11 +128,11 @@ func TestExportMatchesReportMount(t *testing.T) {
 		t.Fatalf("GET result doc: %v", err)
 	}
 	served, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	_ = resp.Body.Close() // a read-side close of a test response: the body was read to its end; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	if resp.StatusCode != 200 {
 		t.Fatalf("result doc status %d", resp.StatusCode)
 	}
-	written, err := os.ReadFile(filepath.Join(dst, "data", "test-results", ids[0]+".json"))
+	written, err := os.ReadFile(filepath.Join(dst, "data", "test-results", ids[0]+".json")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with a result id the export itself wrote (read back from the test's own export) (fix-lint-gosec, R-LG-4)
 	if err != nil || string(served) != string(written) {
 		t.Errorf("result document %s: export differs from the mount", ids[0])
 	}
@@ -148,7 +148,7 @@ func TestExportMatchesReportMount(t *testing.T) {
 	if dot := strings.LastIndexByte(name, '.'); dot > 0 {
 		hash = name[:dot]
 	}
-	written, err = os.ReadFile(filepath.Join(dst, "data", "attachments", name))
+	written, err = os.ReadFile(filepath.Join(dst, "data", "attachments", name)) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with an attachment file name ReadDir listed from that export (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestExportMatchesReportMount(t *testing.T) {
 			t.Fatalf("GET attachment %s: %v", variant, err)
 		}
 		served, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body was read to its end; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		if resp.StatusCode == 200 && string(served) != string(written) {
 			t.Errorf("attachment %s: export bytes differ from the mount", variant)
 		}
@@ -170,7 +170,7 @@ func TestExportMatchesReportMount(t *testing.T) {
 // exportResultIDs reads the exported test-results index's ids.
 func exportResultIDs(t *testing.T, dst string) []string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(dst, "test-results.json"))
+	raw, err := os.ReadFile(filepath.Join(dst, "test-results.json")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with the constant test-results.json (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("test-results.json: %v", err)
 	}
@@ -186,7 +186,7 @@ func exportResultIDs(t *testing.T, dst string) []string {
 	// the A2 index keys rows by uid/name pair; the FILE names are the
 	// result ids the synthesizer addresses them by (nav.json carries
 	// exactly those).
-	nav, err := os.ReadFile(filepath.Join(dst, "widgets", "nav.json"))
+	nav, err := os.ReadFile(filepath.Join(dst, "widgets", "nav.json")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with the constant widgets/nav.json (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("nav.json: %v", err)
 	}

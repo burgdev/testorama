@@ -46,8 +46,8 @@ func TestDogfoodRoundTrip(t *testing.T) {
 			out := t.TempDir()
 			t.Parameters("child_out", out)
 
-			cmd := exec.Command(goBin, "test", "-count=1", "-run", `^TestPalette`, ".")
-			cmd.Dir, err = os.Getwd() // child runs this package with its own CWD
+			cmd := exec.Command(goBin, "test", "-count=1", "-run", `^TestPalette`, ".") //nolint:gosec // G204: the suite's own command: the go toolchain (LookPath) running go test of this package, a constant argv, in this package's directory (fix-lint-gosec, R-LG-6)
+			cmd.Dir, err = os.Getwd()                                                   // child runs this package with its own CWD
 			if err != nil {
 				t.Fatalf("dogfood: getwd: %v", err)
 			}
@@ -293,7 +293,7 @@ func stepNames(t *testing.T, raw json.RawMessage, parent string) []string {
 
 func readOrFail(t *testing.T, path string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the test's own results tree (the dogfood child's allure-results dir under its temp dir) joined with an entry name ReadDir listed from it or the constant container file name (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("dogfood: %s unreadable: %v", path, err)
 	}

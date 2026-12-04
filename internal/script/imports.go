@@ -67,11 +67,14 @@ func ParseWasmImports(data []byte) ([]WasmImport, error) {
 			return nil, fmt.Errorf("script: section %d size: %w", id, err)
 		}
 		pos += n
-		end := pos + int(size)
-		if end > len(data) || end < pos {
+		// The overrun check in uint64, before the conversion: a size above
+		// MaxInt64 would convert negative (fix-lint-gosec, R-LG-1, oracle M-G2:
+		// TestParseWasmImportsRefusesOverrunSizes).
+		if size > uint64(len(data)-pos) { //nolint:gosec // G115: len(data)-pos is non-negative (pos is at most len(data) once the ULEB read returned), so the int fits uint64 (fix-lint-gosec, R-LG-1)
 			return nil, fmt.Errorf("script: section %d (size %d) overruns the binary at %d", id, size, pos)
 		}
-		if id == 2 { // import section
+		end := pos + int(size) //nolint:gosec // G115: size is bounded by the guard on the line above (at most len(data)-pos), so it fits int (fix-lint-gosec, R-LG-1)
+		if id == 2 {           // import section
 			imports, err = parseImportSection(data[pos:end])
 			if err != nil {
 				return nil, err
@@ -180,10 +183,11 @@ func readName(b []byte, pos int) (string, int, error) {
 		return "", 0, fmt.Errorf("script: name length: %w", err)
 	}
 	start := pos + n
-	end := start + int(l)
-	if end > len(b) || end < start {
+	// The same guard, in uint64 (fix-lint-gosec, R-LG-1).
+	if l > uint64(len(b)-start) { //nolint:gosec // G115: len(b)-start is non-negative (start is pos plus the ULEB length, at most len(b)), so the int fits uint64 (fix-lint-gosec, R-LG-1)
 		return "", 0, fmt.Errorf("script: name of length %d overruns the section at %d", l, start)
 	}
+	end := start + int(l) //nolint:gosec // G115: l is bounded by the guard on the line above (at most len(b)-start), so it fits int (fix-lint-gosec, R-LG-1)
 	s := string(b[start:end])
 	if !utf8.ValidString(s) {
 		return "", 0, errors.New("script: import name is not valid UTF-8")

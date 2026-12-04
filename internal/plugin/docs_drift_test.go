@@ -27,7 +27,7 @@ func TestProtocolDocsNotDrifted(t *testing.T) {
 	doc := ProtocolDocument()
 
 	schemaPath := filepath.Join("..", "..", "schemas", "plugin-protocol.v1.json")
-	raw, err := os.ReadFile(schemaPath)
+	raw, err := os.ReadFile(schemaPath) //nolint:gosec // G304: the test's own committed artifact: the generated schema under the repository root, a constant relative path (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("generated schema missing (%s): %v — run `go generate ./internal/plugin` and commit the artifacts", schemaPath, err)
 	}
@@ -43,7 +43,7 @@ func TestProtocolDocsNotDrifted(t *testing.T) {
 	}
 
 	mdPath := filepath.Join("..", "..", "docs-site", "docs", "reference", "plugins.md")
-	mdRaw, err := os.ReadFile(mdPath)
+	mdRaw, err := os.ReadFile(mdPath) //nolint:gosec // G304: the test's own committed artifact: the generated reference page under the repository root, a constant relative path (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatalf("generated reference missing (%s): %v — run `go generate ./internal/plugin` and commit the artifacts", mdPath, err)
 	}

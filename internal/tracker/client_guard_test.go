@@ -173,7 +173,7 @@ func TestTrackerCallErrorNeverEchoesGuardedBody(t *testing.T) {
 // RED pre-fix: no scheme gate existed; the refusal below came from the
 // netguard dial instead.
 func TestTrackerTokenOverHTTPRefused(t *testing.T) {
-	def := Def{Name: "downgrade", Type: TypeGitHub, BaseURL: "http://127.0.0.1:1/",
+	def := Def{Name: "downgrade", Type: TypeGitHub, BaseURL: "http://127.0.0.1:1/", //nolint:gosec // G101: a fixture: a tracker definition carrying a token-shaped value that the client guard must refuse over plain http; never deployed (fix-lint-gosec, R-LG-9)
 		Repo: "org/repo", Token: "tok_downgrade_secret_01", TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
 	_, _, err := NewClient(def, netguard.Options{}).CreateIssue(context.Background(), "t", "b", nil)

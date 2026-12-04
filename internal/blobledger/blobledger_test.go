@@ -58,7 +58,7 @@ func TestBlobLedgerSingleOwner(t *testing.T) {
 		if strings.HasPrefix(path, filepath.Join(root, "internal", "blobledger")) {
 			return nil // the owner
 		}
-		raw, rerr := os.ReadFile(path)
+		raw, rerr := os.ReadFile(path) //nolint:gosec // G122: the walk is the test's own WalkDir over its temp dir, which no network client writes; G304: path is the walk's own path under that root (fix-lint-gosec, R-LG-4, R-LG-5)
 		if rerr != nil {
 			return rerr
 		}

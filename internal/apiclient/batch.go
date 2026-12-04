@@ -53,7 +53,7 @@ func ZipFiles(ctx context.Context, dir string, names []string) *ZipStream {
 				return
 			}
 			p := filepath.Join(dir, filepath.FromSlash(rel))
-			f, err := os.Open(p)
+			f, err := os.Open(p) //nolint:gosec // G304: the uploader's own results: dir is the spool's staged batch directory (the URL lane's batch, the user's own scratch) and rel a relative name of the batch's walked file list under it; the CLI is the user's own tool (fix-lint-gosec, R-LG-4)
 			if err != nil {
 				writeErr(err)
 				return

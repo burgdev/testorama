@@ -1443,6 +1443,180 @@ backticks, and is better described.
       ruling, every confinement named in a directive read against its
       code), sonnet on the tests; the reviewer re-plants M-G2 and
       M-G5.
+      (THE Z7 DONE, 2026-12-04, BY THE Z7 LANE, in its own clone of the
+      branch, `$HOME/.tmp-ci/lg7-clone` over `244b84b8` (the brief's
+      tip; the branch had moved one ledger commit from `e16d2523`);
+      the code at `353681ae` in the clone (109 files: 107 changed, 2
+      NEW, `internal/tui/wash_test.go` and `internal/tui/exec_spool_test.go`;
+      519 insertions and 339 deletions; the identity tbxy-agent[bot],
+      the environment's GIT_ variables kept; the worktree never edited,
+      nothing pushed). THE READING BEFORE: `just dev lint` first, on
+      the script's own fresh cache (`lg7-logs/born-check.log`):
+      `green: 405 findings in 46 keys, none above the baseline
+      (scripts/lint-baseline.txt, 2026-12-03)`, the committed file's
+      numbers; then the class's JSON on another fresh cache
+      (`$HOME/.tmp-ci/lg7-born.json`, 00:06 to 00:10): 405 in 46,
+      `Report.Warnings` empty; the zone 360 gosec findings in 105
+      files (the born `flg-R4.json`: 547 in 125), RECONCILED by file,
+      line and rule (`lg7-logs/z7-reconciliation.txt`): STAYED 258,
+      MOVED 102 (line shifts), GONE 187 (176 G104, 5 G306 and 4 G301
+      that `5fbabdcc` (fix-lint-resources wave 4, Z7) rewrote; the 2
+      G701 of `owner_shape_seed_test.go` that the R-C4 rule of
+      `f0cf01dc` excludes), NEW 0; 547 = 258 + 102 + 187, 360 = 258 +
+      102. By rule: G104 93, G304 72, G306 37, G301 30, G701 27, G204
+      25, G115 24, G703 20, G101 10, G302 5, G702 4, G124 4, G404 3,
+      G122 3, G710 1, G201 1, G112 1; product 140 in 38 files, test 220
+      in 67. The keys as committed: twenty-nine gosec keys (the
+      design's "30" reads 29 on the file) = 360.
+      THE FIXES (360 = 145 fixed plus 215 under 184 of the tree's
+      189 directive lines; the
+      census `lg7-logs/census.txt`): G104 93 FIXED in the close form
+      (R-LG-2, R-LR-1): product 17, `storage/fs.go` :193 :247 (two)
+      :262 and `storage/s3.go` :294 :295 the abort-path discards with
+      their reason, `offline/export.go:174` a read-side close,
+      `cmd/devtool/report.go:115` a read-side response close, and the
+      TUI's three spools (`tui/exec.go` :68 :69 :72, `tui/model.go`
+      :1394 :1395 :1399 :2110 :2111 :2114) through one helper,
+      `writeSpool`, whose CLOSE IS CHECKED (the file was written);
+      test 76: `_ = x.Close()` with its reason, `_, _ = rng.Read` and
+      `_, _ = fmt.Sscanf` (math/rand never fails; an optional knob),
+      `_ = os.Setenv` in the scoped env helper, `_ = Register`; G306
+      22 and G301 24 FIXED, the literals (R-LG-3): the service's own
+      directories 0750 (`db/db.go:151` the data directory,
+      `storage/fs.go` :45 the root, :85 the staging dir, :236 tmp,
+      :239 the parent; `tui/crash.go:45` and `tui/state.go:64` the
+      TUI's own config subtree, the credstore's 0700 beside it;
+      `cmd/devtool/examples.go:322`), the service's own files 0600
+      (`cmd/devtool/examples.go:111` the state file; `testplugin/main.go`
+      :673 :715 :717 :726 :729, its `:714` 0750), and the tests' own
+      temp files and directories (32 literals); G302 1 FIXED
+      (`examples.go:111`);
+      G115 4 FIXED at the root (R-LG-1, M-G2): `auth/key.go:53` and
+      `tui/wash.go:68` read their input as BYTES (a multi-byte rune's
+      low byte no longer passes as a base62 digit or a hex digit:
+      `TestValidTokenFormatRefusesMultiByteRunes` RED at HEAD on four
+      bodies, `TestHexRGBParsesBytes` RED at HEAD, `hexRGB("#<U+0141>00000")
+      = #A00000`; both GREEN after; the mutant that ranges over runes
+      again RED: `mg2-*-red-HEAD.log`, `-green.log`, `-mutant.log`),
+      `script/imports.go` :70 and :183 compare in uint64 BEFORE the
+      conversion (`TestParseWasmImportsRefusesOverrunSizes`: GREEN at
+      HEAD too, the old `end < pos` clause catching the wrap on this
+      64-bit host, so the crafted input did not pass before; the
+      mutant that drops both guards PANICS, `slice bounds out of
+      range [:-9223372036854775789]`); G112 1 FIXED
+      (`netguard_test.go:87`, the test server's ReadHeaderTimeout
+      set to 10 s).
+      THE 189 DIRECTIVE LINES, each `//nolint:gosec // G<rule>: <the fact>
+      (fix-lint-gosec, R-LG-n)` on its reported line, one per line
+      naming every rule that stays (22 lines name two rules, one three:
+      `defects_attach_cost_test.go:39`), the 184 covering born
+      findings plus 5 on the lane's own new lines (4 on `imports.go`'s
+      new conversions, their bounds stated; 1 on the new
+      `exec_spool_test.go`'s own read-back of its temp file);
+      `process.go:120` takes the comma list
+      `//nolint:noctx,gosec` with L4's reason first: G304 72 (R-LG-4:
+      the four sources named per site; the tests' own paths); G703
+      20 (R-LG-4: the taint source named, an env var of the operator
+      or the test's own t.TempDir); G204 25 and G702 4 (R-LG-6: the
+      registry's, the generator's, the harness's, the host's and the
+      suite's own; the TUI's openers with the user's own $EDITOR,
+      $BROWSER and the deep link of the configured base; never a
+      shell); G701 27 (R-LG-7: the 19 backfill statements and
+      `ops/usage.go:88` G201 constants with every value bound, no
+      user input; the 8 db test probes constants of their callers);
+      G115 20 (R-LG-1: the bounds stated: the statfs block size
+      twice, the PRAGMA page counts, the six id shifts, the ULID
+      stamp, the FNV and fixture bytes, the units quotient and
+      product, two fixtures); G306 15, G301 6 and G302 4 (R-LG-3: the
+      reader named: the user's export tree, the fixture and dogfood
+      trees, the committed artifacts, the crash log, a test plugin's
+      executables); G101 10 (R-LG-9: a label, or a fixture the test
+      needs credential-shaped); G124 4 (R-LG-8: a request's cookie);
+      G122 3 (R-LG-5: the operator's or the test's own walk); G404 3
+      (R-LG-8: the seeded fixtures and the backoff jitter); G710 1
+      (the fake IdP). BLOCKED: none.
+      THE KEYS: the twenty-nine gosec keys DROPPED on the copy
+      `$HOME/.tmp-ci/lg7-baseline.txt`, and two more as consequences
+      of the G104 fixes on their own lines: `internal/ingest errcheck
+      3` (the three Sscanf discards) and `internal/ops nolintlint 2`
+      (the void `//nolint:errcheck` replaced by the explicit
+      discard); 405 to 40 findings, 46 to 15 keys, nothing else
+      (`lg7-logs/evidence.diff`: the 31 key lines and the Regenerated line).
+      THE ROUTE: `write` on the copy refused nothing
+      (`lg7-logs/baseline-write.log`: `written: ... (2026-12-04 at
+      353681ae): 40 findings in 15 keys`); `LINT_BASELINE=<the copy>
+      just dev lint`, once, at the end: `green: 40 findings in 15
+      keys, none above the baseline (/home/tobias/.tmp-ci/lg7-baseline.txt,
+      2026-12-04)` (`lg7-logs/lint-gate.log`).
+      THE ORACLES, logs under `$HOME/.tmp-ci/lg7-logs/`: M-G1 the
+      AFTER JSON on a fresh cache (`$HOME/.tmp-ci/lg7-after.json`,
+      01:52): ZERO gosec finding tree-wide (1258 at the birth), 0
+      nolintlint, `Report.Warnings` empty, 40 findings in all, every
+      one another linter's in another class's residue. M-G3 the
+      checked close: `TestWriteSpoolSurfacesTheCloseError` GREEN
+      after, RED under the mutant that swallows the close error
+      (HEAD's `tmp.Close()` statement is that mutant). M-G4 every
+      product mode tightened: `./internal/storage` `ok 2.166s`,
+      `./internal/db` `ok 471.417s`, `./cmd/testorama-srv` `ok
+      45.021s` (the container-style boot on the 0750 data directory),
+      `./internal/tui` `ok 21.149s`, `./cmd/devtool` `ok 3.663s`,
+      `./internal/plugin` `ok 125.442s`. M-G5 the void form planted at
+      `units.go:77` fails the guard in 6 s naming file and line,
+      "nothing linted", exit 1; the file restored byte-identical
+      (`m5-guard-void.log`). M-G6 the committed file and script
+      untouched (the commit's 109 files are the zone's). M-G7
+      `just dev test '.' <pkg>` per touched package, race, `-count=1`,
+      every one green: units, ids, model, tracker `254.6s`, schedule
+      `92.8s`, apiclient, blobledger, config/cfgfile, config
+      `178.4s`, netguard, storage, offline `68.7s`, live `203.1s`,
+      reports `128.9s`, version, tui, script `31.3s`, dogfood,
+      plugin/gendocs, plugin/testplugin (no test files), plugin
+      `125.4s`, cmd/gendocs-cli, cmd/testo-client, cmd/devtool, db
+      `471.4s`, cmd/testorama-srv `45.0s`; the heavy packages by
+      families (one name per invocation): ops eleven (`TestRegistryStealAfterWorkerDeath`,
+      `TestRegister`, `TestStorageViewReadPathBudget` `310.3s`, the
+      usage, reconcile, oneshot, advisory and Postgres families), ingest
+      twenty-seven (the plugin activation E2E on the 0750 plugin
+      dirs, the profile harness, the dedupe, blob-plane, retry and
+      service families), auth eighteen (the token format, the session
+      and origin cookies, the OIDC suite, the rate limit, the log
+      law); the whole auth package, a 25 m entry of
+      `scripts/test-heavy.txt`, was stopped at 889 s under the
+      recipe's 20 m default (`testf__auth.log`, not a red). `just
+      build` exit 0, `go vet ./...` exit 0, gofmt 0 files, the
+      vocabulary gate `OK` (3059 files), `npx --no-install openspec
+      validate fix-lint-gosec --strict` valid; no em-dash on an added
+      line (0); no pre-existing red met. HELD FOR TASK 6: none: the
+      fixture's tasks 2, 4 and 5 read open with no STARTED note on
+      the tip, so no file was held and the eight files' findings
+      were paid here (`profile_harness_test.go` 13,
+      `defects_attach_cost_test.go` 5, `jobs_test.go` 3,
+      `usage_rollup_test.go` 3, `usage_perf_test.go` 2,
+      `service_test.go` 2; the other two were Z4's and Z5's).
+      READINGS CORRECTED FOR THE REVIEW: (1) `offline/export.go` :189
+      :218 :221 :229 (the design's `:221` rules 0600): the export is
+      the user's own static tree (`testorama report --export DIR`),
+      read by the user's browser, a static server or an artifact
+      collector, so R-LG-3's second clause applies and the modes stay
+      under directives naming the reader; one literal restores 0600
+      if the review overrules. (2) `cmd/devtool/examples.go` :111 :322
+      and `plugin/gendocs/main.go:55`: the devtool's state file and
+      directory take the literals (the developer's own tool); the
+      generated schema and reference stay 0644 (a committed artifact,
+      as `cmd/gendocs-cli`). (3) `auth/key.go` and `tui/wash.go` are
+      bounded by CONSTRUCTION now (no conversion left), which is the
+      bounds check's root form. (4) The four G115 on `imports.go`'s
+      new lines are the lane's own, directed with their bounds.
+      OUTSIDE THE ZONE, NAMED: `just dev test 'A|B' <pkg>` loses the
+      focus's quoting (the pipe reaches the shell: `sh: 1: TestUnits:
+      not found`), so the families ran one name per invocation;
+      `dev test` takes no timeout (the recipe's 20 m default), which
+      the heavy packages' ceilings in `scripts/test-heavy.txt`
+      outrun; `tui/exec.go` `commandWithArgs` indexes `fields[0]` of a
+      blank-only $EDITOR (a panic the rule never reported; not a
+      finding, not fixed); the 40 remaining findings are the other
+      linters' (errcheck, rowserrcheck, sqlclosecheck, staticcheck,
+      ineffassign, contextcheck), not this class's.
 
 - [x] 5. THE MASTER LOWERS THE COMMITTED FILE at each landing (the
       master alone), until the last key reads zero. The wave's code

@@ -104,7 +104,7 @@ func TestSetAdminTokenStoresDigestNotPlaintext(t *testing.T) {
 
 func TestExportRedactsURLCredentials(t *testing.T) {
 	snap := &Snapshot{
-		Eff: &Config{
+		Eff: &Config{ //nolint:gosec // G101: the redaction test's fixture: a DSN or URL with a password (a secret key), which the export and the redactor must mask; never deployed (fix-lint-gosec, R-LG-9)
 			DBURL:      "postgres://testorama:supersecretpw@db.internal:5432/testorama",
 			StorageURL: "s3://reports?region=eu-west-1&secret_key=AKIAEXAMPLE",
 			AuthMode:   AuthKeys,
@@ -134,7 +134,7 @@ func TestRedactURLNonURLsPassThrough(t *testing.T) {
 			t.Fatalf("cred-less URL %q rewritten to %q", in, got)
 		}
 	}
-	if got := RedactURL("mysql://u:hush@h:3306/x"); got != "mysql://u:REDACTED@h:3306/x" {
+	if got := RedactURL("mysql://u:hush@h:3306/x"); got != "mysql://u:REDACTED@h:3306/x" { //nolint:gosec // G101: the redaction test's fixture: a DSN or URL with a password (a secret key), which the export and the redactor must mask; never deployed (fix-lint-gosec, R-LG-9)
 		t.Fatalf("password not masked: %q", got)
 	}
 }

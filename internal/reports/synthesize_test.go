@@ -67,7 +67,7 @@ func allureFiles(t *testing.T, branch string) []ingest.FileInput {
 		if e.IsDir() {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		data, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // G304: the test's own committed fixture directory (internal/ingest/testdata/allure2) joined with an entry name ReadDir listed from it (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			t.Fatalf("read fixture %s: %v", e.Name(), err)
 		}

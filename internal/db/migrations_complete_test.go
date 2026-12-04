@@ -163,7 +163,7 @@ func TestMigrationsCoverAllStaticallyReferencedTables(t *testing.T) {
 			continue
 		}
 		migFiles++
-		raw, rerr := os.ReadFile(filepath.Join(migDir, e.Name()))
+		raw, rerr := os.ReadFile(filepath.Join(migDir, e.Name())) //nolint:gosec // G304: the test's own repository: migDir the package's migrations directory and e.Name() an entry ReadDir listed from it (fix-lint-gosec, R-LG-4)
 		if rerr != nil {
 			t.Fatalf("read migration %s: %v", e.Name(), rerr)
 		}
@@ -193,7 +193,7 @@ func TestMigrationsCoverAllStaticallyReferencedTables(t *testing.T) {
 			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return nil
 			}
-			raw, rerr := os.ReadFile(path)
+			raw, rerr := os.ReadFile(path) //nolint:gosec // G122: the walk is the test's own WalkDir over this package's sources, which no network client writes; G304: path is the walk's own path (fix-lint-gosec, R-LG-4, R-LG-5)
 			if rerr != nil {
 				return rerr
 			}

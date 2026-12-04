@@ -143,7 +143,7 @@ func renderCLI(ctx context.Context, bin string) (string, int, error) {
 // bytes are deterministic regardless of the capturing terminal.
 func capture(ctx context.Context, bin string, args ...string) (string, error) {
 	full := append(append([]string(nil), args...), "-h")
-	cmd := exec.CommandContext(ctx, bin, full...)
+	cmd := exec.CommandContext(ctx, bin, full...) //nolint:gosec // G204: the generator's own command: bin is its -bin flag (the freshly built testorama binary the recipe passes), the arguments the generator's own command table with -h appended; no shell (fix-lint-gosec, R-LG-6)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -177,7 +177,7 @@ type cfgNode struct {
 }
 
 func renderConfig(schemaPath string) (string, int, error) {
-	raw, err := os.ReadFile(schemaPath)
+	raw, err := os.ReadFile(schemaPath) //nolint:gosec // G304: the generator's own path: root (its -root flag, the repository root) joined with the constant schemas/config.latest.json (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return "", 0, err
 	}
@@ -422,10 +422,10 @@ func writeWrapper(root, page, staged string) error {
 
 // write is mtime-stable: unchanged content keeps the file as-is.
 func write(path string, data []byte) error {
-	if old, err := os.ReadFile(path); err == nil && string(old) == string(data) {
+	if old, err := os.ReadFile(path); err == nil && string(old) == string(data) { //nolint:gosec // G304: the generator's own path: root (its -root flag) joined with the constant artifact pages (docs/reference/*.md and their _docs-cli sources) (fix-lint-gosec, R-LG-4)
 		return nil
 	}
-	return os.WriteFile(path, data, 0o644)
+	return os.WriteFile(path, data, 0o644) //nolint:gosec // G306: a generated doc artifact committed to the tree, written 0644 because that is the repository's file mode: the reader is the repository and its diff (fix-lint-gosec, R-LG-3)
 }
 
 // newOrderDecoder wraps json.Decoder's streaming decode of the document

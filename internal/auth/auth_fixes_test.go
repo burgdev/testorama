@@ -78,7 +78,7 @@ func TestIPRateLimitPreAuth429(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		resp := c.do("GET", "/api/v1/projects/own/testruns", "tor_unknownbutwellformed1234567890")
 		seen[resp.StatusCode]++
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 	}
 	if seen[http.StatusUnauthorized] != 3 || seen[http.StatusTooManyRequests] != 2 {
 		t.Fatalf("per-IP cap did not fire pre-auth: %v", seen)
@@ -93,7 +93,7 @@ func TestIPRateLimitPreAuth429(t *testing.T) {
 	}
 	for i := 0; i < 3; i++ {
 		resp := c2.do("GET", "/api/v1/projects/own/testruns", tok)
-		resp.Body.Close()
+		_ = resp.Body.Close() // a read-side close of a test response: the body has no reader once the status is read; the close only releases the connection (fix-lint-gosec, R-LG-2)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("valid key throttled under the cap: %d", resp.StatusCode)
 		}

@@ -42,7 +42,7 @@ func MessageHash(text string) string {
 // schema): one marker read.
 func (d *DB) runMessageSearchBackfill(ctx context.Context) error {
 	var marker string
-	err := d.Read.QueryRowContext(ctx,
+	err := d.Read.QueryRowContext(ctx, //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		d.Rebind(`SELECT value FROM storage_meta WHERE key = ?`), messageBackfillKey).Scan(&marker)
 	if err == sql.ErrNoRows {
 		return nil // pre-00044 schema state (or a test DB): nothing to do
@@ -67,7 +67,7 @@ func (d *DB) runMessageSearchBackfill(ctx context.Context) error {
 	// The pass flips its own marker to 'done' inside the final chunk;
 	// flip defensively here too (a crash between the last chunk commit
 	// and this write only costs a no-op rescan).
-	if _, err := d.Write.ExecContext(ctx,
+	if _, err := d.Write.ExecContext(ctx, //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 		d.Rebind(`UPDATE storage_meta SET value = 'done' WHERE key = ?`), messageBackfillKey); err != nil {
 		return fmt.Errorf("db: message_search marker done: %w", err)
 	}
@@ -93,7 +93,7 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 		args := make([]any, 0, 3)
 		where := start.afterClause("r", &args)
 		args = append(args, backfillChunk)
-		qrows, err := d.Read.QueryContext(ctx, d.Rebind(
+		qrows, err := d.Read.QueryContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind: the WHERE clause is afterClause's constant keyset text (its placeholder pair bound) and LIMIT a bound value; no user input reaches the text (fix-lint-gosec, R-LG-7)
 			`SELECT r.created_at, r.rid, r.message, r.trace, r.message_id, r.trace_id
 			 FROM test_results r WHERE `+where+`
 			 ORDER BY r.created_at, r.rid LIMIT ?`), args...)
@@ -143,7 +143,7 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 			if it.message != "" {
 				it.wantMessageID = MessageHash(it.message)
 				if !msgMemo[it.wantMessageID] {
-					if _, err := tx.ExecContext(ctx, d.Rebind(
+					if _, err := tx.ExecContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 						`INSERT INTO messages (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`),
 						it.wantMessageID, it.message, stamp); err != nil {
 						_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
@@ -157,7 +157,7 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 			if it.trace != "" {
 				it.wantTraceID = MessageHash(it.trace)
 				if !trMemo[it.wantTraceID] {
-					if _, err := tx.ExecContext(ctx, d.Rebind(
+					if _, err := tx.ExecContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 						`INSERT INTO traces (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`),
 						it.wantTraceID, it.trace, stamp); err != nil {
 						_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
@@ -171,7 +171,7 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 			// Rows born with ids (the writer's dual-write) pass through
 			// untouched: one comparison, never a rewrite.
 			if it.messageID != it.wantMessageID || it.traceID != it.wantTraceID {
-				if _, err := tx.ExecContext(ctx, d.Rebind(
+				if _, err := tx.ExecContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 					`UPDATE test_results SET message_id = ?, trace_id = ? WHERE rid = ?`),
 					it.wantMessageID, it.wantTraceID, it.rid); err != nil {
 					_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged
@@ -183,7 +183,7 @@ func (d *DB) messageSearchPass(ctx context.Context, start backfillCursor) (rows,
 		// The cursor is a BOUND VALUE (the SQL stays a fixed literal with
 		// ? placeholders): fmt.Sprintf builds the value, never the SQL.
 		cursor := fmt.Sprintf("%d:%d", last.createdAt, last.rid)
-		if _, err := tx.ExecContext(ctx, d.Rebind(
+		if _, err := tx.ExecContext(ctx, d.Rebind( //nolint:gosec // G701: the statement is a constant of this file through d.Rebind (the placeholder dialect); every value is bound; no user input reaches the text (fix-lint-gosec, R-LG-7)
 			`UPDATE storage_meta SET value = ? WHERE key = ?`),
 			cursor, messageBackfillKey); err != nil {
 			_ = tx.Rollback() // undoes a failed statement; its error adds nothing to the failure logged

@@ -346,7 +346,7 @@ func LoadDir(dir string) (*DirConfig, error) {
 		}
 		sort.Strings(names)
 		for _, n := range names {
-			raw, err := os.ReadFile(filepath.Join(projDir, n))
+			raw, err := os.ReadFile(filepath.Join(projDir, n)) //nolint:gosec // G304: the operator's configuration: n a .yaml or .yml entry ReadDir listed under projects/ of the config dir the loader was handed (TESTORAMA_CONFIG_DIR), read through strictUnmarshal and validateProject (fix-lint-gosec, R-LG-4)
 			if err != nil {
 				return nil, fmt.Errorf("config: projects/%s: %w", n, err)
 			}
@@ -370,7 +370,7 @@ func LoadDir(dir string) (*DirConfig, error) {
 				if e.IsDir() {
 					continue
 				}
-				raw, err := os.ReadFile(filepath.Join(p, e.Name()))
+				raw, err := os.ReadFile(filepath.Join(p, e.Name())) //nolint:gosec // G304: the operator's configuration: a file entry ReadDir listed under actions/ or watchers/ of the config dir the loader was handed (TESTORAMA_CONFIG_DIR) (fix-lint-gosec, R-LG-4)
 				if err != nil {
 					return nil, fmt.Errorf("config: %s/%s: %w", sub, e.Name(), err)
 				}
@@ -707,7 +707,7 @@ func strictUnmarshal(raw []byte, v any, file string) error {
 // caller fails the load — a present-but-unreadable file must never be
 // silently skipped as if it did not exist (silent degradation hole).
 func readIfExists(path string) ([]byte, bool, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the operator's configuration: a constant file name joined under the config dir the loader was handed (TESTORAMA_CONFIG_DIR) (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, false, nil
@@ -726,7 +726,7 @@ func DirFingerprint(dir string) string {
 		if err != nil || d.IsDir() {
 			return nil
 		}
-		raw, rerr := os.ReadFile(path)
+		raw, rerr := os.ReadFile(path) //nolint:gosec // G122: the walk is the operator's own config dir (the directory the config manager was handed, TESTORAMA_CONFIG_DIR), which no network client writes; G304: path is the walk's own path under that root (fix-lint-gosec, R-LG-4, R-LG-5)
 		if rerr != nil {
 			return nil
 		}

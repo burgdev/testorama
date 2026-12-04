@@ -36,7 +36,7 @@ func costReport(t *testing.T) *os.File {
 	if p == "" {
 		return nil
 	}
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644) //nolint:gosec // G302: the cost report the measurement operator reads, a log appended to across runs: 0644 for the operator's own tools; G304: p is the operator's own TESTORAMA_READPATHS_REPORT, the file the measurement run was pointed at; G703: the taint source is that environment variable, the operator's own configuration, never a network input (fix-lint-gosec, R-LG-3, R-LG-4)
 	if err != nil {
 		return nil
 	}
@@ -277,7 +277,7 @@ func measureAttachCost(ctx context.Context, t *testing.T, d *db.DB, dialect stri
 			}
 			for rows.Next() {
 			}
-			rows.Close()
+			_ = rows.Close() // a read-side close of a probe's rows: no reader for its error (fix-lint-gosec, R-LG-2)
 			if el := time.Since(start); el < best {
 				best = el
 			}
@@ -298,7 +298,7 @@ func measureAttachCost(ctx context.Context, t *testing.T, d *db.DB, dialect stri
 			_ = rows.Scan(&seq, &parent, &notused, &detail)
 			parts = append(parts, detail)
 		}
-		rows.Close()
+		_ = rows.Close() // a read-side close of an EXPLAIN's rows: no reader for its error (fix-lint-gosec, R-LG-2)
 		planWith = strings.Join(parts, " | ")
 	} else {
 		planWith = "(pg: see report table)"

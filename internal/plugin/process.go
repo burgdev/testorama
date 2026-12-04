@@ -117,7 +117,7 @@ func spawnProcess(pluginID, exe string, args []string, env []string, log *slog.L
 		exited:     make(chan struct{}),
 		onNotif:    onNotif,
 	}
-	p.cmd = exec.Command(exe, args...) //nolint:noctx // the plugin process is ended by its owner's group kill (start's reaper after Wait, and kill on a host stop), never by a context, which would end the child alone (fix-lint-context, R-LC-4)
+	p.cmd = exec.Command(exe, args...) //nolint:noctx,gosec // the plugin process is ended by its owner's group kill (start's reaper after Wait, and kill on a host stop), never by a context, which would end the child alone (fix-lint-context, R-LC-4); G204: exe is the validated manifest's entrypoint (validateEntrypoint pins a clean ./-relative path with no ..) inside the plugin directory the operator configured (the host's own subprocess), the args the host's own and a clean env, no shell (fix-lint-gosec, R-LG-6)
 	p.cmd.Env = env                    // clean env: no os.Environ() anywhere
 	setNewProcessGroup(p.cmd)          // own process group: kills take the whole tree
 	// The plugin's stdout is OUR pipe, not exec's StdoutPipe. StdoutPipe

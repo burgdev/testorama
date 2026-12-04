@@ -42,7 +42,7 @@ func NewFS(dir string) (*FS, error) {
 	if err != nil {
 		return nil, fmt.Errorf("storage: resolve %q: %w", dir, err)
 	}
-	if err := os.MkdirAll(abs, 0o755); err != nil {
+	if err := os.MkdirAll(abs, 0o750); err != nil {
 		return nil, fmt.Errorf("storage: create root %q: %w", abs, err)
 	}
 	return &FS{root: abs}, nil
@@ -82,7 +82,7 @@ func (f *FS) StagingDir(name string) (string, error) {
 		return "", fmt.Errorf("storage: staging dir %q must be a single unreserved segment", name)
 	}
 	dir := filepath.Join(f.root, name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", fmt.Errorf("storage: create staging dir %q: %w", dir, err)
 	}
 	return dir, nil
@@ -190,7 +190,7 @@ func (f *FS) Put(ctx context.Context, key string, r io.Reader) (Object, error) {
 		return Object{}, err
 	}
 	if err := os.Rename(st.tmp, dst); err != nil {
-		os.Remove(st.tmp)
+		_ = os.Remove(st.tmp) // an abort path: the rename's own error is returned; the staged file's removal only reclaims space (fix-lint-gosec, R-LG-2)
 		return Object{}, fmt.Errorf("storage: rename into place: %w", err)
 	}
 	return Object{Key: key, Size: st.size, Hash: st.hash}, nil
@@ -233,10 +233,10 @@ func (f *FS) stage(ctx context.Context, dst string, r io.Reader) (staged, error)
 		return staged{}, err
 	}
 	tmpDir := filepath.Join(f.root, "tmp")
-	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+	if err := os.MkdirAll(tmpDir, 0o750); err != nil {
 		return staged{}, fmt.Errorf("storage: mkdir tmp: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 		return staged{}, fmt.Errorf("storage: mkdir parent: %w", err)
 	}
 	tmp, err := os.CreateTemp(tmpDir, "stage-*")
@@ -244,7 +244,7 @@ func (f *FS) stage(ctx context.Context, dst string, r io.Reader) (staged, error)
 		return staged{}, fmt.Errorf("storage: temp file: %w", err)
 	}
 	name := tmp.Name()
-	cleanup := func() { tmp.Close(); os.Remove(name) }
+	cleanup := func() { _ = tmp.Close(); _ = os.Remove(name) } // an abort path: the write's or the sync's own error is returned; the close only releases the descriptor and the removal reclaims the scratch (fix-lint-gosec, R-LG-2)
 
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(tmp, h), r)
@@ -259,7 +259,7 @@ func (f *FS) stage(ctx context.Context, dst string, r io.Reader) (staged, error)
 		}
 	}
 	if err := tmp.Close(); err != nil {
-		os.Remove(name)
+		_ = os.Remove(name) // an abort path: the close's own error is returned; the removal only reclaims the scratch (fix-lint-gosec, R-LG-2)
 		return staged{}, fmt.Errorf("storage: close %q: %w", name, err)
 	}
 	return staged{tmp: name, size: n, hash: hex.EncodeToString(h.Sum(nil))}, nil
@@ -271,7 +271,7 @@ func (f *FS) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	fh, err := os.Open(p)
+	fh, err := os.Open(p) //nolint:gosec // G304: p is f.path(key), mapped only after ValidateKey refused the empty, absolute, dot and dot-dot segments, and a blob key fans out to {root}/{org}/blobs/{hash[:2]}/{hash} under a 64-lower-hex check; the root is the operator's TESTORAMA_STORAGE directory (fix-lint-gosec, R-LG-4)
 	if os.IsNotExist(err) {
 		return nil, ErrNotFound
 	}

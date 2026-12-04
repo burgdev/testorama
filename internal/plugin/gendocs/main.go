@@ -49,10 +49,10 @@ func write(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
-	if old, err := os.ReadFile(path); err == nil && string(old) == string(data) {
+	if old, err := os.ReadFile(path); err == nil && string(old) == string(data) { //nolint:gosec // G304: the generator's own path: root, its -root argument (the repository root go generate hands it), joined with the constant artifact names schemas/plugin-protocol.v1.json and docs-site/docs/reference/plugins.md (fix-lint-gosec, R-LG-4)
 		return nil // unchanged: keep mtime stable
 	}
-	return os.WriteFile(path, data, 0o644)
+	return os.WriteFile(path, data, 0o644) //nolint:gosec // G306: a generated artifact committed to the tree (the plugin protocol schema and reference page), written 0644 because that is the repository's file mode: the reader is the repository and its diff (fix-lint-gosec, R-LG-3)
 }
 
 // renderMarkdown produces docs-site/docs/reference/plugins.md — the human
