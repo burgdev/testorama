@@ -35,7 +35,7 @@ placeholder query site(s) in internal/triage`;
 `it_defectview_v2_test.go:208: total = 1, want 2 (the near-miss is
 another suggestion)`.
 
-- [ ] 0. THE OPUS SPEC REVIEW OF RECORD. The review rules on design
+- [x] 0. THE OPUS SPEC REVIEW OF RECORD. The review rules on design
       section 2 (R1: the three shapes F1 to F3, F4's per-name slice, the
       F5 vacuity guard and its four mutants; R2: both waits, the
       near-miss's own suggestion then the feed's total, the cause ruled a WAIT on the evidence of section
@@ -52,7 +52,7 @@ another suggestion)`.
       review record; `npx --no-install openspec validate
       fix-server-red-set --strict` ends `Change 'fix-server-red-set' is
       valid`.
-- [ ] 1. THE SWEEP'S READER (zone S: `internal/server/it_postgres_rebind_sweep_test.go`
+- [x] 1. THE SWEEP'S READER (zone S: `internal/server/it_postgres_rebind_sweep_test.go`
       alone). R1: F1 the const registry (pass 1a registers every
       file-level const `rebindSweepFoldLiteral` folds; pass 3 judges an
       identifier naming one as its text through Shape (c)'s existing
@@ -84,7 +84,45 @@ another suggestion)`.
       `judged` on triage (1), auth (2), config (1), plugin (4)); the
       mutants' logs kept (`$HOME/.tmp-ci/srs-logs/`). `dev lint` ONCE at
       the end of the lane. The DONE note carries each reading.
-- [ ] 2. THE UI-PATHS PIN AND THE GOLDEN (zone U: `internal/server/it_ui_paths_golden_test.go`
+
+      (THE TASK 1 DONE NOTE, 2026-12-04, on the clone `srs-clone` over
+      `95564c6d`, the commit `158e37c1`): the five fixes in the one
+      file — F1 `consts` (pass 1a) judged through
+      `rebindSweepFoldQuery` into Shape (c)'s arms, the shadowing law
+      `shadows` over the proof env's `locals`; F2 the selector arm's
+      `"rebind"`; F3 Shape (d) with `rebindSweepRecvUnexported`; F4
+      `funcs` as `map[string][]*rebindSweepFunc`, `rebindSweepDecl`
+      resolving a decl by its body, the fixpoint still refusing a
+      duplicated name; F5 `rebindSweepExecSite`, the ONE site predicate
+      for pass 1a's `registered` and pass 3's `judged` (`judgedAt`),
+      the guard naming the skipped sites; the header carries the
+      shapes and the guard. THE READINGS (`$HOME/.tmp-ci/srs-logs/`):
+      BEFORE `before-s1.log`, `:596: 5 un-rebound placeholder query
+      site(s) in internal/triage`; AFTER `after-s1.log` GREEN, zero
+      findings on the nineteen packages, `judged == registered`
+      everywhere: triage 282 (1 pass-through forwarder), orgs 36, query
+      271, auth 76, reports 13, db 70, ingest 131, server 63, ops 62,
+      tracker 41, snapshot 37, metrics 34, live 23, case 13, schedule
+      11, notify 11, config 9, plugin 7, obs 3, the floors standing;
+      against M4's reading (the pre-F4 judgment set, the HEAD counts)
+      the walked sites rise by exactly the hidden eight: triage +1,
+      auth +2, config +1, plugin +4 (the seven non-triage sites of
+      design 1.1's census, all clean). THE MUTANTS, each restored
+      byte-identical (sha256 `f10564ca5e14f5aa…`): M1 `s1-m1.log`
+      `fpolicy_read.go:268 … (*ast.Ident)`; M2 `s1-m2.log`
+      `jsdetector_service.go:166`, `:170`, `:174`, `:178 …
+      (*ast.CallExpr)`; M3 `s1-m3.log` `fpolicy_read.go:270 …
+      (*ast.Ident)`; M4 `s1-m4.log` the findings ZERO and the VACUITY
+      GUARD red, skipped 1 / 2 / 1 / 4 on triage / auth / config /
+      plugin, naming `jsdetector_service.go:178`,
+      `sessions.go:293` and `:419`, `vars.go:456`, `tokenstore.go:84`,
+      `:92`, `:129`, `:152` (the census's eight, read by name). SPEC
+      SILENT, DECIDED: F1 resolves an identifier at the query position
+      alone (not inside a concatenation); a forwarder without a
+      receiver is not Shape (d). `dev lint` ONCE, at the lane's end
+      (`lint.log`: green against the baseline, no finding in the three
+      files).
+- [x] 2. THE UI-PATHS PIN AND THE GOLDEN (zone U: `internal/server/it_ui_paths_golden_test.go`
       alone; the golden READ, never edited by hand). R3: G1 the path
       boundary (one predicate, `pathLiteral`, serving the
       `usesFromTokens` filter and `templateShapes`'s anchor: the first
@@ -116,7 +154,54 @@ bracket reads GET whatever verbs follow; a base-URL interpolation
       synthetic case (b) red), M2 G1 removed (three `GET /api/v1/login`
       red, the synthetic case (a) red), M3 G1 over-tight (the synthetic
       case (c) red). `dev lint` ONCE at the end of the lane.
-- [ ] 3. THE OCCURRENCES PIN (zone O: `internal/server/it_defectview_v2_test.go`
+
+      (THE TASK 2 DONE NOTE, 2026-12-04, on the clone `srs-clone` over
+      `95564c6d`, the commit `fa33aee8`): G1 `pathLiteral`, ONE
+      predicate for the `usesFromTokens` filter and `templateShapes`'s
+      anchor; G2 the absolute bracket depth over the code tokens
+      (`bracketDelta`), a depth-0 literal reading GET with neither scan
+      running; G3 the three synthetic cases. THE GOLDEN READING:
+      `api/openapi-v1.json:23018`
+      `/api/v1/projects/{project}/grouping-presets/{id}` carries
+      `delete` (`:23019`) and `patch` (`:23068`); `:22920` the
+      collection carries `get` (`:22921`) and `post` (`:22968`);
+      `./devtool openapi` regenerated it BYTE-IDENTICAL (sha256
+      `e2accfc93b9a62ae…` before and after; `git diff --stat api/`
+      empty; `openapi-regen.log`); the web's DELETE is
+      `deleteGroupingPreset`'s five-segment call
+      (`web/src/lib/groupingPresets.ts:76`). THE DELTA stands as the
+      review folded it (F-7), nothing re-worded. THE READINGS
+      (`$HOME/.tmp-ci/srs-logs/`): BEFORE `before-s3.log`, four `:829`
+      lines; the census (`before-s3-instrument.log`, a scratch
+      instrument, deleted before the mutants) 304 `/api/v1` literal
+      tokens (297 at the start, 2 right after a leading interpolation,
+      5 elsewhere) and 307 uses; AFTER `after-s3-with-instrument.log`
+      GREEN, `contract holds: 304 UI call sites ⊆ golden (263 paths, 0
+      in-flight allowances)`: the uses 307 → 304, exactly the three
+      fixture strings dropped; `lib/groupingPresets.ts:21` now `GET
+      /api/v1/projects/*/grouping-presets`. TWO MORE READINGS for the
+      review: (a) the other two "elsewhere" tokens are inert lexer
+      artifacts (a `'` inside a regex within a template interpolation,
+      `components/report/ComposedResultDetail.vue:1076`,
+      `views/CompareModeView.vue:205`) that emitted no use under either
+      reader, so the TOKEN count moves five and the USES three; (b) ONE
+      more verb moved, as design 1.2 foresaw ("three pass today by the
+      accident of the last verb in range"): `api/detectors.ts:40`, the
+      `listPath` constant, POST → GET, both verbs in the golden
+      (`:21969`); the full before/after use diff in `uses-before.txt`
+      and `uses-after.txt` (five lines differ). THE MUTANTS, restored
+      byte-identical (sha256 `88cd1d2eaab99c2f…`): M1 `s3-m1.log` the
+      contract pin red at `DELETE /api/v1/projects/*/grouping-presets
+      (lib/groupingPresets.ts:21)` and case (b) red; M2 `s3-m2.log`
+      three `GET /api/v1/login (views/styleguide/fixtures.ts:79`,
+      `:132`, `:171)` and case (a) red; M3 `s3-m3.log` case (c) red
+      with the contract pin GREEN at 302 uses (above its floor: the
+      synthetic pin is the one that catches it). SPEC SILENT, DECIDED:
+      the "next call site owns what follows" markers in the two verb
+      scans keep their `Contains` test (the spec names two call sites
+      for the predicate); the forward walk's bracket loop now shares
+      `bracketDelta` (the same count, one definition).
+- [x] 3. THE OCCURRENCES PIN (zone O: `internal/server/it_defectview_v2_test.go`
       alone; NO product file: design R2 rules the cause a WAIT, so the
       "and, if the design rules a product cause, the product file" of
       the brief is empty, and the note says so). R2: in
@@ -134,12 +219,44 @@ bracket reads GET whatever verbs follow; a base-URL interpolation
       fails alone); the AFTER reading GREEN at count; THE NAMED MUTANTS:
       M1 both waits
 removed (today's red, by count), M2 the product's attach disabled
-      in a SCRATCH COPY of the tree (`attachTx`'s occurrence insert in
-      `internal/triage/defects.go` made a no-op: the wait times out red,
+      in a SCRATCH COPY of the tree (the suggestion upsert's occurrence bump in
+      `mintFingerprintSuggestionTx`, `internal/triage/matcher.go`, made a no-op: the wait times out red,
       "timed out waiting for the suggestion feed to total 2"), the
       scratch discarded after and the lane's tree untouched. `dev lint`
       ONCE at the end of the lane.
-- [ ] 4. THE CODE REVIEW (sonnet, fresh context, against the diff of
+
+      (THE TASK 3 DONE NOTE, 2026-12-04, on the clone `srs-clone` over
+      `95564c6d`, the commit `763fd52c`): NO PRODUCT FILE — design R2
+      rules the cause a WAIT, so the brief's "and, if the design rules
+      a product cause, the product file" is empty; the two waits in
+      `TestDefectV2SuggestionOccurrences` (`v2OpenSugg(t, e,
+      "testOther")`, then `eventually` on the feed's `page.total == 2`,
+      "the suggestion feed to total 2"), `v2OpenSugg` unchanged, the
+      assertions after unchanged. THE READINGS
+      (`$HOME/.tmp-ci/srs-logs/`): BEFORE at count `before-s2.log`, red
+      3/3, `:208: total = 1, want 2 (the near-miss is another
+      suggestion)` — this IS M1 (both waits removed); AFTER at count
+      `after-s2.log`, GREEN 3/3 (7.47 s, 7.62 s, 7.72 s). THE M2
+      SCRATCH (`srs-scratch`, a copy of the lane's tree, discarded
+      after; the lane's tree untouched: `git diff --quiet --
+      internal/triage web api` clean): TWO plants, read once each.
+      (A) the design's NAMED site — `attachTx` a no-op at its head
+      (`return false, nil`, `internal/triage/defects.go`): the pin
+      PASSES (`s2-m2a.log`, 7.55 s); `attachTx` is the DEFECT path
+      (`attachMatchTx`, reached only on `ro.attach != nil`), never an
+      open suggestion's, so the named site does not realize the
+      mutant's stated effect. (B) the site that DOES — the suggestion
+      upsert's occurrence bump in `mintFingerprintSuggestionTx`
+      (`internal/triage/matcher.go`, `occurrences =
+      triage_suggestions.occurrences + 1` made `+ 0`: a second
+      same-shape result never lands on the open suggestion, whose feed
+      total is the aggregator's own counter) — the wait times out red,
+      `s2-m2b.log` `it_defectview_v2_test.go:211: timed out waiting for
+      the suggestion feed to total 2`. FOR THE MASTER (A8, a citation
+      fold): design R2's M2 text and this task's M2 line name
+      `attachTx`'s insert; the pin's real attach is the suggestion
+      upsert in `matcher.go` — the red and its message unchanged.
+- [x] 4. THE CODE REVIEW (sonnet, fresh context, against the diff of
       tasks 1 to 3 and this spec). It reads: F1's one code path (a const
       judged by Shape (c)'s arms, never a looser arm), F2's selector arm,
       F3's three conditions and the forwarder's callers (every in-package
@@ -155,7 +272,7 @@ removed (today's red, by count), M2 the product's attach disabled
       rc=0 on the staged paths). Fix-first verdicts get a fix round,
       then a short re-read. ORACLE: the review record and, if fixes, the
       re-read's note.
-- [ ] 5. THE MASTER LANDS (zone: strict pathspec, the three test files
+- [x] 5. THE MASTER LANDS (zone: strict pathspec, the three test files
       and this change's directory, nothing else; the golden and the web
       sources are NOT in the pathspec). `just check` on the working
       tree; commit; the committed tree re-checked (the pipeline's check,
@@ -170,3 +287,30 @@ removed (today's red, by count), M2 the product's attach disabled
       committed tree green, the DONE note, `npx --no-install openspec
       validate fix-server-red-set --strict` valid until the archive,
       `openspec archive` clean.
+
+## DONE (the master's landing note, 2026-12-04 04:15)
+
+- Task 0: opus round 1 APPROVED-WITH-FOLDS (eight folds, three logic:
+  `_work/briefs/spec-review-server-red-set.round1.md`), folded at
+  `ec1135ff`; round 2 APPROVED-WITH-FOLDS (four wording folds:
+  `_work/briefs/spec-review-server-red-set.round2.md`), folded at
+  `9f5cd47e` and `467b9ef4`; no third round (A5).
+- Tasks 1 to 3: the lane `58f11375` over `95564c6d` (`158e37c1`,
+  `fa33aee8`, `763fd52c`, the notes at `06bd2128`): every named mutant
+  red by name (`_work/briefs/impl-server-red-set.report.md`).
+- Task 4: sonnet APPROVED-WITH-FOLDS, no fix round
+  (`_work/briefs/code-review-server-red-set.round1.md`): the sweep's
+  vacuity guard red 1, 2, 1, 4 naming the eight hidden sites; F3 red at
+  `fpolicy_read.go:270`; UI-paths M1 and M2 red; the occurrences pin's
+  M2 red at the site that realises it (`mintFingerprintSuggestionTx`,
+  `matcher.go`: the design's `attachTx` was a citation slip, folded by
+  symbol, A4); four verbatim folds landed with the code.
+- Task 5: landed by strict pathspec (the three test files and this
+  file; the golden untouched); on the landed tree the sweep, the two
+  UI-paths pins, the occurrences pin and `TestAPIVersionFixtureGate`
+  green (`ok internal/server 20.646s`, `ok 7.067s`); the vocabulary
+  gate and the validator green. LEDGERED for a follow-up: the reader's
+  two unpinned guards (F1's shadowing clause, F3's unexported-receiver
+  condition) want a synthetic-source test; `lexBraced` skips strings,
+  not regexes (two inert tokens); design 5's "every SQL-executing
+  internal package is swept" names the nineteen, not all.

@@ -199,6 +199,25 @@ func TestDefectV2SuggestionOccurrences(t *testing.T) {
 	sg := v2OpenSugg(t, e, "testEleven")
 	id := mstr(t, sg, "id")
 
+	// The precondition is WAITED FOR, bounded (fix-server-red-set R2): the
+	// consumer handles each result's event in its own transaction, so the
+	// first attach makes this suggestion EXIST while the second
+	// same-shape result's is still in flight — a feed read at once totals
+	// 1. Wait for the near-miss's OWN suggestion first (an over-merge
+	// leaves this suggestion's sample as testEleven and reds that wait by
+	// name), then for the feed's own total to read 2: all three events
+	// processed, in either order.
+	v2OpenSugg(t, e, "testOther")
+	eventually(t, "the suggestion feed to total 2", func() bool {
+		code, ob := e.get(t, "/api/v1/projects/proj/triage/queue/"+id+"/occurrences?limit=1", nil)
+		if code != 200 {
+			return false
+		}
+		page, _ := ob["page"].(map[string]any)
+		total, _ := page["total"].(float64)
+		return total == 2
+	})
+
 	code, ob := e.get(t, "/api/v1/projects/proj/triage/queue/"+id+"/occurrences?limit=1", nil)
 	if code != 200 {
 		t.Fatalf("occurrences: %d %v", code, ob)

@@ -41,6 +41,27 @@ package server_test
 // runtime leg — postgres_test.go — but it needs docker; this net runs
 // everywhere.)
 //
+// THE SHAPES THE READER LEARNED (fix-server-red-set, R1) — each a
+// construction the walker had misread as dynamic, each proven under
+// its named mutant: a HOISTED CONST (a file-level string const is
+// judged as the text it abbreviates, through the literal's own arms —
+// no `?` is clean, a `?` is the literal's own violation — unless a
+// parameter or local of the function binds that name); the rebind func
+// by its lowercase name AS A SELECTOR too (`t.rebind(q)`: the DBTX
+// adapter holding the threaded func in a struct field); and the
+// PASS-THROUGH FORWARDER (a method forwarding its own query parameter
+// into the same-named exec method on an unexported type — the text is
+// the CALLER's and the Rebind obligation is judged at the callers, each
+// an SQL site of its own; the walker counts the shape, and any other
+// dynamic expression stays dirty). EVERY SAME-NAMED DECLARATION IS
+// JUDGED: the registry holds a slice per name, since methods of one
+// name on two types are two sites, not one (the name-keyed dedup once
+// hid the second), while the ambiguity law stays in parameter proof,
+// where a call by name cannot say which declaration it reaches. THE
+// VACUITY GUARD: every site the registry counted is judged through the
+// one site predicate, or the sweep reds naming the skipped sites — an
+// oracle that can skip refuses to pass silently.
+//
 // The B1 pair this sweep was cut for — pinned BY NAME so the fix
 // cannot be refactored away while the sweep watches a different
 // shape: matcher.go's overriddenDefectsTx (tx.QueryContext) and
@@ -182,6 +203,16 @@ type rebindSweepFunc struct {
 	provenParams map[int]bool
 }
 
+// shadows reports whether a parameter or a local of the function binds
+// name: an identifier of that name is that binding, never a package
+// const of the same name (F1's shadowing law).
+func (fn *rebindSweepFunc) shadows(name string) bool {
+	if _, isParam := fn.paramIndex[name]; isParam {
+		return true
+	}
+	return fn.env.locals[name]
+}
+
 // rebindSweepCallSite is one in-package call of a walked function.
 type rebindSweepCallSite struct {
 	callee string
@@ -204,6 +235,11 @@ type rebindSweepFuncEnv struct {
 	// ingest/metrics/tus `q := func(s string) string { return
 	// s.db.Rebind(s) }` pattern the repo-wide round dissolved.
 	closures map[string]bool
+	// locals holds every name the body BINDS (an assignment's LHS, a
+	// var/const declaration, a range key or value, a nested func
+	// literal's own parameters and results): an identifier of such a
+	// name is that binding, never a package const of the same name.
+	locals map[string]bool
 }
 
 // rebindSweepEnv walks one function body and collects the proof
@@ -211,9 +247,48 @@ type rebindSweepFuncEnv struct {
 // while EVERY assignment to it in the body is of the recognized shape;
 // any other assignment (or a multi-name LHS) poisons it.
 func rebindSweepEnv(body ast.Node) *rebindSweepFuncEnv {
-	env := &rebindSweepFuncEnv{vars: map[string]bool{}, closures: map[string]bool{}}
+	env := &rebindSweepFuncEnv{vars: map[string]bool{}, closures: map[string]bool{}, locals: map[string]bool{}}
 	poisoned := map[string]bool{}
 	ast.Inspect(body, func(n ast.Node) bool {
+		// The bound names first — a superset is the safe direction (a
+		// shadowed name falls to the dynamic arm, never to the const's).
+		switch v := n.(type) {
+		case *ast.AssignStmt:
+			for _, lhs := range v.Lhs {
+				if id, ok := lhs.(*ast.Ident); ok {
+					env.locals[id.Name] = true
+				}
+			}
+		case *ast.DeclStmt:
+			if gd, ok := v.Decl.(*ast.GenDecl); ok {
+				for _, spec := range gd.Specs {
+					if vs, ok := spec.(*ast.ValueSpec); ok {
+						for _, id := range vs.Names {
+							env.locals[id.Name] = true
+						}
+					}
+				}
+			}
+		case *ast.RangeStmt:
+			for _, e := range []ast.Expr{v.Key, v.Value} {
+				if id, ok := e.(*ast.Ident); ok {
+					env.locals[id.Name] = true
+				}
+			}
+		case *ast.FuncLit:
+			if v.Type != nil {
+				for _, fl := range []*ast.FieldList{v.Type.Params, v.Type.Results} {
+					if fl == nil {
+						continue
+					}
+					for _, f := range fl.List {
+						for _, id := range f.Names {
+							env.locals[id.Name] = true
+						}
+					}
+				}
+			}
+		}
 		as, ok := n.(*ast.AssignStmt)
 		if !ok || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
 			if as != nil {
@@ -313,8 +388,10 @@ func rebindSweepArgProven(e ast.Expr, caller *rebindSweepFunc) bool {
 // function's parameter is proven when EVERY in-package call site passes
 // statically-rebound material at that index. Exported functions are
 // never proven (other packages may call them with anything); duplicate
-// function names in the package are never proven (ambiguous receiver).
-func rebindSweepProveParams(funcs map[string]*rebindSweepFunc, dupNames map[string]bool, calls []rebindSweepCallSite) {
+// function names in the package are never proven (ambiguous receiver:
+// the registry judges every same-named declaration, but a call by name
+// still cannot say which declaration it reaches).
+func rebindSweepProveParams(funcs map[string][]*rebindSweepFunc, dupNames map[string]bool, calls []rebindSweepCallSite) {
 	// Callee name → call sites (only names resolving to exactly one
 	// unexported function participate).
 	sitesByName := map[string][]rebindSweepCallSite{}
@@ -324,8 +401,12 @@ func rebindSweepProveParams(funcs map[string]*rebindSweepFunc, dupNames map[stri
 	changed := true
 	for changed {
 		changed = false
-		for name, fn := range funcs {
-			if fn.exported || dupNames[name] || fn.body == nil {
+		for name, fns := range funcs {
+			if len(fns) != 1 || dupNames[name] {
+				continue // a duplicated name is never proven
+			}
+			fn := fns[0]
+			if fn.exported || fn.body == nil {
 				continue
 			}
 			sites := sitesByName[name]
@@ -353,6 +434,88 @@ func rebindSweepProveParams(funcs map[string]*rebindSweepFunc, dupNames map[stri
 	}
 }
 
+// rebindSweepDecl resolves a FuncDecl to its registered function: the
+// declaration of its name whose body is the decl's own (every
+// same-named declaration is registered; a body belongs to one decl).
+func rebindSweepDecl(funcs map[string][]*rebindSweepFunc, fd *ast.FuncDecl) *rebindSweepFunc {
+	for _, fn := range funcs[fd.Name.Name] {
+		if fn.body == fd.Body {
+			return fn
+		}
+	}
+	return nil
+}
+
+// rebindSweepExecSite reports whether n is an SQL exec call site the
+// sweep judges — a selector call named in rebindSweepExecNames, with a
+// query argument — and returns that selector and the query expression
+// (the first argument; the second for the *Context names, ctx first).
+// ONE predicate decides a site for both of the sweep's counts, pass 1a's
+// registered and pass 3's judged, so the vacuity guard cannot drift
+// from the judgment.
+func rebindSweepExecSite(n ast.Node) (*ast.SelectorExpr, ast.Expr, bool) {
+	ce, ok := n.(*ast.CallExpr)
+	if !ok || len(ce.Args) == 0 {
+		return nil, nil, false
+	}
+	sel, ok := ce.Fun.(*ast.SelectorExpr)
+	if !ok || !rebindSweepExecNames[sel.Sel.Name] {
+		return nil, nil, false
+	}
+	q := ce.Args[0]
+	if strings.HasSuffix(sel.Sel.Name, "Context") {
+		if len(ce.Args) < 2 {
+			return nil, nil, false
+		}
+		q = ce.Args[1]
+	}
+	return sel, q, true
+}
+
+// rebindSweepSiteAt is a site's identity for the vacuity guard: its
+// file and the line of its query expression.
+func rebindSweepSiteAt(file string, fset *gotoken.FileSet, q ast.Expr) string {
+	return file + ":" + strconv.Itoa(fset.Position(q.Pos()).Line)
+}
+
+// rebindSweepRecvUnexported reports whether fd is a method whose
+// receiver's type is unexported — the pass-through forwarder's third
+// condition (an exported type's forwarder stays dirty: another package
+// may hold it). A decl without a receiver is not the shape.
+func rebindSweepRecvUnexported(fd *ast.FuncDecl) bool {
+	if fd.Recv == nil || len(fd.Recv.List) != 1 {
+		return false
+	}
+	t := fd.Recv.List[0].Type
+	if star, ok := t.(*ast.StarExpr); ok {
+		t = star.X
+	}
+	switch v := t.(type) {
+	case *ast.Ident:
+		return !v.IsExported()
+	case *ast.SelectorExpr:
+		return !v.Sel.IsExported()
+	}
+	return false
+}
+
+// rebindSweepFoldQuery folds a query expression for Shape (c): an
+// identifier naming a registered file-level const is that const's text
+// (F1) unless a parameter or local of the enclosing function binds the
+// same name — then the identifier is that binding, not the const; every
+// other expression folds through rebindSweepFoldLiteral. The text meets
+// Shape (c)'s own arms from there: no `?` is clean, a `?` is the
+// literal's violation, so a const is never judged looser than the
+// literal it abbreviates.
+func rebindSweepFoldQuery(e ast.Expr, fn *rebindSweepFunc, consts map[string]string) (string, string) {
+	if id, ok := e.(*ast.Ident); ok && !fn.shadows(id.Name) {
+		if text, isConst := consts[id.Name]; isConst {
+			return text, ""
+		}
+	}
+	return rebindSweepFoldLiteral(e)
+}
+
 func TestQueriesRebindSweep(t *testing.T) {
 	t.Parallel()
 	for _, pkg := range rebindSweepPkgs {
@@ -369,6 +532,12 @@ func TestQueriesRebindSweep(t *testing.T) {
 			pinSites := map[string]int{}
 			pinDirty := map[string]bool{}
 			dynSeen := map[string]int{}
+			// passThrough counts the pass-through forwarder's sites
+			// (shape (d)), a tally beside pinSites.
+			passThrough := map[string]int{}
+			// judgedAt counts the sites pass 3 judged, by the identity
+			// pass 1a registered them under (the vacuity guard's diff).
+			judgedAt := map[string]int{}
 
 			// files: parsed non-test files (SQL sites are judged per
 			// file AFTER the call-graph fixpoint proves parameters).
@@ -378,9 +547,19 @@ func TestQueriesRebindSweep(t *testing.T) {
 			}
 			var files []parsedFile
 
-			funcs := map[string]*rebindSweepFunc{}
+			funcs := map[string][]*rebindSweepFunc{}
 			dupNames := map[string]bool{}
 			var callSites []rebindSweepCallSite
+			// consts: F1 — every file-level const the fold reads, name →
+			// folded text (a string literal, a literal concatenation, a
+			// const block's specs).
+			consts := map[string]string{}
+			// registered: F5 — the SQL exec sites inside EVERY parsed
+			// FuncDecl body, whatever the registry's keying, through the
+			// one site predicate pass 3 applies; registeredAt carries
+			// their identities so the guard can name the skipped ones.
+			registered := 0
+			var registeredAt []string
 
 			for _, ent := range entries {
 				if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".go") || strings.HasSuffix(ent.Name(), "_test.go") {
@@ -397,7 +576,41 @@ func TestQueriesRebindSweep(t *testing.T) {
 			// and flattened param indexes) — REGISTRATION ONLY, so call
 			// sites in pass 1b can resolve names declared later in the
 			// file/package (a forward call would otherwise vanish from the
-			// fixpoint and silently block param proofs).
+			// fixpoint and silently block param proofs). F1's consts and
+			// F5's registered count ride the same pass.
+			for _, pf := range files {
+				for _, decl := range pf.f.Decls {
+					gd, ok := decl.(*ast.GenDecl)
+					if !ok || gd.Tok != gotoken.CONST {
+						continue
+					}
+					for _, spec := range gd.Specs {
+						vs, ok := spec.(*ast.ValueSpec)
+						if !ok || len(vs.Values) != 1 {
+							continue
+						}
+						if text, why := rebindSweepFoldLiteral(vs.Values[0]); why == "" {
+							for _, name := range vs.Names {
+								consts[name.Name] = text
+							}
+						}
+					}
+				}
+				ast.Inspect(pf.f, func(n ast.Node) bool {
+					fd, ok := n.(*ast.FuncDecl)
+					if !ok || fd.Body == nil {
+						return true
+					}
+					ast.Inspect(fd.Body, func(n ast.Node) bool {
+						if _, q, ok := rebindSweepExecSite(n); ok {
+							registered++
+							registeredAt = append(registeredAt, rebindSweepSiteAt(pf.name, fset, q))
+						}
+						return true
+					})
+					return true
+				})
+			}
 			for _, pf := range files {
 				ast.Inspect(pf.f, func(n ast.Node) bool {
 					fd, ok := n.(*ast.FuncDecl)
@@ -408,14 +621,14 @@ func TestQueriesRebindSweep(t *testing.T) {
 						name: fd.Name.Name, exported: fd.Name.IsExported(), body: fd.Body,
 						paramIndex: map[string]int{}, provenParams: map[int]bool{},
 					}
-					if _, dup := funcs[fn.name]; dup {
+					if len(funcs[fn.name]) > 0 {
 						// Same name on 2+ FuncDecls (legal Go across methods /
 						// receivers): name-keyed call matching is ambiguous —
-						// such names are never param-proven.
+						// such names are never param-proven. Every declaration is
+						// still registered (F4: a slice per name).
 						dupNames[fn.name] = true
-					} else {
-						funcs[fn.name] = fn
 					}
+					funcs[fn.name] = append(funcs[fn.name], fn)
 					if fd.Body == nil {
 						return true
 					}
@@ -443,9 +656,9 @@ func TestQueriesRebindSweep(t *testing.T) {
 					if !ok || fd.Body == nil {
 						return true
 					}
-					fn := funcs[fd.Name.Name]
-					if fn == nil || fn.body != fd.Body {
-						return true // duplicate-named decl: attribute nothing
+					fn := rebindSweepDecl(funcs, fd)
+					if fn == nil {
+						return true // no registered declaration of this body
 					}
 					ast.Inspect(fd.Body, func(n ast.Node) bool {
 						if ce, ok := n.(*ast.CallExpr); ok {
@@ -456,7 +669,7 @@ func TestQueriesRebindSweep(t *testing.T) {
 							case *ast.SelectorExpr:
 								nm = fun.Sel.Name
 							}
-							if nm != "" && funcs[nm] != nil {
+							if nm != "" && len(funcs[nm]) > 0 {
 								callSites = append(callSites, rebindSweepCallSite{
 									callee: nm, args: ce.Args, caller: fn})
 							}
@@ -478,27 +691,17 @@ func TestQueriesRebindSweep(t *testing.T) {
 					if !ok || fd.Body == nil {
 						return true
 					}
-					fn := funcs[fd.Name.Name]
-					if fn == nil || fn.body != fd.Body {
-						return true // a duplicate-named decl: no proofs apply
+					fn := rebindSweepDecl(funcs, fd)
+					if fn == nil {
+						return true // no registered declaration of this body
 					}
 					ast.Inspect(fd.Body, func(n ast.Node) bool {
-						ce, ok := n.(*ast.CallExpr)
-						if !ok || len(ce.Args) == 0 {
+						sel, q, ok := rebindSweepExecSite(n)
+						if !ok {
 							return true
-						}
-						sel, ok := ce.Fun.(*ast.SelectorExpr)
-						if !ok || !rebindSweepExecNames[sel.Sel.Name] {
-							return true
-						}
-						q := ce.Args[0]
-						if strings.HasSuffix(sel.Sel.Name, "Context") {
-							if len(ce.Args) < 2 {
-								return true
-							}
-							q = ce.Args[1]
 						}
 						sites++
+						judgedAt[rebindSweepSiteAt(pf.name, fset, q)]++
 						pos := fset.Position(q.Pos())
 						enclosing := fd.Name.Name
 
@@ -517,11 +720,27 @@ func TestQueriesRebindSweep(t *testing.T) {
 								pinSites[enclosing]++
 								return true
 							}
+							// Shape (d), the pass-through forwarder (F3): the
+							// query is the ENCLOSING function's own parameter,
+							// the exec method carries the function's own name and
+							// the receiver's type is unexported — the DBTX adapter
+							// shape `func (x T) QueryRowContext(ctx, query string,
+							// args ...any) *sql.Row`. The text is the CALLER's: the
+							// Rebind obligation is judged at the callers, each an
+							// SQL site of its own.
+							if _, own := fn.paramIndex[id.Name]; own &&
+								sel.Sel.Name == enclosing && rebindSweepRecvUnexported(fd) {
+								passThrough[enclosing]++
+								return true
+							}
 						}
 						if call, ok := q.(*ast.CallExpr); ok {
 							switch fn2 := call.Fun.(type) {
 							case *ast.SelectorExpr:
-								if fn2.Sel.Name == "Rebind" {
+								// `Rebind`, or the threaded rebind func held in a
+								// struct field under its lowercase name (F2:
+								// `t.rebind(q)`, the ident arm's name as a selector).
+								if fn2.Sel.Name == "Rebind" || fn2.Sel.Name == "rebind" {
 									pinSites[enclosing]++
 									return true
 								}
@@ -546,12 +765,12 @@ func TestQueriesRebindSweep(t *testing.T) {
 							}
 						}
 						// Shape (c): a fully static, placeholder-free literal
-						// (or literal concatenation) — legal without Rebind:
-						// no `?` to rebind. A dynamic expression here is
-						// DIRTY even before knowing its placeholders: static
-						// proof is the standard (dynAllow is the named,
-						// reasoned exception).
-						lit, why := rebindSweepFoldLiteral(q)
+						// (or literal concatenation, or a file-level const naming
+						// one — F1, judged as its text) — legal without Rebind:
+						// no `?` to rebind. A dynamic expression here is DIRTY even
+						// before knowing its placeholders: static proof is the
+						// standard (dynAllow is the named, reasoned exception).
+						lit, why := rebindSweepFoldQuery(q, fn, consts)
 						if why == "" && !strings.Contains(lit, "?") {
 							pinSites[enclosing]++
 							return true
@@ -576,6 +795,26 @@ func TestQueriesRebindSweep(t *testing.T) {
 				})
 			}
 
+			passThroughSites := 0
+			for _, n := range passThrough {
+				passThroughSites += n
+			}
+			t.Logf("rebind sweep: %s: %d SQL call sites judged (%d registered, %d pass-through forwarder sites)", pkg.label, sites, registered, passThroughSites)
+			// F5, the vacuity guard: every site pass 1a registered, over
+			// every parsed body, is judged — through the one site
+			// predicate — or the sweep reds naming the skipped sites.
+			if registered != sites {
+				var skipped []string
+				for _, at := range registeredAt {
+					if judgedAt[at] > 0 {
+						judgedAt[at]--
+						continue
+					}
+					skipped = append(skipped, pkg.label+"/"+at)
+				}
+				t.Errorf("rebind sweep: the WALK skipped %d site(s) in %s: a declaration the registry counted and the judgment never reached:\n%s",
+					registered-sites, pkg.label, strings.Join(skipped, "\n"))
+			}
 			if sites < pkg.floor {
 				t.Errorf("rebind sweep visited only %d SQL call sites in %s (floor %d) — the WALK broke, fix the sweep rather than lowering the floor", sites, pkg.label, pkg.floor)
 			}

@@ -5,10 +5,14 @@
 // (TestOpenAPIGolden + TestOpenAPITableMatchesMountedRoutes), but the WEB
 // side was unanchored: hand-written path strings in views/stores could
 // drift from the API silently. This test walks every string and template
-// literal under web/src that contains /api/v1, normalizes interpolations
-// to path parameters, resolves the HTTP verb from the call site (or the
-// attribute contract), and asserts every UI-emittable (method, path)
-// exists in the committed golden api/openapi-v1.json. A route rename, a
+// literal under web/src that is a path (its first non-empty static text
+// begins with /api/v1, a leading base-URL interpolation skipped — a
+// string that merely quotes a URL is not a call site), normalizes
+// interpolations to path parameters, resolves the HTTP verb from the
+// call site (a path constant outside every bracket reads the client
+// default GET; or the attribute contract), and asserts every
+// UI-emittable (method, path) exists in the committed golden
+// api/openapi-v1.json. A route rename, a
 // removed endpoint, or a new UI call against an undocumented surface
 // reds this test — UI and API can no longer drift apart quietly.
 //
@@ -563,19 +567,78 @@ func siblingMethodBefore(toks []token, idx int) (string, bool) {
 	return "", false
 }
 
+// bracketDelta is the net bracket depth a code token carries: each
+// ( [ { opens one, each ) ] } closes one.
+func bracketDelta(code string) int {
+	d := 0
+	for _, r := range code {
+		switch r {
+		case '(', '[', '{':
+			d++
+		case ')', ']', '}':
+			d--
+		}
+	}
+	return d
+}
+
+// pathLiteral reports whether a literal is a PATH — read only where a
+// path can start — and returns that anchor: the first non-empty static
+// text, which must BEGIN with /api/v1. Leading interpolations and empty
+// texts are skipped (a base URL is a prefix, not the path: the
+// `${apiBase()}/api/v1/…` shape anchors after it). A literal whose
+// /api/v1 sits later in its text QUOTES a URL — a failing test's title
+// specimen, a hint — and is not a call site. One predicate serves the
+// usesFromTokens filter and templateShapes's anchor, so the two cannot
+// disagree on what a path is.
+func pathLiteral(lit literal) (anchorIdx, anchorOff int, ok bool) {
+	for i, p := range lit.parts {
+		if p.isInterp || p.text == "" {
+			continue
+		}
+		if strings.HasPrefix(p.text, "/api/v1") {
+			return i, 0, true
+		}
+		return -1, -1, false
+	}
+	return -1, -1, false
+}
+
 // usesFromTokens collects path literals and resolves each one's HTTP
 // verb by scanning forward through the same call expression: the first
 // `method: 'VERB'` before the call's closing paren (or the next path
-// literal) wins; otherwise the client default GET applies.
+// literal) wins; otherwise the client default GET applies. A literal
+// outside every bracket (absolute depth 0: a module- or script-level
+// path constant, the expression-bodied helper's prefix) reads with the
+// client default GET alone — no call of its own carries a verb, and
+// the calls that USE the constant are not its call.
 func usesFromTokens(toks []token, baseLine int, src, file string) []uiUse {
 	var uses []uiUse
+	// The ABSOLUTE bracket depth at the next token: every code token's
+	// brackets, counted since the source's start (a .vue script block is
+	// lexed as its own source, so its depth is the block's own).
+	depth := 0
 	for idx, tk := range toks {
-		if tk.kind != tokLiteral || !strings.Contains(tk.text, "/api/v1") {
+		if tk.kind == tokCode {
+			depth += bracketDelta(tk.text)
+			continue
+		}
+		if tk.kind != tokLiteral {
+			continue
+		}
+		if _, _, ok := pathLiteral(tk.lit); !ok {
 			continue
 		}
 		use := uiUse{file: file, line: baseLine + tk.lit.line - 1, method: "GET", raw: tk.lit.raw}
 		use.shapes = templateShapes(tk.lit)
 		if len(use.shapes) == 0 {
+			continue
+		}
+		if depth == 0 {
+			// Outside every bracket: neither the sibling scan nor the
+			// forward walk runs — the client default GET stands, whatever
+			// verbs the calls below declare.
+			uses = append(uses, use)
 			continue
 		}
 		// Verb resolution, sibling-first: deferred.defer's request object
@@ -613,14 +676,7 @@ func usesFromTokens(toks []token, baseLine int, src, file string) []uiUse {
 			if nx.kind != tokCode {
 				continue
 			}
-			for _, r := range nx.text {
-				switch r {
-				case '(', '[', '{':
-					depth++
-				case ')', ']', '}':
-					depth--
-				}
-			}
+			depth += bracketDelta(nx.text)
 			if depth < 0 {
 				break
 			}
@@ -634,27 +690,17 @@ func usesFromTokens(toks []token, baseLine int, src, file string) []uiUse {
 // variants. Each ${expr} interpolation becomes one segment: the quoted
 // string alternatives inside the expression (ternary branches like
 // ${hidden ? 'hide' : 'unhide'}) expand to one variant each; any other
-// expression becomes a wildcard segment. The path is anchored at the
-// first /api/v1 in static text (a leading ${apiBase()} is dropped) and
-// cut at the first text-level '?' (query strings are the params option's
+// expression becomes a wildcard segment. The path is anchored where a
+// path can start (pathLiteral: the first non-empty static text, which
+// begins with /api/v1 — a leading ${apiBase()} is dropped) and cut at
+// the first text-level '?' (query strings are the params option's
 // job, not path shape).
 func templateShapes(lit literal) [][]string {
-	// Anchor: first static part containing /api/v1; interpolations before
-	// it are dropped (base-URL prefixes).
-	anchorIdx := -1
-	anchorOff := -1
-	for i, p := range lit.parts {
-		if p.isInterp {
-			continue
-		}
-		if k := strings.Index(p.text, "/api/v1"); k >= 0 {
-			anchorIdx, anchorOff = i, k
-			break
-		}
-	}
-	if anchorIdx < 0 {
-		// /api/v1 only inside an interpolation expression — not a path
-		// literal this contract can reason about; treat as no use.
+	anchorIdx, anchorOff, ok := pathLiteral(lit)
+	if !ok {
+		// /api/v1 only inside an interpolation expression, or later in a
+		// text that does not begin with it — not a path literal this
+		// contract can reason about; treat as no use.
 		return nil
 	}
 	start := lit.parts[anchorIdx].text[anchorOff:]
@@ -915,7 +961,17 @@ func TestUIPathsCoverConsumerSurfaces(t *testing.T) {
 //     '*' variant and stop pinning the segment);
 //   - a path no golden knows is still EMITTED — emission is the drift
 //     signal; a regression that filtered uses by known routes would
-//     silently break the whole contract.
+//     silently break the whole contract;
+//   - a string that merely QUOTES a URL is not a call site (the path
+//     boundary: a literal is a path only where a path can start — a
+//     grep-style Contains would count a failing test's title specimen);
+//   - a path constant outside every bracket reads the client default GET
+//     whatever verbs follow it (the verb bound: an unbounded forward
+//     walk would steal the last verb in range — the red that cut this
+//     law read DELETE on a helper's prefix from the DELETE below it);
+//   - a base-URL interpolation before the path keeps it a call site
+//     (the boundary skips leading interpolations; an over-tight one
+//     would drop the `${apiBase()}/api/v1/…` shape).
 func TestExtractFromFileSyntheticSources(t *testing.T) {
 	t.Parallel()
 	type wantUse struct {
@@ -929,6 +985,32 @@ func TestExtractFromFileSyntheticSources(t *testing.T) {
 		src  string
 		want []wantUse
 	}{
+		{
+			name: "a string quoting a URL is not a call site (the path boundary)",
+			file: "synthetic.ts",
+			src: "export const title = 'AssertionError: expected 200, got 502 on /api/v1/login'\n" +
+				"export const hint = `see /api/v1/docs for the shape`\n" +
+				"export const live = () => api('/api/v1/live/path');\n",
+			want: []wantUse{{method: "GET", shape: "api/v1/live/path", line: 3}},
+		},
+		{
+			name: "a path constant outside every bracket reads GET (the verb bound)",
+			file: "synthetic.ts",
+			src: "const base = (project: string): string =>\n" +
+				"  `/api/v1/projects/${encodeURIComponent(project)}/widgets`\n" +
+				"\n" +
+				"export async function zap(project: string, id: string): Promise<void> {\n" +
+				"  await api(`${base(project)}/${encodeURIComponent(id)}`, { method: 'DELETE' })\n" +
+				"}\n",
+			want: []wantUse{{method: "GET", shape: "api/v1/projects/*/widgets", line: 2}},
+		},
+		{
+			name: "a base-URL interpolation before the path keeps it a call site",
+			file: "synthetic.ts",
+			src: "export const probe = (apiBase: string) =>\n" +
+				"  api(`${apiBase}/api/v1/things?limit=1`, { method: 'POST' })\n",
+			want: []wantUse{{method: "POST", shape: "api/v1/things", line: 2}},
+		},
 		{
 			name: "commented-out paths are not call sites",
 			file: "synthetic.ts",

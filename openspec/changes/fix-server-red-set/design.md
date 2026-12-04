@@ -119,9 +119,10 @@ THE SECOND FINDING: the literal filter is `strings.Contains(tk.text,
 "/api/v1")` and `templateShapes` anchors at the FIRST `/api/v1` wherever
 it sits, so a failing test's TITLE specimen (`'AssertionError: expected
 200, got 502 on /api/v1/login'`) reads as a request. THE CENSUS over the
-304 `/api/v1` literals the reader sees in `web/src`: 302 carry it at the
-literal's start, 2 right after an interpolation (the base-URL case
-`templateShapes` already names), exactly the 3 fixture strings elsewhere.
+304 `/api/v1` literal tokens the reader sees in `web/src`: 297 carry it at
+the literal's start, 2 right after an interpolation (the base-URL case
+`templateShapes` already names), 5 elsewhere (the 3 fixture strings, which
+carry 3 uses, and 2 inert lexer artifacts that carry none).
 
 ### 1.3 R-S2: the suggestion-occurrences pin
 
@@ -259,7 +260,8 @@ THE MUTANTS:
   is another suggestion)`, read at count on the before tree (the
   master's reading: it fails alone; the lane records `-count=3`).
 - M2, the product's attach disabled (a scratch copy of
-  `internal/triage`: `attachTx`'s occurrence insert made a no-op, so a
+  `internal/triage`: the suggestion upsert's occurrence bump in
+  `mintFingerprintSuggestionTx` (`internal/triage/matcher.go`) made a no-op, so a
   second same-shape result never lands on the open suggestion): the
   wait times out red, "timed out waiting for the suggestion feed to
   total 2". This is the mutant that answers the ledger's "flaky or
@@ -358,7 +360,7 @@ the db pin's owner; `fix-web-red-set`, R-S3's first routing, edits no
   from pass 3's predicate] → one predicate decides a site for both
   counts; a drift reds the guard, never greens a miss.
 - [G1 drops a real call site whose path starts later in the literal] →
-  the census over today's 304 literals moves exactly three, all prose;
+  the census over today's 304 literal tokens drops five (three prose uses, two inert lexer artifacts) and moves one verb (`api/detectors.ts:40`, POST to GET, golden-carried);
   the floor and `TestUIPathsCoverConsumerSurfaces` would see a dropped
   surface, and the synthetic case (c) pins the base-URL shape.
 - [R2's wait adds up to 8 s on a REAL divergence] → the red names the
