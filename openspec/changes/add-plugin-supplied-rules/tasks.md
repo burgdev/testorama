@@ -1202,6 +1202,25 @@ re-read at opening.
       applied; the web untouched; the direct lint/sqlc). Report:
       `_work/briefs/impl-r9b-fix1.report.md`, FIX ROUND 2; the logs
       under `$HOME/.tmp-ci/r9b-fix2-logs/`.
+      FIX ROUND 3 (2026-12-04, zones P and T; the record
+      `_work/briefs/code-review-plugin-supplied-rules.round3.md`,
+      APPROVED — the change lands). V10 `protocol.go:656-658`, the wire
+      comment ruling 6 left stale (an entry carries a stable key and a
+      regex pair; a name and a description are refused by presence) —
+      its own commit. A-R3-1, the residual corner of round 2's item 1:
+      an edit switched off onto a pair whose hash ALREADY owns a
+      pattern-born defect (a deleted human rule's survivor) released
+      the survivor — the mint's answer on the final pair — and left the
+      rule's own open suggestion. The reviewer's tested fold applied
+      (`$HOME/.tmp-ci/rv-r9b3-logs/fold/A3.applied.diff`, +14/−19):
+      `acceptPluginRuleTx` resolves the released defect BEFORE block
+      (2), the rehash, by the old pair's probe. Pinned by
+      `TestPluginRuleEditAndOffOntoAnOwnedHashReleasesItsOwnDefect`
+      (RED alone on the tree — `:2013`, one open suggestion stays on
+      the rule's own defect — GREEN with the fold, the release, rehash
+      and final-shape pins green beside it). Report:
+      `_work/briefs/impl-r9b-fix1.report.md`, FIX ROUND 3; the logs
+      under `$HOME/.tmp-ci/r9b-landing-logs/`.
 - [ ] 8. THE UI REVIEW (opus, `lane-ui-reviewer`, fresh context; the
       advice's "UI review for the switch"). It reads the screenshots
       beside the tokens and the design laws: the proposals group's

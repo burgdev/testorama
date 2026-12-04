@@ -764,6 +764,16 @@ func (s *Service) acceptPluginRuleTx(ctx context.Context, tx *sql.Tx, actor, pro
 	} else if n != 1 {
 		return nil, patternNotAProposal(id, "no longer a proposal")
 	}
+	// The defect an auto_merged row switched off RELEASES (block 3), taken
+	// by what it IS before an edit's rehash moves it: the old pair's
+	// pattern-born defect. The mint's answer on the FINAL pair is another
+	// defect when that hash already owned one (the code review, round 3).
+	releaseID := ""
+	if old.Lifecycle == LifecycleAutoMerged && old.Active && !active {
+		if releaseID, err = s.pluginRuleDefectIDTx(ctx, tx, project, old.MessageRe, old.TraceRe, old.TargetDefectID); err != nil {
+			return nil, err
+		}
+	}
 	// (2) A standalone that OWNED its pattern-born defect (an auto_merged
 	// row) rehashes it on an edit — the registry rewrite; occurrences
 	// keep their links — and the create path's mint reuses it,
@@ -775,14 +785,8 @@ func (s *Service) acceptPluginRuleTx(ctx context.Context, tx *sql.Tx, actor, pro
 		}
 	}
 	var applied customEditApplied
-	// born: the standalone's pattern-born defect on the FINAL pair as
-	// the mint answers it (reused, reactivated or minted) — the id the
-	// release below needs, whatever the rehash did to its hash.
-	var born *Defect
 	if shape.target == "" {
-		var voided bool
-		born, voided, err = s.mintPatternBornTx(ctx, tx, seq, actor, project, id, shape.messageRe, shape.traceRe, "", true)
-		if err != nil {
+		if _, voided, err := s.mintPatternBornTx(ctx, tx, seq, actor, project, id, shape.messageRe, shape.traceRe, "", true); err != nil {
 			return nil, err
 		} else if voided {
 			return nil, conflict("the pattern-born defect is voided") // unreachable with reactivate true; the gate is the merge's
@@ -807,19 +811,10 @@ func (s *Service) acceptPluginRuleTx(ctx context.Context, tx *sql.Tx, actor, pro
 	// matching by a human's hand: its open confirm-gate suggestions are
 	// RELEASED as the switch's OFF and the revoke release them (R-R6's
 	// release law: the rows stay open, candidate-less).
-	// The defect is taken by what it IS, never by the OLD hash: an edit
-	// in the same body rehashed the pattern-born one onto the final
-	// pair above, so a probe on the old hash answers "" and releases
-	// nothing (the code review, round 2, item 1). A final shape with a
-	// target keeps the probe: nothing was rehashed there.
+	// The defect is the one resolved above, BEFORE the rehash (the code
+	// review, round 2, item 1, and round 3).
 	if old.Lifecycle == LifecycleAutoMerged && old.Active && !active {
-		defectID := ""
-		if born != nil {
-			defectID = born.ID
-		} else if defectID, err = s.pluginRuleDefectIDTx(ctx, tx, project, old.MessageRe, old.TraceRe, old.TargetDefectID); err != nil {
-			return nil, err
-		}
-		if err := s.releasePluginRuleSuggestionsTx(ctx, q, project, []string{defectID}); err != nil {
+		if err := s.releasePluginRuleSuggestionsTx(ctx, q, project, []string{releaseID}); err != nil {
 			return nil, err
 		}
 	}

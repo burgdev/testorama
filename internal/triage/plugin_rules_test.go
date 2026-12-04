@@ -1975,3 +1975,44 @@ func TestPluginRuleAcceptWithEditRehashesAnOwnedDefect(t *testing.T) {
 		t.Fatalf("nothing stays on the OLD hash (no orphan, no second defect): %q", got)
 	}
 }
+
+// The switched-off adoption's release when the edit lands on a pair whose
+// hash ALREADY owns a pattern-born defect (a deleted human rule's
+// survivor): the edit's rehash puts the rule's own defect on that key
+// beside the survivor, and the mint on the FINAL pair answers the
+// survivor. The release names the rule's OWN defect, resolved before the
+// rehash (the code review, round 3, advisory A-R3-1). RED on e7d4ba7d
+// (the release names the mint's answer: 1 open suggestion stays on the
+// rule's defect), GREEN with fold/A3.applied.diff.
+func TestPluginRuleEditAndOffOntoAnOwnedHashReleasesItsOwnDefect(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+	e.svc.AttachPluginDetectors(&stubPluginHost{running: map[string]bool{"acme": true}})
+	e.ensureP1(t)
+	h, err := e.svc.CreateCustomPattern(ctx, "human", "p1", CustomPatternInput{MessageRe: strPtr(`boom\s+survivor`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.DeleteCustomPattern(ctx, "human", "p1", h.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.optIn(t, "acme", true)
+	e.book(t, "acme", prop("k1", `boom\s+toggled`, ""))
+	id := e.ruleID(t, "acme", "k1")
+	pb := e.patternBorn(t, `boom\s+toggled`, "")
+	e.seedResultFull(t, "r0", "c0", "failed", "unrelated baseline", "at Base (b.ts:1)")
+	e.seedResultFull(t, "r1", "c1", "failed", "boom toggled one", "at A (a.ts:1)")
+	e.poll(t)
+	if got := e.openNaming(t, pb); got != 1 {
+		t.Fatalf("harness: one open suggestion names the rule's defect: %d", got)
+	}
+	if _, err := e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(false), MessageRe: strPtr(`boom\s+survivor`)}); err != nil {
+		t.Fatalf("PATCH {active:false, messageRe: the survivor's pair}: %v", err)
+	}
+	if got := e.openNaming(t, pb); got != 0 {
+		t.Fatalf("the switched-off adopted rule's OWN defect keeps no open suggestion: %d", got)
+	}
+	if s := e.suggestion(t, "boom toggled one"); s.state != "open" || s.defectID != "" {
+		t.Fatalf("released: still open, candidate-less: %+v", s)
+	}
+}

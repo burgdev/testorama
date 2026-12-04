@@ -687,10 +687,13 @@ the regexes, not from a priority it cannot send.)
   standalone's cell, its confirm-gate suggestions released, nothing
   attaching — never the attaching, ladder-suppressing rule the standard
   toggle made of a fenced regex; nil keeps `active = 1`. The release
-  names the defect by what it IS — the mint's own answer on the final
-  pair — never by the OLD hash: a body that edits the pair and switches
-  off rehashed the defect first, and an old-hash probe answered nothing
-  (CODE REVIEW ROUND 2, item 1, the fix round's own defect)), the whole
+  names the defect by what it IS, resolved BEFORE an edit's rehash
+  moves it — the OLD pair's own pattern-born defect: a body that edits
+  the pair and switches off rehashed the defect first, so a probe on
+  the old pair AFTER it answered nothing (CODE REVIEW ROUND 2, item 1,
+  the fix round's own defect), and the mint's answer on the final pair
+  is ANOTHER defect when that hash already owned one (CODE REVIEW ROUND
+  3, advisory A-R3-1)), the whole
   final shape in ONE statement (the final pair no later than the
   activation; A8), and supersedes the key's OTHER contents (every other
   `proposed` or `auto_merged` row of the same `(proposed_by, rule_key)`
@@ -873,7 +876,15 @@ hold for the PUT (owner granted, viewer, developer, maintainer and the
 org admin refused), and its PROJECT-role leg holds (REVIEW ROUND 1,
 FIX 8: an org developer with a project `admin` override 200 and the row
 written; the same developer with a project `maintainer` override 403
-before any handler runs).
+before any handler runs). From THE CODE REVIEW OF RECORD, round 3
+(APPROVED — the change lands; its record
+`_work/briefs/code-review-plugin-supplied-rules.round3.md`), advisory
+A-R3-1's fold and pin: `TestPluginRuleEditAndOffOntoAnOwnedHashReleasesItsOwnDefect`
+(an edit switched off onto a pair whose hash ALREADY owns a
+pattern-born defect — a deleted human rule's survivor — releases the
+rule's OWN defect, resolved BEFORE the rehash; red on the unfixed tree,
+where the release named the mint's answer, the survivor, and one open
+suggestion stayed on the rule's defect).
 
 ## 4. The migration and the sqlc queries
 
