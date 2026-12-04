@@ -653,9 +653,9 @@ type DetectorFact struct {
 // activates them: every proposal lands per project as an inactive,
 // waiting row a human accepts, or the project admin's opt-in merges
 // under a fence. The wire is therefore standalone-only by construction:
-// an entry carries a stable key, a label, an optional description and a
-// regex pair, and NOTHING else — a target, a mode, the routing flag or a
-// priority is refused by PRESENCE (host.go), so a plugin can never say
+// an entry carries a stable key and a regex pair, and NOTHING else — a
+// name, a description, a target, a mode, the routing flag or a priority
+// is refused by PRESENCE (host.go), so a plugin can never say
 // "replace over that defect" or "attach directly" on the wire.
 
 // DetectorRulesResult answers detector.rules: the plugin's proposed
