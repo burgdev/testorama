@@ -5582,3 +5582,26 @@ seventeen heads recounted (16 and 1), the 31 views recounted, the
 template cleanup whitespace-only, the two reds the base's. The lane's
 `dev lint` ran the old gate (its base predates abf9114d): web-only
 change. The round lands when opus's UI verdict is in (02de3bc4).
+
+## The anatomy closeout's UI review: FIX-FIRST on one P1 (2026-12-04, 12:48 by the box clock)
+
+OPUS (02de3bc4; `_work/briefs/ui-review-anatomy-task5.round1.md`; its
+own shots on :8680 against the lane's before binary on :8681, six
+contexts, reduced motion): the lead guard, the tall hang, the level-2
+menu row (the embedded case head 153 to 109 px), the `inset` prop, the
+section head's floor, the closeout's numbers (31, 18, 13, each exempt
+with a reason) and six migrated views VERIFIED; FIX-FIRST on ONE P1:
+the single invalid-border rule in `base.css` does not reach Naive's
+fields (an empty level key stays grey while its name turns red; the
+held select turns teal on hover: Naive's hover layer paints over the
+red). Opus tested the exact fix live and PRE-COMMITTED its approval
+once it lands with its pin and re-shots; a sonnet re-check suffices.
+P2s ride along: the lane's report still has placeholders and a wrong
+stat line (58 against 60 files); the lane's servers on :8676 and
+:8677 still run. THE MASTER'S RULINGS on the leftovers: R1 keep
+`CaseDetailView`'s two `:deep` margin rules for this closeout (the
+gaps measure right) and ROUTE the zone-P question (a primitive's outer
+margin in a flex-gap column) to a follow-up that retires both; R2 the
+unmasked build stamp to the next micro (the nav's build line and
+Settings' about-ui-build into SHARED_MASKS). FIX ROUND 1 with sonnet's
+two folds sent to the lane (3331183e).
