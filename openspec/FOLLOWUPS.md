@@ -5466,3 +5466,17 @@ draft, c727a10e round 1's folds, 9686fb06 round 2's: design 355 lines;
 validate strict valid; the vocabulary gate OK). IMPLEMENTATION open on
 sonnet per the spec's tiers (lands after add-ui-page-anatomy task 5,
 whose exemption it lifts).
+
+## The Claude five-hour limit at 10:05 (resets 12:10); the report head's implementation on the fallback profile
+
+THE FIVE-HOUR LIMIT cut fix-report-anatomy's sonnet implementation on
+its first step (the BEFORE setup; no commit made): "You've hit your
+5-hour limit, resets 12:10pm (Europe/Zurich)". Per the heartbeat rule
+the implementation goes to the FALLBACK profile (GLM, fresh context,
+continuing from the dead lane's clones `fra-clone` and `fra-base`);
+its reviews are owed at the Claude tiers (opus UI, sonnet code) when
+the window reopens at 12:10, as is the anatomy closeout's opus UI
+review if it finishes before then: a one-shot at 12:15 dispatches
+them. Everything else on the board is GLM and unaffected: the battery,
+the held files, the anatomy closeout. THE DEADLINE (about 14:35)
+stands.
