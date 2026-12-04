@@ -5527,3 +5527,25 @@ head's implementation as a continuation from the before-state (sonnet
 lands (the final form, M-G11 read), the anatomy and the report head
 land after their reviews, then fix-race-battery-shape's evidence runs
 and ONE battery on the quiet final tree.
+
+## THE DEBT LIST IS AT ZERO; the gate is plain and guarded (2026-12-04, 12:23 by the box clock)
+
+THE HELD FILES LANDED (471d6d01: the three class commits, resources 22,
+mechanical 10, context 7; sonnet's review APPROVED-WITH-FOLDS, 765fb156:
+all 39 accounted for, 34 true fixes and 5 directives in their class's
+form with true facts; two comment folds applied; the lane's missing
+final lint read by the reviewer: `0 issues.`); the baseline written at
+0 findings in 0 keys. THE GATE'S END LANDED (5f4a4c4c the guard script
+and the plain recipe, 13da3634 task 7's note, abf9114d the two
+deletions and opus's two help-text folds): `just lint` prints
+`0 issues.`, THE FIRST ZERO SINCE 2026-11-06 (M-G11); build and vet
+green; the interim switch never reached the branch. THE PROGRAM'S
+ARC: 1618 findings in 161 keys at yesterday's reading, 39 in 14 this
+morning, zero now. OWED, in order: the anatomy closeout and the report
+head (two sonnet continuations running; their reviews; their
+landings), fix-race-battery-shape's evidence runs (the sweep alone,
+then beside a held second slot), the committed-tree battery with the
+plain lint leg (M-G13), then the archives: the fixture, the plugin
+rules, the layout, resources, context, mechanical and gosec in ONE
+commit, the anatomy, the report head, the race battery. ETA about
+16:00.
