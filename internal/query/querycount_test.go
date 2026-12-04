@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"sync"
 	"testing"
 
@@ -55,12 +56,38 @@ func (d *countingDriver) Open(name string) (driver.Conn, error) {
 	return &countingConn{inner: conn, counter: d.counter}, nil
 }
 
-// countingConn implements the interfaces database/sql probes for
-// (Prepare/Query/Exec, context variants) delegating to the wrapped conn
-// and counting each statement exactly once at the point of issue.
+// countingConn implements the interfaces database/sql consults today:
+// driver.Conn (Prepare, Close, Begin), ConnPrepareContext,
+// ExecerContext, QueryerContext and ConnBeginTx, each delegating to the
+// wrapped conn and counting each statement exactly once at the point of
+// issue. database/sql looks for the legacy Execer and Queryer only when
+// the Context pair is absent (ctxDriverExec and ctxDriverQuery), so the
+// legacy pair is kept beside the Context pair and never consulted by it;
+// the legacy methods and the required Begin each TAKE the Context pair,
+// so one code path counts and the wrapped conn always sees a context,
+// and no call to a method database/sql deprecated in Go 1.8 remains
+// (the eight SA1019 findings, openspec fix-lint-mechanical task 6, R-LM-2).
 type countingConn struct {
 	inner   driver.Conn
 	counter *queryCounter
+}
+
+// errNoContextVariant: the seam wraps the repository's sqlite driver,
+// whose conn and statements implement every Context interface
+// (modernc.org/sqlite conn.go and stmt.go); a driver without them is
+// refused by name where the legacy methods it would need are deprecated
+// since Go 1.8, never called through this seam.
+var errNoContextVariant = errors.New("querycount seam: the wrapped driver does not implement the database/sql Context interfaces")
+
+// valuesToNamed lifts the legacy driver.Value arguments into the
+// driver.NamedValue form the Context interfaces take (database/sql's
+// namedValueToValue, reversed: no name, the ordinal is the position).
+func valuesToNamed(args []driver.Value) []driver.NamedValue {
+	named := make([]driver.NamedValue, len(args))
+	for i, v := range args {
+		named[i] = driver.NamedValue{Ordinal: i + 1, Value: v}
+	}
+	return named
 }
 
 func (c *countingConn) Prepare(query string) (driver.Stmt, error) {
@@ -83,61 +110,54 @@ func (c *countingConn) PrepareContext(ctx context.Context, query string) (driver
 	return &countingStmt{inner: st, counter: c.counter, isQuery: true}, nil
 }
 
+// Exec and Query are the legacy Execer/Queryer pair, kept beside the
+// Context pair: each takes it, so the count and the call sit in one place.
 func (c *countingConn) Exec(query string, args []driver.Value) (driver.Result, error) {
-	c.counter.countExec()
-	ec, ok := c.inner.(driver.Execer)
-	if !ok {
-		st, err := c.Prepare(query)
-		if err != nil {
-			return nil, err
-		}
-		return st.Exec(args)
-	}
-	return ec.Exec(query, args)
+	return c.ExecContext(context.Background(), query, valuesToNamed(args))
 }
 
 func (c *countingConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	c.counter.countExec()
 	ec, ok := c.inner.(driver.ExecerContext)
 	if !ok {
-		return nil, driver.ErrSkip
+		return nil, driver.ErrSkip // database/sql then prepares: the statement's path counts
 	}
 	return ec.ExecContext(ctx, query, args)
 }
 
 func (c *countingConn) Query(query string, args []driver.Value) (driver.Rows, error) {
-	c.counter.countQuery()
-	qc, ok := c.inner.(driver.Queryer)
-	if !ok {
-		st, err := c.Prepare(query)
-		if err != nil {
-			return nil, err
-		}
-		return st.Query(args)
-	}
-	return qc.Query(query, args)
+	return c.QueryContext(context.Background(), query, valuesToNamed(args))
 }
 
 func (c *countingConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.counter.countQuery()
 	qc, ok := c.inner.(driver.QueryerContext)
 	if !ok {
-		return nil, driver.ErrSkip
+		return nil, driver.ErrSkip // database/sql then prepares: the statement's path counts
 	}
 	return qc.QueryContext(ctx, query, args)
 }
 
-func (c *countingConn) Close() error              { return c.inner.Close() }
-func (c *countingConn) Begin() (driver.Tx, error) { return c.inner.Begin() }
-func (c *countingConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	if bt, ok := c.inner.(driver.ConnBeginTx); ok {
-		return bt.BeginTx(ctx, opts)
-	}
-	return c.inner.Begin()
+func (c *countingConn) Close() error { return c.inner.Close() }
+
+// Begin is driver.Conn's required legacy method; it takes the Context path.
+func (c *countingConn) Begin() (driver.Tx, error) {
+	return c.BeginTx(context.Background(), driver.TxOptions{})
 }
 
-// countingStmt counts statement executions (the prepared path — used
-// when the driver does not implement the Queryer/Execer fast paths).
+func (c *countingConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	bt, ok := c.inner.(driver.ConnBeginTx)
+	if !ok {
+		return nil, errNoContextVariant
+	}
+	return bt.BeginTx(ctx, opts)
+}
+
+// countingStmt counts statement executions on the prepared path
+// (PrepareContext, then StmtExecContext or StmtQueryContext: the path
+// database/sql takes when the conn's fast path answers ErrSkip). Exec
+// and Query are driver.Stmt's required legacy pair; each takes the
+// Context pair.
 type countingStmt struct {
 	inner   driver.Stmt
 	counter *queryCounter
@@ -146,13 +166,31 @@ type countingStmt struct {
 
 func (s *countingStmt) Close() error  { return s.inner.Close() }
 func (s *countingStmt) NumInput() int { return s.inner.NumInput() }
+
 func (s *countingStmt) Exec(args []driver.Value) (driver.Result, error) {
-	s.counter.countExec()
-	return s.inner.Exec(args)
+	return s.ExecContext(context.Background(), valuesToNamed(args))
 }
+
+func (s *countingStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	s.counter.countExec()
+	sc, ok := s.inner.(driver.StmtExecContext)
+	if !ok {
+		return nil, errNoContextVariant
+	}
+	return sc.ExecContext(ctx, args)
+}
+
 func (s *countingStmt) Query(args []driver.Value) (driver.Rows, error) {
+	return s.QueryContext(context.Background(), valuesToNamed(args))
+}
+
+func (s *countingStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
 	s.counter.countQuery()
-	return s.inner.Query(args)
+	qc, ok := s.inner.(driver.StmtQueryContext)
+	if !ok {
+		return nil, errNoContextVariant
+	}
+	return qc.QueryContext(ctx, args)
 }
 
 // dsnConnector adapts a driver + DSN to driver.Connector.
@@ -202,4 +240,135 @@ func newCountingService(t *testing.T) (*Service, *queryCounter) {
 	d.Read = wrapped
 	t.Cleanup(func() { d.Read = raw })
 	return NewService(d, ExportOptions{}), counter
+}
+
+// TestQueryCounterCountsBothPaths pins the seam on both of database/sql's
+// paths and on the legacy pair the driver interfaces require (openspec
+// fix-lint-mechanical task 6, M-M1): the conn's fast path
+// (ExecerContext/QueryerContext) and the prepared path (PrepareContext,
+// then StmtExecContext/StmtQueryContext: the path database/sql takes when
+// the fast path answers ErrSkip) each move the counter exactly once per
+// statement, a transaction opens through BeginTx, and the legacy Exec,
+// Query and Begin, called direct on the seam's conn and statement, take
+// the Context pair and count the same. A mutant that drops a counter
+// call from either path reads here.
+func TestQueryCounterCountsBothPaths(t *testing.T) {
+	t.Parallel()
+	s, counter := newCountingService(t)
+	expect := func(leg string, wantQ, wantE int) {
+		t.Helper()
+		if q, e := counter.snapshot(); q != wantQ || e != wantE {
+			t.Fatalf("%s: queries %d execs %d, want %d/%d", leg, q, e, wantQ, wantE)
+		}
+	}
+
+	// THE FAST PATH: statements straight through the conn.
+	wrapped := s.db.Read
+	ctx := context.Background()
+	rows, err := wrapped.QueryContext(ctx, `SELECT 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	expect("the fast path's query", 1, 0)
+	if _, err := wrapped.ExecContext(ctx, `CREATE TABLE qc_probe (x INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	expect("the fast path's exec", 1, 1)
+
+	// THE PREPARED PATH: PrepareContext, then the statement's own calls.
+	st, err := wrapped.PrepareContext(ctx, `INSERT INTO qc_probe (x) VALUES (?)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.ExecContext(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	expect("the prepared path's exec", 1, 2)
+	st, err = wrapped.PrepareContext(ctx, `SELECT x FROM qc_probe`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	rows, err = st.QueryContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	expect("the prepared path's query", 2, 2)
+
+	// A TRANSACTION through BeginTx moves nothing: Begin is no statement.
+	tx, err := wrapped.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	expect("BeginTx", 2, 2)
+
+	// THE LEGACY PAIR, direct on the seam's conn and statement over the
+	// template copy (the same route as newCountingService): each takes
+	// the Context pair and counts the same.
+	path := dbtemplate.Copy(t, t.TempDir(), "qc-legacy.db")
+	d, err := db.Open(ctx, "sqlite://"+path)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	inner, err := d.Read.Driver().Open(sqliteTestReadDSN(path))
+	if err != nil {
+		t.Fatalf("open the inner conn: %v", err)
+	}
+	t.Cleanup(func() { _ = inner.Close() })
+	legacy := &queryCounter{}
+	cc := &countingConn{inner: inner, counter: legacy}
+	if _, err := cc.Exec(`CREATE TABLE qc_legacy (x INTEGER)`, nil); err != nil {
+		t.Fatalf("the legacy conn exec: %v", err)
+	}
+	// Through the seam's own type: the legacy pair reached through
+	// driver.Stmt would be a use of the deprecated interface method.
+	lt, err := cc.Prepare(`INSERT INTO qc_legacy (x) VALUES (?)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lt.Close()
+	if _, err := lt.(*countingStmt).Exec([]driver.Value{int64(1)}); err != nil {
+		t.Fatalf("the legacy stmt exec: %v", err)
+	}
+	lq, err := cc.Prepare(`SELECT x FROM qc_legacy`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lq.Close()
+	if _, err := lq.(*countingStmt).Query(nil); err != nil {
+		t.Fatalf("the legacy stmt query: %v", err)
+	}
+	if _, err := cc.Query(`SELECT x FROM qc_legacy`, nil); err != nil {
+		t.Fatalf("the legacy conn query: %v", err)
+	}
+	if q, e := legacy.snapshot(); q != 2 || e != 2 {
+		t.Fatalf("the legacy pair: queries %d execs %d, want 2/2", q, e)
+	}
+	ltx, err := cc.Begin()
+	if err != nil {
+		t.Fatalf("the legacy begin: %v", err)
+	}
+	if err := ltx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if q, e := legacy.snapshot(); q != 2 || e != 2 {
+		t.Fatalf("the legacy begin: queries %d execs %d, want 2/2 (Begin is no statement)", q, e)
+	}
 }

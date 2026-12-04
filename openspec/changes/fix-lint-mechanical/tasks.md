@@ -1935,6 +1935,78 @@ and is better described.
       three files; M-M1 (`just testf '.' ./internal/query`, the db and
       ops tests named in the note); the evidence diff; the master's
       lowering as in task 5. REVIEW: sonnet.
+      (TAKEN 2026-12-04, the lane impl-lint-held-files, the clone
+      `$HOME/.tmp-ci/lint-held-clone`, the commit after the resource
+      class's on `9e11e387`; the worktree and the baseline file never
+      touched. THE READING, fresh and private
+      (`lint-held-logs/reading-before.json`, the same 39 in 14 keys):
+      this class's 10 findings in 3 keys, `internal/db ineffassign 1`,
+      `internal/db staticcheck 1`, `internal/query staticcheck 8`, in
+      the two files the task names (`internal/ops/jobs_test.go` carries
+      none at `ec6495d2`: its two directives were paid before this
+      task; no `nolintlint` key stands).
+      `internal/db/orgs_stamp_test.go` :649 (:661 after the resource
+      commit's lines), `ineffassign` and `SA4006` on the one store,
+      read per R-LM-3: `provider, err := goose.NewProvider(...)` in
+      `TestMigrationUpDownUpCycle`, the error never read while the
+      next statement dereferences the provider; the store was MEANT to
+      be read: the assertion is RESTORED (`if err != nil {
+      t.Fatalf("goose provider: %v", err) }`), the test STRONGER (a
+      provider the constructor refuses now fails by name, where the
+      first `DownTo` dereferenced nil); no directive.
+      `internal/query/querycount_test.go`, EIGHT `SA1019`, the fix of
+      R-LM-2's table: the counting wrapper implements the Context pair
+      on its statement (`countingStmt.ExecContext` and `QueryContext`,
+      the missing pair: the prepared path database/sql takes when the
+      conn's fast path answers ErrSkip called the deprecated
+      `driver.Stmt.Exec`/`Query` before), and every legacy method the
+      interfaces require (`countingConn.Begin`, `countingStmt.Exec`
+      and `Query`) and the legacy `Execer`/`Queryer` pair kept beside
+      the Context pair each TAKE the Context pair, so one code path
+      counts and the wrapped conn always sees a context; the legacy
+      fallbacks to the inner's deprecated methods (`c.inner.Begin()`
+      twice, the `driver.Execer`/`Queryer` probes and their
+      `st.Exec`/`st.Query`) are gone: unreachable for the seam's one
+      driver (modernc.org/sqlite implements ConnBeginTx,
+      ConnPrepareContext, ExecerContext, QueryerContext,
+      StmtExecContext and StmtQueryContext), and an inner without the
+      Context interfaces is refused by name (`errNoContextVariant`)
+      where it was silently called through a deprecated method;
+      `valuesToNamed` lifts the legacy `driver.Value` arguments. No
+      directive written. THE READING KEPT: the linter's sentences were
+      the eight deprecation notices (Execer, Queryer, Stmt.Exec,
+      Stmt.Query, Conn.Begin twice). THE PIN (M-M1),
+      `TestQueryCounterCountsBothPaths`: the fast path's query and
+      exec, the prepared path's exec and query, a transaction through
+      BeginTx (no count), and the legacy pair called direct on the
+      seam's own type each move the counter exactly once; THREE
+      MUTANTS planted by `lint-held-logs/plant-mutants.py` on the
+      final bytes (sha256 `035f4892...`), each restored byte-identical
+      (`mutants-restore.txt`): the statement's `countQuery` dropped
+      (red: "the prepared path's query: queries 1 execs 2, want
+      2/2"), the conn's `countQuery` dropped (red: "the fast path's
+      query: queries 0 execs 0, want 1/0"), the legacy statement's
+      Query routed to the refusal (red: "the legacy stmt query: ...
+      does not implement"); the logs `mutant-m1-stmt-query.log`,
+      `mutant-m2-conn-query.log`, `mutant-m3-legacy-routes.log`. Two
+      slips of the lane, named: the first draft's drain helper hid the
+      close and rows.Err from the row analyzers and its legacy leg
+      called the pair through `driver.Stmt` (four resource findings
+      and two SA1019 on the test itself, read on the lane's own JSON
+      and fixed: the drains inlined with the defer, the legacy leg
+      through `*countingStmt`); the first planting round ran on the
+      test's earlier bytes and was repeated on the final ones. THE
+      GATES: gofmt 0; vet 0; the families green under race through the
+      devtool: query 27.2 s (`TestQueryCounterCountsBothPaths`, the
+      three n1 pins, the census count), db 93.9 s
+      (`TestMigrationUpDownUpCycle`); the guard probe of the resource
+      note stands (M-M5). THE READING AFTER, fresh and private
+      (`reading-after-mechanical.json`): 7 findings in 1 key; the
+      three key lines above DROPPED, nothing risen, no new key, no
+      warning; zero finding in the two files. THE EXPECTED BASELINE at
+      this class's landing (after the resource class's): 17 findings
+      in 4 keys to 7 in 1. The report:
+      `_work/briefs/impl-lint-held-files.report.md`.)
 
 - [ ] 7. THE ARCHIVE (the master's, after task 6's landing and its
       battery, and after `fix-lint-gate`'s archive: the main specs carry

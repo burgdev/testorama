@@ -659,6 +659,9 @@ func TestMigrationUpDownUpCycle(t *testing.T) {
 	}
 	before := stampTables(t, d)
 	provider, err := goose.NewProvider(goose.DialectSQLite3, d.Write, migrationsFSForTest(t))
+	if err != nil {
+		t.Fatalf("goose provider: %v", err)
+	}
 	if _, err := provider.DownTo(ctx, 0); err != nil {
 		t.Fatalf("down to 0 (drop the whole schema): %v", err)
 	}
