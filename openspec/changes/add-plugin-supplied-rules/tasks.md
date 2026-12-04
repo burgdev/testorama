@@ -57,9 +57,9 @@ re-read at opening.
       guards' oracles and mutants), on the three delta specs (api-platform
       ADDED; plugins ADDED x4; web-ui-defects MODIFIED and ADDED), and on
       the zones' order. It re-reads the cited lines against the tree
-      (`custom_matcher.go:201`, `:289` to `:295`; `custom_patterns.go:296`;
-      `host.go:779` to `:807`; `routes.go:281` to `:293`, `:786` to
-      `:795`; `scope.go:87`; `scripts/check-org-scope.sh`). It ruled Q-R1
+      (`custom_matcher.go:201`, `:290` to `:296`; `custom_patterns.go:313`;
+      `host.go:779` to `:807`; `routes.go:281` to `:306`, `:799` to
+      `:808`; `scope.go:87`; `scripts/check-org-scope.sh`). It ruled Q-R1
       to Q-R8 (design 8), none BLOCKED, and its FIX-FIRST round 1 is
       folded (the header), as is its re-review's round 2 (the header;
       advisory A8 at design 4.2). ZONE: none, a reading. ORACLE: the review record; `npx --no-install openspec validate add-plugin-supplied-rules --strict` ends `Change 'add-plugin-supplied-rules' is valid`.
@@ -400,7 +400,7 @@ re-read at opening.
       pair, a voided pattern-born defect, a tombstone, a cap refusal)
       writes nothing (REVIEW ROUND 2, item 3; R-R7); the pattern-born
       defect minted through `mintPatternBornTx`
-      (the create path's mint, extracted from `custom_patterns.go:330-338` into `mintPatternBornTx` (`:481-541`)
+      (the create path's mint, extracted from `custom_patterns.go:382-390` into `mintPatternBornTx` (`:536-596`)
       with an explicit reactivate flag: the human create passes true and
       keeps today's law, the auto-merge passes false; the title the
       pattern's first regex line — CODE REVIEW ROUND 1, item 6, RULED:
@@ -437,7 +437,7 @@ re-read at opening.
       `auto_merged` row (the accept with the edits) and answers 409
       `pattern-not-a-proposal` on `proposed` and `revoked`; `DELETE`
       unchanged; the human create's standalone law (the flag forced on,
-      `custom_patterns.go:296`) re-pinned. Tests: the guards' table in
+      `custom_patterns.go:313`) re-pinned. Tests: the guards' table in
       design 3 by name (`TestPluginRuleProposedMatchesNothing`,
       `TestPluginRuleAcceptRecordsTheAuthor`, `TestPluginRuleFenceHumanFirst`,
       `TestPluginRuleAutoMergeIsStandalone`, `TestPluginRuleAutoMergedSuggestsNeverAttaches`,
@@ -458,7 +458,7 @@ re-read at opening.
       a human rule's confirm gate created after OFF on a released miss
       shape refills its candidate; a later failure of a released
       ATTACHED shape resolves its row (`confirmed`, `defect_id` the
-      attached defect, `defects.go:572-579`); red under a sticky dismiss
+      attached defect, `defects.go:574-581`); red under a sticky dismiss
       on both legs (the row reads `dismissed`)),
       `TestPluginRuleMergeSupersedesTheKeysOtherContents`
       (FIX 6), `TestPluginRuleOptInOnMergesTheNewestContentPerKey` (FIX
@@ -466,7 +466,7 @@ re-read at opening.
       `TestPluginRuleOverrideVerbsNeverReachAMergedRow` (FIX 4; REVIEW
       ROUND 2, item 2; REVIEW ROUND 3, the setups named. Leg 1: the
       per-defect PUT on a merged rule's pattern-born defect X (minted
-      `computed`, `custom_patterns.go:525`) drives two pairs in turn: the
+      `computed`, `custom_patterns.go:580`) drives two pairs in turn: the
       merged row's own pair answers 409 through the duplicate probe
       (`dupActivePatternTx`), then a different pair answers 200 with a
       NEW human replace custom targeting X and X's gate set; the
@@ -480,8 +480,8 @@ re-read at opening.
       defect created by hand, so the merge's broaden skips as
       `target-patternless`, `defect_merge.go:193-196`; a survivor with a
       signature receives a NEW human replace custom from the broaden at
-      `defect_merge.go:455-469`, which runs before the re-point at
-      `:540`, and the PUT would answer 409 on two customs,
+      `defect_merge.go:450-464`, which runs before the re-point at
+      `:535`, and the PUT would answer 409 on two customs,
       `overrides.go:116-119`): merge X into that survivor, the re-point
       adopts the row, and the per-defect PUT on the survivor rewrites
       that `accepted` row (the new pair, `mode = replace`) whose
@@ -791,14 +791,14 @@ re-read at opening.
 - [x] 5. THE ROUTE TABLE (zone A: `internal/auth/routes.go`, the RBAC
       battery's body table in `internal/server/it_rbac_test.go`). R-R6:
       four lines beside the custom-patterns block (`routes.go:281` to
-      `:293`): `POST .../custom-patterns/{id}/accept` and
+      `:306`): `POST .../custom-patterns/{id}/accept` and
       `.../{id}/revoke` under `defects:write`; `GET
       .../custom-patterns/plugin-opt-ins` under `defects:read`, listed
       BEFORE `GET .../custom-patterns/{id}` (the `defects/timeline`
       precedent, `routes.go:239-243`); `PUT
       .../custom-patterns/plugin-opt-ins/{id}` under
       `plugins:write`, all `KindProject`; the plugin-id segment is the
-      `pID` token (`{id}`), because `ResolveRoute` (`routes.go:839-849`)
+      `pID` token (`{id}`), because `ResolveRoute` (`routes.go:852-862`)
       treats only its listed tokens as params and `{pluginId}` is not
       one (REVIEW ROUND 1, FIX 9c); the battery's PUT body entry.
       `internal/auth/audit.go` is NOT edited. ORACLE:

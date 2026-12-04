@@ -39,13 +39,13 @@ kept, it is a quote):
 >   default, and only the priority cap stays.
 
 THE RISK, in the tree (design 1): a tier-0 custom pattern is evaluated
-BEFORE every other producer (`internal/triage/custom_matcher.go:212`,
-the customs pass; `:341`, the one resolution engine) and its win
-suppresses the computed ladder (`:247` to `:253`). A `replace` custom
+BEFORE every other producer (`internal/triage/custom_matcher.go:248`,
+the customs pass; `:384`, the one resolution engine) and its win
+suppresses the computed ladder (`:290` to `:296`). A `replace` custom
 over a target sets that target's no-resurrection gate and releases its
 claims (`custom_patterns.go`, `setOverrideGateTx`). The author of such
 a rule is today always a human with `defects:write`
-(`internal/auth/routes.go:281` to `:293`). The detector platform let a
+(`internal/auth/routes.go:281` to `:306`). The detector platform let a
 plugin produce FACTS (Keys the host hashes, `detector.detect`), never a
 routing rule: the archived `add-detector-plugin-protocol` recorded R9b
 as "ALTERNATIVE CONSIDERED, NOT TAKEN (deferred BLOCKED for the
