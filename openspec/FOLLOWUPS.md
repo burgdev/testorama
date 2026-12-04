@@ -4911,3 +4911,15 @@ regexes. The demo rebuilt on the landed tree. THE DB-TEMPLATE LANDING
 TRAIN open (37a7f175): the tree assembled and gated in a clone, then
 the before and leaving readings, alone, for the owner's table. The
 micro change's review open (22483c61).
+
+## Heartbeat 04:07 (2026-12-04): three lanes in the quiet window
+
+Running: the db-template landing train (assembling its tree; the
+readings not yet started, both race slots free), R9b's opus UI review
+on the landed tree, the micro change's review. Landed since the last
+board beat: gosec Z7, R9b, the server reds. CLOCK CORRECTION: the
+headings "04:15" and "04:25" above were written from counted time and
+read about twenty minutes ahead of the box; the box read 04:07 at this
+beat. The box: load 4.9 under the three lanes, the governor still
+`powersave`, the demo 200, the inhibitor held, the tree clean and
+pushed.
