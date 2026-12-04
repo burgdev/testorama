@@ -37,8 +37,8 @@ another suggestion)`.
 
 - [ ] 0. THE OPUS SPEC REVIEW OF RECORD. The review rules on design
       section 2 (R1: the three shapes F1 to F3, F4's per-name slice, the
-      F5 vacuity guard and its four mutants; R2: the direct wait over the
-      near-miss wait, the cause ruled a WAIT on the evidence of section
+      F5 vacuity guard and its four mutants; R2: both waits, the
+      near-miss's own suggestion then the feed's total, the cause ruled a WAIT on the evidence of section
       1.3, the two mutants; R3: the path boundary G1, the verb bound G2,
       the three synthetic cases and the three mutants, the golden read
       and not regenerated), section 4 (the helper-indirection gap
@@ -95,7 +95,7 @@ another suggestion)`.
       client default GET stands); G3 the three synthetic cases in
       `TestExtractFromFileSyntheticSources` (a prose string quoting a
       URL is not a call site; a helper's path constant outside every
-      call reads GET whatever verbs follow; a base-URL interpolation
+bracket reads GET whatever verbs follow; a base-URL interpolation
       before the path keeps it a call site). THE GOLDEN READING, in the
       note: `api/openapi-v1.json` carries `delete` and `patch` on
       `/api/v1/projects/{project}/grouping-presets/{id}` and `get`,
@@ -132,8 +132,8 @@ another suggestion)`.
       as `just testf`'s own refusal message prescribes; the red `total =
       1, want 2` recorded at least once, the master's reading saying it
       fails alone); the AFTER reading GREEN at count; THE NAMED MUTANTS:
-      M1 the wait
-      removed (today's red, by count), M2 the product's attach disabled
+      M1 both waits
+removed (today's red, by count), M2 the product's attach disabled
       in a SCRATCH COPY of the tree (`attachTx`'s occurrence insert in
       `internal/triage/defects.go` made a no-op: the wait times out red,
       "timed out waiting for the suggestion feed to total 2"), the
@@ -142,9 +142,9 @@ another suggestion)`.
 - [ ] 4. THE CODE REVIEW (sonnet, fresh context, against the diff of
       tasks 1 to 3 and this spec). It reads: F1's one code path (a const
       judged by Shape (c)'s arms, never a looser arm), F2's selector arm,
-      F3's two conditions and the forwarder's callers (every in-package
-      caller an SQL site judged in its own right; the census that
-      `QueryRowContext` is the only same-named pair), F4's slice and the
+      F3's three conditions and the forwarder's callers (every in-package
+      caller an SQL site judged in its own right; design 1.1's census of
+      eight hidden sites in four packages, all Rebind-wrapped), F4's slice and the
       fixpoint's refusal kept, F5's one predicate and the count it
       reds on; G1's predicate at both call sites, G2's depth over the
       code tokens (a `.vue` block's own depth), the three synthetic
