@@ -5311,3 +5311,18 @@ note, 0 security faults; every user value in bind args; the task's
 the landed waves of the anatomy and the three lint classes ticked with
 their shas (3bd92209). BLOCKED, the owner's: the report head's
 head-room ruling (`fix-report-anatomy`). DEADLINE: about 14:35.
+
+## The owner ruled the report head: the run id gets its 88 px (2026-12-04, 09:05)
+
+THE OWNER'S WORDS, verbatim, on the report head's head-room question
+(the master read "58px" and offered `seven`, `wrap` or `prefix`):
+"Then use 88". THE RULING AS READ: the id keeps the display law's full
+form (prefix plus the last seven) on the sub row, on one line; the
+head's height stays equal and the page below does not move; the
+missing 30 px at 1440 and 6 at 390 come from the row's own content or
+spacing, named by measurement. `fix-report-anatomy` OPENS (the BLOCKED
+follow-up is unblocked): its spec drafted on opus with the measured
+sources of the 30 px (a demo copy at :8677), then the opus spec review
+(two rounds at most, A5), the implementation on sonnet, the opus UI and
+sonnet code reviews, the landing after add-ui-page-anatomy task 5 (which
+adds the exemption this change lifts).
