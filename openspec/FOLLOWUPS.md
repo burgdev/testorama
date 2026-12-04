@@ -5605,3 +5605,26 @@ margin in a flex-gap column) to a follow-up that retires both; R2 the
 unmasked build stamp to the next micro (the nav's build line and
 Settings' about-ui-build into SHARED_MASKS). FIX ROUND 1 with sonnet's
 two folds sent to the lane (3331183e).
+
+## Heartbeat 13:07 (2026-12-04): two lanes at their web checks; the dead battery's orphans stopped; two readings
+
+Running: the anatomy closeout's fix round (its full web check under
+way) and the report head's implementation (its pixel gate and web
+check under way); load 32 while the two web suites run at once. THE
+DEAD BATTERY LANE'S ORPHANS: its `fls-battery-legs.sh` and its three
+log-following pipelines ran four hours past the lane's death holding
+race slot 1; stopped (the slots free). ITS LEGS' READINGS on the
+morning's tree (08:49, under load): the heavy rows GREEN under their
+ceilings (auth 540 s, ingest 106, ops 327, query 214: the sweep's own
+lines the fixture's tasks 4 and 5 owed, conservative for the load);
+the sweep leg RED on `internal/db` (`panic: test timed out after
+20m0s`: the package's tests under -race on a box at load 10); the
+server battery RED at its 20 m alarm in BOTH runs (08:49 and the
+10:07 re-run, shard 4 of 4 each time). LEDGER ITEMS for the final
+battery on a quiet box: if `internal/db` or a server shard cuts again
+quiet, it is a budget defect under the load contract (a change, never
+a raised ceiling); if green, the morning's cuts were the load's.
+Landed since the last board beat: the lint program's last pass and
+its end (the debt list at zero). The box: the governor still
+`powersave`, the demo 200, the inhibitor held, the tree clean and
+pushed.
