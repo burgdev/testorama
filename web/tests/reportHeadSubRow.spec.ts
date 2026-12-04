@@ -201,3 +201,23 @@ describe('the compact milestone control (design 5 RULING E1, the master\'s zone 
     w.unmount()
   })
 })
+
+describe('the compact floor follows the WIDEST verdict chip (fix round 1, design 5)', () => {
+  /** the status chip's width follows its word (measured live: failed 52,
+   *  passed and broken 60, skipped 64, unknown 72, no results 76 measured,
+   *  78 by the code review: the constant keeps the larger) */
+  const WIDEST_CHIP = 78
+  const ID = 80
+  const GAPS = 16
+  const ROW_1440 = 342
+
+  it('the floor leaves the widest chip, the id and the frame their room in the 342 px row at 1440', async () => {
+    const css = (await import('@/components/milestones/MilestoneCombobox.vue?raw')).default as string
+    const floor = Number(/--mst-compact-floor:\s*([\d.]+)px/.exec(css)?.[1])
+    const frame = Number(/--mst-compact-frame:\s*([\d.]+)px/.exec(css)?.[1])
+    expect(Number.isFinite(floor) && Number.isFinite(frame)).toBe(true)
+    // the id never adds a line (E1) for ANY verdict word: the basis of the
+    // control (frame + floor) plus the widest chip, the id and the gaps fits
+    expect(WIDEST_CHIP + GAPS + ID + frame + floor).toBeLessThanOrEqual(ROW_1440)
+  })
+})

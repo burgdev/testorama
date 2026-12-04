@@ -5227,7 +5227,7 @@ const durationText = computed(() => {
    * tor-rise preset on the block's children, tokens re-step it) */
   transition: opacity var(--tor-motion-base) var(--tor-ease-out);
 }
-/* THE PRIMITIVE'S GAPS, INTERIM for zone P (pane/TorPaneHeader): the
+/* THE PRIMITIVE'S GAPS, INTERIM for zone P (ui/TorPaneHeader): the
    primitive was cut from this head, and four of the report's hand rules
    did not make the cut. Until the primitive carries them, the host
    reaches into its rows through :deep — each rule below is the report's
@@ -6609,12 +6609,12 @@ const durationText = computed(() => {
     min-height: 32px;
     padding: 2px 8px;
   }
-  /* THE PRIMITIVE'S COMPACT TIER, INTERIM for zone P (pane/TorPaneHeader
-     and filter/TorFilterBar): the primitive took Cases' compact diet (a
+  /* THE PRIMITIVE'S COMPACT TIER, INTERIM for zone P (ui/TorPaneHeader
+     and ui/TorFilterBar): the primitive took Cases' compact diet (a
      40px top row with a 2/4 padding, the verb at 28, the title at md on
      two lines; the filter bar's 8px row gap at every tier); the report's
      own 640 block read otherwise, and lane E's pixel gate (add-ui-page-
-     anatomy task 4.E) holds the report to its own before. The three
+     anatomy task 4.E) holds the report to its own before. The four
      rules below are the report's hand rules, verbatim: (c) the top row
      stays 44px (the row IS the ghost buttons' hit room at the touch
      tier; the .tor-hit inset fills it, the buttons themselves stay 32px)

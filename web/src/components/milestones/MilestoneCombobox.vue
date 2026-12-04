@@ -377,12 +377,17 @@ const label = computed(() =>
  * around the name (border 2, padding 16, the tag glyph 12 + gap 6, the
  * source badge 48.1 + gap 6, the caret 12 + gap 6: 108.1 with the manual
  * badge); the floor is ONE name width at every width: the smaller of the
- * measured pair (task 5.1: the real id is 80 px wide at every width, so
- * at 1440 the row leaves 342 - 52 - 16 - 80 - 108.1 = 85.9 px of name
- * and at 390 109.9; 85 keeps one pixel of slack under the row). */
+ * measured pair, taken after the WIDEST verdict chip (the chip's width
+ * follows its word: failed 52, passed and broken 60, skipped 64, unknown
+ * 72, no-results 78). The real id is 80 px at every width, so at 1440 the
+ * row leaves 342 - 78 - 16 - 80 - 108.1 = 59.9 px of name (at 390, 366
+ * gives 83.9): 59. Measured with the "failed" chip alone the floor was 85
+ * and the id added a line on every other verdict; a smaller basis costs
+ * nothing on the narrower chips, the control still GROWS to the line's
+ * leftover (flex-grow, max-width: max-content). */
 .mst-combo.compact {
   --mst-compact-frame: 108.1px;
-  --mst-compact-floor: 85px;
+  --mst-compact-floor: 59px;
   flex: 1 1 calc(var(--mst-compact-frame) + var(--mst-compact-floor));
   min-width: 0;
   max-width: max-content;
