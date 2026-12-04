@@ -884,7 +884,7 @@ edited by any task.
       (c) is not re-taken; the after readings stand for their trees; (d)
       stays owed. The lines of design 10's zones Q and O and of (b) that
       name the three files are the master's fold.)
-- [ ] 6. THE DOCS (zone C): `docs-site/docs/developers/test-strategy.md`,
+- [x] 6. THE DOCS (zone C): `docs-site/docs/developers/test-strategy.md`,
       the manifest's section ("The heavy-package manifest") gains the
       template's paragraph: the contract in brief (once per binary,
       the digest, the copy, the removal through `TestMain`), the
@@ -901,6 +901,78 @@ edited by any task.
       `ls internal/testutil`, zero misses); the vocabulary gate; no
       em-dash on an added line (a grep over the diff, zero); sentence
       case.
+      (DONE 2026-12-04, in the clone `$HOME/.tmp-ci/dbt-docs-clone` on
+      the tip `98f0b15e`: the page `35435306`, this note the commit
+      after it; the report `_work/briefs/impl-db-template-docs.report.md`;
+      every log under `$HOME/.tmp-ci/dbt-docs-logs/`. WHAT LANDED:
+      `docs-site/docs/developers/test-strategy.md` (801 to 1037 lines,
+      +236): the manifest's section closes with `### The database
+      template fixture`, this change's text FOURTH on the page, the
+      three before it and the quarantine's paragraph being there (the
+      page was free): the routed helper and the `TestMain` as the tree
+      carries them (auth's `testDB`: `dbtemplate.Copy`, `db.Open`, no
+      `Migrate`; `dbtemplate.Remove()` after `m.Run()`, a failed removal
+      turning a zero code into one); the contract in six points (one
+      build per binary and never across runs; the digest of the
+      migrations set as the key, a migration added, renamed or edited a
+      new template; the copy's contract; the ask failing loudly; the
+      root and its owner lock; the removal on every exit path by its two
+      agents, the proof by pid); which packages are routed (triage,
+      auth, ingest, query, ops) and which are not, by class, with db
+      recorded and not routed at a 2.8 percent routable share and the
+      serial manifest's two rows named as leaving by their own law; what
+      a copy changes for a test (the lanes' two findings); the reading
+      that lets a row leave (the sweep at the measured `RACE_P`, both
+      slots, no row left yet); the lanes' alone readings in a six-row
+      table with their eleven logs under `$TMPDIR`, and the box's clock
+      named (`powersave`, 1000 to 4078 MHz of 4700 in the logs' clock
+      lines, the walls this box's). `DEVELOPMENT.md` (436 lines, +3/-3):
+      the Catchup battery's row gains its clause, and the sentence under
+      the table that lists the page's sections names the fixture. THE
+      GATES: `just dev docs build` (strict, through the devtool, under
+      `GOFLAGS=-p=4 GOMAXPROCS=4`) exit 0: 174 s with the page
+      uncommitted on the tip (`docs-build.first-pass.log`, a cold clone's
+      installs in it), 82 s again at the page's own commit `35435306`
+      (`docs-build.log`: `docs build: lock taken`, `[SUCCESS] Generated
+      static files in "build"`, 0 errors, 0 warnings, no tracked drift;
+      the built page carries `#the-database-template-fixture` and the
+      table); the
+      oracle's grep (`oracle.sh`, `oracle-cites.txt`): 0 misses over 2
+      recipes (`testf` in `just --list`; `_test-tier2`, underscore-prefixed
+      and so absent from `just --list` by just's rule, resolved by `just
+      -n` and cited at `justfile:376`), 3 justfile lines, 18
+      `file:line` cites each landing on the symbol it names, 3 script
+      and testutil paths, 3 Go files, 11 logs, 6 symbols, 2 env
+      variables; `bash scripts/check-vocabulary.sh` OK (3063 files); 0
+      em-dashes over the diff; the one heading added in sentence case;
+      `just dev lint` ONCE, last: `lint-baseline: green: 404 findings in
+      45 keys, none above the baseline`. ONE CITE PENDS THE LANES'
+      LANDING: `internal/auth/dbtemplate_main_test.go`, cited by name
+      for the `TestMain` the page shows, is in the auth/ingest lane's
+      clone (`dbt-ai-clone` at `1b67b2d1`) and lands with zone A, before
+      zone C by task 8's order. WHERE THE SPEC WAS SILENT: (1) a `###`
+      subsection at the end of the manifest's section (the rig's shape
+      under the load contract), not one paragraph: the brief's list runs
+      236 lines; (2) four words in the sentence under `DEVELOPMENT.md`'s
+      table that lists the page's sections, a clause beside the row;
+      (3) the page carries the lanes' two findings as the developer's
+      "what a copy changes for a test": a copy's connections are opened
+      by the test's own first statements (the ops lease tests' clock
+      through the product's seam), and the `auto_vacuum` lock a read
+      connection met, fixed in the product (`internal/db/db.go:200`)
+      with no workaround in the fixture; (4) triage's readings as its
+      lane recorded them: its after of record (`after-3.log`, 18.4 min)
+      was taken on a tree carrying the warm-up the master ruled does not
+      land, so the page says the landing tree's reading is owed beside
+      the before at speed; (5) the page's OLDER `justfile:` cites, 28 of
+      them, have drifted with the justfile's growth (each lands at the tip
+      in another recipe's body, on a comment or on a blank line) and are
+      not edited here (outside this task's letter; the micro change's):
+      `justfile:370` for
+      `_test-tier2` (now `:376`), `:589` for `_test-full` (`:599`), `:855`
+      for `testf` (`:868`), `:1098` for `_docs-build` (`:1117`), `:361`
+      for `RACE_P` (`:366`); the new text cites the tip's lines. The
+      review follows: GLM, ruling 1.)
 - [ ] 7. THE CODE REVIEW (sonnet, fresh context, per lane; the
       helper's review to opus when the quota allows, else sonnet with
       the opus confirmation owed on the record; design 12), by

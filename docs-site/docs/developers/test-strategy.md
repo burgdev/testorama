@@ -470,6 +470,242 @@ that cannot be proven green hides a red. Why a manifest and not a
 wider `-timeout`: a timeout hides a budget that disagrees with the
 box, and the manifest says which budget and why.
 
+### The database template fixture
+
+The list's owner is in the tree. The test-only package
+`internal/testutil/dbtemplate` (`internal/testutil/dbtemplate/dbtemplate.go:1`)
+runs the embedded migrations once per test binary and hands every test a
+byte-identical copy of the migrated file (openspec
+add-db-template-fixture, design 2 to 7). A test that needs a migrated
+SQLite database asks for a copy and opens it as it opened its fresh
+file, with no `Migrate`; its package's `TestMain` removes the
+-template's root on the binary's own exit:
+
+```go
+// a routed helper: the copy, the open, no Migrate
+func testDB(t *testing.T) *db.DB {
+	t.Helper()
+	d, err := db.Open(context.Background(), "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "auth.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	return d
+}
+
+// the package's TestMain: the template's root is removed on the binary's own exit
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if err := dbtemplate.Remove(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		if code == 0 {
+			code = 1 // a leak of this binary's own root is its failure, not a warning
+		}
+	}
+	os.Exit(code)
+}
+```
+
+These are the shapes the tree carries, auth's `testDB`
+(`internal/auth/store_test.go`) and its `TestMain`
+(`internal/auth/dbtemplate_main_test.go`), their comments shortened. The
+contract, point by point (design 2 to 7):
+
+- One build per binary, never across runs. The first test to ask builds
+  the template; every test after it, the `t.Parallel()` ones included,
+  copies, and a caller that arrives while the build runs waits on the
+  once. The build is `db.Open` and `(*DB).Migrate`
+  (`internal/db/db.go:131`, `internal/db/db.go:272`), the path
+  production uses, and nothing else: the helper runs no migration logic
+  of its own and one statement, the WAL checkpoint before its close; its
+  zone test pins both facts on the sources
+  (`internal/testutil/dbtemplate/zone_test.go:41`) and the zone H guard
+  keeps the package out of every product file
+  (`internal/testutil/wait/zone_test.go:37`). The build runs under a
+  context of its own, never the first asking test's, since the template
+  serves every test in the binary. Nothing is left under `$TMPDIR` for
+  another binary or another run to read (a test may use only resources
+  it owns), and the price is one migration per binary per run, paid by
+  its first asker.
+- The key is the digest of the migrations set
+  (`internal/testutil/dbtemplate/dbtemplate.go:314`): the SHA-256 over
+  the name, the byte length and the bytes of every file
+  `db.MigrationsFS(db.DialectSQLite)` lists, in sorted name order; the
+  template is `<root>/template-<digest>.sqlite3`. A migration added,
+  renamed or edited changes the digest, so each means a new template and
+  never a reused one; a Postgres twin's edit changes nothing, since the
+  twin is hidden from the SQLite set. A key that was the largest
+  migration number alone would read equal on an edited and on a renamed
+  migration: `TestKeyDiffersForEveryChange`
+  (`internal/testutil/dbtemplate/dbtemplate_test.go:60`), fed two
+  in-memory sets, is red under that mutant and green on the digest
+  (design 3, L4).
+- A copy is what a fresh `Migrate` leaves a file: the schema, the
+  migrations' own rows and no row a test wrote. A test seeds its rows
+  into its copy, after the copy, as it did after its fresh migration.
+  The template is never written after its build (it is `0o444` and its
+  path is not handed out); the copy is `0o644` under the test's own
+  directory, which `t.TempDir()` removes, and its `-wal` and `-shm`
+  files are created beside it by the first open. A second connection (a
+  foreign writer holding the lock) opens on the copy's path, as it did
+  on the fresh file's.
+- The ask fails loudly. `Copy`
+  (`internal/testutil/dbtemplate/dbtemplate.go:115`) fails the test
+  naming the reason when `dir/name` exists (nothing is written over it:
+  a helper routed onto a restart path fails instead of resetting the
+  test's state to an empty copy), when the build failed (the error names
+  the migration and is served to every test that asks; an empty or a
+  partial template is never served) and when the copy's size is not the
+  template's.
+- The root and its lock. The template lives under a root the binary
+  owns, `os.MkdirTemp("", "testorama-dbtemplate-")`, recorded before the
+  first fallible step after it (L5). Its `owner` file is opened without
+  truncation, flocked exclusively without waiting, and holds the binary's
+  pid; the descriptor is held for the root's life, so the lock frees when
+  the binary ends, by any path, and when `Remove` has taken the root
+  away, and no earlier (a race slot's shape, two sections down). The
+  build line is printed once,
+  `dbtemplate: root <root> pid <pid>`
+  (`internal/testutil/dbtemplate/dbtemplate.go:204`). The lock guards no
+  build (the once does): it is the ownership fact the next build's
+  sweep reads.
+- Removed on every exit path (L5), by two agents, because `m.Run()` does
+  not return on every exit. The routed package's `TestMain` calls
+  `dbtemplate.Remove()`
+  (`internal/testutil/dbtemplate/dbtemplate.go:139`) after `m.Run()` and
+  before `os.Exit`, in the e2e harness's shape
+  (`cmd/testorama/sandbox_worker_e2e_test.go:64`): a failed removal is
+  printed to stderr and turns a zero exit code into one. Before any
+  build, and twice, `Remove` is a no-op, and it removes the binary's own
+  root and no other. A routed package that had no `TestMain` gains one
+  whose only business is the removal; one that had one (triage's,
+  `internal/triage/plugindetector_main_test.go`) gains the call beside
+  its own. The exit the binary cannot run, a `-timeout` panic or a
+  SIGKILL, leaves the root until the next build's sweep
+  (`internal/testutil/dbtemplate/dbtemplate.go:352`): a root younger
+  than a minute is left whatever its files (its maker may stand anywhere
+  between the root's creation and its lock); past that grace, a root
+  whose `owner` lock the sweep takes is a dead binary's and is removed,
+  a root with no `owner` file is removed too, and a root whose lock is
+  held is a live binary's and is left, whatever its age. So the proof
+  is by pid, never by a count of roots (`$TMPDIR` is every worktree's):
+  after a routed package's run that ended by its own exit, no root names
+  the run's pid in its `owner` file.
+
+Which packages are routed, and which are not. Routed: the five packages
+of the manifest's founding, `internal/triage`, `internal/auth`,
+`internal/ingest`, `internal/query` and `internal/ops`, every root
+helper and inline site that opened a fresh file and migrated it (a
+derived helper follows its root and is not edited), each binary with
+its `TestMain` of the removal. Not routed, by class, because the
+template is not what those tests ask for. A migration-path test's
+subject is the path (the upgrade families' hand-stamped pre-states,
+crash resumes and down walks; `TestMigrateSQLite`, which migrates
+twice), which it needs and not a copy of its result. A no-schema test
+opens a file to test the pool or the one-shot pass that migrates
+(`sqlitePassDB`, `internal/ops/oneshot_test.go:25`). A baseline-copy
+test opens a copy of an owner-shape specimen (env-gated by
+`TESTORAMA_SPECIMEN_COPY` and `TESTORAMA_USAGE_SPECIMEN`), whose rows are
+its subject: an empty template in their place would be a different test
+that still passes, because the test skips when the variable is unset.
+And an internal test of `internal/db` (a `package db` file) cannot
+import the helper, since the helper imports `internal/db` and Go
+refuses the cycle in test. Two more stand apart: the ingest seeder's
+test (`internal/ingest/owner_shape_seed_test.go`), whose database is the
+test's product, and the Postgres suites, which start a container per
+test and prove the portable SQL on the other engine. `internal/db`
+itself is recorded and not routed, by the bar of design 8 (a package is
+routed when the migration's cluster is a tenth or more of its quiet
+wall, counted over the tests the lanes can reach): db's cluster is
+58.5 percent of its wall but the cycle and the upgrade walks hold it,
+leaving the fixture 2.8 percent, about four migrations against one
+build; no file of the package is edited.
+The serial manifest's two rows (`scripts/test-serial.txt:50`,
+`scripts/test-serial.txt:57`) name this fixture as the real fix and
+leave by their own law, green in Tier 1's parallel sweep under the rig,
+a reading this change does not schedule.
+
+What a copy changes for a test. On a fresh file `Migrate`'s passes
+opened the pools' connections before any test statement; on a copy the
+test's own first statements open them, and each open pays the DSN's
+pragmas and the WAL files (130 to 200 ms under `-race` in the ops
+lane's scratch reading, against 0.18 ms on a fresh file after
+`Migrate`). A test that reads the wall clock before its first write and
+holds that time against a shorter bound goes red on the copy: the ops
+lease tests, stamped from the wall clock under TTLs of 50 and 80 ms,
+were red five runs of five on a copy and green five of five on the
+fresh file, and now take their clock through the product's seam
+(`ClaimJob`'s `now`, `internal/db/jobs.go:44`; `RegistryOptions.Now`,
+`internal/ops/jobs.go:138`), as the steal-margin test beside them
+always did. A read connection first opened while the write pool held a
+transaction met a product lock on the way, the `auto_vacuum` pragma
+taking the write lock from every connection's DSN; that is fixed in the
+product (the pragma rides the write pool's DSN alone,
+`internal/db/db.go:200`), and the fixture carries no workaround for it.
+
+A row leaves by its leaving reading, the manifest's own letter above;
+the alone readings below are not it. The leaving reading is taken where
+the package will live, in the sweep: in a committed-tree clone at the
+landing sha whose manifest carries the row removed (uncommitted in the
+clone, exactly what lands), `just _test-tier2` (`justfile:376`) at the
+measured `RACE_P` (`justfile:366`) with the second slot held by a real
+second battery started first in another clone at the same sha, and no
+vitest or Playwright lane beside it, since the reading holds both
+slots. The package's `ok` line with its time under 1200 s is the
+reading; the rule's line after the take and the log's probe lines
+before and after are its proof; one run serves a lane's packages. The
+master, the file's one writer, removes the row at the landing, and the
+committed-tree battery prints the package's `ok` line in its own sweep
+(design 9). No row has left yet: every leaving reading is owed to the
+quiet window.
+
+The alone readings of this change's rows: each the package alone at
+`-race -count=1` through `just testf '.' './internal/<pkg> -v' <ceiling>`
+(`justfile:868`) inside a race slot taken by hand, on the night of
+2026-12-03, its wall the `ok` line's, the logs under `$TMPDIR` (design
+8). Each log is read by the strategy change's own method (its task
+3.7): every test's time from its `--- PASS` line, the cluster of tests
+at the migration's time, and the cluster's share of the wall.
+
+| Row | Before | After | The migration's cluster | The logs |
+| --- | --- | --- | --- | --- |
+| `internal/triage` 45m | owed on a box at speed: the lane's attempt (81 tests in 929 s, on a box at a quarter of its speed) was stopped by the lane, and 3.7's reading stands as the before, 36.3 min | 18.4 min (1106 s), 372 pass, 1 skip, on the lane's tree carrying its workaround, since dropped; the landing tree's reading is owed | 210 of 366 tests (56 percent) to 1 | `dbt-t-logs/before-1.log`, `dbt-t-logs/after-3.log` |
+| `internal/auth` 25m | 33.4 min (2005 s), 134 pass | 9.1 min (548 s), 134 pass | 52 tests, 29.0 percent of the wall, to none (ten above 6 s: the build, two helpers since routed, seven of the package's own CPU work) | `dbt-ai-logs/before-auth-2.log`, `dbt-ai-logs/after-auth.log` |
+| `internal/ingest` 25m | 26.0 min (1562 s), 191 pass, 3 skip | 3.7 min (220 s), 191 pass, 3 skip | 134 tests, 61.4 percent, to five (the build, three through a helper since routed, one at its own cost) | `dbt-ai-logs/before-ingest.log`, `dbt-ai-logs/after-ingest.log` |
+| `internal/query` 25m | 25.1 min (1506 s), 225 pass | 7.9 min (473 s), 225 pass | 161 tests, 84.1 percent of the test-time sum (the package is parallel), to 17 | `dbt-dqo-logs/before-query.log`, `dbt-dqo-logs/after-query.log` |
+| `internal/ops` 25m | 36.2 min (2173 s), 119 pass, 2 skip | 11.1 min (666 s), 119 pass, 2 skip | 90 tests, 62.6 percent, to 5 | `dbt-dqo-logs/before-ops.log`, `dbt-dqo-logs/after-ops-2.log` |
+| `internal/db`, no row | 13.5 min (810 s), 63 pass, 3 skip | not routed | 42 tests, 58.5 percent, of which the routable share is 2.8 percent | `dbt-dqo-logs/before-db.log` |
+
+The first asker of each after run carries the one build (9 to 27 s at
+this box's clock) and is the one test of a routed package still at a
+migration's time. Query is the parallel package: its 178 parallel
+askers copied one template under the detector with no report. Of its
+seventeen tests left in the band, nine went through a helper that
+arrived after the design's tree (routed in the lane's fix round), two
+are Postgres twins, five are routable tests at their own cost and one
+reaches no database; ops's five are the same classes, the one-shot pass
+that migrates among them.
+
+The box's clock, named. Every reading above was taken with the governor
+at `powersave` on every core (the box law A3 unheld), the busy cores at
+400 to 2900 MHz of 4700 under a power limit, and other lanes' compiles
+beside; the probe cannot see a slow clock. CPU busy percent over 200 ms
+of `/proc/stat` read under the house threshold of 50
+(`cmd/testorama-srv/startup_test.go:113`) on both sides of every auth,
+ingest, db, query and ops reading, quiet by the probe, so those logs
+carry a `clock:` line beside each probe line, the largest CPU frequency
+at that moment: 1000 to 4078 MHz of 4700 across them. The walls are this
+box's and are not the manifest's numbers, which were read at full
+clock: its rows carry auth at 13.9 min, ingest at 15.2, ops at 12.7 and
+query at 14.2 alone on a quiet box, and this change's before walls read
+33.4, 26.0, 36.2 and 25.1. The shares are ratios and read the same at
+either clock; a before against its after carries some of the box, since
+the two were not taken at one clock. Three triage readings had a probe
+above 50 on one side and are readings to repeat, as the rule says,
+never argued with. A before reading at speed for triage and every
+leaving reading are owed to the quiet window, and until each is taken
+its row stays, the honest number.
+
 ## The one wait helper
 
 A new or widened wait goes through the test-only package
