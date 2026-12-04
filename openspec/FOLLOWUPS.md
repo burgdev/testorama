@@ -4873,3 +4873,17 @@ reds two tests at their first write (`attempt to write a readonly
 database`). With lane 2 and lane 3 approved, the change waits on the
 docs review and the quiet window's readings ((a) before at speed,
 (d) leaving) before its landing.
+
+## The db-template change fully reviewed (2026-12-04, 03:30)
+
+THE DOCS APPROVED-WITH-FOLDS (3c13415c; the record
+`_work/briefs/docs-review-db-template.round1.md`): the page true to the
+tree and to all eleven logs re-read (every wall, count, clock line and
+probe), the strict build green at 205 s in the reviewer's clone; five
+verbatim folds for the landing (two cites one line off after the
+auto-vacuum comment fold: `db.go:272` to 273 and `:200` to 201; the
+auth cell's band restated: sixteen tests above 6 s after; two more in
+the record). The change's four lanes (helper landed, auth and ingest,
+triage, query and ops) and its docs are reviewed; OWED before the
+landing (task 8's order, zone C last): task 3's readings in the quiet
+window: (a) the before reading at speed, (d) the leaving reading.
