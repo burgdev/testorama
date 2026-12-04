@@ -5148,3 +5148,28 @@ A-R3-2's ruling): focus lost in the editor's confirm steps (every
 keyboard accept passes through it), the byline counting revoked rules
 as patterns, the human Edit verb losing focus. The committed-tree
 battery follows fix round 5 and the layout's landing.
+
+## R9b's fix round 5 done, under review at both tiers (2026-12-04, 09:05)
+
+FIX ROUND 5 (b1d0067a; `/home/tobias/.tmp-ci/r9b-fix5-clone` at 99b8d2af
+over 24d52f79): A-R3-2 by the owner's ruling: the pin alone RED on the
+base (`TestPluginRuleSwitchedOffAdoptionLeavesAVoidedDefectVoid`, both
+legs), the fix one flag (the accept's `active` as the mint's
+`reactivate`, `plugin_rules.go:795`; the `voided` conflict only when
+active), two more pins (a later activation leaves it void; an active
+adoption still reactivates) and the Postgres twin RAN; the mutant (the
+flag back to `true`) reds pins 1, 2 and the twin. The three page
+defects with five pins: focus returned to the commit verb on Escape or
+Cancel in the confirm strips (plus the delete strip, unasked), the
+byline counting live rows only ("7 patterns" to "4" with three
+tombstones), the Edit verb's focus law; 72 shots in six contexts.
+Gates: lint once 39 in 14; `just check web` exactly the two allowed
+reds (4016 passed), eslint alone clean after the recipe stopped;
+`devtool docs build` exit 0. Design section 9 entries 5 and 6 carry
+the owner's words verbatim. Sonnet code review round 6 and opus UI
+review round 6 dispatched together (A10). THE LENS CHECK: the
+"blocker" cascade retired by thirteen strict false-positive marks
+(each an sqlc-generated method a fallback pass could not see); the
+per-file golangci-lint typecheck has no switch in pi-lens 4.4.4 (the
+runner is invoked on one file; upstream request proposed to the
+owner).
