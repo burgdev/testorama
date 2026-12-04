@@ -700,16 +700,23 @@ master's).
   `querycount_test.go`'s SQLite half, `props_num_test.go`,
   `tree_cache_writepaths_test.go`), the three inline tests
   (`failures_census_plan_test.go`, `readpaths_baseline_test.go`,
-  `tree_cache_quota_test.go`), a `TestMain`; eight sites and no
+  `tree_cache_quota_test.go`), a `TestMain`;
+  `lint_resources_z4_internal_test.go` (`z4Service` at `:124`; `1904d6c0`,
+  after this design's tree: a plain fresh migration feeding nine tests,
+  routed by the fix round of the code review); eleven sites and no
   exception; the three `*_postgres_test.go` files and
   `fts_dialect_test.go`'s Postgres test untouched (section 13).
 - ZONE O, ops, lane 3 (task 5), admitted by its reading. ROUTED, three
-  roots and seven tests, ten sites: `analytics_test.go`
+  roots and ten tests, thirteen sites: `analytics_test.go`
   (`newAnalyticsJobDB`), `jobs_test.go` (`openOpsDB`),
   `jobs_busy_test.go` (`busyPair`), `usage_perf_test.go` (`:101`,
   `:206`), `usage_rollup_test.go` (`:33`, `:55`, `:129`, `:182`),
   `usage_wire_contract_test.go` (`:73`), a `dbtemplate_main_test.go`
-  (`TestMain`). NOT ROUTED: `oneshot_test.go:25` (`sqlitePassDB`, a
+  (`TestMain`). `usage_tx_test.go` (`newUsageTxDB` at `:112`, two tests;
+  `f9324896`) and `lint_resources_z7_internal_test.go` (`z7DB` at
+  `:138`, one test; `5fbabdcc`), both after this design's tree: the same
+  shape, routed by the fix round; thirteen sites. NOT ROUTED:
+  `oneshot_test.go:25` (`sqlitePassDB`, a
   NO-SCHEMA test: the one-shot pass that migrates is its subject) and
   `usage_rollup_test.go:255` (`TestUsageSpecimenBudgets`, its open at
   `:265`, a BASELINE-COPY test: it copies `TESTORAMA_USAGE_SPECIMEN`

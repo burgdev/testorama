@@ -515,7 +515,7 @@ contract, point by point (design 2 to 7):
   the template; every test after it, the `t.Parallel()` ones included,
   copies, and a caller that arrives while the build runs waits on the
   once. The build is `db.Open` and `(*DB).Migrate`
-  (`internal/db/db.go:131`, `internal/db/db.go:272`), the path
+  (`internal/db/db.go:131`, `internal/db/db.go:273`), the path
   production uses, and nothing else: the helper runs no migration logic
   of its own and one statement, the WAL checkpoint before its close; its
   zone test pins both facts on the sources
@@ -641,7 +641,7 @@ always did. A read connection first opened while the write pool held a
 transaction met a product lock on the way, the `auto_vacuum` pragma
 taking the write lock from every connection's DSN; that is fixed in the
 product (the pragma rides the write pool's DSN alone,
-`internal/db/db.go:200`), and the fixture carries no workaround for it.
+`internal/db/db.go:201`), and the fixture carries no workaround for it.
 
 A row leaves by its leaving reading, the manifest's own letter above;
 the alone readings below are not it. The leaving reading is taken where
@@ -670,7 +670,7 @@ at the migration's time, and the cluster's share of the wall.
 | Row | Before | After | The migration's cluster | The logs |
 | --- | --- | --- | --- | --- |
 | `internal/triage` 45m | owed on a box at speed: the lane's attempt (81 tests in 929 s, on a box at a quarter of its speed) was stopped by the lane, and 3.7's reading stands as the before, 36.3 min | 18.4 min (1106 s), 372 pass, 1 skip, on the lane's tree carrying its workaround, since dropped; the landing tree's reading is owed | 210 of 366 tests (56 percent) to 1 | `dbt-t-logs/before-1.log`, `dbt-t-logs/after-3.log` |
-| `internal/auth` 25m | 33.4 min (2005 s), 134 pass | 9.1 min (548 s), 134 pass | 52 tests, 29.0 percent of the wall, to none (ten above 6 s: the build, two helpers since routed, seven of the package's own CPU work) | `dbt-ai-logs/before-auth-2.log`, `dbt-ai-logs/after-auth.log` |
+| `internal/auth` 25m | 33.4 min (2005 s), 134 pass | 9.1 min (548 s), 134 pass | 52 tests, 29.0 percent of the wall, to ten (the build, one through a helper since routed, eight of the package's own CPU work) | `dbt-ai-logs/before-auth-2.log`, `dbt-ai-logs/after-auth.log` |
 | `internal/ingest` 25m | 26.0 min (1562 s), 191 pass, 3 skip | 3.7 min (220 s), 191 pass, 3 skip | 134 tests, 61.4 percent, to five (the build, three through a helper since routed, one at its own cost) | `dbt-ai-logs/before-ingest.log`, `dbt-ai-logs/after-ingest.log` |
 | `internal/query` 25m | 25.1 min (1506 s), 225 pass | 7.9 min (473 s), 225 pass | 161 tests, 84.1 percent of the test-time sum (the package is parallel), to 17 | `dbt-dqo-logs/before-query.log`, `dbt-dqo-logs/after-query.log` |
 | `internal/ops` 25m | 36.2 min (2173 s), 119 pass, 2 skip | 11.1 min (666 s), 119 pass, 2 skip | 90 tests, 62.6 percent, to 5 | `dbt-dqo-logs/before-ops.log`, `dbt-dqo-logs/after-ops-2.log` |
@@ -678,13 +678,15 @@ at the migration's time, and the cluster's share of the wall.
 
 The first asker of each after run carries the one build (9 to 27 s at
 this box's clock) and is the one test of a routed package still at a
-migration's time. Query is the parallel package: its 178 parallel
-askers copied one template under the detector with no report. Of its
-seventeen tests left in the band, nine went through a helper that
-arrived after the design's tree (routed in the lane's fix round), two
-are Postgres twins, five are routable tests at their own cost and one
-reaches no database; ops's five are the same classes, the one-shot pass
-that migrates among them.
+migration's time. Query is the parallel package: 180 of its tests ran
+in parallel in the after log, the askers among them copying one
+template under the detector with no report. Of its seventeen tests
+left in the band, nine went through a helper that arrived after the
+design's tree (routed in the lane's fix round), two are Postgres
+twins, five are routable tests at their own cost and one reaches no
+database; ops's five: three through the two post-design sites, routed
+in the same fix round, the one-shot pass that migrates, and the first
+asker's build.
 
 The box's clock, named. Every reading above was taken with the governor
 at `powersave` on every core (the box law A3 unheld), the busy cores at

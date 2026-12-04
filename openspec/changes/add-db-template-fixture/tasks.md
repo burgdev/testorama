@@ -310,7 +310,7 @@ edited by any task.
       keys, none above it, 0 in the zone), the vocabulary gate, the
       openspec validate. The logs under `$TMPDIR/dbt-h-logs/fix1/`; the
       report's FIX ROUND 1 carries each line.)
-- [ ] 2. LANE 1, TRIAGE (zone T; design 10): (a) THE BEFORE READING,
+- [x] 2. LANE 1, TRIAGE (zone T; design 10): (a) THE BEFORE READING,
       scheduled by the master: the package alone at `-race -count=1`
       through `just testf '.' './internal/triage -v' 60m` (60 m, 1.65x
       the measured 36.3 min; law L3) inside a hand-taken race slot
@@ -699,7 +699,7 @@ edited by any task.
       `lint_resources_z7_internal_test.go` files merged by themselves,
       the auto-vacuum landing's DSN hunks beside this lane's, no shared
       line; against the tip the tree differs by the lane's files alone.)
-- [ ] 5. LANE 3, DB, QUERY AND OPS (zones D, Q and O; design 8 and 10;
+- [x] 5. LANE 3, DB, QUERY AND OPS (zones D, Q and O; design 8 and 10;
       starts when task 2 or task 4 has landed): (a) THE THREE BEFORE
       READINGS first, each the alone command under 60 m (the sibling's
       evidence leg read ops 12.7 min alone, db's quiet sweep 876 s and
@@ -734,12 +734,18 @@ edited by any task.
       NO-SCHEMA: `db_test.go:51` (`TestWritePoolIsSerialized`);
       BASELINE-COPY: `specimen_v2_evidence_test.go:108` and
       `specimen_message_evidence_test.go:23` (env-gated by
-      `TESTORAMA_SPECIMEN_COPY`). Query, ROUTED: five roots and three
-      inline sites, no exception; never its three `*_postgres_test.go`
-      files and `fts_dialect_test.go`'s Postgres test. Ops, ROUTED:
+      `TESTORAMA_SPECIMEN_COPY`). Query, ROUTED: five roots, three
+      inline sites and `lint_resources_z4_internal_test.go` (`z4Service`,
+      nine tests; the fix round of the code review: the shape the design
+      routes, landed after its tree), no exception; never its three
+      `*_postgres_test.go` files and `fts_dialect_test.go`'s Postgres
+      test. Ops, ROUTED:
       three roots and seven inline sites (`usage_perf_test.go:101`,
       `:206`; `usage_rollup_test.go:33`, `:55`, `:129`, `:182`;
-      `usage_wire_contract_test.go:73`); NEVER, NO-SCHEMA:
+      `usage_wire_contract_test.go:73`); `usage_tx_test.go`
+      (`newUsageTxDB`, two tests) and `lint_resources_z7_internal_test.go`
+      (`z7DB`, one test), both the fix round of the code review;
+      NEVER, NO-SCHEMA:
       `oneshot_test.go:25` (`sqlitePassDB`: the pass that migrates is
       its subject); BASELINE-COPY: `usage_rollup_test.go:255`
       (`TestUsageSpecimenBudgets`, its open at `:265`: a copy of the
@@ -940,7 +946,7 @@ edited by any task.
       oracle's grep (`oracle.sh`, `oracle-cites.txt`): 0 misses over 2
       recipes (`testf` in `just --list`; `_test-tier2`, underscore-prefixed
       and so absent from `just --list` by just's rule, resolved by `just
-      -n` and cited at `justfile:376`), 3 justfile lines, 18
+      -n` and cited at `justfile:376`), 3 justfile lines, 19
       `file:line` cites each landing on the symbol it names, 3 script
       and testutil paths, 3 Go files, 11 logs, 6 symbols, 2 env
       variables; `bash scripts/check-vocabulary.sh` OK (3063 files); 0
@@ -959,7 +965,7 @@ edited by any task.
       "what a copy changes for a test": a copy's connections are opened
       by the test's own first statements (the ops lease tests' clock
       through the product's seam), and the `auto_vacuum` lock a read
-      connection met, fixed in the product (`internal/db/db.go:200`)
+      connection met, fixed in the product (`internal/db/db.go:201`)
       with no workaround in the fixture; (4) triage's readings as its
       lane recorded them: its after of record (`after-3.log`, 18.4 min)
       was taken on a tree carrying the warm-up the master ruled does not
@@ -973,7 +979,7 @@ edited by any task.
       for `testf` (`:868`), `:1098` for `_docs-build` (`:1117`), `:361`
       for `RACE_P` (`:366`); the new text cites the tip's lines. The
       review follows: GLM, ruling 1.)
-- [ ] 7. THE CODE REVIEW (sonnet, fresh context, per lane; the
+- [x] 7. THE CODE REVIEW (sonnet, fresh context, per lane; the
       helper's review to opus when the quota allows, else sonnet with
       the opus confirmation owed on the record; design 12), by
       mutation: the reviewer re-plants O1's named mutant (in tree, on
