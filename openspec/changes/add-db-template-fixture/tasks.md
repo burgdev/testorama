@@ -1010,7 +1010,7 @@ edited by any task.
       and ingest packages' fixture") closed by the landing with the
       readings' shas, per the standing order.
 
-## THE READINGS OF RECORD and the landing note (the master's, 2026-12-04 07:40 by the box clock)
+## THE READINGS OF RECORD and the landing note (the master's, 2026-12-04 07:12 by the box clock)
 
 Task 3, the reading that decides (`_work/briefs/impl-db-template-landing.report.md`;
 logs under `$HOME/.tmp-ci/dbt-landing-logs/`; both race slots held,

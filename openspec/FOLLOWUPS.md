@@ -5060,3 +5060,27 @@ lane at its last gate. Landed since the last board beat: nothing new.
 The box: load 0.8, the governor still `powersave`, the demo 200, the
 inhibitor held, the tree clean and pushed. The release one-shot is at
 07:17.
+
+## The db-template fixture landed; Claude back; R9b's fix round 4 under review at both tiers (2026-12-04, 07:20)
+
+ADD-DB-TEMPLATE-FIXTURE LANDED (the landing train's seven commits
+cherry-picked as f319d5e5 to 7a105af4; triage's row removed from the
+heavy manifest at 54b732b2; build, vet, lint once at 39 in 14, the
+vocabulary gate green; one real conflict in `internal/ops/jobs_test.go`
+resolved as the branch's lint forms over the lane's routing). THE
+READING THAT DECIDES, for the owner's record: triage alone at `-race`
+42 m 34 s before (405 tests, 209 in the 6 s cluster) and 6 m 57 s
+after; in the sweep at RACE_P 7 m 18 s against the 20 m line: UNDER,
+nothing sharded (a first before reading voided by a web lane's
+uncapped vitest; the quiet re-take stands). OWED: the committed-tree
+battery (`just check committed-full`), after R9b's dated OpenAPI copy
+lands; the sweep's own lines for auth, ingest, query and ops; then the
+archive. ROUTED to the plugin rules' follow-up: the budget pin
+`TestSeedScanCostPerThousandProjects` reads 4.0 s on the copy's first
+scan against its 3.75 s line (passes on its second leg). CLAUDE IS
+BACK (the owner, 07:15: "Claude usage is reset"): the Dec 6 one-shot
+deleted; opus UI review round 5 (907ae434) and sonnet code review
+round 5 (2e7314cd) of fix round 4 dispatched beside the two GLM
+fallback reviewers already on it (1f3fa6bf, bd7e2207). The three
+suggestions put to the owner at 07:10 (the NOTICE wording, A-R3-2's
+ruling, the reading's confirmation) await the answer.
