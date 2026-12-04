@@ -5218,3 +5218,22 @@ headings above read "09:05" and "09:25" by counted time; the box read
 08:07 at this beat (now "about 07:55" and "about 08:03"). The box:
 load 0.8, the governor still `powersave`, the demo 200, the inhibitor
 held, the tree clean and pushed.
+
+## The typos dictionary approved with folds; its fix round open (2026-12-04, 08:20)
+
+FIX-TYPOS-DICTIONARY: the GLM review APPROVED-WITH-FOLDS, 0 fix-first
+(0d93d100; `_work/briefs/code-review-typos-dictionary.round1.md`): the
+count replayed through the reviewer's own driver, 3251 before and 2
+after (the engine: typos-lsp spawned bare by pi-lens 4.4.4, its
+injected default only while the repo has no config, so the advisory's
+real before was 3219); every listed term a real identifier, product
+term or third-party name; the hex rule passes none of the engine's
+95,924 known misspellings (the residual: 28 keys with a digit
+attached); the acronym rule still flags 41 of 41 misspelled CamelCase;
+the four in-place fixes true, the merge requirement's SHALL on its
+first line. EIGHT FOLDS: three dictionary VALUES with oracles (the
+owner-quote gap 160 to 40, exposure 167 string literals to 65; the
+under-test table split per file; the repo's own `VENDORED.md` no
+longer hidden), five verbatim (F4 to F8). FIX ROUND 1 to the parked
+lane (97d84072) with one count re-run as its oracle; the landing
+follows.
