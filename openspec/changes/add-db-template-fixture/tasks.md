@@ -449,7 +449,7 @@ edited by any task.
       per site; batch 1 ran without `-v`, its runner having died to the
       lane's own pkill before its trailer (its `ok` line stands), batches 2
       to 4 with `-v`.)
-- [ ] 3. THE READING THAT DECIDES (BLOCKED on task 2's after and
+- [x] 3. THE READING THAT DECIDES (BLOCKED on task 2's after and
       leaving readings; design 9; the advice: "Shard triage's binary
       only if it still does not"). This task edits nothing: no
       justfile line, no file of any zone. It reads task 2's readings
@@ -992,7 +992,7 @@ edited by any task.
       check` green on the lane's tree, its race battery finishing
       with its sweep `ok` for every package not in the manifest and
       each remaining heavy row under its ceiling.
-- [ ] 8. THE MASTER LANDS by strict pathspec (zones H, then T, A, I,
+- [x] 8. THE MASTER LANDS by strict pathspec (zones H, then T, A, I,
       D, Q, O as each lane's review approves, then C), removes from
       `scripts/test-heavy.txt` each row whose leaving reading is
       recorded (zone M, design 9: never a row added, never a ceiling
@@ -1009,3 +1009,39 @@ edited by any task.
       two fixture entries ("The triage package's fixture", "The auth
       and ingest packages' fixture") closed by the landing with the
       readings' shas, per the standing order.
+
+## THE READINGS OF RECORD and the landing note (the master's, 2026-12-04 07:40 by the box clock)
+
+Task 3, the reading that decides (`_work/briefs/impl-db-template-landing.report.md`;
+logs under `$HOME/.tmp-ci/dbt-landing-logs/`; both race slots held,
+probe first and last, the governor `powersave`):
+
+| Reading | Wall | PASS | Probes | The 6 s cluster |
+|---|---|---|---|---|
+| (a) before, triage alone at `-race` | `ok 2553.794s` (42 m 34 s) | 405 | 1.0 / 0.5 | 209 tests, 54.7 percent |
+| (d) leaving, triage alone at `-race` | `ok 417.161s` (6 m 57 s) | 405 | 1.7 / 0.5 | 1 test |
+| (d) the sweep's leg at `RACE_P` | `ok 437.564s` (7 m 18 s) | | 1.0 / 5.5 | |
+
+UNDER 20 m in the sweep (437.6 s against 1200 s): nothing is sharded,
+the triage row left the manifest at the landing. The before wall is
+42.6 min, not 3.7's 36.3 (405 tests, 39 more); a first before reading
+was VOID by the rule (a web lane's uncapped `vitest run` beside it:
+load 32; `TestSeedScanCostPerThousandProjects` red at 4.9 s under the
+saturation, green at 4.0 s on the quiet re-take). THE TABLE IS PUT TO
+THE OWNER with this landing; the task closes with the reading under
+the rule (under 20 m); the owner's answer is owed on the record.
+
+Task 8: landed by strict pathspec as the landing train assembled it
+(`dbt-landing` at 08461dbb: zones T, A, I, Q, O, C and the folded
+reviews, cherry-picked as f319d5e5 to 7a105af4; one real conflict in
+`internal/ops/jobs_test.go`, the branch's lint forms over the lane's
+routing); triage's row removed from `scripts/test-heavy.txt`; build,
+vet, gofmt, `just dev lint` once (39 findings in 14 keys, none on a
+landed line), the vocabulary gate, the validator green. OWED, never
+silent: the committed-tree battery (`just check committed-full`, whose
+sweep prints triage's `ok` line under 20 m and each remaining row's
+own), scheduled after `add-plugin-supplied-rules`' fix round 4 lands
+(its dated OpenAPI copy turns the battery's docs leg green); the
+leaving readings of auth, ingest, query and ops in the sweep's own
+lines (tasks 4 and 5's "(d) OWED") read from that battery's log; the
+archive follows it.

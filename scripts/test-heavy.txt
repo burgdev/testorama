@@ -72,14 +72,6 @@
 # -race and 20 m. The two files are independent and neither reads the
 # other.
 
-# internal/triage: cut at the sweep's 20 m in all eleven runs of the
-# 2026-11-29 measurement ($TMPDIR/rbsm/*.log), quiet and beside a second
-# battery alike, at 2, 4, 5, 6 and 8; 34.2 min alone at -race on a quiet
-# box (2050 s, the evidence leg, $TMPDIR/frb-quiet.log; the strategy's
-# task 3.7 had read 36.3), x1.25 = 42.75, so 45m carries 1.32. Owner:
-# add-db-template-fixture (a fresh migration per test is 56 percent of
-# its cost). Founded by fix-race-battery-shape task 4 (2026-11-29).
-internal/triage 45m
 # internal/auth: cut at the sweep's 20 m in ten of the eleven runs of
 # the 2026-11-29 measurement ($TMPDIR/rbsm/*.log; green only in the
 # quiet run at 2). 13.9 min alone at -race (833 s, the evidence leg,
