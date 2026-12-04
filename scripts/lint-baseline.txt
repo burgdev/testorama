@@ -1,9 +1,0 @@
-# scripts/lint-baseline.txt: the lint gate's dated debt list
-# (openspec fix-lint-gate, design 5). One key a line, sorted:
-# <package directory> <linter> <count>. Written by the master only, at
-# landing, downward (scripts/lint-baseline.sh write). A lane never
-# edits it. The owner changes, by zone, drive the keys to zero:
-# fix-lint-mechanical, fix-lint-resources, fix-lint-context,
-# fix-lint-gosec; the last deletes this file and the script.
-# Born 2026-11-29 at 91c6928c: 2487 findings in 193 keys.
-# Regenerated 2026-12-04 at 71acf418: 0 findings in 0 keys.

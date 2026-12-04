@@ -46,7 +46,7 @@ func commands() []Command {
 			Usage: "dev test <Focus> [pkg...]",
 			Run:   runTest},
 		{Name: "lint", Group: "verify",
-			Help:  "golangci-lint against the baseline (just lint)",
+			Help:  "the void-directive guard, then golangci-lint (just lint)",
 			Usage: "dev lint",
 			Run:   runLint},
 		{Name: "visual", Group: "verify",

@@ -293,7 +293,7 @@ func runOpenAPI(ctx context.Context, args []string) error {
 // the common flags and the compile budget like every delegate.
 
 // planLint maps `dev lint` → just lint: no argument (the recipe takes
-// none; the fresh private cache is lint-baseline.sh's own).
+// none; the fresh private cache is the recipe's own).
 func planLint(args []string, opts *commonOpts) (runRecipePlan, error) {
 	fs := newFlagSet("dev lint")
 	rest, err := parseCommon(fs, "lint", args, opts)
