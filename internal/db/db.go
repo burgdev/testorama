@@ -188,8 +188,9 @@ func openSQLite(path string) (*DB, error) {
 	// failed SQLITE_BUSY. The setting lives in the file header, which a
 	// read connection reads with no pragma. The driver runs it before
 	// journal_mode(WAL) on a fresh file (it sorts the _pragma list:
-	// auto_vacuum before journal_mode), so on a FRESH file the flag applies
-	// at creation; on a database created before this change the
+	// auto_vacuum before journal_mode), so a fresh file whose first
+	// connection is the write pool's carries the flag from creation; on a
+	// database created before fix-db-bloat-and-storage-view the
 	// connection-level pragma is inert until Migrate's one-time VACUUM
 	// converts the file — see Migrate.
 	//
