@@ -1029,8 +1029,6 @@ describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed 
       'web/src/views/DashboardsShell.vue',
       'web/src/components/dashboards/BoardWidgetView.vue',
       'web/src/views/CompareEntryView.vue',
-      // task 5 (2026-12-04): lane E dropped out on its pixel gate; the one exempt product page, by verdict
-      'web/src/views/TestRunReportView.vue',
     ])
     const kept = KEPT_FILES.map((x) => x.path)
     // design 3's: the awesome report's own anatomy (nineteen files), its tab and its overview, the ruling's compare keep; design 9's pair header
