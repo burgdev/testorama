@@ -1716,6 +1716,120 @@ backticks, and is better described.
       vocabulary gate; no em-dash on an added line (a grep over the
       diff, zero). REVIEW: OPUS whole (the recipe, the new script, the
       three letters); the reviewer re-plants M-G9 and M-G10.
+      (THE TASK 7 DONE NOTE, 2026-12-04 09:45 by the box clock, BY
+      THE TASK 7 LANE, in its own clone of the branch,
+      `$HOME/.tmp-ci/lint-end-clone` over `c6dc741d` (the brief's tip
+      30129f82 or later: the branch had moved two ledger commits); the
+      identity tbxy-agent[bot], the environment's GIT_ variables kept;
+      the worktree never edited, nothing pushed; stopped before the
+      review). THE STATE THE LANE MET: eight reads of the held clone
+      `/home/tobias/.tmp-ci/lint-held-clone`, 180 s apart (08:55 to
+      09:25), showed ONE of its three commits (`9e11e387`, the
+      resource class's) until the eighth, and a second just after it
+      (`4093aaed`, the mechanical class's); the third (the context
+      class's) was uncommitted. So the lane's tip is the INTERIM FORM
+      (the two files in place behind a switch the recipe reads) and
+      the LANDING FORM sits on its own branch. THE COMMITS. On the
+      lane branch `design-testorama-allure-architecture`: `2b9e34d9`
+      (the task's code) and `f44b48e0` (the interim switch: while
+      `scripts/lint-baseline.txt` holds a key the `lint` recipe reads
+      through the list's script, as before; the list at its header
+      alone, or gone with its script, flips it to the guard and the
+      plain run); the tasks note after them. On `lint-end-landing`,
+      for the master's landing merge once the list reads zero:
+      `407304e0`, the `git rm` of the two files with the switch
+      removed, its `lint` recipe `2b9e34d9`'s byte for byte (`git diff
+      2b9e34d9 -- justfile` on that branch is empty). On
+      `lint-end-scratch-held` (`f96bea23`): the landing form plus the
+      held clone's two commits, merged for the plain run's reading
+      beside theirs. (a) THE GUARD, `scripts/lint-directives.sh`:
+      `:81` `go_files` (identical to the script's), `:95`
+      `guard_directives` (the mktemp prefix and the echo prefix carry
+      the new name; the awk block and its regex byte-identical; one
+      green line added at `:127`), `:101` the fewer-than-ten refusal,
+      `:107` the red line, `:126` the summary; the law `:7`, the
+      origin `:16`. (b) THE RECIPE, at `2b9e34d9` and on the landing
+      branch: `justfile:932` (`lint`), `:937` the guard, `:938` the
+      fresh private cache (`mktemp -d "$TMPDIR/lint-cache.XXXXXX"`),
+      `:939` its EXIT trap, `:940-941` the run under
+      `GOLANGCI_LINT_CACHE` and `FAIL_ON_WARNINGS=1` in the compile
+      slot, `:942-944` the reduced leg; at the lane tip `f44b48e0`
+      (the interim form) the same recipe at `:938-952`, the switch at
+      `:942-943` (its comment `:928-933`).
+      (c) THE BATTERY: `justfile:2311-2315`, `just lint` (`:2319-2323`
+      at the lane tip). (d) THE
+      DELETIONS: on `lint-end-landing` only. (e) THE CONFIG'S
+      COMMENTS: `.golangci.yml:10` (the guard's script), `:58` (R-L6
+      resolved as R-LG-9 with the reading), and two the task does
+      not name, `:32` and `:80` (the baseline script and the baseline
+      named again: reworded). (f) THE DOCS: `test-strategy.md:26`,
+      `:27`, `:34` (the rows), `:922` (the section "The lint gate"),
+      `:975` (the last gate's parenthetical, which named the
+      baseline's route); `DEVELOPMENT.md:63`. (g) THE LETTERS: the
+      change's delta as it stood, plus, in the "honest" block, the
+      fresh, private cache as the RECIPE's (its paragraph and its
+      scenario, `specs/ci-release/spec.md:101-115`) and the warning
+      sentence with its scenario (`:106`, `:123`); design 9.7 says
+      "carried whole, ONE amendment", but the fresh-cache law
+      (fix-lint-gate-fresh-cache, archived after the design was
+      written) is in the main block the delta replaces, so it is
+      carried, reworded for the recipe. ORACLES (the logs under
+      `$HOME/.tmp-ci/lint-end-logs/`): M-G9 RED: a planted `unused`
+      function in a `git archive` extract of `2b9e34d9` (no .git:
+      the find branch), `internal/ids/zz_planted_scratch.go:5:6: func
+      zzPlantedUnused is unused (unused)`, 40 issues (the 39 and the
+      plant), exit 1 (`13-M-G9-planted.log`; against run A,
+      `13-M-G9-diff-vs-A.log`). M-G10 RED then GREEN: a scratch void
+      directive at `internal/ids/zz_scratch_void_directive_test.go:7`
+      and `:11` refused naming file and line, exit 1; the same file
+      in the parsed form green; through the recipe with a stand-in
+      linter first on PATH the guard refused BEFORE the linter ran
+      (`02-M-G10-guard.log`); the fewer-than-ten refusal on both
+      branches (`03-guard-fewer-than-ten.log`). M-G11 OWED to the
+      landing merge: the plain run read `39 issues` on the lane tree
+      (exactly the list's 14 keys), `17 in 4 keys` on the landing form
+      plus the held clone's first commit (its own task 6 note's
+      expected numbers), and `7 in 1 key` (`internal/server
+      contextcheck 7`, the context class's residue) plus its second
+      (`18-H-held-1-commit.log`, `21-H-held-2-commits.log`); its third
+      is not in. M-G12: `LINT_BASELINE` exported to a bogus file (every
+      count 999) changed nothing, run B's 39 finding lines being run
+      A's line for line (`12-AB-agree-and-M-G12.log`); the variable's
+      only reader on the tree is the script the landing deletes. THE
+      LANE'S ONE `dev lint` (now `just lint`) on `2b9e34d9`: RED, `39
+      issues` (`10-A-dev-lint.log`, `10-A-attribution.log`); `just
+      check lint` agrees (`11-B-check-lint-M-G12.log`); the caller's
+      `GOLANGCI_LINT_CACHE` directory left empty and the recipe's own
+      cache directory gone after every run. THE INTERIM FORM
+      (`f44b48e0`) on the lane tree: the old route, `green: 39
+      findings in 14 keys` (`20-I-interim-old-route.log`); the
+      switch's two states proven with a stand-in linter
+      (`19-switch-both-states.log`). `just -n lint` parses, both forms
+      (`01-just-n-lint.log`, `16-just-n-lint-interim.log`);
+      `golangci-lint config verify` exit 0 (`04-config-verify.log`);
+      `run` printed no warning on any reading; a DEAD RULE is red
+      only under `FAIL_ON_WARNINGS=1` (exit 2 against 0 without:
+      `15-dead-rule-warning-red.log`); `just docs build` strict green
+      through the devtool in 4m21s, the built page carrying the
+      section (`08-docs-build.log`); every recipe the section names in
+      `just --list`, zero misses (`07-recipes-named.log`); the
+      vocabulary gate OK (`05-vocabulary-gate.log`); no em dash on an
+      added line (`06-em-dash-grep.log`); `openspec validate
+      fix-lint-gosec --strict` valid (`14-openspec-validate.log`). One
+      run discarded and recorded as void: the first reading of the
+      scratch branch with two held commits raced the lane's own
+      checkout of another branch (`21-*.VOID-raced-tree.log`); the
+      recorded one ran in the foreground with the tree held still.
+      FLAGGED, OUTSIDE THE ZONE (never edited): `cmd/devtool/delegates.go:296`
+      (a comment naming the old script's cache) and
+      `cmd/devtool/registry.go:49` (`dev help`: "against the
+      baseline"); `openspec/FOLLOWUPS.md` (3 lines),
+      `openspec/changes/add-db-template-fixture/tasks.md` (4) and
+      `openspec/changes/fix-repo-layout/design.md` (2), records naming
+      the route; and fix-lint-mechanical's "honest" block, which
+      predates the fresh-cache letter and would drop it at its
+      archive. The report:
+      `_work/briefs/impl-lint-gosec-task7.report.md`.)
 
 - [ ] 8. THE BATTERY AND THE ARCHIVE (the master's). The code of task
       7 lands by strict pathspec; the committed-tree battery runs
