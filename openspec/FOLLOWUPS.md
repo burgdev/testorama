@@ -5045,3 +5045,8 @@ still `powersave`, the demo 200, the inhibitor held, the tree clean and
 pushed. The typos runner's advisory on the plugin opt-in words marked
 false positive by exact line (fourteen); the dictionary entry stays
 routed to the next micro.
+
+The typos dictionary opened as a one-task micro change
+(`fix-typos-dictionary`, 97d84072: a `_typos.toml` at the root carrying
+only this repo's domain words and identifier fragments, verified by the
+CLI's own count); the by-line marks stop here.
