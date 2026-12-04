@@ -5765,3 +5765,20 @@ lane: the unhandled errors are a pre-existing timing trait at the
 default worker count (AFTER 9 and 11, BEFORE 10; 5 with two workers),
 not a load flake. Sonnet re-check and opus spot-check dispatched; the
 landing follows.
+
+## Claude's window closed again at 14:20 (resets 17:10); the evidence runs start by the master's hand
+
+THE FIVE-HOUR LIMIT cut the report head's two re-checks (sonnet
+b0b761b4, opus be9957a1) on their first step: "You've hit your 5-hour
+limit, resets 5:10pm (Europe/Zurich)"; GLM's own limit resets at
+18:14. NO REVIEWER until 17:10: the master does not self-review
+product UI code; the report head's landing waits for the two re-checks
+(a one-shot at 17:15 dispatches them, 11eb6b71). WHAT NEEDS NO MODEL,
+started now on a silent box (fix-race-battery-shape task 5, the
+evidence runs, by the master's hand in a committed-tree clone at the
+tip): run A, `just _test-tier2` alone and quiet, its log under $TMPDIR
+with the `frb-` prefix and the load in its first line; then run B, two
+batteries at once, the slot-held reading of record for each heavy row
+(the manifest's reasons take both readings at that change's landing).
+THE FINAL BATTERY follows the report head's landing (about 17:45);
+the archives after it: about 19:15.
