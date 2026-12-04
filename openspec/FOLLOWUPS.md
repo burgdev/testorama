@@ -5704,3 +5704,31 @@ the id: the mechanism the spec asked for); ROUTED: the compact summary
 sheet's "unknown" legend overlapping the "10" axis label at 390, before
 and after alike. "live now" and "closed" were not seeded: the lane's
 tests cover them.
+
+## The report head's code review: FIX-FIRST on the floor (2026-12-04, 13:55 by the box clock)
+
+SONNET (7b66a478; `_work/briefs/code-review-report-anatomy.round1.md`):
+six mutants red (the word restored, the prefix dropped, the id absent,
+\"closed\" dropped, \"finished by timeout\" dropped, the hidden tag
+dropped); the pixel mutants read from the lane's logs, each red; FIX-FIRST
+ON ONE LOGIC DEFECT: THE FLOOR OF 85 PX was measured with the "failed"
+chip alone (52 px) while the chip's width follows its word (passed and
+broken 60, skipped 64, unknown 72, no-results 78): on the band run at
+1440 the head grows 144.5 to 164.5 px for passed, broken and skipped,
+at 390 for no-results, THE ID ADDING A LINE against the owner's ruling;
+every gate cell used a failed run. THE FIX: the floor at 59 px (after the
+widest chip; none of the six words grows past BEFORE; the failed run's
+name stays 86 px). ALSO AT LANDING, by the reviewer's exact texts: THE
+LIFT in three edits (the report's `ANATOMY_EXEMPT` entry in
+`migratedViews.ts`; its two lines in the pinned exempt list of
+`designSystemLaw.fixtures.spec.ts`, which the lane's list missed;
+three stale reasons), after which the closeout reads 31 views, 18
+migrated, 13 exempt; two comment patches (the interim rules cite
+`pane/` and `filter/` for files under `ui/`; "three rules below"
+lists four); the six interim rules' registration in the anatomy's
+design section 10 (the master's). LEDGERED for the law's owner: L1's
+regex requires a literal "(" before RUN-, so only "(RUN-${" reds: a
+hand-built id string elsewhere stays green (pre-existing). ROUTED:
+"No results" sentence-cased among lowercase chips (the UI re-check
+reads it). FIX ROUND 1 sent to the lane (835e5e6b), then a sonnet
+re-check and opus's spot-check of the band cells.
