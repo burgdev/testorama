@@ -5282,3 +5282,32 @@ stays covered). ROUTED to the next micro: a `dev typos` count check,
 since a stray key in the file silently reverts the server to its
 defaults. The lane-master skill's lens section stands; this advisory
 should now be gone from the end-of-turn check.
+
+## The push to be done in six hours (2026-12-04, 08:35 the owner: "Only 2 lanes running. Make sure we are done in 6 hours..")
+
+THE PLAN, in order, width at the cap of six and four changes in flight:
+(1) the committed-tree battery on this morning's landings (60d2cbc8,
+running); (2) the lint program's last pass over the 39 held findings
+(e8eb32c3, running) and ITS END: gosec task 7, the plain guarded gate
+with the baseline file retired (8a52cf35: the guard moved to
+`scripts/lint-directives.sh`, the `lint` recipe, the docs page, the
+three letters; its M-G11 proven on a merge with the held files, else
+owed to the landing), then opus's whole review, the landing, the
+battery with the plain lint (task 8), and the four classes' archives;
+(3) the anatomy's closeout, task 5 (dcbd39c1: the report view's
+exemption by the master's ruling, zone P's list, the laws' closeout;
+opus UI review; task 6 is the battery's web leg), then its archive;
+(4) fix-race-battery-shape's evidence runs (task 5) once the battery
+frees both race slots, then its archive; (5) the archives of the
+db-template fixture and the plugin rules after the battery (task 9's
+note); (6) the micro of the routed UI items (the invisible ring on
+eight filled buttons, the create editor's focus, the unpinned focus
+returns, the `cancelStrip` fallback, the `dev typos` count check, a
+worker cap on the web lanes' last gate, `lexBraced`, the sweep
+reader's two unpinned guards) when a slot frees. DONE THIS HALF HOUR:
+gosec task 9's hand reading (sonnet 6722d763: 37 clean, 2 clean with a
+note, 0 security faults; every user value in bind args; the task's
+"unchanged since e7d94975" was stale, every line mapped to the tip);
+the landed waves of the anatomy and the three lint classes ticked with
+their shas (3bd92209). BLOCKED, the owner's: the report head's
+head-room ruling (`fix-report-anatomy`). DEADLINE: about 14:35.
