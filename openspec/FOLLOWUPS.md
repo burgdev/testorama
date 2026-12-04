@@ -5382,3 +5382,28 @@ prop (default off, only the report's sub row passes it) belongs to
 this change: no open change owns the milestones zone today; the
 record's BLOCKED question to the owner is thereby moot. A fold lane
 applies the seven verbatim; round 2 stays on opus.
+
+## The lint gate's end implemented; opus reviews it whole (2026-12-04, 09:50)
+
+GOSEC TASK 7 (8a52cf35; `/home/tobias/.tmp-ci/lint-end-clone`, base
+c6dc741d): `2b9e34d9` the guard carried verbatim into
+`scripts/lint-directives.sh`, the plain `lint` recipe under a fresh
+private cache, `just lint` in the battery, the config's comments, the
+docs page, `DEVELOPMENT.md`, the "honest" letter; `f44b48e0` THE
+INTERIM SWITCH (while the debt list holds a key the gate reads through
+the list's script; the list at its header alone or gone flips to the
+guard and the plain run); `f61fc5f7` the note; the landing form
+`lint-end-landing` at 407304e0 with the two deletions and the switch
+removed. ORACLES: M-G9 red (a planted finding named by package, linter
+and line), M-G10 red then green before the linter, M-G12 (a bogus
+`LINT_BASELINE` changes nothing), the gate green through the switch on
+today's tree at 39 in 14; M-G11 (the first `0 issues`) OWED to the
+landing merge: the plain run reads 17 in 4 beside the held lane's
+first commit and 7 in 1 beside its two (the context class's commit,
+still uncommitted, takes the last seven). TWO DECISIONS for the review:
+the fresh private cache is the recipe's (the "honest" letter reworded
+for it) and `FAIL_ON_WARNINGS=1` kept (a dead exclusion rule would
+print a warning and exit 0 without it). FLAGGED outside the zone: the
+devtool's help text still names the baseline (`delegates.go:296`,
+`registry.go:49`); mechanical's "honest" block predates the
+fresh-cache letter. Opus review whole dispatched.
