@@ -5494,3 +5494,27 @@ beat: the report head's spec (docs only). The box: load 7.3 under the
 battery, the governor still `powersave`, the demo 200, the inhibitor
 held, the tree clean and pushed. Claude back at 12:10 (the one-shot at
 12:15).
+
+## GLM's five-hour limit at about 10:10 (resets 18:14); the board on Claude; the owner: "Resume" (2026-12-04, 12:08)
+
+GLM: "Usage limit reached for 5 hour. Your limit will reset at
+2026-12-04 18:14:14" cut ALL FIVE lanes (the held files after its three
+commits and before its final lint: `lint-refused-by-lock.log`, the
+linter lock held by the battery; the held files' review at its start;
+the anatomy closeout with UNCOMMITTED edits in `anat5-clone`
+(DESIGN.md, the tasks note, three components; a web check logged); the
+battery; the report head's implementation after its before-state was
+built in `fra-base`). With Claude's window closed until 12:10 the
+board stood empty for two hours. THE BATTERY'S FIRST RUN IS VOID:
+`just check committed-full` stopped at the server battery, its four
+shards cut by the 20 m alarm each on its last test under a box at load
+10 (four lanes testing beside it); the follow-up legs died with the
+lane at 10:27. THE RESUME (the owner: "Resume", 12:05), on Claude from
+12:10: the held files' review with the lane's missing final lint
+(sonnet); the anatomy closeout as a continuation (sonnet: verify the
+uncommitted edits, complete, commit, the web check); the report head's
+implementation as a continuation (sonnet, from `fra-clone` and
+`fra-base`); then the lint gate's end lands (the final form), the
+race battery's evidence runs and ONE battery on the quiet final tree.
+THE DEADLINE: landings by about 13:30, the evidence runs and the
+battery to about 15:00 (the two quiet-window runs cannot be shortened).
