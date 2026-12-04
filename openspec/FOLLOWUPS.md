@@ -5358,3 +5358,27 @@ size, the id's form. OPEN POINT for the review (E1): every sub row has
 would go from one row to two (head 120 to 150), and a manual milestone
 name of about 86 to 122 px would wrap after and not before. Opus spec
 review round 1 dispatched.
+
+## The report head's spec: opus FIX-FIRST, seven items; one zone granted (2026-12-04, 09:40)
+
+OPUS ROUND 1 (edce41d0; `_work/briefs/spec-review-report-anatomy.round1.md`):
+what holds (validate strict, the display law untouched through
+`TorEntityId` and `shortId`, the zones in S6, the landing order, the
+dropped word losing nothing); FIX-FIRST on seven: (1) E1 OVERTURNED
+for resting runs: the owner was offered `wrap` and did not take it,
+yet E1 let it back in for any finished run with a manual milestone
+name of about 15 to 21 characters; the replacement rule: THE ID NEVER
+ADDS A LINE AND NO HEAD GROWS, the milestone name gives up the width
+and truncates with an ellipsis in the report's sub row only (the
+control's tooltip keeps the full name), through an opt-in `compact`
+prop on `MilestoneCombobox.vue`; what remains: a row whose milestone
+name is too short to give up the space may put the id on a second
+line; (2) the extra line costs 20 px, not 30; (3) the owner's two
+lines verbatim; (4) the hidden tag's pin and mutant; (5) the exemption
+mutant split in two rows; (6) a G3-alone mutant and the milestone-name
+band check in task 5.3; (7) the real id's width logged per screen
+width. THE MASTER'S ZONE GRANT: `MilestoneCombobox.vue`'s `compact`
+prop (default off, only the report's sub row passes it) belongs to
+this change: no open change owns the milestones zone today; the
+record's BLOCKED question to the owner is thereby moot. A fold lane
+applies the seven verbatim; round 2 stays on opus.
