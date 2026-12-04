@@ -58,7 +58,8 @@ re-read at opening.
       ADDED; plugins ADDED x4; web-ui-defects MODIFIED and ADDED), and on
       the zones' order. It re-reads the cited lines against the tree
       (`custom_matcher.go:201`, `:290` to `:296`; `custom_patterns.go:313`;
-      `host.go:779` to `:807`; `routes.go:281` to `:306`, `:799` to
+      `host.go:779` to `:807` (the adapter, since removed, and the block,
+      now `:822` to `:839`); `routes.go:281` to `:306`, `:799` to
       `:808`; `scope.go:87`; `scripts/check-org-scope.sh`). It ruled Q-R1
       to Q-R8 (design 8), none BLOCKED, and its FIX-FIRST round 1 is
       folded (the header), as is its re-review's round 2 (the header;
