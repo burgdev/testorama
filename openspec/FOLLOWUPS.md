@@ -4770,3 +4770,16 @@ next free slot: the opus spec review of fix-server-red-set. Lane 3 of the
 db-template change through its fix round (4084fcdc: the three sites
 routed, 21 copy sites, only Postgres twins still migrating); the
 change's docs lane open (b0aa1ea4). Six at the cap.
+
+## Opus confirms the layout spec (2026-12-04, 01:55)
+
+THE LAYOUT SPEC: OPUS CONFIRMS APPROVED (227d8747; the record
+`_work/briefs/spec-review-repo-layout.round3.md`): the fallback's
+verdict and its four rulings hold (the gate regex, `sdk/README.md`, seven
+violations, the two-mode index pin); one note for the code review (the
+extract's throwaway `.git` cleaned before the next check: a loud false
+failure otherwise), already covered by the GLM review's extract-mode
+mutants. THE LANDING now holds for the owner's NOTICE wording alone
+(the licence exception sentence for the dropped SDK in NOTICE, README,
+SECURITY and PRODUCT.md). The server-red-set spec's opus review
+dispatched into the freed slot.
