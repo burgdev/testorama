@@ -1108,7 +1108,7 @@ line is written, and so are `custom_matcher.go:201` and `:290-296`,
 `overrides.go` citation was one line low since 30c9c974, which also
 shifted `custom_matcher.go` by one line and `defect_merge.go` by two to
 four; RE-READ AT ZONE T'S OPENING, 2026-12-03, every citation above
-corrected in the commit that uses it), and `host.go:779-807`; a shifted
+corrected in the commit that uses it), and `host.go:779-807` (the block now `:822-839`); a shifted
 citation is corrected in the design in the same commit as the code that
 uses it.
 
