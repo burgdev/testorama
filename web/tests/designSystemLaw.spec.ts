@@ -32,7 +32,8 @@
  * zero waivers per law, with no known list to land on; a growth check
  * reads the base's list (skipped, never green, where the base cannot be
  * read or holds no list); the closeout pins that no known file carries
- * an anatomy entry and prints the page views still to be listed.
+ * an anatomy entry and ASSERTS, since task 5 (2026-12-04), that the two
+ * lists equal the set of page views: a view in neither list fails.
  */
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
@@ -41,7 +42,7 @@ import { join, relative } from 'node:path'
 import { allureIcons } from '@allurereport/web-components/core'
 import { ANATOMY_LAW_IDS, LAW_IDS } from './designLaw/laws'
 import { ANATOMY_EXEMPT, KEPT_FILES, L28_LICENSED_FILES, MIGRATED_VIEWS } from './designLaw/migratedViews'
-import { runLaw, violationsOf, waivedCountOf, reachOf, missingSince, migratedPaths, type Files, type LawContext, type Violation } from './designLaw/scan'
+import { runLaw, violationsOf, waivedCountOf, reachOf, missingSince, closeoutGaps, migratedPaths, type Files, type LawContext, type Violation } from './designLaw/scan'
 
 const webRoot = join(import.meta.dirname, '..')
 
@@ -600,12 +601,6 @@ describe('the anatomy laws, scoped to the migrated views (L26 to L36)', () => {
   })
 })
 
-/** task 5 turns this on: until then the list-equals assertion is the
- *  change's open task, printed as the views still missing, and never a
- *  ratchet (the missing set is not pinned: a lane adds its views without
- *  touching this file) */
-const CLOSEOUT_ASSERTS_THE_LIST = false
-
 describe('the anatomy closeout (L26 to L36): no known entry, and the list against the page views', () => {
   it('no known/<slice>.json carries an entry or a waiver for L26 to L36 (the lists are empty and stay empty)', () => {
     const offenders: string[] = []
@@ -635,22 +630,31 @@ describe('the anatomy closeout (L26 to L36): no known entry, and the list agains
     expect(KEPT_FILES.filter((x) => x.reason.trim().length < 20).map((x) => x.path)).toEqual([])
   })
 
-  it('MIGRATED_VIEWS plus ANATOMY_EXEMPT equals the page views (printed as the open tasks until task 5 turns the assertion on)', (ctx) => {
+  it('the closeout\'s comparison, both ways: a page view in neither list is named missing; a listed path that is no page view is named unknown; equal lists name nothing', () => {
+    // until task 5 this gate printed the missing set and skipped; task 5 (2026-12-04) turned the assertion on
+    expect(closeoutGaps(['a', 'b', 'c'], ['a'], ['b'])).toEqual({ missing: ['c'], unknown: [] })
+    expect(closeoutGaps(['a'], ['a'], ['zz'])).toEqual({ missing: [], unknown: ['zz'] })
+    expect(closeoutGaps(['a', 'b'], ['b', 'a'], [])).toEqual({ missing: [], unknown: [] })
+    // the order of the inputs is no fact: sorted outputs
+    expect(closeoutGaps(['c', 'b', 'a'], ['c'], ['a'])).toEqual({ missing: ['b'], unknown: [] })
+  })
+
+  it('MIGRATED_VIEWS plus ANATOMY_EXEMPT equals the page views (the assertion is ON since task 5: a view in neither list fails the gate)', () => {
     const { views, routed } = pageViews()
     const pages = [...new Set([...views, ...routed])].sort()
-    const listed = new Set([...MIGRATED_VIEWS.map((v) => v.path), ...ANATOMY_EXEMPT.map((x) => x.path)])
-    const missing = pages.filter((p) => !listed.has(p))
-    say(
-      [
-        `[design-law] the anatomy's open tasks: ${missing.length} of ${pages.length} page view(s) not yet in MIGRATED_VIEWS or ANATOMY_EXEMPT${CLOSEOUT_ASSERTS_THE_LIST ? '' : ' (the assertion is off until task 5)'}:`,
-        ...missing.map((p) => `    ${p}`),
-      ].join('\n'),
+    const gaps = closeoutGaps(
+      pages,
+      MIGRATED_VIEWS.map((v) => v.path),
+      ANATOMY_EXEMPT.map((x) => x.path),
     )
-    if (!CLOSEOUT_ASSERTS_THE_LIST) {
-      ctx.skip(`${missing.length} page view(s) still to list: printed above (task 5 turns the assertion on)`)
-    }
-    expect(missing, 'page views in neither list').toEqual([])
-    expect([...listed].filter((p) => !pages.includes(p)), 'listed, but no page view').toEqual([])
+    say(
+      `[design-law] the anatomy's closeout: ${pages.length} page view(s); ${MIGRATED_VIEWS.length} migrated, ${ANATOMY_EXEMPT.length} exempt; ${gaps.missing.length} missing, ${gaps.unknown.length} unknown`,
+    )
+    expect(
+      gaps.missing,
+      'page views in neither list (a view on the anatomy joins MIGRATED_VIEWS in its lane\'s commit; a deliberate non-page joins ANATOMY_EXEMPT with its reason)',
+    ).toEqual([])
+    expect(gaps.unknown, 'listed, but no page view').toEqual([])
   })
 })
 

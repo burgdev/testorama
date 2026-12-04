@@ -12,7 +12,10 @@
  *                    growth check (missingSince, in scan.ts) fails when
  *                    a path leaves it.
  *   ANATOMY_EXEMPT   the deliberate non-pages (design 9), each with its
- *                    reason. The closeout counts them.
+ *                    reason. The closeout counts them: since task 5
+ *                    (2026-12-04) MIGRATED_VIEWS plus ANATOMY_EXEMPT is
+ *                    ASSERTED to equal the set of page views, so a view
+ *                    in neither list fails the gate (designSystemLaw.spec.ts).
  *   KEPT_FILES       the files inside a zone that no anatomy law reads,
  *                    each with its reason.
  *
@@ -106,7 +109,10 @@ export const MIGRATED_VIEWS: readonly MigratedView[] = [
 /**
  * ANATOMY_EXEMPT: the deliberate non-pages (design 9), each with its
  * reason. None is a product page in the anatomy's sense, so none is
- * read by the laws and none is ever a MIGRATED_VIEWS entry.
+ * read by the laws and none is ever a MIGRATED_VIEWS entry. The one
+ * exception to "non-page" is the last entry: the report IS a product
+ * page (the Workspace master the primitives were cut from) and is
+ * exempt by the pixel gate's verdict, not by nature (task 5, 2026-12-04).
  */
 export const ANATOMY_EXEMPT: readonly { path: string; reason: string }[] = [
   {
@@ -160,6 +166,12 @@ export const ANATOMY_EXEMPT: readonly { path: string; reason: string }[] = [
     path: 'web/src/views/CompareEntryView.vue',
     reason: 'compare-results, the compare front door: a URL mapping onto the shell (router.replace); the page it hosts, CompareResultsView.vue, is lane D\'s to migrate and is no exemption (design 9)',
   },
+  {
+    // task 5 (2026-12-04), the master's ruling on lane E's drop-out: the
+    // one exempt PRODUCT page, by the pixel gate's verdict (design 11, R2)
+    path: 'web/src/views/TestRunReportView.vue',
+    reason: 'testrun-report, the Workspace master the primitives were cut from: lane E DROPPED OUT on its pixel gate (2026-12-04), its run id fitting no head line (58px free against 88 needed at 1440 on the parity run, 82 at 390), and the head is not redesigned in this change (the owner\'s head-room ruling is owed); the report keeps Allure parity (design 9), its three pixel-equal swaps wait on fix-report-anatomy, and no anatomy law reads it',
+  },
 ]
 
 /** the awesome report's own anatomy: Allure parity (AGENTS.md rule 6;
@@ -198,11 +210,11 @@ export const KEPT_FILES: readonly { path: string; reason: string }[] = [
   })),
   {
     path: 'web/src/components/report/ResultDefectsTab.vue',
-    reason: 'the report\'s own tab: its tab-internal TorFilter (:349) and its .rdt-chip capitalize (:615) are lane E\'s named swaps, tasks and never law findings (design 3)',
+    reason: 'the report\'s own tab: its tab-internal TorFilter (:349) and its .rdt-chip capitalize (:615) were lane E\'s named swaps and are never law findings (design 3); lane E dropped out and the report view is ANATOMY_EXEMPT since task 5, so no reach holds this file today',
   },
   {
     path: 'web/src/components/report/RunOverviewView.vue',
-    reason: 'the report\'s overview title (.ov-title, an h2 at xl): a parity ruling the requirement scopes out (design 9), and its .ov-verdict capitalize (:436) is lane E\'s named swap',
+    reason: 'the report\'s overview title (.ov-title, an h2 at xl): a parity ruling the requirement scopes out (design 9), and its .ov-verdict capitalize (:436) was lane E\'s named swap (E dropped out: the report view is ANATOMY_EXEMPT since task 5, so no reach holds this file today)',
   },
   {
     path: 'web/src/components/defects/compare/CompareFilterBar.vue',
@@ -288,7 +300,7 @@ export const L32_LICENSED_FILES: readonly { path: string; reason: string }[] = [
   },
   {
     path: 'web/src/views/TestRunReportView.vue',
-    reason: 'the report\'s view file: its own two rules at --tor-text-min (.rp-rtests-h and the element-less .rp-defect-state), the report\'s internals, which lane E\'s four swaps leave alone (design 3, row L32)',
+    reason: 'the report\'s view file: its own two rules at --tor-text-min (.rp-rtests-h and the element-less .rp-defect-state), the report\'s internals (design 3, row L32); the view is ANATOMY_EXEMPT since task 5 (lane E dropped out), so the entry licenses nothing today and stands for the follow-up that migrates it',
   },
 ]
 

@@ -1818,6 +1818,24 @@ export function missingSince(baseText: string, workingText: string, exists: (pat
   return gone
 }
 
+/** THE CLOSEOUT'S PURE COMPARISON (add-ui-page-anatomy task 5, 2026-12-04:
+ *  the assertion is ON): the page views in neither list (`missing`) and
+ *  the listed paths that are no page view (`unknown`), both sorted.
+ *  Until task 5 the gate printed the missing set and skipped; a gap in
+ *  either direction fails the gate now. The unit tests pin both. */
+export function closeoutGaps(
+  pages: readonly string[],
+  migrated: readonly string[],
+  exempt: readonly string[],
+): { missing: string[]; unknown: string[] } {
+  const listed = new Set([...migrated, ...exempt])
+  const pageSet = new Set(pages)
+  return {
+    missing: [...pageSet].filter((p) => !listed.has(p)).sort(),
+    unknown: [...listed].filter((p) => !pageSet.has(p)).sort(),
+  }
+}
+
 /** every law id, in order: the ratchet's (L1 to L25) and, beside them,
  *  the page anatomy's (L26 to L36, never inside the ratchet loop) */
 export { ANATOMY_LAW_IDS, LAW_IDS } from './laws'
