@@ -19,6 +19,7 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // TestInternalErrBusyMapsTo503: the busy class surfaces as 503 with a
@@ -48,14 +49,11 @@ func TestInternalErrBusyMapsTo503(t *testing.T) {
 func TestAttachmentLaneRetriesBusyThrough(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "busy.db"))
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, dir, "busy.db"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	foreign, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "busy.db")+
 		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(2000)&_pragma=foreign_keys(ON)")
 	if err != nil {

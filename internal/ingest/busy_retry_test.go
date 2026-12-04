@@ -20,6 +20,7 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // captureBusy517 produces a REAL driver busy error (SQLITE_BUSY_SNAPSHOT,
@@ -58,17 +59,18 @@ func captureBusy517(t *testing.T, victim, foreign *sql.DB) error {
 	return werr
 }
 
+// busyRetryDBs hands back the service's database and a second, foreign
+// connection on the same file: a copy of the template the binary migrated
+// once (openspec add-db-template-fixture, design 6, the second
+// connection on the copy's path), opened through db.Open with no Migrate.
 func busyRetryDBs(t *testing.T) (*db.DB, *sql.DB) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "busy.db")
+	path := dbtemplate.Copy(t, t.TempDir(), "busy.db")
 	d, err := db.Open(context.Background(), "sqlite://"+path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	foreign, err := sql.Open("sqlite", "file:"+path+
 		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(2000)&_pragma=foreign_keys(ON)")
 	if err != nil {
@@ -173,14 +175,11 @@ func TestRetryOnBusyContextCancel(t *testing.T) {
 func TestBatchWaitsForForeignWriter(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "busy.db"))
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, dir, "busy.db"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatalf("storage: %v", err)

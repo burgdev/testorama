@@ -475,7 +475,7 @@ edited by any task.
       with their logs' names and probe lines; the owner's answer on
       the record. Never decided in the lane: the reading is put to
       the owner with its table.
-- [ ] 4. LANE 2, AUTH AND INGEST (zones A and I; design 10; runs
+- [x] 4. LANE 2, AUTH AND INGEST (zones A and I; design 10; runs
       beside lane 1, two at a time): per package, (a) THE BEFORE
       READING (the alone command under 60 m, the sibling lane's
       ceiling, never 30 m: the sibling's evidence leg read both (13.9
@@ -508,6 +508,197 @@ edited by any task.
       `TestAttachmentLaneRetriesBusyThrough`, `TestTransformDoesNotHoldWriter`)
       pass unchanged on a copy's path; O10, the readings recorded;
       THE ROWS, as task 2 says, per package.
+      (DONE 2026-12-03, in the clone `$TMPDIR/dbt-ai-clone`, the routing
+      in one commit on e9314ebc (`9a1ab335`, the bot's) and this note in
+      the commit after it; the before readings from a pristine clone of
+      the starting sha, `$TMPDIR/dbt-ai-base`; the report
+      `_work/briefs/impl-db-template-auth-ingest.report.md`, every log
+      under `$TMPDIR/dbt-ai-logs/`.) (d) THE LEAVING READING IS OWED to
+      the master's window: it holds both slots and wants the manifest's
+      rows removed in a committed-tree clone and a second battery started
+      first in another; the lane took it not. WHAT LANDED: ten
+      `dbtemplate.Copy` sites in the round's commit, twelve after FIX
+      ROUND 1 and thirteen after FIX ROUND 2 below, each opened through
+      `db.Open` with no
+      Migrate. Zone A: `testDB` (`store_test.go`; `mwEnv`, `newRSEnv` and
+      `newBearerTestEnv` follow it) and a new `dbtemplate_main_test.go`
+      (`package auth`). Zone I: `newBareService` (`service_test.go`),
+      `newTransformService` and `TestTransformDoesNotHoldWriter`
+      (`transform_tx_test.go`), `metricsService`
+      (`metrics_commit_test.go`), `ingestWorld`
+      (`profile_harness_test.go`), `busyRetryDBs` and
+      `TestBatchWaitsForForeignWriter` (`busy_retry_test.go`),
+      `TestAttachmentLaneRetriesBusyThrough` (`busy_attachment_test.go`),
+      `TestTier3CommitProbe` (`commit_probe_test.go`, its env gate kept)
+      and a new `dbtemplate_main_test.go` (`package ingest`);
+      `owner_shape_seed_test.go` untouched. One `Migrate` call remains
+      in the two packages' tests: the seeder's (`owner_shape_seed_test.go`,
+      its product). THE ORACLES:
+      O5 by pid, green per package (`o5-auth.log`: the build line names
+      pid 481801, the root gone after the exit, no root naming the pid;
+      `o5-o7-ingest.log`: pid 480963, the same; the after readings name
+      their pids 732765 and 774357, 0 roots after); O7 green, unchanged:
+      the three foreign-writer tests BEFORE (`o7-before-ingest.log`, the
+      base) 24.55, 16.36 and 18.29 s, AFTER (`o5-o7-ingest.log`) 17.04 s
+      (the first asker, the one build), 1.34 s and 0.65 s; the routed
+      families by name green through the devtool (auth, the 76 tests
+      reaching `testDB`: `ok ... 970.174s`; ingest, the 153 reaching the
+      five roots: `ok ... 581.340s`); O10, each suite green: the after
+      readings. THE READINGS (design 8: `just testf '.' './internal/<pkg>
+      -v' 60m`, a hand-taken slot, the probe on both sides, the clock
+      beside it; the 3.7 method over each `-v` log, lane 1's
+      `analyze.sh`): auth BEFORE of record `before-auth-2.log`
+      (`e9314ebc`): probes 9.2 and 49.1, the clock 4078 MHz at the start
+      then 600 to 2200, `ok ... 2004.840s` (33.4 min, 134 tests), the
+      migration's floor 6.0 to 6.5 s, the cluster [5, 16) s 52 tests,
+      mean 11.2 s, 29.0 percent of the wall; auth AFTER `after-auth.log`
+      (`9a1ab335`): probes 27.9 and 13.9, the clock 1100 to 2000 MHz,
+      `ok ... 548.321s` (9.1 min, 134 tests), the cluster gone (89 tests
+      under 0.5 s; the 10 in [6, 20) s each named: the first asker's
+      build, the two unrouted z7 tests, seven of the package's own
+      bcrypt, rate-window and JWT work); 3.66x. ingest BEFORE
+      `before-ingest.log` (`e9314ebc`): probes 35.3 and 7.3, the clock
+      700 to 3000 MHz, `ok ... 1561.919s` (26.0 min, 191 pass, 3 skip by
+      their own gates), the migration's cluster tight at 5.5 to 7.0 s (84
+      tests), the cluster [5, 12) s 134 tests, mean 7.2 s, 61.4 percent
+      of the wall (3.7's reading for triage: 56); ingest AFTER
+      `after-ingest.log` (`9a1ab335`): probes 6.0 and 47.8, the clock
+      2900 falling to 1000 MHz, `ok ... 219.642s` (3.7 min), the cluster
+      gone (135 tests under 0.5 s; the 5 in [5, 12) s each named); 7.1x.
+      A first before-auth (`before-auth.log`, 47.9 min at 400 to 800 MHz,
+      its own AFTER probe line lost to the lane's error and a by-hand
+      59.8 percent nine minutes after) is superseded; a first
+      before-ingest was refused by its BEFORE probe (56.6 percent) and
+      stopped in its compile. THE BOX: every cpu in the `powersave`
+      governor all evening (A3 says never), the busy cores at 400 to 3000
+      MHz of 4700 under a 64 W package limit (the throttle count 6438 at
+      19:45, 6741 at 22:30; the cores at 60 to 64 C), which the probe
+      cannot see; every reading's log carries its clock lines, and
+      `clock.log` the box every 30 s. The master carried it to the owner
+      at about 19:50. A COUNT THE DESIGN MISSED: a test that builds an
+      env per subtest paid a migration per subtest;
+      `TestRSJWTValidationMatrix` runs 21 subtests through `newRSEnv`,
+      11.8 to 12.4 s a cell before and 0.39 to 0.44 s after (280.5 s to
+      10.4 s); auth ran about 180 to 240 migrations a run, not its 76
+      tests' worth. THE GATES: `go vet` on both packages 0; gofmt 0
+      files; the suites green (the after readings); `just lint` RED once
+      by the lane's own G301 (`os.MkdirAll(dir, 0o755)` in `ingestWorld`,
+      counted 40 against 39) and GREEN after the fix (`0o750`, the
+      test's own directory): `lint-baseline: green: 565 findings in 59
+      keys, none above the baseline`; the vocabulary gate (3048 files);
+      0 em-dashes on the added lines; the openspec validate (its line in
+      the report). WHERE THE SPEC WAS SILENT, the lane's decisions for
+      the review: (1) `ingestWorld` takes a directory its caller has not
+      made (the open made it); the routed helper makes it before the
+      copy, `0o750`; (2) the ingest `TestMain` sits in `package ingest`
+      (a binary has one; either test package could carry it); (3) TWO
+      FILES THE DESIGN DID NOT KNOW, flagged by the round outside zones
+      A and I and ROUTED IN FIX ROUND 1 (the review's item 1):
+      `internal/auth/lint_resources_z7_internal_test.go` and
+      `internal/ingest/lint_resources_z7_internal_test.go`
+      (`5fbabdcc`, the lint debt's Z7 wave, after the design's tree),
+      whose `z7DB` opens and migrates a fresh file for five tests
+      (auth's `TestRevokeAllForUserProceedsOnRowsErr` and
+      `TestLintResourcesWrappedCauses`; ingest's
+      `TestRefIndexForKeepsHighWaterOnRowsErr`,
+      `TestMaintainTestRunCasesSkipsCaseListOnRowsErr` and
+      `TestReplacementFailsBatchOnSupersededWalkErr`, all three through
+      `z7Service`): no import cycle stood in their way (internal/db
+      imports neither package); with item 1 landed
+      the design's counts read 84 of 138 and 156 of 194 today (its way:
+      `^func Test` without the `TestMain` the routing added; round 2's
+      file carries the six); (4) a
+      reading refused by its BEFORE probe is stopped at once and written
+      not read; `driver.sh` applies the letter (three probe samples
+      under 50 to admit, a retry while the log says refused or owed a
+      repeat). THE REVIEW follows: a fresh-context GLM review under the
+      owner's ruling of 2026-12-03; its mutation pointers are in the
+      report.
+      (FIX ROUND 1, 2026-12-03, the review of record
+      `_work/briefs/code-review-db-template-auth-ingest.round1.md`,
+      FIX-FIRST on ONE item: the two z7 files JOIN the routing. The
+      reviewer's exact patch (`$TMPDIR/rv-dbtai-logs/m4-z7.patch`)
+      applied verbatim in the clone: `z7DB` in both packages takes its
+      file from `dbtemplate.Copy(t, t.TempDir(), "z7.db")` and opens it
+      through `db.Open` with no `Migrate` (auth's file drops its
+      `path/filepath` import; each gains the helper's); twelve
+      `dbtemplate.Copy` sites; `grep -n "\.Migrate("` over the two
+      packages' tests returns ONE line, the seeder's. THE FIVE TESTS BY
+      NAME through the devtool, `-v`, under upstream's compile slot:
+      `fix1-z7-ingest.json`: the build line names pid 1197988,
+      `TestRefIndexForKeepsHighWaterOnRowsErr (12.70s)` (the first
+      asker, the one build), `TestMaintainTestRunCasesSkipsCaseListOnRowsErr (0.50s)`,
+      `TestReplacementFailsBatchOnSupersededWalkErr (0.55s)`,
+      `ok ... 14.928s`; `fix1-z7-auth.json`: pid 1199501,
+      `TestRevokeAllForUserProceedsOnRowsErr (21.98s)` (the build),
+      `TestLintResourcesWrappedCauses (0.01s)` (18.77 s in the after
+      reading), `ok ... 23.081s`; no root names either pid after the
+      exit. THE FAMILIES once each (`fix1-family-auth.log`, 79 names
+      run: the 78 and one no-database test the lane's grep credited:
+      `ok ... 627.072s`; `fix1-family-ingest.log`: the lane's name list
+      came out EMPTY (an awk reserved word), so the empty pattern ran
+      the WHOLE package, 194 tests, `ok ... 265.251s`, a superset of the
+      156: recorded as the accident it was). THE GATES: `go vet` on both
+      packages 0 (`fix1-vet.log`); gofmt 0 files; `just lint` green
+      with the round's own count, the fold adding no finding
+      (`fix1-lint.log`: `lint-baseline: green: 565 findings in 59 keys,
+      none above the baseline`); the vocabulary gate (3050 files); 0
+      em-dashes on the added lines. A THIRD FILE THE DESIGN DID NOT
+      KNOW, upstream only at `1612477d` (fix-lint-context wave 4, Z7)
+      and so in neither the round's clone nor this brief:
+      `internal/auth/context_detach_test.go`, whose `openRecordedDB`
+      (`:96`; `db.Open` at `:101`, `Migrate` at `:106`) feeds six tests
+      (`TestSessionTouchRunsDetachedFromRequest`,
+      `TestSessionReapRunsDetachedFromRequest`,
+      `TestIdleReapRunsDetachedFromRequest`,
+      `TestKeyTouchRunsDetachedFromRequest`,
+      `TestKeyLookupRunsOnTheRequestContext`,
+      `TestMiddlewareKeyLaneHandsTheRequestContext`): the same shape
+      (a plain fresh migration, then its pools rebuilt over the file's
+      path), routable by the same three-line fold; flagged in the report
+      with the exact lines, not touched here. The design's and the
+      task's own lines for items 2 and 3 (zones A and I, task 4's (b))
+      are the master's folds in the worktree; the exact replacement
+      lines are in the report's FIX ROUND 1.)
+      (FIX ROUND 2, 2026-12-03, the re-read of record
+      `_work/briefs/code-review-db-template-auth-ingest.round2.md`:
+      APPROVED-WITH-FOLDS, the code standing; ONE count fold and the third
+      file joining. THE COUNT FOLD: the denominators above counted the
+      `TestMain` the routing itself added (round 1's grep, `^func Test`,
+      matches `func TestMain`); the design's way reads 132 and 194 at
+      round 1's tree, and the fold is applied. THE THIRD FILE: the clone
+      took origin's tip `a6fac78e` by a merge (`48305fb8`) to carry
+      `internal/auth/context_detach_test.go` (`1612477d`); its
+      `openRecordedDB` (`:98`) now takes its file from
+      `dbtemplate.Copy(t, t.TempDir(), "auth-context.db")` and opens it
+      through `db.Open` with no `Migrate` (its `path/filepath` import,
+      the old line's only use, gone; the helper's import after
+      `internal/model`); the recorded write pool is rebuilt over the
+      copy's path as before. Thirteen `dbtemplate.Copy` sites; ONE
+      `Migrate` call in the two packages' tests, the seeder's. THE SIX BY
+      NAME through the devtool, `-v`, on the merged tree:
+      `fix2-six-auth.log`: the build line names pid 1427479,
+      `TestSessionTouchRunsDetachedFromRequest (18.56s)` (the first
+      asker, the one build), `TestSessionReapRunsDetachedFromRequest (7.47s)`
+      and `TestIdleReapRunsDetachedFromRequest (12.09s)` (their own idle
+      windows), `TestKeyTouchRunsDetachedFromRequest (0.73s)`,
+      `TestKeyLookupRunsOnTheRequestContext (0.33s)`,
+      `TestMiddlewareKeyLaneHandsTheRequestContext (0.63s)`,
+      `ok ... 40.982s`; a first run the same (`fix2-six-auth.json`, pid
+      1418431, `ok ... 30.532s`); no "seam was never reached" line; no
+      root names either pid after the exit. THE FAMILIES once each on the
+      merged tree (which carries the auto-vacuum landing's `db.Open` DSN):
+      auth, 85 names (the 84 and the loose grep's one no-database
+      credit), `ok ... 411.579s` (`fix2-family-auth.log`); ingest, 156,
+      `ok ... 158.134s` (`fix2-family-ingest.log`). THE GATES: `go vet`
+      on auth 0; gofmt 0 files; `dev lint` (the merged tree's devtool,
+      in the compile slot) green against the lowered baseline
+      (`fix2-lint.log`: `lint-baseline: green: 405 findings in 46 keys,
+      none above the baseline`), 0 findings naming the three files; the
+      vocabulary gate (3061 files); 0 em-dashes. THE MERGE: the two
+      `lint_resources_z7_internal_test.go` files merged by themselves,
+      the auto-vacuum landing's DSN hunks beside this lane's, no shared
+      line; against the tip the tree differs by the lane's files alone.)
 - [ ] 5. LANE 3, DB, QUERY AND OPS (zones D, Q and O; design 8 and 10;
       starts when task 2 or task 4 has landed): (a) THE THREE BEFORE
       READINGS first, each the alone command under 60 m (the sibling's

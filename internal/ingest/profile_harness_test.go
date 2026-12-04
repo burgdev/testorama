@@ -65,6 +65,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
@@ -270,18 +271,23 @@ func buildProfileFixture(o profileOpts) profileFixture {
 
 // --- world construction ---------------------------------------------------
 
-// ingestWorld boots a fresh service (fresh sqlite + fs storage under
-// dir), optionally with the real triage stamp attached and its consumer
-// running — the server's initTriage shape, minus the HTTP plane.
+// ingestWorld boots a fresh service (a copy of the template the binary
+// migrated once under dir, plus fs storage; openspec
+// add-db-template-fixture, design 2), optionally with the real triage
+// stamp attached and its consumer running: the server's initTriage
+// shape, minus the HTTP plane.
 func ingestWorld(t *testing.T, dir string, stampOn bool) (*ingest.Service, *timedStorage, *db.DB, context.CancelFunc) {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	// The caller names a directory it has not made (a world's own
+	// subdirectory under the test's TempDir); the open made it before, the
+	// copy needs it first.
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatalf("world dir: %v", err)
+	}
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
-	}
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
 	}
 	fsSt, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {

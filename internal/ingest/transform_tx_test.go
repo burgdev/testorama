@@ -19,22 +19,22 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // newTransformService boots a bare service with the given declared
-// chain (newBareService's shape plus Options.Transforms).
+// chain (newBareService's shape plus Options.Transforms), its database a
+// copy of the template the binary migrated once (openspec
+// add-db-template-fixture, design 2): db.Open, no Migrate.
 func newTransformService(t *testing.T, ts ...Transform) (*Service, *storage.FS, string) {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatalf("open storage: %v", err)
@@ -76,14 +76,11 @@ func (b *blockingTransform) Apply(ctx context.Context, results []model.Result) e
 func TestTransformDoesNotHoldWriter(t *testing.T) {
 	dir := t.TempDir()
 	ctx0 := context.Background()
-	d, err := db.Open(ctx0, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := db.Open(ctx0, "sqlite://"+dbtemplate.Copy(t, dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx0); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatalf("open storage: %v", err)
