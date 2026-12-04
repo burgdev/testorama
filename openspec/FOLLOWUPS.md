@@ -4923,3 +4923,25 @@ read about twenty minutes ahead of the box; the box read 04:07 at this
 beat. The box: load 4.9 under the three lanes, the governor still
 `powersave`, the demo 200, the inhibitor held, the tree clean and
 pushed.
+
+## R9b's opus UI review on the landed tree: FIX-FIRST (2026-12-04, 04:20)
+
+OPUS (7ba27be2; the record `_work/briefs/ui-review-plugin-supplied-rules.round3.md`;
+36 screenshots under `$HOME/.tmp-ci/ui-r9b/shots/`, taken on a COPY of
+the demo on :8671 with two rules plugins loaded, the demo binary and a
+database backup; :8670 and the worktree untouched): FIX-FIRST on four
+P1 (a proposed row's plugin id shrunk to one character at 1440, so two
+plugins' rows look identical; the `Matched` count clipped by 8 px on
+auto-merged rows, a regression since round 2; the switch and Accept
+throwing keyboard focus to the body) and five P2 (the collapsed summary,
+`Save` for `Accept` in the breadth confirm, a viewer's tooltip, focus
+after a revoke confirm, revoked rows above live ones). Checked correct:
+the ids law, the accept flow, the held proposal's 409 inline, the
+breadth confirm at 100 percent landing, *released* never dismissed,
+true counts on switch-on, the viewer state, focus rings, reduced
+motion. THE MASTER'S RULING for P1-1, to stand in design 10: proposals
+grouped by plugin, the plugin's id once per group under the display
+law, only the key on each row. A sonnet UI fix round open on the
+landed tree (fix round 4), then the opus UI re-review and the code
+re-check. ROUTED to the micro change: the standalone chip at 11 px, the
+human Edit button losing focus as Accept did.
