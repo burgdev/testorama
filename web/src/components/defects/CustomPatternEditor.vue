@@ -27,7 +27,10 @@
  * plugin-origin row (a deleted proposal returns at the plugin's next
  * start; the verb that keeps it away is revoke, in the section). The
  * 409 pattern-not-a-proposal (a second accept, a row that moved on)
- * reads in product words and the section re-reads (`refresh`).
+ * reads in product words and the section re-reads (`refresh`). Every
+ * confirm verb says Accept in this mode (round 3's P2-6: the breadth
+ * strip read "Save"); Escape cancels the editor (the strips own their
+ * Esc first) and the section returns focus to the row's Accept.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useToastStore } from '@/stores/toast'
@@ -94,6 +97,9 @@ const isAccept = computed(() => props.pattern?.lifecycle === 'proposed' || props
 const isPluginRow = computed(() => !!props.pattern && isPluginOrigin(props.pattern))
 /** the verb's words for the commit, by mode */
 const commitVerb = computed(() => (isAccept.value ? 'Accept pattern' : isEdit.value ? 'Save pattern' : 'Create pattern'))
+/** the breadth confirm's verb: the same act's word in every strip (round
+ *  3's P2-6: "Save the broad pattern" under an Accept pattern) */
+const breadthVerb = computed(() => (isAccept.value ? 'Accept the broad pattern' : 'Save the broad pattern'))
 
 const draftMsg = ref('')
 const draftTrace = ref('')
@@ -381,6 +387,17 @@ const deleteCopy = computed(() =>
   releaseSentence(props.pattern?.matchCount ?? 0, standalone.value),
 )
 
+/** Esc cancels the ACCEPT editor (round 3's P1-4: the section returns
+ *  focus to the row's Accept). The strips own their own Esc and stop it
+ *  before it climbs here; the create and edit editors keep the stack's
+ *  Esc, which is not this law's. */
+function onKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !isAccept.value) return
+  e.preventDefault()
+  e.stopPropagation()
+  emit('cancel')
+}
+
 /** U8: the dedup row's display id (never the raw ULID in the message) */
 const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.value) : ''))
 </script>
@@ -389,6 +406,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
   <div
     class="cpe"
     data-testid="custom-pattern-editor"
+    @keydown="onKeydown"
   >
     <p
       v-if="isAccept"
@@ -586,7 +604,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
       label="Confirm the pattern breadth"
       testid="custom-pattern-breadth-confirm"
       :copy="breadthConsequence"
-      verb="Save the broad pattern"
+      :verb="breadthVerb"
       verb-testid="custom-pattern-breadth-confirm-ok"
       primary
       :busy="saving"

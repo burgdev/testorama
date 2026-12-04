@@ -31,6 +31,19 @@
  *   words and POSTs .../revoke; Delete is ABSENT on every plugin-origin
  *   row (the mutant: a Delete verb rendered there is red); accepted and
  *   revoked plugin rows stay in the main list with their provenance.
+ * - THE GROUP IS BY PLUGIN (FIX ROUND 4: the master's ruling on the opus
+ *   UI review of record, round 3, P1-1): one sub-row per plugin carries
+ *   the plugin's id ONCE (whole; the same id on its title) and its
+ *   count; a row's badge is the KEY alone (two plugins may share a key:
+ *   the group tells them apart); no author line on a row. Line 2 WRAPS,
+ *   it never clips (P1-2). The FOCUS LAW (P1-3, P1-4, P2-8): the switch
+ *   stays focusable while its flip is in flight; Accept opens with focus
+ *   on the editor's message field, Cancel or Escape returns to the row's
+ *   Accept, a landed accept or a confirmed revoke lands on the next
+ *   proposal's Accept, never the body. P2-5 the byline counts before it
+ *   explains; P2-6 the breadth confirm says Accept in accept mode; P2-7
+ *   a disabled switch's title is its reason; P2-9 tombstones follow the
+ *   live rows.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -281,6 +294,49 @@ describe('CustomPatternEditor (the light customs editor)', () => {
     await flushPromises()
     const posted = calls().find((c) => c.path.endsWith('/custom-patterns') && c.method === 'POST')
     expect(posted!.body).toMatchObject({ confirmBreadth: true })
+  })
+
+  it('FIX ROUND 4 (P2-6): the breadth confirm says Accept in accept mode (every strip the same act\u2019s word), Save outside it', async () => {
+    apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path.endsWith('/custom-patterns/preview') && opts?.method === 'POST')
+        return Promise.resolve({
+          data: {
+            messageRe: '', traceRe: '', total: 12, matched: 6, unowned: 1, owned: 5,
+            percent: 50, needsConfirm: true, sampleRids: [], historicalMatchCount: 0,
+          },
+        })
+      return Promise.resolve({ data: proposal() })
+    })
+    // accept mode: the proposal under the editor
+    const w = await mountEditor(proposal())
+    await w.find('[data-testid="custom-pattern-accept"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-pattern-breadth-confirm-ok"]').text()).toBe('Accept the broad pattern')
+    expect(w.find('[data-testid="custom-pattern-breadth-confirm"]').text()).toContain('Accepting makes you its author.')
+    w.unmount()
+    document.body.innerHTML = ''
+    // create mode: the verb stays Save
+    const c = await mountEditor(null)
+    await c.find('[data-testid="custom-pattern-msg-input"]').setValue('(?i).')
+    await c.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    expect(c.find('[data-testid="custom-pattern-breadth-confirm-ok"]').text()).toBe('Save the broad pattern')
+    c.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 4 (P1-4): Escape cancels the ACCEPT editor only; the create and edit editors keep the stack\u2019s Esc (not this law\u2019s)', async () => {
+    apiMock.mockResolvedValue({ data: row() })
+    const edit = await mountEditor(row())
+    await edit.find('[data-testid="custom-pattern-msg-input"]').trigger('keydown', { key: 'Escape' })
+    expect(edit.emitted('cancel')).toBeUndefined()
+    edit.unmount()
+    document.body.innerHTML = ''
+    const create = await mountEditor(null)
+    await create.find('[data-testid="custom-pattern-msg-input"]').trigger('keydown', { key: 'Escape' })
+    expect(create.emitted('cancel')).toBeUndefined()
+    create.unmount()
+    document.body.innerHTML = ''
   })
 
   it('the zero case gets its own sentence; the 13%-without-strong-confirm names the minimum-sample rule (round 3 P2)', async () => {
@@ -620,7 +676,24 @@ describe('CustomPatternsSection (the registry lane list)', () => {
 // ── the plugin proposals group (add-plugin-supplied-rules, task 6) ─────
 
 describe('CustomPatternsSection (the plugin proposals group)', () => {
-  function mountSection(rows: CustomPattern[], opts: { profile?: Record<string, unknown>; accept?: () => unknown } = {}) {
+  /** a second proposal of the same plugin (another key): the one that
+   *  FOLLOWS a row in its group, the focus laws' landing place */
+  function second(): CustomPattern {
+    return proposal({ id: 'cpt_01PROP2000000000000000000000', ruleKey: 'rule-2', contentHash: 'sha-2', messageRe: '^timeout in step 2$' })
+  }
+
+  /** Accept on a proposal through its editor: open, check, confirm (the
+   *  narrow answer: the plain strip arms) */
+  async function acceptProposal(w: Awaited<ReturnType<typeof mountSection>>, id: string) {
+    await w.find(`[data-testid="plugin-proposal-accept-${id}"]`).trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-accept"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-accept-confirm-ok"]').trigger('click')
+    await flushPromises()
+  }
+
+  function mountSection(rows: CustomPattern[], opts: { profile?: Record<string, unknown>; accept?: () => unknown; acceptGone?: boolean } = {}) {
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore()
@@ -633,6 +706,14 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
       if (path.endsWith('/custom-patterns/plugin-opt-ins') && method === 'GET') return Promise.resolve({ data: [] })
       if (path.endsWith('/custom-patterns') && method === 'GET') return Promise.resolve({ data: state.map((r) => ({ ...r })) })
       if (/\/custom-patterns\/[^/]+\/accept$/.test(path) && method === 'POST') {
+        // the row moved on under the editor (another tab accepted it):
+        // the refusal answers AND the next read shows it gone
+        if (opts.acceptGone) {
+          const gid = path.split('/').at(-2)!
+          const j = state.findIndex((r) => r.id === gid)
+          if (j >= 0) state[j] = { ...state[j]!, lifecycle: 'accepted', active: true, createdBy: 'someone-else', acceptedBy: 'someone-else' }
+          return Promise.reject(new ApiError(409, 'pattern-not-a-proposal', 'the pattern is not a proposal'))
+        }
         if (opts.accept) return opts.accept()
         const id = path.split('/').at(-2)!
         const i = state.findIndex((r) => r.id === id)
@@ -664,55 +745,76 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
       .then(() => w)
   }
 
-  it('the group holds the proposed and auto-merged rows in a TorSection on TorListRow, each with its badge, author line and CPT- id (the ULID display law)', async () => {
+  it('THE GROUP IS BY PLUGIN (FIX ROUND 4: the master\\u2019s ruling on round 3\\u2019s P1-1): one sub-row per plugin carries its id ONCE, whole, and its count; a row\\u2019s badge is the KEY alone, no author line, the author on the row\\u2019s title; the CPT- id under the display law', async () => {
     const w = await mountSection([
       row(),
       proposal(),
       proposal({ id: 'cpt_01MERGED00000000000000000000', ruleKey: 'rule-2', lifecycle: 'auto_merged', active: true, acceptedBy: 'user:admin', acceptedAt: now - 1000, matchCount: 4 }),
+      // a SECOND plugin sharing the key rule-1 (the review's scratch: two
+      // plugins whose rows looked identical on screen)
+      proposal({ id: 'cpt_01ACME00000000000000000000', proposedBy: 'plugin:acme.network.flaky-retries', createdBy: 'plugin:acme.network.flaky-retries', contentHash: 'sha-acme' }),
     ])
     const group = w.find('[data-testid="plugin-proposals"]')
     expect(group.exists()).toBe(true)
     expect(group.element.tagName).toBe('SECTION')
     expect(group.text()).toContain('Plugin proposals')
-    expect(group.find('[data-testid="tor-section-count"]').text()).toBe('2')
+    expect(group.find('[data-testid="tor-section-count"]').text()).toBe('3')
     // the rows are TorListRow (the primitive's root class), never a hand li
     const rows = w.findAll('[data-testid^="plugin-proposal-cpt_"]')
-    expect(rows).toHaveLength(2)
+    expect(rows).toHaveLength(3)
     for (const r of rows) expect(r.classes()).toContain('tor-list-row')
-    // the badge names the plugin id and the key; the id under the display law
-    const first = w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]')
-    const badge = first.find('[data-testid="plugin-proposal-badge-cpt_01PROP0000000000000000000"]')
-    expect(badge.text()).toBe('plugin rules.demo · rule-1')
-    // the badge may ellipsize on a long plugin id (a 350px pane): its whole
-    // text and the author line's ride the title (the display law's twin)
+    // ONE SUB-ROW PER PLUGIN, in the order the list first names them: the
+    // id once, WHOLE (a plugin id is not a ULID: the display law's cut
+    // never recasts it), the same whole id on its title; the count in the
+    // switch block's own words
+    const heads = w.findAll('.cps-pgroup-id')
+    expect(heads.map((h) => h.text())).toEqual(['rules.demo', 'acme.network.flaky-retries'])
+    expect(heads.map((h) => h.attributes('title'))).toEqual(['rules.demo', 'acme.network.flaky-retries'])
+    const demo = w.find('[data-testid="plugin-proposal-group-rules.demo"]')
+    const acme = w.find('[data-testid="plugin-proposal-group-acme.network.flaky-retries"]')
+    expect(demo.find('[data-testid="plugin-proposal-plugin-count-rules.demo"]').text()).toBe('1 waiting · 1 merged')
+    expect(acme.find('[data-testid="plugin-proposal-plugin-count-acme.network.flaky-retries"]').text()).toBe('1 waiting')
+    // each plugin's rows sit under its own sub-row, the list named by it
+    expect(demo.findAll('[data-testid^="plugin-proposal-cpt_"]').map((r) => r.attributes('data-testid'))).toEqual([
+      'plugin-proposal-cpt_01PROP0000000000000000000',
+      'plugin-proposal-cpt_01MERGED00000000000000000000',
+    ])
+    expect(acme.findAll('[data-testid^="plugin-proposal-cpt_"]').map((r) => r.attributes('data-testid'))).toEqual(['plugin-proposal-cpt_01ACME00000000000000000000'])
+    expect(demo.find('.cps-prows').attributes('aria-labelledby')).toBe(heads[0]!.attributes('id'))
+    // THE KEY ALONE is the badge (the two plugins share `rule-1`: the group
+    // tells them apart); the badge's whole provenance on its title
+    const badge = demo.find('[data-testid="plugin-proposal-badge-cpt_01PROP0000000000000000000"]')
+    expect(badge.text()).toBe('rule-1')
     expect(badge.attributes('title')).toBe('plugin rules.demo · rule-1')
-    expect(first.find('[data-testid="plugin-proposal-author-cpt_01PROP0000000000000000000"]').text()).toBe('author: plugin')
-    expect(first.find('[data-testid="plugin-proposal-author-cpt_01PROP0000000000000000000"]').attributes('title')).toBe('author: plugin')
+    expect(acme.find('[data-testid="plugin-proposal-badge-cpt_01ACME00000000000000000000"]').text()).toBe('rule-1')
+    // NO AUTHOR LINE on a row (at 350px it shrank to "author:…"): the
+    // sub-row names the author; the author rides the row's title with the
+    // plugin and the key
+    expect(w.find('[data-testid^="plugin-proposal-author-"]').exists()).toBe(false)
+    const first = demo.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]')
+    expect(first.attributes('title')).toBe('plugin rules.demo · rule-1 · author: plugin')
+    // the id under the display law
     const id = first.find('[data-testid="plugin-proposal-id-cpt_01PROP0000000000000000000"]')
     expect(id.text()).toBe('CPT-0000000')
     expect(id.attributes('title')).toBe('cpt_01PROP0000000000000000000')
     expect(first.text()).toContain('proposed')
-    expect(first.text()).toContain('matches nothing')
-    // the auto-merged row: the author is still the plugin, the switch's admin is named
-    const merged = w.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]')
-    // THE BADGE DROPS OFF MERGED ROWS (fix-micro-2026-12-04 item 6, the UI
-    // re-check's P2): on the merged row the chip's longer word, Matched N
-    // and the two verbs left the 350px pane no room for a whole key, and
-    // the shrunk badge painted a clip that read as a fragment ("· ru");
-    // the plugin id and the key ride the row's title instead
-    expect(merged.find('[data-testid="plugin-proposal-badge-cpt_01MERGED00000000000000000000"]').exists()).toBe(false)
-    expect(merged.attributes('title')).toBe('plugin rules.demo · rule-2')
-    // the proposed row keeps its badge and carries no row title of its own
-    expect(first.attributes('title')).toBeUndefined()
-    expect(merged.find('[data-testid="plugin-proposal-author-cpt_01MERGED00000000000000000000"]').text()).toBe('author: plugin · accepted by user:admin (the switch)')
+    // the auto-merged row KEEPS its key badge (the ruling puts the key on
+    // every row; line 2 wraps instead of clipping, P1-2), its count whole;
+    // the admin whose switch allowed the merge rides the title
+    const merged = demo.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]')
+    expect(merged.find('[data-testid="plugin-proposal-badge-cpt_01MERGED00000000000000000000"]').text()).toBe('rule-2')
+    expect(merged.find('[data-testid="plugin-proposal-matched-cpt_01MERGED00000000000000000000"]').text()).toBe('Matched 4')
+    expect(merged.attributes('title')).toBe('plugin rules.demo · rule-2 · author: plugin · accepted by user:admin (the switch)')
     expect(merged.text()).toContain('auto-merged')
-    expect(merged.text()).toContain('suggestions only')
+    // the lifecycle fact rides the chip's title (the note states it)
+    expect(first.find('[data-testid="plugin-proposal-state-cpt_01PROP0000000000000000000"]').attributes('title')).toBe('proposed · matches nothing until accepted')
     // the human's row stays in the main list, outside the group
     expect(w.find('[data-testid="custom-patterns-row-pat_01TEST"]').exists()).toBe(true)
     expect(group.find('[data-testid="custom-patterns-row-pat_01TEST"]').exists()).toBe(false)
-    // the byline counts the patterns apart from the proposals (guard 0 at
-    // the count itself: a proposal matches nothing, so it is no pattern)
-    expect(w.find('.cps-byline').text()).toBe('1 pattern · they match before generated signatures · 2 plugin proposals')
+    // the byline counts the patterns and the proposals apart, the counts
+    // BEFORE the explanation (round 3's P2-5: collapsed, the count is the
+    // only sign that proposals wait)
+    expect(w.find('.cps-byline').text()).toBe('1 pattern · 3 plugin proposals · they match before generated signatures')
     w.unmount()
     document.body.innerHTML = ''
   })
@@ -817,7 +919,7 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     document.body.innerHTML = ''
   })
 
-  it('a proposal row reads in two lines: the id and the pair alone on the first (the pair is the content the reader judges, never squeezed by a verb), the provenance and the verbs on the second', async () => {
+  it('a proposal row reads in two lines: the id and the pair alone on the first (the pair is the content the reader judges, never squeezed by a verb), the state, the key, the count and the verbs on the second', async () => {
     const w = await mountSection([
       proposal(),
       proposal({ id: 'cpt_01MERGED00000000000000000000', lifecycle: 'auto_merged', active: true, matchCount: 4 }),
@@ -830,12 +932,13 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
       const order = lines[1]!.findAll('.tor-list-row-part').map((p) => p.classes().find((c) => /^tor-list-row-(meta|actions|counts)$/.test(c)))
       expect(order, id).toEqual(['tor-list-row-meta', 'tor-list-row-actions'])
     }
-    // the provenance line, in order: the STATE chip first (FIX ROUND 1, the
-    // UI review's P0: a rule's lifecycle is visible on the row, never
-    // shrinking or truncating), then the badge (a PROPOSED row only: it
-    // drops off the merged row, fix-micro-2026-12-04 item 6), the author,
-    // the match count (auto-merged only, never truncating), the lifecycle fact
-    const expected = { cpt_01PROP0000000000000000000: ['cps-state', 'cps-prov', 'cps-author', 'cps-fact'], cpt_01MERGED00000000000000000000: ['cps-state', 'cps-author', 'cps-facts', 'cps-fact'] }
+    // the second line's members, in order: the STATE chip first (FIX ROUND
+    // 1, the UI review's P0: a rule's lifecycle is visible on the row, never
+    // shrinking), then the KEY (the master's ruling: the key on every row),
+    // then the match count (auto-merged only, never truncating). No author
+    // line and no lifecycle fact: the sub-row names the author, the note
+    // states the fact (FIX ROUND 4)
+    const expected = { cpt_01PROP0000000000000000000: ['cps-state', 'cps-prov'], cpt_01MERGED00000000000000000000: ['cps-state', 'cps-prov', 'cps-facts'] }
     const words = { cpt_01PROP0000000000000000000: 'proposed', cpt_01MERGED00000000000000000000: 'auto-merged' }
     for (const id of ['cpt_01PROP0000000000000000000', 'cpt_01MERGED00000000000000000000'] as const) {
       const meta = w.find(`[data-testid="plugin-proposal-${id}"]`).find('.cps-pmeta')
@@ -845,10 +948,11 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
       expect(state.text(), id).toBe(words[id])
       expect(state.classes().includes('on'), id).toBe(id.startsWith('cpt_01MERGED'))
       expect(state.attributes('title'), id).toBe(id.startsWith('cpt_01MERGED') ? 'auto-merged · gated: suggestions only, never attaches' : 'proposed · matches nothing until accepted')
+      expect(meta.find('.cps-prov').text(), id).toBe('rule-1')
     }
     const mergedMeta = w.find('[data-testid="plugin-proposal-cpt_01MERGED00000000000000000000"]').find('.cps-pmeta').text()
-    expect(mergedMeta.indexOf('Matched 4')).toBeGreaterThan(mergedMeta.indexOf('author: plugin'))
-    expect(mergedMeta.indexOf('Matched 4')).toBeLessThan(mergedMeta.indexOf('suggestions only'))
+    expect(mergedMeta.indexOf('rule-1')).toBeGreaterThan(mergedMeta.indexOf('auto-merged'))
+    expect(mergedMeta.indexOf('Matched 4')).toBeGreaterThan(mergedMeta.indexOf('rule-1'))
     w.unmount()
     document.body.innerHTML = ''
   })
@@ -863,9 +967,11 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     document.body.innerHTML = ''
   })
 
-  it('FIX ROUND 1 (the UI review): the badge\u2019s separator is its own span with the flex gap painting the spaces; the text and the title stay whole', async () => {
-    const w = await mountSection([proposal()])
-    const badge = w.find('[data-testid="plugin-proposal-badge-cpt_01PROP0000000000000000000"]')
+  it('FIX ROUND 1 (the UI review): the MAIN list\\u2019s provenance badge keeps its separator as its own span with the flex gap painting the spaces; the text and the title stay whole (a proposal\\u2019s badge is the key alone since FIX ROUND 4, no separator)', async () => {
+    const w = await mountSection([
+      proposal({ id: 'cpt_01ACC000000000000000000000', lifecycle: 'accepted', active: true, createdBy: 'developer', acceptedBy: 'developer', acceptedAt: now - 5000 }),
+    ])
+    const badge = w.find('[data-testid="custom-patterns-provenance-cpt_01ACC000000000000000000000"]')
     const sep = badge.find('.cps-prov-sep')
     expect(sep.exists()).toBe(true)
     expect(sep.text()).toBe('\u00b7')
@@ -935,13 +1041,120 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     document.body.innerHTML = ''
   })
 
-  it('the group\u2019s verbs role-gate with the section (a viewer reads the proposals, never a verb)', async () => {
+  it('the group\\u2019s verbs role-gate with the section (a viewer reads the proposals, never a verb)', async () => {
     const w = await mountSection([proposal()], { profile: { kind: 'key', name: 'viewer-key', scopes: ['read:*'], projects: [] } })
     const r = w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]')
     expect(r.exists()).toBe(true)
-    expect(r.text()).toContain('matches nothing')
+    // the row's state in words; the fact on the chip's title and in the note
+    expect(r.find('[data-testid="plugin-proposal-state-cpt_01PROP0000000000000000000"]').text()).toBe('proposed')
+    expect(r.find('[data-testid="plugin-proposal-state-cpt_01PROP0000000000000000000"]').attributes('title')).toContain('matches nothing')
+    expect(w.find('[data-testid="plugin-proposals-note"]').text()).toContain('matches nothing')
     expect(r.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
     expect(r.find('[data-testid="plugin-proposal-revoke-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  // ── FIX ROUND 4: the focus laws (the opus UI review of record, round 3,
+  // P1-4 and P2-8). jsdom lays nothing out and never blurs a control by
+  // itself, so each law pins WHERE document.activeElement stands after the
+  // move: without the move it is the body ────────────────────────────
+
+  it('FIX ROUND 4 (P1-4): Accept opens the editor with focus on its MESSAGE FIELD (the v-if swap removed the clicked button; never the body); Cancel returns focus to the row\\u2019s Accept', async () => {
+    const w = await mountSection([proposal(), second()])
+    const accept = w.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').element as HTMLButtonElement
+    accept.focus()
+    expect(document.activeElement).toBe(accept)
+    await w.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="plugin-proposal-editor"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-msg-input"]').element)
+    await w.find('[data-testid="custom-pattern-cancel"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="plugin-proposal-editor"]').exists()).toBe(false)
+    // the row's Accept is back (the editor's v-if hid it) and holds focus
+    expect(document.activeElement).toBe(w.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').element)
+    expect(calls().some((c) => c.method === 'POST')).toBe(false)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 4 (P1-4): Escape in the accept editor cancels it and returns focus to the row\\u2019s Accept (the strips own their Esc first)', async () => {
+    const w = await mountSection([proposal()])
+    await w.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-msg-input"]').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(w.find('[data-testid="plugin-proposal-editor"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').element)
+    expect(calls().some((c) => c.method === 'POST')).toBe(false)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 4 (P1-4): a landed accept moves focus to the proposal that FOLLOWED it (never the body); the last one lands on the accepted rule\\u2019s Edit in the main list', async () => {
+    const w = await mountSection([proposal(), second()])
+    await acceptProposal(w, 'cpt_01PROP0000000000000000000')
+    // the row left the group for the main list; the next proposal's Accept
+    // holds focus once the re-read settled
+    expect(w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="plugin-proposal-accept-cpt_01PROP2000000000000000000000"]').element)
+    await acceptProposal(w, 'cpt_01PROP2000000000000000000000')
+    // the group is gone: the rule the reader just accepted is in the main
+    // list, its Edit is the verb under focus
+    expect(w.find('[data-testid="plugin-proposals"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-patterns-edit-cpt_01PROP2000000000000000000000"]').element)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 4 (P1-4): a row that moved on under the editor (the 409 pattern-not-a-proposal) lands focus on the next proposal\u2019s Accept too', async () => {
+    const w = await mountSection([proposal(), second()], { acceptGone: true })
+    await acceptProposal(w, 'cpt_01PROP0000000000000000000')
+    expect(w.find('[data-testid="plugin-proposal-editor"]').exists()).toBe(false)
+    expect(w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="plugin-proposal-accept-cpt_01PROP2000000000000000000000"]').element)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 4 (P2-8): Cancel on the revoke strip returns focus to the row\\u2019s Revoke; a confirmed revoke lands focus on the next proposal\\u2019s Accept (the row is a tombstone with no verb of its own), never the body', async () => {
+    const w = await mountSection([proposal(), second()])
+    const revoke = () => w.find('[data-testid="plugin-proposal-revoke-cpt_01PROP0000000000000000000"]')
+    await revoke().trigger('click')
+    await flushPromises()
+    // the strip's Cancel (its Esc takes the same emit)
+    await w.find('[data-testid="plugin-proposal-revoke-confirm"] [data-strip-cancel]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="plugin-proposal-revoke-confirm"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(revoke().element)
+    // confirmed: the row leaves the group as a tombstone
+    await revoke().trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="plugin-proposal-revoke-ok"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
+    expect(w.find('[data-testid="custom-patterns-row-cpt_01PROP0000000000000000000"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(w.find('[data-testid="plugin-proposal-accept-cpt_01PROP2000000000000000000000"]').element)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 4 (P2-9): tombstones FOLLOW the live rows in the main list (after OFF, revoked rows never sit above the human\\u2019s live rules); the server\\u2019s order holds inside each half', async () => {
+    const w = await mountSection([
+      proposal({ id: 'cpt_01RVK0000000000000000000000', lifecycle: 'revoked', active: false, revokedKind: 'optin_off' }),
+      row({ id: 'pat_01LIVE1', messageRe: '^live one$' }),
+      proposal({ id: 'cpt_01RVK1000000000000000000000', lifecycle: 'revoked', active: false, revokedKind: 'human', revokedBy: 'tester' }),
+      row({ id: 'pat_01LIVE2', messageRe: '^live two$' }),
+      proposal({ id: 'cpt_01ACC000000000000000000000', lifecycle: 'accepted', active: true, createdBy: 'developer', acceptedBy: 'developer' }),
+    ])
+    expect(w.findAll('[data-testid^="custom-patterns-row-"]').map((r) => r.attributes('data-testid'))).toEqual([
+      'custom-patterns-row-pat_01LIVE1',
+      'custom-patterns-row-pat_01LIVE2',
+      'custom-patterns-row-cpt_01ACC000000000000000000000',
+      'custom-patterns-row-cpt_01RVK0000000000000000000000',
+      'custom-patterns-row-cpt_01RVK1000000000000000000000',
+    ])
     w.unmount()
     document.body.innerHTML = ''
   })
@@ -965,24 +1178,49 @@ function bodiesOf(selector: string): string {
 }
 
 describe('FIX ROUND 1 (the UI review): the provenance line and the rows, in the stylesheet', () => {
-  it('the state chip and the match count never give way (flex: none, no ellipsis); the give-way order is the fact (10), then the author (2), then the badge (1)', () => {
-    const state = bodiesOf('.cps-pmeta > .cps-state')
+  it('THE STATE CHIP NEVER GIVES WAY (round 1, P0): flex: none, no ellipsis, no clip', () => {
+    const state = bodiesOf('.cps-state')
     expect(state).toMatch(/flex:\s*none/)
-    expect(state).toMatch(/overflow:\s*visible/)
-    expect(state).not.toMatch(/ellipsis/)
-    const count = bodiesOf('.cps-pmeta > .cps-facts')
-    expect(count).toMatch(/flex:\s*none/)
-    expect(count).toMatch(/overflow:\s*visible/)
-    expect(count).not.toMatch(/ellipsis/)
-    expect(bodiesOf('.cps-pmeta > .cps-fact')).toMatch(/flex:\s*0 10 auto/)
-    expect(bodiesOf('.cps-pmeta > .cps-author')).toMatch(/flex:\s*0 2 auto/)
-    expect(bodiesOf('.cps-pmeta > .cps-prov')).toMatch(/flex:\s*0 1 auto/)
+    expect(state).toMatch(/white-space:\s*nowrap/)
+    expect(bodiesOf('.cps-pmeta > *')).toMatch(/flex:\s*none/)
+    expect(bodiesOf('.cps-pmeta > *')).not.toMatch(/ellipsis/)
   })
 
-  it('THE AUTHOR LINE NEVER CLIPS BELOW ITS FIRST WORD (fix-micro-2026-12-04 item 6, the UI re-check\u2019s P2): a min-width floor keeps "author:" whole at every width (the 390 fragment "au…" read as nothing)', () => {
-    const author = bodiesOf('.cps-pmeta > .cps-author')
-    expect(author).toMatch(/flex:\s*0 2 auto/)
-    expect(author).toMatch(/min-width:\s*7ch/)
+  it('FIX ROUND 4 (P1-2): LINE 2 WRAPS, IT NEVER CLIPS: the meta line wraps and carries no overflow clip; every member is whole (at 1440 the count overflowed its line by 8px under one overflow: hidden)', () => {
+    const meta = bodiesOf('.cps-pmeta')
+    expect(meta).toMatch(/flex-wrap:\s*wrap/)
+    expect(meta).not.toMatch(/overflow:\s*hidden/)
+    expect(meta).not.toMatch(/text-overflow:\s*ellipsis/)
+    // no member shrinks or ellipsizes: the old give-way ladder (the fact
+    // 10, the author 2, the badge 1; the author's 7ch floor) is gone with
+    // the members it ordered (the author line and the fact left the row)
+    const rules = sectionRules()
+    expect(rules.some((r) => r.sel.some((s) => s.includes('.cps-pmeta > .cps-author')))).toBe(false)
+    expect(rules.some((r) => r.sel.some((s) => s.includes('.cps-pmeta > .cps-fact')))).toBe(false)
+    expect(rules.some((r) => r.sel.some((x) => /\.cps-fact(?!s)/.test(x)))).toBe(false)
+    // the count keeps the never-give-way law it held since round 1
+    expect(bodiesOf('.cps-facts')).toMatch(/white-space:\s*nowrap/)
+  })
+
+  it('FIX ROUND 4 (P1-1): the plugin sub-row shows the id ONCE, whole: the head wraps before the id shrinks under its count; the id ellipsizes only past the pane (no min-width cut, no max-width)', () => {
+    const head = bodiesOf('.cps-pgroup-head')
+    expect(head).toMatch(/flex-wrap:\s*wrap/)
+    const id = bodiesOf('.cps-pgroup-id')
+    expect(id).toMatch(/flex:\s*1 1 auto/)
+    expect(id).toMatch(/min-width:\s*0/)
+    expect(id).toMatch(/text-overflow:\s*ellipsis/)
+    expect(id).not.toMatch(/max-width/)
+    expect(id).not.toMatch(/min-width:\s*[1-9]/)
+    // the count is pushed to the line's end and never shares the id's shrink
+    expect(bodiesOf('.cps-pgroup-count')).toMatch(/flex:\s*none/)
+    expect(bodiesOf('.cps-pgroup-count')).toMatch(/margin-left:\s*auto/)
+  })
+
+  it('FIX ROUND 4: THE AUTHOR LINE LEFT THE PROPOSALS\u2019 META (the sub-row names the author, the master\u2019s ruling): the micro change\u2019s 7ch floor went with the member it floored, so the 390 fragment "author:…" can never paint again; the main list keeps its author line', () => {
+    const rules = sectionRules()
+    expect(rules.some((r) => r.sel.some((x) => x.includes('.cps-pmeta > .cps-author')))).toBe(false)
+    // the main list's author line stands (accepted by \u2026, or what ended it)
+    expect(bodiesOf('.cps-author')).toMatch(/white-space:\s*nowrap/)
   })
 
   it('the state chip wears the badge\u2019s chip grammar and its on variant the switch\u2019s accent (the word carries the state, the colour repeats it)', () => {

@@ -156,11 +156,14 @@ export interface ResultDefectLink {
 
 // --- the verbs ------------------------------------------------------------------
 
+/** the project's patterns. A non-list answer reads as no patterns (the
+ *  law of the switches' reader below: a server without the route, or a
+ *  blanket mock, never turns the section's computeds into a throw) */
 export async function listCustomPatterns(project: string): Promise<CustomPattern[]> {
   const res = await api<{ data: CustomPattern[] }>(
     `/api/v1/projects/${encodeURIComponent(project)}/custom-patterns`,
   )
-  return res.data ?? []
+  return Array.isArray(res.data) ? res.data : []
 }
 
 export async function getCustomPattern(project: string, id: string): Promise<CustomPattern> {
@@ -493,10 +496,51 @@ export function isProposal(row: Pick<CustomPattern, 'lifecycle'>): boolean {
   return row.lifecycle === 'proposed' || row.lifecycle === 'auto_merged'
 }
 
+/** one plugin's proposals under one sub-row (the master's ruling on the
+ *  UI review of record, round 3, P1-1: proposals are grouped by plugin, the
+ *  plugin's id shown ONCE per group, the key alone on each row) */
+export interface ProposalGroup {
+  pluginId: string
+  /** the plugin's proposals in the list's own order */
+  rows: CustomPattern[]
+  /** the waiting ones (`proposed`) and the merged ones (`auto_merged`), the
+   *  switch block's own words */
+  waiting: number
+  merged: number
+}
+
+/** the proposals grouped by plugin, the plugins in the order the list
+ *  first names them (the rows keep the server's order inside a group).
+ *  Two plugins may share a key: the group is what tells their rows apart. */
+export function groupProposals(rows: readonly CustomPattern[]): ProposalGroup[] {
+  const groups = new Map<string, ProposalGroup>()
+  for (const row of rows) {
+    if (!isProposal(row)) continue
+    const pluginId = pluginIdOf(row.proposedBy)
+    let group = groups.get(pluginId)
+    if (!group) {
+      group = { pluginId, rows: [], waiting: 0, merged: 0 }
+      groups.set(pluginId, group)
+    }
+    group.rows.push(row)
+    if (row.lifecycle === 'auto_merged') group.merged++
+    else group.waiting++
+  }
+  return [...groups.values()]
+}
+
 /** the provenance badge's words: the plugin id and the key */
 export function provenanceWords(row: CustomPattern): string {
   const id = pluginIdOf(row.proposedBy)
   return row.ruleKey ? `plugin ${id} · ${row.ruleKey}` : `plugin ${id}`
+}
+
+/** a proposal row's whole provenance for its title: the plugin, the key
+ *  and the author line in one string (the group's sub-row shows the plugin
+ *  and the row's chip the key; the author, and the admin whose switch
+ *  allowed a merge, ride the title) */
+export function proposalTitle(row: CustomPattern): string {
+  return `${provenanceWords(row)} · ${authorLine(row)}`
 }
 
 /** the author line (task 6: "plugin" or "accepted by"). A proposal and

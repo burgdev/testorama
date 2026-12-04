@@ -50,14 +50,26 @@
  *      verb (a PATCH would 409, a DELETE would resurrect the content as
  *      a fresh proposal); no plugin-origin row offers Delete.
  *   2. THE PROPOSALS (a TorSection, "Plugin proposals", the count at
- *      the heading): the rows a plugin proposed and the switch merged
- *      (lifecycle proposed or auto_merged), each a TorListRow with its
- *      CPT- id under the ULID display law (the full id in the title),
- *      the pair, the badge, the author line and the lifecycle fact. The
- *      verbs are Accept (the editor prefilled; its save is the accept)
- *      and Revoke (the ConsequenceStrip carries the consequence in
- *      words). Never auto-merged here: the section proposes, a human
- *      accepts or a project admin flips the switch.
+ *      the heading), GROUPED BY PLUGIN (the master's ruling on the UI
+ *      review of record, round 3, P1-1): one sub-row per plugin carries
+ *      the plugin's id ONCE, whole (it ellipsizes only past the pane,
+ *      the same id on its title), and its count in the switch block's
+ *      words; the rows under it are TorListRows with their CPT- id under
+ *      the ULID display law (the full id in the title), the pair, the
+ *      state chip, the KEY alone as their badge, the match count on an
+ *      auto-merged row and the verbs. No author line and no lifecycle
+ *      fact on the row (the sub-row names the author; the group's note
+ *      states both facts): at the 350px pane they shrank to fragments
+ *      ("ı", "author:…", a clipped "Matched"). Line 2 WRAPS, it never
+ *      clips: a member is whole or on its own meta line. The verbs are
+ *      Accept (the editor prefilled; its save is the accept) and Revoke
+ *      (the ConsequenceStrip carries the consequence in words). Never
+ *      auto-merged here: the section proposes, a human accepts or a
+ *      project admin flips the switch. THE FOCUS LAW (round 3, P1-4 and
+ *      P2-8): opening the accept editor focuses its message field;
+ *      Cancel or Escape returns focus to the row's Accept; a landed
+ *      accept, a confirmed revoke or a row that moved on lands focus on
+ *      the next proposal's Accept, never the body.
  *   3. THE SWITCH (a TorSection, "Plugin auto-merge"): one switch per
  *      plugin that holds an opt-in row or plugin-origin rules, in the
  *      settings archetype's boolean grammar (LabelKindRegistry.vue: a
@@ -65,10 +77,15 @@
  *      autosave model (add-ui-page-anatomy design 10): the switch
  *      writes on its change, the success toast is gone, the answer's
  *      TRUE counts read in place, a refusal shows at the switch and the
- *      last saved state stands. The consequence BEFORE the flip is the
- *      count at the last read ("N proposals waiting, about to be
+ *      last saved state stands. A flip in flight keeps the switch
+ *      FOCUSABLE (aria-disabled and aria-busy, never `disabled`: a
+ *      disabled button drops keyboard focus to the body, round 3's P1-3)
+ *      and refuses the re-entry itself. The consequence BEFORE the flip is
+ *      the count at the last read ("N proposals waiting, about to be
  *      merged": R-R6, REVIEW ROUND 1, A1). A reader without
- *      plugins:write sees the switch disabled WITH its reason.
+ *      plugins:write sees the switch disabled WITH its reason, and that
+ *      reason is its title (never the action it cannot take, P2-7); the
+ *      switch is described by its consequence and reason lines.
  *
  * THE FIVE GUARDS, VISIBLE (design 3): a proposal matches nothing
  * (the lifecycle fact and the group's note); the fence of an
@@ -80,7 +97,7 @@
  * LAW is the renderer's: every plugin string (the id, the key) renders
  * through interpolation, never markup.
  */
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
 import { useToastStore } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { canTriageDefects } from '@/lib/collab'
@@ -99,6 +116,7 @@ import {
   PROPOSALS_NOTE,
   authorLine,
   canFlipPluginRules,
+  groupProposals,
   isPluginOrigin,
   isProposal,
   lifecycleFact,
@@ -110,6 +128,7 @@ import {
   patternBackfillStatus,
   patternShortId,
   pluginIdOf,
+  proposalTitle,
   provenanceWords,
   revokeCustomPattern,
   revokeSentence,
@@ -128,6 +147,16 @@ const props = defineProps<{
 
 const toast = useToastStore()
 const auth = useAuthStore()
+const rootEl = useTemplateRef<HTMLElement>('rootEl')
+
+/** focus the first element a selector names inside the section, after the
+ *  DOM settled; false when nothing matches (the caller falls back) */
+function focusIn(selector: string): boolean {
+  const el = rootEl.value?.querySelector<HTMLElement>(selector)
+  if (!el) return false
+  el.focus({ preventScroll: true })
+  return true
+}
 
 // ── the role gates: the triage plane through the SAME shared predicate
 //    the result links use (round 3's P1-7); the switch plane mirrors
@@ -145,23 +174,42 @@ const loading = ref(false)
 const error = ref('')
 /** the opt-in read's own failure: the rules list stays, the switches say so */
 const optinsError = ref('')
+/** the first read landed (a RE-read never swaps the body for the loading
+ *  paragraph: over an empty list that unmounted the switch block and
+ *  re-mounted new elements, dropping the keyboard's focus to the body
+ *  after a flip, round 3's P1-3's second cause, found by its own pin) */
+const primed = ref(false)
 let seq = 0
 
-/** the three groups: the human's list, the proposals, nothing else */
+/** the three groups: the human's list, the proposals, nothing else.
+ *  THE MAIN LIST'S ORDER (round 3's P2-9): the live rows first (the
+ *  human's, the accepted), the tombstones after them (a revoked rule
+ *  matches nothing and offers no verb: it never leads the list); the
+ *  server's order holds inside each half */
 const proposals = computed(() => rows.value.filter(isProposal))
-const humanRows = computed(() => rows.value.filter((r) => !isProposal(r)))
+const humanRows = computed(() => {
+  const live = rows.value.filter((r) => !isProposal(r) && r.lifecycle !== 'revoked')
+  const revoked = rows.value.filter((r) => !isProposal(r) && r.lifecycle === 'revoked')
+  return [...live, ...revoked]
+})
 const hasPluginRows = computed(() => rows.value.some(isPluginOrigin))
+/** the proposals, one sub-row per plugin (the master's ruling, round 3) */
+const proposalGroups = computed(() => groupProposals(rows.value))
 
-/** the disclosure's byline: the patterns apart from the proposals (guard
- *  0 at the count itself: a proposal matches nothing, so it is no
- *  pattern; only proposals: the count names them and says so) */
+/** the disclosure's byline: the count before the explanation (round 3's
+ *  P2-5: collapsed, the count is the only sign that proposals wait), the
+ *  patterns apart from the proposals (guard 0 at the count itself: a
+ *  proposal matches nothing, so it is no pattern; only proposals: the
+ *  count names them and says so) */
 const byline = computed(() => {
   const n = humanRows.value.length
   const p = proposals.value.length
   const plural = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`
   if (!n && p) return `${plural(p, 'plugin proposal')} · none matches until accepted`
-  const tail = p ? ` · ${plural(p, 'plugin proposal')}` : ''
-  return `${plural(n, 'pattern')} · they match before generated signatures${tail}`
+  const parts = [plural(n, 'pattern')]
+  if (p) parts.push(plural(p, 'plugin proposal'))
+  parts.push('they match before generated signatures')
+  return parts.join(' · ')
 })
 
 async function load() {
@@ -182,6 +230,7 @@ async function load() {
     if (mySeq !== seq) return
     rows.value = list
     optins.value = switches
+    primed.value = true
     // S7: a job started before a reload is picked up on open through
     // the status endpoint (the PatternEditor's own law)
     if (open.value) void probeBackfills(list)
@@ -201,6 +250,7 @@ watch(
     editingId.value = ''
     creating.value = false
     acceptingId.value = ''
+    primed.value = false
     void load()
   },
 )
@@ -246,20 +296,57 @@ function startEdit(row: CustomPattern) {
 /** Accept: the editor opens under the proposal, prefilled; its save is
  *  the accept (R-R10). Only a proposal (proposed or auto_merged) opens
  *  it: an accepted row is the human's and edits in place, a revoked one
- *  offers nothing. */
-function startAccept(row: CustomPattern) {
+ *  offers nothing. THE FOCUS LAW (round 3's P1-4): the v-if swap drops
+ *  the clicked button, so the editor's MESSAGE FIELD takes focus once it
+ *  is mounted (never the body). */
+async function startAccept(row: CustomPattern) {
   if (!isProposal(row)) return
   acceptingId.value = row.id
   editingId.value = ''
   creating.value = false
   revokingId.value = ''
+  await nextTick()
+  focusIn('[data-testid="plugin-proposal-editor"] [data-testid="custom-pattern-msg-input"]')
 }
 
-function onSaved() {
+/** Cancel, or Escape in the accept editor: the row's Accept takes focus
+ *  back (the editor's v-if removed nothing of the row's: its verbs are
+ *  back) */
+function cancelAccept(id: string) {
+  acceptingId.value = ''
+  void nextTick(() => focusIn(`[data-testid="plugin-proposal-accept-${id}"]`))
+}
+
+/** WHERE FOCUS GOES WHEN A PROPOSAL LEAVES THE GROUP (round 3's P1-4
+ *  and P2-8: a landed accept, a confirmed revoke, a row that moved on;
+ *  its verbs went with it, so there is nothing of ITS own to return to):
+ *  never the body. The Accept of the proposal that followed it in the
+ *  group's order (wrapping to the group's first); else the first verb of
+ *  the row in the main list (an accepted rule's Edit); else the section's
+ *  own toggle. `before` is the group's order as it stood. */
+function focusAfterLeave(id: string, before: readonly string[]): void {
+  const at = Math.max(before.indexOf(id), 0)
+  for (const next of [...before.slice(at + 1), ...before.slice(0, at)]) {
+    if (next !== id && focusIn(`[data-testid="plugin-proposal-accept-${next}"]`)) return
+  }
+  if (focusIn(`[data-testid="custom-patterns-edit-${id}"]`)) return
+  focusIn('[data-testid="custom-patterns-toggle"]')
+}
+
+/** a save landed (a create, an edit or an accept): the list re-reads; an
+ *  accept's row left the group, so focus follows the law above once the
+ *  re-read settled (before it, the row's Accept would take focus and drop
+ *  to the body again when the re-read unmounts it) */
+async function onSaved(landed: CustomPattern) {
+  const left = landed.id === acceptingId.value ? landed.id : ''
+  const before = proposals.value.map((r) => r.id)
   editingId.value = ''
   acceptingId.value = ''
   creating.value = false
-  void load()
+  await load()
+  if (!left) return
+  await nextTick()
+  focusAfterLeave(left, before)
 }
 
 function onDeleted() {
@@ -272,13 +359,16 @@ function onDeleted() {
  *  refusal named a racing tab, the row is waiting again): the editor
  *  stays with its inline error. Gone from the group (accepted or
  *  revoked elsewhere): the editor went with the re-read, so the reader
- *  learns why here. */
+ *  learns why here, and focus lands on the next proposal (P1-4's law). */
 async function onRefresh(id: string) {
+  const before = proposals.value.map((r) => r.id)
   await load()
   const row = rows.value.find((r) => r.id === id)
   if (!row || !isProposal(row)) {
     acceptingId.value = ''
     toast.error(NOT_A_PROPOSAL_MESSAGE)
+    await nextTick()
+    focusAfterLeave(id, before)
   }
 }
 
@@ -347,16 +437,22 @@ async function openExisting(id: string) {
 
 /** the proposal under its revoke confirm ('' = none) */
 const revokingId = ref('')
-const revokeBtnEls = useTemplateRef<HTMLButtonElement[]>('revokeBtnEls')
 
 async function revoke(row: CustomPattern) {
   if (acting.value) return
   acting.value = row.id
+  // the group's order as it stands: the landing's focus law reads it
+  const before = proposals.value.map((r) => r.id)
   try {
     await revokeCustomPattern(props.project, row.id)
     announce('Rule revoked: the content stays away.')
     revokingId.value = ''
     await load()
+    // a confirmed revoke lands on the re-read list: the row is a
+    // tombstone now (no verb of its own), so focus goes to the next
+    // proposal's Accept under P1-4's law, never the body (round 3's P2-8)
+    await nextTick()
+    focusAfterLeave(row.id, before)
   } catch (err) {
     toast.error(`Rule not revoked: ${(err as Error).message}`)
   } finally {
@@ -364,13 +460,12 @@ async function revoke(row: CustomPattern) {
   }
 }
 
-/** the strip's focus law (the toggle's, round 3's P1-6): Cancel returns
- *  focus to the row's Revoke verb; a confirmed revoke lands on the
- *  re-read list with nothing to return to */
-watch(revokingId, async (id, prev) => {
-  await nextTick()
-  if (!id && prev) revokeBtnEls.value?.find((b) => b.dataset.row === prev)?.focus({ preventScroll: true })
-})
+/** the strip's focus law (the toggle's, round 3's P1-6): Cancel, or
+ *  Escape in the strip, returns focus to the row's Revoke verb */
+function cancelRevoke(id: string) {
+  revokingId.value = ''
+  void nextTick(() => focusIn(`[data-testid="plugin-proposal-revoke-${id}"]`))
+}
 
 // ── the opt-in switch (R-R6; the autosave model, design 10) ───────
 
@@ -388,12 +483,25 @@ function optInFacts(o: PluginRuleOptIn): string {
   return `${o.waiting} waiting · ${o.merged} merged · ${set}`
 }
 
-/** the switch's consequence line, by state (R-R6: the count at the last
+/** the switch's title: the REASON for a reader who cannot flip it (round
+ *  3's P2-7: the action it cannot take is no title for a disabled
+ *  control), else the consequence by state (R-R6: the count at the last
  *  read before the flip; the answer's true counts after it) */
 function switchTitle(o: PluginRuleOptIn): string {
+  if (!canFlip.value) return PLUGIN_SWITCH_DISABLED_REASON
   return o.autoMerge
     ? 'Turn off: every auto-merged rule of this plugin is revoked at once'
     : 'Turn on: the waiting proposals of this plugin merge at once'
+}
+
+/** the ids the switch is described by: its consequence line, and the
+ *  reason when it cannot move (round 3's P2-7: the reason is linked,
+ *  never title-only) */
+const uid = useId()
+const consequenceId = (o: PluginRuleOptIn) => `${uid}-consequence-${o.pluginId}`
+const reasonId = (o: PluginRuleOptIn) => `${uid}-reason-${o.pluginId}`
+function switchDescribedBy(o: PluginRuleOptIn): string | undefined {
+  return canFlip.value ? consequenceId(o) : `${consequenceId(o)} ${reasonId(o)}`
 }
 
 /** one PUT on the change; the list re-reads so the rows, the waiting
@@ -536,6 +644,7 @@ function pairWords(row: CustomPattern): string {
 
 <template>
   <div
+    ref="rootEl"
     class="cps"
     data-testid="custom-patterns-section"
   >
@@ -563,7 +672,7 @@ function pairWords(row: CustomPattern): string {
       class="cps-body"
     >
       <p
-        v-if="loading && !rows.length"
+        v-if="loading && !primed"
         class="cps-note"
         aria-busy="true"
       >
@@ -772,10 +881,11 @@ function pairWords(row: CustomPattern): string {
           @cancel="creating = false"
         />
 
-        <!-- 2. THE PROPOSALS: the plugin's rows, waiting or merged by the
-             switch; a TorSection (the count at the heading), the rows on
-             TorListRow (two lines: the id, the pair, the count and the
-             verbs; the badge, the author and the lifecycle fact) -->
+        <!-- 2. THE PROPOSALS, GROUPED BY PLUGIN (the master's ruling on the
+             UI review of record, round 3, P1-1): one sub-row per plugin
+             carries its id ONCE, whole, and its count; the rows under it
+             (TorListRow, two lines: the id and the pair; the state chip,
+             the KEY, the match count and the verbs) -->
         <TorSection
           v-if="proposals.length"
           class="cps-group"
@@ -793,138 +903,156 @@ function pairWords(row: CustomPattern): string {
             class="cps-proposals"
             data-testid="plugin-proposals-rows"
           >
-            <template
-              v-for="row in proposals"
-              :key="row.id"
+            <li
+              v-for="group in proposalGroups"
+              :key="group.pluginId"
+              class="cps-pgroup"
+              :data-testid="`plugin-proposal-group-${group.pluginId}`"
             >
-              <TorListRow
-                class="cps-proposal"
-                :lines="[['id', 'title'], ['meta', 'actions']]"
-                separated
-                :data-testid="`plugin-proposal-${row.id}`"
-                :title="row.lifecycle === 'auto_merged' ? provenanceWords(row) : undefined"
+              <!-- the sub-row: the plugin's id once (it ellipsizes only past
+                   the pane; the same whole id on its title: a plugin id is
+                   not a ULID, so the display law's cut never recasts it),
+                   the count in the switch block's own words -->
+              <div class="cps-pgroup-head">
+                <span
+                  :id="`${uid}-plugin-${group.pluginId}`"
+                  class="cps-pgroup-id tor-mono"
+                  :title="group.pluginId"
+                  :data-testid="`plugin-proposal-plugin-${group.pluginId}`"
+                >{{ group.pluginId }}</span>
+                <span
+                  class="cps-pgroup-count tor-nums"
+                  :data-testid="`plugin-proposal-plugin-count-${group.pluginId}`"
+                >{{ group.waiting ? `${group.waiting} waiting` : '' }}<template v-if="group.waiting && group.merged"> · </template>{{ group.merged ? `${group.merged} merged` : '' }}</span>
+              </div>
+              <ul
+                class="cps-prows"
+                :aria-labelledby="`${uid}-plugin-${group.pluginId}`"
               >
-                <template #id>
-                  <span
-                    class="cps-pid tor-nums tor-mono"
-                    :data-testid="`plugin-proposal-id-${row.id}`"
-                    :title="row.id"
-                  >{{ patternShortId(row.id) }}</span>
-                </template>
-                <template #title>
-                  <span
-                    class="cps-pair tor-mono"
-                    :title="`${row.messageRe}\n${row.traceRe}`"
-                  >{{ pairWords(row) }}</span>
-                </template>
-                <template #actions>
-                  <template v-if="canTriage && acceptingId !== row.id">
-                    <button
-                      type="button"
-                      class="tor-btn ghost small tor-ring-inset"
-                      :data-testid="`plugin-proposal-accept-${row.id}`"
-                      :title="row.lifecycle === 'auto_merged'
-                        ? 'Accept: you become its author and the rule leaves the switch\u2019s fence'
-                        : 'Accept: the editor opens with the proposal\u2019s pair; saving makes you its author'"
-                      @click="startAccept(row)"
-                    >
-                      Accept
-                    </button>
-                    <button
-                      v-if="revokingId !== row.id"
-                      ref="revokeBtnEls"
-                      type="button"
-                      class="tor-btn ghost small tor-ring-inset"
-                      :data-row="row.id"
-                      :disabled="acting === row.id"
-                      :data-testid="`plugin-proposal-revoke-${row.id}`"
-                      title="Revoke: the content stays away for good"
-                      @click="revokingId = row.id"
-                    >
-                      Revoke
-                    </button>
-                  </template>
-                </template>
-                <template #meta>
-                  <span class="cps-pmeta">
-                    <!-- THE STATE CHIP, first and never giving way (the UI
-                         review's P0): a rule that is ACTING is told from one
-                         that matches nothing by the word, on the badge's chip
-                         grammar; .on repeats the switch's own accent -->
-                    <span
-                      class="cps-state"
-                      :class="{ on: row.lifecycle === 'auto_merged' }"
-                      :title="lifecycleFact(row)"
-                      :data-testid="`plugin-proposal-state-${row.id}`"
-                    >{{ row.lifecycle === 'auto_merged' ? 'auto-merged' : 'proposed' }}</span>
-                    <!-- THE BADGE DROPS OFF MERGED ROWS (fix-micro-2026-12-04
-                         item 6, the UI re-check's P2): on a merged row the
-                         chip's longer word, Matched N and the two verbs on
-                         the same line leave the 350px pane no room for a whole
-                         key, and the shrunk badge painted a clip that read as
-                         a fragment ("· ru" at 1440, "p · rule-3" at 390); a
-                         fragment is worse than nothing, so the row carries
-                         the plugin id and the key on its title instead -->
-                    <span
-                      v-if="row.lifecycle !== 'auto_merged'"
-                      class="cps-prov"
-                      :title="provenanceWords(row)"
-                      :data-testid="`plugin-proposal-badge-${row.id}`"
-                    ><span class="cps-prov-id">plugin {{ pluginIdOf(row.proposedBy) }}</span><span
-                      v-if="row.ruleKey"
-                      class="cps-prov-sep"
-                    > · </span><span
-                      v-if="row.ruleKey"
-                      class="cps-prov-key"
-                    >{{ row.ruleKey }}</span></span>
-                    <span
-                      class="cps-author"
-                      :title="authorLine(row)"
-                      :data-testid="`plugin-proposal-author-${row.id}`"
-                    >{{ authorLine(row) }}</span>
-                    <span
-                      v-if="row.lifecycle === 'auto_merged'"
-                      class="cps-facts tor-nums"
-                    >Matched {{ row.matchCount }}</span>
-                    <span class="cps-fact">{{ lifecycleFact(row) }}</span>
-                  </span>
-                </template>
-              </TorListRow>
-              <!-- the accept editor opens UNDER THE PROPOSAL (the edit
+                <template
+                  v-for="row in group.rows"
+                  :key="row.id"
+                >
+                  <TorListRow
+                    class="cps-proposal"
+                    :lines="[['id', 'title'], ['meta', 'actions']]"
+                    separated
+                    :data-testid="`plugin-proposal-${row.id}`"
+                    :title="proposalTitle(row)"
+                  >
+                    <template #id>
+                      <span
+                        class="cps-pid tor-nums tor-mono"
+                        :data-testid="`plugin-proposal-id-${row.id}`"
+                        :title="row.id"
+                      >{{ patternShortId(row.id) }}</span>
+                    </template>
+                    <template #title>
+                      <span
+                        class="cps-pair tor-mono"
+                        :title="`${row.messageRe}\n${row.traceRe}`"
+                      >{{ pairWords(row) }}</span>
+                    </template>
+                    <template #actions>
+                      <template v-if="canTriage && acceptingId !== row.id">
+                        <button
+                          type="button"
+                          class="tor-btn ghost small tor-ring-inset"
+                          :data-testid="`plugin-proposal-accept-${row.id}`"
+                          :title="row.lifecycle === 'auto_merged'
+                            ? 'Accept: you become its author and the rule leaves the switch\u2019s fence'
+                            : 'Accept: the editor opens with the proposal\u2019s pair; saving makes you its author'"
+                          @click="startAccept(row)"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          v-if="revokingId !== row.id"
+                          type="button"
+                          class="tor-btn ghost small tor-ring-inset"
+                          :disabled="acting === row.id"
+                          :data-testid="`plugin-proposal-revoke-${row.id}`"
+                          title="Revoke: the content stays away for good"
+                          @click="revokingId = row.id"
+                        >
+                          Revoke
+                        </button>
+                      </template>
+                    </template>
+                    <template #meta>
+                      <!-- LINE 2 WRAPS, IT NEVER CLIPS (round 3's P1-2): the
+                       members are whole (flex: none); one that does not fit
+                       takes its own meta line beside the verbs. THE STATE
+                       CHIP, first and never giving way (the UI review's
+                       P0): a rule that is ACTING is told from one that
+                       matches nothing by the word, on the badge's chip
+                       grammar; .on repeats the switch's own accent. Its
+                       title carries the lifecycle fact -->
+                      <span class="cps-pmeta">
+                        <span
+                          class="cps-state"
+                          :class="{ on: row.lifecycle === 'auto_merged' }"
+                          :title="lifecycleFact(row)"
+                          :data-testid="`plugin-proposal-state-${row.id}`"
+                        >{{ row.lifecycle === 'auto_merged' ? 'auto-merged' : 'proposed' }}</span>
+                        <!-- THE KEY ALONE is the row's badge (the master's ruling:
+                    the plugin's id is the sub-row's, once per group): two
+                    plugins may share a key, the group tells them apart; no
+                    author line and no lifecycle fact here (the sub-row
+                    names the author, the note states the fact: at 350px
+                    they shrank to "author:…" and a clipped count); the
+                    whole provenance rides the row's title -->
+                        <span
+                          v-if="row.ruleKey"
+                          class="cps-prov"
+                          :title="provenanceWords(row)"
+                          :data-testid="`plugin-proposal-badge-${row.id}`"
+                        ><span class="cps-prov-key">{{ row.ruleKey }}</span></span>
+                        <span
+                          v-if="row.lifecycle === 'auto_merged'"
+                          class="cps-facts tor-nums"
+                          :data-testid="`plugin-proposal-matched-${row.id}`"
+                        >Matched {{ row.matchCount }}</span>
+                      </span>
+                    </template>
+                  </TorListRow>
+                  <!-- the accept editor opens UNDER THE PROPOSAL (the edit
                    editor's law, round 3's P2) -->
-              <li
-                v-if="acceptingId === row.id"
-                class="cps-rowedit-host"
-              >
-                <CustomPatternEditor
-                  :key="`accept-${row.id}`"
-                  class="cps-rowedit"
-                  :project="project"
-                  :pattern="row"
-                  data-testid="plugin-proposal-editor"
-                  @saved="onSaved"
-                  @refresh="onRefresh"
-                  @open-existing="openExisting"
-                  @cancel="acceptingId = ''"
-                />
-              </li>
-              <!-- the revoke confirm, in place under the row -->
-              <li
-                v-if="revokingId === row.id"
-                class="cps-rowedit-host"
-              >
-                <ConsequenceStrip
-                  label="Confirm revoking the rule"
-                  testid="plugin-proposal-revoke-confirm"
-                  :copy="revokeSentence(row)"
-                  verb="Revoke"
-                  verb-testid="plugin-proposal-revoke-ok"
-                  :busy="acting === row.id"
-                  @confirm="revoke(row)"
-                  @cancel="revokingId = ''"
-                />
-              </li>
-            </template>
+                  <li
+                    v-if="acceptingId === row.id"
+                    class="cps-rowedit-host"
+                  >
+                    <CustomPatternEditor
+                      :key="`accept-${row.id}`"
+                      class="cps-rowedit"
+                      :project="project"
+                      :pattern="row"
+                      data-testid="plugin-proposal-editor"
+                      @saved="onSaved"
+                      @refresh="onRefresh"
+                      @open-existing="openExisting"
+                      @cancel="cancelAccept(row.id)"
+                    />
+                  </li>
+                  <!-- the revoke confirm, in place under the row -->
+                  <li
+                    v-if="revokingId === row.id"
+                    class="cps-rowedit-host"
+                  >
+                    <ConsequenceStrip
+                      label="Confirm revoking the rule"
+                      testid="plugin-proposal-revoke-confirm"
+                      :copy="revokeSentence(row)"
+                      verb="Revoke"
+                      verb-testid="plugin-proposal-revoke-ok"
+                      :busy="acting === row.id"
+                      @confirm="revoke(row)"
+                      @cancel="cancelRevoke(row.id)"
+                    />
+                  </li>
+                </template>
+              </ul>
+            </li>
           </ul>
         </TorSection>
 
@@ -972,9 +1100,11 @@ function pairWords(row: CustomPattern): string {
                   class="cps-switch tor-ring-inset tor-hit"
                   :class="{ on: o.autoMerge }"
                   :aria-checked="o.autoMerge"
-                  :aria-disabled="!canFlip || undefined"
+                  :aria-disabled="!canFlip || flipping === o.pluginId || undefined"
+                  :aria-busy="flipping === o.pluginId || undefined"
                   :aria-label="`Auto-merge proposals of ${o.pluginId}`"
-                  :disabled="!canFlip || flipping === o.pluginId"
+                  :aria-describedby="switchDescribedBy(o)"
+                  :disabled="!canFlip"
                   :title="switchTitle(o)"
                   :data-testid="`plugin-opt-in-switch-${o.pluginId}`"
                   @click="flipOptIn(o)"
@@ -990,6 +1120,7 @@ function pairWords(row: CustomPattern): string {
                 {{ optInFacts(o) }}
               </p>
               <p
+                :id="consequenceId(o)"
                 class="cps-optin-consequence"
                 :data-testid="`plugin-opt-in-consequence-${o.pluginId}`"
               >
@@ -997,6 +1128,7 @@ function pairWords(row: CustomPattern): string {
               </p>
               <p
                 v-if="!canFlip"
+                :id="reasonId(o)"
                 class="cps-optin-reason"
                 :data-testid="`plugin-opt-in-reason-${o.pluginId}`"
               >
@@ -1193,10 +1325,6 @@ function pairWords(row: CustomPattern): string {
   color: var(--color-text-secondary);
   white-space: nowrap;
 }
-.cps-fact {
-  color: var(--color-text-muted);
-  white-space: nowrap;
-}
 
 /* ── the proposals group and the switch block: TorSection owns the
    heading, the count badge and the rule between sections ────────── */
@@ -1238,46 +1366,24 @@ function pairWords(row: CustomPattern): string {
   flex: 1 1 auto;
   min-width: 0;
 }
+/* LINE 2 WRAPS, IT NEVER CLIPS (round 3's P1-2: at 1440 the match count
+ * overflowed its line by 8px because the members shrank under ONE
+ * overflow: hidden, and a badge's id shrank to one glyph): every member
+ * is whole (flex: none, no ellipsis: a state, a key and a count are read
+ * whole or not at all) and a member that does not fit takes its own meta
+ * line; the verbs stay at the line's end, centred against it. At the
+ * 350px pane an auto-merged row reads [auto-merged] [key] over Matched N */
 .cps-pmeta {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--tor-space-1-5);
+  gap: 2px var(--tor-space-1-5);
   min-width: 0;
-  overflow: hidden;
   white-space: nowrap;
   color: var(--color-text-secondary);
 }
-/* the provenance line's laws (the UI review's item 1): the state chip
-   and the match count NEVER give way (flex: none, no ellipsis: a status
-   and a count are read whole or not at all); the other members give way
-   in the order the reader may lose them, the heaviest shrink weight
-   carrying the loss: the lifecycle fact first (10: the group's note says
-   it again), then the author line (2), then the badge (1). A flex item
-   ellipsizes only with a zero min-width and a block box of its own */
 .cps-pmeta > * {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cps-pmeta > .cps-state,
-.cps-pmeta > .cps-facts {
   flex: none;
-  overflow: visible;
-  text-overflow: clip;
-}
-.cps-pmeta > .cps-prov {
-  flex: 0 1 auto;
-}
-.cps-pmeta > .cps-author {
-  flex: 0 2 auto;
-  display: block;
-  /* the line gives way, never below its first word (fix-micro-2026-12-04
-   * item 6, the UI re-check's P2): seven characters keep "author:" whole
-   * at every width, where the 390 fragment "au…" read as nothing */
-  min-width: 7ch;
-}
-.cps-pmeta > .cps-fact {
-  flex: 0 10 auto;
 }
 /* THE STATE CHIP: the badge's chip grammar (the word inside, the control
    fill, L21's secondary on it); .on repeats the switch's own accent so
@@ -1301,6 +1407,47 @@ function pairWords(row: CustomPattern): string {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
+}
+/* ── ONE SUB-ROW PER PLUGIN (the master's ruling on round 3's P1-1): the
+   plugin's id ONCE, whole (it ellipsizes only past the pane, the same id
+   on its title), in the switch head's own mono; the count in the switch
+   block's words, pushed to the line's end so the ids and the counts read
+   as columns; a head WRAPS before the id ever shrinks under its count; a
+   hairline between groups, the row separator's ──────────────────── */
+.cps-pgroup + .cps-pgroup {
+  margin-top: var(--tor-space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.cps-pgroup-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--tor-space-2);
+  padding: var(--tor-space-1) 0;
+  font-size: var(--tor-text-xs);
+  line-height: var(--tor-lh-body);
+}
+.cps-pgroup-id {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+.cps-pgroup-count {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-min);
+}
+.cps-prows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
 }
 /* inside the badge the plugin id gives way BEFORE the key (the key is
    the rule's identity inside its plugin: "plugin testorama.jour… ·
@@ -1368,7 +1515,7 @@ function pairWords(row: CustomPattern): string {
   white-space: nowrap;
   text-align: center;
 }
-.cps-switch:hover:not(:disabled) {
+.cps-switch:hover:not(:disabled):not([aria-busy='true']) {
   color: var(--color-text-primary);
 }
 .cps-switch.on {
@@ -1379,6 +1526,11 @@ function pairWords(row: CustomPattern): string {
 .cps-switch:disabled {
   cursor: default;
   color: var(--color-text-muted);
+}
+/* the flip in flight: still focusable (a disabled button would drop the
+ * keyboard's focus to the body, round 3's P1-3), busy in the pointer */
+.cps-switch[aria-busy='true'] {
+  cursor: progress;
 }
 /* the id shares the switch's line (the UI review's item 2: a control
    cut from its plugin reads as a stray chip): it takes the line's rest

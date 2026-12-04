@@ -24,6 +24,10 @@
  *   project, R-R8).
  * - THE VOCABULARY: the six audit actions carry product labels in the
  *   client half (patternAuditLabel), the activity feed's words.
+ * - FIX ROUND 4 (the opus UI review of record, round 3): the switch keeps
+ *   keyboard focus through its flip (P1-3: aria-disabled and aria-busy in
+ *   flight, never `disabled`); a disabled switch's title is its reason and
+ *   the switch is described by its consequence and reason (P2-7).
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -387,39 +391,106 @@ describe('the flip writes at once (design 10: the autosave model; the success to
     w.unmount()
   })
 
-  it('a second click never races the first (the switch is busy until the answer lands)', async () => {
+  /** a section over a PUT that waits: the flip is in flight until the
+   *  test calls resolvePut (the switch's in-flight state is the subject) */
+  function deferredFlip(entry: PluginRuleOptIn) {
     let resolvePut: (v: unknown) => void = () => {}
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore()
     auth.profile = { kind: 'anonymous' } as never
-    apiMock.mockImplementation((path: string, o?: { method?: string }) => {
+    // the server's state as the mock holds it: the PUT moves the switch
+    const switches = [{ ...entry }]
+    apiMock.mockImplementation((path: string, o?: { method?: string; body?: { autoMerge?: boolean } }) => {
       if (path.endsWith('/custom-patterns/plugin-opt-ins') && (o?.method ?? 'GET') === 'GET')
-        return Promise.resolve({ data: [optIn({ waiting: 1 })] })
-      if (/\/custom-patterns\/plugin-opt-ins\/[^/]+$/.test(path) && o?.method === 'PUT')
+        return Promise.resolve({ data: switches.map((x) => ({ ...x })) })
+      if (/\/custom-patterns\/plugin-opt-ins\/[^/]+$/.test(path) && o?.method === 'PUT') {
+        switches[0]!.autoMerge = !!o?.body?.autoMerge
         return new Promise((r) => {
           resolvePut = r
         })
+      }
       if (path.endsWith('/custom-patterns')) return Promise.resolve({ data: [] })
       return Promise.resolve({ data: {} })
     })
     const w = mount(CustomPatternsSection, { props: { project: 'p1' }, global: { plugins: [pinia] }, attachTo: document.body })
-    await flushPromises()
-    await w.find('[data-testid="custom-patterns-toggle"]').trigger('click')
-    await flushPromises()
+    return flushPromises()
+      .then(() => w.find('[data-testid="custom-patterns-toggle"]').trigger('click'))
+      .then(() => flushPromises())
+      .then(() => ({ w, resolvePut: (v: unknown) => resolvePut(v) }))
+  }
+
+  it('a second click never races the first (the switch reads busy until the answer lands: aria-disabled and aria-busy, never disabled)', async () => {
+    const { w, resolvePut } = await deferredFlip(optIn({ waiting: 1 }))
     await sw(w)!.trigger('click')
     await sw(w)!.trigger('click')
     await flushPromises()
     expect(calls().filter((c) => c.method === 'PUT')).toHaveLength(1)
-    expect((sw(w)!.element as HTMLButtonElement).disabled).toBe(true)
+    expect(sw(w)!.attributes('aria-disabled')).toBe('true')
+    expect(sw(w)!.attributes('aria-busy')).toBe('true')
     resolvePut({ data: { autoMerge: true, merged: 1, superseded: 0, skipped: 0, revoked: 0 } })
     await flushPromises()
-    expect((sw(w)!.element as HTMLButtonElement).disabled).toBe(false)
+    expect(sw(w)!.attributes('aria-disabled')).toBeUndefined()
+    expect(sw(w)!.attributes('aria-busy')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('FIX ROUND 4 (P1-3): the switch KEEPS keyboard focus through its flip. A disabled button drops focus to the body (the browser\u2019s focus fixup), so while the PUT is in flight the switch is NEVER disabled: it reads aria-disabled and aria-busy, the flip refuses the re-entry itself, and focus stands on it before, during and after', async () => {
+    const { w, resolvePut } = await deferredFlip(optIn({ waiting: 1 }))
+    const el = sw(w)!.element as HTMLButtonElement
+    el.focus()
+    expect(document.activeElement).toBe(el)
+    await sw(w)!.trigger('click')
+    await flushPromises()
+    // in flight: busy for assistive tech, focusable, and still the focused element
+    expect(el.disabled).toBe(false)
+    expect(sw(w)!.attributes('aria-disabled')).toBe('true')
+    expect(sw(w)!.attributes('aria-busy')).toBe('true')
+    expect(document.activeElement).toBe(el)
+    // the re-entry is refused by the flip itself: still one PUT
+    await sw(w)!.trigger('click')
+    await flushPromises()
+    expect(calls().filter((c) => c.method === 'PUT')).toHaveLength(1)
+    expect(document.activeElement).toBe(el)
+    resolvePut({ data: { autoMerge: true, merged: 1, superseded: 0, skipped: 0, revoked: 0 } })
+    await flushPromises()
+    // answered: idle again, the word for its new state, and focus never left it
+    expect(el.disabled).toBe(false)
+    expect(sw(w)!.attributes('aria-disabled')).toBeUndefined()
+    expect(sw(w)!.attributes('aria-busy')).toBeUndefined()
+    expect(sw(w)!.text()).toBe('on')
+    expect(document.activeElement).toBe(el)
     w.unmount()
   })
 })
 
 describe('a reader who cannot flip it (defects:read shows the switch, plugins:write flips it)', () => {
+  it('FIX ROUND 4 (P2-7): the disabled switch\u2019s title is the REASON (never the action it cannot take), and aria-describedby links the consequence and the reason', async () => {
+    const w = await mountSection({
+      optIns: [optIn({ waiting: 2 })],
+      profile: { kind: 'key', name: 'viewer-key', scopes: ['read:*'], projects: [] },
+    })
+    const s = sw(w)!
+    expect(s.attributes('title')).toBe('Only a project admin can turn a plugin\u2019s switch.')
+    expect(s.attributes('title')).not.toContain('Turn on')
+    const ids = (s.attributes('aria-describedby') ?? '').split(' ').filter(Boolean)
+    expect(ids).toHaveLength(2)
+    expect(document.getElementById(ids[0]!)?.getAttribute('data-testid')).toBe('plugin-opt-in-consequence-rules.demo')
+    expect(document.getElementById(ids[1]!)?.getAttribute('data-testid')).toBe('plugin-opt-in-reason-rules.demo')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('an admin\u2019s switch is described by its consequence alone, and its title is the consequence (FIX ROUND 4, P2-7\u2019s other half)', async () => {
+    const w = await mountSection({ optIns: [optIn({ waiting: 2 })] })
+    const s = sw(w)!
+    expect(s.attributes('title')).toBe('Turn on: the waiting proposals of this plugin merge at once')
+    const ids = (s.attributes('aria-describedby') ?? '').split(' ').filter(Boolean)
+    expect(ids).toHaveLength(1)
+    expect(document.getElementById(ids[0]!)?.getAttribute('data-testid')).toBe('plugin-opt-in-consequence-rules.demo')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
   it('a viewer sees the switch disabled WITH its reason; the click never reaches the wire', async () => {
     const w = await mountSection({
       optIns: [optIn({ waiting: 2 })],

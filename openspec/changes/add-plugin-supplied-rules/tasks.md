@@ -1231,6 +1231,59 @@ re-read at opening.
       law, motion (if any) under reduced motion. Fix-first verdicts get
       a fix round. ORACLE: the review record and its screenshot
       evidence.
+      FIX ROUND 4 (2026-12-04, zone W; the record
+      `_work/briefs/ui-review-plugin-supplied-rules.round3.md`, opus on
+      the landed tree fb8e1391: FIX-FIRST on four P1 and five P2; the
+      master's ruling for P1-1 stands in design 9 with its why). WHERE
+      EACH LANDED (`CustomPatternsSection.vue`, `CustomPatternEditor.vue`,
+      `customPatterns.ts`): (P1-1) the proposals GROUPED BY PLUGIN
+      (`groupProposals`): one sub-row per plugin carries the id ONCE,
+      whole (a plugin id is not a ULID: no cut) and its count in the
+      switch block's words; a row's badge is the KEY alone; its author
+      line and its lifecycle fact left the row (the sub-row names the
+      author; `proposalTitle` carries the author on the row's title, the
+      state chip's title the fact); task 6's zone ruling (e) stands
+      amended. (P1-2) line 2 WRAPS and never clips: whole members
+      (`flex: none`), the meta line `flex-wrap`; at the 350px pane a
+      merged row reads [auto-merged] [key] over Matched N, on one line
+      at 820 and 390. (P1-3) the switch is never `disabled` in flight
+      (`aria-disabled`, `aria-busy`; the flip refuses the re-entry) and
+      a re-read never swaps the body for the loading paragraph after the
+      first read (`primed`: over an empty list that swap unmounted the
+      switch and its focus with it, found by P1-3's own pin).
+      (P1-4) `startAccept` focuses the editor's message field;
+      `cancelAccept` (the Cancel verb, and Escape in the ACCEPT editor
+      alone) returns to the row's Accept; `focusAfterLeave` lands a
+      landed accept, a row that moved on and a confirmed revoke (P2-8)
+      on the proposal that followed it, else the accepted rule's Edit,
+      else the section's toggle: never the body. (P2-5) the byline
+      counts before it explains (ruling (f) stands amended, collapsed).
+      (P2-6) "Accept the broad pattern" in accept mode. (P2-7) a
+      disabled switch's title is its reason, and `aria-describedby`
+      links the consequence and the reason. (P2-9) tombstones follow
+      the live rows in the main list. ALSO, BY THE GATE: the dated
+      OpenAPI copy re-cut (`docs-site/static/openapi-specs/2026-11-09.json`
+      is `api/openapi-v1.json` again: zone S's regeneration at ad14ee5b
+      missed it; the owner's alpha ruling of 2026-12-03, the micro
+      change's lineage A the precedent), its own commit;
+      `listCustomPatterns` reads a non-list answer as no patterns (the
+      switches' reader's own law: a blanket `{data: {}}` mock in two
+      foreign specs threw in this section's computeds, PRE-EXISTING at
+      the tip by A/B on the base `web/src`, its lines 151 and 152); the
+      floors ledger's line for this file classifies the sub-row's count
+      (content at `--tor-text-min`: [1, 3]). THE ORACLES: 13 new pins
+      in `defectsCustomPatterns.spec.ts` and `pluginRuleOptIn.spec.ts`
+      (80 passed beside the 67 before), the journey in a real browser
+      (`pluginRules.e2e.ts`: the grouping, line 2 whole at 1440, the
+      switch focused through a Space-key flip, Accept's three moves, the
+      revoke's landing), 15 mutants each red on its oracle and restored
+      byte-identical (sha256), and the real-browser mutant of P1-3 (the
+      focused element BODY mid-flight and after it). Screenshots at
+      1440, 820 and 390, light and dark, under
+      `$HOME/.tmp-ci/ui-r9b4/shots/` (the clone's embedded binary on
+      :8671 over a fresh copy of the demo's database). The gates'
+      result lines, the logs and the screenshot pairs:
+      `_work/briefs/impl-r9b-fix1.report.md`, FIX ROUND 4.
 - [ ] 9. THE MASTER LANDS (zone: strict pathspec, the files of tasks 1
       to 6 and this change's directory, nothing else). `just check` on
       the working tree; commit; the committed tree re-checked (the

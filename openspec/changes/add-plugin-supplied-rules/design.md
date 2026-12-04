@@ -1223,3 +1223,92 @@ THE OWNER'S, BLOCKED: none. Every question above is a confirmation of
 the advice's letter, not a gap in it; the advice's own "what would
 change my mind" (plugins fully trusted) was answered by the ruling
 ("Do all this").
+
+## 9. Rulings of the UI fix rounds, with the reason
+
+THE OPUS UI REVIEW OF RECORD, ROUND 3 (`_work/briefs/ui-review-plugin-supplied-rules.round3.md`,
+FIX-FIRST on four P1 and five P2), is folded here by FIX ROUND 4 (the
+owner's "5. Do all this", 2026-12-02; the master's dispatch named this
+section "design 10" by the house habit: this design ended at section 8,
+so its rulings take the next number).
+
+1. **Proposals are grouped by plugin in the section** (THE MASTER'S
+   RULING, 2026-12-04, on P1-1). One sub-row per plugin carries the
+   plugin's id ONCE and its count in the switch block's own words
+   ("3 waiting · 1 merged"); the rows under it carry the KEY alone as
+   their badge. A plugin id is not a ULID (STYLEGUIDE.md, the plugin
+   state chips: the short-id law does not recast it), so the display law
+   (AGENTS.md rule 7) keeps it WHOLE: it ellipsizes only past the pane,
+   the same whole id on its title, the way the switch block shows it; the
+   row's CPT- id keeps the prefix plus the last seven, the full id in the
+   title (`groupProposals`, `proposalTitle` in `customPatterns.ts`).
+   - WHY: a per-row badge had to hold "plugin <id> · <key>" on a 350px
+     line beside a state chip, an author line, a count and two verbs. At
+     1440 the id shrank to one glyph ("ı · rule-2"), and two plugins
+     sharing the keys `rule-1`/`rule-2` read as identical rows: the
+     provenance the delta asks for (the plugin id, the key, the author)
+     was on the wire and not on the screen. Per-row trimming cannot fix
+     it (the review's prototype hid the author line and still read
+     "plugin a… · rule-1"): the id needs a line of its own, and once it
+     has one, repeating it per row is noise.
+   - WHAT LEFT THE ROW, AND WHERE IT WENT: the author line (the sub-row
+     names the author; for an auto-merged rule the admin whose switch
+     allowed it rides the row's `title` with the plugin and the key) and
+     the lifecycle fact (the group's note states both sentences, and the
+     state chip's `title` carries each row's fact, `lifecycleFact`). Task
+     6's "a provenance badge naming the plugin id and the key, the author
+     line" and its zone ruling (e) ("the provenance giving way in the
+     order fact, author, badge, each ellipsizing on its own") stand
+     amended by this ruling and the next; the main list's plugin-origin
+     rows keep their badge and their author line (they have the room).
+   - THE ACCEPTANCE (the review's own): two plugins with ids over 25
+     characters that share keys, at 1440, 820 and 390 in both themes:
+     every proposal's plugin is readable and its key is whole, and no
+     member of line 2 paints a fragment. Pinned by the unit spec (the
+     grouping, the badge, the absent author line) and by the journey in
+     a real browser (`expectLine2Whole` at 1440).
+
+2. **Line 2 wraps; it never clips** (P1-2). The proposals' second line
+   holds whole members only (the state chip, the key, the match count:
+   `flex: none`, no ellipsis) and the meta line wraps (`flex-wrap`): a
+   member that does not fit takes its own meta line beside the verbs. At
+   the 350px pane an auto-merged row reads `[auto-merged] [rule-2]` over
+   `Matched 0`; at 820 and 390 it reads on one line.
+   - WHY: round 1's law shrank the members in a give-way order under one
+     `overflow: hidden`; the micro change's 7ch floor on the author line
+     (fix-micro-2026-12-04, item 6) then stopped the line from giving
+     way, and the count overflowed by 8px ("Matched" without its number).
+     A status, a key and a count are read whole or not at all, and
+     wrapping is the one law that holds at every pane width without a
+     container query (unruled) or a magic number.
+
+3. **The focus law of the section** (P1-3, P1-4, P2-8). The switch is
+   never `disabled` while its flip is in flight (`aria-disabled` and
+   `aria-busy` read busy; the flip refuses the re-entry itself), because
+   a disabled button drops keyboard focus to the body; and a re-read
+   never swaps the body for the loading paragraph after the first read
+   (over an empty list that unmounted the switch block and its focus
+   with it: found by P1-3's own pin). Accept opens with focus on the
+   editor's message field; Cancel or Escape returns to the row's Accept
+   (Escape in the ACCEPT editor alone: the create and edit editors keep
+   the stack's Esc); a landed accept, a confirmed revoke or a row that
+   moved on lands on the Accept of the proposal that followed it, else
+   the accepted rule's Edit in the main list, else the section's toggle:
+   never the body.
+   - WHY: the v-if swaps removed the focused control each time (the
+     editor replaced the verbs; a tombstone has no verb), and the
+     review's keyboard walk landed on the body after each. jsdom never
+     blurs a control by itself, so the unit pins state the cause and the
+     journey observes the effect in a real browser. The human Edit
+     verb's own focus loss is the micro change's (routed by the master),
+     not this law's.
+
+4. **The smaller folds** (P2-5 to P2-7, P2-9), each the review's own
+   wording: the collapsed byline counts before it explains ("3 patterns ·
+   6 plugin proposals · they match before generated signatures"; task
+   6's zone ruling (f) stands amended to this order, collapsed); the
+   breadth confirm says Accept in accept mode ("Accept the broad
+   pattern"); a disabled switch's title is its reason and
+   `aria-describedby` links the consequence and the reason lines; and
+   tombstones follow the live rows in the main list (a revoked rule never
+   leads the human's live ones).

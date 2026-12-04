@@ -34,6 +34,16 @@
  * two auto-merged, the opt-in on → Revoke on an auto-merged rule (the
  * strip's consequence, then the tombstone) → the switch off (the last
  * merged rule revoked by the switch). Zero failed fetches on every page.
+ *
+ * FIX ROUND 4 (the opus UI review of record, round 3) rides the same
+ * flow in a REAL browser, where the focus fixup rule applies (jsdom
+ * never blurs a control by itself, so the unit pins state the cause;
+ * here the effect is observed): the proposals are GROUPED BY PLUGIN
+ * (the sub-row carries the id once; a row's badge is the key; P1-1);
+ * line 2's members are never clipped at 1440 (P1-2); the switch keeps
+ * keyboard focus through a Space-key flip (P1-3); Accept opens with
+ * focus on the message field and a landed accept lands on the next
+ * proposal's Accept (P1-4); a confirmed revoke lands there too (P2-8).
  */
 import { cpSync, appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -156,6 +166,26 @@ async function sweepEarlierRuns(page: Page, mine: string): Promise<void> {
   }
 }
 
+/** P1-2 in a real layout: every member of every proposal's second line is
+ *  WHOLE: its box is at least its text's natural width, nothing is
+ *  clipped or ellipsized (the 350px pane at 1440 is the tightest width) */
+async function expectLine2Whole(page: Page): Promise<void> {
+  const clipped = await page.evaluate(() => {
+    const out: string[] = []
+    for (const m of document.querySelectorAll('[data-testid^="plugin-proposal-cpt_"] .cps-pmeta > *')) {
+      const el = m as HTMLElement
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const natural = range.getBoundingClientRect().width
+      const cs = getComputedStyle(el)
+      if (el.scrollWidth > el.clientWidth + 1 || natural > el.getBoundingClientRect().width + 1 || cs.textOverflow === 'ellipsis')
+        out.push(`${el.className}: "${el.textContent?.trim()}"`)
+    }
+    return out
+  })
+  expect(clipped, 'no member of line 2 clips or ellipsizes').toEqual([])
+}
+
 /** the first strip the accept editor arms: the plain confirm, or the
  *  breadth confirm when the server's preview is above the line */
 async function confirmAccept(page: Page): Promise<void> {
@@ -182,11 +212,23 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   await expect(group.getByTestId('tor-section-count')).toHaveText('3')
   const row = page.getByTestId(`plugin-proposal-${first.id}`)
   await expect(row).toBeVisible()
-  await expect(page.getByTestId(`plugin-proposal-badge-${first.id}`)).toHaveText(`plugin ${pluginId} · ${first.ruleKey}`)
-  await expect(page.getByTestId(`plugin-proposal-author-${first.id}`)).toHaveText('author: plugin')
+  // GROUPED BY PLUGIN (P1-1): the sub-row carries the plugin's id once,
+  // whole; a row's badge is the key alone; no author line on a row
+  const head = page.getByTestId(`plugin-proposal-group-${pluginId}`)
+  await expect(head).toBeVisible()
+  await expect(head.getByTestId(`plugin-proposal-plugin-${pluginId}`)).toHaveText(pluginId)
+  await expect(head.getByTestId(`plugin-proposal-plugin-${pluginId}`)).toHaveAttribute('title', pluginId)
+  await expect(head.getByTestId(`plugin-proposal-plugin-count-${pluginId}`)).toHaveText('3 waiting')
+  await expect(page.getByTestId(`plugin-proposal-badge-${first.id}`)).toHaveText(first.ruleKey!)
+  await expect(page.getByTestId(`plugin-proposal-badge-${first.id}`)).toHaveAttribute('title', `plugin ${pluginId} · ${first.ruleKey}`)
+  await expect(page.getByTestId(`plugin-proposal-author-${first.id}`)).toHaveCount(0)
   await expect(page.getByTestId(`plugin-proposal-id-${first.id}`)).toHaveAttribute('title', first.id)
   await expect(page.getByTestId(`plugin-proposal-id-${first.id}`)).toHaveText(/^CPT-[0-9A-Z]{7}$/)
-  await expect(row).toContainText('matches nothing')
+  await expect(row.getByTestId(`plugin-proposal-state-${first.id}`)).toHaveText('proposed')
+  await expect(group.getByTestId('plugin-proposals-note')).toContainText('matches nothing')
+  // P1-2 at the tightest width (the 350px pane at 1440): nothing clips
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await expectLine2Whole(page)
   // the switch block, with the consequence BEFORE the flip
   await expect(page.getByTestId(`plugin-opt-in-consequence-${pluginId}`)).toHaveText('Turning it on: 3 proposals waiting, about to be merged.')
   await expect(page.getByTestId(`plugin-opt-in-switch-${pluginId}`)).toHaveAttribute('aria-checked', 'false')
@@ -195,9 +237,13 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   // ── Accept: the editor prefilled, its save is the accept ────────
   const acceptPath = `/api/v1/projects/${PROJECT}/custom-patterns/${first.id}/accept`
   const acceptCall = page.waitForResponse((r) => r.url().endsWith(acceptPath) && r.request().method() === 'POST')
-  await page.getByTestId(`plugin-proposal-accept-${first.id}`).click()
+  const acceptVerb = page.getByTestId(`plugin-proposal-accept-${first.id}`)
+  await acceptVerb.focus()
+  await acceptVerb.click()
   const editor = page.getByTestId('plugin-proposals').getByTestId('plugin-proposal-editor')
   await expect(editor).toBeVisible()
+  // P1-4: the editor's message field takes focus (the clicked button is gone)
+  await expect(editor.getByTestId('custom-pattern-msg-input')).toBeFocused()
   await expect(editor.getByTestId('custom-pattern-msg-input')).toHaveValue(first.messageRe)
   await expect(editor.getByTestId('custom-pattern-trace-input')).toHaveValue(first.traceRe)
   await expect(editor.getByTestId('custom-pattern-delete')).toHaveCount(0)
@@ -211,12 +257,16 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   await expect(page.getByTestId(`custom-patterns-row-${first.id}`)).toContainText('accepted by')
   await expect(page.getByTestId(`custom-patterns-row-${first.id}`)).toContainText(`plugin ${pluginId} · ${first.ruleKey}`)
   await expect(page.getByTestId(`plugin-opt-in-consequence-${pluginId}`)).toHaveText('Turning it on: 2 proposals waiting, about to be merged.')
+  // P1-4: focus landed on the proposal that followed the accepted one, never the body
+  await expect(page.getByTestId(`plugin-proposal-accept-${proposals[1]!.id}`)).toBeFocused()
   await clean('the accept')
 
   // ── the switch ON: one PUT, the answer's true counts in place ───
   const putPath = `/api/v1/projects/${PROJECT}/custom-patterns/plugin-opt-ins/${pluginId}`
   const putOn = page.waitForResponse((r) => r.url().endsWith(putPath) && r.request().method() === 'PUT')
-  await page.getByTestId(`plugin-opt-in-switch-${pluginId}`).click()
+  const switchEl = page.getByTestId(`plugin-opt-in-switch-${pluginId}`)
+  await switchEl.focus()
+  await switchEl.press('Space')
   const on = await putOn
   expect(on.status(), 'the flip answers 200').toBe(200)
   expect(on.request().postDataJSON(), 'the body names the way').toEqual({ autoMerge: true })
@@ -225,10 +275,17 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   await expect(page.getByTestId(`plugin-opt-in-result-${pluginId}`)).toContainText('Merged 2, superseded 0, skipped 0.')
   await expect(page.getByTestId(`plugin-opt-in-switch-${pluginId}`)).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByTestId('toast'), 'no success toast rides the flip (the autosave model)').toHaveCount(0)
+  // P1-3 in a real browser: the keyboard's focus never left the switch
+  // (the in-flight button was never disabled; the re-read swapped nothing)
+  await expect(switchEl).toBeFocused()
   for (const p of proposals.slice(1)) {
-    await expect(page.getByTestId(`plugin-proposal-${p.id}`)).toContainText('auto-merged')
-    await expect(page.getByTestId(`plugin-proposal-author-${p.id}`)).toContainText('accepted by')
+    const merged = page.getByTestId(`plugin-proposal-${p.id}`)
+    await expect(merged.getByTestId(`plugin-proposal-state-${p.id}`)).toHaveText('auto-merged')
+    await expect(merged.getByTestId(`plugin-proposal-matched-${p.id}`)).toHaveText('Matched 0')
+    await expect(merged).toHaveAttribute('title', new RegExp(`^plugin ${pluginId} · ${p.ruleKey} · author: plugin · accepted by `))
   }
+  // P1-2 again with the merged rows on screen: the count stays whole at 1440
+  await expectLine2Whole(page)
   await clean('the switch on')
 
   // ── the list re-read through the API ───────────────────────────
@@ -251,6 +308,9 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   expect((await revokeCall).status(), 'the revoke answers 200').toBe(200)
   await expect(page.getByTestId(`custom-patterns-row-${target.id}`)).toContainText('revoked by')
   await expect(page.getByTestId('plugin-proposals').getByTestId('tor-section-count')).toHaveText('1')
+  // P2-8: the tombstone has no verb of its own; focus lands on the next
+  // proposal's Accept, never the body
+  await expect(page.getByTestId(`plugin-proposal-accept-${proposals[2]!.id}`)).toBeFocused()
   await clean('the revoke')
 
   // ── the switch OFF: the last merged rule revoked at once ────────
