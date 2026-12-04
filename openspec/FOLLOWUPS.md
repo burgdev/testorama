@@ -4887,3 +4887,27 @@ the record). The change's four lanes (helper landed, auth and ingest,
 triage, query and ops) and its docs are reviewed; OWED before the
 landing (task 8's order, zone C last): task 3's readings in the quiet
 window: (a) the before reading at speed, (d) the leaving reading.
+
+## Three landings in the quiet window: gosec Z7, R9b, the server reds (2026-12-04, 04:25)
+
+GOSEC Z7 LANDED (15a905ee, reviewed APPROVED by GLM 317d1469: M-G2 red
+first and green after, M-G3 red under the swallowing mutant, 46
+directive facts true; the two folds applied): THE DEBT LIST READS 39
+FINDINGS IN 14 KEYS (aa934625; 1618 in 161 at the day's start); all 26
+touched packages green, auth and ingest whole. The 37 held findings sit
+in files the db-template lanes routed: that landing frees them for the
+four classes' task 6; then gosec's task 7 retires the baseline file.
+R9B LANDED (fb8e1391, a clean 3-way merge of r9b-landing 66149578: fix
+round 3's V10 and A-R3-1 with its pin red then green, the micro
+lineage B and its 93 cites re-pinned; on the merged tree build, vet,
+sqlc and openapi with no drift, 14 pins in triage, the fixture gate and
+the OpenAPI pins in server green). The opus UI review on the landed
+tree open (7ba27be2). THE SERVER REDS LANDED AND ARCHIVED (d42b33ac,
+2561d5c8; sonnet APPROVED-WITH-FOLDS, four folds landed: the design's
+`attachTx` was a citation slip, the site that realises the mutant is
+`mintFingerprintSuggestionTx`). ROUTED: the reader's two unpinned
+guards want a synthetic-source test; `lexBraced` skips strings, not
+regexes. The demo rebuilt on the landed tree. THE DB-TEMPLATE LANDING
+TRAIN open (37a7f175): the tree assembled and gated in a clone, then
+the before and leaving readings, alone, for the owner's table. The
+micro change's review open (22483c61).
