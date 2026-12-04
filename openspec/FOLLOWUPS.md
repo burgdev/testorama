@@ -5173,3 +5173,20 @@ review round 6 dispatched together (A10). THE LENS CHECK: the
 per-file golangci-lint typecheck has no switch in pi-lens 4.4.4 (the
 runner is invoked on one file; upstream request proposed to the
 owner).
+
+## The lane skills carry the lens check (2026-12-04, 09:25; the owner's instruction)
+
+THE OWNER (verbatim): "Make sure thr lens stuff is in the master skill.
+pi-lens toml can be gitignored?" THE SKILLS: lane-master gains "The
+lens check (pi-lens)" (verify against the compiler or a live scan; a
+re-emitting false positive retires by exact identity through
+`lens_diagnostic_mark`, never by editing landed code; the known shapes
+named: typos on domain words, a single-file golangci-lint typecheck, a
+fallback cascade; no switch for that runner in pi-lens 4.4.4;
+`lsp.disabledServers` never for typos); lane-worker and
+lane-code-reviewer gain the one rule each (the check is not a gate;
+never edit a file to silence the tool). THE TOML ANSWER: `_typos.toml`
+works untracked (typos-lsp finds it by walking up) but every lane works
+in a fresh clone, where an ignored file does not exist: COMMIT it (the
+fix-typos-dictionary change under review carries it tracked); the same
+for a `.pi-lens.json`.
