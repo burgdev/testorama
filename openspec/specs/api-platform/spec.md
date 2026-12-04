@@ -64,6 +64,11 @@ compares exact shapes at every version, the dated ones with the rolling
 - **THEN** that version's subtest reds naming the missing key, and the
   red-probe (an injected rename or added field) still reds as before
 
+#### Scenario: The API reference states the alpha law
+- **WHEN** the OpenAPI description of the versions endpoint is read
+- **THEN** it says a breaking change lands in every version in alpha,
+  never that shape changes cut a new dated version
+
 ### Requirement: Deprecation signaling
 Deprecated versions SHALL be signaled via response headers (Testorama-Version-Deprecated
 with sunset date); keys pinned to removed versions floor to the oldest supported version

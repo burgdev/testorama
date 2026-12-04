@@ -551,6 +551,11 @@ reference files and writes `docs-site/.docusaurus` and
   exit path
 - **THEN** the lock is released and a waiting run proceeds
 
+#### Scenario: A config key deprecated by the docs framework
+- **WHEN** the docs framework deprecates a site config key the site uses
+- **THEN** the config moves it to the successor key the framework names,
+  before the major version that removes it
+
 ### Requirement: The load contract of a tier
 
 Tier 1 SHALL be green (every test passes, the vitest slice included) on
