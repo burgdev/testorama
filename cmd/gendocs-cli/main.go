@@ -416,10 +416,10 @@ func (m *orderMap) UnmarshalJSON(data []byte) error {
 
 // write is mtime-stable: unchanged content keeps the file as-is.
 func write(path string, data []byte) error {
-	if old, err := os.ReadFile(path); err == nil && string(old) == string(data) { //nolint:gosec // G304: the generator's own path: root (its -root flag) joined with the constant artifact pages (docs/reference/*.md and their _docs-cli sources) (fix-lint-gosec, R-LG-4)
+	if old, err := os.ReadFile(path); err == nil && string(old) == string(data) { //nolint:gosec // G304: the generator's own path: root (its -root flag) joined with the constant artifact pages (cli.md and config.md under docs-site/.generated/docs-cli/) (fix-lint-gosec, R-LG-4)
 		return nil
 	}
-	return os.WriteFile(path, data, 0o644) //nolint:gosec // G306: a generated doc artifact committed to the tree, written 0644 because that is the repository's file mode: the reader is the repository and its diff (fix-lint-gosec, R-LG-3)
+	return os.WriteFile(path, data, 0o644) //nolint:gosec // G306: a generated doc artifact in the gitignored staging dir (docs-site/.generated/docs-cli/, read by the docs build's snippet include), written 0644 because that is the repository's file mode (fix-lint-gosec, R-LG-3)
 }
 
 // newOrderDecoder wraps json.Decoder's streaming decode of the document

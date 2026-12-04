@@ -9,7 +9,7 @@ Licensing summary
 * Core: GNU Affero General Public License v3.0 only — see LICENSE.
 * Plugin exception: plugins and agents that communicate with Testorama
   solely over its documented plugin API / protocol (separate process,
-  defined contract) and the Apache-2.0 SDK (sdk/go) are NOT considered
+  defined contract) are NOT considered
   derivative works of the AGPL core; they may carry any license,
   including proprietary ones. SaaS operators of a modified Testorama
   core must offer their modified source to their users (AGPL §13).

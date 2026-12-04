@@ -88,5 +88,5 @@ TLS, Postgres, S3 and quotas are one config file away
 **Developing** — build, test, and release mechanics live in
 [DEVELOPMENT.md](DEVELOPMENT.md).
 
-AGPL-3.0 core (plugin exception, Apache-2.0 SDK). "Allure" is qameta's
+AGPL-3.0 core (plugin exception). "Allure" is qameta's
 trademark; Testorama is Allure-compatible, not affiliated.

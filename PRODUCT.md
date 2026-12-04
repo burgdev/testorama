@@ -88,6 +88,6 @@ M0 ingest+query+live+auth ✅ → M1 cases/triage/reports/UI → M2 plugins/JS a
 
 ## License & brand
 
-AGPL-3.0 core + plugin-API exception + Apache-2.0 SDK (SaaS must contribute core changes;
-internal use and closed plugins unburdened). "Allure" is qameta's trademark — we are
-"Allure-compatible", never branded Allure. Details: `docs/explanation/specitecture.md` §10.
+AGPL-3.0 core + plugin-API exception (SaaS must contribute core changes;
+internal use and closed plugins unburdened). "Allure" is qameta's trademark, we are
+"Allure-compatible", never branded Allure.

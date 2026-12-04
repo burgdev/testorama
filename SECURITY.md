@@ -46,7 +46,7 @@ Include what you can of:
 ## Scope
 
 In scope: anything shipped by this repository - the server, the CLI,
-the SPA, the SDK, the Docker images, and the GitHub Actions workflows.
+the SPA, the Docker images, and the GitHub Actions workflows.
 
 Out of scope for now: the vendored Allure viewer bundles (report
 `awesome` parity surfaces - they render in a sandboxed context; please

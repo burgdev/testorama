@@ -46,10 +46,38 @@
       --strict`. PRE-EXISTING, attributed to HEAD's own build: the
       config page's table renders as pipe paragraphs (the snippets
       plugin re-parses included markdown as CommonMark).
-- [ ] 2. THE GLM REVIEW (routine, ruling 1): every reference followed,
-      the pin both ways (R-RL7's mutants).
+- [x] 2. THE GLM REVIEW (routine, ruling 1): every reference followed,
+      the pin both ways (R-RL7's mutants). DONE
+      (`_work/briefs/code-review-repo-layout.round1.md`: APPROVED on
+      d937ffe7 over fed40bd9): every oracle of the pin and every mutant
+      re-derived, red then green, the references read as git facts; I1
+      (the `core.quotePath=false` token in the pin and its twin in the
+      vocabulary gate) and VT1 to VT3 carried by the fix round
+      95c68bb8; the landing train read each one carried in the merged
+      tree (`layout-land-logs/06-review-items-carried.txt`).
 - [ ] 3. THE MASTER LANDS (strict pathspec) WITH R-RL6's baseline step;
       the `_work/shots` move and the on-disk `docs/_docs-cli/`
       deletion run in the main checkout BEFORE the landing (R-RL1,
       R-RL3); the licence wording is the owner's answer,
-      asked before the landing (R-RL5); archived.
+      asked before the landing (R-RL5; answered, task 4); archived.
+      The landing train assembled the tree (the lane's two commits
+      cherry-picked onto the tip, the licence lines applied) and read
+      the gates (`_work/briefs/impl-repo-layout-landing.report.md`);
+      the push, the committed-tree battery and the archive are the
+      master's.
+- [x] 4. THE LICENCE LINES (R-RL5's owed wording). THE OWNER'S RULING
+      (2026-12-04, verbatim, on the three suggestions put to him: "Do
+      the 3 points as u suggested"), his approved suggestion carried
+      verbatim: `NOTICE` lines 10 to 13 drop only "and the Apache-2.0
+      SDK (sdk/go)" (the plugin exception stays whole: separate
+      process, defined contract); `README.md:91` becomes `AGPL-3.0 core
+      (plugin exception). "Allure" is qameta's` on the line as it
+      continues; `PRODUCT.md:91` becomes `AGPL-3.0 core + plugin-API
+      exception (SaaS must contribute core changes;` / `internal use
+      and closed plugins unburdened). "Allure" is qameta's trademark,
+      we are` (its last sentence, citing
+      `docs/explanation/specitecture.md`, dropped with the path);
+      `SECURITY.md:49` drops "the SDK,". Applied by the landing train;
+      each line read after: `NOTICE:12`, `README.md:91`,
+      `PRODUCT.md:91` to `93`, `SECURITY.md:49`; `sdk` and `SDK` read
+      zero in the four files.
