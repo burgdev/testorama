@@ -5338,3 +5338,23 @@ beat: R9b's fix round 5, the repository layout, the typos dictionary
 lanes' family tests, the governor still `powersave`, the demo 200, the
 inhibitor held, the tree clean and pushed. Nothing to dispatch: the
 cap is reached and the next steps wait on these lanes.
+
+## The report head's spec drafted; opus reviews it (2026-12-04, 09:20)
+
+FIX-REPORT-ANATOMY SPEC (59243e30 in the spec clone; design 319 lines;
+the capability `design-system`, two requirements added). MEASURED on a
+demo copy at :8677, both themes identical: the nightly run's sub row
+holds the status chip (52), the word "finished" (44), the milestone
+control (172), two 8 px gaps, in 342 px at 1440 (57.9 free, 30.1 short
+of the id's 88) and 366 px at 390 (81.9 free, 6.1 short); no separator
+glyphs; gaps alone cannot make the room (348.1 needed of 342). THE
+DRAFTER'S SOURCE OF THE 30 PX: the word "finished" dropped on finished
+runs (52 px freed; live runs keep "live now", closed runs "closed",
+explicit finishes "finished by <reason>"): 21.9 px spare at 1440, 45.9
+at 390; out of zone or forbidden: the milestone's badge, icon and caret
+(`MilestoneCombobox`, shared), the chip's padding (`ui/`), the type
+size, the id's form. OPEN POINT for the review (E1): every sub row has
+36 px less room after the change; one demo cell (`live-run-44` at 390)
+would go from one row to two (head 120 to 150), and a manual milestone
+name of about 86 to 122 px would wrap after and not before. Opus spec
+review round 1 dispatched.
