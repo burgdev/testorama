@@ -5732,3 +5732,18 @@ hand-built id string elsewhere stays green (pre-existing). ROUTED:
 "No results" sentence-cased among lowercase chips (the UI re-check
 reads it). FIX ROUND 1 sent to the lane (835e5e6b), then a sonnet
 re-check and opus's spot-check of the band cells.
+
+## Heartbeat 14:07 (2026-12-04): one lane, the report head's fix round at its web check
+
+Running: the report head's fix round 1 (its floor at 59 px committed,
+the band cells per verdict word shot, the lift's three edits on the
+rebased tip; its second full web check under way, load 29). Parked: the
+anatomy closeout's lane until its archive. Landed since the last board
+beat: the anatomy closeout (task 5). The box: the governor still
+`powersave`, the demo 200, the inhibitor held, both race slots free,
+the tree clean and pushed. OWED in order: the fix round's sonnet
+re-check and opus spot-check, the report head's landing, then the race
+battery's evidence runs and the final battery (one orchestrated quiet
+sequence), then the archives. THE DEADLINE (14:35) will hold for the
+landings; the two quiet-window runs and the archives run to about
+16:30.
