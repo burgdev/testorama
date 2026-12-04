@@ -562,7 +562,7 @@ func TestSessionLifecycle(t *testing.T) {
 	if err != nil || len(list) != 2 {
 		t.Fatalf("list sessions: %v %d", err, len(list))
 	}
-	if n, err := sess.RevokeAllForUser(ctx, u.ID, sess.SessionIDByToken(tok)); err != nil || n != 1 {
+	if n, err := sess.RevokeAllForUser(ctx, u.ID, sess.SessionIDByToken(ctx, tok)); err != nil || n != 1 {
 		t.Fatalf("revoke-all-keep: %v %d", err, n)
 	}
 	if sess.Authenticate(ctx, tok2) != nil {
@@ -571,7 +571,7 @@ func TestSessionLifecycle(t *testing.T) {
 	if sess.Authenticate(ctx, tok) == nil {
 		t.Fatal("kept session died")
 	}
-	if id := sess.SessionIDByToken(tok); id != rec.ID {
+	if id := sess.SessionIDByToken(ctx, tok); id != rec.ID {
 		// tok is the FIRST mint's token and rec its record — the kept
 		// session, so the helper must resolve exactly it.
 		t.Fatalf("SessionIDByToken: %q vs %q", id, rec.ID)

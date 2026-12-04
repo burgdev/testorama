@@ -388,6 +388,25 @@ func TestKeyLookupRunsOnTheRequestContext(t *testing.T) {
 	}
 }
 
+// TestSessionIDLookupRunsOnTheRequestContext (M-C4, the thread of
+// SessionIDByToken, fix-lint-context task 6): the logout and
+// password-change helper's lookup is a query on the caller's context: a
+// request already cancelled stops it (the pool answers the context's
+// error before the driver runs), so the token reads as no live session
+// for a request that is gone, while the same token on a live context
+// resolves to its id.
+func TestSessionIDLookupRunsOnTheRequestContext(t *testing.T) {
+	sess, tok, rec := newSessionUser(t, testDB(t), "sid-by-token")
+	if id := sess.SessionIDByToken(context.Background(), tok); id != rec.ID {
+		t.Fatalf("a live context resolves the token to its session: %q vs %q", id, rec.ID)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the request is gone before the lookup
+	if id := sess.SessionIDByToken(ctx, tok); id != "" {
+		t.Fatalf("M-C4: a cancelled request must stop the session lookup, got the id %q", id)
+	}
+}
+
 // TestMiddlewareKeyLaneHandsTheRequestContext (the thread at the
 // middleware's key lane): the touch the middleware's authentication
 // spawns runs under the REQUEST's context, its value kept and its cancel

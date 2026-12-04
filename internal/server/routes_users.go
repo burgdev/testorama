@@ -436,7 +436,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if presenting == "" {
 		presenting = auth.SessionCookieToken(r)
 	}
-	if sid := s.sessions.SessionIDByToken(presenting); sid != "" {
+	if sid := s.sessions.SessionIDByToken(r.Context(), presenting); sid != "" {
 		if _, err := s.sessions.Revoke(r.Context(), p.ID, sid); err != nil {
 			s.writeErr(w, err)
 			return
@@ -585,7 +585,7 @@ func (s *Server) handleMyPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Keep the presenting session, drop every other device.
-	keep := s.sessions.SessionIDByToken(auth.TokenFromRequest(r))
+	keep := s.sessions.SessionIDByToken(r.Context(), auth.TokenFromRequest(r))
 	if n, err := s.sessions.RevokeAllForUser(r.Context(), p.ID, keep); err == nil && n > 0 {
 		s.audit.Record(r.Context(), auth.AuditEntry{
 			Actor: p.Actor(), Action: "session.revoke", Target: "user:" + p.ID,

@@ -268,8 +268,12 @@ func (s *Service) AttachPluginDetectors(h PluginHost) {
 		case h == nil:
 			path = "host-unwire"
 		}
+		// The wiring call has no request in scope (the server's own host
+		// load, reload or unwire): the reset's audit rows run under a bare
+		// context here, as they always did; the request path threads its
+		// own (ResetPluginProducer, fix-lint-context task 6).
 		for producer := range s.pluginProducersOfRecord() {
-			s.resetPluginProducerRecords(producer, path)
+			s.resetPluginProducerRecords(context.Background(), producer, path)
 		}
 	}
 	s.AttachFingerprintHooks(PluginDetectorHooks(s, h))
@@ -316,7 +320,10 @@ func (s *Service) pluginProducersOfRecord() map[string]bool {
 // once the circuit is closed); not the stop marks (the classifier's) nor
 // the determinism probe's book (its cadence follows the spawn epoch). Safe
 // with no records present.
-func (s *Service) resetPluginProducerRecords(producer, path string) {
+// resetPluginProducerRecords zeroes one producer's per-org records and
+// audits each closed circuit under the caller's context (breakerClose's
+// contract: the row is written on the path that closed the circuit).
+func (s *Service) resetPluginProducerRecords(ctx context.Context, producer, path string) {
 	s.fpHookMu.Lock()
 	for k := range s.fpPluginHealth {
 		if k.producer == producer {
@@ -334,10 +341,7 @@ func (s *Service) resetPluginProducerRecords(producer, path string) {
 	s.breakerMu.Unlock()
 	sort.Strings(orgs)
 	for _, org := range orgs {
-		// the enable's reset carries no request context here: ResetPluginProducer
-		// takes none at HEAD (fix-lint-context, task 6 threads it from the
-		// handler), so these audit rows run under a bare context, as before
-		s.breakerClose(context.Background(), org, producer, path)
+		s.breakerClose(ctx, org, producer, path)
 	}
 }
 
@@ -352,7 +356,7 @@ func (s *Service) resetPluginProducerRecords(producer, path string) {
 // with no host wired, and for a plugin that hosts no detector (nothing
 // to reset). The audit rows read detector.breaker.reset with path
 // plugin-enable.
-func (s *Service) ResetPluginProducer(pluginID string) {
+func (s *Service) ResetPluginProducer(ctx context.Context, pluginID string) {
 	prefix := pluginID + "/"
 	producers := map[string]bool{}
 	for producer := range s.pluginProducersOfRecord() {
@@ -361,7 +365,7 @@ func (s *Service) ResetPluginProducer(pluginID string) {
 		}
 	}
 	for producer := range producers {
-		s.resetPluginProducerRecords(producer, "plugin-enable")
+		s.resetPluginProducerRecords(ctx, producer, "plugin-enable")
 	}
 }
 

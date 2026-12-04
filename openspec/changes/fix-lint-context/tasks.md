@@ -1547,6 +1547,84 @@ backticks, and is better described.
       M-C1 for the files; M-C9; the evidence diff; the master's
       lowering as in task 5. REVIEW: OPUS on the product files (the
       retriage reading of design 3.2 among them).
+      (TAKEN 2026-12-04, the lane impl-lint-held-files, the clone
+      `$HOME/.tmp-ci/lint-held-clone`, the commit after the mechanical
+      class's on `4093aaed`; the worktree and the baseline file never
+      touched. THE READING, fresh and private
+      (`lint-held-logs/reading-before.json`): `internal/server
+      contextcheck 7`: the recorded 1 of tasks 1 and 5 (the
+      breaker-close chain, reshaped since into
+      `ResetPluginProducer->resetPluginProducerRecords`, now at
+      `routes_plugin.go` :1319) and the SIX of task 8's Z1 revisit
+      list (`routes_admin.go` :421, `routes_oidc.go` :437,
+      `routes_plugin.go` :1305, `routes_reports.go` :231,
+      `routes_users.go` :439 and :588), taken here under the master's
+      brief of the day (the files free: the fixture lanes landed, Z1
+      held by no lane), each under design 3.5's law, a fix or the
+      scoped directive. THREE THREADS. (1) `SessionIDByToken` takes
+      `ctx` first (R-LC-1; the store's every other method already
+      did) and its lookup runs on it: `routes_oidc.go` :437
+      (`handleOIDCClaim`), `routes_users.go` :439 (`handleLogout`)
+      and :588 (`handleMyPassword`) pass `r.Context()`; the two test
+      callers in `internal/auth/users_test.go` pass theirs. THE PIN
+      (M-C4), `TestSessionIDLookupRunsOnTheRequestContext` in
+      `internal/auth/context_detach_test.go`, the key lookup's shape:
+      a live context resolves the token to its id, a request already
+      cancelled answers "" (the pool answers the context's error
+      before the driver runs); THE MUTANT (the bare context inside
+      the lookup) red: "M-C4: a cancelled request must stop the
+      session lookup, got the id ..." (`mutant-m4-session-lookup.log`),
+      the file restored byte-identical
+      (`mutants-context-restore.txt`). (2) `ResetPluginProducer(ctx,
+      pluginID)` and `resetPluginProducerRecords(ctx, producer, path)`
+      take `ctx` first and `breakerClose` audits under it (its own
+      contract: the row is written on the path that closed the
+      circuit, never detached): `handlePluginEnable` passes
+      `r.Context()`; `AttachPluginDetectors`, the server's wiring call
+      with no request in scope, passes a bare context as before, its
+      comment saying so; the fixture lane's note at the reshaped site
+      ("task 6 threads it from the handler") is paid and gone; the
+      five test callers in `plugindetector_records_test.go` pass
+      theirs. THE PIN (M-C2),
+      `TestPluginResetAuditsUnderTheCallersContext`: a value planted
+      on the caller's context is observed where the reset's audit row
+      is written; THE MUTANT (the bare context inside the reset) red:
+      "M-C2: ... got , want \"the enable request\""
+      (`mutant-m5-reset-audit.log`), restored byte-identical. (3)
+      `routes_reports.go` :231 (`viewerAuthenticate`) calls the ruled
+      sibling `AuthenticateContext(r.Context(), token)` (R-LC-6; wave
+      1's M-C2/M-C3 pins on the store stand); the viewer auth families
+      re-run. TWO DIRECTIVES, design 3.5's form on the reported line:
+      `routes_plugin.go` :1305 (`rt.host.EnablePlugin(id)`, R-LC-4,
+      the ruled `Start` supervisor's family: `EnablePlugin` takes no
+      context, its `supervise` goroutine ends at the host's Stop or a
+      disable through the loop's own gate, and `spawnAndHandshake`'s
+      timeout bounds only the handshake: a thread would end a
+      supervisor when a request's budget does);
+      `routes_admin.go` :421 (`s.cfgMgr.Reload()`, R-LC-2's no-root
+      clause: `config.Manager` has no root context at HEAD, its
+      `StartWatching` goroutine ends at `Stop` and calls the same
+      `Reload`, and a request-derived context reaching `resolve`'s
+      overrides read, which is LOGGED AND SKIPPED on failure, would
+      swap in a snapshot without the overrides: the naive thread is a
+      hazard, read first; a root for the manager is a lifecycle change
+      outside this class, ledgered). THE GATES: gofmt 0; vet 0; the
+      families green under race through the devtool: auth 135.9 s
+      (the session and key families with the new pin), triage 25.0 s
+      (the plugin reset family with the new pin), server 300.3 s (the
+      config reload, plugin enable, logout, password, OIDC session
+      and report viewer auth families by name). A SLIP OF THE LANE,
+      named: the first planting of the two mutants ran on package
+      paths without `./` (two build failures, not readings), and
+      their restore by `git checkout` dropped the uncommitted thread
+      edits of the two product files: both re-applied byte for byte,
+      the mutants planted again from saved copies and restored
+      against sha256. THE READING AFTER, fresh and private
+      (`reading-after-context.json`): ZERO findings, ZERO keys, no
+      warning, the linter's exit 0. THE EXPECTED BASELINE at this
+      class's landing (after the two others'): 7 findings in 1 key to
+      0 in 0, the debt list at its end. The report:
+      `_work/briefs/impl-lint-held-files.report.md`.)
 
 - [ ] 7. THE ARCHIVE (the master's, after task 6's landing and its
       battery). The change cannot archive while a key of this class

@@ -1302,7 +1302,7 @@ func (s *Server) handlePluginEnable(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	p := auth.PrincipalFromContext(r.Context())
-	if err := rt.host.EnablePlugin(id); err != nil {
+	if err := rt.host.EnablePlugin(id); err != nil { //nolint:contextcheck // the re-armed plugin's supervisor is the host's, ended by Stop or a disable through supervise's own loop, as Start's is; EnablePlugin takes no context, and the one inside the chain (spawnAndHandshake's timeout) bounds only the handshake (fix-lint-context, R-LC-4)
 		s.writePluginHostErr(w, id, err)
 		return
 	}
@@ -1316,7 +1316,7 @@ func (s *Server) handlePluginEnable(w http.ResponseWriter, r *http.Request) {
 	// respawn must keep each org's count, or one org's poison would ride
 	// the host breaker to a disable for every tenant.
 	if s.tri != nil {
-		s.tri.ResetPluginProducer(id)
+		s.tri.ResetPluginProducer(r.Context(), id)
 	}
 	s.audit.Record(r.Context(), auth.AuditEntry{Actor: p.Actor(), Action: "plugin.enable",
 		Target: "plugin:" + id, After: map[string]any{"state": "re-armed"}, SourceIP: s.clientIP(r)})

@@ -400,13 +400,15 @@ func (s *SessionStore) forgetLastUsed(ids ...string) {
 
 // SessionIDByToken resolves the presenting token's session id ("" when
 // not a live session) — logout and password-change need the CURRENT
-// session to keep it while revoking the others.
-func (s *SessionStore) SessionIDByToken(token string) string {
+// session to keep it while revoking the others. The lookup is a query on
+// the caller's context (fix-lint-context task 6, R-LC-1): a request
+// already cancelled answers "" like an unknown token.
+func (s *SessionStore) SessionIDByToken(ctx context.Context, token string) string {
 	if !ValidTokenFormat(token) {
 		return ""
 	}
 	var id string
-	err := s.d.Read.QueryRowContext(context.Background(), s.d.Rebind(
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
 		`SELECT id FROM sessions WHERE token_hash = ?`), HashToken(s.pepper, token)).Scan(&id)
 	if err != nil {
 		return ""

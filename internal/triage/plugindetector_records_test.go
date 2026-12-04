@@ -146,7 +146,7 @@ func TestPluginResetProducerOnEnableStartsTheRecordsClean(t *testing.T) {
 		t.Fatalf("harness: org B's count is two on a closed circuit: consecutive=%d open=%v", c, open)
 	}
 	// THE OPERATOR'S ENABLE: the server's synchronous call
-	e.svc.ResetPluginProducer(trDetPlugin)
+	e.svc.ResetPluginProducer(context.Background(), trDetPlugin)
 	for _, org := range []string{trDefaultOrg, orgB} {
 		if c, open := e.breakerOf(org, trDetProducer); c != 0 || open {
 			t.Fatalf("after the enable every org's count is zero and its circuit closed (%s): consecutive=%d open=%v", org, c, open)
@@ -200,7 +200,7 @@ func TestPluginResetProducerTouchesNoOtherProducer(t *testing.T) {
 	e.svc.breakerRecord(ctx, []string{trDefaultOrg}, jsRow, fpOutcomeError)
 	e.svc.setHookHealth(jsRow, fpOutcomeError)
 
-	e.svc.ResetPluginProducer(trDetPlugin)
+	e.svc.ResetPluginProducer(ctx, trDetPlugin)
 	for _, org := range orgs {
 		for _, p := range []string{trDetProducer, second} {
 			if c, open := e.breakerOf(org, p); c != 0 || open {
@@ -227,8 +227,8 @@ func TestPluginResetProducerTouchesNoOtherProducer(t *testing.T) {
 	}
 	// SAFE NO-OPS: a plugin with no records, the same plugin again (nothing
 	// left), with no host wired at all
-	e.svc.ResetPluginProducer("nobody.yet")
-	e.svc.ResetPluginProducer(trDetPlugin)
+	e.svc.ResetPluginProducer(ctx, "nobody.yet")
+	e.svc.ResetPluginProducer(ctx, trDetPlugin)
 }
 
 // TestPluginHostReloadResetsThePerOrgCount — T3-7 (the triage review of
@@ -343,11 +343,41 @@ func TestPluginResetAuditsOnlyOrgsThatHeldAFailure(t *testing.T) {
 	e.svc.AttachPluginDetectors(fx.host)
 	e.svc.breakerRecord(ctx, []string{trDefaultOrg}, trDetProducer, fpOutcomeError)
 	e.svc.breakerRecord(ctx, []string{orgB}, trDetProducer, fpOutcomeOK)
-	e.svc.ResetPluginProducer(trDetPlugin)
+	e.svc.ResetPluginProducer(ctx, trDetPlugin)
 	if n := resetsFor(trDefaultOrg, "plugin-enable"); n != 1 {
 		t.Fatalf("the enable writes exactly one reset row for the org that held a count: got %d", n)
 	}
 	if n := resetsFor(orgB, "plugin-enable"); n != 0 {
 		t.Fatalf("the enable writes no reset row for an org whose entry was clean: got %d", n)
+	}
+}
+
+// TestPluginResetAuditsUnderTheCallersContext (M-C2, the thread of
+// ResetPluginProducer, fix-lint-context task 6): the enable's reset is
+// the request's work, and its audit row is written on the path that
+// closed the circuit under the context the handler handed in: a value
+// planted on the caller's context is observed where the row is written
+// (the audit hook), never a bare context. The mutant (a bare context
+// inside the reset) leaves the row's context empty.
+func TestPluginResetAuditsUnderTheCallersContext(t *testing.T) {
+	e := newTypedEnv(t)
+	e.svc.breakerRecord(context.Background(), []string{trDefaultOrg}, trDetProducer, fpOutcomeError)
+	type resetKey struct{}
+	carried := "the enable request"
+	var seen []any
+	e.svc.Audit = func(ctx context.Context, _, action, _ string, _, _ any) {
+		if action != "detector.breaker.reset" {
+			return
+		}
+		v, _ := ctx.Value(resetKey{}).(string)
+		seen = append(seen, v)
+	}
+	ctx := context.WithValue(context.Background(), resetKey{}, carried)
+	e.svc.ResetPluginProducer(ctx, trDetPlugin)
+	if len(seen) != 1 {
+		t.Fatalf("the enable's reset writes exactly one audit row: got %d", len(seen))
+	}
+	if seen[0] != carried {
+		t.Fatalf("M-C2: the reset's audit row runs under the caller's context, its value kept: got %v, want %q", seen[0], carried)
 	}
 }

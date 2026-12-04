@@ -228,7 +228,7 @@ func (s *Server) viewerAuthenticate(w http.ResponseWriter, r *http.Request) (*vi
 		}
 	}
 	if s.keys != nil {
-		if rec := s.keys.Authenticate(token); rec != nil {
+		if rec := s.keys.AuthenticateContext(r.Context(), token); rec != nil {
 			set, err := auth.ParseScopeSet(rec.Scopes)
 			if err != nil {
 				s.writeJSON(w, http.StatusUnauthorized, map[string]any{

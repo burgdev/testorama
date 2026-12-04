@@ -434,7 +434,7 @@ func (s *Server) handleOIDCClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var expires any
-	if sid := s.sessions.SessionIDByToken(c.Value); sid != "" {
+	if sid := s.sessions.SessionIDByToken(r.Context(), c.Value); sid != "" {
 		if rows, lerr := s.sessions.List(r.Context(), p.ID); lerr == nil {
 			for _, row := range rows {
 				if row.ID == sid {

@@ -418,7 +418,7 @@ func (s *Server) handleConfigReload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	old := s.cfgMgr.Current()
-	snap, err := s.cfgMgr.Reload()
+	snap, err := s.cfgMgr.Reload() //nolint:contextcheck // the reload's lifetime is the instance's, never the request's: config.Manager has no root context at HEAD (StartWatching's goroutine ends at Stop, and calls this same Reload), and a request-derived context reaching resolve's overrides read, which is logged and skipped on failure, would swap in a snapshot without the overrides (fix-lint-context, R-LC-2)
 	p := auth.PrincipalFromContext(r.Context())
 	action := auth.AuditConfigReload
 	if err != nil {
