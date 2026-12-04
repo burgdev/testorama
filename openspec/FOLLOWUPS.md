@@ -5149,7 +5149,7 @@ keyboard accept passes through it), the byline counting revoked rules
 as patterns, the human Edit verb losing focus. The committed-tree
 battery follows fix round 5 and the layout's landing.
 
-## R9b's fix round 5 done, under review at both tiers (2026-12-04, 09:05)
+## R9b's fix round 5 done, under review at both tiers (2026-12-04, about 07:55)
 
 FIX ROUND 5 (b1d0067a; `/home/tobias/.tmp-ci/r9b-fix5-clone` at 99b8d2af
 over 24d52f79): A-R3-2 by the owner's ruling: the pin alone RED on the
@@ -5174,7 +5174,7 @@ per-file golangci-lint typecheck has no switch in pi-lens 4.4.4 (the
 runner is invoked on one file; upstream request proposed to the
 owner).
 
-## The lane skills carry the lens check (2026-12-04, 09:25; the owner's instruction)
+## The lane skills carry the lens check (2026-12-04, about 08:03; the owner's instruction)
 
 THE OWNER (verbatim): "Make sure thr lens stuff is in the master skill.
 pi-lens toml can be gitignored?" THE SKILLS: lane-master gains "The
@@ -5205,3 +5205,16 @@ return and `onDeleted`'s focus on the toggle unpinned; `cancelStrip`
 can aim at a commit verb gone disabled (focus would fall to the body
 if a draft turned invalid while armed). The round lands when opus's
 UI verdict is in (dc6c2195).
+
+## Heartbeat 08:07 (2026-12-04): three lanes, two records being written
+
+Running: opus's UI review round 6 of fix round 5 (its six contexts and
+two mutants done, its record being written), the repo-layout landing
+train (its record exists, its reply owed), the typos dictionary's
+review (its record exists, its reply owed). Parked: fix round 5's lane
+and the typos lane until their landings. Landed since the last board
+beat: R9b's fix round 4 (beb3fa88, 5f4dccac). CLOCK CORRECTION: the two
+headings above read "09:05" and "09:25" by counted time; the box read
+08:07 at this beat (now "about 07:55" and "about 08:03"). The box:
+load 0.8, the governor still `powersave`, the demo 200, the inhibitor
+held, the tree clean and pushed.
