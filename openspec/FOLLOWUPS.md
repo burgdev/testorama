@@ -5686,3 +5686,21 @@ zone P closeout list; ROUTED: the `report-*` visual baselines fail on
 BEFORE with the same magnitude (unrelated drift): never refreshed here.
 Opus UI and sonnet code reviews dispatched together on the lane's
 serving BEFORE (:8679) and AFTER (:8678).
+
+The report head, the UI: opus APPROVED (75fa1423;
+`_work/briefs/ui-review-report-anatomy.round1.md`; 84 head crops over
+seven runs at three widths in both themes, keyboard and scroll-fold
+passes): the id through `TorEntityId` as RUN- plus the last seven on
+one line, 80 by 12 px, the full id in its title, no action (so no tab
+stop, as the spec says); the head's height and the tabs strip equal to
+the pixel on every non-exception cell; the band cell holding (the name
+to 85.9 px, the full name in the title); the wrapped rows the spec's
+second line; THE PURGE CELL'S +19 PX RULED A FIXED HIDDEN CLIP (the
+before's 120 px cap cut "ran 400ms"; the after gives the h1 its own
+cap), not growth; lane E's swaps pixel-equal outside the masks; the
+verdict pill lowercase. P2 notes, neither a fold: the compact frame's
+108.1 px is a measured value, not a token (a wider badge would wrap
+the id: the mechanism the spec asked for); ROUTED: the compact summary
+sheet's "unknown" legend overlapping the "10" axis label at 390, before
+and after alike. "live now" and "closed" were not seeded: the lane's
+tests cover them.
