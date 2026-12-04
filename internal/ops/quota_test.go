@@ -339,7 +339,7 @@ func TestQuotaDedupAccounting(t *testing.T) {
 
 func TestQuotaEnforcementOrderOldestFirst(t *testing.T) {
 	// World: two "large" blobs (>128B) and three floor blobs with tangled
-	// ages — the small-oldest is OLDER than both larges. Tier order beats
+	// ages — the small-oldest is OLDER than both large blobs. Tier order beats
 	// age; within a tier, oldest-first. Sizes: 200+200+50+50+50 = 550.
 	atts := func() []qAtt {
 		return []qAtt{
@@ -358,7 +358,7 @@ func TestQuotaEnforcementOrderOldestFirst(t *testing.T) {
 	}{
 		{"large tier first, oldest large within tier", 350, []string{"a-p1-2"}, 350},
 		{"large tier exhausted before floor", 150, []string{"a-p1-0", "a-p1-2"}, 150},
-		{"floor tier oldest-first after larges", 100, []string{"a-p1-0", "a-p1-2", "a-p1-4"}, 100},
+		{"floor tier oldest-first after the large tier", 100, []string{"a-p1-0", "a-p1-2", "a-p1-4"}, 100},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

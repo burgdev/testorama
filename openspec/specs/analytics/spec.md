@@ -142,7 +142,7 @@ manual|ingest|tracker|api, an optional tracker binding, a computed sort
 key, and a verdict) with `UNIQUE (project_id, kind, name)`. A merge SHALL
 repoint assigned runs and defect stamps to the target milestone, keep the
 old name resolving as an alias, and delete the source row; alias lookups
-SHLL resolve in both name and RSQL contexts, and an alias that would
+SHALL resolve in both name and RSQL contexts, and an alias that would
 shadow an existing name or alias SHALL be refused in both directions.
 
 #### Scenario: Merge keeps the old name resolving

@@ -705,7 +705,7 @@ func compareHistoryPolicy(props map[string]string) (string, []string) {
 // testRunBranch rule): the majority `branch` label over the run's final
 // attempts, ties broken by label value — deterministic on both engines.
 // Storage v2: driven from the run's results → rid pairs → dictionary
-// (the old plan seeked name across every project's labels).
+// (the old plan searched name across every project's labels).
 func (s *Service) compareMajorityBranch(ctx context.Context, run string) string {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT lv.value, COUNT(*) AS n

@@ -1515,7 +1515,7 @@ func (s *Service) widgetCountsByLabel(ctx context.Context, org, project string, 
 	// Storage v2 (add-storage-v2): the group-by-value path resolves the
 	// DICTIONARY under (project, kind) FIRST — a UNIQUE-index seek
 	// bounded by this project's values — then fans out through the
-	// covering pair index to results by rid. The pre-change plan seeked
+	// covering pair index to results by rid. The pre-change plan searched
 	// ix_labels_name_value on name alone: every same-named label across
 	// ALL projects walked (the specimen: a 5-value severity chart
 	// visited 78k label rows) — the dashboards seek defect this fixes.
