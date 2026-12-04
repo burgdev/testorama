@@ -183,3 +183,21 @@ describe('the sub row: the run id, last, in its full display form (rule 7)', () 
     w.unmount()
   })
 })
+
+describe('the compact milestone control (design 5 RULING E1, the master\'s zone grant)', () => {
+  it('only the report\'s sub row passes `compact`: the report\'s control wears the class, the unassigned lane\'s does not', async () => {
+    const w = await mountReport()
+    expect(w.find('.rp-sub [data-testid="milestone-combobox"]').classes()).toContain('compact')
+    w.unmount()
+    const lane = (await import('@/components/milestones/UnassignedRunsLane.vue?raw')).default as string
+    const usage = lane.slice(lane.indexOf('<MilestoneCombobox'), lane.indexOf('/>', lane.indexOf('<MilestoneCombobox')))
+    expect(usage).not.toMatch(/\bcompact\b/)
+  })
+
+  it('the full name stays in the trigger\'s title (the ellipsized name is read whole there)', async () => {
+    run = { ...base, milestone: { id: 'mst_2', name: 'Release 2026.12.1b', source: 'manual' } }
+    const w = await mountReport()
+    expect(w.find('.rp-sub [data-testid="milestone-trigger"]').attributes('title')).toContain('Release 2026.12.1b')
+    w.unmount()
+  })
+})
