@@ -53,11 +53,12 @@ defects; no product file changes; the golden needs nothing.
    MODIFIED delta: its law and its three scenarios verbatim, the
    extraction sentence refined, two scenarios added.
 3. THE OCCURRENCES PIN'S WAIT (R-S2, `internal/server/it_defectview_v2_test.go`
-   alone): the pin waits, bounded, for the feed's own total to read 2
-   before it asserts the paging; the cause is a WAIT (the pin waited for
-   the suggestion to EXIST and read the feed before the consumer's second
-   per-event transaction committed), proven by identical code reading red
-   then green (`9c9aa34a` to `8e500eb7`: no `.go` file changed).
+   alone): the pin waits, bounded, for the near-miss's own suggestion and then
+   for the feed's own total to read 2 before it asserts the paging; the
+   cause is a WAIT (the pin waited for the suggestion to EXIST and read
+   the feed before the consumer's second per-event transaction
+   committed), proven by identical code reading red then green
+   (`9c9aa34a` to `8e500eb7`: no `.go` file changed).
 4. Each reader's fix is proven under its named mutants (design R1 to R3,
    the mutants and the pin that sees each); the synthetic pin of the
    UI-paths reader gains the three cases its new laws need.

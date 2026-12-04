@@ -13,13 +13,8 @@ Source: the owner's ruling of 2026-12-03, proposal 4, verbatim
 > is ruled); the suggestion-occurrences test is made deterministic (red
 > at 9c9aa34a, green at 8e500eb7, red again).
 
-Every line reference is at the head of the worktree (`7e4113e8`; the
-cited files unmoved since `e16d2523`) and is re-read by task 1; code is
-cited by symbol, the lines are this lane's reading. The three reds were
-read once each through `just dev test <Name> ./internal/server` (the
-logs `$HOME/.tmp-ci/srs-logs/red-s{1,2,3}.log`); two scratch instruments
-outside the repo (`$HOME/.tmp-ci/srs-lexer`, `$HOME/.tmp-ci/srs-sweep`)
-reproduced the readers' output; nothing in the tree was built or edited.
+The lines cited are this lane's reading at `7e4113e8`, re-read by task
+1; each red was read once (`$HOME/.tmp-ci/srs-logs/red-s{1,2,3}.log`).
 
 ## 1. Context: the three reds, read on the tree
 
@@ -75,11 +70,12 @@ THE READER'S GAPS (`it_postgres_rebind_sweep_test.go`):
    `os.ReadDir` lists by name, so `fpolicy_read.go` registers first and
    `jsTxQ`'s site `:178` is never judged.
 
-THE CENSUS (`$HOME/.tmp-ci/srs-sweep`, a go/parser instrument over the
-nineteen swept packages): `QueryRowContext` is the ONLY name declared
-twice whose declarations hold SQL sites, in any swept package; the three
-new shapes match no site outside the triage six (each would read
-"dynamic" today, a violation). The reader's change moves exactly those six.
+THE CENSUS (go/parser instruments, the drafter's and the review's): the
+dedup hides EIGHT sites in four packages, every one `Rebind`-wrapped:
+`jsTxQ.QueryRowContext` (triage); `SessionStore.Authenticate`, `.List`
+(auth); `Vars.Delete` (config); `TokenStore.Mint` (two), `.Revoke`,
+`.Verify` (plugin). F4 judges all eight and they read clean. The three
+new shapes match no site outside the triage six.
 
 ### 1.2 R-S3: the UI-paths pin
 
@@ -171,7 +167,8 @@ one is judged as its TEXT through Shape (c)'s EXISTING arms, never a new
 arm: no `?` is clean, a `?` is the "literal carries a placeholder"
 violation, as the inline literal beside it would be. The one code path
 is the mutant answer: a const cannot be judged looser than the literal
-it abbreviates. `fpProjectPolicyProbe` reads clean.
+it abbreviates; an identifier that resolves to a parameter or local of
+the same name is not the const. `fpProjectPolicyProbe` reads clean.
 
 F2. THE REBIND FUNC BY NAME, AS A SELECTOR TOO. Shape (b)'s selector arm
 accepts `Sel.Name == "rebind"` beside `"Rebind"`: the name the ident arm
@@ -181,7 +178,8 @@ already accepts, held here in a struct field (`jsTxQ.rebind`). The four
 F3. THE PASS-THROUGH FORWARDER (a new shape, (d)). A site is a
 pass-through when its query expression is an `*ast.Ident` naming the
 ENCLOSING function's own parameter AND the exec method's name equals the
-enclosing function's name: the `database/sql` DBTX adapter shape
+enclosing function's name AND the receiver's type is unexported (an
+exported type's forwarder stays dirty): the DBTX adapter shape
 (`func (x T) QueryRowContext(ctx, query string, args ...any) *sql.Row {
 return x.inner.QueryRowContext(ctx, query, args...) }`). THE LAW: the
 text is the CALLER's and the Rebind obligation is judged at the
@@ -201,9 +199,9 @@ proves a parameter of a duplicated name (a call by name cannot say which
 declaration it reaches), so the forwarder's `query` is clean by F3
 alone and the fixpoint reads as before.
 
-F5. THE VACUITY GUARD. Pass 1a counts, per package, the SQL exec sites
-inside every registered `FuncDecl` body (`registered`); pass 3's
-`judged` must equal it after the walk, else red: "the WALK skipped N
+F5. THE VACUITY GUARD. Pass 1a counts, per package, the SQL exec sites inside EVERY parsed
+`FuncDecl` body, whatever the registry's keying (`registered`);
+pass 3's `judged` must equal it after the walk, else red: "the WALK skipped N
 site(s): a declaration the registry counted and the judgment never
 reached". One predicate decides a site for both counts (the exec-name
 and argument test pass 3 applies today), so the guard cannot drift from
@@ -219,9 +217,9 @@ THE MUTANTS, each red where R1 says and the sweep the pin that sees it:
 - M3, F3 removed: `fpolicy_read.go:270` red.
 - M4, F4 reverted (the first declaration per name judged, F1 to F3 and
   F5 in place): the findings read zero and `:178` is hidden; the
-  VACUITY GUARD reds, `registered` one above `judged` on
-  `internal/triage`, naming the skipped site. Without F5 this mutant
-  passes silently: that is why F5 is in the change.
+  VACUITY GUARD reds, `registered` above `judged` by 1 on triage, 2 on
+  auth, 1 on config and 4 on plugin, naming the skipped sites. Without
+  F5 this mutant passes silently: that is why F5 is in the change.
 
 `rebindSweepPins` and the `dynAllow` lists are unchanged: no entry is added
 (the ruling is a reader that learns, not a list that grows).
@@ -236,9 +234,11 @@ case fields, and whose bad order and stale cursor refuse 400; the
 precondition (one suggestion, two occurrences) is WAITED FOR, bounded.
 
 THE FIX: in `TestDefectV2SuggestionOccurrences`, after `v2OpenSugg`
-returns the suggestion, `eventually` polls
+returns the suggestion, the pin waits for the near-miss's OWN open
+suggestion (`v2OpenSugg(t, e, "testOther")`), then `eventually` polls
 `GET /api/v1/projects/proj/triage/queue/<id>/occurrences?limit=1` until
-`page.total == 2` ("the suggestion feed to total 2"); the assertions that
+`page.total == 2` ("the suggestion feed to total 2"): all three events
+processed in either order, an over-merge red by name; the assertions that
 follow are unchanged and still assert the total. A product that never
 attaches the second result fails the wait at `eventually`'s 8 s bound
 with the wait's own message, so the wait cannot hide a divergence: it
@@ -248,13 +248,10 @@ confirm a one-result suggestion. NO PRODUCT FILE: the consumer's
 one-transaction-per-event law (`processResult`), its at-least-once
 cursor and the matcher read as designed; the pin's wait was the defect.
 
-SET ASIDE: waiting for the near-miss's own suggestion ("the near-miss is
-another suggestion"), which would prove the second attach only if the
-tailer's order were absolute; it is not: outbox ids are time-ordered
-across transactions but two transactions in one millisecond order by
-their nonces, a coin flip (`ids.go`, `NewEvent`'s comment and
-`EventSequencer`'s), so the implication has a hole the direct wait has
-not.
+SET ASIDE: either wait ALONE. The near-miss wait proves the second attach
+only if the tailer's order were absolute, and two transactions in one
+millisecond order by nonce (`ids.go`'s `NewEvent`, `EventSequencer`); the
+total wait passes at 2 before an over-merged third attach.
 
 THE MUTANTS:
 
@@ -290,11 +287,12 @@ already a boundary law; the two prose `hint` attributes are not in it.
 
 G2. THE VERB BOUND. `usesFromTokens` tracks the absolute bracket depth
 of each literal over the code tokens before it; at depth 0 (outside
-every call expression and object literal) neither `siblingMethodBefore`
-nor the forward walk runs for it: the client default GET stands. The
-`base` literal reads `GET /api/v1/projects/*/grouping-presets`, in the
-golden. A `.vue` script block is lexed as its own source, so its depth
-is the block's own: a top-level `<script setup>` constant reads 0.
+every bracket: a module- or script-level path constant) neither
+`siblingMethodBefore` nor the forward walk runs for it: the client
+default GET stands. The `base` literal reads
+`GET /api/v1/projects/*/grouping-presets`, in the golden. A `.vue`
+script block is lexed as its own source, so its depth is the block's
+own: a top-level `<script setup>` constant reads 0.
 
 G3. THE SYNTHETIC PIN. `TestExtractFromFileSyntheticSources` gains three
 cases, each a drift-catching property of the two laws: (a) a prose
@@ -356,7 +354,7 @@ the db pin's owner; `fix-web-red-set`, R-S3's first routing, edits no
   UNEXPORTED type has no caller the sweeps cannot see; the code review
   reads the forwarder's callers once (task 4).
 - [F4 doubles the judgment of methods sharing a name] → the census
-  shows one such pair in nineteen packages. [F5's count could drift
+  hides eight sites in four packages, all Rebind-wrapped. [F5's count could drift
   from pass 3's predicate] → one predicate decides a site for both
   counts; a drift reds the guard, never greens a miss.
 - [G1 drops a real call site whose path starts later in the literal] →

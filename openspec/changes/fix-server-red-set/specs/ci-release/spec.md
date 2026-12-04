@@ -12,11 +12,12 @@ and path-carrying attributes in templates. A literal SHALL be read as a
 path only where a path can start: the literal's first non-empty static
 text begins with `/api/v1` (a leading interpolation, a base URL, is
 skipped); a literal whose `/api/v1` sits later in its text quotes a URL
-and is not a call site. A path literal outside every call expression and
-object literal (a path constant a helper returns) SHALL be read with the
-client's default verb, GET, since no call of its own carries a verb; the
-verb of a literal inside a call is resolved from that call alone. In-flight routes
-riding an open openspec change MAY sit in a self-cleaning allowlist
+and is not a call site. A path literal at the top level of its module or
+script block, outside every bracket (a path constant an expression-bodied
+helper returns), SHALL be read with the client's default verb, GET, since
+no call of its own carries a verb; a literal inside brackets resolves its
+verb within its own enclosing bracket. In-flight routes riding an open
+openspec change MAY sit in a self-cleaning allowlist
 whose entries name their owning change; an entry whose route has landed
 in the golden fails the test until removed.
 
@@ -42,5 +43,5 @@ in the golden fails the test until removed.
 
 #### Scenario: A path constant sits outside every call
 
-- **WHEN** a path literal stands outside every call expression and object literal (a helper that returns the path prefix), whatever verbs the calls below it declare
+- **WHEN** a path literal stands at the top level of its module or script block, outside every bracket (an expression-bodied helper that returns the path prefix), whatever verbs the calls below it declare
 - **THEN** the extraction reads it with the client's default verb, GET, and a call site inside a call keeps the verb that call declares

@@ -59,27 +59,31 @@ another suggestion)`.
       arms); F2 the selector arm accepts `rebind` beside `Rebind`; F3
       the pass-through forwarder (the query expression is the enclosing
       function's own parameter AND the exec method's name equals the
-      function's name; counted in a `passThrough` tally); F4 `funcs` as
+      function's name AND the receiver's type is unexported; counted in
+      a `passThrough` tally); F4 `funcs` as
       a slice per name, pass 1b attributing by body and pass 3 judging
       every declaration, `rebindSweepProveParams` still refusing a
       duplicated name; F5 the vacuity guard (`registered` counted in
-      pass 1a through the one site predicate pass 3 applies, `judged`
+      pass 1a over every parsed FuncDecl, whatever the registry's keying,
+      through the one site predicate pass 3 applies, `judged`
       equal after the walk, else red naming the skipped sites). The
       file's header comment gains the three shapes and the guard in its
       own words. `rebindSweepPins` and the `dynAllow` lists unchanged.
       ORACLE: `just dev test TestQueriesRebindSweep ./internal/server`
       GREEN with the finding list at zero on `internal/triage` and the
-      other eighteen packages, the floors standing; the triage reading
-      shows six sites judged where five stood (`:268`, `:270`, `:166`,
-      `:170`, `:174`, `:178`), one of them a forwarder; THE NAMED
-      MUTANTS, each red where R1 says and restored byte-identical after
-      (the file's sha256 in the note): M1 F1 removed (`fpolicy_read.go:268`
-      red), M2 F2 removed (four `jsdetector_service.go` sites red,
-      `:178` among them), M3 F3 removed (`:270` red), M4 F4 reverted
-      (the findings zero and the VACUITY GUARD red, `registered` one
-      above `judged` on `internal/triage`); the mutants' logs kept
-      (`$HOME/.tmp-ci/srs-logs/`). `dev lint` ONCE at the end of the
-      lane. The DONE note carries each reading.
+      other eighteen packages, the floors standing; the walked-site
+      counts rise by the seven non-triage sites of design 1.1's census,
+      all clean; the triage reading shows six sites judged where five
+      stood (`:268`, `:270`, `:166`, `:170`, `:174`, `:178`), one of them
+      a forwarder; THE NAMED MUTANTS, each red where R1 says and
+      restored byte-identical after (the file's sha256 in the note): M1
+      F1 removed (`fpolicy_read.go:268` red), M2 F2 removed (four
+      `jsdetector_service.go` sites red, `:178` among them), M3 F3
+      removed (`:270` red), M4 F4 reverted (the findings zero and the
+      VACUITY GUARD red, `registered` above
+      `judged` on triage (1), auth (2), config (1), plugin (4)); the
+      mutants' logs kept (`$HOME/.tmp-ci/srs-logs/`). `dev lint` ONCE at
+      the end of the lane. The DONE note carries each reading.
 - [ ] 2. THE UI-PATHS PIN AND THE GOLDEN (zone U: `internal/server/it_ui_paths_golden_test.go`
       alone; the golden READ, never edited by hand). R3: G1 the path
       boundary (one predicate, `pathLiteral`, serving the
@@ -117,7 +121,8 @@ another suggestion)`.
       "and, if the design rules a product cause, the product file" of
       the brief is empty, and the note says so). R2: in
       `TestDefectV2SuggestionOccurrences`, after `v2OpenSugg` returns
-      the suggestion, `eventually` polls the feed
+      the suggestion, waits for the near-miss's own suggestion
+      (`v2OpenSugg(t, e, "testOther")`), then `eventually` polls the feed
       (`.../occurrences?limit=1`) until `page.total == 2`, with the
       what-string "the suggestion feed to total 2"; the assertions that
       follow unchanged. `v2OpenSugg` unchanged. ORACLE: the BEFORE
