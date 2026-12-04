@@ -4990,3 +4990,20 @@ board beat: the micro change's folds and its archive. The box: the
 governor still `powersave`, the demo 200, the inhibitor held, the tree
 clean and pushed. Nothing to dispatch: two lanes, the owed reviews wait
 on their lanes.
+
+## The landing train asks for a quiet box; the UI fix lane held (2026-12-04, 05:45)
+
+THE DB-TEMPLATE LANDING TRAIN (37a7f175): the tree assembled and gated
+in its clone (`dbt-landing` at 08461dbb: seven commits as the bot over
+a24257f4, the four zones and the folded reviews); the strict docs build
+red only at the versions check, the drift PRE-EXISTING at the tip
+(R9b's dated OpenAPI copy, routed to its fix round 4). ITS BEFORE
+READING WAS VOIDED TWICE (05:29 to 05:33 and from 05:38): R9b's UI fix
+lane ran `vitest run` uncapped beside it (about 20 workers, load 32),
+and under the saturation `TestSeedScanCostPerThousandProjects` went red
+on the BEFORE tree (4.9 s against its 3.75 s quiet line). THE MASTER'S
+RULING: the UI fix lane is HELD off vitest, Playwright, the web check
+and the docs builds until about 06:45 (it parks at its last gate; a
+one-shot releases it when the train has reported). ROUTED: the web
+lanes' last gate must cap its workers (a `just check web` pool cap):
+a lane's spec for the lint classes' follow-ups or the next micro.
