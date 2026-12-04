@@ -46,8 +46,10 @@ before cells are shot on that tree.
 - [ ] 2.4 The compact form's name yields (design 5, E1; the master's
       zone grant, design 9): in `MilestoneCombobox.vue`, under the
       `compact` class alone (the report's sub row passes it;
-      `UnassignedRunsLane` does not), the name truncates with an
-      ellipsis down to design 5's floor, the trigger's existing
+      `UnassignedRunsLane` does not), the control's root takes design
+      5's MECHANISM (the line break computed on the floor, not the
+      whole name) and the name truncates with an ellipsis down to the
+      floor, the trigger's existing
       `title` keeping the full name; nothing else in the file moves.
       ORACLE: the band cell of 5.3 (the name ellipsized, the id on one
       line, the head equal); `UnassignedRunsLane`'s control pinned
@@ -93,7 +95,8 @@ before cells are shot on that tree.
       diff) and the comparator's logs ride with the report.
 - [ ] 5.2 The mutants of design 10, each run on a scratch copy and
       each RED where the table says (the id wrapped; the head 20 px
-      taller; the strip 4 px lower under an equal head; the word
+      taller; the strip 4 px lower under an equal head; the compact
+      rules reduced to the ellipsis alone; the word
       restored; the prefix dropped; "closed" or the hidden tag dropped;
       the report in both lists; the report moved back to
       `ANATOMY_EXEMPT`, red only at the committed-tree re-check), each

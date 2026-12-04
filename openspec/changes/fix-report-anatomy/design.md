@@ -205,7 +205,14 @@ hidden tag beside a short name) takes the id, whole, onto the second
 line (+20 px), as long rows wrap today. A row that wraps today on its
 name alone may close to one line (the UI review reads it). ZONE:
 compact-only rules in `MilestoneCombobox.vue` (`milestones/**`), a
-grant to this change (design 9).
+grant to this change (design 9). MECHANISM: in a wrapping flex row a
+line breaks on each item's max-content, so an ellipsis alone never
+yields before the break; the compact control's root is computed for
+the break at its frame plus the floor and grows back to its natural
+width (for example `flex: 1 1 <frame + floor>; min-width: 0;
+max-width: max-content`, its trigger and name free to shrink), and
+the floor is ONE name width at every width: the smaller of the
+measured pair (about 86 px), recomputed by task 5.1.
 
 ## 6. The pixel gate's law for this view
 
@@ -284,10 +291,12 @@ shared file's owner at the landing is this lane); the report's specs
 its journeys (`ds-report-*.e2e.ts`) and its visual baselines
 (`report-*`).
 
-THE MASTER'S ZONE GRANT (2026-12-04): `MilestoneCombobox.vue`'s new
-opt-in `compact` prop (default off; only the report's sub row passes
+THE MASTER'S ZONE GRANT (2026-12-04): `MilestoneCombobox.vue`'s existing
+opt-in `compact` prop (a class with no rules today;
+default off; only the report's sub row passes
 it; `UnassignedRunsLane` does not) is GRANTED to this change: no open
-change owns the milestones zone today; the prop adds a truncating name
+change owns the milestones zone today; its first rules add a
+truncating name
 with an ellipsis while the control's existing tooltip keeps the full
 name; nothing else in that file moves.
 
@@ -321,6 +330,7 @@ The mutants, each red:
 | the hidden tag dropped with the resting word | the sub-row pin |
 | the report listed in `ANATOMY_EXEMPT` while still in `MIGRATED_VIEWS` | the anatomy block's listed-once check |
 | the report moved back to `ANATOMY_EXEMPT` | the growth check against a base that lists it: run at the committed-tree re-check and recorded there (in the lane's clone the base predates the entry and the check passes) |
+| the compact rules reduced to the name's ellipsis alone (no basis at the floor) | the band cell of task 5.3 (the id wraps, the head +20) |
 
 ## 11. Review tiers and the order
 
