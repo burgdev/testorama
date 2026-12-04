@@ -5568,3 +5568,17 @@ web` at load 4.7: 285 files passed, the two allowed reds. ROUTED:
 unmasked build stamp in the visual baselines, the six unhandled-error
 families the base tree shows too. Opus UI review and sonnet code review
 dispatched together (A10).
+
+The anatomy closeout, the CODE: sonnet APPROVED-WITH-FOLDS (8d7cc9fe;
+`_work/briefs/code-review-anatomy-task5.round1.md`): fifteen mutants
+re-planted, fourteen red on their own pins (the lead guard, the tall
+hang, the menu row, the `inset` prop and its CSS, the section floor,
+the invalid border in three forms, the rewritten `defectsPolish` pin,
+the closeout's three moves); the one survivor: `torDetailHeader.spec.ts`
+matched only the areas string: FOLD 1 the regex anchored on
+`grid-template-areas:`; FOLD 2 optional: `RequirementsConfigForm.vue`,
+the one Settings head without `inset="none"` (nothing imports it). The
+seventeen heads recounted (16 and 1), the 31 views recounted, the
+template cleanup whitespace-only, the two reds the base's. The lane's
+`dev lint` ran the old gate (its base predates abf9114d): web-only
+change. The round lands when opus's UI verdict is in (02de3bc4).
