@@ -5646,7 +5646,7 @@ pairs; sonnet's two folds applied; the report's clone copy corrected
 check web` at load 0.7: 285 files passed, the two allowed reds. Opus's
 approval pre-committed on this landing; sonnet's re-check dispatched.
 
-## THE ANATOMY CLOSEOUT LANDED (2026-12-04, 13:35 by the box clock)
+## THE ANATOMY CLOSEOUT LANDED (2026-12-04, about 13:15 by the box clock)
 
 ADD-UI-PAGE-ANATOMY TASK 5 LANDED (59b352d4 zone P's list, 3243ac65
 the closeout assertion with the report view exempt, b1fe47c5 DESIGN.md's

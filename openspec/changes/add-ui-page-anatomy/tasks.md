@@ -1209,7 +1209,7 @@ closeout is the opus cross-surface pass (task 5).
   `ANATOMY_EXEMPT` at task 5; the follow-up `fix-report-anatomy` stays
   BLOCKED on the owner's head-room ruling.
 
-## TASK 5 LANDED (the master's note, 2026-12-04 13:35 by the box clock)
+## TASK 5 LANDED (the master's note, 2026-12-04 13:15 by the box clock)
 
 - Landed as the lane's four commits cherry-picked: `59b352d4` (zone
   P's six items), `3243ac65` (the closeout assertion: 31 views, 18
