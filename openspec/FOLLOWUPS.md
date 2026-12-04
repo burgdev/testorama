@@ -4757,3 +4757,16 @@ master): owed then the three opus re-confirmations (the layout and
 auto-vacuum specs, R9b's round 3 on the landing tree e7d4ba7d), the
 sonnet re-confirmation of the auto-vacuum code review, and the opus
 review of the server-red-set spec.
+
+## Claude reopened at 01:40: the three opus re-confirmations dispatched (2026-12-04, 01:45)
+
+The one-shot woke the master. ON OPUS (bypass mode, A1): R9b's round 3
+on the landing tree e7d4ba7d (a6422180: review-high, max thinking: the
+two fix rounds against round 1's three and round 2's three, the ruling
+6; then the change lands as a train with the micro lineage B and its
+final citation re-pin); the layout spec's re-confirmation (227d8747);
+the auto-vacuum spec's and its landed code's (5845777a). QUEUED for the
+next free slot: the opus spec review of fix-server-red-set. Lane 3 of the
+db-template change through its fix round (4084fcdc: the three sites
+routed, 21 copy sites, only Postgres twins still migrating); the
+change's docs lane open (b0aa1ea4). Six at the cap.
