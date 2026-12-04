@@ -12,10 +12,9 @@ the top row has 68; the fact line is full. The master ruled
 `TestRunReportView.vue` into `ANATOMY_EXEMPT` (task 5) and this
 follow-up BLOCKED on a head-room ruling.
 
-THE OWNER'S RULING (2026-12-04, about 09:00), verbatim, on the master's
-offer of `seven`, `wrap` or `prefix` for the report head's run id:
-
-> "Then use 88"
+THE OWNER'S WORDS (2026-12-04, about 09:00), verbatim, in order, on the
+master's offer of `seven`, `wrap` or `prefix` for the report head's run
+id: "58px", then "Then use 88".
 
 The ruling as the master reads it, carried as this change's law: the
 id takes its full display form (the prefix plus the last seven,
@@ -36,6 +35,15 @@ from the row's own content or spacing, named by measurement.
   (`kind="run"`, the text form): `RUN-` plus the last seven characters
   of the run id, the full id in `title`, one line. The run's name
   stays the h1.
+- **The milestone control's name yields before the row wraps.** By the
+  master's zone grant, the opt-in `compact` prop of
+  `MilestoneCombobox.vue` (only the report's sub row passes it) gains a
+  truncating name with an ellipsis, down to a measured floor, while the
+  control's existing tooltip keeps the full name: E1 is overturned (the
+  opus review, round 1), the id never adds a line; only a row whose
+  name cannot yield enough (a non-explicit finish reason or the hidden
+  tag beside a short name) carries the id, whole, on a second line
+  (+20 px) (design 5, design 9).
 - **Lane E's three equal swaps land with it**, from its labelled,
   unlanded patches: the pane head on `TorPaneHeader` level 1 (two
   rows), the filter bar on `TorFilterBar`, the verdict pill and the
@@ -74,6 +82,9 @@ from the row's own content or spacing, named by measurement.
   `web/src/components/report/ResultDefectsTab.vue`: one
   `text-transform: capitalize` line each, removed (kept files; the
   removals are tasks, as lane E's letter had them).
+- `web/src/components/milestones/MilestoneCombobox.vue`: the truncating
+  name under the `compact` form alone (the master's zone grant, design
+  9); nothing else in the file moves.
 - `web/tests/designLaw/migratedViews.ts`: the report's entry moves from
   `ANATOMY_EXEMPT` to `MIGRATED_VIEWS`.
 - The report's vitest slice, its journeys and its visual baselines

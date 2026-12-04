@@ -35,10 +35,23 @@ before cells are shot on that tree.
       touches its `white-space`, `display` or width.
 - [ ] 2.3 Pins (the mechanics are the implementer's): the four
       lifecycle cases of 2.1 (a timeout finish reads "finished by
-      timeout" once); the id's text is `RUN-` plus the last seven
-      characters of the run id, its `title` the full id, the last
-      child of the sub row. ORACLE: red first for each pin (the word
-      restored; the id absent; the id's prefix dropped), then green.
+      timeout" once); the hidden tag as before (a hidden run under
+      `?show=hidden` reads "hidden", a purge-pending one
+      "deleted: purge pending"); the fixture's id `run_`-shaped (a
+      foreign id renders raw through the passthrough); the id's text
+      is `RUN-` plus the last seven characters of the run id, its
+      `title` the full id, the last child of the sub row. ORACLE: red
+      first for each pin (the word restored; the hidden tag dropped;
+      the id absent; the id's prefix dropped), then green.
+- [ ] 2.4 The compact form's name yields (design 5, E1; the master's
+      zone grant, design 9): in `MilestoneCombobox.vue`, under the
+      `compact` class alone (the report's sub row passes it;
+      `UnassignedRunsLane` does not), the name truncates with an
+      ellipsis down to design 5's floor, the trigger's existing
+      `title` keeping the full name; nothing else in the file moves.
+      ORACLE: the band cell of 5.3 (the name ellipsized, the id on one
+      line, the head equal); `UnassignedRunsLane`'s control pinned
+      without the compact class.
 
 ## 3. The three equal swaps and the INTERIM rules
 
@@ -75,15 +88,23 @@ before cells are shot on that tree.
       the before to the pixel; outside the four masks the comparator
       passes at `maxDiffPixelRatio` 0.001 and the pane tabs strip's
       top is unmoved; the id one line, its text the display form. The
-      triptychs (before, after, diff) and the comparator's logs ride
-      with the report.
+      real id's box width at each width is logged and design 5's band
+      boundaries recomputed from it. The triptychs (before, after,
+      diff) and the comparator's logs ride with the report.
 - [ ] 5.2 The mutants of design 10, each run on a scratch copy and
       each RED where the table says (the id wrapped; the head 20 px
-      taller; the word restored; the prefix dropped; "closed" dropped;
-      the report back in `ANATOMY_EXEMPT`), each restored.
-- [ ] 5.3 The exception-state cells of design 5 shot at 1440, 820 and
-      390 (a finish by timeout, a finish by implicit-batch) and their
-      heights recorded against E1, before and after.
+      taller; the strip 4 px lower under an equal head; the word
+      restored; the prefix dropped; "closed" or the hidden tag dropped;
+      the report in both lists; the report moved back to
+      `ANATOMY_EXEMPT`, red only at the committed-tree re-check), each
+      restored.
+- [ ] 5.3 The band and the exception cells at 1440, 820 and 390, both
+      themes: a finished run with a manual milestone name of about 100
+      px at 1440 and 130 at 390, a finish by timeout, a finish by
+      implicit-batch. ORACLE: the band run's head equal before and
+      after (G2), its name ellipsized with the full name in the title;
+      no exception cell taller after than before except E1's named
+      second line (+20 px), each such cell named.
 
 ## 6. The lane's gates
 

@@ -2,8 +2,9 @@
 
 ## 0. The ruling, and what binds
 
-The owner, 2026-12-04 about 09:00, verbatim, on the master's offer of
-`seven`, `wrap` or `prefix` for the report head's run id: "Then use 88".
+The owner's words (2026-12-04, about 09:00), verbatim, in order, on the
+master's offer of `seven`, `wrap` or `prefix` for the report head's run
+id: "58px", then "Then use 88".
 
 Read as law (the master's reading, carried unchanged):
 
@@ -173,30 +174,38 @@ The sub row's content varies by run: the milestone's name (capped at
 22ch, about 158 px), a non-explicit finish reason (105 to 137 px on the
 demo), the hidden tag. The net budget of this change is the id's 88 px
 less the freed 52: **a run's sub row has 36 px less room than today**.
-So a row that today holds one line with less than 36 px free takes
-the id onto a second line; a row that wraps today keeps its line
-count or gains none. Measured:
+So a row that today holds one line owes the id those 36 px, and the
+milestone control's name pays them (E1 below); a row that wraps today
+keeps its line count or loses one. Measured:
 
 - the id never breaks inside itself (R2 holds on every run);
 - every gate run keeps its height (section 3: the least free after is
   the parity run's 21.9 at 1440);
 - **one measured demo cell grows**: `live-run-44` (finished by timeout)
-  at 390, its sub row from one line to two, the head 120 to 150 px
-  (+30); the other exception cells keep their line counts;
-- by arithmetic, a resting run whose manual milestone name is wider
-  than about 86 px (1440) or 110 px (390) and at most about 122 px or
-  146 px wraps after and not before (today's row fits it; the id's 36
-  net px do not; the control's frame around its name is 108.1 px with
-  the manual badge).
+  at 390, its sub row from one line to two, the head 120 to 140 px
+  (+20); the other exception cells keep their line counts;
+- by arithmetic, the floor is about 86 px at 1440 and 110 at 390 (the
+  name width at which the id fits beside the chip and the control; the
+  control's frame around its name is 108.1 px with the manual badge):
+  a resting run's manual milestone name of about 86 to 122 px at 1440
+  (110 to 146 at 390; about 15 to 21 characters, "Release 2026.12.1"
+  is 17) is on one line today and stays on one line after, its name
+  yielding at most the 36 net px; a wider name wraps today already;
+  task 5.1 recomputes these boundaries from the real id's logged width.
 
-RULING E1 (this spec's, for the opus review to confirm or overturn):
-R3's equal height binds the gate runs (the owner's numbers are the
-parity run's) and every run whose sub row today leaves at least 36 px
-free; the row keeps `flex-wrap`, and a run with less takes the id,
-whole, onto the row's second line, as long rows already wrap today.
-Closing the residue would need a second source (C2's 12 px narrows it
-to 24; the finish reason's own words; the milestone's badge, out of
-zone): a follow-up if the owner wants it, not this ruling's.
+RULING E1 (the opus review, round 1): the id never adds a line. A sub
+row on one line before this change is on one line after, on every run,
+and no head grows. The rest of the 36 px comes from the milestone
+control's NAME in its compact form (the report's alone:
+`UnassignedRunsLane` passes no `compact`): it yields width before the
+row wraps, ellipsized down to a floor this section names by
+measurement, its full name in the trigger's existing `title`. A row
+whose name cannot yield enough above the floor (a finish reason or the
+hidden tag beside a short name) takes the id, whole, onto the second
+line (+20 px), as long rows wrap today. A row that wraps today on its
+name alone may close to one line (the UI review reads it). ZONE:
+compact-only rules in `MilestoneCombobox.vue` (`milestones/**`), a
+grant to this change (design 9).
 
 ## 6. The pixel gate's law for this view
 
@@ -273,9 +282,18 @@ shared file's owner at the landing is this lane); the report's specs
 (`web/tests/testRunReport*.spec.ts`, `reportBackNavigation.spec.ts`,
 `mobileReportCompact` and the other pins on the old head's classes),
 its journeys (`ds-report-*.e2e.ts`) and its visual baselines
-(`report-*`). Not touched: `MilestoneCombobox.vue`, `ui/**` (zone P's),
-the tree, the status letters, `.tor-type-v1`,
-`ComposedResultDetail`.
+(`report-*`).
+
+THE MASTER'S ZONE GRANT (2026-12-04): `MilestoneCombobox.vue`'s new
+opt-in `compact` prop (default off; only the report's sub row passes
+it; `UnassignedRunsLane` does not) is GRANTED to this change: no open
+change owns the milestones zone today; the prop adds a truncating name
+with an ellipsis while the control's existing tooltip keeps the full
+name; nothing else in that file moves.
+
+Not touched: `MilestoneCombobox.vue` outside its compact rules (by the
+grant above), `ui/**` (zone P's), the tree, the status letters,
+`.tor-type-v1`, `ComposedResultDetail`.
 
 ## 10. Acceptance, and the mutants
 
@@ -296,10 +314,13 @@ The mutants, each red:
 |---|---|
 | the id wrapped to two lines (the host sets the id `white-space: normal` with a width that drops the tail under the prefix) | G4 (two tops); G2 (the head taller) |
 | the head 20 px taller (a 20 px margin under the sub row) | G2 on every cell (145 to 165, 140 to 160) and G3 below |
-| the word "finished" restored on resting runs | G2 on the parity cells (the row wraps: 145 to 175 at 1440) and the sub-row pin |
+| the pane tabs strip 4 px lower, the head's height equal | G3 (the strip's top and the comparator outside the masks) |
+| the word "finished" restored on resting runs | G2 on the parity cells (the id alone wraps to a second line: 145 to 165 at 1440, 140 to 160 at 390) and the sub-row pin |
 | the prefix dropped (the tail alone) | the id pin and the display law's scenario (the delta); a hand-built `RUN-${…}` string is L1's red |
 | "closed" or "finished by timeout" dropped with the resting word | the sub-row pin |
-| the report put back in `ANATOMY_EXEMPT` | the anatomy block (in both lists, or `MIGRATED_VIEWS` shrank against the base) |
+| the hidden tag dropped with the resting word | the sub-row pin |
+| the report listed in `ANATOMY_EXEMPT` while still in `MIGRATED_VIEWS` | the anatomy block's listed-once check |
+| the report moved back to `ANATOMY_EXEMPT` | the growth check against a base that lists it: run at the committed-tree re-check and recorded there (in the lane's clone the base predates the entry and the check passes) |
 
 ## 11. Review tiers and the order
 
@@ -312,8 +333,13 @@ lifts; the before cells are shot on that tree.
 ## 12. Risks
 
 - The real id renders wider than 80 px at some width: the spare is
-  21.9 at 1440 and 45.9 at 390; G2 and G4 catch any overflow.
-- Long content: section 5's band of milestone names wraps after and
-  not before; E1 rules it, and the review may ask for C2 as well.
+  21.9 at 1440 and 45.9 at 390; G2 and G4 catch any overflow; the lane
+  logs the real width at each width and recomputes section 5's band
+  from it (task 5.1).
+- Long content: section 5's band of milestone names yields through the
+  compact prop (E1, overturned by the opus review: the id never adds a
+  line); a yielded name is read whole in its `title`, and the UI
+  review reads the band's cells; a row whose name cannot yield enough
+  takes the id onto a second line (+20 px).
 - The six INTERIM rules outlive their reason if zone P never absorbs
   them: each carries its removal owner.
