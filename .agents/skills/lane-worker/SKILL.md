@@ -40,6 +40,12 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   on the committed tree (the master's catchup) — never mid-work.
 - **Continuation on death**: provider deaths (502s, caps) are normal;
   the master revives or replaces you; your WIP lives in the tree.
+- **The lens check is not a gate**: pi-lens's end-of-turn lines (typos
+  on domain words, a single-file golangci-lint `typecheck`, a fallback
+  cascade) are advisory: verify against the compiler, `dev build`, your
+  tests; mark a false positive by exact identity (`lens_diagnostic_mark`)
+  if it re-emits; never edit a file to silence the tool; name anything
+  odd in your record.
 
 ## The handoff report (the master lands from it)
 

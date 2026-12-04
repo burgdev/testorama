@@ -34,3 +34,11 @@ comment, a doc line, a citation, a message string; no logic, no
 assertion) with its exact patch: the master applies it at landing and
 names it in the commit, with no fix round (A8). Record under 10 lines
 that link the logs (A12).
+
+## The lens check
+
+The same law as the lanes': a pi-lens line is not a finding (typos on
+domain words, a single-file typecheck, a fallback cascade); your verdict
+stands on the code, the mutants and the lane's logs. Never edit app code
+to retire one; mark it by exact identity (`lens_diagnostic_mark`) if it
+re-emits in your clone.

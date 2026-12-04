@@ -74,3 +74,31 @@ testorama-design.
   **double-dispatch guard** (check the roster after create
   timeouts); **landing trains** for coupled changes; strict pathspec
   never directory-adds across WIP.
+
+## The lens check (pi-lens)
+
+The end-of-turn check re-emits every finding it still holds and stamps
+them blockers; a lens line is never a finding by itself. THE LAW:
+- Verify, then say so in one line: the compiler, `just vet`, the
+  package's tests or a live scan (`lens_diagnostics source=lsp
+  mode=full` on the path) decide. A red build is a blocker; a lens
+  line is not.
+- Retire a re-emitting false positive by EXACT identity, never by
+  editing landed code: `pi_lens_activate_tools` →
+  `lens_diagnostic_mark` false-positive with the file, the line, the
+  rule id and the message's distinctive prefix. A cascade from a
+  fallback pass (`reason=fallback`: the Go server was down at the
+  capture) prints its lines when asked for; its "missing method" lines
+  on sqlc-generated code are the known shape.
+- Known shapes, none a defect: the typos runner reading domain words
+  (the repo's `_typos.toml` carries them; a real misspelling is fixed
+  in its file, never listed); golangci-lint's `typecheck: undefined X`
+  on one file (the runner is invoked per file; gopls and `just vet`
+  see the package); ast-grep's "unknown" parameter notes.
+- No switch exists for that per-file golangci-lint runner in pi-lens
+  4.4.4. `lsp.disabledServers` switches a server off (never typos: it
+  finds real misspellings). Config lives in `.pi-lens.json` (project)
+  and `~/.pi-lens/config.json` (the machine: the owner's).
+- Lanes and reviewers meet the same noise in their clones; their
+  skills say what to do. A lane never chases it (2026-12-04, the
+  owner: "Make sure the lens stuff is in the master skill").
