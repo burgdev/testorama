@@ -4783,3 +4783,21 @@ mutants. THE LANDING now holds for the owner's NOTICE wording alone
 (the licence exception sentence for the dropped SDK in NOTICE, README,
 SECURITY and PRODUCT.md). The server-red-set spec's opus review
 dispatched into the freed slot.
+
+## The auto-vacuum fix archived; lane 1 of the db-template change through its fix round (2026-12-04, 02:10)
+
+OPUS CONFIRMS the auto-vacuum fix for the spec and the code (5845777a;
+the mutant re-planted in its own clone: pin (a) FAIL at the 2 s
+watchdog, clean HEAD 136 ms; the seven mirrors and ingest's write copy
+in lockstep): two verbatim comment folds landed (373ef80f: a fresh file
+carries the flag from creation when its first connection is the write
+pool's; the design's parenthetical now cites the embedded engine's lock
+by oracle 4), the change ARCHIVED (0d186139, its storage spec delta
+79456261). LANE 1 (triage) through FIX ROUND 1 (7694cbf9 on the tip):
+the workaround gone, the routing rebased, the two widened files routed
+(eight SQLite opens through the copy; only the Postgres twin migrates),
+the after reading re-taken under the rule (372 PASS, 568.8 s; probes 6.0
+and 0.3 percent; the 4.6 s cluster two tests, 2.1 percent), the whole
+package green once in four batches; its GLM review open (93384630).
+Owed to the quiet window: (a) the before reading at speed, (d) the
+leaving reading.
