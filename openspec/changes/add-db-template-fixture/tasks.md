@@ -1027,9 +1027,11 @@ the triage row left the manifest at the landing. The before wall is
 42.6 min, not 3.7's 36.3 (405 tests, 39 more); a first before reading
 was VOID by the rule (a web lane's uncapped `vitest run` beside it:
 load 32; `TestSeedScanCostPerThousandProjects` red at 4.9 s under the
-saturation, green at 4.0 s on the quiet re-take). THE TABLE IS PUT TO
-THE OWNER with this landing; the task closes with the reading under
-the rule (under 20 m); the owner's answer is owed on the record.
+saturation, green at 4.0 s on the quiet re-take). THE OWNER'S ANSWER (2026-12-04,
+about 07:40 by the box clock, verbatim, on the master's suggestion to
+confirm: "Do the 3 points as u suggested"): confirmed, under 20 m;
+no sharding change; the manifest row stays removed. The task closes
+with the reading and the answer.
 
 Task 8: landed by strict pathspec as the landing train assembled it
 (`dbt-landing` at 08461dbb: zones T, A, I, Q, O, C and the folded

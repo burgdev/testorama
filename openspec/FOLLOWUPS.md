@@ -5103,3 +5103,23 @@ count check, since a stray key silently reverts the server to its
 defaults. Its GLM review open (0d93d100: the count replayed through the
 engine, every listed term opened, the shape rules re-planted with real
 misspellings, the excluded trees named).
+
+## The owner ruled on the three points (2026-12-04, 07:45)
+
+THE OWNER'S WORDS, verbatim, on the master's three suggestions:
+"Do the 3 points as u suggested". (1) THE LICENCE LINES: the SDK
+leaves them and the plugin exception stays whole (NOTICE drops only
+"and the Apache-2.0 SDK (sdk/go)"; README reads `AGPL-3.0 core (plugin
+exception).`; PRODUCT.md drops the SDK and its dead cite;
+SECURITY.md drops "the SDK," from scope): the repo-layout landing
+train applies them verbatim (48b8a7f3: the lane's two commits over
+fed40bd9 cherry-picked onto the tip, five files touched on both sides,
+each resolution named; its landing follows R9b's fix round 4, whose
+dated OpenAPI copy turns the docs leg green). (2) A-R3-2: reactivate
+only when the adopted rule is active in its final shape; a later
+activation leaves the rule quiet over a voided defect as any human
+rule does: fix round 5 on sonnet (b1d0067a), its pin red first.
+(3) THE READING CONFIRMED: under 20 m, no sharding change, triage's
+row stays removed (recorded in the fixture's task 3). Width: the two
+GLM fallback reviewers on fix round 4 archived with force, their
+Claude-tier successors on the same round; five lanes running.
