@@ -2016,3 +2016,86 @@ func TestPluginRuleEditAndOffOntoAnOwnedHashReleasesItsOwnDefect(t *testing.T) {
 		t.Fatalf("released: still open, candidate-less: %+v", s)
 	}
 }
+
+// voidedAdoptionRig books one auto-merged plugin rule, then a human voids
+// its pattern-born defect; answers the rule's id and the defect's id.
+func voidedAdoptionRig(t *testing.T, e *matchEnv) (id, pb string) {
+	t.Helper()
+	e.svc.AttachPluginDetectors(&stubPluginHost{running: map[string]bool{"acme": true}})
+	e.optIn(t, "acme", true)
+	e.book(t, "acme", prop("k1", `boom\s+voidme`, ""))
+	id = e.ruleID(t, "acme", "k1")
+	pb = e.patternBorn(t, `boom\s+voidme`, "")
+	if pb == "" {
+		t.Fatal("harness: the auto-merged rule's pattern-born defect")
+	}
+	if row := e.rule(t, id); row.lifecycle != "auto_merged" {
+		t.Fatalf("harness: %+v", row)
+	}
+	if _, err := e.d.Write.ExecContext(context.Background(), `UPDATE defects SET state = 'invalid' WHERE id = ?`, pb); err != nil {
+		t.Fatal(err)
+	}
+	return id, pb
+}
+
+// voidedProposalRig leaves one `proposed` plugin row whose pair's
+// pattern-born defect a human voided (a deleted human rule's survivor, the
+// booking's merge skipped); answers the row's id and the defect's id.
+func voidedProposalRig(t *testing.T, e *matchEnv) (id, pb string) {
+	t.Helper()
+	ctx := context.Background()
+	e.svc.AttachPluginDetectors(&stubPluginHost{running: map[string]bool{"acme": true}})
+	e.ensureP1(t)
+	h, err := e.svc.CreateCustomPattern(ctx, "human", "p1", CustomPatternInput{MessageRe: strPtr(`boom\s+voidme`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pb = e.patternBorn(t, `boom\s+voidme`, "")
+	if err := e.svc.DeleteCustomPattern(ctx, "human", "p1", h.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.Write.ExecContext(ctx, `UPDATE defects SET state = 'invalid' WHERE id = ?`, pb); err != nil {
+		t.Fatal(err)
+	}
+	e.optIn(t, "acme", true)
+	e.book(t, "acme", prop("k1", `boom\s+voidme`, ""))
+	id = e.ruleID(t, "acme", "k1")
+	if row := e.rule(t, id); row.lifecycle != "proposed" {
+		t.Fatalf("harness: the merge skips the voided pair: %+v", row)
+	}
+	return id, pb
+}
+
+// FIX ROUND 5 (A-R3-2, the owner's ruling of 2026-12-04, design 10): a
+// switched-off adoption must NOT resurrect a human-voided pattern-born
+// defect: the accept reactivates only when the adopted rule is ACTIVE in
+// its final shape. Pinned through the edit's adoption ({active:false}) and
+// the accept verb's body alike. Red on the accept's mint running with
+// reactivate on for an off rule.
+func TestPluginRuleSwitchedOffAdoptionLeavesAVoidedDefectVoid(t *testing.T) {
+	ctx := context.Background()
+	for _, via := range []string{"patch", "accept"} {
+		t.Run(via, func(t *testing.T) {
+			e := newMatchEnv(t)
+			off := CustomPatternInput{Active: boolPtr(false)}
+			var id, pb string
+			var err error
+			if via == "patch" {
+				id, pb = voidedAdoptionRig(t, e)
+				_, err = e.svc.UpdateCustomPattern(ctx, "human", "p1", id, off)
+			} else {
+				id, pb = voidedProposalRig(t, e)
+				_, err = e.svc.AcceptPluginRule(ctx, "human", "p1", id, off)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if row := e.rule(t, id); row.lifecycle != "accepted" || row.active != 0 {
+				t.Fatalf("adopted switched off: %+v", row)
+			}
+			if got := e.patternCount(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND state = 'invalid'`, pb); got != 1 {
+				t.Fatalf("the switched-off adoption reactivated the human's void: %d", got)
+			}
+		})
+	}
+}
