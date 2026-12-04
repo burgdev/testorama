@@ -4801,3 +4801,20 @@ and 0.3 percent; the 4.6 s cluster two tests, 2.1 percent), the whole
 package green once in four batches; its GLM review open (93384630).
 Owed to the quiet window: (a) the before reading at speed, (d) the
 leaving reading.
+
+## The server-red-set spec: opus APPROVED-WITH-FOLDS, round 1 (2026-12-04, 02:20)
+
+OPUS (a2a5f79f; the record `_work/briefs/spec-review-server-red-set.round1.md`):
+all three readings SOUND (R-S1: none of the six triage sites a Postgres
+hazard; R-S3: the route and the golden both carry the five-segment
+DELETE, the pin's READER is the defect; R-S2: a test wait, the code
+identical between 9c9aa34a and 8e500eb7); the three tests still red as
+the spec says (5 un-rebound sites at :596; four lines at :829; total 1,
+want 2 at :208). EIGHT FOLDS, three of them logic: F-1 the census hides
+EIGHT sites in four packages (triage one, auth two, config one, plugin
+four), every one Rebind-wrapped; F-2 F5 counts every parsed declaration
+(a registry-only count cannot fail on M4); F-6 the wait holds the
+near-miss's own suggestion first, then total == 2 (either wait alone
+passes a wrong merge); F-3, F-4, F-5, F-7, F-0 wording (the line budget
+to about 396). A fold lane applies them verbatim in the change's dir;
+the round-2 re-check stays on opus (A5).
