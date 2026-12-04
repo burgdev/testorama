@@ -5012,3 +5012,25 @@ ROUTED to the next fix-micro: a `_typos.toml` at the repo root carrying
 the domain words the auxiliary typos runner misreads (`optin`, `optins`:
 the plugin opt-in; any other it names on the landed tree), so the
 advisory stops re-emitting each turn.
+
+## R9b's UI fix round 4 parked at its last gate (2026-12-04, 05:55)
+
+FIX ROUND 4 (90a4c0de, the fallback profile; the clone
+`/home/tobias/.tmp-ci/r9b-ui4-clone` at 24d52f79 over 69a014fe): the
+nine items fixed (proposals grouped by plugin with the id once per
+group under the display law, the design ruling in design 10; line two
+wraps; the switch keeps focus in flight through `aria-disabled` and
+`aria-busy`, a second cause found by the pin; Accept returns focus to
+the row; the byline counts first; `Accept the broad pattern`; the
+viewer's reason as title and described-by; a confirmed revoke lands on
+the next Accept; tombstones after the live rows), 13 pins and 15
+mutants red (the switch's focus proven in real Chromium: the fix holds
+focus, the mutant lands on BODY). Its gates ran BEFORE the hold, on the
+same tree: `just check web` 2 failed (the two allowed) of 4011 passed;
+the dated OpenAPI copy re-cut in its own commit (250fd926), the
+versions check OK, the strict docs build green at 158 s; screenshots at
+1440, 820 and 390 in both themes under `$HOME/.tmp-ci/ui-r9b4/shots/`.
+OWED at the landing, after the quiet window: the cherry-pick of the
+two commits, the fallback UI and code reviews on the landed tree
+(FALLBACK VERDICT, opus and sonnet re-confirm on Dec 6), the
+committed-tree `just check web`, the demo rebuild.
