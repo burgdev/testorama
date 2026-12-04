@@ -5123,3 +5123,14 @@ rule does: fix round 5 on sonnet (b1d0067a), its pin red first.
 row stays removed (recorded in the fixture's task 3). Width: the two
 GLM fallback reviewers on fix round 4 archived with force, their
 Claude-tier successors on the same round; five lanes running.
+
+R9b's fix round 4, the CODE: sonnet round 5 APPROVED, no folds
+(2e7314cd; `_work/briefs/code-review-plugin-supplied-rules.round5.md`:
+eleven mutants re-planted and red on their own oracles; the grouping
+pinned with two plugins sharing a key in two groups; the `:246`
+hardening hides no real undefined; `vue-tsc` clean; the dated copy
+byte-equal; `reportBackNavigation`'s one red is the base's). ROUTED,
+non-blocking: `focusAfterLeave` skips a missing id no caller passes; a
+pin for the `:246` hardening; Esc and Cancel discard an edited draft
+unasked, as the strips do. The round lands when opus's UI verdict is
+in (907ae434).
