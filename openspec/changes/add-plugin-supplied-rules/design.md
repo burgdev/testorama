@@ -1318,9 +1318,9 @@ so its rulings take the next number).
    "Do the 3 points as u suggested"; the code review of record, round 3,
    A-R3-2). In the owner's words: "A switched-off adoption must NOT
    resurrect a human-voided pattern-born defect: REACTIVATE ONLY WHEN THE
-   ADOPTED RULE IS ACTIVE IN ITS FINAL SHAPE; a later activation then
-   leaves the rule quiet over the voided defect, exactly as any human rule
-   behaves over a voided defect today."
+   ADOPTED RULE IS ACTIVE IN ITS FINAL SHAPE". The master's suggestion he
+   approved adds: a later activation leaves the rule quiet over the voided
+   defect, exactly as any human rule behaves over a voided defect today.
    - THE CODE: `acceptPluginRuleTx` passes the accept's `active` (the
      body's, default on) as the mint's `reactivate` flag, so the one
      reactivation of the accept law runs only for an active final shape;

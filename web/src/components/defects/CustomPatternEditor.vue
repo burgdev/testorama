@@ -516,7 +516,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
       <button
         v-if="!saveArmed && !breadthArmed"
         ref="commitBtn"
-        class="tor-btn primary tor-ring-inset"
+        class="tor-btn primary"
         type="button"
         :disabled="!canSave"
         :data-testid="isAccept ? 'custom-pattern-accept' : 'custom-pattern-save'"
