@@ -5266,3 +5266,19 @@ layout pin OK over 4347 indexed files; build, vet, lint once at 39 in
 the committed-tree battery (A9) on the landed tree, and the lint
 program's last pass over the held files (39 findings in three classes);
 then the archives.
+
+## The typos dictionary landed and archived (2026-12-04, 08:25)
+
+FIX-TYPOS-DICTIONARY LANDED (ac093f49 the dictionary with its shape,
+span and per-file rules and the four in-place misspelling fixes; d7e765fc
+the review's eight folds: the owner-quote gap at 40, one under-test type
+per file, the repo's own `VENDORED.md` no longer hidden, the law's
+sentence whole) and ARCHIVED. THE COUNT: 3251 before, 2 after, read
+through two independent drivers over 3934 files (the two survivors are
+verbatim records); 29 of 29 probe expectations met (a typo in
+`VENDORED.md` fires beside quiet bundles; a misspelled CamelCase still
+flags; a string literal at a gap of 52 fires while an owner quote at 30
+stays covered). ROUTED to the next micro: a `dev typos` count check,
+since a stray key in the file silently reverts the server to its
+defaults. The lane-master skill's lens section stands; this advisory
+should now be gone from the end-of-turn check.
