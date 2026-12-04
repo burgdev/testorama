@@ -5034,3 +5034,14 @@ OWED at the landing, after the quiet window: the cherry-pick of the
 two commits, the fallback UI and code reviews on the landed tree
 (FALLBACK VERDICT, opus and sonnet re-confirm on Dec 6), the
 committed-tree `just check web`, the demo rebuild.
+
+## Heartbeat 06:07 (2026-12-04): the train on its second before reading
+
+Running: the db-template landing train (its first before reading voided
+by the web lane's saturation; the second under way, both race slots
+held, the box at load 1.4). Parked: R9b's UI fix lane at its last gate.
+Landed since the last board beat: nothing new. The box: the governor
+still `powersave`, the demo 200, the inhibitor held, the tree clean and
+pushed. The typos runner's advisory on the plugin opt-in words marked
+false positive by exact line (fourteen); the dictionary entry stays
+routed to the next micro.
