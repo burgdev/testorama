@@ -693,7 +693,7 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     await flushPromises()
   }
 
-  function mountSection(rows: CustomPattern[], opts: { profile?: Record<string, unknown>; accept?: () => unknown; acceptGone?: boolean } = {}) {
+  function mountSection(rows: CustomPattern[], opts: { profile?: Record<string, unknown>; accept?: () => unknown; acceptGone?: boolean; broad?: boolean } = {}) {
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore()
@@ -728,10 +728,15 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
       }
       if (path.endsWith('/custom-patterns/preview') && method === 'POST')
         return Promise.resolve({
-          data: { messageRe: '', traceRe: '', total: 40, matched: 0, unowned: 0, owned: 0, percent: 0, needsConfirm: false, sampleRids: [], historicalMatchCount: 0 },
+          data: { messageRe: '', traceRe: '', total: 40, matched: opts.broad ? 20 : 0, unowned: 0, owned: 0, percent: opts.broad ? 50 : 0, needsConfirm: !!opts.broad, sampleRids: [], historicalMatchCount: 0 },
         })
       if (/\/custom-patterns\/[^/]+\/backfill$/.test(path) && method === 'GET')
         return Promise.resolve({ data: { state: 'idle', total: 0, scanned: 0, attached: 0, customLinks: 0, startedAt: 0, finishedAt: 0 } })
+      // the human's edit (PATCH) answers the row as it stands
+      if (/\/custom-patterns\/[^/]+$/.test(path) && method === 'PATCH') {
+        const id = path.split('/').at(-1)!
+        return Promise.resolve({ data: state.find((r) => r.id === id) })
+      }
       return Promise.resolve({ data: {} })
     })
     const w = mount(CustomPatternsSection, {
@@ -1136,6 +1141,124 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     expect(w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
     expect(w.find('[data-testid="custom-patterns-row-cpt_01PROP0000000000000000000"]').exists()).toBe(true)
     expect(document.activeElement).toBe(w.find('[data-testid="plugin-proposal-accept-cpt_01PROP2000000000000000000000"]').element)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  // ── FIX ROUND 5: the editor's confirm strips and the human Edit verb keep
+  // focus (the opus UI reviews of record, round 3's note and round 5, A and
+  // B), and the byline counts live rows only ─────────────────────────
+
+  it('FIX ROUND 5 (item 6): Cancel and Escape on the ACCEPT confirm return focus to the Accept verb that armed it, never the body', async () => {
+    const w = await mountSection([proposal()])
+    await w.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').trigger('click')
+    await flushPromises()
+    const verb = () => w.find('[data-testid="custom-pattern-accept"]')
+    for (const how of ['cancel', 'escape'] as const) {
+      await verb().trigger('click')
+      await flushPromises()
+      const strip = w.find('[data-testid="custom-pattern-accept-confirm"]')
+      expect(strip.exists()).toBe(true)
+      if (how === 'cancel') await strip.find('[data-strip-cancel]').trigger('click')
+      else await strip.trigger('keydown', { key: 'Escape' })
+      await flushPromises()
+      expect(w.find('[data-testid="custom-pattern-accept-confirm"]').exists()).toBe(false)
+      expect(w.find('[data-testid="plugin-proposal-editor"]').exists()).toBe(true)
+      expect(document.activeElement).toBe(verb().element)
+    }
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 5 (item 6): Escape and Cancel on the BREADTH confirm return focus to the verb that armed it (accept mode and create mode)', async () => {
+    const w = await mountSection([proposal()], { broad: true })
+    // accept mode
+    await w.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-accept"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-pattern-breadth-confirm"]').exists()).toBe(true)
+    await w.find('[data-testid="custom-pattern-breadth-confirm"]').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(w.find('[data-testid="custom-pattern-breadth-confirm"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-accept"]').element)
+    await w.find('[data-testid="custom-pattern-cancel"]').trigger('click')
+    await flushPromises()
+    // create mode
+    await w.find('[data-testid="custom-patterns-new"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-msg-input"]').setValue('boom')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    const strip = w.find('[data-testid="custom-pattern-breadth-confirm"]')
+    expect(strip.exists()).toBe(true)
+    await strip.find('[data-strip-cancel]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-pattern-breadth-confirm"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-save"]').element)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 5 (item 6): Escape on the create editor’s SAVE confirm returns focus to Create/Save', async () => {
+    const w = await mountSection([row()])
+    await w.find('[data-testid="custom-patterns-new"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-msg-input"]').setValue('boom')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    const strip = w.find('[data-testid="custom-pattern-save-confirm"]')
+    expect(strip.exists()).toBe(true)
+    await strip.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(w.find('[data-testid="custom-pattern-save-confirm"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-save"]').element)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 5 (item 7): the byline counts LIVE rows only: a switch-off’s tombstones are no patterns', async () => {
+    const w = await mountSection([
+      row({ id: 'pat_01LIVE1', messageRe: '^live one$' }),
+      proposal({ id: 'cpt_01ACC000000000000000000000', lifecycle: 'accepted', active: true, createdBy: 'developer', acceptedBy: 'developer' }),
+      proposal({ id: 'cpt_01RVK0000000000000000000000', lifecycle: 'revoked', active: false, revokedKind: 'optin_off' }),
+      proposal({ id: 'cpt_01RVK1000000000000000000000', lifecycle: 'revoked', active: false, revokedKind: 'optin_off' }),
+      proposal({ id: 'cpt_01RVK2000000000000000000000', lifecycle: 'revoked', active: false, revokedKind: 'human', revokedBy: 'tester' }),
+      proposal(),
+    ])
+    // the count is the live rows (2: the human's and the accepted); the
+    // three tombstones stay in the list, uncounted
+    expect(w.findAll('[data-testid^="custom-patterns-row-"]')).toHaveLength(5)
+    expect(w.find('.cps-byline').text()).toBe('2 patterns · 1 plugin proposal · they match before generated signatures')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 5 (item 8): the human Edit verb opens with focus on the editor’s MESSAGE FIELD; Cancel returns focus to the row’s Edit; a landed save too (never the body)', async () => {
+    const w = await mountSection([row()])
+    const edit = () => w.find('[data-testid="custom-patterns-edit-pat_01TEST"]')
+    ;(edit().element as HTMLButtonElement).focus()
+    await edit().trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-edit-editor"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-msg-input"]').element)
+    await w.find('[data-testid="custom-pattern-cancel"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-edit-editor"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(edit().element)
+    // a landed save: open, change, confirm
+    await edit().trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-msg-input"]').setValue('^changed$')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-save-confirm-ok"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-edit-editor"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(edit().element)
     w.unmount()
     document.body.innerHTML = ''
   })

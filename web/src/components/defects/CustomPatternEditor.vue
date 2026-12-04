@@ -32,7 +32,7 @@
  * strip read "Save"); Escape cancels the editor (the strips own their
  * Esc first) and the section returns focus to the row's Accept.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import { shortId } from '@/lib/entityId'
@@ -199,6 +199,26 @@ const dedupId = ref('')
 const saving = ref(false)
 const saveArmed = ref(false)
 const deleteArmed = ref(false)
+/** the verbs the strips are armed from: the strips' Cancel and Escape
+ *  return focus to them (the actions row is v-if'd away while a strip
+ *  is armed, so the verb that armed it is re-mounted: focus would
+ *  otherwise fall to the body) */
+const commitBtn = ref<HTMLButtonElement | null>(null)
+const deleteBtn = ref<HTMLButtonElement | null>(null)
+
+/** THE STRIPS' FOCUS LAW (the UI reviews of record, round 3 and round
+ *  5: Escape or Cancel on the accept, save and breadth confirms dropped
+ *  focus to the body): the strip closes and the verb that armed it
+ *  takes focus back, the commit verb for the save and breadth strips
+ *  (both are armed from it), Delete for the delete strip. A success
+ *  never calls it: the section owns focus after a landed save. */
+async function cancelStrip(which: 'save' | 'breadth' | 'delete') {
+  if (which === 'delete') deleteArmed.value = false
+  else if (which === 'breadth') breadthArmed.value = false
+  else saveArmed.value = false
+  await nextTick()
+  ;(which === 'delete' ? deleteBtn : commitBtn).value?.focus({ preventScroll: true })
+}
 
 /** is the armed answer for THIS draft? (the stale gate's law) */
 const breadthStale = computed(
@@ -495,6 +515,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
     >
       <button
         v-if="!saveArmed && !breadthArmed"
+        ref="commitBtn"
         class="tor-btn primary tor-ring-inset"
         type="button"
         :disabled="!canSave"
@@ -515,6 +536,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
       </button>
       <button
         v-if="isEdit && !deleteArmed && !isPluginRow"
+        ref="deleteBtn"
         class="tor-btn ghost small tor-ring-inset"
         type="button"
         :disabled="saving"
@@ -597,7 +619,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
       :busy="saving"
       :verb-disabled="!canSave || breadthStale"
       @confirm="save()"
-      @cancel="saveArmed = false"
+      @cancel="cancelStrip('save')"
     />
     <ConsequenceStrip
       v-if="breadthArmed && breadth"
@@ -610,7 +632,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
       :busy="saving"
       :verb-disabled="!canSave || breadthStale"
       @confirm="save(true)"
-      @cancel="breadthArmed = false"
+      @cancel="cancelStrip('breadth')"
     />
     <ConsequenceStrip
       v-if="deleteArmed"
@@ -621,7 +643,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
       verb-testid="custom-pattern-delete-confirm-ok"
       :busy="saving"
       @confirm="remove"
-      @cancel="deleteArmed = false"
+      @cancel="cancelStrip('delete')"
     />
   </div>
 </template>

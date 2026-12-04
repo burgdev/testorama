@@ -202,7 +202,10 @@ const proposalGroups = computed(() => groupProposals(rows.value))
  *  proposal matches nothing, so it is no pattern; only proposals: the
  *  count names them and says so) */
 const byline = computed(() => {
-  const n = humanRows.value.length
+  // LIVE rows only (the UI review of record, round 5, B): a revoked
+  // rule is a tombstone that matches nothing, so it is no pattern: after
+  // a switch-off the byline never counts the rules it revoked
+  const n = humanRows.value.filter((r) => r.lifecycle !== 'revoked').length
   const p = proposals.value.length
   const plural = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`
   if (!n && p) return `${plural(p, 'plugin proposal')} · none matches until accepted`
@@ -287,10 +290,24 @@ function startCreate() {
   acceptingId.value = ''
 }
 
-function startEdit(row: CustomPattern) {
+/** THE HUMAN EDIT VERB'S FOCUS LAW (the UI review of record, round 3's
+ *  note and round 5: the accept's law, applied to Edit): the editor
+ *  opens in the row, the clicked Edit is gone with the v-if, so the
+ *  editor's MESSAGE FIELD takes focus; Cancel and a landed save return
+ *  it to the row's Edit (cancelEdit, onSaved), a delete to the section's
+ *  toggle (onDeleted). Never the body. */
+async function startEdit(row: CustomPattern) {
   editingId.value = row.id
   creating.value = false
   acceptingId.value = ''
+  await nextTick()
+  focusIn('[data-testid="custom-patterns-edit-editor"] [data-testid="custom-pattern-msg-input"]')
+}
+
+/** Cancel in the row's editor: the row's Edit takes focus back */
+function cancelEdit(id: string) {
+  editingId.value = ''
+  void nextTick(() => focusIn(`[data-testid="custom-patterns-edit-${id}"]`))
 }
 
 /** Accept: the editor opens under the proposal, prefilled; its save is
@@ -339,19 +356,22 @@ function focusAfterLeave(id: string, before: readonly string[]): void {
  *  to the body again when the re-read unmounts it) */
 async function onSaved(landed: CustomPattern) {
   const left = landed.id === acceptingId.value ? landed.id : ''
+  const edited = landed.id === editingId.value ? landed.id : ''
   const before = proposals.value.map((r) => r.id)
   editingId.value = ''
   acceptingId.value = ''
   creating.value = false
   await load()
-  if (!left) return
   await nextTick()
-  focusAfterLeave(left, before)
+  if (left) focusAfterLeave(left, before)
+  else if (edited) focusIn(`[data-testid="custom-patterns-edit-${edited}"]`)
 }
 
-function onDeleted() {
+async function onDeleted() {
   editingId.value = ''
-  void load()
+  await load()
+  await nextTick()
+  focusIn('[data-testid="custom-patterns-toggle"]')
 }
 
 /** the editor's row moved on under it (a 409 pattern-not-a-proposal):
@@ -854,7 +874,7 @@ function pairWords(row: CustomPattern): string {
               @saved="onSaved"
               @deleted="onDeleted"
               @open-existing="openExisting"
-              @cancel="editingId = ''"
+              @cancel="cancelEdit(row.id)"
             />
           </li>
         </ul>
