@@ -1090,7 +1090,7 @@ closeout is the opus cross-surface pass (task 5).
       lane lands (the parity surface; the fallback with vision may
       pre-read).
 
-- [ ] 5. THE CROSS-SURFACE PASS AND THE LAWS' CLOSEOUT (no zone of
+- [x] 5. THE CROSS-SURFACE PASS AND THE LAWS' CLOSEOUT (no zone of
       its own; the master, with opus): after every lane has landed,
       `MIGRATED_VIEWS` plus `ANATOMY_EXEMPT` equals the set of page
       views (every `web/src/views/*.vue` file plus every routed
@@ -1208,3 +1208,31 @@ closeout is the opus cross-surface pass (task 5).
   needed); ruled by the master: `TestRunReportView.vue` joins
   `ANATOMY_EXEMPT` at task 5; the follow-up `fix-report-anatomy` stays
   BLOCKED on the owner's head-room ruling.
+
+## TASK 5 LANDED (the master's note, 2026-12-04 13:35 by the box clock)
+
+- Landed as the lane's four commits cherry-picked: `59b352d4` (zone
+  P's six items), `3243ac65` (the closeout assertion: 31 views, 18
+  migrated, 13 exempt each with a reason; the growth check against the
+  branch; the ratchet lists empty; `TestRunReportView.vue` in
+  `ANATOMY_EXEMPT` by the master's ruling), `b1fe47c5` (DESIGN.md's
+  sentence: Settings autosaves; the DONE note), `1c7e0610` (fix round
+  1: opus's CSS reaching Naive's invalid layers, its pin red then
+  green, six mutants red; sonnet's two folds).
+- The reviews of record: opus UI round 1 FIX-FIRST on one P1 with the
+  approval pre-committed on this landing (`ui-review-anatomy-task5.round1.md`);
+  sonnet code rounds 1 (APPROVED-WITH-FOLDS) and 2 (APPROVED:
+  `code-review-anatomy-task5.round2.md`: the CSS a substring by
+  script, seven mutants red, all 36 invalid cells the danger colour on
+  both layers with the focus glow kept).
+- Gates: the full `just check web` on the lane's tree at load 0.7: 285
+  files passed, the two allowed reds; the vocabulary gate; validate
+  strict.
+- ROUTED by the master's rulings: `CaseDetailView.vue`'s two `:deep`
+  margin rules stay (R1: the zone-P question of a primitive's outer
+  margin in a flex-gap column is a follow-up that retires them); the
+  unmasked build stamp in the visual baselines goes to the next micro
+  (R2: the nav's build line and Settings' about-ui-build into
+  SHARED_MASKS); the six unhandled-error families the base tree shows
+  too.
+- Task 6 (the committed-tree re-check) is the final battery's web leg.
