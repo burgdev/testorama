@@ -100,8 +100,8 @@ to regenerate (`TestOpenAPIGolden` pins the golden to the table).
 
 THE FINDING'S CAUSE (the pin's own extraction half, run alone over the
 file): the reader emits exactly ONE use from `groupingPresets.ts`, that
-line, the `base` helper's literal: a path CONSTANT outside every call
-expression and object literal (absolute bracket depth 0). `usesFromTokens`
+line, the `base` helper's literal: a path CONSTANT outside every
+bracket (absolute bracket depth 0). `usesFromTokens`
 resolves a literal's verb by a forward walk bounded only by a
 depth-negative closer, the next `/api/v1`-bearing literal, or 400 tokens;
 the arrow body ENDS at the literal, so nothing closes it: the walk runs
@@ -255,7 +255,7 @@ total wait passes at 2 before an over-merged third attach.
 
 THE MUTANTS:
 
-- M1, the wait removed: today's red, `total = 1, want 2 (the near-miss
+- M1, both waits removed: today's red, `total = 1, want 2 (the near-miss
   is another suggestion)`, read at count on the before tree (the
   master's reading: it fails alone; the lane records `-count=3`).
 - M2, the product's attach disabled (a scratch copy of
@@ -270,7 +270,7 @@ THE MUTANTS:
 Behaviour first. WHAT THE PIN PROVES after the change: every (method,
 path-shape) the web can EMIT is in the golden (the `ci-release`
 requirement's law, unchanged); a string that merely QUOTES a URL is not
-an emission; a path constant outside every call is checked with the
+an emission; a path constant outside every bracket is checked with the
 client default GET, the verb a call of its own would have to declare.
 The contract pin reads zero drift; `TestUIPathsCoverConsumerSurfaces`
 and the floor (`len(uses) < 40`) stand.
@@ -297,7 +297,7 @@ own: a top-level `<script setup>` constant reads 0.
 G3. THE SYNTHETIC PIN. `TestExtractFromFileSyntheticSources` gains three
 cases, each a drift-catching property of the two laws: (a) a prose
 string quoting a URL is NOT a call site; (b) a helper's path constant
-outside every call reads GET whatever verbs follow it; (c) a base-URL
+outside every bracket reads GET whatever verbs follow it; (c) a base-URL
 interpolation before the path keeps it a call site.
 
 THE MUTANTS:
@@ -388,7 +388,7 @@ a delta-free change is the master's call.
 ## 7. Questions: the ruled ones and the owner's
 
 RULED by this spec (the reviewer rules on each): R1's five fixes and
-four mutants; R2's direct wait over the near-miss wait; R3's two laws
+four mutants; R2's two waits (the near-miss's suggestion, then the total); R3's two laws
 and three mutants; the helper-indirection gap deferred by name (section
 4); the one MODIFIED delta and its two added scenarios (section 6).
 THE OWNER'S: none BLOCKED. The ruling's "the golden gains `DELETE

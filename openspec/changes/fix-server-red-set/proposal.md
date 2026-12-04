@@ -42,7 +42,7 @@ defects; no product file changes; the golden needs nothing.
    alone): a literal is a path only where a path can start (its first
    non-empty static text begins with `/api/v1`, leading interpolations
    skipped), so a prose string quoting a URL is not a call site; a literal
-   outside every call expression (absolute bracket depth 0, a path
+   outside every bracket (absolute bracket depth 0, a path
    constant) reads with the client default verb GET, since no call of its
    own can carry a verb. THE GOLDEN: unchanged, read not regenerated: the
    server's route table carries `DELETE /api/v1/projects/{project}/grouping-presets/{id}`
@@ -73,7 +73,7 @@ defects; no product file changes; the golden needs nothing.
 
 - `ci-release`: MODIFIED, "UI paths are a subset of the API golden" (the
   extraction sentence refined: a literal is a path only where a path can
-  start; a path constant outside every call reads the client's default
+  start; a path constant outside every bracket reads the client's default
   verb; the requirement's law and its three scenarios verbatim, two
   scenarios added). No PRODUCT behaviour changes: the three edits are
   test readers and a test wait; the golden and the route table are
