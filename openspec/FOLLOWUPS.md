@@ -4945,3 +4945,20 @@ law, only the key on each row. A sonnet UI fix round open on the
 landed tree (fix round 4), then the opus UI re-review and the code
 re-check. ROUTED to the micro change: the standalone chip at 11 px, the
 human Edit button losing focus as Accept did.
+
+## The Claude WEEKLY limit at 04:25 (resets Dec 6, 23:00); the board on the fallback profile (2026-12-04, 04:35)
+
+THE WEEKLY LIMIT cut R9b's UI fix round on its first step (no other
+Claude lane was running): "You've hit your weekly limit, resets Dec 6,
+11pm (Europe/Zurich)". Per the heartbeat rule every Claude lane's work
+goes to the FALLBACK profile (GLM, fresh context) until then: the UI
+fix round 4 (re-dispatched), the opus UI re-review and the sonnet code
+re-check after it (FALLBACK VERDICT, opus and sonnet re-confirm), the
+gosec task 7 review (opus whole by the task: FALLBACK until the
+window), the sharding spec's review if task 3 opens it. A one-shot
+schedule wakes the master at 23:05 on Dec 6 to dispatch the owed
+re-confirmations. Unaffected (GLM by ruling 1): the db-template
+landing train and its readings, the micro change's review, the lint
+classes' held-files tasks, the anatomy closeout. THE OWNER'S QUEUE,
+unchanged: the NOTICE wording for the repo-layout landing; R9b's
+A-R3-2; the db-template table when the landing train reports.
