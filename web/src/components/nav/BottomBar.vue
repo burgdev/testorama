@@ -142,7 +142,7 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
       :aria-expanded="moreOpen"
       :aria-current="moreActive ? 'page' : undefined"
       aria-haspopup="dialog"
-      :aria-label="moreOpen ? 'Close more navigation' : 'Open more navigation (Milestones, Storage, Settings, Preferences, spaces)'"
+      :aria-label="moreOpen ? 'Close more navigation' : 'Open more navigation (Milestones, Storage, Preferences, Settings, spaces)'"
       data-testid="bottombar-more"
       @click="moreOpen = !moreOpen"
     >

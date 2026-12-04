@@ -36,6 +36,26 @@
       pre-existing at HEAD: `TestAPIVersionFixtureGate` reds at both
       versions on `case-history` (a `defects: []` key the goldens lack).
       ORACLE: `_work/briefs/impl-fix-micro-2026-12-04.report.md`.
-- [ ] 2. THE GLM REVIEW (routine, ruling 1; by reading: each diff is the
+- [x] 2. THE GLM REVIEW (routine, ruling 1; by reading: each diff is the
       item). ORACLE: the record.
-- [ ] 3. THE MASTER LANDS by pathspec; archived. ORACLE: the note.
+- [x] 3. THE MASTER LANDS by pathspec; archived. ORACLE: the note.
+
+## DONE (the master's landing note, 2026-12-04 04:45 by the box clock)
+
+- Task 2: the GLM review APPROVED-WITH-FOLDS, 0 fix-first
+  (`_work/briefs/code-review-fix-micro-2026-12-04.round1.md`): lineage A
+  true on the landed tree (the Preferences link in the rail's tail and
+  the More sheet as anchors at every width and auth state; 79 of 79
+  specs over the three touched files; the alpha wording in all three
+  places; the config key under the docs hooks); lineage B byte for byte
+  as merged, three mutants red; the re-pin of 93 cites digits only, 47
+  re-read on HEAD. Two verbatim folds landed with this note: the More
+  trigger's aria-label in the sheet's new order; two citations
+  annotated (the removed adapter and the block now `:822-839`).
+- Task 3: lineage A landed at `4f6bddcf`, lineage B inside the R9b
+  merge `fb8e1391` with its re-pin `66149578`; archived here.
+- ROUTED: on a merged plugin row at 390 the plugin id is title-only
+  (R9b's UI fix round 4 groups the proposals by plugin: the ruling in
+  its design 10); `scripts/docs-versions-check.mjs` fails at HEAD since
+  R9b's zone S regenerated the canonical spec without the dated copy
+  (R9b's fix round 4 recuts it).
