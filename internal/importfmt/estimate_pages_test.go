@@ -101,10 +101,10 @@ func staticA2ReportDir(t *testing.T, n, refsPerCase int) string {
 	dir := t.TempDir()
 	write := func(rel string, body string) {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -173,10 +173,10 @@ func TestEstimateStaticReportA3ProjectsAttachments(t *testing.T) {
 	dir := t.TempDir()
 	write := func(rel, body string) {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -254,7 +254,7 @@ func TestEstimateStaticReportNoSamplesResultsOnly(t *testing.T) {
 		big := append([]byte(`{"uid":"case-00","name":"big","status":"passed","pad":"`),
 			bytes.Repeat([]byte("x"), 2<<20)...)
 		big = append(big, []byte(`"}`)...)
-		if err := os.WriteFile(p, big, 0o644); err != nil {
+		if err := os.WriteFile(p, big, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		srv := staticServer(t, dir)

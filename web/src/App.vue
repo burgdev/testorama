@@ -448,22 +448,31 @@ function navTarget(item: { name: string; global?: boolean }): string {
   return p ? router.resolve({ name: item.name, params: projectParams(p) }).href : '/projects'
 }
 
-// ── the nav split (UX batch 2): main sections first, Storage + Settings
-// as the separated "not commonly used" tail pinned at the rail's bottom
-const TAIL_SETTINGS: (typeof NAV_ITEMS)[number] = { name: 'settings', label: 'Settings', icon: ENTITY_GLYPH.settings, global: true }
-/** the More sheet's PERSONAL row (fix-mobile-prefs-settings, the
+// ── the nav split (UX batch 2): main sections first, Storage + the
+// personal pages (Preferences, Settings) as the separated "not commonly
+// used" tail pinned at the rail's bottom
+/** the PERSONAL row, first of the tail (fix-mobile-prefs-settings, the
  *  owner's "I want a preferences menu entry as well" + "I dont see
- *  it"): the preferences home rides the sheet's main list AFTER
- *  Settings — EVERY auth state (anonymous included: the page + the
- *  local prefs bucket are the whole point). The WIDE rail keeps its
- *  shape — desktop discovers Preferences through the identity menu
- *  (userMenu above) — so this row joins the sheet's tabs only. The
- *  person glyph `user`: the personal-home noun the identity cluster
- *  below the row already carries; the gear stays Settings' alone
- *  (two gears in one list would read as duplicates). */
+ *  it"; fix-micro-2026-12-04, the owner's ruling of 2026-12-03:
+ *  "on desktop it is not on the left nav bar .. (where settings is
+ *  as well)"): the preferences home rides the tail ABOVE Settings on
+ *  the rail at EVERY tier (the wide rail included) and so in the More
+ *  sheet too, in EVERY auth state (anonymous included: the page + the
+ *  local prefs bucket are the whole point). This REVERSES the earlier
+ *  ruling that the wide rail keeps its shape and desktop discovers
+ *  Preferences through the identity menu (userMenu below): that menu
+ *  renders for a signed-in user only (nav/IdentityCluster), so on an
+ *  auth=none server and for a signed-out visitor Preferences had no
+ *  desktop entry at all. The person glyph `user`: the personal-home
+ *  noun the identity cluster below the rail already carries; the gear
+ *  stays Settings' alone (two gears in one list would read as
+ *  duplicates). */
 const TAIL_PREFERENCES: (typeof NAV_ITEMS)[number] = { name: 'preferences', label: 'Preferences', icon: 'user', global: true }
+const TAIL_SETTINGS: (typeof NAV_ITEMS)[number] = { name: 'settings', label: 'Settings', icon: ENTITY_GLYPH.settings, global: true }
 const mainNavItems = computed(() => NAV_ITEMS.filter((i) => !i.global))
-const tailNavItems = computed(() => [...NAV_ITEMS.filter((i) => i.global), TAIL_SETTINGS])
+// the tail's personal order: Preferences ABOVE Settings (the identity
+// menu's own order; one nav law across the rail, the More sheet and the menu)
+const tailNavItems = computed(() => [...NAV_ITEMS.filter((i) => i.global), TAIL_PREFERENCES, TAIL_SETTINGS])
 function isNavActive(item: { name: string }): boolean {
   return item.name === 'settings' ? route.name === 'settings' : isActive(item.name)
 }
@@ -475,7 +484,8 @@ function isNavActive(item: { name: string }): boolean {
  *  + More — Dashboards, Test runs, Test cases, Defects, More — with
  *  Milestones in the More sheet and every label FULL (never truncated;
  *  the measured “Dashboar…” at 390 was the defect). The rail's tail
- *  (Storage + Settings) rides the More sheet with it. */
+ *  (Storage + Preferences + Settings) rides the More sheet with it, in
+ *  the rail's order: ONE list (tailNavItems), never a second append. */
 function toBottomTab(item: (typeof NAV_ITEMS)[number]): BottomTab {
   return {
     name: item.name,
@@ -494,7 +504,6 @@ const bottomTabs = computed<BottomTab[]>(() =>
 const bottomMoreTabs = computed<BottomTab[]>(() => [
   ...mainNavItems.value.filter((i) => BOTTOM_MORE_SECTIONS.has(i.name)),
   ...tailNavItems.value,
-  TAIL_PREFERENCES,
 ].map(toBottomTab))
 
 /** the accessible name of one nav item: label + every badge's
@@ -959,8 +968,9 @@ async function onUserMenu(key: string | number) {
           </li>
         </ul>
         <!-- the tail group (lane G2, the user ruling "settings and info
-             needs to be on the bottom"): Storage + Settings + the build
-             info row, pinned to the rail's bottom above nothing else -->
+             needs to be on the bottom"): Storage + Preferences +
+             Settings + the build info row, pinned to the rail's bottom
+             above nothing else -->
         <ul
           class="nav-tail"
           data-testid="nav-tail"

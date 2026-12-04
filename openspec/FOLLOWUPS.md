@@ -4441,3 +4441,420 @@ review 53906133 running). THE MICRO SPEC `fix-micro-2026-12-04`
 law, the sqlc version note, the R9b citations) queued for its lane.
 HANDOFF TIMES: from this beat the ledger's landing lines carry
 dispatched/finished/picked-up times (the advisor's measurement ask).
+
+## The compile slot and context Z7 landed; R9b assembled and under its two opus reviews (2026-12-03, 21:30)
+
+THE COMPILE SLOT LANDED AND ARCHIVED (69f4dd80, dd28d6cf; its GLM review
+APPROVED, one VERBATIM-TRIVIAL fold by the master): `testf`, `lint`,
+`build` and the web build take a machine-wide slot of two; the devtool
+caps every lane's compile at four workers (`--uncapped` for the quiet
+window) and wraps `dev lint`, `sqlc`, `visual`, `audit-sheets`; AGENTS.md
+and the lane-worker skill reworded to the wrappers. Dispatched 20:00,
+finished 20:24, landed 21:05. CONTEXT Z7 LANDED (1612477d, the baseline
+d707912c: 547 findings in 48 keys; the GLM review's one test-only item
+fixed by a micro lane with the reviewer's own text, proven both ways).
+Lane finished 19:48, landed 21:20. R9B ASSEMBLED: the combined tree
+`$HOME/.tmp-ci/r9b-combined` at b9e3d87b (A and W over S's seam, the
+branch tip, the generated file resolved as ruled: 00060 in sqlc.yaml's
+list, `just sqlc`; build, vet and the rule families green); ITS TWO
+OPUS REVIEWS dispatched together (A10) on bypass mode (A1): the
+review-high (0b72e01e) running; the UI review FIX-FIRST (4e930f1d: P0 a
+rule's lifecycle invisible on the row; three P1; two P2), its fix round
+sent to the parked W lane itself (A7). THE RAIL'S PREFERENCES (the
+owner: on desktop not in the left nav): RULED from the owner's words,
+item 5 of `fix-micro-2026-12-04` (1845394f), its lane running
+(17d089bb) with item 5 first. THE LAYOUT QUESTIONS answered with a
+table; `fix-repo-layout` (untrack the two screenshot dirs, drop
+`.serena`, one docs home, all examples under `examples/plugins/`,
+delete the empty `sdk/go`) awaits the owner's yes.
+
+## Heartbeat 22:07 (2026-12-03): six at the cap, nothing new landed
+
+Six running (R9b's review-high and W's fix round, the micro lane with
+the rail's Preferences, the db-template triage and auth/ingest lanes,
+gosec Z5); two finished reviewers archived. gosec Z5's report is in
+(32f75651 + its note): its GLM review waits for a slot. The box: load
+12, the governor still `powersave` (the owner's command stands), the
+demo 200, the inhibitor held, race slots 0/1 free, the tree clean and
+pushed. Owed to the next free slot, in order: gosec Z5's review,
+db-template lane 3, anatomy E, Q-M1, the server-red-set draft.
+
+## A product finding from the triage lane; R9b W's UI approved (2026-12-03, 22:40)
+
+THE FINDING (add-db-template-fixture's triage lane 5dceed3c, proven
+pragma by pragma, `dbt-t-logs/finding-auto-vacuum-lock.md`):
+`openSQLite` applies `auto_vacuum=INCREMENTAL` in the DSN of EVERY
+connection, and that pragma takes the write lock: a read connection
+first opened while a write transaction is open waits out the 30 s busy
+timeout and fails `SQLITE_BUSY`, in production too. THE MASTER'S
+RULINGS: the fix is its own change (`fix-sqlite-auto-vacuum-lock`:
+the pragma once, by the migration step; a pin red first), its opus
+review dispatched; the triage lane's read-pool warm-up is a workaround
+and does NOT land (the routing `a25e5924` lands after the fix, its
+after reading then clean); the zone widens to the two test files of
+other lanes that still migrate; the before reading at speed is owed to
+the quiet window. The lane is parked for its fix round (A7). R9B W's
+UI RE-CHECK (sonnet, A6): APPROVED, the zone can land; one P2 (the
+proposal badge's fragment) routed to the micro change as item 6.
+
+## R9b's review-high: FIX-FIRST on three real defects (2026-12-03, 23:10)
+
+THE REVIEW-HIGH (0b72e01e; the record
+`_work/briefs/code-review-plugin-supplied-rules.round1.md`; sixteen of
+seventeen mutants red on b9e3d87b): (1) a PATCH saying "off" turned an
+auto-merged rule into an attaching human rule (`UpdateCustomPattern`
+hands the row to `AcceptPluginRule`, which ignores `in.Active`: proven
+200 then the next failure attached); (2) the accept's copied 2x2
+drifted from the create path and a held proposal's accept answered 500
+with the raw UNIQUE text; (3) ON POSTGRES the OFF does not serialize
+with a booking in flight (eight writers at READ COMMITTED: the OFF saw
+zero rows and the merged rule stayed active: proven on Postgres 17);
+items 4, 5 and 7 ride; ITEM 6 RULED by the reviewer's own
+recommendation (the proposal's `name` is validated but never stored:
+amend the spec and the author guide, no new column); V1 to V8
+verbatim, applied in the same round. THE FIX LANE (1806e0c8) on the
+combined tree d0245921 (W's UI fix round merged): each item pinned red
+then green, the mutants re-planted; then the re-review (opus: logic
+changes), then the landing train.
+
+## The Claude limit again at 23:15 (resets 01:40); the layout re-check on the fallback profile (2026-12-03, 23:20)
+
+THE FIVE-HOUR LIMIT cut the layout spec's round-2 opus read on its
+first step (no other Claude lane was running). Per the heartbeat rule
+the re-check went to the FALLBACK review profile (GLM, fresh context,
+plan mode): its verdict is marked FALLBACK in
+`_work/briefs/spec-review-repo-layout.round2.md` and opus re-confirms
+it when the window reopens at 01:40. Everything else on the board is
+GLM and unaffected: R9b's fix round, the auto-vacuum fold, the micro
+lane, the db-template auth/ingest lane, gosec Z5's review.
+
+## Gosec Z5 landed; two spec re-checks on the fallback profile (2026-12-03, 23:45)
+
+GOSEC Z5 LANDED (e9ba1cad; its GLM review FIX-FIRST on one fold-ready
+item, the lane applying the reviewer's proven patch byte for byte; the
+baseline 0b8596a0): THE DEBT LIST READS 405 FINDINGS IN 46 KEYS (1618 in
+161 at the day's start). Lane 3 of the db-template change open (A14).
+THE LAYOUT and AUTO-VACUUM spec re-checks run on the FALLBACK profile
+(pi has no plan mode: the first dispatch failed on that and was
+re-sent); each verdict marked FALLBACK for opus to re-confirm after
+01:40. The auto-vacuum fold (a7f8c8ea) carries the master's own lines:
+the read-DSN mirrors in seven test helpers drop the pragma with the
+read DSN. Dispatched 23:30.
+
+## Heartbeat 00:07 (2026-12-04): six at the cap, the board on GLM alone
+
+Six running: R9b's fix round (1806e0c8), the micro lane (17d089bb, the
+rail's Preferences first), the db-template auth/ingest lane (93411da8,
+its report in) and db/query/ops lane (4b9bbdb1), the two spec folds
+(layout de628edb, auto-vacuum 282b5c6c); two implementers parked for
+their landings (the triage lane, R9b W). Landed since the last beat:
+gosec Z5 (e9ba1cad; the debt list at 405 in 46). Two specs
+APPROVED-WITH-FOLDS on the fallback profile (opus re-confirms after
+01:40): the layout and the auto-vacuum lock. The box: load 5.8, the
+governor still `powersave` (the owner's command stands), the demo 200,
+the inhibitor held, the tree clean and pushed. The Claude window
+reopens at 01:40: owed then are the two re-confirmations and R9b's
+re-review after its fix round.
+
+## A landing accident found and corrected (2026-12-04, 00:55)
+
+THE MICRO LANE (17d089bb) found `TestAPIVersionFixtureGate` RED at
+HEAD: the server-close landing (5bf61b23) had REVERTED all three files
+of the morning's fix-api-version-gate landing (e7d94975: the two
+goldens' `"defects": []` line and the registry's alpha comment): the
+lane's clone was cut before that landing and its fix-round merge
+resolution carried the older files, and the master's landing check ran
+the server-close pins, not the fixture gate. CORRECTED at the commit
+above: the three files restored byte-identical to e7d94975; the gate
+`ok 17.3s`; vet green. THE LESSON, now a landing rule: a landing that
+touches `internal/server` runs the fixture gate by name in its
+committed-tree check, beside its own pins; and the quiet-window battery
+is not optional. THE MICRO LANE's report: two lineages (A on the
+branch: the rail's Preferences fix first, red then green with the
+pair; the Docusaurus key; the sqlc pin comment; B on R9b's tree: the
+OpenAPI wording regenerated through `dev openapi` plus the dated docs
+copy the docs build forces; the R9b citations re-pinned; the badge
+dropping off merged rows); its GLM review owed (A now; B with R9b's).
+
+## Lineage A of the micro change landed; R9b's fix round done (2026-12-04, 01:20)
+
+THE MICRO CHANGE'S LINEAGE A LANDED (4f6bddcf; its GLM review
+APPROVED with three verbatim folds): PREFERENCES IS IN THE RAIL'S TAIL
+beside Settings on every width and auth state (the owner's ruling), the
+Docusaurus key moved, the OpenAPI alpha wording, the sqlc pin comment;
+the nav law specs 30/30; the demo rebuilt on it. Lineage B (items 4
+and 6 on R9b's tree) lands with R9b. THE DB-TEMPLATE AUTH/INGEST
+REVIEW (e8fb2269; the record
+`_work/briefs/code-review-db-template-auth-ingest.review.round1.md`):
+FIX-FIRST on one item (the two z7 helper files join the routing: the
+reviewer's patch proven green; a helper's body, so the fix round went
+to the parked lane itself), two verbatim folds. R9B's FIX ROUND DONE
+(1806e0c8 at b91d1f61 on the combined tree: items 1 to 7 and V1 to V8,
+every pin red then green, five mutants red; `name` refused at the edge
+per the master's ruling); its re-review on the fallback profile
+(2dc47979), opus to re-confirm after 01:40.
+
+## Heartbeat 01:07 (2026-12-04): six at the cap, lineage A on the demo
+
+Six running: anatomy E resumed (b38e3a1c), the auto-vacuum fix's
+fallback review (6ced9a03), R9b's fallback re-review (2dc47979), the
+repo-layout implementation (25b08b8d), the db-template db/query/ops lane
+(4b9bbdb1) and the auth/ingest fix round (93411da8); three implementers
+parked until their landings (the auto-vacuum fix, R9b's fix round, the
+micro lane's lineage B). Landed since the last beat: the micro
+lineage A (4f6bddcf; the rail's Preferences on the demo, rebuilt at
+62b9e66b). The box: load 5.8, the governor still `powersave`, the demo
+200, the inhibitor held, the tree clean and pushed. Claude reopens at
+01:40: owed then the three fallback re-confirmations (the layout and
+auto-vacuum specs, R9b's re-review) and the auto-vacuum fix's sonnet
+review.
+
+## The auto-vacuum lock fixed and landed; the layout implemented (2026-12-04, 01:45)
+
+FIX-SQLITE-AUTO-VACUUM-LOCK LANDED AND ARCHIVED (the code c0635bc9 by
+pathspec at 01810d9b; the FALLBACK review by mutation APPROVED: pin (a)
+red at the 2 s watchdog with the pragma re-planted in the read DSN,
+green in 152 to 293 ms; pin (b) red under the write-DSN mutant; the
+driver's lexicographic pragma order confirmed load-bearing on 3.54.1;
+one verbatim comment folded by the master): A READ CONNECTION FIRST
+OPENED UNDER A WRITER NO LONGER STALLS 30 S AND FAILS; fresh files are
+born incremental through the write DSN; sonnet's re-confirmation owed
+at 01:40. THE LAYOUT IMPLEMENTED (25b08b8d at d937ffe7 on fed40bd9: 80
+files, 33 renames; the pin named the seven violations on the base and
+reads OK on the tree in both modes; every R-RL7 mutant red; the
+reference sweep zero outside historical records; the docs build
+byte-identical; a real fix the first gate forced in the docs test's
+carrier check; PRODUCT.md:91 carries the SDK licence line too: the
+owner's NOTICE ruling covers it); its GLM review dispatched. THE
+AUTH/INGEST FIX ROUND DONE (93411da8 at 5a9fd7d5: the two z7 helpers
+routed with the reviewer's patch verbatim, five tests green, 12 Copy
+sites; a THIRD file flagged of the same shape,
+`internal/auth/context_detach_test.go`'s `openRecordedDB`: joins the
+next round); its re-read owed. The micro lineage B and R9b's landing
+wait for R9b's re-review.
+
+## The clock correction; the layout review approved; lane 2's second round (2026-12-03, 23:50)
+
+THE CLOCK: the beat headings in this ledger from about "2026-12-03,
+20:10" onward carried times inferred from the master's own count, not
+the box clock: they run about two hours ahead (the box read 23:47 when
+the master wrote "01:45"). The commit timestamps and the box clock are
+the record; the headings' order and facts stand. THE LAYOUT'S GLM
+REVIEW (237ed48d; the record
+`_work/briefs/code-review-repo-layout.round1.md`): APPROVED: the pin
+green on the tree in both modes and red with exactly the seven
+violations on the base; every design mutant and five more red; the
+reference sweep zero outside historical records; the docs byte-identical
+two ways; the pipes agreed pre-existing. ONE RULED FIX (I1: a tracked
+non-ASCII path under `.captures/` reads green in repo mode because
+`git ls-files` quotes it: `core.quotePath=false` in the pin and its twin
+in `check-vocabulary.sh`), three verbatim folds, one citation: the fix
+round on the parked lane. THE LANDING HOLDS for the owner's NOTICE
+wording (NOTICE:12, README:91, SECURITY:49 and PRODUCT.md:91) and
+opus's re-confirmation of the spec. LANE 2 OF THE DB-TEMPLATE CHANGE:
+its re-read APPROVED-WITH-FOLDS (one count fold); a second fix round
+on the parked lane for the third file of the same shape
+(`context_detach_test.go`'s `openRecordedDB`). The Claude window
+reopens at 01:40 (the box clock).
+
+## Lane E dropped out on its gate; R9b's second fix round; the layout's fix round done (2026-12-04, 00:20)
+
+LANE E DROPPED OUT (b38e3a1c; the report
+`_work/briefs/impl-anatomy-e.report.md`): swaps 1, 2 and 4 pixel-equal
+(swap 1 needs six interim `:deep` rules for zone P); SWAP 3, the run id
+in the meta line, fits no line of the report's head without growing it
+(58 px free against 88 at 1440 on the parity run). RULED: E stays out;
+`TestRunReportView.vue` joins `ANATOMY_EXEMPT` at the anatomy closeout
+(task 5); the three equal swaps and a head redesign become a follow-up
+spec (`fix-report-anatomy`, BLOCKED on a design ruling); LEDGERED: the
+overview title is our addition (the vendored report carries one title
+over a single column) and the predecessor's "the id fits at every tier"
+was false. R9B's ROUND 2 (the fallback 2dc47979): FIX-FIRST on three
+(one a NEW narrow logic defect in the fix round's own code: a
+switched-off adoption's suggestions released by the old pair's hash
+after the rehash; the Postgres pin one-order-only; a decision without an
+oracle), all fold-ready with a tested diff: the second fix round on the
+parked lane. THE LAYOUT'S FIX ROUND DONE (95c68bb8: the non-ASCII hole
+closed in the pin and its vocabulary twin, each mutant red then green):
+its landing holds for the owner's NOTICE wording and opus's
+re-confirmation. OPEN: Q-M1's fix round, the server-red-set spec draft,
+gosec's Z7 (the lint program's last wave).
+
+## Heartbeat 00:07 (2026-12-04): six at the cap; lane 2 of the db-template change approved through round 2
+
+Clock 00:07 (Dec 4). Six running: gosec Z7 (the lint program's last
+wave), Q-M1's fix round, the server-red-set spec draft, the db-template
+db/query/ops lane, R9b's second fix round, and lane 2 until its round
+closed: LANE 2's SECOND FIX ROUND DONE (93411da8 at 1b67b2d1 on a merge
+of the tip: `context_detach_test.go` routed, 13 copy sites, both
+packages' families green, lint at 405/46); its three zone lines folded
+by the master (A8); lane 2 parked until the change lands. Landed since
+the last beat: none new (the auto-vacuum fix 01810d9b and the micro
+lineage A 4f6bddcf before it). The box: load 8.5, the governor still
+`powersave`, the demo 200 on 01810d9b, the inhibitor held, the tree
+clean and pushed. Claude reopens at 01:40: owed then the three fallback
+re-confirmations (the layout and auto-vacuum specs, R9b's re-review
+after its second round) and the auto-vacuum fix's sonnet review.
+
+## R9b's second fix round done; the landing tree assembled (2026-12-04, 00:30)
+
+R9B's FIX ROUND 2 (1806e0c8 at 4adfdf2a on the combined tree): the
+fallback reviewer's own tested diff byte-identical (applied.sha), pin 1
+RED on the round-1 tree and each pin RED under its mutant, then GREEN;
+the advisory pin D added; V9; the whole triage family and the plugin,
+server, auth and db families (the Postgres legs included) green; lint at
+the baseline in one run. THE LANDING TREE: `r9b-landing` in
+`$HOME/.tmp-ci/r9b-combined` (4adfdf2a + the micro change's lineage B
+a90ad9b3 merged; one conflict in the R9b design, resolved for the fix
+rounds' substance: the citations' final re-pin is the micro lane's on
+this tree). THE LANDING WAITS for opus's confirmation of the two
+fallback rounds at 01:40 (the law: opus does the logic rounds), then
+ships as a train with the micro change's lineage B.
+
+## The server-red-set spec drafted (2026-12-04, 00:40)
+
+THE SPEC (the draft lane a9f3d208; committed): three real readings.
+R-S2 RULED A TEST WAIT: each upload is its own transaction emitting
+`result.ingested`, the consumer commits each event in its own
+transaction, and `v2OpenSugg` reads the feed as soon as the first
+suggestion exists: the second attach commits later, `total = 1`;
+identical code (no Go file differs between 9c9aa34a and 8e500eb7)
+reading red then green is a race, never a product divergence: the fix
+polls the feed until `page.total == 2`, assertions unchanged. R-S3: THE
+ROUTE EXISTS (`openapi.go:315`, mounted at `routes_grouping_presets.go:25`)
+AND THE GOLDEN CARRIES IT (`api/openapi-v1.json:23018`): the pin's
+READER is the defect (the `base` helper's literal at bracket depth 0
+defeats its forward verb walk); the styleguide fixture strings are the
+same reader's. R-S1: the sweep's reader learns the three shapes and
+walks same-named declarations (a go/parser census beside). Its OPUS
+REVIEW queued for 01:40 (a new spec waits for opus: a fallback verdict
+would cost opus a re-confirmation on top).
+
+## Q-M1 landed (2026-12-04, 00:50)
+
+Q-M1 LANDED (6fcc8233; the GLM review APPROVED: 3000 seeded documents
+byte-identical through `Load` on both trees, 1842 unknown-key errors and
+1567 multi-key documents among them; `Undecoded()`'s document order per
+BurntSushi/toml; SA4004 gone with no directive; the pin green on the
+before tree and after, four mutants red; the baseline f43bdaee): THE
+DEBT LIST READS 404 FINDINGS IN 45 KEYS (1618 in 161 at the day's start).
+ROUTED for the ledger: BurntSushi's `unifyStruct` ranges a map and
+returns the first error, so a file with two wrong-typed values reports
+either one at random (raised in `Load` before the validator; identical at
+both trees; upstream's). The owner's three rulings of 2026-12-03 are
+all landed or in flight: Q-M1 landed, Q-M2 landed, the server reds'
+spec drafted (opus review at 01:40).
+
+## Heartbeat 01:07 (2026-12-04): three lanes, nothing landed since the last beat
+
+Three running: gosec Z7 (the lint program's last wave), the db-template
+lanes 1 and 3 in their fix rounds (lane 1's workaround dropped and its
+zone widened; lane 3's patch ruled sound). Landed since the last beat:
+Q-M1 (6fcc8233). The box: load 3.4, the governor still `powersave`, the
+demo 200, the inhibitor held, both race slots free, the tree clean and
+pushed. Claude reopens at 01:40 (a one-shot schedule 56d62523 wakes the
+master): owed then the three opus re-confirmations (the layout and
+auto-vacuum specs, R9b's round 3 on the landing tree e7d4ba7d), the
+sonnet re-confirmation of the auto-vacuum code review, and the opus
+review of the server-red-set spec.
+
+## Claude reopened at 01:40: the three opus re-confirmations dispatched (2026-12-04, 01:45)
+
+The one-shot woke the master. ON OPUS (bypass mode, A1): R9b's round 3
+on the landing tree e7d4ba7d (a6422180: review-high, max thinking: the
+two fix rounds against round 1's three and round 2's three, the ruling
+6; then the change lands as a train with the micro lineage B and its
+final citation re-pin); the layout spec's re-confirmation (227d8747);
+the auto-vacuum spec's and its landed code's (5845777a). QUEUED for the
+next free slot: the opus spec review of fix-server-red-set. Lane 3 of the
+db-template change through its fix round (4084fcdc: the three sites
+routed, 21 copy sites, only Postgres twins still migrating); the
+change's docs lane open (b0aa1ea4). Six at the cap.
+
+## Opus confirms the layout spec (2026-12-04, 01:55)
+
+THE LAYOUT SPEC: OPUS CONFIRMS APPROVED (227d8747; the record
+`_work/briefs/spec-review-repo-layout.round3.md`): the fallback's
+verdict and its four rulings hold (the gate regex, `sdk/README.md`, seven
+violations, the two-mode index pin); one note for the code review (the
+extract's throwaway `.git` cleaned before the next check: a loud false
+failure otherwise), already covered by the GLM review's extract-mode
+mutants. THE LANDING now holds for the owner's NOTICE wording alone
+(the licence exception sentence for the dropped SDK in NOTICE, README,
+SECURITY and PRODUCT.md). The server-red-set spec's opus review
+dispatched into the freed slot.
+
+## The auto-vacuum fix archived; lane 1 of the db-template change through its fix round (2026-12-04, 02:10)
+
+OPUS CONFIRMS the auto-vacuum fix for the spec and the code (5845777a;
+the mutant re-planted in its own clone: pin (a) FAIL at the 2 s
+watchdog, clean HEAD 136 ms; the seven mirrors and ingest's write copy
+in lockstep): two verbatim comment folds landed (373ef80f: a fresh file
+carries the flag from creation when its first connection is the write
+pool's; the design's parenthetical now cites the embedded engine's lock
+by oracle 4), the change ARCHIVED (0d186139, its storage spec delta
+79456261). LANE 1 (triage) through FIX ROUND 1 (7694cbf9 on the tip):
+the workaround gone, the routing rebased, the two widened files routed
+(eight SQLite opens through the copy; only the Postgres twin migrates),
+the after reading re-taken under the rule (372 PASS, 568.8 s; probes 6.0
+and 0.3 percent; the 4.6 s cluster two tests, 2.1 percent), the whole
+package green once in four batches; its GLM review open (93384630).
+Owed to the quiet window: (a) the before reading at speed, (d) the
+leaving reading.
+
+## The server-red-set spec: opus APPROVED-WITH-FOLDS, round 1 (2026-12-04, 02:20)
+
+OPUS (a2a5f79f; the record `_work/briefs/spec-review-server-red-set.round1.md`):
+all three readings SOUND (R-S1: none of the six triage sites a Postgres
+hazard; R-S3: the route and the golden both carry the five-segment
+DELETE, the pin's READER is the defect; R-S2: a test wait, the code
+identical between 9c9aa34a and 8e500eb7); the three tests still red as
+the spec says (5 un-rebound sites at :596; four lines at :829; total 1,
+want 2 at :208). EIGHT FOLDS, three of them logic: F-1 the census hides
+EIGHT sites in four packages (triage one, auth two, config one, plugin
+four), every one Rebind-wrapped; F-2 F5 counts every parsed declaration
+(a registry-only count cannot fail on M4); F-6 the wait holds the
+near-miss's own suggestion first, then total == 2 (either wait alone
+passes a wrong merge); F-3, F-4, F-5, F-7, F-0 wording (the line budget
+to about 396). A fold lane applies them verbatim in the change's dir;
+the round-2 re-check stays on opus (A5).
+
+## The server-red-set spec folded (2026-12-04, 02:35)
+
+THE EIGHT FOLDS LANDED VERBATIM (ec1135ff, pushed; the fold record
+`_work/briefs/spec-fold-server-red-set.round1.md`): the design at 398
+lines under the 400 budget, the validator valid before and after, the
+owner's ruling byte-identical. Round 2 on opus dispatched. The
+db-template change's docs done (35435306 and 51c664e9 in the docs
+clone: the fixture's section on the test-strategy page, +236 lines,
+52 cites re-read against the logs, the strict docs build clean at 82 s)
+and under its GLM review (3c13415c).
+
+## R9b approved by opus; gosec Z7 done; the server reds' spec approved and folded (2026-12-04, 03:05)
+
+R9B: OPUS ROUND 3 APPROVED, THE CHANGE LANDS (a6422180; the record
+`_work/briefs/code-review-plugin-supplied-rules.round3.md`): round 1's
+three and round 2's three closed, each mutant red on its pin (MF1 at
+:1740, M3b at :1867 on Postgres 17, M3, M1, M1c, M2a, M2b, M4, M7a),
+ruling 6 holds (the wire, the double, the reference, the guide and the
+deltas agree); `just lint` on the merged tree green at 404 in 45, sqlc
+no drift. FIX ROUND 3 open (ae699bf3): V10 a comment fold, A-R3-1 the
+residual corner (look the defect up before the rehash moves it: the
+reviewer's tested diff and pin), then the landing prep: a 3-WAY merge
+onto the tip (six files changed on both sides; main's lint directives
+and alpha wording must survive), the pins, lint once, sqlc, and the
+micro change's citation re-pin. FOR THE OWNER, A-R3-2 (BLOCKED on the
+ruling): switching off an auto-merged rule through an adoption still
+restores its pattern-born defect to `new` if a human had voided it;
+should it, when the rule adopted is off? Advisories A-R3-3 (every
+writer of a plugin's rows should take the plugin's opt-in row lock
+first: Postgres 40P01 between a human's accept and a booking), A-R3-4
+(the flip's `was` read before its upsert waits), A-R3-5, A-R3-6 are
+ROUTED to a follow-up at the next touch of `plugin_rules.go`.
+GOSEC Z7, THE LINT PROGRAM'S LAST WAVE, done (22bfb0f3 over 244b84b8:
+360 findings, 145 fixed and 215 under 188 directives; the four G115 at
+the root with their tests; the spool's close checked; the lane's copy
+of the baseline 40 findings in 15 keys, 31 keys dropped); its GLM
+review open (317d1469). THE SERVER REDS' SPEC: opus round 2
+APPROVED-WITH-FOLDS, four wording folds landed (9f5cd47e, 467b9ef4;
+no third round under A5); implementation open (58f11375).

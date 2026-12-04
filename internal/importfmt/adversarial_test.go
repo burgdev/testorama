@@ -178,12 +178,12 @@ func TestHostileUIDNeverFetched(t *testing.T) {
 			return
 		}
 		p := filepath.Join("testdata/report", filepath.Clean("/"+r.URL.Path))
-		st, err := os.Stat(p)
+		st, err := os.Stat(p)         //nolint:gosec // G703: the test's own fixture server: p is the committed testdata/report tree joined with filepath.Clean("/"+r.URL.Path), rooted at the slash so every .. collapses before the join (fix-lint-gosec, R-LG-4)
 		if err != nil || st.IsDir() { // static host: no directory listing
 			http.NotFound(w, r)
 			return
 		}
-		http.ServeFile(w, r, p)
+		http.ServeFile(w, r, p) //nolint:gosec // G703: the test's own fixture server: the same joined p, served to the test's own client (fix-lint-gosec, R-LG-4)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -418,6 +418,100 @@ func TestLyingZipFailsClosed(t *testing.T) {
 	}
 }
 
+// withZip64UncompSize rewrites the FIRST central-directory record of a
+// built zip so its uncompressed size is the 0xFFFFFFFF saturation
+// marker, re-read from a ZIP64 0x0001 extra field carrying size: the
+// stdlib reader and zipRangeIndex both take the 64-bit value from there
+// (the fields appear in order, present only for the saturated ones), so
+// the record declares exactly the size the caller names. The EOCD's
+// directory size grows by the extra field's 12 bytes.
+func withZip64UncompSize(t *testing.T, raw []byte, size uint64) []byte {
+	t.Helper()
+	off := bytes.Index(raw, []byte("PK\x01\x02"))
+	if off < 0 {
+		t.Fatal("no central-directory record")
+	}
+	rec := raw[off : off+zipCentralHdrLen]
+	nameLen := int(binary.LittleEndian.Uint16(rec[28:]))
+	extraLen := int(binary.LittleEndian.Uint16(rec[30:]))
+	commentLen := int(binary.LittleEndian.Uint16(rec[32:]))
+	nameAt := off + zipCentralHdrLen
+	extraAt := nameAt + nameLen
+	recEnd := extraAt + extraLen + commentLen
+	eocd := bytes.LastIndex(raw, []byte("PK\x05\x06"))
+	if eocd < 0 || eocd != len(raw)-zipEOCDLen || recEnd > eocd {
+		t.Fatalf("no clean tail (record ends at %d, EOCD at %d of %d)", recEnd, eocd, len(raw))
+	}
+	extra := make([]byte, 12)
+	binary.LittleEndian.PutUint16(extra[0:], 0x0001)
+	binary.LittleEndian.PutUint16(extra[2:], 8)
+	binary.LittleEndian.PutUint64(extra[4:], size)
+	head := append([]byte(nil), raw[off:nameAt]...)
+	binary.LittleEndian.PutUint32(head[24:], 0xFFFFFFFF)                               // the saturation marker
+	binary.LittleEndian.PutUint16(head[30:], binary.LittleEndian.Uint16(head[30:])+12) // the wider extra field
+	eocdRec := append([]byte(nil), raw[eocd:]...)
+	binary.LittleEndian.PutUint32(eocdRec[12:], binary.LittleEndian.Uint32(eocdRec[12:])+12) // cdSize
+	out := make([]byte, 0, len(raw)+len(extra))
+	out = append(out, raw[:off]...)
+	out = append(out, head...)
+	out = append(out, raw[nameAt:extraAt+extraLen]...) // the name and the extra the writer wrote
+	out = append(out, extra...)
+	out = append(out, raw[extraAt+extraLen:eocd]...) // the comment, the other records
+	out = append(out, eocdRec...)
+	return out
+}
+
+// TestStagedZipCorruptSizeRefused (fix-lint-gosec, M-G2): a staged zip
+// whose central directory declares, through a ZIP64 extra field, an
+// uncompressed size above MaxInt64 is a corrupt entry: the archive is
+// refused whole at indexing, by name. At HEAD the conversion wrapped
+// negative into the index (the member then failing late as a misleading
+// "not found", its negative size part of the exact estimate).
+func TestStagedZipCorruptSizeRefused(t *testing.T) {
+	const aBody = `{"uuid":"a","status":"passed"}`
+	raw := buildZip(t, map[string]string{
+		"allure-results/a-result.json": aBody,
+		"allure-results/b-result.json": `{"uuid":"b","status":"failed"}`,
+	}, false)
+	for _, tc := range []struct {
+		name string
+		size uint64
+	}{
+		{"one above MaxInt64", 1 << 63},
+		{"every bit set", ^uint64(0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hacked := withZip64UncompSize(t, raw, tc.size)
+			srv := serveBytes(t, "application/zip", hacked) // no ranges: the staged path
+			_, err := OpenLocation(context.Background(), srv.URL, Options{})
+			if err == nil {
+				t.Fatal("an entry size above MaxInt64 must refuse the archive at indexing")
+			}
+			if !strings.Contains(err.Error(), "corrupt entry") {
+				t.Fatalf("err = %v, want the corrupt-entry refusal", err)
+			}
+		})
+	}
+	// The control: the same rewrite carrying the entry's honest size
+	// (the ZIP64 form of a small value) indexes and opens as before.
+	honest := withZip64UncompSize(t, raw, uint64(len(aBody)))
+	srv := serveBytes(t, "application/zip", honest)
+	loc, err := OpenLocation(context.Background(), srv.URL, Options{})
+	if err != nil {
+		t.Fatalf("an honest ZIP64 size must index: %v", err)
+	}
+	defer loc.Close()
+	rc, size, oerr := loc.OpenFile(context.Background(), "a-result.json")
+	if oerr != nil {
+		t.Fatalf("open: %v", oerr)
+	}
+	defer rc.Close()
+	data, rerr := io.ReadAll(rc)
+	if rerr != nil || string(data) != aBody || size != int64(len(aBody)) {
+		t.Fatalf("honest ZIP64 entry: %d bytes (size %d, err %v), want %d", len(data), size, rerr, len(aBody))
+	}
+}
+
 // --- review fix 4: caps ----------------------------------------------------
 
 // TestWalkDepthCapSelfNestingListing: a listing whose every directory
@@ -551,12 +645,12 @@ func TestMissingIndexedCaseFileWarns(t *testing.T) {
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join("testdata/report", filepath.Clean("/"+r.URL.Path))
-		st, err := os.Stat(p)
+		st, err := os.Stat(p)         //nolint:gosec // G703: the test's own fixture server: p is the committed testdata/report tree joined with filepath.Clean("/"+r.URL.Path), rooted at the slash so every .. collapses before the join (fix-lint-gosec, R-LG-4)
 		if err != nil || st.IsDir() { // static host: no directory listing
 			http.NotFound(w, r)
 			return
 		}
-		http.ServeFile(w, r, p)
+		http.ServeFile(w, r, p) //nolint:gosec // G703: the test's own fixture server: the same joined p, served to the test's own client (fix-lint-gosec, R-LG-4)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)

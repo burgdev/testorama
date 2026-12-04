@@ -26,11 +26,21 @@ func TestRegistryComplete(t *testing.T) {
 			t.Errorf("%q is a reserved recipe name, not a subcommand", c.Name)
 		}
 	}
-	// The phase-1 surface from the proposal table.
+	// The phase-1 surface from the proposal table, plus the four wrappers
+	// (openspec add-compile-slot, R-C3).
 	for _, want := range []string{"setup", "check", "test", "build", "web", "docs",
-		"demo", "examples", "report", "shots", "openapi", "release", "help"} {
+		"demo", "examples", "report", "shots", "openapi", "release", "help",
+		"lint", "sqlc", "visual", "audit-sheets"} {
 		if !seen[want] {
 			t.Errorf("command %q missing from the registry", want)
+		}
+	}
+	// The wrappers' groups (R-C3): lint, visual and audit-sheets under
+	// verify, sqlc under generate.
+	for name, group := range map[string]string{"lint": "verify", "visual": "verify", "audit-sheets": "verify", "sqlc": "generate"} {
+		c, ok := lookup(name)
+		if !ok || c.Group != group {
+			t.Errorf("command %q: group = %q, want %q", name, c.Group, group)
 		}
 	}
 }
@@ -49,7 +59,7 @@ func TestWriteMenu(t *testing.T) {
 	writeMenu(&buf)
 	out := buf.String()
 	for _, want := range []string{
-		"Usage: dev <command>", "--quiet", "--json", "--dry-run",
+		"Usage: dev <command>", "--quiet", "--json", "--dry-run", "--uncapped",
 		"setup", "verify", "examples", "release",
 	} {
 		if !strings.Contains(out, want) {

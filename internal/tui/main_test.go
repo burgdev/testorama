@@ -12,6 +12,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if fakeChild() {
+		return
+	}
 	if dir, err := os.MkdirTemp("", "tui-state-test-*"); err == nil {
 		_ = os.Setenv("TESTORAMA_TUI_STATE", filepath.Join(dir, "tui.json"))
 		defer func() { _ = os.RemoveAll(dir) }() // the dir came from MkdirTemp — no traversal surface

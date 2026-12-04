@@ -2,7 +2,8 @@
 /**
  * PreferencesView (add-settings-redesign §3.1/§3.2): the personal home
  * at /preferences/:section? — no scope, no project in the URL, reachable
- * from the identity menu in every auth state.
+ * from the rail's tail and the More sheet in every auth state, and from
+ * the identity menu when signed in (fix-micro-2026-12-04).
  *
  * The rail (three groups): PREFERENCES (Appearance, Defaults,
  * Notifications), ACCOUNT (signed in only: Profile & password, Access

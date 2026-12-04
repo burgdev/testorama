@@ -157,18 +157,18 @@ func openSQLite(path string) (*DB, error) {
 	// 30s (raised from 10s by the locked-517 incident): cross-process
 	// writers sharing the file (job run on cron, worker replicas) now wait
 	// out each other's batches instead of surfacing SQLITE_BUSY.
+	//
+	// Two DSNs, one pragma apart. Every _pragma here runs at EVERY
+	// connection open, so the read pool's DSN carries no pragma that takes
+	// the database's write lock: these seven are connection-local settings
+	// or (journal_mode(WAL)) a no-op on a file already in WAL. The eighth,
+	// auto_vacuum, takes the write lock, and the write pool's DSN alone
+	// carries it (below).
 	dsn := "file:" + path +
 		"?_pragma=journal_mode(WAL)" +
 		"&_pragma=busy_timeout(30000)" +
 		"&_pragma=foreign_keys(ON)" +
 		"&_pragma=synchronous(NORMAL)" +
-		// auto_vacuum=INCREMENTAL (fix-db-bloat-and-storage-view): purged
-		// rows' pages return to the OS on PRAGMA incremental_vacuum (the gc
-		// sweep runs it after its delete passes). On a FRESH file this flag
-		// applies at creation; on a database created before this change the
-		// connection-level pragma is inert until Migrate's one-time VACUUM
-		// converts the file — see Migrate.
-		"&_pragma=auto_vacuum(INCREMENTAL)" +
 		// WAL hygiene + read-path working set (advisor items 3/7,
 		// fix-db-bloat-and-storage-view): without journal_size_limit a
 		// post-VACUUM (or any large-write) WAL stays at its high-water mark
@@ -179,11 +179,26 @@ func openSQLite(path string) (*DB, error) {
 		"&_pragma=journal_size_limit(67108864)" +
 		"&_pragma=cache_size(-65536)" +
 		"&_pragma=mmap_size(134217728)"
+	// auto_vacuum=INCREMENTAL (fix-db-bloat-and-storage-view): purged
+	// rows' pages return to the OS on PRAGMA incremental_vacuum (the gc
+	// sweep runs it after its delete passes). The WRITE pool's DSN alone
+	// carries it (fix-sqlite-auto-vacuum-lock): the pragma takes the
+	// database's write lock at open, and on the read pool every connection
+	// first opened under a write transaction stalled for busy_timeout and
+	// failed SQLITE_BUSY. The setting lives in the file header, which a
+	// read connection reads with no pragma. The driver runs it before
+	// journal_mode(WAL) on a fresh file (it sorts the _pragma list:
+	// auto_vacuum before journal_mode), so a fresh file whose first
+	// connection is the write pool's carries the flag from creation; on a
+	// database created before fix-db-bloat-and-storage-view the
+	// connection-level pragma is inert until Migrate's one-time VACUUM
+	// converts the file — see Migrate.
+	//
 	// The write pool takes the write lock at BEGIN (_txlock=immediate):
 	// no deferred read-to-write upgrade window, hence no SQLITE_BUSY_
 	// SNAPSHOT from a second process's interleaved commit. See the package
 	// comment. Harmless for Postgres (this DSN is SQLite-only).
-	write, err := sql.Open("sqlite", dsn+"&_txlock=immediate")
+	write, err := sql.Open("sqlite", dsn+"&_pragma=auto_vacuum(INCREMENTAL)&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("db: open sqlite (write): %w", err)
 	}
@@ -305,8 +320,11 @@ func (d *DB) Migrate(ctx context.Context) error {
 	// flag in their header until a VACUUM rewrites the file — without it,
 	// retention purges free pages internally but page_count (the DB-bytes
 	// probe, and the file on disk) NEVER shrinks: the owner-shape report's
-	// "DB only grows" half. Fresh databases carry the flag from creation
-	// (openSQLite's DSN) and skip this in one cheap pragma read.
+	// "DB only grows" half. A fresh database whose first connection is the
+	// write pool's carries the flag from creation (the write pool's DSN)
+	// and skips this in one cheap pragma read; one first opened by a read
+	// connection is born NONE (the pragma is inert once page 1 exists) and
+	// converts here too (fix-sqlite-auto-vacuum-lock).
 	if d.Dialect == DialectSQLite {
 		var mode int
 		if err := d.Read.QueryRowContext(ctx, `PRAGMA auto_vacuum`).Scan(&mode); err == nil && mode != 2 {

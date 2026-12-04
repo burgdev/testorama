@@ -37,7 +37,7 @@ import (
 // seedFile loads one in-tree fixture for a corpus seed (missing fixture
 // skips the seed, never the target).
 func seedFile(f *testing.F, rel string) {
-	b, err := os.ReadFile(rel)
+	b, err := os.ReadFile(rel) //nolint:gosec // G304: rel, a committed fixture of this package named by a repository-relative constant at every call (testdata/...) (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return
 	}
@@ -245,9 +245,17 @@ func FuzzZipEOCD(f *testing.F) {
 		findEOCD(tail) // law: never panics on any byte slice
 		// zip64Fields parses one extra-field record; (0,0,0) is its
 		// "nothing usable" answer — anything else must fit an int64.
-		comp, uncomp, localOff := zip64Fields(tail, 1, 2, 3)
+		comp, uncomp, localOff, _ := zip64Fields(tail, 1, 2, 3)
 		if comp < -1 || uncomp < -1 || localOff < -1 {
 			t.Fatalf("zip64Fields produced nonsense: %d %d %d", comp, uncomp, localOff)
+		}
+		// With every 32-bit field saturated the record's 8-byte fields are
+		// read: a value above MaxInt64 is the corrupt-record error, and
+		// anything converted is non-negative (the bound sits before the
+		// conversion, fix-lint-gosec R-LG-1).
+		comp, uncomp, localOff, zerr := zip64Fields(tail, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF)
+		if zerr == nil && (comp < 0 || uncomp < 0 || localOff < 0) {
+			t.Fatalf("zip64Fields converted a field above MaxInt64 to %d %d %d", comp, uncomp, localOff)
 		}
 	})
 }

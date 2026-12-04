@@ -7,8 +7,8 @@
  *      pill class), and the same badge grammar (dot on the icon, the
  *      link's aria-label carrying the meaning).
  *   2. THE MORE SHEET (the drawer laws, §2.6): the sixth tab opens the
- *      bottom sheet holding the rail's TAIL (Storage + Settings, the
- *      same ?project=-wired hrefs), the space selector and the build
+ *      bottom sheet holding the rail's TAIL (Storage + Preferences +
+ *      Settings, the same ?project=-wired hrefs), the space selector and the build
  *      stamp; the trigger carries aria-expanded, Escape closes, focus
  *      returns to the trigger, a navigation closes it. The sheet is
  *      never URL state.
@@ -211,6 +211,24 @@ describe('the More sheet (the rail tail + space selector + build stamp)', () => 
     // now (S6b: TorSheet; the opener is the focused element at push
     // time, §7.3)
     await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-testid')).toBe('bottombar-more'))
+    w.unmount()
+  })
+
+  // ONE NAV LAW (fix-micro-2026-12-04, the owner's ruling of 2026-12-03):
+  // the sheet mirrors the rail's tail, which now carries Preferences
+  // above Settings — so the row lists ONCE, in the rail's order (the
+  // earlier ruling appended it after the tail: desktop had no rail
+  // entry, and a second append would have doubled the row here)
+  it("ONE NAV LAW: the More sheet lists the rail's tail in the rail's order — Preferences exactly once, above Settings", async () => {
+    const w = await mountAppAt(true)
+    await openMore(w)
+    const labels = [...(sheet()?.querySelectorAll('a') ?? [])].map((a) => a.textContent ?? '')
+    const prefs = labels.filter((t) => t.includes('Preferences'))
+    expect(prefs.length).toBe(1)
+    expect(labels.findIndex((t) => t.includes('Preferences'))).toBeGreaterThanOrEqual(0)
+    expect(labels.findIndex((t) => t.includes('Preferences'))).toBeLessThan(
+      labels.findIndex((t) => t.includes('Settings')),
+    )
     w.unmount()
   })
 

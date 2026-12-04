@@ -390,7 +390,7 @@ type Spooler struct {
 // returns — land must not hold references into it afterwards.
 func (s *Spooler) Land(b *StreamBatch, land func(dir string, files []string) error) error {
 	dir := filepath.Join(s.Root, fmt.Sprintf("batch-%06d", b.Index))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("importfmt: spool batch: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
@@ -400,10 +400,10 @@ func (s *Spooler) Land(b *StreamBatch, land func(dir string, files []string) err
 			continue // emitters emit sanitized relative names; defense here too
 		}
 		p := filepath.Join(dir, filepath.FromSlash(f.Name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 			return err
 		}
-		if err := os.WriteFile(p, f.Content, 0o644); err != nil {
+		if err := os.WriteFile(p, f.Content, 0o600); err != nil {
 			return err
 		}
 		names = append(names, f.Name)

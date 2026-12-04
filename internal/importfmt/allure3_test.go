@@ -454,7 +454,7 @@ func TestAllure3OwnerShapeStaticHostClassifies(t *testing.T) {
 	ownerIndex := `{"results":[` +
 		`{"id":"b86532e0c81533ebf0244888c217d9a2","name":"guest can check out","duration":1200,"status":"passed"},` +
 		`{"id":"b28681ce00d2f9ab693509704c15156c","name":"user can log in","duration":1500,"status":"passed"}]}`
-	if err := os.WriteFile(filepath.Join(dir, "test-results.json"), []byte(ownerIndex), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "test-results.json"), []byte(ownerIndex), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	srv := staticServer(t, dir)
@@ -489,7 +489,7 @@ func TestAllure3UnsafeRecordIDSkipped(t *testing.T) {
 	}
 	rec := `{"id":"../escape","name":"evil","status":"failed"}`
 	if err := os.WriteFile(filepath.Join(dir, "data/test-results/1a3e83708075f1111e9015434c49bbf4.json"),
-		[]byte(rec), 0o644); err != nil {
+		[]byte(rec), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	srv := fileServer(t, dir)
@@ -536,7 +536,7 @@ func TestParseA3ShellOptions(t *testing.T) {
 func injectClonedRetries(t *testing.T, dir string, n int) {
 	t.Helper()
 	p := filepath.Join(dir, "data/test-results/b86532e0c81533ebf0244888c217d9a2.json")
-	raw, err := os.ReadFile(p)
+	raw, err := os.ReadFile(p) //nolint:gosec // G304: the test's own temp copy of the committed fixture (dir, a t.TempDir child) joined with a constant record name (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -558,7 +558,7 @@ func injectClonedRetries(t *testing.T, dir string, n int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, out, 0o644); err != nil {
+	if err := os.WriteFile(p, out, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -650,13 +650,13 @@ func copyTree(src, dst string) error {
 		}
 		target := filepath.Join(dst, rel)
 		if info.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return os.MkdirAll(target, 0o750)
 		}
-		data, err := os.ReadFile(p)
+		data, err := os.ReadFile(p) //nolint:gosec // G122: the walk is the test's own tree, which no network client writes (the committed testdata fixture src); G304: p is the walk's own path under that root (fix-lint-gosec, R-LG-5, R-LG-4)
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(target, data, 0o644)
+		return os.WriteFile(target, data, 0o600) //nolint:gosec // G703: target is the walk's own path under the test's temp copy (dst, a t.TempDir child), rel from filepath.Rel(src, p) (fix-lint-gosec, R-LG-4)
 	})
 }
 
@@ -674,20 +674,20 @@ func TestAllure3ResultsAreAllure2Shape(t *testing.T) {
 		"11111111-aaaa-bbbb-cccc-111111111111-globals.json",
 		"executor.json",
 	} {
-		data, err := os.ReadFile(filepath.Join("testdata/results", name))
+		data, err := os.ReadFile(filepath.Join("testdata/results", name)) //nolint:gosec // G304: the test's own committed fixture (testdata/results) joined with a constant name (fix-lint-gosec, R-LG-4)
 		if err != nil {
 			if os.IsNotExist(err) {
 				continue // globals fixture may not exist in testdata/results
 			}
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil { //nolint:gosec // G703: the test's own temp dir (dir, a t.TempDir child) joined with a constant fixture name (fix-lint-gosec, R-LG-4)
 			t.Fatal(err)
 		}
 	}
 	// A globals file the allure3 ecosystem writes alongside results.
 	if err := os.WriteFile(filepath.Join(dir, "9a0f6c3e-globals.json"),
-		[]byte(`{"attachments":[],"errors":[]}`), 0o644); err != nil {
+		[]byte(`{"attachments":[],"errors":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	srv := fileServer(t, dir)
@@ -715,7 +715,7 @@ func TestAllure3BrokenRecordFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "data/test-results/broken.json"),
-		[]byte(`{not json`), 0o644); err != nil {
+		[]byte(`{not json`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	srv := fileServer(t, dir)
@@ -740,7 +740,7 @@ func TestAllure3HostileAttachmentLinkSkipped(t *testing.T) {
 	// the record-level aggregate): a traversal id survives JSON parsing
 	// but must never reach a path.
 	recPath := filepath.Join(dir, "data/test-results/787093e719060194c2999ec402ef2c7e.json")
-	raw, err := os.ReadFile(recPath)
+	raw, err := os.ReadFile(recPath) //nolint:gosec // G304: the test's own temp copy (dir, a t.TempDir child) joined with a constant record name (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -750,7 +750,7 @@ func TestAllure3HostileAttachmentLinkSkipped(t *testing.T) {
 	if !strings.Contains(forged, "etc/passwd") {
 		t.Fatal("fixture no longer carries the payload link id")
 	}
-	if err := os.WriteFile(recPath, []byte(forged), 0o644); err != nil {
+	if err := os.WriteFile(recPath, []byte(forged), 0o600); err != nil { //nolint:gosec // G703: recPath, the test's own temp file joined above from dir (a t.TempDir child) and a constant record name (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
 	}
 

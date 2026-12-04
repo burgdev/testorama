@@ -69,11 +69,16 @@ check what="" *rest:
 [group('build')]
 build what="":
     #!/usr/bin/env bash
+    # THE COMPILE SLOT (openspec add-compile-slot, R-C1): each build
+    # takes a machine-wide slot of two before it compiles, through
+    # scripts/compile-slot.sh, and holds it for the build's whole life.
+    # The _build-* recipes stay unslotted, so _ci's _build-thin
+    # dependency takes none.
     case "{{ what }}" in
-        ""|dev)     exec just _build-dev ;;
-        release)    exec just _build-release ;;
-        thin)       exec just _build-thin ;;
-        srv)        exec just _build-srv ;;
+        ""|dev)     exec bash scripts/compile-slot.sh just _build-dev ;;
+        release)    exec bash scripts/compile-slot.sh just _build-release ;;
+        thin)       exec bash scripts/compile-slot.sh just _build-thin ;;
+        srv)        exec bash scripts/compile-slot.sh just _build-srv ;;
         *) echo "usage: just build [dev|release|thin|srv]" >&2; exit 2 ;;
     esac
 
@@ -386,8 +391,12 @@ _test-tier2:
     # path. flock reports no holder, so the holder writes its pid into
     # the slot file right after it acquires it: a waiter prints that pid,
     # and says when that pid has ended while its tree still holds the
-    # slot. Tier 1 and `just testf` take no slot (law L6: a saturated
-    # box is the promise, not a thing to clear away).
+    # slot. Tier 1 and `just testf` take no race slot (law L6: a
+    # saturated box is the promise, not a thing to clear away); the
+    # focused run takes a COMPILE slot instead (openspec
+    # add-compile-slot, R-C1: scripts/compile-slot.sh, two slots,
+    # held for the command's whole life). The race batteries take no
+    # compile slot: the two lock families never order against each other.
     slots="{{ race_slots }}"
     case "$slots" in ''|*[!0-9]*) echo "race-slot: RACE_SLOTS must be a positive integer (got '$slots')" >&2; exit 2 ;; esac
     [ "$slots" -ge 1 ] || { echo "race-slot: RACE_SLOTS must be >= 1" >&2; exit 2; }
@@ -850,7 +859,11 @@ test-server:
 # lane's own run, not a gate: a lane may widen it, a gate may not
 # (_test-tier2 and _test-full keep their fixed timeout; design 17.3).
 #
-# The lane's focused run: just testf '<focus>' <pkg> [timeout] (positional; default 20m)
+# The lane's focused run: just testf '<focus>' <pkg> [timeout] (positional; default 20m).
+# It takes a compile slot of two, machine-wide (openspec
+# add-compile-slot, R-C1: scripts/compile-slot.sh around the go test,
+# held for the tests' whole run; TESTORAMA_COMPILE_SLOTS=0 turns it
+# off, the master's quiet window) and no race slot.
 [group('verify')]
 testf RUN PKG="./..." TIMEOUT="20m":
     @mkdir -p "$TMPDIR"
@@ -858,7 +871,7 @@ testf RUN PKG="./..." TIMEOUT="20m":
         *" -count"*|*" --count"*|*" -test.count"*|*" -run"*|*" --run"*|*" -test.run"*|*" -timeout"*|*" --timeout"*|*" -test.timeout"*) \
         echo "testf: refused: GOFLAGS='$GOFLAGS' carries -count, -run or -timeout (in any of their spellings: --count, -test.count and the like), a flag this recipe sets itself, so the setting would be silently void (its own flag wins; -count=N would run one iteration and read as a pass). Unset GOFLAGS for a focused run; a repeat count travels in the package argument: just testf '{{ RUN }}' '{{ PKG }} -count=N' {{ TIMEOUT }}" >&2; exit 2 ;; \
     esac
-    go test -race -count=1 -run '{{ RUN }}' -timeout {{ TIMEOUT }} {{ PKG }}
+    bash scripts/compile-slot.sh go test -race -count=1 -run '{{ RUN }}' -timeout {{ TIMEOUT }} {{ PKG }}
 
 # Fast iteration gate (lane inner loop): cached tests on what you
 # touched — no -count=1 (let the cache work), no forced race (use testf
@@ -902,16 +915,18 @@ _check-committed:
 # not parse.
 # Lint: golangci-lint against the baseline (go vet, the reduced leg, when the linter is absent).
 # Needs jq: the baseline script reads the linter's JSON with it.
+# Both legs take a compile slot of two, machine-wide (openspec
+# add-compile-slot, R-C1: scripts/compile-slot.sh around each).
 [group('verify')]
 lint:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "$TMPDIR"
     if command -v golangci-lint >/dev/null; then
-        bash scripts/lint-baseline.sh check
+        bash scripts/compile-slot.sh bash scripts/lint-baseline.sh check
     else
         echo "lint: golangci-lint is not installed, running go vet (the reduced leg)"
-        go vet ./...
+        bash scripts/compile-slot.sh go vet ./...
     fi
 
 # The design-system zone map check (fix-followup-misc task 2; zones.md
@@ -1742,9 +1757,18 @@ _web-install:
     cd web && pnpm install --frozen-lockfile
 
 # Build the SPA (vue-tsc type-check + vite build), embed it, and rebuild
-# the binary so bin/testorama serves the dashboard at /.
+# the binary so bin/testorama serves the dashboard at /. THE COMPILE
+# SLOT (openspec add-compile-slot, R-C1): _web-build is the slot around
+# the steps, one take covering the pnpm build and the go build; the
+# steps live in _web-build-steps, unslotted, and run only from here.
 [group('web')]
 _web-build:
+    bash scripts/compile-slot.sh just _web-build-steps
+
+# (internal) _web-build's steps, verbatim; take them through _web-build
+# (the compile slot), never directly.
+[group('web')]
+_web-build-steps:
     bash scripts/gen-web-buildinfo.sh
     cd web && pnpm install --frozen-lockfile && pnpm run build && bash scripts/gen-embed.sh
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama

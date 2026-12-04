@@ -224,7 +224,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.toast = "opening " + msg.att.DisplayName() + "…"
-		return m, execOpenCmd(msg.att, msg.path)
+		return m, execOpenCmd(m.ctx, msg.att, msg.path)
 
 	case attViewMsg:
 		m.applyAttView(msg)
@@ -406,7 +406,7 @@ func (m *Model) handleNormalKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			// web-open [O] (4.3): the current context's deep link
 			if u := m.webURL(); u != "" {
 				m.toast = "opening " + u
-				return m, openWebCmd(u)
+				return m, openWebCmd(m.ctx, u)
 			}
 			return m, nil
 		case "t":

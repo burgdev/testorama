@@ -286,6 +286,125 @@ func runOpenAPI(ctx context.Context, args []string) error {
 	return (runRecipePlan{JustArgs: []string{"openapi"}}).run(ctx, opts, "openapi")
 }
 
+// --- lint / sqlc / visual / audit-sheets (the wrappers) -------------------------
+//
+// The four just recipes a lane used to leave the devtool for (openspec
+// add-compile-slot, R-C3). Each is a plain delegate to its recipe, under
+// the common flags and the compile budget like every delegate.
+
+// planLint maps `dev lint` → just lint: no argument (the recipe takes
+// none; the fresh private cache is lint-baseline.sh's own).
+func planLint(args []string, opts *commonOpts) (runRecipePlan, error) {
+	fs := newFlagSet("dev lint")
+	rest, err := parseCommon(fs, "lint", args, opts)
+	if err != nil {
+		return runRecipePlan{}, err
+	}
+	if len(rest) > 0 {
+		return runRecipePlan{}, usageErrf("lint: unexpected argument %q (takes none)", rest[0])
+	}
+	return runRecipePlan{JustArgs: []string{"lint"}}, nil
+}
+
+func runLint(ctx context.Context, args []string) error {
+	var opts commonOpts
+	plan, err := planLint(args, &opts)
+	if err != nil {
+		return err
+	}
+	return plan.run(ctx, opts, "lint")
+}
+
+// planSqlc maps `dev sqlc` → just sqlc (generate) and `dev sqlc diff` →
+// just _sqlc-check (the orphans, the version pin, sqlc diff). Not
+// `just sqlc diff`: the recipe takes no argument, and just would read
+// `diff` as a second recipe name.
+func planSqlc(args []string, opts *commonOpts) (runRecipePlan, error) {
+	fs := newFlagSet("dev sqlc")
+	rest, err := parseCommon(fs, "sqlc", args, opts)
+	if err != nil {
+		return runRecipePlan{}, err
+	}
+	switch {
+	case len(rest) == 0:
+		return runRecipePlan{JustArgs: []string{"sqlc"}}, nil
+	case len(rest) == 1 && rest[0] == "diff":
+		return runRecipePlan{JustArgs: []string{"_sqlc-check"}}, nil
+	case len(rest) == 1:
+		return runRecipePlan{}, usageErrf("sqlc: unknown argument %q (the only one is diff)", rest[0])
+	default:
+		return runRecipePlan{}, usageErrf("sqlc: one argument at most (diff), got %d", len(rest))
+	}
+}
+
+func runSqlc(ctx context.Context, args []string) error {
+	var opts commonOpts
+	plan, err := planSqlc(args, &opts)
+	if err != nil {
+		return err
+	}
+	return plan.run(ctx, opts, "sqlc")
+}
+
+// planVisual maps `dev visual` → just visual and `dev visual update` →
+// just visual update: the recipe's own two forms (it starts
+// _journey-serve itself; a lane that changed visuals on purpose runs
+// update, and the diff images ride with its review).
+func planVisual(args []string, opts *commonOpts) (runRecipePlan, error) {
+	fs := newFlagSet("dev visual")
+	rest, err := parseCommon(fs, "visual", args, opts)
+	if err != nil {
+		return runRecipePlan{}, err
+	}
+	switch {
+	case len(rest) == 0:
+		return runRecipePlan{JustArgs: []string{"visual"}}, nil
+	case len(rest) == 1 && rest[0] == "update":
+		return runRecipePlan{JustArgs: []string{"visual", "update"}}, nil
+	case len(rest) == 1:
+		return runRecipePlan{}, usageErrf("visual: unknown argument %q (the only one is update)", rest[0])
+	default:
+		return runRecipePlan{}, usageErrf("visual: one argument at most (update), got %d", len(rest))
+	}
+}
+
+func runVisual(ctx context.Context, args []string) error {
+	var opts commonOpts
+	plan, err := planVisual(args, &opts)
+	if err != nil {
+		return err
+	}
+	return plan.run(ctx, opts, "visual")
+}
+
+// planAuditSheets maps `dev audit-sheets [run] [args...]` → just
+// audit-sheets with each argument its own argv element: the first is
+// the run (the recipe's default when absent), the rest pass through
+// (themes, then widths). The recipe's *args re-splits on spaces, so an
+// argument holding a space is refused here rather than split there.
+func planAuditSheets(args []string, opts *commonOpts) (runRecipePlan, error) {
+	fs := newFlagSet("dev audit-sheets")
+	rest, err := parseCommon(fs, "audit-sheets", args, opts)
+	if err != nil {
+		return runRecipePlan{}, err
+	}
+	for _, a := range rest {
+		if strings.ContainsAny(a, " \t\n") {
+			return runRecipePlan{}, usageErrf("audit-sheets: argument %q holds whitespace (the recipe re-splits its arguments on spaces: pass each as its own)", a)
+		}
+	}
+	return runRecipePlan{JustArgs: append([]string{"audit-sheets"}, rest...)}, nil
+}
+
+func runAuditSheets(ctx context.Context, args []string) error {
+	var opts commonOpts
+	plan, err := planAuditSheets(args, &opts)
+	if err != nil {
+		return err
+	}
+	return plan.run(ctx, opts, "audit-sheets")
+}
+
 // --- release -------------------------------------------------------------------
 
 func planRelease(args []string, opts *commonOpts) (runRecipePlan, error) {

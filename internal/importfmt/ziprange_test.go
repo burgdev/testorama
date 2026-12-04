@@ -283,7 +283,7 @@ func TestZipRangeHostileZIP64Overflow(t *testing.T) {
 	const nearMax = math.MaxInt64 - 10
 	// The honest locator offset for the record-validation cases: the
 	// crafted ZIP64 EOCD sits exactly where the original EOCD was.
-	recAt := uint64(len(base) - zipEOCDLen)
+	recAt := uint64(len(base) - zipEOCDLen) //nolint:gosec // G115: len(base) of a zip the helper built above is at least the EOCD's zipEOCDLen bytes, so the difference is non-negative and far below MaxUint64 (fix-lint-gosec, R-LG-1)
 
 	cases := []struct {
 		name                         string
@@ -313,6 +313,39 @@ func TestZipRangeHostileZIP64Overflow(t *testing.T) {
 			entries: 2, cdSize: 20, cdOff: uint64(nearMax), zoff: recAt,
 			wantErr: "outside the archive",
 		},
+		// The uint64 range above MaxInt64 (fix-lint-gosec, M-G2's existing-
+		// check oracle): each conversion wraps negative and the sign check
+		// beside it refuses; these rows pin that refusal by its error.
+		{
+			name:    "locator record offset at 2^63 (wraps negative)",
+			zoff:    1 << 63,
+			wantErr: "empty central directory",
+		},
+		{
+			name:    "locator record offset with every bit set",
+			zoff:    ^uint64(0),
+			wantErr: "empty central directory",
+		},
+		{
+			name:    "entries at 2^63 (wraps negative)",
+			entries: 1 << 63, cdSize: 20, cdOff: 0, zoff: recAt,
+			wantErr: "empty central directory",
+		},
+		{
+			name:    "cdSize at 2^63 (wraps negative)",
+			entries: 2, cdSize: 1 << 63, cdOff: 0, zoff: recAt,
+			wantErr: "empty central directory",
+		},
+		{
+			name:    "cdOff at 2^63 (wraps negative)",
+			entries: 2, cdSize: 20, cdOff: 1 << 63, zoff: recAt,
+			wantErr: "outside the archive",
+		},
+		{
+			name:    "cdOff with every bit set (wraps to -1)",
+			entries: 2, cdSize: 20, cdOff: ^uint64(0), zoff: recAt,
+			wantErr: "outside the archive",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -336,6 +369,63 @@ func TestZipRangeHostileZIP64Overflow(t *testing.T) {
 				t.Fatalf("hostile zip must not project a count: %+v", est)
 			}
 		})
+	}
+}
+
+// TestZipRangeCorruptZip64RecordRefused (fix-lint-gosec, M-G2): a
+// central-directory record whose ZIP64 extra field declares a size
+// above MaxInt64 is a corrupt record: the index refuses it by name.
+// RED at HEAD, where the conversion wrapped negative into the exact
+// index (the estimate summed it as exact; the member failed only at
+// Open, as "outside the archive").
+func TestZipRangeCorruptZip64RecordRefused(t *testing.T) {
+	const aBody = `{"uuid":"a","status":"passed"}`
+	base := buildZip(t, map[string]string{
+		"allure-results/a-result.json": aBody,
+		"allure-results/b-result.json": `{"uuid":"b","status":"failed"}`,
+	}, false)
+	for _, tc := range []struct {
+		name string
+		size uint64
+	}{
+		{"one above MaxInt64", 1 << 63},
+		{"every bit set", ^uint64(0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hacked := withZip64UncompSize(t, base, tc.size)
+			srv := serveBytesRange(t, "application/zip", hacked)
+			loc := bareLoc(t, srv.URL)
+
+			_, _, err := zipRangeIndex(context.Background(), loc, srv.URL)
+			if err == nil || !strings.Contains(err.Error(), "corrupt record") {
+				t.Fatalf("zipRangeIndex err = %v, want the corrupt-record refusal", err)
+			}
+			est, eerr := EstimateSource(context.Background(), srv.URL, Options{})
+			if eerr != nil {
+				t.Fatalf("estimate: %v", eerr)
+			}
+			if est == nil || est.Files != -1 {
+				t.Fatalf("a corrupt record must not project a count: %+v", est)
+			}
+		})
+	}
+	// The control: the same rewrite carrying the entry's honest size
+	// (the ZIP64 form of a small value) indexes and opens as before.
+	honest := withZip64UncompSize(t, base, uint64(len(aBody)))
+	srv := serveBytesRange(t, "application/zip", honest)
+	loc, err := OpenLocation(context.Background(), srv.URL, Options{})
+	if err != nil {
+		t.Fatalf("an honest ZIP64 size must index: %v", err)
+	}
+	defer loc.Close()
+	rc, size, oerr := loc.OpenFile(context.Background(), "a-result.json")
+	if oerr != nil {
+		t.Fatalf("open: %v", oerr)
+	}
+	data, rerr := io.ReadAll(rc)
+	_ = rc.Close() // the test's own read-side close: the member was read to its end above
+	if rerr != nil || string(data) != aBody || size != int64(len(aBody)) {
+		t.Fatalf("honest ZIP64 member: %d bytes (size %d, err %v), want %d", len(data), size, rerr, len(aBody))
 	}
 }
 

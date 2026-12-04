@@ -164,18 +164,19 @@ func TestResultDetailPaths(t *testing.T) {
 // env-scoped).
 func TestChooseOpener(t *testing.T) {
 	att := attMeta{ContentType: "text/plain", Name: "log.txt"}
+	ctx := context.Background()
 	t.Setenv("EDITOR", "vi")
 	t.Setenv("PAGER", "less")
-	if c, label := chooseOpener(att, "/tmp/x.txt"); c == nil || c.Args[0] != "vi" || label != "log.txt (vi)" {
+	if c, label := chooseOpener(ctx, att, "/tmp/x.txt"); c == nil || c.Args[0] != "vi" || label != "log.txt (vi)" {
 		t.Fatalf("editor: %v %q", c, label)
 	}
 	t.Setenv("EDITOR", "")
-	if c, label := chooseOpener(att, "/tmp/x.txt"); c == nil || c.Args[0] != "less" || label != "log.txt (less)" {
+	if c, label := chooseOpener(ctx, att, "/tmp/x.txt"); c == nil || c.Args[0] != "less" || label != "log.txt (less)" {
 		t.Fatalf("pager fallback: %v %q", c, label)
 	}
 	t.Setenv("PAGER", "")
 	img := attMeta{ContentType: "image/png", Name: "shot.png"}
-	c, label := chooseOpener(img, "/tmp/x.png")
+	c, label := chooseOpener(ctx, img, "/tmp/x.png")
 	if c == nil || !strings.HasSuffix(c.Path, "xdg-open") || !strings.Contains(label, "xdg-open") {
 		t.Fatalf("image must open via xdg-open, got %v %q", c, label)
 	}
@@ -184,7 +185,7 @@ func TestChooseOpener(t *testing.T) {
 	}
 	// binary extension routes via mime-less name detection
 	bin := attMeta{Name: "trace.zip"}
-	cbin, _ := chooseOpener(bin, "/tmp/x.zip")
+	cbin, _ := chooseOpener(ctx, bin, "/tmp/x.zip")
 	if cbin != nil && !strings.HasSuffix(cbin.Path, "xdg-open") {
 		t.Fatalf("binary must open via xdg-open, got %v", cbin.Path)
 	}

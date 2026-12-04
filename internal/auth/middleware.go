@@ -438,7 +438,7 @@ func (m *Middleware) resolvePrincipal(w http.ResponseWriter, r *http.Request, ro
 		}
 	}
 	if m.cfg.Store != nil {
-		if rec := m.cfg.Store.Authenticate(token); rec != nil {
+		if rec := m.cfg.Store.AuthenticateContext(r.Context(), token); rec != nil {
 			set, err := ParseScopeSet(rec.Scopes)
 			if err != nil {
 				m.log.Error("auth: key carries invalid scopes; refusing", "key", rec.ID, "err", err.Error())

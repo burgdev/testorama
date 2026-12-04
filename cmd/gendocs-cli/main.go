@@ -24,6 +24,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -39,13 +40,16 @@ func main() {
 	root := flag.String("root", ".", "repo root")
 	bin := flag.String("bin", "", "path to a freshly built testorama binary (the help source)")
 	flag.Parse()
-	if err := run(*root, *bin); err != nil {
+	// The run's context (fix-lint-context R-LC-4): main has no parent, so
+	// the help captures run on a bare one, the thread's source; a caller
+	// with a budget passes its own through run.
+	if err := run(context.Background(), *root, *bin); err != nil {
 		fmt.Fprintln(os.Stderr, "gendocs-cli:", err)
 		os.Exit(1)
 	}
 }
 
-func run(root, bin string) error {
+func run(ctx context.Context, root, bin string) error {
 	if bin == "" {
 		return fmt.Errorf("-bin is required (build ./cmd/testorama first)")
 	}
@@ -54,7 +58,7 @@ func run(root, bin string) error {
 		return err
 	}
 
-	cliMD, ncmds, err := renderCLI(bin)
+	cliMD, ncmds, err := renderCLI(ctx, bin)
 	if err != nil {
 		return err
 	}
@@ -101,8 +105,8 @@ var cliTree = []struct {
 	{"Server & misc", []string{"serve", "report", "tui", "login", "logout", "whoami", "init", "mcp", "config"}},
 }
 
-func renderCLI(bin string) (string, int, error) {
-	root, err := capture(bin)
+func renderCLI(ctx context.Context, bin string) (string, int, error) {
+	root, err := capture(ctx, bin)
 	if err != nil {
 		return "", 0, fmt.Errorf("root help: %w", err)
 	}
@@ -120,7 +124,7 @@ func renderCLI(bin string) (string, int, error) {
 			if !strings.Contains(root, cmd) && !unlistedInOverview[cmd] {
 				return "", 0, fmt.Errorf("root help no longer lists %q — update cliTree in cmd/gendocs-cli", cmd)
 			}
-			help, err := capture(bin, cmd)
+			help, err := capture(ctx, bin, cmd)
 			if err != nil {
 				return "", 0, fmt.Errorf("%s: %w", cmd, err)
 			}
@@ -134,12 +138,12 @@ func renderCLI(bin string) (string, int, error) {
 	return b.String(), captured, nil
 }
 
-// capture runs `<bin> [args…] -h` and returns its combined output. Help
-// is plain text on pipes (usage_render's non-TTY contract), so the bytes
-// are deterministic regardless of the capturing terminal.
-func capture(bin string, args ...string) (string, error) {
+// capture runs `<bin> [args…] -h` on ctx and returns its combined output.
+// Help is plain text on pipes (usage_render's non-TTY contract), so the
+// bytes are deterministic regardless of the capturing terminal.
+func capture(ctx context.Context, bin string, args ...string) (string, error) {
 	full := append(append([]string(nil), args...), "-h")
-	cmd := exec.Command(bin, full...)
+	cmd := exec.CommandContext(ctx, bin, full...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out

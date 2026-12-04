@@ -287,7 +287,7 @@ func (e *seedEnv) seedUntilHead(t *testing.T, fpType string) {
 // readLines answers a file's non-empty lines.
 func readLines(t *testing.T, path string) []string {
 	t.Helper()
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the plugin's request log: a t.TempDir child with a constant name at every call (reqs.log, own.log, other.log) (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestPluginDeterminismProbeCadence(t *testing.T) {
 
 // countLines answers a file's non-empty line count (0 when absent).
 func countLines(path string) int {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the plugin's request log: a t.TempDir child with a constant name at every call (reqs.log, own.log, other.log) (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return 0
 	}

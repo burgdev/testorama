@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -96,7 +97,13 @@ func (l *Location) openArchive(ctx context.Context, target string, zipMagic bool
 			_ = os.Remove(tmp.Name())
 			return nil, fmt.Errorf("importfmt: zip index: %w", zerr)
 		}
-		idx, aerr := indexEntries(zipEntries(zr))
+		entries, eerr := zipEntries(zr)
+		if eerr != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
+			return nil, eerr
+		}
+		idx, aerr := indexEntries(entries)
 		if aerr != nil {
 			_ = tmp.Close()
 			_ = os.Remove(tmp.Name())
@@ -176,15 +183,25 @@ func indexEntries(raw []FileInfo) ([]archiveEntry, error) {
 	return out, nil
 }
 
-func zipEntries(zr *zip.Reader) []FileInfo {
+// zipEntries indexes a staged zip's regular files. A member whose
+// declared uncompressed size is above MaxInt64 is a corrupt entry: the
+// archive is refused whole at indexing (fix-lint-gosec, R-LG-1), never
+// indexed with a size the conversion would wrap negative (the member
+// then failing only at Open, as a misleading "not found").
+func zipEntries(zr *zip.Reader) ([]FileInfo, error) {
 	var out []FileInfo
 	for _, zf := range zr.File {
 		if zf.FileInfo().IsDir() {
 			continue
 		}
+		if zf.UncompressedSize64 > math.MaxInt64 {
+			return nil, fmt.Errorf("importfmt: zip entry %q declares an uncompressed size above MaxInt64: a corrupt entry", zf.Name)
+		}
+		// The conversion below is bounded by that check (gosec reads the
+		// guard on the line above): no directive.
 		out = append(out, FileInfo{Path: zf.Name, Size: int64(zf.UncompressedSize64)})
 	}
-	return out
+	return out, nil
 }
 
 // dirChildren computes the direct children of dir from a flat index.
@@ -369,7 +386,7 @@ func (t *tarFetcher) Open(_ context.Context, p string) (io.ReadCloser, int64, er
 			break
 		}
 		if herr != nil {
-			gz.Close()
+			_ = gz.Close() // an abort path: the tar error is returned; the gzip stream is a read-side close
 			return fail(&FetchError{Path: want, Err: herr})
 		}
 		if hd.Typeflag == tar.TypeReg && hd.Name == want {
@@ -381,7 +398,7 @@ func (t *tarFetcher) Open(_ context.Context, p string) (io.ReadCloser, int64, er
 			return &tarEntryRC{tf: t, gz: gz, tr: tr}, size, nil
 		}
 	}
-	gz.Close()
+	_ = gz.Close() // the member was not found: the NotFound error is returned; the gzip stream is a read-side close
 	return fail(&FetchError{Path: want, NotFound: true})
 }
 

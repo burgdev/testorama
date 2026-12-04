@@ -301,12 +301,15 @@ func (s *SessionStore) Authenticate(ctx context.Context, token string) *Principa
 		}
 		return nil
 	}
+	// The two reaps are hygiene and complete whatever the client does
+	// next: the request's values are kept, its cancellation dropped
+	// (fix-lint-context R-LC-2, the detach).
 	if Now().UnixMilli() >= expires {
-		s.reap(context.Background(), sessionID) // expired: drop the row
+		s.reap(context.WithoutCancel(ctx), sessionID) // expired: drop the row
 		return nil
 	}
 	if delivery == SessionDeliveryBearer && s.bearerIdleExpired(sessionID, createdAt, lastUsed) {
-		s.reap(context.Background(), sessionID) // idle: drop the row
+		s.reap(context.WithoutCancel(ctx), sessionID) // idle: drop the row
 		return nil
 	}
 	p, err := s.users.PrincipalFor(ctx, userID)
@@ -317,7 +320,7 @@ func (s *SessionStore) Authenticate(ctx context.Context, token string) *Principa
 	if p == nil { // deleted or disabled user
 		return nil
 	}
-	s.touchLastUsed(sessionID)
+	s.touchLastUsed(ctx, sessionID)
 	return p
 }
 
@@ -355,8 +358,11 @@ func (s *SessionStore) reap(ctx context.Context, id string) {
 }
 
 // touchLastUsed persists last_used_at at most once per throttle window
-// (best effort, off the request path — mirrors the key store).
-func (s *SessionStore) touchLastUsed(id string) {
+// (best effort, off the request path; the key store's twin). The touch
+// outlives the request it was born on: its context is the request's with
+// the cancellation dropped (R-LC-2, the detach), so a client that hangs
+// up does not lose the touch.
+func (s *SessionStore) touchLastUsed(ctx context.Context, id string) {
 	now := Now()
 	s.luMu.Lock()
 	if t, ok := s.lastUsed[id]; ok && now.Sub(t) < sessionLastUsedThrottle {
@@ -369,7 +375,10 @@ func (s *SessionStore) touchLastUsed(id string) {
 	s.lastUsed[id] = now
 	s.luMu.Unlock()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		// The detached context keeps the request's values as they are at
+		// the touch (never a principal: Authenticate runs before one is
+		// attached) and survives its cancel (fix-lint-context R-LC-2).
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		ms := now.UnixMilli()
 		if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(

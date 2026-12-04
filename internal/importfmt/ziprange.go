@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -208,9 +209,13 @@ func zipRangeIndex(ctx context.Context, loc *Location, target string) ([]archive
 		// record's 0x0001 extra field (fields appear in order, present
 		// only for the saturated ones).
 		if comp == 0xFFFFFFFF || uncomp == 0xFFFFFFFF || localOff == 0xFFFFFFFF {
-			comp, uncomp, localOff = zip64Fields(
+			var zerr error
+			comp, uncomp, localOff, zerr = zip64Fields(
 				cd[off+zipCentralHdrLen+nameLen:off+zipCentralHdrLen+nameLen+extraLen],
 				comp, uncomp, localOff)
+			if zerr != nil {
+				return nil, 0, zerr
+			}
 		}
 		if name != "" && !strings.HasSuffix(name, "/") {
 			files = append(files, FileInfo{Path: name, Size: uncomp})
@@ -253,7 +258,7 @@ func zip64FromTail(ctx context.Context, loc *Location, target string, tail []byt
 	if l < 0 || binary.LittleEndian.Uint32(tail[l:]) != zipSigLocator64 {
 		return fail()
 	}
-	zoff := int64(binary.LittleEndian.Uint64(tail[l+8:]))
+	zoff := int64(binary.LittleEndian.Uint64(tail[l+8:])) //nolint:gosec // G115: a locator offset above MaxInt64 wraps negative and the check below refuses it (zoff < 0); a passing value is within [0, total] (fix-lint-gosec, R-LG-1)
 	// Subtraction forms only (finding 1): zoff near maxINT64 wraps the
 	// additive check negative — the record offset is refused, not fetched.
 	if zoff < 0 || zoff > total || zipEOCD64Len > total-zoff {
@@ -272,15 +277,28 @@ func zip64FromTail(ctx context.Context, loc *Location, target string, tail []byt
 	if len(rec) < zipEOCD64Len || binary.LittleEndian.Uint32(rec) != zipSigEOCD64 {
 		return fail()
 	}
-	entries = int64(binary.LittleEndian.Uint64(rec[32:]))
-	cdSize = int64(binary.LittleEndian.Uint64(rec[40:]))
-	cdOff = int64(binary.LittleEndian.Uint64(rec[48:]))
+	entries = int64(binary.LittleEndian.Uint64(rec[32:])) //nolint:gosec // G115: a count above MaxInt64 wraps negative and the caller refuses it (entries <= 0); the loop is bounded by the buffer as well (fix-lint-gosec, R-LG-1)
+	cdSize = int64(binary.LittleEndian.Uint64(rec[40:]))  //nolint:gosec // G115: a size above MaxInt64 wraps negative and the caller refuses it (cdSize <= 0), then bounds it to the archive and the read cap (fix-lint-gosec, R-LG-1)
+	cdOff = int64(binary.LittleEndian.Uint64(rec[48:]))   //nolint:gosec // G115: an offset above MaxInt64 wraps negative and the caller refuses it (cdOff < 0), then bounds it to the archive (fix-lint-gosec, R-LG-1)
 	return entries, cdSize, cdOff
 }
 
+// zip64Field reads one 8-byte ZIP64 field bounded BEFORE its conversion:
+// a value above MaxInt64 is a corrupt record, refused here by name
+// (fix-lint-gosec, R-LG-1), so the archive is never indexed with a size
+// or offset the conversion would wrap negative.
+func zip64Field(b []byte, name string) (int64, error) {
+	v := binary.LittleEndian.Uint64(b)
+	if v > math.MaxInt64 {
+		return 0, fmt.Errorf("importfmt: zip64 extra field (%s) above MaxInt64: a corrupt record", name)
+	}
+	return int64(v), nil // bounded by the check above, which gosec reads: no directive
+}
+
 // zip64Fields re-reads saturated 32-bit fields from the 0x0001 extra
-// field (present fields appear in order: uncomp, comp, offset, disk).
-func zip64Fields(extra []byte, comp, uncomp, localOff int64) (int64, int64, int64) {
+// field (present fields appear in order: uncomp, comp, offset, disk),
+// each through zip64Field.
+func zip64Fields(extra []byte, comp, uncomp, localOff int64) (int64, int64, int64, error) {
 	for i := 0; i+4 <= len(extra); {
 		id := binary.LittleEndian.Uint16(extra[i:])
 		size := int(binary.LittleEndian.Uint16(extra[i+2:]))
@@ -290,22 +308,29 @@ func zip64Fields(extra []byte, comp, uncomp, localOff int64) (int64, int64, int6
 		body := extra[i+4 : i+4+size]
 		if id == 0x0001 {
 			pos := 0
+			var err error
 			if uncomp == 0xFFFFFFFF && pos+8 <= len(body) {
-				uncomp = int64(binary.LittleEndian.Uint64(body[pos:]))
+				if uncomp, err = zip64Field(body[pos:], "uncompressed size"); err != nil {
+					return 0, 0, 0, err
+				}
 				pos += 8
 			}
 			if comp == 0xFFFFFFFF && pos+8 <= len(body) {
-				comp = int64(binary.LittleEndian.Uint64(body[pos:]))
+				if comp, err = zip64Field(body[pos:], "compressed size"); err != nil {
+					return 0, 0, 0, err
+				}
 				pos += 8
 			}
 			if localOff == 0xFFFFFFFF && pos+8 <= len(body) {
-				localOff = int64(binary.LittleEndian.Uint64(body[pos:]))
+				if localOff, err = zip64Field(body[pos:], "local header offset"); err != nil {
+					return 0, 0, 0, err
+				}
 			}
-			return comp, uncomp, localOff
+			return comp, uncomp, localOff, nil
 		}
 		i += 4 + size
 	}
-	return comp, uncomp, localOff
+	return comp, uncomp, localOff, nil
 }
 
 // List serves the rewritten index (the same dirChildren view the
@@ -377,12 +402,12 @@ func (z *zipRangeFetcher) Open(ctx context.Context, p string) (io.ReadCloser, in
 	// Parse the local header off the stream; verify the name.
 	hdr := make([]byte, zipLocalHdrLen)
 	if _, herr := io.ReadFull(resp.Body, hdr); herr != nil {
-		resp.Body.Close()
+		_ = resp.Body.Close() // an abort path: the header's read error is returned; the body is a read-side close
 		cancel()
 		return nil, 0, &FetchError{Path: want, Err: fmt.Errorf("local header: %w", herr)}
 	}
 	if binary.LittleEndian.Uint32(hdr) != zipSigLocal {
-		resp.Body.Close()
+		_ = resp.Body.Close() // an abort path: the signature error is returned; the body is a read-side close
 		cancel()
 		return nil, 0, &FetchError{Path: want, Err: errors.New("local header signature mismatch")}
 	}
@@ -390,25 +415,25 @@ func (z *zipRangeFetcher) Open(ctx context.Context, p string) (io.ReadCloser, in
 	extraLen := int64(binary.LittleEndian.Uint16(hdr[28:]))
 	if nameLen < 0 || extraLen < 0 || nameLen > 1<<16 || extraLen > 1<<16 ||
 		zipLocalHdrLen+nameLen+extraLen+m.compSize > spanEnd-m.localOff {
-		resp.Body.Close()
+		_ = resp.Body.Close() // an abort path: the length error is returned; the body is a read-side close
 		cancel()
 		return nil, 0, &FetchError{Path: want, Err: errors.New("local header lengths exceed the member span")}
 	}
 	name := make([]byte, nameLen)
 	if _, herr := io.ReadFull(resp.Body, name); herr != nil {
-		resp.Body.Close()
+		_ = resp.Body.Close() // an abort path: the name's read error is returned; the body is a read-side close
 		cancel()
 		return nil, 0, &FetchError{Path: want, Err: fmt.Errorf("local header name: %w", herr)}
 	}
 	if string(name) != m.name {
-		resp.Body.Close()
+		_ = resp.Body.Close() // an abort path: the name mismatch is returned; the body is a read-side close
 		cancel()
 		return nil, 0, &FetchError{Path: want, Err: fmt.Errorf(
 			"local header name %q does not match the directory entry %q", string(name), m.name)}
 	}
 	if extraLen > 0 {
 		if _, herr := io.CopyN(io.Discard, resp.Body, extraLen); herr != nil {
-			resp.Body.Close()
+			_ = resp.Body.Close() // an abort path: the extra field's read error is returned; the body is a read-side close
 			cancel()
 			return nil, 0, &FetchError{Path: want, Err: fmt.Errorf("local header extra: %w", herr)}
 		}

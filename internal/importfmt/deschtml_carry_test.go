@@ -20,7 +20,7 @@ import (
 // + descriptionHtml land in the emitted result file bytes.
 func TestReportCarriesDescription(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "data", "test-cases"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "data", "test-cases"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	entity := `{
@@ -33,7 +33,7 @@ func TestReportCarriesDescription(t *testing.T) {
 		"description": "Plain markdown source",
 		"descriptionHtml": "<p>Html <em>wins</em></p>"
 	}`
-	if err := os.WriteFile(filepath.Join(dir, "data", "test-cases", "8d4e2f1a9c3b7e60.json"), []byte(entity), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "data", "test-cases", "8d4e2f1a9c3b7e60.json"), []byte(entity), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := OpenLocal(dir, Options{})
@@ -55,7 +55,7 @@ func TestReportCarriesDescription(t *testing.T) {
 // in the emitted result file bytes.
 func TestAllure3CarriesDescription(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "data", "test-results"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "data", "test-results"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	rec := `{
@@ -69,7 +69,7 @@ func TestAllure3CarriesDescription(t *testing.T) {
 		"description": "Allure3 markdown description",
 		"descriptionHtml": "<p>Allure3 <strong>html</strong></p>"
 	}`
-	if err := os.WriteFile(filepath.Join(dir, "data", "test-results", "1c0ffee9876543210fedcba.json"), []byte(rec), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "data", "test-results", "1c0ffee9876543210fedcba.json"), []byte(rec), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := OpenLocal(dir, Options{})

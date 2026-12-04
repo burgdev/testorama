@@ -59,7 +59,7 @@ var commandRegistry = []commandSpec{
 		run: func(m *Model, arg string) tea.Cmd {
 			if u := m.webURL(); u != "" {
 				m.toast = "opening " + u
-				return openWebCmd(u)
+				return openWebCmd(m.ctx, u)
 			}
 			m.toast = "no web link for this view"
 			return nil

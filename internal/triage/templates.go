@@ -37,7 +37,7 @@ type LinkTemplate struct {
 // LoadLinksFile reads a links.yaml directly (the no-manager path - the
 // config manager surfaces the same file as DirConfig.Links).
 func LoadLinksFile(path string) ([]LinkTemplate, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the operator's configuration: the server hands ConfigDir/links.yaml (server.go), the no-manager path a links.yaml path of the operator's own (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		return nil, fmt.Errorf("links: %w", err)
 	}

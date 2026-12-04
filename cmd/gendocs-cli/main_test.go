@@ -143,7 +143,7 @@ func TestCommittedWrappersExact(t *testing.T) {
 // applies.
 func TestCLICaptureAgainstFreshBinary(t *testing.T) {
 	requireTestoramaBin(t)
-	md, ncmds, err := renderCLI(testoramaBin)
+	md, ncmds, err := renderCLI(t.Context(), testoramaBin)
 	if err != nil {
 		t.Fatalf("renderCLI: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestCLICaptureAgainstFreshBinary(t *testing.T) {
 		Cmds    []string
 	}{"Bogus", []string{"definitely-not-a-command"}})
 	defer func() { cliTree = old }()
-	if _, _, err := renderCLI(testoramaBin); err == nil {
+	if _, _, err := renderCLI(t.Context(), testoramaBin); err == nil {
 		t.Error("a bogus command survived the capture — the rename gate is broken")
 	}
 }

@@ -111,7 +111,6 @@ func z1ReadDSN(path string) string {
 		"&_pragma=busy_timeout(30000)" +
 		"&_pragma=foreign_keys(ON)" +
 		"&_pragma=synchronous(NORMAL)" +
-		"&_pragma=auto_vacuum(INCREMENTAL)" +
 		"&_pragma=journal_size_limit(67108864)" +
 		"&_pragma=cache_size(-65536)" +
 		"&_pragma=mmap_size(134217728)"

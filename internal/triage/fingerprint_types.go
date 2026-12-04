@@ -285,7 +285,7 @@ func assertionStrictEncode(sections []string) []byte {
 	buf := make([]byte, 0, 64)
 	buf = append(buf, assertionStrictTag...)
 	var w [8]byte
-	binary.BigEndian.PutUint32(w[:4], uint32(len(sections)))
+	binary.BigEndian.PutUint32(w[:4], uint32(len(sections))) //nolint:gosec // G115: one message's section list (the status, at most MessageLines message lines, at most lines() frames, at most MessageLines kept-literal lines, one raw frame), both knobs capped at 32 by the settings validation (settings.go), so at most 98 sections, far below 2^32 (fix-lint-gosec, R-LG-1)
 	buf = append(buf, w[:4]...)
 	for _, s := range sections {
 		binary.BigEndian.PutUint64(w[:], uint64(len(s)))

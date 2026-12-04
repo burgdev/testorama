@@ -381,9 +381,10 @@ export const routes: RouteRecordRaw[] = [
   },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
   // PREFERENCES (add-settings-redesign §3.1): the personal home — no
-  // scope, no project in the URL; reachable from the identity menu in
-  // every auth state (signed-out anonymous visitors get real
-  // preferences too). The optional section rides the path
+  // scope, no project in the URL; reachable from the rail's tail and
+  // the More sheet in every auth state, and from the identity menu
+  // when signed in (fix-micro-2026-12-04; signed-out anonymous visitors
+  // get real preferences too). The optional section rides the path
   // (appearance | defaults | notifications | profile | tokens |
   // sessions | connection).
   {

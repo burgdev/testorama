@@ -641,6 +641,11 @@ master's).
 - ZONE A, lane 2, auth (task 4): `internal/auth/store_test.go`
   (`testDB`) and a new `dbtemplate_main_test.go` (the `TestMain`).
   `mwEnv`, `newRSEnv` and `newBearerTestEnv` follow `testDB`.
+  `lint_resources_z7_internal_test.go` (`z7DB` at `:147`; `5fbabdcc`, after
+  this design's tree: a plain fresh migration feeding two tests, routed by the
+  fix round of the code review) and `context_detach_test.go`
+  (`openRecordedDB` at `:99`; `1612477d`, after it too: the same shape, its
+  recorded pool rebuilt over the path, feeding six tests; the second fix round).
 - ZONE I, lane 2, ingest (task 4): `service_test.go`
   (`newBareService`), `transform_tx_test.go` (`newTransformService`
   and the inline test at `:79`), `metrics_commit_test.go`
@@ -649,6 +654,8 @@ master's).
   `busy_attachment_test.go` (the inline test at `:51`),
   `commit_probe_test.go` (the inline probe at `:133`: a plain fresh
   migration, env-gated; routed, since it is the same shape) and a new
+  `lint_resources_z7_internal_test.go` (`z7DB` at `:144`, through `z7Service`
+  three tests; `5fbabdcc`: the same shape, routed by the fix round).
   `dbtemplate_main_test.go`. NOT `owner_shape_seed_test.go`: the
   evidence seeder writes the database the owner asked for, into the
   owner's directory; that database is the product of the test, not a

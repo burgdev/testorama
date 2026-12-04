@@ -173,7 +173,7 @@ func DefaultSettings() Settings {
 func LoadSettings(configDir string) (Settings, error) {
 	s := DefaultSettings()
 	if configDir != "" {
-		raw, err := os.ReadFile(filepath.Join(configDir, "triage.yaml"))
+		raw, err := os.ReadFile(filepath.Join(configDir, "triage.yaml")) //nolint:gosec // G304: the operator's configuration: configDir (TESTORAMA_CONFIG_DIR) joined with the constant file name triage.yaml (fix-lint-gosec, R-LG-4)
 		if err == nil {
 			var f triageYAML
 			dec := yaml.NewDecoder(strings.NewReader(string(raw)))

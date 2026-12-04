@@ -1355,7 +1355,7 @@ func (s *Service) pluginProbe(ctx context.Context, g *pluginGroup, prov plugin.D
 	for i := range idx {
 		idx[i] = i
 	}
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	rng := rand.New(rand.NewSource(time.Now().UnixNano())) //nolint:gosec // G404: the probe's sample of at most pluginProbeSample group members, shuffled so the second call sees an unbiased sample; which members are re-sent is no secret and nothing rides on its unpredictability (fix-lint-gosec, R-LG-8)
 	rng.Shuffle(len(idx), func(i, j int) { idx[i], idx[j] = idx[j], idx[i] })
 	if len(idx) > pluginProbeSample {
 		idx = idx[:pluginProbeSample]

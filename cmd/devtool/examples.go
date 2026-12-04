@@ -335,7 +335,8 @@ func execExamples(ctx context.Context, cfg examplesConfig, opts commonOpts, deps
 		rec := RunRecord{Run: k, Seed: cfg.seedForRun(k), OK: false}
 		rec.Ref = cfg.refForRun(k, deps.now())
 
-		// Step 1: generate (stream unless quiet/json).
+		// Step 1: generate (stream unless quiet/json), under the compile
+		// budget: huge's generator is a `go run`, a compile (cap.go).
 		gen := cfg.genArgv(k)
 		if !opts.Quiet && !opts.JSON && k > 1 {
 			fmt.Println()
@@ -344,6 +345,7 @@ func execExamples(ctx context.Context, cfg examplesConfig, opts commonOpts, deps
 		if cfg.shape.name == "large" {
 			genOpts.Dir = "examples/demo/tests/large"
 		}
+		genOpts = opts.compileCap().apply(genOpts)
 		gres := deps.stream(ctx, gen, genOpts)
 		if gres.ExitCode != 0 {
 			rec.Error = fmt.Sprintf("generate failed (exit %d)", gres.ExitCode)

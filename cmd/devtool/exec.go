@@ -38,8 +38,13 @@ type execOpts struct {
 	JSON  bool
 	// Dir is the working directory ("" = inherit).
 	Dir string
-	// Env appends to os.Environ() (e.g. GOOS=windows for cross builds).
+	// Env appends to os.Environ() (e.g. GOOS=windows for cross builds);
+	// the last entry of a name is the one os/exec keeps.
 	Env []string
+	// UnsetEnv removes names from the inherited environment before Env
+	// appends (os/exec has no removal form): the compile budget's
+	// --uncapped drops GOMAXPROCS with it, the caller's export included.
+	UnsetEnv []string
 	// StdoutFile, when set, receives the child's raw stdout (the upload
 	// JSONL) INSTEAD of any terminal/capture routing for stdout. Stderr
 	// still follows the streaming mode. Used by the native examples
@@ -111,8 +116,12 @@ func runStream(ctx context.Context, argv []string, opts execOpts) execResult {
 	if opts.Dir != "" {
 		cmd.Dir = opts.Dir
 	}
-	if len(opts.Env) > 0 {
-		cmd.Env = append(os.Environ(), opts.Env...)
+	if len(opts.Env) > 0 || len(opts.UnsetEnv) > 0 {
+		env := os.Environ()
+		if len(opts.UnsetEnv) > 0 {
+			env = withoutEnv(env, opts.UnsetEnv...)
+		}
+		cmd.Env = append(env, opts.Env...)
 	}
 
 	capture := opts.Quiet || opts.JSON
@@ -213,33 +222,41 @@ type runRecipePlan struct {
 // argv renders the plan as the exec argv.
 func (p runRecipePlan) argv() []string { return append([]string{"just"}, p.JustArgs...) }
 
-// label is the human-readable command line.
-func (p runRecipePlan) label() string { return fmtCommand(p.argv()) }
+// label is the human-readable command line: the environment the plan
+// sets (NAME=value entries, the compile budget's first), then the argv
+// (openspec add-compile-slot, R-C2: `GOFLAGS=-p=4 GOMAXPROCS=4 just
+// testf . ./internal/db`).
+func (p runRecipePlan) label(env []string) string {
+	return fmtCommand(append(append([]string{}, env...), p.argv()...))
+}
 
 // run executes the plan under the common flags and maps the outcome to
 // the devtool's error taxonomy. This is THE delegate path: just stays
-// the engine.
+// the engine, under the compile budget (cap.go): the cap rides the
+// child's environment and the label shows it.
 func (p runRecipePlan) run(ctx context.Context, opts commonOpts, command string) error {
+	eo := opts.compileCap().apply(execOpts{Quiet: opts.Quiet, JSON: opts.JSON, Env: p.Env, Dir: p.Dir})
+	label := p.label(eo.Env)
 	if opts.DryRun {
 		fmt.Println("dev: dry run — would execute:")
-		fmt.Println("  " + p.label())
+		fmt.Println("  " + label)
 		if opts.JSON {
-			return emitJSON(Result{OK: true, Command: p.label(), Tail: []string{"dry-run: " + p.label()}})
+			return emitJSON(Result{OK: true, Command: label, Tail: []string{"dry-run: " + label}})
 		}
 		return nil
 	}
 	if !opts.Quiet && !opts.JSON {
-		fmt.Println("dev: → " + p.label())
+		fmt.Println("dev: → " + label)
 	}
-	res := runStream(ctx, p.argv(), execOpts{Quiet: opts.Quiet, JSON: opts.JSON, Env: p.Env, Dir: p.Dir})
+	res := runStream(ctx, p.argv(), eo)
 	if opts.JSON {
 		return emitJSON(Result{
-			OK: res.ExitCode == 0, Command: p.label(), ExitCode: res.ExitCode,
+			OK: res.ExitCode == 0, Command: label, ExitCode: res.ExitCode,
 			DurationMS: durationMS(res.Duration), Tail: res.Tail, Links: nil,
 		})
 	}
 	if opts.Quiet && res.ExitCode != 0 {
-		printTail(os.Stdout, p.label()+" failed (exit "+itoa(res.ExitCode)+")", res.Tail)
+		printTail(os.Stdout, label+" failed (exit "+itoa(res.ExitCode)+")", res.Tail)
 	}
 	if res.ExitCode == 127 {
 		return fmt.Errorf("could not start: %s", strings.Join(res.Tail, "; "))

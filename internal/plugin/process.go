@@ -117,9 +117,9 @@ func spawnProcess(pluginID, exe string, args []string, env []string, log *slog.L
 		exited:     make(chan struct{}),
 		onNotif:    onNotif,
 	}
-	p.cmd = exec.Command(exe, args...)
-	p.cmd.Env = env           // clean env: no os.Environ() anywhere
-	setNewProcessGroup(p.cmd) // own process group: kills take the whole tree
+	p.cmd = exec.Command(exe, args...) //nolint:noctx // the plugin process is ended by its owner's group kill (start's reaper after Wait, and kill on a host stop), never by a context, which would end the child alone (fix-lint-context, R-LC-4)
+	p.cmd.Env = env                    // clean env: no os.Environ() anywhere
+	setNewProcessGroup(p.cmd)          // own process group: kills take the whole tree
 	// The plugin's stdout is OUR pipe, not exec's StdoutPipe. StdoutPipe
 	// registers BOTH ends with the command, and Wait closes them when the
 	// process exits: the read end under the read loop (its next read fails

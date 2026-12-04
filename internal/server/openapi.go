@@ -1364,7 +1364,7 @@ func OpenAPIv1() ([]byte, error) {
 		"info": map[string]any{
 			"title":       "Testorama API",
 			"version":     "v1",
-			"description": "Self-hosted Allure-native test-results platform.\n\nAPI versioning is Stripe-style (spec 10): send Testorama-Version with any supported dated version to preview it; responses always echo the effective version. Clients must ignore unknown fields — additive changes ship without a version bump; shape changes cut a new dated version.",
+			"description": "Self-hosted Allure-native test-results platform.\n\nAPI versioning is Stripe-style (spec 10): send Testorama-Version with any supported dated version to preview it; responses always echo the effective version. Clients must ignore unknown fields: additive changes ship without a version bump; while the product is in alpha (no customer yet) a breaking change lands in every version at once, with no field gated by version and no dated version cut; from the first customer on, a dated version is frozen and a breaking change cuts a new dated version.",
 		},
 		"servers": []any{map[string]any{"url": "/"}},
 		"tags": []any{

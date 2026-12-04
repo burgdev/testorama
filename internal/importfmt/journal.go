@@ -60,7 +60,7 @@ const journalReadCap = 64 << 20
 // imports at one spool dir. A journal recorded under a different ref
 // resets its marks (a fresh import is wanted for the new ref).
 func OpenJournal(dir, sourceURL, ref string) (*Journal, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, fmt.Errorf("importfmt: journal dir: %w", err)
 	}
 	j := &Journal{
@@ -153,7 +153,7 @@ func (j *Journal) persistLocked() error {
 		return err
 	}
 	tmp := j.path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return fmt.Errorf("importfmt: write journal: %w", err)
 	}
 	if err := os.Rename(tmp, j.path); err != nil {
