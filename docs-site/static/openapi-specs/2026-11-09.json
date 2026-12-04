@@ -1449,6 +1449,15 @@
             "items": {
               "description": "",
               "properties": {
+                "acceptedAt": {
+                  "description": "unix ms, nullable",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "acceptedBy": {
+                  "description": "who accepted it (the human, or the admin whose opt-in merged it)",
+                  "type": "string"
+                },
                 "active": {
                   "description": "inactive patterns never route",
                   "type": "boolean"
@@ -1457,13 +1466,17 @@
                   "description": "on = attach directly; off = suggestions on the target (the confirm gate)",
                   "type": "boolean"
                 },
+                "contentHash": {
+                  "description": "SHA-256 of the proposed regex pair: the identity among the plugin's rows",
+                  "type": "string"
+                },
                 "createdAt": {
                   "description": "",
                   "format": "int64",
                   "type": "integer"
                 },
                 "createdBy": {
-                  "description": "",
+                  "description": "the author: the human who created or accepted it, or plugin:\u003cid\u003e for an auto-merged rule",
                   "type": "string"
                 },
                 "id": {
@@ -1474,6 +1487,10 @@
                   "description": "unix ms, nullable",
                   "format": "int64",
                   "type": "integer"
+                },
+                "lifecycle": {
+                  "description": "authored | proposed | accepted | auto_merged | revoked (a human's rule reads authored)",
+                  "type": "string"
                 },
                 "matchCount": {
                   "description": "results this pattern routed (a freshly written link counts once)",
@@ -1492,6 +1509,27 @@
                   "description": "tier-0 order: higher first, then created_at",
                   "format": "int64",
                   "type": "integer"
+                },
+                "proposedBy": {
+                  "description": "plugin:\u003cid\u003e for a plugin-origin rule, '' for a human's",
+                  "type": "string"
+                },
+                "revokedAt": {
+                  "description": "unix ms, nullable",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "revokedBy": {
+                  "description": "who or what ended it: the human, or system for the switch",
+                  "type": "string"
+                },
+                "revokedKind": {
+                  "description": "optin_off | superseded | human ('' while not revoked)",
+                  "type": "string"
+                },
+                "ruleKey": {
+                  "description": "the plugin's stable key for the rule (plugin-origin rows)",
+                  "type": "string"
                 },
                 "standalone": {
                   "description": "targetDefectId == ''",
@@ -1616,6 +1654,15 @@
           "data": {
             "description": "",
             "properties": {
+              "acceptedAt": {
+                "description": "nullable",
+                "format": "int64",
+                "type": "integer"
+              },
+              "acceptedBy": {
+                "description": "",
+                "type": "string"
+              },
               "active": {
                 "description": "",
                 "type": "boolean"
@@ -1623,6 +1670,14 @@
               "autoMerge": {
                 "description": "",
                 "type": "boolean"
+              },
+              "contentHash": {
+                "description": "",
+                "type": "string"
+              },
+              "createdBy": {
+                "description": "the author: the human, or plugin:\u003cid\u003e for an auto-merged rule",
+                "type": "string"
               },
               "id": {
                 "description": "",
@@ -1632,6 +1687,10 @@
                 "description": "nullable",
                 "format": "int64",
                 "type": "integer"
+              },
+              "lifecycle": {
+                "description": "authored | proposed | accepted | auto_merged | revoked",
+                "type": "string"
               },
               "matchCount": {
                 "description": "",
@@ -1650,6 +1709,27 @@
                 "description": "",
                 "format": "int64",
                 "type": "integer"
+              },
+              "proposedBy": {
+                "description": "plugin:\u003cid\u003e for a plugin-origin rule, '' for a human's",
+                "type": "string"
+              },
+              "revokedAt": {
+                "description": "nullable",
+                "format": "int64",
+                "type": "integer"
+              },
+              "revokedBy": {
+                "description": "",
+                "type": "string"
+              },
+              "revokedKind": {
+                "description": "optin_off | superseded | human",
+                "type": "string"
+              },
+              "ruleKey": {
+                "description": "",
+                "type": "string"
               },
               "standalone": {
                 "description": "",
@@ -7226,6 +7306,107 @@
           "id",
           "token"
         ],
+        "type": "object"
+      },
+      "PluginRuleOptInBody": {
+        "description": "The switch's body; the field is required",
+        "properties": {
+          "autoMerge": {
+            "description": "true merges the waiting proposals fenced; false revokes every auto-merged rule of the plugin at once",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "autoMerge"
+        ],
+        "type": "object"
+      },
+      "PluginRuleOptInList": {
+        "description": "The project's plugin rule opt-ins (plugin id first)",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "autoMerge": {
+                  "description": "the switch; off by default (no opt-in row)",
+                  "type": "boolean"
+                },
+                "merged": {
+                  "description": "the plugin's auto-merged rules",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "pluginId": {
+                  "description": "the plugin's manifest id",
+                  "type": "string"
+                },
+                "setAt": {
+                  "description": "unix ms; 0 when it was never flipped",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "setBy": {
+                  "description": "who flipped it last; '' when it was never flipped",
+                  "type": "string"
+                },
+                "waiting": {
+                  "description": "the plugin's proposals waiting (lifecycle proposed)",
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PluginRuleOptInOut": {
+        "description": "The flip's answer: the flag and the counts of what it did (the pattern.opt_in audit row names the same)",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "autoMerge": {
+                "description": "the flag after the flip",
+                "type": "boolean"
+              },
+              "merged": {
+                "description": "proposals merged on the way on",
+                "format": "int64",
+                "type": "integer"
+              },
+              "revoked": {
+                "description": "auto-merged rules revoked on the way off",
+                "format": "int64",
+                "type": "integer"
+              },
+              "skipped": {
+                "description": "proposals left waiting: a held pair or a voided pattern-born defect",
+                "format": "int64",
+                "type": "integer"
+              },
+              "superseded": {
+                "description": "the keys' other contents revoked as superseded",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "PluginRuleRevokeBody": {
+        "description": "Revoke body",
+        "properties": {
+          "note": {
+            "description": "triage-log note",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PluginStatus": {
@@ -18815,6 +18996,116 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/custom-patterns/plugin-opt-ins": {
+      "get": {
+        "description": "The section's switch block: one entry per plugin that holds an opt-in row or plugin-origin rules in the project, plugin id first, with the flag, who set it and when, how many proposals wait and how many rules it merged. A plugin without an opt-in row reads off: the absence is the default",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginRuleOptInList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List the plugin rule opt-ins",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/custom-patterns/plugin-opt-ins/{id}": {
+      "put": {
+        "description": "Flip the project admin's auto-merge switch for one plugin ({id} is the plugin id; a malformed id refuses 400). On: per key the newest waiting proposal merges fenced (standalone, supplement, the routing flag off: its matches arrive as confirm-gate suggestions on its own pattern-born defect, never as attaches) behind two gates that skip and count (a pair an active rule holds; a voided pattern-born defect), the key's other contents superseded. Off: every auto-merged rule of the plugin is revoked at once (revoked_kind optin_off) and their open suggestions released. The answer and the pattern.opt_in audit row carry the same counts: merged, superseded, skipped, revoked. The body says which way (autoMerge: boolean, required: the switch never moves by omission)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginRuleOptInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginRuleOptInOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Set a plugin rule opt-in",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/custom-patterns/preview": {
       "post": {
         "description": "The authoring surface's check-on-server (the defect-scoped /defects/{id}/pattern/preview stays as a delegating alias): walk the project's visible failures read-only — matched/unowned/owned counts, the 10% breadth line, sample rids; a named pattern also reports its stored historical match count",
@@ -19042,6 +19333,75 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/custom-patterns/{id}/accept": {
+      "post": {
+        "description": "Accept a plugin's proposed rule as its author (lifecycle accepted: created_by and accepted_by are the actor, proposed_by keeps the plugin). The body is the authoring body with every field optional: absent accepts the proposal exactly as proposed (standalone, auto-merge on); a present one carries the human's edits and runs the create path's whole law (the 2×2, the pair dedup 409, the exact breadth preview and its 409 with the preview payload). The key's other contents are revoked as superseded. 404 on an unknown or foreign id; 409 pattern-not-a-proposal on an authored or a revoked row",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomPatternInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomPatternView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Accept a plugin proposal",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/custom-patterns/{id}/backfill": {
       "get": {
         "description": "The job's live progress (state/total/scanned/attached/customLinks)",
@@ -19198,6 +19558,75 @@
           }
         },
         "summary": "Cancel a pattern backfill",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/custom-patterns/{id}/revoke": {
+      "post": {
+        "description": "End a plugin-origin rule (proposed, accepted or auto_merged) as a tombstone: lifecycle revoked, revoked_kind human, revoked_by the actor. A live rule releases what it routed and its open suggestions first (they stay open with their candidate cleared, never dismissed). The plugin's next spawn re-proposes the content and the booking changes nothing. 400 on an authored (human) rule, pattern-not-plugin-authored: delete it instead; a second revoke is a 200 no-op answering the row",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginRuleRevokeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomPatternView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Revoke a plugin rule",
         "tags": [
           "triage"
         ]
