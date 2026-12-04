@@ -98,13 +98,34 @@ use is there, so the finding never arises under either tag set, and
 ELSE suppressed inline, on the reported line, naming the flavor and the
 file that reaches the symbol; either way proven by building that
 flavor; such a symbol SHALL NOT be deleted and no path-wide exclude
-SHALL be added for it.
+SHALL be added for it. The reading SHALL come from a fresh, private
+linter cache: the `lint` recipe SHALL point `GOLANGCI_LINT_CACHE` at a
+directory it creates empty for that one run and removes afterwards, so
+that the reading never depends on what an earlier run left in a cache,
+the caller's own cache included. A reading from a reused cache is not
+evidence. A warning of the linter (a dead exclusion rule, an unknown
+linter name in a directive) SHALL fail the recipe as a finding does.
+
+#### Scenario: A caller's cache is never read
+
+- **WHEN** `just lint` runs with `GOLANGCI_LINT_CACHE` set by the
+  caller to a directory, warm or empty
+- **THEN** the reading equals a run of the linter on a fresh,
+  private cache of the same tree, the caller's directory is left as
+  it was, and the recipe's own cache directory is gone after the run
 
 #### Scenario: A finding is planted
 
 - **WHEN** a scratch file carries a finding in any package and linter
 - **THEN** `just lint` fails naming the package, the linter and the
   finding
+
+#### Scenario: A dead exclusion rule
+
+- **WHEN** a rule of `.golangci.yml` excludes nothing on the tree (a
+  rule whose path or text no finding matches)
+- **THEN** the linter names it in a warning and `just lint` fails,
+  where without the warning failing the recipe would read green
 
 #### Scenario: The linter is not installed
 

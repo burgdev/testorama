@@ -7,7 +7,8 @@
 #   bash scripts/compile-slot.sh <cmd> [args...]
 #
 # The call sites are the justfile's: testf (`go test -race ...`), lint
-# (`scripts/lint-baseline.sh check`, or `go vet` on the reduced leg),
+# (`golangci-lint run ./...`, once scripts/lint-directives.sh has run
+# unslotted, or `go vet` on the reduced leg),
 # build (the dispatcher's `exec just _build-X`) and _web-build (`just
 # _web-build-steps`: one take covers the pnpm build and the go build).
 #

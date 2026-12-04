@@ -903,24 +903,42 @@ _check-committed:
     (cd "$d" && go build ./... && go vet ./internal/... ./cmd/...)
     echo "committed tree OK"
 
-# Lint: golangci-lint through the baseline script when the linter is
-# installed, `go vet` (the reduced leg, printed as such) only when it
-# is not; a finding fails the recipe, and the script compares the
-# findings with the dated debt list (openspec fix-lint-gate, design 2).
+# Lint: the void-directive guard, then the plain `golangci-lint run
+# ./...` when the linter is installed, `go vet` (the reduced leg,
+# printed as such) only when it is not; any finding fails the recipe,
+# with no baseline, ratchet or path-wide exclude in between (openspec
+# fix-lint-gosec, design 9, R-LG-10: the dated debt list
+# scripts/lint-baseline.txt and its script were deleted with the last
+# key paid). The guard and the run are TWO statements under
+# `set -e`, so a guard failure exits the recipe wherever it sits.
+# The run reads a FRESH, PRIVATE cache: GOLANGCI_LINT_CACHE is pointed
+# at an empty directory the recipe creates for this one run and
+# removes afterwards (the caller's own setting is never read), because
+# a reused cache reuses per-package results after a callee's body
+# changed, so the interprocedural linters read stale (openspec
+# fix-lint-gate-fresh-cache, R-C1: a reused cache is never evidence).
+# FAIL_ON_WARNINGS=1 keeps a linter warning red (a dead exclusion rule,
+# an unknown linter name in a directive: the config's `warn-unused`
+# names it and the recipe fails on it). An exit other than 0 or 1 is
+# the linter's own failure (a timeout, a typecheck failure, a refused
+# configuration): passed through, its diagnosis on the output.
 # The shebang form: this justfile has no `set shell`, so a recipe
 # without a shebang runs line by line, and the multi-line `if` would
 # not parse.
-# Lint: golangci-lint against the baseline (go vet, the reduced leg, when the linter is absent).
-# Needs jq: the baseline script reads the linter's JSON with it.
 # Both legs take a compile slot of two, machine-wide (openspec
-# add-compile-slot, R-C1: scripts/compile-slot.sh around each).
+# add-compile-slot, R-C1: scripts/compile-slot.sh around each); the
+# guard compiles nothing and runs before the slot is taken.
 [group('verify')]
 lint:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "$TMPDIR"
     if command -v golangci-lint >/dev/null; then
-        bash scripts/compile-slot.sh bash scripts/lint-baseline.sh check
+        bash scripts/lint-directives.sh
+        cache="$(mktemp -d "$TMPDIR/lint-cache.XXXXXX")"
+        trap 'rm -rf "$cache"' EXIT
+        GOLANGCI_LINT_CACHE="$cache" FAIL_ON_WARNINGS=1 \
+            bash scripts/compile-slot.sh golangci-lint run ./...
     else
         echo "lint: golangci-lint is not installed, running go vet (the reduced leg)"
         bash scripts/compile-slot.sh go vet ./...
@@ -2290,11 +2308,11 @@ _check-committed-full:
       cd "$d"
       go build ./...
       go vet ./internal/... ./cmd/...
-      # The lint leg through the recipe and the baseline script (openspec
-      # fix-lint-gate, design 4.1), the committed file's route PINNED:
-      # a LINT_BASELINE the invoking shell exported for a lane run never
-      # reaches the battery.
-      LINT_BASELINE=scripts/lint-baseline.txt just lint
+      # The lint leg through the recipe: the void-directive guard, then
+      # the plain `golangci-lint run ./...` on a fresh, private cache
+      # (openspec fix-lint-gosec, design 9, R-LG-10). No route is
+      # pinned and none exists to pin: the recipe reads no file.
+      just lint
       # Full race suite via the split battery (openspec add-ci-speed):
       # the server package through the parallel shards, the rest as one
       # invocation — same coverage as the old `go test ./...`, in a

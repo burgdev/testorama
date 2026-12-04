@@ -7,7 +7,7 @@ linters:
   # `//nolint:<linter> // <reason>`: the linter list ends at the first
   # `//`, so a reason written after a dash or a space is read as linter
   # names and suppresses nothing (nolintlint enforces explanation and
-  # specificity; scripts/lint-baseline.sh refuses the void form before
+  # specificity; scripts/lint-directives.sh refuses the void form before
   # the linter runs). No path-wide exclude is added except the five
   # rulings: the four of openspec fix-lint-gate, design 7 (R-L3 and
   # R-L4 are the two rules under `exclusions` below, R-L5 and R-L6 the
@@ -29,8 +29,10 @@ linters:
   exclusions:
     # fix-lint-gate, design 3: a rule of this config's own that excludes
     # nothing is named by the linter (a `Skipped 0 issues by rules`
-    # warning) instead of dying in silence, and the baseline script
-    # turns that warning red. The preset's rules are the linter's own
+    # warning) instead of dying in silence, and the `lint` recipe turns
+    # that warning red (FAIL_ON_WARNINGS=1 in the run's environment; the
+    # baseline script that did so went with the debt list,
+    # fix-lint-gosec, design 9). The preset's rules are the linter's own
     # and are not subject to it.
     warn-unused: true
     # R-L4 (fix-lint-gate, design 7): errcheck runs with golangci v2's
@@ -53,11 +55,14 @@ linters:
       # R-L5 (fix-lint-gate, design 7, a recorded refusal): gosec,
       # bodyclose, sqlclosecheck and rowserrcheck stay on test files: a
       # leak in a test hides a real leak signal.
-      # R-L6 (fix-lint-gate, design 7, a recorded refusal): no gosec
-      # exclusion for test files in fix-lint-gate. G101 (fixture
-      # credentials) and G304 (test file paths) are ruled only after
-      # the uncapped count by rule is read, and only if they dominate;
-      # that reading is fix-lint-gosec's.
+      # R-L6 (fix-lint-gate, design 7) is resolved as R-LG-9
+      # (fix-lint-gosec, design 3.11): no gosec exclusion for test
+      # files. The count by rule was read at the birth: G101, fixture
+      # credentials, 7 and G304, test paths, 106 of the test files' 744
+      # gosec findings, neither dominant (G104 269 and G306 127 were
+      # ahead of them, and no exclusion was proposed for those). A test
+      # file's gosec finding is paid under the same rulings as a product
+      # file's, its fixture suppressed inline with the fixture named.
       # R-C4 (fix-lint-gate-fresh-cache, design R-C4): gosec's G701
       # (taint) is out of the gate in internal/ingest only. Its count
       # there varies run to run on one tree (68 or 105 for the key in
@@ -72,9 +77,10 @@ linters:
         text: G701
 
 issues:
-  # fix-lint-gate, design 3: the caps are off, so the true count prints
-  # and the baseline can be true. `uniq-by-line` is off: two findings on
-  # one line are both counted (a lane that adds a noctx on a line that
+  # fix-lint-gate, design 3: the caps are off, so every finding prints
+  # and any one of them is red (no baseline since fix-lint-gosec,
+  # design 9). `uniq-by-line` is off: two findings on
+  # one line are both reported (a lane that adds a noctx on a line that
   # already carries an errcheck does not read green).
   max-issues-per-linter: 0
   max-same-issues: 0

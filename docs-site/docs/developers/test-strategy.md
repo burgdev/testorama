@@ -23,15 +23,15 @@ smoke-fast loop.
 | Gate | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
 | Tier 1, `just test` | the Go sweep of every non-server package (unit and integration, no race), then the serial manifest's packages one at a time, then the server package's unit tests with the smoke manifest, then web vitest (`justfile:234`) | `go test -count=1 -timeout 10m` per package; vitest 20 s per test and hook (`web/vitest.config.ts:17`) | the lane's inner loop, by hand; under 5 minutes on a quiet box; takes no slot |
-| Tier 2, `just check` | format, lint (`scripts/lint-baseline.sh check`, the debt list), the race battery (every non-server package at `-race` with coverage, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check, the layout check and the quarantine check (`justfile:1169`) | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml:64`); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
-| Tier 3, `just release` | format, lint (`scripts/lint-baseline.sh check`, the debt list), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build (`justfile:1198`) | the race suite as Tier 2; the e2e package `-timeout 5m` (`justfile:953`); each journey 30 s (`web/tests/journey/playwright.config.ts:30`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml:80`); hours; takes a race slot |
+| Tier 2, `just check` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the race battery (every non-server package at `-race` with coverage, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check, the layout check and the quarantine check (`justfile:1169`) | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml:64`); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
+| Tier 3, `just release` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build (`justfile:1198`) | the race suite as Tier 2; the e2e package `-timeout 5m` (`justfile:953`); each journey 30 s (`web/tests/journey/playwright.config.ts:30`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml:80`); hours; takes a race slot |
 
 Beside the ladder sit the batteries and the lane's own runs:
 
 | Recipe | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
 | `just test-saturated` | Tier 1 under the rig: one busy loop per core for the whole run (`justfile:323`) | Tier 1's; only the per-package timeout is promised | the shared box only, by hand and when a change lands a load-class fix; takes no slot |
-| `just check committed-full` | the committed tree at HEAD: build, vet, lint (`scripts/lint-baseline.sh check`, the committed file's route pinned), the full race suite, the web gates, the token lint, the vocabulary gate, the layout gate, the quarantine gate, then the docs leg (`justfile:2193`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
+| `just check committed-full` | the committed tree at HEAD: build, vet, lint (the guard and the plain run, the same `just lint`), the full race suite, the web gates, the token lint, the vocabulary gate, the layout gate, the quarantine gate, then the docs leg (`justfile:2193`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
 | `just battery-docs [SHA]` | the docs leg: a local clone at the sha, offline installs, the whole docs build, then a drift check (`justfile:2133`) | three to four minutes | inside the committed-tree battery, and by hand after a landing that touches no Go |
 | `just testf '<focus>' <pkg> [timeout]` | the focused run: one package's tests matching a pattern, at `-race` (`justfile:855`) | the third argument, default 20 m | the lane's inner loop; takes no slot |
 | `just check fast` | cached `go test` on the packages named, no forced race (`justfile:867`) | `go test`'s default | the lane's inner loop; honours `GOFLAGS` |
@@ -919,67 +919,61 @@ Inside a test, the probe's own refusal (a box that turned busy
 mid-run) is a skip that reports the floor it measured. Only a measured
 breach is a red.
 
-## The lint gate's debt list
+## The lint gate
 
-`just lint` is honest: it runs golangci-lint when the linter is
-installed and `go vet ./...` only when it is not, printing that the
-reduced leg ran; a finding fails the recipe and never reaches the
-fallback (until 2026-11-29 the recipe read `golangci-lint run ./...
-|| go vet ./...`, so a lint failure fell through to a green `vet`).
-The installed leg is `scripts/lint-baseline.sh check`, never a bare
-run: the findings are compared with a dated debt list,
-`scripts/lint-baseline.txt` (openspec fix-lint-gate, design 4 and 5).
+`just lint` is honest: it runs the void-directive guard and then the
+plain `golangci-lint run ./...` when the linter is installed, and
+`go vet ./...` only when it is not, printing that the reduced leg ran;
+a finding fails the recipe and never reaches the fallback (until
+2026-11-29 the recipe read `golangci-lint run ./... || go vet ./...`,
+so a lint failure fell through to a green `vet`). Any finding is red,
+with no baseline, ratchet or path-wide exclude in between: a finding is
+paid, or suppressed inline on its line with its reason in the parsed
+form `//nolint:<linter> // <reason>`.
 
-The list is a header (the day of its birth, the latest regeneration's
-day and sha, the total) and one sorted line per key,
-`<package directory> <linter> <count>`. `check` runs the linter with
-the caps off (`.golangci.yml`: every finding is counted, two on one
-line included), groups the findings by key and compares: a new key or
-a higher count is red, and so is a count that fell while the file
-still records the old one (the list stays tight). Before the linter
-runs, the script refuses a void `//nolint` directive (a reason written
+The guard is `scripts/lint-directives.sh` (openspec fix-lint-gate,
+design 6.3; carried by fix-lint-gosec, design 9): before the linter
+runs, it refuses a void `//nolint` directive (a reason written
 without the `//` separator is read as linter names, so the suppression
-is lost), naming the file and the line; a linter warning (a dead
-exclusion rule, an unknown linter in a directive) or a linter failure
-is red too, and nothing is compared.
+is lost), naming the file and the line. The guard is textual, so a
+comment or a string that quotes the bad form is refused too, and is
+resolved by rewording, never by weakening the guard. The recipe runs
+the guard and the linter as two statements, so a guard failure exits
+the recipe wherever it sits.
 
-Who writes the file: the master alone, at landing, with
-`bash scripts/lint-baseline.sh write`, downward only. A regeneration
-refuses a new key or a higher count; it lowers a count that fell and
-drops a key at zero. A lane never edits the file. While the list
-stands, a lane reads its own gate through the scratch route: it copies
-the committed file to `$TMPDIR/<change>-baseline.txt`, lowers that
-copy with `LINT_BASELINE=$TMPDIR/<change>-baseline.txt bash
-scripts/lint-baseline.sh write` on its own tree (which refuses any
-rise or new key, so a planted finding stays red), and reads the gate
-with the same `LINT_BASELINE`. The copy's diff against the committed
-file, each key with both numbers, is the lane's evidence of what it
-removed; the master lowers the committed file at landing. The
-committed-tree battery pins the committed route
-(`LINT_BASELINE=scripts/lint-baseline.txt just lint` inside the
-archive), so a scratch route exported in the invoking shell never
-reaches it.
+The run reads a fresh, private linter cache: the recipe points
+`GOLANGCI_LINT_CACHE` at a directory it creates empty for that one run
+and removes afterwards, so the reading never depends on what an
+earlier run left in a cache, the caller's own included (openspec
+fix-lint-gate-fresh-cache, R-C1: a reused cache reuses per-package
+results after a callee's body changed, so the interprocedural linters
+read stale; a reading from a reused cache is not evidence). The caps
+are off (`.golangci.yml`: every finding is reported, two on one line
+included); a linter warning (a dead exclusion rule, an unknown linter
+in a directive) is red too (`FAIL_ON_WARNINGS=1` in the run's
+environment), and a linter failure (an exit other than 0 or 1: a
+timeout, a typecheck failure, a refused configuration) fails the
+recipe with that code and the linter's own diagnosis on the output.
 
-The known cost of a count baseline: a lane that adds one finding to a
-key that is already above zero does not redden the gate. The price is
-bounded three ways: the product zones are paid first, an emptied key
-that refills is red at once, and every regeneration reads every
-number at every landing. A per-finding baseline (hashes of file and
-line) was rejected: it breaks on every refactor, so every lane would
-regenerate the file, which is the shared file this design avoids.
-
-The list is emptied by the debt changes `fix-lint-mechanical`,
-`fix-lint-resources`, `fix-lint-context` and `fix-lint-gosec`, each
-driving its zones' keys to zero; the last deletes the script and the
-file, and `just lint` returns to the plain `golangci-lint run ./...`.
+History, one sentence: a dated debt list (`scripts/lint-baseline.txt`,
+compared by `scripts/lint-baseline.sh`) was born 2026-11-29 at 2487
+findings in 193 keys, was emptied by the four debt changes
+(`fix-lint-mechanical`, `fix-lint-resources`, `fix-lint-context` and
+`fix-lint-gosec`, each driving its zones' keys to zero) and was
+deleted with its script when the last key was paid. The law since: no
+baseline, ratchet or path-wide exclude for the Go linters returns (a
+change that proposes one is refused in review: the finding is paid or
+suppressed inline with its reason, or the change is BLOCKED with the
+finding); a recorded exclusion is a ruling written in
+`.golangci.yml`'s comments with its reason, never a quiet one.
 
 ## The last gate: the committed tree
 
 After every landing the committed tree at the landed sha is checked
 on a pristine copy of the commit, `just check committed-full`
 (`justfile:2193`): a `git archive` of HEAD runs build, vet, lint (the
-baseline script's `check` against the committed debt list, its route
-pinned: the section above), the
+void-directive guard and the plain run, the same `just lint`: the
+section above), the
 full race suite (`_test-full`, which takes a slot), the web gates,
 the token lint, the vocabulary gate, the layout gate and the quarantine gate, and its
 last line is `committed tree OK`. The working tree is never used
