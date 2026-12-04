@@ -1128,6 +1128,50 @@ closeout is the opus cross-surface pass (task 5).
       each read before its lane landed (none owed). This pass is the
       gate the change archives behind.
 
+      (THE CLOSEOUT'S CODE AND LAWS, DONE 2026-12-04, the GLM lane's
+      work resumed and completed by the sonnet continuation lane on c6dc741d; the report `_work/briefs/impl-anatomy-task5.report.md`
+      holds the commits, each pin red first and each screenshot pair; the
+      landing sha is the master's to fill, and the sweep `ui-anatomy-1`
+      with its thirteen sheets and eight answers per row stays the
+      master's with opus, so the box above is theirs to tick.) THE
+      MASTER'S RULINGS APPLIED: (1) `TestRunReportView.vue` joins
+      `ANATOMY_EXEMPT` as the one exempt PRODUCT page, by the pixel
+      gate's verdict (lane E dropped out: 58px free against 88 needed),
+      the head NOT redesigned, its three pixel-equal swaps waiting on
+      `fix-report-anatomy` (BLOCKED on the owner's head-room ruling).
+      (2) ZONE P'S LIST CLOSED, each fix with a pin red on the base:
+      `TorListRow`'s lead guards its parts (a lead slot the host omits
+      hangs nothing: no empty element, no stray 4px; the Cases tree
+      leaf's title x 256 to 252 at 1440) and the hang with
+      `variant="tall"` is ruled (the tall floor wins, 52 and 44: the
+      tall rules follow the hang's; the compact tall rule touches the
+      inline inset only); `TorDetailHeader` at level 2 without `back`
+      joins the actions to the title row (the embedded case detail's
+      head 153 to 109px, its menu at the right of the title's line);
+      `TorPaneHeader` gains `inset` (`pane`, the masters' 4/12/8;
+      `edge`, the sides dropped; `none`, no inset), the three
+      compensations gone (the Defects overview's hang, Settings' and
+      Preferences' `:deep` zeros) and the seventeen heads on the prop,
+      every head's padding and x read equal before and after;
+      `TorSection`'s 28px floor is the aside's (a head without one reads
+      19.5px where it read 28); the invalid-field rule is the design
+      system's ONCE (`base.css`, THE INVALID FIELD: `aria-invalid` paints
+      the danger border on text inputs and native selects, and reaches
+      the Naive select's border layer), the five Settings copies retired
+      pixel for pixel and the detection policy's marked select painted
+      at last; root `DESIGN.md`'s "nor is the save model" replaced by the
+      ruling (Settings autosaves). (3) THE LAWS' CLOSEOUT: the gate's
+      assertion is ON (`MIGRATED_VIEWS` plus `ANATOMY_EXEMPT` equals the
+      page views: 31 page views, 18 migrated, 13 exempt; red first on
+      the base list, naming `TestRunReportView.vue`; `closeoutGaps` in
+      `scan.ts` with its unit pins), the growth check PASSED against
+      `origin/design-testorama-allure-architecture` (never skipped),
+      the ratchet lists empty and the anatomy laws green over every
+      surface the waves touched. FOUND, NOT MINE, with the A/B: the
+      board's axe gate (three violations in `DashboardTabs.vue`) and the
+      stale key-view baselines (the nav's Preferences entry, the seed's
+      three projects) are red on the base tree too (the report).
+
 - [ ] 6. THE COMMITTED-TREE RE-CHECK (the master, after the last
       landing): from a `git archive` of HEAD in a clean clone:
       `just _web-test` (the token lint, the vocabulary and quarantine

@@ -313,7 +313,12 @@ are, and Preferences' row-group headings (today `h2` at md/600,
 a heading swap only (the element and its rule; the rows keep their
 grammar and spacing). The row grammar (label + hint on the left,
 control on the right, a rule between rows) is Preferences' and is NOT
-re-skinned onto Settings in this change; nor is the save model.
+re-skinned onto Settings in this change. The save model is ruled, not
+deferred: Settings autosaves as Preferences does (the owner's
+"Autosave", 2026-12-02), every change persisting at once, with no
+pending state and no Save button over a section's standing settings,
+while a form opened by an explicit act (Add, Edit, Rename, an upload)
+that commits one entity whole keeps its labelled commit.
 Master: Preferences for the row grammar, Settings for the header
 placement.
 
