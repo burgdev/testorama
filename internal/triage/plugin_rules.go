@@ -674,7 +674,8 @@ func patternNotAProposal(id, lifecycle string) *ingest.APIError {
 // human's rule, and the human may take it over switched off), the
 // pattern-born defect minted or reactivated in the same transaction for
 // a standalone (the human create's law: a voided one comes back by a
-// human's hand), the narrowing pass for a ref'd replace that is on —
+// human's hand, and only when the rule is ACTIVE in its final shape:
+// design 10, the owner's ruling of 2026-12-04), the narrowing pass for a ref'd replace that is on —
 // then the compare-and-set (proposed or auto_merged → accepted; the
 // human becomes created_by AND accepted_by) carrying the WHOLE final
 // shape in one statement (A8), the supersede of the key's other
@@ -786,9 +787,14 @@ func (s *Service) acceptPluginRuleTx(ctx context.Context, tx *sql.Tx, actor, pro
 	}
 	var applied customEditApplied
 	if shape.target == "" {
-		if _, voided, err := s.mintPatternBornTx(ctx, tx, seq, actor, project, id, shape.messageRe, shape.traceRe, "", true); err != nil {
+		// REACTIVATE ONLY WHEN THE ADOPTED RULE IS ACTIVE IN ITS FINAL
+		// SHAPE (the owner's ruling of 2026-12-04, design 10; the code
+		// review, round 3, A-R3-2): a switched-off adoption leaves a
+		// human-voided defect void, and a later activation leaves the rule
+		// quiet over it, as any human rule is over a voided defect.
+		if _, voided, err := s.mintPatternBornTx(ctx, tx, seq, actor, project, id, shape.messageRe, shape.traceRe, "", active); err != nil {
 			return nil, err
-		} else if voided {
+		} else if voided && active {
 			return nil, conflict("the pattern-born defect is voided") // unreachable with reactivate true; the gate is the merge's
 		}
 	} else {

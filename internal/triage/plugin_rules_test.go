@@ -2099,3 +2099,144 @@ func TestPluginRuleSwitchedOffAdoptionLeavesAVoidedDefectVoid(t *testing.T) {
 		})
 	}
 }
+
+// FIX ROUND 5, the second pin: after the switched-off adoption, a LATER
+// activation of the rule leaves the voided defect void (the rule is quiet
+// over it, as any human rule is over a voided defect today).
+func TestPluginRuleLaterActivationLeavesTheVoidVoid(t *testing.T) {
+	ctx := context.Background()
+	e := newMatchEnv(t)
+	id, pb := voidedAdoptionRig(t, e)
+	if _, err := e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if row := e.rule(t, id); row.lifecycle != "accepted" || row.active != 1 {
+		t.Fatalf("activated: %+v", row)
+	}
+	if got := e.patternCount(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND state = 'invalid'`, pb); got != 1 {
+		t.Fatalf("a later activation reactivated the human's void: %d", got)
+	}
+}
+
+// FIX ROUND 5, the third pin: the accept law is unchanged — an ACTIVE
+// adoption (the edit's {active:true} and the accept verb's default) still
+// reactivates a voided pattern-born defect by a human's hand.
+func TestPluginRuleActiveAdoptionStillReactivatesAVoidedDefect(t *testing.T) {
+	ctx := context.Background()
+	for _, via := range []string{"patch", "accept"} {
+		t.Run(via, func(t *testing.T) {
+			e := newMatchEnv(t)
+			var id, pb string
+			var err error
+			if via == "patch" {
+				id, pb = voidedAdoptionRig(t, e)
+				_, err = e.svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(true)})
+			} else {
+				id, pb = voidedProposalRig(t, e)
+				_, err = e.svc.AcceptPluginRule(ctx, "human", "p1", id, CustomPatternInput{})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if row := e.rule(t, id); row.lifecycle != "accepted" || row.active != 1 {
+				t.Fatalf("adopted active: %+v", row)
+			}
+			if got := e.patternCount(t, `SELECT COUNT(*) FROM defects WHERE id = ? AND state = 'new'`, pb); got != 1 {
+				t.Fatalf("an active adoption reactivates the void: %d", got)
+			}
+		})
+	}
+}
+
+// FIX ROUND 5, the Postgres twin of the three pins (one container): the
+// ruling holds on the second engine. Skips when docker is unavailable.
+func TestPluginRuleVoidedDefectAdoptionRulingOnPostgres(t *testing.T) {
+	ctx := context.Background()
+	c, err := postgres.Run(ctx, "postgres:17-alpine",
+		postgres.WithDatabase("testorama"),
+		postgres.WithUsername("testorama"),
+		postgres.WithPassword("testorama"),
+	)
+	if err != nil {
+		t.Skipf("docker/Postgres unavailable — the voided-defect adoption twin skipped: %v", err)
+	}
+	t.Cleanup(func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = c.Terminate(shutdownCtx)
+	})
+	dsn, err := c.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Write.ExecContext(ctx, `INSERT INTO projects (id, name, created_at) VALUES ('p1', 'p1', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	var org string
+	if err := d.Read.QueryRowContext(ctx, `SELECT org_id FROM projects WHERE id = 'p1'`).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(d, DefaultSettings())
+	svc.AttachPluginDetectors(&stubPluginHost{running: map[string]bool{"acme": true}})
+	if _, err := svc.SetPluginRuleOptIn(ctx, "admin", "p1", "acme", true); err != nil {
+		t.Fatal(err)
+	}
+	// one auto-merged rule per leg (own key and own pair), its defect voided
+	rig := func(key, re string) (id, pb string) {
+		t.Helper()
+		if _, err := svc.ProposePluginRules(ctx, "p1", org, "acme", []plugin.RuleProposal{prop(key, re, "")}); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Read.QueryRowContext(ctx, `SELECT id FROM custom_patterns WHERE project_id = 'p1' AND rule_key = $1`, key).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Read.QueryRowContext(ctx, `SELECT id FROM defects WHERE project_id = 'p1' AND fingerprint = $1 AND fp_type = $2`,
+			patternFingerprintOf(re, ""), patternFPType(re, "")).Scan(&pb); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Write.ExecContext(ctx, `UPDATE defects SET state = 'invalid' WHERE id = $1`, pb); err != nil {
+			t.Fatal(err)
+		}
+		return id, pb
+	}
+	state := func(pb string) string {
+		var s string
+		if err := d.Read.QueryRowContext(ctx, `SELECT state FROM defects WHERE id = $1`, pb).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	// pin 1 and pin 2: off adoption leaves the void; a later activation too
+	id, pb := rig("k-off", `pg\s+voidoff`)
+	if _, err := svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(pb); got != "invalid" {
+		t.Fatalf("the switched-off adoption reactivated the human's void: %q", got)
+	}
+	if _, err := svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(pb); got != "invalid" {
+		t.Fatalf("a later activation reactivated the human's void: %q", got)
+	}
+	// pin 3: an active adoption still reactivates
+	id, pb = rig("k-on", `pg\s+voidon`)
+	if _, err := svc.UpdateCustomPattern(ctx, "human", "p1", id, CustomPatternInput{Active: boolPtr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(pb); got != "new" {
+		t.Fatalf("an active adoption reactivates the void: %q", got)
+	}
+}
