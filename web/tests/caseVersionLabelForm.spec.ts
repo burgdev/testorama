@@ -13,8 +13,12 @@
  * now writes the seeded value directly (as ResolutionPolicyForm's does).
  *
  * Item 5 (P2): an invalid key paints its field with the house
- * invalid-border rule the other forms carry (`[aria-invalid='true']`
- * → the danger border). Pinned at source (jsdom computes no CSS).
+ * invalid-border rule (`[aria-invalid='true']` → the danger border).
+ * Since the anatomy's closeout (add-ui-page-anatomy task 5) that rule
+ * is the design system's ONCE, in base.css (THE INVALID FIELD), and the
+ * form carries no copy: invalidFieldLaw.spec.ts pins the rule and the
+ * absence of every copy; this file pins that this form sets the mark
+ * (above) and reaches for no rule of its own.
  *
  * The sonnet code review of round 1 (fix round 2):
  *   Item 1 (P1): the GLOBAL scope's Off button wrote nothing (`qualified
@@ -240,9 +244,10 @@ describe('CaseVersionLabelForm: the global editor\'s effective note never names 
 })
 
 describe('CaseVersionLabelForm: an invalid key paints its field (item 5)', () => {
-  it("the key input carries the house invalid-border rule: .key-in[aria-invalid='true'] → the danger border, the rule the other forms carry", () => {
+  it('the key input carries the mark and no copy of the border rule: the house rule paints it (base.css, THE INVALID FIELD)', () => {
     const css = readFileSync(join(import.meta.dirname, '../src/components/settings/CaseVersionLabelForm.vue'), 'utf8')
-    const rule = /\.key-in\[aria-invalid='true'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-    expect(rule).toMatch(/border-color:\s*var\(--color-intent-danger-text\)/)
+    // the form sets aria-invalid on the key (the wire test above reads it) and reaches for no rule of its own
+    expect(css).toMatch(/:aria-invalid=/)
+    expect(css).not.toMatch(/\[aria-invalid[^\]]*\]\s*\{/)
   })
 })

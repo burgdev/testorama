@@ -267,6 +267,7 @@ watch(
         <TorPaneHeader
           id="pt-h"
           :level="2"
+          inset="none"
           title="Value types"
         />
         <p class="hint">

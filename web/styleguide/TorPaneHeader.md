@@ -32,6 +32,7 @@ swapped (design 9).
 | `meta` | `MetaLineItem[]` | none | the facts after the count ("2 open", "2 suggested"), a `TorMetaLine` pass-through |
 | `back` | `{ label: string; to: RouteLocationRaw }` | none | "‹ Run report": a `RouterLink` leading the top row (the compare modes) |
 | `live` | `boolean` | `false` | the one `TorLiveDot` (spring pulse) before the actions |
+| `inset` | `'pane' \| 'edge' \| 'none'` | `'pane'` | the inset the rows carry: `pane`, the masters' 4 above, 12 at the sides, 8 below (meets the list rows' inset in a flush pane); `edge`, none at the sides, the block rhythm kept (a pane with a gutter of its own); `none`, no inset at all (a container that supplies the gutter and the spacing itself: a card's topic head) |
 
 | Slot | Meaning |
 |---|---|
@@ -59,6 +60,28 @@ The title
   link, a verb or actions; a live dot at level 2 sits in the title row,
   so the header stays one row.
 
+## The inset (`inset`)
+
+The three postures the tree holds, each on the prop and never through a
+host rule reaching into the primitive (the anatomy's closeout, from the
+opus UI review of lane F: three hosts compensated the title row's 12px,
+the extraction threshold):
+
+- **`pane`** (the default): the masters' 4/12/8. The head of a flush
+  pane whose list rows carry the same 12px (the report, Cases, the
+  Case overview with its facts).
+- **`edge`**: no inset at the sides, the 4 above and the 8 below kept.
+  A pane with a gutter of its own, so the h2's first glyph and the body
+  under it share one x (the Defects overview, which used to hang its
+  head into the pane's gutter by that padding).
+- **`none`**: no inset at all. A container that supplies the gutter and
+  the spacing itself (a card's topic head: every Settings topic, the
+  Preferences topic head, which used to zero the title row through
+  `:deep`).
+
+Both rules follow the compact block and are one class heavier, so they
+hold at 640 and below too.
+
 ## The verb
 
 The back link is the primitive's own element: "‹ label" (the single
@@ -85,3 +108,6 @@ primitive owns the type rule and the two rows' geometry.
 - **Don't**: put a second `TorToolbarMore` in `actions`, repeat the
   left pane's title or count at level 2, or write a `.title` rule of
   your own (L27).
+- **Don't**: cancel the head's inset with a `:deep` rule on
+  `.tor-pane-header-titlerow` (or a negative margin on the header):
+  pass `inset`.

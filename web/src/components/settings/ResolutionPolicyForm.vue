@@ -268,6 +268,7 @@ const globalEffText = computed(() =>
     <div class="card-head">
       <TorPaneHeader
         :level="2"
+        inset="none"
         title="Defect verification"
       />
       <p class="card-sub">

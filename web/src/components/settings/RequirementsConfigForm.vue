@@ -243,9 +243,6 @@ function commit(): void {
 .in:focus {
   border-color: var(--color-focus-ring);
 }
-.in[aria-invalid='true'] {
-  border-color: var(--color-intent-danger-text);
-}
 small {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);

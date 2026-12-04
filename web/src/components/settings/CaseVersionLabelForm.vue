@@ -284,6 +284,7 @@ function onMode(m: InheritMode) {
     <div class="head">
       <TorPaneHeader
         :level="2"
+        inset="none"
         title="Case version label"
       />
       <p class="hint">
@@ -570,12 +571,8 @@ function onMode(m: InheritMode) {
   opacity: 0.55;
   cursor: default;
 }
-/* an invalid key paints its field: the house invalid-border rule the
-   other forms carry (MetricsSettingsForm, LinkTypesEditor,
-   ReportDefaultsForm, RequirementsConfigForm) */
-.key-in[aria-invalid='true'] {
-  border-color: var(--color-intent-danger-text);
-}
+/* an invalid key's border is the house rule's (base.css, THE INVALID
+   FIELD: aria-invalid paints the danger border); no copy here */
 .key-err {
   margin: 0;
   color: var(--color-intent-danger-text);

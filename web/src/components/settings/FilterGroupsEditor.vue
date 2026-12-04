@@ -226,6 +226,7 @@ async function commitRename(g: FilterGroup) {
         <TorPaneHeader
           id="fg-h"
           :level="2"
+          inset="none"
           title="Filter groups"
         />
         <p class="hint">

@@ -132,6 +132,7 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
     <div class="head">
       <TorPaneHeader
         :level="2"
+        inset="none"
         title="Metrics extraction"
       />
       <p class="hint">
@@ -384,9 +385,6 @@ td {
   margin-top: 2px;
   font-size: var(--tor-text-xs);
   color: var(--color-intent-danger-text);
-}
-.in[aria-invalid='true'] {
-  border-color: var(--color-intent-danger-text);
 }
 .state {
   margin: 0;

@@ -263,6 +263,7 @@ onMounted(() => {
     <div class="head">
       <TorPaneHeader
         :level="2"
+        inset="none"
         title="Spaces"
       />
       <p>

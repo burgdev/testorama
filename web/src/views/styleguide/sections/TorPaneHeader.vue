@@ -5,7 +5,8 @@
  * the controls at the right, the h1 with its count under them), Defects'
  * form (a top row leading with nothing), level 2 (the one title row, the
  * right pane's and a Settings topic's), and the live dot at level 2
- * only when it is set. Pure fixtures.
+ * only when it is set, and the three insets (pane, edge, none). Pure
+ * fixtures.
  */
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
@@ -144,6 +145,39 @@ const TEST_RUNS = { name: 'testruns', params: { spaceId: 'general', project: 'de
       </div>
     </div>
 
+    <h3>The inset: pane (the default, the masters' 4/12/8, in a pane whose rows carry the same 12px), edge (a pane with a gutter of its own: the head at the content edge, the block rhythm kept), none (a card's topic head: the card supplies the gutter and the spacing)</h3>
+    <div class="split">
+      <div class="pane pane-head">
+        <TorPaneHeader
+          title="Overview"
+          :level="2"
+        />
+        <p class="sg-line">
+          the list rows' edge
+        </p>
+      </div>
+      <div class="pane pane-head pane-gutter">
+        <TorPaneHeader
+          title="Overview"
+          :level="2"
+          inset="edge"
+        />
+        <p class="sg-line">
+          the pane's content edge
+        </p>
+      </div>
+      <div class="pane pane-card">
+        <TorPaneHeader
+          title="Appearance"
+          :level="2"
+          inset="none"
+        />
+        <p class="sg-line">
+          the card's content edge
+        </p>
+      </div>
+    </div>
+
     <h3>Level 1 with a back link and no verb (the compare modes), at the pane's own width</h3>
     <div class="pane pane-head pane-narrow">
       <TorPaneHeader
@@ -191,6 +225,31 @@ const TEST_RUNS = { name: 'testruns', params: { spaceId: 'general', project: 'de
 }
 .pane-narrow {
   max-width: 340px;
+}
+/* the inset cells' content line: the edge the head must share */
+.sg-line {
+  margin: 0;
+  padding: var(--tor-space-1) var(--tor-space-3) var(--tor-space-2);
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+}
+/* a pane with a gutter of its own (the Defects overview's 20px): the
+   default head's 12px pushes the h2 past the body's edge; edge puts
+   them on one x */
+.pane-gutter {
+  padding: 0 var(--tor-space-5);
+}
+.pane-gutter .sg-line {
+  padding-inline: 0;
+}
+/* a card's topic head (the Settings topics): the card's 16px inset is
+   the head's own */
+.pane-card {
+  padding: var(--tor-space-4);
+  background: var(--tor-surface-card);
+}
+.pane-card .sg-line {
+  padding-inline: 0;
 }
 .split {
   display: grid;

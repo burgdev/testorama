@@ -121,6 +121,7 @@ function removeCopy(s: GlobalSettingEntry): string {
         <TorPaneHeader
           id="gs-h"
           :level="2"
+          inset="none"
           title="Runtime settings"
         />
         <p class="hint">

@@ -21,7 +21,11 @@
  * under the heading, right-aligned. The rule between sections
  * (border-subtle) is the primitive's: a plain section after a plain
  * section wears it, centred (--tor-space-4 above it and under it); a
- * card's frame is its own.
+ * card's frame is its own. THE HEAD'S 28px FLOOR IS THE ASIDE'S: a head
+ * WITH an aside holds the control's height beside the heading; without
+ * one the head is the heading's line alone, so a hint under a plain
+ * heading sits a line under it, not a control's height (task 5, the opus
+ * UI review of lane F's round 1, item 7).
  */
 import { computed, useId } from 'vue'
 import { pluralize, type CountSpec } from '@/lib/plural'
@@ -55,7 +59,10 @@ const countText = computed<string | null>(() => {
     :class="{ 'tor-section-card': card }"
     :aria-labelledby="headingId"
   >
-    <div class="tor-section-head">
+    <div
+      class="tor-section-head"
+      :class="{ 'has-aside': $slots.aside }"
+    >
       <h3
         :id="headingId"
         class="tor-section-title"
@@ -94,8 +101,15 @@ const countText = computed<string | null>(() => {
   align-items: center;
   gap: var(--tor-space-2);
   row-gap: var(--tor-space-1);
-  min-height: 28px;
   margin-bottom: var(--tor-space-2);
+}
+/* THE 28px FLOOR IS THE ASIDE'S: with an aside the head holds the
+ * control's height (a 28px ghost button) beside the heading; without
+ * one it is the heading's line alone (task 5, the opus UI review of
+ * lane F's round 1, item 7: the Preferences cards' hints sat about 16px
+ * under their headings) */
+.tor-section-head.has-aside {
+  min-height: 28px;
 }
 /* THE ONE HEADING CASE: sm/600, sentence case in the source (no
  * text-transform here, ever) */

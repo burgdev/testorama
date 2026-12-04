@@ -174,6 +174,7 @@ function removeCopy(s: ReqSourceRow): string {
         <TorPaneHeader
           id="grs-h"
           :level="2"
+          inset="none"
           title="Traceability sources"
         />
         <p class="hint">

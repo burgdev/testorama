@@ -51,6 +51,12 @@ The root is a `<section>` named for assistive tech by its heading
   at a narrow width, right-aligned, a `--tor-space-1` row gap between
   them (the wrap rule `TorPageHeader` uses for its actions): a long
   heading never loses to its own badge and button.
+- **The head's 28px floor is the aside's**: with an aside the head
+  holds the control's height beside the heading (a 28px ghost button);
+  a heading with no aside is its line alone, so a hint under a plain
+  heading sits a line under it, not a control's height (the anatomy's
+  closeout, from the opus UI review of lane F: the Preferences cards'
+  hints sat about 16px under their headings).
 - **The rule between sections**: a plain section after a plain one
   wears a 1px `--color-border-subtle` rule with `--tor-space-4` on
   both sides of it: every section that follows another carries

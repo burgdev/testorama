@@ -133,3 +133,52 @@ describe('TorDetailHeader: the rest of the anatomy', () => {
     expect(CSS).not.toMatch(/font-size:\s*\d/)
   })
 })
+
+describe('TorDetailHeader: the rows (task 5: at level 2 without a back link the actions join the title row)', () => {
+  const slots = { actions: '<button type="button" data-testid="menu">⋮</button>', meta: '<span data-testid="meta">1 run</span>' }
+  const back = { label: 'Test cases', to: { name: 'cases', params: { spaceId: 'general', project: 'demo' } } }
+
+  it('level 2 without back: no top row; the actions toolbar sits in the title row, after the meta (the menu at the right of the title\'s line, over the meta\'s)', async () => {
+    const w = await mountHeader({ props: { title: 'api/login/timeout', level: 2 }, slots })
+    expect(w.find('.tor-detail-header-top').exists()).toBe(false)
+    expect(w.get('header').classes()).toContain('tor-detail-header-inline')
+    const row = w.get('.tor-detail-header-titlerow')
+    const toolbar = w.get('[role="toolbar"]')
+    expect(toolbar.attributes('aria-label')).toBe('api/login/timeout actions')
+    expect(toolbar.text()).toBe('⋮')
+    expect(row.element.contains(toolbar.element)).toBe(true)
+    // the text, then the meta, then the actions
+    const order = ['.tor-detail-header-text', '.tor-detail-header-meta', '.tor-detail-header-actions'].map((c) => w.get(c).element)
+    expect(order[0]!.compareDocumentPosition(order[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(order[1]!.compareDocumentPosition(order[2]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('a back link at level 2 keeps the top row for the link and the actions; level 2 with no actions has no top row and no inline class', async () => {
+    const withBack = await mountHeader({ props: { title: 'api/login/timeout', level: 2, back }, slots })
+    expect(withBack.get('.tor-detail-header-top [role="toolbar"]').text()).toBe('⋮')
+    expect(withBack.find('.tor-detail-header-titlerow [role="toolbar"]').exists()).toBe(false)
+    expect(withBack.get('header').classes()).not.toContain('tor-detail-header-inline')
+    const bare = await mountHeader({ props: { title: 'api/login/timeout', level: 2 } })
+    expect(bare.find('.tor-detail-header-top').exists()).toBe(false)
+    expect(bare.get('header').classes()).not.toContain('tor-detail-header-inline')
+  })
+
+  it('level 1 keeps the top row for the actions alone (the page\'s own head is unchanged)', async () => {
+    const w = await mountHeader({ props: { title: 'api/login/timeout' }, slots })
+    expect(w.get('.tor-detail-header-top [role="toolbar"]').text()).toBe('⋮')
+    expect(w.find('.tor-detail-header-titlerow [role="toolbar"]').exists()).toBe(false)
+    expect(w.get('header').classes()).not.toContain('tor-detail-header-inline')
+  })
+
+  it('the source pins: the inline title row is a grid, the text and the meta in its first column, the actions at the end of its second', () => {
+    const row = /\.tor-detail-header-inline \.tor-detail-header-titlerow\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(row).toMatch(/display:\s*grid/)
+    expect(row).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/)
+    expect(row).toMatch(/'text actions'\s*'meta actions'/)
+    expect(row).toMatch(/align-items:\s*start/)
+    expect(CSS).toMatch(/\.tor-detail-header-inline \.tor-detail-header-actions\s*\{[^}]*grid-area:\s*actions/)
+    expect(CSS).toMatch(/\.tor-detail-header-inline \.tor-detail-header-actions\s*\{[^}]*justify-self:\s*end/)
+    // the compact tier's one rule is unchanged, and the breakpoints stay 640 only
+    expect([...CSS.matchAll(/@media\s*\([^)]*\)/g)].map((m) => m[0])).toEqual(['@media (max-width: 640px)'])
+  })
+})

@@ -472,6 +472,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
     <div class="card-head">
       <TorPaneHeader
         :level="2"
+        inset="none"
         :title="COPY.cardTitle"
         class="topic-head"
         data-testid="detection-policy-title"

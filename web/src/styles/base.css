@@ -472,6 +472,32 @@ a:hover {
   animation: tor-spin 0.9s linear infinite;
 }
 
+/* THE INVALID FIELD (add-ui-page-anatomy task 5, the anatomy's closeout;
+ * the opus UI review of lane F, items 2 and 5): ONE house rule for a
+ * field its host marks invalid. The mark is aria-invalid (what assistive
+ * tech reads, and what the forms already set), the paint is the danger
+ * border: a text input or a native select marked invalid wears
+ * --color-intent-danger-text on its border, over its idle colour and over
+ * a focus colour of its host's (the error is the stronger fact; the focus
+ * RING above is an outline and shows as ever). Five Settings forms carried
+ * five hand copies of this rule, each on its own input class; they read
+ * this one now, pixel for pixel (invalidFieldLaw.spec.ts pins the rule
+ * here and no copy back).
+ *
+ * A textarea is NOT in the selector: the one textarea marked invalid
+ * today (RegexField's) paints no border of its own (transparent: its box
+ * paints for it), and this rule must not turn a frame red inside that
+ * box. A Naive select carries the mark on its root (.n-select), whose
+ * border the .n-base-selection__border layer paints: the second rule
+ * reaches it; Naive's inner input carries no border, so a mark passed
+ * through input-props paints nothing twice. */
+:is(input:not([type='checkbox']):not([type='radio']), select)[aria-invalid='true'] {
+  border-color: var(--color-intent-danger-text);
+}
+.n-select[aria-invalid='true'] .n-base-selection__border {
+  border-color: var(--color-intent-danger-text);
+}
+
 /* Vue <Transition> presets (§6.2 reveal tier), shipped as classes so
  * every surface says `name="tor-fade|tor-rise|tor-pop"` and
  * `<TransitionGroup name="tor-move">`: enter 200ms opacity + the

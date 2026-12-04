@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
  * The TorListRow section: the slot container in its hosts' forms. The
- * case row (two lines: status, index and name over the fn: line and the
- * counts), the defect row (the tall variant: the id chip, the state and
- * the age over the title, the owner's id-first order), the one-line
+ * case row (two lines with `hang`: status, index and name over the fn:
+ * line and the counts, the status and the index a lead column over both
+ * lines), the defect row (the tall variant: the id chip, the state and
+ * the age over the title, the owner's id-first order), the hang on a
+ * tall row (the closeout's combination: the tall floor wins), the one-line
  * canonical row, selection (the shared band and the status accent), the
  * narrow List form's hairline, the link row, and the table form
  * (`as="tr"`: the host's own cells, and the named slots as cells). Pure
@@ -87,16 +89,17 @@ const STATUS_COLOR: Record<string, string> = {
   >
     <h2>TorListRow</h2>
     <p class="sec-note">
-      A slot container with no fixed order and no fixed line form: the host assigns each slot to a line through the lines recipe. Two heights: 34px one-line (as="tr", --tor-row-height) and the 36px two-line floor; the tall variant is the defect row's 52px (44 at 640).
+      A slot container with no fixed order and no fixed line form: the host assigns each slot to a line through the lines recipe. Two heights: 34px one-line (as="tr", --tor-row-height) and the 36px two-line floor; the tall variant is the defect row's 52px (44 at 640); hang makes the parts before the title a lead column over both lines (a 38px floor with its air between rows), and on a tall row the tall floor wins.
     </p>
 
     <div class="demos">
       <div class="demo">
-        <h3>The case row (the Workspace master): status, index, title over the fn: line and the counts; line 1 selected</h3>
+        <h3>The case row (the Workspace master, with hang): status, index, title over the fn: line and the counts, the status and the index one lead column over both lines; line 1 selected</h3>
         <ul class="list">
           <TorListRow
             v-for="c in CASES"
             :key="c.id"
+            hang
             :lines="CASE_LINES"
             :selected="c.id === selectedCase"
             :style="{ '--tor-row-accent': STATUS_COLOR[c.status] }"
@@ -152,6 +155,37 @@ const STATUS_COLOR: Record<string, string> = {
             </template>
             <template #title>
               <span class="sg-title">{{ d.title }}</span>
+            </template>
+          </TorListRow>
+        </ul>
+      </div>
+      <div class="demo">
+        <h3>The hang on a tall row (hang + variant="tall"): the tall floor wins (52px; 44px at 640 and below), the lead column and the inset kept; a lead slot the host leaves out (the index) hangs nothing</h3>
+        <ul class="list">
+          <TorListRow
+            v-for="c in CASES.slice(0, 2)"
+            :key="c.id"
+            hang
+            variant="tall"
+            :lines="[['status', 'id', 'title'], ['meta', 'counts']]"
+          >
+            <template #status>
+              <span class="sicon">
+                <PreactIsland
+                  class="sicon-svg"
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: c.status }"
+                />
+              </span>
+            </template>
+            <template #title>
+              {{ c.name }}
+            </template>
+            <template #meta>
+              {{ c.fn }}
+            </template>
+            <template #counts>
+              <span class="sg-count tor-nums">{{ c.runs }} run</span>
             </template>
           </TorListRow>
         </ul>

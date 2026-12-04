@@ -550,15 +550,15 @@ describe('the fix round: the bar\\u2019s promise and the two P2 geometry pins', 
     expect(css).not.toMatch(/\.ov-sec \{[^}]*flex-direction:\s*column/)
   })
 
-  it('P2-1: the right pane\\u2019s h2 hangs into the gutter by the primitive\\u2019s own inline padding, flush with the body (source law)', () => {
+  it('P2-1: the right pane\\u2019s h2 sits at the pane\\u2019s content edge by the primitive\\u2019s own inset="edge", flush with the body (source law; task 5 retired the negative-margin hang)', () => {
     const css = src('components/defects/overview/DefectsOverview.vue')
     const pane = css.slice(css.indexOf('.ov {'), css.indexOf('}', css.indexOf('.ov {')))
     expect(pane).toContain('padding: var(--tor-space-4) var(--tor-space-5) var(--tor-space-6)')
-    const i = css.indexOf('.ov-head {')
-    expect(i).toBeGreaterThan(-1)
-    const block = css.slice(i, css.indexOf('}', i))
-    expect(block).toContain('margin-inline: calc(-1 * var(--tor-space-3))')
-    // the primitive itself is untouched: the reach never reaches into its rows
+    const head = /<TorPaneHeader[^>]*>/.exec(css)?.[0] ?? ''
+    expect(head).toMatch(/inset="edge"/)
+    // no host compensation: neither the hang's negative margin nor a reach into the primitive's rows
+    expect(css).not.toContain('.ov-head {')
+    expect(css).not.toMatch(/margin-inline:\s*calc\(-1 \* var\(--tor-space-3\)\)/)
     expect(css).not.toContain('tor-pane-header-titlerow')
   })
 

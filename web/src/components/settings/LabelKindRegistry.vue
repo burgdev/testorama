@@ -229,6 +229,7 @@ async function onDrop(i: number) {
         <TorPaneHeader
           id="lk-h"
           :level="2"
+          inset="none"
           title="Label kinds"
         />
         <p class="hint">

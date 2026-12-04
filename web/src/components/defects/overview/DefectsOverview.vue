@@ -125,9 +125,9 @@ const virgin = computed(
          or count: the Workspace right-pane law); the hand .ov-title at
          lg is gone (L27's .ov-title finding) -->
     <TorPaneHeader
-      class="ov-head"
       title="Overview"
       :level="2"
+      inset="edge"
     />
     <p class="ov-sub">
       Every number opens the list it counts.
@@ -336,15 +336,13 @@ const virgin = computed(
 }
 /* THE HEAD AND THE SECTIONS ARE THE PRIMITIVES' (TorPaneHeader level
    2, TorSection): the host paints no title rule of its own (L27) */
-/* the head's title row carries the primitive's own 12px inline padding
-   (the report's titleblock, there to meet the list rows' inset); inside
-   this pane's 20px inset it pushed the h2 12px PAST the body's left
-   edge (the UI review's P2-1). The head hangs into the pane's gutter by
-   that padding, the tab strip's own bleed idiom, so the h2's first
-   glyph and the facts line share one x */
-.ov-head {
-  margin-inline: calc(-1 * var(--tor-space-3));
-}
+/* the head sits at the pane's content edge through the primitive's own
+   `inset="edge"` (the primitive's 12px is the list pane's, there to meet
+   the rows' inset; inside this pane's 20px inset it pushed the h2 12px
+   PAST the body's left edge, the UI review's P2-1): the h2's first glyph
+   and the facts line share one x. The prop since the anatomy's closeout
+   (task 5); until then the head hung into the pane's gutter by a negative
+   margin */
 .ov-sub {
   margin: calc(-1 * var(--tor-space-2)) 0 0; /* tighten under the title */
   color: var(--color-text-muted);

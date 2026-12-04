@@ -18,9 +18,20 @@
  * THE TITLE WRAPS (overflow-wrap: anywhere): a case's name is read
  * whole, never clamped (the Detail master's rule).
  *
+ * THE ROWS (task 5, the closeout; the opus UI review of lane A2's round
+ * 2, item 4): level 1 (and level 2 WITH a back link) is the top row, the
+ * back link at the left and the actions at the right, over the title
+ * row. At LEVEL 2 WITHOUT `back` the actions JOIN THE TITLE ROW, at the
+ * right of the title's line and over the meta's: in a split's right pane
+ * the top row held the menu alone, about 25px of chrome between the
+ * pane's pager row and the h2, where the hand head had the menu at the
+ * end of the title row (its flex-start: the actions' top at the title
+ * line's top). The title row is then a grid: the text and the meta in
+ * the first column, the actions in the second.
+ *
  * The spacing below the header is --tor-space-4, as TorPageHeader's.
  */
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import TorStatusChip from '@/components/ui/TorStatusChip.vue'
@@ -43,6 +54,10 @@ const props = withDefaults(
   { id: undefined, kind: undefined, status: undefined, back: undefined, level: 1 },
 )
 
+/** at level 2 without `back` the actions join the title row (no top row
+ *  for the menu alone); with a back link, or at level 1, the top row stays */
+const actionsInline = computed(() => props.level === 2 && !props.back)
+
 onMounted(() => {
   if (import.meta.env.DEV && props.id && !props.kind) {
     console.warn(`[TorDetailHeader] id "${props.id}" without kind: the chip needs both (AGENTS.md rule 7); rendering no id`)
@@ -53,10 +68,10 @@ onMounted(() => {
 <template>
   <header
     class="tor-detail-header"
-    :class="{ 'tor-detail-header-l2': level === 2 }"
+    :class="{ 'tor-detail-header-l2': level === 2, 'tor-detail-header-inline': actionsInline && $slots.actions }"
   >
     <div
-      v-if="back || $slots.actions"
+      v-if="back || ($slots.actions && !actionsInline)"
       class="tor-detail-header-top"
     >
       <RouterLink
@@ -108,6 +123,14 @@ onMounted(() => {
         class="tor-detail-header-meta"
       >
         <slot name="meta" />
+      </div>
+      <div
+        v-if="$slots.actions && actionsInline"
+        class="tor-detail-header-actions"
+        role="toolbar"
+        :aria-label="`${title} actions`"
+      >
+        <slot name="actions" />
       </div>
     </div>
     <div
@@ -180,6 +203,29 @@ onMounted(() => {
 .tor-detail-header-meta {
   margin-top: var(--tor-space-2);
   min-width: 0;
+}
+/* THE INLINE ACTIONS (level 2 without `back`): the title row is a grid,
+ * the text and the meta in its first column and the actions in its
+ * second, at the right of the title's line and over the meta's, their
+ * top at the title line's top (the hand head's flex-start) */
+.tor-detail-header-inline .tor-detail-header-titlerow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'text actions'
+    'meta actions';
+  column-gap: var(--tor-space-2);
+  align-items: start;
+}
+.tor-detail-header-inline .tor-detail-header-text {
+  grid-area: text;
+}
+.tor-detail-header-inline .tor-detail-header-meta {
+  grid-area: meta;
+}
+.tor-detail-header-inline .tor-detail-header-actions {
+  grid-area: actions;
+  justify-self: end;
 }
 .tor-detail-header-tabs {
   margin-top: var(--tor-space-3);

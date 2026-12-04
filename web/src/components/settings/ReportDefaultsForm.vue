@@ -474,6 +474,7 @@ function moveTab(i: number, dir: -1 | 1) {
     <div class="head">
       <TorPaneHeader
         :level="2"
+        inset="none"
         title="Report defaults"
       />
       <p class="hint">
@@ -895,9 +896,6 @@ function moveTab(i: number, dir: -1 | 1) {
   margin: 0;
   font-size: var(--tor-text-xs);
   color: var(--color-intent-danger-text);
-}
-.cname[aria-invalid='true'] {
-  border-color: var(--color-intent-danger-text);
 }
 /* the custom-hierarchy editor (report-v3): definition rows with their
  * level chain — the same chip/control rhythm as the tabs editor above */

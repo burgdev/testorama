@@ -17,11 +17,16 @@
  * (34 at the root, 32 inside .tor-type-v1), for `as="tr"` in a List
  * table at 1024 and up (dense reads the compact height token when the
  * ladder grows one; today it has none, so dense reads the same); the
- * TWO-LINE height, a 36px floor with a measured pitch of 38px, the
- * Cases row's geometry (CasesView.vue:1910, :402, :406). A taller
- * two-line row is the `tall` variant (52px, 44px at 640 and below: the
- * defect row's, RegistryRow.vue:577 and :880, the owner's ask 9), never
- * a min-height in the host file (L30's CSS arm).
+ * TWO-LINE height, a 36px floor with a measured pitch of 38px: the
+ * List tables' narrow forms (Test runs' and Milestones', with
+ * `separated`; the case row wore it in lane A2's round 0 and moved to
+ * the hang). A taller two-line row is the `tall` variant (52px, 44px at
+ * 640 and below: the defect row's, RegistryRow.vue:577 and :880, the
+ * owner's ask 9), never a min-height in the host file (L30's CSS arm).
+ * THE TWO COMBINE: a tall hanging row reads the TALL floor (52, 44 at
+ * 640 and below) with the hang's lead column and inset, since the tall
+ * rules follow the hang's (task 5, the A2 code review's item 2: the
+ * combination was unspecified and silently read 38).
  *
  * THE TIER SWITCH IS THE LIST TABLES' ONLY: below 1024 a List table's
  * body renders as the two-line `as="li"` form with hairline
@@ -48,7 +53,11 @@
  * BETWEEN ROWS: the 38px floor, and a --tor-space-1 inset above and below
  * the lines, so a row's second line sits nearer its own title than the
  * next row's. A recipe whose title leads line 1, or that has no title
- * on line 1, has nothing to hang and renders the plain form.
+ * on line 1, has nothing to hang and renders the plain form. A LEAD
+ * SLOT THE HOST DOES NOT PROVIDE hangs nothing (task 5, the A2 code
+ * review's item 1: the lead rendered an empty part, a stray 4px, for a
+ * slot left out; the lines' guard is the lead's too), and a lead of no
+ * provided part is no lead: the row renders the plain form.
  *
  * A11Y: the row's accessible name separates its parts: each part is
  * its own element and the root is labelled by the parts in VISUAL
@@ -78,7 +87,7 @@ const props = withDefaults(
     as?: 'li' | 'tr'
     /** the recipe: one or two lines of slot names, in visual order */
     lines?: readonly (readonly TorListRowSlot[])[]
-    /** default: the Cases row's geometry; tall: the defect row's (52 / 44 at 640) */
+    /** default: the 36px two-line floor (the List tables' narrow forms); tall: the defect row's (52 / 44 at 640), over the hang's floor too when both are set */
     variant?: 'default' | 'tall'
     /** the narrow List form's hairline between rows (border-subtle) */
     separated?: boolean
@@ -112,11 +121,16 @@ const lead = computed<readonly TorListRowSlot[]>(() => {
   if (!props.hang || !twoLine.value) return []
   const first = recipe.value[0]!
   const at = first.indexOf('title')
-  return at > 0 ? first.slice(0, at) : []
+  // only the parts the host provides hang: a slot left out is no part
+  // (no empty element, no gap in the lead column)
+  return at > 0 ? first.slice(0, at).filter((s) => slots[s]) : []
 })
-/** line 1 without the lead (the hanging form's first grid row) */
+/** the title's place on line 1 (the lead is everything before it) */
+const titleAt = computed(() => recipe.value[0]!.indexOf('title'))
+/** line 1 without the lead (the hanging form's first grid row): from the
+ *  title on, so a lead slot the host left out is not carried back in */
 const leadless = computed<readonly TorListRowSlot[]>(() =>
-  lead.value.length ? recipe.value[0]!.slice(lead.value.length) : recipe.value[0]!,
+  lead.value.length ? recipe.value[0]!.slice(titleAt.value) : recipe.value[0]!,
 )
 
 /** the lines as rendered: the hanging form's first line is line 1
@@ -249,15 +263,9 @@ const cls = computed(() => ({
 .tor-list-row:hover {
   background: var(--color-row-bg-hover);
 }
-/* THE TWO-LINE HEIGHT: the Cases row's floor */
+/* THE TWO-LINE HEIGHT: the 36px floor (the List tables' narrow forms) */
 .tor-list-row.is-two-line {
   min-height: 36px;
-}
-/* THE TALL VARIANT: the defect row's two lines (52px; 44px at 640 and
- * below, the owner's ask 9), a primitive-owned height, never the
- * host's min-height */
-.tor-list-row.tor-list-row-tall {
-  min-height: 52px;
 }
 /* the narrow List form's hairline between rows; the first row of a
  * list wears none */
@@ -286,6 +294,14 @@ const cls = computed(() => ({
   min-height: 38px;
   padding-top: var(--tor-space-1);
   padding-bottom: var(--tor-space-1);
+}
+/* THE TALL VARIANT: the defect row's two lines (52px; 44px at 640 and
+ * below, the owner's ask 9), a primitive-owned height, never the
+ * host's min-height. AFTER the hang's rule on purpose: equal
+ * specificity, so a tall HANGING row reads the tall floor (the taller
+ * one wins) and keeps the hang's lead column and inset */
+.tor-list-row.tor-list-row-tall {
+  min-height: 52px;
 }
 .tor-list-row-lead {
   grid-column: 1;
@@ -371,9 +387,11 @@ const cls = computed(() => ({
   font-size: var(--tor-text-min);
 }
 @media (max-width: 640px) {
+  /* the compact tall row: the tighter INLINE inset only (its block inset
+   * is none today, and a hanging row keeps its air above and below) */
   .tor-list-row.tor-list-row-tall {
     min-height: 44px;
-    padding: 0 var(--tor-space-2);
+    padding-inline: var(--tor-space-2);
   }
 }
 </style>

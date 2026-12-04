@@ -137,8 +137,8 @@ function isActive(key: string): boolean {
         <template v-if="current">
           <TorPaneHeader
             :level="2"
+            inset="none"
             :title="current.label"
-            class="topic-head"
           />
           <p class="topic-desc">
             {{ current.desc }}
@@ -221,13 +221,11 @@ function isActive(key: string): boolean {
   overflow-y: auto;
   padding: var(--tor-space-6) var(--tor-space-8) var(--tor-space-10);
 }
-/* THE TOPIC HEAD (TorPaneHeader level 2): the title row carries no inset
-   inside the pane (the primitive's 12px is the list pane's, there to
-   meet the rows' inset); zeroed, the h2's first glyph, the description
-   and the sections below share one x */
-.topic-head :deep(.tor-pane-header-titlerow) {
-  padding: 0;
-}
+/* THE TOPIC HEAD (TorPaneHeader level 2) carries `inset="none"`: the
+   pane has its own inset, so the h2's first glyph, the description and
+   the sections below share one x. The primitive's own prop since the
+   anatomy's closeout (task 5); until then this file zeroed the title row
+   through :deep */
 .topic-desc {
   margin: var(--tor-space-1) 0 0;
   font-size: var(--tor-text-sm);

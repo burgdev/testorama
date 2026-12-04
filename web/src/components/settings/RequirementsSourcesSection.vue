@@ -186,6 +186,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
           <TorPaneHeader
             id="rs-h"
             :level="2"
+            inset="none"
             title="Traceability sources"
           />
           <p class="hint">

@@ -143,3 +143,34 @@ describe('TorPaneHeader: the count line and the source pins', () => {
     expect(CSS).not.toMatch(/text-transform/)
   })
 })
+
+describe('TorPaneHeader: the inset (task 5: the three postures the tree holds, each host keeping its pixels)', () => {
+  it('`pane` by default: no inset class (the masters\' 4/12/8 stays on the title row)', async () => {
+    const w = await mountHeader({ props: { title: 'Test cases', level: 2 } })
+    expect(w.get('header').classes()).not.toContain('tor-pane-header-inset-edge')
+    expect(w.get('header').classes()).not.toContain('tor-pane-header-inset-none')
+    const pane = await mountHeader({ props: { title: 'Test cases', level: 2, inset: 'pane' } })
+    expect(pane.get('header').classes()).not.toContain('tor-pane-header-inset-edge')
+    expect(pane.get('header').classes()).not.toContain('tor-pane-header-inset-none')
+  })
+
+  it('`edge` wears its class alone (the sides dropped, the block rhythm kept); `none` wears its own (no inset at all)', async () => {
+    const edge = await mountHeader({ props: { title: 'Overview', level: 2, inset: 'edge' } })
+    expect(edge.get('header').classes()).toContain('tor-pane-header-inset-edge')
+    expect(edge.get('header').classes()).not.toContain('tor-pane-header-inset-none')
+    const none = await mountHeader({ props: { title: 'Appearance', level: 2, inset: 'none' } })
+    expect(none.get('header').classes()).toContain('tor-pane-header-inset-none')
+    expect(none.get('header').classes()).not.toContain('tor-pane-header-inset-edge')
+  })
+
+  it('the source pins: edge drops the sides of both rows, none drops all of both, and both follow the compact block so they hold at 640 and below', () => {
+    const edge = /\.tor-pane-header\.tor-pane-header-inset-edge \.tor-pane-header-top,\s*\.tor-pane-header\.tor-pane-header-inset-edge \.tor-pane-header-titlerow\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(edge).toMatch(/padding-inline:\s*0/)
+    const none = /\.tor-pane-header\.tor-pane-header-inset-none \.tor-pane-header-top,\s*\.tor-pane-header\.tor-pane-header-inset-none \.tor-pane-header-titlerow\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(none).toMatch(/padding:\s*0/)
+    const compact = CSS.indexOf('@media (max-width: 640px)')
+    expect(compact).toBeGreaterThan(0)
+    expect(CSS.indexOf('.tor-pane-header-inset-edge .tor-pane-header-top')).toBeGreaterThan(compact)
+    expect(CSS.indexOf('.tor-pane-header-inset-none .tor-pane-header-top')).toBeGreaterThan(compact)
+  })
+})

@@ -30,9 +30,9 @@ the files a view's `rows` names). A counter roll-up is a `<dl>` or
 | `dense` | `boolean` | `false` | the compact height when the ladder grows one; today the same height (the contract's own else) |
 | `as` | `'li' \| 'tr'` | `'li'` | `tr` renders the named slots as `td` cells, or the host's own cells verbatim through the default slot |
 | `lines` | `readonly (readonly Slot[])[]` | none | the recipe: one or two arrays of slot names in VISUAL order (the binding, below) |
-| `variant` | `'default' \| 'tall'` | `'default'` | `tall` is the defect row's two-line variant (the chapter's heights) |
+| `variant` | `'default' \| 'tall'` | `'default'` | `tall` is the defect row's two-line variant (the chapter's heights); with `hang` the tall floor wins (below) |
 | `separated` | `boolean` | `false` | the narrow List form's hairline between rows (`--color-border-subtle`) |
-| `hang` | `boolean` | `false` | two-line rows: the parts line 1 places BEFORE the title (the case row's status and index) hang in a lead column spanning both lines, so line 2 starts at the title's x; the hanging row wears the chapter's two-line geometry with its air between rows (the heights, below). A recipe whose title leads line 1, or has no title there, has nothing to hang and renders the plain form |
+| `hang` | `boolean` | `false` | two-line rows: the parts line 1 places BEFORE the title (the case row's status and index) hang in a lead column spanning both lines, so line 2 starts at the title's x; the hanging row wears the chapter's two-line geometry with its air between rows (the heights, below). A recipe whose title leads line 1, or has no title there, has nothing to hang and renders the plain form. A lead slot the host does not provide hangs nothing (no empty part, no gap in the lead column), and a lead of no provided part is no lead: the plain form |
 
 | Slot | Reads |
 |---|---|
@@ -82,6 +82,7 @@ The two hosts' bindings, as the styleguide shows them:
 | two lines, `default` | a floor of 36px; the pitch measures 37px in the styleguide and 36.25px in a host (the lines at the table's leading, `--tor-lh-table`); with `separated` each row after the first is 1px taller (the hairline): Test runs' narrow rows read 41.7px with it (the review's measurement, 20 gaps of 41 to 42) | the List tables' narrow `as="li"` forms, all with `separated`: Test runs (`TestRunTable.vue:758`, `RunListRow.vue:118`, `TestRunGroupedList.vue:431`) and Milestones (`MilestonesTable.vue:746`). The case row wore this form in the anatomy lane's round 0 and moved to `hang` (the row below): its second line read nearer the next row's title than its own |
 | two lines, `hang` | a floor of 38px and a `--tor-space-1` inset above and below the lines: the pitch measures 43.73px at 390, 820 and 1440 (two lines at the table's leading, 17.55 and 16.19, the 2px between them, the 8px of inset), with 8px of air between two rows against the 2px inside one | the case row since the anatomy lane A2's fix round (the hand row measured 39.5 with its boxes touching; the plain two-line form measured 36.25 and read as a log, its second line nearer the next row's title than its own). The List tables' narrow rows keep `default` + `separated` |
 | two lines, `variant="tall"` | 52px; 44px at 640 and below | the defect row (`RegistryRow.vue:577`, `:880`; the 44px is the owner's ask 9) |
+| two lines, `hang` + `variant="tall"` | the tall floor wins: 52px; 44px at 640 and below, with the hang's lead column and its `--tor-space-1` inset (the tall rules follow the hang's, at equal specificity; the compact tall rule touches the inline inset only) | no host today (the anatomy's closeout, from lane A2's code review: the combination was unspecified and silently read 38); the styleguide shows it |
 
 `dense` reads the compact height token when the ladder grows one; the
 ladder has none today, so a dense row reads the same height.

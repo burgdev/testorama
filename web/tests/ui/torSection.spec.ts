@@ -57,6 +57,13 @@ describe('TorSection: the heading and the count', () => {
     expect(mountSection().find('.tor-section-aside').exists()).toBe(false)
   })
 
+  it('task 5: the head\'s 28px floor is the aside\'s: the head wears has-aside only with an aside (a plain heading\'s head is its line alone)', () => {
+    expect(mountSection({}, { aside: '<button type="button">Show all</button>' }).get('.tor-section-head').classes()).toContain('has-aside')
+    expect(mountSection().get('.tor-section-head').classes()).not.toContain('has-aside')
+    // the count badge is no aside: a heading with a count alone keeps the line
+    expect(mountSection({ count: 3 }).get('.tor-section-head').classes()).not.toContain('has-aside')
+  })
+
   it('the card frame is opt-in', () => {
     expect(mountSection({ card: true }).get('section').classes()).toContain('tor-section-card')
     expect(mountSection().get('section').classes()).not.toContain('tor-section-card')
@@ -113,5 +120,12 @@ describe('TorSection: the source pins', () => {
     // the rule between two plain sections sits centred: the space-4 above every following section, the same again under the rule
     expect(CSS).toMatch(/\.tor-section \+ \.tor-section\s*\{[^}]*margin-top:\s*var\(--tor-space-4\)/)
     expect(CSS).toMatch(/\.tor-section:not\(\.tor-section-card\) \+ \.tor-section:not\(\.tor-section-card\)\s*\{[^}]*padding-top:\s*var\(--tor-space-4\)/)
+  })
+
+  it('task 5: the source pins: the floor (28px) is declared on the head WITH an aside only, never on the head itself', () => {
+    const head = /\.tor-section-head\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(head).not.toMatch(/min-height/)
+    const withAside = /\.tor-section-head\.has-aside\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(withAside).toMatch(/min-height:\s*28px/)
   })
 })

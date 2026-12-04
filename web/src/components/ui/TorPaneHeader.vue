@@ -23,6 +23,18 @@
  * rides here as it does on TorPageHeader). Level 2 never repeats level
  * 1's count: the host's law.
  *
+ * THE INSET (`inset`, task 5; the opus UI review of lane F's round 1,
+ * R1: three hosts compensated the title row's 12px): `pane` (the
+ * default) is the masters' 4 above, 12 at the sides, 8 below, meeting
+ * the list rows' inset in a flush pane; `edge` drops the 12 at the sides
+ * so the head sits at its container's content edge, its block rhythm kept
+ * (a pane with a gutter of its own: the Defects overview, which hung the
+ * head into its pane's gutter by that padding); `none` drops all of it
+ * (a container that supplies the gutter and the spacing itself: a card's
+ * topic head, the Settings topics, which zeroed the title row through
+ * :deep). The three are the tree's three postures; each host keeps its
+ * pixels.
+ *
  * THE VERB: the back link and the nav slot's verb buttons wear one
  * rule (the report's .rp-back: secondary, sm/500, a 28px minimum). A
  * host verb adds `class="tor-pane-header-verb"` to its button; the
@@ -51,6 +63,11 @@ const props = defineProps<{
   back?: { label: string; to: RouteLocationRaw }
   /** the one TorLiveDot (spring pulse) before the actions */
   live?: boolean
+  /** the inset the rows carry: `pane` the masters' 4/12/8 (meets the list
+   *  rows' inset); `edge` none at the sides, the block rhythm kept (a pane
+   *  with a gutter of its own); `none` no inset at all (a container that
+   *  supplies the gutter and the spacing: a card's topic head) */
+  inset?: 'pane' | 'edge' | 'none'
 }>()
 
 const slots = useSlots()
@@ -76,7 +93,11 @@ const inlineLive = computed(() => Boolean(props.live && props.level === 2 && !ha
 <template>
   <header
     class="tor-pane-header"
-    :class="{ 'tor-pane-header-l2': level === 2 }"
+    :class="{
+      'tor-pane-header-l2': level === 2,
+      'tor-pane-header-inset-edge': inset === 'edge',
+      'tor-pane-header-inset-none': inset === 'none',
+    }"
   >
     <div
       v-if="topRenders"
@@ -249,5 +270,18 @@ const inlineLive = computed(() => Boolean(props.live && props.level === 2 && !ha
     padding: 2px var(--tor-space-1);
     gap: var(--tor-space-1);
   }
+}
+/* THE INSET (`inset`): `pane` is the masters' 4/12/8 above; `edge` drops
+ * the 12 at the sides (the head at its container's content edge, its
+ * block rhythm kept); `none` drops all of it (the host's container
+ * supplies the gutter and the spacing). After the compact block on
+ * purpose, and one class heavier, so each holds at every tier */
+.tor-pane-header.tor-pane-header-inset-edge .tor-pane-header-top,
+.tor-pane-header.tor-pane-header-inset-edge .tor-pane-header-titlerow {
+  padding-inline: 0;
+}
+.tor-pane-header.tor-pane-header-inset-none .tor-pane-header-top,
+.tor-pane-header.tor-pane-header-inset-none .tor-pane-header-titlerow {
+  padding: 0;
 }
 </style>

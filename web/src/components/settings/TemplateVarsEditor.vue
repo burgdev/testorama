@@ -173,6 +173,7 @@ function removeCopy(v: TemplateVar): string {
     <div class="head">
       <TorPaneHeader
         :level="2"
+        inset="none"
         title="Template variables"
       />
       <p class="hint">

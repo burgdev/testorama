@@ -219,6 +219,7 @@ async function reconcile(): Promise<void> {
       <div>
         <TorPaneHeader
           :level="2"
+          inset="none"
           title="Link types"
         />
         <p class="hint">
@@ -494,9 +495,6 @@ export default { name: 'LinkTypesEditor' }
   color: var(--color-intent-danger-text);
   font-size: var(--tor-text-xs);
   white-space: nowrap;
-}
-input[aria-invalid='true'] {
-  border-color: var(--color-intent-danger-text);
 }
 .loading {
   color: var(--color-text-muted);

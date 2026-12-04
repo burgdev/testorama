@@ -844,16 +844,12 @@ export default { name: 'SettingsView' }
 }
 
 /* THE TOPIC HEADS (TorPaneHeader level 2, rendered by each topic
-   component): the title row carries no inset inside a Settings topic.
-   The primitive's 12px is the pane's (there to meet the list rows'
-   inset); a topic is a card, three of them with a 16px inset of their
-   own, so the head is neither hung (the Defects overview's bleed would
-   push the glyph 12px past a padded card's content edge) nor padded:
-   zeroed, the h2's first glyph and the rows below share one x in every
-   topic, and the heading sits where the hand h2 did */
-.settings-body :deep(.tor-pane-header-titlerow) {
-  padding: 0;
-}
+   component) carry `inset="none"`: a topic is a card, three of them with
+   a 16px inset of their own, so the head is neither hung nor padded, the
+   h2's first glyph and the rows below share one x in every topic, and
+   the heading sits where the hand h2 did. The primitive's own prop since
+   the anatomy's closeout (task 5); until then this file zeroed the title
+   row through :deep */
 
 /* the left nav: the scope caption + topics, then My account */
 .settings-nav {

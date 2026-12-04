@@ -4,8 +4,9 @@
  * the back link "‹ Test cases", the wrapping title, the CASE- chip with
  * the full id in title, the lowercase status chip inline, the meta line,
  * one primary action and the more menu, the tabs with count badges),
- * in a pane (level 2: the defect detail), and the forms without an id.
- * Pure fixtures.
+ * in a pane (level 2: the defect detail, with its back link; the case
+ * detail embedded in a split's right pane, without one, its actions on
+ * the title row), and the forms without an id. Pure fixtures.
  */
 import TorDetailHeader from '@/components/ui/TorDetailHeader.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
@@ -124,6 +125,33 @@ const LONG_TITLE =
         </template>
         <template #meta>
           <TorMetaLine :items="DEFECT_META" />
+        </template>
+      </TorDetailHeader>
+    </div>
+
+    <h3>Level 2 without a back link (the case detail embedded in the split's right pane): the actions join the title row, no row for the menu alone</h3>
+    <div class="pane">
+      <TorDetailHeader
+        :id="FIXTURE_IDS.case"
+        title="api/login/timeout waits for the card form"
+        kind="case"
+        :status="{ key: 'failed' }"
+        :level="2"
+      >
+        <template #actions>
+          <button
+            type="button"
+            class="tor-btn ghost small"
+          >
+            Assign me
+          </button>
+          <TorToolbarMore
+            label="Case, more actions"
+            :items="CASE_MORE"
+          />
+        </template>
+        <template #meta>
+          <TorMetaLine :items="CASE_META" />
         </template>
       </TorDetailHeader>
     </div>

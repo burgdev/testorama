@@ -166,6 +166,44 @@ describe('TorListRow: the hang (line 2 starts under the title; off by default)',
     expect(w.get('.tor-list-row-lead .tor-list-row-status').attributes('id')).toBe(ids[0])
   })
 
+  it('task 5 (the A2 code review, item 1): a lead slot the host does not provide hangs nothing: no empty part, no stray gap; the lead is the provided parts only', () => {
+    // the Cases tree leaf has no index: status, title, meta, counts
+    const w = mountRow({ props: { lines: CASE, hang: true }, slots: only('status', 'title', 'meta', 'counts') })
+    expect(w.find('.tor-list-row-id').exists()).toBe(false)
+    expect(w.get('.tor-list-row-lead').findAll('.tor-list-row-part')).toHaveLength(1)
+    expect(w.find('.tor-list-row-lead .tor-list-row-status').exists()).toBe(true)
+    expect(lines(w)).toEqual([['title'], ['meta', 'counts']])
+    expect(w.findAll('.tor-list-row-part')).toHaveLength(4)
+    // a left-out slot still follows on line 1 after the title, never back in the lead
+    const tail = mountRow({ props: { lines: [['status', 'id', 'title'], ['meta']], hang: true }, slots: only('status', 'title', 'meta', 'actions') })
+    expect(lines(tail)).toEqual([['title', 'actions'], ['meta']])
+    expect(tail.get('.tor-list-row-lead').findAll('.tor-list-row-part')).toHaveLength(1)
+  })
+
+  it('task 5 (the A2 code review, item 1): a lead of no provided part is no lead: the row hangs nothing and renders the plain form', () => {
+    const w = mountRow({ props: { lines: CASE, hang: true }, slots: only('title', 'meta', 'counts') })
+    expect(w.find('.tor-list-row-lead').exists()).toBe(false)
+    expect(w.get('li').classes()).not.toContain('tor-list-row-hang')
+    expect(lines(w)).toEqual([['title'], ['meta', 'counts']])
+  })
+
+  it('task 5 (the A2 code review, item 2): the tall rules follow the hang\'s, so a tall hanging row reads the tall floor with its lead and inset; the compact tall rule touches the inline inset only', () => {
+    const plain = CSS.indexOf('.tor-list-row.is-two-line {')
+    const hang = CSS.indexOf('.tor-list-row-hang.is-two-line {')
+    const tall = CSS.indexOf('.tor-list-row.tor-list-row-tall {')
+    expect(plain).toBeGreaterThan(0)
+    expect(hang).toBeGreaterThan(plain)
+    expect(tall).toBeGreaterThan(hang)
+    // the hang's floor and inset are declared once, in its own rule
+    const hangRule = /\.tor-list-row-hang\.is-two-line\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(hangRule).toMatch(/min-height:\s*38px/)
+    const compact = /@media \(max-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    expect(compact).toMatch(/\.tor-list-row\.tor-list-row-tall\s*\{[^}]*min-height:\s*44px/)
+    expect(compact).toMatch(/\.tor-list-row\.tor-list-row-tall\s*\{[^}]*padding-inline:\s*var\(--tor-space-2\)/)
+    // not the shorthand: a hanging row keeps its air above and below at the compact tier
+    expect(compact).not.toMatch(/\.tor-list-row\.tor-list-row-tall\s*\{[^}]*\spadding:\s/)
+  })
+
   it('the source pins: the hanging form is a two-column grid, the lead spans both rows, the 38px floor and the inset are the primitive\'s', () => {
     const hang = /\.tor-list-row-hang\.is-two-line\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
     expect(hang).toMatch(/display:\s*grid/)
