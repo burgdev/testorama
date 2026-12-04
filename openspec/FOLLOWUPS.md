@@ -5084,3 +5084,22 @@ round 5 (2e7314cd) of fix round 4 dispatched beside the two GLM
 fallback reviewers already on it (1f3fa6bf, bd7e2207). The three
 suggestions put to the owner at 07:10 (the NOTICE wording, A-R3-2's
 ruling, the reading's confirmation) await the answer.
+
+## The typos dictionary done on its lane, under review (2026-12-04, 07:35)
+
+FIX-TYPOS-DICTIONARY (97d84072, 580161f5 in the typos clone): the
+tree read 3251 typos findings through pi-lens's engine (typos-lsp
+0.1.56, spawned bare; its default dictionary applies only while the
+repo has none), not the fifty the ledger guessed; 2 after. The file
+carries the domain words and identifiers (12 and 18), two shape rules
+(the hex rule passes none of the engine's 95,924 known misspellings),
+three span rules for text quoted as written, five excluded trees that
+hold 2468 findings (76 percent) and one per-file table for tests whose
+input is a misspelling by design; real misspellings were fixed in
+their files (among them `SHLL` for the normative `SHALL` in an
+analytics merge requirement); a one-requirement `ci-release` delta
+(the validator refuses a change without one). ROUTED: a `dev typos`
+count check, since a stray key silently reverts the server to its
+defaults. Its GLM review open (0d93d100: the count replayed through the
+engine, every listed term opened, the shape rules re-planted with real
+misspellings, the excluded trees named).
