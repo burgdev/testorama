@@ -4829,3 +4829,32 @@ db-template change's docs done (35435306 and 51c664e9 in the docs
 clone: the fixture's section on the test-strategy page, +236 lines,
 52 cites re-read against the logs, the strict docs build clean at 82 s)
 and under its GLM review (3c13415c).
+
+## R9b approved by opus; gosec Z7 done; the server reds' spec approved and folded (2026-12-04, 03:05)
+
+R9B: OPUS ROUND 3 APPROVED, THE CHANGE LANDS (a6422180; the record
+`_work/briefs/code-review-plugin-supplied-rules.round3.md`): round 1's
+three and round 2's three closed, each mutant red on its pin (MF1 at
+:1740, M3b at :1867 on Postgres 17, M3, M1, M1c, M2a, M2b, M4, M7a),
+ruling 6 holds (the wire, the double, the reference, the guide and the
+deltas agree); `just lint` on the merged tree green at 404 in 45, sqlc
+no drift. FIX ROUND 3 open (ae699bf3): V10 a comment fold, A-R3-1 the
+residual corner (look the defect up before the rehash moves it: the
+reviewer's tested diff and pin), then the landing prep: a 3-WAY merge
+onto the tip (six files changed on both sides; main's lint directives
+and alpha wording must survive), the pins, lint once, sqlc, and the
+micro change's citation re-pin. FOR THE OWNER, A-R3-2 (BLOCKED on the
+ruling): switching off an auto-merged rule through an adoption still
+restores its pattern-born defect to `new` if a human had voided it;
+should it, when the rule adopted is off? Advisories A-R3-3 (every
+writer of a plugin's rows should take the plugin's opt-in row lock
+first: Postgres 40P01 between a human's accept and a booking), A-R3-4
+(the flip's `was` read before its upsert waits), A-R3-5, A-R3-6 are
+ROUTED to a follow-up at the next touch of `plugin_rules.go`.
+GOSEC Z7, THE LINT PROGRAM'S LAST WAVE, done (22bfb0f3 over 244b84b8:
+360 findings, 145 fixed and 215 under 188 directives; the four G115 at
+the root with their tests; the spool's close checked; the lane's copy
+of the baseline 40 findings in 15 keys, 31 keys dropped); its GLM
+review open (317d1469). THE SERVER REDS' SPEC: opus round 2
+APPROVED-WITH-FOLDS, four wording folds landed (9f5cd47e, 467b9ef4;
+no third round under A5); implementation open (58f11375).
