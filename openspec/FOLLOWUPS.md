@@ -5628,3 +5628,20 @@ Landed since the last board beat: the lint program's last pass and
 its end (the debt list at zero). The box: the governor still
 `powersave`, the demo 200, the inhibitor held, the tree clean and
 pushed.
+
+## The anatomy closeout's fix round 1 done (2026-12-04, 13:20)
+
+`6463728d` on f82333d1: opus's CSS for Naive's invalid layers VERBATIM
+(its comment sentence as directed), the source pin for both layers RED
+on the unfixed tree (`1 failed | 5 passed`) and GREEN after (`6
+passed`), six mutants red (the state-border arm, the `.n-input:…:has`
+arm, the select's `:not(--disabled)`, the renamed `grid-template-areas`
+property, the house rule deleted, the Naive block deleted, a hand copy
+re-added), measured in Chromium: before the empty level key grey and
+the held select teal on hover and focus; after all 36 invalid cells
+the danger colour on both layers with the focus glow kept; 42 re-shot
+pairs; sonnet's two folds applied; the report's clone copy corrected
+(the worktree copy never had the placeholders); the lane's servers on
+:8676 and :8677 stopped through the pidfile script; the full `just
+check web` at load 0.7: 285 files passed, the two allowed reds. Opus's
+approval pre-committed on this landing; sonnet's re-check dispatched.
