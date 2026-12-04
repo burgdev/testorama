@@ -5645,3 +5645,18 @@ pairs; sonnet's two folds applied; the report's clone copy corrected
 :8676 and :8677 stopped through the pidfile script; the full `just
 check web` at load 0.7: 285 files passed, the two allowed reds. Opus's
 approval pre-committed on this landing; sonnet's re-check dispatched.
+
+## THE ANATOMY CLOSEOUT LANDED (2026-12-04, 13:35 by the box clock)
+
+ADD-UI-PAGE-ANATOMY TASK 5 LANDED (59b352d4 zone P's list, 3243ac65
+the closeout assertion with the report view exempt, b1fe47c5 DESIGN.md's
+sentence and the note, 1c7e0610 fix round 1; 0140151e the landing
+note): opus's pre-committed approval honored on the fix as written
+(its CSS a substring of `base.css` by script), sonnet's re-check
+APPROVED (seven mutants red; all 36 invalid cells the danger colour on
+both layers, the focus glow kept); the full web check at load 0.7 with
+the two allowed reds; the demo rebuilt. THE CHANGE WAITS for task 6
+(the final battery's web leg) and its archive. OWED, in order: the
+report head's implementation (its web check running), its two reviews
+and landing; then the race battery's evidence runs and the final
+battery on the quiet tree; then the archives.
