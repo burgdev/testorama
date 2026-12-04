@@ -5549,3 +5549,22 @@ plain lint leg (M-G13), then the archives: the fixture, the plugin
 rules, the layout, resources, context, mechanical and gosec in ONE
 commit, the anatomy, the report head, the race battery. ETA about
 16:00.
+
+## The anatomy's closeout done; its two reviews out (2026-12-04, 12:30 by the box clock)
+
+TASK 5 (3331183e, a continuation that kept every edit of the dead GLM
+lane after verifying each against the task's wording and its red-first
+log): `dddb9be8` zone P's list (TorListRow's lead guard and tall hang,
+TorDetailHeader's level-2 menu row, TorPaneHeader's `inset` prop, ONE
+invalid-field border in `base.css`, TorSection's 28 px floor on heads
+with an aside); `5601a142` the closeout assertion (31 page views: 18
+migrated, 13 exempt, none missing; the growth check ran against the
+branch; the ratchet lists empty) with `TestRunReportView.vue` in
+`ANATOMY_EXEMPT`, a stale `defectsPolish` pin rewritten to the
+behaviour, a 15-template blank-line cleanup; `f82333d1` DESIGN.md's
+sentence (Settings autosaves) and the DONE note. The full `just check
+web` at load 4.7: 285 files passed, the two allowed reds. ROUTED:
+`CaseDetailView.vue`'s interim `:deep` margin rules (zone A2), the
+unmasked build stamp in the visual baselines, the six unhandled-error
+families the base tree shows too. Opus UI review and sonnet code review
+dispatched together (A10).
