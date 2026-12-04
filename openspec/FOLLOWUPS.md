@@ -5134,3 +5134,17 @@ non-blocking: `focusAfterLeave` skips a missing id no caller passes; a
 pin for the `:246` hardening; Esc and Cancel discard an edited draft
 unasked, as the strips do. The round lands when opus's UI verdict is
 in (907ae434).
+
+## R9b's fix round 4 landed (2026-12-04, 08:05)
+
+OPUS UI ROUND 5 APPROVED (907ae434; its own 70 shots in six contexts
+on a copy of the demo on :8673: the nine items closed, the grouping
+whole even with plugin ids of 42 and 34 characters sharing keys, two
+mutants red and restored byte-identical). LANDED: beb3fa88 (the dated
+OpenAPI copy re-cut: `docs-versions-check` reads in lockstep) and
+5f4dccac (the nine UI fixes, the grouping ruling, 13 pins); the demo
+rebuilt on the landed tree. ROUTED into fix round 5 (b1d0067a, with
+A-R3-2's ruling): focus lost in the editor's confirm steps (every
+keyboard accept passes through it), the byline counting revoked rules
+as patterns, the human Edit verb losing focus. The committed-tree
+battery follows fix round 5 and the layout's landing.

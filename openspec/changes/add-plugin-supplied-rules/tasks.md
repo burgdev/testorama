@@ -1090,7 +1090,7 @@ re-read at opening.
       as a fresh `proposed` row; the UI never offers that verb on a
       plugin-origin row. NOT RUN: the whole `just journey` suite (this
       journey alone) and the Go gates (not this zone's).
-- [ ] 7. THE CODE REVIEW (opus, `review-high`, fresh context, against
+- [x] 7. THE CODE REVIEW (opus, `review-high`, fresh context, against
       the diff of tasks 1 to 6 and this spec; the advice's own tier for
       a security-adjacent trust boundary). It reads: every refused-by-
       presence field and the structural-versus-content split
@@ -1222,7 +1222,7 @@ re-read at opening.
       and final-shape pins green beside it). Report:
       `_work/briefs/impl-r9b-fix1.report.md`, FIX ROUND 3; the logs
       under `$HOME/.tmp-ci/r9b-landing-logs/`.
-- [ ] 8. THE UI REVIEW (opus, `lane-ui-reviewer`, fresh context; the
+- [x] 8. THE UI REVIEW (opus, `lane-ui-reviewer`, fresh context; the
       advice's "UI review for the switch"). It reads the screenshots
       beside the tokens and the design laws: the proposals group's
       anatomy against the List archetype, the provenance badge's
@@ -1295,3 +1295,24 @@ re-read at opening.
       carrying the guards' table with each oracle's result;
       `npx --no-install openspec validate add-plugin-supplied-rules
       --strict` valid until the archive.
+
+## FIX ROUND 4 LANDED (the master's note, 2026-12-04 08:05 by the box clock)
+
+- Task 7, the code: opus round 3 APPROVED on the landing tree
+  (`_work/briefs/code-review-plugin-supplied-rules.round3.md`: eleven
+  mutants red on their pins; V10 and A-R3-1 folded by fix round 3);
+  fix round 4's code re-checked by sonnet round 5, APPROVED, no folds
+  (`code-review-plugin-supplied-rules.round5.md`).
+- Task 8, the UI: opus round 3 on the landed tree FIX-FIRST (four P1,
+  five P2: `ui-review-plugin-supplied-rules.round3.md`); fix round 4
+  (the nine items, the master's grouping ruling in design 10, 13 pins,
+  15 mutants); opus round 5 APPROVED on its own 70 shots in six
+  contexts, two mutants red and restored (`ui-review-plugin-supplied-rules.round5.md`).
+- Landed: `beb3fa88` (the dated OpenAPI copy re-cut; the versions
+  check reads in lockstep) and `5f4dccac` (fix round 4); the demo
+  rebuilt. OWED: fix round 5 (A-R3-2's ruling by the owner: reactivate
+  only when the adopted rule is active in its final shape; plus three
+  of the page's own defects opus found on the way: focus lost in the
+  editor's confirm steps, the byline counting revoked rules, the human
+  Edit verb losing focus), then the committed-tree battery, then the
+  archive.
