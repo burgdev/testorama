@@ -1284,6 +1284,17 @@ re-read at opening.
       :8671 over a fresh copy of the demo's database). The gates'
       result lines, the logs and the screenshot pairs:
       `_work/briefs/impl-r9b-fix1.report.md`, FIX ROUND 4.
+      FIX ROUND 5 (2026-12-04, zones C and W): the owner's ruling of
+      A-R3-2 (design 10, entry 5): the accept reactivates a voided
+      pattern-born defect only when the adopted rule is active in its
+      final shape (`internal/triage/plugin_rules.go`, the mint's flag);
+      its three pins and the Postgres twin. Beside it the three UI items
+      the opus reviews queued (design 10, entry 6): the editor's confirm
+      strips return focus to their verb, the human Edit verb keeps focus,
+      the byline counts live rows only (`CustomPatternEditor.vue`,
+      `CustomPatternsSection.vue`, five pins in
+      `defectsCustomPatterns.spec.ts`). The gates and the screenshot pairs:
+      `_work/briefs/impl-r9b-fix1.report.md`, FIX ROUND 5.
 - [ ] 9. THE MASTER LANDS (zone: strict pathspec, the files of tasks 1
       to 6 and this change's directory, nothing else). `just check` on
       the working tree; commit; the committed tree re-checked (the

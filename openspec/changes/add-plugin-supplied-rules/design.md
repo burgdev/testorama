@@ -1312,3 +1312,50 @@ so its rulings take the next number).
    `aria-describedby` links the consequence and the reason lines; and
    tombstones follow the live rows in the main list (a revoked rule never
    leads the human's live ones).
+
+5. **A switched-off adoption never resurrects a human-voided defect** (THE
+   OWNER'S RULING, 2026-12-04, on the master's suggestion he approved with
+   "Do the 3 points as u suggested"; the code review of record, round 3,
+   A-R3-2). In the owner's words: "A switched-off adoption must NOT
+   resurrect a human-voided pattern-born defect: REACTIVATE ONLY WHEN THE
+   ADOPTED RULE IS ACTIVE IN ITS FINAL SHAPE; a later activation then
+   leaves the rule quiet over the voided defect, exactly as any human rule
+   behaves over a voided defect today."
+   - THE CODE: `acceptPluginRuleTx` passes the accept's `active` (the
+     body's, default on) as the mint's `reactivate` flag, so the one
+     reactivation of the accept law runs only for an active final shape;
+     an off shape over a voided defect leaves it `invalid` (the mint
+     answers voided, which is not a refusal there). Nothing else moved:
+     the edit's activation never mints (it never did), so a later
+     activation of the adopted rule leaves the defect void with no further
+     change.
+   - WHY: the accept law's "a voided one comes back by a human's hand"
+     read the hand as the accept's alone. A hand that switches the rule
+     off is not asking for the defect back: the review's scratch showed a
+     voided defect reading `new` under a rule adopted `{"active": false}`.
+     Reactivating there undid a human's void by the act that declined the
+     rule.
+   - THE ORACLES: `TestPluginRuleSwitchedOffAdoptionLeavesAVoidedDefectVoid`
+     (the edit's adoption and the accept verb, red on the base),
+     `TestPluginRuleLaterActivationLeavesTheVoidVoid`,
+     `TestPluginRuleActiveAdoptionStillReactivatesAVoidedDefect` (the accept
+     law unchanged) and the Postgres twin of the three,
+     `TestPluginRuleVoidedDefectAdoptionRulingOnPostgres`. Mutant: the mint
+     back to `reactivate` always on reds the first, second and twin.
+
+6. **The editor's strips, the human Edit verb and the byline** (the opus UI
+   reviews of record, round 3's note and round 5, A and B, routed by the
+   master into FIX ROUND 5). Escape or Cancel on the accept, save and
+   breadth confirms returns focus to the commit verb that armed them (the
+   delete confirm to Delete): the actions row is `v-if`'d away while a
+   strip is armed, so the verb is re-mounted and takes focus on the next
+   tick (`cancelStrip`); a landed save never calls it. The human Edit verb
+   follows the accept's law: the editor opens with focus on its message
+   field, Cancel and a landed save return focus to the row's Edit, a delete
+   to the section's toggle. The byline counts LIVE rows only (a revoked
+   row is a tombstone that matches nothing, so it is no pattern: after a
+   switch-off it no longer reads "7 patterns" over 3 live rules).
+   - WHY: the same v-if swap as item 3 dropped focus to the body in every
+     keyboard accept that passes through a confirm; the byline's count
+     predates this change and counted `humanRows`, tombstones included.
+
