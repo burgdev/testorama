@@ -4818,3 +4818,14 @@ near-miss's own suggestion first, then total == 2 (either wait alone
 passes a wrong merge); F-3, F-4, F-5, F-7, F-0 wording (the line budget
 to about 396). A fold lane applies them verbatim in the change's dir;
 the round-2 re-check stays on opus (A5).
+
+## The server-red-set spec folded (2026-12-04, 02:35)
+
+THE EIGHT FOLDS LANDED VERBATIM (ec1135ff, pushed; the fold record
+`_work/briefs/spec-fold-server-red-set.round1.md`): the design at 398
+lines under the 400 budget, the validator valid before and after, the
+owner's ruling byte-identical. Round 2 on opus dispatched. The
+db-template change's docs done (35435306 and 51c664e9 in the docs
+clone: the fixture's section on the test-strategy page, +236 lines,
+52 cites re-read against the logs, the strict docs build clean at 82 s)
+and under its GLM review (3c13415c).
