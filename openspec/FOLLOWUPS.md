@@ -4979,3 +4979,14 @@ stops there until it is re-cut; the alpha ruling applies: the dated
 copy is re-cut with each change). ROUTED to R9b's UI fix round 4
 (90a4c0de): the re-cut, the check green, the strict docs build green,
 its own commit.
+
+## Heartbeat 05:07 (2026-12-04): the landing train in its readings
+
+Running: the db-template landing train (its clone carries the four
+zones and the folded reviews through 08461dbb; both race slots held:
+the before and leaving readings under way, the box at load 2.1) and
+R9b's UI fix round 4 on the fallback profile. Landed since the last
+board beat: the micro change's folds and its archive. The box: the
+governor still `powersave`, the demo 200, the inhibitor held, the tree
+clean and pushed. Nothing to dispatch: two lanes, the owed reviews wait
+on their lanes.
