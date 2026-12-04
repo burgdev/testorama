@@ -5782,3 +5782,15 @@ batteries at once, the slot-held reading of record for each heavy row
 (the manifest's reasons take both readings at that change's landing).
 THE FINAL BATTERY follows the report head's landing (about 17:45);
 the archives after it: about 19:15.
+
+RUN A STARTED at 14:21 by the master's hand: `just _test-tier2` alone
+and quiet in the clone `/home/tobias/.tmp-ci/frb-clone` at d625e498
+(TMPDIR `~/.tmp-ci`, RACE_P 5, GOFLAGS -p=4): slot 1 taken by pid
+4093372, the sweep's first line "non-server packages at -race +
+coverage (p 5; 4 heavy package(s) held for the heavy step)"; the log
+`~/.tmp-ci/frb-quiet-1421.log` (its first line: load 1.5). NEXT
+(at the 15:07 beat or when its `exit=` line appears): read its oracle
+(`grep -c 'panic: test timed out'` over the sweep's part is 0; every
+sweep package `ok`; each heavy row under its ceiling; the time), then
+RUN B: two `_test-tier2` at once in two fresh extracts of the same
+sha (the slot-held reading of record), logs `frb-held-*`.
