@@ -5660,3 +5660,29 @@ the two allowed reds; the demo rebuilt. THE CHANGE WAITS for task 6
 report head's implementation (its web check running), its two reviews
 and landing; then the race battery's evidence runs and the final
 battery on the quiet tree; then the archives.
+
+## The report head implemented; its two reviews out (2026-12-04, 13:48 by the box clock)
+
+FIX-REPORT-ANATOMY IMPLEMENTED (835e5e6b, a continuation over two dead
+lanes' before-state; `5c3ea092` in the fra clone, two commits as the
+bot): the resting word gone on finished runs; the id `RUN-` plus the
+last seven through `TorEntityId` as the last child on one line, 80 by
+12 px at 1440, 820 and 390; the compact milestone control's name yields
+(THE FLOOR 85 PX, not the spec's about 86: at 86 the break basis read
+194.1 of 342 px and the parity-run id wrapped: recorded for the
+review); lane E's pane-head and filter-bar swaps with six INTERIM rules
+naming zone P; the two `capitalize` lines gone; the report in
+`MIGRATED_VIEWS`. THE PIXEL GATE: head height and strip top equal on
+the 52 gate cells (the parity run 145 / 125 / 140); 12 exception cells,
+the predicted residue (`x-timeout`, `x-implicit` at 390: +20 px) and
+one to read (`x-purge` at 1440: +19 px, the BEFORE clipped by the
+title block's 120 px max-height); the band cell equal with the name
+ellipsized to 85.9 px. Every mutant red where the table says; the full
+web check at the two allowed reds (the first run's 11 unhandled errors
+under load a flake: a quiet re-run matches BEFORE). OWED AT LANDING
+(the master's): the `ANATOMY_EXEMPT` lift (the anatomy closeout landed
+after this lane's base) and the six INTERIM rules' registration in the
+zone P closeout list; ROUTED: the `report-*` visual baselines fail on
+BEFORE with the same magnitude (unrelated drift): never refreshed here.
+Opus UI and sonnet code reviews dispatched together on the lane's
+serving BEFORE (:8679) and AFTER (:8678).
