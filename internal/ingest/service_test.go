@@ -189,6 +189,7 @@ func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer r.Close()
 	for r.Next() {
 		var x row
 		if err := r.Scan(&x.filename, &x.status, &x.seq, &x.retryOf); err != nil {
@@ -196,7 +197,9 @@ func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
 		}
 		rows = append(rows, x)
 	}
-	_ = r.Close() // a read-side close of the test's rows after its loop: no reader for its error (fix-lint-gosec, R-LG-2)
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if len(rows) != 2 {
 		t.Fatalf("results = %d, want 2", len(rows))
 	}

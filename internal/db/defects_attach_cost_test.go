@@ -277,7 +277,10 @@ func measureAttachCost(ctx context.Context, t *testing.T, d *db.DB, dialect stri
 			}
 			for rows.Next() {
 			}
-			_ = rows.Close() // a read-side close of a probe's rows: no reader for its error (fix-lint-gosec, R-LG-2)
+			if err := rows.Err(); err != nil {
+				t.Fatalf("list: %v", err)
+			}
+			_ = rows.Close() //nolint:sqlclosecheck // closed inside the best-of-five loop: a defer would hold the rows open until the closure returns; a read-side close of a probe's rows, no reader for its error (fix-lint-resources, R-LR-3; the discard's reason: fix-lint-gosec, R-LG-2)
 			if el := time.Since(start); el < best {
 				best = el
 			}
@@ -291,6 +294,7 @@ func measureAttachCost(ctx context.Context, t *testing.T, d *db.DB, dialect stri
 	rWithout := timeList()
 	planWith := ""
 	if rows, err := d.Read.QueryContext(ctx, "EXPLAIN QUERY PLAN "+d.Rebind(listQ), "cost"); err == nil {
+		defer rows.Close()
 		var parts []string
 		for rows.Next() {
 			var seq, parent, notused int64
@@ -298,7 +302,9 @@ func measureAttachCost(ctx context.Context, t *testing.T, d *db.DB, dialect stri
 			_ = rows.Scan(&seq, &parent, &notused, &detail)
 			parts = append(parts, detail)
 		}
-		_ = rows.Close() // a read-side close of an EXPLAIN's rows: no reader for its error (fix-lint-gosec, R-LG-2)
+		if err := rows.Err(); err != nil {
+			t.Fatalf("explain query plan: %v", err)
+		}
 		planWith = strings.Join(parts, " | ")
 	} else {
 		planWith = "(pg: see report table)"

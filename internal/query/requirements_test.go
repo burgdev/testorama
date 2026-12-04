@@ -99,7 +99,9 @@ func TestRequirementLinkTiers(t *testing.T) {
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
-	s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "tester", "S001", "", "", model.RequirementActive, "")
+	if _, aerr := s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "tester", "S001", "", "", model.RequirementActive, ""); aerr != nil {
+		t.Fatalf("create: %v", aerr.Message)
+	}
 
 	if _, aerr := s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "S001", "tester", []string{caseID}, model.ReqLinkCode); aerr == nil || aerr.Status != 400 {
 		t.Fatalf("code-source add must 400, got %v", aerr)
@@ -232,8 +234,12 @@ func TestRequirementMatrix(t *testing.T) {
 	s := newReqTestService(t)
 	caseID := seedReqProject(t, s)
 	ctx := context.Background()
-	s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "t", "S001", "", "", model.RequirementActive, "")
-	s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "S001", "t", []string{caseID}, model.ReqLinkManual)
+	if _, aerr := s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "t", "S001", "", "", model.RequirementActive, ""); aerr != nil {
+		t.Fatalf("create: %v", aerr.Message)
+	}
+	if _, aerr := s.AddRequirementLinks(ctx, model.DefaultOrgID, "proj", "S001", "t", []string{caseID}, model.ReqLinkManual); aerr != nil {
+		t.Fatalf("link: %v", aerr.Message)
+	}
 
 	// Two testruns; the case passes in run1 and fails in run2 (its in-run
 	// latest result). is_latest stays 1 on both (one per run).

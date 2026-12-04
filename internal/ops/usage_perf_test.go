@@ -37,7 +37,9 @@ func seedUsageShape(t *testing.T, d *db.DB, nRefs int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	// The seed's undo: after the commit it answers sql.ErrTxDone only, so
+	// the rollback's error has no reader (fix-lint-resources, R-LR-5).
+	defer func() { _ = tx.Rollback() }()
 	q := func(s string) string { return d.Rebind(s) }
 	must := func(qstr string, args ...any) {
 		t.Helper()
@@ -129,6 +131,9 @@ func TestStorageViewReadPathBudget(t *testing.T) {
 			t.Fatal(err)
 		}
 		have[n] = true
+	}
+	if err := idxRows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	_ = idxRows.Close() // a read-side close of the index list after its loop: no reader for its error (fix-lint-gosec, R-LG-2)
 	for _, want := range []string{"ix_attachments_live", "ix_upload_files_project", "ix_results_project"} {

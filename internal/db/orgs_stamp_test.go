@@ -52,6 +52,9 @@ func stampTables(t *testing.T, d *db.DB) []string {
 			}
 			out = append(out, n)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return out
 	}
 	rows, err := d.Read.QueryContext(context.Background(),
@@ -68,6 +71,9 @@ func stampTables(t *testing.T, d *db.DB) []string {
 			t.Fatal(err)
 		}
 		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return out
 }
@@ -256,7 +262,10 @@ func uniqueIndexOn(t *testing.T, d *db.DB, table, cols string) bool {
 				_ = rows.Scan(&c)
 				got = append(got, c)
 			}
-			_ = rows.Close()
+			if err := rows.Err(); err != nil {
+				t.Fatalf("pragma_index_info(%s): %v", name, err)
+			}
+			_ = rows.Close() //nolint:sqlclosecheck // closed inside the loop over the index names: a defer would hold the rows open until the function returns (fix-lint-resources, R-LR-3)
 			if strings.EqualFold(strings.Join(got, ","), want) {
 				return true
 			}
@@ -491,6 +500,9 @@ func TestSQLiteBINARYOrderingForIDs(t *testing.T) {
 			t.Fatal(err)
 		}
 		got = append(got, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	want := []string{"p0", "pA", "pZ", "pa", "pz"} // byte-wise: digits, upper, lower
 	for i := range want {

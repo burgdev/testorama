@@ -275,6 +275,9 @@ func planOf(ctx context.Context, t *testing.T, d *db.DB, q string, args ...any) 
 		}
 		parts = append(parts, detail)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("explain: %v (%s)", err, q)
+	}
 	return strings.Join(parts, " | ")
 }
 
@@ -295,7 +298,7 @@ func timeSQL(ctx context.Context, t *testing.T, d *db.DB, report *os.File, name,
 		if err := rows.Err(); err != nil {
 			t.Fatal(err)
 		}
-		_ = rows.Close() // read-side: the rows of a drained SELECT (rows.Err checked above), closed per pass of the best-of-five loop where a defer would stack five cursors
+		_ = rows.Close() //nolint:sqlclosecheck // closed inside the best-of-five loop: a defer would stack five cursors until the function returns; a read-side close of a drained SELECT, its rows.Err checked above (fix-lint-resources, R-LR-3)
 		if el := time.Since(start); el < best {
 			best = el
 		}

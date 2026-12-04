@@ -2364,6 +2364,71 @@ backticks, and is better described.
       (`just testf '.' ./internal/query`, the db, ingest and ops tests
       named in the note); the evidence diff; the master's lowering as in
       task 5. REVIEW: sonnet.
+      (TAKEN 2026-12-04, the lane impl-lint-held-files, in the clone
+      `$HOME/.tmp-ci/lint-held-clone` cut from `ec6495d2`, one commit
+      as the bot; the worktree and the baseline file never touched.
+      THE READING, fresh and private
+      (`lint-held-logs/reading-before.json`: 39 findings in 14 keys,
+      the committed file's keys line for line): this class's 22
+      findings in TEN keys: `internal/db rowserrcheck 6` and
+      `sqlclosecheck 3`, `internal/ingest rowserrcheck 1` and
+      `sqlclosecheck 1`, `internal/ops errcheck 1`, `rowserrcheck 3`
+      and `sqlclosecheck 1`, `internal/query errcheck 3`,
+      `rowserrcheck 2` and `sqlclosecheck 1`; in EIGHT files (the task's
+      `profile_harness_test.go` carries none at `ec6495d2`: paid before
+      this task). rowserrcheck, TWELVE sites, the FIX of 3.4 after each
+      loop, `if err := rows.Err(); err != nil { t.Fatal(...) }`:
+      `defects_attach_cost_test.go` `timeList`'s loop (:274) and the
+      EXPLAIN block (:293); `orgs_stamp_test.go` `stampTables`'s two
+      dialect branches (:41, :57), `uniqueIndexOn`'s inner loop (:250)
+      and `TestSQLiteBINARYOrderingForIDs` (:482); `ingest/
+      service_test.go` (:187); `ops/usage_perf_test.go` the index list
+      (:117, reported again on its close at :119); `ops/
+      usage_rollup_test.go` (:282); `query/failures_census_plan_test.go`
+      the `explain` closure (:147); `query/readpaths_baseline_test.go`
+      `planOf` (:264). The STATED REASON stands for every one (M-R2's
+      product clause owes no test here): each is a plain SELECT over an
+      open local handle of a test, whose mid-iteration failure the test
+      cannot produce without breaking the handle for its own assertion;
+      the check is defensive. sqlclosecheck, SIX sites: the DEFER of
+      3.3 at three, right after the query's error check
+      (`defects_attach_cost_test.go` :301, the EXPLAIN block's first
+      statement; `ingest/service_test.go` :199; `ops/
+      usage_rollup_test.go` :282, the born reading's one "Rows/Stmt/
+      NamedStmt was not closed": the discarded rows of the project-list
+      probe are now bound, deferred and DRAINED, so the measured read
+      path includes the list the view's open reads); the DIRECTIVE of
+      3.1 (a) at three, the parsed form with the loop as its reason and
+      the landed discard reason kept (`defects_attach_cost_test.go`
+      :280 and `readpaths_baseline_test.go` :298, each a best-of-five
+      loop; `orgs_stamp_test.go` :259, the loop over the index names).
+      errcheck, FOUR sites, R-LR-5: `ops/usage_perf_test.go` :40
+      `defer tx.Rollback()` becomes `defer func() { _ = tx.Rollback()
+      }()` with its comment (after the commit it answers
+      sql.ErrTxDone only: no reader; the form of the twelve landed
+      sites), DISCARDED EXPLICITLY; `query/requirements_test.go` :102
+      (`TestRequirementLinkTiers`), :235 and :236
+      (`TestRequirementMatrix`): the fixture's `CreateRequirement` and
+      `AddRequirementLinks` are HANDLED, `t.Fatalf` on the APIError's
+      message in the file's own form, and each test is STRONGER (a
+      failed create or link now fails by name, where the tier or cell
+      assertion failed downstream). THE GATES: gofmt 0; the families
+      green under race through the devtool, the logs under
+      `$HOME/.tmp-ci/lint-held-logs/`: db SQLite 95.4 s and db Postgres
+      12.5 s (docker up: `stampTables`' PG branch covered), ingest
+      8.3 s, ops 206.3 s (the perf pin's seed under the detector), query
+      44.2 s; the guard red on a scratch void directive before the
+      linter ran and the file restored (`guard-probe.log`, M-R7). THE
+      READING AFTER, fresh and private
+      (`reading-after-resources.json`): 17 findings in 4 keys; the ten
+      key lines above DROPPED, nothing risen, no new key, no linter
+      warning; the two findings left in the eight files are the
+      mechanical class's (`orgs_stamp_test.go`, the dead store now at
+      :661; that class's task 6, the same lane). M-R5: no bare `Close`
+      on an added line (both greps, zero); no gosec key in the four
+      packages before or after. THE EXPECTED BASELINE at this class's
+      landing: 39 findings in 14 keys to 17 in 4, the ten key lines
+      above gone. The report: `_work/briefs/impl-lint-held-files.report.md`.)
 
 - [ ] 7. THE ARCHIVE (the master's, after task 6's landing and its
       battery, and after `fix-lint-gate`'s archive: the main specs carry

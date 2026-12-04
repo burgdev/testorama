@@ -158,6 +158,9 @@ func TestFailureCensusPlannerSQLite(t *testing.T) {
 			}
 			parts = append(parts, detail)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("explain: %v (%s)", err, q)
+		}
 		return strings.Join(parts, " | ")
 	}
 

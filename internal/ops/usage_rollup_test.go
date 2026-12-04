@@ -267,7 +267,8 @@ func TestUsageSpecimenBudgets(t *testing.T) {
 
 	// The just-now read path (what the view's open does, rollup path):
 	// latest bucket + org trend + every project's trend + the project
-	// list. Asserts the <500ms law and logs the measured number.
+	// the project list, drained as the view's open reads it. Asserts the
+	// <500ms law and logs the measured number.
 	t0 := time.Now()
 	ru, err := LatestUsageRollup(ctx, d)
 	if err != nil {
@@ -279,7 +280,14 @@ func TestUsageSpecimenBudgets(t *testing.T) {
 	if _, err := UsageHistoryAll(ctx, d, 14); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Read.QueryContext(ctx, `SELECT id FROM projects ORDER BY id`); err != nil {
+	rows, err := d.Read.QueryContext(ctx, `SELECT id FROM projects ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+	}
+	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
 	readPath := time.Since(t0)
