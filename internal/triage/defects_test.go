@@ -7,11 +7,11 @@ package triage
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 func seedDefect(t *testing.T, env *consumerEnv, id, project, state string) {
@@ -25,19 +25,18 @@ func seedDefect(t *testing.T, env *consumerEnv, id, project, state string) {
 	}
 }
 
-// newDefectsEnv: one migrated database; the service only needs the DB for
-// ListDefects's read path.
+// newDefectsEnv: one database, a copy of the template this binary
+// migrated once (internal/testutil/dbtemplate, openspec
+// add-db-template-fixture, design 2), opened through db.Open with no
+// Migrate; the service only needs the DB for ListDefects's read path.
 func newDefectsEnv(t *testing.T) *consumerEnv {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "defects.db"))
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "defects.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	// defects.project_id is FK-bound: both scopes exist
 	for _, p := range []string{"p1", "p2"} {
 		if _, err := d.Write.ExecContext(ctx,

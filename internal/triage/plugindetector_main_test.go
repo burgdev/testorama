@@ -6,7 +6,10 @@ package triage
 // here because they need the consumer, the park or the group's enabled
 // set) and the composition gate's order law (task 9c). TestMain builds
 // internal/plugin/testplugin once into a private temp dir and REMOVES
-// it after the run (the binary is not the package's TestMain's leak).
+// it after the run (the binary is not the package's TestMain's leak),
+// and removes the database template's root after the run (openspec
+// add-db-template-fixture, design 7: the exit m.Run returns from is
+// the binary's own removal; the next build sweeps a timeout's).
 
 import (
 	"context"
@@ -21,6 +24,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/plugin"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 var triageTestPluginBin string // built internal/plugin/testplugin
@@ -42,6 +46,16 @@ func TestMain(m *testing.M) {
 	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
+	// The database template's root is the binary's own (internal/testutil/
+	// dbtemplate, openspec add-db-template-fixture, design 7): removed on
+	// the exit m.Run returns from, and a failed removal turns a zero code
+	// into one, as a leak of this binary's own root is its failure.
+	if err := dbtemplate.Remove(); err != nil {
+		fmt.Fprintf(os.Stderr, "dbtemplate TestMain: %v\n", err)
+		if code == 0 {
+			code = 1
+		}
+	}
 	os.Exit(code)
 }
 

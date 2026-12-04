@@ -16,11 +16,11 @@ package triage
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // TestTriageHelpersRunOnGivenContext: emit and triageRow run their
@@ -29,14 +29,14 @@ import (
 func TestTriageHelpersRunOnGivenContext(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "threads.db"))
+	// A copy of the template this binary migrated once (openspec
+	// add-db-template-fixture, design 2), opened through db.Open with no
+	// Migrate.
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "threads.db"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 
 	// THE TRANSACTION'S OWN CONTEXT STAYS LIVE: begun under ctx, so
 	// database/sql arms no rollback; the helper's statement is the only
@@ -86,14 +86,12 @@ func TestTriageHelpersRunOnGivenContext(t *testing.T) {
 func TestTriageHelpersRunOnALiveContext(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "threads-live.db"))
+	// A copy of the template, as above.
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "threads-live.db"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	tx, err := d.Write.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin: %v", err)

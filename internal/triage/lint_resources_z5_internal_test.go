@@ -22,7 +22,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +29,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // z5StepSeam names one read (a predicate on its text) and the step at
@@ -133,19 +133,18 @@ func z5ReadDSN(path string) string {
 		"&_pragma=mmap_size(134217728)"
 }
 
-// z5Service opens a migrated SQLite DB on a temp file; the service and
-// the file's path (z5ArmRead rebuilds the read pool's DSN from it).
+// z5Service opens a copy of the template this binary migrated once (openspec
+// add-db-template-fixture, design 2) through db.Open with no Migrate; the
+// service and the file's path (z5ArmRead rebuilds the read pool's DSN from
+// it, a second connection on the copy's own path).
 func z5Service(t *testing.T) (*Service, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "z5.db")
+	path := dbtemplate.Copy(t, t.TempDir(), "z5.db")
 	d, err := db.Open(t.Context(), "sqlite://"+path)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(t.Context()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	s := NewService(d, DefaultSettings())
 	// The GC's warn lines go to the test's buffer, never the default logger.
 	s.log = slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))

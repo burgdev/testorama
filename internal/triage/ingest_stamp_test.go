@@ -32,6 +32,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // stampEnv wires the real ingest service to the real triage matcher,
@@ -46,14 +47,14 @@ type stampEnv struct {
 func newStampEnv(t *testing.T) *stampEnv {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "stamp.db"))
+	// The database is a copy of the template this binary migrated once
+	// (internal/testutil/dbtemplate, openspec add-db-template-fixture,
+	// design 2), opened through db.Open with no Migrate.
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "stamp.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	st, err := storage.NewFS(filepath.Join(t.TempDir(), "objects"))
 	if err != nil {
 		t.Fatal(err)

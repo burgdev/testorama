@@ -353,6 +353,102 @@ edited by any task.
       note carries the two readings to task 3 and the row stays, the
       honest number. OWED, if the box is not quiet in the lane's
       window: written so, and the master re-schedules.
+      (STATUS 2026-12-04, after FIX ROUND 1: NOT CLOSED, the box stays open
+      for (d) and the before reading is the master's. In the clone
+      `$TMPDIR/dbt-t-clone`, rebased onto `8db74923` (the branch tip, the
+      product fix `01810d9b` in it), the bot's commits: `9f86dc3f` THE
+      ROUTING, as the task spells it (five files, 37 insertions and 21
+      deletions); `8b1bc9b6` the two files the master's ruling widened
+      zone T to (13 and 16); this note in the commit after them; seven
+      files, 50 insertions and 37 deletions over the tip. The read-pool
+      warm-up the first round proposed (`b0ee8ff8`, `f4919c11` on the old
+      base `e9314ebc`) is DROPPED by the ruling, with its note: the
+      product fix landed. The report `_work/briefs/impl-db-template-triage.report.md`
+      (FIX ROUND 1); every log under `$TMPDIR/dbt-t-logs/fix1/`.
+      WHAT LANDED: the routing as the task spells it. `newConsumerEnv`,
+      `newDefectsEnv` and `newStampEnv` take their file from
+      `dbtemplate.Copy(t, t.TempDir(), <name>)` (the names kept:
+      `consumer.db`, `defects.db`, `stamp.db`) and open it through `db.Open`
+      with no `Migrate`; `TestFingerprintBackfillGatesSQLite` the same way
+      (`fp.sqlite3`), its Postgres twin untouched (its `Migrate` at `:226`);
+      the plugin `TestMain` removes the template's root after `m.Run()`, the
+      error printed as `dbtemplate TestMain: ...`, a failed removal turning
+      a zero code into one; the twelve derived helpers untouched. THE ZONE,
+      WIDENED BY THE RULING: `context_threads_test.go` (`:32` and `:89`,
+      `TestTriageHelpersRunOnGivenContext` and `TestTriageHelpersRunOnALiveContext`,
+      two `t.Parallel()` tests) and `lint_resources_z5_internal_test.go`
+      (`z5Service`), routed in `8b1bc9b6` in the same shape (`threads.db`,
+      `threads-live.db`, `z5.db`); with them the only `Migrate(` left in the
+      package's tests is the Postgres twin's. O7: `z5ArmRead`'s second
+      connection opens the copy's own path, its assertions unchanged. THE
+      FINDING of the first round (the open DSN's `auto_vacuum(INCREMENTAL)`
+      taking the write lock at every connection's open, so a read
+      connection first opened under a writer stalled 30 s and failed
+      SQLITE_BUSY; `dbt-t-logs/finding-auto-vacuum-lock.md`) is CLOSED by
+      `fix-sqlite-auto-vacuum-lock` (`01810d9b`: the read pool's DSN drops
+      the pragma, the write pool's keeps it): the stall is gone by
+      construction, no `database is locked` line in the after reading, and
+      `TestDetectorCapThreeSurfaces`, red at 91.77 s in the first round's
+      `after-1.log`, passes unworked-around. THE READINGS, each the package
+      alone at `-race -count=1` through `just testf '.' './internal/triage -v'`
+      under `GOFLAGS=-p=4 GOMAXPROCS=4` in a race slot taken by hand
+      (`fix1/reading.sh`: the pid written, released after), the probe lines
+      first and last. (a) THE BEFORE, OWED to the master's quiet window: the
+      first round's `dbt-t-logs/before-1.log` was stopped by the lane at
+      970 s on a box at a quarter of its speed (81 tests PASS; the cluster
+      on that box at [9, 31) s: 55 of the 81, 902.7 of 919.3 s; the same 81
+      in 3.7's log: 54 in [4.6, 6.5), 309.7 of 330.0 s), named, never
+      asserted; 3.7's own log reads 82 tests in the design's [4.6, 5.8)
+      and 223 in [4.6, 6.5) (210 in 3.7's [5, 6.5), 56.8 percent). (c) THE
+      AFTER: `fix1/after-fix1.log` at `8b1bc9b6`, a reading by the rule
+      (probe 6.0 before and 0.3 after, the load 3.31 and 4.21; the governor
+      still reading powersave, the busy cores at 1.8 to 2.4 GHz,
+      `fix1/after-fix1.box.txt`): 372 PASS, 0 FAIL, 1 SKIP; `ok ... 568.790s`,
+      9.5 min; the cluster [4.6, 6.5) 2 tests, 11.8 s, 2.1 percent of the
+      wall; the histogram's mass at the copy's cost, 229 tests under 0.5 s,
+      102 at 0.5 to 1.0 s, 358 of the 372 under 2.5 s. The wall is the
+      package's own, not the fixture's: `TestSeedJobBoundCountsScannedNotSeeded`
+      138.49 s (3.7: 104.35), `TestSeedJobBounds` 105.96 s (90.80),
+      `TestPluginRetrySetDropsStaleIdsAndBoundsAnOrgsShare` 35.71 s (34.59),
+      `TestPluginOperatorDisableWithCallsInFlightIsNotACrash` 16.61 s
+      (22.29), the first asker carrying the template's build
+      `TestAssertionStrictComputeWhenActive` 9.30 s (3.7: 4.31), and
+      `TestEffectiveFingerprintPolicy` 8.93 s (3.7: 106.95: it opens many
+      databases). The SKIP is `TestSeedScanCostPerThousandProjects` (35.67 s
+      then skip: the detector's record-and-skip); the Postgres twin ran,
+      docker being up, and passed. O5 by pid: the root gone after the run's
+      own exit, no root naming the binary's pid. The first round's three
+      after runs on the throttled box (1523, 1611 and 1106 s;
+      `dbt-t-logs/after-1.log` to `after-3.log`) stand as that box's
+      evidence, not as readings. (d) THE LEAVING READING, OWED: both slots
+      with a second battery at the landing sha and no vitest or Playwright
+      lane beside; the manifest edit is the master's. THE GATES
+      (`$TMPDIR/dbt-t-logs/fix1/`): `go vet ./internal/triage/` 0
+      (`gate-vet.log`), gofmt 0 files; `dev test` the touched families by
+      name, 8 tests through the four sites, the widened files and the
+      formerly red one, `ok 13.938s` (`fast-1-touched-families.log`); the
+      whole package ONCE at the end in four alphabetical batches through the
+      devtool, each under its 20 m: `^Test[A-F]` `ok 51.031s` (102 tests by
+      the partition; run without `-v`), `^Test[G-O]` `ok 92.109s` (97
+      PASS), `^Test[P-R]` `ok 124.315s` (106 PASS), `^Test[S-Z]|^Example`
+      `ok 281.308s` (68 PASS); the four ranges proven over the 373 top-level
+      names, none unmatched, none doubled (`batch-1.log` to `batch-4.log`,
+      `batches.summary`); `dev lint` ONCE, green: 404 findings in 45 keys,
+      none above the baseline (`gate-lint.log`); the vocabulary gate,
+      3063 files (`gate-vocabulary.log`); the openspec validate. THE
+      LANDING HAND-OVER, RESOLVED BY THE REBASE: the lg5 lane's gosec
+      commits (`e9ba1cad`) landed on `plugindetector_main_test.go` (lines
+      36 and 118 to 142) before this lane's rebase, which merged clean, both
+      deltas in the file; `01810d9b` touched one line of
+      `lint_resources_z5_internal_test.go` (its DSN mirror lost the pragma),
+      and the routing sits on top of it. WHERE THE SPEC WAS SILENT: the
+      reading script waits for a free compile slot before its BEFORE probe,
+      since `testf` now holds a machine-wide compile slot for its whole
+      life (add-compile-slot); the batch cut points are contiguous
+      first-letter ranges balanced by count and time; the copy's names kept
+      per site; batch 1 ran without `-v`, its runner having died to the
+      lane's own pkill before its trailer (its `ok` line stands), batches 2
+      to 4 with `-v`.)
 - [ ] 3. THE READING THAT DECIDES (BLOCKED on task 2's after and
       leaving readings; design 9; the advice: "Shard triage's binary
       only if it still does not"). This task edits nothing: no

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // Fixture: one migrated database with a project, testRun, case and one
@@ -20,17 +21,18 @@ type consumerEnv struct {
 	settings Settings
 }
 
+// newConsumerEnv: the database is a copy of the template this binary
+// migrated once (internal/testutil/dbtemplate, openspec
+// add-db-template-fixture, design 2), opened through db.Open with no
+// Migrate: as a fresh migration leaves a file, and the test's own.
 func newConsumerEnv(t *testing.T) *consumerEnv {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "consumer.db"))
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "consumer.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	settings := DefaultSettings()
 	settings.PollInterval = 10 * time.Millisecond
 	svc := NewService(d, settings)

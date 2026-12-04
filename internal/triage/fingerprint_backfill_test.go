@@ -15,13 +15,13 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
@@ -185,14 +185,14 @@ func runFingerprintBackfillGates(t *testing.T, d *db.DB) {
 }
 
 func TestFingerprintBackfillGatesSQLite(t *testing.T) {
-	d, err := db.Open(context.Background(), "sqlite://"+filepath.Join(t.TempDir(), "fp.sqlite3"))
+	// A copy of the template this binary migrated once (openspec
+	// add-db-template-fixture, design 2), opened through db.Open with no
+	// Migrate; the Postgres twin below keeps its own fresh migration.
+	d, err := db.Open(context.Background(), "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "fp.sqlite3"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := d.Migrate(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	runFingerprintBackfillGates(t, d)
 }
 
