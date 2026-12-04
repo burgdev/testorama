@@ -319,10 +319,8 @@ func (s *Service) pluginProducersOfRecord() map[string]bool {
 // record: a result skipped behind an open circuit re-joins the next batch
 // once the circuit is closed); not the stop marks (the classifier's) nor
 // the determinism probe's book (its cadence follows the spawn epoch). Safe
-// with no records present.
-// resetPluginProducerRecords zeroes one producer's per-org records and
-// audits each closed circuit under the caller's context (breakerClose's
-// contract: the row is written on the path that closed the circuit).
+// with no records present. The audit rows run under the caller's
+// context (breakerClose's contract).
 func (s *Service) resetPluginProducerRecords(ctx context.Context, producer, path string) {
 	s.fpHookMu.Lock()
 	for k := range s.fpPluginHealth {

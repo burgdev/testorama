@@ -6,18 +6,4 @@
 # fix-lint-mechanical, fix-lint-resources, fix-lint-context,
 # fix-lint-gosec; the last deletes this file and the script.
 # Born 2026-11-29 at 91c6928c: 2487 findings in 193 keys.
-# Regenerated 2026-12-04 at 15a905ee: 39 findings in 14 keys.
-internal/db ineffassign 1
-internal/db rowserrcheck 6
-internal/db sqlclosecheck 3
-internal/db staticcheck 1
-internal/ingest rowserrcheck 1
-internal/ingest sqlclosecheck 1
-internal/ops errcheck 1
-internal/ops rowserrcheck 3
-internal/ops sqlclosecheck 1
-internal/query errcheck 3
-internal/query rowserrcheck 2
-internal/query sqlclosecheck 1
-internal/query staticcheck 8
-internal/server contextcheck 7
+# Regenerated 2026-12-04 at 71acf418: 0 findings in 0 keys.
