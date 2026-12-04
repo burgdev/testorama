@@ -5407,3 +5407,31 @@ print a warning and exit 0 without it). FLAGGED outside the zone: the
 devtool's help text still names the baseline (`delegates.go:296`,
 `registry.go:49`); mechanical's "honest" block predates the
 fresh-cache letter. Opus review whole dispatched.
+
+## The lint gate's end reviewed: land the final form, never the switch (2026-12-04, 10:05)
+
+OPUS WHOLE REVIEW of gosec task 7 (7e69e8d4;
+`_work/briefs/code-review-lint-gosec-task7.round1.md`): the guard a
+VERBATIM copy (the `go_files` diff empty; `guard_directives` differs
+only by name prefixes and the green line); M-G10 re-planted (a void
+directive fails the guard alone and `just lint`, naming file and line;
+a fake linter first on PATH never ran; the parsed form passes; the old
+`check` argument exits 2; a `git archive` copy reports; fewer than ten
+Go files refused); the recipe correct and minimal (the cache made after
+the guard, the trap after it, no directory left behind; decision 1
+right; decision 2 confirmed: a dead exclusion rule exits 0 without
+`FAIL_ON_WARNINGS=1`, 2 with it); M-G9 on the scratch tree (a planted
+function named, 8 issues); the letters change only their own lines.
+FIX-FIRST on ONE item, and only if the interim switch f44b48e0 lands
+(its battery line lost the old `LINT_BASELINE` pin: a lane's scratch
+list would turn the gate green). THE MASTER'S RULING: the switch never
+reaches the branch; the held lane's three commits land first, then
+`2b9e34d9` and `407304e0` directly; the verdict is then
+APPROVED-WITH-FOLDS: FOLD 2 `cmd/devtool/delegates.go` (the fresh
+private cache is the recipe's own), FOLD 3 `cmd/devtool/registry.go`
+(the help text: the void-directive guard, then golangci-lint); the
+reworded comments in `scripts/compile-slot.sh` and `.golangci.yml`
+stay in the pathspec. ARCHIVE ORDER (task 8): `fix-lint-mechanical`
+and `fix-lint-gosec` archive in ONE commit, so the main spec never
+loses the fresh-cache rule (mechanical's "honest" block predates that
+letter). M-G11, the first `0 issues`, is owed to the landing merge.
