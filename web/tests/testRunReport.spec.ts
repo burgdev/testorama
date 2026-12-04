@@ -605,7 +605,7 @@ describe('the left panel contract', () => {
     const { w } = await mountReport()
     expect(w.find('[data-testid="report-overview-btn"]').exists()).toBe(true)
     expect(w.find('[data-testid="report-menu"]').exists()).toBe(true)
-    expect(w.find('.rp-left .rp-title').text()).toContain('Demo suite')
+    expect(w.find('.rp-left .tor-pane-header-title').text()).toContain('Demo suite')
     w.unmount()
   })
 

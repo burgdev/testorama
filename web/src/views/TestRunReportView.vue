@@ -141,6 +141,9 @@ import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import PaneTabStrip from '@/components/report/PaneTabStrip.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
 import TorStatusChip from '@/components/ui/TorStatusChip.vue'
+import TorEntityId from '@/components/ui/TorEntityId.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import TorFilterBar from '@/components/ui/TorFilterBar.vue'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorStatusCount from '@/components/ui/TorStatusCount.vue'
 import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
@@ -1651,9 +1654,13 @@ const statusCounts = computed<Counts>(() => {
 const testsPaneEl = ref<HTMLElement | null>(null)
 const titleBlockEl = ref<HTMLElement | null>(null)
 const { folded: rpScrolled, onScroll: onTestsPaneScroll } = useScrollFold(testsPaneEl, {
-  // the title block's own box is what the fold returns to the pane (it
-  // is showing whenever this is read — the composable measures pre-fold)
-  frees: () => titleBlockEl.value?.getBoundingClientRect().height ?? 0,
+  // what the fold returns to the pane is the WHOLE title row: the
+  // primitive's (the h1's box) and this block's tail (the sub row and the
+  // fact line), both folding together (it is showing whenever this is
+  // read — the composable measures pre-fold)
+  frees: () =>
+    (rpEl.value?.querySelector<HTMLElement>('.tor-pane-header-titlerow')?.getBoundingClientRect().height ?? 0) +
+    (titleBlockEl.value?.getBoundingClientRect().height ?? 0),
 })
 
 /* THE FOLD'S SLIDE (task 8): layout never animates (L11) — the head's
@@ -3262,166 +3269,184 @@ const durationText = computed(() => {
             </template>
           </Breadcrumbs>
         </div>
-        <div class="rp-headrow">
-          <!-- THE HONEST BACK (this change): one level down per click,
-               never disabled — a test selection closes, a tab-local
-               selection (a defect's test list, an attachment preview)
-               closes, and the bottom level goes DETERMINISTICALLY to
-               the project's runs list (the ui-shell back law). -->
-          <button
-            type="button"
-            class="rp-back tor-hit"
-            data-testid="report-back-btn"
-            :title="backTitle"
-            :aria-label="backTitle"
-            @click="onBackButton()"
-          >
-            <TorIcon
-              name="chevron-left"
-              :size="14"
-            />
-            <span>{{ backLabel }}</span>
-          </button>
-          <button
-            type="button"
-            class="rp-back tor-hit"
-            data-testid="report-overview-btn"
-            title="Show the run overview"
-            @click="onOverviewButton()"
-          >
-            <span>Overview</span>
-          </button>
-          <span class="rp-head-spacer" />
-          <!-- fix-link-mode-default: the executor's self-hosted report
-               rides as a quiet chip in the action cluster — embedded
-               mode wins when results exist; the url stays one click
-               away (never a takeover; that is link mode's card) -->
-          <a
-            v-if="report?.mode === 'embedded' && safeHref(report?.url)"
-            class="rp-extchip"
-            data-testid="report-external-chip"
-            :href="safeHref(report?.url)"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open the report the executor published (external)"
-          >
-            <TorIcon
-              name="external"
-              :size="12"
-            />
-            <span>External report</span>
-          </a>
-          <span
-            v-else-if="report?.mode === 'embedded' && report?.url"
-            class="rp-extchip inert"
-            data-testid="report-external-chip"
-            title="non-http link not made clickable"
-          >
-            <TorIcon
-              name="external"
-              :size="12"
-            />
-            <span>External report</span>
-          </span>
-          <!-- ITEM 2: the view's own toggle renders ONLY when the shell
-               is absent (?nav=0) — with the shell on, the topbar's
-               ThemeToggle is the one control, never a duplicate -->
-          <ThemeToggle v-if="!shellPresent" />
-          <!-- THE ONE LIVE DOT (S6, §8.5): the connection state of the
-               report's own SSE consumer — the run's lifecycle badge
-               beside it says WHAT is live; this says whether updates
-               flow (idle renders nothing) -->
-          <TorLiveDot
-            :state="live.conn"
-            testid="report-live-dot"
-          />
-          <!-- ZEN (S6, §7.6): the report is a zen surface — reading
-               without app chrome; a no-op in bare (embed has none) -->
-          <button
-            v-if="shellPresent && zen.capable"
-            type="button"
-            class="rp-iconbtn"
-            data-testid="report-zen"
-            :class="{ on: zenOn }"
-            :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
-            :aria-label="zenOn ? 'Exit zen' : 'Zen'"
-            :aria-pressed="zenOn"
-            @click="zen.toggle()"
-          >
-            <!-- the registry's concept for the glyph is `fullscreen`
-                 (Allure's lineLayoutsMaximize2): `maximize` was never a
-                 registry name and rendered the missing-glyph sentinel —
-                 the "button two left of the 3 dots menu" (task 9) -->
-            <TorIcon
-              name="fullscreen"
-              :size="14"
-            />
-          </button>
-          <!-- THE 3-DOT MENU (S6): TorPopover's menu engine — the stack
-               owns Esc/outside/route-close and focus return; the WAI-ARIA
-               roving stays here (§3.6: pickers keep their own roving) -->
-          <TorPopover
-            v-model:open="menuOpen"
-            kind="menu"
-            label="Report actions"
-            placement="bottom-end"
-          >
-            <template #trigger="{ props: tp }">
+        <TorPaneHeader
+          :level="1"
+          class="rp-panehead"
+          :title="run?.title || run?.externalRef || shortId('run', testrunId)"
+        >
+          <!-- THE PANE HEAD on TorPaneHeader level 1 (add-ui-page-anatomy
+               task 4.E; design 2's TWO ROWS, the master's form: this head is
+               where the primitive was cut from). The TOP row: the back verb
+               and the Overview verb in `nav` (buttons, not routes: the honest
+               back is a push), the live dot and the controls in `actions`; the
+               TITLE row: the primitive's h1 (the run's name). The primitive's
+               `live` prop is a boolean; the connection is the store's states, so
+               the dot rides the actions slot with its own state (the registry's
+               precedent, CasesView). The surface's chrome (the raised
+               background, the rule under the head the report paints because its
+               list scrolls under it, the scroll fold) is the host's. -->
+          <template #nav>
+            <div class="rp-head-nav">
+              <!-- THE HONEST BACK (this change): one level down per click,
+                   never disabled — a test selection closes, a tab-local
+                   selection (a defect's test list, an attachment preview)
+                   closes, and the bottom level goes DETERMINISTICALLY to
+                   the project's runs list (the ui-shell back law). -->
               <button
-                v-bind="tp"
                 type="button"
-                class="rp-iconbtn"
-                data-testid="report-menu"
-                aria-label="Report menu"
-                title="More actions"
-                @keydown.down.prevent="openMenu('first')"
-                @keydown.up.prevent="openMenu('last')"
+                class="tor-pane-header-verb tor-hit"
+                data-testid="report-back-btn"
+                :title="backTitle"
+                :aria-label="backTitle"
+                @click="onBackButton()"
               >
                 <TorIcon
-                  name="more"
-                  :size="16"
+                  name="chevron-left"
+                  :size="14"
                 />
+                <span>{{ backLabel }}</span>
               </button>
-            </template>
-            <div
-              ref="menuEl"
-              class="rp-pop-in rp-menu"
-              @keydown="onMenuKeydown"
-            >
-              <!-- E1's compact Group/Sort drills are RETIRED
-                   (fix-mobile-report-regressions task 3, the owner's
-                   override): the two controls ride the filter cluster as
-                   compact labeled dropdowns at compact -->
               <button
-                v-for="item in menuItems"
-                :key="item.key"
                 type="button"
-                class="rp-menu-item tor-ring-inset"
-                :class="{ danger: item.danger }"
-                role="menuitem"
-                :disabled="item.disabled"
-                :data-testid="`menu-${item.key}`"
-                @click="onMenu(item.key)"
+                class="tor-pane-header-verb tor-hit"
+                data-testid="report-overview-btn"
+                title="Show the run overview"
+                @click="onOverviewButton()"
               >
-                {{ item.label }}
+                <span>Overview</span>
               </button>
             </div>
-          </TorPopover>
-        </div>
+          </template>
+          <template #actions>
+            <div class="rp-head-actions">
+              <!-- fix-link-mode-default: the executor's self-hosted report
+                   rides as a quiet chip in the action cluster — embedded
+                   mode wins when results exist; the url stays one click
+                   away (never a takeover; that is link mode's card) -->
+              <a
+                v-if="report?.mode === 'embedded' && safeHref(report?.url)"
+                class="rp-extchip"
+                data-testid="report-external-chip"
+                :href="safeHref(report?.url)"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open the report the executor published (external)"
+              >
+                <TorIcon
+                  name="external"
+                  :size="12"
+                />
+                <span>External report</span>
+              </a>
+              <span
+                v-else-if="report?.mode === 'embedded' && report?.url"
+                class="rp-extchip inert"
+                data-testid="report-external-chip"
+                title="non-http link not made clickable"
+              >
+                <TorIcon
+                  name="external"
+                  :size="12"
+                />
+                <span>External report</span>
+              </span>
+              <!-- ITEM 2: the view's own toggle renders ONLY when the shell
+                   is absent (?nav=0) — with the shell on, the topbar's
+                   ThemeToggle is the one control, never a duplicate -->
+              <ThemeToggle v-if="!shellPresent" />
+              <!-- THE ONE LIVE DOT (S6, §8.5): the connection state of the
+                   report's own SSE consumer — the run's lifecycle badge
+                   beside it says WHAT is live; this says whether updates
+                   flow (idle renders nothing) -->
+              <TorLiveDot
+                :state="live.conn"
+                testid="report-live-dot"
+              />
+              <!-- ZEN (S6, §7.6): the report is a zen surface — reading
+                   without app chrome; a no-op in bare (embed has none) -->
+              <button
+                v-if="shellPresent && zen.capable"
+                type="button"
+                class="rp-iconbtn"
+                data-testid="report-zen"
+                :class="{ on: zenOn }"
+                :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
+                :aria-label="zenOn ? 'Exit zen' : 'Zen'"
+                :aria-pressed="zenOn"
+                @click="zen.toggle()"
+              >
+                <!-- the registry's concept for the glyph is `fullscreen`
+                     (Allure's lineLayoutsMaximize2): `maximize` was never a
+                     registry name and rendered the missing-glyph sentinel —
+                     the "button two left of the 3 dots menu" (task 9) -->
+                <TorIcon
+                  name="fullscreen"
+                  :size="14"
+                />
+              </button>
+              <!-- THE 3-DOT MENU (S6): TorPopover's menu engine — the stack
+                   owns Esc/outside/route-close and focus return; the WAI-ARIA
+                   roving stays here (§3.6: pickers keep their own roving) -->
+              <TorPopover
+                v-model:open="menuOpen"
+                kind="menu"
+                label="Report actions"
+                placement="bottom-end"
+              >
+                <template #trigger="{ props: tp }">
+                  <button
+                    v-bind="tp"
+                    type="button"
+                    class="rp-iconbtn"
+                    data-testid="report-menu"
+                    aria-label="Report menu"
+                    title="More actions"
+                    @keydown.down.prevent="openMenu('first')"
+                    @keydown.up.prevent="openMenu('last')"
+                  >
+                    <TorIcon
+                      name="more"
+                      :size="16"
+                    />
+                  </button>
+                </template>
+                <div
+                  ref="menuEl"
+                  class="rp-pop-in rp-menu"
+                  @keydown="onMenuKeydown"
+                >
+                  <!-- E1's compact Group/Sort drills are RETIRED
+                       (fix-mobile-report-regressions task 3, the owner's
+                       override): the two controls ride the filter cluster as
+                       compact labeled dropdowns at compact -->
+                  <button
+                    v-for="item in menuItems"
+                    :key="item.key"
+                    type="button"
+                    class="rp-menu-item tor-ring-inset"
+                    :class="{ danger: item.danger }"
+                    role="menuitem"
+                    :disabled="item.disabled"
+                    :data-testid="`menu-${item.key}`"
+                    @click="onMenu(item.key)"
+                  >
+                    {{ item.label }}
+                  </button>
+                </div>
+              </TorPopover>
+            </div>
+          </template>
+        </TorPaneHeader>
 
         <div
           ref="titleBlockEl"
           class="rp-titleblock"
         >
-          <!-- the id fallback is shortId (S6, §3.7.3: name fallbacks
-               become name || shortId) — a raw 26-char ULID is never the
-               resting label -->
-          <h1
-            class="rp-title"
-            :title="run?.title || run?.externalRef || shortId('run', testrunId)"
-          >
-            {{ run?.title || run?.externalRef || shortId('run', testrunId) }}
-          </h1>
+          <!-- the h1 is the primitive's (TorPaneHeader title; the id
+               fallback is shortId, S6 §3.7.3: name fallbacks become name ||
+               shortId — a raw 26-char ULID is never the resting label). This
+               block is the title row's TAIL: the sub row and the fact line,
+               the one unit the scroll fold returns to the pane -->
           <div class="rp-sub">
             <TorStatusChip
               v-if="run"
@@ -3435,8 +3460,13 @@ const durationText = computed(() => {
               class="tor-live-dot"
               aria-hidden="true"
             /> live now</span>
+            <!-- fix-report-anatomy (design 3, C1; the owner: "58px", then
+                 "Then use 88"): the RESTING lifecycle is said by absence — a
+                 finished run prints no "finished" word (its 52 px are the
+                 run id's room on this row); "closed" and, below, "finished
+                 by <reason>" keep their words, "live now" its dot -->
             <span
-              v-else-if="run"
+              v-else-if="run && run.lifecycle !== 'finished'"
               class="rp-dim"
             >{{ run.lifecycle }}</span>
             <span
@@ -3465,6 +3495,14 @@ const durationText = computed(() => {
               :milestone="run.milestone"
               compact
               @assigned="onMilestoneAssigned"
+            />
+            <!-- THE RUN'S ID (add-ui-page-anatomy task 4.E, rule 7): through
+                 TorEntityId — RUN- plus the last 7 characters, the full id in
+                 title; the run's name stays the title above. A rich item, its
+                 own element beside the line (never a fake string fact) -->
+            <TorEntityId
+              :id="testrunId"
+              kind="run"
             />
           </div>
           <!-- THE FACT LINE (S6): the pure facts join through TorMetaLine
@@ -3568,98 +3606,108 @@ const durationText = computed(() => {
               testid="report-new-results-pill"
               @reveal="revealLiveRows"
             />
-            <div class="rp-search">
-              <!-- THE unified filter (task 7): the search bar IS TorFilter,
+            <!-- THE FILTER BAR on TorFilterBar (add-ui-page-anatomy task
+                 4.E; design 2): the report's own order — SEARCH, then
+                 QUICK, then STATUS — in the three slots; the sticky
+                 posture, the raised surface and the rule are this
+                 wrapper's (the chrome is the host's). The one TorFilter
+                 (with the tags menu beside it, the kept parity surface)
+                 rides `search`; the quick row and the Σ counts in theirs -->
+            <TorFilterBar label="Filter tests">
+              <template #search>
+                <div class="rp-search">
+                  <!-- THE unified filter (task 7): the search bar IS TorFilter,
                  context run-results — the typed words/tags/message:
                  grammar, the picker's Result/Label/Text groups, and
                  removable value chips, all in the one bar. The tags
                  MENU beside it is the kept parity surface. -->
-              <TorFilter
-                class="rp-torfilter"
-                :filter="resultsFilter"
-                context="run-results"
-                :raw-grammar="searchGrammar"
-                placeholder="Search tests: words, env:staging tags, message:timeout"
-                label="Search tests (words match names; key:value tokens match tags; message: tokens search failure messages)"
-                @update:filter="resultsFilter = $event"
-              />
-              <TorPopover
-                v-model:open="tagMenuOpen"
-                kind="menu"
-                label="Tags"
-                placement="bottom-start"
-              >
-                <template #trigger="{ props: tp }">
-                  <button
-                    v-bind="tp"
-                    type="button"
-                    class="rp-search-tags tor-hit"
-                    title="Filter by tag"
-                    data-testid="report-tags-btn"
-                    @click="toggleTagMenu"
+                  <TorFilter
+                    class="rp-torfilter"
+                    :filter="resultsFilter"
+                    context="run-results"
+                    :raw-grammar="searchGrammar"
+                    placeholder="Search tests: words, env:staging tags, message:timeout"
+                    label="Search tests (words match names; key:value tokens match tags; message: tokens search failure messages)"
+                    @update:filter="resultsFilter = $event"
+                  />
+                  <TorPopover
+                    v-model:open="tagMenuOpen"
+                    kind="menu"
+                    label="Tags"
+                    placement="bottom-start"
                   >
-                    <TorIcon
-                      name="tag"
-                      :size="12"
-                    />
-                  </button>
-                </template>
-                <div class="rp-pop-in rp-pop-tags">
-                  <p class="rp-pop-hint">
-                    click to add: or type <code>key:value</code> in the bar
-                  </p>
-                  <button
-                    v-for="t in tagOptions"
-                    :key="t.value"
-                    type="button"
-                    class="rp-pop-item tor-ring-inset"
-                    role="menuitem"
-                    :class="{ active: tagActive(t.value) }"
-                    @click="addTagChip(t.value)"
-                  >
-                    <span class="tor-mono rp-pop-tag">{{ t.value }}</span>
-                    <span class="rp-dim tor-nums">{{ t.n }}</span>
-                  </button>
-                  <p
-                    v-if="!tagOptions.length"
-                    class="rp-pop-hint"
-                  >
-                    no tags in this run
-                  </p>
-                  <!-- the message lane (add-message-search): the run's top
+                    <template #trigger="{ props: tp }">
+                      <button
+                        v-bind="tp"
+                        type="button"
+                        class="rp-search-tags tor-hit"
+                        title="Filter by tag"
+                        data-testid="report-tags-btn"
+                        @click="toggleTagMenu"
+                      >
+                        <TorIcon
+                          name="tag"
+                          :size="12"
+                        />
+                      </button>
+                    </template>
+                    <div class="rp-pop-in rp-pop-tags">
+                      <p class="rp-pop-hint">
+                        click to add: or type <code>key:value</code> in the bar
+                      </p>
+                      <button
+                        v-for="t in tagOptions"
+                        :key="t.value"
+                        type="button"
+                        class="rp-pop-item tor-ring-inset"
+                        role="menuitem"
+                        :class="{ active: tagActive(t.value) }"
+                        @click="addTagChip(t.value)"
+                      >
+                        <span class="tor-mono rp-pop-tag">{{ t.value }}</span>
+                        <span class="rp-dim tor-nums">{{ t.n }}</span>
+                      </button>
+                      <p
+                        v-if="!tagOptions.length"
+                        class="rp-pop-hint"
+                      >
+                        no tags in this run
+                      </p>
+                      <!-- the message lane (add-message-search): the run's top
                    failure messages with counts (the failure census the
                    Failures tab already loads); click adds a quoted
                    message: chip. Full-text, word-prefix, server-side. -->
-                  <template v-if="messageOptions.length">
-                    <p class="rp-pop-hint rp-pop-sep">
-                      failure messages (full-text): or type
-                      <code>message:term</code> in the bar
-                    </p>
-                    <button
-                      v-for="m in messageOptions"
-                      :key="m.value"
-                      type="button"
-                      class="rp-pop-item tor-ring-inset"
-                      role="menuitem"
-                      :class="{ active: messageActive(m.value) }"
-                      :title="`message contains: ${m.value}`"
-                      @click="addMessageChip(m.value)"
-                    >
-                      <span class="rp-pop-msg">{{ m.value }}</span>
-                      <span class="rp-dim tor-nums">{{ m.n }}</span>
-                    </button>
-                  </template>
-                  <p
-                    v-else-if="!tagOptions.length && !messageOptions.length"
-                    class="rp-pop-hint"
-                  >
-                    no tags or failure messages in this run
-                  </p>
+                      <template v-if="messageOptions.length">
+                        <p class="rp-pop-hint rp-pop-sep">
+                          failure messages (full-text): or type
+                          <code>message:term</code> in the bar
+                        </p>
+                        <button
+                          v-for="m in messageOptions"
+                          :key="m.value"
+                          type="button"
+                          class="rp-pop-item tor-ring-inset"
+                          role="menuitem"
+                          :class="{ active: messageActive(m.value) }"
+                          :title="`message contains: ${m.value}`"
+                          @click="addMessageChip(m.value)"
+                        >
+                          <span class="rp-pop-msg">{{ m.value }}</span>
+                          <span class="rp-dim tor-nums">{{ m.n }}</span>
+                        </button>
+                      </template>
+                      <p
+                        v-else-if="!tagOptions.length && !messageOptions.length"
+                        class="rp-pop-hint"
+                      >
+                        no tags or failure messages in this run
+                      </p>
+                    </div>
+                  </TorPopover>
                 </div>
-              </TorPopover>
-            </div>
-
-            <!-- fix round (the sonnet review): the row SPLITS — the
+              </template>
+              <template #quick>
+                <!-- fix round (the sonnet review): the row SPLITS — the
                  chips scroll in an INNER wrapper; the Transition/Sort
                  MENUS stay outside it as .rp-quick's direct children.
                  A position:absolute popover must never live inside a
@@ -3667,154 +3715,155 @@ const durationText = computed(() => {
                  auto (CSS spec) and clips the menu at EVERY width —
                  at 1280 the Sort menu (191px) sat clipped inside the
                  26px row and never showed -->
-            <div class="rp-quick">
-              <div
-                ref="quickRowEl"
-                class="rp-quick-scroll"
-                :data-scroll="quickFade"
-              >
-                <!-- THE FAILURES QUICK FILTER — the retired Failures tab's
+                <div class="rp-quick">
+                  <div
+                    ref="quickRowEl"
+                    class="rp-quick-scroll"
+                    :data-scroll="quickFade"
+                  >
+                    <!-- THE FAILURES QUICK FILTER — the retired Failures tab's
                    one-gesture equivalent (the owner: "failures we can
                    just filter (and use flat view) which gives the same
                    result"): failed+broken in one toggle, flat view on -->
-                <button
-                  v-if="hasFailures"
-                  type="button"
-                  class="rp-qbtn rp-qbtn-low tor-hit"
-                  :class="{ on: failuresQuick }"
-                  :aria-pressed="failuresQuick"
-                  title="Show this run’s failures: failed + broken, flat per-case view"
-                  data-testid="quick-failures"
-                  @click="toggleFailuresQuick"
-                >
-                  <TorIcon
-                    name="alert"
-                    :size="12"
-                  />
-                  <span class="rp-qbtn-text">Failures</span>
-                </button>
-                <button
-                  type="button"
-                  class="rp-qbtn rp-qbtn-low tor-hit"
-                  :class="{ on: retryOnly }"
-                  :aria-pressed="retryOnly"
-                  title="Show results that were rerun"
-                  data-testid="quick-retry"
-                  @click="toggleRetry"
-                >
-                  <TorIcon
-                    name="refresh"
-                    :size="12"
-                  />
-                  <span class="rp-qbtn-text">Retry</span>
-                </button>
-                <button
-                  type="button"
-                  class="rp-qbtn tor-hit"
-                  :class="{ on: flakyOnly }"
-                  :aria-pressed="flakyOnly"
-                  title="Show unstable tests"
-                  data-testid="quick-flaky"
-                  @click="toggleFlaky"
-                >
-                  <TorIcon
-                    name="flaky"
-                    :size="12"
-                  />
-                  <span class="rp-qbtn-text">Flaky</span>
-                </button>
-                <!-- THE DEFECT QUICK FILTER (task 3: "muted, confirmed or
+                    <button
+                      v-if="hasFailures"
+                      type="button"
+                      class="rp-qbtn rp-qbtn-low tor-hit"
+                      :class="{ on: failuresQuick }"
+                      :aria-pressed="failuresQuick"
+                      title="Show this run’s failures: failed + broken, flat per-case view"
+                      data-testid="quick-failures"
+                      @click="toggleFailuresQuick"
+                    >
+                      <TorIcon
+                        name="alert"
+                        :size="12"
+                      />
+                      <span class="rp-qbtn-text">Failures</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="rp-qbtn rp-qbtn-low tor-hit"
+                      :class="{ on: retryOnly }"
+                      :aria-pressed="retryOnly"
+                      title="Show results that were rerun"
+                      data-testid="quick-retry"
+                      @click="toggleRetry"
+                    >
+                      <TorIcon
+                        name="refresh"
+                        :size="12"
+                      />
+                      <span class="rp-qbtn-text">Retry</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="rp-qbtn tor-hit"
+                      :class="{ on: flakyOnly }"
+                      :aria-pressed="flakyOnly"
+                      title="Show unstable tests"
+                      data-testid="quick-flaky"
+                      @click="toggleFlaky"
+                    >
+                      <TorIcon
+                        name="flaky"
+                        :size="12"
+                      />
+                      <span class="rp-qbtn-text">Flaky</span>
+                    </button>
+                    <!-- THE DEFECT QUICK FILTER (task 3: "muted, confirmed or
                      suggestion … Should be a quick filter access"): cases
                      carrying a defect mark in this run — confirmed defect
                      or pending suggestion — in the flat per-case view -->
-                <button
-                  type="button"
-                  class="rp-qbtn tor-hit"
-                  :class="{ on: defectOnly }"
-                  :aria-pressed="defectOnly"
-                  title="Show tests with a defect mark in this run (confirmed defect or pending suggestion)"
-                  data-testid="quick-defect"
-                  @click="toggleDefectOnly"
-                >
-                  <TorIcon
-                    :name="ENTITY_GLYPH.defects"
-                    :size="12"
-                  />
-                  <span class="rp-qbtn-text">Defect</span>
-                </button>
-                <div class="rp-trans">
-                  <TorPopover
-                    v-model:open="transitionMenuOpen"
-                    kind="menu"
-                    label="Transition"
-                    placement="bottom-end"
-                  >
-                    <template #trigger="{ props: tp }">
-                      <button
-                        v-bind="tp"
-                        type="button"
-                        class="rp-qbtn tor-hit"
-                        :class="{ on: transition !== '' }"
-                        title="Filter by status transition (vs the previous run)"
-                        data-testid="quick-transition"
+                    <button
+                      type="button"
+                      class="rp-qbtn tor-hit"
+                      :class="{ on: defectOnly }"
+                      :aria-pressed="defectOnly"
+                      title="Show tests with a defect mark in this run (confirmed defect or pending suggestion)"
+                      data-testid="quick-defect"
+                      @click="toggleDefectOnly"
+                    >
+                      <TorIcon
+                        :name="ENTITY_GLYPH.defects"
+                        :size="12"
+                      />
+                      <span class="rp-qbtn-text">Defect</span>
+                    </button>
+                    <div class="rp-trans">
+                      <TorPopover
+                        v-model:open="transitionMenuOpen"
+                        kind="menu"
+                        label="Transition"
+                        placement="bottom-end"
                       >
-                        <TorIcon
-                          :name="(TRANSITIONS.find((t) => t.value === transition)?.icon ?? 'timeline')"
-                          :size="12"
-                        />
-                        <span class="rp-qbtn-text">{{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}</span>
-                        <TorIcon
-                          class="rp-caret"
-                          name="chevron-down"
-                          :size="12"
-                        />
-                      </button>
-                    </template>
-                    <div class="rp-pop-in">
-                      <button
-                        v-for="t in TRANSITIONS"
-                        :key="t.value"
-                        type="button"
-                        class="rp-pop-item tor-ring-inset"
-                        role="menuitem"
-                        :class="{ active: transition === t.value }"
-                        :title="t.hint"
-                        :data-testid="`transition-${t.value}`"
-                        @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
-                      >
-                        <TorIcon
-                          :name="t.icon"
-                          :size="12"
-                        />
-                        <span class="rp-pop-label">{{ t.label }}</span>
-                        <span
-                          v-if="transition === t.value"
-                          class="rp-pop-check"
-                          aria-hidden="true"
-                        >✓</span>
-                      </button>
+                        <template #trigger="{ props: tp }">
+                          <button
+                            v-bind="tp"
+                            type="button"
+                            class="rp-qbtn tor-hit"
+                            :class="{ on: transition !== '' }"
+                            title="Filter by status transition (vs the previous run)"
+                            data-testid="quick-transition"
+                          >
+                            <TorIcon
+                              :name="(TRANSITIONS.find((t) => t.value === transition)?.icon ?? 'timeline')"
+                              :size="12"
+                            />
+                            <span class="rp-qbtn-text">{{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}</span>
+                            <TorIcon
+                              class="rp-caret"
+                              name="chevron-down"
+                              :size="12"
+                            />
+                          </button>
+                        </template>
+                        <div class="rp-pop-in">
+                          <button
+                            v-for="t in TRANSITIONS"
+                            :key="t.value"
+                            type="button"
+                            class="rp-pop-item tor-ring-inset"
+                            role="menuitem"
+                            :class="{ active: transition === t.value }"
+                            :title="t.hint"
+                            :data-testid="`transition-${t.value}`"
+                            @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
+                          >
+                            <TorIcon
+                              :name="t.icon"
+                              :size="12"
+                            />
+                            <span class="rp-pop-label">{{ t.label }}</span>
+                            <span
+                              v-if="transition === t.value"
+                              class="rp-pop-check"
+                              aria-hidden="true"
+                            >✓</span>
+                          </button>
+                        </div>
+                      </TorPopover>
                     </div>
-                  </TorPopover>
-                </div>
-              </div>
-              <button
-                v-if="anyFilter"
-                type="button"
-                class="rp-qclear"
-                data-testid="quick-clear"
-                @click="clearFilters"
-              >
-                Clear
-              </button>
-              <!-- THE ORDER MENU MOVED (fix-report-overview item 4, the
+                  </div>
+                  <button
+                    v-if="anyFilter"
+                    type="button"
+                    class="rp-qclear"
+                    data-testid="quick-clear"
+                    @click="clearFilters"
+                  >
+                    Clear
+                  </button>
+                  <!-- THE ORDER MENU MOVED (fix-report-overview item 4, the
                    owner: "move the order menu down to the hierarchy
                    selection, and just with a order icon") — the sort
                    trigger rides the hierarchy row now (the sidebar's
                    head-tools slot), icon-only; this row keeps its
                    slack for the filter chips (the Failures cut-off) -->
-            </div>
-
-            <!-- ONE status row (awesome parity → fix-report-overview
+                </div>
+              </template>
+              <template #status>
+                <!-- ONE status row (awesome parity → fix-report-overview
                §5.3): the row is a TorStatusCounts GROUP (overflow=scroll,
                zero=show, the measured name ladder) — each .rp-sbtn
                hosts a TorStatusCount chip: quiet name + the capsule
@@ -3823,56 +3872,58 @@ const durationText = computed(() => {
                nothing is picked; clicking it clears the others),
                every status button toggles independently; the .on /
                disabled states stay on the BUTTON, never the count -->
-            <TorStatusCounts
-              ref="statusGroup"
-              class="rp-statusrow"
-              role="group"
-              aria-label="Filter by status"
-              :data-scroll="statusFade"
-              :counts="statusCounts"
-              :statuses="['failed', 'broken', 'passed', 'skipped']"
-              variant="chip"
-              name="auto"
-              zero="show"
-              overflow="scroll"
-            >
-              <button
-                type="button"
-                class="rp-sbtn rp-sbtn-total tor-hit"
-                :class="{ on: !statusActive }"
-                :aria-pressed="!statusActive"
-                :data-testid="'status-total'"
-                @click="toggleStatus('')"
-              >
-                <TorStatusCount
-                  status="total"
-                  :count="counters?.total ?? resultsTotal"
-                  :selected="!statusActive"
-                />
-              </button>
-              <button
-                v-for="s in [
-                  { key: 'failed', n: counters?.failed ?? 0 },
-                  { key: 'broken', n: counters?.broken ?? 0 },
-                  { key: 'passed', n: counters?.passed ?? 0 },
-                  { key: 'skipped', n: counters?.skipped ?? 0 },
-                ]"
-                :key="s.key"
-                type="button"
-                class="rp-sbtn tor-hit"
-                :class="[s.key, { on: statusSet.has(s.key) }]"
-                :aria-pressed="statusSet.has(s.key)"
-                :disabled="!s.n"
-                :data-testid="`status-${s.key}`"
-                @click="toggleStatus(s.key as StatusKey)"
-              >
-                <TorStatusCount
-                  :status="s.key"
-                  :count="s.n"
-                  :selected="statusSet.has(s.key)"
-                />
-              </button>
-            </TorStatusCounts>
+                <TorStatusCounts
+                  ref="statusGroup"
+                  class="rp-statusrow"
+                  role="group"
+                  aria-label="Filter by status"
+                  :data-scroll="statusFade"
+                  :counts="statusCounts"
+                  :statuses="['failed', 'broken', 'passed', 'skipped']"
+                  variant="chip"
+                  name="auto"
+                  zero="show"
+                  overflow="scroll"
+                >
+                  <button
+                    type="button"
+                    class="rp-sbtn rp-sbtn-total tor-hit"
+                    :class="{ on: !statusActive }"
+                    :aria-pressed="!statusActive"
+                    :data-testid="'status-total'"
+                    @click="toggleStatus('')"
+                  >
+                    <TorStatusCount
+                      status="total"
+                      :count="counters?.total ?? resultsTotal"
+                      :selected="!statusActive"
+                    />
+                  </button>
+                  <button
+                    v-for="s in [
+                      { key: 'failed', n: counters?.failed ?? 0 },
+                      { key: 'broken', n: counters?.broken ?? 0 },
+                      { key: 'passed', n: counters?.passed ?? 0 },
+                      { key: 'skipped', n: counters?.skipped ?? 0 },
+                    ]"
+                    :key="s.key"
+                    type="button"
+                    class="rp-sbtn tor-hit"
+                    :class="[s.key, { on: statusSet.has(s.key) }]"
+                    :aria-pressed="statusSet.has(s.key)"
+                    :disabled="!s.n"
+                    :data-testid="`status-${s.key}`"
+                    @click="toggleStatus(s.key as StatusKey)"
+                  >
+                    <TorStatusCount
+                      :status="s.key"
+                      :count="s.n"
+                      :selected="statusSet.has(s.key)"
+                    />
+                  </button>
+                </TorStatusCounts>
+              </template>
+            </TorFilterBar>
 
             <!-- GROUP + SORT NEXT TO THE FILTER (fix-mobile-report-regressions
                  task 3 — the owner's override of E1: "The order and groupby
@@ -5102,44 +5153,27 @@ const durationText = computed(() => {
   border-bottom: 1px solid var(--color-border-subtle);
   overflow: hidden;
 }
-.rp-headrow {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  min-height: 44px;
-  padding: var(--tor-space-1) var(--tor-space-2);
-}
-.rp-head-spacer {
-  flex: 1;
-}
-.rp-back {
+/* THE TWO SLOT WRAPPERS: the master's headrow gap (8px) between the
+   verbs, and between the controls — the primitive's own nav/actions
+   clusters gap at 4px, so each slot carries ONE wrapper laid out at the
+   master's pitch. THE GHOST LANGUAGE (fix-mobile-report-regressions tasks
+   5 + 6, the owner: "Why do many buttons have a bg" / "back and overview
+   should be redesigned, smaller"): the head's chrome buttons paint NOTHING
+   at rest and speak only in their states; the verbs wear the primitive's
+   rule (.tor-pane-header-verb: the report's .rp-back, verbatim), the
+   transparent 1px border keeping the box identical when a state paints. */
+.rp-head-nav,
+.rp-head-actions {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 2px 10px 2px 6px;
-  border: 1px solid transparent;
-  border-radius: var(--tor-radius-control);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
+  gap: var(--tor-space-2);
+  min-width: 0;
 }
-/* THE GHOST LANGUAGE (fix-mobile-report-regressions tasks 5 + 6, the
- * owner: "Why do many buttons have a bg" / "back and overview should be
- * redesigned, smaller"): the head's chrome buttons paint NOTHING at rest
- * — transparent, no border — and speak only in their states: hover takes
- * the control-hover tint (the .rp-iconbtn grammar), the global focus
- * ring is the keyboard indicator. The bordered control-bg pill they
- * wore read as a slab once the coarse-pointer floor doubled it. The
- * transparent 1px border keeps the box identical when a state paints. */
-.rp-back:hover:not(:disabled),
-.rp-back:active:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
+@media (max-width: 640px) {
+  .rp-head-nav,
+  .rp-head-actions {
+    gap: var(--tor-space-1);
+  }
 }
 /* fix-link-mode-default: the executor's self-hosted report chip —
    same control language as rp-back; a quiet secondary action */
@@ -5179,7 +5213,8 @@ const durationText = computed(() => {
  * list-pane chrome (same scoped-src pattern as the detail tabs). */
 
 .rp-titleblock {
-  padding: var(--tor-space-1) var(--tor-space-3) var(--tor-space-2);
+  /* the tail of the primitive's title row: no top padding of its own */
+  padding: 0 var(--tor-space-3) var(--tor-space-2);
   /* fix-mobile-report ask 1 (the scrolled fold): the block folds to
    * zero when the reader scrolls the tests list (tests win the
    * viewport); the transition rides max-height + opacity — never
@@ -5191,6 +5226,29 @@ const durationText = computed(() => {
    * only the content fades (the reveal's rise rides the shared
    * tor-rise preset on the block's children, tokens re-step it) */
   transition: opacity var(--tor-motion-base) var(--tor-ease-out);
+}
+/* THE PRIMITIVE'S GAPS, INTERIM for zone P (pane/TorPaneHeader): the
+   primitive was cut from this head, and four of the report's hand rules
+   did not make the cut. Until the primitive carries them, the host
+   reaches into its rows through :deep — each rule below is the report's
+   own hand rule, verbatim, named for the primitive's owner (the same
+   interim the other Workspace members carry; a removal owner is on the
+   closeout list). (a) the h1's 4px under it: the report's .rp-title had
+   `margin: 0 0 4px` unconditionally (the sub row follows at once); the
+   primitive gives the 4px only with a count line, and none here. (b) the
+   title block is ONE fold unit — the h1, the sub row and the fact line
+   return to the pane together (fix-mobile-report ask 1); the primitive's
+   title row is the h1's box alone and has no slot for the rest and no
+   folded state, so the fold's three rules (base, folded, paintable while
+   the slide runs) are written on it too, beside this block's own. */
+.rp-panehead :deep(.tor-pane-header-titlerow) {
+  padding-bottom: 0;
+  max-height: 120px;
+  overflow: hidden;
+  transition: opacity var(--tor-motion-base) var(--tor-ease-out);
+}
+.rp-panehead :deep(.tor-pane-header-title) {
+  margin-bottom: 4px;
 }
 /* THE ANIMATED FOLD (fix-mobile-report-regressions tasks 6 + 8, the
  * owner: "Animate the header 'collapse/hide' on scroll"). The height
@@ -5221,7 +5279,9 @@ const durationText = computed(() => {
   background: var(--color-bg-raised);
 }
 .rp-fold-from .rp-titleblock,
-.rp-fold-to .rp-titleblock {
+.rp-fold-to .rp-titleblock,
+.rp-fold-from .rp-panehead :deep(.tor-pane-header-titlerow),
+.rp-fold-to .rp-panehead :deep(.tor-pane-header-titlerow) {
   overflow: visible;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5246,17 +5306,19 @@ const durationText = computed(() => {
     visibility var(--tor-motion-fast) step-end;
   visibility: hidden;
 }
-.rp-title {
-  margin: 0 0 4px;
-  font-size: var(--tor-text-md);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--color-text-primary);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.rp-scrolled .rp-panehead :deep(.tor-pane-header-titlerow) {
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  opacity: 0;
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-in),
+    visibility var(--tor-motion-fast) step-end;
+  visibility: hidden;
 }
+/* .rp-title is RETIRED (add-ui-page-anatomy task 4.E, L27): the h1 is the
+   primitive's (.tor-pane-header-title: the report's md/600/1.3 with the
+   two-line clamp; its 4px under and its compact diet are the two
+   INTERIM rules above and below, the gaps the primitive did not carry) */
 .rp-sub {
   display: flex;
   align-items: center;
@@ -6010,6 +6072,15 @@ const durationText = computed(() => {
   container-type: inline-size;
 }
 
+/* THE THREE SLOT ROWS fill their slot wrapper the way they filled the
+   column as block children (TorFilterBar's rows are flex rows with one
+   slotted child each) */
+.rp-search,
+.rp-quick,
+.rp-statusrow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 /* search bar: chips IN the bar (never loose chips outside it) */
 /* the search row: THE unified filter (TorFilter brings its own 32px
  * shell + chips) + the tags menu button — the parity surface */
@@ -6534,19 +6605,32 @@ const durationText = computed(() => {
   .rp-statusrow {
     scroll-padding-right: 24px;
   }
-  .rp-headrow {
-    /* 44: the row IS the ghost buttons' hit room at the touch tier (the
-     * .tor-hit inset fills it; the buttons themselves stay 32px) */
-    min-height: 44px;
-    padding: 0 var(--tor-space-1);
-    gap: var(--tor-space-1);
-  }
-  .rp-back,
   .rp-extchip {
     min-height: 32px;
     padding: 2px 8px;
   }
-  .rp-title {
+  /* THE PRIMITIVE'S COMPACT TIER, INTERIM for zone P (pane/TorPaneHeader
+     and filter/TorFilterBar): the primitive took Cases' compact diet (a
+     40px top row with a 2/4 padding, the verb at 28, the title at md on
+     two lines; the filter bar's 8px row gap at every tier); the report's
+     own 640 block read otherwise, and lane E's pixel gate (add-ui-page-
+     anatomy task 4.E) holds the report to its own before. The three
+     rules below are the report's hand rules, verbatim: (c) the top row
+     stays 44px (the row IS the ghost buttons' hit room at the touch
+     tier; the .tor-hit inset fills it, the buttons themselves stay 32px)
+     with a 0/4 padding and a 4px gap; (d) the verbs diet to 32px with a
+     2/8 padding; (e) the title reads sm on ONE line, 2px under it; (f)
+     the filter cluster's compact gap is 4px */
+  .rp-panehead :deep(.tor-pane-header-top) {
+    min-height: 44px;
+    padding: 0 var(--tor-space-1);
+    gap: var(--tor-space-1);
+  }
+  .rp-panehead :deep(.tor-pane-header-verb) {
+    min-height: 32px;
+    padding: 2px 8px;
+  }
+  .rp-panehead :deep(.tor-pane-header-title) {
     font-size: var(--tor-text-sm);
     margin-bottom: 2px;
     -webkit-line-clamp: 1;
@@ -6558,6 +6642,9 @@ const durationText = computed(() => {
   }
   .rp-controls {
     padding: var(--tor-space-1) var(--tor-space-2);
+    gap: var(--tor-space-1);
+  }
+  .rp-controls :deep(.tor-filter-bar) {
     gap: var(--tor-space-1);
   }
   .rp-qbtn,

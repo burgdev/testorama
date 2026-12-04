@@ -104,6 +104,11 @@ export const MIGRATED_VIEWS: readonly MigratedView[] = [
   { path: 'web/src/views/CompareModeView.vue', rows: [] },
   { path: 'web/src/views/TestRunCompareView.vue', rows: [] },
   { path: 'web/src/views/CompareResultsView.vue', rows: [] },
+  // lane E (task 4.E): the report, a Workspace member for its pane head
+  // and filter bar only (its internals keep Allure parity, design 9).
+  // The tree rows render through TreeNodeRow, a kept parity internal:
+  // the report is no rows file (design 3, row L30)
+  { path: 'web/src/views/TestRunReportView.vue', rows: [] },
 ]
 
 /**

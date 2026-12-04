@@ -364,6 +364,36 @@ const label = computed(() =>
   color: var(--color-text-muted);
   flex: none;
 }
+/* THE COMPACT FORM'S NAME YIELDS (fix-report-anatomy, design 5 RULING E1;
+ * the master's zone grant: these are the compact class's FIRST rules, and
+ * only the report's sub row passes `compact`). The run id joins that row
+ * on ONE line and the head's height stays equal, so the name gives up
+ * width before the row wraps, ellipsized, its full name in the trigger's
+ * title. MECHANISM: in a wrapping flex row a line breaks on each item's
+ * max-content, so an ellipsis alone never yields before the break; the
+ * root is COMPUTED for the break at its frame plus the floor (the basis)
+ * and grows back to its natural width (max-width: max-content), its
+ * trigger and name free to shrink. The frame is the control's own boxes
+ * around the name (border 2, padding 16, the tag glyph 12 + gap 6, the
+ * source badge 48.1 + gap 6, the caret 12 + gap 6: 108.1 with the manual
+ * badge); the floor is ONE name width at every width: the smaller of the
+ * measured pair (task 5.1: the real id is 80 px wide at every width, so
+ * at 1440 the row leaves 342 - 52 - 16 - 80 - 108.1 = 85.9 px of name
+ * and at 390 109.9; 85 keeps one pixel of slack under the row). */
+.mst-combo.compact {
+  --mst-compact-frame: 108.1px;
+  --mst-compact-floor: 85px;
+  flex: 1 1 calc(var(--mst-compact-frame) + var(--mst-compact-floor));
+  min-width: 0;
+  max-width: max-content;
+}
+.mst-combo.compact .mst-trigger {
+  min-width: 0;
+  max-width: 100%;
+}
+.mst-combo.compact .mst-name {
+  min-width: 0;
+}
 /* the panel CONTENT (S5: TorPopover owns the surface — anchoring,
  * overlay bg/border/radius/shadow, the enter/exit motion); the list
  * box keeps its width floor + the column stack */

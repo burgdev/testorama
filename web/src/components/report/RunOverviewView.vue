@@ -433,7 +433,6 @@ const durationText = computed(() => {
   border-radius: var(--tor-radius-pill);
   font-size: var(--tor-text-xs);
   font-weight: 600;
-  text-transform: capitalize;
 }
 /* the verdict pill wears the FILLED grammar (fix-status-styles, owner
  * round 2026-11-11; the ink law fix-b2-tokens B2-01): opaque status

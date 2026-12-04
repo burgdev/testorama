@@ -612,7 +612,6 @@ async function onDismissAskDone() {
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-min);
-  text-transform: capitalize;
   cursor: pointer;
 }
 .rdt-chip:hover:not(:disabled),
