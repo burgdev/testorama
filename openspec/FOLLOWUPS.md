@@ -5449,3 +5449,20 @@ design 9, the new scenario; design.md 345 lines under the 400 budget;
 validate strict valid; the vocabulary gate OK. CLOCK CORRECTION: the
 heading above read 10:05 by counted time (about 09:50 by the box).
 Opus round 2 dispatched; the implementation opens on its approval.
+
+## The report head's spec approved and landed; implementation open (2026-12-04, 10:00 by the box clock)
+
+OPUS ROUND 2 APPROVED-WITH-FOLDS (19962a1d;
+`_work/briefs/spec-review-report-anatomy.round2.md`): the seven folds as
+asked; the residual case ACCEPTABLE as the master read the owner's
+ruling (the exception states only, capped at 20 px, named per cell,
+recorded for the ledger); F1 THE YIELD'S MECHANISM (in a wrapping flex
+row a line breaks on each item's max-content, so an ellipsis alone
+never yields before the break: the compact control's root computed for
+the break at frame plus the floor, one floor of about 86 px) with its
+mutants (the ellipsis alone: the band cell red); F2 the prop named
+existing. No round 3. THE SPEC LANDED on the branch (53ac7adc the
+draft, c727a10e round 1's folds, 9686fb06 round 2's: design 355 lines;
+validate strict valid; the vocabulary gate OK). IMPLEMENTATION open on
+sonnet per the spec's tiers (lands after add-ui-page-anatomy task 5,
+whose exemption it lifts).
