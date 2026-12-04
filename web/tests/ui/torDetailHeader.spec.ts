@@ -174,7 +174,7 @@ describe('TorDetailHeader: the rows (task 5: at level 2 without a back link the 
     const row = /\.tor-detail-header-inline \.tor-detail-header-titlerow\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
     expect(row).toMatch(/display:\s*grid/)
     expect(row).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/)
-    expect(row).toMatch(/'text actions'\s*'meta actions'/)
+    expect(row).toMatch(/grid-template-areas:\s*'text actions'\s*'meta actions'/)
     expect(row).toMatch(/align-items:\s*start/)
     expect(CSS).toMatch(/\.tor-detail-header-inline \.tor-detail-header-actions\s*\{[^}]*grid-area:\s*actions/)
     expect(CSS).toMatch(/\.tor-detail-header-inline \.tor-detail-header-actions\s*\{[^}]*justify-self:\s*end/)

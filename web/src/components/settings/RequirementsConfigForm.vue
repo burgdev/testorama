@@ -122,6 +122,7 @@ function commit(): void {
     <div class="head">
       <TorPaneHeader
         :level="2"
+        inset="none"
         title="Requirements extraction"
       />
       <p class="hint">

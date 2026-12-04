@@ -487,14 +487,20 @@ a:hover {
  * A textarea is NOT in the selector: the one textarea marked invalid
  * today (RegexField's) paints no border of its own (transparent: its box
  * paints for it), and this rule must not turn a frame red inside that
- * box. A Naive select carries the mark on its root (.n-select), whose
- * border the .n-base-selection__border layer paints: the second rule
- * reaches it; Naive's inner input carries no border, so a mark passed
- * through input-props paints nothing twice. */
+ * box. */
 :is(input:not([type='checkbox']):not([type='radio']), select)[aria-invalid='true'] {
   border-color: var(--color-intent-danger-text);
 }
-.n-select[aria-invalid='true'] .n-base-selection__border {
+/* the Naive fields: a select carries the mark on its root, an input or
+ * an autocomplete on its inner input (input-props). Both of Naive's
+ * layers wear it, the idle border and the state border (hover, focus),
+ * so the error stays the stronger fact over Naive's state colour; the
+ * focus glow (the state border's box-shadow) shows as ever. Naive's
+ * inner input carries no border of its own: a mark passed through
+ * input-props paints the wrapper's layers (the third selector), once. */
+.n-select[aria-invalid='true'] .n-base-selection__border,
+.n-select[aria-invalid='true'] .n-base-selection:not(.n-base-selection--disabled) .n-base-selection__state-border,
+.n-input:not(.n-input--disabled):has(.n-input__input-el[aria-invalid='true']) :is(.n-input__border, .n-input__state-border) {
   border-color: var(--color-intent-danger-text);
 }
 

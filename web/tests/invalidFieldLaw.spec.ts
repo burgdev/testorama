@@ -57,7 +57,18 @@ describe('the invalid-field law (task 5): the house rule in base.css', () => {
   })
 
   it('the mark reaches the Naive select: its root carries aria-invalid, the border layer paints', () => {
-    expect(base).toMatch(/\.n-select\[aria-invalid='true'\] \.n-base-selection__border\s*\{\s*border-color:\s*var\(--color-intent-danger-text\);\s*\}/)
+    expect(base).toMatch(/\.n-select\[aria-invalid='true'\] \.n-base-selection__border,/)
+  })
+
+  it('FIX ROUND 1 (the opus UI review, P1-1): the rule reaches BOTH of Naive\'s layers on a select, the idle border and the state border (hover and focus), and the wrapper of an input or autocomplete whose INNER input carries the mark; each arm holds over Naive\'s own state colour', () => {
+    const rule = /\.n-select\[aria-invalid='true'\] \.n-base-selection__border,[^{]*\{[^}]*\}/.exec(base)?.[0] ?? ''
+    // the select's state border (Naive's hover and focus layer), not disabled: without :not(--disabled) Naive's own hover rule wins the specificity tie
+    expect(rule).toContain(".n-select[aria-invalid='true'] .n-base-selection:not(.n-base-selection--disabled) .n-base-selection__state-border")
+    // the input / autocomplete wrapper whose inner input is marked (input-props): the idle border and the state border; the textarea's element class is not .n-input__input-el, so RegexField stays out
+    expect(rule).toContain(".n-input:not(.n-input--disabled):has(.n-input__input-el[aria-invalid='true']) :is(.n-input__border, .n-input__state-border)")
+    expect(rule).toMatch(/border-color:\s*var\(--color-intent-danger-text\)/)
+    expect(rule).not.toMatch(/!important/)
+    expect(rule).not.toMatch(/textarea/)
   })
 
   it('no textarea in the selector (the one textarea marked invalid paints no border of its own: its box paints for it), and the rule carries no !important', () => {
