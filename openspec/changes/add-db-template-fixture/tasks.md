@@ -758,6 +758,132 @@ edited by any task.
       green under `-race` on its copies; O5 by pid per package; O10;
       THE ROWS per package as task 2 says. A package not routed has
       its reading in the note and no edit.
+      (DONE 2026-12-04 for (a), (b) and (c); (d) OWED, the checkbox open
+      for it: the clone `$TMPDIR/dbt-dqo-clone`, four commits of the bot on
+      57d81f00 (the routing 5af4e8b1; the ops lease tests' clock through
+      the seam 60546d69; an em-dash off a modified comment line 073b42ea;
+      this note after them); the report
+      `_work/briefs/impl-db-template-db-query-ops.report.md`, every log
+      under `$TMPDIR/dbt-dqo-logs/`. THE BAR, stated before the readings
+      as the task has it: a tenth of the wall, read over the ROUTABLE
+      share (design 8). THE THREE BEFORE READINGS (each the alone command
+      at `-race -count=1` through `just testf '.' './internal/<pkg> -v'
+      60m`, under `GOFLAGS=-p=4 GOMAXPROCS=4`, in a race slot taken by
+      hand, the house's probe on both sides, the 3.7 method over each log;
+      the box at powersave throughout, its busy cores 900 to 2900 MHz of
+      4700, lane 2's readings and the lint lanes' compiles beside it:
+      named, not argued with; every probe under 50): db, `before-db.log`,
+      `ok 809.833s` (13.5 m), 63 PASS, 3 SKIP (the env-gated specimen
+      tests), 0 FAIL, probes 9.2 % and 12.3 %: the cluster this box's
+      clock puts the migration in, [8, 16) s (the tests whose own work is
+      near zero read 8.0 s), 42 tests, 58.5 % of the wall; THE ROUTABLE
+      SHARE 2.8 % (2 of the 4 routable tests in the band, 22.6 s; the four
+      tests' whole time 91.0 s, 11.2 % of the wall, named beside): BELOW
+      THE BAR, RECORDED AND NOT ROUTED, no file of `internal/db` edited
+      (its cluster is the INTERNAL-TEST class's and the upgrade walks', 31
+      tests through `newAnalyticsTestDB`, `newMilestoneTestDB`,
+      `busyTestDB` and `newMigratedDB`, which the cycle's ruling keeps
+      from the helper); query, `before-query.log`, `ok 1505.977s` (25.1
+      m), 225 PASS, 0 FAIL, probes 14.5 % and 11.2 %: the package is
+      parallel (the sum 252 % of the wall), so the share of the wall reads
+      above 100 %: the band [8, 42) s, 161 tests, 3191 s = 212 % of the
+      wall and 84.1 % of the test time sum; the migration's floor, the
+      fastest routable test, 8.15 s, 152 x 8.15 s = 82 % of the wall:
+      ABOVE THE BAR, ROUTED; ops, `before-ops.log`, `ok 2173.134s` (36.2
+      m), 119 PASS, 2 SKIP (`TestStorageViewReadPathBudget`, the
+      detector's record-and-skip, 607 s; `TestUsageSpecimenBudgets`), 0
+      FAIL, probes 15.3 % and 22.2 %: the band [8, 40) s, 90 tests, 62.6
+      % of the wall; THE ROUTABLE SHARE 60.5 % (87 tests, 1315 s): ABOVE
+      THE BAR, ROUTED. THE ROUTING (5af4e8b1): query's five roots and
+      three inline sites through `dbtemplate.Copy` with no `Migrate`
+      (`newCountingService`'s counting pool and the derived helpers on
+      the copy's path) and a `dbtemplate_main_test.go` (`package query`;
+      the `package query_test` file rides the same binary); ops's three
+      roots and seven inline sites the same (`busyPair`'s foreign writer
+      on the copy's path, O7) and a `dbtemplate_main_test.go`;
+      `sqlitePassDB`, `TestUsageSpecimenBudgets` and every Postgres file
+      untouched. THE AFTER READINGS, each under 1.25x its before: query
+      at 5af4e8b1, `after-query.log` under 32 m, `ok 472.637s` (7.9 m,
+      minus 68.6 %), 225 PASS, 0 FAIL, probes 28.0 % and 35.8 %: the
+      cluster 161 to 17 (9 the `z4Service` tests of
+      `lint_resources_z4_internal_test.go`, a site outside the zone as
+      written; 2 the Postgres twins; 5 routable tests at their own cost;
+      1 that reaches no database), the routable tests' whole time 3519 s
+      to 395 s, the first asker `TestSetCaseDescriptionPinsAndRevises`
+      carrying the build (12.18 s), the fastest routable test 0.29 s, O4
+      IN THE FIELD (178 parallel askers under the detector, no report),
+      O5 by pid (the root gone after the run's own exit, none naming the
+      pid); ops, the first reading at 5af4e8b1 RED (`after-ops-1-red-lease.log`:
+      `FAIL 498.451s`, 117 PASS, 2 FAIL, `TestClaimJobLeaseExclusivityAndSteal`
+      and `TestRegistryStealAfterWorkerDeath`, each in under 0.3 s,
+      probes 39.5 % and 6.2 %), THE FINDING NAMED: not the auto-vacuum
+      stall (0 stalls in every after reading, and no SQLITE_BUSY line
+      beyond `busyPair`'s own harness): the two lease tests stamp their
+      leases with the wall clock read BEFORE the claim under TTLs of 50
+      and 80 ms, and on a copy the first claim is the file's first write,
+      the write pool opening its connection inside it (the DSN's pragmas,
+      the WAL and shm files, the mmap): 130 to 200 ms under the detector
+      against 0.18 ms on a fresh file after `Migrate`
+      (`scratch-firstwrite.log`, the scratch test's source beside it), so
+      the lease is born expired: 10 of 10 red on the copy at `-count=5`
+      (`lease-copy-x5.log`), 10 of 10 green on the fresh path
+      (`lease-fresh-x5.log`). The fix is the tests' mechanics through the
+      seam the product already has (`ClaimJob`'s `now`,
+      `RegistryOptions.Now`), `TestClaimJobStealMargin`'s shape beside
+      them: a fixed `t0` and `t0.Add(...)` per claim, one hand-moved clock
+      for both registries and the seed claim, the 200 ms sleep gone; no
+      pool warmed, no product file touched (60546d69: 15 of 15 on the copy
+      at `-count=5`, `lease-copy-fixed-x5.log`; 9 of 9 on the fresh path
+      with the same patch, `lease-fresh-fixed-x3.log`). ops at 60546d69,
+      `after-ops-2.log` under 46 m, `ok 665.903s` (11.1 m, minus 69.4 %),
+      119 PASS, 0 FAIL, 2 SKIP as before, probes 15.0 % and 17.0 %: the
+      cluster 90 to 5 (the two post-design sites' three tests,
+      `sqlitePassDB`'s pass, and the first asker
+      `TestAnalyticsRollupIncrementalAndIdempotent` carrying the build at
+      11.96 s), the routable tests' whole time 1475 s to 77 s; the wall is
+      now `TestStorageViewReadPathBudget`'s seed (483 s, the detector's
+      skip), 183 s without it; O5 by pid. THE GATES (logs under
+      `$TMPDIR/dbt-dqo-logs/`): `go vet` 0 for each package
+      (`gate-vet-ops-2.log`, `gate-vet-query-2.log`, `gate-vet-ops-3.log`
+      after the fix), gofmt 0 files; `dev test` thirteen tests through
+      every ops root and inline site `ok 29.815s` (`fast-ops-focus.log`;
+      with `-v`, `ok 39.769s`, O5 by pid, `fast-ops-focus-v-o5.log`);
+      eighteen through every query root, derived helper and inline site
+      `ok 237.294s`, 0 FAIL, O5 by pid (`fast-query-focus-v-o5.log`); `dev
+      lint` ONCE, at the end, GREEN against the baseline (405 findings in
+      46 keys, none above it, none on an added line, none in the two new
+      files, `gate-lint.log`); the vocabulary gate (3060 files,
+      `gate-vocabulary.log`); the openspec validate; 0 em-dashes on the
+      added lines. THREE SITES OUTSIDE THE ZONE AS WRITTEN, arrived after
+      the design's tree and NOT ROUTED, for the master's ruling (a design
+      fold, or a change of its own): `usage_tx_test.go`'s `newUsageTxDB`
+      (f9324896, two tests), `lint_resources_z7_internal_test.go`'s `z7DB`
+      (5fbabdcc, one test) and `lint_resources_z4_internal_test.go`'s
+      `z4Service` (1904d6c0, nine tests); their routing is one patch that
+      applies clean at 57d81f00 (`dbt-dqo-logs/zone-widening.patch`), never
+      committed. (d) THE LEAVING READING, OWED for ops and query (the
+      sibling founded their rows, 25 m each): both slots with a real
+      second battery at the same sha, the manifest edit in the clone (the
+      master's), a box at speed and quiet; db has no row and no reading
+      owed.
+      (FIX ROUND 1, 2026-12-04, the GLM review's one fix-first item,
+      `_work/briefs/code-review-db-template-db-query-ops.round1.md`: the
+      three sites above are ROUTED at fbea92e0, the lane's own patch as the
+      review ruled it sound, applied as it stood at c5564304; the static
+      oracle over the two packages' tests names five `Migrate` left, each a
+      Postgres twin's (`gc_postgres_test.go:46`,
+      `badge_detail_postgres_test.go:57`, `conformance_matrix_postgres_test.go:69`,
+      `fts_dialect_test.go:117`, `props_num_postgres_test.go:48`), none on a
+      SQLite path, 21 `Copy` sites, no fresh-file open left; the twelve
+      tests by name through the devtool: ops `ok 16.085s`, query `ok
+      21.406s`, each root gone by pid after its run's own exit
+      (`dbt-dqo-logs/fix1/`); gofmt 0, `go vet` 0, `dev lint` ONCE green
+      against the baseline (405 findings in 46 keys, none above it, none in
+      the three files); the five commits of the lane cherry-pick clean onto
+      the origin's tip 8db74923 with `go vet` 0 (`fix1/mergecheck-vet.log`).
+      (c) is not re-taken; the after readings stand for their trees; (d)
+      stays owed. The lines of design 10's zones Q and O and of (b) that
+      name the three files are the master's fold.)
 - [ ] 6. THE DOCS (zone C): `docs-site/docs/developers/test-strategy.md`,
       the manifest's section ("The heavy-package manifest") gains the
       template's paragraph: the contract in brief (once per binary,

@@ -16,20 +16,21 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
-// openOpsDB boots a migrated SQLite DB + fs store (temp dirs).
+// openOpsDB boots a migrated SQLite DB + fs store (temp dirs): the
+// database is a copy of the template the binary migrated once (openspec
+// add-db-template-fixture, design 2), opened through db.Open with no
+// Migrate.
 func openOpsDB(t *testing.T) (*db.DB, *storage.FS) {
 	t.Helper()
 	dir := t.TempDir()
-	d, err := db.Open(context.Background(), "sqlite://"+filepath.Join(dir, "ops.db"))
+	d, err := db.Open(context.Background(), "sqlite://"+dbtemplate.Copy(t, dir, "ops.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() }) // a read-side pool close at the test's end: no reader for its error (fix-lint-gosec, R-LG-2)
-	if err := d.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatalf("open storage: %v", err)
@@ -90,15 +91,22 @@ func TestJobFinishedMetrics(t *testing.T) {
 func TestClaimJobLeaseExclusivityAndSteal(t *testing.T) {
 	d, _ := openOpsDB(t)
 	ctx := context.Background()
-	clock := time.Now
+	// The clock is the seam, never the wall (TestClaimJobStealMargin's
+	// shape below): the database is a copy of the template, and the write
+	// pool's first statement opens its connection inside the first claim
+	// (130 to 200 ms under the race detector), so a lease stamped with a
+	// wall reading taken before that call is born expired under a 50 ms
+	// TTL. The claim's subject is the lease's arithmetic over the
+	// timestamps it is given, which this pins.
+	t0 := time.Now()
 	ttl := 50 * time.Millisecond
 
-	ok, err := d.ClaimJob(ctx, "gc", "worker-a", ttl, clock())
+	ok, err := d.ClaimJob(ctx, "gc", "worker-a", ttl, t0)
 	if err != nil || !ok {
 		t.Fatalf("first claim: %v %v", ok, err)
 	}
 	// A second worker cannot claim while the lease is live.
-	ok, err = d.ClaimJob(ctx, "gc", "worker-b", ttl, clock())
+	ok, err = d.ClaimJob(ctx, "gc", "worker-b", ttl, t0.Add(ttl/2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,22 +114,22 @@ func TestClaimJobLeaseExclusivityAndSteal(t *testing.T) {
 		t.Fatal("double claim must be rejected")
 	}
 	// After expiry the lease is stealable (crashed worker recovery).
-	stolen, err := d.ClaimJob(ctx, "gc", "worker-b", ttl, clock().Add(2*ttl))
+	stolen, err := d.ClaimJob(ctx, "gc", "worker-b", ttl, t0.Add(2*ttl))
 	if err != nil || !stolen {
 		t.Fatalf("steal on expiry: %v %v", stolen, err)
 	}
 	// Heartbeat from the deposed owner fails; the new owner's succeeds.
-	if hb, _ := d.HeartbeatJob(ctx, "gc", "worker-a", ttl, clock().Add(2*ttl)); hb {
+	if hb, _ := d.HeartbeatJob(ctx, "gc", "worker-a", ttl, t0.Add(2*ttl)); hb {
 		t.Fatal("deposed owner must not renew")
 	}
-	if hb, err := d.HeartbeatJob(ctx, "gc", "worker-b", ttl, clock().Add(3*ttl)); err != nil || !hb {
+	if hb, err := d.HeartbeatJob(ctx, "gc", "worker-b", ttl, t0.Add(3*ttl)); err != nil || !hb {
 		t.Fatalf("owner renew: %v %v", hb, err)
 	}
 	// Release + immediate re-claim by anyone.
 	if err := d.ReleaseJob(ctx, "gc", "worker-b"); err != nil {
 		t.Fatal(err)
 	}
-	if ok, _ := d.ClaimJob(ctx, "gc", "worker-a", ttl, clock().Add(4*ttl)); !ok {
+	if ok, _ := d.ClaimJob(ctx, "gc", "worker-a", ttl, t0.Add(4*ttl)); !ok {
 		t.Fatal("claim after release must succeed")
 	}
 	// Runs counted per successful claim.
@@ -272,13 +280,21 @@ func TestRegistryStealAfterWorkerDeath(t *testing.T) {
 		mu.Unlock()
 		return map[string]any{}, nil
 	}}
-	dead := registry(t, d, 80*time.Millisecond, time.Now)
+	// One clock for both registries and the seed claim, moved by hand: the
+	// database is a copy of the template, and the write pool's first
+	// statement opens its connection inside the seed claim (130 to 200 ms
+	// under the race detector), so a wall-clock lease of 80 ms is expired
+	// before the live worker's first look. The registry's clock is its
+	// seam (RegistryOptions.Now); the expiry is a fact of the timestamps.
+	now := time.Now()
+	clock := func() time.Time { return now }
+	dead := registry(t, d, 80*time.Millisecond, clock)
 	_ = dead.Register(job) // a test registry's registration of the test's own job: a refusal would surface in the claim asserted below (fix-lint-gosec, R-LG-2)
-	live := registry(t, d, 80*time.Millisecond, time.Now)
+	live := registry(t, d, 80*time.Millisecond, clock)
 	_ = live.Register(job) // a test registry's registration of the test's own job: a refusal would surface in the claim asserted below (fix-lint-gosec, R-LG-2)
 
 	// The dead worker claims but never runs/heartbeats/releases.
-	if ok, err := d.ClaimJob(ctx, "gc", "dead", 80*time.Millisecond, time.Now()); !ok || err != nil {
+	if ok, err := d.ClaimJob(ctx, "gc", "dead", 80*time.Millisecond, now); !ok || err != nil {
 		t.Fatalf("seed claim: %v %v", ok, err)
 	}
 	// While the lease is live the live worker's run is skipped.
@@ -292,7 +308,7 @@ func TestRegistryStealAfterWorkerDeath(t *testing.T) {
 	}
 	mu.Unlock()
 	// Lease expires; the live worker steals and runs.
-	time.Sleep(200 * time.Millisecond)
+	now = now.Add(200 * time.Millisecond)
 	if _, err := live.RunOnce(ctx, "gc"); err != nil {
 		t.Fatal(err)
 	}

@@ -11,31 +11,32 @@ package ops
 import (
 	"context"
 	"database/sql"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/obs"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // busyPair opens the ops DB plus a foreign writer and produces one REAL
 // SQLITE_BUSY error (the ingest tests' captureBusy517 mechanics: a stale
-// read snapshot a foreign commit invalidates — no string lookalikes).
+// read snapshot a foreign commit invalidates, no string lookalikes). The
+// database is a copy of the template the binary migrated once (openspec
+// add-db-template-fixture, design 6: the second connection opens on the
+// copy's path), and the foreign writer opens on the same path.
 func busyPair(t *testing.T) (*db.DB, error) {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "jobs.db"))
+	path := dbtemplate.Copy(t, dir, "jobs.db")
+	d, err := db.Open(ctx, "sqlite://"+path)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	foreign, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "jobs.db")+
+	foreign, err := sql.Open("sqlite", "file:"+path+
 		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(2000)&_pragma=foreign_keys(ON)")
 	if err != nil {
 		t.Fatalf("foreign open: %v", err)

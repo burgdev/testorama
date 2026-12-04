@@ -18,11 +18,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // seedUsageShape bulk-inserts a usage world straight through SQL:
@@ -98,14 +98,14 @@ func TestStorageViewReadPathBudget(t *testing.T) {
 		t.Skip("perf pin: full shape seed")
 	}
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "usage.db"))
+	// A copy of the template the binary migrated once (openspec
+	// add-db-template-fixture, design 2): the perf pin measures the read
+	// path, never the migration.
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	const nRefs = 40_000
 	seedUsageShape(t, d, nRefs)
 
@@ -203,14 +203,11 @@ func TestStorageViewReadPathBudget(t *testing.T) {
 // pinned-run world still gets its scan (the honest path).
 func TestPinnedUsageAllZeroPinned(t *testing.T) {
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "pinned.db"))
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "pinned.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	seedUsageShape(t, d, 200)
 
 	got, err := PinnedUsageAll(ctx, d)

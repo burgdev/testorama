@@ -19,7 +19,6 @@ package ops
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -28,6 +27,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // hookReading is one reading of a day's rows, taken on the Read pool
@@ -106,20 +106,20 @@ func rowName(projectID string) string {
 	return projectID
 }
 
-// newUsageTxDB opens a temp SQLite database with the projects pa and pb
-// created (TestLatestUsageRollupReadsBucket's shape): the writer writes a
-// row for EVERY project listProjects() returns, so pb exists for its row
-// to land, and a project with no per-map entry gets a row of zeros.
+// newUsageTxDB opens a SQLite database with the projects pa and pb created
+// (TestLatestUsageRollupReadsBucket's shape): the writer writes a row for
+// EVERY project listProjects() returns, so pb exists for its row to land,
+// and a project with no per-map entry gets a row of zeros. The database is
+// a copy of the template the binary migrated once (openspec
+// add-db-template-fixture, design 2), opened through db.Open with no
+// Migrate.
 func newUsageTxDB(t *testing.T) *db.DB {
 	t.Helper()
-	d, err := db.Open(t.Context(), "sqlite://"+filepath.Join(t.TempDir(), "r.db"))
+	d, err := db.Open(t.Context(), "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "r.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	for _, p := range []string{"pa", "pb"} {
 		if _, err := d.Write.ExecContext(t.Context(), d.Rebind(
 			`INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)`),

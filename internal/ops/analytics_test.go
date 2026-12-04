@@ -10,24 +10,24 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
+// newAnalyticsJobDB hands the test its database: a copy of the template the
+// binary migrated once (openspec add-db-template-fixture, design 2), opened
+// through db.Open with no Migrate.
 func newAnalyticsJobDB(t *testing.T) *db.DB {
 	t.Helper()
-	d, err := db.Open(context.Background(), "sqlite://"+filepath.Join(t.TempDir(), "job.db"))
+	d, err := db.Open(context.Background(), "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "job.db"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	return d
 }
 

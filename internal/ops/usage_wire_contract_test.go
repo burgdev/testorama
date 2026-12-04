@@ -15,11 +15,11 @@ package ops
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // TestLadderWireContract pins the snake_case keys the embedded marshal
@@ -70,14 +70,11 @@ func TestLadderWireContract(t *testing.T) {
 // yet (fresh DB, mid-first-upload) must yield [] not null.
 func TestUsageHistoryEmptyNonNil(t *testing.T) {
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "usage.db"))
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	pts, err := UsageHistory(ctx, d, "", 14)
 	if err != nil {
 		t.Fatal(err)

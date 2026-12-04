@@ -24,20 +24,20 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
 // TestLatestUsageRollupEmpty: no snapshots anywhere → nil, nil (the
 // live-fallback signal), never an error and never a zero-valued rollup.
 func TestLatestUsageRollupEmpty(t *testing.T) {
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "r.db"))
+	// A copy of the template the binary migrated once (openspec
+	// add-db-template-fixture, design 2).
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "r.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	ru, err := LatestUsageRollup(ctx, d)
 	if err != nil {
 		t.Fatal(err)
@@ -52,14 +52,13 @@ func TestLatestUsageRollupEmpty(t *testing.T) {
 // org-total row from project rows, and passes figure parity through.
 func TestLatestUsageRollupReadsBucket(t *testing.T) {
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "r.db"))
+	// A copy of the template the binary migrated once (openspec
+	// add-db-template-fixture, design 2).
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "r.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	day1 := time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
 	day2 := time.Date(2026, 11, 10, 11, 30, 0, 0, time.UTC)
 	// The projects must EXIST: WriteUsageSnapshots upserts rows for
@@ -126,14 +125,13 @@ func touchSnapshotStamp(t *testing.T, d *db.DB, day time.Time, at time.Time) err
 // leaks in, and days without buckets stay absent (sparse).
 func TestUsageHistoryAll(t *testing.T) {
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "r.db"))
+	// A copy of the template the binary migrated once (openspec
+	// add-db-template-fixture, design 2).
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "r.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	// Seeded relative to the clock: UsageHistoryAll reads time.Now()
 	// directly (no seam), so fixed dates rot out of the window.
 	today := time.Now().UTC().Truncate(24 * time.Hour)
@@ -179,14 +177,13 @@ func TestUsageHistoryAll(t *testing.T) {
 // snapshotted (the refresh verb and the analytics carrier both ride it).
 func TestRecomputeUsageRollup(t *testing.T) {
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "r.db"))
+	// A copy of the template the binary migrated once (openspec
+	// add-db-template-fixture, design 2).
+	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, t.TempDir(), "r.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	seedUsageShape(t, d, 20) // 20 live refs, distinct hashes, 1600 bytes each
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	ru, err := RecomputeUsageRollup(ctx, d, now)
