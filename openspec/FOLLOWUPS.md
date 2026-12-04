@@ -5747,3 +5747,21 @@ battery's evidence runs and the final battery (one orchestrated quiet
 sequence), then the archives. THE DEADLINE (14:35) will hold for the
 landings; the two quiet-window runs and the archives run to about
 16:30.
+
+## The report head's fix round 1 done; two re-checks out (2026-12-04, 14:19 by the box clock)
+
+The lane rebased onto the tip f652bc74 (no conflicts): `173b4f66` the
+floor at 59 px with its pin (RED at 85: 1 failed; GREEN at 59: 11 of
+11) and the pixel mutant red on the band cells for passed, broken and
+skipped (144.5 to 164.5 at 1440, both themes); `00b04a72` THE LIFT in
+the reviewer's three edits (the closeout reads 31 views: 19 migrated,
+12 exempt; the law spec 96 passed, the fixtures 43); `ca43b0bd` design
+5 and the tasks notes; the two comment cites fixed. THE SIX VERDICT
+WORDS on the band run: head and strip top equal or smaller on all 42
+cells (unknown and no-results even lose a wrap they had before: 165 to
+144.5 at 1440); the id 80 by 12 everywhere. The full web check on a
+quiet box: 286 files passed, the two allowed reds. CORRECTED by the
+lane: the unhandled errors are a pre-existing timing trait at the
+default worker count (AFTER 9 and 11, BEFORE 10; 5 with two workers),
+not a load flake. Sonnet re-check and opus spot-check dispatched; the
+landing follows.
