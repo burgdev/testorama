@@ -111,7 +111,7 @@ closeout is the opus cross-surface pass (task 5).
       notes folded with this record: the delta's long line wrapped, the
       law table's summary brought to the arm's own letter. TASK 1 MAY
       OPEN.)
-- [ ] 1. ZONE P (the primitives, alone first; design 6, row P). The
+- [x] 1. ZONE P (the primitives, alone first; design 6, row P). The
       master opens it after task 0's verdict. In order, each step its
       own commit by pathspec:
    1. THE SIX PRIMITIVES: `TorPageHeader`, `TorPaneHeader`,
@@ -342,7 +342,7 @@ closeout is the opus cross-surface pass (task 5).
    D9 is F's (task 4.F): P touches neither.
 
       (STEP 8 LANDED 2026-11-30 at 3993452c: scripts/ui-sheets.mjs with its thirteen groups as frozen constants, the audit-sheets recipe, the vocabulary gate's entry; 78 sheets byte-identical to the original's run; the gate's mutant red naming the script's line. THE SONNET CODE REVIEW OF RECORD: APPROVED. TASK 1 WHOLE: eight sub-steps, six commits, three opus and two sonnet reviews of record.)
-- [ ] 2. ZONES A1, A1b AND B (beside each other; design 6). All three
+- [x] 2. ZONES A1, A1b AND B (beside each other; design 6). All three
       wait for P's landing, for `quarantine-web-red-set`, and for the
       landing of `fix-web-red-set`'s lanes H, X and U (its tasks 1, 9,
       10 and 11: `defectsWorkflows.spec.ts`, `defectsPattern.spec.ts`,
@@ -788,7 +788,7 @@ closeout is the opus cross-surface pass (task 5).
    mutation for the rest; the UI review on the pairs by opus before
    the lane lands (the fallback with vision may pre-read).
 
-- [ ] 4. ZONES D, F AND E (design 6; file-disjoint, E thin and
+- [x] 4. ZONES D, F AND E (design 6; file-disjoint, E thin and
 
       STARTED (2026-12-03, the master): wave 3 on the tree at e4c292a5
 
@@ -1149,3 +1149,18 @@ closeout is the opus cross-surface pass (task 5).
       under `$TMPDIR` with this change's prefix (`upa-`); the
       committed sweep's manifest; the record of what each lane's
       red-spec work reached, in the archive notes.
+
+## THE LANDED WAVES (the master's notes, 2026-12-04 08:50 by the box clock)
+
+- Task 1, zone P (the primitives): landed with its reviews of record
+  (`fdff17e2`, the zone map at `f78f111f`; the first landing's eight
+  props ruled at `774ca980`).
+- Task 2, zones A1, A1b and B: lane B at `4e4773fa` (recorded at
+  `7358aa41`, the demo at `517e2c8c`), A1 and A1b as a train at
+  `6aaed1e2`.
+- Task 3 (A2 and C): `e4c292a5`, `324635b5` (tick already in place).
+- Task 4, zones D and F: `7e4b5b19`, `d5599548`. LANE E DROPPED OUT on
+  its gate (its run id fits no head line: 58 px free against 88
+  needed); ruled by the master: `TestRunReportView.vue` joins
+  `ANATOMY_EXEMPT` at task 5; the follow-up `fix-report-anatomy` stays
+  BLOCKED on the owner's head-room ruling.

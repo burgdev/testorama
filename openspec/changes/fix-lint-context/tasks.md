@@ -692,7 +692,7 @@ backticks, and is better described.
       battery, no race slot beyond `testf`'s own, no `pkill`, no
       `pgrep`.)
 
-- [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
+- [x] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
 
       STARTED (2026-12-03, the master): mechanical's and resources' Z5
       and Z6 on the tree (3064a196, 75111c36, 30c9c974; the order law
@@ -1610,3 +1610,8 @@ backticks, and is better described.
       `./internal/triage`); the evidence diff per key; the master's
       lowering as in task 5. REVIEW: OPUS on the product files, the
       reviewer reading on a fresh cache.
+
+## THE LANDED WAVE (the master's note, 2026-12-04 08:50 by the box clock)
+
+- Task 3, wave 3 (Z5 with Z6): the Z5 half at `cb8e1711` (the baseline
+  `c1f1bbe7`: the debt list at 1082 in 106), the Z6 half at `ec838711`.

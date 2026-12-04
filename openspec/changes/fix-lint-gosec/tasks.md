@@ -462,7 +462,7 @@ backticks, and is better described.
       and TMPDIR fallback now read 0750: Z7's site (design 3.4 names
       `:85`), wave 4's; (3) `routes_storage.go`: zero findings on this
       tree, untouched.)
-- [ ] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). ZONE Z3
+- [x] 2. WAVE 2, Z3 WITH Z4 (design 4.3 and 4.4; two lanes). ZONE Z3
       STARTED (2026-12-02, the master): Z3 and Z4 beside each other,
       two lanes on GLM, visible, in their own clones on 9b119110
       (mechanical, resources and context have visited Z3 and Z4;
@@ -832,7 +832,7 @@ backticks, and is better described.
       non-blocking notes; THE BASELINE COMMIT IS DEFERRED to the
       fresh-cache landing. THE Z3 HALF's fix round and re-read are owed.)
 
-- [ ] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
+- [x] 3. WAVE 3, Z5 WITH Z6 (design 4.5 and 4.6; two lanes). ZONE Z5
 
       STARTED (2026-12-03, the master): context's Z5 and Z6 on the tree
       (cb8e1711, ec838711; the order law kept); two lanes on GLM,
@@ -1390,7 +1390,7 @@ backticks, and is better described.
       the reviewer's own readings; its four non-blocking notes are the
       master's at the landing.)
 
-- [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 547 findings, 125 files; the
+- [x] 4. WAVE 4, Z7 ALONE (design 4.7; 547 findings, 125 files; the
 
       STARTED (2026-12-04, the master): mechanical's, resources' and
       context's Z7 on the tree; the last wave of the lint program's
@@ -1738,7 +1738,7 @@ backticks, and is better described.
       plain and guarded", renamed from the debt list's requirement,
       "The lint gate is honest", and "Hardened static analysis").
 
-- [ ] 9. THE 39 INGEST G701 SITES, READ BY HAND (fix-lint-gate-fresh-cache,
+- [x] 9. THE 39 INGEST G701 SITES, READ BY HAND (fix-lint-gate-fresh-cache,
       design R-C4; RULING R-LG-7's READING, never its directive; the
       master schedules it before the archive, task 8). WHY THIS TASK
       EXISTS: gosec's G701 count in `internal/ingest` varies run to run
@@ -1785,3 +1785,33 @@ backticks, and is better described.
       of the 39 lines while the rule stands (a grep, zero); the
       vocabulary gate. REVIEW: OPUS (a gosec finding is a security
       reading).
+
+## THE LANDED WAVES (the master's notes, 2026-12-04 08:50 by the box clock)
+
+- Task 2, wave 2 (Z3 with Z4): the Z3 half at `9471fd4d`, the Z4 half
+  at `c088ff1d` (the baseline `c2750659`... see the ledger: the keys
+  dropped at the wave's landing).
+- Task 3, wave 3 (Z5 with Z6): the Z6 half at `c2750659`, the Z5 half
+  at `e9ba1cad` (the baseline `0b8596a0`).
+- Task 4, wave 4 (Z7): `15a905ee` (360 findings: 145 fixed, 215 under
+  directives; the GLM review APPROVED), the baseline `aa934625`: the
+  debt list at 39 findings in 14 keys.
+
+## TASK 9's READING OF RECORD (the master's note, 2026-12-04 08:55 by the box clock)
+
+Read by hand (sonnet, 6722d763; the table of 39 sites at the tip in
+`_work/briefs/reading-gosec-task9-ingest-g701.md`): 37 CLEAN, 2 CLEAN
+WITH A NOTE, 0 SECURITY FAULT. No statement's SQL text carries a user
+value: 27 sites pass one constant statement through `Rebind` with every
+value bound; two take their literal from the builder in
+`internal/db/ingestplans.go`; the WHERE fragments, the `FOR UPDATE`
+suffix, the placeholder lists and the `INDEXED BY` pin vary only by
+server config, chunk size or the dialect; user filenames go in the bind
+args. THE TWO NOTES: `textdict.go:45` builds `INSERT INTO `+table+``
+with the table name from a closed set (two callers: "messages" and
+"traces"; ROUTED to the next micro: a two-case switch inside
+`textDictID`); `owner_shape_seed_test.go:200`, a seeder test's own
+five-name list. The task's "unchanged since e7d94975" was stale (31
+files moved in `internal/ingest`); every line was mapped to the tip
+and read there: none vanished, none reworded. RULING R-LG-7's outcome
+(a), the path-scoped exclusion, stands.

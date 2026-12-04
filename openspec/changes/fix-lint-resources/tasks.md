@@ -1729,7 +1729,7 @@ backticks, and is better described.
       `internal/triage/lint_resources_z5_internal_test.go`. STOPPED
       before the re-review.
 
-- [ ] 4. WAVE 4, Z7 ALONE (design 4.7; 308 findings, 99 files; the
+- [x] 4. WAVE 4, Z7 ALONE (design 4.7; 308 findings, 99 files; the
 
       STARTED (2026-12-03, the master): mechanical's Z7 on the tree
       (76ecc458); one lane on GLM, visible, in its own clone on
@@ -2380,3 +2380,8 @@ backticks, and is better described.
       openspec validate fix-lint-resources --strict` passes; the
       archive commit carries the change under `openspec/changes/archive/`
       with the tasks' DONE notes whole.
+
+## THE LANDED WAVE (the master's note, 2026-12-04 08:50 by the box clock)
+
+- Task 4, wave 4 (Z7): `5fbabdcc` (289 of 289 outside the held files),
+  the baseline at `217b8f28` (601 findings in 69 keys dropped).
