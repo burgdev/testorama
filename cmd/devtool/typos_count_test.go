@@ -208,17 +208,21 @@ func TestTyposCountDriver(t *testing.T) {
 }
 
 // TestTyposCountWithoutTheBinary pins the absent-binary leg: a loud
-// skip outside CI (exit 0), a failure under it (exit 1).
+// skip outside CI (exit 0), a failure under it (exit 1). The child's HOME
+// is an empty directory, so the discovery finds no managed copy on a box
+// that has one (the leg under test is the absent binary, not the box).
 func TestTyposCountWithoutTheBinary(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
 	}
 	repo, fake, record := typosCountRepo(t)
-	stdout, stderr, code := typosCountRun(t, repo, fake, record, "", nil, "--max", "2", "--binary", filepath.Join(repo, "nowhere", "typos-lsp"))
+	noHome := map[string]string{"HOME": t.TempDir()}
+	stdout, stderr, code := typosCountRun(t, repo, fake, record, "", noHome, "--max", "2", "--binary", filepath.Join(repo, "nowhere", "typos-lsp"))
 	if code != 0 || !strings.Contains(stdout, "typos: SKIPPED (typos-lsp not found") || stderr != "" {
 		t.Fatalf("absent, outside CI: exit %d\nstdout:\n%s\nstderr:\n%s\nwant exit 0 and the SKIPPED line", code, stdout, stderr)
 	}
-	stdout, stderr, code = typosCountRun(t, repo, fake, record, "", map[string]string{"CI": "true"}, "--max", "2", "--binary", filepath.Join(repo, "nowhere", "typos-lsp"))
+	noHome["CI"] = "true"
+	stdout, stderr, code = typosCountRun(t, repo, fake, record, "", noHome, "--max", "2", "--binary", filepath.Join(repo, "nowhere", "typos-lsp"))
 	if code != 1 || !strings.Contains(stderr, "typos: SKIPPED") || !strings.Contains(stderr, "a failure under CI") {
 		t.Fatalf("absent, under CI: exit %d\nstdout:\n%s\nstderr:\n%s\nwant exit 1 and the line", code, stdout, stderr)
 	}
