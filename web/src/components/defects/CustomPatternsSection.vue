@@ -150,11 +150,18 @@ const auth = useAuthStore()
 const rootEl = useTemplateRef<HTMLElement>('rootEl')
 
 /** focus the first element a selector names inside the section, after the
- *  DOM settled; false when nothing matches (the caller falls back) */
-function focusIn(selector: string): boolean {
+ *  DOM settled; false when nothing matches (the caller falls back). With
+ *  `reveal`, the element is scrolled into view to its nearest edge,
+ *  instantly (fix-micro-2026-12-05, fix round 1, U1): a focus RETURN
+ *  after the tall create editor collapsed finds New, or the new row's
+ *  Edit, above the scroller's top, because the editor's own height had
+ *  scrolled it down; the other returns are measured in view and stay as
+ *  they are. */
+function focusIn(selector: string, reveal = false): boolean {
   const el = rootEl.value?.querySelector<HTMLElement>(selector)
   if (!el) return false
   el.focus({ preventScroll: true })
+  if (reveal) el.scrollIntoView({ block: 'nearest' })
   return true
 }
 
@@ -298,10 +305,11 @@ async function startCreate() {
 }
 
 /** Cancel in the create editor: New takes focus back (the editor's
- *  v-if re-mounted it) */
+ *  v-if re-mounted it), revealed: the editor's height had scrolled it
+ *  out of view */
 function cancelCreate() {
   creating.value = false
-  void nextTick(() => focusIn('[data-testid="custom-patterns-new"]'))
+  void nextTick(() => focusIn('[data-testid="custom-patterns-new"]', true))
 }
 
 /** THE HUMAN EDIT VERB'S FOCUS LAW (the UI review of record, round 3's
@@ -383,7 +391,7 @@ async function onSaved(landed: CustomPattern) {
   await nextTick()
   if (left) focusAfterLeave(left, before)
   else if (edited) focusIn(`[data-testid="custom-patterns-edit-${edited}"]`)
-  else if (created && !focusIn(`[data-testid="custom-patterns-edit-${created}"]`)) focusIn('[data-testid="custom-patterns-new"]')
+  else if (created && !focusIn(`[data-testid="custom-patterns-edit-${created}"]`, true)) focusIn('[data-testid="custom-patterns-new"]', true)
 }
 
 async function onDeleted() {

@@ -453,7 +453,7 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
         '    v-bind:class="tor-btn',
         '      primary',
         '      tor-ring-inset"',
-    '  >X</button>',
+        '  >X</button>',
         '  <!-- <button class="tor-btn primary tor-ring-inset">commented out</button> -->',
         '  <button class="tor-btn primary">Ok</button>',
         '  <button class="tor-btn ghost small tor-ring-inset">Ghost</button>',

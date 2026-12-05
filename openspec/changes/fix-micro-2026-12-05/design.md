@@ -33,6 +33,8 @@ The section owns the focus (the `v-if` swap removes the verb): New
 opens the editor and the message field takes focus; Cancel returns to
 New, re-mounted by the same `v-if`. A LANDED CREATE follows the accept
 law's last step: the created rule's Edit in the main list, else New.
+The return reveals its target (block 'nearest'): the tall editor's
+collapse leaves New or the new row's Edit above the scroller's top.
 Q2 names open and Cancel; its title is "the create editor drops focus
 to BODY", and a landed create dropped there too (the strip's verb went
 with the editor). That third path is the lane's reading, stated for
@@ -87,7 +89,7 @@ their testids in the source.
 
 Pairs from the before binary and the after binary, one demo seed, a
 demo copy on :8681, never :8670: 1440, 820 and 390, both themes, the
-clock frozen, reduced motion. Item 1: each of the eight verbs focused
-by the keyboard. Gates through the devtool; single spec files at two
+clock frozen, reduced motion. Item 1: the five policy verbs focused by
+the keyboard, the detectors' three by their class lists. Gates through the devtool; single spec files at two
 workers; `just lint` once at the end; the full `just check web` last,
 after the readings' sentinel (`READINGS-DONE`).

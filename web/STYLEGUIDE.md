@@ -36,7 +36,7 @@ are `TorListRow` and no host sets a row's height (L30), a
 count line comes from the header's `count` prop (L34), one
 `TorEmptyState` per pane and no prose empty paragraph (L35), and the
 status word is the lowercase palette word outside the two named parity
-sites (L36). L37 (fix-micro-2026-12-05) is back inside the ratchet loop,
+sites (L36). L37 (fix-micro-2026-12-05) sits inside the ratchet loop with L1 to L25,
 corpus-wide: a filled `tor-btn primary` never pairs with
 `.tor-ring-inset` (the inset ring is the ring colour inside a fill of
 the same colour; the global halo is a filled verb's ring).

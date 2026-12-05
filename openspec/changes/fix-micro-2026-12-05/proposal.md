@@ -61,5 +61,5 @@ outer-margin question (R1).
 ## Impact
 
 Web only: eight class attributes, two components, one chart option,
-the law gate and its fixtures, the visual helpers and two baselines,
+the law gate and its fixtures, the visual helpers and the twelve keyViews baselines,
 three doc lines. No API, no migration.

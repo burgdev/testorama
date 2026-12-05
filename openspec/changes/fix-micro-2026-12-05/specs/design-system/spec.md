@@ -36,8 +36,10 @@ The eight verbs SHALL drop the class and render the halo when focused:
 
 #### Scenario: The eight verbs show their ring
 
-- **WHEN** each of the eight verbs is focused by the keyboard at 1440
-  in both themes, before and after this change
+- **WHEN** each of the eight verbs is focused by the keyboard at 1440,
+  820 and 390 in both themes: the five policy verbs live, and the three
+  detector verbs (they need an authorable tier) by their exact class
+  lists on the app's own CSS
 - **THEN** the 1px halo sits at its 2px offset outside the fill after
   this change, and no ring shows before it
 

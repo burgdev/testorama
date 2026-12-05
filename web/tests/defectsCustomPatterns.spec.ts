@@ -676,6 +676,19 @@ describe('CustomPatternsSection (the registry lane list)', () => {
 // ── the plugin proposals group (add-plugin-supplied-rules, task 6) ─────
 
 describe('CustomPatternsSection (the plugin proposals group)', () => {
+  /** jsdom has no scrollIntoView (the house pattern: defectsCompactSheet,
+   *  defectsPolish): a spy stands in for it for the whole group, since the
+   *  create editor's focus RETURNS reveal their target (fix round 1, U1);
+   *  the pin below reads it; the prototype is restored after each test */
+  const scrollIntoView0 = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+  afterEach(() => {
+    if (scrollIntoView0) Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView0)
+    else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  })
+
   /** a second proposal of the same plugin (another key): the one that
    *  FOLLOWS a row in its group, the focus laws' landing place */
   function second(): CustomPattern {
@@ -1387,6 +1400,53 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-msg-input"]').element)
     expect(calls().some((c) => c.method === 'PATCH')).toBe(false)
     w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  // ── FIX ROUND 1 (the opus UI review of round 1, U1): the two new focus
+  // returns landed OFF-SCREEN (the tall create editor had scrolled the
+  // scroller down; its collapse left New, or the new row's Edit, above the
+  // scroller's top). The returns now reveal their target. jsdom has no
+  // scrollIntoView and lays nothing out: the pin spies the call, its
+  // argument and its receiver ────────────────────────────────────────────
+
+  it('FIX ROUND 1 (U1): the focus RETURNS reveal their target: after the create editor’s Cancel New, and after a landed create the created rule’s Edit, are scrolled into view to the nearest edge, instantly; the open does not scroll', async () => {
+    const scroll = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
+    scroll.mockClear()
+    // the open: the message field takes focus, and nothing scrolls
+    const w = await mountSection([row()])
+    await w.find('[data-testid="custom-patterns-new"]').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-msg-input"]').element)
+    expect(scroll).not.toHaveBeenCalled()
+    // Cancel: New takes focus AND is revealed
+    await w.find('[data-testid="custom-pattern-cancel"]').trigger('click')
+    await flushPromises()
+    const neu = w.find('[data-testid="custom-patterns-new"]').element
+    expect(document.activeElement).toBe(neu)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' })
+    expect(scroll.mock.instances[0]).toBe(neu)
+    w.unmount()
+    document.body.innerHTML = ''
+    // a landed create: the created rule's Edit takes focus AND is revealed
+    scroll.mockClear()
+    const created = row({ id: 'pat_01NEW0001', messageRe: '^fresh$' })
+    const w2 = await mountSection([row()], { create: created })
+    await w2.find('[data-testid="custom-patterns-new"]').trigger('click')
+    await flushPromises()
+    await w2.find('[data-testid="custom-pattern-msg-input"]').setValue('^fresh$')
+    await flushPromises()
+    await w2.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    await w2.find('[data-testid="custom-pattern-save-confirm-ok"]').trigger('click')
+    await flushPromises()
+    const edit = w2.find('[data-testid="custom-patterns-edit-pat_01NEW0001"]').element
+    expect(document.activeElement).toBe(edit)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' })
+    expect(scroll.mock.instances[0]).toBe(edit)
+    w2.unmount()
     document.body.innerHTML = ''
   })
 

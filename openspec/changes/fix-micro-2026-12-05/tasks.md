@@ -44,6 +44,15 @@ full `just check web` last (the allowed reds: `mobileReportCompact`,
       (68 passed). In the browser at 390, 820 and 1440: the before
       reads BODY after Enter on New and after Cancel; the after reads
       the message field and New.
+      FIX ROUND 1 (the opus UI review of round 1, U1; with S1, S2, S3,
+      S4 and sonnet's indent fold): the two focus returns revealed
+      (`focusIn(selector, reveal)`: `scrollIntoView({ block: 'nearest' })`
+      after the focus). The pin RED under the mutant (the reveal
+      dropped: `fix1-pin-red.log`, 1 failed | 68 passed), GREEN
+      (`fix1-pin-green.log`, 113 passed over the customs and the
+      fixtures specs). The 390 keyboard shots: the focused verb inside
+      the scroller with its ring (`fix1-cancelled-{light,dark}-390.png`,
+      `fix1-landed-{light,dark}-390.png`).
 - [x] 2.3 ITEM 3, the delete strip: the pins for Cancel, Escape and a
       confirmed delete; `cancelStrip`'s fallback to the message field
       (`CustomPatternEditor.vue`). ORACLE: the pins RED under the
@@ -111,7 +120,13 @@ full `just check web` last (the allowed reds: `mobileReportCompact`,
 
 ## 4. The reviews and the landing (the master's)
 
-- [ ] 4.1 The spec review (opus, two rounds at most, A5).
+- [x] 4.1 The spec review (opus, two rounds at most, A5): round 1
+      APPROVED-WITH-FOLDS (S1 to S4), folded in fix round 1.
+- [x] 4.1b The UI review, round 1: FIX-FIRST on one P1 (U1: the focus
+      returns off-screen), fixed in fix round 1 with its pin; the code
+      review, round 1 (sonnet): APPROVED-WITH-FOLDS (one indent fold),
+      folded. The re-check (A6: a sonnet spot check of U1's call sites
+      and pin, one 390 keyboard shot) is the master's.
 - [ ] 4.2 The code review (sonnet) and the UI review (opus) in
       parallel on one commit (A10).
 - [ ] 4.3 The master lands by pathspec; the committed tree re-checked.
