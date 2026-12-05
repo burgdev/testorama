@@ -12,9 +12,7 @@ reorganization); requirement wording is unchanged.
 - `query-api` — 17 requirements — the RSQL read plane, export, conformance matrix, caching laws
 - `live-events` — 4 requirements — the multiplexed SSE live transport and finish detection
 - `typed-dimensions` — 3 requirements — the property and label-kind type system behind typed RSQL — secondary: typing serves analytics and the settings registries
-
 ## Requirements
-
 ### Requirement: RSQL filtering
 List endpoints SHALL accept an RSQL `filter` with standard FIQL operators over built-in
 fields (lifecycle/verdict vocabulary) and test run properties; key-scoped predicates are
@@ -28,12 +26,14 @@ inner-join for every operator; malformed filters return 400 with token/position 
 - **WHEN** a group-by exceeds 10k distinct keys, an `=in=` list exceeds 1000 values, or
   offset exceeds 100k
 - **THEN** the API returns 400/413/400 respectively with guidance (use facet / cursor)
+
 ### Requirement: Export
 `&format=csv` SHALL bypass paging and stream the full filtered result (server cap 100k rows).
 
 #### Scenario: Export large result
 - **WHEN** a filter matches 5 000 test runs and CSV is requested
 - **THEN** the response streams 5 000 rows ignoring limit/offset
+
 ### Requirement: Case-history rows carry their labels
 Every item of a case's result history (`GET /projects/{p}/testcases/{case}/results`) SHALL carry
 the entry's label pairs as `labels: [{name, value}]` (name = the label kind),
@@ -46,6 +46,7 @@ the rows they attach to already passed the caller's visibility boundary.
 
 - **WHEN** a case's history lists one entry uploaded with labels `platform=Elara900` and `requirement=REQ-1` beside a label-free retry
 - **THEN** the labeled entry carries exactly those two pairs (kind-ordered) and the label-free entry carries `[]`
+
 ### Requirement: Case history answers the purged state
 The case-history listing (GET /projects/{p}/testcases/{c}/results) SHALL answer
 the explicit purged state — the state name is `purged` — when the case's every attempt was
@@ -65,6 +66,7 @@ shaped empty is the filter's answer.
 - **WHEN** the case's only surviving carrier run is hidden and the visible history is empty
 - **THEN** the listing answers the ordinary empty page (no state), and ?show=hidden
   restores the attempt with no state either
+
 ### Requirement: latest_per_group query parameter
 
 The testruns list (and its CSV export) SHALL accept
@@ -80,6 +82,7 @@ with `filter` and `order`.
 > Note: this delta is the seam the web lane sends today; the
 > server-side implementation belongs to the query-plane lane
 > (add-query-builder-v2 task 5.1, BLOCKED there).
+
 ### Requirement: Upload lease state on the run row
 
 The testRuns list and detail rows MUST expose the derived lease state
@@ -101,6 +104,7 @@ never for leased runs.
 - **WHEN** a live run's lease refresh is older than the grace window
 - **THEN** the row answers `uploading: false` (the finisher owns the
   honest lapse)
+
 ### Requirement: Full-text contains over failure texts
 
 The results RSQL grammar SHALL accept `message~=<text>` and
@@ -135,6 +139,7 @@ history) without per-surface wiring.
   `message=in=(a,b)`
 - **THEN** the API returns 400 with the field's supported operator
   (`~=`) in the message
+
 ### Requirement: The report search box carries the message dimension
 
 The report search box's token grammar SHALL accept `message:` tokens —
@@ -159,6 +164,7 @@ full set. The client-side row filter SHALL apply the tokens as well
 - **WHEN** the tag/message menu is open
 - **THEN** it offers the run's top failure messages with counts (the
   failure census), click-to-add as a quoted `message:` chip
+
 ### Requirement: Numeric property filters use a write-time projection
 
 Numeric comparisons on properties SHALL read a maintained DOUBLE
@@ -173,6 +179,7 @@ comparison; ordering operators use the projection.
   and the filter orders by that property
 - **THEN** both dialects return the same rows with no 500 and no
   silent zero-matching
+
 ### Requirement: The compile conformance matrix
 
 Every field kind × operator pair SHALL compile and execute on both
@@ -185,6 +192,7 @@ fail with a 400 naming the field and operator, never a 500.
 - **WHEN** a filter applies ~= to a property key
 - **THEN** the response is either the matched rows or a 400 naming
   the operator and field — never a 500 from broken SQL
+
 ### Requirement: Transform plugins run outside the write transaction
 
 The transform plugin chain SHALL execute before the SQLite write
@@ -197,6 +205,7 @@ nothing.
 - **WHEN** a transform sleeps while other results land concurrently
 - **THEN** the other writes complete without blocking on the
   transform
+
 ### Requirement: The blob ledger has one owner
 
 The blob ledger SHALL be mutated only through its owning seam, and
@@ -209,6 +218,7 @@ run_artifacts SHALL keep its ledger row.
 - **WHEN** a sweep pass encounters a blob referenced solely by a
   run_artifacts row
 - **THEN** the blob's ledger row survives the reconcile
+
 ### Requirement: Confirmed-numeric fields compare numerically
 
 The system SHALL compare literals on confirmed-numeric fields (the field
@@ -219,6 +229,7 @@ non-finite or non-decimal literals with 400.
 
 - **WHEN** a filter compares build_order to a non-numeric literal
 - **THEN** the response is 400 naming the field
+
 ### Requirement: The finisher reads heartbeat-sourced activity only
 
 The system SHALL weigh only heartbeat-sourced property values in the
@@ -230,6 +241,7 @@ run live forever.
 - **WHEN** a live testrun carries a file-sourced _heartbeat_at in the
   far future
 - **THEN** the run still times out once its real activity lapses
+
 ### Requirement: The conformance matrix sees real rows
 
 The system SHALL run the operator x field conformance matrix against a
@@ -240,6 +252,7 @@ dialect it can reach, and SHALL report dialects it skipped.
 
 - **WHEN** a populated row would break a query shape on one dialect
 - **THEN** the matrix fails naming the operator and field
+
 ### Requirement: Tree responses cache only on a complete invalidation clock
 The grouped-tree response cache (keyed on the request shape plus the run's outbox marker) SHALL bypass
 — never store nor serve — any tree shape whose invalidation clock is incomplete:
@@ -260,7 +273,6 @@ finish + gate, hide re-derive, repair, quota row deletes) moves the
 marker. The consistency law: any committed transaction that changes a
 run's classic-grouped tree shape moves the run's outbox marker.
 
-
 #### Scenario: A milestone-entity filter never populates the cache
 
 - **WHEN** a tree is requested with a filter on `testrun.milestone`
@@ -275,6 +287,7 @@ run's classic-grouped tree shape moves the run's outbox marker.
   marker)
 - **THEN** the next filtered tree request reflects the rename (the
   name match no longer holds), because the shape was never cached
+
 ### Requirement: The runs list batches the live badge enrich
 
 GET /projects/{p}/testruns SHALL enrich a page's
@@ -313,6 +326,7 @@ collapses the round trips and scans the page's failing results once.
 - **WHEN** the page contains live runs (no finish snapshot)
 - **THEN** they are excluded from the batch and carry no badge, as
   before
+
 ### Requirement: Multiplexed SSE stream
 GET /api/v1/events SHALL carry all subscribed topics on one stream with canonical event
 names (spec 01 registry), view-only progress events, and Last-Event-ID resume from the
@@ -328,6 +342,7 @@ event outbox.
 
 **Non-goal (this change):** multi-replica T2 fanout — single-node stream; the shared
 outbox/Redis constraint lands with T2 (spec 05).
+
 ### Requirement: Finish detection
 
 The staleness finisher's activity inputs MUST include the upload lease
@@ -353,6 +368,7 @@ no testrun.finished event, no spurious timeout finish).
 - **THEN** the claim matches zero rows, the run stays live, and no
   testrun.finished event is emitted; a still-stale run claimed with the
   same cutoff finishes with reason timeout
+
 ### Requirement: Per-batch summary event
 
 Every committed ingest batch SHALL emit exactly one `batch.ingested`
@@ -407,6 +423,7 @@ per-chunk; one summary frame per batch carries the same information
 - **WHEN** a consumer that predates `batch.ingested` receives it
 - **THEN** the frame is ignored (unknown event types never break the
   stream contract)
+
 ### Requirement: The shared live transport defaults to the platform fetch
 The web client's shared live connection (the fetch-based SSE transport) SHALL use
 the platform `fetch` when no test fetcher is injected: a healthy deployment MUST reach the
@@ -422,7 +439,6 @@ list every 3s forever (38 identical list GETs measured in 64s on an
 idle page; at the review's bar scale each poll costs 347–625ms of DB
 time — PG-3).
 
-
 #### Scenario: SSE-first with no injected fetcher
 
 - **WHEN** a consumer subscribes without a fetcher and the events
@@ -435,6 +451,7 @@ time — PG-3).
 - **WHEN** the events endpoint genuinely fails repeatedly
 - **THEN** the fallback poll engages exactly as before (re-probing
   SSE every 5th tick), and recovers to SSE when the stream returns
+
 ### Requirement: One type system for property keys and label kinds
 
 One typed registry SHALL cover BOTH run property keys and label kinds:
@@ -461,6 +478,7 @@ confirmed type is never re-inferred.
   would infer int
 - **THEN** the confirmed date type wins; no re-inference ever runs on a
   confirmed key
+
 ### Requirement: Named-group regex derivation with the semver preset
 A typed key SHALL accept an optional regex with named groups; each group
 registers as a queryable derived field (parent key, group name, group
@@ -472,6 +490,7 @@ SHALL provide major/minor/patch int groups out of the box (so
 - **WHEN** key `version` carries `1.2.3-rc.4` and the semver preset
 - **THEN** `version.major == 1` and `version.minor == 2` resolve as int
   comparisons in RSQL without any user-written regex
+
 ### Requirement: Typed RSQL comparisons
 RSQL SHALL honor the confirmed registry type for comparisons (`>`
 `<` `==` on typed keys and derived fields: semver-aware version
@@ -483,3 +502,47 @@ lexical text ordering.
   `version=1.10.0`
 - **THEN** the run matches (1.10 > 1.9 numerically), where lexical text
   ordering would have excluded it
+
+### Requirement: The defect filter accepts a title text field
+
+`GET /projects/{p}/defects?filter=` SHALL resolve a `title` field in
+the defect grammar (`defectFields` in `internal/query/fields.go`) as a
+text field of a new `kText` kind, compiled in
+`internal/query/compile.go`: `~=` only, one term, `defects.title LIKE ?
+ESCAPE '\'` with the existing `escapeLike`, because no plain-column
+contains arm exists today (a `kString` field has no `~=` case and
+answers 400). `title~=word` SHALL match the defects whose title contains
+`word` through the same predicate `?q=word` applies today in
+`internal/triage/defects.go` (`title LIKE ?`, the term between two
+percent signs: case-insensitive on SQLite, case-sensitive on Postgres,
+per dialect, exactly as `?q=` is; never `ILIKE`, which would diverge
+from `?q=`). The term's own `%` and `_` SHALL be literal under the
+filter (escaped, as every `~=` term is) where `?q=` reads them as
+wildcards; the two SHALL agree on every plain word. The registry SHALL
+stay closed (an unknown key still answers 400), `title` with any
+operator but `~=` SHALL answer 400, no handler shall change, and `?q=`
+SHALL keep its behaviour.
+
+#### Scenario: A title term narrows like the search
+
+- **WHEN** the registry is read with `filter=title~=card` and again
+  with `q=card`
+- **THEN** both responses list the same defect ids in the same order
+  (the two SERVER reads of the defect feed: the suggestion and the
+  mute rows are the client's pass, the web-ui-defects delta's scenario
+  "Bare words keep the suggestions and the mutes")
+
+#### Scenario: A title term composes with the structured terms
+
+- **WHEN** the registry is read with
+  `filter=title~=card,status==known`
+- **THEN** only the known defects whose title contains "card" are
+  listed
+
+#### Scenario: The registry stays closed
+
+- **WHEN** the registry is read with `filter=tittle~=card` (a near-miss
+  key: one letter added), or with `filter=title==card` (the one
+  operator the text field lacks)
+- **THEN** the API answers 400 naming the key or the operator, as before
+

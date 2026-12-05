@@ -11,9 +11,7 @@ reorganization); requirement wording is unchanged.
 
 - `compare` — 10 requirements — the unified compare shell and its modes
 - `result-compare` — 2 requirements — side-by-side result comparison and its entry points
-
 ## Requirements
-
 ### Requirement: The compare page
 GET /api/v1/projects/{p}/testruns/{run}/compare?base= SHALL return
 paired rows {caseId, stableKey, base?, current?, transition, changed}
@@ -98,6 +96,7 @@ or the route name — one richer breadcrumb, the page's own).
 
 - **WHEN** ?base= names a run whose row retention purged (a run-purge tombstone exists)
 - **THEN** the API answers 404 code run-purged with guidance (pick another base or pin runs long-term), and a never-existed id keeps the generic miss
+
 ### Requirement: Attachment comparison by kind
 Attachment comparison SHALL reuse the per-kind comparison renderers with the <!-- synthesized in sync-openspec-specs: normative lead + scenario — no archived delta wording carries SHALL or a scenario -->
 mode persisting per kind.
@@ -110,6 +109,7 @@ the per-kind renderers; the mode persists per kind.
 #### Scenario: Per-kind comparison with persistent mode
 - **WHEN** a compare renders attachments of one kind and the user switches the comparison mode
 - **THEN** the kind's renderer pair applies the mode and the choice persists for that kind on the next compare
+
 ### Requirement: The compare section anatomy (C2 — the item-1 restyle)
 The compare section grammar below SHALL hold on every compare surface. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST on its first line -->
 Every diffed section (Properties/Steps/Error) on EVERY compare surface
@@ -200,6 +200,7 @@ hue. The identical-attachments group label reads its count honestly:
   (identical / content-differs / one-sided flags) collapsed by
   default — the same disclosure on the page and the direct view,
   never a second divergent list
+
 ### Requirement: Legacy compare URLs
 
 `/projects/:p/compare?left&right&leftRun&rightRun` (cross-run, A≠B) SHALL
@@ -218,16 +219,24 @@ defect mode.
 - **THEN** the shell's history mode renders with the anchor's own
   attempt list, base = the anchor, target = the linked historical
   attempt
+
 ### Requirement: The unified compare shell
-ONE shell SHALL renders the three compare modes (history, matrix, defect)
-at `/projects/:p/compare/:mode` (the mode is a PATH segment — it
-changes the entity). Row 1: `← back to origin` · the h1 · the Mode
-switch · the spacer · the pinned-base trigger · Swap · Diff | Side by
-side (`?mode=dual`, kept). Row 2: the mode's filter row. The body is
-the resizable split: left the mode's rail, right PairHeader over
+
+ONE shell SHALL render the three compare modes (history, matrix, defect)
+at `/projects/:p/compare/:mode` (the mode is a PATH segment: it
+changes the entity). Row 1 is a `TorPaneHeader` level 1 (openspec
+add-ui-page-anatomy, D10): the back slot ("‹ Run report", a
+`RouterLink` whose text is "‹ " followed by the label `Run report`: the
+ruling's left-pointing chevron, never "← back to origin"), the h1 "Compare" (never "Compare ·
+<mode>"), the Mode switch as tabs in the header, the spacer, and in
+the actions slot the pinned-base trigger · Swap · Diff | Side by side
+(`?mode=dual`, kept). Row 2: the mode's filter row (the
+`CompareFilterBar`, kept as it is: it filters pairs by transition, not
+a `TorFilter` grammar). The body is the resizable split: left the
+mode's rail, right PairHeader over
 PairDiffPane (Diff) or DualReport (Side by side).
 
-THE GRAMMAR: Base is PINNED (row 1 trigger; `?base=` PUSHes — Back
+THE GRAMMAR: Base is PINNED (row 1 trigger; `?base=` PUSHes; Back
 restores the old base); Target is the RAIL selection (`#rid`,
 replace-written). Every rail row offers "Set as base". Swap trades
 the two in every mode. The shell's keyboard: j/k and ↑/↓ step the
@@ -248,6 +257,15 @@ presentation, `/` focuses the filter. The split bounds law applies
 - **THEN** the deterministic back lands on the run report (the
   anchor result re-selected via #rid, the originating ?tab= kept);
   defect mode backs to the defect's Test cases tab
+
+#### Scenario: the header reads Compare in every mode
+
+- **WHEN** history, matrix and defect mode render side by side
+- **THEN** each header's h1 reads "Compare" at the level-1 rule, the
+  mode is the selected tab (its count badge after the label), the back
+  link leads the header, and the base trigger, Swap and the
+  presentation switch sit in the actions slot on one row at 1440
+
 ### Requirement: History mode is case-scoped
 The history rail SHALL is THE TEST'S OWN attempts (one row per run: run
 identity, date, status, the HistoryKeyPicker's label chips) — never
@@ -264,6 +282,7 @@ history token grammar over the loaded attempts.
 - **THEN** the rail lists that test's attempts across runs, the base
   mark rides the anchor attempt, and "Compare whole runs" links to
   /testruns/{run}/compare
+
 ### Requirement: Matrix mode is a parameter table
 The matrix rail SHALL is a compact TABLE: columns = ONLY the parameters
 that VARY across the variants (constants collapse into one muted
@@ -301,6 +320,7 @@ so the tab is matrix mode's preview.
 - **THEN** the envelope is byte-identical to before; WITH the opt-in
   each item carries its parameter pairs (nil for none — never an
   empty array)
+
 ### Requirement: Defect mode in the shell
 The defect rail SHALL is the existing CaseRunGroups (case × run), the
 endpoint's base resolution stays authoritative (the Oldest default
@@ -319,6 +339,7 @@ steps); Side by side renders through DualReport.
   is marked, a landing without a hash auto-picks the oldest MATCH as
   the target (never an empty pane), and the bulk bar appears on
   checkbox selection
+
 ### Requirement: The mode switch
 A segmented control History SHALL · Matrix · Defect (count badges; matrix
 carries the variant count, history the attempt count). Unavailable
@@ -335,6 +356,7 @@ segment carries the anchor result's defect (?defect=; several defects
 - **WHEN** the user switches matrix → history
 - **THEN** run/result stay in the URL, the base returns to the anchor
   default, and the rail is the test's attempts
+
 ### Requirement: The pair line is the mode's what-differs
 PairHeader's line 2 SHALL is mode-specific: history renders
 `RUN-AAA · #24 · date → RUN-BBB · #25 · date` plus every CHANGED run
@@ -351,6 +373,7 @@ fingerprint. Sections identical on both sides collapse (the C2 law).
 - **WHEN** the target differs from the base in one of three params
 - **THEN** line 2 carries exactly one diff chip plus "+2 identical",
   and the diff body's Parameters lead marks the changed row
+
 ### Requirement: Side-by-side result comparison
 
 The UI MUST provide a compare view for any two results, rendering both
@@ -373,6 +396,7 @@ both sides carry the same series.
 - **WHEN** two param-sibling results of one run are compared
 - **THEN** the differing parameters are highlighted and step-status
   differences are marked inline
+
 ### Requirement: Compare entry points
 
 Compare MUST be reachable by: a "Compare with" picker on the detail
@@ -384,3 +408,4 @@ A two-row selection in a results list SHOULD offer a Compare action.
 
 - **WHEN** /projects/{p}/compare?left=A&right=B is opened
 - **THEN** the compare view renders for those two results directly
+

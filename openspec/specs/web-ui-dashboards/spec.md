@@ -10,9 +10,7 @@ Merged from the named capability specs (the 2026-11 topic
 reorganization); requirement wording is unchanged.
 
 - `dashboards` — 26 requirements — scoped dashboard documents, the grid builder, widget data, fullscreen boards
-
 ## Requirements
-
 ### Requirement: Dashboards as scoped JSON documents
 A dashboard SHALL be one stored document — `{version, name, widgets}` —
 where each widget carries a registered `type`, a `title`, a `gridPos`
@@ -30,6 +28,7 @@ mapping, kpi vocabulary, size caps) and refuse invalid documents with a
 #### Scenario: Normalization at save
 - **WHEN** a widget omits `query.source` or a kpi widget omits `query.metric`
 - **THEN** the stored document carries the defaults for its type (source; `pass_rate`) with free-text fields trimmed
+
 ### Requirement: Project|personal scoping on the saved-filter pattern
 Dashboards SHALL carry scope `project` or `personal`. Project dashboards
 SHALL be readable by every project member and writable (create, edit,
@@ -47,6 +46,7 @@ the project topic).
 #### Scenario: Foreign personal dashboard is invisible
 - **WHEN** any user reads or lists dashboards and another user's personal dashboard exists
 - **THEN** that row appears in neither the list nor a direct read (404), for maintainers and admins-by-role too
+
 ### Requirement: Default templates served read-only
 Three default templates — Last test runs, Trends, Quality — SHALL ship
 as code constants and be served read-only; templates SHALL never be
@@ -56,6 +56,7 @@ template's document (the owner's personal copy).
 #### Scenario: Templates are always available and never rows
 - **WHEN** the templates endpoint is read on any project
 - **THEN** the three shipped templates answer with valid documents and the dashboard list stays unchanged
+
 ### Requirement: One batched widget-data surface
 Every widget type's data SHALL come through one endpoint — a batched
 `POST /projects/{p}/dashboards/data` with at most 16 queries, each
@@ -76,6 +77,7 @@ over the latest run).
 #### Scenario: Unknown label kind is a per-query error
 - **WHEN** a counts-bar query groups results by a kind missing from the project's label registry (or hidden, or draft)
 - **THEN** that query answers a 400-class group-by error and the batch's other queries still answer
+
 ### Requirement: Standing filters apply to every widget query
 Every widget-data query SHALL compose the widget's RSQL filter with the
 caller's standing-filter boundary through the same composition point
@@ -99,6 +101,7 @@ through the same seam.
 #### Scenario: Broken boundary fails closed
 - **WHEN** the stored standing predicate no longer parses or the auth store cannot resolve the boundary
 - **THEN** the whole widget-data batch refuses with a 500 visibility error and no partial, unbounded results
+
 ### Requirement: Dashboards lead the app; Projects lives in the navbar
 The left menu SHALL carry Dashboards · Test runs · Test cases · Defects
 (+ Storage below the fold, Settings below the separator) with NO Projects
@@ -119,6 +122,7 @@ disappear) on project-less routes.
   the projects overview, storage) or the first navigation into a project
 - **THEN** the target is the dashboards section of the new project
   (FIRST_SECTION), never a hard-coded section
+
 ### Requirement: The dashboard create flow offers scope
 The New-dashboard control SHALL open an inline popover (never a modal)
 with a name, a start-from choice (blank · templates · copy of the
@@ -141,6 +145,7 @@ with no project boards yet, personal otherwise.
   "Make a personal copy" (project → personal copy) are offered, and
   editing a project board without maintain rights reads "Edit a copy"
   which forks a personal copy and opens it in edit mode
+
 ### Requirement: Edit mode is visible
 The dashboard builder SHALL paint the snap lattice behind the widgets in
 edit mode (lane and line tokens, neutral or accent, fading in over
@@ -156,6 +161,7 @@ grid units.
 - **THEN** the lattice, per-widget chrome, and resize grips are visible
   without hover, the drop target is styled with the target tokens, and a
   size badge tracks the gesture in grid units (e.g. 8 × 5)
+
 ### Requirement: The dashboards shell owns the section IA
 The dashboards section SHALL live under one parent shell so the tab
 strip stays mounted across board switches; its nested routes SHALL be
@@ -198,6 +204,7 @@ behind are removed by the shell.
 - **WHEN** the caller navigates away from `:id/edit` with a dirty draft
 - **THEN** the navigation is blocked and the inline confirm bar offers
   Keep editing / Discard / Save; a clean draft leaves without a prompt
+
 ### Requirement: The dashboards store resolves tabs and defaults
 One Pinia store SHALL hold, per project, the board list, the project
 default, the project tab order, the caller's `dashboards` user pref,
@@ -219,6 +226,7 @@ null`. Stale ids SHALL be skipped at read and pruned on the next write.
 - **WHEN** a default or tab id references a deleted or invisible board
 - **THEN** it is skipped at read (falling through the precedence) and
   the next preference write prunes it; no DELETE is ever required
+
 ### Requirement: Quick access is a tab strip
 The quick-access set SHALL render as tabs (router-driven anchors with
 real hrefs) under a `role=tablist` contract: `aria-selected` on the
@@ -240,6 +248,7 @@ toggle), and a footer of + New dashboard and Manage dashboards.
   (maintainers, project boards), Unpin, Duplicate, Publish to project
   (maintainers, personal), Make a personal copy (project boards), Open
   fullscreen (disabled until slice D), and Copy link
+
 ### Requirement: Dashboard preferences ride the KV planes
 The user default and tab order SHALL persist under the `dashboards`
 user-pref key (`{ [projectId]: { default?, tabs? } }`, self plane) and
@@ -255,6 +264,7 @@ is a NOTED follow-up (orgs-slice-2 owns internal/*).
 - **THEN** the preference plane moves local: reads consult the
   per-project mirror and writes persist there, with the session state
   standing in the UI
+
 ### Requirement: The dashboard document is v2 (24×40 grid)
 The dashboard document SHALL carry `version: 2` with a 24-column,
 40-pixel-row, 12-pixel-gap grid (`x ∈ [0,24)`, `w ∈ [1,24]`, `x+w ≤ 24`);
@@ -283,6 +293,7 @@ v1-bounds checks) and stores them migrated to v2, reads normalize v1
 - **WHEN** a caller saves a v1 doc that violates the v1 bounds (w=13)
 - **THEN** the save is refused with the v1 grid error, not silently
   clamped into v2
+
 ### Requirement: Filter layers compose client-side and cannot widen
 Dashboard filter layers SHALL compose client-side and MUST NOT widen
 visibility: a dashboard MAY declare `filters.pinned` (RSQL over the
@@ -329,6 +340,7 @@ visibility: a dashboard MAY declare `filters.pinned` (RSQL over the
 - **THEN** widgets dim to 0.6 with the progress hairline over their
   LAST data (no layout jump), and a response from a superseded request
   is dropped by the sequence id
+
 ### Requirement: Keyboard, undo, and first-fit placement in the builder
 The grid editor SHALL be keyboard-operable per the a11y law: Tab
   reaches widgets (tabindex on grid items, aria geometry in the label),
@@ -372,6 +384,7 @@ The grid editor SHALL be keyboard-operable per the a11y law: Tab
 - **THEN** it lands at the first free slot fitting its default size,
   is selected with its config open, scrolls into view, and pulses once
   in the accent color
+
 ### Requirement: The fullscreen board (derived bare, ?nav=0)
 A board at `?nav=0` SHALL render with NO application chrome: App.vue
 serves the embed shell (no sidenav/topbar), the dashboards shell hides
@@ -400,6 +413,7 @@ keyboard focus brings it back).
 - **THEN** the board root carries --tor-dash-scale 1.25, the widget
   menus are gone, and the header auto-hides after 3s idle (returning
   on pointer movement, staying while focused)
+
 ### Requirement: Auto-refresh cadence and the live trigger
 The ⟳ control in the tab strip SHALL offer Off / 30s / 1m / 5m / On run
 finish, writing its choice to `?refresh=` (shareable; `off` collapses
@@ -430,6 +444,7 @@ header and the single-widget surface read the same cadence.
   the cadence is interval or run-finish
 - **THEN** the widget batch refetches; with the cadence off nothing
   auto-refetches
+
 ### Requirement: Focus in place and the single-widget embed
 The widget `⋯` menu SHALL offer **View larger** (view mode; never in
 TV mode or on a solo surface), pushing `?focus=<wid>` — that widget
@@ -461,6 +476,7 @@ SHALL navigate to `?nav=0` (the item is no longer disabled).
   never left)
 
 #### (moved from MODIFIED: the base spec never carried this requirement)
+
 ### Requirement: Theme contrast and type scale
 `--color-text-secondary`/`--color-text-muted` on dark SHALL measure AA
 (4.5:1) on every surface they touch (overlay included); the UI type
@@ -480,6 +496,7 @@ no signal).
 - **THEN** every `--color-text-secondary`/`--color-text-muted` usage on
   those surfaces measures at least 4.5:1, and no composed report surface
   re-scales type outside `.tor-type-v1`
+
 ### Requirement: Trend charts link their runs
 Every dashboard chart that plots per-run data SHALL navigate to the
 clicked point's run report. A `verdict-trend` or `quality-stack` chart
@@ -526,6 +543,7 @@ string.
 - **WHEN** a board renders in TV/kiosk mode (`?tv=1`) or a widget
   renders as a builder preview cell (no project context)
 - **THEN** no fallback list renders and chart clicks navigate nowhere
+
 ### Requirement: The project overview's pass curve links the latest run
 The projects landing's per-card pass-rate curve SHALL be a single link
 to the card project's LATEST run report. The curve link's accessible
@@ -551,6 +569,7 @@ link every point.
 - **WHEN** a project card renders with no plotted runs
 - **THEN** no curve link renders (the honest "no runs yet" state
   stands)
+
 ### Requirement: Other trend surfaces follow the same law
 Every other per-run trend surface SHALL expose its runs the same way: the
 defect header's history dots already link their runs (FX-2); the defects
@@ -561,6 +580,7 @@ here so the ask's coverage is explicit, not silently dropped).
 #### Scenario: A linked chart clicks through to its run
 - **WHEN** a user clicks a bar of a verdict-trend chart that carries a run
 - **THEN** the app opens that run's report (named route, never a raw URL)
+
 ### Requirement: Label-value widget queries are project-scoped seeks
 
 The group-by-label-value widget query SHALL resolve the label
@@ -580,6 +600,7 @@ visits same-named labels of OTHER projects is a defect.
 - **WHEN** EXPLAIN QUERY PLAN runs the widget query on SQLite
 - **THEN** no label-side SCAN appears and no name=? seek without a
   project-bound index prefix appears
+
 ### Requirement: The board grouping re-points every groupable widget
 
 The dashboard filter bar SHALL carry the grouping dimension picker
@@ -626,36 +647,74 @@ empty.
 - **WHEN** the board dimension is picked on a board of kpi widgets
 - **THEN** the kpis keep their own numbers and no "grouped by" mark
   appears on them
+
 ### Requirement: The board view's edit surface (ux-overhaul lane C)
+
 The dashboards section SHALL offer exactly ONE primary Edit action per
 board: the tab strip's Edit button in view mode (which reads "Edit a
 copy" for a project board the caller cannot maintain), with the strip's
 right cluster (Edit, refresh cadence, fullscreen) replaced by the sticky
-edit bar while on the `board-edit` route. The viewer's filter bar SHALL
-render as one row directly under the tab strip, before the board title
-and the widget grid. A board with no widgets SHALL render the shared
+edit bar while on the `board-edit` route. The viewer's header and filter
+bar SHALL follow the Board anatomy (openspec add-ui-page-anatomy, D8 and
+the rulings on the Board): the tab strip stays above everything (it is
+the section's navigation and stays mounted across board switches), then
+the `TorPageHeader` (the board's name, "Shared with project" as the meta,
+and "n widgets · updated …" as the count/meta: the header carries the
+title, the meta and the count ONLY, with no `actions` slot; the one
+primary Edit action stays the tab strip's, never the header's; and no
+`TorToolbarMore` of its own: the title-row menu is deleted
+because its two verbs are a strict subset of the active tab's menu),
+then the filter bar (the `DashboardFilterBar`, whose `TorFilter` sits
+inside a `TorFilterBar` in both view and edit mode; the edit surface's
+own pickers are not page filters) as one row directly under the header, before the
+widget grid (this reverses add-dashboard-refactoring section 4.1; the
+gain is the 390 cell, where the title was the third row and
+truncated). A board with no widgets SHALL render the shared
 empty state with the edit verb ("Add widgets", or "Edit a copy" for a
 non-maintainer on a project board) instead of a blank grid, and widget
-counts SHALL pluralize ("1 widget", "2 widgets").
+counts SHALL pluralize ("1 widget", "2 widgets"). The footer meta line
+under the grid ("n widgets · updated …") SHALL move into the header's
+count/meta and SHALL NOT render twice.
 
 #### Scenario: One Edit button, in the strip
+
 - **WHEN** a board renders in view mode
 - **THEN** exactly one primary Edit action exists (the tab strip's),
   and while the `board-edit` route is active no Edit, refresh, or
   fullscreen control renders in the strip (the edit bar owns the
   surface)
 
-#### Scenario: The filter bar sits directly under the tabs
+#### Scenario: The filter bar sits under the header
+
 - **WHEN** a board renders in view mode with filters declared or
   applied
-- **THEN** the filter bar precedes the board title header and the
+- **THEN** the header precedes the filter bar, which precedes the
   widget grid in the DOM and on screen (edit mode's draft-bound bar
-  keeps its place under the edit bar)
+  keeps its place under the edit bar), and the title is the first
+  content row under the tab strip
+
+#### Scenario: One menu, in the strip
+
+- **WHEN** a board renders in view mode
+- **THEN** the title row carries no menu of its own; "Publish to
+  project" and "Make a personal copy" are reached from the active
+  tab's menu, or the strip's More sheet at the compact tier (where the
+  strip renders no tabs); Publish shows only to a maintainer (no
+  disabled twin), and the "More" trigger of the strip stays (the
+  tabs law)
+
+#### Scenario: The count sits in the header
+
+- **WHEN** a board with two widgets renders
+- **THEN** "2 widgets · updated …" renders once, in the header's
+  count/meta, and no meta line renders under the grid
 
 #### Scenario: An empty board teaches
+
 - **WHEN** a board has zero widgets and renders in view mode
 - **THEN** the shared empty state renders with the edit verb, never a
   blank grid; in bare/TV mode the state renders without the verb
+
 ### Requirement: Leaving edit mode and the bare board (ux-overhaul lane C)
 The unsaved-draft leave bar's Save SHALL persist the draft exactly once
 (one request, one success toast, one navigation to the original leave
@@ -692,3 +751,4 @@ bare or focus mode.
   is dirty
 - **THEN** the browser's unsaved-changes prompt arms (the guard is
   disarmed for a clean draft and when the builder unmounts)
+
