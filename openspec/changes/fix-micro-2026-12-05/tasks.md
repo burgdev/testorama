@@ -141,7 +141,7 @@ full `just check web` last (the allowed reds: `mobileReportCompact`,
       and pin, one 390 keyboard shot) is the master's.
 - [x] 4.2 The code review (sonnet) and the UI review (opus) in
       parallel on one commit (A10).
-- [ ] 4.3 The master lands by pathspec; the committed tree re-checked.
+- [x] 4.3 The master lands by pathspec; the committed tree re-checked.
 
 ## THE REVIEWS OF RECORD (the master's note, 2026-12-05)
 
@@ -155,3 +155,12 @@ whole class closes), fix round 2 (4aee9ac6) re-checked (round 3:
 APPROVED, FALLBACK VERDICT: fourteen mutants red on their named pins;
 four survivors of the class pin queued for the next micro). OWED at
 21:20: sonnet's re-confirmation of the two fallback verdicts.
+
+4.3: landed at adfc8560; the committed tree re-checked on 2026-12-05
+(`_work/briefs/final-web-check-2026-12-05.report.md` on 74c52201):
+`just check web` 290 files passed, 4191 tests, 0 failed beyond the one
+expected fail under its owner, no Errors line, EXIT=0 with the web lint
+leg (0 errors); `just lint` `0 issues.`; the vocabulary gate; `dev
+typos` 2 at the recorded count; the quarantine check OK; L37 present in
+the law specs, the ratchet lists empty beyond the recorded shrink-only
+debt. Archived.

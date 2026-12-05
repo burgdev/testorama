@@ -677,7 +677,7 @@ owns the box: the master says when the box is free.
       surface are OWED to this task's lane. Task 12's note carries the
       reading.)
 
-- [ ] 12. THE CLOSEOUT (the master's record, no lane; after every task
+- [x] 12. THE CLOSEOUT (the master's record, no lane; after every task
       above is ticked). (a) THE OWNER'S GREP: `grep -rn "Owner:
       fix-web-red-set" web/tests | wc -l` reads 0 on the committed
       tree (the count under this change's own owner: zero, the
@@ -944,7 +944,7 @@ owns the box: the master says when the box is free.
       again on one run of a pristine copy, the Tier 1 run, the ledger
       line of (d), and the tick. THE BOX STAYS OPEN.)
 
-- [ ] 13. THE ARCHIVE (the master's, after task 12, and AFTER
+- [x] 13. THE ARCHIVE (the master's, after task 12, and AFTER
       `quarantine-web-red-set`'s own archive: this change's MODIFIED
       block modifies a requirement that is the quarantine's, not yet
       in the main spec, so the quarantine archives first and the block
@@ -963,3 +963,30 @@ owns the box: the master says when the box is free.
       files (task 12d's correction). ORACLE: `openspec validate` on
       the archived tree; the archive notes; the page's sentence; the
       Purpose line.
+
+## THE CLOSEOUT OF RECORD (the master's note, 2026-12-05; the slice reading on the final landed tree)
+
+- Task 12: (a) THE OWNER'S GREP on the committed tree reads 0 (from
+  244 at the quarantine; 115 ended by the zones' waves, 129 by the
+  report lane's task 8 and its fix round; 1 re-quarantined as a product
+  red under its owner `report-sheet-summary-race`, its marker saying
+  so); (b) THE CHECKER: `quarantine: OK, 2 expected-failure
+  annotation(s), each with its reason and owner` (the re-quarantined
+  race and one other owner's); (c) THE WHOLE SLICE on the final landed
+  tree (`_work/briefs/final-web-check-2026-12-05.report.md` on
+  74c52201, load 1.9 at the start, the recipe's worker cap): `Test
+  Files 290 passed (290)`, `Tests 4191 passed | 1 expected fail | 1
+  skipped`, NO Errors line, EXIT=0 with the web lint leg; the Tier 1 Go
+  run is the committed-tree legs' (the sweep 61 ok, the heavy rows
+  under their ceilings, 2026-12-05's readings); (d) THE OWED CLAUSE
+  discharged (exit 0): the numbers it was to correct were already
+  corrected at 2af2ecaa. D's delta of record rode e44d7b5b; the web
+  gate's last allowed red (mobileReportCompact) was a stale source pin,
+  fixed in task 8's fix round with its mutant; the lane that dropped
+  out (E) was replaced by the report lane and the continuation.
+- Task 13: the quarantine's archive (2026-12-01) and the anatomy's
+  (2026-12-05) precede this one; the main spec's `test-harness` Purpose
+  line gains the vitest stable-fact wait through this archive; the
+  reviews of record are the closeout draft (GLM), the zone E review
+  (GLM FALLBACK VERDICT; sonnet's confirmation owed at 21:20) and the
+  earlier waves' (the ledger). Archived.
