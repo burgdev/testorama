@@ -46,6 +46,12 @@ cost law are pinned in `internal/auth`, which keeps them), so the cost
 is waste in that package: the brief's third mechanism, "making a slow
 IT cheap ... only where the cost is waste, never where a pin weakens".
 
+THE QUIET T1 AFTER R-B1 (design 5a) cut again, all four shards IN THE
+PARALLEL phase: the binding cost is now the ENV BOOT, a from-scratch
+migration chain at 32 env roots (465 of 794 tests; 14 s a boot under
+`-race`, against 1 to 2 s for the baseline copy that only `newEnv`
+takes today).
+
 ## What Changes
 
 - `internal/auth`: the cost the hasher and the timing dummy use becomes
@@ -59,6 +65,13 @@ IT cheap ... only where the cost is waste, never where a pin weakens".
 - Pins: the server ITs mint floor-cost digests (the seam took effect);
   `internal/auth`'s cost law and equal-cost dummy pins keep running at
   the default; no non-test file calls the setter (a source scan).
+- R-B3 (design 5a, the amendment of 2026-12-05): every env root of the
+  server package's tests copies the per-process migrated baseline
+  instead of running the chain (32 roots today; the builder and the
+  Postgres roots stay as they are; a copy never overwrites an existing
+  database). Pins: a static oracle (no from-scratch migration outside
+  the builder and the Postgres twins) and a boot-count pin (an
+  env-booting test reads zero fresh boots).
 - Two PRE-EXISTING reds the measurement found, hidden behind the cut
   (R2 since at least 11-30; R1 first reported in the cost-4 run), fixed here because the battery cannot go green
   without them (design 7): R1, a data race in
@@ -82,7 +95,8 @@ against cost 4: 1221.6 s against 492.6 s (x2.48); the login ITs x10;
 the other serial ITs x2.6; the parallel ITs x2.2. Projected shard wall
 16 to 19 min at the central contention, 13 to 16 at the low, a cut at
 the 11-30 worst (design 4): the reading before the landing decides,
-not the projection.
+not the projection. R-B3's own projection is 9 to 14 min a shard
+(design 5a); the same T1 reads it.
 
 ## Capabilities
 
@@ -94,7 +108,10 @@ not the projection.
 
 - `ci-release`: one ADDED requirement, "The server ITs hash at the
   floor cost" (the harness lowers the password cost for its own
-  binary; production and `internal/auth`'s pins keep 12).
+  binary; production and `internal/auth`'s pins keep 12), and one
+  MODIFIED requirement, "Per-process baseline DB" (every env root
+  copies the baseline, not `newEnv` alone; a copy never overwrites an
+  existing database).
 
 ## Impact
 
@@ -102,7 +119,9 @@ not the projection.
   `internal/auth` tests (the source-scan pin), `internal/server`'s
   `TestMain` (`baseline_db_test.go`) and one pin IT;
   `internal/triage/retriage.go` (R1) and its pin;
-  `internal/server/it_security_sweep_internal_test.go` (R2).
+  `internal/server/it_security_sweep_internal_test.go` (R2);
+  the 32 env roots of `internal/server`'s tests (28 files), the
+  baseline helper's new home and its two pins (R-B3, design 5a).
 - Security: the production cost is unchanged and the setter is dead in
   a production binary; the change touches the password path, so the
   code review is opus (AGENTS.md hard rule 2: security), not sonnet.

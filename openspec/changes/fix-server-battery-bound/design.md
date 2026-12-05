@@ -9,17 +9,17 @@
   `-timeout SERVER_SHARD_TIMEOUT` (20 m). `_test-full` (Tier 3, and the
   committed-tree battery `just check committed-full`) calls it WITHOUT
   `TESTORAMA_SKIP_SLOW`: 790 tests, no carve. `_test-tier2` sets the
-  valve: the 23 prefixes of `scripts/server-slow-it.txt`.
+  valve: the 15 prefixes of `scripts/server-slow-it.txt` (corrected
+  from 23 by the 12-05 reading).
 - THE LAW. The Slow-family valve requirement: "`just test-server` and
   Tier 3 always run the full list". The load contract (fix-race-battery-
   shape design 5): the server battery keeps its own bound; a cut is a
   budget defect fixed by a change, never a raised ceiling.
 - GO'S TWO PHASES. A shard runs its top-level tests in list order; a
   test that calls `t.Parallel()` pauses, and the paused tests resume
-  only after EVERY serial test of the binary has finished. Of the 790:
-  266 serial, 524 parallel (a scan of each test body's first lines).
-  So a shard's wall is (its serial sum) + (its parallel phase), and the
-  serial sum runs on one thread.
+  only after EVERY serial test has finished. Of the 790: 266 serial,
+  524 parallel (a scan of each test body's first lines). A shard's
+  wall is (its serial sum) + (its parallel phase), the sum on one thread.
 - THE PASSWORD COST. `auth.PasswordBcryptCost` = 12 (a constant, the
   auth-checklist law, pinned by `internal/auth`'s password test: the
   minted digest >= 12, the timing dummy == 12). `HashPassword` and the
@@ -41,11 +41,10 @@
 ## 2. The reading (the dumps of 12:35, `$HOME/.tmp-ci/sbb-diag/`)
 
 Every shard's alarm dump lists ONE running test (the serial walk) and
-its paused parallel tests, each with its wait in minutes. Mapping each
+its paused parallel tests with their waits in minutes; mapping each
 paused test into the shard's dealt order (the deal reproduced from the
-list order and verified against all eight named tests of the dumps)
-gives the minute the serial walk reached it, and so the cost of the
-serial tests between two reached parallel ones:
+list order, verified against the dumps' eight named tests) gives the
+minute the walk reached it, so the cost of the serial tests between:
 
 | shard | dealt | serial walked / serial dealt | parallel paused / dealt | in flight at 1200 s | mean s per serial test |
 | --- | --- | --- | --- | --- | --- |
@@ -103,50 +102,47 @@ TestLoginKnownGoodPairSurvivesTargetedLockout 16.8 s,
 TestLoginAccountMapCannotBePinnedByBlockedSource 55.1 s (its cost is
 the 65,586-request flood, not bcrypt) and
 TestModeNoneRejectsForeignOrigin 11.2 s. The floor of a server IT at
-cost 4 under that load is about 17 to 19 s: the env's boot (the
-baseline copy, the server's planes), which this change does not touch.
-Every verdict matched between A and B except the two reds of section
-7, both shown there to be pre-existing.
+cost 4 under that load is about 17 to 19 s: the env's boot, which
+R-B3 (section 5a) now touches. Every verdict matched between A and B
+except the two reds of section 7, both shown there to be pre-existing.
 
 ## 4. The mechanism, least harmful first
 
 1. THE SLOW LIST: REJECTED for this defect. It is Tier 2's valve; the
    cut is Tier 3's battery, which by requirement deals the full list.
    No entry is added or removed (Tier 2's carve stays as it stands).
-2. ONE MORE SHARD: REJECTED. The arithmetic: the shard processes are
-   race binaries beside the sweep's slot rule (`RACE_P x slots <=
-   ncpu/2`: 5 x 2 = 10 = 20/2). Five shards x two slots = 10 = ncpu/2
-   is the most the rule's spirit admits, a 1.25x thinner serial sum
-   (today's serial work, the 80 walked shard-minutes plus the 26.6 of
-   the unwalked tails, over 5: 21 min a shard BEFORE the parallel
-   phase), so it cannot fit 20 m at all; and the box
-   is bound by total work at its collapsed clock (8 x 3 and 7 x 2 cut
-   on 11-30), which a split does not reduce.
+2. ONE MORE SHARD: REJECTED. The rule (`justfile`, R-S2) binds
+   `RACE_P` (5, the sweep's `-p`) x `RACE_SLOTS` (2) <= ncpu/2; the
+   shard count is no operand, so by the letter five shards are
+   allowed. The spirit: a race binary's own `t.Parallel` fans out at
+   GOMAXPROCS, and the battery's note reads 4 x 6 as about 24 live
+   servers on 20 cores; 5 x 6 is 30. The 12-05 reading's arithmetic:
+   the walk 152 / 5 = 30 fresh boots x 14 s = 8.6 min, the parallel
+   phase 528 ITs x 62 s / 6 = 18.2 min at today's cost: 27 to 31 min.
+   And the box is bound by total work at its collapsed clock (8 x 3
+   and 7 x 2 cut on 11-30), which a split does not reduce.
 3. A SLOW IT MADE CHEAP, WHERE THE COST IS WASTE: CHOSEN. The password
    hash at `bcrypt.MinCost` inside the server package's test binary
    (RULING R-B1 below). The waste is exact: the cost is a security
    property of production, pinned where it lives (`internal/auth`);
    the server ITs pin the PLANES (who may log in, which bucket
-   refuses, which status, which audit row), none of which reads the
-   cost. The login families lose almost their whole cost (section 3);
-   every user-creating IT loses one hash per user.
+   refuses, which status, which audit row), none reading the cost. The
+   login families lose almost their whole cost (section 3).
 
 3a. A SEEDED COST-4 DIGEST (a pre-hashed fixture in the DB): REJECTED.
-   The compare reads the cost from the stored digest, so seeded users
-   would log in cheaply. But the unknown-account path compares against
-   the timing dummy, still at 12, and the ITs create their users
-   through `POST /api/v1/admin/users`, which hashes at 12 and is part
-   of what they pin. Seeding behind the API would rewrite those ITs
-   and stop pinning the create path. The setter cheapens both paths
-   with no IT rewritten.
+   The compare reads the cost from the stored digest, but the
+   unknown-account path compares against the timing dummy, still at
+   12, and the ITs create their users through `POST /api/v1/admin/users`
+   (hashing at 12: part of what they pin); seeding behind the API
+   would rewrite those ITs and stop pinning the create path. The
+   setter cheapens both paths with no IT rewritten.
 
 4. THE BOUND: untouched, `SERVER_SHARD_TIMEOUT` 20 m;
    `SERVER_SHARDS` 4 and `SERVER_SHARD_PARALLEL` 6 untouched.
 
-THE ARITHMETIC (per shard, minutes; today's walk re-priced by the
-measured factors: the login families at 10x, every other serial test
-at 2.6x; the unwalked serial tail at its shard's measured mean,
-re-priced at 2.6x):
+THE ARITHMETIC (per shard, minutes; the morning's walk re-priced by
+the measured factors: the login families at 10x, every other serial
+test at 2.6x, the unwalked tail at its shard's mean x 2.6x):
 
 | shard | login families: 20 m reading → cost 4 | other serial walked → cost 4 | serial tail → cost 4 | serial phase, cost 4 |
 | --- | --- | --- | --- | --- |
@@ -155,14 +151,12 @@ re-priced at 2.6x):
 | 3 | 7 → 0.7 | 13 → 5.0 | 20 x 24.5 s = 8.2 → 3.1 | 8.8 |
 | 4 | 11 → 1.4 (the flood kept) | 9 → 3.5 | 19 x 27.9 s = 8.8 → 3.4 | 8.3 |
 
-THE PARALLEL PHASE was never reached today, so it is projected, not
-read: the 11-30 single shard (Tier 2's carve) ran 119 parallel tests
-in 482 s alone at full clock and cost 12; at about 130 a shard now (the
-full list) that is 527 s alone; the 11-30 diagnostic read the same
-tests at 1.8x to 4.8x their alone cost beside the other shards (under
-the `balanced` profile, since replaced by `performance`); divided by
-the measured 2.22 for parallel ITs at cost 4: 7.1 min (1.8x), 9.9 min
-(2.5x), 19.0 min (4.8x).
+THE PARALLEL PHASE was projected that morning, not read (never
+reached): the 11-30 single shard (Tier 2's carve, full clock, cost 12)
+ran 119 parallel tests in 482 s alone (527 s at 130 a shard); the
+11-30 diagnostic read them at 1.8x to 4.8x beside the other shards;
+divided by the measured 2.22 for parallel ITs at cost 4: 7.1 min
+(1.8x), 9.9 min (2.5x), 19.0 min (4.8x).
 
 PROJECTED SHARD WALL (serial + parallel): 13.3 to 15.9 min at 1.8x;
 16.1 to 18.7 min at 2.5x; 25 to 28 min at 4.8x (a cut). Under the
@@ -182,9 +176,8 @@ table.
   every binary: an unknown login costs what a wrong password does).
 - A test-only setter lowers the setting to a value in
   `[bcrypt.MinCost, PasswordBcryptCost]` and answers a restore. It
-  REFUSES (panics, naming itself) when `testing.Testing()` is false,
-  i.e. in any binary that is not a test binary, and refuses a value
-  outside the range. A raise above 12 is not its business.
+  REFUSES (panics, naming itself) when `testing.Testing()` is false
+  (any non-test binary) and refuses a value outside the range.
 - The timing dummy is derived at the cost in force and re-derived when
   the setting no longer matches the cost it was derived at
   (in production, where the setting never moves, once per process).
@@ -210,6 +203,68 @@ table.
   build recipes and release config for it: 0.
 - WHY not a build tag: the recipes would carry the tag, and a focused
   run without it would silently pay the full cost again.
+
+## 5a. RULING R-B3: every env root copies the baseline (the amendment of 2026-12-05)
+
+- THE READING (the quiet T1 on tree 119058f3,
+  `_work/briefs/reading-server-battery-t1-quiet-2026-12-05.md`): all
+  four shards cut IN THE PARALLEL phase (the walks 8.8 to 13.0 min: R-B1
+  did its part). 465 of the 794 tests boot through a FROM-SCRATCH
+  `db.Migrate` at 32 env roots; the baseline copy
+  (`copyMigratedBaseline`, `baseline_db_test.go`) serves `newEnv` alone.
+  A fresh boot: 14 s median under `-race` (63 migrations, 729 DDL
+  statements), the copy 1 to 2 s; 152 fresh boots x 14 s = 35.5 of the
+  walk's 41.8 min; at the cut 21 of 24 slots sat inside `db.Migrate`.
+- THE RULING: every env root that today runs `db.Migrate` on a fresh
+  SQLite file copies the per-process baseline instead (the add-ci-speed
+  ruling's own mechanism, `newEnv`'s shape: copy, `db.Open`, the no-op
+  verify); the chain runs ONCE a binary, in the builder. The copy lands
+  only on a path that does not exist: a second boot over the same
+  directory never overwrites (`bootTusEnv`, `bootTokenEnv`: each
+  called twice over one directory today). No root pins the migration
+  itself (the chain's pins are `internal/db`'s); one that ever needs the
+  chain from scratch joins B1's allowlist with its why. The opt-out
+  `TESTORAMA_NO_BASELINE_DB=1` restores the chain at every root.
+- THE 36 `db.Open` SITES of the package's tests (the tree at 3b00a376;
+  every one migrates within five lines; no no-schema opener exists, and
+  the reading's 65 `none` tests reach no root): the builder
+  `migratedBaseline` (the one chain); `newEnv` (the pilot); the POSTGRES
+  TWINS `newPGEnv`, `newPGAuthEnv` (testcontainers; their dialect's
+  chain: OUT); and the 32 ROOTS TO ROUTE, by reach: `newAuthEnv` 158,
+  `bootSweepEnv` 73, `newTriageEnvRaw` 53, `newMCPEnvIPRate` 29, then
+  20 to 1 test each: `bootDetPluginEnvTuned`, `newTrackerEnv`,
+  `bootClosePinServer`, `newObsEnv`, `ucBoot`, `bootNotifyEnv`,
+  `analyticsEnv`, `bootPluginEnv`, `newGenTestServerTuned`,
+  `newJSDetectorEnv`, `bootRoleServer`, `bootNoneGateEnv`,
+  `bootRulesEnv`, `bootTusEnv`, `newSnapEnv`, `bootVirtualFailEnv`,
+  `newSSEGateEnv`, `newProjectCreateEnv`, `newVersionedEnv`, `pinEnv`,
+  `z1OpenDB`, `bootTokenEnv`, `TestOrgsURLSlugKindSeparation`,
+  `TestFirstUserBootstrap`, `TestObsReadyzStorageFailureInjection`,
+  `TestPluginsPepperFailClosedReloadCycle`,
+  `TestPluginsPepperConcurrentFirstBoot`,
+  `TestTriageConsumerCatchUpAfterRestart`. NONE IS LEFT: the three that
+  seed before the boot seed after the copy
+  (`TestOrgsURLSlugKindSeparation`, `bootRulesEnv`, `newSSEGateEnv`);
+  `TestFirstUserBootstrap` boots the empty install the baseline IS; the
+  restart trio opens once, boots twice. Six roots sit in `package server`
+  (`bootSweepEnv`, `bootTokenEnv`, `z1OpenDB`, `newSSEGateEnv`,
+  `newGenTestServerTuned`, `bootClosePinServer`) and cannot call
+  `server_test`: ONE baseline a binary for both test packages (a
+  `package server` test file behind an `export_test.go` bridge is the
+  expected shape; no production file touched).
+- THE PINS (each red under its mutant): B1 THE STATIC ORACLE, a source
+  scan of the package's test files: a `db.Open` site outside the
+  allowlist (the builder, the helper, `newEnv`, the Postgres twins) fails
+  naming file:line; mutant: a root reverts to its own `db.Open`. B2 THE
+  BOOT-COUNT PIN: the helper counts a boot FRESH when the database it
+  opened carried no schema (read before the verify); an env-booting IT
+  reads the count: zero (skipped under the opt-out); mutant: the helper's
+  copy removed. TestMain logs both counts; the T1 reads them (6).
+- THE PROJECTION, read by a T1, never trusted: the walks 2.0 / 2.0 /
+  4.4 / 3.0 min (the fresh boots at 2 s, the stragglers kept); the
+  parallel phase 7 to 12 min a shard (528 ITs at 5 to 8 s); WALL 9 TO
+  14 MIN A SHARD against the 16 m margin (16 at the top of both terms,
+  shard 3).
 
 ## 6. The oracles
 
@@ -237,12 +292,12 @@ table.
 - THE TIME ORACLE, TWO READINGS (the acceptance):
   - T1 BEFORE THE LANDING, the lane's clone with the change applied,
     in the quiet window the master names (load under 2 at the start,
-    named; the slot held): `just test-server`, the FULL list at 4 x 6.
-    All four shards end with an `ok` or `FAIL` line, none with the
-    alarm; each shard's time recorded with its margin to 1200 s. A
-    shard over 960 s (the 20 percent margin) is reported before the
-    code review closes, with its dump's phase, so the master decides
-    on the landing with the number in hand.
+    named; the slot held): `just test-server`, the FULL list at 4 x 6:
+    all four shards end with an `ok` or `FAIL` line, none with the
+    alarm; each shard's time with its margin to 1200 s and its counts
+    line (5a) are recorded. A shard over 960 s (the 20 percent margin)
+    is reported before the code review closes, with its dump's phase,
+    so the master decides on the landing with the number in hand.
 
     IF T1 CUTS (any shard at the alarm), the change does not land with
     its bound scenario unmet. The reading names the phase and the
@@ -262,9 +317,8 @@ table.
 ## 7. The two pre-existing reds the measurement found (RULING R-B2: fixed here)
 
 Neither is caused by the cost; both stand between the battery and
-green once it finishes inside its bound, and the bound's cut has hidden
-them (R2 since at least 11-30; R1 first reported in B's run) (law L7: no red stays without a
-disposition; the change that finds a red dispositions it).
+green once it finishes inside its bound, hidden by the cut (R2 since
+11-30; R1 first in B's run; law L7: the change that finds a red dispositions it).
 
 - R1, A DATA RACE IN THE RE-TRIAGE START (product,
   `internal/triage`). `Service.StartFingerprintReTriage` registers the
@@ -277,12 +331,10 @@ disposition; the change that finds a red dispositions it).
   TestNotifyMachineAudienceDeliveryBoundary (the race detector fails
   every test in flight). The code is the same at cost 12: the faster
   lane only made the interleaving likelier.
-  TestDefectS0Compare was also red in the 11-30 7 x 2 reading, but
-  from another cause: `database is locked (SQLITE_BUSY)` on its "pattern
-  broaden" step, with no DATA RACE report in that shard
-  (`$HOME/.tmp-ci/frb-shape-7x2/btmp/server-shard-0.log`). That red is
-  not R1's evidence; task 3.1's focused green of TestDefectS0Compare
-  is the check that it does not persist. THE FIX
+  TestDefectS0Compare's 11-30 red (7 x 2) was another cause
+  (`SQLITE_BUSY` on its "pattern broaden" step, no DATA RACE report:
+  `$HOME/.tmp-ci/frb-shape-7x2/btmp/server-shard-0.log`), not R1's
+  evidence; task 3.1's focused green is the check. THE FIX
   (behaviour): the start answers the status snapshot taken while it
   still holds the lock. THE PIN: an `internal/triage` test drives a
   start whose lane publishes progress before the start answers, under
@@ -300,9 +352,8 @@ disposition; the change that finds a red dispositions it).
   probed for foreign-project isolation. THE FIX: the sweep seeds a
   foreign fingerprint owned by the foreign project's defect (and its
   miss twin), so the route joins both classes' probes; the sweep's
-  invariants are unchanged. If the probe then finds a leak, that is a
-  security finding for the owner, carried BLOCKED, never a relaxed
-  sweep; the change's landing (or Z5's) waits on the owner's ruling.
+  invariants are unchanged (3.2 DONE: no leak; one would have been
+  BLOCKED for the owner, the sweep kept strict).
   THE PIN: the sweep itself, green, with the route in its
   probe count; mutant: the seed removed reds it (the existing
   completeness check).
@@ -320,6 +371,10 @@ disposition; the change that finds a red dispositions it).
   snapshot) and the R1 pin (a new `internal/triage` test file).
 - Z5 `internal/server/it_security_sweep_internal_test.go` (the
   fingerprint seed, R2).
+- Z6 (R-B3, 5a) the env roots: the 28 test files holding the 32 roots
+  of 5a (Z5's file among them), the baseline helper's new home and its
+  bridge (`baseline_db_test.go` keeps Z2's TestMain call and gains the
+  counts' log line), the B1 and B2 pin files.
 - NOT TOUCHED (pinned by the review): `scripts/server-slow-it.txt`, the
   justfile (the bound line `server_shard_timeout := ... "20m"`, the
   shard count and width), `auth.PasswordBcryptCost`.
@@ -328,18 +383,14 @@ disposition; the change that finds a red dispositions it).
 
 - [A server IT that needed bcrypt's slowness to hold a window open]
   → none found (the limiter tests step the clock; the bcrypt gate test
-  installs its own sleeping verifier); the behaviour oracle catches
-  one, and the fix is that test's own wait, never the cost.
-- [The cut moves to the parallel phase] → the projection (section 4)
-  and T1 before the landing; if a shard still cuts or lands over
-  960 s, the reading names the phase and the next lever, the env's
-  boot floor (17 to 19 s an IT at cost 4 under load, section 3), is a
+  installs its own sleeping verifier); the behaviour oracle catches one.
+- [The cut moves to the parallel phase] → so it went on 12-05 (5a):
+  R-B3 is the next lever, inside this change; a shard that still cuts
+  or lands over 960 s names the phase, and the lever after it is a
   follow-up change opened at once, never a raised bound.
-- [R2's probe finds a real leak] → a security finding: BLOCKED for the
-  owner with the route and the response, the sweep kept strict.
+- [R2's probe finds a real leak] → found none (3.2).
 - [The box's clocks] → the oracle is read quiet with the load named;
-  the governor's `powersave` after the reboot is reported to the
-  master (A3), not fixed here.
+  the governor's `powersave` is the master's item (A3), not fixed here.
 - [Coverage] → none lost: the hash path runs at a lower cost, the same
   code.
 

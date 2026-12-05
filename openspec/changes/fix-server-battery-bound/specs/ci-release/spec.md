@@ -52,3 +52,42 @@ SHALL be unchanged by this requirement.
   list at its default shape on a quiet box with the slot held
 - **THEN** every shard passes within 20 m, and each shard's time and
   margin are recorded
+
+## MODIFIED Requirements
+
+### Requirement: Per-process baseline DB
+
+The server IT harness SHALL build ONE migrated SQLite schema per test
+binary (lazily, on first use), and EVERY env root of the server
+package's tests (every function that opens a fresh SQLite file for a
+test environment) SHALL copy it instead of running the migration
+chain. The from-scratch chain SHALL run in the baseline's builder
+alone, outside the Postgres roots and any root the static oracle's
+allowlist names with its reason (none today). The baseline SHALL be
+migrated but EMPTY (no seeded rows — tests keep from-scratch
+semantics), and the copy SHALL land only on a path that does not exist
+yet: a boot over an existing database never overwrites it.
+`TESTORAMA_NO_BASELINE_DB=1` SHALL restore per-test migration at every
+root (the bisection valve).
+
+#### Scenario: A new env copies the baseline
+
+- **WHEN** a test binary's first env root runs
+- **THEN** the harness builds the migrated empty schema once and the
+  env receives a copy, keeping from-scratch test semantics without
+  per-test migration
+
+#### Scenario: Every env root boots from the copy
+
+- **WHEN** any env root of the server package's tests opens its SQLite
+  database
+- **THEN** the database is a copy of the baseline and the root's
+  `Migrate` call verifies a complete schema instead of building one,
+  and a source scan of the package's test files finds no from-scratch
+  migration outside the builder, the Postgres roots and the allowlist
+
+#### Scenario: The fresh-boot count reads zero
+
+- **WHEN** an env-booting test runs with the baseline in force
+- **THEN** the harness's count of boots that found no schema reads
+  zero, and the test binary logs the count at its end

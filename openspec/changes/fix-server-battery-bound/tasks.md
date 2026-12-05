@@ -18,7 +18,10 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 - [ ] 0.1 THE OPUS SPEC REVIEW (A5, two rounds): rules on R-B1 (design
       5) and R-B2 (design 7: R1 and R2 fixed here), the mechanism's
       order and its rejections (design 4), the pins P1 to P5 and the
-      two time readings (design 6) and the ADDED requirement. ORACLE:
+      two time readings (design 6) and the ADDED requirement; THE
+      AMENDMENT OF 2026-12-05 (R-B3, design 5a, the MODIFIED
+      requirement) as a GLM lane's FALLBACK VERDICT (the Claude window
+      closed until 21:20), opus confirming later (A6). ORACLE:
       the review record; `openspec validate fix-server-battery-bound
       --strict` valid; the vocabulary gate (grep for the forbidden
       word in the change: 0).
@@ -52,6 +55,25 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       green; their times recorded beside the cost-12 readings of
       design 3.
 
+## 2a. The env boot at every root (R-B3, design 5a; zone Z6)
+
+- [ ] 2a.1 The baseline helper reachable from both test packages of
+      `internal/server` (ONE baseline a binary; the copy lands only on
+      a path that does not exist; `db.Open` and the no-op verify stay
+      in the flow; `TESTORAMA_NO_BASELINE_DB=1` honoured at every
+      root), and the 32 roots of design 5a routed through it (the
+      builder, `newEnv` and the Postgres twins untouched). ORACLE: B1,
+      the static oracle, green; red naming the file under its mutant
+      (a root reverts to its own `db.Open`), the mutant's log named.
+- [ ] 2a.2 B2, the boot-count pin, and the counts' log line in
+      TestMain. ORACLE: B2 red under its mutant (the helper's copy
+      removed), green restored; the focused behaviour oracle: the five
+      widest families (`newAuthEnv`, `bootSweepEnv`, `newTriageEnvRaw`,
+      `newMCPEnvIPRate`, `bootDetPluginEnvTuned`) green focused, their
+      boots' times beside the 14 s median; the two boots over one
+      directory green (`TestTusResumeAcrossServerRestart`,
+      `TestTrackerTokenNeverLeavesDeclaredHost`).
+
 ## 3. The two pre-existing reds (zones Z4, Z5; design 7, R-B2)
 
 - [x] 3.1 R1 (Z4): `StartFingerprintReTriage` answers the status
@@ -74,7 +96,8 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 - [ ] 4.1 `docs-site/docs/developers/test-strategy.md`: the
       Integration tier row names the floor cost of the server binary
-      and where the cost law is pinned instead (`internal/auth`); the
+      and where the cost law is pinned instead (`internal/auth`), and
+      that every env root boots from the baseline copy (R-B3); the
       load contract paragraph on the server battery records the
       committed-tree reading of task 6 (the four shard times and their
       margins) and says the bound stayed 20 m. ORACLE: `dev docs`
@@ -83,12 +106,16 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 ## 5. The reading before the landing, and the code review
 
 - [ ] 5.1 T1 (design 6), in the quiet window the master names, on the
-      lane's clone with every task above applied: `just test-server`
-      (the FULL list, 4 x 6, the slot held, the load named on the
-      log's first line, `$HOME/.tmp-ci/sbb-t1.log`): the four shards'
-      `ok` lines and times with their margins to 1200 s in the report;
-      a shard over 960 s reported with its dump's phase. A cut:
-      design 6, IF T1 CUTS. Then `dev lint` once. ORACLE: the log.
+      lane's clone with every task above applied (2a included; the
+      reading's hang, its 5c item 2, dispositioned on its own lane
+      first): `just test-server` (the FULL list, 4 x 6, the slot held,
+      the load named on the log's first line,
+      `$HOME/.tmp-ci/sbb-t1.log`): the four shards' `ok` lines and
+      times with their margins to 1200 s in the report; each shard's
+      counts line read (baselines built 1, fresh env boots 0: design
+      5a's pins) and its wall checked against 5a's 9 to 14 min; a shard
+      over 960 s reported with its dump's phase. A cut: design 6, IF T1
+      CUTS. Then `dev lint` once. ORACLE: the log.
 - [ ] 5.2 THE OPUS CODE REVIEW (fresh context): the guard, the range,
       the dummy's re-derivation at the cost in force and its race-free read, the source scan's reach, the pins'
       mutants re-run (A9), and THE UNTOUCHED PINS: `git diff` shows no
