@@ -961,16 +961,21 @@ function toggleDefectOnly() {
 }
 const transitionMenuOpen = ref(false)
 const tagMenuOpen = ref(false)
-/** the tags/messages menu toggle: opening also ensures the failure
- *  census is loaded (the message suggestion lane reads it — the
+/** the tags/messages menu's LAZY census feed: opening also ensures the
+ *  failure census is loaded (the message suggestion lane reads it — the
  *  retired Failures tab's own lazy read, kept for the lane; it
  *  no-ops without failures, honoring the zero-failed-fetches law on
- *  route-less servers). */
-function toggleTagMenu() {
-  tagMenuOpen.value = !tagMenuOpen.value
-  if (tagMenuOpen.value && !failureGroups.value.length && !failuresLoading.value)
-    void fetchFailureGroups()
-}
+ *  route-less servers). The open state is TorPopover's own (the
+ *  trigger's `tp.onClick` toggles it through v-model:open, and
+ *  outside-close and Esc ride the same model), so the feed WATCHES the
+ *  state: the button carries NO click handler of its own — a second
+ *  `@click` beside `v-bind="tp"` merged into a listener ARRAY that
+ *  naive-ui's Popover appendEvents calls as a function, and the click
+ *  threw before either handler ran (design 3 of fix-web-red-set, errors
+ *  1 to 3). */
+watch(tagMenuOpen, (open) => {
+  if (open && !failureGroups.value.length && !failuresLoading.value) void fetchFailureGroups()
+})
 
 /** THE FAILURES QUICK FILTER (the Failures tab's one-gesture
  *  equivalent — the owner: "failures we can just filter (and use flat
@@ -3643,7 +3648,6 @@ const durationText = computed(() => {
                         class="rp-search-tags tor-hit"
                         title="Filter by tag"
                         data-testid="report-tags-btn"
-                        @click="toggleTagMenu"
                       >
                         <TorIcon
                           name="tag"

@@ -28,6 +28,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
+import { waitForFact } from './helpers/stableFact'
+import { usePrefsStore } from '@/stores/prefs'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -214,6 +216,10 @@ function mockApi() {
       // under its own key ONLY when the run carries one
       return runGlobalsSection ? { data: run, globals: runGlobalsSection } : { data: run }
     }
+    // a run-scoped LIST endpoint answers a list (the hide test's view outlives its
+    // navigation without a RouterView, so it refetches under the new route's params:
+    // `{ data: {} }` is no list envelope, and resultsTotal took env.data.length of it)
+    if (/\/testruns\/[^/]*\/results(\?|$)/.test(u)) return { data: [], page: { total: 0 } }
     return { data: {} }
   })
 }
@@ -287,12 +293,7 @@ describe('the Failures quick filter (overhaul-test-detail: the tab retired, the 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 235):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected +0 to be 1 // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the tags menu’s message lane keeps its LAZY census feed (no fetch until the menu opens — the zero-failed-fetches law)', async () => {
+  it('the tags menu’s message lane keeps its LAZY census feed (no fetch until the menu opens — the zero-failed-fetches law)', async () => {
     let censusCalls = 0
     mockFailureGroups(() => {
       censusCalls++
@@ -305,7 +306,8 @@ describe('the Failures quick filter (overhaul-test-detail: the tab retired, the 
     await flushPromises()
     expect(censusCalls).toBe(1)
     const lane = w.findAll('[data-testid^="failure-"]')
-    expect(w.find('.rp-pop').text()).toContain('boom boom')
+    // the tags menu rides TorPopover: its panel TELEPORTS to the layer root on <body>
+    expect(document.querySelector('.rp-pop-tags')!.textContent).toContain('boom boom')
     expect(lane.length).toBe(0) // the old tab rows are gone with the tab
     w.unmount()
   })
@@ -538,32 +540,23 @@ describe('the build chip (add-run-identity-labels fix round: build.url is INGEST
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 236):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected 'build 25' to contain 'build 25 ·', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('javascript:alert(document.domain) (javascript: scheme) renders NO anchor — the inert span chip', async () => {
+  it('javascript:alert(document.domain) (javascript: scheme) renders NO anchor — the inert span chip', async () => {
     const payload = 'javascript:alert(document.domain)' // the each's row 1, the payload named in the title
     run.properties = { ...BASE_PROPS, 'build.order': '25', 'build.url': payload }
     const { w } = await mountReport()
     // the payload never reaches an href: no build anchor at all
     expect(w.find('a.rp-build').exists()).toBe(false)
     expect(w.find('p.rp-meta a[href]').exists()).toBe(false)
-    // the "build N ·" chip still reads — as a harmless span, no href
+    // the "build N" chip still reads — as a harmless span, no href (the "·" separator
+    // is TorMetaLine's own since the head's sub row: it no longer rides the chip's text)
     const chip = w.findAll('p.rp-meta > span').find((s) => s.text().includes('build 25'))
     expect(chip).toBeTruthy()
-    expect(chip!.text()).toContain('build 25 ·')
+    expect(chip!.text()).toBe('build 25')
     expect(chip!.attributes('href')).toBeUndefined()
     expect(chip!.attributes('title')).toContain('build.order 25')
     w.unmount()
   })
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 237):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected 'build 25' to contain 'build 25 ·', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg== (data: scheme) renders NO anchor — the inert span chip', async () => {
+  it('data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg== (data: scheme) renders NO anchor — the inert span chip', async () => {
     const payload = 'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==' // the each's row 2, the payload named in the title
     run.properties = { ...BASE_PROPS, 'build.order': '25', 'build.url': payload }
     const { w } = await mountReport()
@@ -573,17 +566,12 @@ describe('the build chip (add-run-identity-labels fix round: build.url is INGEST
     // the "build N ·" chip still reads — as a harmless span, no href
     const chip = w.findAll('p.rp-meta > span').find((s) => s.text().includes('build 25'))
     expect(chip).toBeTruthy()
-    expect(chip!.text()).toContain('build 25 ·')
+    expect(chip!.text()).toBe('build 25')
     expect(chip!.attributes('href')).toBeUndefined()
     expect(chip!.attributes('title')).toContain('build.order 25')
     w.unmount()
   })
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 238):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected 'build 25' to contain 'build 25 ·', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails(' jav\tascript:alert(1) (scheme hidden behind a stripped control char) renders NO anchor — the inert span chip', async () => {
+  it(' jav\tascript:alert(1) (scheme hidden behind a stripped control char) renders NO anchor — the inert span chip', async () => {
     const payload = ' jav\tascript:alert(1)' // the each's row 3, the payload named in the title
     run.properties = { ...BASE_PROPS, 'build.order': '25', 'build.url': payload }
     const { w } = await mountReport()
@@ -593,7 +581,7 @@ describe('the build chip (add-run-identity-labels fix round: build.url is INGEST
     // the "build N ·" chip still reads — as a harmless span, no href
     const chip = w.findAll('p.rp-meta > span').find((s) => s.text().includes('build 25'))
     expect(chip).toBeTruthy()
-    expect(chip!.text()).toContain('build 25 ·')
+    expect(chip!.text()).toBe('build 25')
     expect(chip!.attributes('href')).toBeUndefined()
     expect(chip!.attributes('title')).toContain('build.order 25')
     w.unmount()
@@ -609,12 +597,7 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 239):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected +0 to be 4 // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('3-DOT MENU KEYBOARD + ARIA (P1-6): haspopup/expanded, menuitem roles, danger Hide, Escape closes', async () => {
+  it('3-DOT MENU KEYBOARD + ARIA (P1-6): haspopup/expanded, menuitem roles, danger Hide, Escape closes', async () => {
     const { w } = await mountReport()
     const trigger = w.find('[data-testid="report-menu"]')
     // the trigger announces its popup and its state
@@ -624,22 +607,27 @@ describe('the left panel contract', () => {
     await trigger.trigger('keydown', { key: 'ArrowDown' })
     await flushPromises()
     expect(trigger.attributes('aria-expanded')).toBe('true')
-    const items = w.findAll('.rp-menu-item')
+    // the ⋮ menu rides TorPopover (TestRunReportView.vue the 3-DOT MENU, S6): its
+    // panel TELEPORTS to the layer root on <body>, outside the wrapper
+    const items = [...document.querySelectorAll('.rp-menu-item')]
     expect(items.length).toBe(4) // awesome / fullsize / external / hide
-    expect(items.every((i) => i.attributes('role') === 'menuitem')).toBe(true)
-    expect(w.find('[role="menu"][aria-label="Report actions"]').exists()).toBe(true)
+    expect(items.every((i) => i.getAttribute('role') === 'menuitem')).toBe(true)
+    expect(document.querySelector('[role="menu"][aria-label="Report actions"]')).not.toBeNull()
     // no selection → the selection-dependent items disable
-    expect(w.find('[data-testid="menu-fullsize"]').attributes('disabled')).toBeDefined()
+    expect(document.querySelector('[data-testid="menu-fullsize"]')!.hasAttribute('disabled')).toBe(true)
     // Hide reads danger (destructive) — the audit's demand
-    expect(w.find('[data-testid="menu-hide"]').classes()).toContain('danger')
+    expect(document.querySelector('[data-testid="menu-hide"]')!.classList.contains('danger')).toBe(true)
     // Escape closes and returns focus to the trigger
-    await w.find('.rp-menu').trigger('keydown', { key: 'Escape' })
-    await flushPromises()
-    expect(trigger.attributes('aria-expanded')).toBe('false')
+    // (the layer stack's ONE Esc owner, layers.ts onEsc on window; the close runs
+    // the popover's exit fade, so the trigger's state is WAITED for)
+    document.querySelector('.rp-menu')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await waitForFact('the menu trigger reads closed after Escape', () => {
+      expect(trigger.attributes('aria-expanded')).toBe('false')
+    })
     // selecting via the real button: Hide opens the confirm dialog
     await trigger.trigger('click')
     await flushPromises()
-    await w.find('[data-testid="menu-hide"]').trigger('click')
+    document.querySelector<HTMLElement>('[data-testid="menu-hide"]')!.click()
     await flushPromises()
     expect(document.body.querySelector('[data-testid="hide-confirm"]')).not.toBeNull()
     ;(document.body.querySelector('[data-testid="hide-cancel"]') as HTMLElement).click()
@@ -963,33 +951,37 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 240):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected +0 to be 5 // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the status row: ONE control with FILLED count badges + the inline Sort-by trigger (P1-9)', async () => {
+  it('the status row: ONE control with FILLED count badges + the inline Sort-by trigger (P1-9)', async () => {
     const { w } = await mountReport()
-    // badges carry the status color (no dot spans anymore)
-    const badges = w.findAll('.rp-badge')
-    expect(badges.length).toBe(5) // Total Failed Broken Passed Skipped
-    expect(badges[0]!.classes()).toContain('total')
-    expect(badges[1]!.classes()).toContain('failed')
+    // the row is a TorStatusCounts group of five .rp-sbtn buttons (TestRunReportView.vue
+    // `#status`, fix-report-overview §5.3), each hosting a TorStatusCount chip whose
+    // capsule (.pill) carries the status fill: no .rp-badge any more
+    const buttons = w.findAll('.rp-statusrow .rp-sbtn')
+    expect(buttons.length).toBe(5) // Total Failed Broken Passed Skipped
+    expect(buttons[0]!.classes()).toContain('rp-sbtn-total')
+    expect(buttons[1]!.classes()).toContain('failed')
+    const pills = buttons.map((b) => b.find('.tsc-chip .pill'))
+    expect(pills.every((p) => p.exists())).toBe(true)
+    expect(pills[0]!.classes()).toContain('total')
+    expect(pills[1]!.classes()).toContain('failed')
     // badges carry the status color — no dot spans in the status row
     // (the verdict chip elsewhere in the header keeps its own dot)
     expect(w.find('.rp-statusrow .tor-status-dot').exists()).toBe(false)
-    // the Sort-by trigger rides INLINE at the quick-row's right end (the
-    // full-width Order row is gone)
+    // the Sort-by trigger rides the HIERARCHY row's right end as an icon-only control
+    // (fix-report-overview item 4: the sidebar's `head-tools` slot,
+    // ResultsTreeSidebar.vue .tree-head-tools); the full-width Order row is gone
     const sort = w.find('[data-testid="report-order"]')
     expect(sort.exists()).toBe(true)
-    expect(sort.element.closest('.rp-quick')).not.toBeNull()
+    expect(sort.element.closest('.tree-head-tools')).not.toBeNull()
     expect(w.find('.rp-orderrow').exists()).toBe(false)
     // its menu flips the order and refetches with the new key
     await sort.trigger('click')
     await flushPromises()
-    const nameAsc = w.find('[data-testid="order-name:asc"]')
-    expect(nameAsc.exists()).toBe(true)
-    await nameAsc.trigger('click')
+    // the Sort-by menu rides TorPopover: its items teleport to the layer root on <body>
+    await waitForFact('the Sort-by menu lists Name A→Z', () => {
+      expect(document.querySelector('[data-testid="order-name:asc"]')).not.toBeNull()
+    })
+    document.querySelector<HTMLElement>('[data-testid="order-name:asc"]')!.click()
     await flushPromises()
     const listCalls = apiMock.mock.calls.filter(([u]) =>
       String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments'))
@@ -1028,19 +1020,15 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 241):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected 0 to be greater than 0, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the tags menu lists the run’s label vocabulary and adds a chip', async () => {
+  it('the tags menu lists the run’s label vocabulary and adds a chip', async () => {
     const { w } = await mountReport()
     await w.find('[data-testid="report-tags-btn"]').trigger('click')
     await flushPromises()
-    const items = w.findAll('.rp-search .rp-pop-item')
+    // the menu's items teleport (TorPopover): read from the document
+    const items = [...document.querySelectorAll<HTMLElement>('.rp-pop-tags .rp-pop-item')]
     expect(items.length).toBeGreaterThan(0)
-    expect(items[0]!.text()).toContain('env:staging')
-    await items[0]!.trigger('click')
+    expect(items[0]!.textContent).toContain('env:staging')
+    items[0]!.click()
     await flushPromises()
     const field = w.findAll('.tok.field').find((t) => t.text().includes('label.env'))
     expect(field).toBeTruthy()
@@ -1089,12 +1077,7 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 242):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call text on an empty DOMWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the suggestion menu’s message lane lists the failure census and adds a quoted chip', async () => {
+  it('the suggestion menu’s message lane lists the failure census and adds a quoted chip', async () => {
     // route failure-groups through the standard mock (the catch-all
     // would swallow the endpoint) — two groups, count-ordered
     const inner = apiMock.getMockImplementation()!
@@ -1113,13 +1096,13 @@ describe('the left panel contract', () => {
     await w.find('[data-testid="report-tags-btn"]').trigger('click')
     await flushPromises()
     // the message lane renders under its own header, count-ordered
-    const pop = w.find('.rp-search .rp-pop')
-    expect(pop.text()).toContain('failure messages')
-    const msgItems = pop.findAll('.rp-pop-item').filter((el) => el.text().includes('timeout'))
+    const pop = document.querySelector<HTMLElement>('.rp-pop-tags')!
+    expect(pop.textContent).toContain('failure messages')
+    const msgItems = [...pop.querySelectorAll<HTMLElement>('.rp-pop-item')].filter((el) => el.textContent!.includes('timeout'))
     expect(msgItems.length).toBe(1)
-    expect(msgItems[0]!.text()).toContain('7')
+    expect(msgItems[0]!.textContent).toContain('7')
     // click adds the quoted phrase chip + the wire predicate
-    await msgItems[0]!.trigger('click')
+    msgItems[0]!.click()
     await flushPromises()
     expect(w.findAll('.tok.field').some((t) => t.text().includes('message'))).toBe(true)
     expect(w.findAll('.tok.value').some((t) => t.text().includes('Connection timeout'))).toBe(true)
@@ -1130,16 +1113,12 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 243):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the Transition dropdown derives kinds from case history and filters the flat list', async () => {
+  it('the Transition dropdown derives kinds from case history and filters the flat list', async () => {
     const { w } = await mountReport()
     await w.find('[data-testid="quick-transition"]').trigger('click')
     await flushPromises()
-    await w.find('[data-testid="transition-regressed"]').trigger('click')
+    // the dropdown rides TorPopover: its options teleport to the layer root on <body>
+    document.querySelector<HTMLElement>('[data-testid="transition-regressed"]')!.click()
     await flushPromises()
     // case history was consulted (bounded fan-out over the results' cases)
     const histCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/testcases/') && String(u).includes('/results'))
@@ -1152,12 +1131,7 @@ describe('the left panel contract', () => {
 })
 
 describe('hide — 3-dot menu, ALWAYS a confirmation, navigate to the overview', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 244):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected <button data-v-b2c097b4 …(3)></button> to be null, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the menu holds Hide and NEVER delete; hiding confirms then lands on the run overview', { timeout: 90_000 }, async () => {
+  it('the menu holds Hide and NEVER delete; hiding confirms then lands on the run overview', { timeout: 90_000 }, async () => {
     const { w, router } = await mountReport()
     // the menu options: awesome/fullsize/external/hide — no delete
     const text = w.text()
@@ -1180,7 +1154,10 @@ describe('hide — 3-dot menu, ALWAYS a confirmation, navigate to the overview',
     // cancel first: nothing happened (the dialog lives at body level)
     ;(document.body.querySelector('[data-testid="hide-cancel"]') as HTMLElement).click()
     await flushPromises()
-    expect(document.body.querySelector('[data-testid="hide-confirm"]')).toBeNull()
+    // the dialog leaves through its exit transition: the spec WAITS for it
+    await waitForFact('the hide confirm dialog is gone after Cancel', () => {
+      expect(document.body.querySelector('[data-testid="hide-confirm"]')).toBeNull()
+    })
     expect(apiMock.mock.calls.some(([u, o]) => String(u).includes('/hide') && !!o)).toBe(false)
 
     // again → confirm: the POST fires, then the overview route
@@ -1205,22 +1182,22 @@ describe('hide — 3-dot menu, ALWAYS a confirmation, navigate to the overview',
 })
 
 describe('beyond-Allure views', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 245):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected null not to be null, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('full-size opens a centered dialog with ONLY the details', async () => {
-    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#rb`)
+  it('full-size opens a centered dialog with ONLY the details', async () => {
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#rb`)
     await w.find('[data-testid="report-fullsize"]').trigger('click')
-    await flushPromises()
-    // teleported to body (NModal)
-    const dialog = document.body.querySelector('.rp-fullsize')
-    expect(dialog).not.toBeNull()
-    expect(dialog?.querySelector('[data-testid="fullsize-close"]')).not.toBeNull()
-    ;(dialog?.querySelector('[data-testid="fullsize-close"]') as HTMLElement).click()
-    await flushPromises()
-    expect(document.body.querySelector('.rp-fullsize')).toBeNull()
+    // the dialog is a TorFullscreen ARTIFACT over the `?fs=result:<rid>` rung
+    // (TestRunReportView.vue full size, S6 §7.8): the click PUSHES the rung and the
+    // panel TELEPORTS to the layer root on <body>, with the details alone in it
+    await waitForFact('the full-size panel opens over the fs=result:rb rung', () => {
+      expect(router.currentRoute.value.query.fs).toBe('result:rb')
+      expect(document.body.querySelector('[data-testid="tor-fullscreen"] .rp-fullsize-body')).not.toBeNull()
+    })
+    const dialog = document.body.querySelector('[data-testid="tor-fullscreen"]')!
+    ;(dialog.querySelector('[data-testid="tor-fullscreen-close"]') as HTMLElement).click()
+    await waitForFact('the full-size panel closes and drops the rung', () => {
+      expect(document.body.querySelector('[data-testid="tor-fullscreen"]')).toBeNull()
+      expect(router.currentRoute.value.query.fs).toBeUndefined()
+    })
     w.unmount()
   })
 
@@ -1303,14 +1280,16 @@ describe('the legacy redirect', () => {
   })
 })
 
+/** the report tree's stored split: a DEVICE PREF `split.report` in the prefs store
+ *  since the prefs plane (useSplitWidth.ts SPLIT_PREF_KEYS maps the historical
+ *  `tor.report.treeWidth` key onto it; lib/prefs/registry.ts splitReport): null is
+ *  "follow the pane" (nothing picked) */
+const splitStored = () => usePrefsStore().get('split.report') as number | null
+const resetSplit = () => usePrefsStore().resetKey('split.report')
+
 describe('the draggable split + pane fill (add-report-refinements items 3+4; separator unified add-report-ux-refinements item 1)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 246):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected null to be '340' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the divider is the SHARED separator (WAI-ARIA, live values); ←/→ resize ±32px and persist; double-click resets', async () => {
-    localStorage.removeItem('tor.report.treeWidth')
+  it('the divider is the SHARED separator (WAI-ARIA, live values); ←/→ resize ±32px and persist; double-click resets', async () => {
+    resetSplit()
     const { w } = await mountReport()
     const div = w.find('[data-testid="report-split"]')
     expect(div.exists()).toBe(true)
@@ -1326,14 +1305,14 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4; sep
     await div.trigger('keydown', { key: 'ArrowLeft' })
     expect(Number(div.attributes('aria-valuenow'))).toBe(start)
     // persistence: the keyboard resize landed in localStorage
-    expect(localStorage.getItem('tor.report.treeWidth')).toBe(String(start))
+    expect(splitStored()).toBe(start)
     await div.trigger('keydown', { key: 'Home' })
     expect(Number(div.attributes('aria-valuenow'))).toBe(240)
     await div.trigger('dblclick')
     expect(Number(div.attributes('aria-valuenow'))).toBe(start)
     // fix round: reset FORGETS the stored pick — the key is gone (the
     // old behavior persisted the numeric default, pinning it forever)
-    expect(localStorage.getItem('tor.report.treeWidth')).toBeNull()
+    expect(splitStored()).toBeNull()
     // unwritten, the default follows the pane: widen the window, reset
     // again → the default recomputes from the new width (460 at 1600)
     const vw = window.innerWidth
@@ -1341,19 +1320,14 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4; sep
     window.dispatchEvent(new Event('resize'))
     await div.trigger('dblclick')
     expect(Number(div.attributes('aria-valuenow'))).toBe(460)
-    expect(localStorage.getItem('tor.report.treeWidth')).toBeNull()
+    expect(splitStored()).toBeNull()
     window.innerWidth = vw
     window.dispatchEvent(new Event('resize'))
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 247):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected null to be '500' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a pointer drag resizes the LEFT pane; persistence lands on release and survives a remount', async () => {
-    localStorage.removeItem('tor.report.treeWidth')
+  it('a pointer drag resizes the LEFT pane; persistence lands on release and survives a remount', async () => {
+    resetSplit()
     const { w } = await mountReport()
     const el = w.find('[data-testid="report-split"]').element
     el.dispatchEvent(new MouseEvent('pointerdown', { clientX: 340, bubbles: true }))
@@ -1363,11 +1337,11 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4; sep
     await flushPromises()
     expect(el.getAttribute('aria-valuenow')).toBe('500')
     // persists on RELEASE, never per move
-    expect(localStorage.getItem('tor.report.treeWidth')).toBeNull()
+    expect(splitStored()).toBeNull()
     el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
     await flushPromises()
     expect(el.getAttribute('data-dragging')).toBeNull()
-    expect(localStorage.getItem('tor.report.treeWidth')).toBe('500')
+    expect(splitStored()).toBe(500)
     w.unmount()
     const { w: w2 } = await mountReport()
     expect(w2.find('[data-testid="report-split"]').attributes('aria-valuenow')).toBe('500')
@@ -1375,7 +1349,7 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4; sep
   })
 
   it('the drag clamps pane-relative: never below 240px, never above min(560px, pane − 280px)', async () => {
-    localStorage.removeItem('tor.report.treeWidth')
+    resetSplit()
     const { w } = await mountReport()
     const el = w.find('[data-testid="report-split"]').element
     el.dispatchEvent(new MouseEvent('pointerdown', { clientX: 340, bubbles: true }))
@@ -1489,12 +1463,7 @@ describe('multi-status filter (add-report-refinements item 10)', () => {
 })
 
 describe('the tag/label popup → the search bar (add-report-refinements item 11, view wiring)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 248):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a tag chip Filter composes tag:<value> into the search bar and narrows the flat list', async () => {
+  it('a tag chip Filter composes tag:<value> into the search bar and narrows the flat list', async () => {
     const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
     await flushPromises()
     const chip = w.find('[data-testid="result-tag-smoke"]')
@@ -1502,8 +1471,10 @@ describe('the tag/label popup → the search bar (add-report-refinements item 11
     expect(chip.element.tagName).toBe('BUTTON')
     await chip.trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(true)
-    await w.find('[data-testid="tlp-filter"]').trigger('click')
+    // the tag popup rides TorPopover (TagLabelPopup): its panel teleports to the layer root
+    const filterBtn = document.querySelector<HTMLElement>('[data-testid="tlp-filter"]')
+    expect(filterBtn).not.toBeNull()
+    filterBtn!.click()
     await flushPromises()
     // the token landed as a label.tag chip in the bar (the unified
     // filter's grammar) and the flat list filtered to the tagged result
