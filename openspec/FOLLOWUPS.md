@@ -6638,3 +6638,33 @@ in a clone at the tip the growth check is trivially green (the per-law
 scans are base-independent and ran whole). OWED at 21:20: sonnet's
 re-confirmation of the fallback verdicts (the UI micro's rounds 2 and
 3, zone E's review, the amendment's spec review).
+
+## The amendment's review: FIX-FIRST on the right defect (2026-12-05, $T by the box clock)
+
+THE GLM FALLBACK SPEC REVIEW (f11c1c62; FALLBACK VERDICT, opus re-confirms;
+`_work/briefs/spec-review-server-battery-bound.round3.md`): FIX-FIRST on
+ONE logic defect, N1: the amendment ruled a SECOND template mechanism
+and never named the tree's: \`internal/testutil/dbtemplate\` (the
+fixture's helper, archived today) is bound by the main spec
+("A migrated test database is a copy of a template migrated once per
+binary"), routes five packages, and its design named THIS package the
+later lane by the same contract; what 5a would rebuild it already
+carries and pins (\`TestCopyEqualsAFreshMigration\`: schema, goose rows,
+journal_mode, auto_vacuum, page_size, encoding equal to a fresh
+migrate, green in the tree; one build under -race; mode 0644; the
+refused partial template; the dead-owner sweep: today's cut T1 left
+four tor-baseline roots behind, TestMain never running at the alarm).
+THE SERVER PACKAGE NEEDS ONE WRAPPER over \`dbtemplate.Copy\` (the
+opt-out, the existence predicate, the boot count), the builder
+retired, \`dbtemplate.Remove\` in TestMain. SIX FOLDS: twelve roots in
+package server (not six); the parallel term's operand (528 on one
+shard's six slots: the wall 4 to 12 min, not 9 to 14); bootPluginEnv a
+third second-boot root; the census to the tasks (the design's cap);
+the scenario "A boot over an existing database keeps it"; task 6.1
+lands Z6. THE FIVE QUESTIONS: no test can observe a difference between
+a copy and a fresh migrate (no AUTOINCREMENT column; auto_vacuum EQUAL:
+the builder's write pool opens the empty file first); the census 36
+confirmed by symbol; the projection sound with about four minutes
+spare. A fold lane applies the appendix's thirteen texts; a re-check
+follows; then the implementation (smaller now: a wrapper and 32 call
+sites).
