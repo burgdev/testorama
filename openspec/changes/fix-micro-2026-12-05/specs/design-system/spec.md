@@ -53,18 +53,29 @@ The eight verbs SHALL drop the class and render the halo when focused:
 build line (`[data-testid="nav-info-text"]`) and Settings' UI build
 stamp (`[data-testid="about-ui-build"]`): both read the build's sha
 and time, which change with every build, so a baseline that shows them
-differs on every rebuild, by a pixel count that drifts around the
-suite's threshold. The mask SHALL name the testids the source renders
-(`NavInfoItem.vue`, `SettingsView.vue`).
+differs on every rebuild (on the tree before this change the runs cells
+were 1,857 and 1,863 pixels red by the stamp alone, over the suite's
+1,296-pixel threshold). The mask SHALL name the testids the source
+renders (`NavInfoItem.vue`, `SettingsView.vue`). The mask is Playwright's
+pink box: it differs from the stamp text a baseline carries, so every
+keyViews cell that shows the rail SHALL be refreshed with this change.
 
-#### Scenario: The report cells refresh, the other ten do not
+#### Scenario: The cells refresh with the mask, by the measured recipe
 
-- **WHEN** the visual suite runs on the tree before this change, then
-  again with the masks alone
-- **THEN** the `report-light` and `report-dark` cells fail both times
-  with the same magnitude (their last refresh predates the report's
-  anatomy), the other ten cells pass both times, and only the two
-  report baselines are refreshed
+- **WHEN** the visual suite's keyViews cells run on the tree before
+  this change without the masks, then with the masks alone
+- **THEN** every cell's differing pixel count grows by one constant, the
+  stamp's masked box (about 7,500 pixels), and the cells already red
+  before the masks (eight of twelve, the report cells among them) stay
+  red by their own drift
+
+#### Scenario: The twelve baselines refresh and read green
+
+- **WHEN** the twelve keyViews baselines are refreshed on the tree with
+  this change and the cells run again
+- **THEN** the twelve pass, and the cells differ from the tree before
+  this change by the mask alone (the same counts with the masks on
+  either tree)
 
 #### Scenario: The masks name what the source renders
 

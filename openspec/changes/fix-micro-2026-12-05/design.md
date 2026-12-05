@@ -66,17 +66,22 @@ the compact tier (640px and below, `useViewport`), nothing above it.
   already drawn would outlive the option that dropped it (a window
   narrowed across 640 with the sheet open).
 
-## 5. The masks and the two baselines
+## 5. The masks and the baselines
 
 `SHARED_MASKS` gains `[data-testid="nav-info-text"]` (the rail's tail
 line; the bottom sheet's tail row wears the same testid) and
-`[data-testid="about-ui-build"]`. The recipe: the visual suite on the
-tree before this change (its dist embedded in a journey server on
-this lane's port), then again with the masks alone; the `report-*`
-cells fail both times with the same magnitude (their last refresh,
-`dcdd7d9c`, predates the report's anatomy); only those two refresh,
-by grep, never the other ten. A pin holds the two selectors in the
-list and their testids in the source.
+`[data-testid="about-ui-build"]`. THE MEASURED RECIPE (the suite is
+`describe.serial`, so each cell ran alone): on the tree before this
+change, without the masks, eight of the twelve keyViews cells were red
+(the stamp ALONE put the runs cells 1,857 and 1,863 pixels over the
+1,296 threshold); with the masks every cell's count grows by one
+constant, the pink box (about 7,500 pixels: it differs from the stamp
+text a baseline carries), and the tree with this change reads the same
+counts as the tree before it with the masks (items 1 to 4 move no pixel
+at 1440). So the brief's two report cells are among eight already red,
+and all twelve refresh: a half-refreshed set would leave ten cells red
+by this change's own box. A pin holds the two selectors in the list and
+their testids in the source.
 
 ## 6. The evidence and the gates
 

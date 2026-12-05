@@ -12,53 +12,100 @@ full `just check web` last (the allowed reds: `mobileReportCompact`,
 
 ## 1. The spec
 
-- [ ] 1.1 The four artifacts: proposal, design (under 120 lines), this
+- [x] 1.1 The four artifacts: proposal, design (under 120 lines), this
       list, the three deltas (design-system: L37 and the masks;
       web-ui-defects: the focus laws; web-ui-reports: the legend).
       ORACLE: `openspec validate fix-micro-2026-12-05`.
+      DONE (`51f4ccd6`, the lane, 2026-12-05 14:53): valid; design 88
+      lines. Corrected once by the measured recipe of item 5 (the
+      twelve baselines, not two: design 5 and the design-system delta).
 
 ## 2. The implementation, each item red first
 
-- [ ] 2.1 ITEM 1, the ring: the class off the eight verbs; L37 in
+- [x] 2.1 ITEM 1, the ring: the class off the eight verbs; L37 in
       `designLaw/laws.ts` and `designLaw/scan.ts`; the two registry
       pins read L1 to L25 and L37; the fixtures pair for L37 (it
       flags the pairing in any order and on a multi-line attribute,
       passes the ghost, the danger and the verb without the ring); the
       law's line in `DESIGN.md` and `web/STYLEGUIDE.md`. ORACLE: the
       gate RED on the tree with the law and without the eight edits
-      (eight files named), GREEN after; the fixtures green.
-- [ ] 2.2 ITEM 2, the create editor: `startCreate` focuses the
+(the six files named: eight sites), GREEN after; the fixtures
+      green.
+      DONE (`9e587a80`): RED `spec-red1-law.log` (L37 ratchet mismatch,
+      the six files named; 1 failed | 97 passed), GREEN `spec-green1-law.log`
+      (142 passed over the gate and the fixtures).
+- [x] 2.2 ITEM 2, the create editor: `startCreate` focuses the
       message field, `cancelCreate` returns to New, a landed create
       lands on the created rule's Edit else New
       (`CustomPatternsSection.vue`). ORACLE: `defectsCustomPatterns.spec.ts`
       pins RED first (focus on the body on each path), GREEN after.
-- [ ] 2.3 ITEM 3, the delete strip: the pins for Cancel, Escape and a
+      DONE (`9e587a80`): RED `spec-red23-customs.log` (3 failed: Q2,
+      the third path, N2; 65 passed), GREEN `spec-green23-customs.log`
+      (68 passed). In the browser at 390, 820 and 1440: the before
+      reads BODY after Enter on New and after Cancel; the after reads
+      the message field and New.
+- [x] 2.3 ITEM 3, the delete strip: the pins for Cancel, Escape and a
       confirmed delete; `cancelStrip`'s fallback to the message field
       (`CustomPatternEditor.vue`). ORACLE: the pins RED under the
       mutants (the delete return dropped; `onDeleted`'s focus dropped;
       the fallback dropped), GREEN on the tree.
-- [ ] 2.4 ITEM 4, the legend: `RunOverviewView.vue` passes the
+      DONE (`9e587a80`): GREEN 68/68; the mutants red on their own
+      pins (`mutants/`): the delete return dropped and the toggle's
+      focus dropped each red the N1 pin; the fallback dropped reds N2;
+      open focus, the Cancel return and the landed create each red
+      their Q2 pin.
+- [x] 2.4 ITEM 4, the legend: `RunOverviewView.vue` passes the
       builder's `display.legend = 'hide'` at the compact tier and keys
       the chart by the tier. ORACLE: a pin RED first (the compact tier
       hands the builder no hide mode; a tier flip keeps the chart),
       GREEN after; the pairs at 390.
-- [ ] 2.5 ITEM 5, the masks: the two selectors in `SHARED_MASKS`; the
-      visual suite before and with the masks; the two `report-*`
-      baselines refreshed by grep. ORACLE: the masks pin; the suite's
-      two logs (the same two cells fail at the same magnitude, the
-      other ten pass); the suite green after the refresh.
+      DONE (`9e587a80`): RED `spec-red4-trend.log` (2 failed: the
+      compact cell, the flip; the narrow and wide cell passed, as it
+      must), GREEN `spec-green4-trend.log` (12 passed over three
+      files); the mutants (the hide mode dropped reds both; the tier
+      key dropped reds the flip). The pair at 390: "unknown" over the
+      "10" before; no legend and a clear "10" after; 820 and 1440
+      unchanged.
+- [x] 2.5 ITEM 5, the masks: the two selectors in `SHARED_MASKS`; the
+      visual suite before and with the masks; the baselines refreshed.
+      ORACLE: the masks pin; the suite's logs (each cell alone: the
+      suite is `describe.serial`); the suite green after the refresh.
+      DONE: the pin RED without the selectors (`spec-red5-masks.log`),
+      GREEN with (`spec-green5-masks.log`). The cells, each alone
+      (`vis-*.cells`): without the masks on the before tree, 8 of 12
+      red (projects-overview 6489/4971, runs 1857/1863, report
+      40197/31576, defects 11094/10838; cases and board green); with
+      the masks on the before tree and on the tree with this change,
+      the SAME counts, each cell +7,441 to +7,524 (the box: about
+      7,500 pixels): 13984/12465, 9378/9383, 47638/39025, 18614/18358,
+      8078/8052, 8087/8085. All twelve refreshed; `vis-final.cells`:
+      12 passed. The brief named the two report cells: they were among
+      the eight already red, and the mask's box turns every cell that
+      shows the rail, so the twelve refresh together (design 5).
 
 ## 3. The evidence and the gates
 
-- [ ] 3.1 The pairs: the before binary and the after binary on one
-      demo seed (:8681), 1440, 820 and 390, both themes, the clock
-      frozen, reduced motion; item 1 with each of the eight verbs
-      focused by the keyboard. ORACLE: `$HOME/.tmp-ci/micro-ui-shots/`.
-- [ ] 3.2 The gates: each touched spec file alone at two workers;
+- [x] 3.1 The pairs: the before binary and the after binary on one
+      journey seed (:8681), 1440, 820 and 390, both themes, the clock
+      frozen, reduced motion; item 1 with each verb focused by the
+      keyboard. ORACLE: `$HOME/.tmp-ci/micro-ui-shots/`.
+      DONE: 243 PNGs, `<scene>-<theme>-<width>-{before,after}.png`;
+      the evidence log per phase (`before-evidence.log`,
+      `after-evidence.log`). The three detector verbs and the two
+      "Add plugin" verbs were not reachable on an auth=none demo copy
+      (no authorable tier without an org; no second plugin to add):
+      their ring is the mechanism sheet (`item1-mechanism-*`: the exact
+      class lists, the app's own base.css), and their diff is the one
+      token.
+- [x] 3.2 The gates: each touched spec file alone at two workers;
       `vue-tsc`; the vocabulary gate; `openspec validate`; `just lint`
       once; the full `just check web` last. ORACLE: the logs under
       `$HOME/.tmp-ci/micro-ui-logs/`.
-- [ ] 3.3 The report: `_work/briefs/impl-fix-micro-2026-12-05-ui.report.md`
+      DONE: `02-vue-tsc-1.log` (one error in the new trend pin, fixed;
+      the after build's `vue-tsc -b` green in `20-after-web-build.log`),
+      `specs.log`, `mutants.log`, `50-lint.log`, `60-check-web.log`;
+      the numbers in the report.
+- [x] 3.3 The report: `_work/briefs/impl-fix-micro-2026-12-05-ui.report.md`
       (the commits, each item with its file:line, test and screenshot
       pair, the web check's line). STOP before the reviews.
 

@@ -48,8 +48,10 @@ is another lane's lineage (the master merges the two lists).
    The trend carries no legend at the compact tier.
 5. THE BUILD STAMP IN THE VISUAL BASELINES (the anatomy closeout's
    R2). The nav's build line and Settings' UI build stamp change with
-   every build (`sha · HH:MM`); both go into `SHARED_MASKS`, then the
-   `report-*` baselines, red on the tree before this change, refresh.
+   every build (`sha · HH:MM`); both go into `SHARED_MASKS`. Measured,
+   the stamp alone kept two of the twelve keyViews cells red and the
+   mask's box turns every cell that shows the rail: the twelve refresh
+   (the report cells among them; design 5).
 
 ## Out of scope (the ledger only)
 
