@@ -86,6 +86,7 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	s.auditReleasedClaims(ctx, actor, d.ID, applied.releasedClaims)
 	s.auditf(ctx, actor, "defect.pattern_override", "defect:"+d.ID,
 		map[string]any{"matchSource": d.MatchSource}, map[string]any{
 			"matchSource": MatchOverride, "message": messageRe, "trace": traceRe,

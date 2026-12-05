@@ -440,6 +440,7 @@ func (s *Service) CreateCustomPattern(ctx context.Context, actor, project string
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	s.auditReleasedClaims(ctx, actor, target, applied.releasedClaims)
 	s.auditf(ctx, actor, "pattern.create", "pattern:"+id, nil, map[string]any{
 		"messageRe": messageRe, "traceRe": traceRe, "targetDefectId": target,
 		"mode": mode, "autoMerge": autoMerge, "priority": priority,
@@ -830,6 +831,33 @@ type customEditApplied struct {
 	released int // fingerprint claims released
 	absorbed int // open suggestions the broadened pair resolved
 	attached int // occurrence rows the absorb WROTE
+	// releasedClaims are the registry claims the narrowing deleted,
+	// collected INSIDE the Tx (no I/O there) in the release loop's order;
+	// the entry point writes their audit rows AFTER its commit
+	// (auditReleasedClaims): the write pool's one connection is the Tx's.
+	releasedClaims []releasedClaim
+}
+
+// releasedClaim is one registry claim the narrowing deleted: the shape's
+// typed fingerprint, the audit row's before state.
+type releasedClaim struct {
+	fpType      string
+	fingerprint string
+}
+
+// auditReleasedClaims writes one defect.fingerprint_claim.release row per
+// claim a narrowing deleted, on the caller's context. It runs ONLY after
+// the save's commit and before its summary row: the audit writer is bound
+// to the SQLite write pool's single connection, which an open Tx holds
+// (a statement issued inside the Tx waits on itself). A row that fails to
+// write is logged by the writer with the action named and never undoes
+// the committed save.
+func (s *Service) auditReleasedClaims(ctx context.Context, actor, defectID string, claims []releasedClaim) {
+	for _, c := range claims {
+		s.auditf(ctx, actor, "defect.fingerprint_claim.release", "defect:"+defectID,
+			map[string]any{"fingerprint": c.fingerprint, "fpType": c.fpType},
+			map[string]any{"reason": "custom pattern narrowing split the shape off"})
+	}
 }
 
 // UpdateCustomPattern edits one rule. The synchronous law: a regex
@@ -1032,6 +1060,7 @@ func (s *Service) UpdateCustomPattern(ctx context.Context, actor, project, id st
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	s.auditReleasedClaims(ctx, actor, target, applied.releasedClaims)
 	s.auditf(ctx, actor, "pattern.update", "pattern:"+id, old.CustomPattern, map[string]any{
 		"messageRe": messageRe, "traceRe": traceRe, "targetDefectId": target,
 		"mode": mode, "autoMerge": autoMerge, "priority": priority, "active": active,
@@ -1137,9 +1166,7 @@ func (s *Service) applyCustomNarrowingTx(ctx context.Context, tx *sql.Tx, seq *i
 			}
 			if n, _ := res.RowsAffected(); n > 0 {
 				out.released += int(n)
-				s.auditf(ctx, actor, "defect.fingerprint_claim.release", "defect:"+tgt.ID,
-					map[string]any{"fingerprint": sh.hash, "fpType": sh.fpType},
-					map[string]any{"reason": "custom pattern narrowing split the shape off"})
+				out.releasedClaims = append(out.releasedClaims, releasedClaim{fpType: sh.fpType, fingerprint: sh.hash})
 			}
 		}
 	}

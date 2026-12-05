@@ -28,7 +28,7 @@ Evidence logs live under `$HOME/.tmp-ci/` with the prefix `psd-`.
 
 ## 1. The move, with its pins (ONE implementation task; zones Z1, Z2)
 
-- [ ] 1.1 Z1: `applyCustomNarrowingTx` collects the released claims
+- [x] 1.1 Z1: `applyCustomNarrowingTx` collects the released claims
       into `customEditApplied` (no I/O in the Tx); the helper beside it
       writes the rows; `SavePatternOverride`, `CreateCustomPattern`,
       `UpdateCustomPattern`, `acceptPluginRuleTx` and `MergeDefects`
@@ -39,7 +39,7 @@ Evidence logs live under `$HOME/.tmp-ci/` with the prefix `psd-`.
       at 90 s with the stack named), M1 under P2 and under P5, M2 (five
       times, one entry point at a time) and M3 under P3, M4 under P4 —
       each red's log named in the report, the load on its first line.
-- [ ] 1.2 THE WITNESS, focused, green: `just dev test
+- [x] 1.2 THE WITNESS, focused, green: `just dev test
       'TestDefectD0AbsorbAttach' './internal/server -timeout=90s'`
       — the time recorded beside the disposition's 8.1 s — and the
       other four d0 tests in one focused run under the recipe's default
@@ -47,7 +47,7 @@ Evidence logs live under `$HOME/.tmp-ci/` with the prefix `psd-`.
 
 ## 2. The docs (zone Z3)
 
-- [ ] 2.1 `docs-site/docs/developers/index.md`: one bullet under
+- [x] 2.1 `docs-site/docs/developers/index.md`: one bullet under
       "Conventions worth knowing first" — the SQLite write pool is one
       connection; nothing in a Write Tx touches it again; audit rows
       follow the commit. ORACLE: `dev docs` strict build green.

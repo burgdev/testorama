@@ -38,3 +38,7 @@ versioned; the audit recipe is for contributors to the web UI.
   defines every term.
 - **Errors are envelopes**: a stable `error` code, a human
   `message`, and often a `guidance` field naming the fix.
+- **The SQLite write pool is one connection**: nothing inside a write
+  transaction touches that pool again (an audit writer included), so
+  audit rows follow the commit, never precede it; a failed audit row
+  is logged and never undoes the save it records.

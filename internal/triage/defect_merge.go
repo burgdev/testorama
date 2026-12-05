@@ -447,6 +447,7 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	// merged pattern covers resolve confirmed with their results on the
 	// target — the merge the queue entry promised.
 	absorbed := 0
+	var broadened customEditApplied
 	if reason == "" {
 		applied, err := s.upsertDefectCustomTx(ctx, tx, seq, actor, tgt, merged.Message, merged.Trace)
 		if err != nil {
@@ -462,6 +463,7 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 			}
 		} else {
 			absorbed = applied.absorbed
+			broadened = applied
 		}
 	}
 
@@ -564,6 +566,7 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	s.auditReleasedClaims(ctx, actor, tgt.ID, broadened.releasedClaims)
 	s.auditf(ctx, actor, "defect.merge", "defect:"+tgt.ID, src.ID, map[string]any{
 		"source": src.ID, "broadened": reason == "", "detached": detached,
 		"absorbed": absorbed, "invalidated": invalidate, "reason": reason})

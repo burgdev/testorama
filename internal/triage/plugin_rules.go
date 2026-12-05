@@ -832,6 +832,7 @@ func (s *Service) acceptPluginRuleTx(ctx context.Context, tx *sql.Tx, actor, pro
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	s.auditReleasedClaims(ctx, actor, shape.target, applied.releasedClaims)
 	s.auditf(ctx, actor, "pattern.accept", "pattern:"+id, old.CustomPattern, map[string]any{
 		"messageRe": shape.messageRe, "traceRe": shape.traceRe, "targetDefectId": shape.target,
 		"mode": shape.mode, "autoMerge": shape.autoMerge, "priority": shape.priority, "active": active,
