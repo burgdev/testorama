@@ -54,19 +54,21 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 3. The two pre-existing reds (zones Z4, Z5; design 7, R-B2)
 
-- [ ] 3.1 R1 (Z4): `StartFingerprintReTriage` answers the status
+- [x] 3.1 R1 (Z4): `StartFingerprintReTriage` answers the status
       snapshot taken while it holds `retriMu`; the `internal/triage`
       pin drives a start whose lane publishes progress before the
       start answers, under `-race`. ORACLE: the mutant (the snapshot
       after the unlock) reds the pin, shown in the report; green with
       the fix; TestDefectS0Compare and
       TestNotifyMachineAudienceDeliveryBoundary green focused.
-- [ ] 3.2 R2 (Z5): the foreign-project sweep seeds a foreign
+      DONE: Z4 84819cdd: BOTH starts (StartReTriage too: the same race, the widening accepted in the code review) snapshot under the lock; each pin red alone under its own mutant, green with the fix (sbb-impl-logs/r1-*.log, rv-sbb.iCEY/logs/m1-*.log); TestDefectS0Compare and TestNotifyMachineAudienceDeliveryBoundary green focused (families.log).
+- [x] 3.2 R2 (Z5): the foreign-project sweep seeds a foreign
       fingerprint (and its miss twin) for `{fingerprint}`. ORACLE:
       TestSecuritySweepForeignProjectIsolation green focused, the
       fingerprint-delete route in both probe classes; the seed removed
       reds it. A leak the new probe finds is BLOCKED for the owner,
       never a relaxed sweep.
+      DONE: Z5 8e9fad4a + Z5b 843c7b59: seeds for {fingerprint} and {defect} (the result-defect detach, a second unprobed gap), both routes in both probe classes, no leak; GET /api/v1/spaces/{id}/icon exempt by the master's ruling, its probe class OWED to the next fix-micro.
 
 ## 4. The docs (zone Z3)
 
@@ -111,3 +113,18 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       the phase (serial or parallel, from the dump's paused tests) and
       the families in flight, and the next lever is a follow-up
       change opened at once (BLOCKED items carried verbatim).
+
+## THE LANDABLE PART LANDED (the master's note, 2026-12-05 17:50 by the box clock)
+
+R1 (`b739a2ac`: both re-triage starts snapshot under the lock), R2
+(`10e49048`: the sweep's seeds for {fingerprint} and {defect}) and the
+ruling item (`74cbe22a`: the space-icon route exempt from the sweep's
+completeness property by the master's ruling, its probe class owed to
+the next micro) landed; opus code review APPROVED-WITH-FOLDS (its two
+folds applied here: the exemption's comment; these two DONE lines).
+The change STAYS OPEN for Z1 and Z2 (the cost setter and TestMain's
+call: `7f3ef273`, `48b5eda6` in the lane's clone) until a QUIET T1
+proves the four shards under their bound (task 5.1 OWED: today's run
+cut in the parallel phase on a box at load 26). On the landed tree:
+the sweep green (78.8 s), R1's two pins green under -race (14.4 s),
+`just lint` `0 issues.`.

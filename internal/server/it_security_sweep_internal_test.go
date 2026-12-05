@@ -1062,11 +1062,14 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 				!strings.HasPrefix(path, "/api/v1/config/") && !strings.HasPrefix(path, "/api/v1/settings") &&
 				path != "/api/v1/query/suggest" && path != "/api/v1/trackers/{name}/webhook" &&
 				// the space icon bytes (6e370799): an ORG/SPACE-visibility route,
-				// outside the project plane this sweep walks; its own boundary is
-				// pinned in it_space_icons_test.go (unknown, iconless and
-				// scoped-outside answer the same 404). Carried by
-				// fix-server-battery-bound as a ruling for the master/owner: the
-				// sweep reported it incomplete since the route landed.
+				// outside the project plane this sweep walks. EXEMPT BY RULING
+				// (fix-server-battery-bound, the master's ruling 2026-12-05):
+				// its boundary is pinned in it_space_icons_test.go
+				// (TestSpaceIconPipeline: member 200; unknown space, cleared
+				// icon and scoped-outside key 404, by status only, the bodies
+				// unpinned). OWED: a probe class for this route (foreign and
+				// miss answered byte-identically), routed to the next fix-micro
+				// change; this exemption goes when it lands.
 				path != "/api/v1/spaces/{id}/icon" {
 				t.Errorf("sweep incomplete: mounted param route %q has no probe class — extend the sweep", pattern)
 			}
