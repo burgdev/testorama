@@ -5927,3 +5927,15 @@ quiet box of about seventy-five minutes for the readings (the sweep,
 the heavy rows, the slot-held run), now or at a time he names; the rest
 (server fix, micros, reviews, the archives not needing the readings)
 proceeds meanwhile.
+
+CORRECTION and the mechanism: a good part of the load was the master's
+own lanes (the UI micro's vite build at 190 percent, the spec lane's
+two measurement binaries), not the owner's agents alone: the micros are
+paused on their heavy parts until READINGS-DONE; a WATCHER writes
+READINGS-GO when the load has stayed under 3 for three minutes with no
+measurement binary, build or vitest running (or names the failure after
+three hours); the readings lane polls for it. Useful indications from
+the lane's driver before it was stopped (under load, not of record):
+`just lint` at 14:10 on 6f44169b printed `0 issues.` (M-G13's reading:
+the plain gate's output does not depend on load), and the builds
+exited 0.
