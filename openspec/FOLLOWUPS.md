@@ -6892,3 +6892,19 @@ and resolveParkUnit directly (pollOnce and parkSweepTick probe outside
 any transaction first and would hide the mutants) and the proposal's
 honest trigger; F5 a task line. No round 2 once folded; the fold lane
 applies; the implementation (sonnet) follows the pattern-save deadlock's.
+
+## The breaker deadlock's spec landed; its implementation open (2026-12-05, about 22:00)
+
+THE FOLD (2867f3936; 6213d1ba): the five texts verbatim (the P4 pin's
+three legs; the requirement "outside any write transaction its own
+caller holds" and the apply global; the accepted window; W and P2
+driving processResult and resolveParkUnit directly and the proposal's
+honest trigger; the task line); the design at exactly 200 lines. LANDED:
+be3d038c (the spec) and 09735b8b (the fold); validate strict valid; the
+vocabulary gate OK. IMPLEMENTATION open on sonnet (fe770ed8: the pins
+red first, the fix, the families by name; the breaker's files only: the
+sibling fix-pattern-save-deadlock is implemented in another clone).
+OPEN CHANGES: fix-breaker-reset-deadlock (implementing),
+fix-server-battery-bound (R-B3 implementing on GLM; the cost setter and
+R-B3 wait for the deadlock fixes before T1); the pattern-save deadlock's
+spec fold still running (its implementation follows).
