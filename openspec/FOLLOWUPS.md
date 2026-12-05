@@ -6945,3 +6945,15 @@ park and plugin-reset tests green; dev build, the strict docs build,
 NOTE: W's cold green under -race about 6.7 s (the one-time template
 migration): the 60 s alarm about 9x, just under the spec's ten: the
 reviewer rules 60 or 70. Opus code review dispatched.
+
+## Heartbeat 22:07 (2026-12-05): three lanes; the two deadlock fixes and the amendment in the pipeline
+
+Running (mine): the breaker deadlock's opus code review (b3f9d2b4), the
+pattern-save deadlock's implementation (4a1ef4a8, sonnet), the battery
+amendment R-B3's implementation (bff02020, GLM); parked: the breaker's
+implementer until its change lands (A7). Landed since the last board
+beat: both deadlock specs (docs only). The box: load 1.9, the demo 200,
+the inhibitor held, both race slots free, the tree clean and pushed.
+THIRTEEN changes archived today; THREE open (the two deadlocks and the
+battery fix), each in its last review or implementation; then T1 and
+the last archive.
