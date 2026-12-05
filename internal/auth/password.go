@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"testing"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
@@ -31,6 +33,34 @@ const MinPasswordLength = 8
 // cost-agnostic and no migration is needed when this moves).
 const PasswordBcryptCost = 12
 
+// passwordCost is the bcrypt cost IN FORCE for the hasher and the timing
+// dummy (fix-server-battery-bound R-B1): PasswordBcryptCost in every
+// binary, lowered only inside a test binary by SetPasswordCostForTest.
+// Atomic: the login path reads it on every unknown-account attempt.
+var passwordCost atomic.Int32
+
+func init() { passwordCost.Store(PasswordBcryptCost) }
+
+// SetPasswordCostForTest lowers the bcrypt cost in force (the hasher AND
+// the timing dummy move together) to a value in [bcrypt.MinCost,
+// PasswordBcryptCost] and answers the restore, which puts the default
+// back. TEST-ONLY: it panics outside a test binary (testing.Testing()),
+// and for a value outside the range (a raise above PasswordBcryptCost is
+// never its business). No non-test file may call it (the source-scan pin
+// in password_cost_test.go). Call it from TestMain or a non-parallel
+// test; the restore is never refused.
+func SetPasswordCostForTest(cost int) (restore func()) {
+	if !testing.Testing() {
+		panic("auth.SetPasswordCostForTest: refused outside a test binary")
+	}
+	if cost < bcrypt.MinCost || cost > PasswordBcryptCost {
+		panic(fmt.Sprintf("auth.SetPasswordCostForTest: cost %d outside [%d, %d]",
+			cost, bcrypt.MinCost, PasswordBcryptCost))
+	}
+	passwordCost.Store(int32(cost))
+	return func() { passwordCost.Store(PasswordBcryptCost) }
+}
+
 // MaxPasswordLength bounds bcrypt input (bcrypt reads only 72 BYTES; a
 // longer input is truncated silently or refused confusingly by the
 // library depending on version — refuse here, up front, so nobody
@@ -43,7 +73,7 @@ func HashPassword(password string) (string, error) {
 	if err := ValidatePassword(password); err != nil {
 		return "", err
 	}
-	h, err := bcrypt.GenerateFromPassword([]byte(password), PasswordBcryptCost)
+	h, err := bcrypt.GenerateFromPassword([]byte(password), int(passwordCost.Load()))
 	if err != nil {
 		return "", fmt.Errorf("auth: bcrypt: %w", err)
 	}
@@ -124,27 +154,44 @@ func ValidatePassword(password string) error {
 }
 
 // timingDummy carries a bcrypt hash of an unguessable random value,
-// derived once at first use — never a credential, only a constant-work
-// comparison target. Callers equalize timing between the
-// "unknown principal" and "wrong password" paths (a literal dummy hash
-// in source would pin the cost parameter and trip secret scanners;
-// deriving it keeps both honest).
+// derived at the cost in force and RE-DERIVED when that cost moves (in
+// production it never moves: once per process) — never a credential,
+// only a constant-work comparison target. Callers equalize timing between
+// the "unknown principal" and "wrong password" paths (a literal dummy
+// hash in source would pin the cost parameter and trip secret scanners;
+// deriving it keeps both honest). The equal-cost law holds by
+// construction: the dummy always carries the cost the hasher uses.
+type dummyEntry struct {
+	cost int32
+	hash []byte
+}
+
 var (
-	timingDummyOnce sync.Once
-	timingDummyHash []byte
+	timingDummyMu  sync.Mutex
+	timingDummyCur atomic.Pointer[dummyEntry]
 )
 
 func timingDummy() []byte {
-	timingDummyOnce.Do(func() {
-		buf := make([]byte, 32)
-		if _, err := rand.Read(buf); err != nil {
-			return // rand failure: the equalizer degrades to a no-op
+	cost := passwordCost.Load()
+	if e := timingDummyCur.Load(); e != nil && e.cost == cost {
+		return e.hash
+	}
+	timingDummyMu.Lock()
+	defer timingDummyMu.Unlock()
+	cost = passwordCost.Load()
+	if e := timingDummyCur.Load(); e != nil && e.cost == cost {
+		return e.hash
+	}
+	e := &dummyEntry{cost: cost}
+	buf := make([]byte, 32)
+	// rand failure: the equalizer degrades to a no-op (nil hash) at this cost.
+	if _, err := rand.Read(buf); err == nil {
+		if h, err := bcrypt.GenerateFromPassword(buf, int(cost)); err == nil {
+			e.hash = h
 		}
-		if h, err := bcrypt.GenerateFromPassword(buf, PasswordBcryptCost); err == nil {
-			timingDummyHash = h
-		}
-	})
-	return timingDummyHash
+	}
+	timingDummyCur.Store(e)
+	return e.hash
 }
 
 // CheckPasswordTimingDummy runs one bcrypt comparison of password
