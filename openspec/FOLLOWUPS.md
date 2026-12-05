@@ -5857,3 +5857,27 @@ copied as the race battery's quiet reading; the heavy rows; `just
 lint`; the web leg; the builds and docs; the layout pin), then the
 slot-held run; the server battery's cut is recorded as OWED in each
 archive note, never silently.
+
+## STOPPED FOR THE OWNER'S REBOOT (2026-12-05, 13:18 by the box clock; the owner: "I need to reboot, stop all work and subagents")
+
+DONE: the last lane (the final quiet-window run, 19c50e3c) archived with
+force; every schedule deleted (the board heartbeat and the one-shots);
+every detached run killed (the tier-2 reading, its go test and test
+binaries, any vitest or Playwright, the demo copies, the sleep
+inhibitor); both race slots free; the tree clean and pushed. STATE FOR
+THE RESUME: every open change's CODE is landed (the fixture, the plugin
+rules, the layout, the typos dictionary, the lint program end to end,
+the anatomy closeout, the report head); what remains is readings and
+archives: (1) on a quiet box, the committed-tree legs individually (the
+sweep leg as the race battery's quiet reading, the heavy rows' seconds,
+`just lint` at 0 issues, the web leg, the builds and docs, the layout
+pin) and the slot-held run (two tier-2 batteries at once); (2) the
+manifest rows' reasons take both readings, fix-race-battery-shape's
+task 8 lands; (3) the archives in order (resources, context, mechanical
+and gosec in ONE commit; the fixture; the plugin rules; the layout; the
+anatomy; the report head; the race battery), each with the server
+battery's cut recorded as owed; (4) NEW: `fix-server-battery-bound`
+(the server battery overruns its 20 m bound per shard on a quiet box).
+ON RESUME: `just _demo-rebuild` (the demo dies with the reboot), the
+sleep inhibitor, the board heartbeat (hourly at :07), then the
+quiet-window lane.
