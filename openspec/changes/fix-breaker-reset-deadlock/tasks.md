@@ -36,7 +36,7 @@ quiet window the master names. Evidence logs live under
       and notes, no close, no audit); `breakerApplyResets` (the
       compare-and-set close, then the rows in sorted key order on the
       caller's context); `breakerBlocks` = observe then apply;
-      `classifyAsyncSelection`'s arm (4) calls `breakerObserve`;
+      `classifyAsyncSelection`'s arm (4) calls `breakerObserve` (its doc comment says the arm only observes and its caller owns the apply);
       `Consumer.processResult` and `resolveParkUnitTx` run the apply
       after their Tx has ended, on every return path. `breakerClose`
       and `resetPluginProducerRecords` are unchanged. Z2: W and P2 to
@@ -56,7 +56,7 @@ quiet window the master names. Evidence logs live under
       lane's clone, then reverted: M1 under W (cut by the alarm, with
       the stack named: `(*DB).conn` under `InsertAudit` under
       `breakerAudit`), under P2 and under P3; M2 (twice, one holder at
-      a time) under W and P3; M3 under P4; M4 under P5. Each red's log
+      a time) under W and P3; M3 under P4 (legs b and c); M4 under P5. Each red's log
       is named in the report, with the load on its first line.
 
 ## 2. The code review and the landing

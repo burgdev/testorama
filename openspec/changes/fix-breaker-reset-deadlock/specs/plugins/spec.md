@@ -6,19 +6,23 @@ The system SHALL keep a manual breaker reset out of the write
 transaction that observes it. A probe that observes an operator's
 manual reset (the reset row's `resetAt` later than the circuit's last
 trip) while its caller holds a write transaction SHALL answer the
-circuit as not blocking, as it does today. It SHALL NOT close the circuit, write the reset's audit row or
-issue any other statement on the write pool before that transaction
-has ended. Once the transaction has ended, the circuit SHALL close and
-its `detector.breaker.reset` audit row SHALL be written together, with
-its shape unchanged (actor `system`, target
-`detector:<producer>@org:<org>`, `path` `manual`) and on the same
-call's context. The close SHALL be a compare-and-set: a circuit that a
-probe has already closed, or that has re-tripped since the reset, is
-left as it stands and gets no row. A probe that holds no transaction
-SHALL close and audit at once through the same compare-and-set. One
-manual reset SHALL write exactly one reset row. A reset row that fails
-to write SHALL NOT undo the matching or the park resolution the
-transaction committed, and SHALL be logged with its action named.
+circuit as not blocking, as it does today. It SHALL NOT close the
+circuit, write the reset's audit row or issue any other statement on
+the write pool while its caller holds that transaction. The circuit
+SHALL close and its `detector.breaker.reset` audit row SHALL be written
+together by an apply that runs outside any write transaction its own
+caller holds: the observing holder's apply once its transaction has
+ended, or an earlier apply by any probe that holds none. The row's
+shape is unchanged (actor `system`, target
+`detector:<producer>@org:<org>`, `path` `manual`) and it is written on
+the applying call's context. The close SHALL be a compare-and-set: a
+circuit that is already closed, or that has re-tripped since the
+reset, is left as it stands and gets no row. A probe that holds no
+transaction SHALL close and audit at once through the same
+compare-and-set. One manual reset SHALL write exactly one reset row. A
+reset row that fails to write SHALL NOT undo the matching or the park
+resolution the transaction committed, and SHALL be logged with its
+action named.
 
 #### Scenario: The consumer completes under a manual reset
 

@@ -22,6 +22,7 @@ connection that cannot be granted until the Tx ends, and the Tx cannot
 end until the audit returns. The park sweep reaches the same call
 through `resolveParkUnitTx`, which opens its own Write Tx and calls
 `classifyAsyncSelection(ctx, tx, …)` directly.
+In the poll loop the typed pre-pass probes each gated producer Tx-free first and closes the circuit at once, so the consumer leg fires when the reset lands while a batch's events run; for a quiet producer's parks the sweep's `resolveParkUnitTx` is the first reader.
 
 THE TRIGGER: an async detector selected as a project's primary, its
 circuit open, and an operator's manual reset. THE IMPACT: the

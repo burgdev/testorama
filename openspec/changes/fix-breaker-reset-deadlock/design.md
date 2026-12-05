@@ -91,6 +91,7 @@ is lost either way. Design 4.3.)
    For each collected key, in sorted order, it writes the row through
    `breakerAudit` with the shape of section 1 and `path: "manual"`, on
    the caller's `ctx`.
+   The apply is GLOBAL: it closes every noted circuit, whichever Tx noted it, so one caller's apply may write the row for a note that another goroutine's still-open Tx made. That is lawful: the applier holds no Tx of its own (on SQLite its row waits for the pool; on Postgres it may commit first), and the close rests on the operator's committed row.
 3. THE HOLDERS. `Consumer.processResult` and `resolveParkUnitTx` run
    `breakerApplyResets(ctx)` once their Tx has ended, on EVERY return
    path: the commit, the early commits (the 24 h reap, the pruned
@@ -123,6 +124,7 @@ is lost either way. Design 4.3.)
   end and the apply loses the note and the row. Memory is gone with
   the process, so the circuit restarts closed, as every breaker does
   at boot. Nothing records a close that did not happen.
+- THE WINDOW (accepted): a failing batch recorded between a Tx's observe and its apply re-trips the open circuit (`lastTripAt` passes the reset), so the compare-and-set leaves it open and writes no manual row. The cooldown and the auto reset still recover it, and a later reset closes it. Today's probe-ordered race is the same; the Tx only widens it.
 
 ## 6. The pins and their mutants
 
@@ -131,7 +133,7 @@ is lost either way. Design 4.3.)
 | W | THE WITNESS, two legs on the env's real SQLite pools, the REAL `AuditWriter` bound to `d.Write` as the hook, precondition `d.Write.Stats().MaxOpenConnections == 1`, an async primary (`plugin:counted` over `tripHook`), the circuit tripped, the reset row written after the trip. Leg 1: `Consumer.processResult` on one failed result. Leg 2: `resolveParkUnit` on a parked one. Each returns nil, the circuit reads closed, and EXACTLY ONE `detector.breaker.reset` row (`path: manual`) is in `audit_log`, read on the Read pool | M1, the close and audit put back inside the Tx (arm (4) calls the old `breakerBlocks` body): the leg hangs in `(*DB).conn` under `InsertAudit`, RED BY THE ALARM. M2, one holder's apply removed: that leg finds zero rows, RED |
 | P2 | a FAKE hook which, when `detector.breaker.reset` fires, records `d.Write.Stats().InUse == 0` and whether the Tx's own write is already visible on the Read pool (leg 1: the result's park row; leg 2: the park's `attempts` bump or its resolution). Both must be true, for both holders | M1: the hook fires inside the Tx (`InUse == 1`, row not yet visible), RED in milliseconds with no hang |
 | P3 | a SOURCE SCAN (go/parser, non-test files, direct calls, BFS): no path from `classifyAsyncSelection` reaches `auditf`, `breakerAudit`, `breakerClose` or `breakerApplyResets`; and `Consumer.processResult` and `resolveParkUnitTx` each call `breakerApplyResets` | M1: RED in about a second, before any database opens. M2: RED |
-| P4 | ONE RESET, ONE ROW: observe in a Tx, a Tx-free `breakerBlocks` closes and audits, then the holder's apply. Exactly one row. A re-trip between observe and apply gives zero rows and the circuit open | M3, the compare-and-set dropped (the apply closes every noted circuit): two rows, RED; the re-trip leg closes a fresh trip, RED |
+| P4 | ONE RESET, ONE ROW, three legs: (a) observe in a Tx, a Tx-free `breakerBlocks` closes and audits, then the holder's apply: exactly one manual row; (b) observe in a Tx, then a successful probe batch closes the circuit (`breakerRecord`, its auto row), then the holder's apply: the auto row and NO manual row; (c) observe in a Tx, then a failure re-trips (`lastTripAt` past the reset), then the apply: zero manual rows, the circuit open | M3, the apply's test `open && resetSeen > lastTripAt` dropped (it closes and audits every noted circuit): (b) writes a manual row, RED; (c) closes a fresh trip, RED. Leg (a) is the oracle of clear-on-apply and holds under M3 |
 | P5 | THE FAILURE LAW: the real `AuditWriter` over a CLOSED pool as the hook. Leg 1 still returns nil, its Tx's rows committed, the circuit closed, and the log (via `slog.SetDefault`) carries `audit: write failed` naming `detector.breaker.reset` | M4, `Record`'s log line removed (in `internal/auth`, in the lane's clone only, reverted): RED |
 
 - W RUNS FOCUSED UNDER A SHORT ALARM: `just dev test
@@ -148,6 +150,7 @@ is lost either way. Design 4.3.)
   the plugin-reset tests. They are the regression oracle for 4.4 and
   4.5. The implementer runs every mutant once, reverted; the reviewers
   re-run the risky ones (A9).
+- W and P2 drive `Consumer.processResult` and `resolveParkUnit` directly, never `pollOnce` or `parkSweepTick`: their Tx-free probes (the typed pre-pass, the plugin re-ask) can close the circuit before the Tx and would mask M1 and M2.
 
 ## 7. Postgres: latent, fixed by the same move
 
