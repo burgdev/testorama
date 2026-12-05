@@ -6117,3 +6117,34 @@ the base. PROOF-DONE touched: THE HELD PAIR'S RE-RUN starts on the tip
 gates, the manifest's reasons, task 8's landing, the archives. THE
 QUIET T1: the one reading still without a quiet box; proposed for
 about 19:15.
+
+## The server-battery fix split; R1 and R2 ready; one ruling; pre-existing reds (2026-12-05, $T by the box clock)
+
+THE LANE (a27eded9; \`_work/briefs/impl-server-battery-bound.report.md\`;
+the sbb impl clone): LAND NOW: \`84819cdd\` R1 (BOTH \`StartReTriage\` and
+\`StartFingerprintReTriage\` copied the status after the unlock: fixed
+both, the spec naming only the second), \`8e9fad4a\` R2 (the sweep's
+seeds for {fingerprint} and {defect}: no leak found), \`843c7b59\` the
+ruling item (the sweep exempts GET /api/v1/spaces/{id}/icon from its
+completeness property; its own boundary is pinned in
+\`it_space_icons_test.go\`); \`b7bce2cd\` the notes (task 5.1 OWED).
+WAIT FOR A QUIET T1: \`7f3ef273\` Z1 (the setter and pins P3 to P5),
+\`48b5eda6\` Z2 (TestMain's call, P1). Every pin red under its mutant and
+green with the fix (the first R1 pin did not red: the test goroutine's
+own later poll hid the race; the accepted pin pre-occupies the lane
+and drives a stand-in that publishes progress). T1's shards: all four
+in the parallel phase at the cut, the serial walks about 9 to 14
+minutes against the spec's repriced 6.2 to 8.8 (estimates), 60 to 89
+parallel tests still queued: the box was not quiet. REDS ATTRIBUTED:
+red on the base too (not this change's): TestOrgStampLaneInventory,
+TestSecurityUserContentCSPExtras, TestForeignIDMatrixIT,
+TestRBACRouteTableRoleColumns, TestSecurityTenancyMatrixPostgres; four
+lease tests intermittent on the base (8 of 8 on a -count=2 rerun; a
+clock dependence on the fixtures' 2025-12-31 timestamps a hypothesis);
+three load flakes (TestExportJobLifecycle, TestHeartbeatKeepsTestRunAlive,
+TestSSEResumeReset: green in isolation on both trees). THE MASTER'S
+RULING: the space-icon exemption STANDS (its boundary pinned in its own
+test); a probe class for that route goes to the next micro. ROUTED to
+a follow-up change (\`fix-server-red-set-2\`, to open): the five base reds
+and the four intermittent lease tests (the server battery cannot be
+green with them). Opus code review of the landable part dispatched.
