@@ -240,8 +240,8 @@ func psdLegs() []psdLeg {
 		// The merge's broaden: the union of D's (drifted) pair and S's
 		// pair no longer claims shape B, so the broaden's narrowing splits
 		// it off. The drift is set by a direct UPDATE (the fixture's one
-		// out-of-band write): no honest save leaves a match-kind
-		// occurrence outside its defect's pair, and the merge's own
+		// out-of-band write; UpdateCustomPattern's re-match-before-write defect,
+		// routed by the code review, reaches it today), and the merge's own
 		// union never narrows a pair it was read from.
 		{name: "MergeDefects", withSource: true, summary: "defect.merge", releasedKey: "",
 			run: func(t *testing.T, w *psdWorld) {
@@ -413,7 +413,7 @@ func TestPatternSaveSurvivesAFailedAudit(t *testing.T) {
 }
 
 // TestNoAuditInsideAnOpenTx is P5: a source scan of the package's
-// non-test files. An `s.auditf` call is legal only when the function
+// non-test files. An `s.auditf` (or `s.auditReleasedClaims`) call is legal only when the function
 // holds no Tx at that point (none received, none begun yet) or after the Commit of the Tx
 // in scope. Lexical, one function at a time: a callee's audit is out of
 // reach (the breaker path is the sibling change's).
@@ -468,7 +468,7 @@ func TestNoAuditInsideAnOpenTx(t *testing.T) {
 					}
 				case "Commit":
 					commits = append(commits, call.Pos())
-				case "auditf":
+				case "auditf", "auditReleasedClaims":
 					audits = append(audits, call.Pos())
 				}
 				return true
