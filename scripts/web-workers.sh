@@ -21,7 +21,7 @@
 #                                nothing and its gate keeps its time.
 #
 # The devtool's --uncapped does not lift this cap: the variable is its
-# only door. The justfile reads the number once per recipe
+# only door. The justfile reads the number once per just invocation
 # (web_workers := shell("bash scripts/web-workers.sh")) and passes it to
 # every `pnpm run test` as --maxWorkers — without a `--` separator:
 # pnpm hands the rest to the script either way, and vitest (cac) would

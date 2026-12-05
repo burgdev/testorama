@@ -8,8 +8,8 @@
 // the repo root and injects nothing while the repo owns a dictionary.
 // One unknown key or table name in that file makes the server discard
 // the WHOLE file and serve its defaults in silence — every exclusion
-// gone, about 3,200 findings where the dictionary reads 2. The count is
-// the only proof that the file is live, so the count is a gate.
+// gone, thousands of findings (3,453 on 2026-12-05) where the dictionary
+// reads 2. The count is the only proof that the file is live: a gate.
 //
 // This script drives the SAME engine the way pi-lens drives it
 // (pi-lens 4.4.4, dist TyposServer): the binary found by --binary, then

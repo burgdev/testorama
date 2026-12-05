@@ -94,7 +94,7 @@ func TestTextDictWriterDualWrite(t *testing.T) {
 // the set errors BEFORE any statement runs — the error names the set,
 // not a database's complaint about a table it lacks; nothing is written
 // and the memo stays empty — while the two names of the set each write
-// their own dictionary, in their own transaction and their own memo
+// their own dictionary, in the one transaction, each with its own memo
 // (the shape of the two callers in service.go). THE NAMED MUTANT (M9):
 // a default arm answering ("", nil) leaves this red on the error, and
 // a default arm that builds the statement from the name reds it on the

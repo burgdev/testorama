@@ -39,6 +39,18 @@
       record); the vocabulary gate OK (3063 files); `openspec validate
       --strict` valid; no web suite, by the brief. The harness of item 6
       is untouched (R6). Item 7's note is the report's section (7).
+      FIX ROUND 1 (A7, the same lane; the opus review round 1: SPEC
+      APPROVED-WITH-FOLDS, CODE FIX-FIRST on two): C1 the lexer's
+      start-of-block and keyword-tail rows carry `/'/` instead of `/a/`,
+      so each clause of the arm is what reads its row (M6b and M6c red
+      their own row; M6 now reds eight); C2 the absent-binary pin gives
+      the child node's directory as its whole PATH; S1 the fourth
+      capped site is `_check-committed-full`'s web leg (the spec, design
+      R2, the pin's message); S2 the broken dictionary reads 3,453 on
+      2026-12-05 (the spec, the design, the proposal, the two headers);
+      S3 design R3's M6 text; T1, T2, T3 the comment folds. The
+      reviewer's eight mutants re-planted on this tree, each red, and
+      the gates' lines: the report's FIX ROUND 1.
 - [ ] 2. THE SPEC REVIEW (opus), round 1; round 2 APPROVED or
       APPROVED-WITH-FOLDS (A5). ORACLE: the record.
 - [ ] 3. THE CODE REVIEW (sonnet) by mutation on the lane's logged

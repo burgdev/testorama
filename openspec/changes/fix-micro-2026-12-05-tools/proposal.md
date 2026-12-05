@@ -14,14 +14,15 @@ half rides its own lane under the same change name and its own spec.
 
 1. A `dev typos` count check. The repo's `_typos.toml` is read by
    pi-lens's `typos-lsp`; one stray key or table name makes the server
-   discard the WHOLE file and serve its defaults in silence (about
-   3,200 findings where the dictionary reads 2). A just recipe
-   (`just typos`) and a devtool delegate (`dev typos`) run the SAME
-   engine over the tree, the way pi-lens runs it (the binary spawned
-   bare, the repo root its workspace, no injected config), and fail
-   unless the count is at or below the dictionary's recorded count
+   discard the WHOLE file and serve its defaults in silence (in the
+   thousands: 3,453 on 2026-12-05, where the dictionary reads 2). A just
+   recipe (`just typos`) and a devtool delegate (`dev typos`) run the
+   SAME engine over the tree, the way pi-lens runs it (the binary
+   spawned bare, the repo root its workspace, no injected config), and
+   fail unless the count is at or below the dictionary's recorded count
    (2), the count pinned in the recipe and moved only with the
    dictionary.
+
 2. A worker cap on the web gates' vitest pool. `just check web` ran
    vitest at the engine's own default (the cores less one: 19 on the
    shared box) and voided a timing reading (load 32, twice). Every

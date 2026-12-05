@@ -954,7 +954,7 @@ lint:
 # dictionary, in the same commit. WHY: one unknown key or table name in
 # _typos.toml makes the server discard the WHOLE file and serve its
 # defaults in silence — the count (2 today: the two verbatim records the
-# dictionary's design names; about 3,200 under the defaults) is the only
+# dictionary's design names; 3,453 under the defaults on 2026-12-05) is the only
 # proof that the file is live. Absent binary: skipped (loud), and a
 # failure under CI (the _sqlc-check precedent). `dev typos` delegates here.
 typos_max := "2"
@@ -1254,8 +1254,9 @@ _sqlc-check:
 # scripts/web-workers.sh — TESTORAMA_WEB_WORKERS when set (a positive
 # integer; anything else exits 2 before any test runs), else half the
 # cores on a shared box, the engine's own default (the cores less one)
-# under CI. Read once per recipe, at render time, so a refused value
-# fails before the recipe's first line. The Go cap binds Node by nothing:
+# under CI. Read once per just invocation (just evaluates every assignment
+# when the justfile loads), so a refused value refuses EVERY recipe before its first
+# line, not the web gates alone. The Go cap binds Node by nothing:
 # this is the web gate's own. The flag rides WITHOUT a `--`: pnpm hands
 # the rest to the script either way, and vitest reads everything after a
 # `--` as a file filter.

@@ -117,7 +117,7 @@ func TestJustfileWebGatesCarryThePoolCap(t *testing.T) {
 		}
 	}
 	if sites != 4 {
-		t.Errorf("justfile: %d recipes run `pnpm run test`; want 4 (Tier 1's web slice, _web-vitest, _web-test, _ci-full's web leg) — a new site must carry the flag, a removed one this count", sites)
+		t.Errorf("justfile: %d recipes run `pnpm run test`; want 4 (Tier 1's web slice, _web-vitest, _web-test, _check-committed-full's web leg) — a new site must carry the flag, a removed one this count", sites)
 	}
 	if got := strings.Count(string(raw), `web_workers := shell("bash scripts/web-workers.sh")`); got != 1 {
 		t.Errorf("justfile: the web_workers variable reads scripts/web-workers.sh in %d places; want exactly 1", got)

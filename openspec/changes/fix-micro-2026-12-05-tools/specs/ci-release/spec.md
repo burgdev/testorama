@@ -2,16 +2,16 @@
 
 ### Requirement: The web gates cap the vitest pool
 
-Every recipe that runs the web unit suite SHALL pass the vitest
-pool's width to the engine (`--maxWorkers`) — `just test`'s web slice,
-`_web-vitest`, `_web-test` and `_ci-full`'s web leg alike — read from
-one script: the `TESTORAMA_WEB_WORKERS` value when it is set (a positive
-integer, read base ten; any other value refused before any test runs,
-naming the variable), else half the machine's cores, never fewer than
-one; under CI with the variable unset, the width SHALL be the engine's
-own run-mode default (the cores less one, never fewer than one), since
-an ephemeral runner shares nothing. The devtool's `--uncapped` SHALL
-not lift this cap: the variable is its only door.
+Every recipe that runs the web unit suite SHALL pass the vitest pool's width
+to the engine (`--maxWorkers`) — `just test`'s web slice, `_web-vitest`,
+`_web-test` and `_check-committed-full`'s web leg alike — read from one
+script: the `TESTORAMA_WEB_WORKERS` value when it is set (a positive
+integer, read base ten; any other value refused before any test runs, naming
+the variable), else half the machine's cores, never fewer than one; under CI
+with the variable unset, the width SHALL be the engine's own run-mode
+default (the cores less one, never fewer than one), since an ephemeral
+runner shares nothing. The devtool's `--uncapped` SHALL not lift this cap:
+the variable is its only door.
 
 #### Scenario: Two lanes run the web gate at once
 - **WHEN** two lanes run `just check web` on a twenty-core box with
@@ -98,8 +98,9 @@ it SHALL fail.
 #### Scenario: The gate on a broken dictionary
 - **WHEN** `just typos` runs on a tree whose dictionary carries one
   stray key
-- **THEN** the gate prints the engine's count over the defaults (about
-  3,200 where the dictionary reads 2), fails, and lists the findings
+- **THEN** the gate prints the engine's count over the defaults (in the
+  thousands: 3,453 on 2026-12-05, where the dictionary reads 2), fails, and
+  lists the findings
 
 #### Scenario: The gate on a new misspelling
 - **WHEN** a file under the tree carries a real misspelling the

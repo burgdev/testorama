@@ -1172,13 +1172,15 @@ func templateParts(t *testing.T, src string) []litPart {
 // R3): inside an interpolation a regex literal is skipped as a string
 // is — its quote, brace or backtick never ends the interpolation early —
 // while a division stays a division and a keyword still opens a regex.
-// THE NAMED MUTANT (M6): the arm removed, the escaper's `/'/g` opens a
+// THE NAMED MUTANTS. M6: the arm removed, the escaper's `/'/g` opens a
 // string that swallows the rest of the template — the rows whose regex
 // carries a quote or a backtick red, the path literal after the escaper
 // is no longer read, and the two real files' escaper is no longer ONE
-// literal (six reds); the rows whose regex carries nothing the old
-// lexer misread (a balanced brace pair, a bare pattern) pass under the
-// mutant and are the arm's specification, not its proof.
+// literal (eight reds: the escaper, the backtick, the quotes, the start
+// of the block, the keyword tail, the path, both files); a regex with a
+// balanced brace pair lexes the same without the arm. M6b: the
+// start-of-block clause answering false reds its row. M6c: the keyword
+// tail answering false reds its row.
 func TestLexBracedSkipsRegexes(t *testing.T) {
 	t.Parallel()
 	part := func(text, interp string) litPart {
@@ -1197,10 +1199,13 @@ func TestLexBracedSkipsRegexes(t *testing.T) {
 			want: []litPart{part("", ""), part("", "x.replace(/`/g, '')"), part("", "")}},
 		{name: "quotes inside a class", src: "const q = (x: string) => `${x.replace(/['\"]/g, '')}`\n",
 			want: []litPart{part("", ""), part("", "x.replace(/['\"]/g, '')"), part("", "")}},
-		{name: "a regex at the start of the block", src: "const r = (x: string) => `${/a/.test(x) ? 'y' : 'n'}`\n",
-			want: []litPart{part("", ""), part("", "/a/.test(x) ? 'y' : 'n'"), part("", "")}},
-		{name: "a regex after a keyword tail", src: "const k = (x: unknown) => `${typeof /a/ === 'object' ? 'y' : 'n'}`\n",
-			want: []litPart{part("", ""), part("", "typeof /a/ === 'object' ? 'y' : 'n'"), part("", "")}},
+		// the start and the keyword tail carry a quote inside the regex:
+		// the arm's two clauses are the only thing that reads them (a bare
+		// /a/ lexes the same with or without the arm: M6b, M6c).
+		{name: "a regex at the start of the block", src: "const r = (x: string) => `${/'/.test(x) ? 'y' : 'n'}`\n",
+			want: []litPart{part("", ""), part("", "/'/.test(x) ? 'y' : 'n'"), part("", "")}},
+		{name: "a regex after a keyword tail", src: "const k = (x: unknown) => `${typeof /'/ === 'object' ? 'y' : 'n'}`\n",
+			want: []litPart{part("", ""), part("", "typeof /'/ === 'object' ? 'y' : 'n'"), part("", "")}},
 		{name: "a division stays a division", src: "const d = (a: number, b: number) => `${a / b}`\n",
 			want: []litPart{part("", ""), part("", "a / b"), part("", "")}},
 		{name: "a division after a closing bracket", src: "const e = (x: { a: number }) => `${(x.a) / 2}`\n",
