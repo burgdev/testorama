@@ -9,8 +9,8 @@ and every other package's tests SHALL keep `auth.PasswordBcryptCost`
 (12) for the hasher and the timing dummy alike. The setting SHALL be
 lowerable only by a test-only setter that refuses outside a test
 binary, refuses a value outside `[bcrypt.MinCost,
-PasswordBcryptCost]`, and refuses once the timing dummy has been
-derived; no non-test file SHALL call it. The server battery's bound
+PasswordBcryptCost]`, and the timing dummy SHALL always carry the cost
+in force; no non-test file SHALL call it. The server battery's bound
 (`SERVER_SHARD_TIMEOUT`, 20 m), its shape and the slow-family manifest
 SHALL be unchanged by this requirement.
 
@@ -29,19 +29,21 @@ SHALL be unchanged by this requirement.
 
 #### Scenario: The dummy moves with the hasher
 
-- **WHEN** a test lowers the setting before any hash and then mints a
-  digest and derives the timing dummy
-- **THEN** both carry the lowered cost
+- **WHEN** a test lowers the setting, mints a digest and derives the
+  timing dummy, then restores the default
+- **THEN** both carry the lowered cost while it is in force, and the
+  dummy carries 12 again after the restore
 
 #### Scenario: The setter refuses what it must not do
 
 - **WHEN** the setter is given a value below `bcrypt.MinCost` or above
-  12, or is called after the timing dummy was derived
+  12
 - **THEN** it refuses, naming itself, and the setting is unchanged
 
 #### Scenario: No production caller
 
-- **WHEN** any non-test Go file of the module names the setter
+- **WHEN** any non-test Go file of the module other than the setter's
+  definition names the setter
 - **THEN** the source-scan pin in `internal/auth` fails naming the file
 
 #### Scenario: The committed-tree battery fits its bound

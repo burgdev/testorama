@@ -29,11 +29,11 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       read one package setting defaulting to `PasswordBcryptCost`
       (the constant unchanged, 12); a test-only setter per R-B1 (the
       `testing.Testing()` refusal, the `[bcrypt.MinCost, 12]` range,
-      the refusal once the dummy was derived; answers a restore).
-      ORACLE: `internal/auth`'s existing password test green
+      the dummy re-derived when the cost in force moves; answers a
+      restore). ORACLE: `internal/auth`'s existing password test green
       unchanged (P2).
 - [ ] 1.2 The `internal/auth` pins P3 (the dummy moves with the
-      hasher), P4 (the range and the late-call refusals) and P5 (no
+      hasher), P4 (the range refusals) and P5 (no
       non-test file names the setter: a source scan of the module).
       ORACLE: each red under its design-6 mutant, the mutant's log
       named in the report; green restored.
@@ -85,8 +85,8 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       (the FULL list, 4 x 6, the slot held, the load named on the
       log's first line, `$HOME/.tmp-ci/sbb-t1.log`): the four shards'
       `ok` lines and times with their margins to 1200 s in the report;
-      a shard over 960 s reported with its dump's phase. Then `dev
-      lint` once. ORACLE: the log.
+      a shard over 960 s reported with its dump's phase. A cut:
+      design 6, IF T1 CUTS. Then `dev lint` once. ORACLE: the log.
 - [ ] 5.2 THE OPUS CODE REVIEW (fresh context): the guard, the range,
       the dummy's derivation order, the source scan's reach, the pins'
       mutants re-run (A9), and THE UNTOUCHED PINS: `git diff` shows no

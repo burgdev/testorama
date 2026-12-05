@@ -130,6 +130,16 @@ Every verdict matched between A and B except the two reds of section
    refuses, which status, which audit row), none of which reads the
    cost. The login families lose almost their whole cost (section 3);
    every user-creating IT loses one hash per user.
+
+3a. A SEEDED COST-4 DIGEST (a pre-hashed fixture in the DB): REJECTED.
+   The compare reads the cost from the stored digest, so seeded users
+   would log in cheaply. But the unknown-account path compares against
+   the timing dummy, still at 12, and the ITs create their users
+   through `POST /api/v1/admin/users`, which hashes at 12 and is part
+   of what they pin. Seeding behind the API would rewrite those ITs
+   and stop pinning the create path. The setter cheapens both paths
+   with no IT rewritten.
+
 4. THE BOUND: untouched, `SERVER_SHARD_TIMEOUT` 20 m;
    `SERVER_SHARDS` 4 and `SERVER_SHARD_PARALLEL` 6 untouched.
 
@@ -175,11 +185,15 @@ table.
   REFUSES (panics, naming itself) when `testing.Testing()` is false,
   i.e. in any binary that is not a test binary, and refuses a value
   outside the range. A raise above 12 is not its business.
-- The timing dummy is derived once per process; the setter is called
-  before any hash in the process (TestMain, before `m.Run()`), so the
-  dummy is derived at the set cost. A setter call after the dummy was
-  derived is a usage error the setter refuses (the equal-cost law
-  would break silently otherwise).
+- The timing dummy is derived at the cost in force and re-derived when
+  the setting no longer matches the cost it was derived at
+  (in production, where the setting never moves, once per process).
+  The equal-cost law therefore holds by construction in every binary and
+  in any test order: an unknown login costs what a wrong password does
+  at the cost in force. The setter's restore puts the default back and
+  is never refused. The setting and the derived dummy are read race-free
+  (the login path reads them on every unknown-account attempt);
+  the setter runs from TestMain or a non-parallel test.
 - `internal/server`'s `TestMain` (`baseline_db_test.go`) calls it with
   `bcrypt.MinCost` before `m.Run()`, for the whole binary (the
   in-package and the external tests share it): every shard, every
@@ -187,8 +201,13 @@ table.
 - WHY a guarded setter, not an exported variable (the `auth.Now`
   shape): a writable cost is a production foot-gun on the password
   path; the guard makes the lowering impossible outside a test binary
-  and costs one `testing` import (the precedent: `internal/dogfood`
-  imports `testing` in a non-test file).
+  and costs one `testing` import (`internal/dogfood` imports `testing`
+  in a non-test file but links into no production binary:
+  `internal/auth` is the first production package to link `testing`;
+  its flags register only in `testing.Init`, so the server's flags are
+  unchanged). The guard is the link-time string cmd/go sets for test
+  binaries (`-X testing.testBinary=1`); the code review greps the
+  build recipes and release config for it: 0.
 - WHY not a build tag: the recipes would carry the tag, and a focused
   run without it would silently pay the full cost again.
 
@@ -203,13 +222,16 @@ table.
     dummy under the default. Mutant: the setting's default 4: it reds.
   - P3 the dummy moves with the hasher: an `internal/auth` test lowers
     the setting (with restore), derives a digest and reads the dummy
-    at the same cost. Mutant: the dummy reads the constant: P3 reds.
+    at the same cost, restores, and reads the dummy at 12 again.
+    Mutants: the dummy reads the constant: P3 reds; the dummy derived
+    once and never re-derived: P3's restore leg reds.
   - P4 the guard: the setter refuses a value below `bcrypt.MinCost` or
-    above 12, and refuses after the dummy was derived. Mutant: the
+    above 12, naming itself, the setting unchanged. Mutant: the
     range check dropped: P4 reds.
   - P5 no production caller: a source scan in `internal/auth` fails if
-    any non-`_test.go` file of the module names the setter. Mutant: a
-    call added to a non-test file: P5 reds.
+    any non-`_test.go` file of the module other than the setter's own
+    definition in `internal/auth/password.go` names the setter. Mutant:
+    a call added to a non-test file: P5 reds.
   - The `testing.Testing()` refusal itself cannot be exercised from a
     test binary; P5 is its proxy, and the review reads the guard.
 - THE TIME ORACLE, TWO READINGS (the acceptance):
@@ -221,6 +243,13 @@ table.
     shard over 960 s (the 20 percent margin) is reported before the
     code review closes, with its dump's phase, so the master decides
     on the landing with the number in hand.
+
+    IF T1 CUTS (any shard at the alarm), the change does not land with
+    its bound scenario unmet. The reading names the phase and the
+    families in flight. The master then picks one of two paths: (a)
+    land R1 and R2 alone (zones Z4, Z5: they stand on their own), with
+    R-B1 parked here until the next lever joins this change by a
+    design amendment (a re-check round); or (b) bring it to the owner.
   - T2 AFTER THE LANDING, `just check committed-full` on the landed
     tree, quiet: the four shards' times and margins recorded the same
     way, with Tier 2's carve read in the same window. The recorded
@@ -248,13 +277,14 @@ disposition; the change that finds a red dispositions it).
   TestNotifyMachineAudienceDeliveryBoundary (the race detector fails
   every test in flight). The code is the same at cost 12: the faster
   lane only made the interleaving likelier; TestDefectS0Compare was
-  already red in the 11-30 7 x 2 reading. THE FIX (behaviour): the
-  start answers the status snapshot taken while it still holds the
-  lock. THE PIN: an `internal/triage` test drives a start whose lane
-  publishes progress before the start answers, under `-race`; mutant:
-  the snapshot moved back after the unlock reds it (the implementer
-  shows the mutant's red; a pin that reds only sometimes is not
-  accepted).
+  already red in the 11-30 7 x 2 reading
+  (`$HOME/.tmp-ci/frb-shape-7x2/btmp/server-shard-0.log`). THE FIX
+  (behaviour): the start answers the status snapshot taken while it
+  still holds the lock. THE PIN: an `internal/triage` test drives a
+  start whose lane publishes progress before the start answers, under
+  `-race`; mutant: the snapshot moved back after the unlock reds it
+  (the implementer shows the mutant's red; a pin that reds only
+  sometimes is not accepted).
 - R2, THE FOREIGN-PROJECT SWEEP HAS NO SEED FOR `{fingerprint}`
   (test, security sweep). `DELETE /defects/{id}/fingerprints/
   {fingerprint}` (landed 11-21 with the fingerprint registry) has no
@@ -268,7 +298,8 @@ disposition; the change that finds a red dispositions it).
   miss twin), so the route joins both classes' probes; the sweep's
   invariants are unchanged. If the probe then finds a leak, that is a
   security finding for the owner, carried BLOCKED, never a relaxed
-  sweep. THE PIN: the sweep itself, green, with the route in its
+  sweep; the change's landing (or Z5's) waits on the owner's ruling.
+  THE PIN: the sweep itself, green, with the route in its
   probe count; mutant: the seed removed reds it (the existing
   completeness check).
 
