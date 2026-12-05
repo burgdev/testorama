@@ -361,7 +361,7 @@ representative UI, API, report and attachment response.
 ### Requirement: Single local security entry point
 `just security` SHALL run every local security scanner and exit
 non-zero when any of them fails. The scanners are: govulncheck (root
-module and `sdk/go`), osv-scanner (go.sum and web/pnpm-lock.yaml),
+module), osv-scanner (go.sum and web/pnpm-lock.yaml),
 gitleaks, Semgrep (registry packs plus `.semgrep/` repo rules), zizmor
 over `.github/workflows/`, the org-scope SQL lint, and
 `pnpm audit --audit-level=high`. Each scanner SHALL also be runnable on
@@ -580,7 +580,7 @@ SARIF to GitHub code scanning wherever the tool produces SARIF.
 
 ### Requirement: Automated dependency updates
 `.github/dependabot.yml` SHALL open weekly, grouped update PRs for the
-gomod ecosystem (root and `sdk/go`), npm (`web/`), github-actions and
+gomod ecosystem (root), npm (`web/`), github-actions and
 docker. Security updates SHALL NOT wait for the weekly window.
 
 #### Scenario: Actions bump keeps pins
