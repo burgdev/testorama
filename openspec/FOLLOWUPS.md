@@ -6862,3 +6862,33 @@ the real AuditWriter on a one-connection d.Write under a 60 s timeout
 rows); P2 the audit after the commit (M1 red in ms); P3 the source scan
 extended; P4 one reset one row (M3 the compare-and-set dropped); P5 the
 failure law. Opus spec review dispatched.
+
+## The breaker deadlock's spec approved with five folds (2026-12-05, 21:42)
+
+OPUS (e922f77a; `_work/briefs/spec-review-breaker-reset-deadlock.round1.md`):
+the diagnosis CONFIRMED by reading (the path arm 4 to InsertAudit on
+the one-connection pool; only the two holders run with asyncTypes true;
+"two rows per reset today" real as a race; no existing test should go
+red); A REFINEMENT OF THE TRIGGER: the consumer's typed pre-pass probes
+each producer outside any transaction and absorbs a reset already
+written, so the consumer leg fires only when the reset lands while a
+batch is processed; THE PARK SWEEP IS THE LIVE TRIGGER (the first to
+read the reset for a quiet producer's parked results): still a P1.
+RULINGS: the timing ON EVERY PATH as drafted (the reset rests on the
+operator's committed row; a rollback discards nothing the close depends
+on); the compare-and-set sound (one reset one row, even against the
+auto reset and the plugin-enable close); the park sweep probes arm 4
+once directly and twice more through matchResultTx when a stored fact
+exists, every probe merging into one note; W, P2, P3 and P5 sufficient,
+W's 60 s timeout lawful. FIVE FOLDS: F1 A LOGIC DEFECT in the P4 pin
+(its mutant M3 could not red: the earlier apply clears the note before
+the holder's apply): the row rewritten with three legs; F2 the
+requirement reworded ("outside any write transaction its own caller
+holds") and the apply named global (Postgres: one caller's apply can
+commit before another's observing transaction ends); F3 an accepted
+window named (a failure between the observe and the apply re-trips
+without a row; the cooldown recovers); F4 W and P2 call processResult
+and resolveParkUnit directly (pollOnce and parkSweepTick probe outside
+any transaction first and would hide the mutants) and the proposal's
+honest trigger; F5 a task line. No round 2 once folded; the fold lane
+applies; the implementation (sonnet) follows the pattern-save deadlock's.
