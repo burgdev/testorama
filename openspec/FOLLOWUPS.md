@@ -6437,3 +6437,31 @@ remedies priced (a reading lane on the four dumps: the serial walk's
 minutes with bcrypt at the floor, the parallel queue at the cut, one
 more shard against the RACE_P rule, the parallel phase's slowest ITs,
 the slow list's law). The change stays open under its task 5.1 (OWED).
+
+## Zone E's review (fallback): APPROVED-WITH-FOLDS; the last allowed red is a stale pin (2026-12-05, $T by the box clock)
+
+THE GLM FALLBACK REVIEW (441b360a; FALLBACK VERDICT, sonnet re-confirms
+at 21:20; \`_work/briefs/code-review-web-red-set-e.round1.md\`): sixteen
+mutants re-planted, each claimed cause red on its own assertion (the
+merged click source: Errors 3 and three red rows with naive-ui's
+\`originalHandler is not a function\`; buildUrl out of a mock: 8 and 9
+red; a teleported read back inside the wrapper: 5; the .row.on selector:
+2; the re-quarantine's marker removed: the product race reds; the legacy
+URL alone: green (setup, not a pin) and with buildUrl out: red); THE
+PRODUCT EDIT's mechanism traced (naive-ui 2.45.3's Popover wraps the
+trigger's onClick; Vue's mergeProps merges two click sources into an
+array; the call throws before either runs: pointer and keyboard dead);
+0 such triggers remain in web/src. THE MASTER'S RULINGS on its two
+questions: (1) row 197 IS a product defect (\`selectResult\` sets
+\`selected\` at once and pushes later; \`watch(selected)\` runs between,
+still reads #summary and replaces to '', superseding the push): the
+ledger entry \`report-sheet-summary-race\` carries the fix direction
+(write from the hash AFTER the selection's navigation); (2)
+\`mobileReportCompact\` is the base's red, A STALE SOURCE PIN: Lane B
+(4e4773fa) moved the compact tall-row min-height into TorListRow's
+\`.tor-list-row-tall`; the spec still reads RegistryRow's compact block;
+the reviewer verified the three-line fix at 34/34. A GLM continuation
+lane takes task 8's fix round: the three folds, the replace-on-close
+pin (owed 1), the mobileReportCompact fix with its mutant, then the FULL
+web check with the oracle the closeout needs (0 failed beyond the one
+expected fail, Errors 0): a clean web gate is reachable today.
