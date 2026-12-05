@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 )
 
 // ErrDetectorBudget is the CPU-pool budget breach signal (S5's pool
@@ -49,6 +50,10 @@ type breakerState struct {
 	consecutive int   // the consecutive-failure streak (a success resets)
 	open        bool  // tripped
 	lastTripAt  int64 // ms; the cooldown and the manual reset anchor on it
+	// resetSeen is the newest operator reset (ms) a probe OBSERVED and the
+	// apply has not yet consumed (0 = none noted). Observing is in-memory
+	// only; breakerApplyResets closes the circuit and writes its row.
+	resetSeen int64
 }
 
 // breakerSettingPrefix keys the manual-reset rows:
@@ -60,12 +65,28 @@ type breakerResetRow struct {
 }
 
 // breakerBlocks answers whether one (org, producer) circuit blocks
-// calls NOW: closed → false (a map lookup); open → the manual-reset
-// row (resetAt > lastTripAt reads as closed — the audited close lands
-// here) and then the cooldown (elapsed → the half-open probe may
-// re-enter → false). The classifier consults this for
-// breaker_disabled; the hook runner consults it to skip the call.
+// calls NOW, for a caller that holds NO write transaction: it observes
+// (breakerObserve) and then applies (breakerApplyResets), so an
+// operator's manual reset closes the circuit and is audited at once,
+// through the apply's compare-and-set (one reset, one row). The hook
+// runner consults it to skip the call; the Tx-free probes use it.
 func (s *Service) breakerBlocks(ctx context.Context, q fpQuerier, org, producer string) bool {
+	blocked := s.breakerObserve(ctx, q, org, producer)
+	s.breakerApplyResets(ctx)
+	return blocked
+}
+
+// breakerObserve answers whether one (org, producer) circuit blocks
+// calls NOW without ever closing it or writing a row: closed → false
+// (a map lookup); open → the manual-reset row (resetAt > lastTripAt
+// reads as closed: it is NOTED on the circuit for the apply and the
+// answer is false) and then the cooldown (elapsed → the half-open
+// probe may re-enter → false). Its only I/O is the read on q, so a
+// caller inside a write transaction may use it: the classifier's arm
+// (4) does, and its holder owns the breakerApplyResets after its
+// transaction has ended (a row written inside would wait for the one
+// write connection that transaction holds).
+func (s *Service) breakerObserve(ctx context.Context, q fpQuerier, org, producer string) bool {
 	s.breakerMu.Lock()
 	st := s.breakers[breakKey{org, producer}]
 	if st == nil || !st.open {
@@ -75,13 +96,50 @@ func (s *Service) breakerBlocks(ctx context.Context, q fpQuerier, org, producer 
 	tripAt := st.lastTripAt
 	s.breakerMu.Unlock()
 	if resetAt, ok := s.readBreakerResetAt(ctx, q, org, producer); ok && resetAt > tripAt {
-		// the manual reset: close + audit (the settings write itself is
-		// the existing admin surface's own audited row; this row records
-		// the breaker's observed transition)
-		s.breakerClose(ctx, org, producer, "manual")
+		s.breakerMu.Lock()
+		if st := s.breakers[breakKey{org, producer}]; st != nil && resetAt > st.resetSeen {
+			st.resetSeen = resetAt
+		}
+		s.breakerMu.Unlock()
 		return false
 	}
 	return nowMillis()-tripAt < s.cfg.DetectorBreakerCooldownMs
+}
+
+// breakerApplyResets closes every circuit with a noted manual reset
+// and writes each one's detector.breaker.reset row (path manual), the
+// close and the row together. It must run with no write transaction of
+// the caller's own in flight. The close is a compare-and-set under the
+// breaker lock: only an open circuit whose noted reset still postdates
+// its last trip closes (an auto reset or a re-trip since leaves it as
+// it stands, with no row), and every note is cleared, so one reset
+// writes one row however many probes observed it. The rows follow in
+// sorted key order on the caller's context.
+func (s *Service) breakerApplyResets(ctx context.Context) {
+	var closed []breakKey
+	s.breakerMu.Lock()
+	for key, st := range s.breakers {
+		if st.resetSeen == 0 {
+			continue
+		}
+		if st.open && st.resetSeen > st.lastTripAt {
+			st.open = false
+			st.consecutive = 0
+			closed = append(closed, key)
+		}
+		st.resetSeen = 0
+	}
+	s.breakerMu.Unlock()
+	sort.Slice(closed, func(i, j int) bool {
+		if closed[i].org != closed[j].org {
+			return closed[i].org < closed[j].org
+		}
+		return closed[i].producer < closed[j].producer
+	})
+	for _, key := range closed {
+		s.breakerAudit(ctx, "detector.breaker.reset", key.org, key.producer,
+			map[string]any{"path": "manual"})
+	}
 }
 
 // breakerRecord folds one producer batch outcome into every org the

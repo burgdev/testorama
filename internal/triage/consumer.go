@@ -311,6 +311,10 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt, ovc *override
 	if err != nil {
 		return err
 	}
+	// Registered BEFORE the rollback defer, so it runs AFTER it, on every
+	// return path: the connection is back in the pool when the apply's
+	// row is written (the matching only observes a manual breaker reset).
+	defer c.svc.breakerApplyResets(ctx)
 	defer func() { _ = tx.Rollback() }()
 	seq := ids.NewEventSequencer()
 	// The knob planes resolve ONCE per event (fix round M-g) and thread

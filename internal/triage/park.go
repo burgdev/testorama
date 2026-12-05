@@ -207,8 +207,10 @@ func (s *Service) classifyAsyncSelection(ctx context.Context, q fpQuerier, org s
 		}
 	}
 	// (4) THE BREAKER: the producer's circuit is open (and its cooldown
-	// has not elapsed) — deterministic, immediate fallback.
-	if s.breakerBlocks(ctx, q, org, detID) {
+	// has not elapsed) — deterministic, immediate fallback. The arm only
+	// OBSERVES an operator's manual reset (q may be a write transaction);
+	// its caller owns breakerApplyResets, after that transaction ends.
+	if s.breakerObserve(ctx, q, org, detID) {
 		return asyncClass{cause: ParkCauseBreaker, deterministic: true}
 	}
 	// (5) THE HEALTH RECORD: the owning producer's last batch outcome
@@ -403,6 +405,10 @@ func (s *Service) resolveParkUnitTx(ctx context.Context, p fpParkRow) error {
 	if err != nil {
 		return err
 	}
+	// Registered BEFORE the rollback defer, so it runs AFTER it, on every
+	// return path: the connection is back in the pool when the apply's
+	// row is written (classifyAsyncSelection only observes a manual reset).
+	defer s.breakerApplyResets(ctx)
 	defer func() { _ = tx.Rollback() }()
 
 	// THE 24H ZOMBIE REAP (first — the horizon dominates every other

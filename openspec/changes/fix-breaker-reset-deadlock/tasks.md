@@ -32,7 +32,7 @@ quiet window the master names. Evidence logs live under
 
 ## 1. The move, with its pins and its doc (ONE implementation task; zones Z1, Z2, Z3)
 
-- [ ] 1.1 Z1: `breakerState.resetSeen`; `breakerObserve` (observes
+- [x] 1.1 Z1: `breakerState.resetSeen`; `breakerObserve` (observes
       and notes, no close, no audit); `breakerApplyResets` (the
       compare-and-set close, then the rows in sorted key order on the
       caller's context); `breakerBlocks` = observe then apply;
@@ -58,6 +58,11 @@ quiet window the master names. Evidence logs live under
       `breakerAudit`), under P2 and under P3; M2 (twice, one holder at
       a time) under W and P3; M3 under P4 (legs b and c); M4 under P5. Each red's log
       is named in the report, with the load on its first line.
+      DONE (2026-12-05, the lane): the move, W and P2 to P5, the doc
+      sentence; every mutant (M1 under W/P2/P3, M2 twice under W/P2/P3,
+      M3 under P4 legs b and c, M4 under P5) red once and reverted; logs
+      `$HOME/.tmp-ci/brd-impl-logs/`; the report
+      `_work/briefs/impl-breaker-reset-deadlock.report.md`.
 
 ## 2. The code review and the landing
 
