@@ -809,7 +809,17 @@ evidence. Never a refresh without its diff images; never in CI.
   `tor-btn` icon-only variant for the four 26px controls (`base.css`'s
   owner); `seed-variants.sh` folded into `seed-journey.sh`; the light
   contrast of `.pvt-c-param.differs` (4.37:1) for the `--tor-diff-*`
-  token's owner.
+  token's owner. THE REPORT VIEW'S SIX INTERIM RULES for zone P
+  (landed by fix-report-anatomy; removal owner zone P), in
+  `TestRunReportView.vue`: a. `.rp-panehead :deep(.tor-pane-header-title)`
+  margin 4 and, compact, 2 on one line; b.
+  `.rp-panehead :deep(.tor-pane-header-titlerow)` the three fold
+  rules; c. `:deep(.tor-pane-header-top)` 44 px, 0/4, gap 4; d.
+  `:deep(.tor-pane-header-verb)` 32 px, 2/8; e. the compact title sm
+  on one line, 2 px under; f. `.rp-controls :deep(.tor-filter-bar)`
+  gap 4. THE LAW L1's REGEX (its owner's): it requires a literal `(`
+  before `RUN-`, so only `(RUN-${` reds: a hand-built id string
+  elsewhere stays green.
 
 - The Board's filter bar under the header (reverses add-dashboard-refactoring §4.1, the bar directly under the tabs): the why is the 390 cell (the title was the third row, sharing its line with the scope chip and the menu, truncated for a long name); the bar stays ONE row (the delta's letter), so the wide tiers pay nothing; the archived §4.1 is not edited, the delta supersedes it at archive. (lane C, step 3; the opus UI review of record's R1, 2026-12-02.)
 

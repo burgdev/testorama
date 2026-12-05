@@ -143,3 +143,19 @@ before cells are shot on that tree.
 - [ ] 7.2 Land by strict pathspec after `add-ui-page-anatomy` task 5;
       the committed tree re-checked; E1's outcome and the INTERIM
       rules' removal owner recorded in the ledger.
+
+## LANDED (the master's note, 2026-12-05 12:10 by the box clock)
+
+The lane's six commits cherry-picked (`3741c892` the id on the sub row,
+`b89ee964` the notes, `ec954f0e` the compact control pinned to the
+sub row alone, `173b4f66` fix round 1: the floor at 59 px after the
+widest chip with its pin, `00b04a72` the exemption lift,
+`ca43b0bd` design 5). The reviews of record: opus UI rounds 1
+(APPROVED) and 2 (APPROVED-WITH-FOLDS: F1 the overview pill's
+`'no results'`, applied here); sonnet code rounds 1 (FIX-FIRST on the
+floor) and 2 (APPROVED: the pin tight at 59, 60 reds too). The six
+interim rules registered in the anatomy's closeout list and the L1
+regex note ledgered (its owner's). On the landed tree: the closeout
+reads 31 views, 19 migrated, 12 exempt; the law, fixtures and sub-row
+specs 150 passed; `just lint` `0 issues.`. Task 6 (the committed-tree
+re-check) is the final battery's web leg.
