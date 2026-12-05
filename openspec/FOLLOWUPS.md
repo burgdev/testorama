@@ -6097,3 +6097,23 @@ both hold their heavy gates for HELD-DONE). Landed since the last
 board beat: internal/db's heavy row (07640f57). The shards' logs fill
 at their end; the alarm falls due at 17:08:46. The tree clean and
 pushed; the demo 200.
+
+## T1 CUT in the parallel phase; the spec's rule applied; the held pair re-run open (2026-12-05, 17:15)
+
+THE SERVER-BATTERY FIX's PROOF RUN (T1, four shards at -race from
+16:48:46 on the lane's tree): ALL FOUR SHARDS REACHED THE PARALLEL
+PHASE (the serial phase faster, as designed) AND CUT AT 1200 s; the box
+was NOT quiet (load 26 while the four shards account for about nine
+cores: the desktop's own processes on the top list), so T1 decides
+nothing about the parallel phase under contention. THE SPEC'S RULE (IF
+T1 CUTS) APPLIED: the change does NOT land as is; the lane splits its
+commits: Z4 and Z5 (R1 the snapshot before the unlock, R2 the sweep's
+seed) LANDABLE NOW after the opus review; Z1 to Z3 (the cost setter,
+TestMain's call, the source scan) WAIT FOR A QUIET T1 (tonight, after
+the micros: the last heavy run); task 5.1 recorded as OWED. The lane
+attributes the other reds from the shard logs by a focused A/B against
+the base. PROOF-DONE touched: THE HELD PAIR'S RE-RUN starts on the tip
+07640f57 (db a heavy row) and writes HELD-DONE; then the micros' heavy
+gates, the manifest's reasons, task 8's landing, the archives. THE
+QUIET T1: the one reading still without a quiet box; proposed for
+about 19:15.
