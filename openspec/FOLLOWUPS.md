@@ -6781,7 +6781,7 @@ lost rows on a failed post-commit audit are exactly that save's release
 rows, loudly; no metric added (as every sibling's). OPUS spec review
 dispatched (the security-adjacent tier, now open).
 
-## Sonnet confirms the two fallback code verdicts (2026-12-05, about 21:50)
+## Sonnet confirms the two fallback code verdicts (2026-12-05, about 21:28)
 
 THE RE-CONFIRMATION (39a633eb; `_work/briefs/reconfirmation-fallbacks-2026-12-05.md`;
 eleven mutants on the landed tree b14821ba, one spec file at a time):
