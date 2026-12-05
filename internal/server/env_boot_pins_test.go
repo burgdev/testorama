@@ -8,16 +8,19 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // B2, the existence predicate (design 5a): a boot over a path that
@@ -216,6 +219,7 @@ func TestEnvBootStaticOracleNoFromScratchMigration(t *testing.T) {
 // Migrate method, in a test source.
 type fromScratchSite struct {
 	kind string // Open or Migrate
+	pos  token.Pos
 	line int
 	fn   string // the enclosing named function, or "<package level>"
 }
@@ -273,11 +277,11 @@ func fromScratchSites(t *testing.T, name string, src []byte) []fromScratchSite {
 			// A Migrate on a value: the receiver is an ident that is not an import's name.
 			migrate := x.Sel.Name == "Migrate" && (!isIdent || !importsName(f, id.Name))
 			if dbOpen || migrate {
-				sites = append(sites, fromScratchSite{kind: x.Sel.Name, line: fset.Position(x.Pos()).Line, fn: enclosing(x)})
+				sites = append(sites, fromScratchSite{kind: x.Sel.Name, pos: x.Pos(), line: fset.Position(x.Pos()).Line, fn: enclosing(x)})
 			}
 		case *ast.CallExpr:
 			if id, ok := x.Fun.(*ast.Ident); ok && dotImported && (id.Name == "Open" || id.Name == "Migrate") {
-				sites = append(sites, fromScratchSite{kind: id.Name, line: fset.Position(id.Pos()).Line, fn: enclosing(id)})
+				sites = append(sites, fromScratchSite{kind: id.Name, pos: id.Pos(), line: fset.Position(id.Pos()).Line, fn: enclosing(id)})
 			}
 		}
 		return true
@@ -339,4 +343,144 @@ func TestEnvBootStaticOracleDetectorReadsEverySpelling(t *testing.T) {
 			t.Errorf("%s: the detector read %v, want %v", c.name, got, c.want)
 		}
 	}
+}
+
+// THE WRAPPER'S OWN CHAIN sits in its opt-out branch alone (design 5a:
+// the from-scratch chain runs in the template's builder and in the
+// wrapper's opt-out branch, nowhere else). The allowlist names openEnvDB
+// for Open and Migrate alike, so a Migrate planted in the SERVED branch
+// — the copy replaced by a per-boot migration, the defect R-B3 retires —
+// would stand in an allowlisted function: B1 reads it as none, and B2,
+// B3 and TestMain's exit stay green with it (the schema stands by the
+// time the boot is counted). This pin reads the position: every Migrate
+// of the wrapper's file stands inside the body of openEnvDB's
+// `if baselineDBOptedOut()`. Mutant: the wrapper's Copy replaced by a
+// Migrate after the served open — red here alone.
+func TestEnvBootStaticOracleWrappersMigrateSitsInTheOptOut(t *testing.T) {
+	t.Parallel()
+	const wrapper = "env_boot_test.go"
+	// This package's own test source, named by a constant: nothing is tainted.
+	src, err := os.ReadFile(wrapper)
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch := optOutBranch(t, src)
+	migrates := 0
+	for _, s := range fromScratchSites(t, wrapper, src) {
+		if s.kind != "Migrate" {
+			continue
+		}
+		migrates++
+		if s.pos < branch.Pos() || s.pos > branch.End() {
+			t.Errorf("%s:%d: the wrapper's Migrate stands outside openEnvDB's opt-out branch: a from-scratch migration in the served branch, which the allowlist reads as none (design 5a; the chain belongs to the template's builder)", wrapper, s.line)
+		}
+	}
+	if migrates == 0 {
+		t.Fatalf("%s carries no Migrate: the opt-out branch's chain is gone, and this pin reads nothing", wrapper)
+	}
+	t.Logf("the wrapper's %d Migrate site(s) sit inside openEnvDB's opt-out branch", migrates)
+}
+
+// optOutBranch answers the body of openEnvDB's `if baselineDBOptedOut()`
+// in the wrapper's source, and fails the test when openEnvDB or its
+// opt-out branch does not stand: a pin that finds nothing to read refuses
+// to pass.
+func optOutBranch(t *testing.T, src []byte) *ast.BlockStmt {
+	t.Helper()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "env_boot_test.go", src, 0)
+	if err != nil {
+		t.Fatalf("env_boot_test.go does not parse: %v", err)
+	}
+	var fn *ast.FuncDecl
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Name.Name == "openEnvDB" {
+			fn = fd
+		}
+	}
+	if fn == nil {
+		t.Fatal("env_boot_test.go carries no openEnvDB: the wrapper is gone, and this pin reads nothing")
+	}
+	var branch *ast.BlockStmt
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		ifStmt, ok := n.(*ast.IfStmt)
+		if !ok {
+			return true
+		}
+		call, ok := ifStmt.Cond.(*ast.CallExpr)
+		if !ok || len(call.Args) != 0 {
+			return true
+		}
+		if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "baselineDBOptedOut" {
+			branch = ifStmt.Body
+			return false
+		}
+		return true
+	})
+	if branch == nil {
+		t.Fatal("openEnvDB carries no `if baselineDBOptedOut()` block: the opt-out branch is gone or was rewritten, and this pin reads nothing")
+	}
+	return branch
+}
+
+// THE EXIT (N1 of the round-4 review), pinned from inside a passing
+// binary: this test binary is started again as a child whose one test
+// boots the wrapper over an existing EMPTY file — a boot that finds no
+// schema, so a fresh boot the copy did not serve — and PASSES. The
+// child's TestMain must then fail the child: exit code 1, the count and
+// the root named, although its test passed; with the exit gone, go test
+// prints `ok` for that binary and discards the line. Mutant: TestMain's
+// exit dropped — the child exits 0 and this pin is red. Skipped under
+// the opt-out, where a fresh boot is by design and TestMain counts none.
+func TestEnvBootTestMainFailsAPassingBinaryOnAFreshBoot(t *testing.T) {
+	t.Parallel()
+	if baselineDBOptedOut() {
+		t.Skipf("%s=1: every boot is fresh by design, so TestMain counts none and its exit has nothing to bite on", noBaselineDBEnv)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+envBootHelperTest+"$", "-test.v", "-test.timeout=2m") //nolint:gosec // this suite's own binary, started again as the child this pin reads; its one test is named
+	cmd.Env = append(os.Environ(), envBootHelperEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("the child binary's exit reads %v, want a non-zero exit (its TestMain must fail it on a fresh boot)\n%s", err, out)
+	}
+	if code := exit.ExitCode(); code != 1 {
+		t.Errorf("the child binary exited %d: its test passed and its one boot was fresh, so TestMain's check must exit 1", code)
+	}
+	for _, want := range []string{"--- PASS: " + envBootHelperTest, "fresh env boots 1 outside the opt-out", envBootHelperTest + " ("} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the child's output lacks %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(string(out), "--- FAIL") {
+		t.Errorf("the child's test failed, so its exit is not the check's\n%s", out)
+	}
+}
+
+const (
+	// envBootHelperEnv turns TestEnvBootFreshBootHelper on in the child.
+	envBootHelperEnv = "TESTORAMA_ENV_BOOT_HELPER"
+	// envBootHelperTest is that test's name.
+	envBootHelperTest = "TestEnvBootFreshBootHelper"
+)
+
+// TestEnvBootFreshBootHelper is not a test of its own: it is the child
+// TestEnvBootTestMainFailsAPassingBinaryOnAFreshBoot starts, and it skips
+// in a normal run. Turned on, it boots the wrapper over an existing EMPTY
+// file and passes: the fresh boot is the point.
+func TestEnvBootFreshBootHelper(t *testing.T) {
+	if os.Getenv(envBootHelperEnv) == "" {
+		t.Skip("the child of TestEnvBootTestMainFailsAPassingBinaryOnAFreshBoot; not a test of its own")
+	}
+	path := filepath.Join(t.TempDir(), "empty.db")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := openEnvDB(t, context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = d.Close()
 }

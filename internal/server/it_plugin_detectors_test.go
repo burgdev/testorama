@@ -192,7 +192,7 @@ func bootDetPluginEnvTuned(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot st
 		if err != nil {
 			t.Fatalf("open db: %v", err)
 		}
-		logWALSize(t, "after the migration", dbPath)
+		logWALSize(t, "after the open", dbPath)
 		warmReadPool(t, ctx, d)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
