@@ -4,8 +4,8 @@ THE PIPELINE LAW (AGENTS.md rule 2): the spec is reviewed BEFORE
 implementation; a fresh-context code review follows the implementation.
 THE REVIEW TIERS. Code: OPUS, not sonnet, because
 the change moves rows of the audit trail (security-adjacent; hard rule
-2: "opus for specs, UI and security"); on the fallback profile now: the
-GLM lane's FALLBACK VERDICT, opus confirms. A re-check round on sonnet
+2: "opus for specs, UI and security"; Claude's window reopened at
+21:20). A re-check round on sonnet
 (A6) unless it carries a logic change. A `security` delta: NONE — no
 requirement of `openspec/specs/security/spec.md` speaks to when an
 audit row is written (the proposal's Impact). Every task names its ZONE
@@ -54,8 +54,7 @@ Evidence logs live under `$HOME/.tmp-ci/` with the prefix `psd-`.
 
 ## 3. The code review and the landing
 
-- [ ] 3.1 THE CODE REVIEW (OPUS tier; on the fallback profile now: the
-      GLM lane's FALLBACK VERDICT, opus confirms): the audit trail's
+- [ ] 3.1 THE CODE REVIEW (OPUS tier): the audit trail's
       integrity — the rows' shape unchanged field by field (actor,
       action, target, before, after), their order before the summary
       row, every one of the five entry points emitting, the hook's
