@@ -49,23 +49,17 @@ type env struct {
 	client *http.Client
 }
 
-// newEnv boots a full server on a temp SQLite DB + fs storage.
-// The DB starts as a COPY of the per-process migrated baseline
-// (baseline_db_test.go, owner ruling): db.Open + Migrate stay in the
-// flow, but Migrate on the copy is a no-op verify — the per-test
-// migration churn is gone while the from-empty-schema semantics every
-// IT relies on are byte-for-byte preserved.
+// newEnv boots a full server on a temp SQLite DB + fs storage. The DB is
+// a copy of the per-binary migrated template (server.OpenEnvDB,
+// baseline_db_test.go): the from-empty-schema semantics every IT relies
+// on are byte-for-byte preserved, and the per-test migration churn is gone.
 func newEnv(t *testing.T, opts func(*config.Config, *ingest.Options)) *env {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	copyMigratedBaseline(t, filepath.Join(dir, "test.db"))
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
-	}
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
