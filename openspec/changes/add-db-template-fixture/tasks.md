@@ -1047,3 +1047,23 @@ own), scheduled after `add-plugin-supplied-rules`' fix round 4 lands
 leaving readings of auth, ingest, query and ops in the sweep's own
 lines (tasks 4 and 5's "(d) OWED") read from that battery's log; the
 archive follows it.
+
+## THE LEAVING READINGS OF RECORD AND THE ARCHIVE (the master's note, 2026-12-05)
+
+Tasks 4 and 5's owed (d), read from the committed-tree legs of
+2026-12-05 (`_work/briefs/final-battery-2026-12-05.report.md`):
+THE SWEEP's own lines, quiet (`$TMPDIR/frb-quiet-1448.log`): triage
+720.3 s (from 36.3 min before the fixture), auth 385.9 s, ingest 127.4
+s, ops 518.3 s, query 342.9 s; SLOT-HELD, two batteries at once
+(`$TMPDIR/frb-held-1-1712.log`, `frb-held-2-1712.log`): triage 964 s,
+auth 436.6 and 435.9 s, ingest 133.9, ops 370.4 and 371.5, query 235.3
+and 244.3; every ceiling carries; db, NOT ROUTED by its bar, cut the
+sweep's alarm in the first held pair and was founded a heavy row
+(07640f57: 722.6 s held as a row, 48 percent of its ceiling): the
+follow-up its design 8 foresaw (the migration chain's cost under
+-race). Task 8's oracle: the sweep's ok lines (61), the removed row's
+ok line under 20 m (triage), each remaining row's ok line under its
+ceiling (quiet and held), the legs after the battery (the web leg with
+its two allowed reds and its Errors line named in the ledger, the
+builds, the strict docs), the vocabulary gate; the ledger's two fixture
+entries closed by this landing. Archived.
