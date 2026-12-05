@@ -2344,7 +2344,7 @@ backticks, and is better described.
       commands packages green, query's rows.Err and 500 tests green,
       snapshot's import tests green.)
 
-- [ ] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
+- [x] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
       lanes have landed, its design 10's rule): nine files, 25 findings
       (`internal/db/storage_v2_test.go` is LIVE in Z7, not held: the
       fixture lists it NOT ROUTED; its 3 findings are paid in Z7's wave):
@@ -2430,7 +2430,7 @@ backticks, and is better described.
       landing: 39 findings in 14 keys to 17 in 4, the ten key lines
       above gone. The report: `_work/briefs/impl-lint-held-files.report.md`.)
 
-- [ ] 7. THE ARCHIVE (the master's, after task 6's landing and its
+- [x] 7. THE ARCHIVE (the master's, after task 6's landing and its
       battery, and after `fix-lint-gate`'s archive: the main specs carry
       the gate's blocks only then, so this change's MODIFIED stands on
       the gate's delta until that archive). ZONE:
@@ -2450,3 +2450,20 @@ backticks, and is better described.
 
 - Task 4, wave 4 (Z7): `5fbabdcc` (289 of 289 outside the held files),
   the baseline at `217b8f28` (601 findings in 69 keys dropped).
+
+## THE MASTER'S NOTES (2026-12-05)
+
+- Task 6 DONE: the held files paid at 471d6d01 (`9e11e387`: 22
+  findings, rowserrcheck 12, sqlclosecheck 6, errcheck 4: true fixes
+  and three loop directives in the class's form; the sonnet review
+  APPROVED-WITH-FOLDS; the fresh-cache lint `0 issues.`); the expected
+  baseline superseded: the debt list went to zero and the baseline file
+  was deleted (abf9114d).
+- Task 7 DONE: no key of the class remains (`golangci-lint run ./...`
+  prints `0 issues.`); fix-lint-gate archived 2026-11-29;
+  the battery's legs read individually on the committed tree on
+2026-12-05 (the quiet readings of record: `just lint` `0 issues.`, the
+sweep 61 packages `ok`, the web leg's two allowed reds, the builds and
+the strict docs build; the server battery's cut at its 20 m alarm is a
+ledger item, `fix-server-battery-bound`: R1 and R2 landed, its cost
+setter owed a quiet proof run). Archived first of the four.

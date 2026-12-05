@@ -1849,7 +1849,7 @@ and is better described.
       the snapshot import and security tests green (98 s), the two
       commands packages green.)
 
-- [ ] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
+- [x] 6. THE HELD FILES (the residue; after `add-db-template-fixture`'s
 
       Q-M1 RULED BY THE OWNER (2026-12-03, "Yes" to proposal 2):
       `config/cfgfile/file.go:631`'s `md.Undecoded()` loop is written as
@@ -2008,7 +2008,7 @@ and is better described.
       in 4 keys to 7 in 1. The report:
       `_work/briefs/impl-lint-held-files.report.md`.)
 
-- [ ] 7. THE ARCHIVE (the master's, after task 6's landing and its
+- [x] 7. THE ARCHIVE (the master's, after task 6's landing and its
       battery, and after `fix-lint-gate`'s archive: the main specs carry
       the gate's blocks only then, so this change's MODIFIED stands on
       the gate's delta until that archive). ZONE:
@@ -2023,3 +2023,20 @@ and is better described.
       it); `npx --no-install openspec validate fix-lint-mechanical
       --strict` passes; the archive commit carries the change under
       `openspec/changes/archive/` with the tasks' DONE notes whole.
+
+## THE MASTER'S NOTES (2026-12-05)
+
+- Task 6 DONE: the held files paid at 471d6d01 (`4093aaed`: the goose
+  dead store fixed by the restored error assertion; eight SA1019
+  findings by routing the counting seam through the Context pair; the
+  sonnet review APPROVED-WITH-FOLDS).
+- Task 7 DONE: no key of the class remains (`golangci-lint run ./...`
+  prints `0 issues.`); fix-lint-gate archived 2026-11-29;
+  the battery's legs read individually on the committed tree on
+2026-12-05 (the quiet readings of record: `just lint` `0 issues.`, the
+sweep 61 packages `ok`, the web leg's two allowed reds, the builds and
+the strict docs build; the server battery's cut at its 20 m alarm is a
+ledger item, `fix-server-battery-bound`: R1 and R2 landed, its cost
+setter owed a quiet proof run). ARCHIVED IN ONE COMMIT WITH fix-lint-gosec, so the main
+  spec never loses the fresh-cache rule (this block predates that
+  letter; gosec's delta carries it).

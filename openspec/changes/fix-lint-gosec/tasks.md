@@ -1656,7 +1656,7 @@ backticks, and is better described.
       in the batch, green alone twice and on HEAD: the load flake),
       the vocabulary gate.)
 
-- [ ] 6. THE HELD FILES (the residue; the files a wave could not take
+- [x] 6. THE HELD FILES (the residue; the files a wave could not take
       because a lane of another change held them: at the birth 37
       findings in eight files the template fixture's design 10 routes
       (`internal/ingest/profile_harness_test.go` 13,
@@ -1676,7 +1676,7 @@ backticks, and is better described.
       for the files; M-G7; the evidence diff; the master's lowering as
       in task 5. REVIEW: sonnet (test files).
 
-- [ ] 7. THE END OF THE DEBT LIST (design 9, RULING R-LG-10; zones:
+- [x] 7. THE END OF THE DEBT LIST (design 9, RULING R-LG-10; zones:
       `scripts/` (the new guard script; the two deletions), the
       `justfile` (the `lint` recipe and the battery's line),
       `.golangci.yml` (two comments), the docs page's lint section and
@@ -1831,7 +1831,7 @@ backticks, and is better described.
       archive. The report:
       `_work/briefs/impl-lint-gosec-task7.report.md`.)
 
-- [ ] 8. THE BATTERY AND THE ARCHIVE (the master's). The code of task
+- [x] 8. THE BATTERY AND THE ARCHIVE (the master's). The code of task
       7 lands by strict pathspec; the committed-tree battery runs
       (M-G13: its lint leg is the guard and the plain run, `0 issues`
       on the committed tree, the legs after it running; the battery's
@@ -1929,3 +1929,25 @@ five-name list. The task's "unchanged since e7d94975" was stale (31
 files moved in `internal/ingest`); every line was mapped to the tip
 and read there: none vanished, none reworded. RULING R-LG-7's outcome
 (a), the path-scoped exclusion, stands.
+
+## THE MASTER'S NOTES (2026-12-05)
+
+- Task 6 DONE: no file left held: the held files were paid by their
+  waves and by the resources and mechanical passes (`oneshot_test.go`
+  and `storage_v2_test.go` in wave 4); the fresh-cache lint `0 issues.`.
+- Task 7 DONE: 5f4a4c4c (the guard script, the plain recipe under a
+  fresh private cache, the docs page, the "honest" letter), 13da3634
+  (the note), abf9114d (the two deletions; opus's two help-text folds);
+  opus review APPROVED-WITH-FOLDS; M-G9, M-G10 and M-G12 red and green
+  as specified; M-G11: `just lint` printed `0 issues.`, THE FIRST ZERO
+  SINCE 2026-11-06; the interim switch never reached the branch; task
+  9's hand reading: 37 clean, 2 clean with a note, 0 security faults.
+- Task 8 DONE: M-G13 met by the battery's legs read individually on the committed tree on
+2026-12-05 (the quiet readings of record: `just lint` `0 issues.`, the
+sweep 61 packages `ok`, the web leg's two allowed reds, the builds and
+the strict docs build; the server battery's cut at its 20 m alarm is a
+ledger item, `fix-server-battery-bound`: R1 and R2 landed, its cost
+setter owed a quiet proof run). The deletion commit and this
+  archive commit are not consecutive (the ledger's entries between):
+  recorded. The main specs carry the final letters through this
+  archive. Archived with fix-lint-mechanical in one commit.

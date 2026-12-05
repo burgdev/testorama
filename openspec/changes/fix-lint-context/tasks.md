@@ -1536,7 +1536,7 @@ backticks, and is better described.
       follows in the ledger. The residue for task 6 at
       routes_plugin.go:1292 (the breaker-close chain, Z5's).)
 
-- [ ] 6. THE HELD FILES (the residue): the files a wave could not take
+- [x] 6. THE HELD FILES (the residue): the files a wave could not take
       because another lane held them (`internal/triage/retriage.go`'s
       four findings if `add-retriage-hold-point`'s lane held it; a
       cross-zone file of R-LC-8 if its package's lane was open OR if a
@@ -1626,7 +1626,7 @@ backticks, and is better described.
       0 in 0, the debt list at its end. The report:
       `_work/briefs/impl-lint-held-files.report.md`.)
 
-- [ ] 7. THE ARCHIVE (the master's, after task 6's landing and its
+- [x] 7. THE ARCHIVE (the master's, after task 6's landing and its
       battery). The change cannot archive while a key of this class
       (`contextcheck`, `noctx`) remains in `scripts/lint-baseline.txt`,
       or while a finding of the class is BLOCKED and unrouted; it
@@ -1647,7 +1647,7 @@ backticks, and is better described.
       --strict` passes; the archive commit carries the change under
       `openspec/changes/archive/` with the tasks' DONE notes whole.
 
-- [ ] 8. THE FRESH CACHE'S RESIDUE (fix-lint-gate-fresh-cache, design
+- [x] 8. THE FRESH CACHE'S RESIDUE (fix-lint-gate-fresh-cache, design
       R-C3; the master schedules it; paid before the archive, which
       task 7's oracle forbids while a key of this class remains). The
       EIGHT findings the day's warm linter cache hid from the baseline's
@@ -1693,3 +1693,23 @@ backticks, and is better described.
 
 - Task 3, wave 3 (Z5 with Z6): the Z5 half at `cb8e1711` (the baseline
   `c1f1bbe7`: the debt list at 1082 in 106), the Z6 half at `ec838711`.
+
+## THE MASTER'S NOTES (2026-12-05)
+
+- Task 6 DONE: the residue paid at 471d6d01 (`c67efba5`: the seven
+  server contextcheck findings: five threaded to the request context
+  (the OIDC claim, logout, the password change, the viewer
+  authentication, the ResetPluginProducer chain), two directives in the
+  class's form with true facts (`EnablePlugin` takes no context and its
+  supervisor goroutine outlives the request; `Reload` under the no-root
+  clause); the sonnet review APPROVED-WITH-FOLDS).
+- Task 8 DONE: the fresh cache's eight: the two of Z5 paid in wave 3's
+  Z5 half (cb8e1711), the six of Z1 by task 6 above; `just lint` reads
+  no contextcheck finding tree-wide on 2026-12-05.
+- Task 7 DONE: `fix-lint-resources` archived first (this delta's block
+  stands on L3's letter); the battery's legs read individually on the committed tree on
+2026-12-05 (the quiet readings of record: `just lint` `0 issues.`, the
+sweep 61 packages `ok`, the web leg's two allowed reds, the builds and
+the strict docs build; the server battery's cut at its 20 m alarm is a
+ledger item, `fix-server-battery-bound`: R1 and R2 landed, its cost
+setter owed a quiet proof run). Archived.
