@@ -6350,3 +6350,24 @@ confirmed (eight cells already red before; identical with masks cell
 for cell); one indent fold for the landing; FOR THE OPUS UI REVIEW: the
 refreshed report baselines absorbed 31k to 40k px of drift beyond the
 stamp: the two PNGs deserve a look. The round lands with opus's verdict.
+
+## The tooling micro landed and archived (ELEVEN today); the web leg's cleanest reading (2026-12-05, $T by the box clock)
+
+FIX-MICRO-2026-12-05-TOOLS LANDED (439b8c4f: the lane's twelve commits
+with sonnet's fold; on the landed tree \`just dev typos\` reads 2 at the
+recorded count, \`just lint\` \`0 issues.\`, the devtool's pins green) and
+ARCHIVED (a532bd69): the web gate now carries its worker cap. ZONE E's
+FULL WEB CHECK (the report lane's tree 36946d43): \`Test Files 1 failed |
+287 passed\`, \`Tests 1 failed | 4176 passed | 1 expected fail\`, NO
+\`Errors\` line (every unhandled error of the day's legs ended), \`just
+lint\` \`0 issues.\`; the one red \`mobileReportCompact\` ("ask 9: the
+registry row diets and end-truncates at the tier": min-height 44 px
+missing) is the base's and not this zone's. Sonnet code review of zone
+E dispatched (7576945e; the product edit verified in a browser). TWO
+FOLLOW-UPS OPENED BY NAME: \`report-sheet-summary-race\` (the
+re-quarantined product red: a leaf picked under the open #summary sheet
+loses its selection to a stale watch) and \`fix-mobile-report-compact-red\`
+(the last allowed red of the web gate). ZONE-E-DONE touched: the
+bcrypt setter's quiet proof run is under way. OWED: opus's spec-and-UI
+verdict on the UI micro, zone E's review, then their landings and
+archives.
