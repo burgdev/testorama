@@ -69,15 +69,14 @@ function findBinary() {
     if (fs.existsSync(c)) return c;
   }
   const managed = path.join(os.homedir(), ".pi-lens", "bin", "typos-lsp");
-  const candidates = fs.existsSync(managed) ? [managed] : [];
-  const pathDirs = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
-  for (const d of pathDirs) {
-    const c = path.join(d, "typos-lsp");
+  const discovered = fs.existsSync(managed) ? [managed] : [];
+  discovered.push(...(process.env.PATH ?? "").split(path.delimiter).filter(Boolean).map((d) => path.join(d, "typos-lsp")));
+  for (const c of discovered) {
     try {
       fs.accessSync(c, fs.constants.X_OK);
       return c;
     } catch {
-      // keep looking
+      // not there or not executable: the next candidate
     }
   }
   return null;
