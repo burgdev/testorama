@@ -188,12 +188,9 @@ func bootDetPluginEnvTuned(t *testing.T, dir, dbPath, pluginsYAML, pluginRoot st
 		d = reuseDB
 	} else {
 		var err error
-		d, err = db.Open(ctx, "sqlite://"+dbPath)
+		d, err = server.OpenEnvDB(t, ctx, dbPath)
 		if err != nil {
 			t.Fatalf("open db: %v", err)
-		}
-		if err := d.Migrate(ctx); err != nil {
-			t.Fatalf("migrate: %v", err)
 		}
 		logWALSize(t, "after the migration", dbPath)
 		warmReadPool(t, ctx, d)

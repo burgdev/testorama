@@ -187,14 +187,11 @@ func bootNotifyEnv(t *testing.T, withEmailPlugin bool, smtpAddr string) *notifyE
 	ctx := context.Background()
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "test.db")
-	d, err := db.Open(ctx, "sqlite://"+dbPath)
+	d, err := server.OpenEnvDB(t, ctx, dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatalf("open storage: %v", err)

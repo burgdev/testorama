@@ -117,12 +117,9 @@ func bootPluginEnv(t *testing.T, dir, dbPath, pluginsYAML string, reuseDB *db.DB
 		d = reuseDB
 	} else {
 		var err error
-		d, err = db.Open(ctx, "sqlite://"+dbPath)
+		d, err = server.OpenEnvDB(t, ctx, dbPath)
 		if err != nil {
 			t.Fatalf("open db: %v", err)
-		}
-		if err := d.Migrate(ctx); err != nil {
-			t.Fatalf("migrate: %v", err)
 		}
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
@@ -794,14 +791,11 @@ func TestPluginsPepperFailClosedReloadCycle(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "test.db")
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+dbPath)
+	d, err := server.OpenEnvDB(t, ctx, dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	blockPluginPepperPersist(t, d)
 	env := bootPluginEnv(t, dir, dbPath, fmt.Sprintf(defaultPluginsYAML, filepath.Join(dir, "plugins")), d)
 
@@ -875,14 +869,11 @@ func TestPluginsPepperFailClosedReloadCycle(t *testing.T) {
 func TestPluginsPepperConcurrentFirstBoot(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	d, err := db.Open(ctx, "sqlite://"+dbPath)
+	d, err := server.OpenEnvDB(t, ctx, dbPath)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	blockPluginPepperPersist(t, d) // both boots fail to persist: no pepper yet
 	dirA, dirB := t.TempDir(), t.TempDir()
 	envA := bootPluginEnv(t, dirA, dbPath, fmt.Sprintf(defaultPluginsYAML, filepath.Join(dirA, "plugins")), d)

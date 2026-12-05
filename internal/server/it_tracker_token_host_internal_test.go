@@ -71,11 +71,8 @@ type tokenEnv struct {
 func bootTokenEnv(t *testing.T, dbPath, objDir string) *tokenEnv {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+dbPath)
+	d, err := openEnvDB(t, ctx, dbPath)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	st, err := storage.NewFS(objDir)
