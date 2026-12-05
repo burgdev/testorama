@@ -25,21 +25,27 @@ import (
 	"os"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
 )
 
-// TestMain runs the post-run check, logs the env boot counts, then
-// removes the template's root before the exit. THE CHECK (N1 of the
-// round-4 review): outside the opt-out, a boot that found no schema is a
-// boot the copy did not serve, and the binary FAILS on one even when
-// every test passed — go test discards a passing package's output (no
-// -v, no -json), so the counts cannot be read from a green shard's log:
-// the green `ok` line itself is the proof of zero fresh boots. A root
-// the binary failed to remove is its failure too: a zero exit code
-// becomes one.
+// TestMain lowers the password hash to bcrypt's floor for the whole
+// binary (R-B1, Z2's call), runs the post-run check, logs the env boot
+// counts, then removes the template's root before the exit. THE CHECK
+// (N1 of the round-4 review): outside the opt-out, a boot that found no
+// schema is a boot the copy did not serve, and the binary FAILS on one
+// even when every test passed — go test discards a passing package's
+// output (no -v, no -json), so the counts cannot be read from a green
+// shard's log: the green `ok` line itself is the proof of zero fresh
+// boots. A root the binary failed to remove is its failure too: a zero
+// exit code becomes one.
 func TestMain(m *testing.M) {
+	restoreCost := auth.SetPasswordCostForTest(bcrypt.MinCost)
 	code := m.Run()
+	restoreCost()
 	if err := server.EnvBootCheck(); err != nil {
 		fmt.Fprintln(os.Stderr, "env boot: "+err.Error())
 		if code == 0 {
