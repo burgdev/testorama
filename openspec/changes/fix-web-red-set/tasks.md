@@ -214,7 +214,7 @@ owns the box: the master says when the box is free.
       journey servers stopped by pid, nothing on 18785, the scratch
       clone removed. THE RECORD IS CLOSED; the logs under
       $HOME/.tmp-ci/rvu2-*.)
-- [ ] 2. ZONES A1 AND A1b (design 5; they land with the anatomy's wave
+- [x] 2. ZONES A1 AND A1b (design 5; they land with the anatomy's wave
       2, after tasks 1, 9, 10 and 11). A1's spec files: the two
       straddlers the anatomy names A1's, `listsScrollTables.spec.ts`
       (4: A 1, S2 1, T 2; the `RouterLink` stub at `:85` given its
@@ -233,6 +233,19 @@ owns the box: the master says when the box is free.
       the slice's count per file; the slice's `Tests` and `Errors`
       lines; the review under the anatomy's tier for the landing, the
       red-spec record read by this change's master.
+
+      (LANDED 2026-12-01 with the anatomy's wave 2 at `6aaed1e2`, A1 and
+      A1b as a train: A1's 5 rows FIXED as stale specs with their mutants
+      red at their lines (row 122 the status-hue ledger's entry for the
+      report tab strip's Defects lane chip; rows 123, 124 and 126 the
+      menu read in the document through the shell's outlets, its exit
+      fade on the fake clock; row 125 the toolbar read inside
+      `TorPageHeader`); A1b carried none; no product red, no
+      re-quarantine; the owner's grep for the two files reads 0 on the
+      committed tree. The lane's record:
+      `_work/briefs/impl-anatomy-a1.REPORT-full.md`, section 5. The
+      review of record: the sonnet code re-reviews of both rounds
+      APPROVED, the opus UI re-reviews APPROVED.)
 
 - [x] 3. ZONE B, Defects (design 5; the anatomy's wave 2). The spec
       files: `defectCompareGroups.spec.ts` (2: A 1, S1 1),
@@ -279,7 +292,7 @@ owns the box: the master says when the box is free.
       on the 12 files, the token lint, the quarantine 174, the zones
       422, the Go sub-zone ok twice.)
 
-- [ ] 4. ZONE A2, Cases (design 5; the anatomy's wave 3). The spec
+- [x] 4. ZONE A2, Cases (design 5; the anatomy's wave 3). The spec
       file: `caseShellParity.spec.ts` (3, A 3: the divider's value and
       the bounds, read on the separator once A2 has migrated Cases).
       A2 takes `caseCollab.spec.ts` after task 9. The product
@@ -290,7 +303,18 @@ owns the box: the master says when the box is free.
       with its mutant; the owner's grep for the file reads 0; the
       slice's count per file; the review under the anatomy's tier.
 
-- [ ] 5. ZONE C, the dashboards section (design 5; the anatomy's wave
+      (LANDED 2026-12-03 with the anatomy's wave 3 at `e4c292a5`: A2's 3
+      rows FIXED as stale specs, the split divider's pick read through
+      the device pref the product writes (`split.case`, the prefs
+      store's bucket, `useSplitWidth.ts`), their three mutants red at
+      their lines; no re-quarantine; the owner's grep for the file reads
+      0 on the committed tree. The lane's record:
+      `_work/briefs/impl-anatomy-a2.report.md`, "The red rows". The
+      review of record: the sonnet code review
+      (`_work/briefs/code-review-anatomy-a2.round1.md`) APPROVED beside
+      the opus UI round 3.)
+
+- [x] 5. ZONE C, the dashboards section (design 5; the anatomy's wave
       3). The spec files: `boardWidgetView.spec.ts` (5, A 5),
       `dashboardChartLabels.spec.ts` (1, A 1: `lib/dashboardCharts`,
       no zone's file; a product fix there is this lane's by subject,
@@ -309,7 +333,22 @@ owns the box: the master says when the box is free.
       re-quarantined rows by their new owner); the slice's count per
       file; the review under the anatomy's tier.
 
-- [ ] 6. ZONE D, the compare modes (design 5; the anatomy's wave 4).
+      (LANDED 2026-12-03 with the anatomy's wave 3 at `324635b5`: C's 33
+      rows FIXED as stale specs, every fix the spec's own mount or read
+      (the mount's auth settled before the prefs engine, the layer
+      stack's router binding raised the way `main.ts` binds it, the
+      dialog read through the document, the device pref through the
+      mount's own Pinia), two brought to a ruling rather than deleted
+      (row 85 the header before the bar, row 71 the chart-status
+      ruling), each with its mutant red at its line; no product red, no
+      re-quarantine; the owner's grep for the nine files reads 0 on the
+      committed tree. The lane's record:
+      `_work/briefs/impl-anatomy-c.report.md`, section 4. The review of
+      record: the sonnet re-read
+      (`_work/briefs/code-review-anatomy-c.round2.md`) APPROVED beside
+      the opus UI re-review.)
+
+- [x] 6. ZONE D, the compare modes (design 5; the anatomy's wave 4).
       The spec files `attachmentCompareViews.spec.ts` (28) and
       `attachmentPairing.spec.ts` (18) after H (task 9): none expected
       to remain (every row is the P cluster's); a row that stays red
@@ -321,7 +360,22 @@ owns the box: the master says when the box is free.
       owner); the slice's count per file; the review under the
       anatomy's tier.
 
-- [ ] 7. ZONE F, the Settings family (design 5; the anatomy's wave 4).
+      (LANDED 2026-12-03 at `7e4b5b19`, THE NOTE ALONE (8 lines of the
+      anatomy's tasks.md): D's delta IS in `e44d7b5b`, twenty seconds
+      earlier, under the title of another change's spec draft ("Spec
+      draft fix-plugin-logger-carry (Q-M2)"): the compare views,
+      `compareAnatomy.spec.ts`, the two kept rows of
+      `attachmentCompareViews.spec.ts` (24 and 27: FIXED as stale
+      specs, the retired key `tor.compare-mode.image` read through the
+      preferences store) and row 94's end (task 3's note). Two changes'
+      work in one commit under the other's title, a pathspec mix at the
+      landing, named here for the record (history is never rewritten).
+      The owner's grep for the two files reads 0 on the committed tree.
+      The lane's record: `_work/briefs/impl-anatomy-d.report.md`. The
+      review of record: the sonnet review APPROVED, the opus UI rounds
+      APPROVED.)
+
+- [x] 7. ZONE F, the Settings family (design 5; the anatomy's wave 4).
       No annotated spec file is F's by its product files (named so the
       count is whole); F takes `detectionPolicyForm.spec.ts` after H
       (task 9) and routes its requests in `groupingSettings.spec.ts`
@@ -329,6 +383,15 @@ owns the box: the master says when the box is free.
       the owner's grep names no file of F's; each product edit F's
       landing record names with its mutant (the requests routed to it);
       the slice's count.
+
+      (LANDED 2026-12-03 at `d5599548`: no annotated spec file is F's
+      and the owner's grep names none; the checker read 133 at the
+      lane's gate, none added and none lifted (166 before A2, 136 before
+      C). F's one request into E's file, `groupingSettings.spec.ts:410`
+      (the Save tabs PUT), was routed to E in the letter and E dropped
+      out: it is owed with task 8's rows. The review of record: the
+      sonnet review FIX-FIRST on two autosave defects, then APPROVED;
+      the opus UI rounds FIX-FIRST four, then APPROVED.)
 
 - [ ] 8. ZONE E, the report (design 5; the anatomy's wave 4, thin and
       gated). The spec files: `attachmentHtmlRender.spec.ts` (9, M 9:
@@ -509,6 +572,22 @@ owns the box: the master says when the box is free.
       by mutation.
 
       (LANE U DONE 2026-11-30 at c467dc51, the same lane: docsLinks.spec.ts's row fixed by FOUR registry entries (metrics, quality gates, spaces, web navigation), not eleven: the registry held eleven of fifteen guides pages, the task's count the spec's unmeasured one; keyed by subject under a one-sentence extension of the registry's law; the named exception on P's landed zones.md (the file stays OUT). RULED by the master on the review's reading: NOT a product red, the task's own letter routing it. echartsCore.spec.ts: no remainder (H lifted its row; three tests green). Q16 (audit-cells.e2e.ts): the law as written (the row does not overflow, expect.poll at most 1; the rung among the host's allowed 0, 1, 2; the FIRST that fits, the rung below overflowing by more than 1; every pill exactly one rendered figure reading the API counter), its quarantine lifted in the same edit, the title rewritten to the law with no rung named and no em dash; the forced-rung-0 mutant red at :249 by 201 pixels, restored and green; the shots at 390 both themes before, after and under the mutant under the lane's scratch. The fallback review: six passed with the 44px cell still expected-fail, the rung probe reading landed rung 1 with overflow {0: 201, 1: 0, 2: 0}. THE FIRST WAVE OF THE SWEEP IS COMPLETE: X, H and U landed; the owner's count 244 to 185.)
+      (NOT LANDED, read at the closeout on 2026-12-05: the anatomy's
+      lane E DROPPED OUT on its pixel gate (2026-12-04: the run id fits
+      no head line, 58 px free against 88 needed), and by design 6.3 the
+      sweep opens ITS OWN REPORT LANE for these 16 files with this
+      task's zone and oracle: THAT LANE WAS NEVER OPENED (no clone under
+      `$HOME/.tmp-ci`, no ledger line). The report head's change
+      (`fix-report-anatomy`, landed `d6b52ac9`, archived) took the head,
+      not these rows: its record names neither a lift nor an error of
+      this set. ON THE COMMITTED TREE the owner's grep reads 129 for
+      the 16 files, every count design 5's own, and errors 1 to 3
+      (`testRunReport.spec.ts`) and 9 (`scrollLaw.spec.ts`) stand in the
+      final battery's web leg. The 129 rows, the four errors, F's
+      request of task 7's note and the opus confirmation of the parity
+      surface are OWED to this task's lane. Task 12's note carries the
+      reading.)
+
 - [ ] 12. THE CLOSEOUT (the master's record, no lane; after every task
       above is ticked). (a) THE OWNER'S GREP: `grep -rn "Owner:
       fix-web-red-set" web/tests | wc -l` reads 0 on the committed
@@ -556,6 +635,225 @@ owns the box: the master says when the box is free.
       checked here). ORACLE: the grep line; the checker's
       line; the two logs' `Tests`, `Errors` and exit lines; the ledger
       line; the counts' sum.
+
+      (THE CLOSEOUT READ ON 2026-12-05, A DRAFT from a clone at
+      `3e237945` for the master's signature: NOT MET on its own oracle,
+      so the box stays open by this change's law ("it cannot archive
+      while one of the 244 remains"; the quarantine's bound 4). Each
+      oracle as it reads.)
+
+      ((a) THE OWNER'S GREP on the committed tree reads 129, not 0:
+      `grep -rn "Owner: fix-web-red-set" web/tests | wc -l` = 129, in 16
+      files. EVERY ROW IS TASK 8's (zone E, the report), each count
+      design 5's own, none re-pointed to another owner and none lifted:
+      `git log -G"Owner: fix-web-red-set" -- web/tests` names
+      `324635b5` (lane C) as the last commit that removed an Owner line,
+      and nothing after it. By file: `reportDetailSheet.spec.ts` 19,
+      `testRunReport.spec.ts` 14, `groupingSettings.spec.ts` 12,
+      `reportV3List.spec.ts` 10, `refreshStates.spec.ts` 10,
+      `reportDefectsPicker.spec.ts` 9, `attachmentHtmlRender.spec.ts` 9,
+      `reportFilterGroups.spec.ts` 8, `liveTreeMerge.spec.ts` 8,
+      `reportDefectsUx.spec.ts` 7, `reportBackgroundLoading.spec.ts` 6,
+      `reportRunSuggestions.spec.ts` 5, `reportDefectsTabLink.spec.ts`
+      5, `runViewAndMarkers.spec.ts` 3, `scrollLaw.spec.ts` 2,
+      `phantomSelection.spec.ts` 2. THEIR OWNER: this change's own
+      REPORT LANE, the one design 6.3 opens when E drops out ("the sweep
+      opens its own report lane for them (129 tests) with task 8's zone
+      and oracle"); it was never opened, and neither the anatomy
+      (archived `cafb46d1`) nor the report head (`fix-report-anatomy`,
+      landed `d6b52ac9`, archived `0a8926eb`) names one of them. The
+      other 115 rows read 0, file by file: U 14, H 45, B 13, A1 5, A2 3,
+      C 33, D 2. THE COUNT'S PATH, by the commits that removed Owner
+      lines: `bb82dc29` +244; `743ecae5` (H) -45 to 199; `c467dc51` (U)
+      -14 to 185; `4e4773fa` (B) -13 to 172; `6aaed1e2` (A1 and A1b)
+      -5 to 167; `e4c292a5` (A2) -3 to 164; `324635b5` (C) -33 to
+      131; `e44d7b5b` (D's two) -2 to 129. It only fell.)
+
+      ((b) THE CHECKER: `bash scripts/check-quarantine.sh` reads
+      `quarantine: OK, 130 expected-failure annotation(s), each with its
+      reason and owner; 288 spec files walked`, exit 0. The 130 are the
+      129 of (a) and ONE of the three journeys' cells:
+      `web/tests/journey/audit-cells.e2e.ts:506`, "the coarse-pointer
+      floor at 390: zero interactive boxes under 44px on the defects
+      surface (S-C5)", `Owner: the 44px change`. The two the task names
+      are lifted: `attachments.e2e.ts:33` by the anatomy's P
+      (`b69ca8ab`) and `audit-cells.e2e.ts:238` by task 11
+      (`c467dc51`). The other owners' quarantines read 1, inside the
+      task's 1 to 3; NO product red is re-quarantined under its own
+      owner on the tree. The one that was, `defectsFloorsFx.spec.ts` row
+      94 (re-pointed to lane D at B's `4e4773fa`), was ended at D's
+      `e44d7b5b`: its one assertion line, BaseTrigger's `.bt-label`,
+      dropped with the ruling cited (a control label and not a section
+      head; its weight 500 is the S-C3 #4 ruling, `32bc56bc`). The
+      oracle's letter ("counts only the other owners' quarantines") is
+      NOT met: 129 of the 130 are this owner's.)
+
+      ((c) THE WHOLE SLICE, NOT RUN here (the master's ruling: the final
+      battery's quiet web leg is the reading):
+      `~/.tmp-ci/final-battery-logs/d-web.log`, leg (d), at `45e52387`
+      (its first line the load line, `8.88 9.29 8.55` at 15:43; no
+      file under `web/` differs between `45e52387` and `3e237945`).
+      ITS LINES: `Test Files  2 failed | 286 passed (288)`; `Tests  2
+      failed | 4046 passed | 129 expected fail | 2 skipped (4179)`;
+      `Errors  11 errors`; vitest's `ELIFECYCLE  Test failed` (exit 1)
+      after `EXIT check 0`; `Duration  274.02s`. THE ORACLE'S FOUR
+      LINES, each read: `Test Files` all passed, NOT MET (286 of 288);
+      `Tests 0 failed`, NOT MET (2 failed, and the line carries this
+      change's own 129 expected fail, the rows of (a)); `Errors 0
+      errors`, NOT MET (11); exit 0, NOT MET. THE TWO RED TESTS are the
+      base tree's known reds, the ledger's "two allowed reds" since
+      C's landing (2026-12-03): `mobileReportCompact.spec.ts` "ask 9:
+      the defect view gets the same treatment > the registry row diets
+      and end-truncates at the tier" (`:415`, `to contain 'min-height:
+      44px'`; its spec's change is `fix-mobile-report`) and
+      `reportBackNavigation.spec.ts` "the DEFECT-TEST drill-down opens
+      as its own history entry (Back returns inside the report)"
+      (`:355`, `waitFor timeout: the defect row to render`; the report's
+      back law of 2026-11-09). Neither file is among the 44 and neither
+      ever carried an Owner line: never this owner's rows. THE LEDGER
+      NAMES NO OWNER CHANGE for either and opens no follow-up for them:
+      the anatomy's closeout note and the report head's task 6.2 record
+      them as allowed exceptions only. So the `Test Files` line is met
+      by every file but those two, and those two are owed to a
+      follow-up NOT YET OPENED. THE 11 ERRORS, by family:
+      `testRunReport.spec.ts` 3, `TypeError: originalHandler is not a
+      function` at naive-ui's `Popover.js:49`, the design's ERRORS 1
+      TO 3 (rows 235, 241, 242, the merged listener: E's by design 3,
+      STANDING); `scrollLaw.spec.ts` 1, `Missing required param
+      "spaceId"` in `useLink`, the design's ERROR 9 (row 230: E's,
+      STANDING); `reportBackNavigation.spec.ts` 6 (one `Cannot read
+      properties of undefined (reading 'id')` at `OverviewTab.vue:158`,
+      an immediate watch reading `props.defect.id` before the first
+      flush; five `null (reading 'emitsOptions')` after unmount) and
+      `milestoneCombobox.spec.ts` 1 (`ReferenceError: document is not
+      defined` at `ui/layers.ts:356`, a TorPopover close timer firing
+      after jsdom's teardown): seven outside the nine and outside the
+      44, the families the ledger read as load flakes on 2026-11-29
+      ("Load flakes outside lane X's file") and the report head's lane
+      corrected to "a pre-existing timing trait at the default worker
+      count" (2026-12-04); the anatomy's closeout ROUTED them without
+      naming an owner. OF THE NINE, five are ended and absent from this
+      log: error 4 (H, `743ecae5`), errors 5 and 6 (X, `c44d5092`),
+      errors 7 and 8 (B, `4e4773fa`); the seventh the ledger named on
+      2026-11-30 (`listsScrollTables.spec.ts`, `Missing required param
+      "testrunId"`) is absent too, ended by A1's mounts (`6aaed1e2`);
+      FOUR STAND, all task 8's. ONE CORRECTION to the reading's own
+      report (`_work/briefs/final-battery-2026-12-05.report.md`, leg
+      (d)): it reads the leg "vitest 2 failed / 4046 passed / 129
+      expected-fail: exactly the allowed reds" and names neither the
+      `Errors` line nor the exit. `just test` green with the empty
+      manifest (the Tier 1 run, `$TMPDIR/fwr-test-tier1.log`): NOT RUN,
+      its log absent under `$TMPDIR` and `$HOME/.tmp-ci`; the battery's
+      quiet sweep (61 packages `ok`) is Tier 2's leg, not this oracle's.
+      The web gate's chain is the ledger's item "The web gate chains
+      lint after a test run that exits on any unhandled error", OWED TO
+      THIS CLOSEOUT and STILL OWED: `just _web-test` reads `check && test
+      && lint` unchanged, and the leg's lint was read apart by the
+      readings lane (`check` 0, `lint` 0).)
+
+      ((d) THE OWED CLAUSE: ABSENT. No line of `openspec/FOLLOWUPS.md`
+      discharges it (no match for "discharged", "empty manifest", "2.3,
+      3.6" or "3.6 and 8.1"): the archived test strategy's tasks 2.3,
+      3.6 and 8.1
+      (`openspec/changes/archive/2026-11-29-add-test-strategy/tasks.md`)
+      still read their OWED notes ("`just test` is green with the empty
+      manifest" waits on the web red set's ruling, open question 13).
+      The clause STAYS OWED, and must: it is discharged only on the
+      closeout's exit 0, and (c) reads exit 1 on eleven errors. THE
+      NUMBERS the same line was to correct are ALREADY corrected, by
+      the quarantine's own fold `2af2ecaa` (2026-11-30): the ledger's
+      entry reads "244 tests in 44 files", the quarantine's task 5
+      precedent "244 tests, 44 files, the reading at `197c6946`", and
+      the strategy page's L7 paragraph
+      (`docs-site/docs/developers/test-strategy.md`) the same; nothing
+      is left for the line to correct, and the precedent's close in one
+      sentence stays task 13's.)
+
+      ((e) THE RECORD'S RECONCILIATION: 244 = 115 ended + 129 standing.
+      The 115 by lane and landing commit: H `743ecae5` 45, U `c467dc51`
+      14, B `4e4773fa` 13, A1 and A1b `6aaed1e2` 5, A2 `e4c292a5` 3, C
+      `324635b5` 33, D `e44d7b5b` 2 (X `c44d5092` carried none: its two
+      errors). THE THREE ENDS as the lanes' records carry them (the
+      reports under `_work/briefs/impl-anatomy-*.md`, the specs' LIFTED
+      comments): FIXED, a stale spec, 114 (H 45 by the Pinia shape; U
+      14; B 12; A1 5; A2 3; C 33, two brought to a ruling rather than
+      deleted, rows 85 and 71; D 2); DELETED with the ruling cited, 1 at
+      the assertion's grain (row 94, (b)); FIXED, a product fault in a
+      zone, 0 recorded by any lane; RE-QUARANTINED under another owner
+      on the tree, 0. THE PRODUCT-RED COUNT (design 9's watch, both
+      product-wrong ends): 1 of 244 (0.4 percent), row 94; 40 never
+      crossed, 73 never crossed. The 129 are unjudged: the count is
+      taken again when their lane reports.)
+
+      (THE PER-ZONE LANDING RECORD (the brief's (e)): each sha, its
+      lane and its review of record, read from the ledger and the
+      lanes' notes. Tasks 1 and 11, lane U: `c467dc51` (2026-11-30);
+      the fallback code review (GLM) APPROVED, the sonnet confirmation
+      of record APPROVED (2026-11-30, 13:10). Task 9, lane H:
+      `743ecae5` (2026-11-30); the sonnet review of record, by
+      mutation per cluster, APPROVED. Task 10, lane X: `c44d5092`
+      (2026-11-30); the sonnet review of record, by mutation,
+      APPROVED. Task 3, lane B: `4e4773fa` (2026-12-01); the fallback
+      code review, its sonnet confirmation APPROVED, the opus UI
+      re-review APPROVED. Task 2, A1 and A1b: `6aaed1e2` (2026-12-01);
+      the sonnet code re-reviews of both rounds APPROVED, the opus UI
+      re-reviews APPROVED. Task 4, A2: `e4c292a5` (2026-12-03); the
+      sonnet code review APPROVED, the opus UI round 3 APPROVED.
+      Task 5, C: `324635b5` (2026-12-03); the sonnet re-read APPROVED,
+      the opus UI re-review APPROVED. Task 6, D: `7e4b5b19`
+      (2026-12-03), THE NOTE ALONE, its delta and its three lifts in
+      `e44d7b5b` (task 6's note); the sonnet review of record
+      APPROVED, the opus UI rounds APPROVED. Task 7, F: `d5599548`
+      (2026-12-03); the sonnet review FIX-FIRST on two, then APPROVED;
+      the opus UI rounds FIX-FIRST four, then APPROVED. Task 8, E: NO
+      LANDING OF ITS OWN (its note above).)
+
+      (THE CONFIRMATIONS OWED AT EACH LANDING (the brief's (f)). ON THE
+      RECORD: a sonnet code review by mutation at every landing of this
+      change's own lanes (U, H, X, B) and of the anatomy's lanes that
+      carried rows (A1 and A1b, A2, C, D, F); an opus UI review at
+      every landing that changed a view (B, A1 and A1b, A2, C, D, F;
+      none owed to U, H or X, which changed no view). OWED, by name:
+      (1) TASK 8's "opus confirmation owed before the closeout whatever
+      the fallback approved (the parity surface)": no review exists,
+      its rows unlifted; its brief is the report lane's, to be written
+      when the lane opens. (2) DESIGN 7's letter, "on the fallback ...
+      the sonnet and opus confirmations owed on the record and named
+      at each landing": the OPUS CODE confirmations of U's fallback
+      review (tasks 1 and 11; the brief of its fallback round) and of
+      B's (task 3; `_work/briefs/code-review-anatomy-b.round1.md`) are
+      not on the record by name; the ledger read the debt as "the opus
+      or sonnet confirmation" and closed U's on the sonnet
+      confirmation alone, B's on sonnet's plus the opus UI review. The
+      master rules whether the letter still owes them.)
+
+      ((f) THE ANATOMY'S TASK 2 carries the wait, read at
+      `openspec/changes/archive/2026-12-05-add-ui-page-anatomy/tasks.md`:
+      "`fix-web-red-set`'s lanes H, X and U (its tasks 1, 9, 10 and 11:
+      `defectsWorkflows.spec.ts`, `defectsPattern.spec.ts`,
+      `defectsRoute.spec.ts`, `caseCollab.spec.ts`)", the four files
+      named, with its closeout clause ("The closeout (task 6) reads the
+      count under this change's own owner too, zero or ledgered"): the
+      amendment of task 0's folding is in place, and its closeout read
+      the count at every landing, only falling. ONE GAP in its record,
+      named: its task 6 oracle promised "the record of what each lane's
+      red-spec work reached, in the archive notes", and its archived
+      files carry no such record; the per-row record lives in the
+      lanes' reports under `_work/briefs/` (untracked) and in the
+      specs' LIFTED comments.)
+
+      (WHAT THE CLOSEOUT OWES, in order, for the master: task 8's
+      lane, the sweep's own report lane over the 16 files and their 129
+      rows (design 6.3: a product fault in the report's files becomes a
+      product red under an entry the ledger opens), ending errors 1 to
+      3 and 9 with their mutants; the seven errors outside the nine
+      given their owners by a ledger entry (the report's spec, the
+      defects' `OverviewTab`, P's `ui/layers.ts`), no lane being open
+      for them; the two allowed reds' follow-up opened by name; the
+      web gate's lint read apart from the test's exit; the two opus
+      confirmations named above; THEN this task's four oracles read
+      again on one run of a pristine copy, the Tier 1 run, the ledger
+      line of (d), and the tick. THE BOX STAYS OPEN.)
 
 - [ ] 13. THE ARCHIVE (the master's, after task 12, and AFTER
       `quarantine-web-red-set`'s own archive: this change's MODIFIED
