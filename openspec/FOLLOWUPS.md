@@ -7241,3 +7241,33 @@ demo 200, the inhibitor held, both race slots free, the tree clean and
 pushed. OWED at 02:20: Claude's re-confirmations of the evening's
 fallback verdicts (the editor's-save review, R-B3's review and its
 round; the deadlock fixes were reviewed by opus proper).
+
+## THE SERVER-BATTERY FIX LANDED WHOLE; the quiet T1 open (2026-12-06, 00:42 by the box clock)
+
+FIX ROUND 1 (bff02020; a270c120): the reviewer's two pins (B1 refined: the
+wrapper's Migrate inside the opt-out branch, red under M5; N1 pinned
+in-tree: a child binary whose passing test boots over an empty file
+exits 1, red under M4 and M5), the spec's mutants still red (M1, M2 at
+five sites, M3a), two lint findings in the folds as delivered paid
+(G306 on the helper's WriteFile: 0o600; an unused nolint dropped); ALL
+33 ROOTS REACHED (the review's 32nd name was no test of this tree: 35
+tests, 33 of 33 roots by reach): the roots' families green in 66.0 s on
+the final tree against 211.4 s on the untouched tip; TestTusCrossInstanceRecovery
+a test-side poll race (insertAttachment commits the row and emits the
+outbox event in a separate write: ROUTED to fix-server-red-set-2 with
+its mechanism). THE COMPOSITION (the scratch branch sbb-rb3-compose-t1,
+eight commits on 42827f0b): R-B3's six, Z1 (the test-only setter) and
+Z2 (TestMain's call) WITH THE MERGED TestMain (restoreCost, m.Run, the
+fresh-boot exit, the N1 child pin in order); PROVED on the composed
+tree: TestEnvBoot green (168 files, 7 sites, 4 boots, fresh 0, one
+root line), P1 under its 90 s alarm green (9.8 s; 6.1 s on the quieter
+box), P3 to P5 green, the login family at cost 4: 45 PASS in 90.7 s,
+bootSweepEnv whole at cost 4: 72 of 73 in 130 s, newAuthEnv whole:
+156 of 158 in 66 s (the reds the known pre-existing six). LANDED at
+d1fec006 to 74ec13be (eight commits as the bot); on the landed tree:
+build, vet, TestEnvBoot green (8.1 s), the auth pins green (46.4 s),
+`just lint` `0 issues.`, the vocabulary gate, validate strict. THE QUIET
+T1 NOW OPEN on the landed tree: the server battery's four shards, each
+shard's ok line (zero fresh boots) and its wall against 20 m (the
+projection 4 to 12 min); on green the change archives with the three
+product fixes.
