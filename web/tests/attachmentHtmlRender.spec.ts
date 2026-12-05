@@ -40,9 +40,28 @@ vi.mock('@/api/client', async () => ({
   ApiError: class extends Error {},
 }))
 
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { testrunId: 't1', hash: 'h1' }, path: '/testruns/t1/attachments/h1' }),
-}))
+// AttachmentChip's tree calls useOverlayRoute() (composables/useOverlayRoute.ts:58-59,
+// useRoute + useRouter): the fullscreen is DERIVED from the `?fs=att:<id>`
+// query (AttachmentChip.vue `fullscreen` computed, :382-384) and opened
+// by router.push (`openOverlay`, useOverlayRoute.ts:67-70), so the stub
+// is a tiny stateful router: push/replace write the reactive route's
+// query, which the chip reads back, exactly as the app's router does.
+vi.mock('vue-router', async () => {
+  const { reactive } = await import('vue')
+  const route = reactive({
+    params: { testrunId: 't1', hash: 'h1' },
+    path: '/testruns/t1/attachments/h1',
+    query: {} as Record<string, string>,
+    hash: '',
+  })
+  const go = (to: { query?: Record<string, string>; hash?: string }) => {
+    route.query = { ...(to.query ?? {}) }
+    route.hash = to.hash ?? ''
+    return Promise.resolve()
+  }
+  const router = { push: go, replace: go, back: () => { route.query = {} } }
+  return { useRoute: () => route, useRouter: () => router, stubRoute: route }
+})
 
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -51,6 +70,7 @@ const { apiMock, apiBlobMock } = {
   apiMock: vi.mocked((await import('@/api/client')).api),
   apiBlobMock: vi.mocked((await import('@/api/client')).apiBlob),
 }
+const { stubRoute } = (await import('vue-router')) as unknown as { stubRoute: { query: Record<string, string>; hash: string } }
 const AttachmentChip = (await import('@/components/report/AttachmentChip.vue')).default
 
 /** the URL stub: captures the blob each object URL was minted from */
@@ -101,6 +121,8 @@ async function openChip(w: ReturnType<typeof mountChip>) {
 }
 
 beforeEach(() => {
+  stubRoute.query = {}
+  stubRoute.hash = ''
   apiMock.mockReset()
   apiBlobMock.mockReset()
   createObjectURL.mockClear()
@@ -117,12 +139,7 @@ afterEach(() => {
 })
 
 describe('the bug: served-as-text/plain html renders the PAGE, not the source', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 35):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [vitest] No "useRouter" export is defined on the "vue-router" mock. Did you forget to return it from "vi.mock"?, cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the object URL is re-typed to text/html when the serving policy downgraded it', async () => {
+  it('the object URL is re-typed to text/html when the serving policy downgraded it', async () => {
     // the server serves text/html attachments as text/plain (verified
     // live: content-type text/plain; charset=utf-8 on the attachment
     // mount) — the naive object URL renders the source in the iframe
@@ -138,12 +155,7 @@ describe('the bug: served-as-text/plain html renders the PAGE, not the source', 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 36):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [vitest] No "useRouter" export is defined on the "vue-router" mock. Did you forget to return it from "vi.mock"?, cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('an already-text/html blob passes through without a copy', async () => {
+  it('an already-text/html blob passes through without a copy', async () => {
     apiBlobMock.mockResolvedValue(textBlob(HOSTILE_HTML, 'text/html'))
     const w = mountChip(htmlLink())
     await openChip(w)
@@ -154,12 +166,7 @@ describe('the bug: served-as-text/plain html renders the PAGE, not the source', 
 })
 
 describe('adversarial: scripts never execute, app storage stays unreachable', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 37):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [vitest] No "useRouter" export is defined on the "vue-router" mock. Did you forget to return it from "vi.mock"?, cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the default sandbox carries NO allow-* flags: no scripts, no same-origin, no navigation', async () => {
+  it('the default sandbox carries NO allow-* flags: no scripts, no same-origin, no navigation', async () => {
     apiBlobMock.mockResolvedValue(textBlob(HOSTILE_HTML, 'text/plain; charset=utf-8'))
     const w = mountChip(htmlLink())
     await openChip(w)
@@ -167,12 +174,7 @@ describe('adversarial: scripts never execute, app storage stays unreachable', ()
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 38):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [vitest] No "useRouter" export is defined on the "vue-router" mock. Did you forget to return it from "vi.mock"?, cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the per-project allow_html_scripts setting grants allow-scripts but NEVER allow-same-origin', async () => {
+  it('the per-project allow_html_scripts setting grants allow-scripts but NEVER allow-same-origin', async () => {
     history.pushState({}, '', '/projects/demo/testruns')
     apiMock.mockResolvedValue({ data: [{ key: 'allow_html_scripts', value: true }] })
     apiBlobMock.mockResolvedValue(textBlob(HOSTILE_HTML, 'text/plain; charset=utf-8'))
@@ -184,12 +186,7 @@ describe('adversarial: scripts never execute, app storage stays unreachable', ()
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 39):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [vitest] No "useRouter" export is defined on the "vue-router" mock. Did you forget to return it from "vi.mock"?, cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a script-carrying attachment rides the bytes untouched but stays inert (the sandbox is the gate, not sanitization)', async () => {
+  it('a script-carrying attachment rides the bytes untouched but stays inert (the sandbox is the gate, not sanitization)', async () => {
     // the srcdoc fallback path: the text lane resolves, the object-URL
     // lane is still in flight — the wrapper document carries the
     // payload verbatim inside a no-flags sandbox; nothing is stripped
@@ -213,12 +210,7 @@ describe('adversarial: scripts never execute, app storage stays unreachable', ()
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 40):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [vitest] No "useRouter" export is defined on the "vue-router" mock. Did you forget to return it from "vi.mock"?, cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the fullscreen modal renders the SAME sandboxed iframe (no weaker second surface)', async () => {
+  it('the fullscreen modal renders the SAME sandboxed iframe (no weaker second surface)', async () => {
     apiBlobMock.mockResolvedValue(textBlob(HOSTILE_HTML, 'text/plain; charset=utf-8'))
     const w = mountChip(htmlLink())
     await openChip(w)
@@ -240,12 +232,7 @@ describe('adversarial: scripts never execute, app storage stays unreachable', ()
 })
 
 describe('honest degradation + the source toggle', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 41):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [vitest] No "useRouter" export is defined on the "vue-router" mock. Did you forget to return it from "vi.mock"?, cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('oversized html stays download-only: no iframe, the too-large note (inline AND modal)', async () => {
+  it('oversized html stays download-only: no iframe, the too-large note (inline AND modal)', async () => {
     const w = mountChip(htmlLink({ contentLength: 600 * 1024 }))
     await openChip(w)
     // no fetch ever fires for a download-only preview (the wasted-blob
@@ -264,12 +251,7 @@ describe('honest degradation + the source toggle', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 42):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [vitest] No "useRouter" export is defined on the "vue-router" mock. Did you forget to return it from "vi.mock"?, cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a failed fetch renders the error state, never a blank frame', async () => {
+  it('a failed fetch renders the error state, never a blank frame', async () => {
     apiBlobMock.mockRejectedValue(new Error('storage miss'))
     const w = mountChip(htmlLink())
     await openChip(w)
@@ -278,12 +260,7 @@ describe('honest degradation + the source toggle', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 43):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: [vitest] No "useRouter" export is defined on the "vue-router" mock. Did you forget to return it from "vi.mock"?, cluster M
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the source view stays: the toggle swaps the rendered page for the code', async () => {
+  it('the source view stays: the toggle swaps the rendered page for the code', async () => {
     apiBlobMock.mockResolvedValue(textBlob(HOSTILE_HTML, 'text/plain; charset=utf-8'))
     const w = mountChip(htmlLink())
     await openChip(w)
