@@ -21,7 +21,11 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
+// the report's tree and detail reads go through swrApi (lib/reportCache.ts:98),
+// which builds its cache key with the client's own buildUrl: the mock keeps the
+// real one
 vi.mock('@/api/client', async () => ({
+  buildUrl: (await vi.importActual<typeof import('@/api/client')>('@/api/client')).buildUrl,
   api: vi.fn(),
   apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
   storedKey: () => '',
@@ -152,12 +156,7 @@ describe('route retirement — the bare run URL redirects onto the report', () =
 })
 
 describe('the report default is the OVERVIEW (item 2.1)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 226):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('no hash: the right pane renders the composed overview dashboard, not an empty state', async () => {
+  it('no hash: the right pane renders the composed overview dashboard, not an empty state', async () => {
     const { w } = await mountReport()
     const pane = w.find('[data-testid="report-overview-pane"]')
     expect(pane.exists()).toBe(true)
@@ -174,12 +173,7 @@ describe('the report default is the OVERVIEW (item 2.1)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 227):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a #<hash> selection replaces the overview; `(< back)` returns to it', async () => {
+  it('a #<hash> selection replaces the overview; `(< back)` returns to it', async () => {
     const { w, router } = await mountReport(`${`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`}#ra`)
     await settle()
     expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(false)
@@ -198,12 +192,7 @@ describe('the report default is the OVERVIEW (item 2.1)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 228):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the (Overview) button is the explicit destination (closes a selection too)', async () => {
+  it('the (Overview) button is the explicit destination (closes a selection too)', async () => {
     const { w, router } = await mountReport(`${`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`}#ra`)
     await settle()
     expect(w.find('.rp-detail-body').exists()).toBe(true)

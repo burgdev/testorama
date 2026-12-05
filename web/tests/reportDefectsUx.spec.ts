@@ -19,7 +19,11 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { ResultItem, TestRunDetail, TreeNode, TreeResult } from '@/api/types'
 
 const apiMock = vi.mocked((await import('@/api/client')).api)
+// the report's tree and detail reads go through swrApi (lib/reportCache.ts:98),
+// which builds its cache key with the client's own buildUrl: the mock keeps the
+// real one
 vi.mock('@/api/client', async () => ({
+  buildUrl: (await vi.importActual<typeof import('@/api/client')>('@/api/client')).buildUrl,
   api: vi.fn(),
   storedKey: () => '',
 }))
@@ -27,7 +31,16 @@ vi.mock('@/composables/useTheme', async () => ({
   useTheme: () => ({ theme: { value: 'light' }, setTheme: () => {} }),
   reapplyTheme: () => {},
 }))
-vi.mock('@/lib/echartsCore', async () => ({ CHART_LANGUAGE: { lineWidth: 1.5, areaFillOpacity: 0.12, barTopRadius: 2, stackGapWidth: 1, axisNumberSize: 12 }, MOTION: { draw: 600, update: 200, easing: 'quarticOut' }, chartAnim: () => ({ animationDuration: 600, animationDurationUpdate: 200, animationEasing: 'quarticOut', animationEasingUpdate: 'quarticOut' }), initChart: () => ({ dispose: () => {}, setOption: () => {}, resize: () => {} }) }))
+// the overview's VChart and useChartTheme stub out (jsdom has no canvas); the same stub as reportDefectsTabLink.spec
+vi.mock('@/lib/echartsCore', async () => {
+  const { defineComponent, h, ref } = await import('vue')
+  const VChartStub = defineComponent({
+    props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, default: false } },
+    setup: () => () => h('div', { class: 'chart-stub' }),
+  })
+  const useChartTheme = () => ({ chartTheme: ref('tor-light') })
+  return { initChart: () => ({ dispose: () => {}, setOption: () => {}, resize: () => {} }), VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' }, useChartTheme, CHART_LANGUAGE: { lineWidth: 1.5, areaFillOpacity: 0.12, barTopRadius: 2, stackGapWidth: 1, axisNumberSize: 12 }, MOTION: { draw: 600, update: 200, easing: 'quarticOut' }, chartAnim: () => ({ animationDuration: 600, animationDurationUpdate: 200, animationEasing: 'quarticOut', animationEasingUpdate: 'quarticOut' }), SERIES_EMPHASIS: { emphasis: { focus: 'series' } } }
+})
 vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
 
 const { routes } = await import('@/router/routes')
@@ -156,12 +169,7 @@ afterEach(() => {
 })
 
 describe('task 6: the OR group matches the UNION (the owner: "clearly the first should show something as well since it is ORed")', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 175):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call vm on an empty VueWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('name ~ a or name ~ b shows BOTH terms matches, never the intersection', async () => {
+  it('name ~ a or name ~ b shows BOTH terms matches, never the intersection', async () => {
     const w = await mountReport()
     const bar = w.findComponent(TorFilter)
     bar.vm.$emit('update:filter', "name~='login',name~='cart'")
@@ -175,12 +183,7 @@ describe('task 6: the OR group matches the UNION (the owner: "clearly the first 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 176):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call vm on an empty VueWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('FIX ROUND 1 — a MIXED chain (name | status) sends NO wire: the fetch stays a superset of the union, the client narrows per chain', async () => {
+  it('FIX ROUND 1 — a MIXED chain (name | status) sends NO wire: the fetch stays a superset of the union, the client narrows per chain', async () => {
     const w = await mountReport()
     const bar = w.findComponent(TorFilter)
     const filterOf = (o: unknown) =>
@@ -219,12 +222,7 @@ describe('task 6: the OR group matches the UNION (the owner: "clearly the first 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 177):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a quick status token rides the wire in the tree filter, grouped only when a top-level OR exists', async () => {
+  it('a quick status token rides the wire in the tree filter, grouped only when a top-level OR exists', async () => {
     const w = await mountReport()
     const before = apiMock.mock.calls.length
     await w.find('[data-testid="status-failed"]').trigger('click')
@@ -254,12 +252,7 @@ describe('task 6: the OR group matches the UNION (the owner: "clearly the first 
 })
 
 describe('task 5: the quick filters are REAL TOKENS (the owner: "add them as proper filter into the filter input")', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 178):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the status row writes/removes status tokens in the bar; Failures writes the in= form', async () => {
+  it('the status row writes/removes status tokens in the bar; Failures writes the in= form', async () => {
     const w = await mountReport()
     await w.find('[data-testid="status-failed"]').trigger('click')
     await flushPromises()
@@ -277,12 +270,7 @@ describe('task 5: the quick filters are REAL TOKENS (the owner: "add them as pro
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 179):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('Retry and Flaky write their own tokens and derive their on-state back from the model', async () => {
+  it('Retry and Flaky write their own tokens and derive their on-state back from the model', async () => {
     const w = await mountReport()
     const bar = w.findComponent(TorFilter)
     await w.find('[data-testid="quick-retry"]').trigger('click')
@@ -297,12 +285,7 @@ describe('task 5: the quick filters are REAL TOKENS (the owner: "add them as pro
 })
 
 describe('task 2: panes persist across tab switches (the owner: "it should stay as it is")', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 180):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call vm on an empty VueWrapper., cluster S2
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a Tests -> Meta -> Tests round trip never remounts the tree sidebar', async () => {
+  it('a Tests -> Meta -> Tests round trip never remounts the tree sidebar', async () => {
     const w = await mountReport()
     const before = w.findComponent(ResultsTreeSidebar)
     const beforeUid = before.vm.$.uid
@@ -321,12 +304,7 @@ describe('task 2: panes persist across tab switches (the owner: "it should stay 
 })
 
 describe('task 1: the level rail beside the hierarchy selector (the owner: "Open the different levels")', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 181):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('renders one button per named level plus the grouping button, and opens the tree TO the clicked level', async () => {
+  it('renders one button per named level plus the grouping button, and opens the tree TO the clicked level', async () => {
     const w = await mountReport()
     await flushPromises()
     const rail = w.find('[data-testid="tree-rail"]')
