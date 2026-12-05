@@ -15,6 +15,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -80,7 +81,7 @@ process.stdin.on("data", (chunk) => {
 // its stdout, stderr and exit code.
 func typosCountRun(t *testing.T, repo, fake, record string, mode string, env map[string]string, args ...string) (string, string, int) {
 	t.Helper()
-	cmd := exec.Command("node", append([]string{typosCountScript, "--root", repo, "--binary", fake}, args...)...)
+	cmd := exec.Command("node", append([]string{typosCountScript, "--root", repo, "--binary", fake}, args...)...) //nolint:gosec // G204: the driver under test, the repository's own script, on the test's own temp paths; no untrusted input
 	cmd.Env = append(os.Environ(), "FAKE_RECORD="+record, "FAKE_MODE="+mode, "CI=", "TYPOS_LSP=")
 	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)
@@ -89,9 +90,11 @@ func typosCountRun(t *testing.T, repo, fake, record string, mode string, env map
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
 	code := 0
-	if ee, ok := err.(*exec.ExitError); ok {
+	var ee *exec.ExitError
+	switch {
+	case errors.As(err, &ee):
 		code = ee.ExitCode()
-	} else if err != nil {
+	case err != nil:
 		t.Fatalf("run the driver: %v (stderr %s)", err, stderr.String())
 	}
 	return stdout.String(), stderr.String(), code
@@ -124,7 +127,7 @@ func typosCountRepo(t *testing.T) (string, string, string) {
 	}
 	run("add", "a.md", "b.md", "c.md", "d.md")
 	fake := filepath.Join(t.TempDir(), "fake-typos-lsp.mjs")
-	if err := os.WriteFile(fake, []byte(fakeTyposLSP), 0o700); err != nil {
+	if err := os.WriteFile(fake, []byte(fakeTyposLSP), 0o700); err != nil { //nolint:gosec // G306: the fake server must be executable for the driver's bare spawn; this test's own script in its own temp dir (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
 	}
 	return repo, fake, filepath.Join(t.TempDir(), "init.json")
@@ -180,7 +183,7 @@ func TestTyposCountDriver(t *testing.T) {
 	// THE INITIALIZE, as pi-lens sends it beside a repo-owned dictionary:
 	// the server spawned bare (no argv), the root as rootUri and as the
 	// one workspace folder, and no initializationOptions (M3, M4).
-	raw, err := os.ReadFile(record)
+	raw, err := os.ReadFile(record) //nolint:gosec // G304: the fake's own record under t.TempDir()
 	if err != nil {
 		t.Fatal(err)
 	}

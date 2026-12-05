@@ -12,6 +12,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,9 +59,11 @@ func TestWebWorkersScript(t *testing.T) {
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
 		code := 0
-		if ee, ok := err.(*exec.ExitError); ok {
+		var ee *exec.ExitError
+		switch {
+		case errors.As(err, &ee):
 			code = ee.ExitCode()
-		} else if err != nil {
+		case err != nil:
 			t.Fatalf("run the script: %v", err)
 		}
 		return strings.TrimSpace(stdout.String()), code, stderr.String()
@@ -98,7 +101,7 @@ func TestWebWorkersScript(t *testing.T) {
 // (M5): the flag dropped from one recipe, or the variable pointed
 // elsewhere — red, naming the line.
 func TestJustfileWebGatesCarryThePoolCap(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "justfile"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "justfile")) //nolint:gosec // G304: the repository's own justfile, two directories up, a constant path
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -108,7 +108,7 @@ func TestTextDictIDRefusesAnUnknownTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	memo := map[string]bool{}
 	id, err := s.textDictID(ctx, tx, "shadows", text, memo)
 	if err == nil {
