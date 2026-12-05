@@ -198,7 +198,7 @@ with.
       is NOT a row: it fits the sweep alone quiet at 2, 4 and 5, and is
       cut only beside a second battery or at 8 one-slot: a ledger item
       for the template fixture's db lane.)
-- [ ] 5. THE EVIDENCE RUNS (zone: none; design 6, O1), scheduled by
+- [x] 5. THE EVIDENCE RUNS (zone: none; design 6, O1), scheduled by
       the master like task 2: at the measured default, `just
       _test-tier2` in a committed-tree clone, once quiet and once with
       the second slot held by a real second battery; each log under
@@ -314,7 +314,7 @@ with.
       in the total forever (the merge now reads the rows the run held).
       The sonnet review is owed on the record.)
       (THE SONNET REVIEW OF RECORD, 2026-11-29, after the quota returned: by the light methods in a clone, every oracle read true (bash -n on both dry-run texts; the rule's twelve refusals and its admissions on both recipes, RACE_P=08 refused as 8 x 2 = 16, RACE_SLOTS=08 admitted without a hang, the odd-ncpu floor conservative; the guards on both recipes, the reviewer's own included; the prefixing proof; the merge with a stale profile excluded and one header; the order and the identical guard blocks; awk quoting; the header's example never an entry; just lint green at 2487 in 193). FIX-FIRST on four items, all text, folded by the master: the page's citations 13 lines stale from 644 on (grown by the later folds) and :358 now :361; the manifest rows' log path (the runs live under $TMPDIR/rbsm/, not the runner's summary); the rows' alone readings now known from the evidence leg (triage 34.2 min, auth 13.9, ingest 15.2, ops 12.7 on a run red on the budget pin); ops cut in ten of the eleven runs, not all. THE CEILINGS RULED: keep all five, none lowered; triage 45m carries 1.32; auth and ingest cannot carry exactly 1.25 under the guard's 20 m floor, so 25m is the floor's (1.8x and 1.64x); query a placeholder until the evidence leg reads it; the slot-held proof owed to the leg for all five. A DISCLOSURE ledgered: two of the reviewer's runs took the real slot for seconds because the justfile's own export of TMPDIR overrides the environment's.)
-- [ ] 8. THE MASTER LANDS by strict pathspec (zones A to C) and
+- [x] 8. THE MASTER LANDS by strict pathspec (zones A to C) and
       re-checks the committed tree: `just check committed-full`,
       whose race suite is the first on this box to finish the sweep
       without a non-heavy package cut, the heavy rows under their
@@ -325,3 +325,31 @@ with.
       (vitest, builds, docs) running for the first time behind a
       finished race battery on this box; the vocabulary gate on the
       committed tree.
+
+## THE MASTER'S NOTES (2026-12-05)
+
+- Task 5 DONE, the readings of record (the readings lane 0ef648cc;
+  `_work/briefs/final-battery-2026-12-05.report.md`): QUIET
+  (`$TMPDIR/frb-quiet-1448.log`, the sweep leg of the committed-tree
+  legs, load 2.19 at the go): the sweep 61 packages `ok`, no cut, no
+  timeout; auth 385.9 s, ingest 127.4, ops 518.3, query 342.9, db
+  1113.1 (then in the sweep, 93 percent of its alarm). SLOT-HELD (two
+  tier-2 batteries at once on the tip 050a0919; `$TMPDIR/frb-held-1-1712.log`
+  and `frb-held-2-1712.log`): 61 `ok` each, no cut; auth 436.6 and
+  435.9 s, ingest 133.9 and 133.9, ops 370.4 and 371.5, query 235.3 and
+  244.3, db 722.6 and 721.6; every ceiling carries (db the tightest at
+  48 percent). A ROW CUT HERE WAS FOUNDED: internal/db 25 m at 07640f57
+  (cut at the alarm in the first held pair, `frb-held-1-1555.log` and
+  `frb-held-2-1555.log`; 1.25x is 23.2 min over the floor). The two
+  runs' `EXIT 2` is the coverage merge's artifact (the stubbed server
+  line leaves no shard profiles): a ledger item for the recipe's owner.
+  Two earlier sweep attempts void by the box's load (the logs kept).
+- Task 8 DONE: the manifest's five rows carry the slot-held time and
+  its log's name beside the quiet reading (this landing); the
+  committed-tree oracle read on 2026-12-05: the sweep's `ok` lines (61,
+  every non-server package not in the manifest), each heavy row's `ok`
+  (quiet and held), the legs after the battery (the web leg's two
+  allowed reds with its Errors line named in the ledger, the builds,
+  the strict docs) run behind the finished race suite; the server
+  battery's cut is the ledger item (fix-server-battery-bound). The
+  vocabulary gate on the committed tree. Archived.
