@@ -6259,3 +6259,33 @@ vocabulary gate OK. FLAGS: the count gate reds on HEAD by one LEDGER
 LINE quoting the misspelling it records (a fold at landing); the lane
 skill's one clause; AGENTS.md's command list without \`dev typos\` (a
 verbatim fold). Opus review (spec and code) dispatched.
+
+## Zone E: 129 rows to zero in the clone; a dead tags menu found (2026-12-05, $T by the box clock)
+
+THE REPORT LANE (b1d13aaa; its commits in the wrs-e clone, the full
+web check owed after MICRO-UI-DONE): THE OWNER'S GREP READS 0, from
+129. 128 FIXED AS STALE SPECS by seven causes: mocks missing \`buildUrl\`
+(\`swrApi\` needs it: most of the report specs); TorPopover menus, the
+Sort-by menu and the tag popup teleport out of the wrapper (read from
+\`document\`); the defect rows' selected state is \`aria-selected\` on the
+TorListRow; the #summary rung is URL state; the split width is a device
+pref; the head's separator left the chip text; the flat list mounts
+only in the Flat grouping. ONE RE-QUARANTINED as a product red:
+\`reportDetailSheet\`, "a selection TAKES the sheet over": a leaf picked
+under the open #summary sheet pushes #ra, then \`watch(selected)\`
+replaces the hash from the stale value and the selection is lost;
+OWNER \`report-sheet-summary-race\` (LEDGER ENTRY OPENED HERE: a
+follow-up change of that name; the row's marker says so). THE ERRORS:
+testRunReport 1 to 3 were a PRODUCT BUG: the report's tags trigger
+carried two click sources, Vue merged them into an array that naive-ui
+calls as a function, so the click threw before either handler ran: A
+DEAD TAGS MENU in the browser; fixed by dropping the second \`@click\`
+and watching the open state for the lazy census fetch (the one product
+edit, no pixel moved; the mutant brings the three errors and three red
+rows back); scrollLaw 9: the mock and the legacy URL (only both
+together bring it back); reportBackNavigation: the defect row's open
+button empty, found by id and title; milestoneCombobox: its wrappers
+never unmounted (load-dependent; not confirmed under full-slice load).
+Six mutants red at their lines. The cheap gates green (token lint, the
+vocabulary, the quarantine check: 2 annotations with reason and owner).
+OWED: its full web check, lint, the DONE note and the report.
