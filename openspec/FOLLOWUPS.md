@@ -6554,3 +6554,19 @@ DISPOSITIONED by a reading lane before any T1 is read again. TWO
 DESIGN SLIPS to correct in the amendment: the valve is 15 prefixes, not
 23; the rule's operands. ROUTED to the ledger: the governor still
 \`powersave\` (the owner's).
+
+## The micro's UI half, FIX ROUND 2: the class closed (2026-12-05, about 20:35)
+
+`4aee9ac6` on e3bf58d9: `focusIn(selector, reveal = true)` (a return
+reveals its target by the default; the three opens pass false: an open
+never scrolls); every return named by the round covered (the confirmed
+delete's toggle, the row editor's Cancel and a landed edit, a landed
+create, the accept and revoke returns, focusAfterLeave); the spy
+file-level; N1 with the record's text; a class pin for the row editor,
+the accept editor and a confirmed revoke; GREEN 70/70 with no Errors;
+three new mutants red (the toggle's reveal dropped: N1 alone; the
+reveal line dropped: three; cancelEdit's reveal dropped: the class pin
+alone), the earlier mutants still red; `dev lint` \`0 issues.\`; the
+delete's return shot from -2068 px off-screen to focused and ringed at
+48 (390) and from -1451 to 292 (1440). A GLM re-check (round 3)
+dispatched; the landing and the combined web check follow.
