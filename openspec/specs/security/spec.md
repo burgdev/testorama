@@ -415,7 +415,23 @@ SHALL NOT be added, with four recorded rulings that amend this law,
 two exclusion rules and two recorded refusals, each carried in
 `.golangci.yml` with its comment naming the ruling and the reason: `noctx` and `contextcheck` are
 excluded in `_test.go` files (hygiene linters, not security linters: a
-test's request without a context ends with the binary); errcheck runs
+test's request without a context ends with the binary); a product
+file's finding of these two linters SHALL be paid by the context
+discipline: work that belongs to a request SHALL receive the request's
+context, work that must outlive the request SHALL take
+`context.WithoutCancel` of the request's context with a comment naming
+what outlives what (the values kept, the cancellation dropped) or, when
+it must end at the service's shutdown, the service's root context
+where the service has one, and where it has none the line SHALL carry
+an inline suppression naming the lifetime and the shutdown gap; a
+context a job registry stores for a loop's lifetime SHALL never be
+request-derived (the server's root is passed, and the line carries an
+inline suppression naming the storage); a shutdown path's fresh context
+SHALL stay under an inline suppression naming the reason; and a child
+process its owner ends by its own lifecycle, or a goroutine its owner
+ends by its own lifecycle (a supervisor its host's Stop closes), SHALL
+keep its command or its go statement under an inline suppression naming
+that lifecycle (R-LC-4); errcheck runs
 with golangci v2's `std-error-handling` exclusion preset (the standard
 unchecked-error exclusions: `Close`, `Flush`, the print family,
 `os.Remove`, `os.Setenv` and their like, in product code as well; the
@@ -469,21 +485,31 @@ the uncapped count by rule is read.
 #### Scenario: A bare Close on a written resource
 
 - **WHEN** a change writes a file and then closes it with a bare
-  `Close` statement
-- **THEN** the finding is counted against the package's gosec key and
-  `just lint` fails when the key rises above its baseline (a bare
-  `Close` in a package whose key the lane lowered raises nothing: the
-  gate reads the key's net, so the diff's grep is the second oracle);
-  a checked `Close` on the written file reports nothing
+  `Close` statement, or closes a read-only rows set outside a defer
+- **THEN** `just lint` reports the gosec G104 finding on the written
+  file and fails, where a checked `Close` on the written file reports
+  nothing; a deferred Close on the read-only rows reports nothing; an
+  explicitly discarded one outside a defer is reported by
+  sqlclosecheck and carries its inline reason
 
-#### Scenario: A bare Close on a read-only rows set
+#### Scenario: A detached touch keeps the request's values
 
-- **WHEN** a change closes a read-only rows set outside a defer with a
-  bare `Close` statement
-- **THEN** sqlclosecheck reports it and `just lint` fails; a deferred
-  `Close` on the read-only rows reports nothing; a `_ =` discard
-  outside a defer carries its inline `//nolint:sqlclosecheck` reason
-  and reports nothing
+- **WHEN** a session's last-used touch is detached from the request
+  with `context.WithoutCancel` and the client disconnects before the
+  write runs
+- **THEN** the write lands under a context that carries a value the
+  test planted on the request's context, after that context was
+  cancelled, and a scratch edit that passes the request's own context
+  instead turns the test red
+
+#### Scenario: A shutdown path keeps its fresh context
+
+- **WHEN** the watch agent's signal context is cancelled and its
+  flush-and-finish path runs on a fresh context
+- **THEN** `just lint` is green for the three call lines because each
+  carries a scoped `contextcheck` suppression naming the shutdown, and
+  a scratch edit that hands the shutdown the signal's context fails
+  the shutdown test
 
 ### Requirement: Secret scanning
 Secret scanning SHALL run on every PR over the PR's commits, and
