@@ -6909,7 +6909,7 @@ fix-server-battery-bound (R-B3 implementing on GLM; the cost setter and
 R-B3 wait for the deadlock fixes before T1); the pattern-save deadlock's
 spec fold still running (its implementation follows).
 
-## The pattern-save deadlock's spec landed; its implementation open; the design at 210 (2026-12-05, about 22:05)
+## The pattern-save deadlock's spec landed; its implementation open; the design at 210 (2026-12-05, about 21:54)
 
 THE FOLD (582f3936; 1d44bca1): the six texts verbatim, the implementer's
 note in P4's row; validate strict valid; the vocabulary gate OK. THE
