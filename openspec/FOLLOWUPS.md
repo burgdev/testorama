@@ -6306,3 +6306,24 @@ gate reads the ledger too), and AGENTS.md's command list names `dev
 typos`; the lane-master clause kept (accurate). FIX ROUND 1 with the
 lane (cd20e5a9): C1, C2, S1 to S3, three comment folds; a sonnet
 re-check follows.
+
+## The micro's UI half implemented; two rulings; reviews out (2026-12-05, $T by the box clock)
+
+FIX-MICRO-2026-12-05, THE UI HALF (a58b91bc; \`51f4ccd6\` the spec,
+\`9e587a80\` the five items, \`bc01f367\` the baselines; the report
+\`_work/briefs/impl-fix-micro-2026-12-05-ui.report.md\`): (1) the inset
+ring off the eight filled primaries AND A NEW LAW L37 in the ratchet (a
+filled primary and the inset ring never pair; the known lists stay
+EMPTY), red first naming six files, green 142; (2) the create editor's
+focus (the message field on open, New on Cancel); (3) the delete
+strip's return and the toggle after a delete pinned, \`cancelStrip\`'s
+fallback to the message field under a disabled verb: eight mutants red;
+(4) the trend legend hidden at the compact tier through the chart
+builder; (5) \`SHARED_MASKS\` with its pin and the report baselines
+refreshed. THE FULL WEB CHECK: 288 files passed, the two allowed reds,
+\`Errors 10\` (the report's files: the report lane's, under way), the
+eslint leg alone green; MICRO-UI-DONE at 18:58. THE MASTER'S RULINGS:
+the TWELVE refreshed baselines KEPT (eight were already red: the suite
+must tell the truth; the pink mask box reviewed as a convention); the
+landed create's focus return (the created rule's Edit else New)
+ACCEPTED. Opus (spec and UI) and sonnet (code) reviews dispatched.
