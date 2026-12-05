@@ -6893,7 +6893,7 @@ any transaction first and would hide the mutants) and the proposal's
 honest trigger; F5 a task line. No round 2 once folded; the fold lane
 applies; the implementation (sonnet) follows the pattern-save deadlock's.
 
-## The breaker deadlock's spec landed; its implementation open (2026-12-05, about 22:00)
+## The breaker deadlock's spec landed; its implementation open (2026-12-05, about 21:48)
 
 THE FOLD (2867f3936; 6213d1ba): the five texts verbatim (the P4 pin's
 three legs; the requirement "outside any write transaction its own
