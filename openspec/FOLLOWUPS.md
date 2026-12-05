@@ -7036,3 +7036,34 @@ lawful; THE DEADLOCK USED TO HIDE IT: once the deadlock fix lands, the
 pattern editor's save reaches it. OPENED: `fix-pattern-update-order`
 (an opus drafter dispatched). ROUTED: P5's first-Begin rule would miss
 an audit inside a second Tx (no such site today).
+
+## The editor's-save spec drafted; opus reviews it (2026-12-05, 22:30)
+
+FIX-PATTERN-UPDATE-ORDER (opus b9dd0cd6; 2f031bee in the puo-spec clone;
+design 148 lines; one ADDED requirement in web-ui-defects; no security
+delta; validate strict valid). THE DIAGNOSIS: UpdateCustomPattern runs
+the gate set and the narrowing BEFORE its UPDATE custom_patterns; the
+narrowing deletes the split-off shape's claims and occurrence, then
+re-matches it with matchResultTx, whose first tier reads the customs
+THROUGH THE TRANSACTION (customCandidatesTx, loadCustomCandidatesTx):
+still the OLD pair, which matches the split-off failure: attachMatchTx
+attaches it back, the claims register again, match_count bumps; the
+save's counts come from the narrowing's work list: detached:1 released:2
+while the defect has 2 occurrences and the claims are back (and release
+audit rows for claims that came back once the deadlock fix lands);
+Create, Accept, the per-defect verb, the merge's broaden, Delete and
+Update's deactivation write the row first: lawful; NO EXISTING TEST
+covered a narrowing edit through UpdateCustomPattern on a replace
+custom with a target. THE RULING: the row write, with its 409 mapping,
+moves AHEAD of the gate set and the narrowing. THE PINS: U1 a unit test
+(1 occurrence; B's claims gone; every release row names a claim that
+is gone, their number equal to the summary's released; match_count
+unchanged); I1 a server IT through the editor's PATCH with the real
+audit writer; M1 the old order (red), M2 the old pair fed (red), M3 a
+CONTROL (the write after the gate set, before the narrowing: green).
+THE ZONES: UpdateCustomPattern, the U1 file, the I1 file; code review
+OPUS. SEQUENCING: the implementation starts from the tree after the
+deadlock fix lands (both edit UpdateCustomPattern). ONE QUESTION for
+the review: the split-off result attached nowhere after the fixed save
+(the requirement's "fresh suggestions": the matcher's split path).
+Opus spec review dispatched.
