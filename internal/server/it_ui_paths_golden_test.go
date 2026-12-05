@@ -29,6 +29,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -407,14 +408,28 @@ func lexTemplate(src string, start int, line *int) ([]litPart, int) {
 }
 
 // lexBraced consumes a balanced {...} block (the interior of ${…}),
-// tracking nested braces and nested strings/templates so braces inside
-// strings never close the block early.
+// tracking nested braces and nested strings, templates and REGEX
+// literals so a brace, a quote or a backtick inside one never closes
+// the block early. A `/` opens a regex in expression position — the
+// set regexStartsHere judges for the top level: at the start of the
+// block, after an operator, a separator or an opening bracket, or
+// after a keyword tail (return, typeof, case, in, of, …); after an
+// identifier's, a literal's or a closing bracket's byte it is
+// division. A slash that does not scan whole as a regex (a newline
+// inside, no closing slash) was division after all. Before this arm
+// (fix-micro-2026-12-05, R3) the escaper's `/'/g` inside an
+// interpolation opened a string that swallowed the rest of the
+// template, and with it every path literal after it in the script.
 func lexBraced(src string, start int, line *int) (string, int) {
 	depth := 1
 	i := start
 	n := len(src)
+	// prev is the last byte read as code (outside strings, templates
+	// and regexes): 0 at the start of the block.
+	var prev byte
 	for i < n {
-		switch src[i] {
+		c := src[i]
+		switch c {
 		case '{':
 			depth++
 		case '}':
@@ -425,7 +440,7 @@ func lexBraced(src string, start int, line *int) (string, int) {
 		case '\n':
 			*line++
 		case '\'', '"':
-			quote := src[i]
+			quote := c
 			i++
 			for i < n && src[i] != quote {
 				if src[i] == '\\' && i+1 < n {
@@ -436,15 +451,71 @@ func lexBraced(src string, start int, line *int) (string, int) {
 				}
 				i++
 			}
+			prev = quote // a literal: a slash after it is division
+			i++
+			continue
 		case '`':
 			// Nested template literal inside the expression.
 			_, consumed := lexTemplate(src, i, line)
 			i += consumed
+			prev = '`'
 			continue
+		case '/':
+			if end := scanRegex(src, i); end > 0 && regexOpensInBraced(src, i, start, prev) {
+				i = end
+				prev = src[end-1]
+				continue
+			}
 		}
+		if c == '\n' || c == ' ' || c == '\t' || c == '\r' {
+			i++
+			continue // whitespace moves the cursor, not the position
+		}
+		prev = c
 		i++
 	}
 	return src[start:], n - start
+}
+
+// bracedIdentByte reports a byte of an identifier (a keyword's tail is
+// read back from the slash to the word's start).
+func bracedIdentByte(c byte) bool {
+	return c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// regexOpensInBraced reports whether the slash at src[i] (which scans
+// whole as a regex) opens a regex literal inside the braced block that
+// starts at src[start]: by the last code byte before it (regexStartsHere's
+// set — nothing yet, an operator, a separator or an opening bracket),
+// or by the keyword tail that ends right before it (the word is read
+// back from the slash, inside the block).
+func regexOpensInBraced(src string, i, start int, prev byte) bool {
+	if prev == 0 {
+		return true
+	}
+	switch prev {
+	case '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', ';', '+', '-', '*', '%', '<', '>', '~', '^':
+		return true
+	}
+	if !bracedIdentByte(prev) {
+		return false
+	}
+	j := i
+	for j > start && (src[j-1] == ' ' || src[j-1] == '\t') {
+		j--
+	}
+	end := j
+	for j > start && bracedIdentByte(src[j-1]) {
+		j--
+	}
+	if j == end {
+		return false
+	}
+	switch src[j:end] {
+	case "return", "typeof", "case", "in", "of", "delete", "void", "instanceof", "new", "do", "else", "yield", "await":
+		return true
+	}
+	return false
 }
 
 // --- UI side: extract (method, shape) uses ------------------------------
@@ -1065,6 +1136,126 @@ func TestExtractFromFileSyntheticSources(t *testing.T) {
 			}
 			for k := range got {
 				t.Errorf("unexpected use %s — a commented-out or fabricated path counted as a call site", k)
+			}
+		})
+	}
+}
+
+// escaperJS is the rsql escaper's template as web/src writes it (twice:
+// ComposedResultDetail.vue, CompareModeView.vue): the `/'/g` inside the
+// interpolation is the regex lexBraced misread before R3.
+const escaperJS = "return `'${v.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"\\\\'\")}'`\n"
+
+// escaperInterp is the interpolation read whole once the regex arm is in.
+const escaperInterp = "v.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"\\\\'\")"
+
+// templateParts lexes src as a script and returns the parts of its ONE
+// template literal token (isTpl): the test's reading of the lexer.
+func templateParts(t *testing.T, src string) []litPart {
+	t.Helper()
+	var found []litPart
+	for _, tok := range lexJS(src, "synthetic.ts") {
+		if tok.kind == tokLiteral && tok.lit.isTpl {
+			if found != nil {
+				t.Fatalf("two template literals in %q; the fixture wants one", src)
+			}
+			found = tok.lit.parts
+		}
+	}
+	if found == nil {
+		t.Fatalf("no template literal token in %q", src)
+	}
+	return found
+}
+
+// TestLexBracedSkipsRegexes pins lexBraced's regex arm (fix-micro-2026-12-05,
+// R3): inside an interpolation a regex literal is skipped as a string
+// is — its quote, brace or backtick never ends the interpolation early —
+// while a division stays a division and a keyword still opens a regex.
+// THE NAMED MUTANT (M6): the arm removed, the escaper's `/'/g` opens a
+// string that swallows the rest of the template: every regex row reds,
+// the path literal after the escaper is no longer read, and the two real
+// files' escaper is no longer ONE literal.
+func TestLexBracedSkipsRegexes(t *testing.T) {
+	t.Parallel()
+	part := func(text, interp string) litPart {
+		return litPart{text: text, interp: interp, isInterp: interp != ""}
+	}
+	cases := []struct {
+		name string
+		src  string
+		want []litPart
+	}{
+		{name: "the escaper's template", src: escaperJS,
+			want: []litPart{part("'", ""), part("", escaperInterp), part("'", "")}},
+		{name: "a brace inside a class", src: "const c = (x: string) => `${x.replace(/[{}]/g, '')}`\n",
+			want: []litPart{part("", ""), part("", "x.replace(/[{}]/g, '')"), part("", "")}},
+		{name: "a backtick inside a regex", src: "const b = (x: string) => `${x.replace(/`/g, '')}`\n",
+			want: []litPart{part("", ""), part("", "x.replace(/`/g, '')"), part("", "")}},
+		{name: "quotes inside a class", src: "const q = (x: string) => `${x.replace(/['\"]/g, '')}`\n",
+			want: []litPart{part("", ""), part("", "x.replace(/['\"]/g, '')"), part("", "")}},
+		{name: "a regex at the start of the block", src: "const r = (x: string) => `${/a/.test(x) ? 'y' : 'n'}`\n",
+			want: []litPart{part("", ""), part("", "/a/.test(x) ? 'y' : 'n'"), part("", "")}},
+		{name: "a regex after a keyword tail", src: "const k = (x: unknown) => `${typeof /a/ === 'object' ? 'y' : 'n'}`\n",
+			want: []litPart{part("", ""), part("", "typeof /a/ === 'object' ? 'y' : 'n'"), part("", "")}},
+		{name: "a division stays a division", src: "const d = (a: number, b: number) => `${a / b}`\n",
+			want: []litPart{part("", ""), part("", "a / b"), part("", "")}},
+		{name: "a division after a closing bracket", src: "const e = (x: { a: number }) => `${(x.a) / 2}`\n",
+			want: []litPart{part("", ""), part("", "(x.a) / 2"), part("", "")}},
+		{name: "a slash that does not scan whole is division", src: "const s = (a: number) => `${a /\n 2}`\n",
+			want: []litPart{part("", ""), part("", "a /\n 2"), part("", "")}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := templateParts(t, tc.src)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("parts = %+v\n  want %+v", got, tc.want)
+			}
+		})
+	}
+
+	// The drift signal the arm protects: a path literal AFTER the escaper
+	// in the same script is still read as a call site.
+	src := "const rsqlQuote = (v: string) => `'${v.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"\\\\'\")}'`\n" +
+		"export const load = (p: string) => api(`/api/v1/projects/${p}/widgets?filter=${rsqlQuote('a')}`)\n"
+	uses := extractFromFile(src, "synthetic.ts")
+	if len(uses) != 1 || len(uses[0].shapes) != 1 || shapeKey(uses[0].shapes[0]) != "api/v1/projects/*/widgets" || uses[0].line != 2 || uses[0].method != "GET" {
+		t.Fatalf("the path literal after the escaper: got %+v; want one GET use api/v1/projects/*/widgets at line 2", uses)
+	}
+
+	// The two real files the ledger named: the escaper is ONE literal.
+	for _, rel := range []string{
+		filepath.Join("..", "..", "web", "src", "components", "report", "ComposedResultDetail.vue"),
+		filepath.Join("..", "..", "web", "src", "views", "CompareModeView.vue"),
+	} {
+		rel := rel
+		t.Run(filepath.Base(rel), func(t *testing.T) {
+			raw, err := os.ReadFile(rel) //nolint:gosec // G304: a path of the test's own list, a file of the repository's web sources; G122: no network client writes it (fix-lint-gosec, R-LG-4, R-LG-5)
+			if err != nil {
+				t.Fatal(err)
+			}
+			scriptRe := regexp.MustCompile(`(?s)<script[^>]*>(.*?)</script>`)
+			m := scriptRe.FindAllStringSubmatchIndex(string(raw), -1)
+			if len(m) == 0 {
+				t.Fatalf("%s: no script block", rel)
+			}
+			body := string(raw[m[len(m)-1][2]:m[len(m)-1][3]])
+			baseLine := 1 + strings.Count(string(raw)[:m[len(m)-1][2]], "\n")
+			at := strings.Index(body, "replace(/'/g")
+			if at < 0 {
+				t.Fatalf("%s: the escaper's regex is gone; repin this test to the file's current shape", rel)
+			}
+			wantLine := baseLine + strings.Count(body[:at], "\n")
+			var got []litPart
+			var gotLine int
+			for _, tok := range lexJS(body, filepath.Base(rel)) {
+				if tok.kind == tokLiteral && tok.lit.isTpl && strings.HasPrefix(tok.lit.raw, "`'${v.replace(/\\\\/g") {
+					got, gotLine = tok.lit.parts, tok.lit.line
+				}
+			}
+			want := []litPart{part("'", ""), part("", escaperInterp), part("'", "")}
+			if !reflect.DeepEqual(got, want) || gotLine != wantLine {
+				t.Fatalf("%s: the escaper's template at line %d read as %+v (line %d); want %+v: the interpolation whole, the template closed at its own backtick", rel, wantLine, got, gotLine, want)
 			}
 		})
 	}

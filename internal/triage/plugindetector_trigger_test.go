@@ -603,12 +603,25 @@ func sameKeys(a, b map[string]bool) bool {
 //     proves the leg owes no debounce: a scan that outran the tick
 //     would starve the tick's own units. It is 5.2x the plugin world's
 //     quiet reading.
-//   - THE QUIET LINE is a quarter of the pin (3.75 s), and what a
-//     QUIET box asserts: the scan costs what it cost on the quiet box
-//     within a quarter (six quiet runs read 2.39 to 3.03 s at best,
-//     1.24x to 1.57x under the line). The room between it and the pin
-//     is what a loaded box uses (the 15.88 s reading sits in it), so
-//     on a quiet box a reading past the line is the scan, not the box.
+//   - THE QUIET LINE is the measured quiet reading and a stated
+//     margin (fix-micro-2026-12-05, R6; it was a quarter of the pin,
+//     3.75 s): the highest quiet reading of record, 4.04 s at best —
+//     the plugin world's FIRST leg in the db-template landing train's
+//     copy (2026-12-04, $TMPDIR/dbt-landing-logs/leaving-1.log: load
+//     2.4 and probe 396 ms, both facts quiet; 4.03 s on the repeat,
+//     leaving-2.log; the second legs read 2.92 s and 3.05 s, so the pin
+//     held by them) — and a tenth over it: 4.44 s, what a QUIET box
+//     asserts. The six quieter runs (2.39 to 3.03 s at best) read
+//     1.47x to 1.85x under it. The line sits BETWEEN two readings,
+//     and a test holds it there
+//     (TestSeedScanQuietLineSitsBetweenTheReadingAndTheMutant): at or
+//     above the reading of record, since a line under it reds a quiet
+//     box on the scan's own quiet cost; under the named mutant's best
+//     leg (4.66 s), since a line at or past it is a weaker pin than
+//     the reading that names the defect. The room between it and the
+//     pin is what a loaded box uses (the 15.88 s reading sits in it),
+//     so on a quiet box a reading past the line is the scan, not the
+//     box.
 //     THE NAMED MUTANT lands here: the leg's cost doubled, in a
 //     scratch edit of seed_job.go (the walk twice), read 4.66 to 6.11 s
 //     at best on a quiet box, on both legs, and is red
@@ -645,10 +658,47 @@ func sameKeys(a, b map[string]bool) bool {
 // 0.8 to 4.5).
 const scanProbeQuiet = 300 * time.Millisecond
 
-// scanQuietLine is the line a quiet box asserts: a quarter of the pin
-// (3.75 s). What it proves, and the readings it is a multiple of, are
-// the budget's second bullet above.
-const scanQuietLine = defaultSweep / 4
+// scanQuietLine is the line a quiet box asserts: the measured quiet
+// reading (scanQuietReadingOfRecord) and a stated margin, a tenth.
+// What it proves, and the readings it sits between, are the budget's
+// second bullet above.
+const scanQuietLine = 4440 * time.Millisecond
+
+// scanQuietReadingOfRecord is the highest quiet reading of the plugin
+// world's scan on record (4.04 s at best; the budget's second bullet):
+// the line is never set under it.
+const scanQuietReadingOfRecord = 4040 * time.Millisecond
+
+// scanQuietMutantBestLeg is the named mutant's best leg on a quiet
+// box (4.66 s at best; $TMPDIR/ats-37-mut-M1-after2.log): the line is
+// never set at or past it.
+const scanQuietMutantBestLeg = 4660 * time.Millisecond
+
+// scanQuietShare is the line's share of the sweep tick, for the lines
+// that name both (it was "a quarter" while the line was a quarter of
+// the tick).
+var scanQuietShare = fmt.Sprintf("%.2f", float64(scanQuietLine)/float64(defaultSweep))
+
+// TestSeedScanQuietLineSitsBetweenTheReadingAndTheMutant holds the
+// quiet line where the budget's second bullet sets it (fix-micro-2026-12-05,
+// R6): the line is derived from readings, so a hand that moves it past
+// either one meets this test first. THE NAMED MUTANTS: M10, the line
+// back at a quarter of the tick (3.75 s), reds the first law (a quiet
+// box reds on the scan's own quiet cost of 4.04 s); M11, the line at
+// 5 s, reds the second (the mutant's best leg, 4.66 s, would pass).
+func TestSeedScanQuietLineSitsBetweenTheReadingAndTheMutant(t *testing.T) {
+	t.Parallel()
+	if scanQuietLine < scanQuietReadingOfRecord {
+		t.Errorf("the quiet line %s is under the quiet reading of record %s: a quiet box would red on the scan's own quiet cost", scanQuietLine, scanQuietReadingOfRecord)
+	}
+	if scanQuietLine >= scanQuietMutantBestLeg {
+		t.Errorf("the quiet line %s is at or past the named mutant's best leg %s: the pin would be weaker than the reading that names the defect", scanQuietLine, scanQuietMutantBestLeg)
+	}
+	if scanQuietLine >= defaultSweep {
+		t.Errorf("the quiet line %s is at or past the sweep tick %s it is a share of", scanQuietLine, defaultSweep)
+	}
+	t.Logf("the quiet line %s = the reading of record %s and a tenth; %s of the sweep tick %s; the mutant's best leg %s", scanQuietLine, scanQuietReadingOfRecord, scanQuietShare, defaultSweep, scanQuietMutantBestLeg)
+}
 
 // hostLoad reads the host's one-minute load average where /proc is
 // ("" elsewhere): the box's own account of its run queue, the figure
@@ -771,24 +821,24 @@ func scanPinVerdict(t *testing.T, world string, s scanSample, before, after, fir
 		tick = "PAST the tick: the leg owes a debounce"
 	}
 	if s.best < scanQuietLine {
-		t.Logf("the pin holds for the %s world: %s at best (mean %s) over 1,000 projects, under the quiet line of %s (a quarter of the sweep tick %s); the box read %s before the leg and %s after it", world, s.best, s.mean, scanQuietLine, defaultSweep, before, after)
+		t.Logf("the pin holds for the %s world: %s at best (mean %s) over 1,000 projects, under the quiet line of %s (%s of the sweep tick %s); the box read %s before the leg and %s after it", world, s.best, s.mean, scanQuietLine, scanQuietShare, defaultSweep, before, after)
 		return pinVerdict{}
 	}
 	if !before.quiet() || !after.quiet() {
-		return pinVerdict{skip: true, msg: fmt.Sprintf("under load, not asserted here: the %s world's discovery scan over 1,000 projects read %s at best (mean %s), past the quiet line of %s (a quarter of the sweep tick %s; %s); the box read %s before the leg and %s after it", world, s.best, s.mean, scanQuietLine, defaultSweep, tick, before, after)}
+		return pinVerdict{skip: true, msg: fmt.Sprintf("under load, not asserted here: the %s world's discovery scan over 1,000 projects read %s at best (mean %s), past the quiet line of %s (%s of the sweep tick %s; %s); the box read %s before the leg and %s after it", world, s.best, s.mean, scanQuietLine, scanQuietShare, defaultSweep, tick, before, after)}
 	}
 	if after.changedSince(first) {
-		return pinVerdict{skip: true, msg: fmt.Sprintf("the box changed under the leg, not asserted here: the %s world's discovery scan over 1,000 projects read %s at best (mean %s), past the quiet line of %s (a quarter of the sweep tick %s; %s); the probe read %s at the test's first reading and %s after the leg (a quarter slower or more), the box %s before the leg and %s after it", world, s.best, s.mean, scanQuietLine, defaultSweep, tick, first.probe.Round(time.Millisecond), after.probe.Round(time.Millisecond), before, after)}
+		return pinVerdict{skip: true, msg: fmt.Sprintf("the box changed under the leg, not asserted here: the %s world's discovery scan over 1,000 projects read %s at best (mean %s), past the quiet line of %s (%s of the sweep tick %s; %s); the probe read %s at the test's first reading and %s after the leg (a quarter slower or more), the box %s before the leg and %s after it", world, s.best, s.mean, scanQuietLine, scanQuietShare, defaultSweep, tick, first.probe.Round(time.Millisecond), after.probe.Round(time.Millisecond), before, after)}
 	}
 	second, last := again()
 	if second.best < scanQuietLine {
-		t.Logf("the %s world's first leg read %s at best, past the quiet line of %s (a quarter of the sweep tick); the leg once more, on a box quiet before and after, read %s at best (mean %s), under it: a burst the box's readings missed, not the scan. The pin holds by the second leg; both legs are on the record (the box read %s after it)", world, s.best, scanQuietLine, second.best, second.mean, last)
+		t.Logf("the %s world's first leg read %s at best, past the quiet line of %s (%s of the sweep tick); the leg once more, on a box quiet before and after, read %s at best (mean %s), under it: a burst the box's readings missed, not the scan. The pin holds by the second leg; both legs are on the record (the box read %s after it)", world, s.best, scanQuietLine, scanQuietShare, second.best, second.mean, last)
 		return pinVerdict{}
 	}
 	if !last.quiet() || last.changedSince(first) {
-		return pinVerdict{skip: true, msg: fmt.Sprintf("the box changed under the second leg, not asserted here: the %s world's discovery scan read %s at best, then %s at best over 1,000 projects, past the quiet line of %s (a quarter of the sweep tick %s); the box read %s before the first leg, %s after it and %s after the second (the probe %s at the test's first reading)", world, s.best, second.best, scanQuietLine, defaultSweep, before, after, last, first.probe.Round(time.Millisecond))}
+		return pinVerdict{skip: true, msg: fmt.Sprintf("the box changed under the second leg, not asserted here: the %s world's discovery scan read %s at best, then %s at best over 1,000 projects, past the quiet line of %s (%s of the sweep tick %s); the box read %s before the first leg, %s after it and %s after the second (the probe %s at the test's first reading)", world, s.best, second.best, scanQuietLine, scanQuietShare, defaultSweep, before, after, last, first.probe.Round(time.Millisecond))}
 	}
-	return pinVerdict{msg: fmt.Sprintf("on a quiet box, twice: the %s world's discovery scan over 1,000 projects read %s at best (mean %s), then %s at best (mean %s), past the quiet line of %s (a quarter of the sweep tick %s; %s): the scan ate the margin a loaded box needs (2026-11-28: 15.88 s at a load of 30); the box read %s before the first leg, %s after it and %s after the second", world, s.best, s.mean, second.best, second.mean, scanQuietLine, defaultSweep, tick, before, after, last)}
+	return pinVerdict{msg: fmt.Sprintf("on a quiet box, twice: the %s world's discovery scan over 1,000 projects read %s at best (mean %s), then %s at best (mean %s), past the quiet line of %s (%s of the sweep tick %s; %s): the scan ate the margin a loaded box needs (2026-11-28: 15.88 s at a load of 30); the box read %s before the first leg, %s after it and %s after the second", world, s.best, s.mean, second.best, second.mean, scanQuietLine, scanQuietShare, defaultSweep, tick, before, after, last)}
 }
 
 // TestSeedScanCostPerThousandProjects measures ONE seedScanProjects scan
@@ -976,7 +1026,7 @@ func TestSeedScanCostPerThousandProjects(t *testing.T) {
 		fmt.Sprintf("seedScanProjects over %d projects, SQLite (t.TempDir file db), steady state (no pending unit), warm:", n),
 		fmt.Sprintf("  stock world  (no stored policy; no unit):                 min %8s   mean %8s   per 1,000 projects", stock.best, stock.mean),
 		fmt.Sprintf("  plugin world (the type enabled, described; 3 units/project): min %8s   mean %8s   per 1,000 projects", pluginWorld.best, pluginWorld.mean),
-		fmt.Sprintf("  sweep tick cadence (defaultSweep, settings.go): %s; the quiet line a quiet box asserts (a quarter of it): %s", defaultSweep, scanQuietLine),
+		fmt.Sprintf("  sweep tick cadence (defaultSweep, settings.go): %s; the quiet line a quiet box asserts (%s of it: the quiet reading of record and a tenth): %s", defaultSweep, scanQuietShare, scanQuietLine),
 		fmt.Sprintf("  host load (1 min): %s; the probe: %s before, %s between the legs", load, before.probe.Round(time.Millisecond), middle.probe.Round(time.Millisecond)),
 	}
 	report := strings.Join(lines, "\n")

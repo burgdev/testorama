@@ -26,6 +26,12 @@ import (
 // every repeat in the batch is a map hit (the specimen: 802 results
 // over 145 distinct messages attempt 145 inserts, not 802).
 //
+// table is a CLOSED SET of two names ("messages", "traces"), chosen by
+// the switch below: the statement is written per case, so a name
+// outside the set errors before any statement runs and no caller can
+// carry an identifier into the SQL text (the gosec reading's note,
+// fix-lint-gosec task 9; the switch is fix-micro-2026-12-05, R5).
+//
 // created_at is stamped on INSERT (the GC grace window's clock —
 // migration 00050): ON CONFLICT DO NOTHING on a PRE-EXISTING row
 // leaves that row's original stamp untouched (its age is its true
@@ -35,6 +41,15 @@ import (
 // inserts and locks nothing; READ COMMITTED + a concurrent sweep was
 // the dangling-reference race the window closes).
 func (s *Service) textDictID(ctx context.Context, tx *sql.Tx, table, text string, memo map[string]bool) (string, error) {
+	var stmt string
+	switch table {
+	case "messages":
+		stmt = s.db.Rebind(`INSERT INTO messages (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`)
+	case "traces":
+		stmt = s.db.Rebind(`INSERT INTO traces (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`)
+	default:
+		return "", fmt.Errorf("text dictionary %q: not one of the two dictionaries (messages, traces)", table)
+	}
 	if text == "" {
 		return "", nil
 	}
@@ -42,9 +57,7 @@ func (s *Service) textDictID(ctx context.Context, tx *sql.Tx, table, text string
 	if memo[id] {
 		return id, nil
 	}
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO `+table+` (hash, text, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`),
-		id, text, nowMillis()); err != nil {
+	if _, err := tx.ExecContext(ctx, stmt, id, text, nowMillis()); err != nil {
 		return "", fmt.Errorf("%s dictionary insert: %w", table, err)
 	}
 	memo[id] = true
