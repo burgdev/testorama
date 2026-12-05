@@ -32,7 +32,8 @@ const typosCountScript = "../../scripts/typos-count.mjs"
 // "PROBE" in the text, as the real engine reports a misspelling
 // (`message`, `source: "typos"`). FAKE_MODE: "" = every open answered;
 // "partial" = only the first file's; "silent" = none.
-const fakeTyposLSP = `import fs from "node:fs";
+const fakeTyposLSP = `#!/usr/bin/env node
+import fs from "node:fs";
 const bt = String.fromCharCode(96); // the backtick the engine's messages quote a word with
 let buf = Buffer.alloc(0);
 const mode = process.env.FAKE_MODE ?? "";
@@ -123,7 +124,7 @@ func typosCountRepo(t *testing.T) (string, string, string) {
 	}
 	run("add", "a.md", "b.md", "c.md", "d.md")
 	fake := filepath.Join(t.TempDir(), "fake-typos-lsp.mjs")
-	if err := os.WriteFile(fake, []byte(fakeTyposLSP), 0o600); err != nil {
+	if err := os.WriteFile(fake, []byte(fakeTyposLSP), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return repo, fake, filepath.Join(t.TempDir(), "init.json")

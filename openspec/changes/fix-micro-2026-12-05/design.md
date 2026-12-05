@@ -54,8 +54,12 @@ is division. A regex is skipped by `scanRegex` (a class swallows a
 (`'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`) and four more
 (a brace in a class, a backtick in a regex, quotes in a class, a
 division that stays one); and the two real files: each yields the
-escaper's template as ONE literal, `'`, the interpolation, `'`. M6:
-the regex arm removed, reds every row but the division.
+escaper's template as ONE literal, `'`, the interpolation, `'`. What
+the arm gives back: at HEAD the two tokens swallowed 8,063 and 35,465
+bytes — each script's whole tail — so six live call sites after the
+escaper (one in ComposedResultDetail, five in CompareModeView) were
+never read; read now, all six are in the golden with their verbs. M6:
+the regex arm removed, reds every row but the divisions.
 
 ## R4 The sweep's two guards
 

@@ -62,15 +62,14 @@ const rootUri = pathToFileURL(root).href;
 
 // --- the binary -----------------------------------------------------------------
 function findBinary() {
-  const candidates = [opts["--binary"], process.env.TYPOS_LSP, path.join(os.homedir(), ".pi-lens", "bin", "typos-lsp")].filter(Boolean);
-  for (const c of candidates) {
-    try {
-      fs.accessSync(c, fs.constants.X_OK);
-      return c;
-    } catch {
-      // not there or not executable: the next candidate
-    }
+  // An explicit path (--binary, $TYPOS_LSP) is the operator's statement: it
+  // is taken when it exists, executable or not (the spawn reports a
+  // refusal); the discovered candidates must be executable.
+  for (const c of [opts["--binary"], process.env.TYPOS_LSP].filter(Boolean)) {
+    if (fs.existsSync(c)) return c;
   }
+  const managed = path.join(os.homedir(), ".pi-lens", "bin", "typos-lsp");
+  const candidates = fs.existsSync(managed) ? [managed] : [];
   const pathDirs = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
   for (const d of pathDirs) {
     const c = path.join(d, "typos-lsp");

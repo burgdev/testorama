@@ -30,9 +30,12 @@ half rides its own lane under the same change name and its own spec.
    skills' wording says the cap is the recipe's.
 3. The UI-paths reader's `lexBraced` skips strings but not regexes:
    the rsql escaper's `/'/g` inside an interpolation opens a string
-   that swallows the rest of the template (two inert tokens in
-   `web/src`: `ComposedResultDetail.vue`, `CompareModeView.vue`). The
-   lexer learns the regex literal; a table pins it.
+   that swallows the rest of the script (two inert tokens in `web/src`,
+   `ComposedResultDetail.vue` and `CompareModeView.vue` — and under
+   them SIX live call sites the contract test never read: one and
+   five `/api/v1` template literals after the escaper, all six in the
+   golden once read). The lexer learns the regex literal; a table pins
+   it, the two real files included.
 4. The rebind sweep reader's two unpinned guards (fix-server-red-set,
    F1's shadowing clause and F3's unexported-receiver condition): the
    per-package walk becomes a function a test can run over synthetic
