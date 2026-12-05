@@ -5970,3 +5970,28 @@ fingerprint placeholder). The code review on OPUS (the password path:
 security). Opus spec review dispatched (0eab1ed7). THE DISK: 165
 finished clones and stale Go scratch dirs removed (87.8 to 85.4
 percent; the battery's extracts guard at 90).
+
+## The server-battery spec: opus APPROVED-WITH-FOLDS, six (2026-12-05)
+
+OPUS (0eab1ed7; `_work/briefs/spec-review-server-battery-bound.round1.md`):
+the diagnosis holds (each dump lists one running test and 120, 100,
+101 and 66 paused parallel tests: every shard still in the serial
+phase; the 266 serial and 524 parallel tests add up; Tier 3 never sets
+the slow-list switch; the A/B logs as claimed, the gain understated);
+the SECURITY sound once F1 and F2 are folded (`testing.Testing()` is
+true only when `go test` builds the binary; the setter exported under
+`internal/`, a runtime check over a build tag; the 4-to-12 range can
+never raise the cost; no test loses a check; the seeded cost-4 hash
+REJECTED: unknown-account logins still compare against the timing
+dummy at 12, and users are created through the API); R1 confirmed (5
+DATA RACE reports at the snapshot after the unlock) and R2 confirmed.
+THE FOLDS: F1 a RULING FIX (the timing dummy derived once per process:
+the refusal after it would fail P2 or P3 and panic TestMain's restore:
+the dummy is RE-DERIVED whenever the cost in force changes, the restore
+never refused, both read race-free); F2 P5's scan excludes the
+setter's own file and the dogfood precedent corrected (auth becomes the
+first production package to link `testing`); F3 the rejected option
+recorded; F4 if T1 itself cuts: the change does not land as is (R1 and
+R2 alone, or the owner); F5 if R2's probe finds a leak the landing
+waits on the owner; F6 a citation. A fold lane applies the six; round 2
+on opus (F1 is logic).
