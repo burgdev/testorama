@@ -934,6 +934,38 @@ export const LAW_SCANS: Record<LawId, Law> = {
     }
     return out
   },
+
+  /** L37 — A FILLED PRIMARY NEVER WEARS THE INSET RING (openspec
+   *  fix-micro-2026-12-05; the plugin rules' UI review of record, round
+   *  6, Q1): `.tor-ring-inset` turns the global halo OFF and paints the
+   *  ring INSIDE the border box in --color-focus-ring, and the primary
+   *  button's fill is that token (brand.css: --color-intent-primary-bg
+   *  and the ring are teal-600 in light), so a focused
+   *  `tor-btn primary tor-ring-inset` showed nothing at all: eight
+   *  verbs shipped so. A static class attribute (class or
+   *  v-bind:class, any order, a multi-line value included) holding all
+   *  three tokens is the violation; the halo is a filled verb's ring. A
+   *  ghost or danger verb keeps its inset ring (its fill is not the
+   *  ring's colour). `:class` bindings are invisible (the template
+   *  laws' documented limit, L21's arm). Comments are blanked (L25's
+   *  reader): a commented-out example is not a pairing. */
+  L37: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (!src(file) || !(isVue(file) || isTs(file))) continue
+      const raw = content.split('\n')
+      const view = blankComments(file, content)
+      for (const m of view.matchAll(/(?<=^|\s)(v-bind:)?class\s*=\s*"([^"]*)"/g)) {
+        const tokens = m[2]!.split(/\s+/).filter(Boolean)
+        if (!tokens.includes('tor-btn') || !tokens.includes('primary') || !tokens.includes('tor-ring-inset')) continue
+        const line = view.slice(0, m.index).split('\n').length
+        if (!lineIsWaived(raw, line - 1, 'L37')) {
+          out.push({ file, line, text: `${m[1] ?? ''}class="${tokens.join(' ')}" — a filled primary never wears the inset ring` })
+        }
+      }
+    }
+    return out
+  },
 }
 
 // ── the page anatomy's laws (L26 to L36; add-ui-page-anatomy, design 3) ──
@@ -1836,8 +1868,9 @@ export function closeoutGaps(
   }
 }
 
-/** every law id, in order: the ratchet's (L1 to L25) and, beside them,
- *  the page anatomy's (L26 to L36, never inside the ratchet loop) */
+/** every law id, in order: the ratchet's (L1 to L25 and L37) and,
+ *  beside them, the page anatomy's (L26 to L36, never inside the
+ *  ratchet loop) */
 export { ANATOMY_LAW_IDS, LAW_IDS } from './laws'
 
 /** the id of any law the runner can run */

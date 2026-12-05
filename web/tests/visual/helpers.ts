@@ -100,9 +100,20 @@ export async function prepareView(
  * moves every data timestamp — these regions are masked so a fresh
  * seed still diffs clean. Relative-time elements are marked per view
  * by the specs; the shared set lives here.
- */
+ *
+ * THE BUILD STAMP (fix-micro-2026-12-05, the anatomy closeout's R2):
+ * the nav's build line and Settings' UI build stamp read the build's
+ * sha and time (`scripts/gen-web-buildinfo.sh`: every build differs),
+ * so a baseline carrying them paid a diff on every rebuild that sat
+ * under the threshold on some cells and over it on others. Masked by
+ * their testids: the rail's tail line (`NavInfoItem.vue`; the bottom
+ * sheet's tail row wears the same testid) and the About block's stamp
+ * (`SettingsView.vue`). */
 export const SHARED_MASKS = [
   // the live-update connection pill and every live dot: the dot's
   // presence/color follows SSE state, not the render under test
   '.tor-live-dot',
+  // the build stamp (see above)
+  '[data-testid="nav-info-text"]',
+  '[data-testid="about-ui-build"]',
 ]

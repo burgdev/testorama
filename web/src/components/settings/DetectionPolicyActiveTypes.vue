@@ -563,7 +563,7 @@ onMounted(arrive)
       <template #actions>
         <button
           type="submit"
-          class="tor-btn primary tor-ring-inset tor-hit"
+          class="tor-btn primary tor-hit"
           :disabled="pluginId.trim() === '' || !!pluginProblem"
           data-testid="detection-policy-plugin-add"
         >

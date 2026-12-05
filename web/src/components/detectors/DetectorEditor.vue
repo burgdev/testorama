@@ -1193,7 +1193,7 @@ onBeforeUnmount(() => seq++)
       </button>
       <button
         type="button"
-        class="tor-btn primary tor-ring-inset"
+        class="tor-btn primary"
         :disabled="!canSave"
         data-testid="detector-editor-save"
         @click="save()"

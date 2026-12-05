@@ -345,7 +345,7 @@ describe('the S7 closeout — the ratchets are empty and stay empty', () => {
   })
 })
 
-describe('the design-system law ratchet (L1–L25, §4.3)', () => {
+describe('the design-system law ratchet (L1–L25 and L37, §4.3)', () => {
   for (const law of LAW_IDS) {
     it(`${law}: the known lists are exactly the violators (shrink-only)`, () => {
       const actual = violationsOf(law, corpus, LAW_CTX)
@@ -491,9 +491,9 @@ describe('the anatomy laws, scoped to the migrated views (L26 to L36)', () => {
   const anatomyFiles: Files = new Map([...corpus].filter(([path]) => reach.inReach(path)))
   const ANATOMY_CTX: LawContext = { anatomy: { views: MIGRATED_VIEWS, inReachOf: reach.inReachOf } }
 
-  it('the registries: ANATOMY_LAW_IDS is L26 to L36, LAW_IDS stays L1 to L25, and the two never meet', () => {
+  it('the registries: ANATOMY_LAW_IDS is L26 to L36, LAW_IDS is L1 to L25 and L37 (the filled primary\'s ring, numbered after the anatomy took L26 to L36), and the two never meet', () => {
     expect(ANATOMY_LAW_IDS).toEqual(['L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36'])
-    expect(LAW_IDS).toEqual(Array.from({ length: 25 }, (_, i) => `L${i + 1}`))
+    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37'])
   })
 
   it('the reach is whole: every listed view has a zones.md block, and every rows file exists and sits in its view\'s reach', () => {

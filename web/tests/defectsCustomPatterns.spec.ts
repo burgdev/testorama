@@ -693,7 +693,7 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     await flushPromises()
   }
 
-  function mountSection(rows: CustomPattern[], opts: { profile?: Record<string, unknown>; accept?: () => unknown; acceptGone?: boolean; broad?: boolean } = {}) {
+  function mountSection(rows: CustomPattern[], opts: { profile?: Record<string, unknown>; accept?: () => unknown; acceptGone?: boolean; broad?: boolean; create?: CustomPattern } = {}) {
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore()
@@ -732,10 +732,24 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
         })
       if (/\/custom-patterns\/[^/]+\/backfill$/.test(path) && method === 'GET')
         return Promise.resolve({ data: { state: 'idle', total: 0, scanned: 0, attached: 0, customLinks: 0, startedAt: 0, finishedAt: 0 } })
-      // the human's edit (PATCH) answers the row as it stands
+      // the human's edit (PATCH) answers the row as it stands; a DELETE
+      // removes it from the state (the next read lists it gone)
       if (/\/custom-patterns\/[^/]+$/.test(path) && method === 'PATCH') {
         const id = path.split('/').at(-1)!
         return Promise.resolve({ data: state.find((r) => r.id === id) })
+      }
+      if (/\/custom-patterns\/[^/]+$/.test(path) && method === 'DELETE') {
+        const id = path.split('/').at(-1)!
+        const i = state.findIndex((r) => r.id === id)
+        if (i >= 0) state.splice(i, 1)
+        return Promise.resolve({ data: {} })
+      }
+      // a create lands: the state grows by the created row, which the
+      // answer names (the list re-read lists it)
+      if (path.endsWith('/custom-patterns') && method === 'POST') {
+        const made = opts.create ?? row()
+        state.push(made)
+        return Promise.resolve({ data: made })
       }
       return Promise.resolve({ data: {} })
     })
@@ -1259,6 +1273,119 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     await flushPromises()
     expect(w.find('[data-testid="custom-patterns-edit-editor"]').exists()).toBe(false)
     expect(document.activeElement).toBe(edit().element)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  // ── THE MICRO (fix-micro-2026-12-05): the create editor's focus law (Q2
+  // of the UI review of record, round 6), the delete strip's return and
+  // the toggle after a confirmed delete (sonnet's N1), and the message
+  // field under a verb gone disabled (N2). The reader sits on the
+  // control they act on, as in a browser: focus is placed before the
+  // activation, so a body-drop shows ───────────────────────────────────
+
+  it('THE MICRO (Q2): the create editor opens with focus on its MESSAGE FIELD; Cancel returns focus to New (never the body)', async () => {
+    const w = await mountSection([row()])
+    const neu = () => w.find('[data-testid="custom-patterns-new"]')
+    ;(neu().element as HTMLButtonElement).focus()
+    expect(document.activeElement).toBe(neu().element)
+    await neu().trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-create-editor"]').exists()).toBe(true)
+    expect(neu().exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-msg-input"]').element)
+    const cancel = w.find('[data-testid="custom-pattern-cancel"]')
+    ;(cancel.element as HTMLButtonElement).focus()
+    await cancel.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-create-editor"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(neu().element)
+    expect(calls().some((c) => c.method === 'POST')).toBe(false)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('THE MICRO (Q2, the third path): a landed create lands focus on the created rule’s Edit in the main list (never the body)', async () => {
+    const created = row({ id: 'pat_01NEW0000', messageRe: '^fresh$' })
+    const w = await mountSection([row()], { create: created })
+    await w.find('[data-testid="custom-patterns-new"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-msg-input"]').setValue('^fresh$')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    const ok = w.find('[data-testid="custom-pattern-save-confirm-ok"]')
+    expect(ok.exists()).toBe(true)
+    ;(ok.element as HTMLButtonElement).focus()
+    await ok.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-create-editor"]').exists()).toBe(false)
+    expect(w.find('[data-testid="custom-patterns-row-pat_01NEW0000"]').exists()).toBe(true)
+    expect(calls().filter((c) => c.method === 'POST' && c.path.endsWith('/custom-patterns'))).toHaveLength(1)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-patterns-edit-pat_01NEW0000"]').element)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('THE MICRO (N1): Cancel and Escape on the DELETE confirm return focus to the Delete verb that armed it; a confirmed delete lands focus on the section’s toggle (never the body)', async () => {
+    const w = await mountSection([row()])
+    await w.find('[data-testid="custom-patterns-edit-pat_01TEST"]').trigger('click')
+    await flushPromises()
+    const del = () => w.find('[data-testid="custom-pattern-delete"]')
+    for (const how of ['cancel', 'escape'] as const) {
+      await del().trigger('click')
+      await flushPromises()
+      const strip = w.find('[data-testid="custom-pattern-delete-confirm"]')
+      expect(strip.exists()).toBe(true)
+      const where = how === 'cancel' ? strip.find('[data-strip-cancel]') : strip
+      ;(where.element as HTMLElement).focus()
+      expect(document.activeElement).toBe(where.element)
+      if (how === 'cancel') await where.trigger('click')
+      else await where.trigger('keydown', { key: 'Escape' })
+      await flushPromises()
+      expect(w.find('[data-testid="custom-pattern-delete-confirm"]').exists()).toBe(false)
+      expect(document.activeElement).toBe(del().element)
+    }
+    // confirmed: the row leaves the list, its editor with it
+    await del().trigger('click')
+    await flushPromises()
+    const ok = w.find('[data-testid="custom-pattern-delete-confirm-ok"]')
+    ;(ok.element as HTMLButtonElement).focus()
+    await ok.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-row-pat_01TEST"]').exists()).toBe(false)
+    expect(calls().filter((c) => c.method === 'DELETE')).toHaveLength(1)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-patterns-toggle"]').element)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('THE MICRO (N2): a save confirm armed, then the draft back to the row’s own shape (not dirty; the checked answer not stale, so the strip stays and its verb reads disabled): Cancel lands focus on the MESSAGE FIELD, never the body', async () => {
+    const w = await mountSection([row({ priority: 3 })])
+    await w.find('[data-testid="custom-patterns-edit-pat_01TEST"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-rule-priority"]').setValue('5')
+    await flushPromises()
+    const saveBtn = (): HTMLButtonElement => w.find('[data-testid="custom-pattern-save"]').element as HTMLButtonElement
+    expect(saveBtn().disabled).toBe(false)
+    await w.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    const strip = w.find('[data-testid="custom-pattern-save-confirm"]')
+    expect(strip.exists()).toBe(true)
+    // the 2x2 block is still live under the strip: the priority returns to the row's
+    await w.find('[data-testid="custom-rule-priority"]').setValue('3')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-pattern-save-confirm"]').exists()).toBe(true)
+    expect((w.find('[data-testid="custom-pattern-save-confirm-ok"]').element as HTMLButtonElement).disabled).toBe(true)
+    const cancel = strip.find('[data-strip-cancel]')
+    ;(cancel.element as HTMLButtonElement).focus()
+    expect(document.activeElement).toBe(cancel.element)
+    await cancel.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-pattern-save-confirm"]').exists()).toBe(false)
+    expect(saveBtn().disabled).toBe(true)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-msg-input"]').element)
+    expect(calls().some((c) => c.method === 'PATCH')).toBe(false)
     w.unmount()
     document.body.innerHTML = ''
   })

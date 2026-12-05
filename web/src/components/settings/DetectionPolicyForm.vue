@@ -570,7 +570,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         <button
           v-if="rewriteRecipe && canEdit"
           type="button"
-          class="tor-btn primary tor-ring-inset tor-hit"
+          class="tor-btn primary tor-hit"
           data-testid="detection-policy-rewrite"
           @click="rewriteOpen = true"
         >
@@ -873,7 +873,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         </button>
         <button
           type="button"
-          class="tor-btn primary tor-ring-inset tor-hit"
+          class="tor-btn primary tor-hit"
           data-testid="detection-policy-stop-ok"
           @click="stopOverriding"
         >
@@ -940,7 +940,7 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
         </button>
         <button
           type="button"
-          class="tor-btn primary tor-ring-inset tor-hit"
+          class="tor-btn primary tor-hit"
           :disabled="rewriteBusy"
           data-testid="detection-policy-rewrite-ok"
           @click="confirmRewrite"

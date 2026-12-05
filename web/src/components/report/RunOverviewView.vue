@@ -18,6 +18,7 @@ import { absTime, humanDuration } from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { useViewport } from '@/lib/viewport'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
@@ -32,6 +33,7 @@ const router = useRouter()
 const { projectParams } = useSpaceNav()
 const { resolved } = useTheme()
 const { chartTheme } = useChartTheme()
+const { compact } = useViewport()
 
 const props = defineProps<{
   project: string
@@ -71,7 +73,27 @@ const trendOption = computed(() => {
   // mount's option build owns the §6.4 contract too — a builder whose
   // mock (or future refactor) drops the spread must not put the trend
   // chart back on ECharts' 1000ms default.
-  return { textStyle: { ...CHART_TEXT_STYLE }, ...chartAnim(), ...verdictTrendOption(trendPoints.value, { scheme: resolved.value, widthPx: trendWidth.value }) }
+  //
+  // THE COMPACT TIER HAS NO LEGEND (fix-micro-2026-12-05; the report
+  // head's UI review of record, P2-2): inside the run-summary sheet's
+  // ~300px body the five verdict words wrap and the second row painted
+  // over the plot's top y-axis label. The builder's own hide mode drops
+  // the block (the chart language's legend rule; the dashboards' compact
+  // law for the same builder): the run-totals card above the trend is
+  // the colour key, the tap tooltip lists every series with its colour.
+  // NOT `compact` in the context: that is the whole compact chart law,
+  // whose label budget would cut the sheet's one full run label down to
+  // two slot-width stubs. NOT a measured width threshold: a number tuned
+  // to one font and five words is no token. The x labels do not move.
+  return {
+    textStyle: { ...CHART_TEXT_STYLE },
+    ...chartAnim(),
+    ...verdictTrendOption(trendPoints.value, {
+      scheme: resolved.value,
+      widthPx: trendWidth.value,
+      display: compact.value ? { legend: 'hide' } : undefined,
+    }),
+  }
 })
 
 async function load() {
@@ -301,8 +323,13 @@ const durationText = computed(() => {
           class="ov-card ov-trend"
         >
           <h2>Trend</h2>
+          <!-- KEYED BY THE TIER: ECharts merges a new option into the
+               old one, so a legend already drawn would outlive the
+               option that dropped it (a window narrowed across 640 with
+               the sheet open); the flip re-mounts the chart clean -->
           <VChart
             v-if="trendOption"
+            :key="compact ? 'trend-compact' : 'trend-wide'"
             :option="trendOption"
             :theme="chartTheme"
             autoresize

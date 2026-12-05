@@ -205,7 +205,7 @@ function followUpLine(): string {
       <button
         v-if="!result"
         type="button"
-        class="tor-btn primary tor-ring-inset"
+        class="tor-btn primary"
         :disabled="busy || !row"
         data-testid="detector-activate-ok"
         @click="confirm()"

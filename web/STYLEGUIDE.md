@@ -36,7 +36,10 @@ are `TorListRow` and no host sets a row's height (L30), a
 count line comes from the header's `count` prop (L34), one
 `TorEmptyState` per pane and no prose empty paragraph (L35), and the
 status word is the lowercase palette word outside the two named parity
-sites (L36).
+sites (L36). L37 (fix-micro-2026-12-05) is back inside the ratchet loop,
+corpus-wide: a filled `tor-btn primary` never pairs with
+`.tor-ring-inset` (the inset ring is the ring colour inside a fill of
+the same colour; the global halo is a filled verb's ring).
 
 ## The tier model (one direction of dependency)
 
@@ -277,7 +280,8 @@ section for the living FLIP / expand / reveal demos.
   tap and a keyboard equivalent.
 - Focus ring everywhere: the global 1px/2px outline (candidate D);
   rows and tabs inside scrollers use `.tor-ring-inset` (L14 — no
-  component writes its own focus ring).
+  component writes its own focus ring); a filled `tor-btn primary`
+  never wears it (L37 — the halo is its ring).
 - Status never by color alone; every chip/dot carries its label.
 - Breakpoints **640** and **1023** only (L8).
 - i18n and RTL are out of scope: English-only, LTR; primitives use

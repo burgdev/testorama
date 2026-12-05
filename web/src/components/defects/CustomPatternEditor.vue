@@ -211,13 +211,21 @@ const deleteBtn = ref<HTMLButtonElement | null>(null)
  *  focus to the body): the strip closes and the verb that armed it
  *  takes focus back, the commit verb for the save and breadth strips
  *  (both are armed from it), Delete for the delete strip. A success
- *  never calls it: the section owns focus after a landed save. */
+ *  never calls it: the section owns focus after a landed save.
+ *  A DISABLED verb cannot take focus (focus() is a no-op on it, and the
+ *  strip that held focus is gone: the body again; sonnet's review of
+ *  record, round 6, N2): the draft can turn unsavable under an armed
+ *  strip without going stale (the 2x2 block put back to the row's own
+ *  shape: not dirty, the checked answer not stale), so the message
+ *  field takes focus instead. */
 async function cancelStrip(which: 'save' | 'breadth' | 'delete') {
   if (which === 'delete') deleteArmed.value = false
   else if (which === 'breadth') breadthArmed.value = false
   else saveArmed.value = false
   await nextTick()
-  ;(which === 'delete' ? deleteBtn : commitBtn).value?.focus({ preventScroll: true })
+  const verb = (which === 'delete' ? deleteBtn : commitBtn).value
+  if (verb && !verb.disabled) verb.focus({ preventScroll: true })
+  else msgField.value?.focus()
 }
 
 /** is the armed answer for THIS draft? (the stale gate's law) */

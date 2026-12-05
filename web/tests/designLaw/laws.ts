@@ -47,16 +47,29 @@
  *   L35  one TorEmptyState per pane root, no prose empty paragraph
  *   L36  the status word's case (no text-transform capitalize outside
  *        the two parity files and the licensed plane chip)
+ *
+ * L37 is the filled primary's ring (openspec fix-micro-2026-12-05,
+ * the plugin rules' UI review of record, round 6, Q1). It numbered
+ * after the anatomy's laws because they had taken L26 to L36, but it
+ * sits IN the ratchet loop with L1 to L25, corpus-wide, its known
+ * lists empty by construction:
+ *   L37  A FILLED PRIMARY NEVER WEARS THE INSET RING — no element
+ *        carries `tor-btn`, `primary` and `tor-ring-inset` in one
+ *        static class attribute (the inset ring is the ring colour
+ *        painted inside the border box, and the primary fill is that
+ *        same token: the focused verb showed nothing at all)
  */
 export type LawId =
   | 'L1' | 'L2' | 'L3' | 'L4' | 'L5' | 'L6' | 'L7' | 'L8' | 'L9' | 'L10'
   | 'L11' | 'L12' | 'L13' | 'L14' | 'L15' | 'L16' | 'L17' | 'L18' | 'L19' | 'L20'
-  | 'L21' | 'L22' | 'L23' | 'L24' | 'L25'
+  | 'L21' | 'L22' | 'L23' | 'L24' | 'L25' | 'L37'
 
 export const LAW_IDS: LawId[] = [
   'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10',
   'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20',
   'L21', 'L22', 'L23', 'L24', 'L25',
+  // L26 to L36 are the anatomy's (ANATOMY_LAW_IDS below, beside this loop)
+  'L37',
 ]
 
 /** the page anatomy's laws (add-ui-page-anatomy, design 0's table: the

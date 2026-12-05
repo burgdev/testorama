@@ -443,6 +443,50 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     expectClean('L25', files)
   })
 
+  it('L37: a filled primary never wears the inset ring (tor-btn + primary + tor-ring-inset on one static class attribute, any order, a multi-line value included); the ghost, the danger and the primary without the ring pass; a commented-out example and a reasoned marker never list', () => {
+    const files = pair(
+      [
+        '<template>',
+        '  <button class="tor-btn primary tor-ring-inset">Save</button>',
+        '  <button class="tor-btn tor-ring-inset small primary tor-hit">Add</button>',
+        '  <button',
+        '    v-bind:class="tor-btn',
+        '      primary',
+        '      tor-ring-inset"',
+    '  >X</button>',
+        '  <!-- <button class="tor-btn primary tor-ring-inset">commented out</button> -->',
+        '  <button class="tor-btn primary">Ok</button>',
+        '  <button class="tor-btn ghost small tor-ring-inset">Ghost</button>',
+        '  <button class="tor-btn danger tor-ring-inset">Danger</button>',
+        '  <button class="tab primary tor-ring-inset">Not a tor-btn</button>',
+        '  <button class="tor-btn tor-ring-inset" :class="{ primary: on }">A binding is invisible</button>',
+        '</template>',
+      ].join('\n'),
+      [
+        '<template>',
+        '  <button class="tor-btn primary tor-hit">Save</button>',
+        '  <button class="tor-btn ghost small tor-ring-inset">Cancel</button>',
+        '</template>',
+      ].join('\n'),
+    )
+    const hits = runLaw('L37', files)
+    // the attribute's own line: the multi-line value is named where it opens (line 5)
+    expect(hits.map((h) => h.line)).toEqual([2, 3, 5])
+    expect(hits.map((h) => h.text)).toEqual([
+      'class="tor-btn primary tor-ring-inset" — a filled primary never wears the inset ring',
+      'class="tor-btn tor-ring-inset small primary tor-hit" — a filled primary never wears the inset ring',
+      'v-bind:class="tor-btn primary tor-ring-inset" — a filled primary never wears the inset ring',
+    ])
+    expect(hits.every((h) => h.file === V)).toBe(true)
+    expectClean('L37', files)
+    // the waiver is the ratchet's: a reasoned marker on the same or the previous line counts, never lists
+    const waived = new Map<string, string>([
+      ['web/src/fixture/waived.vue', '<button class="tor-btn primary tor-ring-inset">X</button> <!-- design-law-ok L37: a recorded ruling names this site -->'],
+      ['web/src/fixture/short.vue', '<button class="tor-btn primary tor-ring-inset">X</button> <!-- design-law-ok L37: no -->'],
+    ])
+    expect(runLaw('L37', waived).map((h) => h.file)).toEqual(['web/src/fixture/short.vue'])
+  })
+
   it('THE WAIVER: a reasoned inline marker counts, never lists; a short reason does not count', () => {
     const files = new Map<string, string>([
       // same-line waiver with a real reason (>=12 chars after the colon)
@@ -506,9 +550,9 @@ describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed 
     runLaw(law, files, true, ctx).map((h) => `${h.file}:${h.line} ${h.text}`)
   const both = (inView: string, inZone: string): Files => new Map([[VIEW, sfc(inView)], [ZONE, sfc(inZone)]])
 
-  it('the registries: ANATOMY_LAW_IDS is L26 to L36 beside a LAW_IDS that stays L1 to L25, and every anatomy id has a scan', () => {
+  it('the registries: ANATOMY_LAW_IDS is L26 to L36 beside a LAW_IDS that is L1 to L25 and L37 (the filled primary\'s ring sits in the ratchet loop, numbered after the anatomy), and every anatomy id has a scan', () => {
     expect(ANATOMY_LAW_IDS).toEqual(['L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36'])
-    expect(LAW_IDS).toEqual(Array.from({ length: 25 }, (_, i) => `L${i + 1}`))
+    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37'])
     expect(LAW_IDS.filter((l) => ANATOMY_LAW_IDS.includes(l as AnatomyLawId))).toEqual([])
     for (const law of ANATOMY_LAW_IDS) {
       expect(() => runLaw(law, new Map(), true, anatomyOf([])), law).not.toThrow()

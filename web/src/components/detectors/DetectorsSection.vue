@@ -395,7 +395,7 @@ function onActivated(): void {
           v-if="authorable.length"
           ref="newBtnEl"
           type="button"
-          class="tor-btn primary tor-ring-inset"
+          class="tor-btn primary"
           :disabled="off"
           data-testid="detectors-new"
           @click="startCreate()"

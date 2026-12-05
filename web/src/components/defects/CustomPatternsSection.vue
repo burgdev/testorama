@@ -284,10 +284,24 @@ const toggleArmed = ref('')
 /** the row-level edit editor's row */
 const editing = computed(() => rows.value.find((r) => r.id === editingId.value) ?? null)
 
-function startCreate() {
+/** THE CREATE VERB'S FOCUS LAW (fix-micro-2026-12-05; the plugin
+ *  rules' UI review of record, round 6, Q2: the item-8 law applied to
+ *  New): the v-if swap drops the clicked New button, so the editor's
+ *  MESSAGE FIELD takes focus once it is mounted (it dropped to the
+ *  body). */
+async function startCreate() {
   creating.value = true
   editingId.value = ''
   acceptingId.value = ''
+  await nextTick()
+  focusIn('[data-testid="custom-patterns-create-editor"] [data-testid="custom-pattern-msg-input"]')
+}
+
+/** Cancel in the create editor: New takes focus back (the editor's
+ *  v-if re-mounted it) */
+function cancelCreate() {
+  creating.value = false
+  void nextTick(() => focusIn('[data-testid="custom-patterns-new"]'))
 }
 
 /** THE HUMAN EDIT VERB'S FOCUS LAW (the UI review of record, round 3's
@@ -353,10 +367,14 @@ function focusAfterLeave(id: string, before: readonly string[]): void {
 /** a save landed (a create, an edit or an accept): the list re-reads; an
  *  accept's row left the group, so focus follows the law above once the
  *  re-read settled (before it, the row's Accept would take focus and drop
- *  to the body again when the re-read unmounts it) */
+ *  to the body again when the re-read unmounts it). A landed CREATE
+ *  follows the accept law's last step (the same micro change): the
+ *  created rule's Edit in the main list, else New (the strip's verb
+ *  went with the editor: never the body). */
 async function onSaved(landed: CustomPattern) {
   const left = landed.id === acceptingId.value ? landed.id : ''
   const edited = landed.id === editingId.value ? landed.id : ''
+  const created = creating.value ? landed.id : ''
   const before = proposals.value.map((r) => r.id)
   editingId.value = ''
   acceptingId.value = ''
@@ -365,6 +383,7 @@ async function onSaved(landed: CustomPattern) {
   await nextTick()
   if (left) focusAfterLeave(left, before)
   else if (edited) focusIn(`[data-testid="custom-patterns-edit-${edited}"]`)
+  else if (created && !focusIn(`[data-testid="custom-patterns-edit-${created}"]`)) focusIn('[data-testid="custom-patterns-new"]')
 }
 
 async function onDeleted() {
@@ -898,7 +917,7 @@ function pairWords(row: CustomPattern): string {
           :project="project"
           data-testid="custom-patterns-create-editor"
           @saved="onSaved"
-          @cancel="creating = false"
+          @cancel="cancelCreate"
         />
 
         <!-- 2. THE PROPOSALS, GROUPED BY PLUGIN (the master's ruling on the
