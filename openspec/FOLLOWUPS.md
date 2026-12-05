@@ -6086,3 +6086,14 @@ server-battery fix's proof run now (alone; PROOF-DONE at its end), then
 the held pair re-run on the tip with the db row (HELD-DONE), then the
 micros' heavy gates, the manifest's reasons, task 8's landing and the
 archives.
+
+## Heartbeat 17:07 (2026-12-05): the proof run in its eighteenth minute
+
+Running (mine): the server-battery implementation's T1 (four server
+shards at -race since 16:48:46, each 185 to 266 percent CPU: the load
+26 is mostly them), the readings lane (waiting on PROOF-DONE for the
+held pair's re-run), the two micros (the tooling half's report written;
+both hold their heavy gates for HELD-DONE). Landed since the last
+board beat: internal/db's heavy row (07640f57). The shards' logs fill
+at their end; the alarm falls due at 17:08:46. The tree clean and
+pushed; the demo 200.
