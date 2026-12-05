@@ -11,13 +11,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
+import { waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
-vi.mock('@/api/client', () => ({
+// the tree levels read through swrApi (lib/reportCache.ts:97), which
+// builds its cache key with the client's own buildUrl: the mock keeps the
+// real module and replaces only `api`
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/client')>()),
   api: (...a: unknown[]) => apiMock(...a),
 }))
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
+const { useAuthStore } = await import('@/stores/auth')
+const { usePrefsStore } = await import('@/stores/prefs')
 const ResultsTreeSidebar = (await import('@/components/report/ResultsTreeSidebar.vue')).default
 const ReportDefaultsForm = (await import('@/components/settings/ReportDefaultsForm.vue')).default
 
@@ -78,15 +85,48 @@ function mountSidebar() {
   return mount(ResultsTreeSidebar, { props: { project: 'demo', testrunId: 'r1' }, attachTo: document.body })
 }
 
+/** the tree levels are fetched under the grouper the sidebar settled on:
+ *  the fetch rides the groupings + report settings + prefs settle
+ *  (ResultsTreeSidebar.vue fetchGroupings), so the spec WAITS for the
+ *  call, never for a flush count */
+async function treeFetchedBy(groupBy: string) {
+  await waitForFact(`the tree levels are fetched with group_by=${groupBy}`, () => {
+    expect(apiMock).toHaveBeenCalledWith(
+      expect.stringContaining('/results/tree'),
+      expect.objectContaining({ params: expect.objectContaining({ group_by: groupBy }) }),
+    )
+  })
+}
+
+/** a group-by menu item: the popover teleports out of the wrapper
+ *  (ResultsTreeSidebar.vue:1206 TorPopover), so it is read from the document */
+function menuItem(testid: string): HTMLElement {
+  const el = document.querySelector<HTMLElement>(`[data-testid="${testid}"]`)
+  if (!el) throw new Error(`no menu item ${testid}`)
+  return el
+}
+
 /** the dropdown's rendered options, in order */
 async function menuLabels(w: VueWrapper) {
   await w.findAll('[data-testid="tree-group-by"]')[0]!.trigger('click')
   await flushPromises()
-  return w.findAll('.tree-menu-item-label').map((el) => el.text())
+  // the menu rides TorPopover (ResultsTreeSidebar.vue:1206-1211): its list
+  // TELEPORTS to the layer root on <body>, outside the wrapper's subtree
+  return [...document.querySelectorAll('.tree-menu-item-label')].map((el) => el.textContent?.trim() ?? '')
 }
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  // THE REMEMBERED CHOICE RIDES THE ONE PREFS STORE (ResultsTreeSidebar.vue
+  // fetchGroupings, :913-925: `usePrefsStore().whenSettled()`), which PARKS
+  // while the auth probe is 'loading' (stores/prefs.ts:388-394) and writes
+  // the account plane (PUT /api/v1/me/prefs) only for a signed-in owner:
+  // the spec's world is a signed-in user (the prefsStore.spec boot shape)
+  localStorage.clear()
+  const auth = useAuthStore()
+  auth.status = 'user'
+  auth.profile = { user: { id: 'u1', login: 'ada', display_name: 'Ada', is_admin: false } } as never
+  usePrefsStore().reboot()
   vi.clearAllMocks()
   Element.prototype.scrollTo = () => {}
   sessionStorage.clear()
@@ -96,31 +136,18 @@ afterEach(() => {
 })
 
 describe('the sidebar tabs come from the tree API (one source)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 110):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected [] to deeply equal [ 'Suites' ], cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('default: exactly one tab, Suites — no phantom tabs (no Flat unless offered)', async () => {
+  it('default: exactly one tab, Suites — no phantom tabs (no Flat unless offered)', async () => {
     stubApi({})
     const w = mountSidebar()
     await flushPromises()
     const labels = await menuLabels(w)
     expect(labels.filter((l) => !l.includes('Custom'))).toEqual(['Suites'])
     // and the tree loads under the suite grouper
-    expect(apiMock).toHaveBeenCalledWith(
-      expect.stringContaining('/results/tree'),
-      expect.objectContaining({ params: expect.objectContaining({ group_by: 'suite' }) }),
-    )
+    await treeFetchedBy('suite')
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 111):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected [] to deeply equal [ 'Flat', 'Suites' ], cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('offerFlat pins the Flat entry FIRST, always — even under the hide-all', async () => {
+  it('offerFlat pins the Flat entry FIRST, always — even under the hide-all', async () => {
     stubApi({})
     const w = mount(ResultsTreeSidebar, {
       props: { project: 'demo', testrunId: 'r1', offerFlat: true },
@@ -143,12 +170,7 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w2.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 112):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('picking Flat switches mode: no tree refetch, group-by announces flat, the pref persists', async () => {
+  it('picking Flat switches mode: no tree refetch, group-by announces flat, the pref persists', async () => {
     stubApi({})
     const events: string[] = []
     const w = mount(ResultsTreeSidebar, {
@@ -159,7 +181,7 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     const treeCallsBefore = apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree')).length
     await w.findAll('[data-testid="tree-group-by"]')[0]!.trigger('click')
     await flushPromises()
-    await w.find('[data-testid="tree-group-flat"]').trigger('click')
+    menuItem('tree-group-flat').click()
     await flushPromises()
     expect(events.at(-1)).toBe('flat')
     // flat is a MODE, not a grouper: the tree is never fetched with it
@@ -167,19 +189,18 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     expect(treeCallsAfter).toBe(treeCallsBefore)
     // the durable remember-last landed on the user-pref plane as ONE
     // PER-PROJECT MAP (a pick in project A never overwrites project B)
-    expect(apiMock).toHaveBeenCalledWith(
-      '/api/v1/me/prefs',
-      expect.objectContaining({ method: 'PUT', body: { values: { grouping_last: { demo: 'flat' } } } }),
-    )
+    // (the prefs store coalesces writes in a 400 ms window, stores/prefs.ts
+    // flush: the spec WAITS for the PUT, never for a flush count)
+    await waitForFact('the pick PUT to the user-pref plane as one per-project map', () => {
+      expect(apiMock).toHaveBeenCalledWith(
+        '/api/v1/me/prefs',
+        expect.objectContaining({ method: 'PUT', body: { values: { grouping_last: { demo: 'flat' } } } }),
+      )
+    })
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 113):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected "vi.fn()" to be called with arguments: [ …(2) ], cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the remembered choice restores DURABLY from the user-pref plane (across sessions)', async () => {
+  it('the remembered choice restores DURABLY from the user-pref plane (across sessions)', async () => {
     sessionStorage.clear() // no session mirror — only the durable pref
     stubApi({
       groupings: { data: [
@@ -190,19 +211,11 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     })
     const w = mountSidebar()
     await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith(
-      expect.stringContaining('/results/tree'),
-      expect.objectContaining({ params: expect.objectContaining({ group_by: 'behaviors' }) }),
-    )
+    await treeFetchedBy('behaviors')
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 114):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the SESSION pick beats a stale durable pref (a failed PUT must not strand the old choice)', async () => {
+  it('the SESSION pick beats a stale durable pref (a failed PUT must not strand the old choice)', async () => {
     sessionStorage.clear()
     const TWO_TABS = {
       groupings: { data: [
@@ -215,7 +228,7 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     await flushPromises()
     await first.findAll('[data-testid="tree-group-by"]')[0]!.trigger('click')
     await flushPromises()
-    await first.find('[data-testid="tree-group-behaviors"]').trigger('click')
+    menuItem('tree-group-behaviors').click()
     await flushPromises()
     first.unmount()
     // the durable map still holds the stale value (the PUT "failed" —
@@ -229,19 +242,11 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     })
     const second = mountSidebar()
     await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith(
-      expect.stringContaining('/results/tree'),
-      expect.objectContaining({ params: expect.objectContaining({ group_by: 'behaviors' }) }),
-    )
+    await treeFetchedBy('behaviors')
     second.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 115):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected "vi.fn()" to be called with arguments: [ …(2) ], cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a HIDDEN remembered tab falls back to the FIRST VISIBLE grouping — not the project default (default ≠ first tab)', async () => {
+  it('a HIDDEN remembered tab falls back to the FIRST VISIBLE grouping — not the project default (default ≠ first tab)', async () => {
     sessionStorage.clear()
     // remembered packages (hidden — not offered); first visible = suite;
     // the project default is behaviors: the fix-round law says FIRST
@@ -256,19 +261,11 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     })
     const w = mountSidebar()
     await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith(
-      expect.stringContaining('/results/tree'),
-      expect.objectContaining({ params: expect.objectContaining({ group_by: 'suite' }) }),
-    )
+    await treeFetchedBy('suite')
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 116):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected [] to deeply equal [ 'Behaviors', 'Suites' ], cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the setting\u2019s order renders verbatim (behaviors before suites)', async () => {
+  it('the setting\u2019s order renders verbatim (behaviors before suites)', async () => {
     stubApi({ groupings: { data: [
       { key: 'behaviors', label: 'Behaviors' },
       { key: 'suite', label: 'Suites' },
@@ -282,12 +279,7 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 117):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected "vi.fn()" to be called with arguments: [ …(2) ], cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the project\u2019s default group_by picks the opening tab (when in the list)', async () => {
+  it('the project\u2019s default group_by picks the opening tab (when in the list)', async () => {
     stubApi({
       groupings: { data: [
         { key: 'suite', label: 'Suites' },
@@ -297,38 +289,22 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     })
     const w = mountSidebar()
     await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith(
-      expect.stringContaining('/results/tree'),
-      expect.objectContaining({ params: expect.objectContaining({ group_by: 'behaviors' }) }),
-    )
+    await treeFetchedBy('behaviors')
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 118):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected "vi.fn()" to be called with arguments: [ …(2) ], cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a default OUTSIDE the tab list never applies (no phantom tab renders)', async () => {
+  it('a default OUTSIDE the tab list never applies (no phantom tab renders)', async () => {
     stubApi({
       groupings: { data: [{ key: 'suite', label: 'Suites' }] },
       reportSettings: { data: { defaultGroupBy: 'file' } },
     })
     const w = mountSidebar()
     await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith(
-      expect.stringContaining('/results/tree'),
-      expect.objectContaining({ params: expect.objectContaining({ group_by: 'suite' }) }),
-    )
+    await treeFetchedBy('suite')
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 119):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the session pick survives a remount and outranks the project default', async () => {
+  it('the session pick survives a remount and outranks the project default', async () => {
     stubApi({
       groupings: { data: [
         { key: 'suite', label: 'Suites' },
@@ -340,7 +316,7 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     await flushPromises()
     await w.findAll('[data-testid="tree-group-by"]')[0]!.trigger('click')
     await flushPromises()
-    await w.find('[data-testid="tree-group-behaviors"]').trigger('click')
+    menuItem('tree-group-behaviors').click()
     await flushPromises()
     expect(sessionStorage.getItem('tor.tree.groupBy:demo')).toBe('behaviors')
     w.unmount()
@@ -354,19 +330,11 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     })
     const w2 = mountSidebar()
     await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith(
-      expect.stringContaining('/results/tree'),
-      expect.objectContaining({ params: expect.objectContaining({ group_by: 'behaviors' }) }),
-    )
+    await treeFetchedBy('behaviors')
     w2.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 120):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected [] to deeply equal [ 'Suites' ], cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a non-array groupings payload (old mock/endpoint drift) keeps the Suites floor', async () => {
+  it('a non-array groupings payload (old mock/endpoint drift) keeps the Suites floor', async () => {
     stubApi({ groupings: { data: {} } })
     const w = mountSidebar()
     await flushPromises()
@@ -442,12 +410,7 @@ describe('ReportDefaultsForm surfaces grouping_options', () => {
 })
 
 describe('custom label hierarchies ride the grouping dropdown (report-v3)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 121):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected [] to include 'Platform tree', cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a custom:<id> grouping renders with its NAME + ICON and drives the tree with its token', async () => {
+  it('a custom:<id> grouping renders with its NAME + ICON and drives the tree with its token', async () => {
     stubApi({
       groupings: {
         data: [
@@ -461,12 +424,11 @@ describe('custom label hierarchies ride the grouping dropdown (report-v3)', () =
     const labels = await menuLabels(w)
     expect(labels).toContain('Platform tree')
     // the optional icon rides the menu item (the settings editor's pick)
-    const item = w.find('[data-testid="tree-group-custom:plat"]')
-    expect(item.exists()).toBe(true)
-    expect(item.find('.tree-menu-item-icon').exists()).toBe(true)
+    const item = menuItem('tree-group-custom:plat')
+    expect(item.querySelector('.tree-menu-item-icon')).not.toBeNull()
     // picking it fetches the tree under the CUSTOM token — the server
     // resolves the label-key chain
-    await item.trigger('click')
+    item.click()
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       expect.stringContaining('/results/tree'),
