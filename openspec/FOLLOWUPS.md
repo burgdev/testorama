@@ -5805,7 +5805,7 @@ windows reopened unwatched). THE CLEANUP: run A's tree thawed and ran
 on, but one \`panic: test timed out after 20m0s\` (a wall-clock casualty
 of the suspend) voids it as the quiet reading: stopped, its log kept as
 \`frb-quiet-1421-VOID-suspended.log\`; the dead battery lane's last
-orphan (its launcher script and its tail) killed; both race slots
+orphan (its start script and its log tail) killed; both race slots
 free; one master shell lost to its own kill pattern (no harm). THE
 BOARD HEARTBEAT recreated (cdf44200, hourly at :07). RESUMED: the
 report head's two re-checks (sonnet 67ae4492, opus c15922ce; the lane's
