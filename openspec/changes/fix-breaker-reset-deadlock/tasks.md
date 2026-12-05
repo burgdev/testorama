@@ -18,7 +18,7 @@ quiet window the master names. Evidence logs live under
 
 ## 0. The spec review
 
-- [ ] 0.1 THE SPEC REVIEW (opus). It rules on: the paths by symbol
+- [x] 0.1 THE SPEC REVIEW (opus). It rules on: the paths by symbol
       (design 2: two Tx holders, one route); the ruling as applied,
       including the open question of the apply on the rollback path
       (design 3); the mechanism (design 4: observe inside, apply
@@ -62,11 +62,14 @@ quiet window the master names. Evidence logs live under
       sentence; every mutant (M1 under W/P2/P3, M2 twice under W/P2/P3,
       M3 under P4 legs b and c, M4 under P5) red once and reverted; logs
       `$HOME/.tmp-ci/brd-impl-logs/`; the report
-      `_work/briefs/impl-breaker-reset-deadlock.report.md`.
+      `_work/briefs/impl-breaker-reset-deadlock.report.md`. W's green
+      under -race: 6.6 to 6.7 s cold (the binary's one-time template
+      migration, not W; its legs run 0.4 to 0.7 s warm); the 60 s alarm
+      stands (the opus code review's ruling, 2026-12-05).
 
 ## 2. The code review and the landing
 
-- [ ] 2.1 THE CODE REVIEW (OPUS tier) checks the audit trail's
+- [x] 2.1 THE CODE REVIEW (OPUS tier) checks the audit trail's
       integrity: the row's shape unchanged field by field (actor,
       action, target, before, after); one row per reset; no I/O left
       in arm (4); the apply on every return path of both holders and
@@ -78,9 +81,31 @@ quiet window the master names. Evidence logs live under
       nor in `fix-pattern-save-deadlock`'s files. ORACLE: the verdict.
       A fix-first verdict gets a fix round from the same implementer
       (A7).
-- [ ] 2.2 THE MASTER LANDS by strict pathspec (Z1, Z2, Z3 and this
+- [x] 2.2 THE MASTER LANDS by strict pathspec (Z1, Z2, Z3 and this
       change's directory), then re-checks the committed tree: the
       witness focused under its alarm, green; the existing breaker
       tests; `dev lint` once, at the end; the whole of
       `internal/triage` in the quiet window the master names. ORACLE:
       the logs; the ledger line (A12).
+
+## LANDED (the master's note, 2026-12-05)
+
+Task 0.1: the spec APPROVED-WITH-FOLDS by opus round 1 (five folds
+applied verbatim, 6213d1ba; the timing on every path upheld; the P4
+pin's three legs; no round 2). Task 1.1: 8f05fcbf (cherry-picked as
+40c8d025): breakerObserve notes the reset in memory; both holders
+apply it after their transaction on every return path; one reset one
+row; the pins W, P2 to P5 with M1 to M4 red as designed (the lane's
+and the reviewer's runs). Task 2.1: opus code review APPROVED-WITH-FOLDS
+(`_work/briefs/code-review-breaker-reset-deadlock.round1.md`: M1's hang
+under the alarm with the stack (*DB).conn under InsertAudit under
+breakerAudit; M2 on each holder; M3 on legs (b) and (c); M4; both
+holders' defers registered before the rollback defer; no other route
+to the audit from any transaction in the package; the row's shape
+identical; the failure law holds; the accepted window as designed; the
+60 s alarm stands): two verbatim folds applied at the landing (this
+note's green time; the docs sentence). Task 2.2: landed by strict
+pathspec; on the landed tree the breaker pins and families green
+(`ok 16.2 s`), build, vet, `just lint` `0 issues.`, the vocabulary gate.
+The committed-tree check is the master's T1 tonight (the server
+battery, with this fix and the sibling's). Archived after it.

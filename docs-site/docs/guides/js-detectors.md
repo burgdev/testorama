@@ -553,5 +553,5 @@ settings API with a `resetAt` later than the last trip
 (`{"resetAt": <now in milliseconds>}`). The next probe reads the circuit
 as closed. The write is audited like every settings change.
 When a probe first observes the reset, the circuit closes and one
-`detector.breaker.reset` row with `path: manual` is written, after the
-probe's own write has completed; one reset writes one row.
+`detector.breaker.reset` row with `path: manual` is written, once the
+triage write that observed it has ended; one reset writes one row.
