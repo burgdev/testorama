@@ -5939,3 +5939,34 @@ the lane's driver before it was stopped (under load, not of record):
 `just lint` at 14:10 on 6f44169b printed `0 issues.` (M-G13's reading:
 the plain gate's output does not depend on load), and the builds
 exited 0.
+
+## The server battery's diagnosis: bcrypt in the serial phase (2026-12-05, $T by the box clock)
+
+THE SPEC (opus 3c93137c; \`5f6be4f7\` in the sbb clone; design 314 lines;
+validate strict valid): at every alarm EACH SHARD WAS STILL IN GO'S
+SERIAL TEST PHASE (no parallel test had started; the dumps' waits
+mapped into the dealt order: 20 to 28 s per serial test); THE LOGIN
+FAMILIES TOOK 33 OF THE 80 SERIAL SHARD-MINUTES: bcrypt at cost 12
+under -race costs 10.1 s to hash and 10.4 s to compare (0.06 s at cost
+4), each login attempt one operation; measured side by side (two
+workers each): a 28-test selection 1221.6 s against 492.6 s, the login
+ITs ten times faster; THIS WEEK'S 31 NEW TESTS ARE NOT THE CAUSE (the
+battery cut at 20 m and 40 m on 11-30; the 8x3 and 7x2 shapes too);
+the slow list cannot reach Tier 3 (it always runs the full list); one
+more shard is refused (5 x 2 = 10 = ncpu/2, the rule's limit). THE
+MECHANISM: bcrypt at MinCost inside the server test binary ONLY (a
+test-only setter in `internal/auth` refusing outside a test binary by
+`testing.Testing()`, accepting costs 4 to 12 only, refusing once the
+timing dummy exists; production cost 12 unchanged; TestMain calls it
+once); the serial walk repriced at 6.2 to 8.8 min per shard; the
+parallel phase PROJECTED at 13 to 28 min by contention: the spec
+REQUIRES a quiet-window run of the full battery before landing. TWO
+PRE-EXISTING REDS with their own zones (the battery cannot finish green
+without them): R1 a data race in `triage.Service.StartFingerprintReTriage`
+(run.status copied after the lock's release while the lane goroutine
+writes the counters), R2 a deterministic red in
+`TestSecuritySweepForeignProjectIsolation` (no seed for a
+fingerprint placeholder). The code review on OPUS (the password path:
+security). Opus spec review dispatched (0eab1ed7). THE DISK: 165
+finished clones and stale Go scratch dirs removed (87.8 to 85.4
+percent; the battery's extracts guard at 90).
