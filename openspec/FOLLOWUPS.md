@@ -5835,3 +5835,25 @@ M-G13; the web leg the anatomy's and the report head's task 6) and then
 two tier-2 batteries at once (the slot-held reading of record); then
 the manifest's reasons take both readings, fix-race-battery-shape's
 task 8 lands, and the archives follow. ETA about 15:00.
+
+## The final battery stopped at the server battery: a budget defect (2026-12-05, 13:09 by the box clock)
+
+`just check committed-full` on the landed tree (d6b52ac9, a quiet box
+at load 1.2 after the 11:45 reboot): ALL FOUR SERVER SHARDS FAIL AT
+1200 s, the 20 m alarm, the third run in a row (yesterday twice under
+load, today quiet); the recipe exits there, so no later leg ran. READ:
+not a deadlock (the panic stacks list only the tests in flight at the
+alarm: the notify family in two shards, the plugin-era ITs in the
+others; TestMain's frame is not the hang) and not load: THE SERVER
+BATTERY EXCEEDS ITS BOUND PER SHARD since this week's server tests
+landed (the plugin rules' ITs with their Postgres twins, the sweep
+reader, the notify set): a budget defect under the load contract, to
+be fixed by a change (the server-slow valve, more shards, or cheaper
+ITs: a spec, a review), never a raised ceiling. LEDGER ITEM, the
+follow-up named `fix-server-battery-bound` (to open). TODAY'S
+ARCHIVES take their own legs' readings: the lane (19c50e3c) continues
+with each remaining leg individually in fresh extracts (the sweep leg
+copied as the race battery's quiet reading; the heavy rows; `just
+lint`; the web leg; the builds and docs; the layout pin), then the
+slot-held run; the server battery's cut is recorded as OWED in each
+archive note, never silently.
