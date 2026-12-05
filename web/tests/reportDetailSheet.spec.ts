@@ -489,7 +489,7 @@ describe('the deep-link law (B1A-02): a URL selecting one test opens it at EVERY
 })
 
 describe('the Overview sheet (§2.4: the Overview button opens the sheet too)', () => {
-  it('opens as the #summary URL rung (a push) and closes by REPLACING it away: no history litter', async () => {
+  it('opens as the #summary URL rung (a push) and closes by REPLACING the rung away (the hash is bare again)', async () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST)
     await w.find('[data-testid="report-overview-btn"]').trigger('click')
