@@ -233,12 +233,13 @@ table.
   `bootTusEnv`, `bootPluginEnv`, `bootTokenEnv` each boot twice or more
   over one file today). ABSENT: `dbtemplate.Copy`, then `db.Open`. THE
   OPT-OUT `TESTORAMA_NO_BASELINE_DB=1`: read here alone, the root's own
-  `db.Open` and `Migrate`. No root pins the migration itself (the
-  chain's pins are `internal/db`'s); one that needs the chain from
-  scratch joins B1's allowlist with its why. `TestMain` calls
-  `dbtemplate.Remove` after `m.Run()` and logs the counts.
+  `db.Open` and `Migrate` (B1's allowlist holds no other root; one that
+  needs the chain joins it with its why). `TestMain` calls
+  `dbtemplate.Remove` after `m.Run()` and FAILS a passing binary (exit
+  1, the count printed) that counted a fresh boot outside the opt-out:
+  `go test` on a package discards a passing binary's whole output.
 - THE 36 `db.Open` SITES (the tree at 3b00a376; every one migrates within
-  five lines; no no-schema opener exists): `dbtemplate`'s builder,
+  five lines; no no-schema opener exists): `migratedBaseline` (retired),
   `newEnv`, the POSTGRES TWINS `newPGEnv`, `newPGAuthEnv` (their
   dialect's chain: OUT), and the 32 ROOTS TO ROUTE, by symbol in task
   2a.1, by reach: `newAuthEnv` 158, `bootSweepEnv` 73, `newTriageEnvRaw`
@@ -257,8 +258,8 @@ table.
   `TestTusResumeAcrossServerRestart` red. B3 THE BOOT-COUNT PIN: the
   wrapper counts a boot FRESH when the database it opened carried no
   schema (read after the open, before any write); an env-booting IT
-  reads zero (skipped under the opt-out); mutant: the wrapper's copy
-  skipped. TestMain logs the counts; the T1 reads them (6).
+  reads zero, the binary's exit too (the opt-out: neither); mutant:
+  the wrapper's copy skipped. The T1 reads the `ok` lines (6).
 - THE PROJECTION, read by a T1, never trusted: the walks 2.0 / 2.0 /
   4.4 / 3.0 min (the fresh boots at 2 s, the builder's one 14 s and
   the stragglers kept); the parallel phase 2 to 3 min a shard (132 ITs
@@ -292,8 +293,8 @@ table.
     in the quiet window the master names (load under 2 at the start,
     named; the slot held): `just test-server`, the FULL list at 4 x 6:
     all four shards end with an `ok` or `FAIL` line, none with the
-    alarm; each shard's time with its margin to 1200 s and its counts
-    line (5a) are recorded. A shard over 960 s (the 20 percent margin)
+    alarm (an `ok` is zero fresh boots, 5a); each shard's time and its
+    margin to 1200 s are recorded. A shard over 960 s (the 20 percent margin)
     is reported before the code review closes, with its dump's phase,
     so the master decides on the landing with the number in hand.
 
@@ -372,7 +373,7 @@ green once it finishes inside its bound, hidden by the cut (R2 since
 - Z6 (R-B3, 5a) the env roots: the 28 test files holding the 32 roots
   of 5a (Z5's file among them), the wrapper over `internal/testutil/
   dbtemplate` and its bridge (`baseline_db_test.go` keeps Z2's TestMain
-  call, gains `dbtemplate.Remove` and the counts' log line, loses the
+  call, gains `dbtemplate.Remove` and the fresh-boot exit, loses the
   add-ci-speed builder), the B1 to B3 pin files.
 - NOT TOUCHED (pinned by the review): `scripts/server-slow-it.txt`, the
   justfile (the bound line `server_shard_timeout := ... "20m"`, the

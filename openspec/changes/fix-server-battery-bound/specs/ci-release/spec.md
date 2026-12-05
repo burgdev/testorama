@@ -72,7 +72,9 @@ from-scratch semantics), and the copy SHALL land only on a path that
 does not exist yet: a boot over an existing database opens it as it is
 and never overwrites it. `TESTORAMA_NO_BASELINE_DB=1` SHALL restore
 per-test migration at every root (the bisection valve), read by the
-wrapper alone.
+wrapper alone; the valve is this package's named exception to the
+test-harness rule that a package routed to the template opens no fresh
+migration in its tests, and unset it opens none.
 
 #### Scenario: A new env copies the template
 
@@ -99,4 +101,5 @@ wrapper alone.
 
 - **WHEN** an env-booting test runs with the template in force
 - **THEN** the wrapper's count of boots that found no schema reads
-  zero, and the test binary logs the count at its end
+  zero, and a test binary whose wrapper counted such a boot outside the
+  opt-out exits non-zero, naming the count, even when every test passed

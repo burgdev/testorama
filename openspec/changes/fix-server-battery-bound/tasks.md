@@ -82,10 +82,10 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       naming the file under its mutant (a root reverts to its own
       `db.Open`), the mutant's log named.
 - [ ] 2a.2 B2, the existence predicate, and B3, the boot-count pin, and
-      the counts' log line in TestMain. ORACLE: B2 red under its mutant
+      TestMain's fresh-boot exit (design 5a). ORACLE: B2 red under its mutant
       (the wrapper's check dropped: `TestPluginsPepperSurvivesRestart`
       and `TestTusResumeAcrossServerRestart` fail), B3 red under its
-      mutant (the wrapper's copy skipped), green restored; the focused
+      mutant (the wrapper's copy skipped; the binary exits 1, the count printed), green restored; the focused
       behaviour oracle: the five widest families (`newAuthEnv`,
       `bootSweepEnv`, `newTriageEnvRaw`, `newMCPEnvIPRate`,
       `bootDetPluginEnvTuned`) green focused, their boots' times beside
@@ -131,8 +131,8 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       the load named on the log's first line,
       `$HOME/.tmp-ci/sbb-t1.log`): the four shards' `ok` lines and
       times with their margins to 1200 s in the report; each shard's
-      counts line read (template root lines 1, fresh env boots 0: design
-      5a's pins) and its wall checked against 5a's 4 to 12 min; a shard
+      `ok` line read as zero fresh env boots (design 5a: TestMain fails a
+      binary that counted one) and its wall checked against 5a's 4 to 12 min; a shard
       over 960 s reported with its dump's phase. A cut: design 6, IF T1
       CUTS. Then `dev lint` once. ORACLE: the log.
 - [ ] 5.2 THE OPUS CODE REVIEW (fresh context): the guard, the range,
