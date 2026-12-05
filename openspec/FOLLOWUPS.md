@@ -6059,3 +6059,30 @@ readings, the two micros (waiting on READINGS-DONE for their heavy
 gates); idle: the server-battery implementation (its proof run waits on
 the same sentinel). Landed since the last board beat: nothing. The
 tree clean and pushed; the demo 200.
+
+## THE QUIET READINGS OF RECORD; db founded as a heavy row; the held pair to re-run (2026-12-05, 16:20)
+
+THE QUIET LEGS at 45e52387 (the lane 0ef648cc; the report
+`_work/briefs/final-battery-2026-12-05.report.md`; logs under
+`~/.tmp-ci/final-battery-logs/`): the sweep 61 packages `ok`, no FAIL,
+no timeout (coverage 64.7 percent; `internal/db` 1113 s, triage 720 s,
+metrics 474 s); the heavy rows auth 385.9 s, ingest 127.4, ops 518.3,
+query 342.9 (each under its 1500 s ceiling); `just lint` `0 issues.`
+(M-G13); the builds and the thin build; the strict docs build; the
+layout pin with token lint, the vocabulary and the quarantine gates;
+the web leg exactly the two allowed reds. THE HELD PAIR RED for one
+cause: internal/db cut at the 20 m alarm in both runs (1200.7 and
+1200.6 s on TestMigrationUpDownUpCycle; the box at load 17 to 27), the
+sweep failing before any heavy row ran held. THE MASTER'S RULING under
+fix-race-battery-shape task 5 (a row cut here is founded from the
+slot-held reading while the founding is still this change's):
+INTERNAL/db FOUNDED AS A HEAVY ROW at 07640f57 (`internal/db 25m`:
+1113 s quiet, 1.25x is 23.2 min over the guard's 20 m floor, the
+ceiling 25 m at 1.35x; owner: the migration chain under -race with
+coverage). LEDGER: `TestE2EHiddenAliasMatrix` passed twice since (a
+load flake); metrics and triage read 956 and 964 s under load (over
+79 percent of the alarm, under load only). THE SEQUENCE from here: the
+server-battery fix's proof run now (alone; PROOF-DONE at its end), then
+the held pair re-run on the tip with the db row (HELD-DONE), then the
+micros' heavy gates, the manifest's reasons, task 8's landing and the
+archives.
