@@ -410,7 +410,10 @@ offending line, with a reason in the parsed form `//nolint:<linter> //
 <reason>`, or the eslint-disable equivalent with a description (the
 linter list ends at the first `//`; a reason written
 after a dash or a space is read as linter names and suppresses
-nothing). Path-wide or linter-wide excludes for these security linters
+nothing); a gosec suppression's reason SHALL name its rule and the fact
+that makes the finding safe (the input's source, its confinement, the
+bound of a conversion, the owner of a file).
+Path-wide or linter-wide excludes for these security linters
 SHALL NOT be added, with four recorded rulings that amend this law,
 two exclusion rules and two recorded refusals, each carried in
 `.golangci.yml` with its comment naming the ruling and the reason: `noctx` and `contextcheck` are
@@ -447,8 +450,15 @@ a nolint on a `_ = f.Close()` has no finding behind it and nolintlint
 reports the directive as unused), and a bare `Close` statement SHALL
 NOT be written); `gosec`, `bodyclose`, `sqlclosecheck`
 and `rowserrcheck` stay on test files (a leak in a test hides a real
-leak signal); and no gosec exclusion for test files is added before
-the uncapped count by rule is read.
+leak signal); and no gosec exclusion for test files is added (ruled at
+the birth's uncapped count by rule: G101, fixture credentials, 7 and
+G304, test paths, 106 of the test files' 744 gosec findings, neither
+dominant; a test file's gosec finding is paid under the same rulings
+as a product file's, its fixture suppressed inline with the fixture
+named). An integer conversion of an input from outside the function
+(an archive's bytes, a request's size, a token's bytes, a filesystem's
+signed counts (a BSD `Bavail`)) SHALL be bounded by a check with a test, and a conversion
+bounded by construction SHALL be suppressed with the bound stated.
 
 #### Scenario: Unjustified suppression
 
@@ -510,6 +520,22 @@ the uncapped count by rule is read.
   carries a scoped `contextcheck` suppression naming the shutdown, and
   a scratch edit that hands the shutdown the signal's context fails
   the shutdown test
+
+#### Scenario: An unbounded conversion of an archive's size
+
+- **WHEN** an upload's zip entry claims an uncompressed size above the
+  signed 64-bit range and the cap is compared through a signed
+  conversion
+- **THEN** `just lint` reports the gosec G115 finding until the
+  comparison is moved into the wider type, and the test that a crafted
+  entry is refused is red before the fix and green after it
+
+#### Scenario: A test file's fixture credential
+
+- **WHEN** a test carries a fixture credential for a local test server
+- **THEN** `just lint` reports the gosec G101 finding unless the
+  fixture is made un-credential-shaped or suppressed inline with the
+  fixture named, never through an exclusion of test files
 
 ### Requirement: Secret scanning
 Secret scanning SHALL run on every PR over the PR's commits, and
