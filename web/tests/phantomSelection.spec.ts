@@ -14,7 +14,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
-vi.mock('@/api/client', () => ({
+// the tree levels read through swrApi (lib/reportCache.ts:97), which
+// builds its cache key with the client's own buildUrl: the mock keeps the
+// real module and replaces `api` only
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/client')>()),
   api: (...a: unknown[]) => apiMock(...a),
 }))
 vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -69,12 +73,7 @@ afterEach(() => {
 })
 
 describe('phantom selection (item 6)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 137):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('selecting + expanding a group rings ONLY the group — never its sibling leaves', async () => {
+  it('selecting + expanding a group rings ONLY the group — never its sibling leaves', async () => {
     stubTree()
     // initialExpansion 'none': the repro starts from a collapsed tree —
     // one click on the group both selects and expands it
@@ -107,24 +106,22 @@ describe('phantom selection (item 6)', () => {
     // the group row itself carries the one selection (aria-selected true)
     expect(group.attributes('aria-selected')).toBe('true')
 
-    // the ring is the accent token, never a status color — pinned at the
-    // SOURCE level (jsdom does not compute stylesheet box-shadow/custom
-    // properties, so a computed-style probe would be vacuous there)
-    const sfc = await import('node:fs').then((fs) =>
-      fs.readFileSync('src/components/report/TreeNodeRow.vue', 'utf8'),
-    )
-    const selectedRule = /\.trow\.selected\s*\{[^}]*\}/.exec(sfc)?.[0] ?? ''
-    expect(selectedRule).toContain('var(--color-accent-border)')
-    expect(selectedRule).not.toMatch(/--color-status-/)
+    // the selected row rides the ONE shared list-activation class
+    // (TreeNodeRow.vue:228 `'tor-row-on': isSelected`, fix-status-styles'
+    // ruling: its band and 2px left mark are base.css/tokens.css's), and
+    // the mark's DEFAULT is the accent token (tokens.css:431 `--tor-row-mark`,
+    // the neutral fallback when a row carries no status of its own); only the
+    // group row carries it, never a sibling leaf
+    expect(group.classes()).toContain('tor-row-on')
+    for (const leaf of leaves) expect(leaf.classes()).not.toContain('tor-row-on')
+    const fs = await import('node:fs')
+    const tokens = fs.readFileSync('src/styles/tokens.css', 'utf8')
+    const mark = /--tor-row-mark:\s*[^;]*;/.exec(tokens)?.[0] ?? ''
+    expect(mark).toContain('var(--color-accent-border)')
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 138):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a leaf click rings exactly that leaf (id-precise), never its siblings', async () => {
+  it('a leaf click rings exactly that leaf (id-precise), never its siblings', async () => {
     stubTree()
     const w = mount(ResultsTreeSidebar, {
       props: { project: 'demo', testrunId: 'r1', initialExpansion: 'none' },

@@ -30,7 +30,11 @@ import { flushPromises, mount, VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
-vi.mock('@/api/client', () => ({
+// the tree levels read through swrApi (lib/reportCache.ts:97), which
+// builds its cache key with the client's own buildUrl: the mock keeps the
+// real module and replaces `api` and `storedKey` only
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/client')>()),
   api: (...a: unknown[]) => apiMock(...a),
   storedKey: () => '',
 }))
@@ -304,12 +308,7 @@ describe('treeMerge.mergeLevel (the merge law)', () => {
 // ── the live-upload simulation (sidebar, direct refresh waves) ────────
 
 describe('live tree merge: a seeder streams batches while the tree renders', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 127):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected undefined to be 'false' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('across N waves: collapsed stays collapsed, open stays open, counts tick IN PLACE, mounts pinned, scroll preserved', async () => {
+  it('across N waves: collapsed stays collapsed, open stays open, counts tick IN PLACE, mounts pinned, scroll preserved', async () => {
     const w = await mountSidebar()
     expect(expandedOf('Web')).toBe('false')
     expect(expandedOf('Api')).toBe('false')
@@ -385,12 +384,7 @@ describe('live tree merge: a seeder streams batches while the tree renders', () 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 128):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the store owns expansion: a remount restores the open set for the same run+grouper', async () => {
+  it('the store owns expansion: a remount restores the open set for the same run+grouper', async () => {
     const w = await mountSidebar()
     await w.find('[data-testid="tree-node-Web"]').trigger('click')
     await flushPromises()
@@ -413,12 +407,7 @@ describe('live tree merge: a seeder streams batches while the tree renders', () 
     w2.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 129):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails("a collapsed group's cache rides the wave: re-expand is INSTANT and fresh (never stale)", async () => {
+  it("a collapsed group's cache rides the wave: re-expand is INSTANT and fresh (never stale)", async () => {
     const w = await mountSidebar()
     await w.find('[data-testid="tree-node-Web"]').trigger('click')
     await flushPromises()
@@ -450,12 +439,7 @@ describe('live tree merge: a seeder streams batches while the tree renders', () 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 130):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('an OPEN path under a COLLAPSED ancestor keeps its merged cache: re-expanding reveals it open and fresh', async () => {
+  it('an OPEN path under a COLLAPSED ancestor keeps its merged cache: re-expanding reveals it open and fresh', async () => {
     const w = await mountSidebar()
     // Web → Auth open, then collapse Web (Auth stays open in the store)
     await w.find('[data-testid="tree-node-Web"]').trigger('click')
@@ -482,12 +466,7 @@ describe('live tree merge: a seeder streams batches while the tree renders', () 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 131):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a purged group prunes cleanly: the row goes, and its subtree open state goes with it', async () => {
+  it('a purged group prunes cleanly: the row goes, and its subtree open state goes with it', async () => {
     const w = await mountSidebar()
     await w.find('[data-testid="tree-node-Api"]').trigger('click')
     await flushPromises()
@@ -511,12 +490,7 @@ describe('live tree merge: a seeder streams batches while the tree renders', () 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 132):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a FAILED refresh wave keeps the loaded tree and the open set (no wipe on error)', async () => {
+  it('a FAILED refresh wave keeps the loaded tree and the open set (no wipe on error)', async () => {
     const w = await mountSidebar()
     await w.find('[data-testid="tree-node-Web"]').trigger('click')
     await flushPromises()
@@ -534,12 +508,7 @@ describe('live tree merge: a seeder streams batches while the tree renders', () 
     w.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 133):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a FILTER move keeps user-opened branches (levels merge under the new filter)', async () => {
+  it('a FILTER move keeps user-opened branches (levels merge under the new filter)', async () => {
     const w = await mountSidebar()
     await w.find('[data-testid="tree-node-Web"]').trigger('click')
     await flushPromises()
@@ -593,12 +562,7 @@ describe('the report view: SSE waves stream through the full chain', () => {
     vi.useRealTimers()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 134):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected undefined to be 'true' // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('collapsed groups stay collapsed and rows never remount across SSE settles', { timeout: 30000 }, async () => {
+  it('collapsed groups stay collapsed and rows never remount across SSE settles', { timeout: 30000 }, async () => {
     stubViewApi(() => server.groups.flatMap((g) => [...g.results, ...(g.sub?.results ?? [])]))
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
@@ -649,6 +613,22 @@ describe('the report view: SSE waves stream through the full chain', () => {
       expect(sel).toHaveLength(1)
       expect(sel[0]!.dataset.treeKey).toBe('r:w-2')
     }
+
+    // THE NEW-ITEMS LAW (DESIGN.md §8.5; TestRunReportView.vue refreshLive:
+    // "while the pill HOLDS arrivals the tree holds too"): the streamed
+    // results arrive under a reader who picked a leaf (the list is not
+    // newest-first), so they wait in the pill and the tree is NOT re-read
+    // under the reader: no streamed row yet, the pill counts the batches
+    const pill = document.querySelector<HTMLElement>('[data-testid="report-new-results-pill"]')
+    expect(pill, 'the arrivals wait in the new-results pill').not.toBeNull()
+    expect([...document.querySelectorAll('.tree-rows .trow')].some((el) => el.textContent!.includes('stream_case_'))).toBe(false)
+    // Show merges the held rows and re-reads the tree (revealLiveRows)
+    pill!.click()
+    for (let k = 0; k < 6; k++) await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(expandedOf('Api')).toBe('false')
+    expect(expandedOf('Web')).toBe('true')
+    expect(expandedOf('Auth')).toBe('true')
 
     // every pre-wave component survived (mount count pinned to the new rows)
     const vmsAfter = rowVms(w)
