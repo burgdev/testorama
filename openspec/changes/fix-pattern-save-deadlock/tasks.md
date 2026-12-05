@@ -2,9 +2,7 @@
 
 THE PIPELINE LAW (AGENTS.md rule 2): the spec is reviewed BEFORE
 implementation; a fresh-context code review follows the implementation.
-THE REVIEW TIERS. Spec: the FALLBACK profile today — a GLM lane's
-FALLBACK VERDICT (Claude's window is closed until 21:20); opus confirms
-the verdict later, before the landing. Code: OPUS, not sonnet, because
+THE REVIEW TIERS. Code: OPUS, not sonnet, because
 the change moves rows of the audit trail (security-adjacent; hard rule
 2: "opus for specs, UI and security"); on the fallback profile now: the
 GLM lane's FALLBACK VERDICT, opus confirms. A re-check round on sonnet
@@ -19,14 +17,14 @@ Evidence logs live under `$HOME/.tmp-ci/` with the prefix `psd-`.
 
 ## 0. The spec review
 
-- [ ] 0.1 THE SPEC REVIEW on the fallback profile (GLM; a FALLBACK
-      VERDICT, opus to confirm before the landing): rules on the
-      mechanism and its rejections (design 4, 8), the five entry points
-      (design 2), the failure law (design 5), the pins P1 to P5 and
-      their mutants (design 6), the Postgres note (design 7) and the two
-      ADDED requirements. ORACLE: the review record; `openspec validate
-      fix-pattern-save-deadlock --strict` valid; the vocabulary gate
-      (a grep for the forbidden word in the change: 0).
+- [ ] 0.1 THE SPEC REVIEW (opus, round 1:
+      `_work/briefs/spec-review-pattern-save-deadlock.round1.md`): rules
+      on the mechanism and its rejections (design 4, 8), the five entry
+      points (design 2), the failure law (design 5), the pins P1 to P5
+      and their mutants (design 6), the Postgres note (design 7) and the
+      two ADDED requirements. ORACLE: the review record;
+      `openspec validate fix-pattern-save-deadlock --strict` valid; the
+      vocabulary gate (a grep for the forbidden word in the change: 0).
 
 ## 1. The move, with its pins (ONE implementation task; zones Z1, Z2)
 
@@ -44,8 +42,8 @@ Evidence logs live under `$HOME/.tmp-ci/` with the prefix `psd-`.
 - [ ] 1.2 THE WITNESS, focused, green: `just dev test
       'TestDefectD0AbsorbAttach' './internal/server -timeout=90s'`
       — the time recorded beside the disposition's 8.1 s — and the
-      other four d0 tests in one focused run under the same alarm.
-      ORACLE: the two logs.
+      other four d0 tests in one focused run under the recipe's default
+      timeout. ORACLE: the two logs.
 
 ## 2. The docs (zone Z3)
 

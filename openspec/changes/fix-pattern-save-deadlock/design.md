@@ -33,7 +33,12 @@ Read on `d16f98b6`; every code claim below was re-read by symbol there.
   `internal/triage`'s non-test sources exactly ONE executes while a Tx
   is open in its own function: this one. The other 36 follow their
   commit (`acceptPluginRuleTx` included: it commits the Tx it
-  receives, then audits).
+  receives, then audits). That count is lexical, one function at a time.
+  Transitively, the breaker's manual-reset close (`breakerBlocks` →
+  `breakerClose` → `breakerAudit`) audits under the consumer's and the
+  park sweep's open Tx through `classifyAsyncSelection`: the same
+  deadlock, latent, outside this change's zone, carried as its own
+  change.
 
 ## 2. The call sites, by symbol
 
@@ -87,11 +92,14 @@ a committed save; never a lost row silently: say which and pin it)."
    for it (today it reads only `absorbed`).
 3. WHAT DOES NOT MOVE. The gate's own claims (`setOverrideGateTx` →
    `releaseSuggestClaimsTx`) were never audited per claim and stay
-   un-audited; they still count in `released`, so a summary's
-   `released` is the number of release rows PLUS the gate's. The no-op
-   gate, the breadth checks, the 409s and the triage-log row are
-   untouched. A context canceled before the commit fails the commit
-   (no save, no rows).
+   un-audited; they count in `released` only where
+   `upsertDefectCustomTx` adds them (`SavePatternOverride`'s
+   `claimsReleased`, the merge's broaden); `CreateCustomPattern`,
+   `UpdateCustomPattern` and `acceptPluginRuleTx` discard the gate's
+   count, so their `released` equals the release rows. The no-op gate,
+   the breadth checks, the 409s and the triage-log row are untouched. A
+   context canceled before the commit fails the commit (no save, no
+   rows).
 
 ## 5. The failure law — which rows are lost, and how it is seen
 
@@ -117,9 +125,9 @@ a committed save; never a lost row silently: say which and pin it)."
 | --- | --- | --- | --- |
 | P1 | `internal/server`, `TestDefectD0AbsorbAttach`, the file UNCHANGED | the production path, the real writer, the one-connection pool: the second PUT narrows S and the save completes | M1, the audit call put back inside the Tx: RED by the alarm |
 | P2 | `internal/triage` | when the hook fires for `defect.fingerprint_claim.release`, a reader on the READ pool already sees the committed save: the claim row gone, the pattern carrying the new pair | M1: the hook fires inside the Tx and the reader sees the old state — RED in milliseconds, no hang (the hook is a fake) |
-| P3 | `internal/triage`, one leg per entry point (five) | one row per claim the narrowing deleted, in order, with the shape of 4.2, before exactly one summary row whose `released` is at least the number of rows | M2, one entry point's emission removed: its leg reds. M3, a row's shape changed |
-| P4 | `internal/triage` | the real `AuditWriter` on a closed pool as the hook: the save still answers success with its rows committed; the log carries `audit: write failed` with the action named | M4, `Record`'s log line removed |
-| P5 | `internal/triage` | a source scan of the package's non-test files: an `s.auditf` call is legal only after the Commit of the Tx in scope in its own function (received, or begun there) | M1 again: RED in about a second, before any database opens |
+| P3 | `internal/triage`, one leg per entry point (five) | one row per claim the narrowing deleted, in order, with the shape of 4.2, before exactly one summary row whose `released` is at least the number of rows; every leg's fixture releases at least one claim (a leg with zero rows proves nothing and M2 survives it); if no fixture can make the merge's broaden release one, the design says so and names what pins that emission instead | M2, one entry point's emission removed: its leg reds. M3, a row's shape changed |
+| P4 | `internal/triage` | the real `AuditWriter` on a closed pool as the hook: the save still answers success with its rows committed; the log carries `audit: write failed` with the action named; for the implementer: `NewAuditWriter` captures `slog.Default()` when built, so P4 must call `slog.SetDefault` before constructing the writer, and cannot run in parallel | M4, `Record`'s log line removed |
+| P5 | `internal/triage` | a source scan of the package's non-test files: an `s.auditf` call is legal only after the Commit of the Tx in scope in its own function (received, or begun there) (lexical, per function; a callee's audit is out of its reach — the breaker path above) | M1 again: RED in about a second, before any database opens |
 
 - P1 RUNS FOCUSED WITH A SHORT ALARM: `just dev test
   'TestDefectD0AbsorbAttach' './internal/server -timeout=90s'` (the
@@ -129,7 +137,9 @@ a committed save; never a lost row silently: say which and pin it)."
   and a half, not twenty minutes; its dump names the stack (the handler
   in `(*DB).conn` under `InsertAudit` under `Record` under `auditf`
   under `applyCustomNarrowingTx`). The other four d0 tests ride one
-  focused run as the family oracle, their time recorded.
+  focused run as the family oracle, under the recipe's default timeout
+  (the 90 s alarm is the witness's alone, sized from its 8.1 s), their
+  time recorded.
 - P2 is the brief's unit pin, with a FAKE hook: under M1 the test
   completes and the visibility assertion decides. P3's number is the
   narrowing's own rows (4.3), not `released`. P4 is the ruling's
@@ -162,7 +172,9 @@ dialect-independent and the SQLite witness is the pin.
   RESERVED lock is held from BEGIN).
 - THE AUDIT THROUGH THE TX: atomic, but it turns the best-effort
   writer into a failing one (an audit fault would roll the save back)
-  and needs a Tx-aware `Queries`.
+  (the package already has a Tx-bound writer, `auditPluginRuleTx`, so
+  this is a choice of law, not of plumbing: the ruling keeps `Record`'s
+  best-effort law, its org stamp and its metric).
 - A WIDER WRITE POOL: abandons the single-serialized-writer contract
   and only makes the deadlock rarer (Postgres shows how rare). A
   REQUEST TIMEOUT: turns the hang into a lost save — every narrowing
