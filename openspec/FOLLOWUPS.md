@@ -6668,3 +6668,47 @@ confirmed by symbol; the projection sound with about four minutes
 spare. A fold lane applies the appendix's thirteen texts; a re-check
 follows; then the implementation (smaller now: a wrapper and 32 call
 sites).
+
+## A PRODUCT DEADLOCK CONFIRMED: the pattern save audits inside its write transaction (2026-12-05, $T by the box clock)
+
+THE DISPOSITION (05155b2f; `_work/briefs/disposition-server-t1-reds-2026-12-05.md`;
+6 of 6 focused runs hung on the identical stack): A DETERMINISTIC
+SELF-DEADLOCK in the product since 95bde82b (2026-11-24, the custom
+patterns' first landing): \`handleDefectPatternPut\` passes the request
+context (no deadline) to \`SavePatternOverride\`, which begins the Tx on
+the one-connection Write pool (db.go:205); \`applyCustomNarrowingTx\`
+deletes a narrowed-away shape's registry claim and, when a row was
+touched (custom_patterns.go:1138), calls \`s.auditf\` INSIDE the Tx
+(:1140) to \`InsertAudit\`, an ExecContext on the pool bound to the SAME
+\`d.Write\` (server.go:305, :527; audit.go:106): database/sql waits for
+a second connection that cannot exist until the Tx ends, and the Tx
+cannot end until the audit returns. CAUSALITY BY EXPERIMENT (a clone
+only): that one call disabled: ok 8.1 s; the audit bound to the READ
+pool: NOT a fix (two SQLITE_BUSY audit failures 30 s apart: the write
+Tx holds the RESERVED lock from BEGIN). NO TIMEOUT of its own
+(busy_timeout never starts: no statement running): in tests it ends at
+the alarm, pinning a slot and wedging that env's writer (a large part
+of the parallel phase's overrun); IN PRODUCTION the request hangs until
+the client disconnects, then the save ROLLS BACK and is lost, every
+other writer of the instance waiting the same stretch. SIX CALL SITES
+reach it (the deprecated verb, CreateCustomPattern, UpdateCustomPattern
+(the pattern editor's save), the plugin-rule accept, MergeDefects'
+broaden); Postgres has it latent (an 8-connection pool). All 11
+recorded executions since 11-24 hung. THE MASTER'S RULING: the
+per-claim audit rows KEEP their shape; only their timing moves: the
+released claims collected inside the Tx, their rows emitted AFTER the
+commit where every sibling audit stands (:443, :1035, :1267,
+overrides.go:89, fingerprint_aliases.go:402); a failed post-commit audit
+never rolls back a committed save and is never silently lost (pinned).
+OPENED: \`fix-pattern-save-deadlock\` (a spec on the fallback profile:
+d4ac8e35; the pin TestDefectD0AbsorbAttach green with the call moved,
+red by a short timeout under the mutant; the code review OPUS-tier,
+opus confirming). THE FIVE REDS ATTRIBUTED: TestTrackerWebhookFloodGuardE2E
+and TestTreeGroupMergedSourceNeverAppears LOAD-ONLY (7 of 7 focused:
+token-bucket and eventually windows under 4 x 6); TestDefectD0PatternPreview
+LOAD-ONLY (an unguarded snapshot read); TestCSVExportStreamAndJob
+LOAD-ONLY (a TempDir cleanup racing the detached job); TestTusCrossInstanceRecovery
+THE BASE'S (a check without a wait at it_serverless_test.go:96: 1 of 1
+then 0 of 20 on the base: ROUTED to fix-server-red-set-2). The
+load-only four: ROUTED as budget items (their windows under
+contention) for the battery's record.
