@@ -92,7 +92,9 @@ them blockers; a lens line is never a finding by itself. THE LAW:
   on sqlc-generated code are the known shape.
 - Known shapes, none a defect: the typos runner reading domain words
   (the repo's `_typos.toml` carries them; a real misspelling is fixed
-  in its file, never listed); golangci-lint's `typecheck: undefined X`
+  in its file, never listed; when `_typos.toml` itself changes, `dev
+  typos` proves the dictionary is live by the engine's count — one
+  stray key reverts the server to its defaults in silence); golangci-lint's `typecheck: undefined X`
   on one file (the runner is invoked per file; gopls and `just vet`
   see the package); ast-grep's "unknown" parameter notes.
 - No switch exists for that per-file golangci-lint runner in pi-lens

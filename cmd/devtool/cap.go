@@ -10,7 +10,10 @@
 // t.Parallel fans out at four). GOMAXPROCS=4 alone already implies
 // -p 4; -p=4 stays for a caller who raised GOMAXPROCS. Node (vue-tsc,
 // vite) is bound by neither: the justfile's compile slot is its only
-// bound. The justfile recipes set no cap of their own.
+// bound — and the web gates cap the vitest pool by their own knob
+// (TESTORAMA_WEB_WORKERS, scripts/web-workers.sh: fix-micro-2026-12-05,
+// R2), which --uncapped does not lift. The Go recipes set no cap of
+// their own.
 package main
 
 import (

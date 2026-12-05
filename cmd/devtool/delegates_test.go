@@ -120,6 +120,11 @@ func TestPlanWrappers(t *testing.T) {
 			args: []string{"light dark"}, wantEr: "audit-sheets: argument \"light dark\" holds whitespace"},
 		{name: "audit-sheets flags first", plan: planAuditSheets,
 			args: []string{"--quiet", "p-after"}, want: []string{"audit-sheets", "p-after"}},
+		// fix-micro-2026-12-05, R1: the count gate takes no argument (the
+		// recorded count is the recipe's own).
+		{name: "typos", plan: planTypos, want: []string{"typos"}},
+		{name: "typos refuses an argument", plan: planTypos, args: []string{"3"}, wantEr: "typos: unexpected argument"},
+		{name: "typos flags first", plan: planTypos, args: []string{"--json"}, want: []string{"typos"}},
 	}
 	for _, c := range cases {
 		var opts commonOpts
@@ -146,6 +151,11 @@ func TestPlanWrappers(t *testing.T) {
 	}
 	if _, err := planAuditSheets([]string{"--uncapped"}, &opts); err != nil || !opts.Uncapped {
 		t.Errorf("audit-sheets: --uncapped: uncapped=%v err=%v", opts.Uncapped, err)
+	}
+	// The json flag of the typos case parsed into the options.
+	var topts commonOpts
+	if _, err := planTypos([]string{"--json"}, &topts); err != nil || !topts.JSON {
+		t.Errorf("typos: --json: json=%v err=%v", topts.JSON, err)
 	}
 }
 

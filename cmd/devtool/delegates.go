@@ -405,6 +405,32 @@ func runAuditSheets(ctx context.Context, args []string) error {
 	return plan.run(ctx, opts, "audit-sheets")
 }
 
+// --- typos (the wrapper) --------------------------------------------------------
+
+// planTypos maps `dev typos` → just typos: no argument (the recipe reads
+// the dictionary's recorded count from its own variable; the count is
+// the gate's, never the caller's).
+func planTypos(args []string, opts *commonOpts) (runRecipePlan, error) {
+	fs := newFlagSet("dev typos")
+	rest, err := parseCommon(fs, "typos", args, opts)
+	if err != nil {
+		return runRecipePlan{}, err
+	}
+	if len(rest) > 0 {
+		return runRecipePlan{}, usageErrf("typos: unexpected argument %q (takes none)", rest[0])
+	}
+	return runRecipePlan{JustArgs: []string{"typos"}}, nil
+}
+
+func runTypos(ctx context.Context, args []string) error {
+	var opts commonOpts
+	plan, err := planTypos(args, &opts)
+	if err != nil {
+		return err
+	}
+	return plan.run(ctx, opts, "typos")
+}
+
 // --- release -------------------------------------------------------------------
 
 func planRelease(args []string, opts *commonOpts) (runRecipePlan, error) {

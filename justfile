@@ -311,7 +311,7 @@ test:
     go test ./internal/server -count=1 -run "^($re)$" -timeout 10m
 
     echo "test(T1): web vitest"
-    cd web && pnpm run test
+    cd web && pnpm run test --maxWorkers={{ web_workers }}
 
 # TIER 1 UNDER THE RIG (openspec add-test-strategy, design 4.1 and 4.2,
 # law L6): `just test` with one busy-loop CPU hog per core for the whole
@@ -944,6 +944,25 @@ lint:
         bash scripts/compile-slot.sh go vet ./...
     fi
 
+# The spelling count gate (openspec fix-micro-2026-12-05, R1; the
+# dictionary's law: fix-typos-dictionary, R-TD7): the engine the coding
+# agent's advisory runs (typos-lsp, spawned as pi-lens spawns it — no
+# arguments, the repo root its one workspace folder, no config injected)
+# over every tracked and every untracked, unignored text file, counted
+# by scripts/typos-count.mjs; the gate fails when the count is over the
+# dictionary's RECORDED count, pinned HERE and moved only with the
+# dictionary, in the same commit. WHY: one unknown key or table name in
+# _typos.toml makes the server discard the WHOLE file and serve its
+# defaults in silence — the count (2 today: the two verbatim records the
+# dictionary's design names; about 3,200 under the defaults) is the only
+# proof that the file is live. Absent binary: skipped (loud), and a
+# failure under CI (the _sqlc-check precedent). `dev typos` delegates here.
+typos_max := "2"
+
+[group('verify')]
+typos:
+    @node scripts/typos-count.mjs --max {{ typos_max }}
+
 # The design-system zone map check (fix-followup-misc task 2; zones.md
 # rule 6 named the script): every git-tracked web/src file must sit in
 # a zone bucket of the archived add-design-system map — an unowned file
@@ -1229,11 +1248,24 @@ _sqlc-check:
     sqlc diff || { echo "sqlc: generated code is stale or hand-edited: change the query or the schema, then just sqlc" >&2; rc=1; }
     exit $rc
 
+# The vitest pool's width for every recipe that runs the web unit suite
+# (openspec fix-micro-2026-12-05, R2; the master's ruling of 2026-12-04:
+# "the web lanes' last gate must cap its workers"): one script,
+# scripts/web-workers.sh — TESTORAMA_WEB_WORKERS when set (a positive
+# integer; anything else exits 2 before any test runs), else half the
+# cores on a shared box, the engine's own default (the cores less one)
+# under CI. Read once per recipe, at render time, so a refused value
+# fails before the recipe's first line. The Go cap binds Node by nothing:
+# this is the web gate's own. The flag rides WITHOUT a `--`: pnpm hands
+# the rest to the script either way, and vitest reads everything after a
+# `--` as a file filter.
+web_workers := shell("bash scripts/web-workers.sh")
+
 # Web vitest only — the Tier-1/2 web slice (the FULL web gates stay in
 # _web-test / Tier 3).
 [group('web')]
 _web-vitest:
-    cd web && pnpm run test
+    cd web && pnpm run test --maxWorkers={{ web_workers }}
 
 # TIER 3 — `just release` (hours, the merge-to-main gate): EVERYTHING —
 # fmt, lint, builds, the full race battery (all ITs, no carve-outs),
@@ -1805,7 +1837,7 @@ _web-test:
     bash scripts/token-lint.sh
     bash scripts/check-vocabulary.sh
     bash scripts/check-quarantine.sh
-    cd web && pnpm run check && pnpm run test && pnpm run lint
+    cd web && pnpm run check && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint
 
 # Dev loop: demo server (auth=none loopback, .demo state — same one
 # `just demo-serve` starts, reused if alive) + Vite HMR on :5173
@@ -2318,7 +2350,7 @@ _check-committed-full:
       # invocation — same coverage as the old `go test ./...`, in a
       # fraction of the wall time (Tier 3's _test-full).
       just _test-full
-      (cd web && pnpm install --frozen-lockfile && pnpm run check && pnpm run test && pnpm run lint)
+      (cd web && pnpm install --frozen-lockfile && pnpm run check && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint)
       bash scripts/token-lint.sh
       bash scripts/check-vocabulary.sh
       # The layout pin (openspec fix-repo-layout, R-RL7) reads the index —

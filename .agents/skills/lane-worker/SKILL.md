@@ -22,17 +22,22 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   <Focus> <pkg>` for focused gates (or `./devtool` after `just
   dev-build`), `dev build`, `dev check`, `dev web ...`; `--quiet` and
   `--json` for your result lines, the full log to a file under
-  `$TMPDIR/<lane>-logs/`; `dev lint`, `dev sqlc`, `dev visual` and `dev
-  audit-sheets` wrap the rest. The devtool caps your compile at four
-  workers; the heavy gates take a machine-wide compile slot of two.
+  `$TMPDIR/<lane>-logs/`; `dev lint`, `dev sqlc`, `dev visual`, `dev
+  audit-sheets` and `dev typos` (the spelling count gate: run it when
+  `_typos.toml` changes) wrap the rest. The devtool caps your compile at
+  four workers; the heavy gates take a machine-wide compile slot of two.
 - **THE BOX (the owner's rulings, 2026-12-03)**: run the devtool (it
   caps your compile at four workers: the same results, a quarter of
   the box; `just` direct only for what it does not wrap, and then
   export `GOFLAGS=-p=4 GOMAXPROCS=4` yourself); `dev lint` ONCE, at the
   very end, never mid-work; never two compile-heavy gates at once in
   your own lane (build, then typecheck, then the specs, then the
-  journey); the web tools with capped workers (`vitest --maxWorkers=3`,
-  one journey worker); the heavy whole-package runs (triage, ops,
+  journey); the web gates' cap is the recipe's now (`just check web`,
+  `just check`, `just test`: every vitest run through the justfile
+  reads `TESTORAMA_WEB_WORKERS`, half the cores by default — `dev
+  --uncapped` does not lift it; a lane running vitest BY HAND passes
+  `--maxWorkers` itself, and the journey keeps one worker); the heavy
+  whole-package runs (triage, ops,
   query, the server) are the master's quiet-window job, never yours
   beyond the touched families.
 - **FAST checks during work** (the owner's ruling): build/vue-tsc,
