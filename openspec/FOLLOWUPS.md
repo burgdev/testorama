@@ -6237,3 +6237,25 @@ their reviews follow. THE EVENING'S CHAIN: the micros' gates and
 reviews, their landings and archives; the report lane's web check
 (MICRO-UI-DONE gates it) and review; the quiet T1; the last two
 archives.
+
+## The micro's tooling half implemented (2026-12-05, $T by the box clock)
+
+FIX-MICRO-2026-12-05-TOOLS (cd20e5a9; eleven commits as the bot in the
+micro-tools clone on 3b75e1c5; the report
+`_work/briefs/impl-fix-micro-2026-12-05-tools.report.md`): a \`dev typos\`
+count gate (the engine over the tree, the count pinned: a stray key reads
+3453 and fails: the failure mode the item names, caught); a worker cap on
+the web gate (\`TESTORAMA_WEB_WORKERS\`, half the cores by default; the
+lane skill's wording); \`lexBraced\` skips regexes too WITH A PIN (its
+two "inert tokens" were NOT harmless: they swallowed each script's tail
+and HID SIX LIVE /api/v1 CALL SITES (one in ComposedResultDetail.vue,
+five in CompareModeView.vue) from the contract test: read now, all six
+in the golden, the test green); the sweep reader's two guards pinned by
+synthetic sources; \`textDictID\`'s two-case switch; the seed-scan pin's
+margin from the measured reading. Eleven mutants red on their own
+assertions; \`just lint\` \`0 issues.\` (three runs: a deviation, the
+findings in its own new files paid); validate strict valid; the
+vocabulary gate OK. FLAGS: the count gate reds on HEAD by one LEDGER
+LINE quoting the misspelling it records (a fold at landing); the lane
+skill's one clause; AGENTS.md's command list without \`dev typos\` (a
+verbatim fold). Opus review (spec and code) dispatched.
