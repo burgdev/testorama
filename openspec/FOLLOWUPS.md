@@ -6172,3 +6172,16 @@ fix-server-battery-bound (the setter's quiet T1), fix-web-red-set (its
 closeout record drafted by a lane from the ledger: 6a15ef4a; then the
 archive). The micro of 2026-12-05 (two halves) holds its heavy gates
 for HELD-DONE.
+
+## Heartbeat 18:07 (2026-12-05): the held pair clean into its heavy rows
+
+The slot-held pair's re-run (since 17:12, the tip with db a heavy row):
+both sweeps 58 packages `ok`, no FAIL, no timeout; the heavy rows so far
+HELD against QUIET: auth 436.6 and 435.9 s against 385.9; ingest 133.9
+against 127.4 (ceiling 1500 s); ops, query and db under way. Running
+(mine): the readings, the web red set's closeout drafter, the two micros
+(holding for HELD-DONE); idle: the server-battery implementation (its
+setter waits for a quiet T1). Landed since the last board beat: the
+server fix's R1 and R2; eight changes archived. The box: load 3.9, the
+demo 200, the inhibitor held, both slots held by the pair, the tree
+clean and pushed.
