@@ -7148,3 +7148,33 @@ mechanics fixes. FLAGGED: custom_patterns_audit_test.go:242 to 245 still
 calls the defect current (an A8 fold at landing; its direct UPDATE
 stays: the merge leg needs B attached). Its code review (opus tier)
 dispatched on the fallback profile.
+
+## R-B3 implemented: 32 roots through the template (2026-12-05, 23:29 by the box clock)
+
+THE AMENDMENT (bff02020; five commits as the bot on 88e254c8 in the
+sbb-rb3 clone; `_work/briefs/impl-server-battery-bound-rb3.report.md`):
+7e5879d5 the wrapper openEnvDB with the export_test bridge, TestMain's
+FRESH-BOOT EXIT (N1), the builder retired, newEnv, the pins B2 and B3;
+20195475, 7283dc9b, 3097af21 the 32 roots in three groups; 4c43ccf6 B1
+the static oracle and the notes. ALL 32 ROOTS AND newEnv ROUTED; db.Open
+and Migrate stand only in the wrapper and the two Postgres twins. THE
+PINS: B1 red names a reverted root, green 166 files, 7 sites, 3
+allowlisted functions; B2 red on the restart trio, green; B3 red (fresh
+env boots 2; AND N1's EXACT CASE: a PASSING family whose binary exits 1
+naming server.bootNoneGateEnv x7). THE FAMILIES at cost 12 (no setter
+in this clone): bootDetPluginEnvTuned 20 of 20, newMCPEnvIPRate 29 of
+29, newAuthEnv 156 of 158, bootSweepEnv 71 of 73, newTriageEnvRaw 51 of
+53 (the reds pre-existing: the ledger's fix-server-red-set-2, now
+PROVEN BY A/B on archives of d16f98b6 and 88e254c8: hidden behind the
+cut and the deadlock); every run fresh env boots 0, one template root a
+binary. THE A/B: THE SAME 51 TRIAGE TESTS 267 s TO 64 s; a boot 6 to
+14 s from scratch against 0.2 s through the copy. Lint 0 issues (twice:
+the second after a race in the lane's own counts pin: paid); gofmt;
+the vocabulary gate; validate strict. FLAGS: Z2 (the cost setter's
+TestMain change) CONFLICTS with the rewrite: the merged TestMain saved
+(baseline_db_test.go.MERGED-WITH-Z2: the pins and P1 pass at cost 4):
+the master lands R-B3, then Z1 and Z2 with that file, then T1;
+TestDefectD0CaseRuns a consumer race (red once in three family runs on
+its tree, 0 of 1 on base, green alone twelve times on both): a reading
+for the review. The code review (sonnet tier) dispatched on the
+fallback profile.
