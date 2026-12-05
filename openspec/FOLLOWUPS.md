@@ -7200,3 +7200,30 @@ reset's deadlock, the editor's save undoing its own split. OPEN: the two
 deadlocks and this fix (LANDED; archived after T1) and
 fix-server-battery-bound (R-B3 under its fallback review; then the cost
 setter composed through the merged TestMain; then T1).
+
+## R-B3's review: approved with two pins the reviewer had to write (2026-12-05, 23:56 by the box clock)
+
+THE FALLBACK REVIEW (ac0f69c7; `_work/briefs/code-review-server-battery-bound-rb3.round1.md`;
+sonnet re-confirms later): APPROVED-WITH-FOLDS: the tree correct
+(the predicate before the ask with O_EXCL behind it; the opt-out read by
+the wrapper alone; the counter race-safe: atomics, the map under a
+mutex, read after m.Run(); ONE baseline for both test packages; the 32
+roots' diffs only the open and migrate lines; the merged TestMain keeps
+both the exit and Z2's restoreCost in order; the 32 roots' tests run on
+the tip: 42 PASS, 39 boots, fresh 0, one template root); the spec's
+mutants red (B1's revert, B2 at five sites plus two tus multi-boot
+tests, B3's counter; the wrapper's copy skipped: TestMain exits 1 naming
+the roots); TWO OF THE REVIEWER'S OWN MUTANTS SURVIVED: M5 a
+served-branch Migrate inside the wrapper (B1 green), and M4 THE FRESH-BOOT
+EXIT REMOVED (N1's own case: a passing binary with a fresh boot ran ok).
+THE FOLDS (the reviewer's folds.patch, tested green on the tree and red
+under M5 and M4): B1 refined (the wrapper's Migrate inside the opt-out
+branch, pinned) and N1 PINNED IN-TREE (a child binary re-run whose
+passing test boots over an empty file must exit 1: 0.14 s green). FIX
+ROUND 1 with the lane (bff02020): the patch, M4 and M5 re-planted, and
+THE COMPOSITION FOR T1 in a scratch branch (R-B3, the fix round, Z1 the
+cost setter, Z2 with the merged TestMain: exit, N1 pin, restoreCost)
+proved at cost 4. TestDefectD0CaseRuns RULED a test-side flake
+(d0Snapshot counts triage_suggestions the consumer writes after
+s0WaitOcc: a window assuming an idle consumer; R-B3 shifts only the
+density): ROUTED to the next micro with its fix direction.
