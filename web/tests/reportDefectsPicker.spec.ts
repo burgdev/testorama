@@ -22,7 +22,11 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
+// the report's tree and detail reads go through swrApi (lib/reportCache.ts:98),
+// which builds its cache key with the client's own buildUrl: the mock keeps the
+// real one
 vi.mock('@/api/client', async () => ({
+  buildUrl: (await vi.importActual<typeof import('@/api/client')>('@/api/client')).buildUrl,
   api: vi.fn(),
   apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
   storedKey: () => '',
@@ -224,12 +228,7 @@ const { reportHashRid } = await import('@/lib/reportHash')
 const ridOf = (hash: string) => reportHashRid(hash)
 
 describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat unified list + the full detail)', () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 161):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the feed landing PICKS the first row: the flat list names the run\'s defects, the full detail + the run-scoped tests ride RIGHT', async () => {
+  it('the feed landing PICKS the first row: the flat list names the run\'s defects, the full detail + the run-scoped tests ride RIGHT', async () => {
     await openDefectsTab()
     const body = wrapper!.find('[data-testid="run-defects-body"]')
     expect(body.exists()).toBe(true)
@@ -239,8 +238,10 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     expect(body.find('[data-row-id="dfx_2"]').exists()).toBe(true)
     expect(body.find('[data-row-id="dfx_3"]').exists()).toBe(true)
     expect(body.find('[data-testid="run-defect-picker"]').exists()).toBe(false)
-    // the landing auto-picks the first row (the feed's newest)
-    expect(body.find('[data-row-id="dfx_1"].row.on').exists()).toBe(true)
+    // the landing auto-picks the first row (the feed's newest); the selected
+    // row is TorListRow's treeitem (RegistryRow.vue:388-391 `:selected="current"`,
+    // `:aria-selected="current || undefined"`)
+    expect(body.find('[data-row-id="dfx_1"][aria-selected="true"]').exists()).toBe(true)
     // the RIGHT column: the run-scoped tests list + the FULL DefectView
     const detail = wrapper!.find('[data-testid="run-defect-detail"]')
     expect(detail.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
@@ -249,12 +250,7 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     expect(wrapper!.find('[data-testid="defect-view"]').exists()).toBe(true)
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 162):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a test click in the run-scoped list opens the detail on the REPORT\'s detail plane while the flat list STAYS (the owner\'s refinement: same location the test details are)', async () => {
+  it('a test click in the run-scoped list opens the detail on the REPORT\'s detail plane while the flat list STAYS (the owner\'s refinement: same location the test details are)', async () => {
     const router = await openDefectsTab()
     await wrapper!.find('[data-testid="run-defect-test-ra"]').trigger('click')
     await settle()
@@ -276,12 +272,7 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     expect(wrapper!.find('[data-testid="run-defect-test-ra"]').exists()).toBe(true)
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 163):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('switching rows with a test OPEN never touches it (the membership law is GONE: picking a defect never closes an open test)', async () => {
+  it('switching rows with a test OPEN never touches it (the membership law is GONE: picking a defect never closes an open test)', async () => {
     const router = await openDefectsTab()
     await wrapper!.find('[data-testid="run-defect-test-ra"]').trigger('click')
     await settle()
@@ -293,7 +284,7 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
     expect(wrapper!.find('.rp-detail-body').exists()).toBe(true)
     // the selection moved to dfx_2 (the flat list's own state)
-    expect(wrapper!.find('[data-row-id="dfx_2"].row.on').exists()).toBe(true)
+    expect(wrapper!.find('[data-row-id="dfx_2"][aria-selected="true"]').exists()).toBe(true)
     // closing the test hands the plane BACK to the new defect's detail
     await wrapper!.find('[data-testid="report-close-selection"]').trigger('click')
     await settle()
@@ -303,12 +294,7 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     expect(detail.text()).toContain('test_payment')
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 164):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the back law stays pinned: Back from a defect-tab test lands on the defect tab with its list intact', async () => {
+  it('the back law stays pinned: Back from a defect-tab test lands on the defect tab with its list intact', async () => {
     const router = await openDefectsTab()
     await wrapper!.find('[data-testid="run-defect-test-ra"]').trigger('click')
     await settle()
@@ -326,12 +312,7 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 165):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the honest loading: the defects feed skeletons the LIST, the occurrence walk skeletons the run-scoped tests', async () => {
+  it('the honest loading: the defects feed skeletons the LIST, the occurrence walk skeletons the run-scoped tests', async () => {
     let releaseDefects!: () => void
     gateDefects = new Promise((res) => (releaseDefects = res))
     const router = createRouter({ history: createMemoryHistory(), routes })
@@ -362,12 +343,7 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     expect(wrapper.find('[data-testid="run-defect-detail"]').text()).toContain('test_payment')
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 166):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the DEBOUNCE FLUSH: opening the Defects tab fires the feed NOW, not at the trailing 250ms (the timing numbers named the pause)', async () => {
+  it('the DEBOUNCE FLUSH: opening the Defects tab fires the feed NOW, not at the trailing 250ms (the timing numbers named the pause)', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
@@ -397,12 +373,7 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
 
 
 describe("the report's other surfaces: the same honest loading (the owner's report 2 sweep)", () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 167):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the tests tree and the flat set skeleton their first load (never a text-only pause)', async () => {
+  it('the tests tree and the flat set skeleton their first load (never a text-only pause)', async () => {
     let releaseTree!: () => void
     let releaseResults!: () => void
     gateTree = new Promise((res) => (releaseTree = res))
@@ -419,6 +390,13 @@ describe("the report's other surfaces: the same honest loading (the owner's repo
     await settle()
     expect(wrapper.find('[data-testid="report-tree-loading"]').exists()).toBe(false)
 
+    // the flat set's list body mounts only in the Flat grouping
+    // (TestRunReportView.vue `v-if="flatMode"`, the hierarchy menu's
+    // pinned Flat entry — the menu teleports to the layer root)
+    await wrapper.find('[data-testid="tree-group-by"]').trigger('click')
+    await settle()
+    document.querySelector<HTMLElement>('[data-testid="tree-group-flat"]')!.click()
+    await settle()
     // the flat set's first load is still deferred (both feeds load
     // independently — the skeleton holds until the list lands; a
     // REFETCH with rows loaded never blanks them, the B3 law)
@@ -428,12 +406,7 @@ describe("the report's other surfaces: the same honest loading (the owner's repo
     expect(wrapper.find('[data-testid="report-results-loading"]').exists()).toBe(false)
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 168):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails("the Meta and Attachments tabs skeleton the envelope's first load", async () => {
+  it("the Meta and Attachments tabs skeleton the envelope's first load", async () => {
     let releaseRun!: () => void
     gateRun = new Promise((res) => (releaseRun = res))
     const router = createRouter({ history: createMemoryHistory(), routes })
@@ -454,12 +427,7 @@ describe("the report's other surfaces: the same honest loading (the owner's repo
     expect(wrapper.find('[data-testid="run-attachments-loading"]').exists()).toBe(false)
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 169):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails("the test detail's document fetch renders the detail's own shape (the owner's report 3)", async () => {
+  it("the test detail's document fetch renders the detail's own shape (the owner's report 3)", async () => {
     await openDefectsTab()
     let releaseDoc!: () => void
     gateDocument = new Promise((res) => (releaseDoc = res))

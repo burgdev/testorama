@@ -21,7 +21,11 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
+// the report's tree and detail reads go through swrApi (lib/reportCache.ts:98),
+// which builds its cache key with the client's own buildUrl: the mock keeps the
+// real one
 vi.mock('@/api/client', async () => ({
+  buildUrl: (await vi.importActual<typeof import('@/api/client')>('@/api/client')).buildUrl,
   api: vi.fn(),
   apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
   storedKey: () => '',
@@ -178,12 +182,7 @@ afterEach(() => {
 })
 
 describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the full detail)", () => {
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 170):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a row click selects in-pane and the FULL DefectView mounts for the picked defect (every tab, the run-scoped tests above it)', async () => {
+  it('a row click selects in-pane and the FULL DefectView mounts for the picked defect (every tab, the run-scoped tests above it)', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
@@ -197,7 +196,7 @@ describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the
     const row = wrapper.find('[data-row-id="dfx_1"]')
     expect(row.exists()).toBe(true)
     expect(row.text()).toContain('Failed: login matrix')
-    expect(wrapper.find('[data-row-id="dfx_1"].row.on').exists()).toBe(true)
+    expect(wrapper.find('[data-row-id="dfx_1"][aria-selected="true"]').exists()).toBe(true)
     // the FULL DefectView rides the right column (the owner: "When I
     // select a defect show the defect details on the right")
     const dv = wrapper.find('[data-testid="defect-view"]')
@@ -210,12 +209,7 @@ describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the
     wrapper.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 171):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the selected defect shows ALL its tests in THIS run in the RIGHT list; a test click opens the detail RIGHT (the #rid law, the list stays)', async () => {
+  it('the selected defect shows ALL its tests in THIS run in the RIGHT list; a test click opens the detail RIGHT (the #rid law, the list stays)', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
@@ -240,12 +234,7 @@ describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the
     wrapper.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 172):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the queue rides the tab through the RUN-SCOPED feed only (?testrun=): no queue rows when this run pends none; no merge-candidate lane', async () => {
+  it('the queue rides the tab through the RUN-SCOPED feed only (?testrun=): no queue rows when this run pends none; no merge-candidate lane', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
@@ -267,12 +256,7 @@ describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the
     wrapper.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 173):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the structured filter narrows WITHIN the run (the defects context, testrun-scoped)', async () => {
+  it('the structured filter narrows WITHIN the run (the defects context, testrun-scoped)', async () => {
     const inner = apiMock.getMockImplementation()!
     let seenFilter = ''
     apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
@@ -315,12 +299,7 @@ describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the
     wrapper.unmount()
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 174):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: Error: Cannot call trigger on an empty DOMWrapper., cluster S1
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the footer link keeps the registry reachable, scoped to this run ("This run in Defects →")', async () => {
+  it('the footer link keeps the registry reachable, scoped to this run ("This run in Defects →")', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(RUNS_LIST)
     await router.push(REPORT)
