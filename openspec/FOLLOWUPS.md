@@ -6335,3 +6335,18 @@ PATH the pin failed before, green after with PATH as node's directory),
 the record's eight re-planted each red, the folds S1 to S3 and T1 to T3
 as the record's texts; `just lint` `0 issues.`; validate strict valid.
 A sonnet re-check dispatched; the landing follows.
+
+The micro's UI half, the CODE: sonnet APPROVED-WITH-FOLDS (d63c9652;
+`_work/briefs/code-review-fix-micro-2026-12-05-ui.round1.md`): thirteen
+mutants, twelve red (the ring back on a filled primary: L37 names the
+file; L37 out of the registry: both pins red; the create editor's three
+focus returns; the delete strip's; the cancel fallback twice; the legend
+at the compact tier; the chart key; each mask entry), one survivor (the
+landed create's "else New" fallback, a one-line guard stated in the
+delta: ROUTED to the next micro with a pin); L37 a LAW (no known-list
+entry; no remaining pair in web/src), the masks a convention (constant
+boxes; `.tor-live-dot` uses the same list), the twelve baselines
+confirmed (eight cells already red before; identical with masks cell
+for cell); one indent fold for the landing; FOR THE OPUS UI REVIEW: the
+refreshed report baselines absorbed 31k to 40k px of drift beyond the
+stamp: the two PNGs deserve a look. The round lands with opus's verdict.
