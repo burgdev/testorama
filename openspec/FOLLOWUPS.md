@@ -6017,3 +6017,19 @@ and runs the sequence on it (the sweep leg as the quiet reading of
 record, the heavy rows, `just lint`, the web leg, the builds and docs,
 the layout pin, the slot-held pair; READINGS-DONE at its end, expected
 about 16:10); the micros resume their heavy gates after it.
+
+## The server-battery spec approved and landed; implementation open (2026-12-05, $T by the box clock)
+
+OPUS ROUND 2 APPROVED-WITH-FOLDS (a38eb932; the six round-1 folds word
+for word; four wording folds G1 to G4 applied by the master at 87b2fd48:
+the 11-30 red of TestDefectS0Compare attributed to its own cause, a
+SQLITE_BUSY on its "pattern broaden" step with no DATA RACE report, not
+R1's evidence; "hidden since 11-30" narrowed to R2; two task residues;
+no third round). THE SPEC LANDED (9580957c the draft, e98948f5 round 1's
+folds, 616dd757 round 2's; design 349 lines; validate strict valid).
+IMPLEMENTATION open on sonnet (the five zones: the test-only setter and
+its pins, TestMain's call, the source scan, R1 the snapshot before the
+unlock, R2 the sweep's seed); T1, the four shards' proof run, waits for
+the readings' sentinel; the code review on opus (the password path).
+THE READINGS: the go signal fired at 14:44; the lane's sweep is under
+way (frb-quiet-1448.log, slot 1 held).
