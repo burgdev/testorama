@@ -263,7 +263,7 @@ table.
 
 Neither is caused by the cost; both stand between the battery and
 green once it finishes inside its bound, and the bound's cut has hidden
-them since at least 11-30 (law L7: no red stays without a
+them (R2 since at least 11-30; R1 first reported in B's run) (law L7: no red stays without a
 disposition; the change that finds a red dispositions it).
 
 - R1, A DATA RACE IN THE RE-TRIAGE START (product,
@@ -276,9 +276,13 @@ disposition; the change that finds a red dispositions it).
   via `handleQueueConfirm`), failing TestDefectS0Compare and
   TestNotifyMachineAudienceDeliveryBoundary (the race detector fails
   every test in flight). The code is the same at cost 12: the faster
-  lane only made the interleaving likelier; TestDefectS0Compare was
-  already red in the 11-30 7 x 2 reading
-  (`$HOME/.tmp-ci/frb-shape-7x2/btmp/server-shard-0.log`). THE FIX
+  lane only made the interleaving likelier.
+  TestDefectS0Compare was also red in the 11-30 7 x 2 reading, but
+  from another cause: `database is locked (SQLITE_BUSY)` on its "pattern
+  broaden" step, with no DATA RACE report in that shard
+  (`$HOME/.tmp-ci/frb-shape-7x2/btmp/server-shard-0.log`). That red is
+  not R1's evidence; task 3.1's focused green of TestDefectS0Compare
+  is the check that it does not persist. THE FIX
   (behaviour): the start answers the status snapshot taken while it
   still holds the lock. THE PIN: an `internal/triage` test drives a
   start whose lane publishes progress before the start answers, under

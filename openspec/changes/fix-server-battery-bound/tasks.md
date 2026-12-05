@@ -34,7 +34,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       unchanged (P2).
 - [ ] 1.2 The `internal/auth` pins P3 (the dummy moves with the
       hasher), P4 (the range refusals) and P5 (no
-      non-test file names the setter: a source scan of the module).
+      non-test file other than the setter's definition names the setter: a source scan of the module).
       ORACLE: each red under its design-6 mutant, the mutant's log
       named in the report; green restored.
 
@@ -88,7 +88,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       a shard over 960 s reported with its dump's phase. A cut:
       design 6, IF T1 CUTS. Then `dev lint` once. ORACLE: the log.
 - [ ] 5.2 THE OPUS CODE REVIEW (fresh context): the guard, the range,
-      the dummy's derivation order, the source scan's reach, the pins'
+      the dummy's re-derivation at the cost in force and its race-free read, the source scan's reach, the pins'
       mutants re-run (A9), and THE UNTOUCHED PINS: `git diff` shows no
       change to `scripts/server-slow-it.txt`, to the justfile (the
       bound line `server_shard_timeout := env_var_or_default(

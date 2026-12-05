@@ -60,7 +60,7 @@ IT cheap ... only where the cost is waste, never where a pin weakens".
   `internal/auth`'s cost law and equal-cost dummy pins keep running at
   the default; no non-test file calls the setter (a source scan).
 - Two PRE-EXISTING reds the measurement found, hidden behind the cut
-  since at least 11-30, fixed here because the battery cannot go green
+  (R2 since at least 11-30; R1 first reported in the cost-4 run), fixed here because the battery cannot go green
   without them (design 7): R1, a data race in
   `triage.Service.StartFingerprintReTriage` (its answer copied after
   the unlock while the lane writes the counters); R2, the
