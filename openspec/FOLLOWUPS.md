@@ -5995,3 +5995,18 @@ recorded; F4 if T1 itself cuts: the change does not land as is (R1 and
 R2 alone, or the owner); F5 if R2's probe finds a leak the landing
 waits on the owner; F6 a citation. A fold lane applies the six; round 2
 on opus (F1 is logic).
+
+## The server-battery spec folded; opus round 2 (2026-12-05, 14:47 by the box clock)
+
+THE SIX FOLDS VERBATIM (e60637aa on 5f6be4f7 in the sbb spec2 clone;
+`_work/briefs/spec-fold-server-battery-bound.round1.md`): F1 the ruling
+(the dummy re-derived whenever the cost in force changes, the restore
+never refused, both read race-free; P3's restore step and mutant; P4
+the range check only; the requirement and two scenarios), F2 to F6;
+design 345 lines; 39 of 39 exact strings asserted, the superseded
+phrases absent; validate strict valid; the vocabulary gate OK; sanity
+checks: `testing` in none of the five main packages' dep graphs,
+`testing.testBinary` 0 hits in the build recipes. TWO RESIDUES for
+round 2: the 11-30 red of `TestDefectS0Compare` was a SQLITE_BUSY, not
+this race (the citation must not say otherwise); a tasks line 37
+residue. Opus round 2 dispatched.
