@@ -39,7 +39,7 @@ so a refused value refuses EVERY recipe, loudly) and every
 `_web-vitest`, `_web-test`, `_check-committed-full`'s web leg) — pnpm
 forwards the flag, and `--` would hand it to vitest as a file filter,
 so none is written. No `--uncapped` door: the knob is the door. PINS:
-the script's ten cases (`web_workers_test.go`); a justfile source pin:
+the script's eleven cases (`web_workers_test.go`); a justfile source pin:
 every `pnpm run test` carries the flag and the variable reads the
 script (M5: a recipe loses the flag, reds naming its line).
 

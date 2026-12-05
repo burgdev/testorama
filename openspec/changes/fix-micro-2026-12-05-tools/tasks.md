@@ -51,9 +51,21 @@
       S3 design R3's M6 text; T1, T2, T3 the comment folds. The
       reviewer's eight mutants re-planted on this tree, each red, and
       the gates' lines: the report's FIX ROUND 1.
-- [ ] 2. THE SPEC REVIEW (opus), round 1; round 2 APPROVED or
+- [x] 2. THE SPEC REVIEW (opus), round 1; round 2 APPROVED or
       APPROVED-WITH-FOLDS (A5). ORACLE: the record.
-- [ ] 3. THE CODE REVIEW (sonnet) by mutation on the lane's logged
+- [x] 3. THE CODE REVIEW (sonnet) by mutation on the lane's logged
       gates (A9). ORACLE: the record.
-- [ ] 4. THE MASTER LANDS by pathspec; the committed tree re-checked;
+- [x] 4. THE MASTER LANDS by pathspec; the committed tree re-checked;
       the ledger takes R7's note. ORACLE: the note.
+
+## LANDED (the master's note, 2026-12-05)
+
+The lane's twelve commits cherry-picked (a3a1f3dc the fix round); the
+spec APPROVED-WITH-FOLDS by opus (S1 to S3 folded), the code FIX-FIRST
+by opus (C1 the lexer's two arms, C2 the PATH false red) and
+APPROVED-WITH-FOLDS by sonnet's re-check (its fold applied here: the
+script's eleven cases). The master's folds: the ledger line without the
+quoted misspelling, AGENTS.md's command list naming `dev typos`. On the
+landed tree: `just dev typos` reads 2 at or under the dictionary's
+recorded count; `just lint` `0 issues.`; the devtool's pins green;
+validate strict valid. Archived (the daily micro, A13).
