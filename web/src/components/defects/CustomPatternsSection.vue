@@ -150,14 +150,15 @@ const auth = useAuthStore()
 const rootEl = useTemplateRef<HTMLElement>('rootEl')
 
 /** focus the first element a selector names inside the section, after the
- *  DOM settled; false when nothing matches (the caller falls back). With
- *  `reveal`, the element is scrolled into view to its nearest edge,
- *  instantly (fix-micro-2026-12-05, fix round 1, U1): a focus RETURN
- *  after the tall create editor collapsed finds New, or the new row's
- *  Edit, above the scroller's top, because the editor's own height had
- *  scrolled it down; the other returns are measured in view and stay as
- *  they are. */
-function focusIn(selector: string, reveal = false): boolean {
+ *  DOM settled; false when nothing matches (the caller falls back). The
+ *  element is scrolled into view to its nearest edge, instantly, because
+ *  this is a focus RETURN (fix-micro-2026-12-05, fix rounds 1 and 2, U1):
+ *  the collapse of an editor or a strip leaves the verb it returns to
+ *  above the scroller's top, the editor's own height having scrolled it
+ *  down; every return in this section reveals its target. The three OPENS
+ *  pass `false`: the reader just pressed the verb and the editor opens
+ *  under it, so an open never scrolls. */
+function focusIn(selector: string, reveal = true): boolean {
   const el = rootEl.value?.querySelector<HTMLElement>(selector)
   if (!el) return false
   el.focus({ preventScroll: true })
@@ -301,15 +302,15 @@ async function startCreate() {
   editingId.value = ''
   acceptingId.value = ''
   await nextTick()
-  focusIn('[data-testid="custom-patterns-create-editor"] [data-testid="custom-pattern-msg-input"]')
+  focusIn('[data-testid="custom-patterns-create-editor"] [data-testid="custom-pattern-msg-input"]', false)
 }
 
 /** Cancel in the create editor: New takes focus back (the editor's
- *  v-if re-mounted it), revealed: the editor's height had scrolled it
- *  out of view */
+ *  v-if re-mounted it), revealed like every return: the editor's height
+ *  had scrolled it out of view */
 function cancelCreate() {
   creating.value = false
-  void nextTick(() => focusIn('[data-testid="custom-patterns-new"]', true))
+  void nextTick(() => focusIn('[data-testid="custom-patterns-new"]'))
 }
 
 /** THE HUMAN EDIT VERB'S FOCUS LAW (the UI review of record, round 3's
@@ -323,7 +324,7 @@ async function startEdit(row: CustomPattern) {
   creating.value = false
   acceptingId.value = ''
   await nextTick()
-  focusIn('[data-testid="custom-patterns-edit-editor"] [data-testid="custom-pattern-msg-input"]')
+  focusIn('[data-testid="custom-patterns-edit-editor"] [data-testid="custom-pattern-msg-input"]', false)
 }
 
 /** Cancel in the row's editor: the row's Edit takes focus back */
@@ -345,7 +346,7 @@ async function startAccept(row: CustomPattern) {
   creating.value = false
   revokingId.value = ''
   await nextTick()
-  focusIn('[data-testid="plugin-proposal-editor"] [data-testid="custom-pattern-msg-input"]')
+  focusIn('[data-testid="plugin-proposal-editor"] [data-testid="custom-pattern-msg-input"]', false)
 }
 
 /** Cancel, or Escape in the accept editor: the row's Accept takes focus
@@ -391,7 +392,7 @@ async function onSaved(landed: CustomPattern) {
   await nextTick()
   if (left) focusAfterLeave(left, before)
   else if (edited) focusIn(`[data-testid="custom-patterns-edit-${edited}"]`)
-  else if (created && !focusIn(`[data-testid="custom-patterns-edit-${created}"]`, true)) focusIn('[data-testid="custom-patterns-new"]', true)
+  else if (created && !focusIn(`[data-testid="custom-patterns-edit-${created}"]`)) focusIn('[data-testid="custom-patterns-new"]')
 }
 
 async function onDeleted() {

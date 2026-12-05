@@ -53,6 +53,18 @@ full `just check web` last (the allowed reds: `mobileReportCompact`,
       fixtures specs). The 390 keyboard shots: the focused verb inside
       the scroller with its ring (`fix1-cancelled-{light,dark}-390.png`,
       `fix1-landed-{light,dark}-390.png`).
+      FIX ROUND 2 (the re-check of round 2: the confirmed delete's return
+      landed off-screen, a logic defect against S1's own sentence; the
+      master's ruling: the whole class closes): `focusIn` reveals by
+      default, the three opens pass `false`. The pins: the N1 pin gains
+      the toggle's reveal; a class pin covers the row editor's Cancel
+      and a landed edit, Cancel in the accept editor and a confirmed
+      revoke. GREEN `fix2-pin-green.log` (70 passed); the mutants of
+      round 2 (`mutants/`): the toggle's reveal dropped reds N1 alone,
+      the reveal line dropped reds the U1, N1 and class pins, the
+      Cancel-in-edit reveal dropped reds the class pin, the round's
+      earlier mutants still red. The shots of the delete's return:
+      `fix2-delete-returned-{390,1440}.png`.
 - [x] 2.3 ITEM 3, the delete strip: the pins for Cancel, Escape and a
       confirmed delete; `cancelStrip`'s fallback to the message field
       (`CustomPatternEditor.vue`). ORACLE: the pins RED under the

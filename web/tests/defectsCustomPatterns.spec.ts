@@ -136,6 +136,19 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+/** jsdom has no scrollIntoView (the house pattern: defectsCompactSheet,
+ *  defectsPolish): a spy stands in for it for EVERY test, since every focus
+ *  RETURN in the customs section reveals its target (fix-micro-2026-12-05,
+ *  fix rounds 1 and 2); the pins read it; the prototype is restored after */
+const scrollIntoView0 = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn()
+})
+afterEach(() => {
+  if (scrollIntoView0) Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView0)
+  else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+})
+
 // ── CustomRuleControls: the 2×2 ─────────────────────────────────────
 
 describe('CustomRuleControls (the 2×2 block)', () => {
@@ -676,19 +689,6 @@ describe('CustomPatternsSection (the registry lane list)', () => {
 // ── the plugin proposals group (add-plugin-supplied-rules, task 6) ─────
 
 describe('CustomPatternsSection (the plugin proposals group)', () => {
-  /** jsdom has no scrollIntoView (the house pattern: defectsCompactSheet,
-   *  defectsPolish): a spy stands in for it for the whole group, since the
-   *  create editor's focus RETURNS reveal their target (fix round 1, U1);
-   *  the pin below reads it; the prototype is restored after each test */
-  const scrollIntoView0 = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
-  beforeEach(() => {
-    Element.prototype.scrollIntoView = vi.fn()
-  })
-  afterEach(() => {
-    if (scrollIntoView0) Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView0)
-    else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
-  })
-
   /** a second proposal of the same plugin (another key): the one that
    *  FOLLOWS a row in its group, the focus laws' landing place */
   function second(): CustomPattern {
@@ -1342,6 +1342,7 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
 
   it('THE MICRO (N1): Cancel and Escape on the DELETE confirm return focus to the Delete verb that armed it; a confirmed delete lands focus on the section’s toggle (never the body)', async () => {
     const w = await mountSection([row()])
+    const scroll = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
     await w.find('[data-testid="custom-patterns-edit-pat_01TEST"]').trigger('click')
     await flushPromises()
     const del = () => w.find('[data-testid="custom-pattern-delete"]')
@@ -1368,7 +1369,14 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     await flushPromises()
     expect(w.find('[data-testid="custom-patterns-row-pat_01TEST"]').exists()).toBe(false)
     expect(calls().filter((c) => c.method === 'DELETE')).toHaveLength(1)
-    expect(document.activeElement).toBe(w.find('[data-testid="custom-patterns-toggle"]').element)
+    const toggle = w.find('[data-testid="custom-patterns-toggle"]').element
+    expect(document.activeElement).toBe(toggle)
+    // FIX ROUND 2 (the round's own S1 sentence binds every return): the toggle
+    // takes focus AND is revealed; the editor's collapse had left it -555
+    // above the scroller's top at 1440 and -131 at 390 (the re-check of round 2)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' })
+    expect(scroll.mock.instances[0]).toBe(toggle)
     w.unmount()
     document.body.innerHTML = ''
   })
@@ -1447,6 +1455,60 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' })
     expect(scroll.mock.instances[0]).toBe(edit)
     w2.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('FIX ROUND 2 (the class, the master’s ruling): every focus RETURN in the section reveals its target: the row editor’s Cancel and a landed edit (the row’s Edit), Cancel in the accept editor (the row’s Accept), a confirmed revoke (the next proposal’s Accept); the three opens scroll nothing', async () => {
+    const scroll = Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
+    const revealed = (el: Element, label: string): void => {
+      expect(document.activeElement, label).toBe(el)
+      expect(scroll, label).toHaveBeenCalledTimes(1)
+      expect(scroll, label).toHaveBeenLastCalledWith({ block: 'nearest' })
+      expect(scroll.mock.instances[0], label).toBe(el)
+    }
+    // the row editor's Cancel, then a landed edit: the row's Edit
+    const w = await mountSection([row()])
+    const edit = () => w.find('[data-testid="custom-patterns-edit-pat_01TEST"]')
+    await edit().trigger('click')
+    await flushPromises()
+    expect(scroll).not.toHaveBeenCalled() // the open scrolled nothing
+    await w.find('[data-testid="custom-pattern-cancel"]').trigger('click')
+    await flushPromises()
+    revealed(edit().element, 'the row editor’s Cancel')
+    scroll.mockClear()
+    await edit().trigger('click')
+    await flushPromises()
+    expect(scroll).not.toHaveBeenCalled()
+    await w.find('[data-testid="custom-pattern-msg-input"]').setValue('^changed$')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-save-confirm-ok"]').trigger('click')
+    await flushPromises()
+    revealed(edit().element, 'a landed edit')
+    w.unmount()
+    document.body.innerHTML = ''
+    // Cancel in the accept editor: the row's Accept
+    scroll.mockClear()
+    const w2 = await mountSection([proposal()])
+    const accept = () => w2.find('[data-testid="plugin-proposal-accept-cpt_01PROP0000000000000000000"]')
+    await accept().trigger('click')
+    await flushPromises()
+    expect(scroll).not.toHaveBeenCalled()
+    await w2.find('[data-testid="custom-pattern-cancel"]').trigger('click')
+    await flushPromises()
+    revealed(accept().element, 'Cancel in the accept editor')
+    w2.unmount()
+    document.body.innerHTML = ''
+    // a confirmed revoke: the tombstone offers no verb, the next proposal's Accept takes focus
+    scroll.mockClear()
+    const w3 = await mountSection([proposal(), second()])
+    await w3.find('[data-testid="plugin-proposal-revoke-cpt_01PROP0000000000000000000"]').trigger('click')
+    await flushPromises()
+    await w3.find('[data-testid="plugin-proposal-revoke-ok"]').trigger('click')
+    await flushPromises()
+    revealed(w3.find('[data-testid="plugin-proposal-accept-cpt_01PROP2000000000000000000000"]').element, 'a confirmed revoke')
+    w3.unmount()
     document.body.innerHTML = ''
   })
 

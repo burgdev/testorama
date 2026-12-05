@@ -35,6 +35,9 @@ New, re-mounted by the same `v-if`. A LANDED CREATE follows the accept
 law's last step: the created rule's Edit in the main list, else New.
 The return reveals its target (block 'nearest'): the tall editor's
 collapse leaves New or the new row's Edit above the scroller's top.
+Fix round 2 (the master's ruling on the re-check): EVERY return in the
+section reveals its target by the default (`reveal = true`); the three
+opens pass `false`: an open never scrolls.
 Q2 names open and Cancel; its title is "the create editor drops focus
 to BODY", and a landed create dropped there too (the strip's verb went
 with the editor). That third path is the lane's reading, stated for
