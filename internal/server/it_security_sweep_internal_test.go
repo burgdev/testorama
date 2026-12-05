@@ -213,6 +213,7 @@ type sweepSeeds struct {
 	user, attHash, scopeID     string
 	runArtifact                string // a run-level global (add-run-artifacts)
 	suggestion, trackerName    string
+	fingerprint                string // a fingerprint claim on s.defect (the /defects/{id}/fingerprints/{fingerprint} route; fix-server-battery-bound R2)
 	remoteImport, tusUpload    string // fabricated (shape-only class)
 	exportJob                  string // a REAL async export under sweepB
 	uploadBatch                string // a REAL upload batch under sweepB
@@ -362,6 +363,19 @@ func (e *sweepEnv) seedForeignBundle(t *testing.T, project, marker, idp string) 
 		VALUES (?, ?, 'fingerprint', ?, ?, ?, 'product', 'open', 1, 1, 1, 1)`,
 		s.suggestion, project, idp+"fp", s.caseID, s.result)
 
+	// A fingerprint claim on the seeded defect (SQL — the registry's
+	// writers are the confirm and merge paths): the {fingerprint} seed of
+	// DELETE /defects/{id}/fingerprints/{fingerprint}, which had none
+	// (fix-server-battery-bound R2: the sweep reported "no seed for
+	// {fingerprint}" and the route was never probed for isolation).
+	s.fingerprint = idp + "fp-claim"
+	var fpOrg string
+	if err := e.dbh.Read.QueryRowContext(ctx, e.dbh.Rebind(`SELECT org_id FROM projects WHERE id = ?`), project).Scan(&fpOrg); err != nil {
+		t.Fatalf("seed fingerprint claim org: %v", err)
+	}
+	must(`INSERT INTO defect_fingerprint_aliases (project_id, fp_type, fingerprint, defect_id, org_id, source, created_by, created_at)
+		VALUES (?, 'top', ?, ?, ?, 'attach', 'seed', ?)`, project, s.fingerprint, s.defect, fpOrg, seedNow)
+
 	// A project-tier JS detector under the project (openspec add-js-
 	// detector-runtime task 9): the {id} seed for the /detectors/{id}
 	// family, surgical SQL like the suggestion above (the authoring API
@@ -483,16 +497,18 @@ func truncateForSweep(s string, n int) string {
 // shapes ("sw-miss-*") so byte-identity modulo ids is exact.
 func sweepParamSeeds(s *sweepSeeds) map[string][2]string {
 	return map[string][2]string{
-		"testRun": {s.run, "run-sw-miss"},
-		"result":  {s.result, "res-sw-miss"},
-		"case":    {s.caseID, "case-sw-miss"},
-		"user":    {s.user, "usr-sw-miss"},
-		"kind":    {s.labelKind, "sw-miss-kind"},
-		"key":     {s.settingsKey, "sw-miss-key"},
-		"hash":    {s.attHash, "ab" + strings.Repeat("0", 60) + "cd"},
-		"sid":     {s.scopeID, "sc-sw-miss"},
-		"id":      {"id-sw-miss-own", "id-sw-miss"}, // resolved per-suffix below
-		"name":    {"name-sw-miss", "name-sw-miss"}, // resolved per-suffix below
+		"testRun":     {s.run, "run-sw-miss"},
+		"result":      {s.result, "res-sw-miss"},
+		"case":        {s.caseID, "case-sw-miss"},
+		"user":        {s.user, "usr-sw-miss"},
+		"kind":        {s.labelKind, "sw-miss-kind"},
+		"key":         {s.settingsKey, "sw-miss-key"},
+		"hash":        {s.attHash, "ab" + strings.Repeat("0", 60) + "cd"},
+		"sid":         {s.scopeID, "sc-sw-miss"},
+		"fingerprint": {s.fingerprint, "fp-sw-miss"},
+		"defect":      {s.defect, "dfc-sw-miss"},        // the /results/{result}/defects/{defect} detach route
+		"id":          {"id-sw-miss-own", "id-sw-miss"}, // resolved per-suffix below
+		"name":        {"name-sw-miss", "name-sw-miss"}, // resolved per-suffix below
 	}
 }
 
@@ -811,7 +827,7 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 		s.user, s.attHash, s.trackerName, s.labelKind, s.settingsKey, s.configVar,
 		s.remoteImport, s.tusUpload, s.uploadBatch, s.exportJob, s.milestone, s.detector, "run-sw-miss",
 		"res-sw-miss", "case-sw-miss", "usr-sw-miss", "sw-miss-kind", "sw-miss-key",
-		"id-sw-miss", "name-sw-miss", "sc-sw-miss"}
+		"id-sw-miss", "name-sw-miss", "sc-sw-miss", s.fingerprint, "fp-sw-miss", "dfc-sw-miss"}
 
 	derived, projectClass := 0, 0
 	for _, pattern := range sweepMuxPatterns(t) {
