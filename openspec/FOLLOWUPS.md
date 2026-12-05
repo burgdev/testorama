@@ -6422,3 +6422,18 @@ shots at 390 in both themes with the focused button in view. ROUTED
 still drops focus to the body. A GLM re-check of the three call sites,
 the pin and one shot dispatched (FALLBACK VERDICT; sonnet re-confirms
 at 21:20); opus's approval stands pre-committed on this landing.
+
+## THE QUIET T1 CUT: the server battery's bound is not met even with the bcrypt fix (2026-12-05, $T by the box clock)
+
+THE RUN (the tree 119058f3: the tip plus the cost setter; started
+19:17:07 at load 1.08; four shards x 6): ALL FOUR SHARDS CUT at the 20 m
+alarm (1200.8 to 1201.1 s), with ELEVEN FAILS inside the shards (2, 3,
+4, 2): the lane's nine pre-existing reds and two more to name. The
+lane (sonnet) died on Claude's limit as it woke to report; the master
+read the logs; two straggler test binaries killed; PROOF2-DONE touched.
+THE SPEC'S RULE (IF T1 CUTS) APPLIED: the cost setter does NOT land as
+is; R1 and R2 stand landed; the question goes to the owner with the
+remedies priced (a reading lane on the four dumps: the serial walk's
+minutes with bcrypt at the floor, the parallel queue at the cut, one
+more shard against the RACE_P rule, the parallel phase's slowest ITs,
+the slow list's law). The change stays open under its task 5.1 (OWED).
