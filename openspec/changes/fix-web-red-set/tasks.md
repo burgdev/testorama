@@ -472,6 +472,58 @@ owns the box: the master says when the box is free.
       `_work/briefs/impl-web-red-set-e.report.md`; the code review
       (sonnet) and the opus confirmation are owed.)
 
+      (FIX ROUND 1, 2026-12-05, by a continuation lane in the same
+      clone on 36946d43 (the sonnet lane's, taken on its provider's
+      limit). THE REVIEW OF RECORD: the GLM fallback's FALLBACK
+      VERDICT APPROVED-WITH-FOLDS, sonnet to re-confirm
+      (`_work/briefs/code-review-web-red-set-e.round1.md`). THE THREE
+      FOLDS, verbatim (A8), one commit each: F1 the #summary row's
+      title (reportDetailSheet.spec.ts:492: the close REPLACES the
+      rung away, the hash bare again; the old title's "no history
+      litter" was a law the body did not pin); F2
+      reportV3List.spec.ts:292's comment (both defects ride as rows;
+      the landing's first-row pick is reportDefectsPicker.spec.ts:231's
+      pin); F3 the re-quarantine's citation (reportDetailSheet.spec.ts
+      :521 at head: `watch(selected)`, TestRunReportView.vue, the
+      sheet-posture block; the old range was 28 lines off). OWED 1,
+      THE REPLACE-ON-CLOSE PIN (S6 7.8): row 196, after the bare hash
+      (reportDetailSheet.spec.ts:510-515), `router.back()` lands on
+      the bare report and the sheet stays closed; green at head (18
+      passed | 1 expected fail), RED under the mutant x14, the close
+      PUSHES (`onSheetClose`'s `'replace'` made `'push'`,
+      TestRunReportView.vue:756): `expected '#summary' not to be
+      '#summary'` at :514. OWED 3, THE LAST ALLOWED RED: "the registry
+      row diets and end-truncates at the tier" (mobileReportCompact)
+      read `min-height: 44px` in RegistryRow.vue's compact block,
+      where Lane B (4e4773fa) had removed it into TorListRow.vue's
+      `.tor-list-row-tall` under the 640 px tier; the base's own red,
+      identical on f0e867b0. THE OWNER'S RULING, recorded in the row's
+      comment (mobileReportCompact.spec.ts:416-418): the registry
+      row's tall form is TorListRow's ("never a min-height in the host
+      file", L30's CSS arm). The row reads the floor in
+      `styleOf(TORROW)`'s compact block (:420) and forbids
+      `min-height` in the host's (:421); green 34/34, RED under the
+      mutant, the floor put back in the host's compact block (`not to
+      contain 'min-height'` at :421). THE GATES on 0cbd6d93
+      (`GOFLAGS=-p=4 GOMAXPROCS=4`): the three touched spec files
+      with two workers, `3 passed (3)`, `65 passed | 1 expected fail
+      (66)`; THE FULL `just check web` ONCE, the box quiet (load
+      1.46 on 20 cores, no compile running; 296 s): token-lint OK,
+      the vocabulary gate OK (3018 files), the quarantine gate OK (2
+      annotations), vue-tsc OK, vitest `Test Files 288 passed (288)`,
+      `Tests 4177 passed | 1 expected fail | 1 skipped (4179)`, NO
+      `Errors` line, the web lint leg 0 errors (513 warnings, the
+      pre-existing count), the recipe's exit 0; `just lint` once,
+      `0 issues.`; the owner's grep 0. THE ORACLE OF THIS TASK NOW
+      MET WHOLE: every test file green, the one expected fail the
+      re-quarantined product race (Owner `report-sheet-summary-race`),
+      errors 0. OWED STILL: the sonnet re-confirmation; the opus
+      confirmation before the closeout; the ledger entry
+      `report-sheet-summary-race` (with the review's note: the push +
+      replace pair leaves two identical bare-report entries, so one
+      hardware Back after a dismissal is a dead step; outside this
+      zone since S6). Logs `$HOME/.tmp-ci/wrs-e-logs/fix1/`.)
+
 - [x] 9. LANE H, THE HELPERS: the stable-fact helper, the flake
       cluster, and the P cluster (the sweep's own; the ONE owner of
       the shared test helpers and `web/tests/setup*` while it is open,
