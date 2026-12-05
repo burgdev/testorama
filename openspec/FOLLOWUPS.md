@@ -6371,3 +6371,25 @@ loses its selection to a stale watch) and \`fix-mobile-report-compact-red\`
 bcrypt setter's quiet proof run is under way. OWED: opus's spec-and-UI
 verdict on the UI micro, zone E's review, then their landings and
 archives.
+
+## The micro's UI half reviewed: spec approved with folds, UI fix-first on one (2026-12-05)
+
+OPUS (1d47007a; `_work/briefs/review-fix-micro-2026-12-05-ui.round1.md`;
+its own shots on :8682, keyboard only, six contexts): the spec
+APPROVED-WITH-FOLDS (L37 a LAW in the ratchet loop with every known
+list empty; the landed-create path kept; S1 a behaviour fold with the
+fix: every focus return leaves its target inside its scroller's visible
+box; S2 to S4 wording); the UI FIX-FIRST on ONE P1: after the create
+editor's Cancel or a landed create, focus reaches the right button but
+OFF-SCREEN (the Edit's top edge at -107 at 1440 and -162 at 390; New
+under the sticky head at 18 and at -57): the three `focusIn` calls pass
+`preventScroll: true`; the fix scrolls the target into view with a pin
+and a mutant. PASSED: all five policy verbs show the ring at every
+width and theme (the three detector verbs by their exact classes: no
+CSS of their own); every focus target correct in six combinations; the
+legend gone at 390 (the re-mount on the tier change needed); the pink
+mask box LAWFUL (Playwright's default colour, already used for the live
+dot, .rp-meta and the board stamps); all twelve baselines sound. The
+approval is PRE-COMMITTED on the fix's landing; a sonnet re-check of the
+three call sites and one keyboard shot at 390 suffices. FIX ROUND 1
+with the lane (a58b91bc).
