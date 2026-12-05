@@ -6406,3 +6406,19 @@ the bcrypt setter's quiet proof run (the lane a27eded9, sonnet: its
 T1 started 19:17 at load 1.08 on 119058f3; its result lives in its logs
 under ~/.tmp-ci/sbb-impl-logs/ and sbb-t1-btmp/ whatever becomes of the
 lane) and the UI micro's fix round (a GLM lane: unaffected).
+
+## The micro's UI half, FIX ROUND 1 (2026-12-05, about 19:40)
+
+`e3bf58d9` on bc01f367: U1 FIXED (`CustomPatternsSection.vue`'s
+\`focusIn(selector, reveal)\` scrolls its target into view, instant, on
+the create editor's two returns: Cancel to New, a landed create to the
+created rule's Edit; the other returns untouched); the pin RED with the
+\`if (reveal)\` line dropped ("expected vi.fn() to be called 1 times,
+but got 0"), GREEN with it (113 passed, no Errors line; jsdom's missing
+scrollIntoView spied in the group); the folds S1 to S4 and sonnet's
+indent in the record's texts; \`dev lint\` \`0 issues.\`; two keyboard-only
+shots at 390 in both themes with the focused button in view. ROUTED
+(not this round): a save refused under the armed strip (the dedup 409)
+still drops focus to the body. A GLM re-check of the three call sites,
+the pin and one shot dispatched (FALLBACK VERDICT; sonnet re-confirms
+at 21:20); opus's approval stands pre-committed on this landing.
