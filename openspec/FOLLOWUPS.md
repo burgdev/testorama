@@ -6148,3 +6148,27 @@ test); a probe class for that route goes to the next micro. ROUTED to
 a follow-up change (\`fix-server-red-set-2\`, to open): the five base reds
 and the four intermittent lease tests (the server battery cannot be
 green with them). Opus code review of the landable part dispatched.
+
+## EIGHT CHANGES ARCHIVED; four remain, each for a named reason (2026-12-05, $T by the box clock)
+
+THE LINT PROGRAM CLOSED: fix-lint-resources (636fd6bb), fix-lint-context
+(4000465f), fix-lint-mechanical and fix-lint-gosec in ONE commit
+(b043865b: the main specs carry the plain guarded gate's letters and
+the fresh-cache rule whole); the master's notes record the held files
+paid, the residues read, the battery's legs, the server battery's cut
+as the ledger item. THEN: add-plugin-supplied-rules (2e6988a4: fb8e1391
+with fix rounds 4 and 5; both tiers), fix-repo-layout (30950ca6: the
+layout with the owner's licence wording), add-ui-page-anatomy (cafb46d1:
+P, B, A1, A1b, A2, C, D, F and task 5; the report view's exemption
+lifted by the report head), fix-report-anatomy (0a8926eb: d6b52ac9;
+the owner's "Then use 88" end to end). THE SERVER-BATTERY FIX's R1 and
+R2 LANDED (b739a2ac, 10e49048, 74cbe22a the ruling item; opus review
+APPROVED-WITH-FOLDS; 37b2fa5d): the change stays open for the bcrypt
+setter until a QUIET T1. REMAIN OPEN: add-db-template-fixture (its
+leaving readings: the quiet ones in hand, the held pair running),
+fix-race-battery-shape (task 5's readings, then task 8's landing: the
+manifest's reasons; db's row founded at 07640f57),
+fix-server-battery-bound (the setter's quiet T1), fix-web-red-set (its
+closeout record drafted by a lane from the ledger: 6a15ef4a; then the
+archive). The micro of 2026-12-05 (two halves) holds its heavy gates
+for HELD-DONE.
