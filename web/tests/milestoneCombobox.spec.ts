@@ -19,7 +19,7 @@
  *   degraded   a 404 (routes not mounted) states that plainly
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount as mountRaw } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
@@ -70,6 +70,18 @@ function stubList(extra: MilestoneItem[] = []) {
   })
 }
 
+// every mount is unmounted at the test's end: a TorPopover closing mid-test holds
+// its exit timer (TorPopover.vue:324 `exitTimer`, cleared on unmount at :404-407), and
+// a wrapper that outlived the file let the timer fire after the environment was torn
+// down (ReferenceError: document is not defined at layers.ts popInternal, the whole
+// slice's 1 error attributed to this file)
+const mounted: ReturnType<typeof mountRaw>[] = []
+const mount = ((...a: Parameters<typeof mountRaw>) => {
+  const w = mountRaw(...a)
+  mounted.push(w)
+  return w
+}) as typeof mountRaw
+
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
@@ -77,6 +89,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => {}
 })
 afterEach(() => {
+  for (const w of mounted.splice(0)) w.unmount()
   document.body.innerHTML = ''
 })
 

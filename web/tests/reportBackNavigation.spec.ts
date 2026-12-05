@@ -351,8 +351,13 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
     // the registry's flat list (the picker is gone) renders the row;
     // a click picks it — the landing's auto-pick may already have
     // (the manual re-pick is the list's own law, pinned here)
-    const row = () => w.findAll('button.dopen').find((b) => b.text().includes('boom group'))
-    await waitFor(() => !!row(), 'the defect row to render')
+    // the open verb is the row's stretched EMPTY button (RegistryRow.vue `.dopen`: its name rides
+    // the title and aria-label, never its text), so the row is found by its id and its title
+    const row = () => {
+      const r = w.find('[data-row-id="dfx1"]')
+      return r.exists() && r.text().includes('boom group') ? r.find('button.dopen') : undefined
+    }
+    await waitFor(() => !!row()?.exists(), 'the defect row to render')
     await row()!.trigger('click')
     // the pick owns the report's detail plane: the run-scoped tests
     // list above the FULL DefectView, whose single-defect fetch now
