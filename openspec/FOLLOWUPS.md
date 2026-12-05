@@ -5881,3 +5881,31 @@ battery's cut recorded as owed; (4) NEW: `fix-server-battery-bound`
 ON RESUME: `just _demo-rebuild` (the demo dies with the reboot), the
 sleep inhibitor, the board heartbeat (hourly at :07), then the
 quiet-window lane.
+
+## RESUMED after the reboot; the plan to finish today (2026-12-05, 13:47 by the box clock; the owner: "Make sure we can finish everything today")
+
+The demo rebuilt (200), the sleep inhibitor held, the board heartbeat
+recreated (5d722eec). FOUR LANES, four changes in flight: (1) THE
+READINGS (sonnet 0ef648cc): the committed-tree legs individually in
+extracts of the tip (the sweep leg as the race battery's quiet reading,
+the heavy rows' seconds, `just lint`, the web leg, the builds and docs,
+the layout pin), then the slot-held run; the server battery NOT run (the
+ledger item); the sentinel `READINGS-DONE` at its end; (2) THE
+SERVER-BATTERY FIX's spec (opus 3c93137c): the per-shard overrun
+measured by family at -race under two workers, the mechanism chosen
+(the slow list, a shard, or cheaper ITs: never a raised ceiling), the
+spec drafted; then opus review, sonnet implementation, reviews, the
+landing and a proof run of the four shards; (3) THE MICRO, UI half (GLM
+a58b91bc): the eight filled buttons' invisible ring with a law against
+the pairing, the create editor's focus, the delete strip's pins and the
+cancel fallback, the legend overlap at 390, the build stamp masks and
+the report baselines; its full web check gated on the sentinel; (4) THE
+MICRO, tooling half (GLM cd20e5a9): a `dev typos` count check, a worker
+cap on the web gate, `lexBraced` and its pin, the sweep reader's two
+unpinned guards, `textDictID`'s switch, the seed-scan pin's margin. THE
+ORDER TO THE FINISH: the readings (about 15:20) then the manifest's
+reasons, fix-race-battery-shape's landing and the archives (the
+fixture, the plugin rules, the layout, resources, context, mechanical
+and gosec in one commit, the anatomy, the report head, the race
+battery); the server fix and the micros land as their reviews pass;
+ETA about 17:00.
