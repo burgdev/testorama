@@ -85,7 +85,6 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
-	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/jsdetector"
 	"github.com/burgdev/testorama/internal/model"
@@ -147,11 +146,8 @@ func newJSDetectorEnv(t *testing.T, on bool) *jsEnv {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "test.db"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))

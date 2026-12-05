@@ -19,7 +19,6 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
-	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	testomcp "github.com/burgdev/testorama/internal/mcp"
 	"github.com/burgdev/testorama/internal/ops"
@@ -46,11 +45,8 @@ func newMCPEnvIPRate(t *testing.T, opts func(*config.Config), ipRatePerMin int) 
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+dir+"/test.db")
+	d, err := server.OpenEnvDB(t, ctx, dir+"/test.db")
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	st, err := storage.NewFS(dir + "/objects")

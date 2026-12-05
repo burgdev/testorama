@@ -37,11 +37,8 @@ func newAuthEnv(t *testing.T, opts func(*config.Config)) *authEnv {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "test.db"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))

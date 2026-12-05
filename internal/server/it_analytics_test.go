@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/config"
-	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/server"
@@ -37,12 +36,9 @@ func analyticsEnv(t *testing.T, mutate func(*config.Config)) *env {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
-	}
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {

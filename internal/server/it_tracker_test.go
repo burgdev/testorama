@@ -107,11 +107,8 @@ func newTrackerEnv(t *testing.T, cfgOpts func(*config.Config), configDir string)
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "test.db"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))

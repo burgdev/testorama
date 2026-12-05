@@ -26,14 +26,11 @@ func bootRoleServer(t *testing.T, role string) (*server.Server, *db.DB, context.
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "roles.db"))
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "roles.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() }) // the env's database, closed when the test ends: nothing is read back after it, the error has no meaning
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatal(err)

@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/config"
-	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/storage"
@@ -86,12 +85,9 @@ func pinEnv(t *testing.T, jobsCtx context.Context) *httptest.Server {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := t.Context()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "pin.db"))
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "pin.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
-	}
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {

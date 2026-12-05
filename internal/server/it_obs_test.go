@@ -39,12 +39,9 @@ func newObsEnv(t *testing.T, cfg func(*config.Config)) *obsEnv {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
-	}
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
@@ -294,11 +291,8 @@ func TestObsReadyzStorageFailureInjection(t *testing.T) {
 	// healthz stays green (liveness is process-only by design).
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "t.db"))
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "t.db"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
