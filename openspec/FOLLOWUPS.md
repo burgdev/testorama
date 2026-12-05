@@ -6570,3 +6570,25 @@ alone), the earlier mutants still red; `dev lint` \`0 issues.\`; the
 delete's return shot from -2068 px off-screen to focused and ringed at
 48 (390) and from -1451 to 292 (1440). A GLM re-check (round 3)
 dispatched; the landing and the combined web check follow.
+
+## The amendment R-B3 drafted (2026-12-05, $T by the box clock)
+
+fc03cf5c in the sbb-boot clone (on 3b00a376; four files; the design at
+exactly 400 lines): DESIGN SECTION 5a, RULING R-B3: EVERY ENV ROOT
+COPIES THE BASELINE (the reading's numbers; the ruling with its
+constraints: the chain runs in the builder alone, the copy lands only
+on a path that does not exist, the Postgres twins left, an opt-out at
+every root; the 36 db.Open sites by class; the pins; the projection);
+THE TWO SLIPS CORRECTED (the valve is 15 prefixes; the rule binds
+RACE_P x RACE_SLOTS: the shard count no operand, a fifth shard allowed
+by the letter and rejected by arithmetic); the delta's MODIFIED
+requirement "Per-process baseline DB" with three scenarios; tasks 2a.1
+(the helper behind an export_test bridge: ONE baseline a binary; the 32
+roots routed; B1 the static scan) and 2a.2 (B2 the boot-count pin; the
+focused behaviour oracle); 5.1 amended (T1 with 2a applied, after the
+hang is dispositioned; each shard's counts line and wall against 9 to
+14 min); 0.1 records the FALLBACK VERDICT. THE CENSUS: 32 roots to
+route (26 in server_test, 6 in package server), the builder 1, newEnv
+the pilot 1, the Postgres twins 2 left, NO root left needing a
+non-empty schema, NO no-schema opener. Its GLM spec review dispatched
+(opus re-confirms at 21:20).
