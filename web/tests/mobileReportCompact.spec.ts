@@ -51,6 +51,7 @@ const COUNT = read('components/ui/TorStatusCount.vue')
 const SHELL = read('App.vue')
 const LANE = read('components/defects/RegistryLane.vue')
 const REGROW = read('components/defects/RegistryRow.vue')
+const TORROW = read('components/ui/TorListRow.vue')
 const CHROME = read('styles/detail-chrome.css').toString()
 const DETAIL = read('components/report/ComposedResultDetail.vue')
 const BOTTOMBAR = read('components/nav/BottomBar.vue')
@@ -412,7 +413,12 @@ describe('ask 9: the defect view gets the same treatment', () => {
   it('the registry row diets and end-truncates at the tier', () => {
     const css = styleOf(REGROW)
     const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
-    expect(compact).toContain('min-height: 44px')
+    // the registry row's tall form is TorListRow's (the owner's ruling, the
+    // "never a min-height in the host file" law, L30's CSS arm): the compact
+    // 44px floor rides the SHARED row since Lane B (4e4773fa), not the host
+    const trow = styleOf(TORROW)
+    expect(trow.slice(trow.indexOf('@media (max-width: 640px)'))).toContain('min-height: 44px')
+    expect(compact).not.toContain('min-height')
     expect(compact).toContain('direction: rtl')
     expect(REGROW).toContain('<span class="end-bidi">')
   })
