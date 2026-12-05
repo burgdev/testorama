@@ -57,7 +57,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 2a. The env boot at every root (R-B3, design 5a; zone Z6)
 
-- [ ] 2a.1 The wrapper (a `package server` test file behind an
+- [x] 2a.1 The wrapper (a `package server` test file behind an
       `export_test.go` bridge: `newEnv` and the 32 roots call it where
       their `db.Open` stood; an absent path: `dbtemplate.Copy`, then
       `db.Open`; an existing path: opened as it is;
@@ -81,7 +81,8 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       `package server`). ORACLE: B1, the static oracle, green; red
       naming the file under its mutant (a root reverts to its own
       `db.Open`), the mutant's log named.
-- [ ] 2a.2 B2, the existence predicate, and B3, the boot-count pin, and
+      DONE: Z6 744ddfda (the wrapper `openEnvDB`, env_boot_test.go in `package server`, behind export_test.go; baseline_db_test.go keeps TestMain, gains `dbtemplate.Remove` and the fresh-boot exit, loses the builder; `newEnv` routed), 7f288d39 (7 roots: the restart trio and the plugin families), 3e750e46 (14 roots: the auth, triage and plane families), 9f34e722 (the 11 in-package roots), on 42827f0b: the 32 roots and `newEnv` routed, nothing else in a root moved. B1 green on the tree (sbb-rb3-logs/b1-green.log: 166 files, 7 sites, 3 allowlisted functions each carrying Open and Migrate) and red under its mutant — bootNoneGateEnv reverted to its own db.Open + Migrate — naming it_mode_none_gate_test.go:42 and :46 (b1-red.log); `migratedBaseline` and `copyMigratedBaseline` gone; the Postgres twins untouched. The counter, the opt-out and the check's logic live with the wrapper (the twelve in-package roots reach them only there); TestMain's check is in baseline_db_test.go through the bridge. The logs are under `$HOME/.tmp-ci/sbb-rb3-logs/`; the spec's A-texts are the master's 63a2d1c2.
+- [x] 2a.2 B2, the existence predicate, and B3, the boot-count pin, and
       TestMain's fresh-boot exit (design 5a). ORACLE: B2 red under its mutant
       (the wrapper's check dropped: `TestPluginsPepperSurvivesRestart`
       and `TestTusResumeAcrossServerRestart` fail), B3 red under its
@@ -92,6 +93,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       the 14 s median; the boots over one file green
       (`TestTusResumeAcrossServerRestart`, `TestTrackerTokenNeverLeavesDeclaredHost`,
       `TestPluginsPepperSurvivesRestart`, `TestLiveRunStateIsDBTruth`).
+      DONE: B2 and B3 in 744ddfda, B1 in the pins commit after 9f34e722 (env_boot_pins_test.go). B2 red under its mutant (the predicate dropped): TestPluginsPepperSurvivesRestart (it_plugins_test.go:766) and TestTusResumeAcrossServerRestart (it_tus_test.go:941) fail on "exists: the copy would write over it", with TestTrackerTokenNeverLeavesDeclaredHost, TestLiveRunStateIsDBTruth and the pin (b2-red.log); green restored (b2-green.log). B3 red under its mutant (the wrapper's copy skipped): the test-time pin (b3-red.log), and the family TestModeNone* passes while TestMain fails the binary, exit 1, naming server.bootNoneGateEnv x7 (b3-red-family.log; b3-testmain-red.log: a passing test alone, exit 1); green on the tree (b3-green.log). (A root that reverts to its OWN db.Open is B1's mutant, as 5a says: its boots never reach the wrapper, so the counter cannot see them — b1-red.log reads 3 boots through the wrapper, fresh 0, and the binary fails on B1 alone.) The five widest families through `./devtool test` on d16f98b6 + the four commits (every run `fresh env boots 0`; bcrypt at 12: the cost setter is Z1/Z2's commits): bootDetPluginEnvTuned 20/20 ok 31.9 s; newMCPEnvIPRate 29/29 ok 130.5 s; newAuthEnv 33/33 serial ok 337.2 s and 123/125 parallel; bootSweepEnv 71/73; newTriageEnvRaw 49/51 — each red PRE-EXISTING by A/B on an archive of d16f98b6 (same line, same message): TestForeignIDMatrixIT (no seed for plugin-opt-ins/{id}), TestCompareAdversarialIT, TestOrgsAttachmentRefOrgStampSweepSurvival, TestRBACRouteTableRoleColumns, TestDefectS0MergeAtomic; TestDefectD0CaseRuns red once in two family runs, green alone x12 on both trees (a consumer race its snapshot law assumes idle: flagged to the master); on d16f98b6 TestDefectD0AbsorbAttach and TestTriagePatternOverrideOwnershipE2E hung in the pattern-save deadlock (custom_patterns.go:1140) on BOTH trees (base-deadlock.log); ON THE TIP (the deadlock fix 091851eb in the tree) the family runs whole: 51/53 in 67.8 s, 53 boots, fresh 0 (family-newTriageEnvRaw-tip.log), its two reds the tip's own by A/B on an archive of 88e254c8 (ab-tip-triage-reds.log): TestDefectS0MergeAtomic and TestTriagePatternOverrideOwnershipE2E (it_triage_signature_test.go:262, a wait the deadlock hid). The boots over one file green: the four named. A/B wall, same selections: the 51 triage tests 267.2 s on d16f98b6 against 63.7 s; 12 boots of TestDefectD0CaseRuns 125 s against 30 s; TestModeNone* 5.8 to 14.5 s a test on its own chain against 0.03 to 0.23 s through the copy.
 
 ## 3. The two pre-existing reds (zones Z4, Z5; design 7, R-B2)
 

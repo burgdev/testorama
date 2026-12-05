@@ -81,10 +81,17 @@ func envBootCounts() (boots, fresh int64) {
 }
 
 // envBootReport is the line TestMain logs once the tests ran: the counts
-// and where they came from.
+// and where they came from, read once.
 func envBootReport() string {
+	return envBootReportLine(envBoots.Load(), optOutBoots.Load(), freshEnvBoots.Load())
+}
+
+// envBootReportLine is the counts' line over a recorded state: the boots
+// through the wrapper, those of them under the opt-out, and the fresh
+// ones outside it.
+func envBootReportLine(boots, optOut, fresh int64) string {
 	return fmt.Sprintf("env boot: %d boot(s) through the wrapper, %d of them under %s=1; fresh env boots %d (found no schema when opened outside the opt-out)",
-		envBoots.Load(), optOutBoots.Load(), noBaselineDBEnv, freshEnvBoots.Load())
+		boots, optOut, noBaselineDBEnv, fresh)
 }
 
 // envBootCheck is TestMain's post-run check (N1): a fresh boot counted

@@ -9,8 +9,13 @@ package server
 import (
 	"context"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -126,15 +131,212 @@ func TestEnvBootAskingRootNamesTheAskingFrame(t *testing.T) {
 	}
 }
 
-// The counts' log line carries both counts and where the boots came
-// from, so the opt-out's boots can never read as the template's.
+// The counts' log line carries all three counts and the valve's name, so
+// the opt-out's boots can never read as the template's. Checked over a
+// recorded state: the live line's counts move under the parallel roots
+// (a boot landing between two reads), so the live line is read for its
+// shape alone.
 func TestEnvBootReportNamesTheCounts(t *testing.T) {
 	t.Parallel()
-	boots, fresh := envBootCounts()
-	line := envBootReport()
-	for _, want := range []string{"env boot:", fmt.Sprintf("%d boot(s) through the wrapper", boots), noBaselineDBEnv + "=1", fmt.Sprintf("fresh env boots %d", fresh)} {
+	line := envBootReportLine(198, 12, 3)
+	for _, want := range []string{"env boot: 198 boot(s) through the wrapper", "12 of them under " + noBaselineDBEnv + "=1", "fresh env boots 3 (found no schema when opened outside the opt-out)"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the counts' line %q lacks %q", line, want)
+		}
+	}
+	if live := envBootReport(); !reportShape.MatchString(live) {
+		t.Errorf("the live counts' line %q is not the counts' line's shape", live)
+	}
+}
+
+// reportShape is the counts' line's shape, the counts as numbers.
+var reportShape = regexp.MustCompile(`^env boot: [0-9]+ boot\(s\) through the wrapper, [0-9]+ of them under ` + regexp.QuoteMeta(noBaselineDBEnv) + `=1; fresh env boots [0-9]+ \(found no schema when opened outside the opt-out\)$`)
+
+// B1, the static oracle (design 5a): in this package's test files
+// internal/db's Open and Migrate stand in the wrapper alone (its opt-out
+// branch runs the chain; its other opens serve the copy or the file that
+// stands) and in the Postgres twins (their dialect's chain); any other
+// site is a from-scratch migration a root reverted to. The scan reads the
+// sources through the AST, so a comment cannot hide a call and a call
+// cannot hide behind an alias or a dot import, and it names the file, the
+// line and the function. An allowlist entry the sources no longer carry
+// fails the pin too: a dead entry is a pin that checks nothing. Mutant: a
+// root reverts to its own db.Open and Migrate — red naming the file and
+// the function.
+var b1Allowlist = map[string]string{ // the file -> the one function where Open and Migrate may stand
+	"env_boot_test.go":                     "openEnvDB",
+	"it_security_tenancy_postgres_test.go": "newPGAuthEnv",
+	"postgres_test.go":                     "newPGEnv",
+}
+
+func TestEnvBootStaticOracleNoFromScratchMigration(t *testing.T) {
+	t.Parallel()
+	ents, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, sites := 0, 0
+	carried := map[string]map[string]bool{} // file -> the kinds seen in its allowlisted function
+	for _, e := range ents {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		files++
+		src, err := os.ReadFile(name) //nolint:gosec // this package's own test sources, listed by the directory the test runs in: nothing is tainted
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range fromScratchSites(t, name, src) {
+			sites++
+			if b1Allowlist[name] == s.fn {
+				if carried[name] == nil {
+					carried[name] = map[string]bool{}
+				}
+				carried[name][s.kind] = true
+				continue
+			}
+			t.Errorf("%s:%d: db's %s stands in %s: a from-scratch migration outside the wrapper and the Postgres twins (design 5a; route the root through openEnvDB)", name, s.line, s.kind, s.fn)
+		}
+	}
+	if files == 0 {
+		t.Fatal("no test source in the package: the scan walked nothing, refusing to pass")
+	}
+	for file, fn := range b1Allowlist {
+		for _, kind := range []string{"Open", "Migrate"} {
+			if !carried[file][kind] {
+				t.Errorf("the allowlist names %s (%s) for %s, which the sources no longer carry there: a dead entry is a pin that checks nothing", file, fn, kind)
+			}
+		}
+	}
+	t.Logf("B1: %d test file(s) read, %d Open/Migrate site(s), %d allowlisted function(s), each carrying both", files, sites, len(b1Allowlist))
+}
+
+// A fromScratchSite is one reference to internal/db's Open, or to a
+// Migrate method, in a test source.
+type fromScratchSite struct {
+	kind string // Open or Migrate
+	line int
+	fn   string // the enclosing named function, or "<package level>"
+}
+
+const dbImportPath = "github.com/burgdev/testorama/internal/db"
+
+// fromScratchSites reads one test source for the sites B1 forbids: a
+// reference to db.Open through the import's local name (an alias
+// included) or through a dot import, and a call of Migrate on any value
+// (the module's one Migrate method is (*db.DB).Migrate).
+func fromScratchSites(t *testing.T, name string, src []byte) []fromScratchSite {
+	t.Helper()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, name, src, 0)
+	if err != nil {
+		t.Fatalf("%s does not parse: %v", name, err)
+	}
+	dbNames := map[string]bool{}
+	dotImported := false
+	for _, imp := range f.Imports {
+		path, perr := strconv.Unquote(imp.Path.Value)
+		if perr != nil || path != dbImportPath {
+			continue
+		}
+		switch {
+		case imp.Name == nil:
+			dbNames["db"] = true
+		case imp.Name.Name == ".":
+			dotImported = true
+		case imp.Name.Name == "_":
+		default:
+			dbNames[imp.Name.Name] = true
+		}
+	}
+	var funcs []*ast.FuncDecl
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok {
+			funcs = append(funcs, fd)
+		}
+	}
+	enclosing := func(n ast.Node) string {
+		for _, fd := range funcs {
+			if fd.Pos() <= n.Pos() && n.End() <= fd.End() {
+				return fd.Name.Name
+			}
+		}
+		return "<package level>"
+	}
+	var sites []fromScratchSite
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			id, isIdent := x.X.(*ast.Ident)
+			dbOpen := isIdent && dbNames[id.Name] && x.Sel.Name == "Open"
+			// A Migrate on a value: the receiver is an ident that is not an import's name.
+			migrate := x.Sel.Name == "Migrate" && (!isIdent || !importsName(f, id.Name))
+			if dbOpen || migrate {
+				sites = append(sites, fromScratchSite{kind: x.Sel.Name, line: fset.Position(x.Pos()).Line, fn: enclosing(x)})
+			}
+		case *ast.CallExpr:
+			if id, ok := x.Fun.(*ast.Ident); ok && dotImported && (id.Name == "Open" || id.Name == "Migrate") {
+				sites = append(sites, fromScratchSite{kind: id.Name, line: fset.Position(id.Pos()).Line, fn: enclosing(id)})
+			}
+		}
+		return true
+	})
+	return sites
+}
+
+// importsName reports whether name is one of the file's imports' local
+// names, so a package-qualified selector is never read as a method call.
+func importsName(f *ast.File, name string) bool {
+	for _, imp := range f.Imports {
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		local := filepath.Base(path)
+		if imp.Name != nil {
+			local = imp.Name.Name
+		}
+		if local == name {
+			return true
+		}
+	}
+	return false
+}
+
+// The detector's positive controls: each spelling of a site is read, and
+// another package's Open is not a site.
+func TestEnvBootStaticOracleDetectorReadsEverySpelling(t *testing.T) {
+	t.Parallel()
+	const head = "package server_test\n\nimport (\n\t\"context\"\n\n\t%s\n\t\"github.com/burgdev/testorama/internal/storage\"\n)\n\n"
+	cases := []struct {
+		name, imports, body string
+		want                []string // "kind@fn", in order
+	}{
+		{"the plain spelling", "\"" + dbImportPath + "\"",
+			"func root(t *testing.T) {\n\td, err := db.Open(context.Background(), \"sqlite://x\")\n\tif err != nil {\n\t\t_ = d.Migrate(context.Background())\n\t}\n}\n",
+			[]string{"Open@root", "Migrate@root"}},
+		{"an alias", "x \"" + dbImportPath + "\"",
+			"func root(t *testing.T) {\n\td, err := x.Open(context.Background(), \"sqlite://x\")\n\t_ = d\n\t_ = d.Migrate(context.Background())\n}\n",
+			[]string{"Open@root", "Migrate@root"}},
+		{"a dot import", ". \"" + dbImportPath + "\"",
+			"func root(t *testing.T) {\n\td, err := Open(context.Background(), \"sqlite://x\")\n\t_ = d\n}\n",
+			[]string{"Open@root"}},
+		{"a function value at package level", "\"" + dbImportPath + "\"",
+			"var open = db.Open\n",
+			[]string{"Open@<package level>"}},
+		{"another package's Open is no site", "\"" + dbImportPath + "\"",
+			"func root(t *testing.T) {\n\t_, _ := storage.Open(\"x\")\n\t_ = context.Background\n}\n",
+			nil},
+	}
+	for _, c := range cases {
+		src := fmt.Sprintf(head, c.imports) + c.body
+		var got []string
+		for _, s := range fromScratchSites(t, "scratch_test.go", []byte(src)) {
+			got = append(got, s.kind+"@"+s.fn)
+		}
+		if strings.Join(got, ",") != strings.Join(c.want, ",") {
+			t.Errorf("%s: the detector read %v, want %v", c.name, got, c.want)
 		}
 	}
 }
