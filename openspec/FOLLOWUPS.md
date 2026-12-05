@@ -5909,3 +5909,21 @@ fixture, the plugin rules, the layout, resources, context, mechanical
 and gosec in one commit, the anatomy, the report head, the race
 battery); the server fix and the micros land as their reviews pass;
 ETA about 17:00.
+
+## Heartbeat 14:07 (2026-12-05): the readings need a quiet box; two attempts void
+
+The roster shows EIGHT running: my four lanes and FIVE OF THE OWNER'S
+own agents in other workspaces (wodore-backend, chezmoi, three other
+repos; created 12:45 to 12:54; not under this board's cap). THE BOX at
+load 18: the readings' sweep (half the cores by design), the spec
+lane's two measurement binaries, the micros, and the owner's agents.
+Two sweep attempts VOID: 13:18 (three FAILs under load, among them
+`TestE2EHiddenAliasMatrix` in cmd/testorama at 3.0 s: a load flake
+candidate) and 13:47 (config 659 s against yesterday's quiet 301 s):
+stopped, logs kept as VOID. THE READINGS LANE (0ef648cc) now waits for
+the master's sentinel `READINGS-GO` (two hours at most) and will run
+the whole sequence when a quiet window opens. THE ASK TO THE OWNER: a
+quiet box of about seventy-five minutes for the readings (the sweep,
+the heavy rows, the slot-held run), now or at a time he names; the rest
+(server fix, micros, reviews, the archives not needing the readings)
+proceeds meanwhile.
