@@ -6831,3 +6831,34 @@ as primary, its breaker open, an operator's manual reset; IMPACT: the
 consumer's context never ends when a client disconnects: EVERY WRITER
 STALLS UNTIL A RESTART. OPENED: \`fix-breaker-reset-deadlock\` (opus
 drafter afbe129a). Ledger entry opened here, as asked.
+
+## The breaker deadlock's spec drafted; opus reviews it (2026-12-05, about 22:05)
+
+FIX-BREAKER-RESET-DEADLOCK (opus afbe129a; 6d7f0424 in the brd-spec
+clone on 94f92451; design 197 lines; validate strict valid): THE
+DIAGNOSIS: a call-graph scan of internal/triage finds EXACTLY ONE path
+from matching to the audit (classifyAsyncSelection arm 4, breakerBlocks
+(q = tx), breakerClose, breakerAudit, auditf, InsertAudit on the
+one-connection pool); with breakerBlocks cut out nothing reaches
+auditf; TWO HOLDERS of the write Tx at that call: Consumer.processResult
+(the poll loop) through matchResultTx, and resolveParkUnitTx (the sweep
+loop), which calls the classifier directly and again when it re-runs
+matching; every other caller passes asyncTypes=false and returns
+before the breaker; A MANUAL RESET TODAY changes only in-memory state
+(open=false, consecutive=0) then audits: the transaction neither writes
+nor commits that state, the operator's reset row is already committed:
+nothing needs to be atomic with the transaction; two probes can write
+two rows for one reset today: the fix closes with a compare-and-set,
+one reset one row; Postgres latent; no existing test drives a manual
+reset through a write transaction with the real writer (every breaker
+test probes on the read pool with a fake hook). THE MASTER'S RULING as
+applied (design section 3): the close and its audit row run AFTER the
+transaction ends on EVERY path including rollback (the transition in
+memory, grounded in the operator's committed row; the pending reset
+waits in memory for the next attempt either way): a point for the
+review. THE PINS: W the witness in two legs (consumer, park sweep) with
+the real AuditWriter on a one-connection d.Write under a 60 s timeout
+(M1 back inside: hangs; M2 the post-transaction step removed: zero
+rows); P2 the audit after the commit (M1 red in ms); P3 the source scan
+extended; P4 one reset one row (M3 the compare-and-set dropped); P5 the
+failure law. Opus spec review dispatched.
