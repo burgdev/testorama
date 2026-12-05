@@ -6465,3 +6465,21 @@ lane takes task 8's fix round: the three folds, the replace-on-close
 pin (owed 1), the mobileReportCompact fix with its mutant, then the FULL
 web check with the oracle the closeout needs (0 failed beyond the one
 expected fail, Errors 0): a clean web gate is reachable today.
+
+## The micro's UI half, the re-check (fallback): one new item, the class closed by ruling (2026-12-05)
+
+THE GLM RE-CHECK (c04c8a75; FALLBACK VERDICT; sonnet re-confirms at
+21:20; `_work/briefs/code-review-fix-micro-2026-12-05-ui.round2.md`):
+the round's four checks PASS (U1's three call sites; the pin green and
+five mutants red; the folds verbatim; the reviewer's own eight shots at
+390 and 1440 keyboard-only, 8 of 8 inside the scroller); FIX-FIRST on
+ONE NEW item: the confirmed delete's return lands off-screen
+(`CustomPatternsSection.vue:401`: the toggle has focus at top -555 at
+1440 and -131 at 390), a logic defect against S1's own sentence ("every
+focus return named here": the requirement names the delete's). THE
+MASTER'S RULING: THE WHOLE CLASS closes in this micro: every return
+reveals its target (the row editor's Cancel and landed edit,
+focusAfterLeave, cancelAccept, the revoke's return: each one token),
+the open path alone keeps reveal false. FIX ROUND 2 with the lane
+(a58b91bc): the pins, the shots, no full web check (the master's
+combined check at the landing).
