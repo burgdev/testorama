@@ -507,6 +507,12 @@ describe('the Overview sheet (§2.4: the Overview button opens the sheet too)', 
     await settle()
     await vi.waitFor(() => expect(closed()).toBe(true))
     expect(router.currentRoute.value.hash).toBe('')
+    // …and by REPLACING: the dismissed rung is not left in history, so a
+    // step back never reopens the sheet (a push on close would)
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.hash).not.toBe('#summary')
+    expect(closed()).toBe(true)
     w.unmount()
   })
 
