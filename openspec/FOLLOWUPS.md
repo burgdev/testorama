@@ -6712,3 +6712,15 @@ THE BASE'S (a check without a wait at it_serverless_test.go:96: 1 of 1
 then 0 of 20 on the base: ROUTED to fix-server-red-set-2). The
 load-only four: ROUTED as budget items (their windows under
 contention) for the battery's record.
+
+## Heartbeat 21:07 (2026-12-05): two lanes; thirteen archived; the deadlock fix and the amendment in the pipeline
+
+Running (mine, GLM): the deadlock fix's spec (fix-pattern-save-deadlock)
+and the amendment R-B3's fold (on the fixture's helper). Landed since
+the last board beat: the web red set's code, the micro's UI half, their
+archives (thirteen changes archived today). Claude's window reopens at
+21:20 (the one-shot at 21:25 dispatches the owed sonnet re-confirmations:
+the UI micro's rounds 2 and 3, zone E's review, the amendment's spec
+review, and the deadlock fix's once written). The box: load 0.9, the
+demo 200, the inhibitor held, both race slots free, the tree clean and
+pushed. ONE CHANGE OPEN before the deadlock fix's: fix-server-battery-bound.
