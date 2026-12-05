@@ -7097,3 +7097,16 @@ wrapped sentence, caught by the script's refusal and applied after).
 IMPLEMENTATION open on sonnet (88762593): U1 (a to e), I1, M1 to M3.
 OWED: the R-B3 implementation (running), then the battery's T1 and the
 archives.
+
+## Claude's window closed again at 22:45 (resets 02:20); the editor's-save implementation on the fallback profile
+
+THE FIVE-HOUR LIMIT cut fix-pattern-update-order's implementation (sonnet
+88762593) on its first step: "You've hit your 5-hour limit, resets
+2:20am (Europe/Zurich)". Per the heartbeat rule the implementation goes
+to the FALLBACK profile (GLM, fresh context); its code review (opus
+tier: what the audit trail reports) will be a GLM FALLBACK VERDICT with
+opus's confirmation owed at 02:20 or later; the R-B3 implementation's
+code review likewise. UNAFFECTED (GLM): the R-B3 implementation
+(running). OWED at 02:20: opus's or sonnet's re-confirmation of every
+fallback verdict written after 22:45; the T1 and the archives are the
+master's and need no model tier.
