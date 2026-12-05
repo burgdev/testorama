@@ -168,9 +168,13 @@ func (s *Service) StartReTriage(ctx context.Context, actor, project, defectID, t
 		State: ReTriageRunning, Total: total, StartedAt: nowMillis(), Trigger: trigger,
 	}}
 	s.retri[key] = run
+	// THE ANSWER IS TAKEN UNDER THE LOCK (fix-server-battery-bound R1):
+	// once the lane is kicked its goroutine writes run.status under
+	// retriMu (retriageProgress, the done write), so a copy after the
+	// unlock is a data race. The snapshot is the registration's status.
+	st := run.status
 	s.retriMu.Unlock()
 	s.kickReTriageLane(actor, project, defectID, trigger, run, nil) //nolint:contextcheck // the retriage lane outlives the request and ends with its own pass, unreached by shutdown: the service has no root context at HEAD, so the shutdown gap is named, not closed (fix-lint-context, R-LC-2)
-	st := run.status
 	return &st, nil
 }
 
@@ -230,9 +234,13 @@ func (s *Service) StartFingerprintReTriage(ctx context.Context, actor, project, 
 		State: ReTriageRunning, Total: total, StartedAt: nowMillis(), Trigger: trigger,
 	}, attachFps: fps}
 	s.retri[key] = run
+	// THE ANSWER IS TAKEN UNDER THE LOCK (fix-server-battery-bound R1):
+	// once the lane is kicked its goroutine writes run.status under
+	// retriMu (retriageProgress, the done write), so a copy after the
+	// unlock is a data race. The snapshot is the registration's status.
+	st := run.status
 	s.retriMu.Unlock()
 	s.kickReTriageLane(actor, project, defectID, trigger, run, fps) //nolint:contextcheck // the retriage lane outlives the request and ends with its own pass, unreached by shutdown: the service has no root context at HEAD, so the shutdown gap is named, not closed (fix-lint-context, R-LC-2)
-	st := run.status
 	return &st, nil
 }
 
