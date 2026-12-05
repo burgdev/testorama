@@ -6483,3 +6483,15 @@ focusAfterLeave, cancelAccept, the revoke's return: each one token),
 the open path alone keeps reveal false. FIX ROUND 2 with the lane
 (a58b91bc): the pins, the shots, no full web check (the master's
 combined check at the landing).
+
+## Heartbeat 20:07 (2026-12-05): three lanes; the web red set's fix round at its web check
+
+Running (mine, all GLM: Claude's window closed until 21:20): the web
+red set's fix round (its full web check under way: the load 30 is its
+uncapped vitest, its clone predating the worker cap that landed at
+439b8c4f), the reading of the quiet T1's dumps, the UI micro's fix
+round 2 (the class of focus returns). Parked: the report lane (sonnet,
+dead on the limit until 21:20; its continuation runs in its clone).
+Landed since the last board beat: the tooling micro (archived: eleven
+changes today). The tree clean and pushed; the demo 200; the inhibitor
+held; both race slots free.
