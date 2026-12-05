@@ -59,7 +59,9 @@ the arm gives back: at HEAD the two tokens swallowed 8,063 and 35,465
 bytes — each script's whole tail — so six live call sites after the
 escaper (one in ComposedResultDetail, five in CompareModeView) were
 never read; read now, all six are in the golden with their verbs. M6:
-the regex arm removed, reds every row but the divisions.
+the regex arm removed, reds six (the escaper's row, the backtick and
+the quotes rows, the path after it, the two real files); a regex with a
+balanced brace pair or a bare pattern lexes the same without the arm.
 
 ## R4 The sweep's two guards
 

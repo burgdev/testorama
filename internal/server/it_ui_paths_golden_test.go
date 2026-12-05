@@ -1173,9 +1173,12 @@ func templateParts(t *testing.T, src string) []litPart {
 // is — its quote, brace or backtick never ends the interpolation early —
 // while a division stays a division and a keyword still opens a regex.
 // THE NAMED MUTANT (M6): the arm removed, the escaper's `/'/g` opens a
-// string that swallows the rest of the template: every regex row reds,
-// the path literal after the escaper is no longer read, and the two real
-// files' escaper is no longer ONE literal.
+// string that swallows the rest of the template — the rows whose regex
+// carries a quote or a backtick red, the path literal after the escaper
+// is no longer read, and the two real files' escaper is no longer ONE
+// literal (six reds); the rows whose regex carries nothing the old
+// lexer misread (a balanced brace pair, a bare pattern) pass under the
+// mutant and are the arm's specification, not its proof.
 func TestLexBracedSkipsRegexes(t *testing.T) {
 	t.Parallel()
 	part := func(text, interp string) litPart {
@@ -1220,7 +1223,7 @@ func TestLexBracedSkipsRegexes(t *testing.T) {
 		"export const load = (p: string) => api(`/api/v1/projects/${p}/widgets?filter=${rsqlQuote('a')}`)\n"
 	uses := extractFromFile(src, "synthetic.ts")
 	if len(uses) != 1 || len(uses[0].shapes) != 1 || shapeKey(uses[0].shapes[0]) != "api/v1/projects/*/widgets" || uses[0].line != 2 || uses[0].method != "GET" {
-		t.Fatalf("the path literal after the escaper: got %+v; want one GET use api/v1/projects/*/widgets at line 2", uses)
+		t.Errorf("the path literal after the escaper: got %+v; want one GET use api/v1/projects/*/widgets at line 2", uses)
 	}
 
 	// The two real files the ledger named: the escaper is ONE literal.
