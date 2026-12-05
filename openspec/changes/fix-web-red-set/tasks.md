@@ -393,7 +393,7 @@ owns the box: the master says when the box is free.
       sonnet review FIX-FIRST on two autosave defects, then APPROVED;
       the opus UI rounds FIX-FIRST four, then APPROVED.)
 
-- [ ] 8. ZONE E, the report (design 5; the anatomy's wave 4, thin and
+- [x] 8. ZONE E, the report (design 5; the anatomy's wave 4, thin and
       gated). The spec files: `attachmentHtmlRender.spec.ts` (9, M 9:
       the `vue-router` mock at `:43` exports `useRouter`),
       `groupingSettings.spec.ts` (12: A 9, S1 3), `liveTreeMerge.spec.ts`
@@ -434,6 +434,43 @@ owns the box: the master says when the box is free.
       rows by their new owner); the slice's count per file; the review
       under the anatomy's tier, the opus confirmation owed before the
       closeout whatever the fallback approved (the parity surface).
+
+      (SWEEP REPORT LANE DONE 2026-12-05 by a sonnet lane in its clone,
+      eleven commits on f0e867b0, the owner's grep for the sixteen
+      files 129 to 0: 128 rows FIXED AS STALE SPECS, 1 RE-QUARANTINED
+      AS A PRODUCT RED, none deleted. THE CAUSES: the client mock
+      without `buildUrl` that swrApi's cache key calls (the tree and
+      detail reads failed silently: most of the S1 and A rows); the
+      TorPopover menus, the Sort-by menu and the tag popup teleported
+      to the layer root (read from the document); the defect row's
+      selected state as `aria-selected` on the TorListRow and its open
+      verb an empty stretched button; the `#summary` rung as URL
+      state; the split width as the device pref `split.report`; the
+      head's separator in TorMetaLine; the flat list mounting only in
+      the Flat grouping; the registry's own empty copy; the chart stub
+      without `useChartTheme`; the signed-in prefs world the grouping
+      memory needs; the new-items pill holding the tree under the
+      reader. THE ONE PRODUCT EDIT: `TestRunReportView.vue`, the tags
+      trigger drops its second `@click` (the merged listener naive-ui
+      called as a function: the menu was dead on click in the product
+      too) and the census feed watches `tagMenuOpen`; mutant: the
+      click restored, errors 1 to 3 and three rows red. ERRORS: 1 to 3
+      ended by that edit; 9 by the space-scoped URL AND the mock's
+      `buildUrl` (the boot failed, the error state's back link then
+      resolved without a spaceId on the legacy path: the two together
+      bring it back); `reportBackNavigation`'s one (the row's open
+      button) and `milestoneCombobox`'s one (wrappers never unmounted,
+      a popover exit timer firing after teardown) taken. THE
+      RE-QUARANTINE: `reportDetailSheet.spec.ts`, "a selection TAKES
+      the sheet over", Owner `report-sheet-summary-race` (a ledger
+      entry the master opens: a leaf picked under the open `#summary`
+      sheet pushes `#ra`, then `watch(selected)`,
+      TestRunReportView.vue, replaces the hash from the stale parsed
+      hash and the selection is lost). THE PRODUCT-RED COUNT of this
+      lane: 2 (one fixed in the zone, one re-quarantined). The slice's
+      last reading and the gates are in
+      `_work/briefs/impl-web-red-set-e.report.md`; the code review
+      (sonnet) and the opus confirmation are owed.)
 
 - [x] 9. LANE H, THE HELPERS: the stable-fact helper, the flake
       cluster, and the P cluster (the sweep's own; the ONE owner of
