@@ -6780,3 +6780,24 @@ with the action; P5 the source scan. THE FAILURE LAW said once: the
 lost rows on a failed post-commit audit are exactly that save's release
 rows, loudly; no metric added (as every sibling's). OPUS spec review
 dispatched (the security-adjacent tier, now open).
+
+## Sonnet confirms the two fallback code verdicts (2026-12-05, about 21:50)
+
+THE RE-CONFIRMATION (39a633eb; `_work/briefs/reconfirmation-fallbacks-2026-12-05.md`;
+eleven mutants on the landed tree b14821ba, one spec file at a time):
+BOTH CONFIRMED, nothing overturned. ZONE E (APPROVED-WITH-FOLDS stands):
+the merged click source back: 3 red and 3 errors; the census watch
+deleted: 2 red; the re-quarantine's marker removed: the row fails
+("expected '' to be '#ra'": a real product red); the replace-on-close
+pin red under a pushing close; the compact min-height back in the host:
+mobileReportCompact red; the router stub's useRouter out: 9 red; the
+product edit's behaviour: a native click opens the menu (Enter and
+Space are that click), the census fetch fires once on the first open,
+not at boot, not on a reopen. THE MICRO's UI HALF (round 2's FIX-FIRST
+was right; round 3's APPROVED stands): the toggle's reveal dropped: N1
+alone; the reveal line dropped: three; each open's false dropped as
+round 3 read; cancelEdit's reveal dropped: the class pin alone; the
+default flipped: three. Round 3's four survivors stay queued for the
+next micro; the S1 wording ("named here") left as it stands: true
+after the class fix (the master's call). OWED: opus's re-confirmation
+of the amendment (running) and the deadlock spec's review (running).
