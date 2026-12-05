@@ -136,11 +136,11 @@ before cells are shot on that tree.
 
 ## 7. Reviews and landing (the master)
 
-- [ ] 7.1 Code review (sonnet, by mutation) and UI review (opus, the
+- [x] 7.1 Code review (sonnet, by mutation) and UI review (opus, the
       pairs both themes at 1440, 820 and 390, the parity pair from
       `just parity-capture` unchanged) on one commit; one fix round
       answers both.
-- [ ] 7.2 Land by strict pathspec after `add-ui-page-anatomy` task 5;
+- [x] 7.2 Land by strict pathspec after `add-ui-page-anatomy` task 5;
       the committed tree re-checked; E1's outcome and the INTERIM
       rules' removal owner recorded in the ledger.
 
@@ -159,3 +159,20 @@ regex note ledgered (its owner's). On the landed tree: the closeout
 reads 31 views, 19 migrated, 12 exempt; the law, fixtures and sub-row
 specs 150 passed; `just lint` `0 issues.`. Task 6 (the committed-tree
 re-check) is the final battery's web leg.
+
+## THE MASTER'S LANDING NOTE (2026-12-05)
+
+7.1 DONE: sonnet code round 1 FIX-FIRST on the floor (measured with one
+chip word), round 2 APPROVED (the pin tight at 59 px, 60 reds too; the
+lift's three edits exact; 42 band cells equal or smaller); opus UI
+round 1 APPROVED (84 head crops, the purge cell's +19 px ruled a fixed
+hidden clip), round 2 APPROVED-WITH-FOLDS (F1 the overview pill's
+'no results', applied).
+7.2 DONE: landed at d6b52ac9 after add-ui-page-anatomy task 5 (the
+lane's six commits 3741c892 to ca43b0bd cherry-picked; the exemption
+lifted; the six interim rules registered in the anatomy's closeout
+list); the closeout reads 31 views, 19 migrated, 12 exempt; the quiet
+web leg on the committed tree with its two allowed reds (2026-12-05);
+`just lint` `0 issues.`. ROUTED: the compact frame's measured 108.1 px
+as a token; the compact summary's legend overlap at 390 (the micro); L1's
+regex note (its owner's). Archived.

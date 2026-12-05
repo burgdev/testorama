@@ -1172,7 +1172,7 @@ closeout is the opus cross-surface pass (task 5).
       stale key-view baselines (the nav's Preferences entry, the seed's
       three projects) are red on the base tree too (the report).
 
-- [ ] 6. THE COMMITTED-TREE RE-CHECK (the master, after the last
+- [x] 6. THE COMMITTED-TREE RE-CHECK (the master, after the last
       landing): from a `git archive` of HEAD in a clean clone:
       `just _web-test` (the token lint, the vocabulary and quarantine
       gates, `vue-tsc -b`, vitest, eslint) with the
@@ -1236,3 +1236,19 @@ closeout is the opus cross-surface pass (task 5).
   SHARED_MASKS); the six unhandled-error families the base tree shows
   too.
 - Task 6 (the committed-tree re-check) is the final battery's web leg.
+
+## THE MASTER'S RE-CHECK NOTE (2026-12-05)
+
+Task 6 DONE: the committed-tree re-check on 2026-12-05: the quiet web
+leg on the landed tree (`d-web.log`: 286 files passed, the two allowed
+reds `mobileReportCompact` and `reportBackNavigation`); the anatomy's
+law specs, the fixtures spec and the sub-row spec 150 passed at the
+report head's landing; the growth check ran against the branch in the
+lane's clone (skipped in an archive extract: expected, no base to
+read); the demo rebuilt on the landed tree. Landed waves: P (fdff17e2),
+B (4e4773fa), A1 and A1b (6aaed1e2), A2 (e4c292a5), C (324635b5), D
+(7e4b5b19), F (d5599548), task 5 (59b352d4 to 1c7e0610); the report
+view's exemption lifted by fix-report-anatomy (d6b52ac9). ROUTED: the
+zone-P outer-margin question (CaseDetailView's two `:deep` rules), the
+report baselines' refresh with the build stamp masks (the micro), the
+six unhandled-error families the base shows. Archived.

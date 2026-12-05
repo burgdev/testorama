@@ -55,7 +55,7 @@
       vocabulary gate) and VT1 to VT3 carried by the fix round
       95c68bb8; the landing train read each one carried in the merged
       tree (`layout-land-logs/06-review-items-carried.txt`).
-- [ ] 3. THE MASTER LANDS (strict pathspec) WITH R-RL6's baseline step;
+- [x] 3. THE MASTER LANDS (strict pathspec) WITH R-RL6's baseline step;
       the `_work/shots` move and the on-disk `docs/_docs-cli/`
       deletion run in the main checkout BEFORE the landing (R-RL1,
       R-RL3); the licence wording is the owner's answer,
@@ -81,3 +81,18 @@
       each line read after: `NOTICE:12`, `README.md:91`,
       `PRODUCT.md:91` to `93`, `SECURITY.md:49`; `sdk` and `SDK` read
       zero in the four files.
+
+## THE MASTER'S LANDING NOTE (2026-12-05)
+
+Task 3 DONE: landed at 8c12dc74 (the layout: 81 files, 33 renames),
+a8d37d04 (the pin's fix) and bb692d40 (the owner's licence wording,
+verbatim his approved suggestion: the SDK leaves NOTICE, README,
+PRODUCT and SECURITY, the plugin exception whole); the landing train's
+three commits cherry-picked clean (each auto-merge an exact union;
+`gendocs-cli`'s two reasons following the move); R-RL6's baseline step:
+no lint baseline key named a moved path at the landing (the train's
+grep read zero) and the baseline file is since deleted (abf9114d: the
+plain guarded gate); the layout pin green on the committed tree
+(4347 indexed files); the strict docs build green with the dated OpenAPI
+copy in lockstep (2026-12-05's quiet leg); the vocabulary gate walks
+3052 files. Archived.

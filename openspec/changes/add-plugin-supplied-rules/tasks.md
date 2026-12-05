@@ -1295,7 +1295,7 @@ re-read at opening.
       `CustomPatternsSection.vue`, five pins in
       `defectsCustomPatterns.spec.ts`). The gates and the screenshot pairs:
       `_work/briefs/impl-r9b-fix1.report.md`, FIX ROUND 5.
-- [ ] 9. THE MASTER LANDS (zone: strict pathspec, the files of tasks 1
+- [x] 9. THE MASTER LANDS (zone: strict pathspec, the files of tasks 1
       to 6 and this change's directory, nothing else). `just check` on
       the working tree; commit; the committed tree re-checked (the
       pipeline's check, commit, review, check, commit); the sqlc code
@@ -1327,3 +1327,19 @@ re-read at opening.
   editor's confirm steps, the byline counting revoked rules, the human
   Edit verb losing focus), then the committed-tree battery, then the
   archive.
+
+## THE MASTER'S LANDING NOTE (2026-12-05)
+
+Task 9 DONE: landed at fb8e1391 (the merge of the landing tree: zones
+P, D, T, S, A and W; fix rounds 1 to 3; the micro lineage B and its
+citations), fix round 4 at beb3fa88 and 5f4dccac (the dated OpenAPI
+copy; the nine UI items by opus's round 3; both tiers approved), fix
+round 5 at b60d234c to 9c41165a with the folds 52a6bcdb (the owner's
+ruling on a switched-off adoption; three page defects; opus UI round 6
+and sonnet round 6 approved). The committed-tree check on 2026-12-05:
+the quiet web leg with its two allowed reds, `just lint` `0 issues.`,
+the builds and docs; the server battery's cut at its alarm is a ledger
+item (fix-server-battery-bound: the bcrypt cost; R1 and R2 landed).
+ROUTED: A-R3-3 (every writer of a plugin's rows takes the plugin's
+opt-in row lock first), A-R3-4, A-R3-5, A-R3-6, the micro's UI items.
+Archived.
