@@ -5,8 +5,8 @@
 A custom pattern's edit SHALL write the edited pattern before its
 synchronous narrowing re-matches any occurrence. Every occurrence the
 narrowing splits off SHALL re-resolve against the pattern as edited:
-its pair, target, mode, auto_merge and active state. The pattern as it
-stood before the save SHALL NOT be consulted. The save's reported
+its pair, target, mode, auto_merge and active state. That re-resolution SHALL NOT consult the pattern
+as it stood before the save. The save's reported
 `detached` and `released` counts, and its
 `defect.fingerprint_claim.release` audit rows, SHALL describe only
 occurrences and claims that stay detached and released once the save
