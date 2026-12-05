@@ -258,7 +258,36 @@ the suite's green SHALL be discharged only on exit zero. The cost
 SHALL be recorded in the change: an expected failure also passes on a
 new failure mode, so every Reason line SHALL carry the error the
 quarantine was placed for, and the sweep SHALL compare before it
-lifts.
+lifts. THE OWNER CHANGE'S CLOSEOUT: the sweep SHALL give every
+annotation under the owner exactly one of three ends: FIXED (the spec
+brought to the product's truth with the source line cited, or the
+product fixed in the zone that owns it; the annotation deleted in the
+same commit; the fix proven by a mutant that turns the test red at its
+line), DELETED (only with the ruling that retired the assertion,
+cited), or RE-QUARANTINED as a product red under the owner of the
+product fault (the Owner line re-pointed, the evidence carried;
+counted as lifted here and owed there). The sweep SHALL be ordered by
+cause and by the zones of the UI change in flight, so that no spec
+file has two owners at a time: a spec whose fix needs a product edit
+in a zone SHALL go to that zone's lane, and the sweep's own lanes SHALL
+take the cross-cutting causes and the files no zone owns, landing
+before the zone lanes open on them. The owner change SHALL archive
+only when the owner's count over the spec tree reads zero and the
+whole suite, run in one reading of a pristine copy, exits zero with
+no unhandled error; on that day the clause owed on the suite's green
+SHALL be recorded as discharged, on the tasks that carried it, with
+the landing sha. The owner of a re-quarantined row SHALL be an open
+lane (the request routed to it under the UI change's rule, the row
+lifted in its landing with its mutant) or an entry the ledger opens,
+never a lane that has landed; that owner's change SHALL read the count
+under its own owner at its closeout, zero or ledgered. The share of
+product reds SHALL be counted at every landing: the count SHALL be of
+every row whose end found the product wrong (FIXED as a product fault
+in a zone and RE-QUARANTINED together), running across the landings;
+at 40 the master is warned, and at 73 (about thirty percent of the
+list) the fix lanes SHALL be routed to product zones instead, the order
+with the UI lanes SHALL be re-planned, and the owner change SHALL be
+blocked with the advice's words until the re-plan lands.
 
 #### Scenario: The list is read at HEAD
 - **WHEN** the change runs the whole slice at HEAD before it annotates
@@ -331,4 +360,73 @@ lifts.
 - **THEN** the change edits nothing for it, ledgers it to the sweep
   with its test and its line, and the slice's exit code stays 1 until
   the sweep ends it
+
+#### Scenario: The sweep lifts a stale spec
+- **WHEN** a quarantined test fails on a selector, a name, a key or a
+  route the product moved
+- **THEN** the spec is rewritten to the product's current truth with
+  the source line that holds it cited, the annotation is deleted in
+  the same commit, and the mutant (the product line reverted in a
+  scratch copy) turns the test red at its line, recorded before the
+  copy is discarded
+
+#### Scenario: The sweep finds a product fault in a zone
+- **WHEN** a quarantined test is right and the product is wrong in a
+  file a UI lane of the change in flight owns
+- **THEN** that lane fixes the product and lifts the spec together
+  under its own task, by this change's requirement: the fix restores a
+  behaviour an existing spec already pins, so it changes no requirement
+  a `web-ui-*` spec states and needs no delta; the row's record is this
+  change's, the lane's landing record names the edit, and the mutant is
+  the product fix reverted. A fix that would change a stated requirement,
+  or that no open lane can take, is a product red under its owner
+  change, which owes its own spec
+
+#### Scenario: The sweep finds a product fault no lane can fix
+- **WHEN** a quarantined test is right, the product is wrong, and no
+  open lane owns the fault (a file outside every zone, a ruling
+  needed, or the zone's lane retired)
+- **THEN** the annotation stays with its Owner line re-pointed to the
+  change that owns the fault (opened in the ledger with the row, the
+  error and the product line at fault), its Reason line updated, and
+  the row counts as lifted here and as owed there
+
+#### Scenario: The sweep meets a spec of a retired feature
+- **WHEN** a quarantined test pins a behaviour a ruling retired
+- **THEN** the test is deleted with the change and the ruling cited,
+  and a delete without its ruling is a review finding
+
+#### Scenario: A flake lifts itself
+- **WHEN** a listed test passes in some readings of identical code and
+  fails in others (a toast read at an instant, a count read after a
+  fixed sleep)
+- **THEN** its pass does not end it: the spec is converted to wait on
+  a stable fact through the shared helper, and the conversion is
+  proven by the mutant that removes the fact's publication and by the
+  second that proves the wait (the test-harness requirement)
+
+#### Scenario: The sweep's lanes and the UI lanes share a file
+- **WHEN** a sweep lane must edit a spec file a UI lane's zone owns
+  (a cross-cutting cause, an error outside the list)
+- **THEN** the sweep lane lands first, by the named lines only, and
+  releases the file; the zone lane reads the sweep's record before it
+  opens on the file, and two open lanes never share the file
+
+#### Scenario: The product-red share passes the trigger
+- **WHEN** the running count of product reds (every row whose end
+  found the product wrong, both ends together) passes about thirty
+  percent of the list at a landing
+- **THEN** the fix lanes are routed to product zones, the order with
+  the UI lanes is re-planned, and the owner change is blocked with the
+  advice's words until the re-plan lands
+
+#### Scenario: The owner change closes out
+- **WHEN** the owner's grep over `web/tests` reads zero and the whole
+  slice runs on a pristine copy
+- **THEN** the checker reads only the other owners' quarantines, the
+  run reads `Tests 0 failed` and `Errors 0 errors` and exits 0, the
+  clause owed on the suite's green is recorded as discharged on the
+  tasks that carried it with the landing sha, every re-quarantined row
+  is named in the record with its owner (an open lane, or a ledger
+  entry; never a lane that has landed), and the change archives
 
