@@ -6327,3 +6327,11 @@ the TWELVE refreshed baselines KEPT (eight were already red: the suite
 must tell the truth; the pink mask box reviewed as a convention); the
 landed create's focus return (the created rule's Edit else New)
 ACCEPTED. Opus (spec and UI) and sonnet (code) reviews dispatched.
+
+The micro's tooling half, FIX ROUND 1 (2605e485 on bf1d1540): C1's two
+lexer arms red separately (M6b at :1220 on the start clause, M6c on the
+keyword tail; the whole arm reds eight), C2 shown (with the engine on
+PATH the pin failed before, green after with PATH as node's directory),
+the record's eight re-planted each red, the folds S1 to S3 and T1 to T3
+as the record's texts; `just lint` `0 issues.`; validate strict valid.
+A sonnet re-check dispatched; the landing follows.
