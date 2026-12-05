@@ -7110,3 +7110,16 @@ code review likewise. UNAFFECTED (GLM): the R-B3 implementation
 (running). OWED at 02:20: opus's or sonnet's re-confirmation of every
 fallback verdict written after 22:45; the T1 and the archives are the
 master's and need no model tier.
+
+## Heartbeat 23:07 (2026-12-05): two lanes; four changes open, all in their last step
+
+Running (mine, GLM; Claude's window closed until 02:20): the
+editor's-save implementation (fix-pattern-update-order) and the battery
+amendment's (R-B3's 32 roots). Parked: the two deadlock implementers
+until their archives. OPEN: fix-breaker-reset-deadlock and
+fix-pattern-save-deadlock (LANDED; they archive after T1),
+fix-pattern-update-order (implementing), fix-server-battery-bound (R-B3
+implementing; the cost setter and R-B3 wait for T1). Landed since the
+last board beat: both deadlocks, the editor's-save spec. The box: load
+4.9, the demo 200, the inhibitor held, both race slots free, the tree
+clean and pushed.
