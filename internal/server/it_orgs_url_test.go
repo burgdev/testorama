@@ -35,7 +35,6 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
-	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/orgs"
 )
@@ -457,14 +456,11 @@ func TestOrgsURLSlugGrammarAndReservedLabels(t *testing.T) {
 // label can live in both, and ResolveSlug answers only its own kind.
 func TestOrgsURLSlugKindSeparation(t *testing.T) {
 	dir := t.TempDir()
-	d, err := db.Open(t.Context(), "sqlite://"+filepath.Join(dir, "kind.db"))
+	d, err := openEnvDB(t, t.Context(), filepath.Join(dir, "kind.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.EnsureDefaultOrg(t.Context()); err != nil {
 		t.Fatal(err)
 	}

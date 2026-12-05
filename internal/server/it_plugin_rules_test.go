@@ -136,12 +136,9 @@ func bootRulesEnv(t *testing.T, rules string) *rulesEnv {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "rules.db"))
+	d, err := openEnvDB(t, ctx, filepath.Join(dir, "rules.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
-	}
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
 	}
 	// THE SEED PRECEDES THE BOOT: the host starts asynchronously and the
 	// double's first spawn books AT ONCE (R-R8: a project created after a

@@ -69,11 +69,8 @@ func bootSweepEnv(t *testing.T, cfgMutate func(*config.Config)) *sweepEnv {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "sweep.db"))
+	d, err := openEnvDB(t, ctx, filepath.Join(dir, "sweep.db"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))

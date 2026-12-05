@@ -72,7 +72,6 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/config"
-	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/plugin"
 	"github.com/burgdev/testorama/internal/storage"
@@ -180,12 +179,9 @@ func bootClosePinServer(t *testing.T, opts Options, mutate func(*config.Config))
 	t.Helper()
 	dir := t.TempDir()
 	ctx := t.Context()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "close.db"))
+	d, err := openEnvDB(t, ctx, filepath.Join(dir, "close.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
-	}
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
 	}
 	st, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {

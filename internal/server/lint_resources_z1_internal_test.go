@@ -121,14 +121,11 @@ func z1ReadDSN(path string) string {
 func z1OpenDB(t *testing.T) (*db.DB, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "z1.db")
-	d, err := db.Open(t.Context(), "sqlite://"+path)
+	d, err := openEnvDB(t, t.Context(), path)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(t.Context()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	return d, path
 }
 

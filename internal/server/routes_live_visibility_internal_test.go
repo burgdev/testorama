@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
-	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/live"
 	"github.com/burgdev/testorama/internal/query"
 )
@@ -24,14 +23,11 @@ import (
 func newSSEGateEnv(t *testing.T) (*Server, *string, context.Context) {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "t.db"))
+	d, err := openEnvDB(t, ctx, filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	must := func(q string, args ...any) {
 		if _, err := d.Write.ExecContext(ctx, d.Rebind(q), args...); err != nil {
 			t.Fatalf("seed: %v", err)

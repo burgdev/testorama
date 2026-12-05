@@ -26,7 +26,6 @@ import (
 	"testing"
 
 	"github.com/burgdev/testorama/internal/config"
-	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/storage"
@@ -39,11 +38,8 @@ func bootNoneGateEnv(t *testing.T, insecureBind bool) *httptest.Server {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := t.Context()
-	d, err := db.Open(ctx, "sqlite://"+dir+"/nonegate.db")
+	d, err := openEnvDB(t, ctx, dir+"/nonegate.db")
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })

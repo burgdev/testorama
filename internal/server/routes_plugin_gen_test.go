@@ -27,7 +27,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/plugin"
 	"github.com/burgdev/testorama/internal/triage"
 )
@@ -118,11 +117,8 @@ func newGenTestServer(t *testing.T) *Server {
 func newGenTestServerTuned(t *testing.T, settings triage.Settings) *Server {
 	t.Helper()
 	ctx := t.Context()
-	d, err := db.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "gen.db"))
+	d, err := openEnvDB(t, ctx, filepath.Join(t.TempDir(), "gen.db"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
