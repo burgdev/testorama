@@ -6609,3 +6609,32 @@ exit 0, lint 0, typos at or under 2, the quarantine check): its reading
 is the UI micro's task 4.3 and the web red set's task 12 (c); then both
 archive. OWED at 21:20: sonnet's re-confirmation of the fallback
 verdicts (the UI micro's rounds 2 and 3; zone E's review).
+
+## THE WEB GATE GREEN ON THE FINAL TREE; THIRTEEN changes archived today; ONE remains (2026-12-05, $T by the box clock)
+
+THE FINAL COMMITTED-TREE WEB CHECK (c5d3f055; \`_work/briefs/final-web-check-2026-12-05.report.md\`
+on 74c52201, load 1.9 at the start, the recipe's own cap at ten
+workers): \`Test Files 290 passed (290)\`, \`Tests 4191 passed | 1
+expected fail | 1 skipped\`, NO Errors line, EXIT=0 with the web lint leg
+(0 errors, 513 pre-existing warnings); \`just lint\` \`0 issues.\`; the
+vocabulary gate; \`dev typos\` 2 at the recorded count; the quarantine
+check OK (2 annotations, each with its reason and owner); L37 present.
+ARCHIVED ON IT: fix-micro-2026-12-05 (16346483: the UI half, with the
+tooling half archived earlier) and FIX-WEB-RED-SET (6863e820: the
+sweep CLOSED six days after it opened: 244 quarantines, 239 fixed by
+cause across the zones and the report lane, 1 deleted with a ruling, 4
+product reds re-quarantined under named owners), the closeout of record
+in its tasks. THIRTEEN CHANGES ARCHIVED TODAY: the four lint classes,
+the plugin rules, the layout, the anatomy, the report head, the race
+battery, the fixture, the micro's two halves, the web red set. ONE
+REMAINS: fix-server-battery-bound (R1 and R2 landed; the amendment
+R-B3 in its fallback spec review; the cost setter and the env boot
+wait for the hang's disposition and a quiet T1). TWO PLAIN NOTES from
+the check: the ratchet lists carry the recorded shrink-only debt
+(AUDIT_CLUSTER2_DEBT: 17 L21/L22 entries in four slices, pinned entry
+for entry, untouched since 2026-12-04 and by nothing today): EMPTY
+BEYOND THE RECORDED DEBT (ROUTED: a follow-up to shrink it to zero);
+in a clone at the tip the growth check is trivially green (the per-law
+scans are base-independent and ran whole). OWED at 21:20: sonnet's
+re-confirmation of the fallback verdicts (the UI micro's rounds 2 and
+3, zone E's review, the amendment's spec review).
