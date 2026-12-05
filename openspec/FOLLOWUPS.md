@@ -6185,3 +6185,26 @@ setter waits for a quiet T1). Landed since the last board beat: the
 server fix's R1 and R2; eight changes archived. The box: load 3.9, the
 demo 200, the inhibitor held, both slots held by the pair, the tree
 clean and pushed.
+
+## THE WEB RED SET CANNOT CLOSE: 129 rows stand in zone E (2026-12-05, $T by the box clock)
+
+THE CLOSEOUT DRAFT (6a15ef4a; c0b23701 cherry-picked: tasks 2, 4, 5, 6
+and 7 ticked with their landing shas, files' grep 0, reviews of
+record; 244 quarantines = 115 ended + 129 standing; 114 fixed, 1
+deleted with a ruling, 1 product red of 244). NOT MET, and not ticked:
+task 8 (ZONE E, the report's sixteen files: THE OWNER'S GREP READS 129,
+file for file design 5's list: lane E dropped out and design 6.3's own
+remedy, the sweep's own report lane, was never opened; fix-report-anatomy
+took the head, not these rows) and task 12 (its oracle forbids the
+archive while a row stands: the quarantine's bound 4). THREE
+CORRECTIONS: D's delta of record rode e44d7b5b (7e4b5b19 carries only
+the tick note); THE WEB LEG EXITS 1 at vitest (d-web.log: 2 failed, the
+allowed reds; Errors 11 errors: testRunReport.spec.ts 3, scrollLaw 1
+(the design's nine, four standing), reportBackNavigation.spec.ts 6 and
+milestoneCombobox.spec.ts 1 outside the 44: the "pre-existing timing
+trait" families, routed without an owner), the later legs run by hand:
+the lanes have read the log past the recipe's exit since the allowed
+reds were ruled; the owed clause stays undischarged (exit 0 only). THE
+REMEDY NOW OPEN: the sweep's report lane (zone E: the 129 rows by
+cause, the report's spec files' unhandled errors) as fix-web-red-set
+task 8; then tasks 12 and 13.
