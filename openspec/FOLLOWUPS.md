@@ -7009,3 +7009,30 @@ families green (ok 16.2 s), build, vet, `just lint` `0 issues.`, the
 vocabulary gate. THE CHANGE ARCHIVES AFTER TONIGHT'S COMMITTED-TREE
 BATTERY. OWED: the pattern-save deadlock's opus code review (running),
 the R-B3 implementation (running), then T1 and the archives.
+
+## The pattern-save deadlock's review: approved with a pin's hole and a THIRD product bug behind it (2026-12-05, 22:26 by the box clock)
+
+OPUS (566d1835; `_work/briefs/code-review-pattern-save-deadlock.round1.md`):
+THE FIX CORRECT (all five entry points write the rows after Commit and
+before the summary row; no error path reaches them; the merge's 409
+only before the narrowing; the row shape identical field by field; the
+failure law holds; the ruling's best-effort road followed consistently
+against auditPluginRuleTx's through-the-Tx road); M1 to M5 red (P1's
+stack through SavePatternOverride; M5 the reviewer's own: Accept's rows
+after its summary). THE PIN's HOLE: the reviewer's M6 (UpdateCustomPattern's
+auditReleasedClaims moved BEFORE its Commit: the editor-save deadlock
+back in production) PASSED EVERY PIN (P2 the override leg only, P3
+timing-blind, P5 scanning for auditf only): FOLD 1 widens P5's scan to
+auditReleasedClaims (tested both ways by the reviewer: green on the
+fix, red on M6 naming the site): an ASSERTION change: a one-line FIX
+ROUND to the lane (A7), with fold 2 (the merge leg's comment). THE
+THIRD PRODUCT BUG (flag (a)): UpdateCustomPattern runs the narrowing
+BEFORE its UPDATE custom_patterns and the matcher reads the customs
+through the Tx: the re-match uses the OLD pair and the edit's split
+UNDOES ITSELF (the count stays 2, the claims come back, the summary
+says detached:1 released:2); moving the UPDATE first gives 1 and the
+claims stay gone (the reviewer's probe-swap.log); Create and Accept
+lawful; THE DEADLOCK USED TO HIDE IT: once the deadlock fix lands, the
+pattern editor's save reaches it. OPENED: `fix-pattern-update-order`
+(an opus drafter dispatched). ROUTED: P5's first-Begin rule would miss
+an audit inside a second Tx (no such site today).
