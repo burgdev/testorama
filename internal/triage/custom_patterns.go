@@ -988,6 +988,31 @@ func (s *Service) UpdateCustomPattern(ctx context.Context, actor, project, id st
 			return nil, err
 		}
 	}
+	// THE ROW WRITE PRECEDES EVERY RE-MATCH IN THIS TX (openspec
+	// fix-pattern-update-order): the narrowing below re-matches through
+	// the Tx, whose tier 0 reads the customs; written first, it reads the
+	// EDITED row (pair, target, mode, auto_merge, active), never the old
+	// pair that would re-attach the split-off occurrence.
+	now := nowMillis()
+	var targetID any
+	if target != "" {
+		targetID = target
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`UPDATE custom_patterns SET message_re = ?, trace_re = ?, target_defect_id = ?,
+		     priority = ?, mode = ?, auto_merge = ?, active = ?, updated_at = ?
+		 WHERE id = ? AND project_id = ?`),
+		messageRe, traceRe, targetID, priority, mode, boolToInt(autoMerge), boolToInt(active), now, id, project); err != nil {
+		// REVIEW FIX 11 (reactivation + concurrent edits): a reactivation
+		// or concurrent pair change that won the unique index between
+		// probe and UPDATE surfaces here — map it to the honest 409.
+		if isUniqueViolation(err) {
+			if dup, derr := s.dupActivePatternTx(ctx, tx, project, messageRe, traceRe, id); derr == nil && dup != "" {
+				return nil, conflict("an active custom pattern with this regex pair already exists (%s)", dup)
+			}
+		}
+		return nil, fmt.Errorf("update custom pattern: %w", err)
+	}
 	// A ref'd regex change re-matches the (possibly new) target's own
 	// world synchronously — ONLY for replace customs (review fix 5: a
 	// supplement never touches the target's computed world; the computed
@@ -1012,26 +1037,6 @@ func (s *Service) UpdateCustomPattern(ctx context.Context, actor, project, id st
 		if err != nil {
 			return nil, err
 		}
-	}
-	now := nowMillis()
-	var targetID any
-	if target != "" {
-		targetID = target
-	}
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`UPDATE custom_patterns SET message_re = ?, trace_re = ?, target_defect_id = ?,
-		     priority = ?, mode = ?, auto_merge = ?, active = ?, updated_at = ?
-		 WHERE id = ? AND project_id = ?`),
-		messageRe, traceRe, targetID, priority, mode, boolToInt(autoMerge), boolToInt(active), now, id, project); err != nil {
-		// REVIEW FIX 11 (reactivation + concurrent edits): a reactivation
-		// or concurrent pair change that won the unique index between
-		// probe and UPDATE surfaces here — map it to the honest 409.
-		if isUniqueViolation(err) {
-			if dup, derr := s.dupActivePatternTx(ctx, tx, project, messageRe, traceRe, id); derr == nil && dup != "" {
-				return nil, conflict("an active custom pattern with this regex pair already exists (%s)", dup)
-			}
-		}
-		return nil, fmt.Errorf("update custom pattern: %w", err)
 	}
 	// THE NO-RESURRECTION GATE maintenance (r3 spot 1): sets happen at
 	// create/edit time only (a merge re-point never flips the

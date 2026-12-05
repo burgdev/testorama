@@ -38,7 +38,7 @@ runs only. Evidence logs live under `$HOME/.tmp-ci/` with the prefix
 
 ## 1. The move, with its pins (ONE implementation task; zones Z1, Z2, Z3)
 
-- [ ] 1.1 THE MOVE AND THE PINS:
+- [x] 1.1 THE MOVE AND THE PINS:
       - Z1: in `UpdateCustomPattern`, the `UPDATE custom_patterns`
         statement, with its 409 mapping, moves ahead of the regex-change
         gate-and-narrowing block (design 3).
@@ -54,6 +54,18 @@ runs only. Evidence logs live under `$HOME/.tmp-ci/` with the prefix
       - focused green runs of the families design 5 lists, including
         fix-pattern-save-deadlock's P3 and P5;
       - `dev lint` once, at the end.
+
+      DONE (implementer, 2026-12-05, the fallback profile): the row
+      write sits between the standalone rehash and the gate set, its
+      409 mapping with it; nothing else in the function moved. U1
+      (`TestPatternUpdateSplitStaysSplit`) and I1
+      (`TestPatternUpdateOrderEditorSave`: 200, the defect reads one
+      occurrence, two release rows, each naming an absent claim)
+      green; M1 red (U1 a, b, c, d; I1), M2 red (U1 a, b, c), M3 green
+      (U1 and I1). Observation (e), logged and not gated: after the
+      save B's result holds one row, an OPEN fingerprint suggestion
+      (defect_id empty, last_result_id B's, split_from_defect D): the
+      split path is lawful. Logs under `$HOME/.tmp-ci/puo-impl-logs/`.
 
 ## 2. The code review and the landing
 
