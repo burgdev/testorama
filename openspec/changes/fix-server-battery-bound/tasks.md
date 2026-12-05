@@ -57,22 +57,41 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 2a. The env boot at every root (R-B3, design 5a; zone Z6)
 
-- [ ] 2a.1 The baseline helper reachable from both test packages of
-      `internal/server` (ONE baseline a binary; the copy lands only on
-      a path that does not exist; `db.Open` and the no-op verify stay
-      in the flow; `TESTORAMA_NO_BASELINE_DB=1` honoured at every
-      root), and the 32 roots of design 5a routed through it (the
-      builder, `newEnv` and the Postgres twins untouched). ORACLE: B1,
-      the static oracle, green; red naming the file under its mutant
-      (a root reverts to its own `db.Open`), the mutant's log named.
-- [ ] 2a.2 B2, the boot-count pin, and the counts' log line in
-      TestMain. ORACLE: B2 red under its mutant (the helper's copy
-      removed), green restored; the focused behaviour oracle: the five
-      widest families (`newAuthEnv`, `bootSweepEnv`, `newTriageEnvRaw`,
-      `newMCPEnvIPRate`, `bootDetPluginEnvTuned`) green focused, their
-      boots' times beside the 14 s median; the two boots over one
-      directory green (`TestTusResumeAcrossServerRestart`,
-      `TestTrackerTokenNeverLeavesDeclaredHost`).
+- [ ] 2a.1 The wrapper (a `package server` test file behind an
+      `export_test.go` bridge: `newEnv` and the 32 roots call it where
+      their `db.Open` stood; an absent path: `dbtemplate.Copy`, then
+      `db.Open`; an existing path: opened as it is;
+      `TESTORAMA_NO_BASELINE_DB=1`: the root's own `db.Open` and
+      `Migrate`, read in the wrapper alone), `dbtemplate.Remove` in
+      TestMain after `m.Run()`, the add-ci-speed builder
+      (`migratedBaseline`, `copyMigratedBaseline`) retired, the Postgres
+      twins untouched. The census to route, by symbol (the reach in
+      tests): `newAuthEnv` 158, `bootSweepEnv` 73, `newTriageEnvRaw` 53,
+      `newMCPEnvIPRate` 29, then `bootDetPluginEnvTuned`, `newTrackerEnv`,
+      `bootClosePinServer`, `newObsEnv`, `ucBoot`, `bootNotifyEnv`,
+      `analyticsEnv`, `bootPluginEnv`, `newGenTestServerTuned`,
+      `newJSDetectorEnv`, `bootRoleServer`, `bootNoneGateEnv`,
+      `bootRulesEnv`, `bootTusEnv`, `newSnapEnv`, `bootVirtualFailEnv`,
+      `newSSEGateEnv`, `newProjectCreateEnv`, `newVersionedEnv`, `pinEnv`,
+      `z1OpenDB`, `bootTokenEnv`, `TestOrgsURLSlugKindSeparation`,
+      `TestFirstUserBootstrap`, `TestObsReadyzStorageFailureInjection`,
+      `TestPluginsPepperFailClosedReloadCycle`,
+      `TestPluginsPepperConcurrentFirstBoot`,
+      `TestTriageConsumerCatchUpAfterRestart` (twelve of them in
+      `package server`). ORACLE: B1, the static oracle, green; red
+      naming the file under its mutant (a root reverts to its own
+      `db.Open`), the mutant's log named.
+- [ ] 2a.2 B2, the existence predicate, and B3, the boot-count pin, and
+      the counts' log line in TestMain. ORACLE: B2 red under its mutant
+      (the wrapper's check dropped: `TestPluginsPepperSurvivesRestart`
+      and `TestTusResumeAcrossServerRestart` fail), B3 red under its
+      mutant (the wrapper's copy skipped), green restored; the focused
+      behaviour oracle: the five widest families (`newAuthEnv`,
+      `bootSweepEnv`, `newTriageEnvRaw`, `newMCPEnvIPRate`,
+      `bootDetPluginEnvTuned`) green focused, their boots' times beside
+      the 14 s median; the boots over one file green
+      (`TestTusResumeAcrossServerRestart`, `TestTrackerTokenNeverLeavesDeclaredHost`,
+      `TestPluginsPepperSurvivesRestart`, `TestLiveRunStateIsDBTruth`).
 
 ## 3. The two pre-existing reds (zones Z4, Z5; design 7, R-B2)
 
@@ -112,8 +131,8 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       the load named on the log's first line,
       `$HOME/.tmp-ci/sbb-t1.log`): the four shards' `ok` lines and
       times with their margins to 1200 s in the report; each shard's
-      counts line read (baselines built 1, fresh env boots 0: design
-      5a's pins) and its wall checked against 5a's 9 to 14 min; a shard
+      counts line read (template root lines 1, fresh env boots 0: design
+      5a's pins) and its wall checked against 5a's 4 to 12 min; a shard
       over 960 s reported with its dump's phase. A cut: design 6, IF T1
       CUTS. Then `dev lint` once. ORACLE: the log.
 - [ ] 5.2 THE OPUS CODE REVIEW (fresh context): the guard, the range,
@@ -128,7 +147,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 6. The landing and the time oracle
 
-- [ ] 6.1 THE MASTER LANDS by strict pathspec (zones Z1 to Z5 and
+- [ ] 6.1 THE MASTER LANDS by strict pathspec (zones Z1 to Z6 and
       this change's directory), then runs the committed-tree battery
       in the quiet window (`just check committed-full`; load under 2
       at its start, named): ALL FOUR SERVER SHARDS PASS under 20 m,

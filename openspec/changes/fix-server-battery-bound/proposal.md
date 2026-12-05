@@ -66,12 +66,15 @@ takes today).
   `internal/auth`'s cost law and equal-cost dummy pins keep running at
   the default; no non-test file calls the setter (a source scan).
 - R-B3 (design 5a, the amendment of 2026-12-05): every env root of the
-  server package's tests copies the per-process migrated baseline
-  instead of running the chain (32 roots today; the builder and the
-  Postgres roots stay as they are; a copy never overwrites an existing
-  database). Pins: a static oracle (no from-scratch migration outside
-  the builder and the Postgres twins) and a boot-count pin (an
-  env-booting test reads zero fresh boots).
+  server package's tests takes a copy of the per-binary migrated
+  template instead of running the chain, through
+  `internal/testutil/dbtemplate` (the tree's one template mechanism,
+  add-db-template-fixture) behind a server-side wrapper (32 roots
+  today; the Postgres roots stay as they are; a copy lands only on a
+  path that does not exist). Pins: a static oracle (no from-scratch
+  migration outside the wrapper and the Postgres twins), the existence
+  predicate (a second boot over one file keeps it) and a boot-count pin
+  (an env-booting test reads zero fresh boots).
 - Two PRE-EXISTING reds the measurement found, hidden behind the cut
   (R2 since at least 11-30; R1 first reported in the cost-4 run), fixed here because the battery cannot go green
   without them (design 7): R1, a data race in
@@ -95,7 +98,7 @@ against cost 4: 1221.6 s against 492.6 s (x2.48); the login ITs x10;
 the other serial ITs x2.6; the parallel ITs x2.2. Projected shard wall
 16 to 19 min at the central contention, 13 to 16 at the low, a cut at
 the 11-30 worst (design 4): the reading before the landing decides,
-not the projection. R-B3's own projection is 9 to 14 min a shard
+not the projection. R-B3's own projection is 4 to 12 min a shard
 (design 5a); the same T1 reads it.
 
 ## Capabilities
@@ -110,8 +113,8 @@ not the projection. R-B3's own projection is 9 to 14 min a shard
   floor cost" (the harness lowers the password cost for its own
   binary; production and `internal/auth`'s pins keep 12), and one
   MODIFIED requirement, "Per-process baseline DB" (every env root
-  copies the baseline, not `newEnv` alone; a copy never overwrites an
-  existing database).
+  copies the template through `dbtemplate`, not `newEnv` alone; a copy
+  never overwrites an existing database).
 
 ## Impact
 
@@ -121,7 +124,8 @@ not the projection. R-B3's own projection is 9 to 14 min a shard
   `internal/triage/retriage.go` (R1) and its pin;
   `internal/server/it_security_sweep_internal_test.go` (R2);
   the 32 env roots of `internal/server`'s tests (28 files), the
-  baseline helper's new home and its two pins (R-B3, design 5a).
+  wrapper over `internal/testutil/dbtemplate`, its bridge and its pins
+  (R-B3, design 5a).
 - Security: the production cost is unchanged and the setter is dead in
   a production binary; the change touches the password path, so the
   code review is opus (AGENTS.md hard rule 2: security), not sonnet.

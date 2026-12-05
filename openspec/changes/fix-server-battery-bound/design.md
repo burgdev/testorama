@@ -118,7 +118,8 @@ except the two reds of section 7, both shown there to be pre-existing.
    GOMAXPROCS, and the battery's note reads 4 x 6 as about 24 live
    servers on 20 cores; 5 x 6 is 30. The 12-05 reading's arithmetic:
    the walk 152 / 5 = 30 fresh boots x 14 s = 8.6 min, the parallel
-   phase 528 ITs x 62 s / 6 = 18.2 min at today's cost: 27 to 31 min.
+   phase 528 / 5 = 106 ITs x 62 s / 6 = 18.2 min at today's cost: 27 to
+   31 min.
    And the box is bound by total work at its collapsed clock (8 x 3
    and 7 x 2 cut on 11-30), which a split does not reduce.
 3. A SLOW IT MADE CHEAP, WHERE THE COST IS WASTE: CHOSEN. The password
@@ -204,68 +205,65 @@ table.
 - WHY not a build tag: the recipes would carry the tag, and a focused
   run without it would silently pay the full cost again.
 
-## 5a. RULING R-B3: every env root copies the baseline (the amendment of 2026-12-05)
+## 5a. RULING R-B3: every env root copies the template (the amendment of 2026-12-05)
 
 - THE READING (the quiet T1 on tree 119058f3,
   `_work/briefs/reading-server-battery-t1-quiet-2026-12-05.md`): all
   four shards cut IN THE PARALLEL phase (the walks 8.8 to 13.0 min: R-B1
   did its part). 465 of the 794 tests boot through a FROM-SCRATCH
-  `db.Migrate` at 32 env roots; the baseline copy
-  (`copyMigratedBaseline`, `baseline_db_test.go`) serves `newEnv` alone.
-  A fresh boot: 14 s median under `-race` (63 migrations, 729 DDL
-  statements), the copy 1 to 2 s; 152 fresh boots x 14 s = 35.5 of the
+  `db.Migrate` at 32 env roots; the baseline copy of
+  `baseline_db_test.go` serves `newEnv` alone. A fresh boot: 14 s median
+  under `-race`, the copy 1 to 2 s; 152 fresh boots x 14 s = 35.5 of the
   walk's 41.8 min; at the cut 21 of 24 slots sat inside `db.Migrate`.
-- THE RULING: every env root that today runs `db.Migrate` on a fresh
-  SQLite file copies the per-process baseline instead (the add-ci-speed
-  ruling's own mechanism, `newEnv`'s shape: copy, `db.Open`, the no-op
-  verify); the chain runs ONCE a binary, in the builder. The copy lands
-  only on a path that does not exist: a second boot over the same
-  directory never overwrites (`bootTusEnv`, `bootTokenEnv`: each
-  called twice over one directory today). No root pins the migration
-  itself (the chain's pins are `internal/db`'s); one that ever needs the
-  chain from scratch joins B1's allowlist with its why. The opt-out
-  `TESTORAMA_NO_BASELINE_DB=1` restores the chain at every root.
-- THE 36 `db.Open` SITES of the package's tests (the tree at 3b00a376;
-  every one migrates within five lines; no no-schema opener exists, and
-  the reading's 65 `none` tests reach no root): the builder
-  `migratedBaseline` (the one chain); `newEnv` (the pilot); the POSTGRES
-  TWINS `newPGEnv`, `newPGAuthEnv` (testcontainers; their dialect's
-  chain: OUT); and the 32 ROOTS TO ROUTE, by reach: `newAuthEnv` 158,
-  `bootSweepEnv` 73, `newTriageEnvRaw` 53, `newMCPEnvIPRate` 29, then
-  20 to 1 test each: `bootDetPluginEnvTuned`, `newTrackerEnv`,
-  `bootClosePinServer`, `newObsEnv`, `ucBoot`, `bootNotifyEnv`,
-  `analyticsEnv`, `bootPluginEnv`, `newGenTestServerTuned`,
-  `newJSDetectorEnv`, `bootRoleServer`, `bootNoneGateEnv`,
-  `bootRulesEnv`, `bootTusEnv`, `newSnapEnv`, `bootVirtualFailEnv`,
-  `newSSEGateEnv`, `newProjectCreateEnv`, `newVersionedEnv`, `pinEnv`,
-  `z1OpenDB`, `bootTokenEnv`, `TestOrgsURLSlugKindSeparation`,
-  `TestFirstUserBootstrap`, `TestObsReadyzStorageFailureInjection`,
-  `TestPluginsPepperFailClosedReloadCycle`,
-  `TestPluginsPepperConcurrentFirstBoot`,
-  `TestTriageConsumerCatchUpAfterRestart`. NONE IS LEFT: the three that
-  seed before the boot seed after the copy
+- THE MECHANISM IS THE TREE'S: `internal/testutil/dbtemplate`
+  (add-db-template-fixture; the test-harness law "A migrated test
+  database is a copy of a template migrated once per binary", whose
+  design 13 named this package's `newEnv` family its later lane, "by
+  the same contract"). `dbtemplate.Copy` builds the template ONCE a
+  binary through `db.Open` then `Migrate` and hands every asker a
+  byte-identical copy; its pin "A copy against a fresh migration" (the
+  schema, the goose rows, `auto_vacuum` among the pragmas) is green in
+  the tree. The add-ci-speed builder (`migratedBaseline`,
+  `copyMigratedBaseline`) is RETIRED by the routing: one mechanism.
+- THE WRAPPER (a `package server` test file behind an `export_test.go`
+  bridge, one for both test packages; no production file touched):
+  `newEnv` and the 32 roots call it where their `db.Open` stood. THE
+  PATH EXISTS: opened as it is, never overwritten (`dbtemplate` refuses
+  an ask on an existing path, so the predicate sits before the ask;
+  `bootTusEnv`, `bootPluginEnv`, `bootTokenEnv` each boot twice or more
+  over one file today). ABSENT: `dbtemplate.Copy`, then `db.Open`. THE
+  OPT-OUT `TESTORAMA_NO_BASELINE_DB=1`: read here alone, the root's own
+  `db.Open` and `Migrate`. No root pins the migration itself (the
+  chain's pins are `internal/db`'s); one that needs the chain from
+  scratch joins B1's allowlist with its why. `TestMain` calls
+  `dbtemplate.Remove` after `m.Run()` and logs the counts.
+- THE 36 `db.Open` SITES (the tree at 3b00a376; every one migrates within
+  five lines; no no-schema opener exists): `dbtemplate`'s builder,
+  `newEnv`, the POSTGRES TWINS `newPGEnv`, `newPGAuthEnv` (their
+  dialect's chain: OUT), and the 32 ROOTS TO ROUTE, by symbol in task
+  2a.1, by reach: `newAuthEnv` 158, `bootSweepEnv` 73, `newTriageEnvRaw`
+  53, `newMCPEnvIPRate` 29, then 20 to 1 test each; TWELVE sit in
+  `package server` and cannot call `server_test` (hence the bridge). The
+  three that seed before the boot seed after the copy
   (`TestOrgsURLSlugKindSeparation`, `bootRulesEnv`, `newSSEGateEnv`);
-  `TestFirstUserBootstrap` boots the empty install the baseline IS; the
-  restart trio opens once, boots twice. Six roots sit in `package server`
-  (`bootSweepEnv`, `bootTokenEnv`, `z1OpenDB`, `newSSEGateEnv`,
-  `newGenTestServerTuned`, `bootClosePinServer`) and cannot call
-  `server_test`: ONE baseline a binary for both test packages (a
-  `package server` test file behind an `export_test.go` bridge is the
-  expected shape; no production file touched).
+  `TestFirstUserBootstrap` boots the empty install the template IS; the
+  restart trio opens once, boots twice.
 - THE PINS (each red under its mutant): B1 THE STATIC ORACLE, a source
   scan of the package's test files: a `db.Open` site outside the
-  allowlist (the builder, the helper, `newEnv`, the Postgres twins) fails
-  naming file:line; mutant: a root reverts to its own `db.Open`. B2 THE
-  BOOT-COUNT PIN: the helper counts a boot FRESH when the database it
-  opened carried no schema (read before the verify); an env-booting IT
-  reads the count: zero (skipped under the opt-out); mutant: the helper's
-  copy removed. TestMain logs both counts; the T1 reads them (6).
+  allowlist (the wrapper, the Postgres twins) fails naming file and
+  function; mutant: a root reverts to its own `db.Open`. B2 THE
+  EXISTENCE PREDICATE: mutant: the wrapper's check dropped, so a second
+  boot asks on an existing path: `TestPluginsPepperSurvivesRestart`,
+  `TestTusResumeAcrossServerRestart` red. B3 THE BOOT-COUNT PIN: the
+  wrapper counts a boot FRESH when the database it opened carried no
+  schema (read after the open, before any write); an env-booting IT
+  reads zero (skipped under the opt-out); mutant: the wrapper's copy
+  skipped. TestMain logs the counts; the T1 reads them (6).
 - THE PROJECTION, read by a T1, never trusted: the walks 2.0 / 2.0 /
-  4.4 / 3.0 min (the fresh boots at 2 s, the stragglers kept); the
-  parallel phase 7 to 12 min a shard (528 ITs at 5 to 8 s); WALL 9 TO
-  14 MIN A SHARD against the 16 m margin (16 at the top of both terms,
-  shard 3).
-
+  4.4 / 3.0 min (the fresh boots at 2 s, the builder's one 14 s and
+  the stragglers kept); the parallel phase 2 to 3 min a shard (132 ITs
+  at 5 to 8 s over six slots; 7 at 20 s an IT); WALL 4 TO 12 MIN A
+  SHARD against the 16 m margin (shard 3 at the top of both terms).
 ## 6. The oracles
 
 - THE PINS (law L4; each red under its named mutant):
@@ -372,9 +370,10 @@ green once it finishes inside its bound, hidden by the cut (R2 since
 - Z5 `internal/server/it_security_sweep_internal_test.go` (the
   fingerprint seed, R2).
 - Z6 (R-B3, 5a) the env roots: the 28 test files holding the 32 roots
-  of 5a (Z5's file among them), the baseline helper's new home and its
-  bridge (`baseline_db_test.go` keeps Z2's TestMain call and gains the
-  counts' log line), the B1 and B2 pin files.
+  of 5a (Z5's file among them), the wrapper over `internal/testutil/
+  dbtemplate` and its bridge (`baseline_db_test.go` keeps Z2's TestMain
+  call, gains `dbtemplate.Remove` and the counts' log line, loses the
+  add-ci-speed builder), the B1 to B3 pin files.
 - NOT TOUCHED (pinned by the review): `scripts/server-slow-it.txt`, the
   justfile (the bound line `server_shard_timeout := ... "20m"`, the
   shard count and width), `auth.PasswordBcryptCost`.
