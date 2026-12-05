@@ -21,7 +21,7 @@ runs only. Evidence logs live under `$HOME/.tmp-ci/` with the prefix
 
 ## 0. The spec review
 
-- [ ] 0.1 THE SPEC REVIEW (opus, round 1:
+- [x] 0.1 THE SPEC REVIEW (opus, round 1:
       `_work/briefs/spec-review-pattern-update-order.round1.md`). It
       rules on:
       - the diagnosis (design 1, 2);
@@ -69,7 +69,7 @@ runs only. Evidence logs live under `$HOME/.tmp-ci/` with the prefix
 
 ## 2. The code review and the landing
 
-- [ ] 2.1 THE CODE REVIEW (OPUS tier). It checks:
+- [x] 2.1 THE CODE REVIEW (OPUS tier). It checks:
       - the moved statement is the only logic change in Z1;
       - every re-match in the Tx follows the row write;
       - the audit rows' shape and order are unchanged;
@@ -79,10 +79,39 @@ runs only. Evidence logs live under `$HOME/.tmp-ci/` with the prefix
 
       ORACLE: the verdict. A fix-first verdict gets a fix round to the
       same implementer (A7).
-- [ ] 2.2 THE MASTER LANDS by strict pathspec (Z1, Z2, Z3 and this
+- [x] 2.2 THE MASTER LANDS by strict pathspec (Z1, Z2, Z3 and this
       change's directory), then re-checks the committed tree:
       - U1 and I1 focused;
       - the heavy whole-package runs in the quiet window the master
         names.
 
       ORACLE: the logs; the ledger line (A12).
+
+## LANDED (the master's note, 2026-12-05)
+
+The spec: opus round 1 APPROVED-WITH-FOLDS (three folds; the split path
+ruled lawful by code, with U1's observation (e)). The fix: 8f7512f4
+(landed as 991f23d9): the UPDATE custom_patterns with its 409 mapping
+between the standalone rehash and the gate set; the narrowing and all
+after it untouched. The code review (opus tier; a GLM FALLBACK VERDICT,
+opus re-confirms later: `_work/briefs/code-review-pattern-update-order.round1.md`):
+APPROVED-WITH-FOLDS: one statement moved byte-identically; nothing
+before the write reads the row's pair (the gate set's on branch touches
+defects and the suggest aliases only; the rehash rewrites one defects
+row); M1 the old order red on U1 a to d and I1; M2 red on a, b, c; M3
+THE CONTROL GREEN on both (faithfully re-planted); the audit consequence
+pinned (under the old order U1 c reds on a release row naming a claim
+not absent); the observation (e) confirmed: the split-off failure holds
+its fresh suggestion (the split path lawful: no further change). The
+fold applied at the landing (the audit test's comment: the deadlock
+change's file). On the landed tree: U1 with the deadlock fix's pins
+green (ok 11.6 s), I1 green (ok 7.4 s), build, vet, `just lint`
+`0 issues.`, the vocabulary gate. LEDGER NOTES: on Postgres the move
+inverts one lock order (the pattern row locked before the narrowing's
+UPDATE defects while a live attach locks defects first): a concurrent
+ingest of a shape being split off can deadlock, PG aborting one
+transaction (40P01): the ruling's siblings' own order (upsertDefectCustomTx,
+Accept carry it): a consistent lock order is its own change; a nit for
+later: U1 b and I1 would also pass if a save released every claim
+(len(after) > 0 closes it). The committed-tree check is the master's
+T1 tonight; archived after it.

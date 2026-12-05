@@ -7178,3 +7178,25 @@ TestDefectD0CaseRuns a consumer race (red once in three family runs on
 its tree, 0 of 1 on base, green alone twelve times on both): a reading
 for the review. The code review (sonnet tier) dispatched on the
 fallback profile.
+
+## THE EDITOR'S-SAVE FIX LANDED: three product bugs of the day fixed (2026-12-05, 23:33 by the box clock)
+
+FIX-PATTERN-UPDATE-ORDER LANDED: 991f23d9 (the fix) and the fold and the
+landing note. THE REVIEW (GLM fallback 2e6fe582; FALLBACK VERDICT, opus
+re-confirms later): APPROVED-WITH-FOLDS: one statement moved
+byte-identically (cmp clean); nothing before the write reads the row's
+pair; M1 red on U1 a to d and I1; M2 red on a, b, c; M3 THE CONTROL
+GREEN (faithfully: a guarded copy keeping the other paths writing); the
+audit consequence pinned; the observation (e) confirmed: the split-off
+failure holds its fresh suggestion: THE SPLIT PATH LAWFUL. ON THE LANDED
+TREE: U1 with the deadlock fix's pins green (11.6 s), I1 green (7.4 s),
+build, vet, `just lint` `0 issues.`. LEDGER NOTES: Postgres's lock order
+after the move (a concurrent ingest of a shape being split off can
+deadlock: PG aborts one transaction; the siblings' own order: a
+consistent lock order its own change); U1 b and I1 would pass a save
+that released every claim (a nit). THREE PRODUCT BUGS FIXED TODAY
+behind the battery's cut: the pattern save's deadlock, the breaker
+reset's deadlock, the editor's save undoing its own split. OPEN: the two
+deadlocks and this fix (LANDED; archived after T1) and
+fix-server-battery-bound (R-B3 under its fallback review; then the cost
+setter composed through the merged TestMain; then T1).

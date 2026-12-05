@@ -240,9 +240,9 @@ func psdLegs() []psdLeg {
 		// The merge's broaden: the union of D's (drifted) pair and S's
 		// pair no longer claims shape B, so the broaden's narrowing splits
 		// it off. The drift is set by a direct UPDATE (the fixture's one
-		// out-of-band write; UpdateCustomPattern's re-match-before-write defect,
-		// routed by the code review, reaches it today), and the merge's own
-		// union never narrows a pair it was read from.
+		// out-of-band write: a save made before fix-pattern-update-order
+		// could leave it behind; UpdateCustomPattern now narrows honestly),
+		// and the merge's own union never narrows a pair it was read from.
 		{name: "MergeDefects", withSource: true, summary: "defect.merge", releasedKey: "",
 			run: func(t *testing.T, w *psdWorld) {
 				if _, err := w.e.svc.MergeDefects(ctx, "human", "p1", w.s.ID, w.d.ID, "", false); err != nil {
