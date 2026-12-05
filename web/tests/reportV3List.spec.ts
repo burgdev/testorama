@@ -289,7 +289,8 @@ describe('item 2 — the run-summary tabs carry counts', () => {
     await new Promise((r) => setTimeout(r, 60))
     // the picker is retired: the Defects tab is the flat registry list with the
     // full detail beside it (fix-defect-surfaces-2 C; the rows are RegistryRow's
-    // `data-row-id`), so both defects ride as rows and the first is picked
+    // `data-row-id`), so both defects ride as rows (the landing's first-row
+    // pick is pinned by reportDefectsPicker.spec.ts)
     expect(w.find('[data-row-id="d1"]').text()).toContain('Defect d1')
     expect(w.find('[data-row-id="d2"]').text()).toContain('Defect d2')
     // and Attachments lists the four GLOBAL artifacts (2 attachments +
