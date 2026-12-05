@@ -6924,3 +6924,24 @@ fix-pattern-save-deadlock (implementing), fix-breaker-reset-deadlock
 from the fold's flags: task 2.1's docs bullet names one of F1's two
 lawful roads (a wording item for the review); section 8's two
 parentheticals back to back.
+
+## The breaker deadlock implemented; opus reviews it (2026-12-05, 22:06)
+
+THE FIX (fe770ed8; 8f05fcbf in the brd-impl clone;
+`_work/briefs/impl-breaker-reset-deadlock.report.md`):
+classifyAsyncSelection arm 4 now only NOTES a manual reset in memory
+(breakerObserve); Consumer.processResult and resolveParkUnitTx run
+breakerApplyResets AFTER their transaction ends, on every return path:
+the circuit closes and the detector.breaker.reset row is written (path
+manual, the shape unchanged); breakerBlocks stays for the
+transaction-free probes, so ONE RESET WRITES ONE ROW (the
+compare-and-set). THE PINS (W, P2 to P5 in breaker_tx_audit_test.go):
+M1 (the close and audit back inside) a hang under the 60 s alarm, M2
+on each holder, M3, M4 each red on the pins the spec names, then
+reverted (the pins could not run red at HEAD: the new symbols; M1
+restores the original behaviour and stands in); the existing breaker,
+park and plugin-reset tests green; dev build, the strict docs build,
+`dev lint` 0 issues; one docs sentence in js-detectors.md. THE LANE'S
+NOTE: W's cold green under -race about 6.7 s (the one-time template
+migration): the 60 s alarm about 9x, just under the spec's ten: the
+reviewer rules 60 or 70. Opus code review dispatched.
