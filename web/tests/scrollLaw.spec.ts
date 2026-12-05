@@ -22,8 +22,11 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
+// the report's tree and detail reads go through swrApi (lib/reportCache.ts:98),
+// which builds its cache key with the client's own buildUrl: the mock keeps the real one
 vi.mock('@/api/client', async () => {
   return {
+    buildUrl: (await vi.importActual<typeof import('@/api/client')>('@/api/client')).buildUrl,
     api: vi.fn(),
     apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
     storedKey: () => '',
@@ -48,6 +51,7 @@ const reportVue = src('../src/views/TestRunReportView.vue')
 const detailBodyVue = src('../src/components/report/ReportDetailBody.vue')
 const externalVue = src('../src/views/ReportExternalView.vue')
 const viewerVue = src('../src/components/report/ReportViewer.vue')
+const fullscreenVue = src('../src/components/ui/TorFullscreen.vue')
 
 /** true when a CSS rule `selector { … decl … }` exists in source (the
  *  selector must start a rule — plain indexOf would match prose in
@@ -84,14 +88,14 @@ describe('per-pane scroll law — the document never scrolls', () => {
     expect(ruleHas(detailBodyVue, '.rp-detail', 'overflow-y: auto')).toBe(true)
   })
 
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 229):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the full-size dialog scrolls inside its own body, never the page', () => {
+  it('the full-size dialog scrolls inside its own body, never the page', () => {
+    // the dialog is a TorFullscreen artifact since the S6 migration: the panel's
+    // body is the flex child that owns the shrink (`.tor-fs-body`, TorFullscreen.vue
+    // `min-height: 0` + `overflow-y: auto`), and the report's own column keeps its
+    // scroll (TestRunReportView.vue `.rp-fullsize-body`, the centered reading column)
     expect(ruleHas(reportVue, '.rp-fullsize-body', 'overflow-y: auto')).toBe(true)
-    expect(ruleHas(reportVue, '.rp-fullsize-body', 'min-height: 0')).toBe(true)
+    expect(ruleHas(fullscreenVue, '.tor-fs-body', 'min-height: 0')).toBe(true)
+    expect(ruleHas(fullscreenVue, '.tor-fs-body', 'overflow-y: auto')).toBe(true)
   })
 
   it('the external view is a plain document surface (chrome-free page — it scrolls itself)', () => {
@@ -109,12 +113,7 @@ describe('per-pane scroll law — DOM structure', () => {
   // (@allurereport/web-components) — on a shared box with parallel Go
   // race suites that init can exceed the default timeout (pure
   // contention, not a regression). 90s keeps the pin intact.
-  // QUARANTINE (openspec quarantine-web-red-set, appendix row 230):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected false to be true // Object.is equality, cluster A
-  // Owner: fix-web-red-set
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('the report renders the two-panel grid with its own scrolling columns', { timeout: 90_000 }, async () => {
+  it('the report renders the two-panel grid with its own scrolling columns', { timeout: 90_000 }, async () => {
     const apiMock = vi.mocked((await import('@/api/client')).api)
     apiMock.mockReset()
     apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
@@ -145,7 +144,9 @@ describe('per-pane scroll law — DOM structure', () => {
     const { createRouter, createMemoryHistory } = await import('vue-router')
     const { routes } = await import('@/router/routes')
     const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push('/projects/demo/testruns/l1/report')
+    // the routes are space-scoped (router/routes.ts:255, `/spaces/:spaceId/projects/:project/testruns/:testrunId/report`):
+    // a child RouterLink resolving a route that needs spaceId threw 'Missing required param "spaceId"' on the legacy path
+    await router.push('/spaces/general/projects/demo/testruns/l1/report')
     document.body.innerHTML = ''
     setActivePinia(createPinia()) // the report uses the toast store
     const w = mount(TestRunReportView, { global: { plugins: [router] }, attachTo: document.body })
