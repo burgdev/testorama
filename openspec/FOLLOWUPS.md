@@ -6957,3 +6957,28 @@ the inhibitor held, both race slots free, the tree clean and pushed.
 THIRTEEN changes archived today; THREE open (the two deadlocks and the
 battery fix), each in its last review or implementation; then T1 and
 the last archive.
+
+## The pattern-save deadlock implemented; opus reviews it (2026-12-05, 22:13)
+
+THE FIX (4a1ef4a8; e20811af in the psd-impl clone;
+`_work/briefs/impl-pattern-save-deadlock.report.md`):
+applyCustomNarrowingTx COLLECTS the released claims instead of auditing
+inside the Tx; the five entry points (SavePatternOverride,
+CreateCustomPattern, UpdateCustomPattern, acceptPluginRuleTx,
+MergeDefects) write the defect.fingerprint_claim.release rows AFTER
+their commit, BEFORE the summary row; the shape unchanged. THE WITNESS:
+TestDefectD0AbsorbAttach hit the 90 s alarm BEFORE the fix, the stack in
+(*DB).conn under InsertAudit under applyCustomNarrowingTx; GREEN in
+7.25 s after. P2 and P5 red on the old code in half a second (P5 named
+exactly custom_patterns.go:1140); P3's five legs and P4 red under
+their mutants (M2 in all five; M3; M4); M1 under P2 and P5; the other
+d0 tests green (15.6 s); the triage families by name green; build,
+docs build, gofmt, the vocabulary gate, `dev lint` 0 issues. THE LANE'S
+FLAGS for the review: a released claim EXISTS AGAIN after the save in
+the Create, Update and Accept legs (predates the change: the registry's
+lawful re-registration or a defect to rule); P5's Tx-open rule (from
+BeginTx or a *sql.Tx parameter; a function-wide rule would misfire on
+jsdetector_service.go's Activate); the merge leg's direct-UPDATE fixture;
+one gosec G304 on the scan's os.ReadFile fixed. LANDING NOTE: the
+commit's author is the clone's inherited identity: the master re-authors
+it as the bot at landing. Opus code review dispatched.
