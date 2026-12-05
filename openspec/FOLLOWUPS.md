@@ -6495,3 +6495,26 @@ dead on the limit until 21:20; its continuation runs in its clone).
 Landed since the last board beat: the tooling micro (archived: eleven
 changes today). The tree clean and pushed; the demo 200; the inhibitor
 held; both race slots free.
+
+## THE WEB GATE IS GREEN; the web red set's code landed (2026-12-05, $T by the box clock)
+
+THE FIX ROUND (740d7ce9, a GLM continuation; six commits on 36946d43):
+the three folds verbatim; OWED 1 the replace-on-close pin (green at
+head; red under x14, the close pushing: "expected '#summary' not to be
+'#summary'"); OWED 3 THE LAST ALLOWED RED: mobileReportCompact read the
+compact block of RegistryRow.vue, but Lane B (4e4773fa) moved the tall
+row's min-height into TorListRow's compact block under the 640 px query
+("never a min-height in the host file", L30's CSS arm: the owner's
+ruling recorded in the spec): the floor read in TorListRow's compact
+block, the host's free of min-height: green 34/34, red under the mutant
+(min-height put back in the host). THE FULL \`just check web\` ONCE at
+load 1.5 (296 s): \`Test Files 288 passed (288)\`, \`Tests 4177 passed |
+1 expected fail | 1 skipped\`, NO Errors line, EXIT=0; the web lint leg
+ran as the recipe's last step (0 errors, 513 pre-existing warnings);
+\`just lint\` \`0 issues.\`; vocabulary OK; quarantine OK (2 annotations).
+THE FIRST CLEAN WEB GATE since the allowed reds were ruled. LANDED at
+cf33ad98 (seventeen commits cherry-picked clean; the owner's grep 0 on
+the branch). OWED: the one combined web check of the final landed tree
+(after the UI micro lands) is task 12's slice reading; then tasks 12
+and 13 (the closeout and the archive); sonnet's re-confirmation of the
+fallback verdict at 21:20.
