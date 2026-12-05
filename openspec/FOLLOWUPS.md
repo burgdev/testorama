@@ -5815,3 +5815,23 @@ race battery's QUIET reading (copied to an \`frb-\` log with its load
 line); run B (two tier-2 batteries at once) follows it; then the
 manifest's reasons take both readings and fix-race-battery-shape's
 task 8 lands; the archives last. ETA about 15:00.
+
+## THE REPORT HEAD LANDED; the final quiet-window run open (2026-12-05, 12:12 by the box clock)
+
+OPUS UI SPOT-CHECK APPROVED-WITH-FOLDS (c15922ce; 84 cells over seven
+verdict words: the head 144.5 at 1440 for every word, 125 at 820, 139.9
+at 390; the id `RUN-7SJ3FCG` on one line on all 42 after-cells; three
+words 20 px SHORTER than before; F1 the overview pill's one
+capitalized word). FIX-REPORT-ANATOMY LANDED (the lane's six commits
+cherry-picked; F1 applied; the six interim rules registered in the
+anatomy's closeout list; the L1 regex note ledgered; d6b52ac9): the
+closeout 31 views, 19 migrated, 12 exempt; the law, fixtures and
+sub-row specs 150 passed; `just lint` `0 issues.`. THE BOX REBOOTED at
+11:45 during the review: the demo rebuilt and back (200), the sleep
+inhibitor re-held. OPEN: ONE quiet-window lane (sonnet) runs the final
+committed-tree battery (its sweep leg copied to an `frb-` log as the
+race battery's quiet reading of record; the lint leg `0 issues.` =
+M-G13; the web leg the anatomy's and the report head's task 6) and then
+two tier-2 batteries at once (the slot-held reading of record); then
+the manifest's reasons take both readings, fix-race-battery-shape's
+task 8 lands, and the archives follow. ETA about 15:00.
