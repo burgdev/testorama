@@ -7067,3 +7067,33 @@ deadlock fix lands (both edit UpdateCustomPattern). ONE QUESTION for
 the review: the split-off result attached nowhere after the fixed save
 (the requirement's "fresh suggestions": the matcher's split path).
 Opus spec review dispatched.
+
+## THE PATTERN-SAVE DEADLOCK LANDED; the editor's-save spec landed and its implementation open (2026-12-05, 22:37 by the box clock)
+
+FIX-PATTERN-SAVE-DEADLOCK LANDED: 091851eb (the fix: the narrowing
+collects the released claims; the five entry points write their rows
+after the commit and before the summary row) and b9068016 (fix round 1:
+P5's scan widened to auditReleasedClaims, opus's own patch tested both
+ways; the lane's re-plant reds naming custom_patterns.go:1060:2; the
+merge leg's comment), both as the bot; 854ea485 the landing note. ON
+THE LANDED TREE: the triage pins green (13.8 s), THE WITNESS
+TestDefectD0AbsorbAttach GREEN UNDER ITS 90 s ALARM (9.6 s: the
+deadlock gone), build, vet, `just lint` `0 issues.`, the vocabulary
+gate. Both deadlocks of the day are fixed on the branch; both changes
+archive after tonight's committed-tree battery. THE EDITOR'S-SAVE
+SPEC (fix-pattern-update-order): opus round 1 APPROVED-WITH-FOLDS
+(711e5ebc; `_work/briefs/spec-review-pattern-update-order.round1.md`:
+the diagnosis confirmed; moving the row write ahead safe, M3 a control
+that must stay green; the 409 mapping moves with its statement (a
+ledger note: on Postgres a unique violation aborts the transaction and
+the re-probe returns a raw 500, in either order and in Create too); M1
+reds U1 a to d; M2 reds a, b and c once c requires a row; the
+sequencing: this change lands SECOND (I1's real audit writer would hang
+inside the transaction without the deadlock fix); the split path ruled
+LAWFUL by code, U1's observation (e) logged, fix-pattern-split-suggestion
+opened only if no such row exists). LANDED: 6548e468 (the spec),
+8094b8f3 (F1 and F3) and d8c018f6 (F2: the master's anchor miss on a
+wrapped sentence, caught by the script's refusal and applied after).
+IMPLEMENTATION open on sonnet (88762593): U1 (a to e), I1, M1 to M3.
+OWED: the R-B3 implementation (running), then the battery's T1 and the
+archives.
