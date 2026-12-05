@@ -6010,3 +6010,10 @@ checks: `testing` in none of the five main packages' dep graphs,
 round 2: the 11-30 red of `TestDefectS0Compare` was a SQLITE_BUSY, not
 this race (the citation must not say otherwise); a tasks line 37
 residue. Opus round 2 dispatched.
+
+THE READINGS' GO: the watcher wrote READINGS-GO at 14:44:18 (load 2.19,
+quiet for three minutes); the readings lane polls every five minutes
+and runs the sequence on it (the sweep leg as the quiet reading of
+record, the heavy rows, `just lint`, the web leg, the builds and docs,
+the layout pin, the slot-held pair; READINGS-DONE at its end, expected
+about 16:10); the micros resume their heavy gates after it.
