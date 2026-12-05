@@ -6592,3 +6592,20 @@ route (26 in server_test, 6 in package server), the builder 1, newEnv
 the pilot 1, the Postgres twins 2 left, NO root left needing a
 non-empty schema, NO no-schema opener. Its GLM spec review dispatched
 (opus re-confirms at 21:20).
+
+## The micro's UI half landed; the final web check open (2026-12-05, 20:36 by the box clock)
+
+THE RE-CHECK ROUND 3 (GLM fallback 4e45dd44; APPROVED; fourteen
+mutants red on their named pins: the toggle's reveal, the reveal line,
+each open's false, cancelEdit, cancelCreate, the landed edit,
+cancelAccept, focusAfterLeave, the default flipped, block center; the
+file-level spy both ways (dropped: Errors 14); the shots read; four
+survivors of the class pin queued with m8). LANDED at adfc8560 (the
+lane's five commits cherry-picked clean: the spec, the five items, the
+twelve baselines, fix rounds 1 and 2). THE FINAL COMMITTED-TREE WEB
+CHECK dispatched on the landed tree (the web red set's code, both micro
+halves: the oracle: 0 failed beyond the one expected fail, no Errors,
+exit 0, lint 0, typos at or under 2, the quarantine check): its reading
+is the UI micro's task 4.3 and the web red set's task 12 (c); then both
+archive. OWED at 21:20: sonnet's re-confirmation of the fallback
+verdicts (the UI micro's rounds 2 and 3; zone E's review).

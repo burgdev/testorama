@@ -139,6 +139,19 @@ full `just check web` last (the allowed reds: `mobileReportCompact`,
       review, round 1 (sonnet): APPROVED-WITH-FOLDS (one indent fold),
       folded. The re-check (A6: a sonnet spot check of U1's call sites
       and pin, one 390 keyboard shot) is the master's.
-- [ ] 4.2 The code review (sonnet) and the UI review (opus) in
+- [x] 4.2 The code review (sonnet) and the UI review (opus) in
       parallel on one commit (A10).
 - [ ] 4.3 The master lands by pathspec; the committed tree re-checked.
+
+## THE REVIEWS OF RECORD (the master's note, 2026-12-05)
+
+4.2: the spec APPROVED-WITH-FOLDS by opus (round 1: S1 to S4, folded);
+the code APPROVED-WITH-FOLDS by sonnet (round 1: one indent fold, one
+survivor queued); the UI FIX-FIRST by opus (round 1: U1 the off-screen
+focus returns, the approval PRE-COMMITTED on the fix with its pin);
+fix round 1 (e3bf58d9) re-checked on the fallback profile (round 2:
+FIX-FIRST on the confirmed delete's return; the master's ruling: the
+whole class closes), fix round 2 (4aee9ac6) re-checked (round 3:
+APPROVED, FALLBACK VERDICT: fourteen mutants red on their named pins;
+four survivors of the class pin queued for the next micro). OWED at
+21:20: sonnet's re-confirmation of the two fallback verdicts.
