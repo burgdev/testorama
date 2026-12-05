@@ -7123,3 +7123,28 @@ implementing; the cost setter and R-B3 wait for T1). Landed since the
 last board beat: both deadlocks, the editor's-save spec. The box: load
 4.9, the demo 200, the inhibitor held, both race slots free, the tree
 clean and pushed.
+
+## The editor's-save fix implemented (2026-12-05, 23:09 by the box clock)
+
+FIX-PATTERN-UPDATE-ORDER (182b860f, the fallback profile; 8f7512f4 in the
+puo-impl clone on a2d6a19; `_work/briefs/impl-pattern-update-order.report.md`):
+Z1 the UPDATE custom_patterns with its 409 mapping between the
+standalone rehash and the gate set (custom_patterns.go:991 to 1015);
+the narrowing (:1036) and everything after, including the post-commit
+auditReleasedClaims (:1068), untouched. U1 TestPatternUpdateSplitStaysSplit
+and I1 TestPatternUpdateOrderEditorSave (the real PATCH, the real audit
+writer) GREEN; M1 the old order red on a to d (match_count 1 to 2) and
+I1; M2 red on a, b, c; M3 THE CONTROL GREEN on both (the gate does not
+read the row's pair). OBSERVATION (e): the row exists: one open
+fingerprint suggestion, defect_id empty, last_result_id r2,
+split_from_defect D: THE SPLIT PATH IS LAWFUL: no fix-pattern-split-suggestion
+needed. Families by name: triage ok 50.9 s (67 PASS incl. the deadlock
+fix's P3 Update leg and P5), server ok 113.3 s (13 PASS); build, gofmt,
+the vocabulary gate, validate strict; `just lint` twice (the first red on
+one real rows.Err in its own I1: fixed; the second 0 issues). PROVENANCE:
+the dead sonnet lane's clone was read before removal: the Z1 text
+byte-identical to its move, the two scenarios its, re-applied with the
+mechanics fixes. FLAGGED: custom_patterns_audit_test.go:242 to 245 still
+calls the defect current (an A8 fold at landing; its direct UPDATE
+stays: the merge leg needs B attached). Its code review (opus tier)
+dispatched on the fallback profile.
