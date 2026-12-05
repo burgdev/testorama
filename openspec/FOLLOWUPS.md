@@ -6744,3 +6744,16 @@ profile (bff02020): the wrapper red-first, the 32 roots, the pins, the
 five widest families by name, never the whole package (T1 is the
 master's quiet run, after the deadlock fix lands). The deadlock fix's
 spec (d4ac8e35) still drafting. OWED at 21:20: sonnet's re-confirmations.
+
+## Claude's window reopened at 21:20: the owed re-confirmations dispatched (2026-12-05, 21:27)
+
+Per the one-shot (13c549cc): SONNET re-confirms the two fallback code
+verdicts on landed work (the web red set's zone E and its fix round;
+the micro's UI half rounds 2 and 3: six or more mutants re-planted on
+the landed tree); OPUS re-confirms the amendment R-B3 (landed at
+45cc5852: the mechanism, the wrapper's contract, the census, the
+projection). Still to confirm when written: the deadlock fix's spec
+(GLM, in drafting: opus-tier, security-adjacent) and the R-B3
+implementation's code review (GLM fallback, in flight). The
+implementation of R-B3 and the deadlock spec are running on the
+fallback profile.
