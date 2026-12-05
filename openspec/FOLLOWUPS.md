@@ -6724,3 +6724,23 @@ the UI micro's rounds 2 and 3, zone E's review, the amendment's spec
 review, and the deadlock fix's once written). The box: load 0.9, the
 demo 200, the inhibitor held, both race slots free, the tree clean and
 pushed. ONE CHANGE OPEN before the deadlock fix's: fix-server-battery-bound.
+
+## The amendment R-B3 landed on the fixture's helper; its implementation open (2026-12-05, $T by the box clock)
+
+THE FOLD (9df7c026; a4665c94): the thirteen texts verbatim from the
+review's appendix; the four files BYTE-IDENTICAL to the reviewer's own
+simulated fix (the master's cmp, four times empty: the re-check
+mechanical); the design 399 lines. LANDED: ed48edca (the amendment) and
+45cc5852 (the fold); validate strict valid; the vocabulary gate OK.
+R-B3 AS IT STANDS: THE MECHANISM IS THE TREE'S: internal/testutil/dbtemplate
+reached through ONE server-side wrapper (the path predicate before the
+ask, the opt-out, the boot count), migratedBaseline and
+copyMigratedBaseline retired, dbtemplate.Remove in TestMain; the 32
+roots by symbol in task 2a.1 (twelve in package server through the
+export_test bridge, twenty in server_test); the pins B1 (the static
+scan), B2 (the existence predicate), B3 (the boot count); the wall
+projected at 4 to 12 min a shard. IMPLEMENTATION open on the fallback
+profile (bff02020): the wrapper red-first, the 32 roots, the pins, the
+five widest families by name, never the whole package (T1 is the
+master's quiet run, after the deadlock fix lands). The deadlock fix's
+spec (d4ac8e35) still drafting. OWED at 21:20: sonnet's re-confirmations.
