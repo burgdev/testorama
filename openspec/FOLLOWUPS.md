@@ -6982,3 +6982,30 @@ jsdetector_service.go's Activate); the merge leg's direct-UPDATE fixture;
 one gosec G304 on the scan's os.ReadFile fixed. LANDING NOTE: the
 commit's author is the clone's inherited identity: the master re-authors
 it as the bot at landing. Opus code review dispatched.
+
+## THE BREAKER DEADLOCK LANDED (2026-12-05, $T by the box clock)
+
+THE SECOND DEADLOCK OF THE DAY IS FIXED ON THE BRANCH: 40c8d025 (the
+lane's 8f05fcbf) and f2d3beab (opus's two folds: the DONE note's green
+time with the 60 s ruling; the docs sentence) and the landing note.
+OPUS CODE REVIEW APPROVED-WITH-FOLDS
+(`_work/briefs/code-review-breaker-reset-deadlock.round1.md`): M1's
+hang under the 60 s alarm with the dump's stack ((*DB).conn under
+InsertAudit under breakerAudit); M2 on each holder (the consumer's and
+the park sweep's: only its legs red); M3 on P4's legs (b) and (c); M4
+on P5; both holders' apply defer registered before the rollback defer
+(every return path, the park's lost compare-and-set included); two
+scratch scans: from either holder the only route to the audit is the
+deferred apply, and no function in triage that opens a transaction
+reaches breakerBlocks, breakerRecord or breakerClose (the global apply
+can never be pulled into a transaction); the compare-and-set sound
+against the auto reset, the plugin-enable close and a re-trip; the row's
+shape identical field by field; the failure law holds; the accepted
+window as designed; THE 60 s ALARM STANDS (W's cold 6.7 s is the binary's
+one-time template migration; its legs 0.4 to 0.7 s warm; 14.7 s under
+load: four times under the alarm; a false red would show the migration
+in its dump, not InsertAudit). On the landed tree: the breaker pins and
+families green (ok 16.2 s), build, vet, `just lint` `0 issues.`, the
+vocabulary gate. THE CHANGE ARCHIVES AFTER TONIGHT'S COMMITTED-TREE
+BATTERY. OWED: the pattern-save deadlock's opus code review (running),
+the R-B3 implementation (running), then T1 and the archives.
