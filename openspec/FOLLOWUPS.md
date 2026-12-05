@@ -5096,7 +5096,7 @@ carries the domain words and identifiers (12 and 18), two shape rules
 three span rules for text quoted as written, five excluded trees that
 hold 2468 findings (76 percent) and one per-file table for tests whose
 input is a misspelling by design; real misspellings were fixed in
-their files (among them `SHLL` for the normative `SHALL` in an
+their files (among them the normative `SHALL`, written without its A, in an
 analytics merge requirement); a one-requirement `ci-release` delta
 (the validator refuses a change without one). ROUTED: a `dev typos`
 count check, since a stray key silently reverts the server to its
@@ -6289,3 +6289,20 @@ never unmounted (load-dependent; not confirmed under full-slice load).
 Six mutants red at their lines. The cheap gates green (token lint, the
 vocabulary, the quarantine check: 2 annotations with reason and owner).
 OWED: its full web check, lint, the DONE note and the report.
+
+## The micro's tooling half reviewed: spec approved with folds, code fix-first on two (2026-12-05)
+
+OPUS (86a0ebdf; `_work/briefs/review-fix-micro-2026-12-05-tools.round1.md`):
+SPEC APPROVED-WITH-FOLDS (S1 a recipe name, S2 the broken-dictionary
+reading 3,453, S3); CODE FIX-FIRST on two: C1 the lexer test's two rows
+used a bare `/a/` that reads the same with or without the arm (the M6
+mutant survived two of its three arms), C2 a latent false red (a test
+inheriting the machine's PATH). Ten mutants re-planted with the
+reviewer's own patches, eight red; `just lint` `0 issues.`; `dev typos`
+as the item says (3 on HEAD, 2 with the fold, 3,452 with a stray key).
+THE MASTER'S FOLDS APPLIED HERE (landing-neutral): the ledger line
+5099 no longer quotes the misspelling verbatim (the standing rule: the
+gate reads the ledger too), and AGENTS.md's command list names `dev
+typos`; the lane-master clause kept (accurate). FIX ROUND 1 with the
+lane (cd20e5a9): C1, C2, S1 to S3, three comment folds; a sonnet
+re-check follows.

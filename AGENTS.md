@@ -18,7 +18,7 @@ the owner's approval.
 `dev test <Focus> <pkg>` (focused), `dev build`, `dev check` (lane
 gate), `dev web ...`, `dev docs`, `dev demo ...`, with `--quiet` and
 `--json` for their result lines (the full log to a file); `dev lint`,
-`dev sqlc`, `dev visual` and `dev audit-sheets` wrap the rest. The
+`dev sqlc`, `dev visual`, `dev audit-sheets` and `dev typos` wrap the rest. The
 devtool caps each lane's compile at four workers and the heavy gates
 take a machine-wide compile slot of two (A11). Raw `go test`/`npm`/`pnpm` are forbidden in
 lanes. THE BOX (the owner's rulings, 2026-12-03): a lane runs the
