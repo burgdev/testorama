@@ -1,0 +1,113 @@
+# Tasks
+
+THE PIPELINE LAW (AGENTS.md rule 2): the spec is reviewed (opus)
+BEFORE implementation; a fresh-context code review follows the last
+implementation task. THE REVIEW TIERS: spec opus; code OPUS, not
+sonnet, because the change touches the password path (`internal/auth`,
+hard rule 2: "opus for specs, UI and security"); a re-check round on
+sonnet (A6) unless it carries a logic change. Every task names its
+ZONE (design 8) and its ORACLE (design 6). Implementers never commit;
+the master lands by strict pathspec and re-checks the committed tree.
+Commands go through the devtool or `just`; focused runs only
+(`just testf`); the battery and `dev lint` once, at the end, in the
+quiet window the master names. Evidence logs carry the load on their
+first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
+
+## 0. The spec review
+
+- [ ] 0.1 THE OPUS SPEC REVIEW (A5, two rounds): rules on R-B1 (design
+      5) and R-B2 (design 7: R1 and R2 fixed here), the mechanism's
+      order and its rejections (design 4), the pins P1 to P5 and the
+      two time readings (design 6) and the ADDED requirement. ORACLE:
+      the review record; `openspec validate fix-server-battery-bound
+      --strict` valid; the vocabulary gate (grep for the forbidden
+      word in the change: 0).
+
+## 1. The setting and the setter (zone Z1)
+
+- [ ] 1.1 `internal/auth/password.go`: the hasher and the timing dummy
+      read one package setting defaulting to `PasswordBcryptCost`
+      (the constant unchanged, 12); a test-only setter per R-B1 (the
+      `testing.Testing()` refusal, the `[bcrypt.MinCost, 12]` range,
+      the refusal once the dummy was derived; answers a restore).
+      ORACLE: `internal/auth`'s existing password test green
+      unchanged (P2).
+- [ ] 1.2 The `internal/auth` pins P3 (the dummy moves with the
+      hasher), P4 (the range and the late-call refusals) and P5 (no
+      non-test file names the setter: a source scan of the module).
+      ORACLE: each red under its design-6 mutant, the mutant's log
+      named in the report; green restored.
+
+## 2. The server binary at the floor cost (zone Z2)
+
+- [ ] 2.1 `internal/server`'s `TestMain` (`baseline_db_test.go`) sets
+      `bcrypt.MinCost` before `m.Run()` and restores after. ORACLE:
+      P1 green.
+- [ ] 2.2 P1: a server IT creates a user through the API and reads
+      its stored digest's cost (`bcrypt.MinCost`). ORACLE: red with
+      TestMain's call removed (the mutant), green with it.
+- [ ] 2.3 The behaviour oracle, focused: the login, rate-limit,
+      lockout, OIDC, session and security-cookie families
+      (`just testf '^(TestLogin|TestModeNone|TestOIDC|TestSecurityCookie|TestOrgsLogin|TestOrgsURL)' ./internal/server`)
+      green; their times recorded beside the cost-12 readings of
+      design 3.
+
+## 3. The two pre-existing reds (zones Z4, Z5; design 7, R-B2)
+
+- [ ] 3.1 R1 (Z4): `StartFingerprintReTriage` answers the status
+      snapshot taken while it holds `retriMu`; the `internal/triage`
+      pin drives a start whose lane publishes progress before the
+      start answers, under `-race`. ORACLE: the mutant (the snapshot
+      after the unlock) reds the pin, shown in the report; green with
+      the fix; TestDefectS0Compare and
+      TestNotifyMachineAudienceDeliveryBoundary green focused.
+- [ ] 3.2 R2 (Z5): the foreign-project sweep seeds a foreign
+      fingerprint (and its miss twin) for `{fingerprint}`. ORACLE:
+      TestSecuritySweepForeignProjectIsolation green focused, the
+      fingerprint-delete route in both probe classes; the seed removed
+      reds it. A leak the new probe finds is BLOCKED for the owner,
+      never a relaxed sweep.
+
+## 4. The docs (zone Z3)
+
+- [ ] 4.1 `docs-site/docs/developers/test-strategy.md`: the
+      Integration tier row names the floor cost of the server binary
+      and where the cost law is pinned instead (`internal/auth`); the
+      load contract paragraph on the server battery records the
+      committed-tree reading of task 6 (the four shard times and their
+      margins) and says the bound stayed 20 m. ORACLE: `dev docs`
+      strict build green.
+
+## 5. The reading before the landing, and the code review
+
+- [ ] 5.1 T1 (design 6), in the quiet window the master names, on the
+      lane's clone with every task above applied: `just test-server`
+      (the FULL list, 4 x 6, the slot held, the load named on the
+      log's first line, `$HOME/.tmp-ci/sbb-t1.log`): the four shards'
+      `ok` lines and times with their margins to 1200 s in the report;
+      a shard over 960 s reported with its dump's phase. Then `dev
+      lint` once. ORACLE: the log.
+- [ ] 5.2 THE OPUS CODE REVIEW (fresh context): the guard, the range,
+      the dummy's derivation order, the source scan's reach, the pins'
+      mutants re-run (A9), and THE UNTOUCHED PINS: `git diff` shows no
+      change to `scripts/server-slow-it.txt`, to the justfile (the
+      bound line `server_shard_timeout := env_var_or_default(
+      "SERVER_SHARD_TIMEOUT", "20m")`, `server_shards` "4",
+      `server_shard_parallel` "6") or to `PasswordBcryptCost`'s value.
+      ORACLE: the verdict; fix-first gets a fix round to the same
+      implementer (A7).
+
+## 6. The landing and the time oracle
+
+- [ ] 6.1 THE MASTER LANDS by strict pathspec (zones Z1 to Z5 and
+      this change's directory), then runs the committed-tree battery
+      in the quiet window (`just check committed-full`; load under 2
+      at its start, named): ALL FOUR SERVER SHARDS PASS under 20 m,
+      each `ok internal/server NNN s` and its margin to 1200 s written
+      into the docs paragraph (task 4.1's numbers); a shard over 960 s is green and a ledger item with its
+      reading. Tier 2's carve read in the same window, recorded the
+      same way. ORACLE: the battery's log; the ledger line (A12).
+- [ ] 6.2 IF A SHARD STILL CUTS: no raised bound; the reading names
+      the phase (serial or parallel, from the dump's paused tests) and
+      the families in flight, and the next lever is a follow-up
+      change opened at once (BLOCKED items carried verbatim).
