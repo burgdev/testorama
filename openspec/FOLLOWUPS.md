@@ -6393,3 +6393,16 @@ dot, .rp-meta and the board stamps); all twelve baselines sound. The
 approval is PRE-COMMITTED on the fix's landing; a sonnet re-check of the
 three call sites and one keyboard shot at 390 suffices. FIX ROUND 1
 with the lane (a58b91bc).
+
+## Claude's window closed again at $T (resets 21:20); zone E's review on the fallback profile
+
+THE FIVE-HOUR LIMIT cut the web red set's zone E code review (sonnet
+7576945e) on its first step: "You've hit your 5-hour limit, resets
+9:20pm (Europe/Zurich)". Per the heartbeat rule the review goes to the
+FALLBACK profile (GLM, fresh context; its verdict marked FALLBACK
+VERDICT; sonnet re-confirms when the window reopens: a one-shot at
+21:25 dispatches the owed re-confirmations). STILL RUNNING ON CLAUDE:
+the bcrypt setter's quiet proof run (the lane a27eded9, sonnet: its
+T1 started 19:17 at load 1.08 on 119058f3; its result lives in its logs
+under ~/.tmp-ci/sbb-impl-logs/ and sbb-t1-btmp/ whatever becomes of the
+lane) and the UI micro's fix round (a GLM lane: unaffected).
