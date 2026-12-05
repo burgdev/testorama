@@ -6518,3 +6518,39 @@ the branch). OWED: the one combined web check of the final landed tree
 (after the UI micro lands) is task 12's slice reading; then tasks 12
 and 13 (the closeout and the archive); sonnet's re-confirmation of the
 fallback verdict at 21:20.
+
+## THE QUIET T1 READ: the env boot is the lever; a deadlock candidate; the decision off the owner's desk (2026-12-05, $T by the box clock)
+
+THE READING (aa1300df; `_work/briefs/reading-server-battery-t1-quiet-2026-12-05.md`;
+data under ~/.tmp-ci/sbb-read-t1/): ALL FOUR SHARDS CUT IN THE PARALLEL
+PHASE; the serial walk ended at 8.8 to 13.0 min (the bcrypt fix did its
+part; the repriced estimate was 6.2 to 8.8); 133, 134, 129 and 132
+parallel tests dealt per shard, 74, 67, 34 and 46 done, 53 to 89 queued
+at the cut; THE REAL FINDING: 465 OF 794 TESTS BOOT THROUGH A
+FROM-SCRATCH db.Migrate across 32 ENV ROOTS, only newEnv copying the
+per-process baseline: a fresh boot 14 s median against 1 to 2 s for the
+copy, 85 percent of the walk; in the parallel phase 21 of 24 slots in
+flight inside db.Migrate, 8 on modernc's single allocator mutex. THE
+ELEVEN FAILS: six the ledger's (CSPExtras, RBAC columns, the lease
+four), three never ran (queued), FIVE NEW: TestTrackerWebhookFloodGuardE2E,
+TestTreeGroupMergedSourceNeverAppears, TestTusCrossInstanceRecovery,
+TestDefectD0PatternPreview (wall-clock windows expired under
+contention) and TestCSVExportStreamAndJob (a TempDir cleanup racing the
+detached job): each owes a focused run. A DEADLOCK CANDIDATE:
+TestDefectD0AbsorbAttach 9m32s in a PUT whose handler audits INSIDE the
+write Tx (custom_patterns.go:1140, server.go:527, audit.go:106) on the
+one-connection Write pool it holds: one observation. THE REMEDIES
+PRICED: (a) the walk: nothing left; (b) a fifth shard: allowed by the
+rule's LETTER (RACE_P x slots; the shard count no operand: design
+section 4 read it wrong) but 27 to 31 min by arithmetic: REJECTED;
+(c) the waste: the redundant chain (the lever), four deadline reds, the
+hang; (d) the slow list: 27 to 37 min and the backstop opened:
+REJECTED. THE MASTER'S DECISION (the owner's standing words): T1's
+verdict stands (R1 and R2 landed; the cost setter waits); THE
+AMENDMENT R-B3 (the env boot: every root copies the baseline; the
+projected wall 9 to 14 min against the 16 m margin) is drafted and
+implemented on the fallback profile; the hang and the five reds are
+DISPOSITIONED by a reading lane before any T1 is read again. TWO
+DESIGN SLIPS to correct in the amendment: the valve is 15 prefixes, not
+23; the rule's operands. ROUTED to the ledger: the governor still
+\`powersave\` (the owner's).
