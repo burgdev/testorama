@@ -5794,3 +5794,24 @@ coverage (p 5; 4 heavy package(s) held for the heavy step)"; the log
 sweep package `ok`; each heavy row under its ceiling; the time), then
 RUN B: two `_test-tier2` at once in two fresh extracts of the same
 sha (the slot-held reading of record), logs `frb-held-*`.
+
+## THE BOX SLEPT TWENTY-ONE HOURS; resumed $T on 2026-12-05 (the owner: "resume")
+
+THE GAP: run A started at 14:21 on 2026-12-04 and the box suspended at
+about 14:27 (the log's last write), waking at about 11:15 on 2026-12-05
+(uptime unbroken: a suspend, not a reboot); every Paseo schedule was
+lost with the pause (the 17:15 one-shot never fired; Claude's and GLM's
+windows reopened unwatched). THE CLEANUP: run A's tree thawed and ran
+on, but one \`panic: test timed out after 20m0s\` (a wall-clock casualty
+of the suspend) voids it as the quiet reading: stopped, its log kept as
+\`frb-quiet-1421-VOID-suspended.log\`; the dead battery lane's last
+orphan (\`fls-battery-launch.sh\` and its tail) killed; both race slots
+free; one master shell lost to its own kill pattern (no harm). THE
+BOARD HEARTBEAT recreated (cdf44200, hourly at :07). RESUMED: the
+report head's two re-checks (sonnet 67ae4492, opus c15922ce; the lane's
+demo copies on :8678 and :8679 survived the suspend). THE PLAN, to
+spare an hour: the final committed-tree battery's own sweep leg is the
+race battery's QUIET reading (copied to an \`frb-\` log with its load
+line); run B (two tier-2 batteries at once) follows it; then the
+manifest's reasons take both readings and fix-race-battery-shape's
+task 8 lands; the archives last. ETA about 15:00.
