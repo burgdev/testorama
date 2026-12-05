@@ -6832,7 +6832,7 @@ consumer's context never ends when a client disconnects: EVERY WRITER
 STALLS UNTIL A RESTART. OPENED: \`fix-breaker-reset-deadlock\` (opus
 drafter afbe129a). Ledger entry opened here, as asked.
 
-## The breaker deadlock's spec drafted; opus reviews it (2026-12-05, about 22:05)
+## The breaker deadlock's spec drafted; opus reviews it (2026-12-05, about 21:37)
 
 FIX-BREAKER-RESET-DEADLOCK (opus afbe129a; 6d7f0424 in the brd-spec
 clone on 94f92451; design 197 lines; validate strict valid): THE
