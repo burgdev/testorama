@@ -6801,3 +6801,33 @@ default flipped: three. Round 3's four survivors stay queued for the
 next micro; the S1 wording ("named here") left as it stands: true
 after the class fix (the master's call). OWED: opus's re-confirmation
 of the amendment (running) and the deadlock spec's review (running).
+
+## TWO VERDICTS: the amendment re-confirmed with one logic fix; the deadlock fix's spec approved; a SECOND deadlock found (2026-12-05, $T by the box clock)
+
+THE AMENDMENT R-B3 (opus ea260cf6; \`_work/briefs/spec-review-server-battery-bound.round4.md\`):
+the mechanism SOUND (one wrapper over dbtemplate.Copy; the copy equal to
+a fresh migrate by the fixture's own two pins; no AUTOINCREMENT table;
+the wrapper's contract right; twelve roots in package server; the
+projection sound, 4 to 12 min a shard); FIX-FIRST on ONE NEW LOGIC
+DEFECT, N1: task 5.1 read a counts line that a PASSING shard never
+keeps (go test discards a passing binary's whole output: no -v, no
+-json): THE FIX: TestMain FAILS a passing binary (exit 1, the count
+printed) that counted a fresh boot outside the opt-out, so a green ok
+line proves zero fresh boots. FOLDED by the master (63a2d1c2: A1 to A6
+verbatim; the design at exactly 400 lines; the greps as the record
+names); the implementer steered (the exit lands in its zone). THE
+DEADLOCK FIX's SPEC (opus 900839d1; \`_work/briefs/spec-review-pattern-save-deadlock.round1.md\`):
+APPROVED-WITH-FOLDS (F1 to F6: the fix SAFE: no spec promises an audit
+row and its save commit together, AuditWriter best-effort by its own
+documentation, the failure law lawful; the four-file zone right;
+MergeDefects can emit; P1's 90 s alarm lawful); the fold lane applies
+(582f3936). A SECOND DEADLOCK, found by opus reading the code: THE
+DETECTOR BREAKER hits the same deadlock one level down: the consumer's
+write Tx, matchResultTx, classifyAsyncSelection(ctx, tx), breakerBlocks
+(q = tx), on a manual reset breakerClose, breakerAudit, s.auditf,
+InsertAudit on the one-connection pool the Tx holds; the park sweep
+(resolveParkUnitTx) reaches it the same way; TRIGGER: an async detector
+as primary, its breaker open, an operator's manual reset; IMPACT: the
+consumer's context never ends when a client disconnects: EVERY WRITER
+STALLS UNTIL A RESTART. OPENED: \`fix-breaker-reset-deadlock\` (opus
+drafter afbe129a). Ledger entry opened here, as asked.
