@@ -512,7 +512,7 @@ describe('the Overview sheet (§2.4: the Overview button opens the sheet too)', 
 
   // QUARANTINE (openspec fix-web-red-set, appendix row 197; re-quarantined as a PRODUCT RED by task 8's zone E lane):
   // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected '' to be '#ra': a leaf selected under the open #summary sheet pushes #ra and watch(selected) (TestRunReportView.vue:762-764) then REPLACES the hash from the stale parsedHash (summaryReportHash(false, ...) = ''), so the replace wins and the selection is lost; the route's NAV trace reads '#summary -> #ra' then '#summary -> '', product race in the report's view
+  // Reason: AssertionError: expected '' to be '#ra': a leaf selected under the open #summary sheet pushes #ra and watch(selected) (TestRunReportView.vue, the sheet-posture block) then REPLACES the hash from the stale parsedHash (summaryReportHash(false, ...) = ''), so the replace wins and the selection is lost; the route's NAV trace reads '#summary -> #ra' then '#summary -> '', product race in the report's view
   // Owner: report-sheet-summary-race (a ledger entry the master opens: the report has no anatomy lane left, design 6.3; the fix is TestRunReportView.vue watch(selected), which must write from the post-navigation hash)
   // Lift: delete this annotation the moment the test passes.
   it.fails('a selection TAKES the sheet over (the hash is the truth; the overview flag folds away)', async () => {
