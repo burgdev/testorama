@@ -6208,3 +6208,32 @@ reds were ruled; the owed clause stays undischarged (exit 0 only). THE
 REMEDY NOW OPEN: the sweep's report lane (zone E: the 129 rows by
 cause, the report's spec files' unhandled errors) as fix-web-red-set
 task 8; then tasks 12 and 13.
+
+## THE HELD PAIR GREEN; the race battery and the fixture archived; TEN changes closed today (2026-12-05, $T by the box clock)
+
+THE SLOT-HELD RE-RUN (two tier-2 batteries at once on 050a0919, db a
+heavy row; the server-battery line stubbed; the load 5.7 at the start):
+61 `ok` in each run, no cut, no timeout; the readings of record, QUIET
+then HELD (run 1 and 2) against 1500 s: auth 385.9 / 436.6 and 435.9;
+ingest 127.4 / 133.9 and 133.9; ops 518.3 / 370.4 and 371.5; query
+342.9 / 235.3 and 244.3; db 1113.1 (the quiet sweep) / 722.6 and 721.6
+(the tightest, 48 percent); triage in the sweep 720.3 quiet, 964 held;
+metrics 474 quiet, 889 held. Both runs' `EXIT 2` is the coverage
+merge's artifact (the stub leaves no shard profiles): LEDGER ITEM for
+the recipe's owner. THE MANIFEST's five rows carry both readings
+(b45a0976: fix-race-battery-shape task 8 landed; ARCHIVED 3694fb9c).
+ADD-DB-TEMPLATE-FIXTURE ARCHIVED (12ae638a) with its leaving readings
+(triage 36.3 min before the fixture, 720 s after: the day's largest
+single gain); the ledger's two fixture entries (headings at lines 741
+and 805) are CLOSED by it. TEN CHANGES ARCHIVED TODAY: the four lint
+classes, the plugin rules, the layout, the anatomy, the report head,
+the race battery, the fixture. TWO REMAIN: fix-server-battery-bound
+(R1 and R2 landed; the bcrypt setter's QUIET T1 tonight, after the day's
+last web check: the lane waits for ZONE-E-DONE) and fix-web-red-set
+(its report lane on the 129 rows and the errors; then tasks 12 and 13).
+THE MICRO of 2026-12-05: two halves, the tooling half renamed
+fix-micro-2026-12-05-tools; their heavy gates run now (HELD-DONE);
+their reviews follow. THE EVENING'S CHAIN: the micros' gates and
+reviews, their landings and archives; the report lane's web check
+(MICRO-UI-DONE gates it) and review; the quiet T1; the last two
+archives.
