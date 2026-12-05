@@ -96,9 +96,10 @@ trace to match A only. Afterwards:
 
 - (a) D counts 1 occurrence, and B's result holds no match link to D;
 - (b) B's pre-save claims on D are absent from the registry;
-- (c) every release row the save emitted names an absent claim, and
-  their count equals the summary's `released`;
+- (c) the save emitted at least one release row; every one names an
+  absent claim, and their count equals the summary's `released`;
 - (d) the pattern's `match_count` is unchanged.
+- (e) observed and logged, not gated: section 7.
 
 **I1 (server IT).** The editor's verb, `PATCH
 /api/v1/projects/{p}/custom-patterns/{id}`, with the real audit writer,
@@ -107,8 +108,8 @@ in the same world built through the API (the d0 family's setup in
 
 - the PATCH answers 200 within a bound;
 - the defect reads 1 occurrence;
-- each `audit_log` release row of the save names a claim that the
-  defect's claims list no longer carries.
+- the save wrote at least one `audit_log` release row, and each names a
+  claim that the defect's claims list no longer carries.
 
 **Mutants** (each run once in the lane's clone, then reverted):
 
@@ -116,7 +117,7 @@ in the same world built through the API (the d0 family's setup in
   (d) is expected red; if it stays green, the implementer reports it
   and does not drop it silently.
 - **M2, the narrowing fed `old.MessageRe` and `old.TraceRe` in the new
-  order.** U1 (a) goes red, which proves the pin reads the narrowing.
+  order.** U1 (a), (b) and (c) go red, which proves the pin reads the narrowing.
 - **M3 (control), the write placed after the gate set but before the
   narrowing.** It stays GREEN: the gate reads no row pair. A red is
   reported.
@@ -141,8 +142,14 @@ docs-site.
 
 ## 7. Open for the spec reviewer; review tiers
 
-Not ruled here: after the fixed save the probe shows `r2 on=""` and
-`openSuggestions=0`, against "as fresh suggestions". The split path
-(`splitFromDefect`) is the matcher's; a defect there is its own change.
+Ruled by the spec review (round 1): lawful by code. On a miss,
+matchResultTx always reaches mintFingerprintSuggestionTx with
+splitFromDefect set, and the candidate is empty after the release. U1
+records an observation (e), which does not gate: B's result holds an
+open or dismissed fingerprint suggestion whose last_result_id is B's
+and whose split_from_defect is D. If no such row exists, the
+implementer reports the rows, and the master opens
+fix-pattern-split-suggestion (the matcher's split path, outside this
+zone).
 Tiers: spec opus, two rounds (A5); code OPUS (the audit trail);
 re-checks sonnet (A6); no UI review.
