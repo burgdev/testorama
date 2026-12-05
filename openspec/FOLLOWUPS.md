@@ -6757,3 +6757,26 @@ projection). Still to confirm when written: the deadlock fix's spec
 implementation's code review (GLM fallback, in flight). The
 implementation of R-B3 and the deadlock spec are running on the
 fallback profile.
+
+## The deadlock fix's spec drafted; opus reviews it (2026-12-05, 21:35)
+
+FIX-PATTERN-SAVE-DEADLOCK (d4ac8e35; f80a6e3a in the psd-spec clone on
+d16f98b6; design 198 lines; validate strict valid; the vocabulary gate
+0). THREE CORRECTIONS to the master's brief, recorded in the design:
+THE ZONE IS FOUR FILES OF THE ONE PACKAGE (custom_patterns.go: Create,
+Update, the narrowing, the helper; overrides.go: SavePatternOverride;
+plugin_rules.go: acceptPluginRuleTx; defect_merge.go: MergeDefects,
+which reads only `absorbed` of the broaden's result), since the rows
+must be emitted by whoever holds the commit; five entry points by
+symbol; of the package's 37 s.auditf calls EXACTLY ONE runs inside an
+open Tx, and a name-based lint would misfire on acceptPluginRuleTx (it
+commits the Tx it receives, then audits): the guard is a scan by
+order. THE PINS: P1 the witness TestDefectD0AbsorbAttach under a 90 s
+timeout (green 8.1 s; the audit back inside: red by the alarm with the
+stack); P2 the hook sees the committed save on the read pool; P3 one
+row per claim the narrowing deleted, a leg per entry point; P4 the
+real AuditWriter on a closed pool: the save stands, the failure logged
+with the action; P5 the source scan. THE FAILURE LAW said once: the
+lost rows on a failed post-commit audit are exactly that save's release
+rows, loudly; no metric added (as every sibling's). OPUS spec review
+dispatched (the security-adjacent tier, now open).
