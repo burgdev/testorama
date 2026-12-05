@@ -101,7 +101,7 @@ func TestWebWorkersScript(t *testing.T) {
 // (M5): the flag dropped from one recipe, or the variable pointed
 // elsewhere — red, naming the line.
 func TestJustfileWebGatesCarryThePoolCap(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "justfile")) //nolint:gosec // G304: the repository's own justfile, two directories up, a constant path
+	raw, err := os.ReadFile(filepath.Join("..", "..", "justfile"))
 	if err != nil {
 		t.Fatal(err)
 	}

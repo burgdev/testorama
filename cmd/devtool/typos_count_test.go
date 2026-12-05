@@ -111,7 +111,7 @@ func typosCountRepo(t *testing.T) (string, string, string) {
 	repo := t.TempDir()
 	run := func(args ...string) {
 		t.Helper()
-		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // G204: git on the test's own temp repository, a fixed subcommand list; no untrusted input
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
