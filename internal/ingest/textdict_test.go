@@ -7,7 +7,7 @@ package ingest
 // (dual-write), repeats within a batch and across batches collapse to
 // one dictionary row, empty texts never touch the dictionary, and the
 // writer's table is a closed set (a name outside it errors before any
-// statement runs: fix-micro-2026-12-05, R5).
+// statement runs: fix-micro-2026-12-05-tools, R5).
 import (
 	"context"
 	"strings"
@@ -89,7 +89,7 @@ func TestTextDictWriterDualWrite(t *testing.T) {
 }
 
 // TestTextDictIDRefusesAnUnknownTable pins textDictID's closed set
-// (fix-micro-2026-12-05, R5; the gosec reading's note, fix-lint-gosec
+// (fix-micro-2026-12-05-tools, R5; the gosec reading's note, fix-lint-gosec
 // task 9): the table is chosen by a two-case switch, and a name outside
 // the set errors BEFORE any statement runs — the error names the set,
 // not a database's complaint about a table it lacks; nothing is written

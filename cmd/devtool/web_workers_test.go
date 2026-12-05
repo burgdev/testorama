@@ -1,7 +1,7 @@
 package main
 
 // web_workers_test.go — the pin of the web pool cap (openspec
-// fix-micro-2026-12-05, R2; the master's ruling of 2026-12-04: "the web
+// fix-micro-2026-12-05-tools, R2; the master's ruling of 2026-12-04: "the web
 // lanes' last gate must cap its workers"). The test runs
 // scripts/web-workers.sh DIRECTLY, as compile_slot_test.go runs the slot
 // script: the rule is the script's, read in five cases; and it reads the
@@ -110,7 +110,7 @@ func TestJustfileWebGatesCarryThePoolCap(t *testing.T) {
 		}
 		sites++
 		if !strings.Contains(line, flag) {
-			t.Errorf("justfile:%d runs vitest without the pool cap: %q — every pnpm run test carries %s (fix-micro-2026-12-05, R2)", i+1, strings.TrimSpace(line), flag)
+			t.Errorf("justfile:%d runs vitest without the pool cap: %q — every pnpm run test carries %s (fix-micro-2026-12-05-tools, R2)", i+1, strings.TrimSpace(line), flag)
 		}
 	}
 	if sites != 4 {

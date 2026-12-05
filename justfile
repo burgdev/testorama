@@ -944,7 +944,7 @@ lint:
         bash scripts/compile-slot.sh go vet ./...
     fi
 
-# The spelling count gate (openspec fix-micro-2026-12-05, R1; the
+# The spelling count gate (openspec fix-micro-2026-12-05-tools, R1; the
 # dictionary's law: fix-typos-dictionary, R-TD7): the engine the coding
 # agent's advisory runs (typos-lsp, spawned as pi-lens spawns it — no
 # arguments, the repo root its one workspace folder, no config injected)
@@ -1249,7 +1249,7 @@ _sqlc-check:
     exit $rc
 
 # The vitest pool's width for every recipe that runs the web unit suite
-# (openspec fix-micro-2026-12-05, R2; the master's ruling of 2026-12-04:
+# (openspec fix-micro-2026-12-05-tools, R2; the master's ruling of 2026-12-04:
 # "the web lanes' last gate must cap its workers"): one script,
 # scripts/web-workers.sh — TESTORAMA_WEB_WORKERS when set (a positive
 # integer; anything else exits 2 before any test runs), else half the

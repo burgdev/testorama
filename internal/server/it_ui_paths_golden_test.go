@@ -417,7 +417,7 @@ func lexTemplate(src string, start int, line *int) ([]litPart, int) {
 // identifier's, a literal's or a closing bracket's byte it is
 // division. A slash that does not scan whole as a regex (a newline
 // inside, no closing slash) was division after all. Before this arm
-// (fix-micro-2026-12-05, R3) the escaper's `/'/g` inside an
+// (fix-micro-2026-12-05-tools, R3) the escaper's `/'/g` inside an
 // interpolation opened a string that swallowed the rest of the
 // template, and with it every path literal after it in the script.
 func lexBraced(src string, start int, line *int) (string, int) {
@@ -1168,7 +1168,7 @@ func templateParts(t *testing.T, src string) []litPart {
 	return found
 }
 
-// TestLexBracedSkipsRegexes pins lexBraced's regex arm (fix-micro-2026-12-05,
+// TestLexBracedSkipsRegexes pins lexBraced's regex arm (fix-micro-2026-12-05-tools,
 // R3): inside an interpolation a regex literal is skipped as a string
 // is — its quote, brace or backtick never ends the interpolation early —
 // while a division stays a division and a keyword still opens a regex.

@@ -1,4 +1,4 @@
-# Design: fix-micro-2026-12-05 (the tooling half)
+# Design: fix-micro-2026-12-05-tools (the tooling half)
 
 One lane, seven items. Each item is its proposal line (A13); the
 rulings below say what a test pins and which mutant reds (A4).

@@ -30,7 +30,7 @@ import (
 // the switch below: the statement is written per case, so a name
 // outside the set errors before any statement runs and no caller can
 // carry an identifier into the SQL text (the gosec reading's note,
-// fix-lint-gosec task 9; the switch is fix-micro-2026-12-05, R5).
+// fix-lint-gosec task 9; the switch is fix-micro-2026-12-05-tools, R5).
 //
 // created_at is stamped on INSERT (the GC grace window's clock —
 // migration 00050): ON CONFLICT DO NOTHING on a PRE-EXISTING row

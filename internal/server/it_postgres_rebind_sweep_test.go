@@ -61,7 +61,7 @@ package server_test
 // VACUITY GUARD: every site the registry counted is judged through the
 // one site predicate, or the sweep reds naming the skipped sites — an
 // oracle that can skip refuses to pass silently. THE WALK IS A FUNCTION
-// (fix-micro-2026-12-05, R4): rebindSweepWalk walks one package and
+// (fix-micro-2026-12-05-tools, R4): rebindSweepWalk walks one package and
 // returns its report, the test asserts on it, and the two guards the
 // repo-wide round left unpinned — F1's shadowing clause, F3's
 // unexported-receiver condition — are pinned on synthetic packages in
@@ -523,7 +523,7 @@ func rebindSweepFoldQuery(e ast.Expr, fn *rebindSweepFunc, consts map[string]str
 
 // rebindSweepReport is one package's walk: what TestQueriesRebindSweep
 // asserts on, and what a synthetic-source test reads (the two guards'
-// pins walk a temp dir as a package: fix-micro-2026-12-05, R4).
+// pins walk a temp dir as a package: fix-micro-2026-12-05-tools, R4).
 type rebindSweepReport struct {
 	sites            int             // the SQL call sites pass 3 judged
 	registered       int             // the sites pass 1a registered (the vacuity guard's other count)

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// typos-count.mjs — THE SPELLING COUNT GATE (openspec fix-micro-2026-12-05,
+// typos-count.mjs — THE SPELLING COUNT GATE (openspec fix-micro-2026-12-05-tools,
 // R1; the dictionary's law: fix-typos-dictionary, R-TD7; the lane's
 // reading of the engine: `_work/briefs/impl-typos-dictionary.report.md`).
 //

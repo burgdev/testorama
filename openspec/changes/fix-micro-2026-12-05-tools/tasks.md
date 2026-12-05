@@ -1,4 +1,4 @@
-# Tasks: fix-micro-2026-12-05 (the tooling half)
+# Tasks: fix-micro-2026-12-05-tools (the tooling half)
 
 - [ ] 1. THE LIST (zones: `justfile`; `scripts/typos-count.mjs`,
       `scripts/web-workers.sh`; `cmd/devtool/`; `.agents/skills/

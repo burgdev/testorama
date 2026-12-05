@@ -28,7 +28,7 @@ func TestRegistryComplete(t *testing.T) {
 	}
 	// The phase-1 surface from the proposal table, plus the four wrappers
 	// (openspec add-compile-slot, R-C3) and the spelling count gate
-	// (fix-micro-2026-12-05, R1).
+	// (fix-micro-2026-12-05-tools, R1).
 	for _, want := range []string{"setup", "check", "test", "build", "web", "docs",
 		"demo", "examples", "report", "shots", "openapi", "release", "help",
 		"lint", "sqlc", "visual", "audit-sheets", "typos"} {

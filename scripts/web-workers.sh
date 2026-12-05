@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # web-workers.sh — the width of the vitest pool for the justfile's web
-# gates (openspec fix-micro-2026-12-05, R2; the master's ruling of
+# gates (openspec fix-micro-2026-12-05-tools, R2; the master's ruling of
 # 2026-12-04: "the web lanes' last gate must cap its workers").
 #
 # Why a cap: vitest's own default is the cores less one (19 on the

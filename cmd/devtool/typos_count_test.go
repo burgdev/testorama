@@ -1,7 +1,7 @@
 package main
 
 // typos_count_test.go — the pin of the spelling count gate's driver
-// (openspec fix-micro-2026-12-05, R1): scripts/typos-count.mjs is run
+// (openspec fix-micro-2026-12-05-tools, R1): scripts/typos-count.mjs is run
 // against a FAKE typos-lsp written by this test (a Node script speaking
 // just enough LSP: initialize answered, every didOpen answered by one
 // publish carrying one diagnostic per "PROBE" — unless the mode says

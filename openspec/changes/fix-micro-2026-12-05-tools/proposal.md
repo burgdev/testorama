@@ -1,4 +1,4 @@
-# Proposal: fix-micro-2026-12-05
+# Proposal: fix-micro-2026-12-05-tools
 
 ## Why
 

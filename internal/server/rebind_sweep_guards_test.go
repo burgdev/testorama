@@ -1,7 +1,7 @@
 package server_test
 
 // rebind_sweep_guards_test.go — the rebind sweep reader's two guards,
-// pinned on synthetic packages (fix-micro-2026-12-05, R4; the item
+// pinned on synthetic packages (fix-micro-2026-12-05-tools, R4; the item
 // fix-server-red-set task 5 routed: "the reader's two unpinned guards
 // (F1's shadowing clause, F3's unexported-receiver condition) want a
 // synthetic-source test"). The walk is rebindSweepWalk, run over a temp

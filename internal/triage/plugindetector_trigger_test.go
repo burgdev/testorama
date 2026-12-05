@@ -604,7 +604,7 @@ func sameKeys(a, b map[string]bool) bool {
 //     would starve the tick's own units. It is 5.2x the plugin world's
 //     quiet reading.
 //   - THE QUIET LINE is the measured quiet reading and a stated
-//     margin (fix-micro-2026-12-05, R6; it was a quarter of the pin,
+//     margin (fix-micro-2026-12-05-tools, R6; it was a quarter of the pin,
 //     3.75 s): the highest quiet reading of record, 4.04 s at best —
 //     the plugin world's FIRST leg in the db-template landing train's
 //     copy (2026-12-04, $TMPDIR/dbt-landing-logs/leaving-1.log: load
@@ -680,7 +680,7 @@ const scanQuietMutantBestLeg = 4660 * time.Millisecond
 var scanQuietShare = fmt.Sprintf("%.2f", float64(scanQuietLine)/float64(defaultSweep))
 
 // TestSeedScanQuietLineSitsBetweenTheReadingAndTheMutant holds the
-// quiet line where the budget's second bullet sets it (fix-micro-2026-12-05,
+// quiet line where the budget's second bullet sets it (fix-micro-2026-12-05-tools,
 // R6): the line is derived from readings, so a hand that moves it past
 // either one meets this test first. THE NAMED MUTANTS: M10, the line
 // back at a quarter of the tick (3.75 s), reds the first law (a quiet

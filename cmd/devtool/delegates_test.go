@@ -120,7 +120,7 @@ func TestPlanWrappers(t *testing.T) {
 			args: []string{"light dark"}, wantEr: "audit-sheets: argument \"light dark\" holds whitespace"},
 		{name: "audit-sheets flags first", plan: planAuditSheets,
 			args: []string{"--quiet", "p-after"}, want: []string{"audit-sheets", "p-after"}},
-		// fix-micro-2026-12-05, R1: the count gate takes no argument (the
+		// fix-micro-2026-12-05-tools, R1: the count gate takes no argument (the
 		// recorded count is the recipe's own).
 		{name: "typos", plan: planTypos, want: []string{"typos"}},
 		{name: "typos refuses an argument", plan: planTypos, args: []string{"3"}, wantEr: "typos: unexpected argument"},
