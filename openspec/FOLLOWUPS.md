@@ -8776,3 +8776,33 @@ ARCHIVED `2026-12-06-fix-overview-donut-ring`. OWED: opus's
 re-confirmation of the two fallback reviews at 19:00. FIVE CHANGES LANDED
 TODAY. In flight (three): improve-dashboards, unify-defects-runs-anatomy,
 fix-dashboards-tabs-a11y.
+
+## The dashboards' UI review: FIX-FIRST; a P0 outside the change ruled its own fix (17:53 by the box clock, 2026-12-06)
+
+`improve-dashboards` UI review R1 (fallback for opus, GLM; the record
+`_work/briefs/ui-review-improve-dashboards.round1.md`; 475 shots under
+`~/.tmp-ci/ui-review-idb/`): FIX-FIRST. WHAT PASSES: the board at one to
+three levels in both themes and widths; the form menu by keyboard (focus
+returns, saved at once); the \"your view\" mark; the KPI as-of line; the
+picker with Recent and the gallery's door; the builder's Form select
+despite a stored form; Reset on a mark; status never colour alone in every
+form; the Table never scrolling the page; nothing rotated at 390; \"Group
+by: None\". F1 (P0, PRE-EXISTING, outside the zones): the server answers
+500 on about HALF of the two-level group orders (`no such table: g0`):
+`internal/query/service.go` joins the grouping CTEs by the CTE slice's
+index while they are named by the KEY's index (a builtin key at level 1
+makes no CTE): verdict then PLATFORM, verdict then env.os (the spec's own
+scenario), lifecycle then PLATFORM, external_ref then PLATFORM (what
+Alt+Left yields), verdict then RUN_INDEX, external_ref then build.name,
+PLATFORM then run ref then name; fourteen ordered pairs tried, six
+refused; the base build refuses the same six. THE MASTER'S RULING: never a
+side-fix: `fix-grouped-cte-join`, its own change (one function in
+`service.go`, disjoint from DASH-S), its diagnosis and spec opened now,
+LANDING BEFORE the dashboards. F2 (P0): the TV board's axis labels grow on
+every render and poison later boards (the label cache's shared render
+mutated in place by the font scaling). F3 the blank Table on the group
+axis (the code review's F2). F4 to F8 (P1): no band rule drawn (the
+markLine lands mid-bar); the grouped labels defeated by one-token refs;
+the chips crushed at 390; the 44 px coarse floor clipped by the chip's
+overflow; two marks erasing the title at 390. THE FIX ROUND STEERED with
+F2 to F8 and the record's section 3 (what the round must show).
