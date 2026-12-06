@@ -7510,3 +7510,28 @@ the two shared files' order (fix-web-followups first).
 Four fallback lanes running (the server reds' draft, the three spec
 reviews R1); no landing since the dashboards' design; the tree clean and
 pushed; load 1.3; the demo 200; the inhibitor held.
+
+## Three specs approved on fallback verdicts; the server reds' spec landed; the web implementation opened (2026-12-06, $T by the box clock)
+
+`fix-web-followups` spec review R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-web-followups.round1.md`): APPROVED-WITH-
+FOLDS, 3 LOGIC and 6 EDITORIAL, folded by the master `17525cec` (design
+399 lines): the shared set with `improve-dashboards` corrected in both
+directions (DashboardFilterBar.vue and TestRunsView.vue, DESIGN.md,
+STYLEGUIDE.md, two keyViews baselines; NOT DashboardTabs nor
+BoardBareHeader), the badge token measured on BOTH type scales (the
+report's 11 px and the app's 12 px: the unassigned lane's host), the G1
+guard per placement (EVERY placement, never any), six editorial (F8 in
+the master's wording from the reviewer's facts; the clean run's hint "No
+failures in this test run."). `fix-server-red-set-2` drafted by the
+fallback lane 6a69a02b: landed `c7b404b1` (design exactly 400 lines;
+21 tests: the T1's 17 plus the brief's 4 load-only). ITS FINDINGS: the
+RBAC walk never substituted `{project}` (every route fired at a
+nonexistent project); the lease family is wall-clock windows the load
+outlived (the 2025-12-31 clock hypothesis REFUTED); two tests pin retired
+behaviour (the merge's pin to the survivor; the no-backfill law); ONE
+PRODUCT DEFECT fixed in one function (compareRows requires is_latest
+even under show=hidden). OWED: opus's re-confirmation of the three
+verdicts at 13:50; the server reds' R1 (fallback); the web
+implementation (fallback GLM) with sonnet's code review and opus's UI
+review owed.
