@@ -8868,3 +8868,24 @@ is the stronger pin. OPENED: the implementation (fallback GLM): the
 reference fix lifted or rewritten, the eighteen shapes on both engines,
 the three mutants. In flight (four): improve-dashboards,
 unify-defects-runs-anatomy, fix-dashboards-tabs-a11y, fix-grouped-cte-join.
+
+## GLM's five-hour limit closed all four implementation lanes (18:55 by the box clock, 2026-12-06; resets 2026-12-07 01:51)
+
+THE OWNER'S WORD, verbatim: "Resume". THE OUTAGE: 429 1308 "Usage limit
+reached for 5 hour" took the dashboards' fix round, the parity
+implementation, the tab strip's implementation and the grouped-CTE
+implementation within minutes of each other; the four lanes archived.
+THE WORK KEPT IN THE CLONES: the dashboards' fix round has TWO commits
+over a9a0a85b (7bb4db09: the Postgres probe, the grouped Table, the live
+view-mode gate, the rest of the code review's round; 1c891899: the UI
+review's round: the TV labels no longer compound, the band rule, the
+labels, the chips, the floor, the marks), one scratch test uncommitted;
+the parity has SIXTEEN commits (wave 1 and into wave 2: "a phone selects
+rows through a visible Select verb"), four files uncommitted; the tab
+strip three files uncommitted; the CTE fix fresh (its reference and test
+in the spec clone). THE MASTER'S PLAN: the second fallback is OPUS, whose
+window reopens at 19:00: four opus lanes resume the four implementations
+(RESUME, DON'T RESTART, each reading its clone's state first), then the
+owed re-confirmations as lanes free; a one-shot heartbeat at 19:04 wakes
+the master (no in-turn sleeps, A2). THE BOX: nothing running; the tree
+clean and pushed; the demo 200 on five landings.
