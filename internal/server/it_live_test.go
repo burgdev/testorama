@@ -27,6 +27,29 @@ func liveOpts(c *config.Config, _ *ingest.Options) {
 	c.HeartbeatTimeout = 250 * time.Millisecond
 }
 
+// THE WALL-CLOCK LAW for liveness tests (openspec fix-server-red-set-2,
+// R5 / design section 0): A TEST SHALL HOLD NO WALL-CLOCK WINDOW IT CANNOT
+// HOLD UNDER THE BATTERY'S LOAD. A bounded poll until a state is lawful
+// is fine; a window the test must reach inside is not (a cadence against
+// a timeout, a TTL the next request must beat). The T1 outlived a 1.2 s
+// heartbeat timeout at 12x its cadence and a 750 ms TTL between two
+// consecutive requests; the six liveness tests that held such windows run
+// on this set instead: the timeout is wide enough that no test waits it
+// out, and a lapse is DRIVEN by the activity data (ageRunActivity, in
+// it_upload_lease_test.go), never by clock. The sweeps stay fast.
+const sturdyLiveTimeout = 10 * time.Second
+
+// tenSweeps is the observation window of a live leg: ten of the env's
+// 50 ms sweeps at least (more under load — the window is a floor on what
+// the finisher saw, never a deadline a test must beat).
+const tenSweeps = 10 * 50 * time.Millisecond
+
+// sturdyLiveOpts is liveOpts under the wall-clock law.
+func sturdyLiveOpts(c *config.Config, o *ingest.Options) {
+	liveOpts(c, o)
+	c.HeartbeatTimeout = sturdyLiveTimeout
+}
+
 // sseFrame is one parsed SSE frame.
 type sseFrame struct {
 	id, event, data string
@@ -411,32 +434,70 @@ func TestHeartbeatTimeoutFinish(t *testing.T) {
 	}
 }
 
+// TestHeartbeatKeepsTestRunAlive: heartbeats keep a live testRun alive
+// past every other activity leg's timeout, and the finisher closes it
+// once they stop — both legs under the wall-clock law (openspec
+// fix-server-red-set-2, R5): the quiet period is DATA (the run's other
+// legs aged past sturdyLiveOpts' timeout; the heartbeat property alone
+// carries the run), and the lapse too (the property aged with the rest,
+// the finisher's own sweep closes the run, polled until the state is
+// lawful).
 func TestHeartbeatKeepsTestRunAlive(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
-		liveOpts(c, o)
-		c.HeartbeatTimeout = 1200 * time.Millisecond // 12× the 100ms beat cadence: generous under race overhead + loaded runners
-	})
+	e := newEnv(t, sturdyLiveOpts)
 	id := seedTestRun(t, e, "acme", "alive-1", true)
 
-	// Heartbeats every 100ms for ~2.5x the timeout keep it live.
-	deadline := time.Now().Add(1500 * time.Millisecond)
-	for time.Now().Before(deadline) {
+	// One beat: 200, and the stored _heartbeat_at read back.
+	beat := func() int64 {
+		t.Helper()
 		req, _ := http.NewRequest(http.MethodPost,
 			e.ts.URL+"/api/v1/projects/acme/testruns/"+id+"/heartbeat", nil)
 		if resp, body := e.do(t, req); resp.StatusCode != 200 {
 			t.Fatalf("heartbeat: %d %v", resp.StatusCode, body)
 		}
+		return heartbeatStamp(t, e, id)
+	}
+	// Three beats, each 200, the stored stamp advancing.
+	var prev int64
+	for i := 1; i <= 3; i++ {
+		at := beat()
+		if at <= prev {
+			t.Fatalf("beat %d: the stored _heartbeat_at %d did not advance past %d", i, at, prev)
+		}
+		prev = at
 		time.Sleep(100 * time.Millisecond)
 	}
+	// Every other leg goes quiet past the timeout — on data: from here the
+	// heartbeat property ALONE carries the run.
+	ageRunActivity(t, e, id, activityAging, "heartbeat")
+	// Two more beats land on the live run (200), the stamp still advancing.
+	for i := 1; i <= 2; i++ {
+		at := beat()
+		if at <= prev {
+			t.Fatalf("beat %d after the aging: the stored _heartbeat_at %d did not advance past %d", i, at, prev)
+		}
+		prev = at
+		time.Sleep(100 * time.Millisecond)
+	}
+	// Ten sweeps at least: still live.
+	time.Sleep(tenSweeps)
 	status, _, body := getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
 	if status != 200 || listData(t, body)["lifecycle"] != "live" {
 		t.Fatalf("heartbeat testRun should still be live: %d %v", status, body)
 	}
+	// Heartbeat on a missing testRun → 404 (the refusal shape; the beats
+	// above proved the 200 on a live one).
+	req, _ := http.NewRequest(http.MethodPost,
+		e.ts.URL+"/api/v1/projects/acme/testruns/nope/heartbeat", nil)
+	if resp, _ := e.do(t, req); resp.StatusCode != 404 {
+		t.Fatalf("heartbeat on missing testRun: %d", resp.StatusCode)
+	}
 
-	// Stop heartbeating → the timeout finisher closes it.
-	deadline = time.Now().Add(4 * time.Second)
-	for time.Now().Before(deadline) {
+	// The heartbeats stop — on data: the property ages with the rest, the
+	// finisher's own sweep closes the run, and the poll is bounded.
+	ageRunActivity(t, e, id, activityAging)
+	lapse := time.Now().Add(10 * time.Second)
+	for time.Now().Before(lapse) {
 		status, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
 		if status == 200 && listData(t, body)["finishReason"] == "timeout" {
 			return
@@ -444,13 +505,6 @@ func TestHeartbeatKeepsTestRunAlive(t *testing.T) {
 		time.Sleep(60 * time.Millisecond)
 	}
 	t.Fatal("testRun without heartbeats was not finished by the timeout loop")
-
-	// Heartbeat on a missing testRun → 404.
-	req, _ := http.NewRequest(http.MethodPost,
-		e.ts.URL+"/api/v1/projects/acme/testruns/nope/heartbeat", nil)
-	if resp, _ := e.do(t, req); resp.StatusCode != 404 {
-		t.Fatalf("heartbeat on missing testRun: %d", resp.StatusCode)
-	}
 }
 
 // TestHeartbeatRejectedOnFinishedTestRun: heartbeats on a finished/closed

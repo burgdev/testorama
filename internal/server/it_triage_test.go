@@ -230,10 +230,16 @@ func traceDeclined(line int) string {
 	return fmt.Sprintf("AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:%d)\n    at runTest (runner.js:100)", line)
 }
 
-// eventually polls fn until it returns true (bounded).
+// eventuallyBound is the shared poll bound (openspec fix-server-red-set-2,
+// R8: 8 s -> 20 s): d0Settle's cursor wait rides it, and under the
+// battery's load a plane may need the margin — a real failure still reds,
+// twelve seconds later.
+const eventuallyBound = 20 * time.Second
+
+// eventually polls fn until it returns true (bounded: eventuallyBound).
 func eventually(t *testing.T, what string, fn func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
+	deadline := time.Now().Add(eventuallyBound)
 	for time.Now().Before(deadline) {
 		if fn() {
 			return

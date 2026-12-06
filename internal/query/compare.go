@@ -421,18 +421,27 @@ func (s *Service) runPurgeTombstoned(ctx context.Context, sc *pscope, run string
 	return false
 }
 
-// compareRows loads one run's pairing rows: final attempts only
-// (is_latest = 1 — ingest keeps exactly one per case+run), hidden seam
-// ANDed (hidden results AND results of hidden runs are not statistics),
-// project scope via the shared projectWhere, boundary fragment ANDed on
-// the joined `l`. The MAX(seq) dedupe is belt-and-braces: a hand-written
+// compareRows loads one run's pairing rows: the FINAL attempts, hidden
+// seam ANDed (hidden results AND results of hidden runs are not
+// statistics), project scope via the shared projectWhere, boundary
+// fragment ANDed on the joined `l`. Which row is the final attempt is
+// the view's (openspec fix-server-red-set-2, R7): the ordinary view
+// pairs is_latest = 1 only — ingest keeps exactly one per case+run; the
+// maintainer view (showHidden) drops that filter, because the hide
+// demotes the row's is_latest by its own law (SetHidden: "latest is a
+// property of the case's VISIBLE chain, never of a hidden row"), so a
+// hidden FINAL attempt never carries the flag and the maintainer's
+// pairing read it as removed. There the per-key NEWEST row is the final
+// attempt — the MAX(seq) dedupe below is belt-and-braces: a hand-written
 // row (or a future writer) that breaks the is_latest invariant still
-// yields ONE row per key — the final attempt.
+// yields ONE row per key — a case whose newest row is hidden pairs that
+// row, an older hidden attempt under a visible newest one changes
+// nothing, and unhidden cases read as before.
 func (s *Service) compareRows(ctx context.Context, sc *pscope, run string, showHidden bool) (map[string]*compareRow, *ingest.APIError) {
 	pwhere, pargs := sc.projectWhere("r", "l")
-	where := "r.testrun_id = ? AND r.is_latest = 1 AND " + pwhere
+	where := "r.testrun_id = ? AND " + pwhere
 	if !showHidden {
-		where += " AND r.hidden = 0 AND l.hidden = 0"
+		where += " AND r.is_latest = 1 AND r.hidden = 0 AND l.hidden = 0"
 	}
 	frag, vargs, aerr := s.scopeBoundary(ctx, sc)
 	if aerr != nil {

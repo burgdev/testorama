@@ -49,6 +49,7 @@ type fmSeeds struct {
 	groupingPreset               string // a grouping preset (00047; the grouping lane's routes)
 	fingerprint                  string // a fingerprint claim hash (the registry's remove verb)
 	detector                     string // a project-tier JS detector (add-js-detector-runtime task 9; the /detectors/{id} family)
+	pluginID                     string // a valid-shape plugin id: the opt-in PUT's {id} is a registry key, never an owned row (openspec fix-server-red-set-2, R3)
 	markers                      []string
 }
 
@@ -174,6 +175,12 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		{"/testruns/{testRun}/attachments/upload/{id}", s.tusUpload},
 		{"/testruns/{testRun}/artifacts/{id}", s.runArtifact},
 		{"/triage/queue/{id}", s.suggestion},
+		// The plugin rule opt-in switch (add-plugin-supplied-rules): its {id}
+		// is a PLUGIN ID — a registry key, never an owned row (openspec
+		// fix-server-red-set-2, R3); a valid-shape id, and the switch upserts
+		// the CALLER project's own row. The prefix does not collide with the
+		// custom-pattern family's ("/custom-patterns/{id}" is a literal key).
+		{"/custom-patterns/plugin-opt-ins/{id}", s.pluginID},
 		{"/custom-patterns/{id}", s.pattern},
 		{"/grouping-presets/{id}", s.groupingPreset},
 		// the JS detector family (add-js-detector-runtime task 9): the
@@ -219,7 +226,11 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"PATCH /grouping-presets/{id}":       `{"name":"fm-patch"}`,
 		"PATCH /triage/queue/{id}":           `{"note":"fm"}`,
 		"PATCH /custom-patterns/{id}":        `{"priority":1}`,
-		"POST /results/{result}/defects":     `{"defectId":"dfc-fm-unknown"}`,
+		// The opt-in switch's body says which way it moves (the handler
+		// refuses a body that does not, 400 before any write): OFF, the side
+		// a roles walk may write into its own project without arming anything.
+		"PUT /custom-patterns/plugin-opt-ins/{id}": `{"autoMerge":false}`,
+		"POST /results/{result}/defects":           `{"defectId":"dfc-fm-unknown"}`,
 		// inherited (the property lane's visibility upsert landed
 		// without a body probe): the PUT needs JSON to reach ownership.
 		"PUT /property-keys/{key}/visibility":             `{"hidden":true}`,
@@ -260,6 +271,14 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		// before discovery) — a foreign key/kind materializes the CALLER
 		// project's OWN row, never B's data.
 		"PUT /property-keys/{key}/type": {status: 200, why: "upsert: the type override confirms the CALLER project's own registry row (no B data)"},
+		// The plugin rule opt-in switch (openspec fix-server-red-set-2, R3):
+		// the handler checks the id's SHAPE (plugin.ValidPluginID) and
+		// refuses 400 before any write; a valid-shape id upserts the CALLER
+		// project's own switch row keyed by plugin id — no existence check,
+		// because the {id} is a registry key and never an owned row (the
+		// plugins spec: "A plugin id the host does not know" is the no-op
+		// switch). The label-kinds upsert's class, one seed for both matrices.
+		"PUT /custom-patterns/plugin-opt-ins/{id}": {status: 200, why: "upsert: the switch is the CALLER project's own row keyed by plugin id — no B data"},
 		// inherited (the property lane's visibility PUT landed without
 		// an acceptance): the same upsert law as the type twin — the
 		// caller project's OWN registry row materializes, never B's.
@@ -572,6 +591,12 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 		s.caseLink, model.DefaultOrgID, fmOwner, s.caseID, mark("fm-case-link-chip")); err != nil {
 		t.Fatalf("seed case link: %v", err)
 	}
+
+	// A valid-shape plugin id for the opt-in switch's {id} (openspec
+	// fix-server-red-set-2, R3): a registry key, so nothing is inserted —
+	// the PUT against the victim project materializes the victim's OWN
+	// switch row (the documented accept), never fmOwner's data.
+	s.pluginID = "fm-optin-plugin"
 
 	// A tier-0 custom pattern under fmOwner (add-custom-patterns): the
 	// {id} seed for the pattern routes.

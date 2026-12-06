@@ -182,7 +182,14 @@ func TestRemoteImportStreamingBatches(t *testing.T) {
 	src, _ := listingSource(t, dir)
 	runID := createImportRun(t, c, "imp", "stream#1")
 
-	final := waitForImportDone(t, c, "imp", "stream#1", src.URL+"/", "", 60*time.Second)
+	// The window is 180 s (openspec fix-server-red-set-2, R10): the job
+	// lands 300 results and then finishes the run (RefreshVerdict and the
+	// case maintenance over every case) on the write pool's one connection,
+	// interleaved with the consumer's per-event transactions over the 300
+	// new events — bounded work, but a 60 s window the battery's load
+	// outlived (green alone in 11 s). The finish phase's budget under
+	// contention is a ledger item; the window here only stops being one.
+	final := waitForImportDone(t, c, "imp", "stream#1", src.URL+"/", "", 180*time.Second)
 	counts, _ := final["counts"].(map[string]any)
 	if imported, _ := counts["imported"].(float64); imported != 300 {
 		t.Fatalf("imported = %v, want 300 (%v)", counts, final)

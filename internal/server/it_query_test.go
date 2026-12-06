@@ -1216,79 +1216,116 @@ func TestSavedFiltersProjectIsolation(t *testing.T) {
 
 // --- export job lifecycle (TTL, delete-after-download, job cap) -------------------
 
+// TestExportJobLifecycle pins the async export job's three legs — the
+// job cap, delete-after-download, the TTL expiry — each in an env whose
+// TTL holds no wall-clock window the battery's load can outlive (openspec
+// fix-server-red-set-2, R5): the cap and delete-after-download legs run
+// at a 30 s TTL (a live job cannot expire under them, so the second
+// export meets the cap and the first download meets a live job), and
+// the expiry leg at 1 s, POLLED to its 404 (a sleep-then-assert was a
+// TTL the next request had to beat). The name and the three legs stand.
 func TestExportJobLifecycle(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {
-		c.ExportCapRows = 3
-		c.ExportJobTTL = 750 * time.Millisecond
-		c.MaxExportJobs = 1
-	})
-	ensureProject(t, e, "jobs")
-	base := time.Now().UnixMilli()
-	for i := 0; i < 5; i++ {
-		directTestRun(t, e, "jobs", i, base+int64(i)*1000, 0)
-	}
-	startExport := func() (int, string, map[string]any) {
+
+	// boot seeds one env of five direct runs over the cap (3) and answers
+	// its export starter: the testruns list as CSV, over the cap → a job.
+	boot := func(t *testing.T, ttl time.Duration) (*env, func() (int, string, map[string]any)) {
 		t.Helper()
-		req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/jobs/testruns?format=csv", nil)
-		return doRaw(t, e, req)
-	}
-
-	// Over cap → job A created.
-	status, _, body := startExport()
-	if status != http.StatusAccepted {
-		t.Fatalf("export A: want 202, got %d %s", status, body)
-	}
-	jobA := listData(t, body)["job"].(string)
-
-	// Cap: a second live job is rejected with 429-style guidance.
-	status, raw, body := startExport()
-	if status != 429 {
-		t.Fatalf("export B while A is live: want 429, got %d %s", status, raw)
-	}
-	if code, _ := body["error"].(string); code != "export-jobs-full" {
-		t.Fatalf("429 code: %v", body)
-	}
-
-	// Download A → delete-after-download: a second download 404s.
-	waitDone := func(job string) {
-		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
-		for time.Now().Before(deadline) {
-			status, _, sb := getJSON(t, e, "/api/v1/exports/"+job)
-			if status == 200 && listData(t, sb)["status"] == "done" {
-				return
-			}
-			time.Sleep(20 * time.Millisecond)
+		e := newEnv(t, func(c *config.Config, _ *ingest.Options) {
+			c.ExportCapRows = 3
+			c.ExportJobTTL = ttl
+			c.MaxExportJobs = 1
+		})
+		ensureProject(t, e, "jobs")
+		base := time.Now().UnixMilli()
+		for i := 0; i < 5; i++ {
+			directTestRun(t, e, "jobs", i, base+int64(i)*1000, 0)
 		}
-		t.Fatalf("job %s never finished", job)
-	}
-	waitDone(jobA)
-	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/exports/"+jobA+"/download", nil)
-	if status, body, _ := doRaw(t, e, req); status != 200 || !strings.Contains(body, "external_ref") {
-		t.Fatalf("download A: %d %s", status, body)
-	}
-	req, _ = http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/exports/"+jobA+"/download", nil)
-	if resp, _ := e.do(t, req); resp.StatusCode != 404 {
-		t.Fatalf("second download after delete-after-download: want 404, got %d", resp.StatusCode)
+		startExport := func() (int, string, map[string]any) {
+			t.Helper()
+			req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/jobs/testruns?format=csv", nil)
+			return doRaw(t, e, req)
+		}
+		return e, startExport
 	}
 
-	// Slot freed → export C starts, then expires past its TTL.
-	status, _, body = startExport()
-	if status != http.StatusAccepted {
-		t.Fatalf("export C after download freed the slot: want 202, got %d %s", status, body)
-	}
-	jobC := listData(t, body)["job"].(string)
-	waitDone(jobC)
-	time.Sleep(900 * time.Millisecond)
-	status, _, _ = getJSON(t, e, "/api/v1/exports/"+jobC)
-	if status != 404 {
-		t.Fatalf("expired job status: want 404, got %d", status)
-	}
-	req, _ = http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/exports/"+jobC+"/download", nil)
-	if resp, _ := e.do(t, req); resp.StatusCode != 404 {
-		t.Fatalf("expired job download: want 404, got %d", resp.StatusCode)
-	}
+	t.Run("cap and delete-after-download", func(t *testing.T) {
+		t.Parallel()
+		e, startExport := boot(t, 30*time.Second)
+
+		// Over cap → job A created.
+		status, _, body := startExport()
+		if status != http.StatusAccepted {
+			t.Fatalf("export A: want 202, got %d %v", status, body)
+		}
+		jobA := listData(t, body)["job"].(string)
+
+		// Cap: a second live job is rejected with 429-style guidance.
+		status, raw, body := startExport()
+		if status != 429 {
+			t.Fatalf("export B while A is live: want 429, got %d %s", status, raw)
+		}
+		if code, _ := body["error"].(string); code != "export-jobs-full" {
+			t.Fatalf("429 code: %v", body)
+		}
+
+		// Download A → delete-after-download: a second download 404s.
+		waitDone := func(job string) {
+			t.Helper()
+			deadline := time.Now().Add(10 * time.Second)
+			for time.Now().Before(deadline) {
+				status, _, sb := getJSON(t, e, "/api/v1/exports/"+job)
+				if status == 200 && listData(t, sb)["status"] == "done" {
+					return
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			t.Fatalf("job %s never finished", job)
+		}
+		waitDone(jobA)
+		req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/exports/"+jobA+"/download", nil)
+		if status, body, _ := doRaw(t, e, req); status != 200 || !strings.Contains(body, "external_ref") {
+			t.Fatalf("download A: %d %s", status, body)
+		}
+		req, _ = http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/exports/"+jobA+"/download", nil)
+		if resp, _ := e.do(t, req); resp.StatusCode != 404 {
+			t.Fatalf("second download after delete-after-download: want 404, got %d", resp.StatusCode)
+		}
+
+		// THE SLOT IS FREED (the review's F1, the base's own pin kept): the
+		// delete-after-download gives the cap's slot back — at MaxExportJobs =
+		// 1 a third export is admitted (202), where a download that kept its
+		// job counted would answer the cap's 429. Two consecutive requests
+		// under the subtest's own 30 s TTL: no wall-clock window added.
+		status, _, body = startExport()
+		if status != http.StatusAccepted {
+			t.Fatalf("export C after the download freed the slot: want 202, got %d %v", status, body)
+		}
+		waitDone(listData(t, body)["job"].(string))
+	})
+
+	t.Run("expiry", func(t *testing.T) {
+		t.Parallel()
+		e, startExport := boot(t, time.Second)
+
+		// The slot free → the export starts as a job ...
+		status, _, body := startExport()
+		if status != http.StatusAccepted {
+			t.Fatalf("export with the slot free: want 202, got %d %v", status, body)
+		}
+		jobC := listData(t, body)["job"].(string)
+		// ... and expires past its TTL: every status read sweeps (the
+		// service evicts on ExportStatus), so the 404 is a state reached
+		// by a bounded poll — never a sleep the TTL had to outlast.
+		waitFor(t, 10*time.Second, "the expired job to read as not-found", func() bool {
+			status, _, _ := getJSON(t, e, "/api/v1/exports/"+jobC)
+			return status == 404
+		})
+		req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/exports/"+jobC+"/download", nil)
+		if resp, _ := e.do(t, req); resp.StatusCode != 404 {
+			t.Fatalf("expired job download: want 404, got %d", resp.StatusCode)
+		}
+	})
 }
 
 // --- async export for every list endpoint ----------------------------------------

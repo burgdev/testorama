@@ -252,22 +252,33 @@ func TestTriagePatternOverrideOwnershipE2E(t *testing.T) {
 	if pd := pb["data"].(map[string]any); mnum(t, pd, "detached") != 0 || mnum(t, pd, "absorbed") != 1 || mnum(t, pd, "attached") != 1 {
 		t.Fatalf("broaden must detach 0, absorb 1 and ATTACH its result (the fix): %v", pd)
 	}
+	// THE NO-BACKFILL LAW (web-ui-defects: the rescan on save is RETIRED —
+	// the owner's ruling of 2026-11-24, "usually no backfill on pattern
+	// change" — in favor of an opt-in long-running backfill; openspec
+	// fix-server-red-set-2, R6b): the save reports retriageStarted false,
+	// and the defect's count once the queue is empty is the SYNCHRONOUS
+	// absorb-attach's — 3 = A + B's merge + the absorbed suggestion's
+	// current-run result. Nothing else lands: the abandoned-shape failure
+	// that only aggregated a suggestion is defect-less and STAYS so until
+	// an explicit backfill claims it (the leg this test used to wait for
+	// was the retired expectation).
+	if pd := pb["data"].(map[string]any); pd["retriageStarted"] != false {
+		t.Fatalf("broaden must report retriageStarted false (the no-backfill law, web-ui-defects): %v", pd)
+	}
 	eventually(t, "open suggestion absorbed", func() bool {
 		return len(e.sigQueueOpen(t)) == 0
 	})
-	// THE RE-TRIAGE PASS (fix-defect-runs-parity, the owner's ask #3):
-	// the save kicks the async replay, so the abandoned-shape failure
-	// that only aggregated the suggestion becomes an occurrence too.
-	// The Queue drained; the Runs tab grew by BOTH failures.
-	eventually(t, "re-triage claims the Queue-only failure", func() bool {
-		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 4
+	eventually(t, "the absorbed suggestion's result on the defect, and nothing more", func() bool {
+		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 3
 	})
 	if code, ub := e.upload(t, failedResult("b5000000-0000-0000-0000-000000000001",
 		"hist-own-d", "OtherTests.regression covers checkout", sigMsgDeclined, traceShapeB)); code != 200 {
 		t.Fatalf("upload B3: %d %v", code, ub)
 	}
+	// 4 = A + B's merge + the absorbed suggestion's attach + B3 (one less
+	// than the retired pass promised: the no-backfill law of 2026-11-24).
 	eventually(t, "broadened override absorbs future failures", func() bool {
-		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 5
+		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 4
 	})
 	if got := len(e.sigQueueOpen(t)); got != 0 {
 		t.Fatalf("absorbed shape must not duplicate queue entries: %d open", got)
@@ -281,16 +292,23 @@ func TestTriagePatternOverrideOwnershipE2E(t *testing.T) {
 	if d := e.sigDefect(t, defectID); d["matchSource"] != "computed" || d["patternOverride"] != nil {
 		t.Fatalf("cleared defect must be computed: %v", d)
 	}
+	// The clear is a narrowing to the computed shape A: the two shape-B
+	// rows the override held (the absorbed suggestion's attach and B3)
+	// SPLIT back into one open suggestion linked to the defect, and only
+	// the override tier's own-shape claims stay — 2 = A + A2.
+	eventually(t, "the clear splits the shape-B rows back into triage", func() bool {
+		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 2
+	})
 	if code, ub := e.upload(t, failedResult("b6000000-0000-0000-0000-000000000001",
 		"hist-own", "ShopTests.guest can check out", sigMsgDeclined, traceShapeA)); code != 200 {
 		t.Fatalf("upload A3: %d %v", code, ub)
 	}
 	eventually(t, "computed fingerprint claims again", func() bool {
-		// 6 = A + A2 (override tier) + the absorbed suggestion's
-		// current-run attach (design A9) + the re-triage pass's claim of
-		// the Queue-only abandoned-shape failure (fix-defect-runs-parity)
-		// + B3 + A3's computed-fingerprint claim.
-		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 6
+		// 3 = A + A2 (override tier) + A3's computed-fingerprint claim.
+		// The Queue-only abandoned-shape failure is NOT among them (the
+		// no-backfill law, the owner's ruling of 2026-11-24), and neither
+		// are the split shape-B rows (they wait in the queue).
+		return mnum(t, e.sigDefect(t, defectID), "occurrences") == 3
 	})
 	// Clear is rejecting when nothing is overridden.
 	if code, eb := e.del(t, "/api/v1/projects/proj/defects/"+defectID+"/pattern"); code != 409 {

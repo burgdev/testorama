@@ -757,6 +757,29 @@ server_shards := env_var_or_default("SERVER_SHARDS", "4")
 server_shard_timeout := env_var_or_default("SERVER_SHARD_TIMEOUT", "20m")
 server_shard_parallel := env_var_or_default("SERVER_SHARD_PARALLEL", "6")
 
+# (internal) THE SERVER BATTERY'S BUNDLE PREAMBLE (openspec
+# fix-server-red-set-2, section 6; the ci-release requirement "The
+# committed tree is the last gate"): one line saying whether the web
+# bundle is EMBEDDED in the tree the server battery is about to compile
+# from — read from the BRIDGE FILE `just web build` generates
+# (web/distembed_gen.go, gitignored: the go:embed of web/dist), never
+# from web/dist alone (a dist without its bridge embeds nothing:
+# web.Built() stays false and the shell-reading tests skip). ABSENT, the
+# line names the skip's reason and the recipe that builds the bundle.
+# The recipe builds nothing itself: `_test-tier2` calls the battery
+# nested inside its held race slot, and the bundle is the caller's to
+# build (the committed-tree battery builds it first:
+# _check-committed-full). A lane runs it alone to read its tree's state.
+[group('verify')]
+_server-bundle-state:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -f web/distembed_gen.go ]; then
+        echo "server battery: web bundle embedded"
+    else
+        echo "server battery: web bundle ABSENT — the shell-reading tests skip (web-dist-not-embedded); run just web build before the battery to pin the committed product"
+    fi
+
 [group('verify')]
 test-server:
     #!/usr/bin/env bash
@@ -776,6 +799,12 @@ test-server:
         echo "  TESTORAMA_BATTERY_TMPDIR=<dir-on-a-fs-under-90%> just test-server" >&2
         exit 1
     fi
+
+    # THE BUNDLE'S STATE before the first shard compiles (openspec
+    # fix-server-red-set-2, section 6): the embed is a compile-time input,
+    # so this line says whether the battery reads the built product or
+    # skips its shell-reading tests. It never builds the bundle.
+    just _server-bundle-state
 
     mapfile -t names < <(go test -list '^(Test|Fuzz|Example)' ./internal/server | grep -E '^(Test|Fuzz|Example)')
     if [ "${#names[@]}" -eq 0 ]; then
@@ -2327,7 +2356,9 @@ battery-docs SHA="": _battery-docs-sweep
 # drift check; the one part that needs the repository, since an archive
 # has no .git and `showLastUpdateTime` reads the history).
 # NOTE: the web gates need node_modules in the archive — pnpm install
-# runs there (cached store, no lockfile mutation).
+# runs there (cached store, no lockfile mutation), FIRST: the bundle is
+# built before any Go step compiles (openspec fix-server-red-set-2,
+# section 6 — the Go binaries embed web/dist at compile time).
 [group('verify')]
 _check-committed-full:
     #!/usr/bin/env bash
@@ -2339,6 +2370,16 @@ _check-committed-full:
     git archive "$sha" | tar -x -C "$d"
     (
       cd "$d"
+      # THE BUNDLE FIRST (openspec fix-server-red-set-2, section 6; the
+      # ci-release requirement "The committed tree is the last gate"): the
+      # Go binaries embed web/dist at COMPILE time through the bridge file
+      # `just web build` generates, so the bundle is built BEFORE any Go
+      # step compiles — the server battery below (just _test-full) tests
+      # the built product and no shell-reading test skips for want of it.
+      # The web install moved here, right after the extract; the build is
+      # the recipe's own (just web build takes the compile slot).
+      (cd web && pnpm install --frozen-lockfile)
+      just web build
       go build ./...
       go vet ./internal/... ./cmd/...
       # The lint leg through the recipe: the void-directive guard, then
@@ -2351,7 +2392,7 @@ _check-committed-full:
       # invocation — same coverage as the old `go test ./...`, in a
       # fraction of the wall time (Tier 3's _test-full).
       just _test-full
-      (cd web && pnpm install --frozen-lockfile && pnpm run check && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint)
+      (cd web && pnpm run check && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint)
       bash scripts/token-lint.sh
       bash scripts/check-vocabulary.sh
       # The layout pin (openspec fix-repo-layout, R-RL7) reads the index —

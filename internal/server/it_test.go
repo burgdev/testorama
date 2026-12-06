@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
@@ -49,13 +50,51 @@ type env struct {
 	client *http.Client
 }
 
+// envTempDir is newEnv's root (openspec fix-server-red-set-2, R11): a
+// private directory whose cleanup is registered BEFORE the env's own, so
+// LIFO runs it LAST — after the listener, srv.Close and the pool's Close.
+// t.TempDir() removed the directory while a plane's late request could
+// still start the pool's OPENER, whose Connect re-created a header-only
+// test.db after the RemoveAll had unlinked the real one: "directory not
+// empty" (the 12-05 battery, TestCSVExportStreamAndJob). The removal
+// retries five times 50 ms apart — a late writer's file goes with the next
+// pass — then names the leftover. newEnv alone takes it: the other env
+// roots' t.TempDir() are a ledger item.
+func envTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "testorama-env-")
+	if err != nil {
+		t.Fatalf("env temp dir: %v", err)
+	}
+	t.Cleanup(func() {
+		var leftover []string
+		var last error
+		for i := 0; i < 5; i++ {
+			last = os.RemoveAll(dir)
+			if last == nil {
+				return
+			}
+			if i < 4 {
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+		if entries, rerr := os.ReadDir(dir); rerr == nil {
+			for _, en := range entries {
+				leftover = append(leftover, en.Name())
+			}
+		}
+		t.Errorf("env dir %s was left behind after five removal retries: %v (%v)", dir, leftover, last)
+	})
+	return dir
+}
+
 // newEnv boots a full server on a temp SQLite DB + fs storage. The DB is
 // a copy of the per-binary migrated template (server.OpenEnvDB,
 // baseline_db_test.go): the from-empty-schema semantics every IT relies
 // on are byte-for-byte preserved, and the per-test migration churn is gone.
 func newEnv(t *testing.T, opts func(*config.Config, *ingest.Options)) *env {
 	t.Helper()
-	dir := t.TempDir()
+	dir := envTempDir(t)
 	ctx := context.Background()
 	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "test.db"))
 	if err != nil {

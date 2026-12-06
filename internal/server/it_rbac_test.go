@@ -156,6 +156,24 @@ func bootRBACEnv(t *testing.T) *rbacEnv {
 	return b
 }
 
+// rbacHandlerRefusals names the walk's granted legs whose HANDLER answers
+// 403 by its own law — a refusal that is the PRODUCT's, not the
+// middleware's scope boundary (openspec fix-server-red-set-2, R4): keyed
+// method+" "+suffix, then role → the refusal's error code. The walk walked
+// every route at a project that does not exist before it named its own, so
+// the real project un-hid this class: a "granted" leg that reads 403 is
+// the product speaking, and the walk proves the law instead of tripping
+// over it. Each entry is asserted EXACTLY (403 and the named code) and
+// counted apart from the middleware boundary; an entry that never fired
+// reds STALE LAW — the table may not outlive its requirement.
+var rbacHandlerRefusals = map[string]map[string]string{
+	// web-ui-dashboards, "Editor saves personal, not project": a developer
+	// saves PERSONAL dashboards; a project-scoped create is the
+	// maintainer's (query.DashboardViewer.mayCreate) — the walk's body asks
+	// for scope project, so the developer's leg is the handler's 403.
+	"POST /dashboards": {"developer": "dashboard-scope-forbidden"},
+}
+
 // TestRBACRouteTableRoleColumns walks the ENTIRE project-route table per
 // org role: the 403 boundary follows the battery's own write-set table
 // (reads: everyone but admin; writes: the role's resource set; owner:
@@ -181,7 +199,8 @@ func TestRBACRouteTableRoleColumns(t *testing.T) {
 	// the granted column reads the handler's real 200, not the edge's 400.
 	bodies["PUT /custom-patterns/plugin-opt-ins/{id}"] = `{"autoMerge":false}`
 
-	reached := map[string]int{} // route-class -> granted legs that reached handlers
+	reached := map[string]int{}       // route-class -> granted legs that reached handlers
+	refusalFired := map[string]bool{} // "<method suffix> <role>": the handler refusals that fired
 	for _, pattern := range sweepMuxPatterns(t) {
 		if sweepSkipPatterns[pattern] {
 			continue
@@ -201,10 +220,21 @@ func TestRBACRouteTableRoleColumns(t *testing.T) {
 				hdr[k] = v
 			}
 		}
-		// The EXPANDED path names the battery's own project with the
-		// bundle's real ids — resolve the route's scope through the
-		// PUBLIC resolver (the table IS the middleware's own shape).
-		expanded := expandSweepPath(t, path, s, byName, idOwner, nameOwner, true)
+		// THE WALK NAMES A REAL PROJECT (openspec fix-server-red-set-2,
+		// R4): expandSweepPath leaves {project} to the caller BY CONTRACT,
+		// and this walk never did — it fired the full mux pattern, so every
+		// route answered for a project that does not exist ({project} went
+		// out on the wire) and the detector family's blind 403 read as a
+		// scope refusal six times. The battery's own project is spliced
+		// ahead of the expanded suffix; a parameter that survived the
+		// expansion is a broken seed, not a leg.
+		expandedSuffix := expandSweepPath(t, suffix, s, byName, idOwner, nameOwner, true)
+		if i := strings.IndexByte(expandedSuffix, '{'); i >= 0 {
+			t.Fatalf("ROLE WALK: %s %s carries an unexpanded parameter (%s) — grow sweepSeeds, sweepIDOwnerTable or sweepNameOwnerTable; an unexpanded path fires at nothing and reads as a reach", method, suffix, expandedSuffix[i:])
+		}
+		expanded := "/api/v1/projects/" + rbacProj + expandedSuffix
+		// Resolve the route's scope through the PUBLIC resolver (the table
+		// IS the middleware's own shape).
 		route, _, okRoute := auth.ResolveRoute(method, expanded)
 		if !okRoute {
 			t.Fatalf("pattern %q expanded to an unknown route: %s", pattern, expanded)
@@ -217,6 +247,20 @@ func TestRBACRouteTableRoleColumns(t *testing.T) {
 		for _, role := range []string{"viewer", "developer", "maintainer", "admin", "owner"} {
 			fs, fb := e.raw(method, full, b.roles[role], bodyStr, hdr)
 			granted := rbacRoleGrants(role, route.Scope.Resource, route.Scope.Action)
+			if code, listed := rbacHandlerRefusals[method+" "+suffix][role]; listed {
+				// The HANDLER's own 403 (the table above): exactly 403 with
+				// the named code, for a role the route's scope grants — the
+				// product's law, proved; never counted as a middleware refusal
+				// nor as a reach.
+				refusalFired[method+" "+suffix+" "+role] = true
+				if !granted {
+					t.Errorf("ROLE COLUMN LAW: %s %s lists a handler refusal for %s, a role the scope does not grant — the middleware refuses before any handler runs; fix the table", method, suffix, role)
+				} else if fs != http.StatusForbidden || !strings.Contains(fb, code) {
+					t.Errorf("ROLE COLUMN LAW: %s %s = %d for %s, want the handler's 403 %s: %s",
+						method, suffix, fs, role, code, truncateForSweep(fb, 160))
+				}
+				continue
+			}
 			switch {
 			case granted && fs != http.StatusForbidden:
 				reached[role]++
@@ -229,6 +273,14 @@ func TestRBACRouteTableRoleColumns(t *testing.T) {
 			}
 			if strings.Contains(fb, rbacMarker) && !granted {
 				t.Errorf("ROLE COLUMN LEAK: %s %s served content markers to %s", method, suffix, role)
+			}
+		}
+	}
+	// The listed handler refusals MUST have fired — a dead entry lies.
+	for key, roles := range rbacHandlerRefusals {
+		for role := range roles {
+			if !refusalFired[key+" "+role] {
+				t.Errorf("STALE LAW: %s lists a handler refusal for %s that never fired — the law changed or the walk no longer reaches it; re-read the requirement and fix rbacHandlerRefusals", key, role)
 			}
 		}
 	}

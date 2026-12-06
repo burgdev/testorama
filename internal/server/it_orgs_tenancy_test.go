@@ -1306,6 +1306,10 @@ func TestOrgsStampCarryingLanesEnforced(t *testing.T) {
 			{"links put", http.MethodPut, "/api/v1/config/links", cfgKey, `{"links":[{"name":"batt-stamp","url_template":"https://x.example.test/{props.branch}"}]}`, "run-link templates"},
 			{"links delete", http.MethodDelete, "/api/v1/config/links/batt-stamp", cfgKey, "", "run-link templates"},
 			{"links preview", http.MethodPost, "/api/v1/config/links/preview", cfgKey, `{"url_template":"https://x.example.test/{props.branch}"}`, "run-link templates"},
+			// The typed-link registry (openspec fix-server-red-set-2, R1): the
+			// same uniform refusal, the surface exactly as the gate names it.
+			{"link-types list", http.MethodGet, "/api/v1/config/link-types", cfgKey, "", "link types"},
+			{"link-types put", http.MethodPut, "/api/v1/config/link-types", cfgKey, `{"types":[{"key":"issue","label":"Issue","icon":"link","hasState":true}]}`, "link types"},
 			{"req-sources list", http.MethodGet, "/api/v1/config/requirements-sources", cfgKey, "", "requirement sources"},
 			{"req-sources create", http.MethodPost, "/api/v1/config/requirements-sources", cfgKey, `{"name":"batt-stamp-req","labelName":"requirement","linkType":"requirement"}`, "requirement sources"},
 			{"req-sources patch", http.MethodPatch, "/api/v1/config/requirements-sources/src-sw-miss", cfgKey, `{"enabled":false}`, "requirement sources"},
@@ -1343,6 +1347,7 @@ func TestOrgsStampCarryingLanesEnforced(t *testing.T) {
 		census := map[string]string{
 			"template_vars":      `SELECT COUNT(*) FROM template_vars`,
 			"link_templates":     `SELECT COUNT(*) FROM link_templates`,
+			"link_types":         `SELECT COUNT(*) FROM link_types`,
 			"global req sources": `SELECT COUNT(*) FROM requirement_sources WHERE project_id = ''`,
 			"global mst sources": `SELECT COUNT(*) FROM milestone_sources WHERE project_id = ''`,
 			"resolution policy":  `SELECT COUNT(*) FROM settings WHERE name = 'triage.resolution'`,
@@ -1792,16 +1797,21 @@ var stampLaneInventory = map[string]stampLaneDisposition{
 	// mint instance credentials; org-stamped narrow delegations stop at
 	// the tenant boundary with the uniform instance-plane-only 403
 	// (probed: TestOrgsStampCarryingLanesEnforced/config-family). --------
-	"GET /api/v1/admin/config/status":                 {"instance-gate", "instancePlaneGate: config load state + drift"},
-	"POST /api/v1/admin/config/reload":                {"instance-gate", "instancePlaneGate: reload re-wires the whole instance"},
-	"GET /api/v1/admin/triage/resolution-policy":      {"instance-gate", "instancePlaneGate: the inheritance root every org's defects read"},
-	"PUT /api/v1/admin/triage/resolution-policy":      {"instance-gate", "instancePlaneGate: the inheritance root policy"},
-	"GET /api/v1/config/vars":                         {"instance-gate", "instancePlaneGate: template vars interpolate every org's surfaces"},
-	"PUT /api/v1/config/vars":                         {"instance-gate", "instancePlaneGate: template vars"},
-	"DELETE /api/v1/config/vars/{name}":               {"instance-gate", "instancePlaneGate: template vars"},
-	"GET /api/v1/config/links":                        {"instance-gate", "instancePlaneGate: the run-link registry every org renders"},
-	"PUT /api/v1/config/links":                        {"instance-gate", "instancePlaneGate: run-link registry"},
-	"DELETE /api/v1/config/links/{name}":              {"instance-gate", "instancePlaneGate: run-link registry"},
+	"GET /api/v1/admin/config/status":            {"instance-gate", "instancePlaneGate: config load state + drift"},
+	"POST /api/v1/admin/config/reload":           {"instance-gate", "instancePlaneGate: reload re-wires the whole instance"},
+	"GET /api/v1/admin/triage/resolution-policy": {"instance-gate", "instancePlaneGate: the inheritance root every org's defects read"},
+	"PUT /api/v1/admin/triage/resolution-policy": {"instance-gate", "instancePlaneGate: the inheritance root policy"},
+	"GET /api/v1/config/vars":                    {"instance-gate", "instancePlaneGate: template vars interpolate every org's surfaces"},
+	"PUT /api/v1/config/vars":                    {"instance-gate", "instancePlaneGate: template vars"},
+	"DELETE /api/v1/config/vars/{name}":          {"instance-gate", "instancePlaneGate: template vars"},
+	"GET /api/v1/config/links":                   {"instance-gate", "instancePlaneGate: the run-link registry every org renders"},
+	"PUT /api/v1/config/links":                   {"instance-gate", "instancePlaneGate: run-link registry"},
+	"DELETE /api/v1/config/links/{name}":         {"instance-gate", "instancePlaneGate: run-link registry"},
+	// The typed-link registry (b6494da3) landed without a disposition:
+	// both handlers open with the same gate as the run-link registry
+	// (openspec fix-server-red-set-2, R1; probed: link-types list/put).
+	"GET /api/v1/config/link-types":                   {"instance-gate", "instancePlaneGate: the link-type registry every org's links surfaces render"},
+	"PUT /api/v1/config/link-types":                   {"instance-gate", "instancePlaneGate: link-type registry replace"},
 	"POST /api/v1/config/links/preview":               {"instance-gate", "instancePlaneGate: the links family's editor companion"},
 	"GET /api/v1/config/requirements-sources":         {"instance-gate", "instancePlaneGate: the base list every project inherits"},
 	"POST /api/v1/config/requirements-sources":        {"instance-gate", "instancePlaneGate: global requirement sources"},

@@ -25,7 +25,7 @@ HEAD: the T1 record's seventeen (design section 1). THE LAW that runs
 through the change: design section 0 (no wall-clock window a test cannot
 hold).
 
-- [ ] 0. THE SPEC REVIEW OF RECORD. The fallback profile's verdict now
+- [x] 0. THE SPEC REVIEW OF RECORD. The fallback profile's verdict now
       (GLM, a FALLBACK VERDICT), opus's confirmation at 13:50. It rules
       on design R1 to R11 and section 4's R12; the wall-clock law
       (section 0); the archive-method artifact's law (R2: the named skip,
@@ -39,7 +39,7 @@ hold).
       ORACLE: the review record; `npx --no-install openspec validate
       fix-server-red-set-2 --strict` ends `Change 'fix-server-red-set-2'
       is valid`.
-- [ ] 1. THE ORG-STAMP INVENTORY (zone A:
+- [x] 1. THE ORG-STAMP INVENTORY (zone A:
       `internal/server/it_orgs_tenancy_test.go` alone). R1: the two
       `instance-gate` entries for `GET`/`PUT /api/v1/config/link-types`;
       the stamp battery's two probes (the surface `link types`) and the
@@ -51,7 +51,7 @@ hold).
       dropped from `handleLinkTypesList` in a SCRATCH COPY
       (`link-types list: org-stamped narrow key = (200, …)`). `dev lint`
       once at the lane's end.
-- [ ] 2. THE ARCHIVE-METHOD ARTIFACT (zone B:
+- [x] 2. THE ARCHIVE-METHOD ARTIFACT (zone B:
       `internal/server/it_security_usercontent_test.go`, `export_test.go`,
       `baseline_db_test.go`). R2: `skipWithoutBundle(t)` and the counter
       through the bridge; TestMain's post-run check (the bundle embedded
@@ -66,7 +66,7 @@ hold).
       the bundle embedded (TestMain exits 1 naming the test); M3 the
       extras dropped from `uiCSPWith` in a SCRATCH COPY, the bundle
       embedded (red at the three SPA directives). `dev lint` once.
-- [ ] 3. THE OWED PROOF, the bundle built (zone: none in the tree; the
+- [x] 3. THE OWED PROOF, the bundle built (zone: none in the tree; the
       clone's `web/dist`). THE LEDGER'S OWED LINE ("NOT PROVEN green with
       the bundle"): `just web build` in the clone (through the compile
       slot), then the focused `TestSecurityUserContentCSPExtras` through
@@ -74,17 +74,17 @@ hold).
       `web/dist` is never committed (git-ignored). ORACLE: the focused
       run's `ok` line with the bundle embedded; task 2's M2 and M3 read
       on the built binary.
-- [ ] 4. THE MATRICES' SEED (zone C:
+- [x] 4. THE MATRICES' SEED (zone C:
       `internal/server/it_foreign_id_matrix_test.go` alone). R3:
       `fmSeeds.pluginID`, the `idOwner` entry, the body and the
       documented accept for `PUT …/custom-patterns/plugin-opt-ins/{id}`.
       ORACLE: `TestForeignIDMatrixIT` green, the completeness error gone,
-      the count 150 → 151; the Postgres twin green where a DSN stands
+      the count still 150, all resolved; the Postgres twin green where a DSN stands
       (its skip otherwise, its reason unchanged). THE NAMED MUTANTS: M1
       the seed removed (today's two lines); M2 the handler refusing an
       unregistered id with 404 in a SCRATCH COPY (`documented accept
       200`). `dev lint` once.
-- [ ] 5. THE RBAC WALK (zone D: `internal/server/it_rbac_test.go`
+- [x] 5. THE RBAC WALK (zone D: `internal/server/it_rbac_test.go`
       alone). R4: the project spliced by the sweep's idiom; the
       unexpanded-pattern guard; `rbacHandlerRefusals` with its one entry
       (`POST /dashboards`, developer, `dashboard-scope-forbidden`) and
@@ -96,7 +96,7 @@ hold).
       /dashboards refused 403 for developer`); M3 `mayCreate(scope)`
       always true in a SCRATCH COPY of `internal/query/dashboards.go`
       (`ROLE COLUMN LAW`). `dev lint` once.
-- [ ] 6. THE COMPARE'S MAINTAINER VIEW (zone G — THE PRODUCT CHANGE:
+- [x] 6. THE COMPARE'S MAINTAINER VIEW (zone G — THE PRODUCT CHANGE:
       `internal/query/compare.go`; `internal/server/it_compare_test.go`
       read, no edit expected). R7: under `showHidden` `compareRows`
       drops the `is_latest` filter and the MAX(seq) dedupe keeps the
@@ -105,10 +105,10 @@ hold).
       and every other leg; `internal/query`'s compare tests green
       (`./devtool test 'Compare' ./internal/query`). THE NAMED MUTANTS,
       each in a scratch copy and restored: M1 the filter restored for the
-      hidden view (`:369` red); M2 the filter dropped for the ORDINARY
-      view (`:361` red). The DONE note quotes the diff of the one
-      function. `dev lint` once.
-- [ ] 7. THE LIVENESS SIX (zone E:
+      hidden view (`:369` red); M2 the `is_latest` filter dropped for the ORDINARY
+      view (`internal/query` reds, `compare_test.go:186`; the server IT is green).
+      The DONE note quotes the diff of the one function. `dev lint` once.
+- [x] 7. THE LIVENESS SIX (zone E:
       `internal/server/it_upload_lease_test.go`, `it_live_test.go`,
       `it_query_test.go`). R5: `sturdyLiveOpts`; `ageRunActivity`; the
       three shape tests on the sturdy set; the adversarial pair and the
@@ -122,7 +122,7 @@ hold).
       dropped (the heartbeat's live leg reds); `sweepExpiredLocked` a
       no-op (the expiry poll never sees 404); the `MaxJobs` check
       removed (`export B while A is live: want 429`). `dev lint` once.
-- [ ] 8. THE TWO RETIRED EXPECTATIONS (zone F:
+- [x] 8. THE TWO RETIRED EXPECTATIONS (zone F:
       `internal/server/it_triage_signature_test.go`,
       `it_defectview_s0_test.go`). R6b (opens now): the re-triage leg
       asserts `retriageStarted == false` and the count 3, the arithmetic
@@ -142,7 +142,7 @@ hold).
       (`the voided occurrence must pin to the survivor`); the pass
       restored after the commit and the flag true (red at the flag).
       `dev lint` once.
-- [ ] 9. THE WAITS (zone H: `internal/server/it_defectview_d0_test.go`,
+- [x] 9. THE WAITS (zone H: `internal/server/it_defectview_d0_test.go`,
       `it_triage_test.go`, `it_serverless_test.go`,
       `it_remoteimport_stream_test.go`, `it_test.go`). R8: `d0Settle`
       before every `d0Snapshot` bracket; the shared `eventually` bound
@@ -157,7 +157,7 @@ hold).
       a no-op (the first wait); the stored event's emission dropped (the
       second); a scratch test leaving a file in its env dir (the cleanup
       reds naming it). `dev lint` once.
-- [ ] 10. THE RECIPE AND THE DELTA (zone I: `justfile`; this change's
+- [x] 10. THE RECIPE AND THE DELTA (zone I: `justfile`; this change's
       `specs/ci-release/spec.md`). Section 6: `_check-committed-full`
       installs the web dependencies and builds the bundle right after
       the extract, before `go build ./...`; the preamble, its own recipe
@@ -175,7 +175,7 @@ hold).
       master's quiet-window re-read of T1 (task 11); `openspec validate
       --strict` valid; `bash scripts/check-vocabulary.sh` rc=0 on the
       staged paths.
-- [ ] 11. THE QUIET T1 RE-READ (the master's, in the quiet window; the
+- [x] 11. THE QUIET T1 RE-READ (the master's, in the quiet window; the
       committed tree after task 13's landing, or the lane's tree composed
       on the tip). The T1 record's method with the two new lines (the
       install and the bundle build in the extract): four shards, four
@@ -183,7 +183,7 @@ hold).
       the wall and the margins recorded. ORACLE: the T1 record of this
       change; a shard not `ok` is read and attributed before any
       further landing.
-- [ ] 12. THE CODE REVIEW (sonnet, fresh context, against the diff of
+- [x] 12. THE CODE REVIEW (sonnet, fresh context, against the diff of
       tasks 1 to 10 and this spec). It reads: R7's one function (the
       maintainer view widened, the ordinary view pinned by M2); R2's
       counter and TestMain's exit (a skipping binary with the bundle
@@ -194,7 +194,7 @@ hold).
       zones (seventeen test files, one product file, the recipe; nothing
       else); the mutants' logs; the vocabulary gate. Fix-first verdicts
       get a fix round, then a short re-read. ORACLE: the review record.
-- [ ] 13. THE MASTER LANDS (zone: strict pathspec — the seventeen test
+- [x] 13. THE MASTER LANDS (zone: strict pathspec — the seventeen test
       files by name, all under `internal/server/`:
       `it_orgs_tenancy_test.go`, `it_security_usercontent_test.go`,
       `export_test.go`, `baseline_db_test.go`,

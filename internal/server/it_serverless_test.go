@@ -91,36 +91,53 @@ func TestTusCrossInstanceRecovery(t *testing.T) {
 		return ok
 	})
 	// The staged bytes are spent (the fully-successful promote clears
-	// them — even across instances).
+	// them). That cleanup is DEFERRED on the one-connection pool, three
+	// writes after the row the wait above read: the absence is a state to
+	// wait for, never a fact to read in the same instant (openspec
+	// fix-server-red-set-2, R9 — the T1 read it before the removeStaged
+	// landed).
+	waitFor(t, 5*time.Second, "the staged bytes to be spent", func() bool {
+		_, err := os.Stat(filepath.Join(staging, "handstage0000000000000000000000001"))
+		return os.IsNotExist(err)
+	})
 	if _, err := os.Stat(filepath.Join(staging, "handstage0000000000000000000000001")); !os.IsNotExist(err) {
 		t.Errorf("staged data file still present after cross-instance recovery: %v", err)
 	}
 	// The event rode the shared outbox (visible on the SSE stream of ANY
-	// instance): attachment.stored via tus.
-	var via, typ string
-	var found bool
-	rows, err := e2.dbh.Read.Query(`SELECT event_type, payload FROM event_outbox ORDER BY id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var p string
-		if err := rows.Scan(&typ, &p); err != nil {
-			t.Fatal(err)
+	// instance): attachment.stored via tus — emitted in its own write after
+	// the attachment row (tusPlane.insertAttachment), so it too is a state
+	// to wait for (R9). The wait decodes exactly what the assertion reads.
+	tusStoredInOutbox := func() (via string, found bool) {
+		rows, err := e2.dbh.Read.Query(`SELECT event_type, payload FROM event_outbox ORDER BY id`)
+		if err != nil {
+			return "", false // a transient read error is a retry, never a verdict
 		}
-		if typ == events.AttachmentStored {
+		defer rows.Close()
+		for rows.Next() {
+			var typ, p string
+			if err := rows.Scan(&typ, &p); err != nil {
+				return "", false
+			}
+			if typ != events.AttachmentStored {
+				continue
+			}
 			var pl struct {
 				Via string `json:"via"`
 			}
 			if json.Unmarshal([]byte(p), &pl) == nil && pl.Via == "tus" {
-				via, found = pl.Via, true
+				return pl.Via, true
 			}
 		}
+		if err := rows.Err(); err != nil {
+			return "", false // a transient read error is a retry, never a verdict
+		}
+		return "", false
 	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("outbox events: %v", err)
-	}
+	waitFor(t, 5*time.Second, "attachment.stored (via tus) in the shared outbox", func() bool {
+		_, found := tusStoredInOutbox()
+		return found
+	})
+	via, found := tusStoredInOutbox()
 	if !found {
 		t.Errorf("no attachment.stored (via tus) event in the shared outbox after cross-instance recovery")
 	}

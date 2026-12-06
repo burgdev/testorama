@@ -17,9 +17,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/burgdev/testorama/internal/config"
 )
@@ -58,6 +60,68 @@ func (e *triageEnv) d0Snapshot(t *testing.T) map[string]string {
 	snap["checksum:defects"] = e.d0Checksum(t, "defects", "id")
 	snap["checksum:defect_occurrences"] = e.d0Checksum(t, "defect_occurrences", "defect_id, result_id")
 	return snap
+}
+
+// d0Settle lets the async planes go quiet BEFORE a d0Snapshot bracket
+// (openspec fix-server-red-set-2, R8). The snapshot counts the mutation
+// tables AND the event, outbox, consumer and audit planes, and the seeded
+// uploads drain asynchronously: taken right after the HTTP responses, two
+// brackets read the triage consumer's work in flight (the T1:
+// triage_suggestions 1 -> 2 and audit_log 2 -> 4 around the case-runs GET;
+// event_outbox 24 -> 25 around the previews — both green alone). THE
+// BRACKET IS NOT WEAKENED: it still compares everything; the settle only
+// waits for the planes to be idle first — (1) the triage consumer's
+// cursor (triage_consumer.last_event_id) at the tail of the stream it
+// tails (consumer.pollOnce reads the result.ingested rows past the
+// cursor), then (2) a steady probe: two whole snapshots one consumer
+// poll apart (60 ms) reading equal. The loop is bounded by the shared
+// eventually bound; a plane that never settles is a failure naming what
+// moved. A write the bracket's own request makes still lands inside the
+// bracket and reds it (the mutants: a case-runs audit row, a preview
+// outbox row).
+func (e *triageEnv) d0Settle(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(eventuallyBound)
+	for {
+		moved, ok := e.d0Quiet(t)
+		if ok {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the planes never settled before the bracket: %s", moved)
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+}
+
+// d0Quiet is one settle attempt: ok when the triage consumer has drained
+// its stream and two whole snapshots one consumer poll apart read equal;
+// else the reason (the backlog, or the tables that moved).
+func (e *triageEnv) d0Quiet(t *testing.T) (string, bool) {
+	t.Helper()
+	var pending int
+	if err := e.dbh.Read.QueryRow(
+		`SELECT COUNT(*) FROM event_outbox o WHERE o.event_type = 'result.ingested'
+		 AND o.id > COALESCE((SELECT last_event_id FROM triage_consumer WHERE id = 1), '')`).Scan(&pending); err != nil {
+		t.Fatalf("read the triage consumer's backlog: %v", err)
+	}
+	if pending > 0 {
+		return fmt.Sprintf("%d result.ingested event(s) still behind the triage consumer's cursor", pending), false
+	}
+	a := e.d0Snapshot(t)
+	time.Sleep(60 * time.Millisecond)
+	b := e.d0Snapshot(t)
+	var moved []string
+	for tbl, n := range a {
+		if b[tbl] != n {
+			moved = append(moved, fmt.Sprintf("%s %s -> %s", tbl, n, b[tbl]))
+		}
+	}
+	if len(moved) > 0 {
+		sort.Strings(moved)
+		return strings.Join(moved, ", ") + " (within one consumer poll of a drained cursor)", false
+	}
+	return "", true
 }
 
 // d0Checksum folds every column of every row into one sha256 digest.
@@ -346,6 +410,8 @@ func TestDefectD0PatternPreview(t *testing.T) {
 	// Narrow preview (the defect's own shape: message AND trace sides —
 	// an empty side is a wildcard, so a message-only pair would still
 	// broaden over the traceB suggestion): everything stays.
+	// The planes settle first (d0Settle, R8); the bracket is as it was.
+	e.d0Settle(t)
 	before := e.d0Snapshot(t)
 	code, pv := preview(map[string]any{
 		"message": `(?i)expected\s+ok\s+got\s+card_declined`, "trace": `shop\.spec\.ts:5`})
@@ -467,6 +533,9 @@ func TestDefectD0CaseRuns(t *testing.T) {
 	}
 	e.s0WaitOcc(t, defectID, 2)
 
+	// The planes settle first (d0Settle, R8): the seeded uploads have
+	// drained, so what the bracket reads is the GET's own work.
+	e.d0Settle(t)
 	beforeSnap := e.d0Snapshot(t)
 	code, cb := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/case-runs?runs=20", nil)
 	if code != 200 {

@@ -30,7 +30,7 @@ its cadence and a 750 ms TTL between two consecutive requests.
 | the matrices | TestForeignIDMatrixIT, TestSecurityTenancyMatrixPostgres | `:66`, `:91` | no seed for the opt-in route (R3) |
 | the walk | TestRBACRouteTableRoleColumns | `it_rbac_test.go:224` x6 | a literal `{project}` (R4) |
 | liveness | TestUploadLeaseBeginAndRefusalShapes, TestUploadLeaseStartedEvent, TestLeaseCarryingBatchStaysLive, TestLeaseOutlivesBatchQuietPeriods, TestHeartbeatKeepsTestRunAlive, TestExportJobLifecycle | `:46`, `:85`, `:139`, `:189`; `it_live_test.go:428`; `it_query_test.go:1247` | windows the load outlived (R5) |
-| retired expectations | TestDefectS0MergeAtomic, TestTriagePatternOverrideOwnershipE2E | `it_defectview_s0_test.go:557`; `it_triage_signature_test.go:262` | the owner's ruling of 2026-11-24 and the master's (A) (R6) |
+| retired expectations | TestDefectS0MergeAtomic, TestTriagePatternOverrideOwnershipE2E | `it_defectview_s0_test.go:557`; `it_triage_signature_test.go:262` | the owner's rulings of 2026-11-21 and 2026-11-24, completed by the master's (A) (R6) |
 | product | TestCompareAdversarialIT | `it_compare_test.go:369` | the hidden final attempt (R7) |
 | the waits, red in the T1 | TestDefectD0CaseRuns, TestTusCrossInstanceRecovery, TestRemoteImportStreamingBatches | `:480`; `it_serverless_test.go:96`; `it_remoteimport_stream_test.go:185` | R8, R9, R10 |
 | red on 12-05 only, green in the T1 | TestDefectD0PatternPreview, TestCSVExportStreamAndJob (fixed: R8, R11); TestTrackerWebhookFloodGuardE2E, TestTreeGroupMergedSourceNeverAppears (left: R12) | `:395`; `testing.go:1619` (the 12-05 battery) | R8, R11; R12 |
@@ -112,8 +112,9 @@ THE FIX: `fmSeeds.pluginID` (`fm-optin-plugin`), an `idOwner` entry, the body
 `{200, "autoMerge":false, "upsert: the switch is the CALLER project's own row keyed
 by plugin id — no B data"}`. One seed, both matrices.
 
-THE PIN: the completeness error gone; the probe fires (150 → 151), answers the
-documented 200, and the leak loop still reads its body.
+THE PIN: the completeness error gone; the probe resolves and answers the documented
+200 — the fired count stays 150, the unresolved probe was already counted — and the
+leak loop still reads its body.
 
 THE MUTANTS: M1 the seed removed — today's two lines. M2 (a scratch product copy)
 the handler refusing an unregistered id with 404 —
@@ -200,9 +201,9 @@ pin covers every merge. THE CAUSE (the dump): the target-patternless merge answe
 `detached: 1`; the source reads `occurrences: 0`, `matchSource: override`; the
 occurrence's owner is the survivor (`link_kind: match`, `occurrences: 1`).
 `voidDefectForMergeTx` PINS every match-kind occurrence to the survivor outright,
-every reason (95bde82b, 2026-11-24: "the human said 'these are one defect'"); the
+every reason (6f655c72, 2026-11-21, fix-suggestion-lifecycle's S1, the owner's registry model; 95bde82b moved it); the
 match stamp stays on the voided source by the snapshot law. The spec on the books
-(web-ui-defects, "Many defects land in one survivor", dd5ca973, 2026-11-20, never
+(web-ui-defects, "Many defects land in one survivor", 1ad33f6f, 2026-11-09, never
 amended) ruled "only a non-representable union (opposite wildcards, a patternless
 target) re-enters triage"; the test's leg ("it went back to triage", 2026-11-08) is
 its letter, and a test-only flip is silent drift (Hard rule 6). THE RULING (A): this
@@ -245,8 +246,9 @@ THE PIN: `TestCompareAdversarialIT` green at `:369`, its other legs untouched; t
 package's compare tests unchanged.
 
 THE MUTANTS: M1 the filter restored for the hidden view (today's code) — `:369` red.
-M2 (over-broad, a scratch copy) the filter dropped for the ORDINARY view — `:361`
-red (`hidden result must leave the base-only pair`).
+M2 (over-broad, a scratch copy) the `is_latest` filter dropped for the ORDINARY view:
+green in the server IT (`:363` pins the hidden predicate; on lawful data `is_latest` and
+MAX(seq) name one visible row), red in `internal/query` (`compare_test.go:186`, the hand row).
 
 ### R8 The snapshot brackets settle the planes first
 
@@ -341,7 +343,8 @@ No overlap with `fix-triage-followups` (`internal/triage`) or `fix-web-followups
   unedited; one `envTempDir` for every root is a ledger item, as is the env's close
   that waits for no plane.
 - `MergeDefects`' STALE DOC (NAMED, the micro queue): its head comment still says a
-  non-broadened merge's occurrences re-enter triage; the pin ended that (95bde82b).
+  non-broadened merge's occurrences re-enter triage; the pin ended that (6f655c72).
+- THE MERGE'S HIDDEN OCCURRENCES (NAMED, the ledger): the void loads only visible occurrences (`r.hidden = 0`, no hidden run), so a hidden one stays on the voided source; the delta's "every non-survivor's occurrences" speaks of the visible ones, and the same stale wording sits on `DefectMergeResult.Detached`'s json comment ("re-entered triage").
 - TIER 2 WITHOUT A BUNDLE (NAMED): `_ci` builds none, so CI's battery reads the
   absent notice and `requireWebBundle`'s CI branch fatals — a `ci-release` ruling
   for the ledger.

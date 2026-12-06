@@ -19,4 +19,12 @@ var (
 	// EnvBootCheck is TestMain's post-run check: an error when a boot
 	// through the wrapper found no schema outside the opt-out.
 	EnvBootCheck = envBootCheck
+	// ShellSkipCheck is TestMain's post-run check for the shell-reading
+	// tests (openspec fix-server-red-set-2, R2;
+	// it_security_usercontent_test.go, skipWithoutBundle): an error when
+	// the bundle is embedded and one skipped for want of it.
+	ShellSkipCheck = shellSkipCheck
+	// ShellSkipReport is the clause the counts' line carries for those
+	// skips when the bundle is absent (empty when it is embedded).
+	ShellSkipReport = shellSkipReport
 )

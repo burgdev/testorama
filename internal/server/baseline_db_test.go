@@ -33,7 +33,7 @@ import (
 )
 
 // TestMain lowers the password hash to bcrypt's floor for the whole
-// binary (R-B1, Z2's call), runs the post-run check, logs the env boot
+// binary (R-B1, Z2's call), runs the post-run checks, logs the env boot
 // counts, then removes the template's root before the exit. THE CHECK
 // (N1 of the round-4 review): outside the opt-out, a boot that found no
 // schema is a boot the copy did not serve, and the binary FAILS on one
@@ -42,6 +42,12 @@ import (
 // shard's log: the green `ok` line itself is the proof of zero fresh
 // boots. A root the binary failed to remove is its failure too: a zero
 // exit code becomes one.
+//
+// THE SECOND CHECK (openspec fix-server-red-set-2, R2): a shell-reading
+// test that SKIPPED in a binary which carries the web bundle hid a
+// regression of the built product — the binary fails on one, naming the
+// tests. The bundle ABSENT, such a skip is lawful (nothing to read) and
+// the counts' line says how many there were: the absence is never silent.
 func TestMain(m *testing.M) {
 	restoreCost := auth.SetPasswordCostForTest(bcrypt.MinCost)
 	code := m.Run()
@@ -52,7 +58,13 @@ func TestMain(m *testing.M) {
 			code = 1
 		}
 	}
-	fmt.Println(server.EnvBootReport())
+	if err := server.ShellSkipCheck(); err != nil {
+		fmt.Fprintln(os.Stderr, "web bundle: "+err.Error())
+		if code == 0 {
+			code = 1
+		}
+	}
+	fmt.Println(server.EnvBootReport() + server.ShellSkipReport())
 	if err := dbtemplate.Remove(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		if code == 0 {

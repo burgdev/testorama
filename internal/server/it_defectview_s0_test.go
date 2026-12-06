@@ -552,16 +552,30 @@ func TestDefectS0MergeAtomic(t *testing.T) {
 	if mstr(t, tgtOut, "matchSource") != "computed" || tgtOut["patternOverride"] != nil {
 		t.Fatalf("patternless target must stay computed and un-overridden: %v", tgtOut)
 	}
-	// The source's occurrence did NOT re-attach to the patternless
-	// target (nothing can attach to it) — it went back to triage.
-	eventually(t, "src2's occurrence re-enters the queue", func() bool {
-		for _, s := range e.queueSuggestions(t, "open") {
-			if strings.Contains(mstr(t, s, "sampleMessage"), "EXPIRED_CARD") {
-				return true
-			}
+	// THE PIN (the owner's ruling of 2026-11-24, 95bde82b — "the human said
+	// 'these are one defect'"; web-ui-defects "The registry bulk MERGE
+	// verb", its THEN amended to this law by fix-server-red-set-2 under
+	// the master's ruling (A), R6a): a non-representable union PINS the
+	// source's occurrences to the survivor just the same. Nothing
+	// broadened (the target stays computed, above) and nothing re-enters
+	// triage — the leg this test used to wait for was the retired
+	// expectation. The merge detaches the source's one occurrence and
+	// lands it on the survivor, in the one transaction: synchronous, so
+	// every assertion here reads at once.
+	if n := int(mnum(t, tpRes, "detached")); n != 1 {
+		t.Fatalf("the patternless merge must detach the source's one occurrence to pin it: detached %d, want 1 (%v)", n, tpRes)
+	}
+	if e.s0OccCount(t, src2) != 0 {
+		t.Fatalf("the voided source must be empty: %d occurrence(s) left on %s", e.s0OccCount(t, src2), src2)
+	}
+	if n := e.s0OccCount(t, hand2); n != 1 {
+		t.Fatalf("the voided occurrence must pin to the survivor: %s carries %d, want the one pinned row", hand2, n)
+	}
+	for _, s := range e.queueSuggestions(t, "open") {
+		if strings.Contains(mstr(t, s, "sampleMessage"), "EXPIRED_CARD") {
+			t.Fatalf("the voided occurrence must pin to the survivor, never re-enter triage — an open suggestion carries its shape: %v", s)
 		}
-		return false
-	})
+	}
 
 	// already-covered, the honest shape: a target whose override EQUALS
 	// the source's generated pair (the union is the target's own pair —

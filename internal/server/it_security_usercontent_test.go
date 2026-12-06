@@ -31,6 +31,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -41,6 +42,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -49,6 +51,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/web"
 )
 
 const (
@@ -762,12 +765,91 @@ func TestSecurityUserContentHEADAndListing(t *testing.T) {
 	}
 }
 
+// --- the built product's gate (openspec fix-server-red-set-2, R2) ------------------
+
+// THE LAW: a test that reads the BUILT product — the served bytes of the
+// SPA or the viewer shell — SHALL skip, by a named reason, when its
+// binary was compiled WITHOUT it, and SHALL never skip when its binary
+// was compiled WITH it. The bundle is embedded at COMPILE time through
+// the bridge file `just web build` generates (web/distembed_gen.go;
+// web.Built() is false without it): a `git archive` extract — the
+// committed-tree battery's copy — carries none, and every shell path
+// answers the not-built notice, whose CSP is the baseline WITHOUT the
+// extras (uiBaseCSP; only the built bundle's path adds them, uiCSPWith).
+// The T1 read exactly that as five red CSP lines.
+//
+// The skip is COUNTED, by test (the env-boot counters' road, through
+// export_test.go): TestMain FAILS a binary in which the bundle IS
+// embedded and a shell-reading test skipped — a skip may stand only
+// where there is nothing to read — and, the bundle absent, the counts'
+// line carries the count. One gate for every shell-reading test to come:
+// the three older `!web.Built()` skips and requireWebBundle's stay as
+// they are (the micro queue).
+var (
+	shellSkipMu sync.Mutex
+	shellSkips  = map[string]int{} // test name -> skips for want of the bundle
+)
+
+// skipWithoutBundle is the one road for a test that reads the built
+// shells: a no-op in a binary that carries the bundle; else one counted
+// skip, by the named reason, naming the remedy.
+func skipWithoutBundle(t *testing.T) {
+	t.Helper()
+	if web.Built() {
+		return
+	}
+	shellSkipMu.Lock()
+	shellSkips[t.Name()]++
+	shellSkipMu.Unlock()
+	t.Skip("web-dist-not-embedded: this test reads the built SPA/viewer shell and the binary was compiled without it (no web/distembed_gen.go); run `just web build` before the battery to pin the committed product")
+}
+
+// shellSkipCheck is TestMain's post-run check (the env-boot check's
+// twin): the bundle embedded and a shell-reading test skipped is a
+// regression the skip hid, and the binary fails on one, naming the tests.
+func shellSkipCheck() error {
+	if !web.Built() {
+		return nil
+	}
+	shellSkipMu.Lock()
+	defer shellSkipMu.Unlock()
+	if len(shellSkips) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(shellSkips))
+	for name, n := range shellSkips {
+		names = append(names, fmt.Sprintf("%s x%d", name, n))
+	}
+	sort.Strings(names)
+	return fmt.Errorf("shell-reading test skipped with the bundle embedded (%s): the bundle this binary carries went unread — a skip may stand only where there is none; check the test's gate", strings.Join(names, ", "))
+}
+
+// shellSkipReport is the clause TestMain appends to the counts' line:
+// the skip count when the bundle is absent (the absence is then visible
+// wherever the line is), nothing when it is embedded.
+func shellSkipReport() string {
+	if web.Built() {
+		return ""
+	}
+	shellSkipMu.Lock()
+	n := 0
+	for _, c := range shellSkips {
+		n += c
+	}
+	shellSkipMu.Unlock()
+	return fmt.Sprintf("; shell-reading skips %d — web bundle ABSENT (web-dist-not-embedded)", n)
+}
+
 // TestSecurityUserContentCSPExtras: with the domain ON the shell CSPs
 // admit the content origin (img-src, connect-src, frame-src on the SPA
 // shell; img-src, connect-src on the viewer shell) so the redirect seam
-// stays usable; every extra is the EXACT origin, never a wildcard.
+// stays usable; every extra is the EXACT origin, never a wildcard. The
+// test reads the BUILT shells (R2): in a binary compiled without the
+// bundle it skips by the named reason instead of reading the not-built
+// notice's baseline CSP.
 func TestSecurityUserContentCSPExtras(t *testing.T) {
 	t.Parallel()
+	skipWithoutBundle(t)
 	e := ucBoot(t, func(cfg *config.Config) {
 		cfg.UserContentDomain, cfg.KeyPepper = ucDomain, ucPepper
 	})
