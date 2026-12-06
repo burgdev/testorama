@@ -525,6 +525,11 @@ func (s *Service) runGroupsCore(ctx context.Context, org, project, where string,
 			Message: "at most 3 group_by keys are supported"}
 	}
 	var ctes []string
+	// cteNames carries each CTE's DECLARED name beside its body: a
+	// builtin key makes no CTE, so the slice position and the key index
+	// diverge past any column level (fix-grouped-cte-join — the join
+	// used to read g0, g1 by position and named tables never declared).
+	var cteNames []string
 	var cteArgs []any
 	sels := make([]string, 0, len(keys)+1)
 	groupByCols := make([]string, 0, len(keys))
@@ -544,6 +549,7 @@ func (s *Service) runGroupsCore(ctx context.Context, org, project, where string,
 					JOIN result_labels rl ON rl.label_id = lv.id
 					JOIN test_results r ON r.rid = rl.result_rid
 					WHERE lv.project_id = ? AND lv.kind = ? AND r.is_latest = 1 AND r.hidden = 0)`, i))
+			cteNames = append(cteNames, fmt.Sprintf("g%d", i))
 			cteArgs = append(cteArgs, project, kind)
 			sels = append(sels, fmt.Sprintf("g%d.value AS gv%d", i, i))
 			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
@@ -558,6 +564,7 @@ func (s *Service) runGroupsCore(ctx context.Context, org, project, where string,
 			}
 			ctes = append(ctes, fmt.Sprintf(
 				"g%d AS (SELECT DISTINCT testrun_id, value FROM testrun_properties WHERE key = ?)", i))
+			cteNames = append(cteNames, fmt.Sprintf("g%d", i))
 			cteArgs = append(cteArgs, propKey)
 			sels = append(sels, fmt.Sprintf("g%d.value AS gv%d", i, i))
 			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
@@ -569,8 +576,8 @@ func (s *Service) runGroupsCore(ctx context.Context, org, project, where string,
 	// gcols projects the group value next to the testRun columns.
 	gsel := strings.Join(sels, ", ")
 	base := "SELECT l.*, " + gsel + " FROM testruns l"
-	for i := range ctes {
-		base += fmt.Sprintf(" JOIN g%d ON g%d.testrun_id = l.id", i, i)
+	for _, name := range cteNames {
+		base += fmt.Sprintf(" JOIN %s ON %s.testrun_id = l.id", name, name)
 	}
 	base += " WHERE " + where
 	cteSQL := strings.Join(ctes, ", ")
