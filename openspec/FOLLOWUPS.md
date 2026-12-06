@@ -9334,3 +9334,36 @@ vocabulary gate and the docs build green. SHEETS under
 tooltip by hover and by tap, the board). OPENED: the combined re-check R3
 (fallback; opus's re-confirmation owed at 00:00). The implementer parked.
 FOUR LANES.
+
+## The parity's code review: FIX-FIRST, two high (22:10 by the box clock, 2026-12-06)
+
+`unify-defects-runs-anatomy` code review R1 (fallback, GLM; the record
+`_work/briefs/code-review-unify-defects-runs-anatomy.round1.md`): FIX-FIRST:
+7 findings (2 HIGH, 2 MEDIUM, 3 LOW) and 4 VERBATIM-TRIVIAL; 3 rulings for
+the master; 4 remains before landing. F1 (HIGH): `DefectsView.vue`'s
+`trueUp()` takes the load token before `liveLoad` sees `walking`, so a
+`defect.created` frame firing mid-walk drops the walk's landing:
+`walking` stays true, the count line reads "loading 25 of 60" for good,
+pages never land, live updates die (proven by a scratch; the two-line fix
+proven green; no pin covers it). F2 (HIGH): `mobileDefectsComments.e2e.ts`
+pins the RETIRED STACK: red on the clean build (a third stack pin M8 never
+named: retire by name, replace). F3 (MEDIUM): the group row's toggle 24 px
+high on touch (was 36 full-row; the lane's own manifest measured it). F4
+(MEDIUM): a disabled tab in the new More menu loses its describedby
+reason. F5 and F6 (LOW): the Select verb's pressed state cannot un-press;
+a dead tail in the Q5 spec. GATES RE-RUN: the lane's record honest (972
+passed, lint 0); a clean sample 276 passed; FIFTEEN jsdom mutants every one
+red (Q1 twice, Show-as-table, the URL Group by twice, D18's refresh law
+alone and the posture alone, walk-off, L30's arm, the Overview verb, the
+Select verb twice, the one-row head twice, Q4's tabs, TorSheet's title
+thrice); the 44 px floor's journeys red on the mutant and green on the
+clean build; the zone's three journeys: 5 passed, 1 failed (F2). RULINGS
+ASKED OF THE MASTER: the sheet's back, pager and triage verbs under 44 px
+at 390 (the lane's note 2); the menu trigger 26 wide; the facts leaving
+without an ellipsis. REMAINS: P14 (b)'s sweeps, the examples-huge cells,
+a cell reading, a scratch probe to delete. PROCESS NOTE: the lane's gates
+ran through raw pnpm, not the devtool (the devtool's web vitest takes no
+file filter: the known gap, the micro's item). THE MASTER'S RULINGS: the
+44 px floor is a law for every registry control: the sheet's verbs and the
+menu trigger are the fix round's; the facts' ellipsis too if one rule.
+THE FIX ROUND waits for the UI verdict (A10).
