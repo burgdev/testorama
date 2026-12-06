@@ -7589,3 +7589,31 @@ in flight; fix-web-followups lands first): the bug's fix opens at the
 first freed slot, before the parity change (a reported bug outranks a
 consistency design). Six lanes at once now (the cap): no dispatch until
 one finishes.
+
+## The Go side's spec fix round landed; the dashboards' spec FIX-FIRST (2026-12-06, $T by the box clock)
+
+`fix-triage-followups` fix round (fallback lane 9af81dde): all nine
+applied plus one edit the master accepted (section 8's open bullet made
+accurate): landed `0ca084da` (design 400 lines): `ClearPatternOverride`
+in all five places; `RevokePluginRule` ruled NOT LAWFUL by reading (the
+revoke takes D first; attach's bump is conditional on `wrote`: every
+attach that waits on P holds D); the scan follows `beginPatternSaveTx`
+with a fewer-than-eight guard against the vacuous green; the SHARED
+paragraph for openapi.go in both terms. OWED: its R2 (fallback).
+`improve-dashboards` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-improve-dashboards.round1.md`): FIX-FIRST, 11
+LOGIC and 13 EDITORIAL, every item with grep-able text. WHAT HELD: both
+defects real (the compact law never reaching the charts; the silent
+top=10); the probe identical for every row; the forms' exclusions sound;
+UniversalTransition exported at echarts 6.1.0. THE LOGIC DEFECTS: the
+`chart_forms` value would pass the server's 4 KiB `maxSettingValue` at
+about sixty switched widgets; a level not removable on a board with a
+document grouping; the label strip cutting mid-word; a result linked by
+two defects double-counted by the badge batch (unpinned); two existing
+requirements contradicted with no MODIFIED block; a nested band
+truncated; the chip's picker carrying the gallery; the zones (the
+OpenAPI golden outside DASH-S, openapi.go and the docs and two visual
+baselines shared without the order, `DashboardRuntime.vue` ownerless);
+the trigger's reveal below 1024; pin 8's empty `?group_by=`. THE FIX
+ROUND is running; THE ORDER RULED: fix-web-followups lands first, the
+dashboards' waves 2 to 4 rebase.
