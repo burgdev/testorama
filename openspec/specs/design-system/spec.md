@@ -1414,3 +1414,75 @@ line.
   listener of its own
 - **THEN** no warning is logged
 
+### Requirement: Grouping levels are one primitive
+
+Every surface that groups test runs by a dimension (the board's filter bar and the Test runs list) SHALL render its grouping through ONE `TorGroupLevels` primitive placed in its `TorFilterBar` quick slot: the "Group by" label, one chip per level (at most three) joined by a muted `›`, an add-level button (at three levels it opens the gallery and the star alone, no dimension), and a remove button beside every chip's pick button as its sibling (never nested). Each chip SHALL re-pick its own level through `TorGroupByPicker`. A chip's picker SHALL list dimensions only (its "No grouping" row removes the level); the add-level picker alone SHALL carry the gallery and the star, and a gallery pick SHALL replace the whole level list. The chips SHALL wear the filter geometry (`--tor-filter-token-h` 24, radius 6) and the starred quick chips `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under a coarse pointer the pick, remove and add-level buttons SHALL wear the shared `.tor-hit` extension (the 44px coarse hit floor). The URL state SHALL stay `?group_by=` with the levels comma-joined in order. At zero levels the control SHALL read "Group by: None" in the anatomy's copy law, its accessible name alike.
+
+#### Scenario: Adding a second level
+
+- **WHEN** the viewer presses the add-level button and picks `env.os` while the grouping is `verdict`
+- **THEN** the chips read `verdict › env.os`, the URL carries `group_by=verdict,env.os`, and every grouped surface re-buckets
+
+#### Scenario: A repeated dimension moves
+
+- **WHEN** the viewer adds `verdict` as a level while `verdict` is already level 1
+- **THEN** `verdict` moves to the new position and appears once
+
+#### Scenario: A chip re-picks its own level
+
+- **WHEN** the viewer picks `lifecycle` on the chip of level 1 while the grouping is `verdict › env.os`
+- **THEN** the chips read `lifecycle › env.os` — the slot is replaced and the count unchanged, at one, two and three levels alike; a dimension already at another level moves instead
+
+#### Scenario: The fourth level is not offered
+
+- **WHEN** three levels are set
+- **THEN** the add-level button, labelled "Grouping gallery", opens the gallery and the star with no dimension row, and the three-level list can be starred
+
+#### Scenario: The levels reorder by keyboard
+
+- **WHEN** the grouping is `verdict,env.os`, focus sits on the second chip and the viewer presses Alt+Left
+- **THEN** the chips read `env.os › verdict` and the URL carries `group_by=env.os,verdict`
+
+#### Scenario: Clearing in one click
+
+- **WHEN** the viewer presses the remove button of the only level's chip on the Test runs list
+- **THEN** the control reads "Group by: None" (the anatomy's copy law) and the URL carries no `group_by`
+
+### Requirement: The chart form switch pattern
+
+Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `charts` glyph and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). The trigger and the `...` menu SHALL share one reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024 (no hover on touch). Under a coarse pointer the trigger and the `...` menu button SHALL wear `.tor-hit`. No new icon SHALL be registered for a chart form. A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.
+
+#### Scenario: Switching by keyboard alone
+
+- **WHEN** a keyboard user tabs into a verdict trend widget, opens the form trigger with Enter and picks Lines with the arrows and Enter
+- **THEN** the widget re-renders as lines, focus returns to the trigger, and the preference is saved without a Save button
+
+#### Scenario: The wall keeps the author's forms
+
+- **WHEN** the board renders under `?nav=0&tv=1`
+- **THEN** no form trigger renders and every widget shows its document's form (else its family default), whatever the viewer stored
+
+#### Scenario: The builder offers no switch
+
+- **WHEN** the board renders in edit mode
+- **THEN** no form trigger renders, and the widget config panel's Form select sets the document's form
+
+#### Scenario: An overridden widget says so
+
+- **WHEN** a viewer's stored form for a widget differs from the board document's
+- **THEN** the widget's header carries the mark "your view: <form>" without any hover
+
+### Requirement: Status is never color-alone in any chart form
+
+Line, step and area forms SHALL pair every status series with a distinct symbol (failed triangle, broken diamond, passed circle, skipped rect, unknown pin), symbols always shown, and SHALL show the legend unless the tile budget hides it, in which case the tooltip names every series. The table form SHALL print the status word in its column headers. Status hues SHALL stay the chart status palette and non-status series the categorical palette.
+
+#### Scenario: A line trend in grayscale
+
+- **WHEN** a verdict trend renders as Lines and is viewed without color
+- **THEN** each status series is still told apart by its symbol and its legend entry
+
+#### Scenario: The table form names statuses
+
+- **WHEN** a verdict trend renders as Table
+- **THEN** its status columns are headed by the status words and the table scrolls inside the widget body, never the page
+

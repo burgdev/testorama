@@ -9419,3 +9419,47 @@ MASTER'S at the composed tree: the change's ARCHIVE follows that refresh.
 EIGHT CHANGES' CODE LANDED TODAY. In flight (two landed-pending:
 improve-dashboards in its re-check R3, unify-defects-runs-anatomy in its
 UI review). OWED: opus's re-confirmations at 00:03.
+
+## LANDED: improve-dashboards (23:01 by the box clock, 2026-12-06)
+
+THE OWNER'S WORDS, verbatim: "Improve dashboards. More flexible, better/faster
+grouping. E.g. change graph between lines and bars or therrs" [others].
+ANSWERED: one commit as the bot (the lanes' tree at af19692f by strict
+pathspec, forty-four files: three fix rounds, two spec review rounds, a
+combined re-check R2 and R3; with the re-check's folds): (1) FLEXIBLE
+GROUPING: the level chips `TorGroupLevels` up to the server's three
+levels, a fresh dimension replacing its slot and a used one moving,
+keyboard reorder, starred groupings as quick chips, a Recent section, a
+per-board default grouping, the `+` always rendered as the gallery's door
+at three levels, the picker reading "Group by: None"; (2) FASTER: the
+badge batch probes for a resolved defect after the page's oldest finish
+and never reads test_results when there is none (78 to 101 ms to 5 to 7
+ms on the measured page; the driven read from the defects through
+`defect_links`' primary key), the buckets' `parts` and the band-aware
+limit, the expand bounded to ten rows with "Show n more" and a one-in-
+flight prefetch, `top` only from the URL; (3) CHARTS: every widget's
+family forms on each axis (bars, horizontal bars, lines, area, steps, 100
+percent, donut, table), a per-widget form trigger with a popover menu by
+keyboard, the morph by UniversalTransition, the author's default in the
+document and the viewer's switch the account preference `chart_forms`
+(read only where the trigger renders, under the 4 KiB setting cap), Reset
+on a "your view" mark; the compact law reaching the board's charts; the
+two-ring pie and every legend one bounded row with built tooltips; the
+KPI as-of line. THE RE-CHECK R3 (fallback, GLM; the record
+`_work/briefs/recheck-improve-dashboards.round3.md`): APPROVED: N1 to N4,
+M1 and the folds S1 to S5 hold live; 24 of 26 mutants red (the two
+survivors pin gaps, both pins folded by the master and green); the
+Postgres badge test a real pass on postgres:17. THE COMMITTED-TREE CHECK:
+the badge probe and the grouping pins on both engines ok with NO skip;
+eight spec files 134 passed; web lint 0; `just lint` 0; the docs build
+green; the vocabulary gate 0. ARCHIVED `2026-12-06-improve-dashboards`
+(four deltas). OWED ON THE COMPOSED TREE: the board and runs keyView
+baselines refreshed once (the one visual run); the six two-level orders
+answered 200 on the demo (curl at the landing: below); a DevTools trace of
+the expand at a quiet window (design 9's condition folded to the
+measurements that exist). SEEDED (the proposal's Deferred list, twelve
+items for the full UI review, incl. the marks at their floor and the
+repeated compact key). ROUTED: `speed-badge-driven-read-sqlite` (the
+SQLite hit path 319 to 623 ms with a defect closed). OWED: opus's
+re-confirmation of the day's fallback verdicts at 00:03. NINE CHANGES'
+CODE LANDED TODAY.
