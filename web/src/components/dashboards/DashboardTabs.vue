@@ -10,6 +10,14 @@
  * focused tab (persisting to the caller's tab list). Middle-click and
  * cmd-click open new tabs (plain anchors with real hrefs; the click
  * handler only intercepts plain left clicks for router navigation).
+ * THE TABLIST OWNS TABS ONLY (fix-dashboards-tabs-a11y R1/R2): the strip
+ * row carries no role; the scroller (a div) holds the tablist — the
+ * APG's anchor-tabs shape, ul[role=tablist] > li[role=presentation] >
+ * a[role=tab], `display: contents` so its tabs are the scroller's flex
+ * items — and the right cluster is the scroller's sibling, outside it.
+ * The active tab's ⋯ renders outside the tablist too, as its sibling,
+ * placed after its tab by flex `order` (its box unchanged); a tablist
+ * may own tabs and nothing else (axe aria-required-children).
  *
  * Marks: the DEFAULT board carries a muted home glyph and always leads;
  * personal boards carry a "me" person glyph (a glyph, never a hue).
@@ -240,6 +248,17 @@ const visibleRows = computed(() => {
   if (onBoard.value && ai >= rows.length) rows.push(allRows.value[ai])
   return rows
 })
+
+/** the active tab's row IN THE STRIP (null when the active board has no
+ *  tab: off a board route, or a board the user unpinned) — the ⋯'s owner.
+ *  The ⋯ sits OUTSIDE the tablist (a tablist owns tabs only), a sibling
+ *  placed after its tab by flex `order`: the slots stand at 2i, so the
+ *  ⋯ at 2i+1 lands between its tab and the next (fix-dashboards-tabs-a11y
+ *  R2; the tablist is `display: contents`, so the ⋯ and the tabs share
+ *  the scroller's flex row) */
+const activeTabIndex = computed(() => visibleRows.value.findIndex((r) => r.id === activeId.value))
+const activeTabRow = computed<Row | null>(() => (activeTabIndex.value >= 0 ? visibleRows.value[activeTabIndex.value] : null))
+const menuOrder = computed(() => 2 * activeTabIndex.value + 1)
 
 function tabHref(id: string): string {
   return router.resolve({ name: 'board', params: { ...projectParams(props.project), dashboardId: id } }).href
@@ -713,7 +732,7 @@ defineExpose({
         data-testid="dashboard-more-trigger"
         :aria-expanded="sheetOpen"
         aria-haspopup="dialog"
-        :aria-label="sheetOpen ? 'Close more dashboard tools' : 'Open more dashboard tools (boards, auto-refresh, fullscreen)'"
+        :aria-label="sheetOpen ? `More ${everyRow.length}: close the dashboard tools` : `More ${everyRow.length}: open the dashboard tools (boards, auto-refresh, fullscreen)`"
         @click="sheetOpen = !sheetOpen"
       >
         <TorIcon
@@ -731,74 +750,87 @@ defineExpose({
       v-else
       ref="stripEl"
       class="dtabs"
-      role="tablist"
-      aria-label="Project dashboards"
       data-testid="dashboard-tabs"
     >
-      <ul
+      <!-- the scroller (a div: the measured prefix's container, the narrow
+           scroll-fade's scroller; no role, no list) holds the tablist and,
+           after it, the active tab's ⋯ — both its flex items (the tablist
+           is display: contents); the right cluster is its sibling -->
+      <div
         ref="listEl"
         class="dtabs-list"
         :class="{ scroll: narrow }"
         :data-scroll="narrow ? listFade : undefined"
       >
-        <li
-          v-for="(t, i) in visibleRows"
-          :key="t.id"
-          role="presentation"
-          class="dtab-slot"
-          :class="{
-            active: t.id === activeId,
-            default: t.id === defaultId,
-            'drop-before': drag && drag.over === i && drag.index !== i,
-          }"
+        <ul
+          class="dtabs-tablist"
+          role="tablist"
+          aria-label="Project dashboards"
         >
-          <a
-            :ref="collectAnchor"
-            :href="tabHref(t.id)"
-            class="tor-ring-inset"
-            role="tab"
-            draggable="false"
-            :aria-selected="t.id === activeId && onBoard ? 'true' : 'false'"
-            :aria-label="tabAria(t)"
-            :tabindex="(onBoard && t.id === activeId) || (!activeInStrip && i === 0) ? 0 : -1"
-            :data-testid="`tab-${t.id}`"
-            :style="drag && drag.id === t.id ? { transform: `translateX(${drag.dx}px)` } : undefined"
-            @click="onTabClick($event, t.id)"
-            @keydown="onTabKeydown($event, t, i)"
-            @contextmenu.prevent="openMenu(t, $event)"
-            @pointerdown="onPointerDown($event, t, i)"
+          <li
+            v-for="(t, i) in visibleRows"
+            :key="t.id"
+            role="presentation"
+            class="dtab-slot"
+            :class="{
+              active: t.id === activeId,
+              default: t.id === defaultId,
+              'drop-before': drag && drag.over === i && drag.index !== i,
+            }"
+            :style="{ order: 2 * i }"
           >
-            <TorIcon
-              v-if="t.id === defaultId"
-              name="home"
-              :size="12"
-              class="mark"
-              aria-hidden="true"
-            />
-            <span class="tname">{{ t.name }}</span>
-            <TorIcon
-              v-if="t.scope === 'personal'"
-              name="user"
-              :size="12"
-              class="mark me"
-              aria-hidden="true"
-            />
-          </a>
-          <button
-            v-if="t.id === activeId && onBoard"
-            class="dtab-menu"
-            type="button"
-            :aria-label="`Actions for ${t.name}`"
-            :data-testid="`tab-menu-${t.id}`"
-            @click.stop="openMenu(t, $event)"
-          >
-            <TorIcon
-              name="more"
-              :size="14"
-            />
-          </button>
-        </li>
-      </ul>
+            <a
+              :ref="collectAnchor"
+              :href="tabHref(t.id)"
+              class="tor-ring-inset"
+              role="tab"
+              draggable="false"
+              :aria-selected="t.id === activeId && onBoard ? 'true' : 'false'"
+              :aria-label="tabAria(t)"
+              :tabindex="(onBoard && t.id === activeId) || (!activeInStrip && i === 0) ? 0 : -1"
+              :data-testid="`tab-${t.id}`"
+              :style="drag && drag.id === t.id ? { transform: `translateX(${drag.dx}px)` } : undefined"
+              @click="onTabClick($event, t.id)"
+              @keydown="onTabKeydown($event, t, i)"
+              @contextmenu.prevent="openMenu(t, $event)"
+              @pointerdown="onPointerDown($event, t, i)"
+            >
+              <TorIcon
+                v-if="t.id === defaultId"
+                name="home"
+                :size="12"
+                class="mark"
+                aria-hidden="true"
+              />
+              <span class="tname">{{ t.name }}</span>
+              <TorIcon
+                v-if="t.scope === 'personal'"
+                name="user"
+                :size="12"
+                class="mark me"
+                aria-hidden="true"
+              />
+            </a>
+          </li>
+        </ul>
+        <!-- the active tab's ⋯ (its context menu's trigger): OUTSIDE the
+             tablist (a tablist owns tabs only), the tablist's next sibling,
+             placed right after its tab by `order` (view mode, as before) -->
+        <button
+          v-if="activeTabRow && onBoard"
+          class="dtab-menu"
+          type="button"
+          :style="{ order: menuOrder }"
+          :aria-label="`Actions for ${activeTabRow.name}`"
+          :data-testid="`tab-menu-${activeTabRow.id}`"
+          @click.stop="openMenu(activeTabRow, $event)"
+        >
+          <TorIcon
+            name="more"
+            :size="14"
+          />
+        </button>
+      </div>
 
       <div class="right">
         <!-- the ⟳ refresh control (§5.1): the choice rides ?refresh= so
@@ -1176,7 +1208,6 @@ defineExpose({
   padding-bottom: 1px;
 }
 .dtabs-list {
-  list-style: none;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1186,6 +1217,16 @@ defineExpose({
   overflow: hidden;
   flex: 1;
   white-space: nowrap;
+}
+/* the tablist owns tabs only (fix-dashboards-tabs-a11y R1): the APG's
+ * anchor-tabs shape inside the scroller, `display: contents` so its
+ * slots are the scroller's own flex items (same gap, same slots); the
+ * list resets stay as the fallback should a browser ever give it a box */
+.dtabs-tablist {
+  display: contents;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 /* NARROW (R4, §2.4 "tab strip scroll-fade"): every pinned tab
  * renders and the strip scrolls — bar hidden, the data-scroll edge
@@ -1391,14 +1432,19 @@ a[role='tab'][aria-selected='true']::after {
   opacity: 0.75;
 }
 /* M12 (fix-status-contrast): the ⋮ action gets a 24px minimum HIT
- * area (WCAG 2.5.8) — padding grows the box, the icon never does */
+ * area (WCAG 2.5.8) — padding grows the box, the icon never does.
+ * A flex item of the scroller (R2: outside the tablist, placed after its
+ * tab by order): the scroller's 4px gap less 3, so it sits 1px after
+ * the tab exactly as it did inside the slot; `flex: none` keeps the 24px
+ * box when the scroller overflows at narrow, as the slots do */
 .dtab-menu {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   width: 24px;
   height: 24px;
-  margin-left: 1px;
+  margin-left: -3px;
   border: 0;
   border-radius: var(--tor-radius-control);
   background: none;

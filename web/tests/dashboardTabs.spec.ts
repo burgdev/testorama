@@ -2,7 +2,11 @@
  * DashboardTabs (add-dashboard-refactoring §2.2, slice B): the a11y
  * contract and the interaction laws of the quick-access strip:
  *
- *   - role=tablist / role=tab / aria-selected on the active board only
+ *   - role=tablist / role=tab / aria-selected on the active board only;
+ *     the tablist owns TABS ONLY (fix-dashboards-tabs-a11y): the strip row
+ *     carries no role, the scroller and the right cluster lie outside the
+ *     tablist, the active tab's ⋯ is its sibling placed by flex order, and
+ *     the compact More trigger's name holds its visible text
  *   - arrow keys MOVE focus (roving tabindex); Enter opens (the anchor's
  *     own default); Alt+ArrowLeft/Right REORDERS and persists the order
  *     to the caller's tab list (the `dashboards` user pref)
@@ -147,8 +151,13 @@ async function awaitPrefsPut(what: string, body: unknown) {
 describe('the tablist a11y contract (§2.2)', () => {
   it('renders role=tablist > role=tab with aria-selected ONLY on the active board', async () => {
     const w = await mountTabs({ projectDefault: 'p1' })
+    // fix-dashboards-tabs-a11y: the role lives on the tablist INSIDE the
+    // strip row (the row itself carries none)
     const strip = w.find('[data-testid="dashboard-tabs"]')
-    expect(strip.attributes('role')).toBe('tablist')
+    const tablist = w.find('[role="tablist"]')
+    expect(tablist.exists()).toBe(true)
+    expect(strip.element.contains(tablist.element)).toBe(true)
+    expect(tablist.attributes('aria-label')).toBe('Project dashboards')
     const tabs = w.findAll('[role="tab"]')
     expect(tabs).toHaveLength(3)
     expect(tabs[0].attributes('aria-selected')).toBe('true')
@@ -563,5 +572,239 @@ describe('E2 (fix-ux-escalations): the chips yield to the h1 on board routes at 
     expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
     expect(w.find('.dtabs-list').exists()).toBe(true)
     w.unmount()
+  })
+})
+
+// ── fix-dashboards-tabs-a11y: the tablist owns tabs only (design 3) ──────
+// The pins read the accessibility tree the way axe does: a role is the
+// explicit `role` attribute, else the element's implicit role (a bare `ul`
+// is a list, never skipped); `presentation`/`none` and role-less elements
+// (div, span) are transparent on the walk up. The census is never a literal:
+// the fork-flow tests above bleed copies into BOARDS, so every count reads
+// the mount itself.
+
+/** the implicit roles a tab strip can hold (axe's lookup, the subset) */
+const IMPLICIT_ROLE: Record<string, string> = {
+  ul: 'list',
+  ol: 'list',
+  li: 'listitem',
+  nav: 'navigation',
+  button: 'button',
+  main: 'main',
+}
+
+/** the role an element itself carries, read as the tree reads it */
+function ownRole(el: Element): string | null {
+  const explicit = el.getAttribute('role')
+  if (explicit) return explicit === 'none' ? 'presentation' : explicit
+  if (el.tagName === 'A' && el.hasAttribute('href')) return 'link'
+  return IMPLICIT_ROLE[el.tagName.toLowerCase()] ?? null
+}
+
+/** the nearest role ancestor: walking up from an element past
+ *  presentational and role-less elements; null when none is met */
+function nearestRole(el: Element): string | null {
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const role = ownRole(n)
+    if (!role || role === 'presentation') continue
+    return role
+  }
+  return null
+}
+
+const orderOf = (el: Element) => (el as HTMLElement).style.order
+
+describe('the tablist owns tabs only (fix-dashboards-tabs-a11y R1)', () => {
+  it('P1: the strip row carries no role; the tablist inside it holds tabs alone through presentational wrappers, no button, and the scroller and the right cluster lie outside it', async () => {
+    const w = await mountTabs({ projectDefault: 'p1' })
+    const strip = w.find('[data-testid="dashboard-tabs"]')
+    expect(strip.exists()).toBe(true)
+    expect(strip.attributes('role')).toBeUndefined()
+    expect(strip.attributes('aria-label')).toBeUndefined()
+    const tablists = w.findAll('[role="tablist"]')
+    expect(tablists).toHaveLength(1)
+    const tablist = tablists[0]!
+    // inside the strip row, and not the row
+    expect(strip.element.contains(tablist.element)).toBe(true)
+    expect(tablist.element).not.toBe(strip.element)
+    // the APG's anchor-tabs shape: a list element carrying the strip's name
+    expect(tablist.element.tagName).toBe('UL')
+    expect(tablist.attributes('aria-label')).toBe('Project dashboards')
+    // every entry under it: a presentational wrapper holding exactly one tab
+    const tabs = w.findAll('[role="tab"]')
+    expect(tabs.length).toBeGreaterThanOrEqual(3)
+    const slots = Array.from(tablist.element.children)
+    expect(slots).toHaveLength(tabs.length)
+    for (const slot of slots) {
+      expect(slot.getAttribute('role')).toBe('presentation')
+      const kids = Array.from(slot.children)
+      expect(kids).toHaveLength(1)
+      expect(kids[0]!.getAttribute('role')).toBe('tab')
+    }
+    expect(tablist.findAll('[role="tab"]')).toHaveLength(tabs.length)
+    // no button under the tablist: the ⋯ is its sibling, the right cluster the scroller's
+    expect(tablist.find('button').exists()).toBe(false)
+    for (const sel of [
+      '.dtabs-list',
+      '.right',
+      '[data-testid="dashboard-more-trigger"]',
+      '[data-testid="board-refresh"]',
+      '[data-testid="board-fullscreen"]',
+      '[data-testid="dashboard-edit"]',
+    ]) {
+      const el = w.find(sel)
+      expect(el.exists(), sel).toBe(true)
+      expect(tablist.element.contains(el.element), `${sel} lies outside the tablist`).toBe(false)
+      expect(strip.element.contains(el.element), `${sel} lies inside the strip row`).toBe(true)
+    }
+    // the scroller is the tablist's parent: a div (no list, no role)
+    const scroller = w.find('.dtabs-list')
+    expect(scroller.element.tagName).toBe('DIV')
+    expect(scroller.attributes('role')).toBeUndefined()
+    expect(tablist.element.parentElement).toBe(scroller.element)
+    w.unmount()
+  })
+
+  it('P2: every tab\u2019s nearest role ancestor is the tablist (the walk reads implicit roles: a bare ul is a list, never skipped)', async () => {
+    const w = await mountTabs({ projectDefault: 'p1' })
+    const tabs = w.findAll('[role="tab"]')
+    expect(tabs.length).toBeGreaterThanOrEqual(3)
+    for (const t of tabs) expect(nearestRole(t.element), `the tab "${t.text()}"`).toBe('tablist')
+    // the walk's own control: strip the tablist's role and the walk meets the list
+    const tablist = w.find('[role="tablist"]')
+    tablist.element.removeAttribute('role')
+    expect(nearestRole(tabs[0]!.element)).toBe('list')
+    w.unmount()
+  })
+
+  it('P3: no bare list in the strip: every ul/ol under the strip row carries an explicit role', async () => {
+    const w = await mountTabs({ projectDefault: 'p1' })
+    const lists = w.findAll('[data-testid="dashboard-tabs"] ul, [data-testid="dashboard-tabs"] ol')
+    expect(lists.length).toBeGreaterThanOrEqual(1)
+    for (const l of lists) expect(l.attributes('role'), l.element.outerHTML.slice(0, 80)).toBeTruthy()
+    w.unmount()
+  })
+})
+
+describe('the ⋯ stays on the active tab, outside the tablist (fix-dashboards-tabs-a11y R2)', () => {
+  it('P4: exactly one ⋯ renders, the active tab\u2019s, the tablist\u2019s next sibling inside the scroller, its order 2·i(active)+1 over the VISIBLE index (the active tab first: order 1)', async () => {
+    const w = await mountTabs({ projectDefault: 'p1' })
+    const menus = w.findAll('[data-testid^="tab-menu-"]')
+    expect(menus).toHaveLength(1)
+    expect(menus[0]!.attributes('data-testid')).toBe('tab-menu-p1')
+    const tablist = w.find('[role="tablist"]')
+    const menu = w.find('[data-testid="tab-menu-p1"]')
+    expect(tablist.element.contains(menu.element)).toBe(false)
+    expect(tablist.element.nextElementSibling).toBe(menu.element)
+    expect(menu.element.parentElement).toBe(w.find('.dtabs-list').element)
+    // the active tab's VISIBLE index is 0 (the default leads) → 2·0+1
+    const tabs = w.findAll('[role="tab"]')
+    expect(tabs[0]!.attributes('data-testid')).toBe('tab-p1')
+    expect(orderOf(menu.element)).toBe('1')
+    w.unmount()
+  })
+
+  it('P4: the active tab NOT first: the ⋯\u2019s order follows its visible index (the second tab: order 3)', async () => {
+    routeState.params = { project: 'demo', dashboardId: 'p2' }
+    const w = await mountTabs({ projectDefault: 'p1' })
+    expect(w.findAll('[data-testid^="tab-menu-"]')).toHaveLength(1)
+    const menu = w.find('[data-testid="tab-menu-p2"]')
+    expect(menu.exists()).toBe(true)
+    const tabs = w.findAll('[role="tab"]')
+    expect(tabs.map((t) => t.attributes('data-testid'))).toContain('tab-p2')
+    expect(tabs[1]!.attributes('data-testid')).toBe('tab-p2')
+    expect(orderOf(menu.element)).toBe('3')
+    expect(w.find('[role="tablist"]').element.contains(menu.element)).toBe(false)
+    w.unmount()
+    routeState.params = { project: 'demo', dashboardId: 'p1' }
+  })
+
+  it('P4: the APPENDED active tab (the overflow pin\u2019s world): the order reads the visible index, never the full-list one', async () => {
+    // fake layout: one tab fits the strip (100px tabs, 122px available) so
+    // me2 overflows; the ACTIVE board is re-appended after the prefix
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(260)
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tab') return 100
+      if (this.classList.contains('more-trigger')) return 40
+      return 90
+    })
+    try {
+      routeState.params = { project: 'demo', dashboardId: 'me2' }
+      const store = useDashboardsStore()
+      store.projects.demo = {
+        ...store.projects.demo,
+        list: [...BOARDS, board('me2', 'personal', 1, 'Load')],
+      }
+      store.prefsPlane = 'server'
+      store.prefsLoaded = true
+      await signIn(false)
+      const w = mount(DashboardTabs, { props: { project: 'demo' }, attachTo: document.body })
+      await flushPromises()
+      await flushPromises()
+      // strip: p1 (visible prefix) + the appended ACTIVE me2
+      const tabs = w.findAll('[role="tab"]')
+      expect(tabs.map((t) => t.text())).toEqual(['Health', 'Load'])
+      expect(w.findAll('[data-testid^="tab-menu-"]')).toHaveLength(1)
+      const menu = w.find('[data-testid="tab-menu-me2"]')
+      expect(menu.exists()).toBe(true)
+      // the visible index of me2 is 1 → 2·1+1 = 3 (its FULL index is 3: an
+      // order read from the full list would say 7)
+      expect(orderOf(menu.element)).toBe('3')
+      // after the tablist in DOM, the scroller's child
+      expect(w.find('[role="tablist"]').element.nextElementSibling).toBe(menu.element)
+      w.unmount()
+    } finally {
+      cw.mockRestore()
+      ow.mockRestore()
+      routeState.params = { project: 'demo', dashboardId: 'p1' }
+    }
+  })
+})
+
+describe('the compact More trigger\u2019s name holds its visible text (fix-dashboards-tabs-a11y R3)', () => {
+  function stubCompactTier(on: boolean) {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((q: string) => ({ matches: on ? q.includes('max-width: 640px)') : !q.includes('max-width: 640px)'), addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    )
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('P5: at compact the trigger\u2019s accessible name opens with "More N" (N the total boards, the visible count), closed and open', async () => {
+    stubCompactTier(true)
+    routeState.name = 'board'
+    const w = await mountTabs()
+    const more = w.find('[data-testid="dashboard-more-trigger"]')
+    expect(more.exists()).toBe(true)
+    const total = (w.vm as unknown as { everyRow: { id: string }[] }).everyRow.length
+    expect(total).toBeGreaterThanOrEqual(3)
+    // the visible count IS the total
+    expect(more.text()).toMatch(new RegExp(`More\\s*${total}\\b`))
+    // the accessible name of a labelled button IS its aria-label: it
+    // opens with the visible "More N" (axe label-content-name-mismatch)
+    expect(more.attributes('aria-label')).toBe(`More ${total}: open the dashboard tools (boards, auto-refresh, fullscreen)`)
+    expect(more.attributes('aria-label')?.toLowerCase()).toContain(`more ${total}`)
+    await more.trigger('click')
+    expect(more.attributes('aria-expanded')).toBe('true')
+    expect(more.attributes('aria-label')).toBe(`More ${total}: close the dashboard tools`)
+    expect(more.attributes('aria-label')?.toLowerCase()).toContain(`more ${total}`)
+    w.unmount()
+  })
+
+  it('P5: the same on the manage route, where the chip tablist renders beside the trigger', async () => {
+    stubCompactTier(true)
+    routeState.name = 'dashboards-manage'
+    const w = await mountTabs()
+    const more = w.find('[data-testid="dashboard-more-trigger"]')
+    const total = (w.vm as unknown as { everyRow: { id: string }[] }).everyRow.length
+    expect(more.attributes('aria-label')).toBe(`More ${total}: open the dashboard tools (boards, auto-refresh, fullscreen)`)
+    // the chip tablist (a role=tablist whose children are tabs) keeps its shape
+    const tablist = w.find('[role="tablist"]')
+    expect(tablist.element.tagName).toBe('NAV')
+    for (const child of Array.from(tablist.element.children)) expect(child.getAttribute('role')).toBe('tab')
+    w.unmount()
+    routeState.name = 'board'
   })
 })

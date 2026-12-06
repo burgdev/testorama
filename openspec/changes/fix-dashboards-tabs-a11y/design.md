@@ -163,9 +163,10 @@ stays green.
   active one (reached by the arrows), Tab used to skip the ⋯, which sat
   before the focused tab in DOM; it now reaches it from every tab.
   Arrows, Home and End, Enter, Alt+arrows: as today (P7).
-- Focus (L14): the tabs keep `tor-ring-inset`; the ⋯ keeps its
-  `:focus-visible` background as today (it never wore the ring). No new
-  ring, no raw value.
+- Focus (L14): the tabs keep `tor-ring-inset`; the ⋯ keeps the global
+  outline ring and its `:focus-visible` background, as on the tip
+  (measured: `outline: solid 1px <ring> offset 2px` on keyboard focus).
+  No new ring, no raw value.
 - Copy: the compact label is sentence case, no em dash, "boards" plural.
 - Motion: nothing new animates (L10, L11); the scroll-fades and their
   reduced-motion rule stay on the scroller. No new breakpoint (L8).
@@ -178,7 +179,9 @@ the APG tabs pattern for the structure. The cells: 1440 light and dark,
 800 light, 390 light, on the demo's board (`Audit showcase board`,
 `dsh_c8c380c24601975fc139186b7a11101c`; the `mobile` project has no
 board on the demo and this change creates none), a fresh context per
-shot, localStorage cleared, reduced motion, the clock frozen; BEFORE on
+shot, localStorage cleared, reduced motion (the clock not frozen: the
+board's "updated …s ago" line differs between BEFORE and AFTER and is not
+read); BEFORE on
 the tip, AFTER on the fix. The states per cell: fresh; the More popover
 open (wide and narrow) and the ⋯'s menu open; a tab focused; the More
 sheet open (compact). The reading: AFTER equals BEFORE on every cell
