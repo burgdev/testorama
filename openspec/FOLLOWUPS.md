@@ -7750,3 +7750,18 @@ SELECT a row for the bulk verbs: a Select verb, or a long-press? THE
 MASTER'S RECOMMENDATIONS: Q1 yes (the List archetype's scale; Cases in
 its own change); Q2 yes; Q3 yes; Q4 the tabs law (a More menu, as the
 board's strip); Q5 a Select verb (a visible verb, never a hidden gesture).
+
+## The server reds' fix round landed (2026-12-06, $T by the box clock)
+
+`fix-server-red-set-2` fix round (fallback lane 8f248725): all 17
+applied, design 395 lines: H1 under the master's ruling (A): a
+web-ui-defects MODIFIED delta on the registry's bulk MERGE requirement
+(the spec-on-the-books sentence against the pin of 2026-11-24, verified in
+`voidDefectForMergeTx`: every merge lands every non-survivor's occurrences
+in the survivor, nothing re-enters triage; the owner may overturn); H2 the
+ci-release delta carries the base's law and four scenarios byte for byte;
+H3 task 13's pathspec names all seventeen test files; M6 the preamble its
+own recipe `_server-bundle-state` (one deviation from the record's letter,
+accepted: `just web-build` alone runs its own install, a raw pnpm call
+being forbidden in a lane); the battery's preamble is the master's
+quiet-window re-read of T1, never a lane's. OWED: its R2 (fallback).
