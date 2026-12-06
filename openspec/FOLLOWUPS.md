@@ -7454,3 +7454,23 @@ ui-paths reader's edge (a note). THE LANE'S BOT-EMAIL CORRECTION: the
 master's brief quoted 336922940; the log says 336722940: the lane took
 the log's. OWED: the spec review R1 (fallback verdict; GLM), opus's
 re-confirmation at 13:50.
+
+## The Go side's follow-ups spec landed; its review opened (2026-12-06, $T by the box clock)
+
+`fix-triage-followups` drafted by the fallback lane c3a90b79 (the dead
+opus lane's partial draft kept aside at `~/.tmp-ci/trf-spec-opus-partial/`,
+every claim re-read by symbol): landed `dc9312de` (design exactly 400
+lines; deltas storage, server-ops, web-ui-defects). SIX ITEMS: (1) the
+Postgres lock order: `lockDefectRowsTx`, a portable no-op UPDATE per
+defect id ascending before the pattern-row write, in the four writers
+(pinned by a testcontainers five-leg test); (2) the bounded context:
+a 60 s pattern-save budget (503 `pattern-save-timeout`, only when the
+caller's context is live) and a 30 s audit write budget; (3) the
+space-icon route's probe class in the sweep, the exemption deleted; (4)
+the second-Tx rule of the deadlock scan, judged by order; (5) TWO
+defects on the Postgres 409 path: `triage.isUniqueViolation` matches
+only SQLite's text (pgx's 23505 gives a raw 500) and the re-probe runs
+inside the aborted transaction; (6) the detector breaker's probe class.
+REVIEW TIERS: opus for (2), (3), (5); sonnet for (1), (4), (6). OWED:
+the spec review R1 (fallback verdict; GLM), opus's re-confirmation at
+13:50; the reviewer rules the two web-ui-defects deltas' headers.
