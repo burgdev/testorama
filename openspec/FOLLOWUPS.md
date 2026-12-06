@@ -8310,3 +8310,30 @@ themes, 1440 and 390. THE SHOTS: `~/.tmp-ci/donut-repro/shots/`. OPENED:
 its spec review (fallback). A TEST LESSON for the micro queue: the donut
 tests stub the component and pin source strings (a tiling pin through the
 real SVG would have caught the port's drop).
+
+## The stage toggle implemented; code and UI reviews opened in parallel (15:14 by the box clock, 2026-12-06)
+
+`fix-report-stage-toggle` implementation (fallback lane 55aa513f, the
+owner's reported bug): branch `fix-report-stage-toggle` in
+`~/.tmp-ci/frst-clone`, HEAD `46a37827` on `887f0c2a` (opus's folds in,
+thirteen scenarios read): ComposedResultDetail.vue, stepExpansion.ts (a
+comment only), its spec, the tasks, an evidence record. RED FIRST on the
+tip: 7 failed, 62 passed (P1 reads the owner's defect verbatim on Set up's
+second click); GREEN 69; 24 OF 24 MUTANTS RED where design 3 says, each
+restored (P1 on all three handlers and on each alone; P2's guard; P3's
+header-cycles, ghost-closes, ghost-leaves-closed; P4's store writes; P5's
+nesting and the hit on the host; P6; P7's static glyph and S1's doubles on
+roots only); the report slice and the laws: 17 files, 474 passed, one
+skip by design; `dev lint` exit 0; token-lint, vocabulary, quarantine OK.
+THE STEER TAKEN: S2 the ghost opens a closed section and never closes one;
+S1 `hasNestedNode` keys the doubles; S3 `tor-hit` on the package's own
+button (24 px at 1440, 44 px at 390 under a coarse pointer). EVIDENCE:
+444 shots, 148 BEFORE | ORACLE | AFTER triptychs, 24 sheets; the defect on
+BEFORE 12 of 12 cells, alternation on AFTER 12 of 12, the oracle 12 of 12,
+the header's height unchanged (35 px at 1440, 36 at 390). A PARITY FACT
+for the spec's record: the oracle's own toggle measures 22 px at both
+widths under both pointer media (ours 24 fine, 44 coarse). A LANE NOTE:
+the first evidence pass tripped the shared demo's rate limiter and was
+stopped; all readings come from its own copy-backed instance. OPENED
+(A10, same commit): the code review and the UI review, both fallback (opus
+owed at 19:00). `dev check` (the whole suite) is the master's quiet window.
