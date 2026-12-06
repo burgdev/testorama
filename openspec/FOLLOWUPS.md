@@ -7434,5 +7434,6 @@ the heartbeat rule every one goes to the FALLBACK profile (GLM, fresh
 context, RESUMING each clone's partial work); their spec reviews will
 be GLM FALLBACK VERDICTS with opus's confirmation owed when the window
 reopens at 13:50. The four lanes: c3a90b79 (fix-triage-followups),
-[the server reds], [the web side], [the dashboards]. OWED at 13:50:
+5b7ef3ba (fix-server-red-set-2), 9320a0f4 (fix-web-followups), 59448bff
+(improve-dashboards). OWED at 13:50:
 opus's re-confirmations of the four spec reviews.
