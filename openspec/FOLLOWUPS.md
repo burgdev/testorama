@@ -9498,3 +9498,21 @@ dashboards (b4a617ca): the reference's own gaps, P13, the remain of 2.10.
 THE LENS: twelve historical typings lines on the dashboards' spec file
 re-emitted after their retirement by identity (a TypeScript-only server
 on Vue SFCs; `vue-tsc -b` on the landed tree 0 errors): no action.
+
+## Beat (23:07 by the box clock, 2026-12-06): nine landed, one lane; the web check started
+
+SINCE THE LAST BEAT: fix-micro-2026-12-06's CODE landed (`80de57df`; its
+archive waits for item 11, the styleguide baselines at the composed tree)
+and improve-dashboards LANDED (`b4a617ca`, archived): NINE CHANGES' CODE
+LANDED TODAY; all seven two- and three-level group orders answer 200 on
+the live demo. RUNNING (one): the parity's fix round (both reviews, the
+master's rulings, then zone R on a rebase). In flight (two):
+unify-defects-runs-anatomy, fix-micro-2026-12-06 (its item 11 the
+master's). The tree clean and pushed; load 0.9; the demo 200; the
+inhibitor held. STARTED: `just check web` on the committed tree in the
+background (a pass-or-fail gate; its reading at a one-shot wake 23:41);
+the server battery's T1 re-read waits for the true quiet (no lane, load
+under 3). THE LENS: the twelve retired typings lines re-emitted by the
+automated check (a TypeScript-only server on Vue SFCs; `vue-tsc -b` 0
+errors on the landed tree; marked false-positive by identity): no code
+change. OWED: opus's re-confirmations at 00:03.
