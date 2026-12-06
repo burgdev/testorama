@@ -38,7 +38,7 @@ lift or rewrite them (A4: test mechanics are the implementer's).
       internal/query`).
 - [ ] 2.4 The mutants red (design §4), run on the shared caches and logged
       under `$TMPDIR/<lane>-logs/`: the join by position (the base; the
-      nine CTE-first rows), a join that keeps only the first CTE (the two
+      nine rows a column level precedes), a join that keeps only the first CTE (the two
       three-level rows), a LEFT JOIN (sixteen rows). Revert each.
 
 ## 3. The gates

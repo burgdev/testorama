@@ -12,7 +12,8 @@ whose `WITH` clause names each CTE by its KEY's index; a builtin
 column level (`verdict`, `lifecycle`, `external_ref`, …) declares no CTE
 and SHALL NOT shift the names of the CTEs declared after it. Every ordered
 grouping of one to three levels over the supported dimensions (builtin
-columns, run properties, registry label kinds) SHALL answer 200 with its
+columns, run properties, registry label kinds) SHALL answer 200 within the
+guard rails (a group-by over 10k distinct keys stays the 400 of RSQL filtering's Guard rails) with its
 groups on both surfaces; no order SHALL answer 500 that differs from a
 working order only in the order of its levels, on SQLite or on Postgres.
 
@@ -88,5 +89,5 @@ not this change's; the fix adds no group and removes none).
 
 - **WHEN** the same testruns are grouped by `PLATFORM,verdict,env.os`
   and one of the three `PLATFORM` testruns carries no `env.os`
-- **THEN** the groups sum to 2 — a join that skipped the `env.os` CTE
-  would sum to 3
+- **THEN** the groups sum to 2 — a join that let a testrun without `env.os`
+  through at that level (a LEFT JOIN there) would sum to 3

@@ -70,8 +70,8 @@ every board and in the list — a product ruling the owner has not made
 of ordered groupings over one fixture of four testruns (six results
 each): three carry `PLATFORM`, `RUN_INDEX` and `build.name`; two carry
 `env.os`; two carry the label `env` on their latest result; one carries
-nothing (the run without the dimension). Each row names the runs its
-levels count. The check runs every row through `ListTestRuns` and
+nothing (the run without the dimension). Each row names the sum its
+levels count (P6). The check runs every row through `ListTestRuns` and
 through `WidgetData` (a runs counts-bar under the board dimension), on
 SQLite (`newDashTestService`) and on Postgres (`bootBadgePG`, the
 package's testcontainers harness; skips loudly without docker). The
@@ -90,7 +90,7 @@ shared caches and logs the result (A9).
 |---|---|---|
 | P1 | A column then a property answers its groups on both surfaces (the review's six) | the join by the slice's position (the base): all six 500 |
 | P2 | A column then a label answers (the label CTE at `g1`) | the join by position: 500 |
-| P3 | Three levels with a column first, and with a column in the middle, answer | the join by position: `g1` never declared; a join that drops every CTE after the first: the middle-column order counts a run that lacks the third level |
+| P3 | Three levels with a column first, and with a column in the middle, answer | the join by position: `g1` never declared; a join that keeps only the first CTE: both three-level rows answer 500 (`no such column: g2.value`: the SELECT still reads the third level's CTE) |
 | P4 | The reverses and the column-only orders keep answering | a join by position on a property-first order: still green (the base's half that worked) — pinned so the fix cannot break it |
 | P5 | Each group carries exactly the grouping's keys, and 6 results per testrun | a SELECT alias off by one: a key missing or duplicated |
 | P6 | The sums are the levels' laws: a property level sums to the runs carrying it (3; `env.os` 2), a label level to 2, a column-only order to 4 | a LEFT JOIN: every CTE level counts the run without the dimension (16 of 18 rows) |
@@ -98,9 +98,9 @@ shared caches and logs the result (A9).
 
 Measured on the reference fix and the confirmation test
 (`$HOME/.tmp-ci/cte-join-logs/`): the base reds 9 of 18 rows per engine
-(`M1-base-join-by-position.log`); the dropped join reds the two
+(`M1-base-join-by-position.log`; both legs in `base-sqlite.log`, despite its name); the dropped join reds the two
 three-level rows (`M2-first-cte-only.log`); the LEFT JOIN reds 16
-(`M5-left-join.log`); the fixed tree is green, 36 of 36
+(`M5-left-join.log`), those two on the SQLite leg, the Postgres red following from the same SQL shape; the fixed tree is green, 36 of 36
 (`fixed-both-v2.log`). The existing grouping pins (`TestGroupByLabelKind`,
 `TestWidgetGroupedModes`, `TestWidgetGroupedUnknownLabelKindFallsBack`,
 the dashboards and grouping-presets suites) stay green under the fix.
