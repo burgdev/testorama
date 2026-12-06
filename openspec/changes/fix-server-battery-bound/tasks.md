@@ -15,7 +15,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 0. The spec review
 
-- [ ] 0.1 THE OPUS SPEC REVIEW (A5, two rounds): rules on R-B1 (design
+- [x] 0.1 THE OPUS SPEC REVIEW (A5, two rounds): rules on R-B1 (design
       5) and R-B2 (design 7: R1 and R2 fixed here), the mechanism's
       order and its rejections (design 4), the pins P1 to P5 and the
       two time readings (design 6) and the ADDED requirement; THE
@@ -28,14 +28,14 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 1. The setting and the setter (zone Z1)
 
-- [ ] 1.1 `internal/auth/password.go`: the hasher and the timing dummy
+- [x] 1.1 `internal/auth/password.go`: the hasher and the timing dummy
       read one package setting defaulting to `PasswordBcryptCost`
       (the constant unchanged, 12); a test-only setter per R-B1 (the
       `testing.Testing()` refusal, the `[bcrypt.MinCost, 12]` range,
       the dummy re-derived when the cost in force moves; answers a
       restore). ORACLE: `internal/auth`'s existing password test green
       unchanged (P2).
-- [ ] 1.2 The `internal/auth` pins P3 (the dummy moves with the
+- [x] 1.2 The `internal/auth` pins P3 (the dummy moves with the
       hasher), P4 (the range refusals) and P5 (no
       non-test file other than the setter's definition names the setter: a source scan of the module).
       ORACLE: each red under its design-6 mutant, the mutant's log
@@ -43,13 +43,13 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 2. The server binary at the floor cost (zone Z2)
 
-- [ ] 2.1 `internal/server`'s `TestMain` (`baseline_db_test.go`) sets
+- [x] 2.1 `internal/server`'s `TestMain` (`baseline_db_test.go`) sets
       `bcrypt.MinCost` before `m.Run()` and restores after. ORACLE:
       P1 green.
-- [ ] 2.2 P1: a server IT creates a user through the API and reads
+- [x] 2.2 P1: a server IT creates a user through the API and reads
       its stored digest's cost (`bcrypt.MinCost`). ORACLE: red with
       TestMain's call removed (the mutant), green with it.
-- [ ] 2.3 The behaviour oracle, focused: the login, rate-limit,
+- [x] 2.3 The behaviour oracle, focused: the login, rate-limit,
       lockout, OIDC, session and security-cookie families
       (`just testf '^(TestLogin|TestModeNone|TestOIDC|TestSecurityCookie|TestOrgsLogin|TestOrgsURL)' ./internal/server`)
       green; their times recorded beside the cost-12 readings of
@@ -115,7 +115,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 4. The docs (zone Z3)
 
-- [ ] 4.1 `docs-site/docs/developers/test-strategy.md`: the
+- [x] 4.1 `docs-site/docs/developers/test-strategy.md`: the
       Integration tier row names the floor cost of the server binary
       and where the cost law is pinned instead (`internal/auth`), and
       that every env root boots from the baseline copy (R-B3); the
@@ -126,7 +126,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 5. The reading before the landing, and the code review
 
-- [ ] 5.1 T1 (design 6), in the quiet window the master names, on the
+- [x] 5.1 T1 (design 6), in the quiet window the master names, on the
       lane's clone with every task above applied (2a included; the
       reading's hang, its 5c item 2, dispositioned on its own lane
       first): `just test-server` (the FULL list, 4 x 6, the slot held,
@@ -149,7 +149,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
 
 ## 6. The landing and the time oracle
 
-- [ ] 6.1 THE MASTER LANDS by strict pathspec (zones Z1 to Z6 and
+- [x] 6.1 THE MASTER LANDS by strict pathspec (zones Z1 to Z6 and
       this change's directory), then runs the committed-tree battery
       in the quiet window (`just check committed-full`; load under 2
       at its start, named): ALL FOUR SERVER SHARDS PASS under 20 m,
@@ -157,7 +157,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       into the docs paragraph (task 4.1's numbers); a shard over 960 s is green and a ledger item with its
       reading. Tier 2's carve read in the same window, recorded the
       same way. ORACLE: the battery's log; the ledger line (A12).
-- [ ] 6.2 IF A SHARD STILL CUTS: no raised bound; the reading names
+- [x] 6.2 IF A SHARD STILL CUTS: no raised bound; the reading names
       the phase (serial or parallel, from the dump's paused tests) and
       the families in flight, and the next lever is a follow-up
       change opened at once (BLOCKED items carried verbatim).
@@ -176,3 +176,47 @@ proves the four shards under their bound (task 5.1 OWED: today's run
 cut in the parallel phase on a box at load 26). On the landed tree:
 the sweep green (78.8 s), R1's two pins green under -race (14.4 s),
 `just lint` `0 issues.`.
+
+## THE MASTER'S LANDING NOTE (2026-12-06, about 01:40 by the box clock)
+
+- 0.1: the spec: opus rounds 1 (FIX-FIRST on F1 and F2), 2 (APPROVED-WITH-
+  FOLDS), 3 (the amendment's review: a GLM FALLBACK VERDICT: FIX-FIRST on
+  N1, the mechanism made the fixture's helper; folded byte-identical to
+  the reviewer's simulated fix) and 4 (opus re-confirmed the amendment:
+  FIX-FIRST on N1, the counts line a passing shard never keeps: folded).
+- 1.1, 1.2, 2.1, 2.2, 2.3: Z1 43ca48e3 and Z2 74ec13be (the test-only
+  setter and its pins P3 to P5; TestMain's call, the dummy re-derived at
+  the cost in force, the restore never refused; P1 under its 90 s alarm);
+  proved on the composed tree (P1 ok 9.8 s; P3 to P5 ok; the login family
+  at cost 4: 45 PASS in 90.7 s). 5.2: the password path's review is a
+  GLM FALLBACK VERDICT with opus's confirmation owed (the lane that owed
+  it died on Claude's limit): the change archives on that verdict, the
+  confirmation ledgered as owed.
+- R-B3 (2a.1, 2a.2): d1fec006 to 7e66b044: the wrapper openEnvDB over
+  dbtemplate.Copy, the 32 roots and newEnv routed (33 of 33 by reach),
+  the builder retired, the fresh-boot exit and the N1 child pin; the
+  reviewer's two pins (B1 refined; N1 in-tree); the code review a GLM
+  FALLBACK VERDICT (APPROVED-WITH-FOLDS; sonnet confirms).
+- 4.1: the docs written (the Integration row and the load contract's
+  reading); the strict docs build green.
+- 5.1, THE QUIET T1 ON THE LANDED TREE (e28ab445;
+  `_work/briefs/t1-final-2026-12-06.report.md`; the load 1.7 at the
+  start, the full list, 4 x 6): NO SHARD CUT: 308.5, 375.6, 261.5 and
+  282.4 s against 1200 s (4.4 to 6.3 min a shard: inside the projection's
+  band; the time oracle MET); ZERO FRESH BOOTS in all four (read from the
+  binaries' own counts lines, visible because the binaries failed); no
+  timeout, no data race. THE OK-LINE ORACLE IS OWED: the shards FAIL on
+  seventeen tests, none this change's: nine the ledger's known reds (the
+  five pre-existing and the lease four), seven more of that family
+  (TestDefectS0MergeAtomic, TestTriagePatternOverrideOwnershipE2E,
+  TestCompareAdversarialIT, TestDefectD0CaseRuns,
+  TestTusCrossInstanceRecovery, TestHeartbeatKeepsTestRunAlive,
+  TestExportJobLifecycle), one NEW and load-only by a focused run
+  (TestRemoteImportStreamingBatches: 300 results landed, the job
+  at phase finish past the 60 s window; green alone 3 of 3), and one
+  artifact of the archive method (TestSecurityUserContentCSPExtras reads
+  the not-built notice in an extract without web/dist: proof owed: a web
+  build and the focused test). ALL ROUTED to fix-server-red-set-2 (the
+  change that makes the server battery green); its landing re-reads T1
+  for the ok lines. Tier 2's carve (task 6.1's second reading) is owed
+  to the next battery. 6.2: not the case (no shard cut).

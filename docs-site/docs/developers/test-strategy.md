@@ -58,7 +58,7 @@ recipe creates and destroys the resource inside the run.
 | Kind | Runner | May depend on | Never depends on | Shape |
 | --- | --- | --- | --- | --- |
 | Unit (Go) | `go test`, in process | the package's own code, memory, `t.TempDir()` | the network, child processes, the wall clock, other tests' order | any parallelism |
-| Integration (Go) | `go test`, the server battery, `t.TempDir()` | a SQLite file it owns (the per-process baseline copy), an `httptest` listener on an ephemeral port, a process it spawned, a container it started | a shared server, a fixed port, the demo's 8670 or `.demo/`, a sibling's state | `t.Parallel()` only when state is owned |
+| Integration (Go) | `go test`, the server battery, `t.TempDir()` | a SQLite file it owns (every server test environment boots from the template copy; the server test binary hashes at bcrypt's floor, while the cost law stays pinned in `internal/auth`), an `httptest` listener on an ephemeral port, a process it spawned, a container it started | a shared server, a fixed port, the demo's 8670 or `.demo/`, a sibling's state | `t.Parallel()` only when state is owned |
 | Web unit (vitest) | `pnpm run test`, jsdom | fakes, the module graph, `tests/setup.ts` | a server, a browser | 20 s test and hook timeouts (`web/vitest.config.ts:17`) |
 | Journey (Playwright) | `just journey`, one seeded scratch server (`justfile:1889`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30 s (`web/tests/journey/playwright.config.ts:28`) |
 | Visual (Playwright) | `just visual`, the same scratch server (`justfile:2050`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`web/tests/visual/playwright.config.ts:40`); baselines refreshed by hand |
@@ -282,9 +282,13 @@ conditions (a lane's private soak, a rig, a build) is not evidence of
 anything: it is repeated under the promise's conditions, and the load
 is named in the note. The server battery keeps its own bound
 (`SERVER_SHARDS x SERVER_SHARD_PARALLEL`), which `RACE_P` does not
-bound; the promise covers it on one evidence only, that no shard was
-among the six cut on 2026-11-29, and a shard cut in an evidence run is
-a ledger item with its reading, never a silent red.
+bound; the committed-tree reading of 2026-12-06 (the server test binary
+hashes at bcrypt's floor and every test environment boots from the
+template copy: `fix-server-battery-bound`) ran its four shards in 4.4
+to 6.3 minutes on a quiet box, 261 to 376 s against the 1200 s bound,
+with the bound staying 20 m; the promise also rests on the evidence
+that no shard was among the six cut on 2026-11-29, and a shard cut in
+an evidence run is a ledger item with its reading, never a silent red.
 
 Speed on a quiet box. Tier 1's under 5 minutes and the Tier 2 sweep's
 15 to 20 minutes hold when the box is quiet; a heavy package's ceiling
