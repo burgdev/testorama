@@ -7557,3 +7557,16 @@ RULINGS for the fix round: this change owns openapi.go first (it lands
 first), improve-dashboards rebases; the budget keeps each verb's literal
 BeginTx or the scan follows the helper (the fix round rules one, with a
 pin). THE FIX ROUND: a fresh fallback lane (the drafter was archived).
+
+## THE OWNER: the Defects view and the Test runs view alike (2026-12-06, $T by the box clock)
+
+THE OWNER'S WORDS, verbatim: "Also make sure defect view and test run look
+similiar." THE MASTER'S RULING: a design change `unify-defects-runs-anatomy`
+(the two surfaces under the page anatomy law: the lawful form wins; where
+both are lawful, the test runs' richer anatomy is the reference). The
+board is at A14's cap of four changes in flight, so the change is THE
+NEXT TO OPEN when a slot frees (fix-web-followups, the smallest, lands
+first); its read-only survey runs now so its spec is ready: a fallback
+lane records every difference by symbol with its law and convergence in
+`_work/briefs/defects-runs-parity-survey.md`. Its implementation gets
+the opus UI review.
