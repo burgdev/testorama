@@ -60,8 +60,9 @@ paths carry the IDENTICAL `d` strings ours do (failed
 and sit inside `<g transform="translate(50, 50)">` (the package's pie
 layer: `e("g",{transform:"translate("+i[0]+","+i[1]+")"`)`. Our port
 reproduced the math to the digit and dropped the group translate. The
-delta of this change is therefore none: after it, ours IS the oracle's
-ring at 144 instead of 88.
+delta of this change is therefore none on these runs: after it, ours IS
+the oracle's ring at 144 instead of 88 wherever no tie crosses the two
+raw orders (design 3, P2).
 
 THE TRAP (measured, and the reason the ruling names an INNER group): a
 `userSpaceOnUse` mask region is read in the user space of the element
@@ -85,7 +86,7 @@ and is RED where the table says.
 |---|---|---|---|
 | P1 | Centred: for every mix, each slice path's accumulated translate from itself up to the svg is (50, 50), equal to the sweep circle's `cx`/`cy` and the empty ring's; the group that references the mask carries no `transform` | the translate removed (the tip's template) | the sum reads (0, 0) |
 | | | the translate moved onto the mask-referencing group (the trap) | the "no transform on the mask's group" line |
-| P2 | Tiling, for every mix of the table below: the paths in DOM order are the oracle layout's strings for that mix (d3-shape with the four numbers, computed in the test), each filled with its own status token; read from the `d`, their outer arcs run clockwise from 12 o'clock, the separations between neighbours are all equal, and the spans plus the separations close the full circle | the zero filter dropped (`d.count > 0` to `>=`) | a sliver path on the mixes with a zero |
+| P2 | Tiling, for every mix of the table below: the paths, keyed by status in `parts`' raw order, carry the expected strings for that mix (d3-shape with the geometry's four numbers over `parts`' raw order, the stable sort's tie-break; these equal the oracle's strings wherever the tied statuses keep their relative order in the oracle's `statusesList`, failed, broken, passed, skipped: so on 6 / 2 / 1 / 1, whose one tie is broken and skipped, and never when passed ties with failed or broken; the 6 / 2 / 1 / 1 run also pins the oracle's four measured `d` prefixes literally), each filled with its own status token; read from the `d`, their outer arcs run clockwise from 12 o'clock, the separations between neighbours are all equal, and the spans plus the separations close the full circle | the zero filter dropped (`d.count > 0` to `>=`) | a sliver path on the mixes with a zero |
 | | | `unknown` riding unconditionally | an extra path on a mix without unknown |
 | | | `.sortValues((a, b) => a - b)` to `(a, b) => b - a` | the order line: largest first from 12 |
 | | | the arc's `padAngle` removed | the strings line |
@@ -111,7 +112,7 @@ and `run_01M85SK6P075PGQ8G4GA0TN0VX` (7 / 0 / 0 / 1); the report
 overview at 1440 and at 390 (the run-summary sheet, `#summary`); both
 themes; both motion settings; and the case overview's ring once. The
 pair: the Awesome header ring at `/testruns/<run>/report/awesome/` on
-the same run, both themes.
+the same run, at 1440, both themes.
 
 The readings, from the diagnosis's script (`repro.mjs`, its scan and
 its DOM facts) on the AFTER:
@@ -120,7 +121,10 @@ its DOM facts) on the AFTER:
   its centre (the centre figure's centre, the ring's centre);
 - the mid-band scan at rest paints at least 68 of 72 samples, with all
   four fills present on the 6 / 2 / 1 / 1 run (the unpainted samples
-  are the pads), one unbroken ring on the 8 / 0 / 0 / 0 run;
+  are the pads; painted means a chroma above the card background's, the
+  dark skipped slate's 26 included: `coverage()`'s `s > 30` reads 64 in
+  dark and is not the reading (the AFTER shape measures 71 of 72 in
+  both themes)), one unbroken ring on the 8 / 0 / 0 / 0 run;
 - under reduce the first painted frame is complete; with no preference
   the ring is partial at about 150 ms and complete by 700 ms (the
   sweep still earns its place);
@@ -132,14 +136,26 @@ its DOM facts) on the AFTER:
 
 Zones: `web/src/components/report/StatusDonut.vue` (sole owner: this
 lane), `web/tests/statusDonut.spec.ts` (new),
-`web/tests/donutParity.spec.ts` (one source pin), the change
-directory. Not touched: the two callers (healed by the one change),
-the tokens, `ui/**`, the vendored package. Order: none; the change is
-self-contained and small (A14's cap admits it).
+`web/tests/donutParity.spec.ts` (two source pins),
+`web/tests/visual/__screenshots__/keyViews.vis.ts-snapshots/report-{light,dark}-linux.png`
+(refreshed at the landing: the lane's `dev visual update` in task 4.4,
+the master landing the two files by strict pathspec and re-checking `dev
+visual` on the committed tree; shared by protocol with
+unify-defects-runs-anatomy's PAR-N, which names the same files: whoever
+lands second refreshes once), the change directory. Not touched: the
+two callers (healed by the one change), the tokens, `ui/**`, the
+vendored package. Order: none; the change is self-contained and small
+(A14's cap admits it).
 
-Risks: none to the API or the schema. Two observations OUT OF SCOPE,
+Risks: none to the API or the schema. Three observations OUT OF SCOPE,
 recorded so they are not lost: the mask id `tor-donut-reveal` is fixed
 per document (two rings on one surface would share the first's mask;
-today each surface wears one ring), and the dark theme's skipped
-segment is the oracle's own low-chroma slate (`103,114,129` on
-`20,27,27`), parity rather than drift.
+today each surface wears one ring); the tie-break: d3's stable sort
+keeps the RAW order among equal counts, the oracle's is `statusesList`
+(failed, broken, passed, skipped, unknown) and ours is `parts` (passed
+first), so on a passed/failed or passed/broken tie the oracle lays
+failed or broken first from 12 o'clock and ours lays passed first
+(f9738d79's order: the owner's ruling to align or keep, not this
+change's), and the dark theme's skipped segment is the oracle's own
+low-chroma slate (`103,114,129` on `20,27,27`), parity rather than
+drift.

@@ -82,9 +82,15 @@ report and shots ride with the spec):
   attribute in the template, one comment line in the head doc. Sole
   owner: this lane. Both callers (`RunOverviewView.vue`,
   `CaseOverview.vue`) are healed by the one change and are not touched.
-- `web/tests/statusDonut.spec.ts` (new): the mount pins. One source pin
-  joins `web/tests/donutParity.spec.ts` (the sweep's dash against its
-  circumference, the rest rule).
+- `web/tests/statusDonut.spec.ts` (new): the mount pins. Two source
+  pins join `web/tests/donutParity.spec.ts` (P3: the sweep's dash
+  against its circumference and the rest rule; P4: reduced motion
+  instant).
+- The two `report` visual baselines
+  (`web/tests/visual/__screenshots__/keyViews.vis.ts-snapshots/report-{light,dark}-linux.png`),
+  refreshed once because the ring now paints about the centre (design
+  5, task 4.4); shared by protocol with unify-defects-runs-anatomy's
+  PAR-N.
 - `openspec/changes/fix-overview-donut-ring/` and its
   `specs/web-ui-reports/spec.md`; the ledger line at the landing.
 - Not touched: the tokens, `ui/**`, the vendored package, the API, the

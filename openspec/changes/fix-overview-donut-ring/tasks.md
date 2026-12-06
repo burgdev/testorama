@@ -8,7 +8,9 @@ parallel on one commit; a fix-first verdict gets one fix round to the
 same implementer (A7); implementers never commit: the master lands by
 strict pathspec, then the committed tree is re-checked. Commands go
 through the devtool (`just dev ...`), never raw `go test`, `npm` or
-`pnpm`. The change is self-contained: no order dependency.
+`pnpm`, save the one focused by-hand vitest run of task 4.2, which
+passes its own `--maxWorkers` (the lane-worker law). The change is
+self-contained: no order dependency.
 
 ## 1. The before, on the tip
 
@@ -23,8 +25,8 @@ through the devtool (`just dev ...`), never raw `go test`, `npm` or
       skipped colour; the mask at rest: offset 0px, dash 314.159px,
       circle 313.65) and the same on both motion settings.
 - [ ] 1.2 The pair: the Awesome header ring at
-      `/testruns/<run>/report/awesome/` on the 6 / 2 / 1 / 1 run, both
-      themes, with its four `d` strings and their group's
+      `/testruns/<run>/report/awesome/` on the 6 / 2 / 1 / 1 run, at
+      1440, both themes, with its four `d` strings and their group's
       `translate(50, 50)` logged. ORACLE: the oracle's strings equal
       ours; the oracle's ring complete.
 
@@ -44,8 +46,9 @@ through the devtool (`just dev ...`), never raw `go test`, `npm` or
 ## 3. The pins
 
 - [ ] 3.1 P1 and P2 of design 3 in `web/tests/statusDonut.spec.ts`:
-      the mount pins over the mixes table, with the oracle layout's
-      strings computed in the test and the tiling read from the `d`.
+      the mount pins over the mixes table, with the expected strings
+      computed in the test over its own literal `parts` order (design
+      3, P2) and the tiling read from the `d`.
       ORACLE: each pin red first against the tip's template, then
       green; every mutant of design 3 red where the table says, each
       restored and the restore's checksum logged.
@@ -64,15 +67,25 @@ through the devtool (`just dev ...`), never raw `go test`, `npm` or
       68 of 72 samples with all four fills on 6 / 2 / 1 / 1; one
       unbroken ring on 8 / 0 / 0 / 0; ours reads as the Awesome ring on
       the same run); the triptychs and the logs ride with the report.
-- [ ] 4.2 The report's vitest slice (`dev web test tests/statusDonut.spec.ts`,
-      `donutParity.spec.ts`, `reportTypeFloor.spec.ts` and the design
-      law specs); `dev check` (the lane gate); `dev lint` ONCE, at the
-      end. ORACLE: the logs under `$TMPDIR`; zero new law findings, the
-      ratchet lists still empty; the type floor unchanged (the new
-      group carries no text).
+- [ ] 4.2 The report's vitest slice (focused, by hand as the
+      lane-worker law has it, a by-hand vitest run passing
+      `--maxWorkers` itself: `cd web && pnpm run test tests/statusDonut.spec.ts tests/donutParity.spec.ts tests/reportTypeFloor.spec.ts tests/designSystemLaw.spec.ts --maxWorkers=2`,
+      the `test` script being `vitest run`, so `pnpm exec vitest run`
+      with the same arguments is the same call); `dev web test`, the
+      whole gate, ONCE in the quiet window or at the master's call;
+      `dev check` (the lane gate); `dev lint` ONCE, at the end. ORACLE:
+      the logs under `$TMPDIR`; zero new law findings, the ratchet
+      lists still empty; the type floor unchanged (the new group
+      carries no text).
 - [ ] 4.3 Copy laws: no em dash in the UI copy; the vocabulary gate
       green (testrun, testcase; the forbidden word absent from the
       diff); sentence case. ORACLE: the greps in the report.
+- [ ] 4.4 `dev visual`: the two `report` cells red by the ring alone
+      (about 0.57 percent of a cell against the 0.1 threshold), the
+      diff images riding with the report; `dev visual update`, then the
+      two `report-{light,dark}-linux.png` landed by strict pathspec (the
+      master, task 5.2) and any other refreshed cell left unlanded.
+      ORACLE: `dev visual` green on the `report` cells after.
 
 ## 5. Reviews and landing (the master)
 
