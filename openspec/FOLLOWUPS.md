@@ -8337,3 +8337,31 @@ the first evidence pass tripped the shared demo's rate limiter and was
 stopped; all readings come from its own copy-backed instance. OPENED
 (A10, same commit): the code review and the UI review, both fallback (opus
 owed at 19:00). `dev check` (the whole suite) is the master's quiet window.
+
+## The parity spec: FIX-FIRST on its fallback review, twenty-four findings (15:21 by the box clock, 2026-12-06)
+
+`unify-defects-runs-anatomy` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-unify-defects-runs-anatomy.round1.md`): FIX-FIRST,
+24 findings (5 HIGH, 7 MEDIUM, 12 LOW), each with its exact replacement.
+WHAT STANDS: all ten MODIFIED requirements carry their base forward; the
+ten ADDED names are free; the design 350 lines; PAR-P and PAR-D disjoint
+from both in-flight changes. THE FIVE HIGH, each a ruling that breaks
+when built: H1 no refresh law (every refresh would collapse a walked
+registry to its first 38 rows; the live path would re-walk about 36 pages
+per SSE frame); H2 `RegistryLane` has a SECOND HOST, the report's Defects
+tab (its own h1, the rail, the chips: probed), in no zone; H3 M3's hit
+fix makes two 44 px bands overlap in the bar's 8 px gap (the chips win:
+P6 unpassable; the fix in `ui/TorFilterBar.vue`); H4 L30's ancestor arm
+reds `MilestonesTable.vue` and `TestRunGroupedList.vue`, the base arm reds
+`RunsRow.vue`'s attempts; H5 D25's slot map flips two standing pins. THE
+FIVE ANSWERS: Q1 yes (the Workspaces' h1 sizes then part: Defects 16, the
+report's 15 by its parity pin, Cases' 15: the overturn branch is the
+cheaper path if the owner wants the titles identical); Q2 yes (with H1 and
+H2); Q3 yes in zone P (it moves SIX level-1 heads: the compare views'
+controls at 390 unnamed and unshot); Q4 yes (the tabs law DESIGN.md
+already rules; the precedent `DashboardTabs.vue`'s `recomputeOverflow`);
+Q5 yes (a long-press has no keyboard twin). THE DEPARTURES agreed, with
+H3 and M7 on the strip; \"Group by nothing\" re-pinned in improve-dashboards
+is THAT change's fix (an assertion moves, not an A8 fold), STEERED to its
+implementer now; this change's P13 pins \"Group by None\". THE FIX ROUND is
+running (fallback GLM).
