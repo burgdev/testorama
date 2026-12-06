@@ -9584,3 +9584,37 @@ owner's words. THE OWNER DECIDES. (D) fix-micro-2026-12-06: CONFIRMED
 grep ignores them and scans every file under web/src (nothing slipped:
 a micro item). QUEUED: `fix-donut-tie-order` (A-1 with A-2 riding: the
 parity tail of the same component family), D-1 to the next micro.
+
+## Opus re-confirmed the dashboards and the parity; one dropped P1 found on the landed board (00:12 by the box clock, 2026-12-07)
+
+THE OPUS LANE a33e45ce (the record
+`_work/briefs/reconfirmation-2026-12-07-big-opus.md`; nothing built: the
+code read, the demo clicked by GETs). (A) improve-dashboards (landed
+b4a617ca): code R1, UI R1 and re-check R2 CONFIRMED; re-check R3 confirmed
+for all it re-checked BUT IT DROPPED THE BAND ROW (the code review's F15)
+from its needs-no-round list, and the proposal's deferred list (items 1 to
+12) omits it too: A-1 (P1) ON THE LANDED BOARD: at two levels (verdict
+then PLATFORM) the band label prints OVER a leaf label ("failed" over
+"linux" at 1440 and 390): `bandAxisBlock` puts a second bottom axis with
+no offset; the fix: offset it by the leaf labels' height, a drawn pin;
+A-2 (P2): the add picker's "No grouping" row does nothing (`onAdd` ignores
+'none'): 'none' clears every level. OPENED: `fix-dashboards-band-row`
+(spec first, fallback GLM), both items. ON THE DEMO: two-level grouping
+by hand renders; the trend switches between bars, lines and table with
+"your view" and Reset; a stage header collapses and reopens; the three
+designs answer the owner's ask; the three later rulings upheld. A NOTE
+FOR THE OWNER (opus): at desktop width the chart-form switch is hidden
+until hover, as designed; since it is the control the owner asked for,
+whether it should always show is worth asking. (B) unify-defects-runs-
+anatomy (in flight): all four verdicts CONFIRMED (the walk race
+re-derived; both UI P0s read); the design faithful to the survey; B-1
+(MEDIUM, evidence): the walk renders 904 rows against 38 before and
+nobody measured the render cost: STEERED into the fix round's evidence;
+B-2: for "Sort is off-screen on a phone" opus recommends a THIRD option:
+Sort first in the quick row and select-all into the Select mode's bulk
+bar (the owner's, with the full UI review); A NOTE: the heading size (24
+px on Test runs against 16 px on Defects) is a bigger "look similar"
+lever than Q1: ASK IT ALONGSIDE Q1, at every width. THE FIVE RULINGS:
+opus would recommend the same as the master on all five (Q1 to Q5), each
+with its reason. FOUR CHANGES IN FLIGHT (the cap): unify, the micro
+(pending its archive), fix-donut-tie-order, fix-dashboards-band-row.
