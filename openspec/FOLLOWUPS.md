@@ -9639,3 +9639,25 @@ THE RIDER: `CaseOverview` passes the unknown count to the ring and
 four-status sentence is the landed copy). PINS P5, P2 adapted, P6 (a
 conformance pin against the bundle's list), P7 (the sentence), each with
 its mutant. OPENED: its spec review (fallback). FOUR CHANGES IN FLIGHT.
+
+## The lens's twelve lines: the root cause read; a config item queued (00:20 by the box clock, 2026-12-07)
+
+THE FACT: pi-lens selects a plain TypeScript server for every `.ts` file
+of this repo (`effective_config`: no project config; `typescript` and
+`deno` selected; the `vue` server extension-mismatch for `.ts`; no
+`@vue/language-server` under web/node_modules, only `vue-tsc`): a spec
+that mounts a Vue component with props (`mount(WidgetRenderer, { props:
+{ widget, result, ... } })`) reads as TS 2353 to it, while the Vue-aware
+gate (`vue-tsc -b`, which the web build runs over the spec files) is
+clean. THE RETIREMENT BY IDENTITY was accepted twelve times
+(`lens_diagnostic_mark`, false-positive, tool typescript, rule 2353) but
+the session listing and the turn-end check keep re-emitting the lines
+(the capture was taken with `web/` as its cwd, by the master's own test
+runs there). THE MASTER'S RULING: no code change (the code is right);
+QUEUED FOR THE NEXT MICRO (a config fix, A13's class): install
+`@vue/language-server` in web and a project `.pi-lens.json` whose
+`lsp.serverOverrides` selects the Vue server for `web/**/*.ts`, so the
+lens reads component props as the gate does; until then the lens's TS
+lines on files that mount `.vue` components are read as advisory. THE
+LANE SKILLS carry the lens law (the master's earlier ruling): this class
+is named there at the next micro.
