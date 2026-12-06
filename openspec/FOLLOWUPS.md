@@ -8889,3 +8889,18 @@ window reopens at 19:00: four opus lanes resume the four implementations
 owed re-confirmations as lanes free; a one-shot heartbeat at 19:04 wakes
 the master (no in-turn sleeps, A2). THE BOX: nothing running; the tree
 clean and pushed; the demo 200 on five landings.
+
+## Opus resumed the four implementations (19:04 by the box clock, 2026-12-06)
+
+The one-shot wake at 19:04 (the master never sleeps in a turn, A2): four
+OPUS lanes (claude-opus-5-5, bypassPermissions per A1) RESUMED the work
+GLM's limit cut, each reading its clone's state first: 73c5db9b the
+dashboards' fix round (both fix commits kept; the section 3 evidence, the
+scratch test, lint and the reply owed; `service.go` untouched), 7079495b
+the parity's waves 1 and 2 (sixteen commits kept, four files uncommitted;
+zone R waits for the dashboards), 96de31fd the tab strip's fix (three
+files kept), dc9ff764 the grouped-CTE fix (the reference fix and test to
+lift, both engines; it also confirms the spec as opus). FOUR LANES. OWED
+AS LANES FREE: opus's re-confirmations of the day's fallback verdicts
+(the parity and donut specs, the stage toggle's reviews, the dashboards'
+two reviews after its fix round, the tab strip's spec).
