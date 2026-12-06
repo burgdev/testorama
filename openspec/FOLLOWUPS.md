@@ -8542,3 +8542,26 @@ gates pass. OPENED: the implementation's waves 1 (desktop parity) and 2
 (mobile) on the fallback profile; zone R (the Test runs view and its
 grouped list) waits for improve-dashboards to land. OWED: opus's
 re-confirmation at 19:00. Four changes in flight, four lanes.
+
+## The dashboards implemented in full; code and UI reviews opened in parallel (16:33 by the box clock, 2026-12-06)
+
+`improve-dashboards` implementation (fallback lane e759c05a, waves 0 to 4
+plus two steers and the eyes' pins): branch `improve-dashboards` in
+`~/.tmp-ci/idb-clone`, nine commits on `887f0c2a` (rebased clean; the
+golden regenerated identically; `check-design-zones` green, the wave
+names 19 web/src files and shares none). WAVES: 0 the docs; 1 the badge
+probe and the driven read (from the defects through `defect_links`'
+primary key: the routed index claim refuted, no migration), the buckets'
+`parts`, the band limit, the doc's `groupBy` and `display.form`; the
+chart forms, the trigger, the preferences, UniversalTransition, the
+compact law, DashboardRuntime; 2 `TorGroupLevels`, the picker's modes and
+Recent, the quick chips, the board's default grouping, the landing
+keeping every query key; 3 the nested list with the 10-row expand and
+walk, the 120 ms one-in-flight prefetch, `top` only from the URL, the
+totals on one line, the whole-word cut; 4 the rest of the docs. EVERY
+STEER TAKEN: G1 to G6 and the copy law (\"Group by: None\" in text, name
+and both deltas). GATES: 62 spec files, 1053 passed, one skip; `dev
+lint` 0 issues (no Go file changed after it); eslint 0. EVIDENCE: 188
+sheets (36 BEFORE, 152 AFTER), 0 failed, under `~/.tmp-ci/idb-evidence/`.
+OPENED (A10, same commit): the code review and the UI review, both
+fallback; opus's re-confirmation owed at 19:00. The implementer parked.
