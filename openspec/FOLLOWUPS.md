@@ -7857,3 +7857,26 @@ delta: one requirement, twelve scenarios. THE ORDER is true:
 in the spec file or `stepExpansion.ts`. OWED: opus's re-confirmation of
 H1, H2, M1, M2 at 13:50; the implementation opens on the tree carrying
 the web follow-ups' landing.
+
+## The web follow-ups implemented; code and UI reviews opened in parallel (2026-12-06, $T by the box clock)
+
+`fix-web-followups` implementation (fallback lanes 0c551a5e, 6fa7af23,
+76c6788b: two fell to rate limits, each resumed in the same clone):
+branch `fix-web-followups` in `~/.tmp-ci/fwf-clone`, HEAD `559004f8`,
+seven commits over `9ba6fa40` (38 files, +851/-206): item 1 the summary
+sheet's selection kept (the watcher gone, a route-driven fold: three
+mutants red); item 2 the compact frame as a token pair (the badge
+48.08 to 52 px, the id on one line in all sixteen readings); item 3 the
+refused save's focus and the four reveal pins (six mutants red); item 4
+the ratchet's debt to zero (G1 and G2 fixtures, the closeout: four reds
+first); item 5 the Defects tab's copy pair; item 6 TorPopover's dev-mode
+warning (five pins); item 7 the Go reader markers. GATES: 341 passed over
+the touched families, one pre-existing skip; web lint 0; typos 0; the
+quarantine 2 to 1; `dev lint` ran once with no failure printed (the
+lane's wrapper kept no exit code: the master re-runs it at landing).
+EVIDENCE: 44 shots under `~/.tmp-ci/fwf-evidence/shots/`. ROUTED BY THE
+LANE: `dev check` is the whole web suite (the master's quiet window); a
+tasks-oracle wording (`dev test <Focus> web` is Go's testf): a fold for
+the review. OPENED (A10, same commit): the code review and the UI review,
+both fallback (sonnet's and opus's re-confirmations owed at 13:50). The
+implementer PARKED (A7): archived at the landing.
