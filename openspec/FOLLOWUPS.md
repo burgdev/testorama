@@ -9013,3 +9013,28 @@ belongs to the committed-tree check; the tasks' boxes left for the
 master. THE BOX: the battery's shards ran under this resume's load (one
 still running at 20:18). OPENED: the code review (fallback; opus's
 re-confirmation owed at 00:00). The implementer parked (A7).
+
+## The server battery re-read on the committed tree 94dba3aa: NOT a quiet reading (20:20 by the box clock, 2026-12-06)
+
+THE READING (`~/.tmp-ci/t1-ok-logs/`; the load at the start 5.8, 13 to 20
+through the run: the owner's resume put four lanes on the box mid-run):
+four shards FAIL, none cut (743, 955, 592 and 682 s against 1200 s; two
+over the 12 min projection), exit 1 after 1057 s; the web bundle EMBEDDED
+(the recipe's preamble read it: the CSP test ran, not skipped). WHAT IT
+PROVES: THE NINETEEN FIXED REDS ARE GREEN with the bundle embedded (none
+of fix-server-red-set-2's nineteen appears; the CSP extras test passed;
+zero fresh boots; no data race; no 507). WHAT IT DOES NOT PROVE: the ok
+lines: NINE LOAD-CLASS REDS under that load (the reading script's
+classes): five it calls NEW (TestRemoteImportCredentialMatrix 43 s,
+TestSSEProgressCoalescing 44 s, TestDefectV2SuggestionOccurrences 40 s,
+TestIPRateLimitHammerIntegration 36 s, TestRolesSplit 60 s), the
+load-only pair (TestDefectD0PatternPreview 98 s,
+TestTrackerWebhookFloodGuardE2E 14 s), TestRemoteImportStreamingBatches
+at 226 s, and TestOrgsAttachmentRefOrgStampSweepSurvival 28 s: all green
+in the quiet reading of record: wall-clock windows under a load of 13 to
+20. THE MASTER'S RULING: this reading is VOID for the oracle (design 6's
+law: a quiet reading needs a load under 3 with no build or vitest); the
+ok re-read is OWED in the next quiet window (after the four lanes finish;
+tonight or tomorrow), taken the same way; the nine names are recorded as
+load-class, not as defects, until a quiet reading says otherwise. `just
+check web` waits for the same window.
