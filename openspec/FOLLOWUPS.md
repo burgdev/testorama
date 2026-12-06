@@ -7964,3 +7964,12 @@ its control, P5f and the scan, the plugin-rule family on SQLite and its
 four Postgres pins, L1's and D1's accept legs); lint 0. OPENED: the
 re-check (a logic change: opus tier, the fallback until 13:50). The
 implementer parked again.
+
+## Beat (2026-12-06, $T by the box clock): four lanes, no landing
+
+Running: the triage re-check (R2), the web follow-ups' UI review, the
+server reds' implementation (ten commits: tasks 1 to 10 done), the
+dashboards' waves 0 and 1 (two commits). Parked: the web and the triage
+implementers. No landing since the last beat; the tree clean and pushed;
+load 3.3 to 4.4 (two compiles); the demo 200; the inhibitor held. Opus
+reopens at 13:50.
