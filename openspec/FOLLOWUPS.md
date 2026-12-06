@@ -9065,3 +9065,35 @@ SIX CHANGES LANDED TODAY. In flight (three): improve-dashboards (its
 re-check running; F1's evidence re-runs on this tree),
 unify-defects-runs-anatomy, fix-dashboards-tabs-a11y. OWED: opus's
 re-confirmation of the spec and code reviews at 00:00.
+
+## The dashboards' re-check: FIX-FIRST, one P0 of the fix round's own making (20:48 by the box clock, 2026-12-06)
+
+`improve-dashboards` re-check R2 (fallback, GLM; the record
+`_work/briefs/recheck-improve-dashboards.round2.md`): FIX-FIRST: the fix
+round's twenty-three answers HOLD on `f5188df5` (Go green on both engines
+with the Postgres badge test a real pass; the four Postgres mutants red;
+348 web tests; 20 web mutants red, none survived; the band rule proven by
+display list and pixel walk at two densities); BUT the round broke the
+grouping control it came to mend: N1 (P0, logic): the F16 rewrite made a
+chip's pick INSERT instead of REPLACE when the picked dimension is not in
+the list (one level becomes two, two become three, and at three levels one
+pick renders FOUR chips over stale data while the list refuses them: the
+delta's own "fourth level is not offered" scenario broken); N2 (P1): the
+two-ring donut's legend lists all fifteen entries, overflows a half tile
+and prints over the rings on the Verdict pie's default form at two
+levels; N3 and N4 (P2). THE SPEC (A4): four findings with exact text; THE
+DESIGN AT 406 LINES AGAINST THE CAP (it was exactly 400 through
+928361d4); F5b not on the proposal's Deferred list; no scenario for a
+chip's re-pick. THE GAPS RULED: (1) the SQLite hit path (319 to 623 ms
+with one defect closed, against 3 to 5 ms as the demo stands; the
+per-row form took 15 to 21 s on that state: a 40 to 60 times gain, no
+regression): ITS OWN CHANGE `speed-badge-driven-read-sqlite`; (2) the
+browser trace: A LANDING CONDITION in the master's quiet window, by the
+parked implementer, named in the landing commit (or design 9's "the
+lane's trace attached" folded to the measurements that exist); (3) UI F1
+closed-elsewhere (`e4f1ab36`). OPENED: fix round 2 (fallback GLM: the
+implementer's opus lane is closed until 00:00) and, in the freed change
+slot, THE DAILY MICRO `fix-micro-2026-12-06` (A13: eleven items, the
+in-flight changes' files as notes). FOUR LANES. In flight (four):
+improve-dashboards, unify-defects-runs-anatomy, fix-dashboards-tabs-a11y,
+fix-micro-2026-12-06.
