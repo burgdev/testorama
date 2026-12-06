@@ -8821,3 +8821,31 @@ the parity spec's two rounds, the donut spec's two rounds and its two
 reviews (landed), the stage toggle's two reviews and re-check (landed),
 the tabs spec's round, and the dashboards' two reviews once its fix round
 lands.
+
+## The grouped-CTE 500 diagnosed with a test; its spec landed (18:09 by the box clock, 2026-12-06)
+
+`fix-grouped-cte-join` (fallback lane d093ffaf): landed by cherry-pick
+(design 148 lines; the api-query delta). THE MECHANISM: `runGroupsCore`
+names each grouping CTE by the KEY's index (`g%d`, i: the label CTE and
+the property CTE) but joins them by the CTE SLICE's index; a builtin key
+declares no CTE, so past a column level the join names `g0` or `g1`,
+tables the WITH never declared; both surfaces share the engine (the
+testruns list and the widgets' `runGroupBuckets`). THE TEST
+(`internal/query/grouped_cte_join_test.go`: eighteen ordered groupings on
+both surfaces, SQLite and Postgres): BASE RED nine of eighteen per engine
+(the review's six, verdict then label.env, and both three-level orders
+naming `g1`); THE REFERENCE FIX (one function, eleven lines: a `cteNames`
+slice at the two CTE sites, the join loop walking those names) GREEN 36
+of 36 with the existing pins green; mutants red (join by position; only
+the first CTE joined; LEFT JOIN). THE RULINGS: join by the declared name;
+the fix changes NO COUNT (a column level counts every run, a property
+level the runs carrying it, a label level the runs whose latest results
+carry a value: the fix-dashboards-grouping law verbatim): the review's
+"30 runs without the dimension vanish" is today's property-level law (31
+of the demo's 43 carry no PLATFORM), NOT a second defect; WHETHER those
+runs form a "no value" group (a LEFT JOIN) is BLOCKED ON THE OWNER'S
+RULING with the review's words. ZONES: `service.go`'s `runGroupsCore` and
+the new test, disjoint from DASH-S; LANDS FIRST, improve-dashboards
+rebases and re-runs the six orders as its F1 evidence. THE LANE LEFT the
+reference fix and the test uncommitted for the implementer (A4). OPENED:
+the spec review (fallback).
