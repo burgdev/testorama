@@ -45,7 +45,7 @@ pad 0.03) over both lists:
 |---|---|---|---|
 | 6 / 2 / 1 / 1 (the demo's report cell) | broken, skipped, failed, passed | the same | the same |
 | 8 / 0 / 0 / 0 and 7 / 0 / 0 / 1 (the other cells) | one ring; skipped, passed | the same | the same |
-| the cases window (36 of 42 passed) | no crossing tie | the same | the same |
+| the cases window | no crossing tie (passed-dominant by the seed's latest statuses) | the same | the same |
 | 1 / 1 / 1 / 1 | passed, failed, broken, skipped | failed, broken, passed, skipped | DIFFER |
 | 1 / 1 / 0 / 1 | passed, failed, skipped | failed, passed, skipped | DIFFER |
 | 1 / 1 / 0 / 1 / 2 | passed, failed, skipped, unknown | failed, passed, skipped, unknown | DIFFER |

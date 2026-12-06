@@ -25,7 +25,10 @@ dependency.
       through the public wire (create, results, finish); shoot ours (the
       report overview) and the Awesome report's header ring on the same
       run at 1440, both themes, a fresh context per shot; log each DOM's
-      slice order by fill token and the three `d` strings. ORACLE: ours
+      slice order by fill token and the three `d` strings (the server the demo
+      serves, never the journey server `dev visual` seeds:
+      `.journey/testorama.db`). The cases window's five counts, logged from the pane.
+      ORACLE: ours
       reads broken, passed, failed; the oracle broken, failed, passed;
       the failed and passed strings are swapped between the two. Hide
       the run through the product's own hide once shot.
