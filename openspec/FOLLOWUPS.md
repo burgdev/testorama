@@ -9774,3 +9774,29 @@ on the base too). FLAGGED FOR THE BAND-ROW LANDING (A8, the master's):
 line). OPENED: the combined re-check R2 (fallback). The implementer
 parked. FOR THE OWNER: P1-R (Sort one swipe in at 390) unchanged, the
 owner's word (opus's third option on the table).
+
+## The band-row spec: FIX-FIRST on the glyph; the master ruled a registered name (00:55 by the box clock, 2026-12-07)
+
+`fix-dashboards-band-row` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-dashboards-band-row.round1.md`): FIX-FIRST on
+ONE item (G the glyph); A-1 and A-2 approved as specified with seven
+folds. WHAT HELD: A-1 by source and LIVE MEASUREMENT (ECharts lays a
+bottom axis at `rect.bottom + offset`; the grid's containment pays the
+row: the grid bottom moved by exactly the offset at every step; 20 flat
+gives a gap of 8; 101 at 45 degrees and 128 at 90 give no overlaps; the
+45-degree measure at 90 degrees still overlaps three times: the resolved
+rotation is load-bearing); A-2 reproduced live (the non-declaring board:
+no demo board declares a grouping). THE GLYPH: `pie` REJECTED: it IS
+rendered (WidgetPalette's TYPE_ICON maps verdict-pie to it through a
+dynamic name the spec's grep missed) and it misleads on an icon-only
+trigger (no family offers a pie form). TWO LAWFUL PATHS: (1) register one
+Lucide package glyph BY NAME and amend the base sentence; (2) an
+allowlist entry for the trigger's `charts`. THE MASTER'S RULING: PATH
+(1): `chart-form` → Lucide's ChartNoAxesCombined (a package glyph
+registered by name, which the icon law allows: never a custom path; the
+dashboards design's \"no new icon for a chart form\" sentence was
+over-broad and is MODIFIED by record); PATH (2) REJECTED (it would weaken
+the law's scan). OPUS RE-CONFIRMS G under A6. AN OBSERVATION FOR THE NEXT
+MICRO (O1): glyphLaw 2's patterns do not read TYPE_ICON-style maps, so
+the palette already renders `charts` and `layers` (two audited entity
+literals) for widget types. OPENED: the spec fix round (fallback GLM).
