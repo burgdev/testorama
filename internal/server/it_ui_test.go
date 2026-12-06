@@ -3,6 +3,9 @@
 // binary-under-test was built with the web bundle (web/dist present at
 // compile time, see web/web.go): CI without node gets the not-built notice
 // assertions instead — documented graceful skip, never a false green.
+// Both skips ride the COUNTED road (server.SkipWithoutBundle, openspec
+// fix-server-red-set-2 R2): by the named reason when the bundle is
+// absent, never when it is embedded.
 package server_test
 
 import (
@@ -12,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/web"
 )
 
@@ -35,13 +39,16 @@ func TestUIShell(t *testing.T) {
 		if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 			t.Fatalf("not-built shell content-type %q", ct)
 		}
-		if !strings.Contains(body, "just web-build") {
+		if !strings.Contains(body, "just web build") {
 			t.Error("not-built shell lacks build guidance")
 		}
 		if !strings.Contains(body, "/api/v1") {
 			t.Error("not-built shell should point at the API")
 		}
-		t.Skip("web/dist not built into this binary — asset/fallback assertions skipped (run `just web-build`)")
+		// The counted skip (openspec fix-micro-2026-12-06, item 3). The
+		// four notice asserts above stay BEFORE the call: a failing one
+		// still fails the test (Go reports FAIL over SKIP).
+		server.SkipWithoutBundle(t)
 	}
 
 	// Shell contract.
@@ -130,9 +137,9 @@ func (e *env) get(t *testing.T, path string) (*http.Response, string) {
 // route — a reload or pasted URL must serve the shell, not the JSON 404.
 func TestUIStorageDeepLink(t *testing.T) {
 	t.Parallel()
-	if !web.Built() {
-		t.Skip("web/dist not built")
-	}
+	// reads the BUILT shell: the counted skip by the named reason when
+	// the binary was compiled without the bundle, none when it carries it
+	server.SkipWithoutBundle(t)
 	e := newEnv(t, nil)
 	resp, body := e.get(t, "/storage")
 	if resp.StatusCode != 200 || !strings.Contains(body, `id="app"`) {

@@ -24,6 +24,11 @@ var (
 	// it_security_usercontent_test.go, skipWithoutBundle): an error when
 	// the bundle is embedded and one skipped for want of it.
 	ShellSkipCheck = shellSkipCheck
+	// SkipWithoutBundle is the counted skip for a shell-reading test of
+	// package server_test (openspec fix-micro-2026-12-06, items 2 and 3):
+	// a no-op in a binary that carries the bundle, else one counted skip
+	// by the named reason, naming the remedy (skipWithoutBundle).
+	SkipWithoutBundle = skipWithoutBundle
 	// ShellSkipReport is the clause the counts' line carries for those
 	// skips when the bundle is absent (empty when it is embedded).
 	ShellSkipReport = shellSkipReport

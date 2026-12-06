@@ -175,7 +175,7 @@ _build-thin:
 # scheduler) + nostyle (no charm stack), release flags, and a build
 # OVERLAY that replaces the generated SPA embed bridge
 # (web/distembed_gen.go) with an empty package — the flavor must not
-# embed the web UI even on machines that ran `just web-build` (the
+# embed the web UI even on machines that ran `just web build` (the
 # distembed file is gitignored and untagged; overlaying beats editing
 # the generator, which belongs to the web lane). Prints the measured
 # size + package count: the dep gate bans the dropped families from the
@@ -1823,7 +1823,7 @@ _release-cut *args:
     fi
 
 ### web ### — SPA workspace (openspec: add-ui-shell)
-# Node is a BUILD-time dependency only, never at runtime: `just web-build`
+# Node is a BUILD-time dependency only, never at runtime: `just web build`
 # compiles web/dist and go:embed's it via a generated bridge file
 # (web/scripts/gen-embed.sh → web/distembed_gen.go). Without node, plain
 # `go build` / `go test` stay green: web.Dist() is nil and the server
@@ -3143,7 +3143,7 @@ bench-js *args:
 # --quiet/--json/--dry-run) with the examples command (series/runs
 # loops, per-run links) NATIVE from day one. Always current source via
 # `go run` — no binary drift. `just dev-build` compiles ./devtool for
-# instant mode (add /devtool to .gitignore if you use it).
+# instant mode (the binary, /devtool, is gitignored).
 #
 # The names dev / devtool / dev-build are RESERVED: the devtool's
 # delegates call BACK into just recipes, so these three can never be

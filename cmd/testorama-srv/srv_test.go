@@ -38,7 +38,7 @@ const srvTags = "srv nostyle"
 // overlayJSON mints the build overlay that replaces the generated SPA
 // embed bridge (web/distembed_gen.go) with an empty package: the srv
 // flavor must not embed the web UI even on machines that ran
-// `just web-build` (the proposal's "no dist embed (nil distFS)").
+// `just web build` (the proposal's "no dist embed (nil distFS)").
 // moduleRoot is the repo root from this test file's own path: go
 // test runs test binaries (and their exec.Command children) with the
 // CWD set to the PACKAGE dir, so every cross-package path below must

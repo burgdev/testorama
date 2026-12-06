@@ -320,7 +320,7 @@ describe('DashboardRuntime — the tier owns the grid', () => {
 // ── the tab strip and the toolbar ──────────────────────────────────────
 
 describe('DashboardTabs — the strip per tier', () => {
-  async function mountTabs(mqls: { c: Mql; n: Mql }, opts?: { projectDefault?: string }) {
+  async function mountTabs(mqls: { c: Mql; n: Mql }, opts?: { projectDefault?: string }, justMounted?: (w: ReturnType<typeof mount>) => void) {
     const store = useDashboardsStore()
     store.projects.demo = {
       list: [
@@ -340,6 +340,7 @@ describe('DashboardTabs — the strip per tier', () => {
     store.prefsLoaded = true
     stubMedia(mqls.c, mqls.n)
     const w = mount(DashboardTabs, { props: { project: 'demo' }, attachTo: document.body })
+    justMounted?.(w) // synchronous: before the tier entry's flush, for a pin that must see every call
     await flushPromises()
     return w
   }
@@ -458,6 +459,111 @@ describe('DashboardTabs — the strip per tier', () => {
     await chips[0].trigger('keydown', { key: 'ArrowRight' })
     expect(document.activeElement).toBe(chips[1].element)
     w.unmount()
+  })
+
+  // ── fix-micro-2026-12-06, item 10: the active tab rides into view ──────
+  // jsdom lays nothing out, so the narrow scroller's geometry is MODELLED
+  // here after the two offset frames a real page gives this DOM (the
+  // change's design 8): a tab anchor's offsetParent is its OWN
+  // `position: relative` slot (li.dtab-slot), so its offsetLeft is its
+  // offset inside that slot (an inset, about 0) — never its place in the
+  // scroller; the scroller's own offsetLeft is read in its offsetParent's
+  // frame (the page's: it sits after the rail); and getBoundingClientRect
+  // is one frame for both (the viewport): a tab's left is the scroller's
+  // left + the tab's offset in the content − the scroller's scrollLeft.
+  describe('narrow: the active tab rides into view (one frame read: on tier entry and on a route change)', () => {
+    const PAGE_X = 72 // the scroller's x on the page (after the rail)
+    const TAB_W = 120
+    const TAB_INSET = 4 // the anchor's offset inside its own slot
+    const CLIENT_W = 300 // three 120px tabs overflow it
+    const MARGIN = 8
+
+    /** the modelled geometry on a mounted narrow strip; the scroller's
+     *  scrollTo is a mock that moves the modelled scrollLeft as a browser
+     *  would */
+    function modelStrip(w: ReturnType<typeof mount>) {
+      const scroller = w.find('.dtabs-list').element as HTMLElement
+      const tabs = w.findAll('[role="tab"]')
+      const state = { scrollLeft: 0 }
+      const rect = (left: number, width: number) => ({ left, width, right: left + width, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON: () => ({}) }) as DOMRect
+      Object.defineProperty(scroller, 'offsetLeft', { configurable: true, get: () => PAGE_X })
+      Object.defineProperty(scroller, 'clientWidth', { configurable: true, get: () => CLIENT_W })
+      Object.defineProperty(scroller, 'scrollLeft', { configurable: true, get: () => state.scrollLeft })
+      scroller.getBoundingClientRect = () => rect(PAGE_X, CLIENT_W)
+      const scrollTo = vi.fn((arg: ScrollToOptions) => {
+        state.scrollLeft = arg.left ?? state.scrollLeft
+      })
+      scroller.scrollTo = scrollTo as unknown as Element['scrollTo']
+      const offsetOf = (id: string) => tabs.findIndex((t) => t.attributes('data-testid') === `tab-${id}`)
+      tabs.forEach((t, i) => {
+        const el = t.element as HTMLElement
+        Object.defineProperty(el, 'offsetLeft', { configurable: true, get: () => TAB_INSET })
+        Object.defineProperty(el, 'offsetWidth', { configurable: true, get: () => TAB_W })
+        el.getBoundingClientRect = () => rect(PAGE_X + i * TAB_W - state.scrollLeft, TAB_W)
+      })
+      return { scrollTo, state, offsetOf }
+    }
+    /** mount at NARROW with the geometry in place BEFORE the component's
+     *  first read (the tier entry fires the check on mount) */
+    async function mountModelled() {
+      let g!: ReturnType<typeof modelStrip>
+      const w = await mountTabs({ c: makeMql(false), n: makeMql(true) }, { projectDefault: 'p1' }, (x) => { g = modelStrip(x) })
+      return { w, g }
+    }
+    /** a route change to a board: the reactive route the component reads */
+    const routeTo = async (dashboardId: string) => {
+      routeState.params = { ...routeState.params, dashboardId }
+      await flushPromises()
+      await flushPromises()
+    }
+
+    it('mounted with the FIRST board active, the strip at its start: tier entry needs no scroll', async () => {
+      const { w, g } = await mountModelled()
+      expect(g.offsetOf('p1')).toBe(0)
+      expect(g.scrollTo).not.toHaveBeenCalled()
+      w.unmount()
+    })
+
+    it('a tab beyond the scroller\'s right edge rides into view on a route change: its offset in the content, less the margin', async () => {
+      const { w, g } = await mountModelled()
+      // the LAST board (240..360) lies past the 300px window (0..300)
+      const i = g.offsetOf('me1')
+      expect(i).toBe(2)
+      await routeTo('me1')
+      expect(g.scrollTo).toHaveBeenCalledTimes(1)
+      expect(g.scrollTo).toHaveBeenCalledWith({ left: i * TAB_W - MARGIN })
+      expect(g.state.scrollLeft).toBe(i * TAB_W - MARGIN)
+      w.unmount()
+    })
+
+    it('the reader\'s scroll is KEPT when the active tab is already in view (never sent back to 0 on a route change)', async () => {
+      const { w, g } = await mountModelled()
+      // the reader scrolled one tab along: the window is 120..420
+      g.state.scrollLeft = TAB_W
+      // the middle board (120..240) is inside it
+      expect(g.offsetOf('p2')).toBe(1)
+      await routeTo('p2')
+      expect(g.scrollTo).not.toHaveBeenCalled()
+      expect(g.state.scrollLeft).toBe(TAB_W)
+      w.unmount()
+    })
+
+    it('mounted on the LAST board, it rides into view at tier entry; routing back to the FIRST returns the strip to its start', async () => {
+      routeState.params = { ...routeState.params, dashboardId: 'me1' }
+      const { w, g } = await mountModelled()
+      expect(g.offsetOf('me1')).toBe(2)
+      // tier entry: the last board (240..360) is beyond the window (0..300)
+      expect(g.scrollTo).toHaveBeenCalledTimes(1)
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 2 * TAB_W - MARGIN })
+      expect(g.state.scrollLeft).toBe(2 * TAB_W - MARGIN)
+      // the window is now 232..532; the FIRST board (0..120) lies left of it
+      expect(g.offsetOf('p1')).toBe(0)
+      await routeTo('p1')
+      expect(g.scrollTo).toHaveBeenCalledTimes(2)
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 0 })
+      expect(g.state.scrollLeft).toBe(0)
+      w.unmount()
+    })
   })
 })
 

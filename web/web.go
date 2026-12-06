@@ -1,10 +1,10 @@
 // Package web carries the built SPA bundle into the Go binary.
 //
 // The bundle itself (web/dist) is a BUILD ARTIFACT, never committed: it is
-// produced by `just web-build` (vue-tsc + vite build). Because go:embed
+// produced by `just web build` (vue-tsc + vite build). Because go:embed
 // cannot express "embed this directory only when it exists", the embed
 // directive lives in a GENERATED file (web/distembed_gen.go, gitignored)
-// that `just web-build` writes after a successful vite build:
+// that `just web build` writes after a successful vite build:
 //
 //	//go:embed all:dist
 //	var distEmbed embed.FS

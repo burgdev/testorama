@@ -782,9 +782,16 @@ func TestSecurityUserContentHEADAndListing(t *testing.T) {
 // export_test.go): TestMain FAILS a binary in which the bundle IS
 // embedded and a shell-reading test skipped — a skip may stand only
 // where there is nothing to read — and, the bundle absent, the counts'
-// line carries the count. One gate for every shell-reading test to come:
-// the three older `!web.Built()` skips and requireWebBundle's stay as
-// they are (the micro queue).
+// line carries the count. One gate for every shell-reading test:
+// TestSecurityUserContentCSPExtras below rides it, and — openspec
+// fix-micro-2026-12-06, items 2 and 3 — so do TestUIShell (after its four
+// not-built notice asserts) and TestUIStorageDeepLink (it_ui_test.go) and
+// TestReportStyleTestoramaRootIsTheSPADocument (it_report_styles_test.go),
+// through SkipWithoutBundle (export_test.go). Outside it, the ledger's:
+// requireWebBundle (it_analytics_test.go) keeps its own gate — a fatal
+// under CI, where the bundle is required; its local skip is its own,
+// uncounted — and TestWireCompressionStaticAsset (it_compression_test.go)
+// skips on its discovery of no hashed asset in the shell.
 var (
 	shellSkipMu sync.Mutex
 	shellSkips  = map[string]int{} // test name -> skips for want of the bundle

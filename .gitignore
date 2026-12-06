@@ -66,6 +66,9 @@ web/tests/security/.artifacts/
 .dast/
 .review/
 /testo-client
+# …and the devtool binary `just dev-build` compiles into the repo root
+# for instant mode (every worktree grows one; never committed)
+/devtool
 
 # capture evidence (the .review/.parity law): never committed
 web/tests/.navpolish/

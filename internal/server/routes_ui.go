@@ -332,7 +332,7 @@ p{margin:.5rem 0}
 <p>The API, live stream and report viewer it serves are all here — only the
 dashboard bundle was not built in.</p>
 <p>Build it and rebuild the binary:</p>
-<p><code>just web-build</code></p>
+<p><code>just web build</code></p>
 <p>Node.js is needed for the build only, never at runtime. The API stays at
 <code>/api/v1</code> meanwhile.</p>
 </main></body></html>`

@@ -989,6 +989,105 @@ describe('ComposedResultDetail — composed sections', () => {
       w.unmount()
     })
 
+    // ── P2c (fix-micro-2026-12-06, item 8): the re-check's two symmetric pin
+    // gaps. THE CODE IS RIGHT (hasExpandableNode reads the VISIBLE lists);
+    // P2b alone lets three mutants survive: Tear down's guard on the
+    // UNFILTERED list (P2b's Tear down keeps a visible plain root beside its
+    // shared one, so its ghost is expected either way), and either guard as
+    // `visible*.length > 0` (P2b's visible lists carry an expandable node
+    // whenever the unfiltered ones do). The legs below give each its red.
+
+    /** a hidden-fixture leg for a stage holding ONE shared nested step
+     *  (expandable) beside one plain leaf: under "hide fixtures" the leaf
+     *  renders and no ghost does; the ghost is back with the fixtures */
+    async function sharedNestedBesideLeaf(
+      stage: 'setup' | 'teardown', tid: string, toggleTid: string, allSharedTid: string,
+      sharedName: string, leafName: string,
+    ) {
+      const d = passedDoc()
+      d.steps = [leaf('b0')]
+      d[stage] = [
+        { ...leaf(`${sharedName}-root`), shared: true, steps: [{ ...leaf(`${sharedName}-1`), steps: [leaf(`${sharedName}-1-1`)] }] },
+        leaf(leafName),
+      ]
+      const w = await mountStage(d)
+      const sec = stageOf(w, tid)
+      try {
+        // fixtures shown: an expandable node stands among the rows — one ghost
+        expect(ghosts(sec)).toHaveLength(1)
+        // the fixtures hidden: the visible list is the leaf ALONE
+        await sec.find(`[data-testid="${toggleTid}"]`).trigger('click')
+        await flushPromises()
+        expect(sharedFixturesHidden.value).toBe(true)
+        expect(ghosts(sec)).toHaveLength(0)
+        await clickHead(sec)
+        expect(expanded(sec)).toBe('true')
+        expect(sec.findAll('[data-testid="step-leaf"], [data-testid="step-branch"]')).toHaveLength(1)
+        expect(sec.text()).toContain(leafName)
+        expect(sec.text()).not.toContain(`${sharedName}-root`)
+        expect(sec.find(`[data-testid="${allSharedTid}"]`).exists()).toBe(false)
+        expect(ghosts(sec)).toHaveLength(0)
+        // the fixtures shown again: the ghost is back beside the open rows
+        await sec.find(`[data-testid="${toggleTid}"]`).trigger('click')
+        await flushPromises()
+        expect(sharedFixturesHidden.value).toBe(false)
+        expect(ghosts(sec)).toHaveLength(1)
+        expect(sec.text()).toContain(`${sharedName}-root`)
+      } finally {
+        sharedFixturesHidden.value = false
+      }
+      w.unmount()
+    }
+
+    it('P2c-1: an ALL-SHARED Tear down — under "hide fixtures" no step row and no ghost (never a dead control), and the ghost is back with the fixtures', async () => {
+      // every expandable node a fixture that ran outside this test: the
+      // section still mounts (on the unfiltered list), so a guard reading
+      // that list would render a ghost over an honest note
+      const d = passedDoc()
+      d.steps = [leaf('b0')]
+      d.teardown = [
+        { ...leaf('td0'), shared: true, steps: [{ ...leaf('td0-1'), steps: [leaf('td0-1-1')] }] },
+        { ...leaf('td1'), shared: true, steps: [leaf('td1-1')] },
+      ]
+      const w = await mountStage(d)
+      const teardown = stageOf(w, 'composed-teardown')
+      try {
+        // fixtures shown: two shared expandable roots — one ghost
+        expect(expanded(teardown)).toBe('false')
+        expect(ghosts(teardown)).toHaveLength(1)
+        // the fixtures hidden (the session-wide toggle riding the Tear down
+        // row: this result carries no Set up)
+        await teardown.find('[data-testid="shared-fixture-toggle-teardown"]').trigger('click')
+        await flushPromises()
+        expect(sharedFixturesHidden.value).toBe(true)
+        expect(ghosts(teardown)).toHaveLength(0)
+        // opened under "hide fixtures": the honest note, no row, still no ghost
+        await clickHead(teardown)
+        expect(expanded(teardown)).toBe('true')
+        expect(teardown.find('[data-testid="teardown-all-shared"]').exists()).toBe(true)
+        expect(teardown.findAll('[data-testid="step-leaf"], [data-testid="step-branch"]')).toHaveLength(0)
+        expect(ghosts(teardown)).toHaveLength(0)
+        // the fixtures shown again: the ghost is back beside the open rows
+        await teardown.find('[data-testid="shared-fixture-toggle-teardown"]').trigger('click')
+        await flushPromises()
+        expect(sharedFixturesHidden.value).toBe(false)
+        expect(ghosts(teardown)).toHaveLength(1)
+        expect(teardown.find('[data-testid="teardown-all-shared"]').exists()).toBe(false)
+        expect(teardown.text()).toContain('td0')
+      } finally {
+        sharedFixturesHidden.value = false
+      }
+      w.unmount()
+    })
+
+    it('P2c-2: Set up with one SHARED nested step beside a plain leaf — under "hide fixtures" the leaf renders and no ghost does', async () => {
+      await sharedNestedBesideLeaf('setup', 'composed-setup', 'shared-fixture-toggle', 'setup-all-shared', 'su0', 'su2')
+    })
+
+    it('P2c-3: the same shape on Tear down — under "hide fixtures" the leaf renders and no ghost does', async () => {
+      await sharedNestedBesideLeaf('teardown', 'composed-teardown', 'shared-fixture-toggle-teardown', 'teardown-all-shared', 'td0', 'td2')
+    })
+
     it('P3: the four-click case is gone — a nested Test body closes on the header\'s first click and reopens on the second; the ghost cycles first, all, first, none with the section open throughout; on a closed section the ghost opens it with its act applied, and it never closes one', async () => {
       // a NESTED expandable subtree: s1 (root) → s1-1 (failed, expandable)
       // → a leaf. (The shape the old "the stage header cycles the awesome

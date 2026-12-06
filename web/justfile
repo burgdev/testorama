@@ -22,7 +22,7 @@ dev:
     pnpm run dev
 
 # Production build: vue-tsc type-check + vite build -> dist/ (embedded
-# into the binary by the root `just web-build`).
+# into the binary by the root `just web build`).
 build:
     pnpm run build
 

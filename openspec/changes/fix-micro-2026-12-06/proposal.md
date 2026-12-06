@@ -124,13 +124,17 @@ symbol (A4); the how is the design's.
    `web/tests/statusDonut.spec.ts` (and `donutParity.spec.ts` if the
    implementer reads the source string there); the component
    untouched.
-10. `scrollActiveIntoView`'S FRAME: A NOTE, NOT A TASK.
+10. `scrollActiveIntoView`'S FRAME: DONE HERE, BY THE MASTER'S RULING.
     `DashboardTabs.vue` is `fix-dashboards-tabs-a11y`'s sole zone while
     that change is in flight, and the fix is logic (a coordinate
     frame), outside A13's class. The note's full text is the design's
     section 8, for that change's master: its fix round, or a one-item
     change after it lands. Record: that change's spec review R1 ("AN
-    ASIDE for the micro queue"). SIZE: none here. ZONE: none.
+        ASIDE for the micro queue"). RULED (the ledger, 2026-12-06): the tab strip
+    having landed, design 8's lawful form ships in this lane with its pin
+    (four legs at the unit tier, red first on the tip). SIZE S. ZONE:
+    `DashboardTabs.vue` (`scrollActiveIntoView` alone), `web/tests/
+    dashboardNarrowMode.spec.ts`.
 11. THE STYLEGUIDE BASELINES, DIAGNOSED. (b) `TorEntityId` at 390:
     RULED a stale baseline, not a regression. The section's first row
     renders one id per `FIXTURE_IDS` entry; the `detector` kind entered
@@ -187,8 +191,9 @@ unchanged, its comments alone; the notice page's text is no contract).
 
 Go: four remedy strings, nine comments, one new test, two skips
 re-routed, one exported name, one comment block (three server test
-files, one triage file, the page, the justfiles' comments). Web: two
-spec files gain pins; no component changes; six PNGs by the master.
+files, one triage file, the page, the justfiles' comments). Web: three
+spec files gain pins; one function of one component moves (item 10); six
+PNGs by the master.
 Docs: one archived tasks file's wording, two main specs through the
 deltas. Config: `.gitignore`. No migration, no API, no token.
 

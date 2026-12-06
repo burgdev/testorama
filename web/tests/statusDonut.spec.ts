@@ -19,7 +19,15 @@
  *   P3  the numeric line of the mask at rest: the sweep's dash array is
  *       at least its circle's circumference (the rest rule and the
  *       reduced-motion instant are the two source pins in
- *       donutParity.spec.ts).
+ *       donutParity.spec.ts);
+ *   P4  the mask's REGION (fix-micro-2026-12-06, item 9): the <mask> is in
+ *       user units and spans the whole svg box — x and y at the box's
+ *       origin, its width and height the box's side — on a ring with
+ *       slices and on the empty ring alike (the <defs> render in both).
+ *       An attribute read, as P1's is: jsdom lays nothing out, so a region
+ *       cut in any direction (a half, or the objectBoundingBox default
+ *       reading x/y/width/height as fractions of the box) is caught here
+ *       by its attributes, not by a pixel.
  *
  * The defect this pins shut (f9738d79 to this change): the paths were
  * rendered about the ORIGIN with no translate, so the svg clipped three
@@ -341,5 +349,35 @@ describe('P3: the mask is complete at rest (the numeric line)', () => {
     const r = Number(sweep.getAttribute('r'))
     expect(Number.isFinite(dash) && Number.isFinite(r), `the sweep's dash (${dash}) and radius (${r}) are numbers`).toBe(true)
     expect(dash, 'the dash array against 2πr').toBeGreaterThanOrEqual(2 * Math.PI * r - 1e-9)
+  })
+})
+
+describe('P4: the mask\'s region is the whole svg box (the attribute read)', () => {
+  /** the mounted ring's svg box, read off its viewBox (x, y, width, height) */
+  function viewBoxOf(svg: Element): [number, number, number, number] {
+    const parts = (svg.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number)
+    expect(parts, 'the svg\'s viewBox, four numbers').toHaveLength(4)
+    return parts as [number, number, number, number]
+  }
+
+  /** the reveal mask's five attributes, one reading each so a red names
+   *  the attribute that moved */
+  function expectMaskRegion(svg: Element) {
+    const mask = must(svg.querySelector('mask'), 'the reveal mask')
+    const [vx, vy, vw, vh] = viewBoxOf(svg)
+    // user units: with the default (objectBoundingBox) the same four
+    // numbers would read as a hundred times the box
+    expect(mask.getAttribute('maskUnits'), 'the mask\'s units').toBe('userSpaceOnUse')
+    expect(mask.getAttribute('x'), 'the mask\'s x, the box\'s origin').toBe(String(vx))
+    expect(mask.getAttribute('y'), 'the mask\'s y, the box\'s origin').toBe(String(vy))
+    expect(mask.getAttribute('width'), 'the mask\'s width, the box\'s side').toBe(String(vw))
+    expect(mask.getAttribute('height'), 'the mask\'s height, the box\'s side').toBe(String(vh))
+  }
+
+  it.each(MIXES)('$note: the mask is in user units and its region is the whole svg box', (mix) => {
+    const svg = svgOf(mountRing(mix))
+    // the box itself is the landed change\'s 100 by 100 at the origin
+    expect(viewBoxOf(svg), 'the svg box').toEqual([0, 0, 100, 100])
+    expectMaskRegion(svg)
   })
 })

@@ -102,13 +102,23 @@ const chipsEl = ref<HTMLElement | null>(null)
 const chipsFade = useScrollFades(chipsEl)
 
 /** the active tab rides into view when the strip scrolls (narrow's
- *  scroller, compact's chips) — on route change and on tier entry */
+ *  scroller, compact's chips) — on route change and on tier entry.
+ *  ONE FRAME (fix-micro-2026-12-06, item 10): both boxes are read in the
+ *  viewport's, and the scroller's own scrollLeft carries the difference
+ *  back into the scroller's content frame. The earlier
+ *  `active.offsetLeft - el.offsetLeft` subtracted two different frames: a
+ *  tab anchor's offsetParent is its OWN `position: relative` slot
+ *  (.dtab-slot), so its offsetLeft is its inset in that slot, while the
+ *  scroller's offsetLeft is read in its offsetParent's frame (the page's).
+ *  The difference was about minus the scroller's page offset, the first
+ *  test held at any scroll position, and the narrow strip was sent back
+ *  to 0 at every tier entry and route change. */
 function scrollActiveIntoView() {
   const el = compact.value ? chipsEl.value : narrow.value ? listEl.value : null
   if (!el) return
   const active = el.querySelector('[aria-selected="true"]')
   if (!(active instanceof HTMLElement)) return
-  const left = active.offsetLeft - el.offsetLeft
+  const left = active.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft
   if (left < el.scrollLeft || left + active.offsetWidth > el.scrollLeft + el.clientWidth) {
     el.scrollTo({ left: Math.max(0, left - 8) })
   }

@@ -36,8 +36,8 @@ ignored; the styleguide group's two pre-existing reds are diagnosed and
 refreshed once, by rule.
 
 **Non-Goals:** any product behaviour; the field name `detached` and the
-triage row's note string; `DashboardTabs.vue` (item 10 is a note); the
-390 styleguide frame's width; the helper's law as a main-spec
+triage row's note string; the 390 styleguide frame's width; the helper's
+law as a main-spec
 requirement (the proposal's list).
 
 ## Decisions

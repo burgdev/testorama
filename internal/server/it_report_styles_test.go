@@ -10,13 +10,49 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/burgdev/testorama/web"
+	"github.com/burgdev/testorama/internal/server"
 )
+
+// TestReportStyleTestoramaRootIsTheSPADocument is the routing matrix's
+// one BUILT-only assert, a shell-reading test of its own (openspec
+// fix-micro-2026-12-06, item 2): the testorama style root serves the SPA
+// document — the #app mount, and no vendored boot marker (the awesome
+// shell carries an #app of its own, so the mount alone would let the
+// vendored app through) — never another document. It reads the BUILT
+// shell, so it rides the counted road (skipWithoutBundle, through
+// export_test.go): the bundle absent, it skips by the named reason,
+// counted, naming the remedy; embedded, it runs, and a skip then fails
+// the binary (TestMain's shellSkipCheck) — the assert is never dropped
+// without a word.
+func TestReportStyleTestoramaRootIsTheSPADocument(t *testing.T) {
+	t.Parallel()
+	server.SkipWithoutBundle(t)
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "rep", "styles-root", false)
+
+	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/testorama/")
+	if status != 200 || hdr.Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("testorama style: status=%d ct=%q", status, hdr.Get("Content-Type"))
+	}
+	// the not-built notice has no #app mount
+	if !strings.Contains(string(body), `<div id="app">`) {
+		t.Errorf("testorama style root is not the SPA document (missing #app mount): %.200s", body)
+	}
+	// the vendored awesome shell does: the boot marker tells the two apart
+	if strings.Contains(string(body), "window.allureReportOptions") {
+		t.Error("testorama style root serves the vendored app, not the SPA document")
+	}
+}
 
 // TestReportStyleRoutingMatrix walks the namespace: every known style
 // answers with its own surface at its own path, the base serves the
 // testorama style DIRECTLY (D0.4's no-redirect default), and unknown
-// styles 404 naming the known set.
+// styles 404 naming the known set. Every assert here holds of the
+// not-built notice as of the built shell (the notice is the shell's
+// stand-in at the same paths), so the matrix runs in BOTH modes and
+// never skips for want of the bundle; its one built-only assert — the
+// #app mount on the testorama style root — is
+// TestReportStyleTestoramaRootIsTheSPADocument's, on the counted road.
 func TestReportStyleRoutingMatrix(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)
@@ -30,9 +66,6 @@ func TestReportStyleRoutingMatrix(t *testing.T) {
 	}
 	if strings.Contains(string(torBody), "window.allureReportOptions") {
 		t.Error("testorama style serves the vendored app — it must be the SPA shell")
-	}
-	if web.Built() && !strings.Contains(string(torBody), `<div id="app">`) {
-		t.Error("testorama style shell is not the SPA document (missing #app mount)")
 	}
 
 	// Base: the testorama style served DIRECTLY — same content type, same

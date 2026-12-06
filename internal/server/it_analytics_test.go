@@ -142,9 +142,9 @@ func requireWebBundle(t *testing.T) bool {
 		return true
 	}
 	if os.Getenv("CI") != "" {
-		t.Fatal("web bundle not built into this test binary but CI requires it: run `just web-build` before the Go suite")
+		t.Fatal("web bundle not built into this test binary but CI requires it: run `just web build` before the Go suite")
 	}
-	t.Skip("web bundle not built into this test binary (local run): shell-content assertions skipped; run `just web-build` to enable")
+	t.Skip("web bundle not built into this test binary (local run): shell-content assertions skipped; run `just web build` to enable")
 	return false
 }
 

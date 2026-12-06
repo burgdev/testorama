@@ -27,36 +27,36 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
 
 ## 2. The Go items: items 1, 2 and 3, two readings
 
-- [ ] 2.1 ITEM 1, RED FIRST (UNBUILT): `TestUIShell`'s not-built pin
+- [x] 2.1 ITEM 1, RED FIRST (UNBUILT): `TestUIShell`'s not-built pin
       (`internal/server/it_ui_test.go`) reads `just web build` while
       `serveUINotBuilt`'s page (`internal/server/routes_ui.go`) still
       reads the old remedy. ORACLE: `dev test 'TestUIShell'
       ./internal/server` reds at "not-built shell lacks build
       guidance".
-- [ ] 2.2 ITEM 1, GREEN: the page's `<code>` reads `just web build`;
+- [x] 2.2 ITEM 1, GREEN: the page's `<code>` reads `just web build`;
       `requireWebBundle`'s `t.Fatal` and `t.Skip`
       (`internal/server/it_analytics_test.go`) read it; the nine
       comment sites of design 1 read it (the generated bridge file's
       header keeps Go's `// Code generated ... DO NOT EDIT.` form).
       ORACLE: the test of 2.1 green on the UNBUILT reading; the gate
       `git grep -n "just web-build" -- . ':(exclude)openspec'` prints nothing once 2.4 has replaced `TestUIShell`'s own skip line (the fifth reader of the old remedy, outside the four and the nine).
-- [ ] 2.3 ITEM 2: `TestReportStyleRoutingMatrix`
+- [x] 2.3 ITEM 2: `TestReportStyleRoutingMatrix`
       (`internal/server/it_report_styles_test.go`) loses its
       `web.Built() &&` guard, the `#app` assert with it; that assert is
       a test of its own through `skipWithoutBundle` (the export road of
       design 3: one name in `internal/server/export_test.go`). ORACLE:
       the reading of 2.6. MUTANTS: the style root serving another document while built (the notice, or the vendored app) reds the new test on the BUILT reading; the helper's call as a bare `t.Skip` reads 3 for 4 on the UNBUILT.
-- [ ] 2.4 ITEM 3: `TestUIShell`'s skip (after its four notice asserts)
+- [x] 2.4 ITEM 3: `TestUIShell`'s skip (after its four notice asserts)
       and `TestUIStorageDeepLink`'s skip call the helper through the
       same name; the helper's comment block
       (`internal/server/it_security_usercontent_test.go`) names them as
       riders on the one gate and no longer defers them to a micro
       queue; `requireWebBundle`'s two messages alone, its own local skip kept (Q1 RULED: the letter). ORACLE: the reading of
       2.6.
-- [ ] 2.5 THE UNBUILT READING FIRST: before any `dev build`, with the
+- [x] 2.5 THE UNBUILT READING FIRST: before any `dev build`, with the
       bridge file absent (`ls web/distembed_gen.go` fails; the report
       says so).
-- [ ] 2.6 THE TWO READINGS of the four shell-reading tests by name
+- [x] 2.6 THE TWO READINGS of the four shell-reading tests by name
       (`TestSecurityUserContentCSPExtras`, `TestUIShell`,
       `TestUIStorageDeepLink` and the new test; `-v` rides the package
       argument, as `testf`'s own refusal message has it for `-count=N`):
@@ -70,7 +70,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
 
 ## 3. The triage comments and the two specs: items 4 and 7
 
-- [ ] 3.1 ITEM 4: `MergeDefects`' head comment and
+- [x] 3.1 ITEM 4: `MergeDefects`' head comment and
       `DefectMergeResult`'s two json comments
       (`internal/triage/defect_merge.go`) read the design's appendix A
       (the words may tighten; the law's four facts stay: the
@@ -81,7 +81,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       string literal); `gofmt -l internal/triage` empty; `dev test
       'TestMerge' ./internal/triage` green (comments alone move
       nothing).
-- [ ] 3.2 ITEM 7, its two pins cited by name with green logs:
+- [x] 3.2 ITEM 7, its two pins cited by name with green logs:
       `TestMergePinsEverySourceOccurrence`'s last leg (the source's
       shape failing again attaches to the survivor; no suggestion
       minted) and `web/tests/defectsSuggestionLifecycle.spec.ts` (the
@@ -91,13 +91,13 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
 
 ## 4. The docs and config: items 5 and 6
 
-- [ ] 4.1 ITEM 5: the eight web oracles of
+- [x] 4.1 ITEM 5: the eight web oracles of
       `openspec/changes/archive/2026-12-06-fix-web-followups/tasks.md`
       read the by-hand form naming their spec files (design 5's
       mapping); the head note of appendix B; the Go oracle in the file
       stays. ORACLE: a multi-line scan of the file finds no
       `dev test <Focus> web`; every named spec file exists; the same scan over `openspec/changes/**` finds the form nowhere else outside this change's own directory (proposal 5, design appendix B and this task quote the defect, and the archive keeps them).
-- [ ] 4.2 ITEM 6: `.gitignore`'s "stray runtime artifacts" block gains
+- [x] 4.2 ITEM 6: `.gitignore`'s "stray runtime artifacts" block gains
       `/devtool` with its reason (the binary `just dev-build` writes
       into the repo root). ORACLE: `git check-ignore -v devtool` names
       the line; in a worktree holding the binary `git status --short`
@@ -105,7 +105,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
 
 ## 5. The web pins: items 8 and 9
 
-- [ ] 5.1 ITEM 8 (P2c): the three legs of design 7 in
+- [x] 5.1 ITEM 8 (P2c): the three legs of design 7 in
       `web/tests/composedResultDetail.spec.ts` (an all-shared Tear
       down; a Set up of one shared nested step and one plain leaf; the
       same shape on Tear down). ORACLE: the by-hand run of the file
@@ -117,13 +117,13 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       `visible*.length > 0` reds on legs 2 and 3; restored, green.
       `ComposedResultDetail.vue` untouched (`git diff --stat` names the
       spec alone).
-- [ ] 5.2 ITEM 9: the reveal mask's units and region pinned in
+- [x] 5.2 ITEM 9: the reveal mask's units and region pinned in
       `web/tests/statusDonut.spec.ts` (design 7). ORACLE: RED FIRST on
       the tip under each mutant (the region's height halved; its width
       halved; `maskUnits` removed), green restored; the by-hand run of
       that file and of `donutParity.spec.ts` green. `StatusDonut.vue`
       untouched.
-- [ ] 5.3 `dev lint` ONCE, at the end; the vocabulary gate (`bash
+- [x] 5.3 `dev lint` ONCE, at the end; the vocabulary gate (`bash
       scripts/check-vocabulary.sh`) 0; the typos count (`dev typos`)
       not over the dictionary's. `dev check` and `dev visual` are the
       master's, in the quiet window.
@@ -152,8 +152,8 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       region clause, one AND). ORACLE, the committed tree: the four
       shell-reading tests by name pass with no skip; the vocabulary
       gate 0; `just lint` 0; `openspec validate --strict` green.
-- [ ] 6.4 The ledger: item 10's note (design 8) handed to
-      `fix-dashboards-tabs-a11y`'s master; the proposal's "Not in this
+- [ ] 6.4 The ledger: item 10's note (design 8) paid in this lane by the
+      ruling of 2026-12-06; the proposal's "Not in this
       micro" list routed (the note string; the helper's law as a
       `test-harness` sync; the parity change's styleguide cells; the
       390 frame).

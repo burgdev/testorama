@@ -115,9 +115,9 @@ type DefectMergeResult struct {
 	Defect    *Defect `json:"defect"`           // the surviving TARGET
 	Source    *Defect `json:"source"`           // the voided source
 	Broadened bool    `json:"broadened"`        // target pattern changed
-	Detached  int     `json:"detached"`         // source occurrences re-entered triage
+	Detached  int     `json:"detached"`         // source occurrences moved to the survivor (pinned; none re-enters triage)
 	Absorbed  int     `json:"absorbed"`         // open suggestions resolved confirmed
-	Reason    string  `json:"reason,omitempty"` // opposite-wildcards | target-patternless | already-covered (when not broadened)
+	Reason    string  `json:"reason,omitempty"` // opposite-wildcards | target-patternless | already-covered | pattern-conflict (when not broadened)
 }
 
 // altSide merges two regex SIDES under override semantics, where an
@@ -384,21 +384,28 @@ func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, actor string
 
 // MergeDefects is the ATOMIC merge (design §1.3 #16, finding 8): in ONE
 // transaction, (1) the target's pattern broadens to claim both shapes
-// (an override; occurrences re-match, absorbable suggestions resolve),
-// (2) the source's pattern voids (never-match override - its
-// occurrences re-enter the matching order and attach to the target's
-// fresh pattern, its fingerprint stays unclaimed), (3) optionally the
-// source invalidates. Any failure rolls the whole merge back.
+// (an override; the suggestions it covers resolve and attach), (2) the
+// source voids (the no-resurrection gate: `match_source` flips to
+// override, no custom row is written): every occurrence the void
+// loads, the visible match-kind ones (a hidden one stays on the voided
+// source, a ledgered gap), PINS to the target outright, whatever the
+// reason - nothing re-enters matching (voidDefectForMergeTx;
+// TestMergePinsEverySourceOccurrence) - the source's suggest-role
+// claims release, its fingerprint stays unclaimed, and its shape is
+// claimed for the target in the registry, so a later failure of that
+// shape attaches to the target, (3) optionally the source invalidates.
+// Any failure rolls the whole merge back.
 //
-// The reason field carries the honest non-broadened outcomes the client
-// composition already surfaced: opposite-wildcards (no single pair can
-// cover both shapes - the source's occurrences re-enter triage instead
-// of re-linking), target-patternless (the target has no effective
-// pattern - a signature-less computed defect - so there is nothing to
-// broaden; the union is not representable ON the target) and
-// already-covered (the target's pair is unchanged). All still void the
-// source and detach its occurrences. An INVALID target refuses 409
-// before any write: nothing can ever attach to a voided defect.
+// The reason field carries the honest non-broadened outcomes:
+// opposite-wildcards (no single pair can cover both shapes),
+// target-patternless (the target has no effective pattern - a
+// signature-less computed defect - so there is nothing to broaden; the
+// union is not representable ON the target), already-covered (the
+// target's pair is unchanged) and pattern-conflict (the merged pair is
+// another defect's active custom: the broaden skips, the merge holds).
+// All still void the source and move its occurrences to the target. An
+// INVALID target refuses 409 before any write: nothing can ever
+// attach to a voided defect.
 func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, intoID, note string, invalidate bool) (out *DefectMergeResult, err error) {
 	if strings.TrimSpace(intoID) == "" {
 		return nil, badReq("into must name the surviving defect")
