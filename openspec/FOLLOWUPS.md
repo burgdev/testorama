@@ -9298,3 +9298,17 @@ P…", "your v…"; three marks "I… g… y…" on the six-column tile): the la
 hold, NOT a fix: a note for the full UI review (a marks row by tile width
 would read better). THE RE-CHECK R3 (combined, on the last round's
 commit) follows that round's report.
+
+## Beat (22:07 by the box clock, 2026-12-06): seven landed, four lanes
+
+SINCE THE LAST BEAT: fix-dashboards-tabs-a11y LANDED (`fa996653`,
+archived): seven changes landed today; the board's tab strip axe-clean.
+RUNNING (four, GLM): the dashboards' last small round (the counts bar's
+legend bound), the daily micro's implementation, the parity's code and UI
+reviews. Parked: the parity's implementer (3b6f7d6d, until its landing).
+In flight (three): improve-dashboards, unify-defects-runs-anatomy,
+fix-micro-2026-12-06. The tree clean and pushed; load 6.0; the demo 200;
+the inhibitor held. OWED: opus's re-confirmations at 00:03; the
+dashboards' combined re-check after its last round; the parity's zone R
+after the dashboards land; the quiet window's battery ok re-read and
+`just check web`; the composed tree's one visual run and refresh.
