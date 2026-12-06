@@ -9367,3 +9367,26 @@ file filter: the known gap, the micro's item). THE MASTER'S RULINGS: the
 44 px floor is a law for every registry control: the sheet's verbs and the
 menu trigger are the fix round's; the facts' ellipsis too if one rule.
 THE FIX ROUND waits for the UI verdict (A10).
+
+## The micro implemented; its one code review opened (22:24 by the box clock, 2026-12-06)
+
+`fix-micro-2026-12-06` implementation (fallback GLM lane 2bb09354): branch
+in `~/.tmp-ci/micro-clone`, HEAD `6409c963` over `9dc03cec` (eight
+commits; its record `~/.tmp-ci/micro-logs/impl-fix-micro-2026-12-06.report.md`).
+ITEMS: (1) four strings and nine comments to `just web build`, red first
+unbuilt, the gate's grep at zero; (2) the built-only assert as its own
+test through the helper (the matrix reads no `web.Built()`): unbuilt four
+skips by name with the count four, built four passes; (3) the two skips
+through `SkipWithoutBundle` (exported), `requireWebBundle` untouched
+beyond its messages (Q1, the letter); (4) MergeDefects' comments only
+(token stream identical with comments skipped, 3521 tokens), the product's
+copy ROUTED; (5) the archived tasks' eight sites and a head note; (6)
+`.gitignore` and the justfile's comment; (7) CONFIRMED, nothing to write:
+the ADDED block byte-identical to the archive, both pins green; (8) the
+stage toggle's three legs; (9) the donut's mask attributes on all eight
+mixes; (10) the tab strip's scroll frame read at one frame with four legs
+(pinned at the unit tier; CONFIRMED IN A REAL CHROMIUM against the demo:
+the old expression sent a tab in view at x 172 to x 1183; no call when in
+view now); (11) the master's. EVERY MUTANT red once (ten listed in the
+record). `dev lint` 0. OPENED: A13's one code review (fallback). The
+implementer parked. THREE LANES.
