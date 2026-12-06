@@ -8153,3 +8153,19 @@ lease leg re-planted, the sturdy options reverted (2 of 2 and 1 of 2). F3
 and F4 (the spec's citations: 150 before and after; R7's M2 oracle in
 `internal/query`): the master folds them at the landing. THE FIX ROUND to
 the same implementer (A7).
+
+## The server reds' fix round in; the re-check opened (14:15 by the box clock, 2026-12-06)
+
+`fix-server-red-set-2` fix round (the same implementer b1dc1a9b, A7):
+`99e2661c` over `8ca15f5d` (two test files, +37): F1 the cap's slot freed
+by the delete-after-download (a third export after the second download's
+404 answers 202, then the subtest's bounded wait: no window added); F2
+each refresh re-stamps the lease (the stored `lease_refreshed_at` read
+after the open and after each of the three refreshes, strictly advancing:
+the heartbeat test's shape). GREEN 15 of 15 at count 3 (none slower than
+round 1); the reviewer's mutants M-D and M-E RED exactly at the new
+assertions; lint 0. THE LANE'S OWN CONFESSION: its first commit of the
+round carried a build error (an `if at := ...` scope slip), replaced by
+the amended commit with `go vet` clean; a mutant left applied by an
+interrupted script was restored byte-identical. O1 and O2 stay
+observations. OPENED: the re-check (fallback). The implementer parked.
