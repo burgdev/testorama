@@ -7689,3 +7689,27 @@ rounds, the parity survey (with the mobile tier), the stage toggle's
 spec. MASTER'S RULE UNDER THE RATE LIMIT: when a lane finishes, backfill
 only below five until 13:50; an implementation lane is always the first
 backfilled.
+
+## The dashboards' fix round landed; the stage toggle's spec landed (2026-12-06, $T by the box clock)
+
+`improve-dashboards` fix round (fallback lane d56004f0): all 24 applied,
+none declined; design 399 lines; the master accepted both trades forced
+by the cap (the record's compression; section 10's seed list for the full
+UI review moved verbatim into the proposal's Deferred, BLOCKED section,
+rule 5's home) and folded task 0.1's undercount (A8): landed `b00867e7`.
+F9 SHARPENED per the master's ruling: fix-triage-followups lands FIRST
+and owns `openapi.go` and the golden; fix-web-followups lands before
+this change's waves 2 to 4. OWED: its R2 (fallback).
+`fix-report-stage-toggle` drafted (fallback lane 1be91ca1; design 227
+lines; one ADDED requirement, twelve scenarios): landed by cherry-pick.
+ITS RULINGS CARRIED: the header `!sectionOpen`; the tri-state a sibling
+ghost IconButton for stages with expandable content; memory per the
+store's law; an untouched stage opens on the store's default with the
+failed path revealed. MEASURED BY THE LANE: shape C (leaf-only on all
+three stages) is the named demo result; shape B is on
+`res_01M8YRG73J9STXQFJSQ6RXRSZ5`; the UI oracle shoots C on the wire.
+MASTER'S RULING for its review: the ghost's guard is
+`collectExpandable(steps).length > 0` (any expandable node, a root or a
+branch: never a dead control on a leaf-only stage, never a lost
+expand-all on a root-expandable body). OWED: its R1 (fallback) at the
+next freed lane.
