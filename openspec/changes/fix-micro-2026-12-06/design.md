@@ -28,8 +28,7 @@ item 5 edits that record's oracle WORDING only.
 ## Goals / Non-Goals
 
 **Goals:** every reader-facing remedy names a recipe that exists; no
-assert of the server package drops without a word; the counted road
-carries every shell-reading test but `requireWebBundle`'s CI branch;
+assert of the server package drops without a word; the counted road carries the four shell-reading tests the design names, while `requireWebBundle`'s own gate (its CI fatal and its local skip alike) and `TestWireCompressionStaticAsset`'s discovery skip stay as they are (Q1, RULED: the letter; both the ledger's);
 the merge wording (code and spec) says what the pin made true; the
 archived oracle names a command that runs; the main specs carry the
 lifecycle requirement; the four owed pins exist; the devtool binary is
@@ -77,9 +76,11 @@ tests of the package by name (`TestSecurityUserContentCSPExtras`,
 `TestUIShell`, `TestUIStorageDeepLink`, the new one), unbuilt: four
 skip lines by the named reason and the counts' line reads
 `shell-reading skips 4`; built: four passes, no skip, an empty clause.
-MUTANTS: the assert deleted (or the style root serving another
-document) reds the new test on the BUILT binary; the helper's call
-replaced by a bare `t.Skip` drops the unbuilt count to 3.
+MUTANTS: the style root serving another document while built (the
+notice, or the vendored app) reds the new test on the BUILT binary;
+the helper's call replaced by a bare `t.Skip` drops the unbuilt count
+to 3. An assert deleted leaves the test vacuous and reds nothing: the
+review reads that in the diff.
 
 ### 3. The export road (item 3)
 
@@ -91,7 +92,7 @@ checks (`EnvBootCounts`, `ShellSkipCheck`): one more name,
 `SkipWithoutBundle`. `TestUIShell`'s four notice asserts stay BEFORE
 the call: a failing one still fails the test (Go reports FAIL over
 SKIP). `requireWebBundle` keeps its CI fatal: under CI the bundle is
-required, and the helper always skips. Its local skip is Q1.
+required, and the helper always skips. Its local skip stays its own (Q1, RULED at the review: the letter; the counts' line reads four).
 
 ### 4. The merge wording, to the pin's law (item 4)
 
@@ -225,11 +226,17 @@ message. A refresh without a diff image fails the review (P14's rule).
 
 ## Open Questions
 
-- Q1 (item 3): does `requireWebBundle`'s LOCAL skip ride the counted
-  road too (the CI fatal kept)? The brief's letter: its messages alone.
-  Recommended: yes, one call, so the counts' line is the whole truth
-  (the unbuilt count would then read four plus its callers). Default:
-  the letter.
+- Q1 (item 3), RULED at the review: THE LETTER. `requireWebBundle`
+  keeps its own local skip, uncounted; its two messages alone are
+  corrected. Why not the recommended call: the whole truth is not
+  reached by it. A FIFTH uncounted shell-reading skip stands beside it,
+  `TestWireCompressionStaticAsset` (`internal/server/
+  it_compression_test.go`): unbuilt, the notice carries no hashed asset
+  and it skips "no hashed asset referenced in the shell (bundle shape
+  changed)", a reason naming a shape change and not the absence. Three
+  oracles are written for four, and a sound gate (it never skips when
+  built) hides nothing. Both are the ledger's: one `skipWithoutBundle(t)`
+  before each; the count would then read eight.
 - Q2 (item 1): the gate over all thirteen sites (recommended: one grep
   at zero), or the four remedy strings alone with the nine comments
   left to the ledger? Default: thirteen.
@@ -243,7 +250,8 @@ message. A refresh without a diff image fails the review (P14's rule).
     // MergeDefects is the ATOMIC merge (design §1.3 #16, finding 8): in ONE
     // transaction, (1) the target's pattern broadens to claim both shapes
     // (an override; the suggestions it covers resolve and attach), (2) the
-    // source voids (the never-match override): every occurrence the void
+        // source voids (the no-resurrection gate: `match_source` flips to
+    // override, no custom row is written): every occurrence the void
     // loads, the visible match-kind ones (a hidden one stays on the voided
     // source, a ledgered gap), PINS to the target outright, whatever the
     // reason - nothing re-enters matching (voidDefectForMergeTx;

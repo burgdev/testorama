@@ -53,8 +53,7 @@ symbol (A4); the how is the design's.
    unbuilt, none when built. The helper's own comment block
    (`internal/server/it_security_usercontent_test.go`) stops deferring
    them to the micro queue. `requireWebBundle` keeps its CI contract (a
-   fatal under CI, where the bundle is required); whether its LOCAL
-   skip also rides the counted road is Q1 (design 9). Record: the same
+   fatal under CI, where the bundle is required); its LOCAL skip stays its own, uncounted (Q1, RULED at the review: the letter; design 3, and the counts' line reads four). Record: the same
    design. SIZE S. ZONE: `it_ui_test.go`, `export_test.go`,
    `it_security_usercontent_test.go`'s comment.
 4. THE MERGE WORDING, TO THE PIN'S LAW. The pin
@@ -70,7 +69,7 @@ symbol (A4); the how is the design's.
    `internal/triage/defect_merge.go`; and the spec on the books, two
    requirements of `openspec/specs/web-ui-defects/spec.md` (the bulk
    MERGE verb's body; the pattern web surface's Merge bullet and its
-   scenario), three phrases. Comments and spec text only: no code path,
+   scenario), three phrases. The product's own copy and the API document say the stale law too: the first bullet of the list below, not this micro's. Comments and spec text only: no code path,
    no string a test asserts, no API (the field stays `detached`).
    Record: the same design ("STALE DOC (NAMED, the micro queue)") and
    the ledger's line on the json comment. SIZE S. ZONE:
@@ -195,6 +194,35 @@ deltas. Config: `.gitignore`. No migration, no API, no token.
 
 ## Not in this micro (found while drafting; the master routes)
 
+- THE MERGE COPY AND THE API DOCUMENT, AGAINST THE SAME PIN (found at
+  the review; outside A13's class, and four of its files are owned in
+  flight): the law item 4 writes into the comments is contradicted by
+  what the product SAYS. `web/src/components/defects/MergeDefects.vue`
+  five strings (the strip's "its occurrences re-enter triage as
+  suggestions"; the warn paragraph's "re-enter triage as suggestions
+  titled from their failure messages"; the two info toasts'
+  "re-entered triage and may open new suggestions"; the success
+  toast's "re-matched"), pinned at `web/tests/defectsPattern.spec.ts`
+  ('may open new suggestions'); `DefectView.vue`'s fast-merge toast and
+  `useRegistryBulk.ts`'s bulk toast ("N re-entered triage ... and may
+  open suggestions for a human"); the consequence copy of
+  `RegistryLane.vue`'s merge strip and of `SignatureTab.vue`'s
+  fast-merge confirm ("or re-enter triage when no single pattern
+  covers both shapes honestly"); `workflow.ts`'s
+  `ClientMergeResult.reason` lacks `pattern-conflict`, which the server
+  answers since `95bde82b`, so its narrowing reads a conflict merge as
+  null and the toast says "the pattern now claims both shapes";
+  `internal/server/openapi.go`'s `DefectMergeResult` (`detached`
+  "re-entered triage (attached to the target or re-queued)"; its
+  `reason` list two of the four; the golden regenerated); and two
+  comments, `signature.ts` ("re-enter triage instead of re-linking") and
+  `workflow.ts` (`detached` "re-entered triage"). ZONES TODAY:
+  `DefectView.vue`, `useRegistryBulk.ts` and `RegistryLane.vue` are
+  `unify-defects-runs-anatomy`'s PAR-D; `openapi.go` and its golden are
+  `improve-dashboards`' DASH-S: those wait. The rest is named by no
+  change in flight. ONE ROUTED ITEM: a copy change with its pins (the
+  sonnet code and UI reviews), after the two land; the two comments may
+  ride item 4 by the master's call.
 - THE SPEC'S OTHER MERGE LINE AGAINST ITS OWN SCENARIO: landed with
   item 4 above (the two MODIFIED requirements); the triage row's note
   string (`"merged into ... (N occurrence(s) detached, ...)"`, a
@@ -214,3 +242,12 @@ deltas. Config: `.gitignore`. No migration, no API, no token.
 - THE 390 STYLEGUIDE FRAME (ledgered 2026-11-30): every 390 baseline is
   117 px wide behind the route's own rail; the refresh keeps them so.
   A layout ruling, not a micro's.
+- THE TWO UNCOUNTED SHELL-READING SKIPS LEFT (Q1, RULED the letter):
+  `requireWebBundle`'s local branch (three callers) and
+  `TestWireCompressionStaticAsset`'s discovery skip
+  (`internal/server/it_compression_test.go`, its reason naming a shape
+  change). One `skipWithoutBundle(t)` before each, the count then
+  eight: the next micro's, or a fold here by the master's call (the
+  count is written in five places: design 2, the Risks, tasks 2.3, 2.6
+  and 6.3).
+

@@ -39,22 +39,19 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       comment sites of design 1 read it (the generated bridge file's
       header keeps Go's `// Code generated ... DO NOT EDIT.` form).
       ORACLE: the test of 2.1 green on the UNBUILT reading; the gate
-      `git grep -n "just web-build" -- . ':(exclude)openspec'` prints
-      nothing.
+      `git grep -n "just web-build" -- . ':(exclude)openspec'` prints nothing once 2.4 has replaced `TestUIShell`'s own skip line (the fifth reader of the old remedy, outside the four and the nine).
 - [ ] 2.3 ITEM 2: `TestReportStyleRoutingMatrix`
       (`internal/server/it_report_styles_test.go`) loses its
       `web.Built() &&` guard, the `#app` assert with it; that assert is
       a test of its own through `skipWithoutBundle` (the export road of
       design 3: one name in `internal/server/export_test.go`). ORACLE:
-      the reading of 2.6. MUTANTS: the assert deleted reds the new test
-      on the BUILT reading; the helper's call as a bare `t.Skip` reads
-      3 for 4 on the UNBUILT.
+      the reading of 2.6. MUTANTS: the style root serving another document while built (the notice, or the vendored app) reds the new test on the BUILT reading; the helper's call as a bare `t.Skip` reads 3 for 4 on the UNBUILT.
 - [ ] 2.4 ITEM 3: `TestUIShell`'s skip (after its four notice asserts)
       and `TestUIStorageDeepLink`'s skip call the helper through the
       same name; the helper's comment block
       (`internal/server/it_security_usercontent_test.go`) names them as
       riders on the one gate and no longer defers them to a micro
-      queue; `requireWebBundle` as Q1 is ruled. ORACLE: the reading of
+      queue; `requireWebBundle`'s two messages alone, its own local skip kept (Q1 RULED: the letter). ORACLE: the reading of
       2.6.
 - [ ] 2.5 THE UNBUILT READING FIRST: before any `dev build`, with the
       bridge file absent (`ls web/distembed_gen.go` fails; the report
@@ -99,8 +96,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       read the by-hand form naming their spec files (design 5's
       mapping); the head note of appendix B; the Go oracle in the file
       stays. ORACLE: a multi-line scan of the file finds no
-      `dev test <Focus> web`; every named spec file exists; the same
-      scan over `openspec/changes/**` finds the form nowhere else.
+      `dev test <Focus> web`; every named spec file exists; the same scan over `openspec/changes/**` finds the form nowhere else outside this change's own directory (proposal 5, design appendix B and this task quote the defect, and the archive keeps them).
 - [ ] 4.2 ITEM 6: `.gitignore`'s "stray runtime artifacts" block gains
       `/devtool` with its reason (the binary `just dev-build` writes
       into the repo root). ORACLE: `git check-ignore -v devtool` names
@@ -144,7 +140,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       with the diff); the desktop pair refreshed where the run marks
       it; the four `TorEntityIdCard` cells read (the card section, both
       themes, both frames); the six committed in the landing, named in
-      its message. ORACLE: the six files under
+      its message. ORACLE: the six files (eight where the run marked the desktop pair) under
       `web/tests/visual/__screenshots__/styleguide.vis.ts-snapshots/`
       in the landing's pathspec, each with its diff image in the
       record.
