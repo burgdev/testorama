@@ -7676,3 +7676,16 @@ the tri-state a separate sibling ghost button for nested stages (the
 parity fold, in). THE CHANGE `fix-report-stage-toggle`: one function plus
 the fold and pins; its spec drafted now (fallback GLM); it opens at the
 first freed slot, before the parity change.
+
+## Beat (2026-12-06, $T by the box clock): the rate limit bites; six lanes
+
+The web implementation's second lane (6fa7af23) fell to a GLM 429 too:
+its work KEPT and COMMITTED in `~/.tmp-ci/fwf-clone` (item 1 done
+`02345da4`; item 2 WIP `22951217`; item 3 in progress uncommitted); a
+third lane resumes it. The box: load 1.7, the demo 200, the inhibitor
+held, the tree clean and pushed. RUNNING (six, the cap): the web and the
+triage implementations, the dashboards' and the server reds' spec fix
+rounds, the parity survey (with the mobile tier), the stage toggle's
+spec. MASTER'S RULE UNDER THE RATE LIMIT: when a lane finishes, backfill
+only below five until 13:50; an implementation lane is always the first
+backfilled.
