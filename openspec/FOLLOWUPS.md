@@ -7361,3 +7361,12 @@ listener beside v-bind, the registry's "No defects yet" copy. THE
 OWNER'S: the CPU governor still powersave; the board heartbeat (5d722eec)
 continues hourly and will report "nothing changed" until stopped or new
 work opens.
+
+## Heartbeat 03:07 (2026-12-06): the owed re-confirmations dispatched
+
+The board unchanged: no lanes, zero open changes, the box idle (load
+0.2), the demo 200, the tree clean and pushed. Claude's window reopened
+at 02:20: ONE opus lane re-confirms the three evening fallback verdicts
+on landed, archived work (the editor's-save code review, R-B3's code
+review, the cost setter's review), two or more mutants re-planted each.
+On its record the last OWED line of the ledger closes.
