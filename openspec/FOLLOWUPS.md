@@ -8217,3 +8217,34 @@ must show its act): S1 the single chevrons on a stage of roots; S3 the
 44 px coarse floor (the `::before` on the button, never the host). ALL
 FOLDED by the master (15 texts in the dashboards, 13 and a row in the
 stage toggle); the two running implementers STEERED with the logic items.
+
+## LANDED: fix-server-red-set-2 (14:32 by the box clock, 2026-12-06)
+
+THE CODE (b4e24fe6: the lane's tree at 99e2661c by strict pathspec, ONE
+commit as the bot: sixteen test files, `compare.go`'s one function, the
+justfile's `_server-bundle-state` recipe; with the spec's five folds: the
+code review's F3 and F4 and opus's three (the pin's provenance
+`6f655c72` of 2026-11-21 carrying the owner's registry model; the
+sentence's `1ad33f6f`; the merge's hidden occurrences named; the
+attribution)): the org-stamp inventory, the RBAC walk naming its project,
+the lease family under the wall-clock law with both base pins kept, the
+opt-in seed, the CSP test honest about the built bundle (the skip by name
+without it, TestMain failing a passing binary that skipped with it), the
+compare view's hidden rows, the two retired expectations under their
+rulings, the two races' waits, the export's cleanup order. THE CODE
+RE-CHECK (fallback, GLM; the record
+`_work/briefs/code-review-fix-server-red-set-2.round2.md`): APPROVED, the
+logic re-derived, M-D and M-E red exactly at the new assertions. THE
+COMMITTED-TREE CHECK: seventeen server tests by name ok 88.7 s with NO
+SKIP (the CSP test with the bundle embedded; the Postgres matrix twin
+ran on Docker); `internal/query`'s Compare and its neighbours ok; the
+justfile parses; `just lint` 0 issues; the vocabulary gate 0. ARCHIVED
+`2026-12-06-fix-server-red-set-2` (the ci-release and web-ui-defects
+requirements). THE ORACLE OWED: the server battery's four shards printing
+ok on the committed tree, the master's QUIET-WINDOW re-read of T1 (load
+under 3, no build running: after the last implementation lane finishes).
+LEDGER ITEMS FROM THE RECORDS: fix-suggestion-lifecycle's added
+requirement ("Merge then rerun") never reached `openspec/specs/`; the
+merge's hidden occurrences (the void loads visible ones only) and
+`DefectMergeResult.Detached`'s json comment ("re-entered triage"): the
+micro queue.

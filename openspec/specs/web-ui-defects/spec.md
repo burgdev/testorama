@@ -1098,7 +1098,7 @@ selection SHALL refuse honestly, as before.
 #### Scenario: Many defects land in one survivor
 
 - **WHEN** a triager selects three defects, picks the survivor and confirms the merge strip
-- **THEN** the two non-survivors are voided and their occurrences attach to the survivor — a broadened survivor claims them through its fresh override, an already-covered survivor is PINNED them (recompute-collapsed twins share the survivor's fingerprint and matching alone would prefer the ordered-first twin), and only a non-representable union (opposite wildcards, a patternless target) re-enters triage with the honest reason stated
+- **THEN** the two non-survivors are voided and their occurrences attach to the survivor — a broadened survivor claims them through its fresh override, an already-covered survivor is PINNED them (recompute-collapsed twins share the survivor's fingerprint and matching alone would prefer the ordered-first twin), and a non-representable union (opposite wildcards, a patternless target) is PINNED them just the same: every merge lands every non-survivor's occurrences in the survivor, the honest reason stated, and nothing re-enters triage
 - **AND** the copy states the consequence first, names the survivor, and contains no em-dash
 
 #### Scenario: Message-tier suggestions merge in bulk
