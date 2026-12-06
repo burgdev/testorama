@@ -7843,3 +7843,17 @@ pushed; load 2.4 to 3.4 (four compiles); the demo 200; the inhibitor
 held. Opus's window reopens at 13:50: owed then, the re-confirmation of
 the four fallback spec approvals (H1's merge ruling, N1 of the triage
 spec, N1 of the dashboards, H1, H2, M1, M2 of the stage toggle).
+
+## The stage toggle's spec approved (2026-12-06, $T by the box clock)
+
+`fix-report-stage-toggle` R2 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-report-stage-toggle.round2.md`): APPROVED-
+WITH-FOLDS: nine of ten HELD (H2, M1, M2 and the six LOW verified in the
+code, the vendored dist and the package CSS); H1's guard right at its six
+statement sites with ONE row left (an inline fold the master's script
+skipped: the file heading on the same line), folded by hand now. The
+delta: one requirement, twelve scenarios. THE ORDER is true:
+`fix-web-followups` owns two style rules in the lane's files and nothing
+in the spec file or `stepExpansion.ts`. OWED: opus's re-confirmation of
+H1, H2, M1, M2 at 13:50; the implementation opens on the tree carrying
+the web follow-ups' landing.

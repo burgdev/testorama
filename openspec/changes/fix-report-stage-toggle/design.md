@@ -100,7 +100,7 @@ items.
 
 | Aspect | The vendored report (measured) | Ours, this change | Why ours differs |
 |---|---|---|---|
-| Which stages | the Test body's header only | every nested stage, all three | our Set up and Tear down carry the same fused cycle today; the fold removes the fusion everywhere it exists, not on the body alone |
+| Which stages | the Test body's header only | every stage with an expandable node, all three | our Set up and Tear down carry the same fused cycle today; the fold removes the fusion everywhere it exists, not on the body alone |
 | When | whenever the body has items. On a leaf-only body its node list is the section alone, so the ghost is a SECOND HEADER: one click closes the section (`Rn(sectionId, false)`, read in the dist), the next opens it; the diagnosis's "unchanged after two clicks" is that round trip | stages with an expandable node, B and C (R2's guard) | no control without an act: on a leaf-only stage the oracle's act is the header's own, which ours already is |
 | Placement | inside the header's `actions` slot (their header is a `div`) | a SIBLING in `.steps-head-row` | our header is a `<button>`; a button inside a button is invalid HTML (the fix-report-steps fix round) |
 | Name | none: no `title`, no `aria-label` | both, naming the act and the stage | our a11y floors; the island precedent (`TracebackView`'s syntax toggle) |
