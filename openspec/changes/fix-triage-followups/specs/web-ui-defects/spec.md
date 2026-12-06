@@ -4,13 +4,13 @@
 
 A pattern-row write's unique violation of the active-pair index SHALL
 be recognised on every supported engine and SHALL answer the dedup
-409 naming the holder (a custom pattern's create or edit, the
-deprecated per-defect verb's save, a plugin rule's accept). The
-violation SHALL undo only its own statement: the save's transaction
-stays usable, and the re-probe that names the holder never runs inside
-an aborted transaction. A merge whose broaden loses the pair SHALL skip
-the broaden with reason `pattern-conflict` on every engine and SHALL
-hold the merge.
+409 naming the holder when the re-probe finds one (a custom pattern's
+create or edit, the deprecated per-defect verb's save, a plugin rule's
+accept). The violation SHALL undo only its own statement: the save's
+transaction stays usable, and the re-probe that names the holder never
+runs inside an aborted transaction. A merge whose broaden loses the
+pair SHALL skip the broaden with reason `pattern-conflict` on every
+engine and SHALL hold the merge.
 
 #### Scenario: A racing create on Postgres
 

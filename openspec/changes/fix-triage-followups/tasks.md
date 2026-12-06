@@ -46,8 +46,8 @@ prefix `trf-`.
 
 ## 1. Item 1: the lock order (Z1, Z2; tier sonnet)
 
-- [ ] 1.1 `lockDefectRowsTx` and its four call sites with the sets of
-      design 1.2; L1 `TestPatternSaveLockOrderOnPostgres` with its five
+- [ ] 1.1 `lockDefectRowsTx` and its six call sites with the sets of
+      design 1.2; L1 `TestPatternSaveLockOrderOnPostgres` with its seven
       legs (design 1.3). ORACLE: `dev build`; L1 green where docker is
       (its skip named otherwise); M1 applied one writer at a time, each
       leg red at step 3 and, where the row routes live attaches, at
@@ -66,11 +66,11 @@ prefix `trf-`.
 
 ## 3. Item 2: the bounds (Z1, Z2, Z3, Z4, Z5; tier opus)
 
-- [ ] 3.1 B1: the eight pattern verbs under `patternSaveBudget`; the
-      503 `pattern-save-timeout`; the audits and the reload on the
-      caller's context. ORACLE: T1's legs green with its control leg;
-      M2a applied one verb at a time, that verb's leg red under the
-      watchdog, reverted, each log named.
+- [ ] 3.1 B1: the eight pattern verbs under `patternSaveBudget`, opened by
+      `beginPatternSaveTx`; the 503 `pattern-save-timeout`; the audits
+      and the reload on the caller's context. ORACLE: T1's legs green
+      with its control leg; M2a applied one verb at a time, that verb's
+      leg red under the watchdog, reverted, each log named.
 - [ ] 3.2 B2: `Record` under `auditWriteBudget`. ORACLE: T2 green; M2b
       red under the watchdog; the auth audit families green focused.
 - [ ] 3.3 The OpenAPI table: the pattern verbs' descriptions name the
@@ -80,7 +80,7 @@ prefix `trf-`.
 ## 4. Item 4: P5 by order (Z2; tier sonnet)
 
 - [ ] 4.1 The judgment by order, shared by the package scan and P5f
-      (design 4.2). ORACLE: P5f green on (a) to (f); M4 red on (a)
+      (design 4.2). ORACLE: P5f green on (a) to (g); M4 red on (a)
       alone; the package scan green on the tree (a red is a finding
       for the master, never a relaxed scan).
 

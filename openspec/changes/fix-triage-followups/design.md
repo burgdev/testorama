@@ -8,10 +8,9 @@ the ruling, the pin and its mutant, the tier.
 
 ### 1.1 The mechanism
 
-Postgres's write pool has several connections (`internal/db`, the
-Postgres branch), and READ COMMITTED gives each UPDATE and DELETE a row
-lock. SQLite's one writer cannot interleave two writers, so the cycle
-is Postgres-only.
+Postgres's write pool has several connections (`internal/db`) and READ
+COMMITTED gives each UPDATE and DELETE a row lock; SQLite's one writer
+cannot interleave two writers, so the cycle is Postgres-only.
 
 - THE LIVE ATTACH locks the defect, then the pattern. `attachMatchTx`
   runs `attachTx` first: its `INSERT INTO defect_occurrences` takes a
@@ -20,15 +19,16 @@ is Postgres-only.
   and tier 0 routed it, `bumpPatternMatchTx` runs `UPDATE
   custom_patterns SET match_count …`. The supplement's
   `attachCustomLinkTx` only inserts its evidence row (the key share)
-  and bumps the pattern. Tier 0 loads the active `authored`,
-  `accepted` and `auto_merged` rows (`loadCustomCandidatesTx`); a bump
-  follows only a human row's attach or evidence link (`customPassTx`):
-  never an `auto_merged` row's, nor a ref'd replace with the flag off.
+  and bumps the pattern. A bump follows only a human row's attach or
+  evidence link (`customPassTx`): never an `auto_merged` row's, nor a
+  ref'd replace with the flag off.
 - THE WRITERS that take the pattern row first:
   - `UpdateCustomPattern`: since fix-pattern-update-order its `UPDATE
     custom_patterns` precedes `setOverrideGateTx`,
     `applyCustomNarrowingTx`, the gate upkeep on the old target and
-    `releaseCustomTx(old)`.
+    `releaseCustomTx(old)`. Its standalone regex edit runs
+    `rehashPatternBornTx`, a defect write, BEFORE the row: lawful
+    without the helper.
   - `upsertDefectCustomTx`, edit branch (`SavePatternOverride` and the
     broaden in `MergeDefects`): the `UPDATE custom_patterns`, then the
     gate and the narrowing on the defect.
@@ -37,14 +37,21 @@ is Postgres-only.
     the gate and the narrowing on the target.
   - `DeleteCustomPattern`: the `DELETE FROM custom_patterns`, then
     `releaseCustomTx(old)`.
+  - `ClearPatternOverride`: per targeting row the `DELETE FROM
+    custom_patterns`, then `releaseCustomTx` and the gate's clear.
 - THE CYCLE: the save holds pattern P and waits for defect D; the live
   attach holds D (its `UPDATE defects`) and waits for P (its bump).
-  Postgres's detector aborts one side with 40P01: the save's answer is
-  the raw 500.
+  Postgres aborts one side (40P01): the save's answer is the raw 500.
 - LAWFUL BY ORDER TODAY: `CreateCustomPattern` and the verb's create
   branch (a new row is invisible until commit, so no live attach waits
-  for it); `RevokePluginRule` (its release runs before the revoke's
-  UPDATE); the merge's void and re-point (defects, then patterns).
+  for it); the merge's void and re-point (defects, then patterns).
+- NOT LAWFUL, THE SUGGESTION ROWS: `attachTx` locks them (`UPDATE
+  triage_suggestions SET state = 'confirmed'`) BEFORE its bump.
+  `RevokePluginRule` of an active standalone writes no defect first
+  (`releaseCustomTx` returns): its UPDATE precedes the suggestion
+  release — the attach holds (D, S) and waits P, the revoke P and S.
+  Its set (below) ends it: the revoke takes D first, and an attach bumps
+  only after its own `UPDATE defects`: the two meet on D first.
 
 ### 1.2 The ruling: defects before the pattern row
 
@@ -55,13 +62,11 @@ before it writes an EXISTING `custom_patterns` row.
 - THE LOCK: one helper, `lockDefectRowsTx(ctx, tx, ids…)`, runs one
   portable no-op UPDATE per id, ascending and distinct (`UPDATE defects
   SET updated_at = updated_at WHERE id = ?`): the `LockPluginRuleOptin`
-  precedent (`internal/db/queries/plugin_rules.sql`, the booking's
-  serialization point). On Postgres it takes exactly the lock
-  `attachTx`'s UPDATE needs and, changing no key, does not block a
-  concurrent key-share insert; on SQLite it is a no-op under the single
-  writer. No `FOR UPDATE` (not portable; hard rule 4). It writes no
-  value and emits no event; a missing id locks nothing and the save's
-  own probe answers the 404.
+  precedent (`plugin_rules.sql`, the booking's serialization point). On
+  Postgres it takes the lock `attachTx`'s UPDATE needs and, changing no
+  key, blocks no concurrent key-share insert; on SQLite a no-op. No
+  `FOR UPDATE` (not portable; hard rule 4). It writes no value, emits
+  no event; a missing id locks nothing, the save's own probe answers 404.
 - THE SETS, by writer, taken immediately before the pattern-row write:
   - `UpdateCustomPattern`: the old target and the new target (the gate
     upkeep and `releaseCustomTx(old)` write only these);
@@ -72,6 +77,10 @@ before it writes an EXISTING `custom_patterns` row.
     row `rehashPatternBornTx` resolves and writes after the
     compare-and-set);
   - `DeleteCustomPattern`: the old target.
+  - `ClearPatternOverride`: the defect `d`, once, before the first
+    delete; `RevokePluginRule`: the target when ref'd, else the
+    pattern-born defect (`pluginRuleDefectIDTx`'s answer), before the
+    revoke.
 - WHY THE SETS ARE ENOUGH: a live attach waits for P only after a
   routing by P, and lands on P's target or its pattern-born defect,
   which the save locked first. The narrowing's re-match may take
@@ -80,10 +89,8 @@ before it writes an EXISTING `custom_patterns` row.
   The mint on a final pair may reuse a defect of that hash; a live
   attach reaches it only through a pattern of the same pair, which the
   active-pair unique index forbids.
-- ACCEPT, HONESTLY: its row is inert until its commit (a proposal or an
-  auto_merged standalone routes no live attach), so no live attach can
-  bump it during the accept. Its lock is the family's uniform law, not
-  a reachable deadlock: its leg pins the ORDER.
+- ACCEPT, HONESTLY: its row is inert until its commit, so no live
+  attach can bump it; its lock is the uniform law, its leg pins the ORDER.
 - RESIDUALS, named, not this change's: two saves whose narrowings
   re-attach into each other's targets; the consumer's multi-result
   batch order; the plugin-rules review's A-R3-3 (every writer of a
@@ -101,8 +108,9 @@ L1, `TestPatternSaveLockOrderOnPostgres`, on
 `TestPluginRuleOffWaitsForABookingOnPostgres`'s pattern: it skips
 loudly without docker and waits on `pg_locks` waiters. One leg per
 writer: Update (a narrowing edit), the verb (an edit), Accept (an
-auto_merged standalone with a regex edit), Delete, and the merge
-(through the verb's edit branch).
+auto_merged standalone with a regex edit), Delete, the verb's clear,
+Revoke (an accepted standalone) and the merge (through the verb's
+edit branch).
 
 1. The test's transaction L takes the live attach's defect-row lock the
    way `attachTx` takes it (its `UPDATE defects` statement on D, no-op
@@ -117,8 +125,9 @@ auto_merged standalone with a regex edit), Delete, and the merge
 
 M1: the helper's call removed from one writer. Step 3 reds: the probe
 times out on the locked P (55P03). Step 4 reds as well where the row
-routes live attaches (Update, the verb, Delete, the merge): 40P01 from
-L's bump or from the verb. Each leg reds under its own writer's M1.
+routes live attaches (Update, the verb, the clear, Delete, Revoke, the
+merge): 40P01 from L's bump or from the verb. Each leg reds under its
+own writer's M1.
 
 The SQLite controls: the existing families stay green, U1 and I1 of
 fix-pattern-update-order and P3 and P5 of fix-pattern-save-deadlock
@@ -141,8 +150,7 @@ TIER: sonnet (product code).
   that is the one writer; on Postgres a lock wait or the deadlock
   detector's delay.
 - `AuditWriter.Record` runs `InsertAudit` on the write pool with the
-  caller's context: a starved pool pins the request (the deadlock's
-  shape, now without the deadlock).
+  caller's context: a starved pool pins the request (the deadlock's shape).
 
 ### 2.2 The ruling: two bounds, each where it belongs
 
@@ -151,20 +159,21 @@ TIER: sonnet (product code).
   variable, so the pin can shorten it). Past it database/sql rolls the
   transaction back (on SQLite the writer is released) and the verb
   answers 503 `pattern-save-timeout` ("the save waited longer than 60
-  s for the database and was rolled back; nothing changed; retry"),
+  s for the database and was rolled back; nothing changed; retry";
+  guidance "Retry the save; if it times out again, another writer is
+  holding the database"; `RetryAfterSeconds` as the busy-class 503s),
   and only when the budget expired while the caller's own context was
   live (a caller's cancel stays today's answer). The audit rows after
   the commit and the reload run on the CALLER's context, so a save
   that commits near the budget still writes its rows. Update's
   adoption rolls back first and hands the CALLER's context to the
-  accept, which takes its own budget. Why 60 s: the narrowing walk is
-  bounded by the target's own occurrences; the budget caps how long one
-  verb may hold or wait for the writer, and so how long every other
-  writer of the instance may stall behind it.
+  accept, which takes its own budget. Why 60 s: it caps how long one
+  verb holds or waits for the writer, and so every other writer's stall.
 - B2, THE AUDIT (the deadlock spec's deferred wording, now in its
   zone): `Record` runs `InsertAudit` under
   `context.WithTimeout(ctx, auditWriteBudget)`, `auditWriteBudget`
-  30 s (SQLite's own `busy_timeout`): a write the pool would have
+  30 s (a package variable, as `patternSaveBudget`; SQLite's own
+  `busy_timeout`): a write the pool would have
   served is not cut; a starved pool is given up on. The context's
   values stay. The failure law is unchanged: the row is logged
   `audit: write failed` with the action named and the action is
@@ -179,9 +188,8 @@ question).
 - T1, `TestPatternVerbBudget` (triage, SQLite): one leg per verb. The
   test holds the write pool's one connection with its own transaction,
   sets the budget to 200 ms and runs the verb in a goroutine under a
-  10 s watchdog (fifty times the bound; its comment names the quiet
-  time and what it proves, test-strategy's margin law). GREEN: the
-  answer arrives within the watchdog, is an `APIError` 503
+  10 s watchdog (fifty times the bound, test-strategy's margin law).
+  GREEN: the answer arrives within the watchdog, is an `APIError` 503
   `pattern-save-timeout`, and after the test's rollback the pattern
   row and the defect are unchanged. A control leg cancels the CALLER's
   context: the answer is not the 503. M2a: the budget not applied in
@@ -199,11 +207,8 @@ TIER: opus (B2 decides when an audit row is given up).
 ### 3.1 The mechanism
 
 `handleSpaceIconGet` answers one 404 `not-found` "no such icon" for an
-unknown id, an iconless space, a refusal by `spaceIconServedFor`
-(another org's space; a key scoped outside the space) and a missing
-blob. The code is byte-identical by construction; the debt is in the
-tests: the sweep's exemption (`path != "/api/v1/spaces/{id}/icon"`,
-the ruling) and the pipeline test's status-only 404s.
+unknown id, an iconless space, a refusal by `spaceIconServedFor` and a
+missing blob, byte-identical by construction; the debt is the tests.
 
 ### 3.2 The ruling and the pin
 
@@ -211,23 +216,19 @@ the ruling) and the pipeline test's status-only 404s.
   admin verbs: an iconed space whose only member is the victim project;
   an iconed space with the caller's project as a member; an iconless
   space. A foreign-org session joins the cast (a user created through
-  the API and moved to a second org by direct SQL, the tenancy
-  battery's pattern in `bootBattEnv`).
-  - For the scoped key: the victim-member space answers as the ghost
-    does.
-  - For the foreign-org session: every org space answers as the ghost
-    does.
-  - For every member: the iconless space answers as the ghost does.
-  - Anonymous: the same answer on every leg.
+  the API, then the second org's row, `users.org_id` and the
+  `org_members` row moved by direct SQL — `bootBattEnv`'s three acts).
+  - As the ghost answers: for the scoped key the victim-member space;
+    for the foreign-org session every org space; for every member the
+    iconless space; anonymous, every leg.
   - Equal status and equal bytes, `normIds` as the other classes; no
     icon bytes on a refused leg.
   - CONTROLS: the scoped key reads the member space 200; a member
     reads it 200 with the stored bytes.
 - `TestSpaceIconPipeline`: its unknown-space, cleared-icon and
   scoped-outside answers are compared byte for byte (the discarded
-  body goes).
-- The exemption and its comment are deleted; the completeness
-  assertion covers the route.
+  body goes); the exemption and its comment are deleted, the
+  completeness assertion covering the route.
 
 M3 (product code, the lane's clone, reverted): the visibility refusal
 answered 403, or the miss answering a body that names the space. S1
@@ -244,9 +245,8 @@ never a relaxed sweep).
 
 `TestNoAuditInsideAnOpenTx` records ONE `openFrom` per function: the
 start for a received `*sql.Tx`, else the FIRST `BeginTx`. An audit is
-"after" whenever any Commit lies between that open and the audit. In
-`Begin; Commit; Begin; auditf` the first Commit clears an audit that
-sits inside the second Tx.
+"after" whenever any Commit lies between that open and the audit: in
+`Begin; Commit; Begin; auditf` the first Commit clears the second's.
 
 ### 4.2 The ruling and the pin
 
@@ -259,6 +259,11 @@ sits inside the second Tx.
   runs at exit; counting it would clear every function).
 - THE SHAPE: the per-function judgment moves into one function the
   package scan and a fixture share.
+- THE OPEN SET: `Begin`, `BeginTx`, or B1's opener `beginPatternSaveTx`
+  (so named): a verb opening through the helper is still open to the
+  scan. P5f gains (g): `beginPatternSaveTx`, audit REPORTED; a Commit
+  between, clean. The scan counts the verbs it sees open: fewer than
+  eight reds.
 - P5f, a fixture table of parsed source strings: (a) Begin, Commit,
   Begin, audit, Commit is REPORTED; (b) Begin, Commit, audit is clean;
   (c) a received Tx with an audit is REPORTED; (d) Begin, audit is
@@ -268,8 +273,7 @@ sits inside the second Tx.
   their answers. The package scan stays green on the tree (a red is a
   finding, never a relaxed scan).
 
-The breaker's call-graph scan (fix-breaker-reset-deadlock's P3) is
-untouched.
+The breaker's call-graph scan (fix-breaker-reset-deadlock's P3): untouched.
 
 TIER: sonnet (the fixture makes the scan pinned behaviour).
 
@@ -281,21 +285,16 @@ TIER: sonnet (the fixture makes the scan pinned behaviour).
   constraint`, SQLite's text. pgx says `duplicate key value violates
   unique constraint … (SQLSTATE 23505)`. So on Postgres Create's INSERT
   and Update's UPDATE never recognise the violation of
-  `uq_custom_patterns_pair` and answer the raw 500.
-- Were it recognised, the re-probe `dupActivePatternTx` runs on the
-  SAME transaction, which Postgres has aborted: it errors, and the raw
-  500 comes back anyway.
+  `uq_custom_patterns_pair` and answer the raw 500; were it recognised,
+  the re-probe `dupActivePatternTx` would run on the SAME transaction,
+  which Postgres has aborted: the raw 500 either way.
 - `upsertDefectCustomTx` (UPDATE and INSERT) and `acceptPluginRuleTx`
   (`AcceptPluginRuleShaped`) map nothing. On SQLite the single writer
   makes their in-Tx probe authoritative; on Postgres the probe is READ
-  COMMITTED and advisory, so a concurrent winner raises the violation:
-  a 500.
+  COMMITTED and advisory: a concurrent winner raises the violation, a 500.
 - `MergeDefects` swallows a 409 from the broaden as `pattern-conflict`
   and goes on; on Postgres that would be inside an aborted
   transaction.
-- `verify.go`'s raced verify mint swallows nothing on Postgres for the
-  same reason; it runs on the pool, outside any transaction, so the
-  predicate fix alone makes it lawful.
 
 ### 5.2 The ruling: recognise, contain, re-probe
 
@@ -316,9 +315,6 @@ TIER: sonnet (the fixture makes the scan pinned behaviour).
 - THE MERGE: after the rollback to the savepoint the broaden has
   written nothing, so its skip is honest on both engines: the same
   `pattern-conflict` reason, the merge holding.
-- THE ANSWER'S NAME: the brief's "the 409 mapped without a re-probe
-  inside an aborted transaction": the transaction is never left
-  aborted.
 
 REJECTED: a re-probe on the read pool after a full rollback (it ends
 the transaction, so the merge's skip would become a failed merge).
@@ -354,13 +350,12 @@ Does the breaker need a sweep probe class, as the icon route does?
   org-stamped caller never reaches it); the route carries no path
   parameter.
 - Its plugin close rides `POST /api/v1/plugins/{id}/enable`:
-  `instancePlaneGate` first, then `EnablePlugin`. The sweep exempts
-  the `/api/v1/plugins` prefix. THAT IS THE PRECEDENT: an
-  instance-plane surface has no foreign org to probe.
-- Its one project-plane answer is the preview's 409
-  `detector_breaker_open` (`Preview` in `jsdetector_service.go`),
-  keyed by the caller's own org, after `jsWriteGate`; its route
-  already rides the sweep's project class.
+  `instancePlaneGate` first, then `EnablePlugin`; the sweep exempts the
+  `/api/v1/plugins` prefix — THE PRECEDENT: an instance-plane surface
+  has no foreign org to probe.
+- Its one project-plane answer is the preview's 409 `detector_breaker_open`
+  (`Preview` in `jsdetector_service.go`), keyed by the caller's own org
+  after `jsWriteGate`; its route already rides the sweep's project class.
 
 RULING: the precedent applies; no probe class is owed. The ledger
 line closes on this design; the spec review confirms the ruling.
@@ -369,8 +364,8 @@ line closes on this design; the spec review confirms the ruling.
 
 - Z1, the triage product: `custom_patterns.go`, `overrides.go`,
   `plugin_rules.go`, `defect_merge.go`, `verify.go`, a new
-  `pattern_save_tx.go` (the lock helper, the savepoint helper, the
-  budget and its 503).
+  `pattern_save_tx.go` (the lock helper, the savepoint helper,
+  `beginPatternSaveTx`, the budget and its 503).
 - Z2, the triage pins: new files for L1, T1, D0 and D1;
   `custom_patterns_audit_test.go`.
 - Z3, auth: `internal/auth/audit.go` and its T2 file.
@@ -383,18 +378,23 @@ line closes on this design; the spec review confirms the ruling.
 - UNTOUCHED: `internal/db/**` (no migration, no query file), `web/**`,
   the breaker files, the handlers in `routes_*.go` (the 503 is a typed
   `APIError` that `asAPIErr` passes through).
+- SHARED: `internal/server/openapi.go` and the golden with
+  `improve-dashboards`'s DASH-S: THIS change owns them first — it lands
+  first and regenerates the golden; DASH-S rebases and re-runs `dev
+  openapi` over the landed tree. `fix-web-followups`' UI-paths pin reads
+  paths and verbs only; the 503 adds neither.
 
 ## 8. Risks and open questions
 
 - [The no-op UPDATE lands on a defect the save then leaves unchanged]
   It writes no value; on Postgres one dead tuple per save.
-- [60 s refuses a legitimately slow save] An honest 503 that rolled
-  back; a narrowing walk of a minute is a finding in itself.
-- [The Postgres pins need docker] They skip loudly without it, as the
-  package's twins do; the lane and the reviewer run them where it is.
+- [60 s refuses a slow save] An honest 503; a minute's walk is a finding.
 - [A callee audits inside its caller's Tx] Out of any lexical scan's
   reach; the breaker's call-graph scan covers its own route, the code
   review reads the rest.
-- Open for the reviewer: B2's scope (the deferred wording's literal
-  item; separable); the budget's value; Accept's lock kept for
-  uniformity. Item 6 is ruled (section 6): nothing to implement.
+- [The budget and the breaker] The save's walk reaches sync detectors
+  only (`shapesOfResultTx`); `breakerRecord` runs in the consumer's
+  batch step and the plugin group call: a budget expiry never counts.
+- RULED by the spec review's round 1 (opus re-confirms): B2 whole (the
+  deferred wording's literal item); the budget 60 s; Accept's lock kept
+  for uniformity. Item 6 is ruled (section 6): nothing to implement.

@@ -5,11 +5,11 @@
 A pattern save's transaction SHALL hold the row lock of every
 `defects` row it writes that a live attach can also lock before it
 writes an existing `custom_patterns` row: the deprecated per-defect
-verb's save, a custom pattern's edit or delete, a plugin rule's accept
-and a merge's broaden alike. The lock SHALL be taken with a portable
-statement on every supported engine and SHALL write no value and emit
-no event. The live attach's order (the defect row, then the pattern
-row) is the family's one order.
+verb's save and clear, a custom pattern's edit or delete, a plugin
+rule's accept and revoke, and a merge's broaden alike. The lock SHALL
+be taken with a portable statement on every supported engine and SHALL
+write no value and emit no event. The live attach's order (the defect
+row, then the pattern row) is the family's one order.
 
 #### Scenario: A narrowing save and a live attach do not deadlock
 
