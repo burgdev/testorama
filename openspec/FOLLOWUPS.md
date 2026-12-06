@@ -8722,3 +8722,29 @@ the nav rail's Defects badge, a seed-state drift". F3 (a micro item): the
 mask's `userSpaceOnUse` region carries no pin (a probe halving it stays
 green; the region is correct). F4 for the UI review: one sweep label names
 the screenshot's issue time. THE LANDING waits for the UI verdict (A10).
+
+## The tab strip's spec approved; its implementation opened (17:41 by the box clock, 2026-12-06)
+
+`fix-dashboards-tabs-a11y` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-dashboards-tabs-a11y.round1.md`): APPROVED-
+WITH-FOLDS, 7 folds, 0 blocking: the APG shape confirmed in axe-core
+4.14.1 by function (the presentation `li` flattens; the tab owned; the
+scroller, the menu button and the right cluster outside); `display:
+contents` (the bundle has no handling: the role stays on the list, the
+boxes are the flex parent's; the button at x 425 identical before and
+after); the underline delta lawful (the 25 px was the slot's box, never a
+ruling); R3 measured live (the tip's one serious at 390 to 0 under the
+ruled labels). TWO PIN HOLES folded with exact text: F1 the geometry pin
+invisible on a one-tab strip or with the active tab first (`order: 0` ties
+the first slot): the pin reads the order at the unit tier and the
+geometry on a strip of two tabs or more whose active tab is not the first;
+F2 "role-less" undefined (P2 green on the tip): the walk reads implicit
+roles (a bare `ul` is a list). F3 the `board` keyView pair shared by
+class with improve-dashboards (whoever lands second refreshes it once
+more); F4 the Tab-order nuance recorded; F5 the tablist's name; F6 the
+`display: contents` box note for the implementer; F7 evidence section 8.
+FOLDED by the master `20b56b31` (design 230 lines). AN ASIDE for the micro
+queue: `scrollActiveIntoView` compares `offsetLeft` values from different
+offset parents (pre-existing). OPENED: the implementation (fallback). In
+flight (four): improve-dashboards, fix-overview-donut-ring,
+unify-defects-runs-anatomy, fix-dashboards-tabs-a11y. Five lanes.
