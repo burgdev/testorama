@@ -281,6 +281,13 @@ riding an open openspec change MAY sit in a self-cleaning allowlist
 whose entries name their owning change; an entry whose route has landed
 in the golden fails the test until removed.
 
+The verb walk's end markers SHALL use that same path predicate: the
+forward walk SHALL stop for the next call site, and the sibling scan
+SHALL stop for an earlier one, only at a literal the path predicate
+accepts; a literal that merely quotes a URL (a hint, a note) inside a
+call's argument span SHALL NOT end either walk, so a `method:` after
+it still resolves the verb.
+
 #### Scenario: The API renames a route the UI still calls
 
 - **WHEN** a route the UI emits is renamed or removed from the golden
@@ -310,6 +317,20 @@ in the golden fails the test until removed.
 
 - **WHEN** a template literal's interpolation carries a regex literal (the rsql escaper's `/'/g`)
 - **THEN** the lexer reads the interpolation whole and the template as one literal; the quote inside the regex opens no string, and a path literal after it in the same script is still read
+
+#### Scenario: A prose string quotes a URL inside a call's argument span
+
+- **WHEN** a positional call's options carry a prose string quoting
+  `/api/v1/...` before its `method: 'POST'`
+- **THEN** the extraction reads the call's path with POST, and the
+  contract pin reads zero drift
+
+#### Scenario: A prose string sits between the method and the path of a request object
+
+- **WHEN** a request object declares `method: 'POST'`, then a prose
+  field quoting a URL, then `path:`
+- **THEN** the extraction reads the path with POST, and a marker
+  reverted to a plain containment test reds the pin
 
 ### Requirement: Foreign-id ownership matrix
 For every parameterized `/projects/{project}/...` API route — derived from the golden route table, so the matrix cannot silently shrink when routes are added — a request carrying a resource id that EXISTS under a different project SHALL answer

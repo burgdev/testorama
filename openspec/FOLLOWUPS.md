@@ -7995,3 +7995,43 @@ Postgres, the unique-violation legs, the scan) ok 32.9 s; auth ok 14.5 s;
 specs). OWED: opus's re-confirmation of the spec (N1) and of the code
 review's opus-tier items (2, 3, 5) at 13:50. A MICRO ITEM: the devtool
 binary is untracked, not ignored.
+
+## LANDED: fix-web-followups (13:36 by the box clock, 2026-12-06)
+
+THE CODE (f124017c: the lanes' tree at 559004f8 by strict pathspec, 38
+files, ONE commit as the bot, with the code review's two folds): the
+summary sheet keeps a selection (the pre-flush watcher gone, a
+route-driven fold for hand-made links: one history entry, Back's sequence
+whole); the compact frame a token pair (the badge 52 px, the id on one
+line in every reading); the refused save's focus on "Show the existing
+pattern" and the four reveal pins; the ratchet's recorded debt to ZERO
+(the 16 real rules to secondary, four misreads dropped, the known lists
+empty, the L21 and L22 fixtures); the Defects tab's copy pair ("No
+defects in this test run" / "No failures in this test run."); TorPopover's
+dev-mode warning on a merged trigger listener; the Go reader markers.
+THE UI REVIEW (fallback for opus, GLM; the record
+`_work/briefs/ui-review-fix-web-followups.round1.md`): APPROVED on the
+reviewer's own build: five items PASS (item 4 on fourteen of sixteen
+sites: two unreachable on the demo). THE COMMITTED-TREE CHECK: server
+(TestAPIVersionFixtureGate, the UI-paths family) ok 37.3 s; the eight
+touched spec files 341 passed, 1 skipped; web lint 0 errors; `just lint`
+0 issues; the vocabulary gate 0; the quarantine 1 (was 2). ARCHIVED
+`2026-12-06-fix-web-followups`. `dev visual` READ (5 failed, 6 passed):
+the runs key view's 1323 pixels are the sixteen muted sites (design 8:
+the board and runs baselines refresh ONCE on the composed tree, after the
+dashboards land); THREE PRE-EXISTING REDS, none in this change's zones,
+queueing for the full UI review: the dashboards' tab strip fails axe on
+the board (aria-required-children, aria-required-parent, a list with
+role=presentation children: critical), the styleguide's TorEntityIdCard
+section has no baseline, and TorEntityId at 390 grew 24 px; the perf
+probe's two frames over budget under a load of 6 to 7: the quiet window
+re-reads it. EVIDENCE GAPS (the UI review's P2s, recorded): the lane shot
+no item-4 pairs (the reviewer's stand in); design 5's second row is
+evidenced by its unit pin only; design 2's "unassigned lane on the app
+scale" cannot be shot (that lane shows unassigned runs, which wear no
+badge: a spec sentence to amend). NOTES FOR THE FULL REVIEW: the report's
+tree row keeps `selected` and aria-selected after its detail closes (N1:
+look first); a project with zero custom patterns has no "New standalone
+pattern" verb (N2); design 1's premise may name no pointer path to the
+summary sheet's trigger (a question for opus). OWED: opus's
+re-confirmation of the code and UI reviews at 13:50.
