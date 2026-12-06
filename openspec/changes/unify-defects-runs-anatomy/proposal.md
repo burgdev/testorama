@@ -44,12 +44,14 @@ a fresh context per shot, GETs only against the demo (`c942d0a5`).
    reference's: the count line gains the grouping scope and the
    loading fact, a manual refresh joins the live dot, the sort trigger
    takes the List's `sortctl` grammar, the Group by control moves into
-   the `quick` slot reading "Group by: None" with its state in the URL,
+   the `quick` slot reading "Group by: None" with its state the host's
+   (the Defects page's URL),
    the ⋮ items wear icons and say "Defects", the placeholder keeps its
    promise in one short line (D3 to D10).
 2. **One body** (design 3): group rows and the table rows are
    `TorListRow`s; the registry walks its pages and says so ("loading N
-   of M"), the note "showing the first page" retires; the table is
+   of M"; a refresh never clobbers the walked list), the note "showing the
+   first page" retires on the page; the table is
    offered from 1024 up only; the empty state says "No defects match
    this filter" with "Clear the filters" (D15 to D20).
 3. **The detail and its Test runs tab** (design 4): the sheet's bar
@@ -60,7 +62,8 @@ a fresh context per shot, GETs only against the demo (`c942d0a5`).
 4. **One noun** (design 3): "Defects" / "defects" in every name and
    state; "registry" and "rows" leave the user-facing words (D24).
 5. **The mobile wave** (design 5): the head in one row below 1024 (a
-   primitive change: all three Workspaces move together), the
+   primitive change: all three Workspaces and the three compare views'
+   level-1 heads move together), the
    registry's type scale (the report's scale leaves its root), a
    visible Select verb, the Overview as a verb that opens a sheet and
    never a stack, the 12px floor and the 44px touch floor held by every
@@ -89,13 +92,16 @@ on the answer.
   (`DefectsView.vue`) drops the class and reads the List archetype's
   scale (md 16, the chips 12); the 11px step, and with it the compact
   rule that shrank every fact, has nothing left to license. Cases
-  follows in its own change. (design 1, Q1.)
+  follows in its own change. The three Workspaces' titles then part in
+  size: Defects 16, the report's 15 (its parity pin) and Cases' 15 until
+  its change. (design 1, Q1.)
 - **Q2: a manual refresh on the registry, as the List has?** THE
   MASTER'S RECOMMENDATION: yes. One refresh verb beside the live dot,
   at every tier. (design 1, Q2.)
 - **Q3: below 1024, may a level-1 `TorPaneHeader` be ONE row?** THE
   MASTER'S RECOMMENDATION: yes, as a zone P change, so all three
-  Workspaces (the report, Cases, Defects) move together. (design 1,
+  Workspaces (the report, Cases, Defects) move together, and with them
+  the three compare views' level-1 heads. (design 1,
   Q3.)
 - **Q4: the detail's tabs on a phone: wrap, or a More menu?** THE
   MASTER'S RECOMMENDATION: the tabs law: the tail rides a More menu.
@@ -145,14 +151,17 @@ on the answer.
   `registryRows.ts`, `DefectHeader.vue`, `DefectView.vue`,
   `DefectLifecycleTrack.vue`, `overview/{DefectsOverview,DefectBars}.vue`,
   `tabs/OverviewTab.vue`, `CustomPatternsSection.vue`,
-  `runs/{RunsSurface,RunsRow,RunsGroupHeader}.vue`;
+  `runs/{RunsSurface,RunsRow,RunsGroupHeader}.vue`, `PatternEditor.vue`
+  and `DismissSuggestionAsk.vue` (two copy strings);
+  `web/src/views/TestRunReportView.vue` (the registry's second host, the
+  report's Defects tab: read, edited only if the lane's props move it);
   `web/src/composables/{useDefectsRoute,useRegistryBulk}.ts` and the
   new `useTabOverflow.ts`; the specs `web/tests/defects*.spec.ts`,
   `mobileDefectsLayout.spec.ts`, the journeys `ds-defects-{sheet,zen}.e2e.ts`,
   `mobileDefectsComments.e2e.ts`.
 - Web, zone P (the primitives and the law's scan):
-  `web/src/components/ui/{TorPaneHeader,TorSheet}.vue`, their chapters
-  and specs; `web/tests/designLaw/{migratedViews,scan,laws}.ts`,
+  `web/src/components/ui/{TorPaneHeader,TorSheet,TorFilterBar}.vue`, their
+  chapters and specs; `web/tests/designLaw/{migratedViews,scan,laws}.ts`,
   `web/tests/designSystemLaw{,.fixtures}.spec.ts`.
 - Web, zone R (the reference's gaps; improve-dashboards' files until it
   lands): `web/src/views/TestRunsView.vue`,
@@ -161,12 +170,14 @@ on the answer.
 - Docs: DESIGN.md ("Page anatomy": the Workspace's compact head rule
   and the Defects member's rulings), `web/STYLEGUIDE.md` (the
   TorPaneHeader and TorSheet rows), `web/styleguide/TorPaneHeader.md` and
-  `web/styleguide/TorSheet.md`, the design-system zone map.
+  `web/styleguide/TorSheet.md`, `web/styleguide/TorFilterBar.md` (its
+  coarse gap), the design-system zone map.
 - Specs: `web-ui-defects` (the bulk of the change), `design-system`
   (zone P), `web-ui-shell` (the tab strip's law and Test runs'
   unknown grouping key). No delta in `testruns` or `api-*`: no wire
   field changes.
 - No migration, no server change: the three list endpoints page on
-  `offset` today (`limit`, `offset`, `page.total`); the visual
-  baselines of the `defects` keyView, and of `report` and `cases` at the
-  compact tiers, refresh with their diff images.
+  `offset` today (`limit`, `offset`, `page.total`); the 1440 baselines of
+  the `defects`, `report` and `cases` keyViews refresh with their diff
+  images, and the compact tiers are evidenced by the sweep and the
+  survey's recipe.

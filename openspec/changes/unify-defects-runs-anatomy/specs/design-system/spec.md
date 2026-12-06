@@ -29,7 +29,8 @@ the h1 first, then the top row's parts at its right in their order
 wraps under the title right-aligned, as `TorPageHeader`'s actions do;
 the count line renders under that row and spans its width; the
 separate top row renders from 1024 up only. Level 2 is unchanged, and
-the report, Cases and Defects move together through this one rule.
+the report, Cases, Defects and the three compare views move together
+through this one rule.
 The Settings
 family's topic headings SHALL use level 2 (an h2 above the `TorSection`
 sub-sections).
@@ -67,8 +68,8 @@ The header SHALL take `meta` (the rows' text and task 2.B read count and meta) a
 
 #### Scenario: One row below 1024
 
-- **WHEN** Defects, Cases and the report render their level-1 headers
-  at 390
+- **WHEN** Defects, Cases, the report and the three compare views render
+  their level-1 headers at 390
 - **THEN** each header is one wrapping row: the h1 with the top row's
   verbs and controls at its right (wrapping under the title when they
   do not fit) and the count line under it spanning the row; no separate
@@ -78,10 +79,12 @@ The header SHALL take `meta` (the rows' text and task 2.B read count and meta) a
 
 List rows in the reach of a migrated view SHALL be `TorListRow` (any
 `as`). A hand row root is the violation, structurally: a native `<tr>`,
-`<li>`, `<a>` or `<RouterLink>` carrying `v-for` or repeated by an
-ancestor `<template v-for>` (the arm openspec
+`<li>`, `<a>` or `<RouterLink>` carrying `v-for`, or a TREE ROW repeated
+by an ancestor `<template v-for>` (a native row tag that carries
+`role="treeitem"`, the arm openspec
 unify-defects-runs-anatomy adds, so a group row under a template is
-read), in one of the row
+read; a plain note or auxiliary item under the same template passes:
+none is a tree row), in one of the row
 files the view's `MIGRATED_VIEWS` entry names (`rows`), whose nearest
 list container is a `tbody`, `ul`, `ol` or an element with `role=list`,
 `tree`, `treegrid` or `table`, not inside a `TorListRow` (today's hand
@@ -100,7 +103,10 @@ unify-defects-runs-anatomy), and the view files
 `StorageView.vue` and `SpaceView.vue`; the thirteen native row tags in
 them today (the group rows and the nested case rows among them) are
 the design's inventory, each under a named task (design 3, row L30). A `<thead>`'s `<tr>` and the
-virtual window's spacer `<tbody>`s are not rows. No file outside
+virtual window's spacer `<tbody>`s are not rows. Nor are a row's
+disclosure lists exempt by the law's letter: `runs/RunsRow.vue`'s
+attempts render `TorListRow as="li"` inside `ul.r-attempts`, their
+test id kept. No file outside
 `ui/` in the reach SHALL redeclare `--tor-row-height` or
 declare `.tor-row-on` (the CSS arm stays reach-wide).
 `report/TreeNodeRow.vue` is the exempt parity oracle (a kept file).
@@ -139,7 +145,9 @@ declare `.tor-row-on` (the CSS arm stays reach-wide).
   `<li class="group" role="treeitem">` through a `<template v-for>` inside
   a `role="tree"` list
 - **THEN** L30 fails naming the file, while the same `<li>` under a
-  `<template v-for>` outside a list container (a menu's items) passes
+  `<template v-for>` outside a list container (a menu's items) passes,
+  and a note `<li>` carrying no `role="treeitem"` under a template
+  inside the list passes
 
 ## ADDED Requirements
 
@@ -147,7 +155,9 @@ declare `.tor-row-on` (the CSS arm stays reach-wide).
 
 `ui/TorSheet.vue`'s `title` SHALL be optional: given, it renders the
 bar's title as today; withheld, no `.tor-sheet-title` renders and the
-bar carries the back and the actions slot only, the `label` prop naming
+bar carries the back and the actions slot only, the actions keeping
+their place at the bar's right (the title's spacer becomes
+`margin-left: auto` on `.tor-sheet-actions`), the `label` prop naming
 the dialog (openspec unify-defects-runs-anatomy, so the defect sheet
 never says its title twice).
 

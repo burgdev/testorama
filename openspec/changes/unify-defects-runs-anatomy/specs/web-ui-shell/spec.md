@@ -36,7 +36,7 @@ unify-defects-runs-anatomy, Q4, PENDING THE OWNER'S WORD).
 
 ## ADDED Requirements
 
-### Requirement: An unknown grouping key never errors the Test runs list
+### Requirement: An unknown grouping key never errors the Test runs list, and its header controls meet the touch floor
 
 The Test runs list SHALL render its ungrouped body when `?group_by=`
 names a key the server does not know (a `data: null` groups answer) and

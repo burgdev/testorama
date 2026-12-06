@@ -324,10 +324,13 @@ group's count SHALL read the group's MATCHED rows ("n of M failed
 with this defect"; a green run honestly reads 0).
 The tab's rows and run group heads SHALL be `TorListRow`s (any `as`,
 design-system law L30) carrying the tree's roles on their roots: the
-match badge in the status slot, the test's full name as the result link
-in the title slot, the res_ id in the id slot, the run and branch facts
-in the meta slot, and the compare verb and the attempts disclosure as
-SIBLINGS in the actions slot; a run group head's run link SHALL sit
+compare verb leading the row in the actions slot (the first cell), the
+disclosure gutter and the status icon in the status slot, the test's
+full name as the result link with the match badge beside it in the
+title slot, the run and branch facts in the meta slot, the retry toggle
+and the duration in the counts slot, and no id in the row (the res_ id
+stays in the expanded panel); the controls are SIBLINGS of the result
+link; a run group head's run link SHALL sit
 BESIDE its disclosure button (the M8 contract below). The pager SHALL
 stay the recorded cursor walk ("Load more", no count) until the
 occurrences feed sends a total (openspec unify-defects-runs-anatomy).
@@ -393,7 +396,10 @@ search, structured filter, category or override toggle the lane's
 filtered-miss copy SHALL be its own, whatever the host passed, and
 SHALL read "No defects match this filter" with one verb, "Clear the
 filters", which clears the chips, the search, the structured filter,
-the category and the override. The words "rows" and "registry" SHALL
+the category and the override. One hint survives under that generic
+title: with the chips Muted and Closed alone active, the hint SHALL read
+"A defect-driven mute lifts the moment its defect closes, so a mute can
+never be closed." The words "rows" and "registry" SHALL
 NOT appear in the registry's user-facing copy: one noun, defects
 (openspec unify-defects-runs-anatomy). The
 Defects page SHALL pass no pair; the report's Defects tab SHALL pass
@@ -428,10 +434,12 @@ guidance sentence and the title and hint SHALL follow the copy laws
 ### Requirement: The Overview is a verb, never a stack
 
 The registry's pane head SHALL carry an Overview verb in its `nav` slot
+(the Defects page; the report's Defects tab mounts the lane without it)
 (`button.tor-pane-header-verb[data-testid="registry-overview-btn"]`, the
 Workspace's form, as Cases and the report do). From 1024 up, with a row
-selected, activating it SHALL clear the selection so the right pane
-shows the Overview; below 1024 it SHALL open the Overview in a
+selected, activating it SHALL clear the selection and read the list
+anatomy (`view` list), so the right pane shows the Overview whatever the
+view was; below 1024 it SHALL open the Overview in a
 `TorSheet` over the list (route-bound, its back reading "Defects", its
 accessible label "Defects overview", no second title: the Overview's own
 heading is the title) and SHALL leave the URL unchanged. The Overview
@@ -451,11 +459,11 @@ sheet, a latest-defect row SHALL open that defect's sheet, and the
 
 #### Scenario: a selection at 1440
 
-- **WHEN** a defect is selected in the split and the Overview verb is
-  activated
+- **WHEN** a defect is selected in the split, from the list or the table,
+  and the Overview verb is activated
 
-- **THEN** the selection clears, the right pane shows the Overview, and
-  the URL names no defect
+- **THEN** the selection clears, the list anatomy renders, the right pane
+  shows the Overview, and the URL names no defect
 
 ### Requirement: The registry walks its pages and says so
 
@@ -464,7 +472,11 @@ then walk every source (the queue, the dismissed suggestions, the open
 defects, the closed defects, the mutes) whose `page.total` exceeds the
 rows it fetched, on the list endpoints' `offset`, one request per source
 in flight, under a token per load: a newer load (a search, a filter, a
-refresh, an unmount) SHALL drop the older walk's pages. The walk's pages
+refresh, an unmount) SHALL drop the older walk's pages. A load whose
+inputs did not change (a refresh, a mutation's settle) SHALL hold the
+rendered rows until the walk settles and swap once; the live true-up
+SHALL fetch the first pages only and merge them through the new-items
+law, never walk. The walk's pages
 SHALL stage: the rows on screen SHALL NOT move while it runs, and when
 it settles the staged rows SHALL land in the list, which takes its sort
 once. While a walk runs the count line SHALL read "loading N of M" (N the
@@ -472,6 +484,9 @@ rows fetched, M the sum of the five row feeds' totals); the note "showing
 the first page" SHALL NOT render. A page that fails SHALL end that source's
 walk, land what it fetched and raise one note under the list naming the
 failure with a Retry verb.
+
+The report's Defects tab does not walk: its lane keeps the first-page
+note while its host passes `pageTotals` and no `walked` prop.
 
 #### Scenario: a registry past its first pages
 
@@ -494,10 +509,11 @@ failure with a Retry verb.
 The registry's Group by control SHALL render inside its
 `TorFilterBar`'s `quick` slot at every tier as one control at the
 control height reading "Group by: <value>" (None, Status, Category or
-Test case) that opens a menu of the four keys, and its state SHALL ride
-the URL as `?group_by=`; an absent or unknown value SHALL read None. The
-rail inside the scroller SHALL NOT render, and no session storage key
-SHALL hold the grouping. Under Group by Status the row's state glyph
+Test case) that opens a menu of the four keys, and its state SHALL be
+the host's: on the Defects page the URL's `?group_by=` (an absent or
+unknown value reads None), elsewhere the host's memory. The rail inside
+the scroller SHALL NOT render, and no session storage key SHALL hold
+the grouping on any host. Under Group by Status the row's state glyph
 SHALL drop, as today, while its state fact stays (the Open lane holds
 New and Open alike).
 
@@ -514,22 +530,23 @@ New and Open alike).
 - **WHEN** the registry opens at `?group_by=branch`
 
 - **THEN** the control reads "Group by: None" and the ungrouped list
-  renders
+  renders, and session storage holds no `tor.defects.groupBy:` key
 
 ### Requirement: The registry's head converges on the List's
 
 The registry's pane head SHALL keep `TorPaneHeader` at level 1 and
 SHALL gain a manual refresh beside the live dot at every tier (the
 control height, the coarse-pointer hit pseudo, its label "Refresh
-defects") that runs the live classify path: an arrival lands in place
-only at the top of the list with the pointer clear and otherwise waits
-at the new-items pill. The one more-menu SHALL read "Defects menu" and
-each of its items SHALL wear a registered glyph; zen and the keyboard
-help SHALL ride that menu below 1024. The count line SHALL keep its
-breakdown and SHALL add "in N groups" under grouping. The sort trigger
-SHALL take the Test runs list's grammar (one control, "Sort: <key>", the
-direction arrow, a menu of keys and the direction pair). The filter
-placeholder SHALL read "Search defects: words, status==open,
+defects"; the Defects page: the report's Defects tab passes no live
+dot and renders no refresh) that runs the live classify path: an arrival
+lands in place only at the top of the list with the pointer clear and
+otherwise waits at the new-items pill. The one more-menu SHALL read
+"Defects menu" and each of its items SHALL wear a registered glyph; zen
+and the keyboard help SHALL ride that menu below 1024. The count line
+SHALL keep its breakdown and SHALL add "in N groups" under grouping. The
+sort trigger SHALL take the Test runs list's grammar (one control, "Sort:
+<key>", the direction arrow, a menu of keys and the direction pair). The
+filter placeholder SHALL read "Search defects: words, status==open,
 category==product" while its accessible label keeps the whole promise.
 
 #### Scenario: the head beside the reference
@@ -567,8 +584,9 @@ Below 1024 the defect detail's `TorSheet` SHALL take no title: the
 sheet's bar carries the back ("‹ Defects") and the pager cluster only,
 and `h2.dtitle-main` is the one title. In the sheet the detail header's
 crumb ("Defects / <state>") SHALL NOT render. Below 1024 "Change state"
-and "Compare" SHALL ride the header's one `TorToolbarMore`, so the
-action row holds the primary verb and that menu on one line.
+and "Compare" SHALL ride the header's one more menu
+(`defect-more-menu`, the kept hand menu), so the action row holds the
+primary verb and that menu on one line.
 
 #### Scenario: the sheet's bar and header at 390
 
@@ -614,7 +632,8 @@ first two facts and SHALL move whole to their own right-aligned line
 when they cannot fit beside the id and kind chips, never truncating; the
 suggestion's kind chip SHALL keep its word. At the compact tier Custom
 patterns' disclosure SHALL read the chevron, its name and a count badge
-at the control height, its byline moving inside the opened body.
+at the control height reading the proposals' count when any wait and
+else the patterns' count, its byline moving inside the opened body.
 
 #### Scenario: the floors at 390
 
