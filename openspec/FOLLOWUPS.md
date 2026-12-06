@@ -7638,3 +7638,20 @@ web-ui-defects MODIFIED delta. THE FIX ROUND WAITS for a lane's slot
 (the GLM rate limit: the master holds five lanes). The web
 implementation's first lane (0c551a5e) fell to a 429 mid-item-2: its
 work kept in `~/.tmp-ci/fwf-clone`; a fresh lane resumes it.
+
+## The Go side's spec approved; its implementation and the server reds' fix round opened (2026-12-06, $T by the box clock)
+
+`fix-triage-followups` R2 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-triage-followups.round2.md`): APPROVED-
+WITH-FOLDS: the nine and the extra edit HELD (L2's justification read in
+the code: attach's bump is gated on `wrote`, the suppress is
+unconditional: the cycle is real and the set ends it); ONE NEW LOGIC item
+in the Revoke leg's acceptance (N1: under M1 the revoke never waits on D,
+so L must hold a `custom`-proposed open suggestion for D too, or the leg
+is green under its own mutant), E6, E7. FOLDED by the master `2d48936c`
+(design 400 lines). OWED: opus's re-confirmation of N1 at 13:50 (the
+implementation's own pin will show the truth first). OPENED: the triage
+implementation (fallback GLM; opus's code review owed for the budget, the
+probe class and the 409 path; sonnet's for the rest) and the server
+reds' spec fix round (fallback GLM; H1 ruled (A) by the master). Six
+lanes: the cap.
