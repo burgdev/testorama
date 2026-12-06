@@ -8274,3 +8274,13 @@ part: a visible defect on the landed demo). In flight: improve-dashboards,
 fix-report-stage-toggle, unify-defects-runs-anatomy,
 fix-overview-donut-ring: four. THREE CHANGES LANDED TODAY: triage, web,
 server reds.
+
+## Claude's window closed again (14:40 by the box clock, 2026-12-06; resets 19:00)
+
+THE FIVE-HOUR LIMIT cut the parity spec's opus review before it wrote a
+line (the two re-confirmation lanes had used the window). Per the rule the
+review passes to the FALLBACK profile (GLM, fresh context): a FALLBACK
+VERDICT with opus's re-confirmation owed when the window reopens at 19:00.
+The rest of the board runs on GLM regardless. OWED AT 19:00: opus's
+re-confirmation of the parity spec's review (and of the fix rounds'
+re-checks that fall before then).
