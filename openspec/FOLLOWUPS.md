@@ -8675,3 +8675,26 @@ ok three times (the golden's dated copy byte-identical); 209 web tests;
 11 of 11 mutants red; vue-tsc, web lint and the docs build green. THE FIX
 ROUND to the same implementer, opened now; the UI review's findings will
 steer it before it finishes (A10).
+
+## The tab strip's a11y spec landed; its review opened (17:21 by the box clock, 2026-12-06)
+
+`fix-dashboards-tabs-a11y` (fallback lane 66941000): landed by cherry-pick
+(design 216 lines; the delta web-ui-dashboards, MODIFIED "Quick access is a
+tab strip"). THE MECHANISM: the strip row `.dtabs` wears `role=tablist`
+but owns a `ul` (an implicit list axe never flattens) and the right
+cluster's four buttons, so it owns no tab while the tabs' nearest role
+ancestor is that list; the `li`s are `role=presentation` where axe wants
+`listitem`. TWO HIDDEN FINDINGS by live simulation: moving the role onto
+the `ul` alone surfaces the active tab's menu button as the next
+unallowed child; at 390 the compact More trigger fails
+label-content-name-mismatch (its label lacks the visible "More N"). THE
+RULINGS (`DashboardTabs.vue` only): R1 the strip row carries no role; a
+`div` scroller holds the APG shape `ul[role=tablist] >
+li[role=presentation] > a[role=tab]`, the right cluster its sibling; R2
+the menu button stays on the active tab, outside the tablist, placed by
+flex order over a `display: contents` tablist (every box identical
+before and after; one ruled delta: the active underline ends at the
+tab's edge); R3 the compact trigger's label opens with "More N". The
+collapse law, the More popover, the keyboard and the drag untouched.
+SIZE: one component, three CSS rules, one label; seven pins with nine
+mutants; one baseline regeneration. OPENED: its spec review (fallback).
