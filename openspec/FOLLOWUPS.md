@@ -8365,3 +8365,27 @@ H3 and M7 on the strip; \"Group by nothing\" re-pinned in improve-dashboards
 is THAT change's fix (an assertion moves, not an A8 fold), STEERED to its
 implementer now; this change's P13 pins \"Group by None\". THE FIX ROUND is
 running (fallback GLM).
+
+## The donut spec: FIX-FIRST on its fallback review, six findings (15:26 by the box clock, 2026-12-06)
+
+`fix-overview-donut-ring` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-overview-donut-ring.round1.md`): FIX-FIRST,
+6 findings. H1 (logic): on tied verdict mixes "the oracle layout's
+strings" is not ours: d3's stable sort breaks ties by RAW order; ours is
+`parts` (passed first), the oracle's `statusesList` (failed, broken,
+passed, skipped, unknown): per status the strings agree (live-confirmed on
+6/2/1/1); on (1,1,1,1), (1,1,0,1) and the unknown mix passed and failed
+swap: the pin as written would red on the ruled implementation: the
+tie-break drift (from the port `f9738d79`) is RECORDED as a ruling, never
+moved. M1 the committed `report` keyView baselines show the quadrant ring
+(the fix moves about 0.57 percent of the cell against the 0.1 threshold:
+`dev visual` reds until the master refreshes them once on the committed
+tree): in no zone or task; M2 the by-hand focused form for the web specs.
+L1 to L3: the dark reading under `coverage()`; one source pin or two; the
+Awesome pair's width. VERIFIED STANDING: the mechanism and the trap
+re-measured (BEFORE 4 of 72, the translate on the masked group 19 of 72,
+the inner group 71 of 72); the vendored dist renders the translated group
+over the same math; P1 to P4 killable (jsdom has no SVG geometry: the
+pins are attribute and source reads; pixels live in the repro or
+`keyViews.vis.ts`); StatusDonut is used by NO dashboard widget; the zones
+disjoint. THE FIX ROUND is running (fallback GLM).
