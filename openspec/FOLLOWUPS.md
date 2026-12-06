@@ -9120,3 +9120,23 @@ behaviour-neutral by the measured automatic minimum). EVIDENCE:
 UI review, both fallback; opus's re-confirmation owed at 00:00. The
 implementer parked. FIVE LANES. In flight (four): improve-dashboards,
 unify-defects-runs-anatomy, fix-dashboards-tabs-a11y, fix-micro-2026-12-06.
+
+## The tab strip's code review: GREEN (21:01 by the box clock, 2026-12-06)
+
+`fix-dashboards-tabs-a11y` code review R1 (fallback, GLM; the record
+`_work/briefs/code-review-fix-dashboards-tabs-a11y.round1.md`): GREEN
+(lands): 0 blocking, 2 VERBATIM-TRIVIAL folds, 3 records. GATES RE-RUN
+on the clone: the spec file 35 green (the tip 8 red); the mutants red at
+their pins (M1 6, M2 4, M4 7, M6 3 at the unit tier and THE GEOMETRY PIN
+ALONE at minus 196 on the journey tier, M8 2; the fix control green); the
+vocabulary gate 0. RULINGS: `flex: none` on the menu button KEPT (it is
+now a direct flex item of a scroller that overflows by design: the
+default would leave the 24 px hit area to the automatic minimum); the
+baseline delta by the reviewer's own pixel classifier: light 26 px, the
+ruled underline alone; dark those 26 plus 64 pixels of raster rounding
+(the lane's "single-channel" wording loose: F2 tightens it); the collapse
+law, `recomputeOverflow`, the More popover, the drag and the keyboard
+verified unchanged by hunk. THE FOLDS (A8, at the landing): F1 the
+comment names the reason for `flex: none`; F2 the evidence wording.
+RECORDS: focus after Duplicate unpinned (a micro candidate); `dev check`
+the master's. THE LANDING waits for the UI verdict (A10).
