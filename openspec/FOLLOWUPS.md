@@ -9661,3 +9661,25 @@ lens reads component props as the gate does; until then the lens's TS
 lines on files that mount `.vue` components are read as advisory. THE
 LANE SKILLS carry the lens law (the master's earlier ruling): this class
 is named there at the next micro.
+
+## The full web check on 7884e948: one real red, a glyph law (00:21 by the box clock, 2026-12-07)
+
+THE SECOND `just check web` (23:43 to 23:47, the whole suite under a load
+of 5.6 from the two lanes): 299 spec files, 298 passed and ONE FAILED;
+4410 tests passed, one failed, one skipped by design. THE RED:
+`web/tests/glyphLaw.spec.ts`'s "glyphLaw 2: no file names an audited
+entity literal as an icon value outside glyphs.ts/TorIcon.vue":
+`WidgetRenderer.vue` line 454 names `charts` as the chart-form trigger's
+icon, and `charts` is the audited entity literal of the DASHBOARDS entity
+(`ENTITY_GLYPH.dashboards`). THE MASTER'S RULING: the chart-form switch is
+not the dashboards entity: per the law's own alternative it takes a
+NON-ENTITY chart glyph from the registry (never a new glyph); STEERED into
+`fix-dashboards-band-row` as its third item (its spec was drafting), with
+the glyph law's own pin as the acceptance and `charts` back as the
+mutant; the archived dashboards design's "the registered charts glyph"
+is corrected in that change's proposal (the archive is never edited).
+A LESSON CONFIRMED: a landing's committed-tree check must run the LAW
+specs by file (glyphLaw, designSystemLaw, reportTypeFloor) and the token
+lint, not only the change's own slice: the lane skills take it at the
+next micro. THE REST OF THE GATE IS GREEN: the type floor, the anatomy
+laws, the whole suite. A THIRD RUN follows the band-row fix's landing.
