@@ -9180,3 +9180,34 @@ from before the detector id (observed in the 12-03 run's surviving diff
 pair: 117 by 1341 against 117 by 1317), the desktop ones predate it too
 and pass only under the ratio; four Card baselines never on any ref: the
 master's hand. OPENED: the one review (A13). FOUR LANES.
+
+## LANDED: fix-dashboards-tabs-a11y (21:28 by the box clock, 2026-12-06)
+
+THE CODE (one commit as the bot: the lane's tree at f5ee9bca by strict
+pathspec, with the four trivial folds of its two reviews): the dashboards'
+tab strip carries the APG shape (the strip row role-less; a div scroller
+holding `ul[role=tablist]` named, `li[role=presentation]`, `a[role=tab]`;
+the right cluster its sibling); the active tab's menu button outside the
+tablist by flex order over a `display: contents` tablist, every box
+unchanged; the compact trigger's label "More N"; `flex: none` on the
+button kept (the 24 px hit area when the strip overflows). THE TWO
+REVIEWS (fallback; the records
+`_work/briefs/{code,ui}-review-fix-dashboards-tabs-a11y.round1.md`): code
+GREEN (35 green, the tip 8 red; eight mutants red at their pins, the
+geometry pin alone at minus 196 on the journey tier; the strip's script
+logic unchanged by hunk); UI APPROVED (the strip pixel-identical but the
+ruled 25 px underline row: 26 px at 1440, 18 at 800, 0 at 390; axe clean
+at 1440, 800 and 390 on the reviewer's own builds while the tip
+reproduces the violations; the keyboard incl. Tab from a tab to the
+button; arrows, Home, End, Enter, the More menu and popover, the drag,
+Duplicate and the collapse law unchanged; focus rings per L14). NOTES FOR
+THE FULL UI REVIEW (pre-existing, measured on the tip too): the More
+popover and the keyboard-opened menu: Escape closes neither, content
+teleported out of the Tab order, the keyboard-opened menu lands at the
+viewport's corner; the More count the total (the survey's note); focus
+after Duplicate unpinned. THE COMMITTED-TREE CHECK: three spec files 151
+passed; web lint 0; `just lint` 0; the vocabulary gate 0. ARCHIVED
+`2026-12-06-fix-dashboards-tabs-a11y`. OWED: opus's re-confirmation of
+the spec and the two reviews at 00:00. SEVEN CHANGES LANDED TODAY. In
+flight (three): improve-dashboards, unify-defects-runs-anatomy,
+fix-micro-2026-12-06 (its item 10, the scroll frame, free now).
