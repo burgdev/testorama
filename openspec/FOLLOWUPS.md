@@ -8849,3 +8849,22 @@ the new test, disjoint from DASH-S; LANDS FIRST, improve-dashboards
 rebases and re-runs the six orders as its F1 evidence. THE LANE LEFT the
 reference fix and the test uncommitted for the implementer (A4). OPENED:
 the spec review (fallback).
+
+## The grouped-CTE spec approved; its implementation opened (18:23 by the box clock, 2026-12-06)
+
+`fix-grouped-cte-join` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-grouped-cte-join.round1.md`): APPROVED-WITH-
+FOLDS, no logic defect: the reference fix complete (the names appended at
+both CTE sites and only there, the inner join kept, each declared CTE
+joined once, the aliases and argument order untouched); NO COUNT MOVES by
+construction (where no column precedes a CTE key the emitted SQL is
+byte-identical to the base's); the Postgres leg really ran (42P01 in the
+base log); the delta faithful; the zones disjoint; the order stated. SIX
+WORDING FOLDS (the delta's 200 within the guard rails; the dropped level's
+red is a 500, not a sum; where the mutants ran; the nine red rows are
+those a column level precedes; the rows carry the sum), folded by the
+master `783de8f0`. NOTES for the code review: P7's per-bucket comparison
+is the stronger pin. OPENED: the implementation (fallback GLM): the
+reference fix lifted or rewritten, the eighteen shapes on both engines,
+the three mutants. In flight (four): improve-dashboards,
+unify-defects-runs-anatomy, fix-dashboards-tabs-a11y, fix-grouped-cte-join.
