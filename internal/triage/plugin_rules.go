@@ -714,13 +714,17 @@ func (s *Service) AcceptPluginRule(ctx context.Context, actor, project, id strin
 		ctx = caller
 		return s.UpdateCustomPattern(ctx, actor, project, id, in)
 	}
-	return s.acceptPluginRuleTx(ctx, caller, tx, actor, project, id, in, old)
+	return s.acceptPluginRuleTx(ctx, caller, done, tx, actor, project, id, in, old)
 }
 
 // acceptPluginRuleTx is the accept's body on the caller's open
 // transaction (the verb's accept and the edit's adoption share it). ctx
 // is the save's budgeted context (every statement to the commit); caller
-// is the verb's own context, the one the rows after the commit ride (B1).
+// is the verb's own context, the one the rows after the commit ride (B1);
+// done ends the budget AT THE COMMIT (B1, the code review's F1: the other
+// seven verbs' line — without it the timer runs through the reload, and a
+// reload failing raw under a live caller after the expiry is dressed as
+// the 503 "nothing changed" for an accept that IS committed).
 // THE
 // FINAL SHAPE comes from the create path's law run once for both paths
 // (resolveCustomPatternShape; the code review of record, item 2: this
@@ -734,7 +738,7 @@ func (s *Service) AcceptPluginRule(ctx context.Context, actor, project, id strin
 // another rule's — a deleted rule's survivor, a revoked sibling's) and
 // the mint on the final pair reuses or mints; an `auto_merged` row
 // owned one and rehashes it as the edit always did.
-func (s *Service) acceptPluginRuleTx(ctx, caller context.Context, tx *sql.Tx, actor, project, id string, in CustomPatternInput, old *customPatternRow) (*CustomPattern, error) {
+func (s *Service) acceptPluginRuleTx(ctx, caller context.Context, done context.CancelFunc, tx *sql.Tx, actor, project, id string, in CustomPatternInput, old *customPatternRow) (*CustomPattern, error) {
 	seq := ids.NewEventSequencer()
 	q := s.pluginRuleQueries(tx)
 	org, err := s.projectOrgTx(ctx, tx, project)
@@ -872,6 +876,8 @@ func (s *Service) acceptPluginRuleTx(ctx, caller context.Context, tx *sql.Tx, ac
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	// the budget ends at the commit (B1): the verb's defer dresses no row and no reload after it
+	done()
 	ctx = caller // the rows after the commit and the reload ride the caller's context (B1)
 	s.auditReleasedClaims(ctx, actor, shape.target, applied.releasedClaims)
 	s.auditf(ctx, actor, "pattern.accept", "pattern:"+id, old.CustomPattern, map[string]any{

@@ -17,9 +17,14 @@ package triage
 // APIError 503 pattern-save-timeout, and after the test's rollback the
 // pattern row and the defect are unchanged. M2a (the budget not applied
 // in one verb): its leg hangs and the watchdog reds.
+//
+// The ninth leg, TestPatternVerbBudgetEndsAtTheCommit (the code review of
+// record, F1): the budget ends AT THE COMMIT — the rows and the reload
+// that follow are never dressed as the budget's 503.
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -183,4 +188,122 @@ func TestPatternVerbBudget(t *testing.T) {
 			t.Fatal("watchdog: the cancelled save never answered")
 		}
 	})
+}
+
+// TestPatternVerbBudgetEndsAtTheCommit is T1's ninth leg (the code review
+// of record, F1): the budget ends AT THE COMMIT. Every verb calls done()
+// the moment its commit returns; the accept's commit sits in
+// acceptPluginRuleTx, and without its own done() the budget's timer ran on
+// through the post-commit reload — a reload failing raw under a LIVE caller
+// after the expiry was dressed by the verb's defer as 503
+// pattern-save-timeout ("was rolled back; nothing changed") for an accept
+// that IS committed.
+//
+// The scene (SQLite): seven of the read pool's eight connections are held
+// for good. The save's ONE read before its commit (the breadth preview, on
+// the read pool inside the write transaction) takes the eighth and gives it
+// back; the audit hook — the first code after the commit — takes it again
+// and holds it, so the post-commit reload (GetCustomPattern) starves. The
+// accept commits inside the budget; the budget then expires under the live
+// caller; the pool closes and the starved reload fails.
+//
+// GREEN: the answer is the reload's own error, never the 503, and the row
+// reads committed. The mutant (the accept's done() removed): the 503
+// pattern-save-timeout on a committed row.
+func TestPatternVerbBudgetEndsAtTheCommit(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+	e.ensureP1(t)
+	e.book(t, "acme", prop("k1", `late\s+reload`, "")) // opt-in off: a waiting proposal
+	rule := e.ruleID(t, "acme", "k1")
+
+	const budget = 700 * time.Millisecond
+	prev := patternSaveBudget
+	patternSaveBudget = budget
+	t.Cleanup(func() { patternSaveBudget = prev })
+
+	// seven of the read pool's eight connections, held for good
+	held := make([]*sql.Tx, 0, 7)
+	for i := 0; i < 7; i++ {
+		tx, err := e.d.Read.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("hold read connection %d: %v", i, err)
+		}
+		held = append(held, tx)
+	}
+	t.Cleanup(func() {
+		for _, tx := range held {
+			_ = tx.Rollback()
+		}
+	})
+
+	// THE EIGHTH: the audit hook takes it and holds it. The hook is the
+	// first code after the commit; the preview's connection is back in
+	// the pool by then.
+	eighth := make(chan *sql.Conn, 1)
+	e.svc.Audit = func(ctx context.Context, actor, action, target string, before, after any) {
+		conn, cerr := e.d.Read.Conn(ctx)
+		if cerr != nil {
+			return
+		}
+		eighth <- conn
+	}
+	committed := func() bool {
+		var acceptedBy string
+		return e.d.Write.QueryRowContext(ctx, e.d.Rebind(
+			`SELECT COALESCE(accepted_by,'') FROM custom_patterns WHERE id = ?`), rule).Scan(&acceptedBy) == nil && acceptedBy == "developer"
+	}
+
+	start := time.Now()
+	ch := make(chan error, 1)
+	go func() {
+		_, verr := e.svc.AcceptPluginRule(ctx, "developer", "p1", rule, CustomPatternInput{})
+		ch <- verr
+	}()
+
+	// the accept commits INSIDE the budget (the scene's premise)
+	deadline := start.Add(5 * time.Second)
+	for !committed() {
+		select {
+		case verr := <-ch:
+			t.Fatalf("the verb answered before its reload could starve: %v", verr)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the accept never committed: the preview never got its read")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	if took := time.Since(start); took >= budget {
+		t.Fatalf("the accept committed at %v, past the %v budget: not the scene under test", took, budget)
+	}
+	select {
+	case <-eighth:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the audit hook never took the eighth read connection")
+	}
+	// the reload starves while the budget expires under the live caller
+	select {
+	case verr := <-ch:
+		t.Fatalf("the reload got a connection and the verb answered %v: the scene did not reproduce", verr)
+	case <-time.After(time.Until(start.Add(budget + 250*time.Millisecond))):
+	}
+	// the pool closes: the starved reload fails
+	_ = e.d.Read.Close()
+	var verr error
+	select {
+	case verr = <-ch:
+	case <-time.After(10 * time.Second):
+		t.Fatal("watchdog: the verb never answered after the pool closed")
+	}
+	if !committed() {
+		t.Fatal("the accept must stand committed (the reload is after the commit)")
+	}
+	var apiErr *ingest.APIError
+	if errors.As(verr, &apiErr) && apiErr.Code == "pattern-save-timeout" {
+		t.Fatalf("a COMMITTED accept answered %s %q — the budget outlived its commit (the reload failed raw under a live caller)", apiErr.Code, apiErr.Message)
+	}
+	if verr == nil || !strings.Contains(verr.Error(), "load custom pattern") {
+		t.Fatalf("the answer is the reload's own error, never the budget's, got %v", verr)
+	}
 }
