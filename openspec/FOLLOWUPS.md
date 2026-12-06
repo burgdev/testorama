@@ -7504,3 +7504,9 @@ the sidebar's truncation at 1440, the cards' "no runs yet", the identical
 cards, the h1 under the crumb, the menu invisible on touch). OWED: the
 spec review R1 (fallback verdict; GLM), opus's re-confirmation at 13:50;
 the two shared files' order (fix-web-followups first).
+
+## Beat (2026-12-06, $T by the box clock): nothing changed
+
+Four fallback lanes running (the server reds' draft, the three spec
+reviews R1); no landing since the dashboards' design; the tree clean and
+pushed; load 1.3; the demo 200; the inhibitor held.
