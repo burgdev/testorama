@@ -31,7 +31,7 @@ prefix `trf-`.
 
 ## 0. The spec review
 
-- [ ] 0.1 THE SPEC REVIEW (opus tier; the fallback profile's verdict,
+- [x] 0.1 THE SPEC REVIEW (opus tier; the fallback profile's verdict,
       opus confirms). It rules on: the lock order, its sets and L1
       (design 1); the two bounds and T1, T2 (design 2); S1 and its
       controls (design 3); the rule by order and P5f (design 4);
@@ -40,13 +40,13 @@ prefix `trf-`.
       questions (design 8). ORACLE: the review record;
       `openspec validate fix-triage-followups --strict` valid; the
       vocabulary gate (a grep for the forbidden word in the change: 0).
-- [ ] 0.2 ITEM 6 CLOSES on 0.1's confirmation of design 6: the ledger
+- [x] 0.2 ITEM 6 CLOSES on 0.1's confirmation of design 6: the ledger
       line "the detector breaker's own probe class" closes at the
       landing (task 7.2), by ruling. No code, no test.
 
 ## 1. Item 1: the lock order (Z1, Z2; tier sonnet)
 
-- [ ] 1.1 `lockDefectRowsTx` and its six call sites with the sets of
+- [x] 1.1 `lockDefectRowsTx` and its six call sites with the sets of
       design 1.2; L1 `TestPatternSaveLockOrderOnPostgres` with its seven
       legs (design 1.3). ORACLE: `dev build`; L1 green where docker is
       (its skip named otherwise); M1 applied one writer at a time, each
@@ -57,7 +57,7 @@ prefix `trf-`.
 
 ## 2. Item 5: the honest 409 (Z1, Z2; tier sonnet)
 
-- [ ] 2.1 R1 in `verify.go`; R2's savepoint helper around the five
+- [x] 2.1 R1 in `verify.go`; R2's savepoint helper around the five
       pattern-row writes; the merge's skip. ORACLE: D0 green; D1's five
       legs green where docker is; M5a red on D0 and on D1's every leg;
       M5b red on D1's four legs and its merge leg; each mutant run
@@ -66,27 +66,27 @@ prefix `trf-`.
 
 ## 3. Item 2: the bounds (Z1, Z2, Z3, Z4, Z5; tier opus)
 
-- [ ] 3.1 B1: the eight pattern verbs under `patternSaveBudget`, opened by
+- [x] 3.1 B1: the eight pattern verbs under `patternSaveBudget`, opened by
       `beginPatternSaveTx`; the 503 `pattern-save-timeout`; the audits
       and the reload on the caller's context. ORACLE: T1's legs green
       with its control leg; M2a applied one verb at a time, that verb's
       leg red under the watchdog, reverted, each log named.
-- [ ] 3.2 B2: `Record` under `auditWriteBudget`. ORACLE: T2 green; M2b
+- [x] 3.2 B2: `Record` under `auditWriteBudget`. ORACLE: T2 green; M2b
       red under the watchdog; the auth audit families green focused.
-- [ ] 3.3 The OpenAPI table: the pattern verbs' descriptions name the
+- [x] 3.3 The OpenAPI table: the pattern verbs' descriptions name the
       503; the golden regenerated with `dev openapi`. ORACLE:
       `TestOpenAPIGolden` green.
 
 ## 4. Item 4: P5 by order (Z2; tier sonnet)
 
-- [ ] 4.1 The judgment by order, shared by the package scan and P5f
+- [x] 4.1 The judgment by order, shared by the package scan and P5f
       (design 4.2). ORACLE: P5f green on (a) to (g); M4 red on (a)
       alone; the package scan green on the tree (a red is a finding
       for the master, never a relaxed scan).
 
 ## 5. Item 3: the icon route's probe class (Z4; tier opus)
 
-- [ ] 5.1 S1 with the three spaces, the foreign-org session and the
+- [x] 5.1 S1 with the three spaces, the foreign-org session and the
       controls; the pipeline test's byte-identity; the exemption and
       its comment deleted. ORACLE: `TestSecuritySweepForeignProjectIsolation`
       green focused with the route in its log; `TestSpaceIconPipeline`
@@ -96,7 +96,7 @@ prefix `trf-`.
 
 ## 6. The docs (Z5)
 
-- [ ] 6.1 `docs-site/docs/guides/defects.md`: beside the dedup line,
+- [x] 6.1 `docs-site/docs/guides/defects.md`: beside the dedup line,
       the 409 on every engine and the 503 `pattern-save-timeout`
       (nothing changed; retry). `docs-site/docs/developers/index.md`:
       beside the write-pool bullet, the audit writer's bound (a write
@@ -105,7 +105,7 @@ prefix `trf-`.
 
 ## 7. The code review and the landing
 
-- [ ] 7.1 THE CODE REVIEW (OPUS tier; one review, each item a
+- [x] 7.1 THE CODE REVIEW (OPUS tier; one review, each item a
       section). It checks: the lock sets complete against the writes
       (item 1); the 409 mapped with the transaction usable, the merge's
       skip on both engines (item 5); the budget bounds the transaction
@@ -117,8 +117,8 @@ prefix `trf-`.
       `internal/db`, `web`, the breaker files or the `routes_*.go`
       handlers. ORACLE: the verdict; a fix-first verdict gets a fix
       round to the same implementer (A7).
-- [ ] 7.2 THE MASTER LANDS by strict pathspec (Z1 to Z5 and this
-      change's directory), then re-checks the committed tree: the
+- [x] 7.2 THE MASTER LANDS by strict pathspec (Z1 to Z5 with the dated
+      OpenAPI copy, and this change's directory), then re-checks the committed tree: the
       SQLite pins focused; the Postgres pins where docker is; `dev
       lint` once, at the end; the heavy runs in the quiet window the
       master names. ORACLE: the logs; the ledger lines (A12): the five

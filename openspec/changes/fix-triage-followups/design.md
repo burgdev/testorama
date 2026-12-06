@@ -370,8 +370,10 @@ line closes on this design; the spec review confirms the ruling.
   `custom_patterns_audit_test.go`.
 - Z3, auth: `internal/auth/audit.go` and its T2 file.
 - Z4, server: `it_security_sweep_internal_test.go`,
-  `it_space_icons_test.go`, `openapi.go` and `api/openapi-v1.json`
-  (`dev openapi`).
+  `it_space_icons_test.go`, `openapi.go`, `api/openapi-v1.json`
+  (`dev openapi`) and its dated docs copy
+  `docs-site/static/openapi-specs/2026-11-09.json` (byte-identical to
+  the canonical spec; the strict docs build serves the dated copy).
 - Z5, docs: `docs-site/docs/guides/defects.md` (the 503 and the 409 on
   both engines), `docs-site/docs/developers/index.md` (the audit
   writer's bound, beside the write-pool bullet).
