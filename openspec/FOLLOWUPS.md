@@ -8425,3 +8425,21 @@ second" kept); M2 both runnable forms on one greppable line; L1 to L3.
 THE MASTER ACCEPTED the lane's five clarifying edits beyond the record.
 OPENED: round 2's spot check (fallback). The implementer of this change
 opens on its approval.
+
+## The donut spec approved; its implementation opened (15:53 by the box clock, 2026-12-06)
+
+`fix-overview-donut-ring` R2 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-overview-donut-ring.round2.md`): APPROVED-
+WITH-FOLDS: the six HELD, the five clarifying edits sound, 0 new logic
+defects; H1 confirmed at the source and in the dist (`statusesList` in
+`@allurereport/core-api` 3.22.1; the served pie builds its data from it;
+d3-shape 3.2.0 over P2's table equal on 6/2/1/1 and unequal exactly where
+passed ties failed); two acceptance-wording folds (N1: P1 alone is red
+first, P2 to P4 are regression pins green on the tip and after; N2: the
+arc's `padAngle` set to 0 is the real mutant, removing the call is no
+mutant). FOLDED by the master `339ea884` (the master's own slip on the
+way: a script wrote its second replacement over its first; caught by the
+grep gate and completed in a second commit). OPENED: the implementation
+(fallback GLM): the inner translate group, four pins, the two `report`
+baselines refreshed by the lane, the evidence paired with the Awesome
+ring. OWED: opus's re-confirmation at 19:00.
