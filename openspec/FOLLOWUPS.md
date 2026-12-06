@@ -8806,3 +8806,18 @@ markLine lands mid-bar); the grouped labels defeated by one-token refs;
 the chips crushed at 390; the 44 px coarse floor clipped by the chip's
 overflow; two marks erasing the title at 390. THE FIX ROUND STEERED with
 F2 to F8 and the record's section 3 (what the round must show).
+
+## Beat (18:07 by the box clock, 2026-12-06): five landed, four lanes
+
+SINCE THE LAST BEAT: fix-overview-donut-ring LANDED (`6c29eb23`, archived
+`e084ed2a`): five changes landed today. RUNNING (four): the dashboards'
+fix round (steered with the UI review's F2 to F8), the parity
+implementation, the tab strip's implementation, the grouped-CTE 500's
+diagnosis and spec. In flight (four): improve-dashboards,
+unify-defects-runs-anatomy, fix-dashboards-tabs-a11y, fix-grouped-cte-join.
+The tree clean and pushed; load 4.2; the demo 200; the inhibitor held.
+AT 19:00 (opus's window): the re-confirmations owed since its last window:
+the parity spec's two rounds, the donut spec's two rounds and its two
+reviews (landed), the stage toggle's two reviews and re-check (landed),
+the tabs spec's round, and the dashboards' two reviews once its fix round
+lands.
