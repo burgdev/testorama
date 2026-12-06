@@ -8035,3 +8035,26 @@ look first); a project with zero custom patterns has no "New standalone
 pattern" verb (N2); design 1's premise may name no pointer path to the
 summary sheet's trigger (a question for opus). OWED: opus's
 re-confirmation of the code and UI reviews at 13:50.
+
+## The server reds implemented; its code review and the stage toggle's implementation opened (13:40 by the box clock, 2026-12-06)
+
+ implementation (fallback lane b1dc1a9b): branch
+`fix-server-red-set-2` in `~/.tmp-ci/srs2-clone`, tip `8ca15f5d` over
+`bbc031f3` (11 commits, 19 files: sixteen test files, the ONE product
+function `compareRows`, the justfile, the tasks): THE NINETEEN REDS ALL
+FIXED, none routed (re-read red at HEAD in a pristine clone, green after):
+the org-stamp inventory, the CSP extras (SKIP by name without the bundle,
+PASS with it: the owed proof), the opt-in seed on both engines (a Postgres
+DSN stood: the twin really ran), the RBAC walk, the liveness six under the
+wall-clock law (18 of 18 at count 3, none slower), the two retired
+expectations under their rulings, the compare view, the two races and the
+unguarded preview (15 of 15 at count 5), the streaming import, the CSV
+export's cleanup order; the R12 pair untouched as the design leaves it;
+20 of 20 PASS on the built binary. TWENTY-SIX MUTANTS, every named one red,
+every copy restored. THREE WORDING DIFFERENCES between the design and the
+tree recorded for the review (R7's mutant reds in `internal/query`, not
+the IT; two more in its record). OPENED: the code review (fallback) and,
+the web follow-ups having landed, the stage toggle's implementation
+(fallback). In flight: fix-server-red-set-2 (review), improve-dashboards
+(waves 0 and 1 running), fix-report-stage-toggle (implementation): three.
+The implementer parked.
