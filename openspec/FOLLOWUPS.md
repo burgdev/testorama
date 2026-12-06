@@ -8644,3 +8644,34 @@ pushed; load 6.2 (two reviewers' builds and browsers); the demo 200; the
 inhibitor held. OWED: opus at 19:00 (the re-confirmations since its last
 window); the composed tree's one `dev visual` run and baseline refresh
 after the last landing; the quiet-window re-read of T1 and `dev check`.
+
+## The dashboards' code review: FIX-FIRST, one critical (17:15 by the box clock, 2026-12-06)
+
+`improve-dashboards` code review R1 (fallback for sonnet, GLM; the record
+`_work/briefs/code-review-improve-dashboards.round1.md`): FIX-FIRST: 1
+CRITICAL, 2 HIGH, 5 MEDIUM (the fix round), 8 LOW. F1 CRITICAL
+(`internal/ingest/verdict.go`): the probe scans Postgres' EXISTS (a bool)
+into an int: on Postgres EVERY page with a finished run errors, the list
+falls back to the per-row reads and the run detail silently loses its
+badge (proven on postgres:17-alpine by testcontainers; the lane's tests
+ran SQLite only: a lesson for the lane skills: a new SQL statement runs
+on both engines or carries a Postgres pin). F2 HIGH: a grouped verdict
+trend or quality stack renders a BLANK widget in Table form (widgetTable
+answers null for buckets). F3 HIGH: the view-mode gate frozen at setup
+while `interactive` and `tv` flip live with zen (dead triggers and
+ignored forms leaving the wall; the viewer's form on the wall entering
+zen). F4 the table form's run links ignore `run-links=false`; F5 the
+label cache frozen at the first theme; F6 the grouped pie's outer ring
+promised by DESIGN.md and unimplemented; F7 the header marks starve the
+title; F8 six gate logs empty and the Postgres timings taken on the
+erroring probe. EIGHT LOW (the LRU order, a clipping chip, duplicate URL
+levels, the table headers and time grammar, the recent writer and
+validator, the chip swap-or-move ruling, a dead rule and a literal tick).
+WHAT HOLDS: the probe's logic, the COALESCE close time, the driven read
+through `defect_links`' primary key, `parts` and the band limit, the
+forms table, UniversalTransition, the compact law, the levels control,
+the expand bound, the dwell, `top`, the whole-word cut. GATES RE-RUN: Go
+ok three times (the golden's dated copy byte-identical); 209 web tests;
+11 of 11 mutants red; vue-tsc, web lint and the docs build green. THE FIX
+ROUND to the same implementer, opened now; the UI review's findings will
+steer it before it finishes (A10).
