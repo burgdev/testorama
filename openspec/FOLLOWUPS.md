@@ -7437,3 +7437,20 @@ reopens at 13:50. The four lanes: c3a90b79 (fix-triage-followups),
 6a69a02b (fix-server-red-set-2; its first lane 5b7ef3ba fell to a GLM 429), 9320a0f4 (fix-web-followups), 59448bff
 (improve-dashboards). OWED at 13:50:
 opus's re-confirmations of the four spec reviews.
+
+## The web follow-ups' spec landed; its review opened (2026-12-06, $T by the box clock)
+
+`fix-web-followups` drafted by the fallback lane 9320a0f4 (resuming the
+dead opus lane's diagnosis: six corrections, all verified in the code):
+landed `91939304` (design 383 lines; four deltas: web-ui-reports,
+web-ui-defects, design-system, ci-release). SEVEN ITEMS: the summary
+sheet's race (the pre-flush watcher's replace cancels the selection's
+push: the watcher goes, a route-driven fold for hand-made links), the
+compact frame as a token pair (109 by calc; the floor stays 342), the
+micro's four reveal pins and the refused save's focus, the ratchet's 17
+entries to zero (13 real to secondary, 4 misreads), the registry's copy
+pair for the unfiltered state, TorPopover's dev-mode warning, the
+ui-paths reader's edge (a note). THE LANE'S BOT-EMAIL CORRECTION: the
+master's brief quoted 336922940; the log says 336722940: the lane took
+the log's. OWED: the spec review R1 (fallback verdict; GLM), opus's
+re-confirmation at 13:50.
