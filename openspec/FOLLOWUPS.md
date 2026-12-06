@@ -8485,3 +8485,19 @@ measures 22 by 22 at both widths, mute. P2 NOTES (ride along, no fix):
 holds); one more in the record. THE FIX ROUND to the same implementer
 (A10): the guards on the visible lists, the act on the full list, a pin
 with its mutant, the optional design line.
+
+## Beat (16:07 by the box clock, 2026-12-06): three landed, four in flight
+
+SINCE THE LAST BEAT: fix-server-red-set-2 LANDED (`b4e24fe6`, archived):
+three changes landed today; the parity and donut specs landed and passed
+their reviews' fix rounds (the donut approved; the parity in round 2).
+RUNNING (four): the dashboards' waves 2 to 4 (steered three times: the
+opus folds, the "Group by: None" words), the stage toggle's fix round
+(one round for both reviews), the donut's implementation, the parity
+spec's round 2. In flight (four): improve-dashboards, fix-report-stage-
+toggle, fix-overview-donut-ring, unify-defects-runs-anatomy. The tree
+clean and pushed; load 2.8; the demo 200; the inhibitor held. OWED: the
+quiet-window re-read of T1 (the server battery's ok lines) and
+`dev check` after the last implementation lane; opus at 19:00: the
+re-confirmations of the fallback verdicts since its last window (the
+parity spec, the donut spec, the stage toggle's two reviews).
