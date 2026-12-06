@@ -9736,3 +9736,41 @@ design's sentence corrected by record in the proposal. EIGHT PINS with
 their mutants (two drawn through the SVG renderer at three rotations; the
 unit, URL, picked-state, glyph-law and form-suite pins). OPENED: the spec
 review (fallback). FOUR CHANGES IN FLIGHT. THREE LANES.
+
+## The parity's fix round and zone R done; the combined re-check R2 opened (00:44 by the box clock, 2026-12-07)
+
+`unify-defects-runs-anatomy` (the GLM implementer 3b6f7d6d): the
+twenty-eight commits REBASED onto d91ed596 (the landed dashboards: no
+conflict; the hash map in evidence section 9.1), then nine: zone R (R1 an
+unknown group key renders the ungrouped list and the key leaves the URL;
+R2 already the dashboards'; R3 the wide group head a TorListRow; R4 the
+header controls' hit pseudo; P13 on the Test runs host with a new
+journey), both reviews' fixes (F1 the true-up takes no token while a load
+is in flight, two pins; F2 the journey's stack clauses retired by name;
+F3 to F6 pinned; T1 to T3 applied), the master's floors (the sheet's back,
+pager, triage and header verbs, the menu trigger 44 wide with its height
+kept so the first row stays at y298; THREE primitives outside the zone
+map's lists edited under the ruling: TorSheet, TorToolbarMore,
+TorGroupLevels), P0-1 (the checkbox contained by line 1's status part),
+P0-2 (the header menu from the action row's left edge), P1 (the
+placeholder "Search: words, status==open", 183 px), 2.10's remain (recipe
+(b) on the report, cases and compare; the examples-huge cells). DECLINED,
+with the why: the facts' ellipsis (CSS cannot see its own overflow: a
+ResizeObserver, not one rule). FOURTEEN unit mutants and one journey
+build each red once; the zone run 1068 passed; the zone's five journeys 14
+passed; the visual suite 19 passed (the a11y gate's five green since the
+tab strip's landing); `dev lint` 0; the docs build green. THE BASELINES
+(its three calls, read in its record): the Defects pair refreshed (the
+placeholder; then a TITLE SORT pinned for determinism: two seeds differ
+by 2366 pixels under the Updated sort; `keyViews.vis.ts` is the visual
+suite's file, outside the PAR lists: flagged for the re-check's ruling);
+the Test runs pair refreshed BY DESIGN 7's RULE (the dashboards landed
+without refreshing their own look: whichever lands second refreshes once:
+44899 pixels, none this change's, the base failing the same cell); the
+board pair left to the master's composed-tree refresh (67900 pixels stale
+on the base too). FLAGGED FOR THE BAND-ROW LANDING (A8, the master's):
+`check-design-zones` is red on the tip: improve-dashboards'
+`composables/useGroupingRecent.ts` is an orphan in the zone map (one
+line). OPENED: the combined re-check R2 (fallback). The implementer
+parked. FOR THE OWNER: P1-R (Sort one swipe in at 390) unchanged, the
+owner's word (opus's third option on the table).
