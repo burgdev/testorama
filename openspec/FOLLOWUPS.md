@@ -8522,3 +8522,23 @@ fixtures show again. A LANE NOTE: a foreign build on its former port
 (another lane's server had taken it): caught by checking served chunk
 names, re-shot on a fresh port; :8670 untouched. OPENED: the combined
 re-check of both reviews (fallback). The implementer parked.
+
+## The parity spec approved; its waves 1 and 2 opened (16:28 by the box clock, 2026-12-06)
+
+`unify-defects-runs-anatomy` R2 (fallback, GLM; the record
+`_work/briefs/spec-review-unify-defects-runs-anatomy.round2.md`): APPROVED-
+WITH-FOLDS: the 24 HELD (H1 D18's postures are `fetchTestruns(keep)`'s own
+law; H2 the report's tab binds all five clearing emits and its run scope
+is the fetch's own clause; H3 the bar's gap and the hit pseudo's reach
+real; H4 the arm narrowed to `role=\"treeitem\"` carriers; H5 both pins
+stand with `TorListRow` taking its order from the host's `lines` recipe);
+SIX FOLDS, residues of the fix round's own text (F1 the tab's grouping
+memory assigned to the lane with a scenario; F2 the colon; F3 P14's recipe;
+F4 the bar's coarse gap as a MODIFIED `TorFilterBar` requirement, eleven
+MODIFIED; F5 P11's two unlisted \"registry\" strings and `KeyboardHelp.vue`
+into PAR-D; F6 D20's emit), applied by the master from the reviewer's
+folded tree `4bbce2ae`: design exactly 400 lines; the record's eight grep
+gates pass. OPENED: the implementation's waves 1 (desktop parity) and 2
+(mobile) on the fallback profile; zone R (the Test runs view and its
+grouped list) waits for improve-dashboards to land. OWED: opus's
+re-confirmation at 19:00. Four changes in flight, four lanes.
