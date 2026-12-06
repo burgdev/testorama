@@ -38,7 +38,7 @@ self-contained: no order dependency.
       trap (design 2); the head doc gains one line saying the slices
       are drawn about (50, 50). Nothing else changes: the geometry, the
       sort, the filter, the tokens, the sweep, the centre figure, the
-      props. ORACLE: P1 and P2 red first on the tip, green after; the
+      props. ORACLE: P1 red first on the tip, green after (P2 to P4 are regression pins: the tip's `d` strings, mask and motion are whole, so they are green on the tip and after); the
       mutants of design 3 red where the table says (the translate on
       the masked group among them: the UI reading of 4 then shows 19 of
       72, never 68).
