@@ -87,7 +87,7 @@ The report's Defects tab SHALL carry, when it is empty with no chip,
 search, structured filter, category or override active, a copy that
 is true of THIS test run, given by the report (the registry lane's
 host): "No defects in this test run" as the title, with the hint
-"Nothing failed in this test run." when nothing in the run failed or
+"No failures in this test run." when nothing in the run failed or
 broke (the run's counters decide; no defects request is made), and
 "None of its failures is linked to a defect." when the run has
 failures and the tab's rows (that run's defect rows and its open
@@ -101,7 +101,7 @@ link to Defects SHALL stay the act the empty state points to.
 - **WHEN** a finished test run with no failed and no broken result
   renders its Defects tab
 - **THEN** the empty state reads "No defects in this test run" and
-  "Nothing failed in this test run.", and no defects request was made
+  "No failures in this test run.", and no defects request was made
 
 #### Scenario: Failures, none linked to a defect
 

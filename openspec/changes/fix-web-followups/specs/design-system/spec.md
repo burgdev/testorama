@@ -9,7 +9,9 @@ head's sub row). Two Layer-3 component tokens SHALL be declared in
 `styles/tokens.css` beside the filter geometry and named in
 DESIGN.md's layer-3 chapter: `--tor-milestone-badge-w`, the source
 badge's fixed inline size (border-box; the wider of the words "manual"
-and "source" measured in both themes, rounded UP to a whole pixel),
+and "source" measured in both themes and on both type scales the
+control renders at, the report's parity scale and the app scale, rounded
+UP to a whole pixel),
 and `--tor-milestone-compact-frame`, the frame around the name,
 composed with `calc()` from the ladders alone: two 1 px borders, two
 `--tor-space-2` paddings, two `--tor-icon-xs` glyphs (the tag and the
@@ -31,8 +33,8 @@ frame and the floor SHALL fit the sub row's 342 px.
 
 #### Scenario: The badge is the token's width
 
-- **WHEN** the compact form renders a manual and a source badge in
-  either theme
+- **WHEN** the compact form, or the unassigned lane's control, renders
+  a manual and a source badge in either theme
 - **THEN** the badge's box is `--tor-milestone-badge-w` wide and its
   word is centred, and the component's badge rule reads that token
 
@@ -91,7 +93,10 @@ the near shape flagged):
   SHALL NOT apply when any other rule of the file declares muted text
   on that same compound (a later or more specific rule would win), nor
   through a fill rule with no colour of its own, nor through a fill
-  rule on an ancestor.
+  rule on an ancestor; it SHALL hold only when EVERY placement of the
+  muted class under a fill comes through such a same-element rule (one
+  placement under an ancestor's fill, or under a same-element rule with
+  no colour, keeps the hit).
 - G2 (L22): a `::before` or `::after` block whose `content` is a
   quoted string carrying no letter and no digit (any script's letters
   and numbers count) draws a glyph, not text, and is outside the text
@@ -106,7 +111,7 @@ the near shape flagged):
 
 #### Scenario: A real site put back to muted reds the gate
 
-- **WHEN** any of the thirteen sites declares `--color-text-muted`
+- **WHEN** any of the sixteen real rules declares `--color-text-muted`
   again
 - **THEN** the L21 scan fails naming that file, with no list to land
   on
@@ -125,7 +130,9 @@ the near shape flagged):
   `.dstate` and `.dstate.pinned` pair)
 - **THEN** L21 passes the base rule; the fixture's near shape, a muted
   child rule under the same filled element, still flags, and so does
-  a second muted rule on the state rule's own compound
+  a second muted rule on the state rule's own compound, and so does
+  the muted class itself when the same template also renders it bare
+  under another filled element (the third near shape)
 
 #### Scenario: A decorative pseudo-element glyph passes, a word still flags
 

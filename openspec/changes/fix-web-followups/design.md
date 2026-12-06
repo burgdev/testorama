@@ -67,8 +67,8 @@ replace (the history's length unchanged by the fold).
 MUTANTS: the old `watch(selected)` restored (the fold reading the stale
 hash) reds (a) at the hash and (b); the fold removed reds (c) only;
 the fold written as a push instead of a replace reds (c)'s length.
-LAWS: none of L1 to L37 (URL and history behaviour; DESIGN §7.4's URL
-law, §7.8's sheet rung).
+LAWS: none of L1 to L37 (URL and history behaviour; the add-design-system
+design's §7.4 URL law, §7.8's sheet rung).
 
 ## 2. The compact frame as a token
 
@@ -86,9 +86,13 @@ anatomy spec asked for).
 THE FIX (the ui/ owner's ruling: a token in the design system). Two
 Layer-3 component tokens in `styles/tokens.css`, beside the filter
 geometry: `--tor-milestone-badge-w`, the source badge's fixed inline
-size (the wider of "manual" and "source" measured in both themes,
-rounded UP to a whole pixel; 49px by today's 48.1), which `.mst-src`
-now takes (border-box, centred, so the badge IS the token's width);
+size (the wider of "manual" and "source" measured in both themes AND
+on both type scales the control renders at: the report's `.tor-type-v1`,
+2xs at 11px, where today's 48.1 was measured, and the app scale's 12px,
+the unassigned lane's host, where the word is a twelfth wider by
+arithmetic, unmeasured; rounded UP to a whole pixel; 49px on the report's
+scale alone), which `.mst-src` now takes (border-box, centred, so the
+badge IS the token's width);
 and `--tor-milestone-compact-frame`, composed with `calc()` from the
 ladders: two 1px borders, `2 * var(--tor-space-2)`,
 `2 * var(--tor-icon-xs)`, `3 * var(--tor-space-1-5)` and the badge
@@ -111,7 +115,8 @@ floor drops by the excess (the inequality holds the line at 342).
 MUTANTS: the badge token widened to 60px reds the inequality; a px
 literal for the frame put back into the component reds the second
 assertion. EVIDENCE: the report head at 1440 and 390, both themes,
-the id on one line for every verdict word (the anatomy's E1).
+the id on one line for every verdict word (the anatomy's E1), and the
+unassigned lane's badge on the app scale, its word inside its padding.
 LAWS: the token law (testorama-design: no raw values, geometry from
 the ladders) and DESIGN's geometry chapter; no L-number scans px
 geometry, and L25's icon ladder is read, not moved.
@@ -159,8 +164,8 @@ THE PIN (`web/tests/defectsCustomPatterns.spec.ts`): a save confirmed
 under the armed strip answers the dedup 409: the "Show the existing
 pattern" verb holds focus; with the 409 carrying no row id, the message
 field. MUTANT: the new focus call removed reds both (the active
-element is the body). LAWS: the focus law (DESIGN §4's focus rings,
-STYLEGUIDE's "never the body"), no L-number (behaviour, not a scan).
+element is the body). LAWS: the focus law (the add-design-system design's
+§7.3; the requirement's own "never the body"), no L-number (behaviour, not a scan).
 
 ## 4. The ratchet's recorded debt to zero
 
@@ -204,13 +209,18 @@ THE GRAMMAR, two narrow lines (`web/tests/designLaw/scan.ts`):
   muted rule's primary class plus at least one more class in its last
   compound, and declares its own non-muted `color` (the more specific
   rule's colour wins on that element). A fill rule with no colour of
-  its own, or one on an ancestor, still flags. CORRECTED, THE GUARD:
-  the exemption is WITHDRAWN when any OTHER rule of the file declares
-  muted text on a selector whose last compound carries the fill
-  rule's whole compound (a later same-specificity rule, or a more
-  specific one, would win and paint muted on the fill). The fixture's
-  near shapes: a muted child rule under the filled element; a second
-  muted rule on the state rule's own compound.
+  its own, or one on an ancestor, still flags, PER PLACEMENT: the map is
+  read with the fill rule that placed each class, and ONE placement under
+  an ancestor's fill, or under a same-element rule with no colour, keeps
+  the hit (the exemption needs EVERY placement through a same-element rule
+  with its own colour; a flat set read as "any" passes a muted class the
+  template also renders bare under another filled element). CORRECTED, THE
+  GUARD: the exemption is WITHDRAWN when any OTHER rule of the file declares
+  muted text on a selector whose last compound carries the fill rule's whole
+  compound (a later same-specificity rule, or a more specific one, would win
+  and paint muted on the fill). The fixture's near shapes: a muted child
+  rule under the filled element; a second muted rule on the state rule's
+  own compound; the class bare under another filled element.
 - G2 (L22): a `::before` or `::after` block whose `content` is a quoted
   string with no letter and no digit draws a glyph, not text: outside
   the text law. CORRECTED: letters and digits of ANY script count
@@ -232,7 +242,7 @@ known files' `L21`/`L22` lists are empty. The waiver test is unchanged
 (S6b L4 stays the one standing waiver: no new waiver is added for any
 of the 17). `web/STYLEGUIDE.md`'s law paragraph and the audit chapter
 (`web/styleguide/audit.md`) say the debt is closed and every list is
-empty. THE VISUAL CHECK: the 13 real sites change colour (muted to
+empty. THE VISUAL CHECK: the 16 real rules (13 entries) change colour (muted to
 secondary, a small step); the keyViews baselines that show them are
 refreshed only where the diff is exactly these sites (the UI review
 reads each pair). LAWS: L21, L22 and the closeout's emptiness (the
@@ -256,7 +266,7 @@ stays its copy. The report passes, from `hasFailures`:
 
 | The run | Title | Hint |
 |---|---|---|
-| nothing failed or broke | No defects in this test run | Nothing failed in this test run. |
+| nothing failed or broke | No defects in this test run | No failures in this test run. |
 | failures, none linked to a defect | No defects in this test run | None of its failures is linked to a defect. |
 
 CORRECTED, the second row's hint: the tab's empty state is reached
@@ -334,10 +344,11 @@ note) therefore ends the walk before a `method:` that follows it: the
 use reads GET. The contract pin then reports a GET the web never sends
 (a false red) or, where the GET exists, never checks the real verb (a
 false green). No such shape in `web/src` today (the code review of
-record's ledger line; VERIFIED: the one literal under `web/src` that
-quotes the prefix away from its start is the styleguide demo's `hint`
-attribute in `views/styleguide/sections/TorEmptyState.vue`, a template
-attribute outside every call span, harmless to the verb walk).
+record's ledger line; VERIFIED: the four literals under `web/src` that
+quote the prefix away from its start (the styleguide demo's `hint`
+attribute in `views/styleguide/sections/TorEmptyState.vue`, and three
+fixture titles in `views/styleguide/fixtures.ts`, a file with no path
+literal) all sit outside every call span, harmless to the walks).
 
 THE RULING: A PIN, because the fix is the predicate the reader already
 owns and the cost of the miss is a silent wrong verb. Both markers
@@ -358,12 +369,17 @@ and the Defects tab's lane mount), `components/milestones/MilestoneCombobox.vue`
 `styles/tokens.css` (the two new tokens), the three defects components
 of items 3 and 5, `components/ui/TorPopover.vue`, the 17 debt files'
 named declarations, the gate, scanner, fixtures and known files, and
-`internal/server/it_ui_paths_golden_test.go`. SHARED: the three
-dashboards files of item 4 with `improve-dashboards` (each a one-line
-colour edit here): whichever implementation opens first owns them, and
-if that is `improve-dashboards`, those three entries' fixes travel to
-it with the record's emptiness landing last (the master's call at
-dispatch). The reader file is shared with `fix-server-red-set-2` only
+`internal/server/it_ui_paths_golden_test.go`. SHARED with
+`improve-dashboards` (its zone table, its design 7): `DashboardFilterBar.vue`
+and `TestRunsView.vue` (item 4's one-line colour edits here; it regroups
+both), `DESIGN.md` and `web/STYLEGUIDE.md` (other sections of each), and
+the `board` and `runs` keyViews baselines. A code file has one owner:
+whichever implementation opens first owns it, and if that is
+`improve-dashboards`, those two entries' fixes travel to it with the
+record's emptiness landing last; the master folds the doc lines at each
+landing (A8's class) and refreshes the two baselines once, on the
+composed tree. NOT shared: `BoardBareHeader.vue`, `DashboardTabs.vue`
+(named untouched by it), `styles/tokens.css` (this change's), `ui/` primitives. The reader file is shared with `fix-server-red-set-2` only
 if that change edits it; the master sequences the two landings.
 
 THE ORDER: items 1, 3, 5, 6, 7 are independent; item 2 before any

@@ -46,8 +46,9 @@ reviewer re-plants it).
 ## 3. Item 2: the compact frame as a token (design 2)
 
 - [ ] 3.1 In `styles/tokens.css`: declare `--tor-milestone-badge-w`
-      (the badge's measured width in both themes, rounded UP to a
-      whole pixel) and `--tor-milestone-compact-frame` (the `calc()`
+      (the badge's measured width in both themes and on both type
+      scales, the report's and the app's, rounded UP to a whole pixel)
+      and `--tor-milestone-compact-frame` (the `calc()`
       of the ladders and the badge token). In
       `components/milestones/MilestoneCombobox.vue`: the basis reads
       the frame token, the local `--mst-compact-frame` declaration
@@ -90,7 +91,8 @@ reviewer re-plants it).
 
 ## 5. Item 4: the ratchet's recorded debt to zero (design 4)
 
-- [ ] 5.1 The thirteen real sites (design 4's table): the muted colour
+- [ ] 5.1 The sixteen real rules of the thirteen real entries (design 4's
+      table): the muted colour
       steps to `--color-text-secondary` at each named rule.
 - [ ] 5.2 The four misreads: `CustomRuleControls.vue`'s selector
       spelled `.crc-segbtn.na:disabled`; the dead `font: inherit`
@@ -171,8 +173,8 @@ reviewer re-plants it).
       names the warning.
 - [ ] 9.2 The evidence (testorama-design's process): items 1 to 5 shot
       at 1440 and 390 in both themes, localStorage cleared (design
-      8's list); the before and after pairs for item 4's thirteen
-      sites.
+      8's list); the before and after pairs for each of item 4's sixteen
+      real rules.
 - [ ] 9.3 The gates, once each, at the end: `dev lint` once; `dev
       typos` at or under the recorded count; the vocabulary gate; the
       quarantine check (ONE annotation); `dev check` (the lane gate);

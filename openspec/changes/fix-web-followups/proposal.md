@@ -11,7 +11,8 @@ pin and its mutant). The proposal and the design were drafted by a
 dead opus lane; its GLM successor re-read every claim in the code
 (the scanner's own L21/L22 run over the corpus, each rule beside its
 fill), wrote the deltas and the tasks, and corrected or completed six
-points (design 1, 3, 4, 5, 6 and 7 mark them CORRECTED or VERIFIED).
+points (design 1, 4, 5 and 6 mark them CORRECTED; 4 and 7 VERIFIED: six marks
+in five sections).
 
 ## What changes
 
@@ -69,9 +70,9 @@ points (design 1, 3, 4, 5, 6 and 7 mark them CORRECTED or VERIFIED).
 7. THE UI-PATHS READER'S PROSE-STRING EDGE. A prose string quoting a
    URL inside a call's argument span ends the forward verb walk early
    (the verb reads as the default GET). No such shape exists in
-   `web/src` today (the one literal under `web/src` that quotes the
-   prefix is the styleguide demo's `hint` attribute, outside every
-   call span). RULED A PIN: the walk's "next call site" marker uses
+   `web/src` today (the four literals under `web/src` that quote the
+   prefix, a styleguide `hint` attribute and three fixture titles, sit
+   outside every call span). RULED A PIN: the walk's "next call site" marker uses
    the reader's own path predicate, and a synthetic case pins it.
 
 ## Capabilities
@@ -109,5 +110,7 @@ design-law gate, scanner, fixtures and known files
 `web/tests/designSystemLaw.fixtures.spec.ts`, the four known files),
 the focused specs; docs: `DESIGN.md`, `web/STYLEGUIDE.md`,
 `web/styleguide/TorPopover.md`, the audit chapter. The quarantine
-check reads one annotation fewer (2 to 1). The three dashboards files
-in item 4 are shared with `improve-dashboards` (design 8's zone map).
+check reads one annotation fewer (2 to 1). Two files of item 4
+(`DashboardFilterBar.vue`, `TestRunsView.vue`), `DESIGN.md`,
+`web/STYLEGUIDE.md` and two keyViews baselines are shared with
+`improve-dashboards` (design 8's zone map).
