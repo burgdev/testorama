@@ -9140,3 +9140,17 @@ verified unchanged by hunk. THE FOLDS (A8, at the landing): F1 the
 comment names the reason for `flex: none`; F2 the evidence wording.
 RECORDS: focus after Duplicate unpinned (a micro candidate); `dev check`
 the master's. THE LANDING waits for the UI verdict (A10).
+
+## Beat (21:07 by the box clock, 2026-12-06): six landed, four lanes
+
+SINCE THE LAST BEAT: fix-grouped-cte-join LANDED (`e4f1ab36`, archived):
+six changes landed today; the live demo answers 200 on the grouped list.
+RUNNING (four, GLM): the parity's wave 2, the dashboards' fix round 2,
+the daily micro's spec, the tab strip's UI review (its code review green).
+Parked: the tab strip's implementer (65defa7f, until its landing). In
+flight (four): improve-dashboards, unify-defects-runs-anatomy,
+fix-dashboards-tabs-a11y, fix-micro-2026-12-06. The tree clean and pushed;
+load 2.9; the demo 200; the inhibitor held. OWED: opus's re-confirmations
+at 00:00 (one-shot wake 00:03); the quiet window's battery ok re-read and
+`just check web` after the lanes finish; the composed tree's one visual
+run and refresh after the last landing.
