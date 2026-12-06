@@ -8916,3 +8916,30 @@ fix-grouped-cte-join. The tree clean and pushed; load 5.5; the demo 200;
 the inhibitor held. OWED: opus's re-confirmations as lanes free; the
 composed tree's one visual run and refresh; the quiet-window T1 re-read
 and `dev check`.
+
+## The dashboards' fix round closed on opus; the combined re-check opened (19:38 by the box clock, 2026-12-06)
+
+`improve-dashboards` fix round (the resuming opus lane 73c5db9b; branch
+`improve-dashboards` in `~/.tmp-ci/idb-clone`, HEAD `f5188df5`, rebased
+onto the worktree's branch): bd08eeeb the code review's round and 928361d4
+the UI review's round (the GLM predecessor's work, kept), f5188df5 the
+resuming lane's: CHECKING THE PREDECESSOR'S ANSWERS ON ITS OWN BUILD it
+found FIVE that passed in their specs but were still wrong on screen, and
+fixed them: the band rule never drew (ECharts passes the interval
+callback's arguments the other way round, and the pin called it in the
+same wrong order; lines at both plot edges too: now found at x 423 and
+792 at 1440, 155 and 255 at 390); the separator cut's result never reached
+a grouped axis (the raw keys printed; now the refs' tails); the pick
+button still clipped its own hit area (a tap 8 px above it now opens the
+picker); a widget with an author option override could still compound the
+TV labels (the labels hold at 15 px over twelve reads and return to 12
+after Exit); the mark row sat inside the widget body and was invisible at
+390 (the title whole now). THE ONE-TOKEN CUT added to the delta, the design
+and DESIGN.md with a scenario; F5b (the unlike-title case) recorded as an
+open ruling. OPEN GAPS the lane reported: on SQLite the list call with one
+defect closed takes 300 to 450 ms per page against the design's 90 ms
+budget; no browser trace attached; F1 (the server's 500) the CTE change's.
+The Postgres probe re-run green on both engines with the four Postgres
+mutants red. OPENED: the combined re-check of both rounds (opus), which
+also reviews the lane's spec edits and rules the gaps. The implementer
+parked (A7).
