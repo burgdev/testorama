@@ -7904,3 +7904,26 @@ around the five writes. ZONE NOTE for the review:
 `docs-site/static/openapi-specs/2026-11-09.json` (a generated copy or a
 stray). OPENED: the code review (fallback; opus's re-confirmation owed
 for items 2, 3, 5 at 13:50). The implementer PARKED (A7).
+
+## The web follow-ups' code review: APPROVED-WITH-FOLDS (2026-12-06, $T by the box clock)
+
+`fix-web-followups` code review R1 (fallback for sonnet, GLM; the record
+`_work/briefs/code-review-fix-web-followups.round1.md`): APPROVED-WITH-
+FOLDS, 0 must-fix, 2 LOW VERBATIM-TRIVIAL folds, 2 INFO, 4 landing notes.
+THE FOLDS (the reviewer's patch `~/.tmp-ci/fwf-review-logs/folds.patch`):
+F1 TorPopover's warning cause was true for `onClick` only (naive-ui's
+`appendEvents` always takes the nested branch and wraps five events; a
+merged `pointerenter` does not throw: reproduced): the message reworded;
+F2 the token pair's comment and DESIGN.md line ("the wider word rounded
+up" does not describe 52: the word measures 32.4 px at 11 px and 35.3 px
+at 12 px; 52 is the badge's former box kept as slack; the floor the row's
+remainder, 342 exact): the prose corrected, the value sound. GATES RE-RUN
+by the reviewer on the shared caches: the eight touched spec files 341
+passed, 1 skipped; the UI-paths family on the Go side `ok` with the
+golden unchanged; six risky mutants each RED exactly its own pin. THE
+MASTER'S LANDING, WHEN THE UI REVIEW'S VERDICT IS IN (A10: one round
+answers both): the eight commits by pathspec (the WIP `fd1b8ada` is red
+on its own: squash it with its finisher), the two folds (A8), the
+committed-tree check with `TestAPIVersionFixtureGate` and the UI-paths
+tests named, `dev visual` (the 16 colour sites: the board and runs
+keyViews refreshed once on the composed tree), lint ONCE there.
