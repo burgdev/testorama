@@ -8389,3 +8389,25 @@ over the same math; P1 to P4 killable (jsdom has no SVG geometry: the
 pins are attribute and source reads; pixels live in the repro or
 `keyViews.vis.ts`); StatusDonut is used by NO dashboard widget; the zones
 disjoint. THE FIX ROUND is running (fallback GLM).
+
+## The stage toggle's code review: FIX-FIRST, one medium (15:33 by the box clock, 2026-12-06)
+
+`fix-report-stage-toggle` code review R1 (fallback for sonnet, GLM; the
+record `_work/briefs/code-review-fix-report-stage-toggle.round1.md`):
+FIX-FIRST: F1 (MEDIUM): the ghost's guard reads the UNFILTERED
+`setupSteps` and `teardownSteps` while the rows render the visible lists:
+with "hide fixtures" on and a stage whose every expandable node is a
+shared fixture (pytest's class or session fixtures as the whole Set up)
+the ghost stays and every act moves hidden rows only: a dead control
+against the design's own law (proven by a scratch reading; not on the
+demo's named results; not a regression of the owner's bug). THE FIX: the
+two guards read the visible lists, the act keeps the full list; a pin
+with its mutant. F2 (LOW, optional): one design line (the error item is a
+root node of the body stage: no ghost on a failed flat body: the
+implementation is right). THE OWNER'S BUG fixed and pinned on every stage
+and shape; the ghost, the glyph law, `.tor-hit` on the package's own
+button, the store's memory and the evidence record all check out. GATES
+RE-RUN on the clone: 69 passed; red first re-derived (7 failed, the same
+seven); the risky mutants all red, each restored; the zone's ESLint exit
+0. THE FIX ROUND waits for the UI review's verdict (A10: one round answers
+both); the implementer parked.
