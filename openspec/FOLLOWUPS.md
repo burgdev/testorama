@@ -9618,3 +9618,24 @@ lever than Q1: ASK IT ALONGSIDE Q1, at every width. THE FIVE RULINGS:
 opus would recommend the same as the master on all five (Q1 to Q5), each
 with its reason. FOUR CHANGES IN FLIGHT (the cap): unify, the micro
 (pending its archive), fix-donut-tie-order, fix-dashboards-band-row.
+
+## The donut tie-order spec landed (00:19 by the box clock, 2026-12-07)
+
+`fix-donut-tie-order` (fallback GLM lane 5dbaaf23): landed by cherry-pick
+(design 139 lines; the web-ui-reports delta: MODIFIED "The summary ring
+paints every verdict about the centre" by one sentence and one scenario,
+ADDED "The ring's accessible sentence names every painted count"). THE
+MECHANISM: `ringPie`'s stable sort keeps the RAW order on equal counts;
+the oracle's raw order is `statusesList` (core-api 3.22.1: failed, broken,
+passed, skipped, unknown; the vendored bundle builds its ring over it),
+ours `parts` passed-first (`f9738d79`): the two differ in one relation
+only, passed against failed and broken; the strings are identical on
+every mix with no crossing tie and differ on every crossing tie; THREE
+ROWS of the existing P2 table (1/1/1/1 and its two kin) pin OUR strings
+today, because the test's expected slices are computed over a passed-first
+literal: no demo string moves, and moving the literal is the red-first.
+THE RIDER: `CaseOverview` passes the unknown count to the ring and
+`donutAria` names four (opus's exact conditional patch kept: the
+four-status sentence is the landed copy). PINS P5, P2 adapted, P6 (a
+conformance pin against the bundle's list), P7 (the sentence), each with
+its mutant. OPENED: its spec review (fallback). FOUR CHANGES IN FLIGHT.
