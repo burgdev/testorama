@@ -7535,3 +7535,25 @@ even under show=hidden). OWED: opus's re-confirmation of the three
 verdicts at 13:50; the server reds' R1 (fallback); the web
 implementation (fallback GLM) with sonnet's code review and opus's UI
 review owed.
+
+## The Go side's spec: FIX-FIRST on its fallback review (2026-12-06, $T by the box clock)
+
+`fix-triage-followups` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-triage-followups.round1.md`): FIX-FIRST, 4
+LOGIC and 5 EDITORIAL. L1: `ClearPatternOverride` is a writer of the
+cycle the design missed (the pattern rows deleted BEFORE the release);
+L2: `RevokePluginRule` of an active standalone writes the pattern row
+before the suggestion release while attach locks suggestion rows first
+(the mirror of L1); L3: the budget as a begin-helper would make P5's
+lexical scan read the verbs as Tx-free (a green for nothing); L4:
+`internal/server/openapi.go` is shared with `improve-dashboards` (DASH-S)
+with no owner. VERIFIED SOUND by the reviewer: the KEY SHARE claim
+(defects' PK is its only non-partial unique index: the cycle is broken,
+not moved); the web renders the 503's message (the editor's fallback
+drops guidance: the message keeps its retry clause); the budget never
+feeds the breaker; P5's by-order rule keeps the tree green (30 functions
+traced); the two web-ui-defects deltas' headers do not collide. MASTER'S
+RULINGS for the fix round: this change owns openapi.go first (it lands
+first), improve-dashboards rebases; the budget keeps each verb's literal
+BeginTx or the scan follows the helper (the fix round rules one, with a
+pin). THE FIX ROUND: a fresh fallback lane (the drafter was archived).
