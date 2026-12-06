@@ -8411,3 +8411,17 @@ RE-RUN on the clone: 69 passed; red first re-derived (7 failed, the same
 seven); the risky mutants all red, each restored; the zone's ESLint exit
 0. THE FIX ROUND waits for the UI review's verdict (A10: one round answers
 both); the implementer parked.
+
+## The donut spec's fix round landed; its round 2 opened (15:37 by the box clock, 2026-12-06)
+
+`fix-overview-donut-ring` fix round (fallback lane 379f22cf): all six
+applied, none declined; landed `a18a429a` (design 161 lines): H1 the
+tie-break drift RECORDED in Risks with its origin `f9738d79` (P2 reads
+ours, keyed by status in `parts`' raw order; the oracle's `statusesList`
+confirmed in `@allurereport/core-api` 3.22.1); M1 the two `report`
+baselines in the zone and a new task 4.4 (the lane's `dev visual update`;
+the master's re-check on the committed tree; PAR-N's "whoever lands
+second" kept); M2 both runnable forms on one greppable line; L1 to L3.
+THE MASTER ACCEPTED the lane's five clarifying edits beyond the record.
+OPENED: round 2's spot check (fallback). The implementer of this change
+opens on its approval.
