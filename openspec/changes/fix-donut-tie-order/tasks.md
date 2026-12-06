@@ -39,12 +39,7 @@ dependency.
       each restored and the restore's checksum logged.
 - [ ] 2.2 `CaseOverview.vue`: `donutAria` carries the exact patch of
       design 2. ORACLE: P7 green; its two mutants red.
-- [ ] 2.3 The record: the archived design's tie-break observation gains
-      its retirement parenthetical. ORACLE: `git diff --stat` one file,
-      one line.
-
-## 3. The gates and the evidence
-
+- [ ] 2.3 The record: no file under `openspec/changes/archive/` is touched (the ledger's ruling of 2026-12-07); the CHANGELOG line of 4.2 names the tie-break's retirement. ORACLE: `git diff --stat` shows no archive path.
 - [ ] 3.1 `dev visual` on the aligned build, BEFORE the pair's testrun
       exists again: every cell green, no refresh. ORACLE: the green log;
       a red cell stops the lane and is reported.
@@ -67,5 +62,4 @@ dependency.
       the pair at 1440 and 390 in both themes) on one commit; one fix
       round answers both; the verdict text filed under the change.
 - [ ] 4.2 Land by strict pathspec; the committed tree re-checked; the
-      CHANGELOG line and the ledger entry written (the tie-break's
-      retirement named).
+      CHANGELOG line and the ledger entry written (the tie-break's retirement named). ARCHIVE ORDER (design 4): after the micro's archive; this delta folded onto the main spec as it stands then, the micro's two clauses kept, never over the pre-micro block.

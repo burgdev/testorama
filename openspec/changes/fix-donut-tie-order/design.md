@@ -85,10 +85,7 @@ whole, not this change's.
    the landed, reviewed copy (the A5 qualifier rides it) and most
    windows carry no unknown; the conditional leaves every such window's
    accessible name as it is.
-3. The record: the archived design's section 5 tie-break observation
-   gains one parenthetical, "(ALIGNED by fix-donut-tie-order: parity is
-   the default, hard rule 6; no ruling was needed)". Wording only; the
-   precedent is the micro's item 5 (an archived file's wording).
+3. The record: the retirement lives in this change's proposal and the CHANGELOG line: aligned by this change; parity is the default, hard rule 6; no ruling was needed. The archived design is never edited (the ledger's ruling of 2026-12-07): its section 5 observation stands as history, its "owner's ruling to align or keep" superseded here.
 
 ## 3. The pins and their mutants
 
@@ -115,12 +112,8 @@ the pair cannot both drift.
 Zones: `web/src/components/report/StatusDonut.vue`,
 `web/src/components/case/CaseOverview.vue`,
 `web/tests/statusDonut.spec.ts`, `web/tests/donutParity.spec.ts`,
-`web/tests/caseShellParity.spec.ts` (sole owner: this lane), the
-archived
-`openspec/changes/archive/2026-12-06-fix-overview-donut-ring/design.md`
-(one line), the change directory. Not touched: `RunOverviewView.vue`,
-the tokens, `ui/**`, the vendored package, the visual baselines. Order:
-none; self-contained (A14's cap).
+`web/tests/caseShellParity.spec.ts` (sole owner: this lane),  the change directory. Not touched: `RunOverviewView.vue`,
+the tokens, `ui/**`, the vendored package, the visual baselines. Order: none; self-contained (A14's cap). ARCHIVE ORDER: the micro (`fix-micro-2026-12-06`) archives first; this delta then folds ONTO the main spec as it stands then, keeping the micro's two clauses (its region SHALL clause and the mask scenario's AND line). Had this change archived first, the micro's fold keeps the tie sentence and the crossing-tie scenario. A MODIFIED fold replaces the whole block: never over a stale base.
 
 The evidence (hard rule 8): no demo cell changes, so `dev visual` runs
 on the aligned build BEFORE the pair's testrun exists and stays green

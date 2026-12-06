@@ -43,10 +43,7 @@ counts do not sum to the window (opus's reading on the demo: 21 of 42).
   the props and both callers do not move. Among equal counts the ring
   now reads, from 12 o'clock, failed, then broken, then passed, then
   skipped, then unknown, as the oracle's does.
-- **The drift is retired from the record as ALIGNED.** The archived
-  design's observation gains its retirement (one parenthetical, wording
-  only): aligned by this change; parity is the default; no ruling was
-  needed.
+- **The drift is retired from the record as ALIGNED.** This proposal and the CHANGELOG line carry the retirement: aligned by this change; parity is the default; no ruling was needed. The archived design stands as history (the archive is never edited: the ledger's ruling of 2026-12-07).
 - **The pins.** The crossing tie (passed 3, failed 3, broken 1) is
   pinned with the oracle's literal strings and order (broken, failed,
   passed); the existing P2 table's literal order moves with the
@@ -84,8 +81,7 @@ counts do not sum to the window (opus's reading on the demo: 21 of 42).
   `web/tests/statusDonut.spec.ts` (the literal order, the crossing-tie
   row and its literal pin), `web/tests/donutParity.spec.ts` (the
   conformance pin), `web/tests/caseShellParity.spec.ts` (the sentence's
-  pin, in its honest-window block), the archived donut design (one
-  parenthetical), the change directory.
+  pin, in its honest-window block),  the change directory.
 - Not touched: the geometry, the sort, the sweep, the tokens, `ui/**`,
   the vendored package, the API, the schema, the server,
   `RunOverviewView.vue` (its ring is passed no unknown and names the
