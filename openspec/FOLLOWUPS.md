@@ -7737,7 +7737,7 @@ FOUR GAPS (named so the oracle is honest): an unknown `?group_by=` key
 crashes the page into an error state at every tier; "Group by nothing"
 against the ruled "Group by: None"; its wide single-key group head a hand
 row; its header controls 32 px on touch. THE CHANGE
-`unify-defets-runs-anatomy` keeps its name with a mobile wave (zones by
+`unify-defects-runs-anatomy` keeps its name with a mobile wave (zones by
 file, 14 pins with mutants, the UI oracle in the record); its spec opens
 at the first freed CHANGE slot (A14: four in flight, plus the stage
 toggle's spec landed as the owner's reported bug). THIRTEEN RULINGS
