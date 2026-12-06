@@ -7655,3 +7655,24 @@ implementation (fallback GLM; opus's code review owed for the budget, the
 probe class and the 409 path; sonnet's for the rest) and the server
 reds' spec fix round (fallback GLM; H1 ruled (A) by the master). Six
 lanes: the cap.
+
+## The set up / tear down collapse diagnosed: one function (2026-12-06, $T by the box clock)
+
+THE OWNER'S REPORT, verbatim: "Set up and teardown step in a test run is
+not collabsable and open again .." THE DIAGNOSIS (fallback lane b424b729;
+the record `_work/briefs/diagnosis-report-setup-teardown-collapse.md`,
+33 shots and a repro under `~/.tmp-ci/diag-setup-teardown/`): OUR web
+report, the composed test detail (`ComposedResultDetail.vue` over
+`StepRows.vue`, state in `stepExpansion.ts`): `stageToggle` derives the
+section's open state from the subtree's tri-state (`next !== 'none'`) and
+`nextStageState` returns 'first' for a stage with no expandable node: a
+leaf-only stage (every demo and allure-pytest fixture stage) OPENS ONCE
+AND NEVER CLOSES; the Test body is stuck the same way; a nested stage
+needs four clicks. The existing spec passes because its fixture's Set up
+has the one shape that toggles. PARITY: the vendored Awesome's header is
+a plain boolean, its tri-state a separate button; ours fused the two.
+THE MASTER'S RULINGS: the header a boolean toggle for every stage shape;
+the tri-state a separate sibling ghost button for nested stages (the
+parity fold, in). THE CHANGE `fix-report-stage-toggle`: one function plus
+the fold and pins; its spec drafted now (fallback GLM); it opens at the
+first freed slot, before the parity change.
