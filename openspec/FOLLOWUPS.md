@@ -9038,3 +9038,30 @@ ok re-read is OWED in the next quiet window (after the four lanes finish;
 tonight or tomorrow), taken the same way; the nine names are recorded as
 load-class, not as defects, until a quiet reading says otherwise. `just
 check web` waits for the same window.
+
+## LANDED: fix-grouped-cte-join (20:32 by the box clock, 2026-12-06)
+
+THE CODE (one commit as the bot: the lane's tree at b8121eb8 by strict
+pathspec: `runGroupsCore`'s `cteNames` appended at the two CTE sites, the
+join loop walking those names; the eighteen-order test with its oracle on
+both engines): the server no longer answers 500 on the two-level and
+three-level group orders a column level precedes (nine of eighteen did:
+`no such table: g0`), on the testruns list and the widgets' batch alike;
+the counting law unchanged (the nine working orders emit byte-identical
+SQL by construction; the oracle compares groups value by value and
+buckets against the list on all eighteen). THE CODE REVIEW (fallback,
+GLM; the record `_work/briefs/code-review-fix-grouped-cte-join.round1.md`):
+GREEN, 0 findings: 36 of 36 with no skip on both engines re-run; the
+three mutants red as the design predicts (9, 2 and 16 on each engine),
+each restored and proven; two notes (the dev check belongs to the
+committed-tree check; the oracle reads an empty value as no value: true
+of this fixture). THE COMMITTED-TREE CHECK: the pins with the existing
+grouping pins and the compare tests ok 34.5 s, no skip, Postgres
+included; `just lint` 0; the vocabulary gate 0. ARCHIVED
+`2026-12-06-fix-grouped-cte-join` (the api-query delta). STILL BLOCKED ON
+THE OWNER: whether runs without a property value form a visible "no
+value" group (today they are dropped at a property level: the law kept).
+SIX CHANGES LANDED TODAY. In flight (three): improve-dashboards (its
+re-check running; F1's evidence re-runs on this tree),
+unify-defects-runs-anatomy, fix-dashboards-tabs-a11y. OWED: opus's
+re-confirmation of the spec and code reviews at 00:00.
