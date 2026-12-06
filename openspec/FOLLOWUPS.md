@@ -9390,3 +9390,32 @@ the old expression sent a tab in view at x 172 to x 1183; no call when in
 view now); (11) the master's. EVERY MUTANT red once (ten listed in the
 record). `dev lint` 0. OPENED: A13's one code review (fallback). The
 implementer parked. THREE LANES.
+
+## LANDED: fix-micro-2026-12-06 (the code; its archive waits for item 11) (22:50 by the box clock, 2026-12-06)
+
+THE CODE (one commit as the bot: the lane's tree at 6409c963 by strict
+pathspec, eighteen files, with the code review's four doc folds): the
+not-built page, its pin, `requireWebBundle`'s messages and nine comments
+say `just web build` (the remedy's grep at zero); the routing matrix's
+built-only assert is its own counted test through the helper; the two
+UI-test skips ride the counted road (Q1 the letter: four); MergeDefects'
+comments state the pin's law (comments only, the token stream identical);
+the archived tasks' oracle is runnable; the devtool binary is ignored (the
+worktree's status is clean at last); fix-suggestion-lifecycle's
+requirement reaches web-ui-defects byte-identical to its archive; the
+stage toggle's two symmetric pin gaps and the donut's mask region carry
+pins; the tab strip's scroll frame no longer sends a tab in view to the
+far end on a route change (confirmed in a real Chromium). THE CODE REVIEW
+(A13's one; fallback, GLM; the record
+`_work/briefs/code-review-fix-micro-2026-12-06.round1.md`): GREEN, 0
+blocking, every mutant red where claimed, the built and unbuilt readings
+both taken. QUEUED (F3, F4, derived or pre-existing): the ride's 8 px
+margin against the 24 and 20 px left fade; the compact chips arm without
+a unit pin. THE COMMITTED-TREE CHECK: seven server tests by name ok with
+NO skip on the built tree; `TestMerge` ok; four spec files 172 passed;
+web lint 0; `just lint` 0; the vocabulary gate 0. ITEM 11 (the styleguide
+baselines: the stale compact one and the four never committed) is THE
+MASTER'S at the composed tree: the change's ARCHIVE follows that refresh.
+EIGHT CHANGES' CODE LANDED TODAY. In flight (two landed-pending:
+improve-dashboards in its re-check R3, unify-defects-runs-anatomy in its
+UI review). OWED: opus's re-confirmations at 00:03.
