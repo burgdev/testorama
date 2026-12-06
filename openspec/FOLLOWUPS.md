@@ -9551,3 +9551,36 @@ word weighed). Records to `_work/briefs/reconfirmation-2026-12-07-{small,big}-op
 a defect routes to the ledger, never a side edit. RUNNING: the parity's
 fix round (GLM), the two opus lanes, the full web check in the background
 (its reading at 00:21).
+
+## Opus re-confirmed the four smaller landings (00:08 by the box clock, 2026-12-07)
+
+THE OPUS LANE da12dfb7 (the record
+`_work/briefs/reconfirmation-2026-12-07-small-opus.md`): ALL FOUR
+VERDICTS CONFIRMED, none refuted; three findings, all in code that
+predates the changes, none against what landed. (A) fix-overview-donut-
+ring: the fix correct (the inner group at the centre, the masked group
+untransformed, the vendored ring's shape; the cases baselines' refresh
+right); A-1 (LOW) THE TIE ORDER: when passed ties failed or broken ours
+puts passed first and Awesome puts failed or broken first: Hard rule 6
+makes matching Awesome the default, so ALIGNING NEEDS NO RULING (only
+keeping the difference would): a one-item fix with the tied case pinned;
+A-2 (LOW) the Case health ring's accessible label (`donutAria` in
+CaseOverview.vue) leaves out the unknown count the ring draws (21 of 42
+on the demo): a one-string patch in the record. (B) fix-report-stage-
+toggle: CONFIRMED (the visible-row guard with the act reaching hidden
+rows; opens, never closes; the chevrons name the act; row keys cannot
+drift: every step gets a stable id at build). (C) fix-grouped-cte-join:
+CONFIRMED (the eighteen orders re-run on both engines, 36 of 36, no
+skip; the counts unchanged by the inner join). OPUS'S RECOMMENDATION on
+the BLOCKED question: YES, runs without a property value should form a
+"no value" group for properties and labels alike: today 31 of the demo's
+43 testruns silently drop out of every PLATFORM grouping (the totals miss
+the board's summary figure); the product already says "no value" in the
+grouped list and the filter (`=isnull=`); the shape: a missing and an
+empty value one group, shown last and muted, ITS OWN CHANGE with the
+owner's words. THE OWNER DECIDES. (D) fix-micro-2026-12-06: CONFIRMED
+(items 1 to 10 and 12; item 11 pending); D-1 (INFO): in
+`scripts/token-lint.sh` the four `--include` filters sit after `--`, so
+grep ignores them and scans every file under web/src (nothing slipped:
+a micro item). QUEUED: `fix-donut-tie-order` (A-1 with A-2 riding: the
+parity tail of the same component family), D-1 to the next micro.
