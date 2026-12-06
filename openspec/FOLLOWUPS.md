@@ -7474,3 +7474,33 @@ inside the aborted transaction; (6) the detector breaker's probe class.
 REVIEW TIERS: opus for (2), (3), (5); sonnet for (1), (4), (6). OWED:
 the spec review R1 (fallback verdict; GLM), opus's re-confirmation at
 13:50; the reviewer rules the two web-ui-defects deltas' headers.
+
+## The dashboards' design landed; its review opened (2026-12-06, $T by the box clock)
+
+`improve-dashboards` designed and drafted by the fallback lane 59448bff
+(resuming the dead opus designer's measurements and the bones of the
+three designs): landed `6c5cd5d1` (design 380 lines, 24 tasks in five
+waves; deltas design-system, web-ui-dashboards, web-ui-shell, api-query;
+NO web-ui-defects delta: the registry is not touched). TWO DEFECTS FOUND
+BY LOOKING, both in the design as pins 16 and 19: the compact law never
+reaches the board's charts (WidgetRenderer's useViewport inside a
+computed: never registered, labels rotate and clip at 390), and the
+grouped list lies by default (a silent top=10 against counters that keep
+each group's newest 10: "10 test runs in 1 group" over 42 rows). THE
+MEASURED PATH: a re-group costs 2 to 8 ms; the 42-run expand 170 ms of
+which the badge batch 93 to 99 ms (the lever: probe first, then bound
+the expand to 10 rows); UniversalTransition 6,258 bytes gzip. THE THREE
+DESIGNS: (1) level chips `TorGroupLevels` up to the server's three
+levels, keyboard reorder, starred groupings as one-click chips, a Recent
+section, a per-board default; (2) the badge batch probes for a resolved
+defect after the page's oldest finish and never reads test_results when
+there is none (semantics unchanged), the expand bounded; (3) a per-widget
+Chart form trigger with a TorPopover menu, the forms per family and axis
+(a grouped trend offers no Lines), the author's default in the document,
+the viewer's switch the account preference `chart_forms`, the morph by
+UniversalTransition. SECTION 10 LISTS EIGHT NOTES FOR THE FULL UI REVIEW
+(the tab strip at 390, the More count as a badge, the dark pastel mass,
+the sidebar's truncation at 1440, the cards' "no runs yet", the identical
+cards, the h1 under the crumb, the menu invisible on touch). OWED: the
+spec review R1 (fallback verdict; GLM), opus's re-confirmation at 13:50;
+the two shared files' order (fix-web-followups first).
