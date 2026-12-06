@@ -8565,3 +8565,37 @@ lint` 0 issues (no Go file changed after it); eslint 0. EVIDENCE: 188
 sheets (36 BEFORE, 152 AFTER), 0 failed, under `~/.tmp-ci/idb-evidence/`.
 OPENED (A10, same commit): the code review and the UI review, both
 fallback; opus's re-confirmation owed at 19:00. The implementer parked.
+
+## LANDED: fix-report-stage-toggle (16:58 by the box clock, 2026-12-06)
+
+THE OWNER'S REPORT, verbatim: "Set up and teardown step in a test run is
+not collabsable and open again .." ANSWERED: `556b4d56` (the lane's tree
+at c657b79a by strict pathspec, ONE commit as the bot: ComposedResultDetail
+.vue, stepExpansion.ts's comment, its spec; the change's design, delta,
+tasks and evidence): every stage header a plain boolean toggle (one click
+collapses, one reopens, for Set up, Tear down and the Test body on every
+stage shape); the subtree tri-state (first, all, none) a sibling ghost
+button where something VISIBLE can expand (it opens a closed section and
+never closes one; hidden fixtures hide it); the glyphs per the oracle
+(down opens, up closes; single chevrons on a stage of roots); the 44 px
+coarse floor by `.tor-hit` on the package's own button; the store's
+memory. THE COMBINED RE-CHECK (fallback; the record
+`_work/briefs/recheck-fix-report-stage-toggle.round2.md`): APPROVED: the
+fix the two guards and nothing else; red first re-run (1 failed, 69
+passed); green 70; both mutants red; the hide-fixtures case proven on the
+reviewer's own build (44 shots). THE COMMITTED-TREE CHECK: five spec
+files 211 passed, one skip by design; web lint 0; `just lint` 0; the
+vocabulary gate 0. ARCHIVED `2026-12-06-fix-report-stage-toggle` (one
+ADDED requirement, thirteen scenarios, into web-ui-reports). OWED ON THE
+COMPOSED TREE (as the dashboards' spec rules for its own baselines): ONE
+`dev visual` run and ONE refresh of the baselines that moved for ruled
+reasons (the runs view's muted sites; the report view's ghost button; the
+cases view's ring with the donut change): the pre-existing reds (the
+board's tab strip a11y, the perf probe, the styleguide cells) stay queued.
+OBSERVATIONS from the re-check (no fix round): O1 two symmetric pin gaps
+(P2c for a micro); O2 a UX note for the owner: with a plain root already
+open, the ghost's next act can move hidden rows only (the approved
+design); O5 a pre-existing order-dependence under a shuffled sequence
+(seeds 42, 1, 2) on the tip and the base: the recipe does not shuffle.
+OWED: opus's re-confirmation of the two fallback reviews at 19:00. FOUR
+CHANGES LANDED TODAY.
