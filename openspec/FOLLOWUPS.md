@@ -7948,3 +7948,19 @@ reviewer's re-run on the lane's clone: the lock-order legs 7/7, the
 unique-violation legs 5/5, the budget verbs 8/8 with the control, the
 scan's eleven fixtures, the sweep, the icon pipeline, the golden; RED
 each at its own oracle: M1 six times, M2a eight times, M4, M5a, M5b.
+
+## The Go side's fix round landed in its clone; the re-check opened (2026-12-06, $T by the box clock)
+
+`fix-triage-followups` fix round (the same implementer 582c7938, A7):
+`7b2b9a1e` over `5b2898c0` (two files, +132/-3): `done()` right after the
+accept's commit, before `ctx = caller`; THE PIN, T1's ninth leg
+`TestPatternVerbBudgetEndsAtTheCommit`, deterministic (seven of the read
+pool's eight connections held for good; the audit hook, the first code
+after the commit, takes the eighth and holds it: the reload starves):
+the accept proven committed INSIDE the 700 ms budget, the answer after
+expiry the reload's own error, green 5 of 5; THE MUTANT `F1-done` RED
+with the lying 503. Forty-five focused passes on the final tree (T1 with
+its control, P5f and the scan, the plugin-rule family on SQLite and its
+four Postgres pins, L1's and D1's accept legs); lint 0. OPENED: the
+re-check (a logic change: opus tier, the fallback until 13:50). The
+implementer parked again.
