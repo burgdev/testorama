@@ -9516,3 +9516,21 @@ under 3). THE LENS: the twelve retired typings lines re-emitted by the
 automated check (a TypeScript-only server on Vue SFCs; `vue-tsc -b` 0
 errors on the landed tree; marked false-positive by identity): no code
 change. OWED: opus's re-confirmations at 00:03.
+
+## The web check's first run red on a comment; fixed; the second run started (23:42 by the box clock, 2026-12-06)
+
+THE FIRST `just check web` on d91ed596 (23:07) failed in a second, no
+test run: the TOKEN LINT refused `TorGroupLevels.vue` (the dashboards'
+landing): its doc comment named the token with a colon after it
+("--tor-filter-quick-h: at most three"), which the lint's grep reads as a
+component DEFINING a `--tor-*` token. THE MASTER'S CONFESSION: the
+dashboards' committed-tree check ran lint, the specs, web lint and the
+docs build, not this gate (it sits inside `check web`, deferred to the
+quiet window): the landing carried a red gate for three hours. THE FIX:
+the colon to a comma, a comment alone (A8), taken as the daily micro's
+item 12 (its archive still pending item 11): landed `7884e948`; the token
+lint green (119 var() refs and 13 quoted refs, all defined). THE SECOND
+RUN started 23:46 on 7884e948 in the background; its reading at a
+one-shot wake 00:21. A LESSON for the lane skills (the micro's queue): a
+landing touching web/src runs `bash scripts/token-lint.sh` in its
+committed-tree check (a two-second gate), never only at the quiet window.
