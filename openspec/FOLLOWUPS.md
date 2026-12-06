@@ -8461,3 +8461,27 @@ observation: the grouping control's words are the standing design-system
 law's, \"Group by: None\" WITH the colon (eight sites folded; the
 improve-dashboards implementer was steered to the same words). OPENED:
 round 2's spot check (fallback). OWED: opus's re-confirmation at 19:00.
+
+## The stage toggle's UI review: FIX-FIRST on the same defect; one fix round (16:04 by the box clock, 2026-12-06)
+
+`fix-report-stage-toggle` UI review R1 (fallback for opus, GLM; the record
+`_work/briefs/ui-review-fix-report-stage-toggle.round1.md`; 164 shots, 224
+crops, 235 header strips under `~/.tmp-ci/ui-review-frst/`; its own
+servers from a copy of the demo DB, :8670 never touched): FIX-FIRST on
+ONE P1, the code review's F1 seen on screen (the ghost kept under "hide
+fixtures": a dead control). THE OWNER'S REPORT answered on every cell:
+twelve cells (A, B, C at 1440 and 390, light and dark): the header
+toggles in one click and reopens (Set up and Tear down F, T, F, T; the
+body T, F, T; the four-click case gone); the ghost only where something
+can expand, opening a closed section and never closing one; the glyph
+directions (doubles, the single chevrons on a stage of roots, the 16 px
+rung); keyboard and focus rings (Tab header to ghost to the next
+control; the names); the hit areas 24 fine and 44 coarse by `.tor-hit`;
+the header's height unchanged (34.5 px at 1440, 36 at 390); status never
+colour alone; the store's place kept, no localStorage; the copy laws; the
+lane's evidence not stale. A PARITY FACT recorded: the oracle's toggle
+measures 22 by 22 at both widths, mute. P2 NOTES (ride along, no fix):
+"Collapse all steps" leaves an attachment-only root open (oracle parity
+holds); one more in the record. THE FIX ROUND to the same implementer
+(A10): the guards on the visible lists, the act on the full list, a pin
+with its mutant, the optional design line.
