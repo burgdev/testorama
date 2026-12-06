@@ -8904,3 +8904,15 @@ lift, both engines; it also confirms the spec as opus). FOUR LANES. OWED
 AS LANES FREE: opus's re-confirmations of the day's fallback verdicts
 (the parity and donut specs, the stage toggle's reviews, the dashboards'
 two reviews after its fix round, the tab strip's spec).
+
+## Beat (19:07 by the box clock, 2026-12-06): four opus lanes, no landing
+
+RUNNING (four, opus): the dashboards' fix round (rebased, six files in
+progress), the parity (its seventeenth commit: the sheet's bar without a
+title), the tab strip's fix, the grouped-CTE fix (two files in progress).
+No landing since the last beat (five today). In flight (four):
+improve-dashboards, unify-defects-runs-anatomy, fix-dashboards-tabs-a11y,
+fix-grouped-cte-join. The tree clean and pushed; load 5.5; the demo 200;
+the inhibitor held. OWED: opus's re-confirmations as lanes free; the
+composed tree's one visual run and refresh; the quiet-window T1 re-read
+and `dev check`.
