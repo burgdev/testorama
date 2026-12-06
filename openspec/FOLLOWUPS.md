@@ -8039,7 +8039,7 @@ re-confirmation of the code and UI reviews at 13:50.
 ## The server reds implemented; its code review and the stage toggle's implementation opened (13:40 by the box clock, 2026-12-06)
 
  implementation (fallback lane b1dc1a9b): branch
-`fix-server-red-set-2` in `~/.tmp-ci/srs2-clone`, tip `8ca15f5d` over
+`fix-server-red-set-2` in `~/.tmp-ci/srs2-clone`, tip `8ca15f5d` over `bbc031f3` `bbc031f3`
 `bbc031f3` (11 commits, 19 files: sixteen test files, the ONE product
 function `compareRows`, the justfile, the tasks): THE NINETEEN REDS ALL
 FIXED, none routed (re-read red at HEAD in a pristine clone, green after):
