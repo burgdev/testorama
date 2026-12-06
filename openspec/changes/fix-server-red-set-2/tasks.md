@@ -13,9 +13,10 @@ Commands go through the devtool (`./devtool test '<Name>' ./internal/server`,
 the master's); raw `go test` is forbidden in a lane; never the whole
 server package in a lane. Every task names its ZONE (design section 3)
 and its ORACLE. THE OWNER'S WORDS ARE THE WHY, carried verbatim in the
-design: no further ruling is needed; the deferred items are NAMED in
+design: no further ruling is owed but R6a's, which the master ruled (A),
+the owner free to overturn (design R6a); the deferred items are NAMED in
 design section 4, none dropped. THE ORDER: tasks 1 to 10 are independent
-(fifteen test files, one product file, one recipe, disjoint zones).
+(seventeen test files, one product file, one recipe, disjoint zones).
 SECURITY-CRITICAL SURFACES: the compare's maintainer view (task 6) — a
 `show=hidden` read; the review reads it at its tier. Vocabulary law:
 `testrun`/`testcase` (the gate's grep stays 0); the word that means "to
@@ -30,10 +31,11 @@ hold).
       (section 0); the archive-method artifact's law (R2: the named skip,
       the counter, TestMain's exit); R7 fixed HERE as the one product
       change (or routed, with its test's honest marking until it lands);
-      R4's refusal table against web-ui-dashboards' requirement; R6's
-      two retired expectations against the two rulings of 2026-11-24;
-      the recipe change and its delta (section 6). It re-reads the cited
-      symbols against the tree and the T1's logs. ZONE: none, a reading.
+      R4's refusal table against web-ui-dashboards' requirement; R6b
+      against the ruling of 2026-11-24 and R6a against the master's
+      ruling (A) and the `web-ui-defects` delta it carries; the recipe
+      change and its delta (section 6). It re-reads the cited symbols
+      against the tree and the T1's logs. ZONE: none, a reading.
       ORACLE: the review record; `npx --no-install openspec validate
       fix-server-red-set-2 --strict` ends `Change 'fix-server-red-set-2'
       is valid`.
@@ -55,9 +57,10 @@ hold).
       through the bridge; TestMain's post-run check (the bundle embedded
       and the counter above zero → exit 1, the message naming the test)
       and the counts' line carrying the skip count when the bundle is
-      absent. ORACLE: WITHOUT the bundle (`web/dist` absent at compile —
-      the lane's default) the test SKIPs with `web-dist-not-embedded` and
-      the binary is `ok`; WITH the bundle (task 3) it runs and is green.
+      absent. ORACLE: WITHOUT the bundle (no `web/distembed_gen.go` at
+      compile — the lane's clone's default; THIS worktree carries the
+      bridge) the test SKIPs with `web-dist-not-embedded` and the binary is
+      `ok`; WITH the bundle (task 3) it runs and is green.
       THE NAMED MUTANTS: M1 the gate removed, the bundle absent (the
       T1's five messages); M2 the gate widened to an unconditional skip,
       the bundle embedded (TestMain exits 1 naming the test); M3 the
@@ -121,15 +124,24 @@ hold).
       removed (`export B while A is live: want 429`). `dev lint` once.
 - [ ] 8. THE TWO RETIRED EXPECTATIONS (zone F:
       `internal/server/it_triage_signature_test.go`,
-      `it_defectview_s0_test.go`). R6a: the S0 leg asserts the pin;
-      R6b: the re-triage leg asserts `retriageStarted == false` and the
-      count 3, the arithmetic downstream shifted by one, the comments
-      citing the rulings. ORACLE: `TestDefectS0MergeAtomic` and
-      `TestTriagePatternOverrideOwnershipE2E` green alone (both were red
-      alone: `triage-five.log`) and at `-count=2`. THE NAMED MUTANTS
-      (scratch copies): the pin's `attachMatchTx` skipped (`the voided
-      occurrence must pin to the survivor`); the pass restored after the
-      commit and the flag true (red at the flag). `dev lint` once.
+      `it_defectview_s0_test.go`). R6b (opens now): the re-triage leg
+      asserts `retriageStarted == false` and the count 3, the arithmetic
+      downstream shifted by one, the comments citing the ruling of
+      2026-11-24. R6a (RULED (A) by the master, the owner may overturn;
+      design R6a): the S0 leg asserts the pin AND this change carries
+      `specs/web-ui-defects/spec.md` — MODIFIED "The registry bulk MERGE
+      verb", its text verbatim but the THEN of "Many defects land in one
+      survivor" ending "…and a non-representable union (opposite
+      wildcards, a patternless target) is PINNED them just the same: every
+      merge lands every non-survivor's occurrences in the survivor, the
+      honest reason stated, and nothing re-enters triage". ORACLE:
+      `TestDefectS0MergeAtomic` and `TestTriagePatternOverrideOwnershipE2E`
+      green alone (both were red alone: `triage-five.log`) and at
+      `-count=2`; `openspec validate --strict` valid with the delta. THE
+      NAMED MUTANTS (scratch copies): the pin's `attachMatchTx` skipped
+      (`the voided occurrence must pin to the survivor`); the pass
+      restored after the commit and the flag true (red at the flag).
+      `dev lint` once.
 - [ ] 9. THE WAITS (zone H: `internal/server/it_defectview_d0_test.go`,
       `it_triage_test.go`, `it_serverless_test.go`,
       `it_remoteimport_stream_test.go`, `it_test.go`). R8: `d0Settle`
@@ -148,16 +160,21 @@ hold).
 - [ ] 10. THE RECIPE AND THE DELTA (zone I: `justfile`; this change's
       `specs/ci-release/spec.md`). Section 6: `_check-committed-full`
       installs the web dependencies and builds the bundle right after
-      the extract, before `go build ./...`; `test-server`'s preamble
-      line (embedded | ABSENT, the skip's name and the remedy) before
-      `go test -list`; the delta as the design writes it (the
-      requirement's law and scenarios verbatim, two sentences and two
-      scenarios added). ORACLE: `bash -n justfile`; in a scratch
-      extract of the clone, `just test-server`'s first lines carry the
-      ABSENT notice, and after `pnpm install --frozen-lockfile && just
-      web-build` there, the `embedded` line (a focused shard, never the
-      whole battery in a lane); `openspec validate --strict` valid;
-      `bash scripts/check-vocabulary.sh` rc=0 on the staged paths.
+      the extract, before `go build ./...`; the preamble, its own recipe
+      `_server-bundle-state` (embedded | ABSENT, the skip's reason and
+      the remedy, read from the bridge file `web/distembed_gen.go`),
+      printed by `test-server` before `go test -list`; the delta as the
+      design writes it (the requirement's law and its four scenarios
+      verbatim, two sentences and two scenarios added). ORACLE: `bash -n
+      justfile`; in a scratch extract of the clone `just
+      _server-bundle-state` alone prints the ABSENT line, and after
+      `just web-build` there (through the compile slot; the recipe
+      installs the web dependencies itself) the `embedded` line —
+      `just test-server` has no focus valve, so a lane never runs the
+      whole battery: the preamble in the battery's own output is the
+      master's quiet-window re-read of T1 (task 11); `openspec validate
+      --strict` valid; `bash scripts/check-vocabulary.sh` rc=0 on the
+      staged paths.
 - [ ] 11. THE QUIET T1 RE-READ (the master's, in the quiet window; the
       committed tree after task 13's landing, or the lane's tree composed
       on the tip). The T1 record's method with the two new lines (the
@@ -174,15 +191,25 @@ hold).
       against web-ui-dashboards' requirement; R5's aging against the
       finisher's predicate and the four mutants; R6's two legs against
       the two rulings; the settle's brackets and their two mutants; the
-      zones (fifteen test files, one product file, the recipe; nothing
+      zones (seventeen test files, one product file, the recipe; nothing
       else); the mutants' logs; the vocabulary gate. Fix-first verdicts
       get a fix round, then a short re-read. ORACLE: the review record.
-- [ ] 13. THE MASTER LANDS (zone: strict pathspec — the fifteen test
-      files, `internal/query/compare.go`, `justfile` and this change's
+- [ ] 13. THE MASTER LANDS (zone: strict pathspec — the seventeen test
+      files by name, all under `internal/server/`:
+      `it_orgs_tenancy_test.go`, `it_security_usercontent_test.go`,
+      `export_test.go`, `baseline_db_test.go`,
+      `it_foreign_id_matrix_test.go`, `it_rbac_test.go`,
+      `it_upload_lease_test.go`, `it_live_test.go`, `it_query_test.go`,
+      `it_triage_signature_test.go`, `it_defectview_s0_test.go`,
+      `it_compare_test.go`, `it_defectview_d0_test.go`,
+      `it_triage_test.go`, `it_serverless_test.go`,
+      `it_remoteimport_stream_test.go`, `it_test.go`; plus
+      `internal/query/compare.go`, `justfile` and this change's
       directory, nothing else). `just check` on the working tree;
       commit; the committed tree re-checked; the change archived (the
-      `ci-release` MODIFIED requirement folded into
-      `openspec/specs/ci-release/spec.md`). THE LEDGER: the seventeen
+      `ci-release` and `web-ui-defects` MODIFIED requirements folded
+      into `openspec/specs/ci-release/spec.md` and
+      `openspec/specs/web-ui-defects/spec.md`). THE LEDGER: the seventeen
       reds close with their dispositions (FIX, this change's hash; the
       four NAMED items of design section 4 entered by name; the
       archive-method artifact's proof recorded). The DONE note carries
