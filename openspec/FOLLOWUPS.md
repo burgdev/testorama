@@ -7617,3 +7617,24 @@ baselines shared without the order, `DashboardRuntime.vue` ownerless);
 the trigger's reveal below 1024; pin 8's empty `?group_by=`. THE FIX
 ROUND is running; THE ORDER RULED: fix-web-followups lands first, the
 dashboards' waves 2 to 4 rebase.
+
+## The server reds' spec FIX-FIRST; the web implementation resumed after a rate limit (2026-12-06, $T by the box clock)
+
+`fix-server-red-set-2` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-server-red-set-2.round1.md`): FIX-FIRST,
+17 findings (3 HIGH, 6 MEDIUM, 8 LOW), every one with replacement text.
+WHAT HELD: the CSP artifact's counter and TestMain law (the battery's
+recipe builds no bundle today), the `{project}` splice, the refuted clock
+hypothesis, `compareRows` (one function, safe), the wall-clock law, the
+zones. THE HIGH: H1 the merge test's flip misreads the web-ui-defects
+sentence it cites ("only a non-representable union re-enters triage"):
+the owner's pin of 2026-11-24 (`95bde82b`) never amended it; H2 the
+ci-release delta drops the base requirement's fourth scenario; H3 the
+tasks' pathspec would leave out `export_test.go` and
+`baseline_db_test.go`. THE MASTER'S RULING ON H1 (the owner may
+overturn): (A), the pin covers every merge: the pin IS the owner's ruling
+of 2026-11-24 and the spec sentence lags it; this change carries the
+web-ui-defects MODIFIED delta. THE FIX ROUND WAITS for a lane's slot
+(the GLM rate limit: the master holds five lanes). The web
+implementation's first lane (0c551a5e) fell to a 429 mid-item-2: its
+work kept in `~/.tmp-ci/fwf-clone`; a fresh lane resumes it.
