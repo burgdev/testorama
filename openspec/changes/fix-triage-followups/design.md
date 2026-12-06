@@ -109,8 +109,8 @@ L1, `TestPatternSaveLockOrderOnPostgres`, on
 loudly without docker and waits on `pg_locks` waiters. One leg per
 writer: Update (a narrowing edit), the verb (an edit), Accept (an
 auto_merged standalone with a regex edit), Delete, the verb's clear,
-Revoke (an accepted standalone) and the merge (through the verb's
-edit branch).
+Revoke (an accepted standalone; L also holds a `custom`-proposed
+open suggestion for D) and the merge (through the verb's edit branch).
 
 1. The test's transaction L takes the live attach's defect-row lock the
    way `attachTx` takes it (its `UPDATE defects` statement on D, no-op
@@ -262,14 +262,14 @@ start for a received `*sql.Tx`, else the FIRST `BeginTx`. An audit is
 - THE OPEN SET: `Begin`, `BeginTx`, or B1's opener `beginPatternSaveTx`
   (so named): a verb opening through the helper is still open to the
   scan. P5f gains (g): `beginPatternSaveTx`, audit REPORTED; a Commit
-  between, clean. The scan counts the verbs it sees open: fewer than
-  eight reds.
+  between, clean. The scan counts the eight verbs it sees open: fewer
+  than eight reds.
 - P5f, a fixture table of parsed source strings: (a) Begin, Commit,
   Begin, audit, Commit is REPORTED; (b) Begin, Commit, audit is clean;
   (c) a received Tx with an audit is REPORTED; (d) Begin, audit is
   REPORTED; (e) Begin, a deferred Rollback, audit is REPORTED; (f)
   Begin, a plain Rollback, audit is clean.
-- M4: the first-Begin rule restored. (a) goes RED; (b) to (f) keep
+- M4: the first-Begin rule restored. (a) goes RED; (b) to (g) keep
   their answers. The package scan stays green on the tree (a red is a
   finding, never a relaxed scan).
 
