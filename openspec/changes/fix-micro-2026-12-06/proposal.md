@@ -161,6 +161,10 @@ symbol (A4); the how is the design's.
     M (six PNGs, the master's hand). ZONE: the six files under
     `web/tests/visual/__screenshots__/styleguide.vis.ts-snapshots/`
     (the master alone writes them).
+12. (R, the master's committed-tree web check, 23:07) `TorGroupLevels.vue`'s doc comment
+    named the token with a colon after it ("--tor-filter-quick-h: at most three"), which
+    the token lint's grep reads as a component defining a `--tor-*` token: the colon
+    to a comma, a comment alone (A8), folded by the master at the micro's landing.
 
 ## Capabilities
 

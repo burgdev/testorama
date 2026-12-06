@@ -35,7 +35,7 @@
  *
  * QUICK CHIPS: the viewer's starred groupings (the grouping presets
  * marked favorite, this surface's own context) after the levels, at
- * --tor-filter-quick-h: at most three by position then name, from 1024
+ * --tor-filter-quick-h, at most three by position then name, from 1024
  * up, one click, the active one aria-pressed; below 1024 the gallery
  * only. A chip press REPLACES the whole list.
  *
