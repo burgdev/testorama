@@ -8962,3 +8962,19 @@ WORK, once the last lane settles (the box quiet): the server battery's T1
 re-read (the oracle of fix-server-red-set-2) and `just check web`, on the
 committed tree of five landings; the composed tree's one `dev visual` run
 and baseline refresh wait for the last landing.
+
+## The quiet window opened: the server battery's ok re-read started (19:55 by the box clock, 2026-12-06)
+
+ALL LANES DOWN (both providers' limits): the box quiet after the dead
+lanes' leftover servers were stopped (the parity lane's journey server,
+an older scratch server; two testcontainer instances left to ryuk). THE
+MASTER'S OWN WORK, per fix-server-red-set-2's task 11: T1 on the committed
+tree `94dba3aa` (five landings), taken the way the reading of record was
+(`t1-final-logs/run.sh`: a `git archive` extract, the race slot held, the
+load the first line, `just test-server` the full list 4 x 6), WITH THE WEB
+BUNDLE BUILT IN THE EXTRACT FIRST so the recipe's new preamble reads
+`embedded` and the CSP test runs for real. Logs: `~/.tmp-ci/t1-ok-logs/`
+(t1.out, web-build.log, battery.log, the shard logs). A one-shot wake at
+20:21 reads it with the reading script; then `just check web` on the
+worktree if the box is quiet. The oracle: four shards `ok`, no FAIL, no
+skip. The midnight wake resumes the four lanes on opus.
