@@ -8992,3 +8992,24 @@ this box meanwhile (started 19:55, the web bundle built in the extract:
 "web bundle embedded"; the four shards under way): its timings carry this
 resume's load in the reading's annotation; its `ok` lines are the oracle.
 The midnight wake now carries only the opus re-confirmations.
+
+## The grouped-CTE fix implemented; its code review opened (20:19 by the box clock, 2026-12-06)
+
+`fix-grouped-cte-join` implementation (the resumed GLM lane 49789a17; the
+opus predecessor's fix and test kept: the fix byte-identical to the
+reference, the test the predecessor's REWRITE with an oracle built from
+the fixture: groups compared value by value, buckets equal to the list's
+groups bucket by bucket, the stronger P7): branch `fix-grouped-cte-join`
+in `~/.tmp-ci/cte-fix-clone`, HEAD `b8121eb8` (two files, +289/-2). THE
+PINS ON BOTH ENGINES: 36 of 36 (SQLite 18, Postgres 18 by `bootBadgePG`,
+0 skips); the existing grouping pins 16 of 16. THE MUTANTS, each restored
+and cmp-verified: join by position 9 red on each engine (`no such table:
+g0`; `relation "g0" does not exist (42P01)`); only the first CTE joined 2
+red on each (the three-level rows by 500); LEFT JOIN 16 red on each (all
+oracle mismatches: the run without the dimension appears as a `passed`
+group: the deferred "no value" question). `dev lint` 0 issues; gofmt
+clean; the vocabulary gate 0. FLAGGED: `dev check` (the full PR gate)
+belongs to the committed-tree check; the tasks' boxes left for the
+master. THE BOX: the battery's shards ran under this resume's load (one
+still running at 20:18). OPENED: the code review (fallback; opus's
+re-confirmation owed at 00:00). The implementer parked (A7).
