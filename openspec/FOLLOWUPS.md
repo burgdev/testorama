@@ -7570,3 +7570,22 @@ first); its read-only survey runs now so its spec is ready: a fallback
 lane records every difference by symbol with its law and convergence in
 `_work/briefs/defects-runs-parity-survey.md`. Its implementation gets
 the opus UI review.
+
+## THE OWNER: two reports, the Defects view on mobile and the set up / tear down steps (2026-12-06, $T by the box clock)
+
+THE OWNER'S WORDS, verbatim: "Defect view is not good on mobile." and "Set
+up and teardown step in a test run is not collabsable and open again .."
+THE MASTER'S RULINGS: (1) the mobile report JOINS the parity survey (the
+Defects view at 390 and 360 against the Test runs view at the same tier,
+every defect seen by element with its law and the lawful form by symbol,
+the shots kept): one change, `unify-defects-runs-anatomy`, with a mobile
+wave; (2) the set up / tear down collapse is a PRODUCT BUG of a testrun's
+report tree (Allure's before and after groups): a diagnosis lane
+reproduces it on the demo, names the surface (our web report or the
+embedded vendored viewer), the mechanism by symbol, the parity note
+against the vendored report, the fix's size: the proposed change
+`fix-report-tree-before-after-collapse`. BOTH QUEUE behind A14's cap (four
+in flight; fix-web-followups lands first): the bug's fix opens at the
+first freed slot, before the parity change (a reported bug outranks a
+consistency design). Six lanes at once now (the cap): no dispatch until
+one finishes.
