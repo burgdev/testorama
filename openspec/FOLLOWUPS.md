@@ -7424,3 +7424,15 @@ design, spec, opus review, implementation, opus UI review. THEN (D) THE
 FULL UI REVIEW of the whole app (opus), its findings the next changes.
 Four lanes open now: A's, B1's and B2's spec drafters (opus) and C's
 designer (opus).
+
+## Claude's window closed again at about 08:50 (resets 13:50); the four specs on the fallback profile (2026-12-06, $T by the box clock)
+
+THE FIVE-HOUR LIMIT cut all four opus lanes of the reopened board (the
+server reds' spec, the dashboards' design, the Go-side and the
+web-side specs) after their diagnoses, before or in their drafts. Per
+the heartbeat rule every one goes to the FALLBACK profile (GLM, fresh
+context, RESUMING each clone's partial work); their spec reviews will
+be GLM FALLBACK VERDICTS with opus's confirmation owed when the window
+reopens at 13:50. The four lanes: c3a90b79 (fix-triage-followups),
+[the server reds], [the web side], [the dashboards]. OWED at 13:50:
+opus's re-confirmations of the four spec reviews.
