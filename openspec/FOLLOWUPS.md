@@ -8443,3 +8443,21 @@ grep gate and completed in a second commit). OPENED: the implementation
 (fallback GLM): the inner translate group, four pins, the two `report`
 baselines refreshed by the lane, the evidence paired with the Awesome
 ring. OWED: opus's re-confirmation at 19:00.
+
+## The parity spec's fix round landed; its round 2 opened (15:54 by the box clock, 2026-12-06)
+
+`unify-defects-runs-anatomy` fix round (fallback lane a9665932): all 24
+applied, none declined; landed `42b73253` (design 399 lines; the ten
+MODIFIED requirements carry their base, 0 differences by a scripted
+sentence diff). JUDGEMENT CALLS ACCEPTED: H2 `TestRunReportView.vue`
+enters PAR-D (the lane's second host: read; edited only if the lane's
+props move it) and D20 rules the tab (the verb clears through the lane's
+emits, which both hosts bind); H5 the slot map replaced whole from
+`#status`; L1, L4 (`PatternEditor.vue` and `DismissSuggestionAsk.vue`
+into PAR-D), L5, L8, L11 extended; consistency folds in D9, D18, the
+delta's head requirement, tasks 0.1, 1.2, 1.5, 1.11, 2.3, the L30 scenario,
+design 10 and the proposal. THE MASTER'S RULING on the fix round's one
+observation: the grouping control's words are the standing design-system
+law's, \"Group by: None\" WITH the colon (eight sites folded; the
+improve-dashboards implementer was steered to the same words). OPENED:
+round 2's spot check (fallback). OWED: opus's re-confirmation at 19:00.
