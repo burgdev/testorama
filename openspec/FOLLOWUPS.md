@@ -7832,3 +7832,14 @@ the mechanism by symbol, all seven pins killable, ADDED is right (no
 FOLDED by the master, 26 texts (design 247 lines). LEDGER CORRECTED
 (N1): the named demo result is shape A (leaf-only on all three stages).
 OWED: its R2 (fallback); opus's re-confirmation of H1, H2, M1, M2.
+
+## Beat (2026-12-06, $T by the box clock): four implementations running
+
+Five lanes: the web follow-ups (eight commits in its clone: items 1 to 4
+done, the ratchet's debt at zero), the triage follow-ups, the dashboards'
+waves 0 and 1, the server reds (its clone cut from the tip), and the
+stage toggle's R2. No landing since the last beat; the tree clean and
+pushed; load 2.4 to 3.4 (four compiles); the demo 200; the inhibitor
+held. Opus's window reopens at 13:50: owed then, the re-confirmation of
+the four fallback spec approvals (H1's merge ruling, N1 of the triage
+spec, N1 of the dashboards, H1, H2, M1, M2 of the stage toggle).
