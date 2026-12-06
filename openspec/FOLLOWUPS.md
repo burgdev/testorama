@@ -8698,3 +8698,27 @@ tab's edge); R3 the compact trigger's label opens with "More N". The
 collapse law, the More popover, the keyboard and the drag untouched.
 SIZE: one component, three CSS rules, one label; seven pins with nine
 mutants; one baseline regeneration. OPENED: its spec review (fallback).
+
+## The donut's code review: GREEN (17:26 by the box clock, 2026-12-06)
+
+`fix-overview-donut-ring` code review R1 (fallback for sonnet, GLM; the
+record `_work/briefs/code-review-fix-overview-donut-ring.round1.md`):
+GREEN (lands): 0 fix-first, 4 LOW. GATES RE-RUN on the clone (every
+mutant restored by sha256): the two spec files 55 passed; the slice with
+the ring's callers 191 passed; six mutants each RED at its line (the
+translate removed 7, the trap on the masked group 7, the arc's pad at 0
+6, the zero filter 18, the raw-order swap 5, a literal duration 1); the
+per-path translate control green as designed; vue-tsc, eslint, the
+vocabulary gate clean. THE `cases` PAIR RULED AND VERIFIED: two clusters
+only, both themes: the ring's box (exactly 144 squared, 97 percent of the
+marked pixels) and the nav rail's Defects badge ("1" in the old baseline,
+gone in the current seed: a pre-existing seed-state drift, identical to
+the cluster the committed `report` pair already carries); the refreshed
+files are pixel-identical to a separate run's actuals: LAND THEM
+(sha256 `434a995a...` and `1bb34bff...`). F1 (verbatim-trivial): the
+change's docs name only the report pair: the master folds the three-file
+patch at the landing. F2: the landing's message says "the ring's box plus
+the nav rail's Defects badge, a seed-state drift". F3 (a micro item): the
+mask's `userSpaceOnUse` region carries no pin (a probe halving it stays
+green; the region is correct). F4 for the UI review: one sweep label names
+the screenshot's issue time. THE LANDING waits for the UI verdict (A10).
