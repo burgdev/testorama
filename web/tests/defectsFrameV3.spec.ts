@@ -303,6 +303,9 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
     // guidance sentence (the TorEmptyState chapter: what to DO next,
     // once; the UI review's P1-3: the three-sentence explainer ran six
     // lines at 390 and rides the ? sheet alone)
+    // fix-web-followups 5: the Defects page passes NO host copy, so the
+    // registry's own words stay here while the report's Defects tab says
+    // what is true of its test run
     expect(state.find('.state-title').text()).toBe('No defects yet')
     const hint = state.find('.state-hint').text()
     expect(hint).toBe('Defects appear when a suggestion is confirmed, mutes when cases are muted.')

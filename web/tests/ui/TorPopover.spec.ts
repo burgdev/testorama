@@ -496,3 +496,83 @@ describe('TorPopover — layerOf wiring', () => {
     popLayer(modal)
   })
 })
+
+// ── fix-web-followups, design 6: THE MERGED-LISTENER WARNING. A host that
+// binds the trigger slot props AND its own listener for an event the
+// primitive owns gets both merged by Vue into an array; naive-ui calls it
+// as a function and the click throws before either handler runs (the dead
+// tags menu). Dev builds warn ONCE per instance; production carries no
+// check. ────────────────────────────────────────────────────────────────
+describe('TorPopover — the merged-listener warning (fix-web-followups 6, dev builds only)', () => {
+  let warn: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    warn.mockRestore()
+  })
+
+  /** the dead tags menu's shape: `v-bind="props"` AND the host's own
+   *  listener for an event the slot props own */
+  function mountDoubled({ trigger = 'click', disabled = false, own = 'click' }: { trigger?: 'click' | 'hover-click'; disabled?: boolean; own?: 'click' | 'pointerenter' } = {}) {
+    return mount(
+      {
+        components: { TorPopover },
+        template: `
+          <div>
+            <TorPopover v-model:open="open" label="Test popover" trigger="${trigger}" :disabled="${disabled}">
+              <template #trigger="{ props }"><button v-bind="props" type="button" data-testid="pop-trigger" @${own}="own">trigger</button></template>
+              <div data-testid="pop-content">panel body</div>
+            </TorPopover>
+          </div>`,
+        data: () => ({ open: false }),
+        methods: { own() { /* the host's second handler */ } },
+      },
+      { attachTo: document.getElementById('app')! },
+    )
+  }
+
+  it('a trigger that binds the slot props AND its own @click warns ONCE, naming the event; re-renders stay silent', async () => {
+    const host = mountDoubled()
+    await settle()
+    expect(warn).toHaveBeenCalledTimes(1)
+    const text = String(warn.mock.calls[0]?.[0])
+    expect(text).toContain('"click"')
+    // the cause and the fix, named
+    expect(text).toContain('merges the two into an array')
+    expect(text).toContain('Drop the host listener')
+    // the host's trigger re-renders (the open state flips its aria wiring): no second warning
+    await host.setData({ open: true })
+    await settle()
+    await host.setData({ open: false })
+    await settle()
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('the bound props alone stay silent', async () => {
+    mountPop()
+    await settle()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('the dev flag stubbed off stays silent (production builds carry no check)', async () => {
+    vi.stubEnv('DEV', false)
+    mountDoubled()
+    await settle()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('a hover-click trigger with its own @pointerenter warns once, naming it', async () => {
+    mountDoubled({ trigger: 'hover-click', own: 'pointerenter' })
+    await settle()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('"pointerenter"')
+  })
+
+  it('a disabled popover stays silent (it binds no handler)', async () => {
+    mountDoubled({ disabled: true })
+    await settle()
+    expect(warn).not.toHaveBeenCalled()
+  })
+})

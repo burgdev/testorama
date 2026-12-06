@@ -328,8 +328,12 @@ const label = computed(() =>
 .mst-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 1px 8px;
+  /* the trigger's gap and inline padding read the same tokens the
+   * compact frame is composed of (tokens.css
+   * --tor-milestone-compact-frame): the frame and its boxes cannot
+   * drift apart (fix-web-followups, design 2) */
+  gap: var(--tor-space-1-5);
+  padding: 1px var(--tor-space-2);
   border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-xs);
   line-height: 18px;
@@ -348,13 +352,23 @@ const label = computed(() =>
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* THE SOURCE BADGE IS THE TOKEN'S WIDTH (fix-web-followups, design 2;
+ * the ui/ owner's ruling: a token in the design system): border-box,
+ * its word centred — the compact frame's calc() counts exactly this
+ * box (--tor-milestone-badge-w, sized for the wider word on both type
+ * scales the control renders at), so a wider word can never wrap the
+ * run id. */
 .mst-src {
-  padding: 0 5px;
+  box-sizing: border-box;
+  width: var(--tor-milestone-badge-w);
+  padding: 0;
+  text-align: center;
   border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-2xs);
   line-height: 16px;
   border: 1px solid var(--tor-chip-border);
   color: var(--color-text-muted);
+  white-space: nowrap;
 }
 .mst-src.manual {
   color: var(--color-nav-item-text-active);
@@ -373,22 +387,26 @@ const label = computed(() =>
  * max-content, so an ellipsis alone never yields before the break; the
  * root is COMPUTED for the break at its frame plus the floor (the basis)
  * and grows back to its natural width (max-width: max-content), its
- * trigger and name free to shrink. The frame is the control's own boxes
- * around the name (border 2, padding 16, the tag glyph 12 + gap 6, the
- * source badge 48.1 + gap 6, the caret 12 + gap 6: 108.1 with the manual
- * badge); the floor is ONE name width at every width: the smaller of the
- * measured pair, taken after the WIDEST verdict chip (the chip's width
- * follows its word: failed 52, passed and broken 60, skipped 64, unknown
- * 72, no-results 78). The real id is 80 px at every width, so at 1440 the
- * row leaves 342 - 78 - 16 - 80 - 108.1 = 59.9 px of name (at 390, 366
- * gives 83.9): 59. Measured with the "failed" chip alone the floor was 85
- * and the id added a line on every other verdict; a smaller basis costs
+ * trigger and name free to shrink. THE FRAME IS A TOKEN
+ * (fix-web-followups, design 2): --tor-milestone-compact-frame
+ * (tokens.css) is the control's own boxes around the name, composed
+ * from the ladders — two 1 px borders, two 8 px paddings, the tag glyph
+ * 12 and its gap 6, the source badge (--tor-milestone-badge-w) and its
+ * gap 6, the caret 12 and its gap 6 — never a value measured here. The
+ * floor is ONE name width at every width: the smaller of the measured
+ * pair, taken after the WIDEST verdict chip (the chip's width follows
+ * its word: failed 52, passed and broken 60, skipped 64, unknown 72,
+ * no-results 78). The real id is 80 px at every width, so at 1440 the
+ * row leaves 342 - 78 - 16 - 80 - frame px, of which the floor is the
+ * measured name width (the frame's reportHeadSubRow pin holds the sum
+ * at or under 342; a badge token that grows takes the excess off the
+ * floor). Measured with the "failed" chip alone the floor was 85 and
+ * the id added a line on every other verdict; a smaller basis costs
  * nothing on the narrower chips, the control still GROWS to the line's
  * leftover (flex-grow, max-width: max-content). */
 .mst-combo.compact {
-  --mst-compact-frame: 108.1px;
-  --mst-compact-floor: 59px;
-  flex: 1 1 calc(var(--mst-compact-frame) + var(--mst-compact-floor));
+  --mst-compact-floor: 56px;
+  flex: 1 1 calc(var(--tor-milestone-compact-frame) + var(--mst-compact-floor));
   min-width: 0;
   max-width: max-content;
 }

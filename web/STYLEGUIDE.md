@@ -18,11 +18,12 @@ every known list is empty and pinned empty by the gate's closeout block —
 a new violation fails with no list to land on, and the one standing waiver
 is a recorded ruling (S6b's L4, the anchored overlay). The audit's second
 cluster (fix-audit-cluster-2) added L21–L23 (the muted-on-fill law, the
-text-opacity ban, the var() hex-fallback ban) — they landed with the
-out-of-zone audit debt LISTED on the owning slices' known files
-(shrink-only), so those zones' lanes burn it down; see the gate's
-closeout block for the exact scope and the [audit chapter](styleguide/audit.md)
-for the laws, the waiver licence and the standing suite's tiers. The
+text-opacity ban, the var() hex-fallback ban); the debt they landed with
+is CLOSED too (fix-web-followups): every L21/L22 list is empty, with no
+allowance and no new waiver. See the gate's closeout block and the
+[audit chapter](styleguide/audit.md) for the laws, the two grammar lines
+(L21's same-element state rule, L22's letterless glyph), the waiver
+licence and the standing suite's tiers. The
 anatomy's laws (add-ui-page-anatomy, L26 to L36) run BESIDE that loop,
 never in it: scoped to the migrated views (`designLaw/migratedViews.ts`,
 a list that only grows), over each migrated view's reach (its own file

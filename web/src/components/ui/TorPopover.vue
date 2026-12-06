@@ -107,7 +107,7 @@ function onDocPointerdown(event: PointerEvent): void {
  *    own roving; they adopt this component's open/close/outside/Esc
  *    core.
  */
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { Comment, computed, Fragment, nextTick, onBeforeUnmount, ref, useId, useSlots, watch, type VNode } from 'vue'
 import { NPopover, type PopoverPlacement } from 'naive-ui'
 import {
   closeSiblings,
@@ -141,6 +141,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
+const slots = useSlots()
 
 const triggerEl = ref<HTMLElement | null>(null)
 const panelEl = ref<HTMLElement | null>(null)
@@ -401,6 +402,65 @@ function unwatchViewport(): void {
   window.visualViewport?.removeEventListener('resize', onViewportResize)
 }
 
+/** THE MERGED-LISTENER WARNING (fix-web-followups, design 6). A host that
+ *  binds the trigger slot props AND its own listener for an event the
+ *  primitive owns (the dead tags menu, fix-web-red-set's zone E) gets both
+ *  MERGED by Vue into an array; naive-ui's Popover wraps the trigger's
+ *  onClick and calls the original AS A FUNCTION, so the click throws
+ *  before either handler runs, by pointer and by keyboard. The convention
+ *  ("bind the trigger slot props verbatim", web/styleguide/TorPopover.md)
+ *  becomes structural: a dev build warns ONCE per instance, naming the
+ *  event, the cause and the fix. No repair: a host's second handler is a
+ *  defect to SEE, not to hide. Production builds carry no check. */
+let warnedMergedListener = false
+
+/** The trigger vnode AS THE HOST'S SLOT RENDERS IT (the first vnode after
+ *  naive-ui's own flatten: comments skipped, fragments unwrapped). */
+function firstTriggerVNode(nodes: VNode[]): VNode | null {
+  for (const node of nodes) {
+    if (node.type === Comment) continue
+    if (node.type === Fragment) {
+      const inner = firstTriggerVNode(node.children as VNode[])
+      if (inner) return inner
+      continue
+    }
+    return node
+  }
+  return null
+}
+
+/** THE PROBE (dev builds; the flag is read when it runs, never at module
+ *  load): the host's trigger slot is read as the trigger RENDERS (the
+ *  `probe` slot binding below returns undefined and renders nothing). Two
+ *  facts force the slot as the source: a slot may not be invoked outside
+ *  a render (Vue warns), and the mounted element carries only naive-ui's
+ *  clone, whose onClick it has already replaced by a wrapper closing over
+ *  the original. Only events the primitive ITSELF bound are inspected, so
+ *  a disabled popover (it binds no handler) never warns; one of its events
+ *  arriving as an ARRAY is a second listener merged over its own. Runs on
+ *  the trigger's first render and every re-render; a warned instance
+ *  stays silent. */
+function probeTrigger(): undefined {
+  if (!import.meta.env.DEV || warnedMergedListener) return undefined
+  const bound = triggerProps.value
+  const events = Object.keys(bound).filter((key) => key.startsWith('on'))
+  if (events.length === 0) return undefined
+  const merged = firstTriggerVNode(slots.trigger?.({ props: bound, open: props.open, pin: pin }) ?? [])?.props
+  if (!merged) return undefined
+  for (const key of events) {
+    if (!Array.isArray(merged[key])) continue
+    warnedMergedListener = true
+    const event = `${key.slice(2, 3).toLowerCase()}${key.slice(3)}`
+    console.warn(
+      `[TorPopover] This trigger binds its own "${event}" listener next to the one the trigger slot props carry. ` +
+        'Vue merges the two into an array; naive-ui calls the trigger\'s click as a function, so a merged click throws before either handler runs (a merged hover listener runs beside the primitive\'s own). ' +
+        'Drop the host listener and bind the slot props verbatim (watch the open state instead).',
+    )
+    break
+  }
+  return undefined
+}
+
 onBeforeUnmount(() => {
   clearTimeout(hoverInTimer)
   clearTimeout(hoverOutTimer)
@@ -451,6 +511,7 @@ const panelStyle = computed(() => (props.width ? { width: `min(${props.width}px,
         :props="triggerProps"
         :open="open"
         :pin="pin"
+        :probe="probeTrigger()"
       />
     </template>
     <div

@@ -1464,7 +1464,7 @@ a[role='tab'][aria-selected='true']::after {
   color: var(--color-text-primary);
 }
 .more-trigger .tor-nums {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
 }
 .primary {
@@ -1557,7 +1557,7 @@ a[role='tab'][aria-selected='true']::after {
   padding: var(--tor-space-2);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
 }
 /* the boards browser reuses the popover's .more-menu grammar; in the

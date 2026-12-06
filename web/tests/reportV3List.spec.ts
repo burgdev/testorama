@@ -60,6 +60,7 @@ const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
 await import('@/views/TestRunsView.vue')
 await import('@/views/ReportExternalView.vue')
+const RegistryLane = (await import('@/components/defects/RegistryLane.vue')).default
 
 const TESTRUN = 'l3'
 const PROJECT = 'demo'
@@ -137,7 +138,7 @@ const runGlobals = {
 /** per-mount mock options (the item-5 edge tests): a defects DELAY
  *  holds the response so a run switch can race it; the clean run
  *  answers with its own fixtures */
-let mockOpts: { defectsDelay?: number } = {}
+let mockOpts: { defectsDelay?: number; defectsEmpty?: boolean } = {}
 
 const cleanRun: TestRunDetail = {
   ...run, id: CLEAN_RUN, externalRef: 'l4c-1', title: 'Clean suite', verdict: 'passed', lifecycle: 'finished',
@@ -191,7 +192,10 @@ function mockApi() {
     if (u.includes('search-index.json')) return runRows(rid).map((r) => ({ id: r.id, name: r.name, fullName: r.fullName, labels: '' }))
     if (u.includes('/defects')) {
       if (mockOpts.defectsDelay) await new Promise((r) => setTimeout(r, mockOpts.defectsDelay))
-      return { data: rid === CLEAN_RUN ? [] : defectRows, page: { total: rid === CLEAN_RUN ? 0 : defectRows.length } }
+      // defectsEmpty: a run WITH failures whose defects answer is empty
+      // (fix-web-followups 5: none of its failures is linked to a defect)
+      const none = rid === CLEAN_RUN || !!mockOpts.defectsEmpty
+      return { data: none ? [] : defectRows, page: { total: none ? 0 : defectRows.length } }
     }
     if (u.includes('/testcases/') && u.includes('/results')) {
       return { data: [{ id: 'h1', status: 'passed', testrun: { id: rid } }], page: { total: 1 } }
@@ -542,6 +546,18 @@ describe('item 7 — settle safety (review round)', () => {
   })
 })
 
+/** fix-web-followups 5: the Defects tab's empty copy is the RUN's — the
+ *  registry takes the host's pair for its UNFILTERED empty state alone;
+ *  the registry's project-wide 'No defects yet' never reaches a tab */
+function expectDefectsEmptyCopy(w: Awaited<ReturnType<typeof mountReport>>['w'], title: string, hint: string) {
+  const panel = w.find('[data-testid="pane-panel-defects"]')
+  const state = panel.find('[data-testid="defect-lane-empty"]')
+  expect(state.exists()).toBe(true)
+  expect(state.find('.state-title').text()).toBe(title)
+  expect(state.find('.state-hint').text()).toBe(hint)
+  expect(panel.text()).not.toContain('No defects yet')
+}
+
 describe('item 2 — tab-data edges (review round)', () => {
   it('a clean run (no failures) settles the tabs: NO defects/attachments fetch, honest notes, no badges', { timeout: 15000 }, async () => {
     const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${CLEAN_RUN}/report`)
@@ -553,10 +569,10 @@ describe('item 2 — tab-data edges (review round)', () => {
     expect(w.find('[data-testid="pane-tab-defects"]').text()).not.toContain('2')
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
     await flushPromises()
-    // the pane's empty state is the registry's own (RegistryLane.vue emptyState:
-    // 'No defects yet'); the old report-local 'No failures in this run' copy retired
-    // with the one-state anatomy
-    expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('No defects yet')
+    // fix-web-followups 5: the pane's empty copy is the RUN's (the report
+    // passes it from hasFailures); the registry's project-wide 'No defects
+    // yet' never reaches a test run's tab
+    expectDefectsEmptyCopy(w, 'No defects in this test run', 'No failures in this test run.')
     await w.find('[data-testid="pane-tab-attachments"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="pane-panel-attachments"]').text()).toContain('No global attachments on this run.')
@@ -579,9 +595,40 @@ describe('item 2 — tab-data edges (review round)', () => {
     expect(w.find('[data-testid="pane-tab-defects"]').text()).not.toContain('2')
     await w.find('[data-testid="pane-tab-defects"]').trigger('click')
     await flushPromises()
-    // the pane's empty state is the registry's own (RegistryLane.vue emptyState:
-    // 'No defects yet'); the old report-local 'No failures in this run' copy retired
-    // with the one-state anatomy
-    expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('No defects yet')
+    // fix-web-followups 5: the clean run owns the copy too (the late response
+    // never lands its rows): the RUN's pair, never the registry's 'yet'
+    expectDefectsEmptyCopy(w, 'No defects in this test run', 'No failures in this test run.')
+  })
+})
+
+describe('fix-web-followups 5 — the Defects tab says what is true of THIS test run', () => {
+  it('a run WITH failures whose defects answer is empty reads the failures pair: none of its failures is linked to a defect', { timeout: 15000 }, async () => {
+    mockOpts = { defectsEmpty: true }
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3)
+    await new Promise((r) => setTimeout(r, 500)) // past the tab-data debounce
+    // the run failed: the fetch IS made (only the clean run's is skipped)
+    expect(apiMock.mock.calls.filter(([u]) => String(u).includes('/defects')).length).toBeGreaterThan(0)
+    await w.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await flushPromises()
+    expectDefectsEmptyCopy(w, 'No defects in this test run', 'None of its failures is linked to a defect.')
+  })
+
+  it('a search with no hit still reads "No matching rows": the host copy never reaches the filtered branches', { timeout: 15000 }, async () => {
+    mockOpts = { defectsEmpty: true }
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
+    onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3)
+    await new Promise((r) => setTimeout(r, 500)) // past the tab-data debounce
+    await w.find('[data-testid="pane-tab-defects"]').trigger('click')
+    await flushPromises()
+    // the lane's own search event, as its box raises it (the report binds
+    // @update:search): a miss under a search is the registry's words
+    w.findComponent(RegistryLane).vm.$emit('update:search', 'zzz-no-such-row')
+    await flushPromises()
+    const state = w.find('[data-testid="pane-panel-defects"] [data-testid="defect-lane-empty"]')
+    expect(state.exists()).toBe(true)
+    expect(state.find('.state-title').text()).toBe('No matching rows')
+    expect(state.find('.state-hint').text()).toBe('No rows match the search.')
+    expect(w.find('[data-testid="pane-panel-defects"]').text()).not.toContain('No defects in this test run')
   })
 })

@@ -1555,7 +1555,7 @@ const splitPhrase = computed(
   font-weight: 600;
 }
 .split-sub {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-min);
 }
 .split-rows {

@@ -184,6 +184,18 @@ before it is code).
   `--tor-filter-quick-h` 28 (a 28px target inside a 32px row). A component test
   gates every token type at 24 / the bar at 32 in both themes and inside
   `.tor-type-v1` (the height cannot drift back quietly).
+* **Milestone geometry** (fix-web-followups design §2): `--tor-milestone-badge-w` 52 is
+  the source badge's fixed inline size, border-box — the wider of the words "manual"
+  and "source" on both type scales the control renders at (the report's parity
+  scale at 11px and the app scale at 12px), plus the badge's former 5px side
+  paddings kept as centring slack (the badge is border-box and centred).
+  `--tor-milestone-compact-frame` is the compact combobox's FRAME, the control's
+  own boxes around the name and never a value measured in the component: two
+  1px borders, two `--tor-space-2` paddings, two `--tor-icon-xs` glyphs (the tag
+  and the caret), three `--tor-space-1-5` gaps and the badge. The name's floor
+  stays the component's own (the report head row's remainder); a spec resolves
+  the frame from this registry and holds chip + gaps + id + frame + floor at or
+  under the row's 342.
 * Spacing: 4px base → `4 6 8 12 16 20 24 32 48` (6 = the `--tor-space-1-5` half-step, fix-b2-tokens B2-11; 20 = `--tor-space-5`, the card rhythm); table row height 34 (`--tor-row-height`, up
   from 32 — 14px cells need the air); controls stay 32 (`--tor-control-h`).
 * **ONE radius scale**: `6` controls/chips/badges · `10` cards · `12` panes/report

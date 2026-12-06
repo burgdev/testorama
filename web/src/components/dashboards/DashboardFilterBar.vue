@@ -642,7 +642,7 @@ button.chip.active {
   color: var(--color-intent-primary-text);
 }
 .chip.pinned {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   border-style: dashed;
 }
 .chip.pinned .tor-mono {

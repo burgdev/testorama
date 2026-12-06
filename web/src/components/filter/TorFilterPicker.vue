@@ -561,7 +561,7 @@ onMounted(() => {
   color: var(--color-nav-item-text-active);
 }
 .tfp-navchip.dim {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 /* the list: 32px rows, sticky section heads */
 .tfp-list {

@@ -225,6 +225,29 @@
   --tor-filter-picker-row-h: var(--tor-control-h);
   --tor-filter-picker-max-h: 420px;
   --tor-filter-dialog-w: 640px;
+
+  /* MILESTONE GEOMETRY (fix-web-followups, design 2; the ui/ owner's
+   * ruling: a token in the design system, never a value measured in the
+   * component). --tor-milestone-badge-w is the source badge's fixed
+   * inline size (border-box): the wider of the words "manual" and
+   * "source" measured in both themes AND on both type scales the
+   * control renders at — the report's parity scale (.tor-type-v1, 2xs
+   * at 11px) and the app scale (12px, the unassigned lane's host) —
+   * plus the badge's former 5px side paddings kept as centring slack
+   * (the badge is border-box and centred now). --tor-milestone-compact-frame is the
+   * compact form's FRAME: the control's own boxes around the name,
+   * composed from the ladders alone — two 1px borders, two --tor-space-2
+   * paddings, two --tor-icon-xs glyphs (the tag and the caret), three
+   * --tor-space-1-5 gaps and the badge. The name's floor stays the
+   * component's own (the report head row's remainder, not a box of the
+   * control); the reportHeadSubRow pin holds chip + gaps + id + frame +
+   * floor at or under the sub row's 342, so a wider badge token takes
+   * its excess off that floor. */
+  --tor-milestone-badge-w: 52px;
+  --tor-milestone-compact-frame: calc(
+    2 * 1px + 2 * var(--tor-space-2) + 2 * var(--tor-icon-xs) +
+    3 * var(--tor-space-1-5) + var(--tor-milestone-badge-w)
+  );
   --tor-surface-card: var(--color-bg-primary);
   --tor-live-pulse: var(--tor-spring-500);
 

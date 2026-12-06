@@ -526,7 +526,7 @@ export default { name: 'CaseDescriptionCard', components: { TorSkeleton } }
   white-space: nowrap;
 }
 .lkind {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   text-transform: lowercase;
 }
 .lval {

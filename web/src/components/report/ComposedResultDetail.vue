@@ -2918,7 +2918,7 @@ button.tag-chip:hover {
 .tag-chip.more-chip {
   background: var(--color-control-bg);
   border-color: var(--color-border-default);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   cursor: default;
 }
 

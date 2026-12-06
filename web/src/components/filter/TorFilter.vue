@@ -2746,7 +2746,7 @@ defineExpose({
   color: var(--color-text-muted);
 }
 .tok-op {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-family: var(--tor-font-mono);
   font-size: var(--tor-text-2xs);
 }
@@ -2802,7 +2802,7 @@ defineExpose({
 .tok.value.emptyword {
   border-color: var(--color-border-subtle);
   background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 .tok.raw {
   border: 1px solid var(--tor-chip-border);
@@ -2904,7 +2904,6 @@ defineExpose({
   cursor: pointer;
   padding: 0;
   border-radius: var(--tor-radius-control);
-  font: inherit;
 }
 .tok-xbtn:hover {
   opacity: 1;

@@ -322,7 +322,7 @@ function toggleStep(step: ViewerStep, index: number) {
   border-radius: var(--tor-radius-control);
   border: 1px solid var(--color-border-subtle);
   background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-min);
   line-height: 16px;
   white-space: nowrap;

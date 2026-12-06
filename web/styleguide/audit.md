@@ -73,12 +73,17 @@ the count is exact in both directions (a waiver that stops matching
 fails, a match without a waiver fails). The law files stay owned by
 ONE lane at a time.
 
-**The cluster-2 debt record**: L21/L22 run corpus-wide (the law is
-the law), so the zones the cluster did not own keep their
-pre-existing violations listed on their slices' known files
-(shrink-only) — the record lives in the closeout block of
-`designSystemLaw.spec.ts` with an exactness test; the owning zones'
-lanes burn it down.
+**The cluster-2 debt is closed** (fix-web-followups): L21/L22 run
+corpus-wide (the law is the law), and every known list is empty, with
+no allowance and no new waiver. The record that once listed the
+out-of-zone debt on the slices' known files is gone with its exactness
+test: its sixteen real rules (thirteen entries) were fixed where they
+stand (muted text on a fill steps to `--color-text-secondary`), and its
+four misreads resolved by the true spelling (`.crc-segbtn.na:disabled`,
+a disabled state) or by one narrow grammar line (G1: a state fill on
+the muted rule's own element that paints its own colour; G2: a
+pseudo-element whose content has no letter and no digit draws a glyph)
+— each with its fixture pair in `designSystemLaw.fixtures.spec.ts`.
 
 ## Reading a run
 

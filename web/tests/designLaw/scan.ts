@@ -99,6 +99,18 @@ function selectorCompounds(selector: string): string[] {
     .filter((c) => c.length > 0 && !c.startsWith('@'))
 }
 
+/** one fill rule as the template arm sees it (G1, fix-web-followups
+ *  design 4): the class tokens of its LAST compound (the element that
+ *  paints), that whole compound, and whether the rule paints a colour
+ *  of its own (never the muted one, never inherit) — a state rule that
+ *  fills AND colours its element wins over the muted base rule
+ *  whenever its state class is present */
+interface FillRule {
+  tokens: string[]
+  lastCompound: string
+  paintsOwnColor: boolean
+}
+
 /** L21's template arm: walk a .vue <template> with a tag stack and
  *  collect every STATIC class that sits on a TEXT-BEARING element
  *  matching a fill rule (its own class set contains one of the fill
@@ -108,17 +120,26 @@ function selectorCompounds(selector: string): string[] {
  *  element (mustaches `{{ … }}` interpolate words — they count).
  *  Self-closing, void and comment tags handled; :class bindings are
  *  invisible (documented limit — the static class is the mapping
- *  key). */
-function templateClassesUnderFill(content: string, fillSets: string[][]): Set<string> {
+ *  key). The map is PER PLACEMENT (G1, fix-web-followups design 4):
+ *  each class maps to the fill rules that placed it — its own
+ *  element's fill rules and every fill ancestor's — never to a flat
+ *  set, so the same-element exemption is read placement by placement. */
+function templateClassesUnderFill(content: string, fillRules: FillRule[]): Map<string, FillRule[]> {
   const tpl = /<template[^>]*>([\s\S]*)<\/template>/.exec(content)?.[1]
-  const under = new Set<string>()
+  const under = new Map<string, FillRule[]>()
   if (!tpl) return under
+  const own = (classes: string[]): FillRule[] => fillRules.filter((r) => r.tokens.every((t) => classes.includes(t)))
+  const place = (c: string, rules: FillRule[]): void => {
+    if (rules.length === 0) return
+    under.set(c, [...(under.get(c) ?? []), ...rules])
+  }
   // the open-element stack as PARALLEL arrays (classes / paints-a-fill
-  // / bears-words): element state is read and written through indexes,
-  // never through object property access
+  // / bears-words / the fill ANCESTORS' rules): element state is read
+  // and written through indexes, never through object property access
   const stClasses: string[][] = []
   const stFill: boolean[] = []
   const stWords: boolean[] = []
+  const stAncestors: FillRule[][] = []
   const tagRe = /<\/?([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g
   let last = 0
   for (const m of tpl.matchAll(tagRe)) {
@@ -132,11 +153,14 @@ function templateClassesUnderFill(content: string, fillSets: string[][]): Set<st
       const classes = stClasses.pop()
       const fill = stFill.pop() ?? false
       const bearsWords = stWords.pop() ?? false
+      const ancestors = stAncestors.pop() ?? []
       if (classes) {
         // text bubbles to the parent (an ancestor of words is a
         // words-bearer too)
         if (bearsWords && stWords.length) stWords[stWords.length - 1] = true
-        if ((fill || stFill.some(Boolean)) && bearsWords) for (const c of classes) under.add(c)
+        // G1, PER PLACEMENT: the element's own fill rules and every fill
+        // ancestor's each place the class
+        if (bearsWords && (fill || ancestors.length)) for (const c of classes) place(c, [...own(classes), ...ancestors])
       }
       continue
     }
@@ -144,7 +168,7 @@ function templateClassesUnderFill(content: string, fillSets: string[][]): Set<st
     const classes = [...attrs.matchAll(/(?:^|\s)(?:v-bind:)?class\s*=\s*"([^"]*)"/g)]
       .flatMap((c) => c[1]!.split(/\s+/))
       .filter((c) => c && !c.startsWith('{') && !c.includes('{{'))
-    const fill = fillSets.some((tokens) => tokens.every((t) => classes.includes(t)))
+    const fill = fillRules.some((r) => r.tokens.every((t) => classes.includes(t)))
     const selfClosing = (m[3] ?? '') === '/' || /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(m[1]!)
     if (selfClosing) {
       // <img>/<input> carry no element children — their alt/value words
@@ -154,6 +178,12 @@ function templateClassesUnderFill(content: string, fillSets: string[][]): Set<st
     stClasses.push(classes)
     stFill.push(fill)
     stWords.push(false)
+    // this element's fill ancestors: the parent's, plus the parent's own
+    // fill rules when the parent paints a fill
+    const parent = stClasses.length > 1
+      ? [...(stAncestors[stAncestors.length - 1] ?? []), ...(stFill[stFill.length - 2] ? own(stClasses[stClasses.length - 2]!) : [])]
+      : []
+    stAncestors.push(parent)
   }
   return under
 }
@@ -701,28 +731,36 @@ export const LAW_SCANS: Record<LawId, Law> = {
   L21: (files) => {
     const FILL_BG = /background(?:-color)?\s*:\s*[^;]*var\(--color-(?:control-bg[a-z-]*|accent-bg-subtle|nav-item-bg-active[a-z-]*|status-[a-z]+-bg-subtle)\s*\)/
     const MUTED_COLOR = /(?:^|[;{])\s*color\s*:\s*var\(--color-text-muted\)\s*;/
+    /** G1 (fix-web-followups, design 4): a fill rule that paints a colour
+     *  of its own — never the muted one, never inherit */
+    const OWN_COLOR = /(?:^|[;{])\s*color\s*:\s*(?!(?:var\(--color-text-muted\)|inherit)\s*;)[^;]+;/
     /** a fill is a fill AT REST: hover/focus/active-conditional fills
      *  are transient states (outside the audit's measured class — a
      *  quarter-second hover wash is a different question than text
      *  LIVING on a fill; recorded as the grammar's line) */
     const CONDITIONAL = /:(?:hover|focus|focus-within|active|visited)\b/    /** one fill rule selector-part → its last compound's class tokens
      *  (`.tor-btn.ghost:hover` → ['tor-btn','ghost']) */
-    const fillTokenSets = (selector: string): string[][] =>
+    /** one fill rule selector-part → the template arm's FillRule (G1): its
+     *  LAST compound's class tokens, that whole compound, and whether the
+     *  rule paints a colour of its own (`.tor-btn.ghost:hover` →
+     *  ['tor-btn','ghost']) */
+    const fillRulesOf = (selector: string, body: string): FillRule[] =>
       selector
         .split(',')
-        .map((one) => {
-          const compounds = selectorCompounds(one)
-          const last = compounds[compounds.length - 1] ?? ''
-          return [...last.matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
-        })
-        .filter((tokens) => tokens.length > 0)
+        .map((one) => selectorCompounds(one)[selectorCompounds(one).length - 1] ?? '')
+        .map((last) => ({
+          tokens: [...last.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!),
+          lastCompound: last,
+          paintsOwnColor: OWN_COLOR.test(body),
+        }))
+        .filter((r) => r.tokens.length > 0)
     const out: Violation[] = []
-    // the GLOBAL sheets' fill classes (base/tokens/detail-chrome)
-    const globalFillSets: string[][] = []
+    // the GLOBAL sheets' fill rules (base/tokens/detail-chrome)
+    const globalFillRules: FillRule[] = []
       for (const g of ['web/src/styles/base.css', 'web/src/styles/tokens.css', 'web/src/styles/detail-chrome.css']) {
       const content = files.get(g)
       if (!content) continue
-      for (const b of cssBlocks(content)) if (FILL_BG.test(b.body) && !CONDITIONAL.test(b.selector)) globalFillSets.push(...fillTokenSets(b.selector))
+      for (const b of cssBlocks(content)) if (FILL_BG.test(b.body) && !CONDITIONAL.test(b.selector)) globalFillRules.push(...fillRulesOf(b.selector, b.body))
     }
     for (const [file, content] of files) {
       if (!src(file) || !(isVue(file) || isCss(file))) continue
@@ -730,12 +768,12 @@ export const LAW_SCANS: Record<LawId, Law> = {
       if (!blocks.length) continue
       const lines = content.split('\n')
       // arm 1: same-block
-      const ownFillSets: string[][] = []
+      const ownFillRules: FillRule[] = []
       for (const b of blocks) {
         if (FILL_BG.test(b.body) && MUTED_COLOR.test(b.body) && !/:disabled|aria-disabled|\.disabled\b/.test(b.selector)) {
           if (!lineIsWaived(lines, b.line, 'L21')) out.push({ file, line: b.line, text: b.selector.trim() })
         }
-        if (FILL_BG.test(b.body) && !CONDITIONAL.test(b.selector)) ownFillSets.push(...fillTokenSets(b.selector))
+        if (FILL_BG.test(b.body) && !CONDITIONAL.test(b.selector)) ownFillRules.push(...fillRulesOf(b.selector, b.body))
       }
       // arm 2: compound-descendant
       const fillCompounds = new Set<string>()
@@ -749,7 +787,7 @@ export const LAW_SCANS: Record<LawId, Law> = {
       }
       // arm 3: the template map (vue only) — classes that sit inside
       // (or on) an element matching ANY fill rule
-      const classesUnderFill = isVue(file) ? templateClassesUnderFill(content, [...ownFillSets, ...globalFillSets]) : new Set<string>()
+      const classesUnderFill = isVue(file) ? templateClassesUnderFill(content, [...ownFillRules, ...globalFillRules]) : new Map<string, FillRule[]>()
       for (const b of blocks) {
         if (!MUTED_COLOR.test(b.body)) continue
         if (lineIsWaived(lines, b.line, 'L21')) continue
@@ -767,7 +805,32 @@ export const LAW_SCANS: Record<LawId, Law> = {
           continue
         }
         const primary = under[under.length - 1]?.match(/\.([a-zA-Z0-9_-]+)/)?.[1]
-        if (primary && classesUnderFill.has(primary)) {
+        const placements = primary ? classesUnderFill.get(primary) ?? [] : []
+        // G1 (fix-web-followups, design 4), PER PLACEMENT: a placement
+        // through a fill rule ON THE SAME ELEMENT — its last compound
+        // carries the muted rule's primary class plus at least one more
+        // class — that paints a colour of its own is withdrawn: the more
+        // specific rule's colour wins on that element whenever the state
+        // class is present, and without it the element is not filled. The
+        // exemption needs EVERY placement (one under a fill ANCESTOR, or
+        // under a same-element rule with no colour of its own, keeps the
+        // hit), and it is WITHDRAWN when another rule of the file paints
+        // muted text on a selector whose last compound carries the fill
+        // rule's whole compound (a later or more specific rule would win,
+        // and paint muted on the fill).
+        const exempt = (r: FillRule): boolean => {
+          const classes = [...r.lastCompound.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
+          if (!classes.includes(primary ?? '') || classes.length < 2 || !r.paintsOwnColor) return false
+          return !blocks.some((o) =>
+            o !== b && MUTED_COLOR.test(o.body) &&
+            o.selector.split(',').some((one) => {
+              const last = selectorCompounds(one).pop() ?? ''
+              const own = [...last.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
+              return classes.every((c) => own.includes(c))
+            }),
+          )
+        }
+        if (placements.length && !placements.every(exempt)) {
           out.push({ file, line: b.line, text: `${b.selector.trim()} (muted inside a fill element)` })
         }
       }
@@ -796,6 +859,14 @@ export const LAW_SCANS: Record<LawId, Law> = {
         if (/opacity\s*:\s*0\s*;/.test(b.body)) continue // fully hidden: presence, not quietness
         if (!FONTISH.test(b.body)) continue
         if (/:disabled|aria-disabled|\.disabled/.test(b.selector)) continue
+        // G2 (fix-web-followups, design 4): a pseudo-element whose content
+        // is a quoted string with no letter and no digit — of ANY script, so
+        // prose in a non-Latin script never reads as a glyph — draws a
+        // GLYPH, not text: outside the text law. A word still flags.
+        if (/::?(?:before|after)\b/.test(b.selector)) {
+          const quoted = /(?:^|[;{])\s*content\s*:\s*(['"])(.*?)\1\s*;/.exec(b.body)
+          if (quoted && !/[\p{L}\p{N}]/u.test(quoted[2]!)) continue
+        }
         if (!lineIsWaived(lines, b.line, 'L22')) out.push({ file, line: b.line, text: b.selector.trim() })
       }
     }

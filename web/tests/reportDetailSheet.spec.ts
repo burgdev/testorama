@@ -516,12 +516,13 @@ describe('the Overview sheet (§2.4: the Overview button opens the sheet too)', 
     w.unmount()
   })
 
-  // QUARANTINE (openspec fix-web-red-set, appendix row 197; re-quarantined as a PRODUCT RED by task 8's zone E lane):
-  // the form below RUNS the test and FAILS the run when it passes.
-  // Reason: AssertionError: expected '' to be '#ra': a leaf selected under the open #summary sheet pushes #ra and watch(selected) (TestRunReportView.vue, the sheet-posture block) then REPLACES the hash from the stale parsedHash (summaryReportHash(false, ...) = ''), so the replace wins and the selection is lost; the route's NAV trace reads '#summary -> #ra' then '#summary -> '', product race in the report's view
-  // Owner: report-sheet-summary-race (a ledger entry the master opens: the report has no anatomy lane left, design 6.3; the fix is TestRunReportView.vue watch(selected), which must write from the post-navigation hash)
-  // Lift: delete this annotation the moment the test passes.
-  it.fails('a selection TAKES the sheet over (the hash is the truth; the overview flag folds away)', async () => {
+  // fix-web-followups, design 1 (the ledger's report-sheet-summary-race,
+  // lifted): a leaf picked under the open #summary sheet keeps its
+  // selection. The fold is the ROUTE's business: the summary segment
+  // folds away only when the route itself carries a rid AND the flag,
+  // never from the `selected` ref (a write decided on the ref read the
+  // previous hash and its replace superseded the selection's push).
+  it('a selection TAKES the sheet over (the hash is the truth; the overview flag folds away)', async () => {
     stubTiers(true, false)
     const { w, router } = await mountReport(RUNS_LIST)
     await w.find('[data-testid="report-overview-btn"]').trigger('click')
@@ -531,6 +532,62 @@ describe('the Overview sheet (§2.4: the Overview button opens the sheet too)', 
     await settle()
     expect(router.currentRoute.value.hash).toBe('#ra')
     expect(sheet()?.querySelector('.rp-detail-body')).toBeTruthy()
+    w.unmount()
+  })
+
+  // THE HISTORY RULING (design 1): the selection PUSHES over the sheet,
+  // as every open does — Back from the detail reopens the run-summary
+  // sheet on its own entry, a second Back lands on the bare report, and
+  // no entry repeats (the dead step the race left is gone)
+  it('Back from a selection under the sheet reopens the overview sheet, and a second Back closes it', async () => {
+    stubTiers(true, false)
+    const { w, router } = await mountReport(RUNS_LIST)
+    await w.find('[data-testid="report-overview-btn"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#summary')
+    await clickFirstLeaf(w)
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#ra')
+
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#summary')
+    expect(sheet()?.getAttribute('aria-label')).toBe('Run overview')
+    expect(sheet()?.querySelector('[data-testid="report-overview-pane"]')).toBeTruthy()
+    expect(sheet()?.querySelector('.rp-detail-body')).toBeFalsy()
+
+    router.back()
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('')
+    await vi.waitFor(() => expect(closed()).toBe(true))
+    w.unmount()
+  })
+
+  // THE HAND-MADE LINK (design 1): `#<rid>&summary` is a shape no write
+  // of the report produces; the route settles on the selection's
+  // canonical hash by ONE replace — the history's length is unchanged
+  // by the fold (a push would stack a second entry under the reader)
+  it('a hand-made #<rid>&summary link settles on #<rid> by a replace (the history length unchanged)', async () => {
+    stubTiers(true, false)
+    const history = createMemoryHistory()
+    const pushes = vi.spyOn(history, 'push')
+    const replaces = vi.spyOn(history, 'replace')
+    const router = createRouter({ history, routes })
+    await router.push(RUNS_LIST)
+    await router.push(`${REPORT}#ra&summary`)
+    // the history's length BEFORE the view mounts: the router's own two
+    // entries (its first is a replace of the memory history's start)
+    const pushesBeforeMount = pushes.mock.calls.length
+    const replacesBeforeMount = replaces.mock.calls.length
+    const View = (await import('@/views/TestRunReportView.vue')).default
+    const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+    wrapper = w
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    expect(sheet()?.querySelector('.rp-detail-body')).toBeTruthy()
+    // the fold: exactly one replace, to the canonical hash, and no push
+    expect(replaces.mock.calls.length).toBe(replacesBeforeMount + 1)
+    expect(pushes.mock.calls.length).toBe(pushesBeforeMount)
     w.unmount()
   })
 })

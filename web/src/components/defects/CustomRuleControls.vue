@@ -189,7 +189,7 @@ const modes: { key: CustomPatternMode; label: string; title: string }[] = [
   color: var(--color-intent-primary-text);
 }
 /* the standalone's UNSET state: neither option pressed, both quiet */
-.crc-segbtn.na {
+.crc-segbtn.na:disabled {
   color: var(--color-text-muted);
   font-style: italic;
 }

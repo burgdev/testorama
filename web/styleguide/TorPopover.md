@@ -64,7 +64,11 @@ mode's own event handlers. The default slot is the panel content.
 ## Do / don't
 
 - **Do**: bind the trigger slot props verbatim —
-  `<button v-bind="props" type="button">`.
+  `<button v-bind="props" type="button">`. Never add your own
+  `@click` beside them (or `@pointerenter` on a hover-click trigger):
+  Vue merges the two into an array and naive-ui calls it as a
+  function, so the click throws before either handler runs. A dev
+  build warns once per popover; watch the open state instead.
 - **Do**: give every panel a `label` (its `aria-label`).
 - **Don't**: add your own Esc handler (L15), your own document
   pointerdown listener (L4), or your own keyframes (L12).

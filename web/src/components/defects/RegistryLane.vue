@@ -107,6 +107,13 @@ const props = defineProps<{
   cat: string
   /** R6: the Override quick filter (on = only override-matched rows) */
   override: boolean
+  /** THE HOST'S EMPTY COPY (fix-web-followups, design 5): an optional
+   *  (title, hint) pair for the UNFILTERED empty state alone. The report
+   *  passes what is true of ITS test run; the Defects page passes nothing
+   *  and keeps the registry's words. The filtered-miss branches are never
+   *  the host's: a search that finds nothing reads "No matching rows"
+   *  on every host. */
+  emptyCopy?: { title: string; hint: string }
   sortKey: RegistrySortKey
   sortDir: 'asc' | 'desc'
   selectedIds: Set<string>
@@ -734,7 +741,9 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
   const via = `${props.search ? ' the search' : ''}${props.filter ? ' the filter' : ''}` || ' the filters'
   if (!props.chips.size) {
     if (!props.search && !props.filter && !props.cat && !props.override)
-      return {
+      // the host's pair, when it gave one (the report: what is true of its
+      // run); else the registry's own, project-wide words (the Defects page)
+      return props.emptyCopy ?? {
         title: 'No defects yet',
         hint: 'Defects appear when a suggestion is confirmed, mutes when cases are muted.',
       }

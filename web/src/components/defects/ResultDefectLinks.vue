@@ -716,7 +716,7 @@ async function detach(link: ResultDefectLink) {
 }
 .rdl-meta {
   flex: none;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-min);
   white-space: nowrap;
 }

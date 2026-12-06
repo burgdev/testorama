@@ -616,7 +616,10 @@ func siblingMethodBefore(toks []token, idx int) (string, bool) {
 	for j := idx - 1; j >= 0 && j >= idx-12; j-- {
 		tk := toks[j]
 		if tk.kind == tokLiteral {
-			if strings.Contains(tk.text, "/api/v1") {
+			// An earlier call site is an earlier PATH literal (pathLiteral's
+			// predicate, fix-web-followups design 7): a prose field quoting
+			// a URL between `method:` and `path:` does not end the scan.
+			if _, _, ok := pathLiteral(tk.lit); ok {
 				return "", false // an earlier call site owns this span
 			}
 			if httpVerbs[strings.ToUpper(tk.text)] {
@@ -728,7 +731,11 @@ func usesFromTokens(toks []token, baseLine int, src, file string) []uiUse {
 		for j := idx + 1; j < len(toks) && j < idx+400; j++ {
 			nx := toks[j]
 			if nx.kind == tokLiteral {
-				if strings.Contains(nx.text, "/api/v1") {
+				// The next call site is the next PATH literal (pathLiteral's
+				// own predicate, fix-web-followups design 7): a prose string that
+				// merely QUOTES a URL inside this call's option span does not
+				// end the walk before the verb that follows it.
+				if _, _, ok := pathLiteral(nx.lit); ok {
 					break // next call site owns what follows
 				}
 				if httpVerbs[strings.ToUpper(nx.text)] {
@@ -1105,6 +1112,25 @@ func TestExtractFromFileSyntheticSources(t *testing.T) {
 			file: "synthetic.ts",
 			src:  "export const driftProbe = () => fetch('/api/v1/never/shipped/endpoint');\n",
 			want: []wantUse{{method: "GET", shape: "api/v1/never/shipped/endpoint", line: 1}},
+		},
+		{
+			// fix-web-followups, design 7 (d): a prose string quoting a URL
+			// inside the call's option span does not end the forward walk
+			// before the verb.
+			name: "a prose string quoting a URL before method: reads the verb (the forward walk ends only at a path literal)",
+			file: "synthetic.ts",
+			src: "export const ping = () =>\n" +
+				"  api('/api/v1/things', { note: 'the old client called /api/v1/things/legacy', method: 'POST' });\n",
+			want: []wantUse{{method: "POST", shape: "api/v1/things", line: 2}},
+		},
+		{
+			// fix-web-followups, design 7 (e): the same shape inside a
+			// request object, between `method:` and `path:`.
+			name: "a request object with method:, a prose field quoting a URL, then path: reads the verb (the backward scan ends only at a path literal)",
+			file: "synthetic.ts",
+			src: "export const defer = () =>\n" +
+				"  api({ method: 'POST', hint: 'see /api/v1/docs for the shape', path: `/api/v1/jobs` });\n",
+			want: []wantUse{{method: "POST", shape: "api/v1/jobs", line: 2}},
 		},
 	}
 	keyOf := func(u wantUse) string { return u.method + " " + u.shape }

@@ -1469,7 +1469,7 @@ onBeforeUnmount(() => loadSeq++)
   border-color: var(--color-border-default);
 }
 .live-pill.paused {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 .live-pill:hover:not(:disabled) {
   background: var(--color-control-bg-hover);

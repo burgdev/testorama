@@ -21,6 +21,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -202,7 +204,7 @@ describe('the compact milestone control (design 5 RULING E1, the master\'s zone 
   })
 })
 
-describe('the compact floor follows the WIDEST verdict chip (fix round 1, design 5)', () => {
+describe('the compact floor follows the WIDEST verdict chip (fix round 1, design 5); the frame is a token (fix-web-followups, design 2)', () => {
   /** the status chip's width follows its word (measured live: failed 52,
    *  passed and broken 60, skipped 64, unknown 72, no results 76 measured,
    *  78 by the code review: the constant keeps the larger) */
@@ -211,13 +213,72 @@ describe('the compact floor follows the WIDEST verdict chip (fix round 1, design
   const GAPS = 16
   const ROW_1440 = 342
 
-  it('the floor leaves the widest chip, the id and the frame their room in the 342 px row at 1440', async () => {
+  /** tokens.css as text: vitest empties every stylesheet import, `?raw`
+   *  included, so the registry is read from disk (the design-law gate's
+   *  own pattern) */
+  const tokensCss = () => readFileSync(join(import.meta.dirname, '..', 'src', 'styles', 'tokens.css'), 'utf8')
+
+  /** resolve a px token from tokens.css: a px literal, or ONE calc()
+   *  whose terms are each `Xpx`, `N * Xpx`, `N * var(--x)` or `var(--x)`,
+   *  every reference resolved from its OWN declaration (the first in
+   *  the file: the ladders live in :root alone) — the frame is read
+   *  through the registry, never as a literal out of the component */
+  function resolvePx(tokens: string, name: string): number {
+    const decl = new RegExp(`^\\s*--${name}\\s*:\\s*([^;]+);`, 'm').exec(tokens)
+    expect(decl, `tokens.css declares --${name}`).toBeTruthy()
+    const value = decl![1]!.replace(/\s+/g, ' ').trim()
+    const literal = /^([\d.]+)px$/.exec(value)
+    if (literal) return Number(literal[1])
+    const calc = /^calc\((.+)\)$/.exec(value)
+    expect(calc, `--${name} is a px literal or one calc() of them (got "${value}")`).toBeTruthy()
+    return calc![1]!.split('+').reduce((sum, raw) => {
+      const term = raw.trim()
+      const scaled = /^(\d+(?:\.\d+)?)\s*\*\s*var\(--([\w-]+)\)$/.exec(term)
+      const ref = /^var\(--([\w-]+)\)$/.exec(term)
+      // `2 * 1px` (the borders) scales a literal by an optional factor
+      const px = /^(?:(\d+(?:\.\d+)?)\s*\*\s*)?(\d+(?:\.\d+)?)px$/.exec(term)
+      if (scaled) return sum + Number(scaled[1]) * resolvePx(tokens, scaled[2]!)
+      if (ref) return sum + resolvePx(tokens, ref[1]!)
+      if (px) return sum + Number(px[1] ?? 1) * Number(px[2])
+      throw new Error(`--${name}: an unresolvable calc() term "${term}"`)
+    }, 0)
+  }
+
+  it('the floor leaves the widest chip, the id and the FRAME TOKEN their room in the 342 px row at 1440', async () => {
     const css = (await import('@/components/milestones/MilestoneCombobox.vue?raw')).default as string
+    const tokens = tokensCss()
     const floor = Number(/--mst-compact-floor:\s*([\d.]+)px/.exec(css)?.[1])
-    const frame = Number(/--mst-compact-frame:\s*([\d.]+)px/.exec(css)?.[1])
+    // the frame is RESOLVED from tokens.css (the calc's terms from their
+    // own declarations), never read as a literal out of the component
+    const frame = resolvePx(tokens, 'tor-milestone-compact-frame')
     expect(Number.isFinite(floor) && Number.isFinite(frame)).toBe(true)
     // the id never adds a line (E1) for ANY verdict word: the basis of the
     // control (frame + floor) plus the widest chip, the id and the gaps fits
     expect(WIDEST_CHIP + GAPS + ID + frame + floor).toBeLessThanOrEqual(ROW_1440)
+  })
+
+  it('the frame is composed of the ladders and the badge token, and the component carries no px literal for it', async () => {
+    const css = (await import('@/components/milestones/MilestoneCombobox.vue?raw')).default as string
+    const tokens = tokensCss()
+    // the frame's parts, each through its own ladder declaration: two
+    // 1px borders, two --tor-space-2 paddings, two --tor-icon-xs glyphs,
+    // three --tor-space-1-5 gaps and the badge token
+    expect(resolvePx(tokens, 'tor-milestone-compact-frame')).toBe(
+      2 * 1 + 2 * resolvePx(tokens, 'tor-space-2') + 2 * resolvePx(tokens, 'tor-icon-xs')
+        + 3 * resolvePx(tokens, 'tor-space-1-5') + resolvePx(tokens, 'tor-milestone-badge-w'),
+    )
+    // the component declares no frame of its own and its basis reads the token
+    expect(css).not.toMatch(/--mst-compact-frame\s*:/)
+    expect(css).toMatch(/flex:\s*1 1 calc\(var\(--tor-milestone-compact-frame\) \+ var\(--mst-compact-floor\)\)/)
+    // the badge IS the token's width: border-box, centred, no padding of its own
+    const badge = /\.mst-src\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(badge).toMatch(/width:\s*var\(--tor-milestone-badge-w\)/)
+    expect(badge).toMatch(/box-sizing:\s*border-box/)
+    expect(badge).toMatch(/text-align:\s*center/)
+    expect(badge).not.toMatch(/padding:\s*0\s+[\d.]+px/)
+    // the trigger's gap and inline padding read the same tokens
+    const trigger = /\.mst-trigger\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(trigger).toMatch(/gap:\s*var\(--tor-space-1-5\)/)
+    expect(trigger).toMatch(/padding:\s*1px var\(--tor-space-2\)/)
   })
 })

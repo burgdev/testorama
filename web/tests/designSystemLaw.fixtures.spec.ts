@@ -303,6 +303,28 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     expectClean('L21', files)
   })
 
+  it('L21: the template arm — G1 (fix-web-followups 4): a state fill ON the muted rule\'s own element that paints its own colour exempts that placement; a child under the fill, a state rule with no colour of its own, a second muted rule on the state compound, and the class bare under another fill each keep the hit', () => {
+    const doc = (body: string, css: string): string => ['<template>', body, '</template>', '<style>', css, '</style>'].join('\n')
+    const base = '.dstate { color: var(--color-text-muted); }'
+    const state = '.dstate.pinned { background: var(--color-accent-bg-subtle); color: var(--color-intent-primary-text); }'
+    const well = '.well { background: var(--color-control-bg); }'
+    const pinned = '<span class="dstate pinned">Pinned words</span>'
+    const hits = (body: string, css: string): number => runLaw('L21', pair(doc(body, css), '')).length
+    // EXEMPT (the CaseDescriptionCard shape): the only placement is the
+    // same element's state rule, which paints its own colour when it fills
+    expect(hits(pinned, `${base}\n${state}`)).toBe(0)
+    // NEAR 1: a muted element under ANOTHER element's fill
+    expect(hits(`<div class="well">${pinned}</div>`, `${base}\n${state}\n${well}`)).toBe(1)
+    // NEAR 2: the state rule fills but paints no colour of its own: the
+    // muted base would paint on the fill
+    expect(hits(pinned, `${base}\n.dstate.pinned { background: var(--color-accent-bg-subtle); }`)).toBe(1)
+    // NEAR 3: a second muted rule on the state rule's own compound would
+    // win there: the exemption is withdrawn
+    expect(hits(pinned, `${base}\n${state}\n.dstate.pinned.is-editing { color: var(--color-text-muted); }`)).toBe(1)
+    // NEAR 4: the class also sits bare under another filled element
+    expect(hits(`${pinned}\n<div class="well"><span class="dstate">Bare words</span></div>`, `${base}\n${state}\n${well}`)).toBe(1)
+  })
+
   it('L22: the text-opacity ban (quieter text picks a token)', () => {
     const violating = [
       // the pattern class the audit found: an em hint at 0.7
@@ -323,6 +345,27 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     const files = pair(violating, clean)
     const hits = runLaw('L22', files)
     expect(hits.length).toBe(2)
+    expectClean('L22', files)
+  })
+
+  it('L22: G2 (fix-web-followups 4) — a pseudo-element whose content has no letter and no digit draws a glyph, outside the text law; a word, in any script, or a digit still flags', () => {
+    const files = new Map<string, string>([
+      [V, [
+        // a word behind an opacity: text made quieter
+        `.note::before {\n  content: 'Note';\n  font-size: var(--tor-text-xs);\n  opacity: 0.7;\n}`,
+        // letters of ANY script are a word, never a glyph
+        `.hint::after {\n  content: '注意';\n  font-size: var(--tor-text-xs);\n  opacity: 0.7;\n}`,
+        // a digit is text too
+        `.count::before {\n  content: '7';\n  font-size: var(--tor-text-xs);\n  opacity: 0.7;\n}`,
+      ].join('\n')],
+      [C, [
+        // a decorative emoji glyph, grayscaled (the torMarkdown shape)
+        `.tor-md-imagelink::before {\n  content: '🖼';\n  font-size: var(--tor-text-xs);\n  filter: grayscale(1);\n  opacity: 0.7;\n}`,
+        // a punctuation-only separator
+        `.sep::before {\n  content: '·';\n  font-size: var(--tor-text-xs);\n  opacity: 0.7;\n}`,
+      ].join('\n')],
+    ])
+    expect(runLaw('L22', files).length).toBe(3)
     expectClean('L22', files)
   })
 

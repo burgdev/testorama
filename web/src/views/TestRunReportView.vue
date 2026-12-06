@@ -295,6 +295,22 @@ const hasFailures = computed(() => {
   return !!c && (c.failed > 0 || c.broken > 0)
 })
 
+/** THE DEFECTS TAB'S EMPTY COPY (fix-web-followups, design 5): the tab
+ *  says what is true of THIS test run, never the registry's project-wide
+ *  "No defects yet" (the "yet" promises defects to a finished clean run).
+ *  Decided by the run's own counters: the clean run's fetch is skipped, so
+ *  no request is made for it. The registry takes the pair for its
+ *  UNFILTERED empty state alone (a search or a filter that finds nothing
+ *  still reads "No matching rows"). The empty tab is reached only when
+ *  BOTH feeds are empty (the run's defect rows AND its open suggestions),
+ *  so nothing waits in the queue for these failures: the hint states the
+ *  fact the empty tab proves. */
+const defectsEmptyCopy = computed(() =>
+  hasFailures.value
+    ? { title: 'No defects in this test run', hint: 'None of its failures is linked to a defect.' }
+    : { title: 'No defects in this test run', hint: 'No failures in this test run.' },
+)
+
 /** milestone assignment changed server-side (the combobox's write):
  *  the refetch carries the fresh assignment + its source back — a
  *  clear re-derives, so the server's answer is the truth to show */
@@ -707,9 +723,23 @@ function clearSelection() {
 // (history dots, same-run history rows) change route.hash without any
 // hashchange event — this watcher is the one source of truth. The
 // selected.id guard stops the echo of our own router.replace.
+//
+// THE FOLD (fix-web-followups, design 1): a route carrying BOTH a rid
+// and the summary segment — a hand-made `#<rid>&summary` link; no
+// write of the report produces it — settles on the selection's
+// canonical hash by ONE replace. The fold reads the ROUTE here, after
+// its navigation settled, and never the `selected` ref: the old
+// `watch(selected)` fold ran between a selection's synchronous ref
+// write and its pending push, read the PREVIOUS hash (`#summary`, no
+// rid) and its replace superseded the push — the selection was lost
+// and the history kept two identical bare-report entries (a dead
+// Back). The watcher fires on CHANGE, so onMounted runs the fold once
+// for a link that is the route at setup.
 watch(
   () => route.hash,
-  () => onHashChange(),
+  () => {
+    if (!foldSummarySegment()) onHashChange()
+  },
 )
 
 // ── THE SHEET POSTURE (fable Block 0 R3, §2.3/§2.4 the report row) ──
@@ -728,12 +758,20 @@ const sheetOpen = computed(
   () => !wide.value && (!!selected.value || selectLoading.value || selectMissing.value || summarySheet.value),
 )
 
-/** a selection arriving under an open summary sheet takes the sheet
- *  over (the hash is the truth; the summary segment drops from the
- *  selection's own canonical write) */
-watch(selected, (s) => {
-  if (s && summarySheet.value) writeReportHash(summaryReportHash(false, parsedHash.value), 'replace')
-})
+/** the summary segment folds away when the ROUTE carries a rid AND the
+ *  flag (a hand-made link): one replace to the same hash without the
+ *  segment. A selection under the sheet never needs it — its own
+ *  canonical push (`selectionReportHash`) drops the segment — and the
+ *  selection PUSHES over the sheet (the back law: Back from the detail
+ *  reopens the run-summary sheet, a second Back lands on the bare
+ *  report). Returns true when it replaced: the replace re-fires the
+ *  hash watcher, which resolves the rid. */
+function foldSummarySegment(): boolean {
+  const { rid, tab, summary } = parsedHash.value
+  if (!rid || !summary) return false
+  writeReportHash(selectionReportHash(rid, tab), 'replace')
+  return true
+}
 
 const sheetTitle = computed(() =>
   selected.value || selectLoading.value || selectMissing.value
@@ -3101,6 +3139,10 @@ watch(resultsWire, (now, before) => {
 onMounted(() => {
   mountTotal += 1
   mountN.value = String(mountTotal)
+  // the fold's mount run (fix-web-followups, design 1): the hash
+  // watcher fires on change, and a hand-made `#<rid>&summary` link is
+  // the route at setup
+  foldSummarySegment()
   // ITEM 3: tab re-focus re-checks a finished run immediately (the
   // user's "on tab in view again")
   document.addEventListener('visibilitychange', onVisibilityChange)
@@ -4442,6 +4484,7 @@ const durationText = computed(() => {
                 :filter-error="defectsFilterError"
                 :cat="defectCat"
                 :override="defectMatch === 'override'"
+                :empty-copy="defectsEmptyCopy"
                 :sort-key="defectSortKey"
                 :sort-dir="defectSortDir"
                 :selected-ids="defectSelectedIds"

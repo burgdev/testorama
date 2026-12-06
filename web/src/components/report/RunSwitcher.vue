@@ -660,7 +660,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 /* (the S6 fix round) no private focus rules: base.css's global
  * :focus-visible ring is the input's indicator — the old wrapper's

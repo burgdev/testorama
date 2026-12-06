@@ -499,6 +499,62 @@ describe('CustomPatternEditor (the light customs editor)', () => {
     expect(w.emitted('open-existing')).toEqual([['cpt_01TESTTESTTESTTESTOTH']])
   })
 
+  // ── fix-web-followups, design 3 (THE REFUSED SAVE): the dedup 409 disarms
+  // the strip whose verb held focus; that verb unmounts with the strip and
+  // focus fell to the body (met by the micro's shot run, never fixed). It
+  // lands on the error's own verb when the refusal named the existing row,
+  // else on the message field ──────────────────────────────────────────
+  function dedupRefusal(existingId: string) {
+    apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path.endsWith('/custom-patterns/preview') && opts?.method === 'POST')
+        return Promise.resolve(narrowBreadth())
+      if (path.endsWith('/custom-patterns') && opts?.method === 'POST')
+        return Promise.reject(
+          new ApiError(409, 'conflict', `an active custom pattern with this regex pair already exists${existingId ? ` (${existingId})` : ''}`),
+        )
+      return Promise.resolve({ data: row() })
+    })
+  }
+
+  /** a save CONFIRMED under the armed strip: its ok verb holds focus when
+   *  the reader confirms it (the strip's verb, not the commit verb) */
+  async function confirmedSave(w: Awaited<ReturnType<typeof mountEditor>>) {
+    await w.find('[data-testid="custom-pattern-msg-input"]').setValue('(?i)dup')
+    await w.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    const ok = w.find('[data-testid="custom-pattern-save-confirm-ok"]')
+    expect(ok.exists()).toBe(true)
+    ;(ok.element as HTMLButtonElement).focus()
+    expect(document.activeElement).toBe(ok.element)
+    await ok.trigger('click')
+    await flushPromises()
+  }
+
+  it('fix-web-followups 3: a save confirmed under the armed strip and refused by the dedup 409 that names the row lands focus on the error’s own verb (never the body)', async () => {
+    dedupRefusal('cpt_01TESTTESTTESTTESTOTH')
+    const w = await mountEditor(null)
+    await confirmedSave(w)
+    // the armed confirm RESOLVED under the error: the verb the reader pressed is gone
+    expect(w.find('[data-testid="custom-pattern-save-confirm"]').exists()).toBe(false)
+    const verb = w.find('[data-testid="custom-pattern-dedup"] button')
+    expect(verb.exists()).toBe(true)
+    expect(verb.text()).toBe('Show the existing pattern')
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toBe(verb.element)
+    w.unmount()
+  })
+
+  it('fix-web-followups 3: the same refusal carrying NO row id lands focus on the message field (never the body)', async () => {
+    dedupRefusal('')
+    const w = await mountEditor(null)
+    await confirmedSave(w)
+    expect(w.find('[data-testid="custom-pattern-dedup"]').exists()).toBe(false)
+    expect(w.find('[data-testid="custom-pattern-error"]').exists()).toBe(true)
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toBe(w.find('[data-testid="custom-pattern-msg-input"]').element)
+    w.unmount()
+  })
+
   it('an edit PATCHes the row with the 2×2 and carries the reference chip', async () => {
     apiMock.mockResolvedValue({ data: row() })
     const w = await mountEditor(row({ targetDefectId: 'dfc_01M7XRVC02DRKHN6N2J471Q0NB', targetTitle: 'Checkout declines', standalone: false, autoMerge: false, mode: 'supplement' }))
@@ -706,7 +762,7 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     await flushPromises()
   }
 
-  function mountSection(rows: CustomPattern[], opts: { profile?: Record<string, unknown>; accept?: () => unknown; acceptGone?: boolean; broad?: boolean; create?: CustomPattern } = {}) {
+  function mountSection(rows: CustomPattern[], opts: { profile?: Record<string, unknown>; accept?: () => unknown; acceptGone?: boolean; broad?: boolean; create?: CustomPattern; createHidden?: boolean } = {}) {
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore()
@@ -761,7 +817,9 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
       // answer names (the list re-read lists it)
       if (path.endsWith('/custom-patterns') && method === 'POST') {
         const made = opts.create ?? row()
-        state.push(made)
+        // a create the next read does NOT list (the re-read answers without
+        // the created row: fix-web-followups 3's else-New pin)
+        if (!opts.createHidden) state.push(made)
         return Promise.resolve({ data: made })
       }
       return Promise.resolve({ data: {} })
@@ -1527,6 +1585,87 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
       'custom-patterns-row-cpt_01RVK0000000000000000000000',
       'custom-patterns-row-cpt_01RVK1000000000000000000000',
     ])
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  // ── fix-web-followups, design 3 (the micro's QUEUED PINS: the fallback
+  // review of record's four survivors). Each return below is correct today,
+  // and no assertion killed an explicit no-reveal on its line: each pin
+  // asserts the reveal itself — scrollIntoView ONCE, { block: 'nearest' },
+  // on the element that holds focus (the `, false` mutant reds its own pin
+  // and no other) ───────────────────────────────────────────────────────
+  /** read INSIDE a test: the before-each installs a fresh stub per test */
+  const revealSpy = () => Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>
+  function revealed(el: Element, label: string): void {
+    const spy = revealSpy()
+    expect(document.activeElement, label).toBe(el)
+    expect(spy, label).toHaveBeenCalledTimes(1)
+    expect(spy, label).toHaveBeenLastCalledWith({ block: 'nearest' })
+    expect(spy.mock.instances[0], label).toBe(el)
+  }
+
+  it('fix-web-followups 3 (pin a): a landed create whose re-read renders no Edit for it (the list answers WITHOUT the created row) returns focus to New, revealed (onSaved’s else-New branch)', async () => {
+    const created = row({ id: 'pat_01GONE00', messageRe: '^fresh$' })
+    const w = await mountSection([row()], { create: created, createHidden: true })
+    revealSpy().mockClear()
+    await w.find('[data-testid="custom-patterns-new"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-msg-input"]').setValue('^fresh$')
+    await flushPromises()
+    await w.find('[data-testid="custom-pattern-save"]').trigger('click')
+    await flushPromises()
+    const ok = w.find('[data-testid="custom-pattern-save-confirm-ok"]')
+    expect(ok.exists()).toBe(true)
+    ;(ok.element as HTMLButtonElement).focus()
+    await ok.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-create-editor"]').exists()).toBe(false)
+    expect(calls().filter((c) => c.method === 'POST' && c.path.endsWith('/custom-patterns'))).toHaveLength(1)
+    // the re-read answered without the created row: no Edit renders for it
+    expect(w.find('[data-testid="custom-patterns-edit-pat_01GONE00"]').exists()).toBe(false)
+    revealed(w.find('[data-testid="custom-patterns-new"]').element, 'the else-New fallback')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('fix-web-followups 3 (pin b): the group’s ONLY proposal accepted, the accepted rule’s Edit holds focus, revealed (focusAfterLeave’s Edit step)', async () => {
+    const w = await mountSection([proposal()])
+    revealSpy().mockClear()
+    await acceptProposal(w, 'cpt_01PROP0000000000000000000')
+    // the group is gone and no proposal followed: the accepted rule's Edit is the landing
+    expect(w.find('[data-testid="plugin-proposals"]').exists()).toBe(false)
+    revealed(w.find('[data-testid="custom-patterns-edit-cpt_01PROP0000000000000000000"]').element, 'the accepted rule’s Edit')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('fix-web-followups 3 (pin c): a LONE proposal’s confirmed revoke lands focus on the section’s toggle, revealed (focusAfterLeave’s last step)', async () => {
+    const w = await mountSection([proposal()])
+    revealSpy().mockClear()
+    await w.find('[data-testid="plugin-proposal-revoke-cpt_01PROP0000000000000000000"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="plugin-proposal-revoke-ok"]').trigger('click')
+    await flushPromises()
+    // the row is a tombstone in the main list (no verb of its own) and the
+    // group is gone: nothing of the row's to return to
+    expect(w.find('[data-testid="plugin-proposal-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
+    expect(w.find('[data-testid="custom-patterns-edit-cpt_01PROP0000000000000000000"]').exists()).toBe(false)
+    revealed(w.find('[data-testid="custom-patterns-toggle"]').element, 'the toggle fallback')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('fix-web-followups 3 (pin d): Cancel on the revoke strip returns focus to the row’s Revoke, revealed (cancelRevoke)', async () => {
+    const w = await mountSection([proposal(), second()])
+    revealSpy().mockClear()
+    const revoke = () => w.find('[data-testid="plugin-proposal-revoke-cpt_01PROP0000000000000000000"]')
+    await revoke().trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="plugin-proposal-revoke-confirm"] [data-strip-cancel]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="plugin-proposal-revoke-confirm"]').exists()).toBe(false)
+    revealed(revoke().element, 'cancelRevoke')
     w.unmount()
     document.body.innerHTML = ''
   })

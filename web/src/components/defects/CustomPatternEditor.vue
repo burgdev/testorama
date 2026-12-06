@@ -205,6 +205,9 @@ const deleteArmed = ref(false)
  *  otherwise fall to the body) */
 const commitBtn = ref<HTMLButtonElement | null>(null)
 const deleteBtn = ref<HTMLButtonElement | null>(null)
+/** the editor's root: the refused save's focus reads its error verb or
+ *  its message field from it (fix-web-followups, design 3) */
+const rootEl = ref<HTMLElement | null>(null)
 
 /** THE STRIPS' FOCUS LAW (the UI reviews of record, round 3 and round
  *  5: Escape or Cancel on the accept, save and breadth confirms dropped
@@ -305,6 +308,9 @@ async function save(confirmBreadth = false) {
   if (!canSave.value) return
   saving.value = true
   const row = props.pattern
+  // the dedup 409 refused the save: focus follows the refusal once the
+  // re-render settled and `saving` cleared (below the finally)
+  let refused = false
   try {
     // STANDALONE (the review's finding 1): a row with no target sends
     // NEITHER mode NOR autoMerge — the server's 2×2 law answers 400 to
@@ -363,12 +369,38 @@ async function save(confirmBreadth = false) {
       breadthArmed.value = false
       dedupId.value = dedupExistingId(err)
       serverError.value = DEDUP_MESSAGE
+      refused = true
     } else {
       toastStore.error(`Pattern not saved: ${(err as Error).message}`)
     }
   } finally {
     saving.value = false
   }
+  if (refused) {
+    // ONE tick: the error's verb mounts with `dedupId` in the same tick
+    // the strip leaves; the focus reads it after it exists
+    await nextTick()
+    focusRefusedSave()
+  }
+}
+
+/** THE REFUSED SAVE'S FOCUS (fix-web-followups, design 3): the dedup
+ *  409 disarms the strip whose verb held focus, and that verb unmounts
+ *  with the strip, so focus fell to the body. Once the re-render settled
+ *  it lands on the error's OWN verb when the refusal named the existing
+ *  row, else on the message field (the reader's next edit): never the
+ *  body. The error is a role=alert, announced without focus. The commit
+ *  verb is NOT the landing (it re-runs the gate into the same refusal);
+ *  the other refusals keep their owners (not-a-proposal hands focus to
+ *  the section through `refresh`, the breadth 409 re-arms its strip and
+ *  ConsequenceStrip focuses its own verb on mount, a generic failure
+ *  leaves the strip armed with its verb focused). */
+function focusRefusedSave(): void {
+  const root = rootEl.value
+  if (!root) return
+  const verb = root.querySelector<HTMLElement>('[data-testid="custom-pattern-dedup"] button')
+  const field = root.querySelector<HTMLElement>('[data-testid="custom-pattern-msg-input"]')
+  ;(verb ?? field)?.focus()
 }
 
 async function remove() {
@@ -432,6 +464,7 @@ const dedupDisplay = computed(() => (dedupId.value ? patternShortId(dedupId.valu
 
 <template>
   <div
+    ref="rootEl"
     class="cpe"
     data-testid="custom-pattern-editor"
     @keydown="onKeydown"

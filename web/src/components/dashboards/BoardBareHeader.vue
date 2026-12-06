@@ -259,7 +259,7 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
   text-overflow: ellipsis;
 }
 .bchip.pinned {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   border-style: dashed;
 }
 .spacer {
