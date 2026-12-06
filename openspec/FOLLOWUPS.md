@@ -9534,3 +9534,20 @@ RUN started 23:46 on 7884e948 in the background; its reading at a
 one-shot wake 00:21. A LESSON for the lane skills (the micro's queue): a
 landing touching web/src runs `bash scripts/token-lint.sh` in its
 committed-tree check (a two-second gate), never only at the quiet window.
+
+## Opus's window reopened: the day's re-confirmations dispatched (00:03 by the box clock, 2026-12-07)
+
+TWO OPUS LANES (claude-opus-5-5, bypassPermissions per A1): (1) the four
+smaller landings: fix-overview-donut-ring (its spec's two rounds, code
+and UI; the tie-break ruling weighed against the vendored ring),
+fix-report-stage-toggle (code, UI, the combined re-check), fix-grouped-
+cte-join (spec and code; the BLOCKED "no value" question weighed with a
+recommendation for the owner), fix-micro-2026-12-06 (spec and code, the
+twelve items); (2) the two big changes: improve-dashboards (LANDED
+b4a617ca: code R1, UI R1, the re-checks R2 and R3, the lanes' rulings, the
+board seen on the demo) and unify-defects-runs-anatomy (IN FLIGHT: its
+spec's two rounds, code R1, UI R1; the five rulings pending the owner's
+word weighed). Records to `_work/briefs/reconfirmation-2026-12-07-{small,big}-opus.md`;
+a defect routes to the ledger, never a side edit. RUNNING: the parity's
+fix round (GLM), the two opus lanes, the full web check in the background
+(its reading at 00:21).
