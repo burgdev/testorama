@@ -50,7 +50,8 @@ is `evidence.md`.
       `order: 2·i(active)+1` over the visible index and `margin-left:
       -3px`. ORACLE: P4 red first on the tip's DOM (the ⋯ under the
       tablist), green after; the geometry pin (the journey tier) green;
-      the two mutants red (no `order`: the ⋯ before every tab; the ⋯
+      the two mutants red (no `order`: the ⋯ after the first tab, red on the order pin
+      and on the geometry pin with the active tab second; the ⋯
       inside the tablist: P1).
 - [ ] 3.2 The ruled delta: the active underline ends at the tab's
       right edge (the anchor's `::after` in the slot's box, the ⋯ gone
@@ -72,7 +73,8 @@ is `evidence.md`.
       role=tab …") reads the inner tablist. ORACLE: each pin red first
       against the tip's behaviour, then green; every mutant red where
       design 3 says, each restored and the restore's checksum logged.
-- [ ] 5.2 P4's geometry and P6's scoped axe scan in
+- [ ] 5.2 P4's geometry (a two-tab strip, the active tab second:
+      Duplicate through the ⋯ opens the copy) and P6's scoped axe scan in
       `web/tests/journey/dashboards.e2e.ts` (the strip's row and the
       compact row; 1440, 800 and 390 light). ORACLE: the scan reads zero
       serious or critical on the fix; red on each mutant of design 3

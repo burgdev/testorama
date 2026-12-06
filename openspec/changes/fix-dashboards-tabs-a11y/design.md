@@ -137,9 +137,9 @@ mutant is run on a scratch copy and is RED where the table says.
 | P1 | The tablist owns tabs only (wide mount): the element with `role=tablist` lies INSIDE `[data-testid=dashboard-tabs]`, is not the strip row, and every element under it is a tab or a `role=presentation` wrapper whose only element child is a tab; no `button` lies under it; `.right`, `dashboard-more-trigger`, `board-refresh`, `board-fullscreen` and `dashboard-edit` lie outside it | the role and label moved back onto the strip row | P1, P2 |
 | | | the ⋯ rendered inside its slot (under the tablist) | P1 (a button under the tablist) |
 | | | the More trigger rendered inside the tablist | P1 |
-| P2 | Every tab's nearest role ancestor is the tablist: walking up from each `[role=tab]`, skipping `presentation`/`none` and role-less elements, the first role met is `tablist` | the tablist without `role=tablist` (a bare `ul`) | P2 |
+| P2 | Every tab's nearest role ancestor is the tablist: walking up from each `[role=tab]`, skipping `presentation`/`none` and role-less elements, the first role met is `tablist`. The walk reads a role as the accessibility tree does: the explicit `role` attribute, else the implicit role (`ul`/`ol` → `list`, `li` → `listitem`, `nav` → `navigation`, `button` → `button`, `a[href]` → `link`, `main` → `main`); `div` and `span` have none. A bare `ul` is a role met, never skipped: on the tip the walk meets `list` at the scroller, which is the red | the tablist without `role=tablist` (a bare `ul`) | P2, P3 |
 | P3 | No bare list in the strip: every `ul`/`ol` under the strip carries an explicit role | the scroller a `ul` again | P3 |
-| P4 | The ⋯ is the active tab's, outside the tablist: on a board route exactly one `tab-menu-*` renders (the active board's) and it lies outside the tablist; in the browser its left edge is 1 px right of the active tab's right edge, its centre line is the tab's, and it lies inside the strip row (the journey tier) | the ⋯ without its `order` (order 0: it jumps before every tab) | the geometry pin |
+| P4 | The ⋯ is the active tab's, outside the tablist: on a board route exactly one `tab-menu-*` renders (the active board's) and it lies outside the tablist, its inline `order` reading `2·i(active)+1` over the VISIBLE index (the unit tier, the appended-active world of the overflow pin included); in the browser its left edge is 1 px right of the active tab's right edge, its centre line is the tab's, and it lies inside the strip row, READ ON A STRIP OF TWO TABS OR MORE WHOSE ACTIVE TAB IS NOT THE FIRST (the journey tier; the demo and the journey fixture carry ONE board, and on a one-tab strip, or with the active tab first, `order: 0` ties the first slot and lands on the ruled box: the mutant is invisible there, measured) | the ⋯ without its `order` (order 0: it ties the first slot and lands AFTER the first tab, before the active one when that is not the first) | the order pin; the geometry pin on a non-first active tab |
 | | | the ⋯ inside the tablist | P1 |
 | P5 | The compact trigger's name holds its visible text: at compact the trigger's accessible name contains "more N" (N the total boards), closed and open (the unit tier, and the 390 cell of the scoped scan) | the former label ("Open more dashboard tools …") | P5 |
 | P6 | The strip scans clean: a scoped axe scan of the strip (the row and the compact row) reads zero serious or critical at 1440, 800 and 390 (the journey tier); the gate's `key-board-light` scan stays green with no known entry (the visual tier) | any mutant above | P6 |
@@ -159,7 +159,10 @@ stays green.
 
 - DOM order of the tabs is unchanged, and the ⋯ follows them: Tab walks
   the roving tab stop, then the ⋯ (the active tab's), then ⟳, ⛶, More,
-  Edit. Arrows, Home and End, Enter, Alt+arrows: as today (P7).
+  Edit. One recorded nuance, no suite pins it: with focus on a tab AFTER the
+  active one (reached by the arrows), Tab used to skip the ⋯, which sat
+  before the focused tab in DOM; it now reaches it from every tab.
+  Arrows, Home and End, Enter, Alt+arrows: as today (P7).
 - Focus (L14): the tabs keep `tor-ring-inset`; the ⋯ keeps its
   `:focus-visible` background as today (it never wore the ring). No new
   ring, no raw value.
@@ -192,9 +195,17 @@ this change's directory. Read-only neighbours: `a11y.vis.ts`,
 `designSystemLaw.spec.ts`, `DESIGN.md` (the law's text stays true),
 `boardAnatomy.spec.ts`, `dashboardNarrowMode.spec.ts`,
 `dashboardShellRoutes.spec.ts` (their selectors hold),
-`improve-dashboards` (names the file untouched). The baselines that
-show the active bar are regenerated once on the fix's tree. ORDER: none
-depends on it; it depends on nobody's edit to the file. Reviews (A5,
+`improve-dashboards` (names the file untouched). The baselines that show the active bar (the `board` keyView pair,
+`board-light-linux.png` and `board-dark-linux.png`) are regenerated once on the
+fix's tree; the pair is SHARED BY CLASS with `improve-dashboards` (its zone
+map: each change refreshes them once, on its own tree): whichever lands
+second refreshes it once more on its own tree and reads the ruled delta
+(the bar 25 px shorter) by eye at that refresh; neither adds a mask. ORDER:
+the code depends on nobody's edit to the file (both changes name it
+untouched; unify cites `recomputeOverflow` by symbol, and the symbol keeps
+its name and its law); the delta's requirement is MODIFIED by this change
+alone (improve-dashboards' delta ADDs nine requirements, none of them this
+one). Reviews (A5,
 A9, A10): spec opus, two rounds at most; code sonnet (product code), by
 mutation; UI opus on the pairs, in parallel with the code review on one
 commit;
@@ -206,7 +217,10 @@ implementers never commit.
   Firefox 62 and Safari 15.4 keep the element in the accessibility
   tree; axe and Playwright's role engine read the DOM. The tablist
   needs no box (no test measures it; the `dashboard-tabs` testid stays
-  on the row). If a browser review names a regression, the fallback is
+  on the row). A `display: contents` box is all
+  zeros: Playwright's `toBeVisible` on the tablist is false by construction
+  (its test is a non-empty bounding box); the pins read the tablist's
+  attributes and the tabs' and the ⋯'s boxes. If a browser review names a regression, the fallback is
   (c) of design 2, and it is a fix round, not a redesign.
 - [The ⋯ on the appended active tab] When the active tab overflowed
   and `visibleRows` appends it, it is last: its ⋯ is last too, as

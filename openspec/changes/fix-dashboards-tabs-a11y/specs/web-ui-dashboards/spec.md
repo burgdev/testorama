@@ -18,7 +18,7 @@ toggle), and a footer of + New dashboard and Manage dashboards.
 
 The tablist SHALL own tabs and nothing else. At the wide and narrow
 tiers the strip row (the element the suites know as `dashboard-tabs`)
-SHALL carry no role; the tablist SHALL be a list element with the
+SHALL carry no role; the tablist SHALL be a list element carrying the strip's name and the
 explicit `role=tablist` whose entries are presentational wrappers
 holding exactly one tab each; the scroller (the measured prefix's
 container, the narrow scroll-fade's scroller) SHALL NOT be a list
@@ -55,7 +55,9 @@ route.
 
 #### Scenario: Every tab's tablist is its nearest role ancestor
 - **WHEN** the reader walks up from any tab, skipping presentational
-  wrappers and role-less elements
+  wrappers and role-less elements (a role is read as the accessibility
+  tree reads it: the explicit attribute, else the implicit role; a bare
+  `ul` is a `list`, never skipped)
 - **THEN** the first role met is `tablist`, and no `ul` or `ol` inside
   the strip lacks an explicit role
 

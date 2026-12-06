@@ -26,6 +26,13 @@ Readings:
   (its label holds neither the visible "More" nor the count), on the
   board route (the chips yield there, E2) and on the manage route
   (where the chip tablist renders and itself passes).
+- §8 (the round-1 spec review's probe, the same GET-only class): the compact
+  trigger's two ruled labels patched into the live DOM at 390 on the board
+  route, 0 serious/critical each (the tip: 1); the `order` tie measured: one
+  tab, or the active tab first, `order: 0` lands on the ruled box (⋯ x 425);
+  the active tab second, `order: 0` lands after the first tab (x 422) where
+  the ruled `order: 3` sits at x 512; the ⋯ keeps its 24 px box in an
+  over-full scroller (with `min-width: 0` it shrinks to 12).
 - The one non-GET request the pages attempted is the board's widget
   data batch (a POST by design), aborted: the strip renders without it.
 
