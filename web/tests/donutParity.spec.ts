@@ -44,6 +44,38 @@ describe('our port uses the same four numbers (the conformance law)', () => {
   })
 })
 
+/** one rule's declarations out of the scoped style block (the rule's own
+ *  selector at line start, so `.sweep` is the rest rule and never the
+ *  `.donut-wrap:not(.mounted) .sweep` dash-out that ends with the same
+ *  word) */
+function styleRule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const body = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(donutSrc)?.[1]
+  expect(body, `the ${selector} rule exists in StatusDonut.vue`).toBeDefined()
+  return body ?? ''
+}
+
+describe('the reveal mask is complete at rest (fix-overview-donut-ring design 3, P3)', () => {
+  it('the .sweep rule rests at offset 0, and the dash-out sits only under .donut-wrap:not(.mounted)', () => {
+    expect(styleRule('.sweep')).toMatch(/stroke-dashoffset:\s*0\s*;/)
+    const dashed = [...donutSrc.matchAll(/([^{}]+)\{[^}]*stroke-dashoffset:\s*v-bind\(['"]SWEEP_LEN['"]\)[^}]*\}/g)].map((m) =>
+      m[1].trim(),
+    )
+    expect(dashed, 'the rules that dash the sweep out').toEqual(['.donut-wrap:not(.mounted) .sweep'])
+  })
+})
+
+describe('reduced motion lands the ring complete (fix-overview-donut-ring design 3, P4)', () => {
+  it('the .sweep transition names the draw token and the ease, carries no literal duration, and the file has no keyframes', () => {
+    const transition = /transition:\s*([^;]+);/.exec(styleRule('.sweep'))?.[1] ?? ''
+    expect(transition, 'the transition names the draw token').toContain('var(--tor-motion-draw)')
+    expect(transition, 'the transition names the ease').toContain('var(--tor-ease-out)')
+    // scoped to the transition: the head doc may spell the token\'s value out
+    expect(transition, 'no literal duration in the sweep transition').not.toMatch(/\d(\.\d+)?m?s\b/)
+    expect(donutSrc, 'a transition over the token, never a private keyframe').not.toContain('@keyframes')
+  })
+})
+
 describe('formatPassShare — the floor rule (996/1000 is never "100%")', () => {
   it.each([
     [{ passed: 996, total: 1000 }, '99.6%'],

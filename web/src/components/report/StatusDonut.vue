@@ -16,6 +16,7 @@
  * separation, radius" describes the oracle ring exactly (parity, not
  * a deviation). Slices sort SMALLEST FIRST from 12 o'clock clockwise
  * (the small failure slices sit together where the eye starts).
+ * The slices are drawn about (50, 50), the viewBox's centre (one inner group).
  *
  * Why not ECharts/import the package (ruling 2c): the package's index
  * re-exports the theme store whose module-load side effect writes
@@ -177,12 +178,19 @@ const SWEEP_LEN = 2 * Math.PI * RING.outer
       <g
         v-else
         mask="url(#tor-donut-reveal)"
-      ><path
+      ><!-- THE SLICES' SEAT (fix-overview-donut-ring): d3's arc emits
+           about the ORIGIN, so the paths sit in ONE inner group translated
+           to the viewBox's centre, the oracle's own shape (its pie layer
+           wraps the same `d` strings in translate(50, 50)). The translate
+           goes on this inner group, NEVER on the masked group above: a
+           userSpaceOnUse mask is read in the referencing element's user
+           space, so a translate there would carry the mask along and
+           reveal one quadrant only --><g transform="translate(50 50)"><path
         v-for="s in slices"
         :key="s.key"
         :d="s.path"
         :fill="s.fill"
-      /></g></svg>
+      /></g></g></svg>
     <div class="donut-center">
       <span
         class="donut-pct tor-nums"

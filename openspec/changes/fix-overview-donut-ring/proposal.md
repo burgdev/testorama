@@ -90,7 +90,9 @@ report and shots ride with the spec):
   (`web/tests/visual/__screenshots__/keyViews.vis.ts-snapshots/report-{light,dark}-linux.png`),
   refreshed once because the ring now paints about the centre (design
   5, task 4.4); shared by protocol with unify-defects-runs-anatomy's
-  PAR-N.
+  PAR-N. The two `cases` baselines (`cases-{light,dark}-linux.png`:
+  CaseOverview's Case health card wears the same ring) land refreshed
+  with them, by the code review's ruling (round 1).
 - `openspec/changes/fix-overview-donut-ring/` and its
   `specs/web-ui-reports/spec.md`; the ledger line at the landing.
 - Not touched: the tokens, `ui/**`, the vendored package, the API, the

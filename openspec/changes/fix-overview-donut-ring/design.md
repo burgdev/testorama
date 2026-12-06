@@ -142,7 +142,9 @@ lane), `web/tests/statusDonut.spec.ts` (new),
 the master landing the two files by strict pathspec and re-checking `dev
 visual` on the committed tree; shared by protocol with
 unify-defects-runs-anatomy's PAR-N, which names the same files: whoever
-lands second refreshes once), the change directory. Not touched: the
+lands second refreshes once); the `cases-{light,dark}-linux.png` pair
+(the Case health card's ring, landed refreshed by the code review's
+ruling of round 1), the change directory. Not touched: the
 two callers (healed by the one change), the tokens, `ui/**`, the
 vendored package. Order: none; the change is self-contained and small
 (A14's cap admits it).
