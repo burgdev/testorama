@@ -8748,3 +8748,31 @@ queue: `scrollActiveIntoView` compares `offsetLeft` values from different
 offset parents (pre-existing). OPENED: the implementation (fallback). In
 flight (four): improve-dashboards, fix-overview-donut-ring,
 unify-defects-runs-anatomy, fix-dashboards-tabs-a11y. Five lanes.
+
+## LANDED: fix-overview-donut-ring (17:49 by the box clock, 2026-12-06)
+
+THE CODE (one commit as the bot: the lane's tree at 050e2edc by strict
+pathspec: StatusDonut.vue's inner `<g transform="translate(50 50)">`
+between the masked group and the paths, its two spec files, the refreshed
+`report` baselines; PLUS the refreshed `cases` baselines (the ring's box
+plus the nav rail's Defects badge, a seed-state drift: the code review's
+ruling) and the spec's F1 fold): the report overview's Run totals ring and
+the Cases overview's Case health ring are WHOLE about the centre. THE TWO
+REVIEWS (fallback; the records
+`_work/briefs/{code,ui}-review-fix-overview-donut-ring.round1.md`): code
+GREEN (six mutants red at their lines, the per-path control green); UI
+APPROVED (24 fresh contexts: the ring whole on three testruns, both
+themes, 1440 and 390, both motions; every path inside the figure; the
+centre on the centre to 0.07 px; the Awesome `d` strings identical per
+status on every cell; the reveal complete at rest (600 ms) and instant
+under reduced motion; the legend and numbers unchanged; status never
+colour alone). P2 NOTES for the ledger: a CROSSING tie (synthetic passed 3,
+failed 3, broken 1) orders ours broken-passed-failed against the oracle's
+broken-failed-passed: exactly design 5's recorded tie-break ruling; the
+mask's region unpinned (a micro item); one sweep label's wording; the
+remaining notes in the record. THE COMMITTED-TREE CHECK: the two spec
+files 55 passed; web lint 0; `just lint` 0; the vocabulary gate 0.
+ARCHIVED `2026-12-06-fix-overview-donut-ring`. OWED: opus's
+re-confirmation of the two fallback reviews at 19:00. FIVE CHANGES LANDED
+TODAY. In flight (three): improve-dashboards, unify-defects-runs-anatomy,
+fix-dashboards-tabs-a11y.
