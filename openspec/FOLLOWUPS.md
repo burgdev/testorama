@@ -9269,3 +9269,32 @@ cell NOW FIXED by the tab strip's landing, the perf probe, the runs seed
 cell, the styleguide baselines). EVIDENCE: `~/.tmp-ci/udra-shots/`. OPENED
 (A10): the code review and the UI review, both fallback; opus's
 re-confirmation owed at 00:00. The implementer parked. FOUR LANES.
+
+## The dashboards' fix round 2 done; two rulings (21:52 by the box clock, 2026-12-06)
+
+`improve-dashboards` fix round 2 (fallback GLM lane 8661f04f): five
+commits `f5188df5` to `64c98dd3` (branch `improve-dashboards` in
+`~/.tmp-ci/idb-clone`): N1 (P0) a fresh dimension REPLACES the slot in
+place, a used one moves (live 4 of 4 paths: no four-chip render, no
+refusal banner; three pins, the else branch dropped reds 3); N2 (P1)
+every pie through `legendBlock` bounded to one scroll row, the two-ring
+donut listing its bands alone with the tooltip naming each leaf (six
+pins, two drawn through ECharts' SVG renderer; the tooltip built, since
+the default headed every slice with the series id); N3 the compact
+table's key is the last level with the whole path in the title, the value
+headers wrapping (the last level alone pushed the columns 6 to 48 px past
+the 390 tile); N4 the separator and its chip one flex item; the folds S1,
+S2, S4, S5 verbatim, N2's and N3's rulings in design 3: THE DESIGN BACK TO
+400 LINES (from 406), eight ragged paragraphs re-wrapped with no word
+changed; DESIGN.md and the guide state the pie's legend. GATES: 24 spec
+files, 453 passed, one skip; `dev lint` 0; web lint 0 errors; vocabulary,
+typos, the docs build green. SHEETS under `~/.tmp-ci/fix2-idb/` (49).
+TWO ITEMS UNTAKEN, RULED BY THE MASTER: (1) M1 (P2: the counts bar form's
+twelve-row top legend under two levels, the same disease as N2 one
+property away): RULED the same bound, one scroll row through
+`legendBlock` with the tooltip naming the hidden entries: A LAST SMALL
+ROUND opened on the same lane; (2) the marks at the F7 floor ("grouped by
+P…", "your v…"; three marks "I… g… y…" on the six-column tile): the laws
+hold, NOT a fix: a note for the full UI review (a marks row by tile width
+would read better). THE RE-CHECK R3 (combined, on the last round's
+commit) follows that round's report.
