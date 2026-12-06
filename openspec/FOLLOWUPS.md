@@ -8501,3 +8501,24 @@ quiet-window re-read of T1 (the server battery's ok lines) and
 `dev check` after the last implementation lane; opus at 19:00: the
 re-confirmations of the fallback verdicts since its last window (the
 parity spec, the donut spec, the stage toggle's two reviews).
+
+## The stage toggle's fix round in; the combined re-check opened (16:23 by the box clock, 2026-12-06)
+
+`fix-report-stage-toggle` fix round (the same implementer 55aa513f, one
+round for both reviews, A10): `c657b79a` over `46a37827`: the two guards
+read the visible lists, the act keeps the full lists, the Test body
+untouched; design 1 carries the review's sentence and F2's optional line;
+design 3 gains P2b's row; tasks 4.3. THE PIN P2b (Set up of one shared
+nested step, Tear down of one plain root plus one shared nested one):
+fixtures hidden, Set up renders no ghost, Tear down keeps its ghost; shown
+again both render one and Tear down's act has reached the hidden nested
+row. RED FIRST on a scratch copy of `46a37827` (1 failed, 69 passed);
+GREEN 70; BOTH MUTANTS RED (the guard on the unfiltered lists; the act on
+the visible list); the three law specs 120 passed; `dev lint` exit 0.
+THE SHOTS: 40 under `~/.tmp-ci/frst-evidence/fix1/`, twenty side-by-side
+pairs at 1440 and 390, light and dark: BEFORE keeps the dead ghost beside
+the note on all four cells, AFTER renders none and restores it when the
+fixtures show again. A LANE NOTE: a foreign build on its former port
+(another lane's server had taken it): caught by checking served chunk
+names, re-shot on a fresh port; :8670 untouched. OPENED: the combined
+re-check of both reviews (fallback). The implementer parked.
