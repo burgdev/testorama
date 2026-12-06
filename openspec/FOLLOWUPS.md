@@ -7319,3 +7319,45 @@ VERDICT running, 8b3e1a0c; opus's confirmation owed); the docs written
 build green). THE DEMO rebuilt on the landed product fixes (200). THE
 DISK: 88.0 to 77.5 percent (thirty finished clones and the 124G Go build
 cache removed). SIXTEEN changes archived since yesterday morning.
+
+## ZERO OPEN CHANGES: the board is closed ($T by the box clock, 2026-12-06)
+
+THE LAST REVIEW (8b3e1a0c, a GLM FALLBACK VERDICT; opus's confirmation
+OWED, A6): APPROVED-WITH-FOLDS (one doc line, applied at 63671084);
+fix-server-battery-bound ARCHIVED at 64464516. EVERY OPEN CHANGE IS
+ARCHIVED: seventeen since 2026-12-04 evening (the lint program's four
+classes, the plugin rules, the repository layout, the anatomy, the
+report head, the race battery, the database fixture, the typos
+dictionary, the micro's two halves, the web red set, the three product
+fixes, the server battery's). THE NUMBERS OF THE TWO DAYS: the lint
+debt list 1618 findings in 161 keys to ZERO (the baseline file deleted;
+the plain guarded gate); the db-template fixture: triage alone 42.6 min
+to 7 min; the server battery: four shards cut at the alarm for three
+days to 4.4 to 6.3 min, no cut; the web gate: 244 quarantines to 0
+under its owner and the gate green (290 files, 4191 tests, no
+unhandled errors, exit 0); three production bugs found by the battery's
+cut and fixed (the pattern save's self-deadlock, the breaker reset's,
+the editor's save undoing its own split); the report head's run id at
+88 px on one line; the ratchet's law L37. OWED, NAMED: Claude's
+re-confirmations of the evening's fallback verdicts (the UI micro's
+rounds 2 and 3 and zone E's review: DONE by sonnet; the amendment's spec
+review: DONE by opus round 4; the editor's-save code review, R-B3's
+code review and the setter's: OPEN until Claude's window); T1's ok
+lines, after fix-server-red-set-2 lands (the sixteen named server reds
+plus the archive-method CSP artifact: a proof owed with a web build);
+Tier 2's server carve (a reading owed to the next battery). THE
+FOLLOW-UPS QUEUE (each opened by name in this ledger): fix-server-red-set-2,
+report-sheet-summary-race, fix-pattern-split-suggestion (only if (e)
+had failed: it did not: closed), the ratchet's recorded debt (17
+shrink-only entries), the compact frame's measured 108.1 px as a token,
+Postgres's lock order after the editor's-save move, TestDefectD0CaseRuns'
+snapshot window, TestTusCrossInstanceRecovery's poll race, the micro's
+queued pins (the else-New fallback, the four class survivors, the
+m8 class), P5's second-Tx nit, the Postgres 409/500 note, the bounded
+context on the pattern save's request, the detector breaker's own
+probe class (the space-icon route), the web gate's worker cap in the
+lane skills (landed), the ui/ primitive's dev-mode warning for a click
+listener beside v-bind, the registry's "No defects yet" copy. THE
+OWNER'S: the CPU governor still powersave; the board heartbeat (5d722eec)
+continues hourly and will report "nothing changed" until stopped or new
+work opens.
