@@ -9097,3 +9097,26 @@ slot, THE DAILY MICRO `fix-micro-2026-12-06` (A13: eleven items, the
 in-flight changes' files as notes). FOUR LANES. In flight (four):
 improve-dashboards, unify-defects-runs-anatomy, fix-dashboards-tabs-a11y,
 fix-micro-2026-12-06.
+
+## The tab strip's fix implemented; code and UI reviews opened in parallel (20:49 by the box clock, 2026-12-06)
+
+`fix-dashboards-tabs-a11y` implementation (the resumed GLM lane 65defa7f:
+the opus predecessor's component, pins and shots verified by re-execution
+on its own build; its own: every gate re-run, `vue-tsc -b` and `dev lint`
+which had never run, the `board` pair regenerated and read by eye, the
+record completed): branch `lane-fix-dashboards-tabs-a11y` in
+`~/.tmp-ci/tabs-a11y-clone`, HEAD `f5ee9bca` (seven files). THE PINS:
+unit 35 green (the tip 8 red: P1 to P5); the journey tier's two pins
+green with P4 on a two-tab strip whose active tab is second; EIGHT
+MUTANTS red at their pins (M6 no order: the geometry pin alone at minus
+196: the button after the first tab); the scoped axe scan 0 serious or
+critical at 1440, 800 and 390; the strip slice 207 green; `dev lint` 0.
+THE BASELINES: the `board` pair regenerated: light 26 px at the bar's end
+(the ruled underline delta), dark the same 26 plus 64 single-channel
+run-to-run pixels (proven between two runs of one source). FLAGGED for the
+review: `flex: none` on the menu button (design 7 says none needed:
+behaviour-neutral by the measured automatic minimum). EVIDENCE:
+`~/.tmp-ci/tabs-a11y-tmp/resume/`. OPENED (A10): the code review and the
+UI review, both fallback; opus's re-confirmation owed at 00:00. The
+implementer parked. FIVE LANES. In flight (four): improve-dashboards,
+unify-defects-runs-anatomy, fix-dashboards-tabs-a11y, fix-micro-2026-12-06.
