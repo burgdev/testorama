@@ -8943,3 +8943,22 @@ The Postgres probe re-run green on both engines with the four Postgres
 mutants red. OPENED: the combined re-check of both rounds (opus), which
 also reviews the lane's spec edits and rules the gaps. The implementer
 parked (A7).
+
+## Opus's window closed too (19:47 by the box clock, 2026-12-06; resets 00:00; GLM at 01:51)
+
+THE OUTAGE: 429 "You've hit your 5-hour limit" took the parity lane and
+the dashboards' re-check within minutes of each other; the tab strip's
+and the CTE's lanes will fall at their next step. THE WINDOW'S YIELD: the
+dashboards' fix round CLOSED (f5188df5: three commits, five on-screen
+corrections); the parity at TWENTY-ONE commits (wave 2 nearly done: every
+registry control meets the floors on a touch screen; one file
+uncommitted); the tab strip seven files in progress; the CTE fix and its
+test in the working tree (its `dev check` was running). NOTHING LOST: all
+in the clones. THE MASTER'S PLAN: no provider until midnight: a one-shot
+wake at 00:03 resumes the four on opus (implementations first, the window
+budgeted); GLM's return at 01:51 takes the routine reviews; the owed
+opus re-confirmations follow as lanes free. THE MASTER'S OWN QUIET-WINDOW
+WORK, once the last lane settles (the box quiet): the server battery's T1
+re-read (the oracle of fix-server-red-set-2) and `just check web`, on the
+committed tree of five landings; the composed tree's one `dev visual` run
+and baseline refresh wait for the last landing.
