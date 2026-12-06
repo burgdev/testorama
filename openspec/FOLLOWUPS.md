@@ -7765,3 +7765,24 @@ own recipe `_server-bundle-state` (one deviation from the record's letter,
 accepted: `just web-build` alone runs its own install, a raw pnpm call
 being forbidden in a lane); the battery's preamble is the master's
 quiet-window re-read of T1, never a lane's. OWED: its R2 (fallback).
+
+## The dashboards' spec approved; its waves 0 and 1 opened (2026-12-06, $T by the box clock)
+
+`improve-dashboards` R2 (fallback, GLM; the record
+`_work/briefs/spec-review-improve-dashboards.round2.md`): APPROVED-WITH-
+FOLDS: the 24 HELD, no ruling lost in the compression; ONE NEW LOGIC item
+(N1: the F8 fold left the gallery and the star only in the `+` picker,
+which the anatomy did not render at three levels: a three-level grouping
+could never be starred): the `+` is ALWAYS rendered, at three levels the
+gallery's door labelled "Grouping gallery", no dimension row; four
+editorial. FOLDED verbatim by the master `87fd74bf` (design 399 lines).
+VERIFIED IN THE SOURCE BY THE REVIEWER: `maxSettingValue = 4096` on the
+value's own JSON bytes; `setGroupBy` deletes the key; the badge counts
+by result today; both MODIFIED blocks faithful; the order with the two
+siblings in the same words. OPENED: the implementation's waves 0 (the
+docs) and 1 (the server's probe and buckets' parts; the charts' forms,
+the trigger, the preferences, the compact law, DashboardRuntime.vue) on
+the fallback profile; waves 2 to 4 rebase onto `fix-web-followups` after
+it lands. THE MASTER'S CONFESSION ON A14: five changes are open (the
+stage toggle's spec, the owner's reported bug, beyond the cap of four);
+no sixth opens before two land.
