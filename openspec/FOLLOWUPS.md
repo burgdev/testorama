@@ -7395,3 +7395,32 @@ which no build recipe sets) and the production builds do not contain the
 setter at all (the linker drops it); no test loses a check. THE LEDGER
 OWES NOTHING NOW: every fallback verdict of 2026-12-05 is confirmed at
 its tier. ZERO OPEN CHANGES; ZERO LANES; the tree clean and pushed.
+
+## THE OWNER REOPENS THE BOARD (2026-12-06, $T by the box clock)
+
+THE OWNER'S WORDS, verbatim: "Do all thd follow-ups." and "Do a full ui
+review afterwards. I still see many issues." and "Improve dashboards. More
+flexible, better/faster grouping. E.g. change graph between lines and bars
+or therrs". THE MASTER'S PLAN (A14's cap of four in flight): (A)
+\`fix-server-red-set-2\`: the sixteen named server reds (the five
+pre-existing, the seven more of their family, the lease four, the one
+load-only) AND the archive-method artifact (the CSP test reading the
+not-built notice) AND the two test-side races (TestDefectD0CaseRuns's
+snapshot window, TestTusCrossInstanceRecovery's poll): a spec first
+(opus), then the ok lines of the server battery; (B1)
+\`fix-triage-followups\`: the Go side: the Postgres lock order after the
+editor's-save move, the bounded context on the pattern save, the
+space-icon route's probe class, P5's second-Tx rule, the Postgres
+409/500 path; (B2) \`fix-web-followups\`: the web side:
+report-sheet-summary-race (the summary sheet's lost selection), the
+compact frame's measured 108.1 px as a token, the micro's queued pins
+(the else-New fallback, the four class survivors, the m8 class), the
+ratchet's recorded debt (17 shrink-only entries), the registry's "No
+defects yet" copy, the ui/ primitive's dev-mode warning for a click
+listener beside v-bind; (C) \`improve-dashboards\`: a DESIGN change (the
+lane-designer and the testorama-design skill: flexible grouping, faster
+grouping, charts switchable between lines, bars and others, persisted):
+design, spec, opus review, implementation, opus UI review. THEN (D) THE
+FULL UI REVIEW of the whole app (opus), its findings the next changes.
+Four lanes open now: A's, B1's and B2's spec drafters (opus) and C's
+designer (opus).
