@@ -9463,3 +9463,38 @@ repeated compact key). ROUTED: `speed-badge-driven-read-sqlite` (the
 SQLite hit path 319 to 623 ms with a defect closed). OWED: opus's
 re-confirmation of the day's fallback verdicts at 00:03. NINE CHANGES'
 CODE LANDED TODAY.
+
+## The parity's UI review: FIX-FIRST; one fix round with zone R opened (23:06 by the box clock, 2026-12-06)
+
+`unify-defects-runs-anatomy` UI review R1 (fallback for opus, GLM; the
+record `_work/briefs/ui-review-unify-defects-runs-anatomy.round1.md`;
+its own builds of the tip and the base on four ports, :8670 never
+addressed): FIX-FIRST. WHAT PASSES (22 of 25 checks, on both builds): the
+one-row pane head below 1024 with the title at the reference's y; the
+Group by control reading "Group by: None" on the URL; the sort grammar;
+the refresh beside the live dot; TorListRow group rows with pluralized
+counts; the count line's breakdown and "loading 838 of 904"; the walk
+over offset (38 to 904 rows); Q1's type scale (h1 16; count, filter and
+title 14; facts and chips 12: the reference's); "Show as table" at 1440
+with titles in cells, not offered below 1024; one noun; the Test runs tab
+rows; the Overview VERB opening a sheet (never a stack) with the number
+setting the chip; the sheet's bar without crumb or title and one action
+line at 390 and 360; the tabs' More menu; the type floor (nothing under
+12 px in 14 states and two themes at every tier); the touch floor on
+every band (one exception); the first row at y298 against 305; the
+lifecycle wraps, the strip's ticks, the fades; Q3 on the report, Cases
+and the three compare views (the title first, the spread 88 px to 6).
+THE FINDINGS: P0-1 the Select verb's revealed checkbox drawn OVER each
+row's title ("sertionError" with a box before it: the mark centred on the
+whole row, a base rule the state exposes) at 390, 360, 820 and dark;
+P0-2 the real defect's header More menu (Change state, Compare) clipped
+40 px off the left edge at 390, 360 and 820; P1 the search placeholder
+cut at 390, 360 and the 1440 split; the touch floor's one exception (the
+menu trigger 26 wide); the rest in the record. THE FIX ROUND to the same
+implementer (A7): both reviews, the master's rulings (the 44 px floor a
+law for every registry control: the sheet's verbs and the trigger's width
+in scope; the facts' ellipsis), THEN ZONE R on a rebase onto the landed
+dashboards (b4a617ca): the reference's own gaps, P13, the remain of 2.10.
+THE LENS: twelve historical typings lines on the dashboards' spec file
+re-emitted after their retirement by identity (a TypeScript-only server
+on Vue SFCs; `vue-tsc -b` on the landed tree 0 errors): no action.
