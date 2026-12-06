@@ -137,7 +137,7 @@ first line and live under `$HOME/.tmp-ci/` with the prefix `sbb-`.
       binary that counted one) and its wall checked against 5a's 4 to 12 min; a shard
       over 960 s reported with its dump's phase. A cut: design 6, IF T1
       CUTS. Then `dev lint` once. ORACLE: the log.
-- [ ] 5.2 THE OPUS CODE REVIEW (fresh context): the guard, the range,
+- [x] 5.2 THE OPUS CODE REVIEW (fresh context): the guard, the range,
       the dummy's re-derivation at the cost in force and its race-free read, the source scan's reach, the pins'
       mutants re-run (A9), and THE UNTOUCHED PINS: `git diff` shows no
       change to `scripts/server-slow-it.txt`, to the justfile (the
@@ -220,3 +220,18 @@ the sweep green (78.8 s), R1's two pins green under -race (14.4 s),
   change that makes the server battery green); its landing re-reads T1
   for the ok lines. Tier 2's carve (task 6.1's second reading) is owed
   to the next battery. 6.2: not the case (no shard cut).
+
+5.2 DONE: the password path's code review (a GLM FALLBACK VERDICT,
+8b3e1a0c; `_work/briefs/code-review-server-battery-bound.round2.md`):
+APPROVED-WITH-FOLDS (one doc line, applied): the guard SHOWN (a
+non-test binary panics "refused outside a test binary" at costs 4 and
+13; the link-time string is the lock: with `-ldflags -X testing.testBinary=1`
+the probe reads true and mints at 4, and 13 still refuses); the range
+both bounds red; the re-derivation red on both legs (the lowered leg
+for the never-re-derived mutant, the restore leg for a one-way mutant);
+the restore's refusal in the F1 shape kills every server run
+(TestMain's panic); the race: 320 writes against four readers, 0 DATA
+RACE on the tree, both controls red under -race; order-independence:
+-shuffle=on -count=3 with P2 first, 12 of 12, 0 DATA RACE; F2's grep
+0 (testing.testBinary in no build recipe). OPUS'S CONFIRMATION of this
+fallback verdict is OWED (A6): recorded in the ledger. Archived on it.

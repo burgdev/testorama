@@ -277,8 +277,8 @@ table.
   - P3 the dummy moves with the hasher: an `internal/auth` test lowers
     the setting (with restore), derives a digest and reads the dummy
     at the same cost, restores, and reads the dummy at 12 again.
-    Mutants: the dummy reads the constant: P3 reds; the dummy derived
-    once and never re-derived: P3's restore leg reds.
+    Mutants: the dummy reads the constant, or is derived once: P3's
+    lowered leg reds; re-derived on a lowering only: its restore leg.
   - P4 the guard: the setter refuses a value below `bcrypt.MinCost` or
     above 12, naming itself, the setting unchanged. Mutant: the
     range check dropped: P4 reds.
