@@ -7973,3 +7973,25 @@ dashboards' waves 0 and 1 (two commits). Parked: the web and the triage
 implementers. No landing since the last beat; the tree clean and pushed;
 load 3.3 to 4.4 (two compiles); the demo 200; the inhibitor held. Opus
 reopens at 13:50.
+
+## LANDED: fix-triage-followups (13:20 by the box clock, 2026-12-06)
+
+THE CODE (c66f30cc, 09a22d51: the lane's two commits by cherry-pick,
+authored as the bot): `lockDefectRowsTx` at six call sites (the four
+writers, the clear, the revoke), ascending and distinct, before the
+savepoint; `beginPatternSaveTx` under the 60 s budget with each verb's
+literal BeginTx kept and `done()` at every commit (the accept's added by
+the fix round); the 503 `pattern-save-timeout` only under a live caller;
+`Record` under the 30 s audit budget; the icon route's probe class in the
+sweep with the exemption deleted; `auditsByOrder`; `isUniqueViolation`
+on both engines; `patternRowWriteTx` by SAVEPOINT; the OpenAPI's eight
+503 descriptions and the dated docs copy. THE FOLD (A8): V1, the zone
+map and the landing pathspec naming the dated copy. THE COMMITTED-TREE
+CHECK: server (TestAPIVersionFixtureGate, TestSpaceIconPipeline, the
+sweep) ok 22.5 s; triage (the budget legs, the lock-order legs on
+Postgres, the unique-violation legs, the scan) ok 32.9 s; auth ok 14.5 s;
+`just lint` 0 issues; the vocabulary gate 0. ARCHIVED
+`2026-12-06-fix-triage-followups` (four requirements added to the main
+specs). OWED: opus's re-confirmation of the spec (N1) and of the code
+review's opus-tier items (2, 3, 5) at 13:50. A MICRO ITEM: the devtool
+binary is untracked, not ignored.
