@@ -8077,3 +8077,38 @@ at every archive. In flight: fix-server-red-set-2 (its code review),
 improve-dashboards (waves 0 and 1), fix-report-stage-toggle (its
 implementation), unify-defects-runs-anatomy (its spec). The master's
 untracked `devtool` binary: a micro item (ignore it).
+
+## The dashboards' waves 0 and 1 done; waves 2 to 4 opened on the same implementer (13:52 by the box clock, 2026-12-06)
+
+`improve-dashboards` waves 0 and 1 (fallback lane e759c05a): branch
+`improve-dashboards` in `~/.tmp-ci/idb-clone`, three commits on
+`c86b196d`: wave 0 (zones.md with the DASH blocks BEFORE the anatomy
+section: `reachOf` resolves a view to the LAST block naming it, so
+appended blocks would have narrowed the gate: the lane flags letter
+against reason for the reviewer; DESIGN.md's half of 4.1); wave 1 DASH-S
+(`ResolvedSinceFailsBatch`: MEASURED on the fixture copy, the old batch 78
+to 101 ms, the new 5 to 7 ms, `test_results` never read, about 1500 times
+under the race detector; the buckets' `parts` and the band-aware limit;
+the golden regenerated); wave 1 DASH-C (`chartForms.ts`, the forms per
+family and axis, the trigger's primitives, the two preferences, the
+compact law reaching the charts, `DashboardRuntime.vue`, UniversalTransition
+in REGISTERED). GATES: 479 specs green; vue-tsc and the build green; web
+lint 0; `dev lint` 0 issues (after three rows-handling findings of its
+own, fixed). PINS AND REDS: every mutant red once (the batch's `>=`, the
+UNION ALL, the unscoped probe, the short-circuit, `parts` omitted, the
+flat limit, Lines on the group axis, percent unnormalised, one symbol,
+the resolution swapped, `device`, 16097 over 3800 bytes, the project map
+cleared, rotate 90 at 640, the full titles, the mid-word cut, the bare
+timestamp, unregistered). ROUTED: (1) the vendored ECharts 6.1.0 has NO
+nested category data: the ruled behaviour is built with a second category
+axis and a 1 px band divider: the master folds the spec's wording at the
+landing; (2) `openapi.go`'s DashboardDoc description still says
+"12-column grid" and "currently 1" (stale before this change: a micro
+item); (3) no index on `defect_links(defect_id)`: the badge probe's
+case-link branch cannot be defect-driven until a migration (its own
+change; the no-hit path unaffected); (4) the form ids
+`bars|horizontal-bars|lines|area|steps|percent|donut|table`
+(server-validated: the lane's decision, for the review). THE VISUAL
+VERIFICATION (5.2) was not in this dispatch: an SSR smoke through real
+ECharts stood in; the oracle comes with waves 2 to 4's evidence. OPENED:
+waves 2 to 4 on the same implementer after a rebase onto the tip.
