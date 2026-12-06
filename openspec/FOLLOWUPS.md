@@ -8978,3 +8978,17 @@ BUNDLE BUILT IN THE EXTRACT FIRST so the recipe's new preamble reads
 20:21 reads it with the reading script; then `just check web` on the
 worktree if the box is quiet. The oracle: four shards `ok`, no FAIL, no
 skip. The midnight wake resumes the four lanes on opus.
+
+## THE OWNER: resume; GLM answering again (20:09 by the box clock, 2026-12-06)
+
+THE OWNER'S WORDS, verbatim: "you can resume". A test lane on GLM (the
+grouped-CTE fix, the lightest: its fix and test already in its working
+tree) ran three minutes without the limit error: GLM ANSWERS AGAIN. The
+other three resumed on GLM at once: the parity's wave 2 (twenty-one
+commits kept, one file uncommitted), the tab strip's fix (seven files
+kept), the dashboards' combined re-check on f5188df5 (a FALLBACK VERDICT;
+opus re-confirms). FOUR LANES. THE SERVER BATTERY'S OK RE-READ runs on
+this box meanwhile (started 19:55, the web bundle built in the extract:
+"web bundle embedded"; the four shards under way): its timings carry this
+resume's load in the reading's annotation; its `ok` lines are the oracle.
+The midnight wake now carries only the opus re-confirmations.
