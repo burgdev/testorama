@@ -7285,3 +7285,37 @@ four changes waits on it. Landed since the last board beat: the
 server-battery fix whole (d1fec006 to 74ec13be). The box: load 2.2,
 the demo 200, the inhibitor held, both race slots free, the tree clean
 and pushed. Claude's window reopens at 02:20.
+
+## THE QUIET T1 READ: NO SHARD CUT; three product fixes archived; the battery fix on its last review (2026-12-06, 01:22 by the box clock)
+
+T1 OF RECORD (e28ab445; `_work/briefs/t1-final-2026-12-06.report.md`;
+the landed tree f798dccd, a git archive extract, the FULL list, 4 x 6,
+the load 1.7 at the start, the recipe wall 400 s): NO SHARD CUT: 308.5,
+375.6, 261.5 and 282.4 s against 1200 s (margins 891, 824, 938, 917 s;
+4.4 to 6.3 min a shard, inside the projection's band); ZERO FRESH BOOTS in
+all four (190, 197, 197 and 189 boots, each binary one template root);
+no timeout, no data race, no 507. THE TIME ORACLE IS MET: THE CUT THAT
+OPENED THIS CHANGE (all four shards at the alarm, three days running)
+IS GONE. THE SEVENTEEN FAILS, none this change's: nine the ledger's
+known reds (the five pre-existing and the lease four, all four this
+time); seven more of that family (TestDefectS0MergeAtomic,
+TestTriagePatternOverrideOwnershipE2E, TestCompareAdversarialIT,
+TestDefectD0CaseRuns, TestTusCrossInstanceRecovery,
+TestHeartbeatKeepsTestRunAlive, TestExportJobLifecycle); one NEW and
+load-only by one focused run (TestRemoteImportStreamingBatches: 300
+results landed, the job at phase finish past the 60 s window; green
+alone 3 of 3); one an ARTIFACT OF THE ARCHIVE METHOD
+(TestSecurityUserContentCSPExtras reads the not-built notice in an
+extract without web/dist: proof owed: a web build and the focused
+test). ALL ROUTED to fix-server-red-set-2 (the change that makes the
+server battery green); its landing re-reads T1 for the ok lines; Tier
+2's carve is owed to the next battery. ARCHIVED: fix-pattern-save-deadlock
+(d8c9da41), fix-pattern-update-order (1a693f33),
+fix-breaker-reset-deadlock (6cba1870): three product fixes reviewed by
+opus proper; their implementers archived. THE BATTERY FIX (c942d0a5):
+every task ticked but 5.2 (the password path's review: a GLM FALLBACK
+VERDICT running, 8b3e1a0c; opus's confirmation owed); the docs written
+(the Integration row and the load contract's reading; the strict docs
+build green). THE DEMO rebuilt on the landed product fixes (200). THE
+DISK: 88.0 to 77.5 percent (thirty finished clones and the 124G Go build
+cache removed). SIXTEEN changes archived since yesterday morning.
