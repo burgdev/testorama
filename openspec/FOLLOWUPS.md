@@ -9312,3 +9312,25 @@ the inhibitor held. OWED: opus's re-confirmations at 00:03; the
 dashboards' combined re-check after its last round; the parity's zone R
 after the dashboards land; the quiet window's battery ok re-read and
 `just check web`; the composed tree's one visual run and refresh.
+
+## The dashboards' last round in; the combined re-check R3 opened (22:09 by the box clock, 2026-12-06)
+
+`improve-dashboards` last small round (the same GLM lane 8661f04f):
+`af19692f` (first committed as 654b8dfd, then amended: the build's
+typecheck rejected `chart.getModel()` in the drawn pin, now a typed
+access). M1 AS RULED: a counts bar under a grouping has one scroll row
+through `legendBlock` (hide drops it, Auto drops it under the tile budget,
+a forced show wins); its tooltip built, richText and confined, naming the
+category over every series with a segment on that bar; SCOPE CHOICE: the
+tooltip on the flat counts bar too (one tooltip grammar across the
+widget's forms; the status-stacked trend and quality stack unchanged).
+THE MARKS AT THE FLOOR: not a fix, the proposal's Deferred item 11, a
+note for the full UI review; the design at 400 lines. PINS: three, each
+red on its mutant (the old top legend back: undefined for scroll; four
+rows for one; the default tooltip back). GATES: 25 spec files, 475
+passed, one skip; `dev lint` 0; eslint clean on the touched files; the
+vocabulary gate and the docs build green. SHEETS under
+`~/.tmp-ci/fix2-idb/` (the counts bars at 1440 and 390 both themes, the
+tooltip by hover and by tap, the board). OPENED: the combined re-check R3
+(fallback; opus's re-confirmation owed at 00:00). The implementer parked.
+FOUR LANES.
