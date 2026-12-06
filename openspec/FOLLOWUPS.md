@@ -9211,3 +9211,29 @@ passed; web lint 0; `just lint` 0; the vocabulary gate 0. ARCHIVED
 the spec and the two reviews at 00:00. SEVEN CHANGES LANDED TODAY. In
 flight (three): improve-dashboards, unify-defects-runs-anatomy,
 fix-micro-2026-12-06 (its item 10, the scroll frame, free now).
+
+## The micro's spec approved and folded; its implementation opened (21:31 by the box clock, 2026-12-06)
+
+`fix-micro-2026-12-06` R1 (A13's one review; fallback, GLM; the record
+`_work/briefs/spec-review-fix-micro-2026-12-06.round1.md`): APPROVED-
+WITH-FOLDS, 7 findings (3 MEDIUM, 4 LOW), the eleven items verified in
+the source. F1 (MEDIUM): the stale merge law lives in EIGHT MORE LIVE
+SITES item 4 neither fixed nor routed (the product's own copy:
+MergeDefects.vue's five strings, DefectView's and useRegistryBulk's
+toasts, RegistryLane's and SignatureTab's consequence copy, workflow.ts's
+reason type lacking `pattern-conflict` so a conflict merge toasts "the
+pattern now claims both shapes", openapi.go's DefectMergeResult, two
+comments; one pin on the stale text): ROUTED as the proposal's first
+Not-in-this-micro bullet (four files owned in flight by unify's PAR-D
+and the dashboards' DASH-S: a copy change with its pins after the two
+land). F2: the mutant "the assert deleted" was impossible (a vacuous test
+is green): the real mutant is the style root serving another document
+while built. F3: Q1 RULED to the letter (four skips counted), a FIFTH
+uncounted shell-reading skip named (`TestWireCompressionStaticAsset`'s
+discovery skip) and both ledgered. F4 to F7 (the no-resurrection gate's
+wording; three oracles that could not go green as written). FOLDED by
+the master `bfcdf251`. OPENED: the implementation (fallback GLM): items
+1 to 9 and, the tab strip having landed, item 10; item 11 (the styleguide
+baselines) the master's at the composed tree. THREE LANES. In flight
+(three): improve-dashboards, unify-defects-runs-anatomy,
+fix-micro-2026-12-06.
