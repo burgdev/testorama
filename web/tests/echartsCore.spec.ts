@@ -90,3 +90,42 @@ describe('chart theme flip (echartsCore + useChartTheme)', () => {
     expect(String(chrome2.categoryAxis.axisLabel.color)).toBe('#1a2b3c')
   })
 })
+
+/**
+ * THE FROZEN REGISTRATION SET (improve-dashboards design 3, pin 21):
+ * UniversalTransition joins REGISTERED — a chart form switch MORPHS at
+ * the update duration — and under reduced motion that duration is 0.
+ * Red: it unregistered.
+ */
+describe('the frozen registration set (improve-dashboards pin 21)', () => {
+  it('REGISTERED carries UniversalTransition beside the charts, the components and the canvas renderer', async () => {
+    const { REGISTERED } = await import('@/lib/echartsCore')
+    const { UniversalTransition } = await import('echarts/features')
+    expect(REGISTERED).toContain(UniversalTransition)
+    expect(REGISTERED).toHaveLength(12)
+    expect(REGISTERED.filter((f) => f === UniversalTransition)).toHaveLength(1)
+  })
+
+  it('under reduced motion the chart update duration is 0 (the morph never animates)', async () => {
+    const { chartAnim } = await import('@/lib/echartsCore')
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: /prefers-reduced-motion:\s*reduce/.test(query),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    try {
+      const anim = chartAnim()
+      expect(anim.animationDurationUpdate).toBe(0)
+      expect(anim.animationDuration).toBe(0)
+    } finally {
+      window.matchMedia = original
+    }
+    expect(chartAnim().animationDurationUpdate).toBe(200)
+  })
+})

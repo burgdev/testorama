@@ -244,7 +244,7 @@ describe('the Board anatomy: the header is the first content row under the strip
 })
 
 describe('the Board\'s filter bar on the anatomy: its TorFilter inside its own TorFilterBar', () => {
-  it('the bar\'s root is a TorFilterBar whose search landmark holds the chips row, ONE row, with Group by as its last control at the right end (no quick row: the delta\'s "as one row")', async () => {
+  it('the bar\'s root is a TorFilterBar whose search landmark holds the FILTERS as one row, and whose quick row carries the grouping (improve-dashboards design 1: Group by in the quick slot)', async () => {
     world({ boards: [board('p1', 'project', W2, 'Health')] })
     const { w } = await boot('/projects/demo/dashboards/p1')
     const { bar } = rows(w)
@@ -257,18 +257,20 @@ describe('the Board\'s filter bar on the anatomy: its TorFilter inside its own T
     expect(search.find('.fbar').exists()).toBe(true)
     expect(search.find('[data-testid="filter-adhoc-trigger"]').exists()).toBe(true)
     expect(search.find('[data-testid="filter-pinned-chip"]').exists()).toBe(true)
-    // ONE row: no quick row, no status row; the bar's only child is the search landmark
-    expect(bar.find('.tor-filter-bar-quick').exists()).toBe(false)
+    // the FILTERS are one row: no status row; the bar's children are the
+    // search landmark, then the quick row
     expect(bar.find('.tor-filter-bar-status').exists()).toBe(false)
-    expect(bar.element.children).toHaveLength(1)
+    expect(bar.element.children).toHaveLength(2)
     expect(bar.element.firstElementChild).toBe(search.element)
-    // Group by is the chips row's LAST control (the row's right end: its
-    // own auto margin), after + Filter
+    // improve-dashboards design 1 (superseding the one-row ruling for the
+    // grouping only): TorGroupLevels lives in the QUICK row, never in the
+    // search row; + Filter stays the search row's own
     const row = search.find('.fbar')
-    const groupBy = search.find('[data-testid="board-group-by"]')
-    expect(groupBy.exists()).toBe(true)
-    expect(row.element.lastElementChild?.contains(groupBy.element)).toBe(true)
-    expect(row.element.lastElementChild?.classList.contains('fbar-groupby')).toBe(true)
+    expect(row.find('[data-testid="board-group-by"]').exists()).toBe(false)
+    const quick = bar.find('.tor-filter-bar-quick')
+    expect(quick.exists()).toBe(true)
+    expect(quick.find('[data-testid="board-group-by"]').exists()).toBe(true)
+    expect(quick.element.contains(row.element)).toBe(false)
     expect(row.find('[data-testid="filter-adhoc-trigger"]').exists()).toBe(true)
     w.unmount()
   })
@@ -299,21 +301,19 @@ describe('the Board\'s filter bar on the anatomy: its TorFilter inside its own T
     expect(bar.exists()).toBe(true)
     expect(bar.classes()).toContain('tor-filter-bar')
     expect(bar.find('[role="search"] .fbar').exists()).toBe(true)
-    expect(bar.find('[role="search"] [data-testid="board-group-by"]').exists()).toBe(true)
-    expect(bar.find('.tor-filter-bar-quick').exists()).toBe(false)
+    expect(bar.find('.tor-filter-bar-quick [data-testid="board-group-by"]').exists()).toBe(true)
     // the bar sits under the edit bar (the builder\'s own mount)
     expect(editbar.element.compareDocumentPosition(bar.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     w.unmount()
   })
 
-  it('a collapsed board (nothing declared) still carries the bar: the one row with + Filter and Group by', async () => {
+  it('a collapsed board (nothing declared) still carries the bar: + Filter in the search row, the grouping in the quick row', async () => {
     world({ boards: [{ ...board('me1', 'personal', W2, 'Nightly'), doc: { version: 2, name: 'Nightly', widgets: W2 } }] })
     const { w } = await boot('/projects/demo/dashboards/me1')
     const bar = w.find('[data-testid="board-filter-bar"]')
     expect(bar.classes()).toContain('collapsed')
     expect(bar.find('[role="search"] [data-testid="filter-adhoc-trigger"]').exists()).toBe(true)
-    expect(bar.find('[role="search"] [data-testid="board-group-by"]').exists()).toBe(true)
-    expect(bar.find('.tor-filter-bar-quick').exists()).toBe(false)
+    expect(bar.find('.tor-filter-bar-quick [data-testid="board-group-by"]').exists()).toBe(true)
     w.unmount()
   })
 })

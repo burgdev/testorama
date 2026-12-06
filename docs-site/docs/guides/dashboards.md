@@ -54,13 +54,50 @@ One row under the tabs composes every widget's population:
 - **+ Filter** builds an ad-hoc filter with the same chip builder the
   run list uses; in edit mode it can be pinned to the board.
 - The **time range** narrows every widget's window.
-- **Group by** applies a board-wide dimension: every runs-source
-  counts-bar widget re-buckets to follow it (a `grouped by …` mark on
-  the widget names the active dimension), while label-kind and metric
-  widgets keep their own grouping. Like every selection it lives in
-  the URL, and Reset clears it.
+- **Group by** groups the board in up to three levels: one chip per
+  level (`verdict › env.os`), each chip re-picking its own dimension,
+  `+` adding a level, the `x` on a chip removing it; Alt+Left and
+  Alt+Right move the level you are focused on. Every runs-source
+  widget follows the levels (the `grouped by …` mark names each one),
+  while label-kind and metric widgets keep their own grouping. Under
+  two or three levels a trend's axis names the first level as bands
+  and the deeper levels inside them, and a counts bar stacks the second
+  level as colored series. The `+` also opens the saved groupings: the
+  ones you starred, the last five you used (Recent) and the templates;
+  a starred grouping is one click away as a quick chip on wide screens.
+  An author can set the board's own default grouping in the builder's
+  settings; Reset returns to it. Like every selection it lives in the
+  URL, so a grouped board is a shareable link.
 
 Selections live in the URL, so a filtered board is a shareable link.
+
+## Switch a chart's form
+
+Every chart widget offers more than one shape. In view mode a small
+chart icon beside the widget's `...` menu opens the list of forms;
+pick one and the chart morphs into it. What is offered depends on the
+widget: a verdict trend or quality stack can be stacked bars (the
+default), lines, a stacked area, steps, 100% stacked, horizontal bars
+or a table; under a board grouping the same widgets offer stacked
+bars, horizontal bars, 100% stacked and a table (a line across groups
+sorted by size would draw a trend that does not exist). A counts bar
+can be bars, horizontal bars or a donut; a metric line can be lines,
+steps, bars or an area. The table form is a real table, with one
+column per grouping level (on a phone the last level alone, the whole
+path in its title), scrolling inside the widget. A donut's legend is
+one row; point at a slice for its name under its band. A grouped bar
+chart's legend is one row too; point at a bar for every series in it.
+Lines, steps and areas give every series its own symbol, so a status is
+never told by color alone. Charts that plot runs stay clickable in every
+form: bars, points and the table's run cells open the run's report.
+
+Your choice is yours: it is saved to your account at once (per board
+and widget) and follows you to other browsers; on a shared screen or
+embedded widget the author's form shows instead. An author sets a
+widget's default form in Edit (Display, Form); a widget you switched
+away from it carries a muted "your view" mark, and the board's Reset
+returns every widget to the author's forms. The URL never carries a
+form.
 
 ## Fullscreen, TV, auto-refresh
 

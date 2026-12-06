@@ -129,6 +129,15 @@ describe('the nested dashboards routes (§2.1)', () => {
     w.unmount()
   })
 
+  it('a grouped deep link SURVIVES the landing (improve-dashboards design 1, pin 9): the replace carries every query key and the hash', async () => {
+    world({ projectDefault: 'p2' })
+    const { router, w } = await boot('/spaces/general/projects/demo/dashboards?group_by=external_ref&filter=lifecycle%3D%3Dfinished#frag')
+    expect(router.currentRoute.value.name).toBe('board')
+    expect(router.currentRoute.value.query).toEqual({ group_by: 'external_ref', filter: 'lifecycle==finished' })
+    expect(router.currentRoute.value.hash).toBe('#frag')
+    w.unmount()
+  })
+
   it("a FRESH landing ignores nothing: no session mirror → defaultId; with the session mirror → restored", async () => {
     world({ projectDefault: 'p1' })
     sessionStorage.setItem('testorama.dash.demo.last', 'me1')

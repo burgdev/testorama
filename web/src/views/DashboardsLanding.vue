@@ -16,6 +16,13 @@
  * server offers a helpful create flow. The default resolution moved
  * into the store (one home; ProjectHomeRedirect collapsed with it).
  *
+ * DEEP LINKS SURVIVE THE LANDING (improve-dashboards design 1): every
+ * redirect from here to a board carries the incoming QUERY and HASH, as
+ * ProjectSpaceRedirect does — `/dashboards?group_by=external_ref` used
+ * to land with "Group by nothing". The create-from-template redirect is
+ * the one exception: a newborn board opens on its own defaults, never on
+ * a link meant for another board.
+ *
  * THE ZERO-BOARD LANDING IS A PAGE (openspec add-ui-page-anatomy, task
  * 3.C; design 9, the master's ruling on the third review's item 3): it
  * is a List with no rows, on the List anatomy — TorPageHeader with the
@@ -81,11 +88,16 @@ onMounted(async () => {
   if (empty.value) return // the template picker stays (the empty state)
   const land = store.landingId(project.value)
   if (land) {
-    router.replace({ name: 'board', params: { ...projectParams(project.value), dashboardId: land } })
+    router.replace({
+      name: 'board',
+      params: { ...projectParams(project.value), dashboardId: land },
+      query: route.query,
+      hash: route.hash,
+    })
   } else {
     // boards exist but none resolve (should not happen: defaultId falls
     // back to tabs[0]); the manage list is the honest destination
-    router.replace({ name: 'dashboards-manage', params: projectParams(project.value) })
+    router.replace({ name: 'dashboards-manage', params: projectParams(project.value), query: route.query, hash: route.hash })
   }
 })
 </script>

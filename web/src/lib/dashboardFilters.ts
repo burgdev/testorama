@@ -80,6 +80,11 @@ export function defaultSelection(doc: DashboardDoc): FilterSelection {
     if (v.default) vars[v.key] = [v.default]
   }
   const sel: FilterSelection = { vars, adhoc: '' }
+  // THE BOARD'S OWN GROUPING (improve-dashboards design 1): the document's
+  // groupBy is the author's default — a non-empty ?group_by= wins, Reset
+  // returns to it
+  const groupBy = (doc.groupBy ?? '').trim()
+  if (groupBy) sel.groupBy = groupBy
   const t = presetRange(doc.filters?.time?.preset)
   if (t) {
     sel.from = t.from
@@ -255,7 +260,9 @@ export function selectionFromQuery(
     sel.vars[v.key] = raw === '' ? [] : raw.split(',').filter(Boolean)
   }
   if (typeof query.filter === 'string' && query.filter.trim()) sel.adhoc = query.filter.trim()
-  if (typeof query.group_by === 'string' && query.group_by.trim()) sel.groupBy = query.group_by.trim()
+  // an EMPTY ?group_by= is an explicit CLEAR (the quick vars' law): it
+  // reads '' and deviates from a document that declares a grouping
+  if (typeof query.group_by === 'string') sel.groupBy = query.group_by.trim()
   const from = Number(query.from)
   const to = Number(query.to)
   if (Number.isFinite(from) && from > 0) sel.from = from
@@ -272,8 +279,13 @@ export function selectionFromQuery(
  */
 export function deviatesFromDefault(sel: FilterSelection, doc: DashboardDoc): boolean {
   if (sel.adhoc) return true
-  if (sel.groupBy) return true
+  // THE GROUPING (improve-dashboards design 1): the quick vars' law — the
+  // empty string equals an absent grouping ('' over a document without
+  // one is no deviation), the document's own grouping is the default,
+  // another grouping or an explicit empty ?group_by= over a document that
+  // declares one deviates
   const def = defaultSelection(doc)
+  if ((sel.groupBy ?? '') !== (def.groupBy ?? '')) return true
   for (const v of doc.filters?.vars ?? []) {
     const a = (sel.vars[v.key] ?? []).join(',')
     const b = (def.vars[v.key] ?? []).join(',')

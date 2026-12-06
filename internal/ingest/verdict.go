@@ -113,26 +113,25 @@ func ResolvedSinceFails(ctx context.Context, q RowQuerier, rebind func(string) s
 	return n, err
 }
 
-// ResolvedSinceFailsBatch is the page-shaped form of
-// ResolvedSinceFails: ONE query computing the live badge for every
-// given run (finished runs only — callers skip live rows). Each run's
-// badge computes in its OWN project and against its OWN finish
-// snapshot, both taken from the joined testruns row (exactly the
-// values the per-run call binds), so the two forms answer
-// identically — pinned by TestResolvedSinceFailsBatchParity. Runs with
-// no qualifying fails simply do not appear in the map.
-//
-// Why a batch at all: the runs list used to run the per-run query once
-// per finished row (an N+1 over the page — on Postgres at a 50k-result
-// run each read seq-scans test_results; fable review PG-3, 347-625ms
-// per page measured). One scan of the page's failing results replaces
-// ≤ limit+1 round trips.
-func ResolvedSinceFailsBatch(ctx context.Context, q RowsQuerier, rebind func(string) string,
-	testRunIDs []string) (map[string]int64, error) {
-	out := make(map[string]int64, len(testRunIDs))
-	if len(testRunIDs) == 0 {
-		return out, nil
-	}
+// defect-closed predicate shared by the badge PROBE and the batched
+// badge read: the three closed states and the close-time expression
+// (exact stamps for fixed/verified, updated_at for invalid — see
+// ResolvedSinceFails). MUST stay aligned with the per-run form's state
+// set and COALESCE; TestResolvedSinceFailsBatchParity pins it.
+const defectClosedStates = "('fixed','verified','invalid')"
+const defectClosedAt = "COALESCE(d.fixed_at, d.verified_at, d.updated_at)"
+
+// badgePageRun: one finished run of the page, as testruns states it.
+type badgePageRun struct {
+	id         string
+	project    string
+	finishedAt int64
+}
+
+// readBadgePage reads the page's FINISHED runs (project + finish
+// snapshot) from testruns itself; a live run (no finish snapshot) is
+// not returned and never badged.
+func readBadgePage(ctx context.Context, q RowsQuerier, rebind func(string) string, testRunIDs []string) ([]badgePageRun, error) {
 	ph := make([]string, len(testRunIDs))
 	args := make([]any, 0, len(testRunIDs))
 	for i, id := range testRunIDs {
@@ -140,21 +139,178 @@ func ResolvedSinceFailsBatch(ctx context.Context, q RowsQuerier, rebind func(str
 		args = append(args, id)
 	}
 	rows, err := q.QueryContext(ctx, rebind(
-		`SELECT r.testrun_id, COUNT(*) FROM test_results r
-		JOIN testruns l ON l.id = r.testrun_id
-		WHERE r.testrun_id IN (`+strings.Join(ph, ", ")+`)
-		AND r.is_latest = 1 AND r.status IN ('failed','broken')
-		AND r.hidden = 0
-		AND NOT (`+knownFailLinkExistsBatch+`)
-		AND ((SELECT COUNT(*) FROM defect_occurrences o JOIN defects d ON d.id = o.defect_id
-			WHERE o.result_id = r.id AND d.project_id = l.project_id
-			AND d.state IN ('fixed','verified','invalid')
-			AND COALESCE(d.fixed_at, d.verified_at, d.updated_at) > l.finished_at) > 0
-		OR (SELECT COUNT(*) FROM defect_links dl JOIN defects d ON d.id = dl.defect_id
-			WHERE dl.case_id = r.case_id AND d.project_id = l.project_id
-			AND d.state IN ('fixed','verified','invalid')
-			AND COALESCE(d.fixed_at, d.verified_at, d.updated_at) > l.finished_at) > 0)
-		GROUP BY r.testrun_id`), args...)
+		`SELECT id, project_id, finished_at FROM testruns
+		WHERE id IN (`+strings.Join(ph, ", ")+`) AND finished_at > 0`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]badgePageRun, 0, len(testRunIDs))
+	for rows.Next() {
+		var r badgePageRun
+		if err := rows.Scan(&r.id, &r.project, &r.finishedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// badgeProbe: does any defect of the project sit closed (fixed, verified,
+// invalid) with its close time strictly AFTER oldest — the oldest finish
+// of the project's runs on the page? The project scope is the badge's
+// own boundary (a defect never badges another project's run); the
+// strict > is the per-run form's (a close exactly AT the finish never
+// badged anything).
+func badgeProbe(ctx context.Context, q RowsQuerier, rebind func(string) string, project string, oldest int64) (bool, error) {
+	rows, err := q.QueryContext(ctx, rebind(
+		`SELECT EXISTS (SELECT 1 FROM defects d
+		WHERE d.project_id = ? AND d.state IN `+defectClosedStates+`
+		AND `+defectClosedAt+` > ?)`), project, oldest)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return false, rows.Err()
+	}
+	// a BOOL: `EXISTS` is boolean on Postgres (pgx hands database/sql a Go
+	// bool for OID 16, which an int scan refuses — the code review's F1,
+	// proven on postgres:17-alpine) and 0/1 on SQLite (convertible)
+	var some bool
+	if err := rows.Scan(&some); err != nil {
+		return false, err
+	}
+	return some, rows.Err()
+}
+
+// ResolvedSinceFailsBatch is the page-shaped form of ResolvedSinceFails:
+// the live badge for every given run, answered in at most three steps
+// (improve-dashboards design 2a — the resolved-defects-first probe).
+// Each run's badge computes in its OWN project and against its OWN
+// finish snapshot, both read from testruns itself, so the two forms
+// answer identically — pinned by TestResolvedSinceFailsBatchParity and
+// the boundaries of TestResolvedSinceFailsBatchBoundaries. Runs with no
+// qualifying fails simply do not appear in the map.
+//
+//  1. THE PAGE: the given runs' project + finished_at (one read of
+//     testruns; live runs — no finish snapshot — drop out here).
+//  2. THE PROBE, one per project of the page: does any defect of that
+//     project sit closed with its close time after the OLDEST finish
+//     of that project's runs on the page? None can badge otherwise, so
+//     a "none" answers every badge of that project zero and
+//     test_results is never read for it (the measured win: the fixture
+//     page spent 93-99 ms walking 6,831 failing results to answer zero
+//     badges — its twelve defects are all open).
+//  3. THE DRIVEN READ, one over every hit project's runs: it drives
+//     from the qualifying closed defects (the few) through their
+//     occurrences and case links into the page's failing results (the
+//     many), still comparing each defect's close time with ITS run's
+//     finish, and counts BY RESULT (a failing result counts once
+//     however many qualifying defects link it — the per-run form's
+//     COUNT(*) is over results; the UNION dedupes the two link levels
+//     and repeated links).
+//
+// Why a batch at all: the runs list used to run the per-run query once
+// per finished row (an N+1 over the page — on Postgres at a 50k-result
+// run each read seq-scans test_results; fable review PG-3, 347-625ms
+// per page measured). One probe plus at most one driven read replaces
+// ≤ limit+1 round trips, and the read runs only when a badge can exist.
+func ResolvedSinceFailsBatch(ctx context.Context, q RowsQuerier, rebind func(string) string,
+	testRunIDs []string) (map[string]int64, error) {
+	out := make(map[string]int64, len(testRunIDs))
+	if len(testRunIDs) == 0 {
+		return out, nil
+	}
+
+	// 1. the page's runs: project + finish snapshot, from testruns itself
+	// (the signature keeps []string — virtual pages span projects, and
+	// the run row is the truth for both values).
+	runs, err := readBadgePage(ctx, q, rebind, testRunIDs)
+	if err != nil {
+		return nil, err
+	}
+	type projectPage struct {
+		ids    []string
+		oldest int64
+	}
+	page := map[string]*projectPage{}
+	var order []string // first-seen project order (stable probing)
+	for _, run := range runs {
+		pp := page[run.project]
+		if pp == nil {
+			pp = &projectPage{oldest: run.finishedAt}
+			page[run.project] = pp
+			order = append(order, run.project)
+		}
+		if run.finishedAt < pp.oldest {
+			pp.oldest = run.finishedAt
+		}
+		pp.ids = append(pp.ids, run.id)
+	}
+
+	// 2. the probe: ONE per project — a closed defect of that project
+	// closed strictly after the project's oldest finish. The project
+	// scope is the badge's own boundary (a defect never badges another
+	// project's run); the strict > is the per-run form's.
+	var hitIDs []string
+	var hitProjects []string
+	for _, project := range order {
+		some, err := badgeProbe(ctx, q, rebind, project, page[project].oldest)
+		if err != nil {
+			return nil, err
+		}
+		if !some {
+			continue // every badge of this project is zero; test_results is never read for it
+		}
+		hitProjects = append(hitProjects, project)
+		hitIDs = append(hitIDs, page[project].ids...)
+	}
+	if len(hitIDs) == 0 {
+		return out, nil // the probe alone answered the page
+	}
+
+	// 3. the driven read over the hit projects' runs (ONE query).
+	projectPH := make([]string, len(hitProjects))
+	for i := range hitProjects {
+		projectPH[i] = "?"
+	}
+	idPH := make([]string, len(hitIDs))
+	// every branch of the UNION binds the same projects + runs once
+	branchArgs := make([]any, 0, len(hitProjects)+len(hitIDs))
+	for _, p := range hitProjects {
+		branchArgs = append(branchArgs, p)
+	}
+	for i, id := range hitIDs {
+		idPH[i] = "?"
+		branchArgs = append(branchArgs, id)
+	}
+	drivenArgs := append(append(make([]any, 0, 2*len(branchArgs)), branchArgs...), branchArgs...)
+	// Each branch starts at the qualifying defects and walks inward (the
+	// few outer, the many inner): the link by defect, the result by its
+	// key, the run by its key with the project boundary in the join.
+	driven := func(link string) string {
+		return `SELECT r.id, r.testrun_id
+		FROM defects d
+		` + link + `
+		JOIN testruns l ON l.id = r.testrun_id AND l.project_id = d.project_id
+		WHERE d.project_id IN (` + strings.Join(projectPH, ", ") + `)
+		AND d.state IN ` + defectClosedStates + `
+		AND ` + defectClosedAt + ` > l.finished_at
+		AND r.testrun_id IN (` + strings.Join(idPH, ", ") + `)
+		AND r.is_latest = 1 AND r.status IN ('failed','broken') AND r.hidden = 0
+		AND NOT (` + knownFailLinkExistsBatch + `)`
+	}
+	rows, err := q.QueryContext(ctx, rebind(
+		`SELECT x.testrun_id, COUNT(*) FROM (`+
+			// by result-level occurrence
+			driven(`JOIN defect_occurrences o ON o.defect_id = d.id
+			JOIN test_results r ON r.id = o.result_id`)+
+			` UNION `+
+			// by case-level link (a case link knows the run's own cases)
+			driven(`JOIN defect_links dl ON dl.defect_id = d.id
+			JOIN test_results r ON r.case_id = dl.case_id`)+
+			`) x GROUP BY x.testrun_id`), drivenArgs...)
 	if err != nil {
 		return nil, err
 	}

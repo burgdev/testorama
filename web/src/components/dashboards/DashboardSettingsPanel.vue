@@ -4,19 +4,25 @@
  * edit-mode settings — the config area's mode when NO widget is
  * selected. Owns: name, visibility (scope §2.5), the dashboard filter
  * declarations (§4: pinned RSQL + quick-filter vars + the default time
- * range), the auto-refresh default (slice D reads it), Set as project
+ * range), the auto-refresh default (slice D reads it), the DEFAULT
+ * GROUPING (improve-dashboards design 1: the board's own `groupBy`, set
+ * through the same TorGroupLevels the viewers use), Set as project
  * default (maintainers), and Delete with an INLINE confirm row (never a
  * modal). The doc rides a defineModel: mutations hit the caller's draft
  * composable working copy.
  */
 import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import type { DashboardDoc, DashboardTimePreset } from '@/api/types'
 import { MILESTONE_FILTER_KEY, MILESTONE_TOKEN_OPTIONS } from '@/lib/dashboardFilters'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
+import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
 
 const doc = defineModel<DashboardDoc>({ required: true })
+const route = useRoute()
+const project = computed(() => (route.params.project as string) ?? '')
 
 defineProps<{
   scope: 'project' | 'personal'
@@ -78,6 +84,15 @@ const timePreset = computed({
     } else {
       delete doc.value.filters.time
     }
+    emit('change')
+  },
+})
+
+// ── the default grouping (improve-dashboards design 1) ─────────────────
+const groupBy = computed({
+  get: () => doc.value.groupBy ?? '',
+  set: (v: string) => {
+    doc.value.groupBy = v || undefined
     emit('change')
   },
 })
@@ -155,6 +170,27 @@ function doDelete() {
         data-testid="settings-pinned"
         @update:filter="pinned = $event"
       />
+    </div>
+
+    <!-- THE DEFAULT GROUPING (improve-dashboards design 1): the author's
+         grouping — the same level chips the viewers get; a viewer's own
+         grouping (the URL) wins and Reset returns here -->
+    <div
+      class="f"
+      data-testid="settings-grouping"
+    >
+      <span>Default grouping</span>
+      <TorGroupLevels
+        :model-value="groupBy"
+        context="dashboard"
+        :project="project"
+        testid="settings-group-levels"
+        :quick-chips="false"
+        @update:model-value="groupBy = $event"
+      />
+      <p class="hint">
+        The board opens grouped this way. A viewer's own grouping wins for them; Reset returns here.
+      </p>
     </div>
 
     <div class="f">

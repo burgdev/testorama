@@ -4,7 +4,7 @@
 
 ### Requirement: Grouping levels are one primitive
 
-Every surface that groups test runs by a dimension (the board's filter bar and the Test runs list) SHALL render its grouping through ONE `TorGroupLevels` primitive placed in its `TorFilterBar` quick slot: the "Group by" label, one chip per level (at most three) joined by a muted `›`, an add-level button (at three levels it opens the gallery and the star alone, no dimension), and a remove button beside every chip's pick button as its sibling (never nested). Each chip SHALL re-pick its own level through `TorGroupByPicker`. A chip's picker SHALL list dimensions only (its "No grouping" row removes the level); the add-level picker alone SHALL carry the gallery and the star, and a gallery pick SHALL replace the whole level list. The chips SHALL wear the filter geometry (`--tor-filter-token-h` 24, radius 6) and the starred quick chips `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under a coarse pointer the pick, remove and add-level buttons SHALL wear the shared `.tor-hit` extension (the 44px coarse hit floor). The URL state SHALL stay `?group_by=` with the levels comma-joined in order.
+Every surface that groups test runs by a dimension (the board's filter bar and the Test runs list) SHALL render its grouping through ONE `TorGroupLevels` primitive placed in its `TorFilterBar` quick slot: the "Group by" label, one chip per level (at most three) joined by a muted `›`, an add-level button (at three levels it opens the gallery and the star alone, no dimension), and a remove button beside every chip's pick button as its sibling (never nested). Each chip SHALL re-pick its own level through `TorGroupByPicker`. A chip's picker SHALL list dimensions only (its "No grouping" row removes the level); the add-level picker alone SHALL carry the gallery and the star, and a gallery pick SHALL replace the whole level list. The chips SHALL wear the filter geometry (`--tor-filter-token-h` 24, radius 6) and the starred quick chips `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under a coarse pointer the pick, remove and add-level buttons SHALL wear the shared `.tor-hit` extension (the 44px coarse hit floor). The URL state SHALL stay `?group_by=` with the levels comma-joined in order. At zero levels the control SHALL read "Group by: None" in the anatomy's copy law, its accessible name alike.
 
 #### Scenario: Adding a second level
 
@@ -15,6 +15,11 @@ Every surface that groups test runs by a dimension (the board's filter bar and t
 
 - **WHEN** the viewer adds `verdict` as a level while `verdict` is already level 1
 - **THEN** `verdict` moves to the new position and appears once
+
+#### Scenario: A chip re-picks its own level
+
+- **WHEN** the viewer picks `lifecycle` on the chip of level 1 while the grouping is `verdict › env.os`
+- **THEN** the chips read `lifecycle › env.os` — the slot is replaced and the count unchanged, at one, two and three levels alike; a dimension already at another level moves instead
 
 #### Scenario: The fourth level is not offered
 
@@ -29,7 +34,7 @@ Every surface that groups test runs by a dimension (the board's filter bar and t
 #### Scenario: Clearing in one click
 
 - **WHEN** the viewer presses the remove button of the only level's chip on the Test runs list
-- **THEN** the control reads "Group by nothing" and the URL carries no `group_by`
+- **THEN** the control reads "Group by: None" (the anatomy's copy law) and the URL carries no `group_by`
 
 ### Requirement: The chart form switch pattern
 

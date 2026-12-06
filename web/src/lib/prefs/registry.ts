@@ -9,7 +9,10 @@
  * /me/prefs (login sessions only); `sync: 'device'` never leaves the
  * browser (screen-shaped choices). `projectMap` marks values shaped
  * `{ [projectId]: T }` — the first entries dropped when a bucket
- * outgrows its 64 KiB cap (LRU by last write).
+ * outgrows its 64 KiB cap (LRU by last write). A value the SERVER caps
+ * (4 KiB per KV value: maxSettingValue answers 400 bad-settings-value
+ * above it) trims itself before every write through `fitPrefValue`
+ * (below) — the bucket cap never sees those bytes.
  *
  * The classification rule (DESIGN §3.1): changing it affects only what
  * *I* see or receive → Preference. Navigation memory is NOT a
@@ -18,6 +21,8 @@
  * internal `_lastProject` key (underscore-prefixed: never listed,
  * never synced).
  */
+
+import type { ChartForm } from '@/api/types'
 
 /** one registry entry (DESIGN §3.3) */
 export interface PrefDef<T> {
@@ -77,6 +82,44 @@ export interface DashPrefsEntry {
   tabs?: string[]
 }
 export type DashUserPrefs = Record<string, DashPrefsEntry>
+
+/** the chart-form vocabulary (improve-dashboards design 3; the owning
+ *  table is lib/chartForms.ts, which re-exports these) */
+export const CHART_FORMS: readonly ChartForm[] = [
+  'bars',
+  'horizontal-bars',
+  'lines',
+  'area',
+  'steps',
+  'percent',
+  'donut',
+  'table',
+] as const
+
+export function isChartForm(v: unknown): v is ChartForm {
+  return typeof v === 'string' && (CHART_FORMS as readonly string[]).includes(v)
+}
+
+/** `chart_forms`: projectId → { "<boardId>/<widgetId>": form } — the
+ *  viewer's switch, keyed per board widget */
+export type ChartFormsPref = Record<string, Record<string, ChartForm>>
+
+/** `grouping_recent`: projectId → the last distinct groupings applied
+ *  there (each the `?group_by=` grammar), most recent first, at most five */
+export type GroupingRecentPref = Record<string, string[]>
+
+/** how many distinct groupings Recent keeps per project */
+export const GROUPING_RECENT_MAX = 5
+/** one recent entry's length bound: a grouping grammar of three keys of
+ *  the server's 128 chars joined by two commas (the code review's F14: a
+ *  128 bound refused one legal three-level entry, and with it the WHOLE
+ *  stored value at the next load) */
+export const GROUPING_ENTRY_MAX = 3 * 128 + 2
+
+const isGroupingEntry = (v: unknown): v is string[] =>
+  Array.isArray(v) &&
+  v.length <= GROUPING_RECENT_MAX &&
+  v.every((g) => typeof g === 'string' && g.length > 0 && g.length <= GROUPING_ENTRY_MAX)
 
 const isDashEntry = (v: unknown): v is DashPrefsEntry => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false
@@ -178,6 +221,38 @@ const dashboards: PrefDef<DashUserPrefs> = {
   note: 'the stores/dashboards resolution law is unchanged; the store is a registry client',
 }
 
+/** the viewer's chart-form switch (improve-dashboards design 3): a
+ *  choice about the DATA I read follows me — account; keyed per board
+ *  widget so one board's Reset clears its own. Trimmed under the
+ *  server's 4 KiB value cap before every write (lib/chartForms.ts
+ *  withChartForm rides fitPrefValue): the coldest PROJECT's coldest board
+ *  first — projects in write order, a project's boards in write order
+ *  (the code review's F9: the value is a project map, so the order is
+ *  project-major; the law says so). */
+const chartFormsPref: PrefDef<ChartFormsPref> = {
+  key: 'chart_forms',
+  sync: 'account',
+  default: {},
+  validate: mapOf(mapOf(isChartForm)),
+  projectMap: true,
+  note: "the viewer's chart form per board widget (\"<boardId>/<widgetId>\"), improve-dashboards design 3; Reset clears one board's entries (lib/chartForms.ts clearBoardForms); the value trims under the server's 4 KiB cap before every write, the coldest board first",
+}
+
+/** the picker's Recent section (improve-dashboards design 1): the last
+ *  five distinct groupings applied in the project, most recent first —
+ *  a recorded deliberate choice, like grouping_last, never tie-breaker
+ *  3's last-viewed note. Written by composables/useGroupingRecent.ts
+ *  whenever a grouping becomes active (a pick, a preset, a quick chip
+ *  or a URL); trimmed under the server's cap likewise. */
+const groupingRecent: PrefDef<GroupingRecentPref> = {
+  key: 'grouping_recent',
+  sync: 'account',
+  default: {},
+  validate: mapOf<string[]>(isGroupingEntry),
+  projectMap: true,
+  note: "the last five distinct groupings applied per project (the picker's Recent section), improve-dashboards design 1; the writer is composables/useGroupingRecent.ts",
+}
+
 const navCollapsed: PrefDef<boolean> = {
   key: 'nav_collapsed',
   sync: 'device',
@@ -214,6 +289,39 @@ const navbadgesVisits: PrefDef<Record<string, unknown>> = {
   note: 'bookkeeping, not a choice — never listed; stores/navBadges.ts migrates to usePref in a later slice (its per-uid keys stand until then)',
 }
 
+// ── the server's per-value cap ─────────────────────────────────────────
+
+/** the server caps one KV value at 4096 bytes (maxSettingValue answers
+ *  400 bad-settings-value above it); keep headroom for the PUT envelope
+ *  — the stores/dashboards.ts precedent (MAX_PREF_BYTES). A projectMap
+ *  value that can outgrow it trims itself under this before every
+ *  write, so the sync never meets a 400. */
+export const PREF_VALUE_MAX_BYTES = 3800
+
+/** the measure the server caps: the bytes of the value's own JSON */
+export function prefValueBytes(v: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(v)).length
+}
+
+/** fit a value under the cap: a deep copy with what `evict` names
+ *  dropped, coldest first, until the JSON fits (or `evict` reports
+ *  nothing left to drop — the one entry just written is never the
+ *  price of the cap). Never throws; never mutates the caller's value. */
+export function fitPrefValue<T>(value: T, evict: (draft: T) => boolean, maxBytes = PREF_VALUE_MAX_BYTES): T {
+  if (prefValueBytes(value) <= maxBytes) return value
+  let draft: T
+  try {
+    draft = structuredClone(value)
+  } catch {
+    draft = JSON.parse(JSON.stringify(value)) as T
+  }
+  let guard = 0
+  while (prefValueBytes(draft) > maxBytes && guard++ < 1000) {
+    if (!evict(draft)) break
+  }
+  return draft
+}
+
 /** the typed registry: key → PrefDef */
 export interface PrefRegistry {
   theme: PrefDef<ThemeMode>
@@ -226,6 +334,8 @@ export interface PrefRegistry {
   grouping_last: PrefDef<Record<string, string>>
   compare_mode: PrefDef<ImageCompareMode>
   dashboards: PrefDef<DashUserPrefs>
+  chart_forms: PrefDef<ChartFormsPref>
+  grouping_recent: PrefDef<GroupingRecentPref>
   nav_collapsed: PrefDef<boolean>
   'split.report': PrefDef<number | null>
   'split.defects': PrefDef<number | null>
@@ -245,6 +355,8 @@ export const PREF_REGISTRY: PrefRegistry = {
   grouping_last: groupingLast,
   compare_mode: compareMode,
   dashboards,
+  chart_forms: chartFormsPref,
+  grouping_recent: groupingRecent,
   nav_collapsed: navCollapsed,
   'split.report': splitReport,
   'split.defects': splitDefects,

@@ -86,6 +86,67 @@ export function groupDims(context: FilterContext, registries: FieldRegistries): 
   return out
 }
 
+// ── levels (improve-dashboards design 1): the ?group_by=a,b,c grammar ──
+
+/** the server's own law (runGroupsCore refuses a fourth key) */
+export const MAX_GROUP_LEVELS = 3
+
+/** the grammar → the ordered levels (each trimmed; empty segments drop;
+ *  a REPEATED level keeps its first occurrence alone — a typed
+ *  `?group_by=verdict,verdict` is legal and must not render two chips
+ *  under one key, the code review's F11) */
+export function parseLevels(groupBy: string | undefined | null): string[] {
+  const out: string[] = []
+  for (const level of (groupBy ?? '').split(',').map((l) => l.trim()).filter(Boolean)) {
+    if (!out.includes(level)) out.push(level)
+  }
+  return out
+}
+
+/** the levels → the grammar (one comma between levels; '' = none) */
+export function serializeLevels(levels: readonly string[]): string {
+  return levels.join(',')
+}
+
+/** the grammar normalized (a round trip changes a well-formed value nothing) */
+export function normalizeGroupBy(groupBy: string): string {
+  return serializeLevels(parseLevels(groupBy))
+}
+
+/** a dimension joins as the NEXT level. A dimension appears ONCE: one
+ *  already in the list MOVES to the new position (picking it again is
+ *  the pointer's reorder). A fourth level is refused — the list comes
+ *  back unchanged (at most three, the server's law). */
+export function appendLevel(levels: readonly string[], dim: string): string[] {
+  const key = dim.trim()
+  if (!key) return [...levels]
+  const next = levels.filter((l) => l !== key)
+  if (next.length >= MAX_GROUP_LEVELS) return [...levels]
+  next.push(key)
+  return next
+}
+
+/** the keyboard reorder (Alt+Left/Right on a focused chip): a level
+ *  moves; an out-of-range move changes nothing */
+export function moveLevel(levels: readonly string[], from: number, to: number): string[] {
+  if (from === to || from < 0 || from >= levels.length || to < 0 || to >= levels.length) return [...levels]
+  const next = [...levels]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved!)
+  return next
+}
+
+/** one level leaves (the chip's x) */
+export function removeLevel(levels: readonly string[], index: number): string[] {
+  return levels.filter((_, i) => i !== index)
+}
+
+/** the levels' display names joined " › " (a level the registry no
+ *  longer lists still reads its key) */
+export function levelsLabel(groups: PickerGroup[], groupBy: string | undefined | null): string {
+  return parseLevels(groupBy).map((k) => dimLabel(groups, k)).join(' › ')
+}
+
 /** display model for one picked dimension (the trigger's label) */
 export function dimLabel(groups: PickerGroup[], key: string): string {
   if (!key) return ''

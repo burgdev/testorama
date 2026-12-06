@@ -7,6 +7,9 @@
  *               (scalar summaries), CustomChart (state timeline lanes),
  *               BarChart + PieChart (M5 dashboard widgets: stacked verdict
  *               trends, counts bars, verdict pies)
+ *   features    UniversalTransition (improve-dashboards design 3: a
+ *               chart form switch MORPHS between forms at the update
+ *               duration — 24,700 raw / ~6.3 KB gzip, ruled in)
  *   components  Grid, Tooltip, Legend (grouped series), DataZoom (window
  *               scrubbing), Dataset (encode-bearing stored prefs)
  *   renderer    CanvasRenderer
@@ -29,6 +32,7 @@ import {
   LegendComponent,
   TooltipComponent,
 } from 'echarts/components'
+import { UniversalTransition } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
 import { watch, computed, type ComputedRef } from 'vue'
 import { useTheme } from '@/composables/useTheme'
@@ -41,6 +45,7 @@ const REGISTRATION = [
   CustomChart,
   BarChart,
   PieChart,
+  UniversalTransition,
   GridComponent,
   TooltipComponent,
   LegendComponent,

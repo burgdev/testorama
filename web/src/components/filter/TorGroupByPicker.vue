@@ -16,10 +16,23 @@
  * dimension needs no value step: the values ARE the groups).
  *
  * "No grouping" is the pinned first row of every view of the list.
+ *
+ * THE TWO MODES (improve-dashboards design 1): `replace` is a LEVEL
+ * CHIP's picker — dimensions only (no gallery, no star: its pick swaps
+ * that level, its "No grouping" row removes the level); `add` is the
+ * `+` picker — alone carrying the gallery (Favorites, RECENT,
+ * Templates) and the star. A dimension pick emits `apply` with its
+ * source so the host appends it (never at three levels: `atMax` hides
+ * the field list, the gallery stays the door) while a gallery pick or a
+ * star REPLACES the whole level list (a star is a list). `update:
+ * modelValue` keeps firing the row's value for the hosts that own one
+ * dimension. The `trigger` slot lets the level chips wear this picker
+ * under their own button.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { loadFieldRegistries, type FieldRegistries, type FilterContext, type PickerField, type PickerGroup } from '@/lib/filterContexts'
-import { dimLabel, dimNote, groupDims } from '@/lib/groupDims'
+import { dimLabel, dimNote, groupDims, parseLevels, serializeLevels } from '@/lib/groupDims'
+import { useGroupingRecent } from '@/composables/useGroupingRecent'
 import {
   builtinGroupingTemplates,
   fetchGroupingPresets,
@@ -38,14 +51,35 @@ const props = withDefaults(
     context?: FilterContext
     project?: string
     testid?: string
-    /** compact tier (B0R2-05): drop the muted “nothing” filler — the
-     *  trigger reads “Group by ⌄” until a dimension is picked (the
-     *  one-row width diet; the picked value always stays) */
+    /** compact tier (B0R2-05): drop the muted "None" filler — the
+     *  trigger reads "Group by:" until a dimension is picked (the one-row
+     *  width diet; the picked value always stays; the accessible name
+     *  keeps the anatomy's copy law, "Group by: None") */
     compact?: boolean
+    /** `replace` = a level chip's picker (dimensions only); `add` = the
+     *  `+` picker (the gallery and the star live here alone) */
+    mode?: 'replace' | 'add'
+    /** the WHOLE level list (the `add` picker's star saves it all); the
+     *  default = this picker's own value, for a host of one dimension */
+    levels?: string[]
+    /** three levels are set: the `add` picker offers the gallery and
+     *  the star alone (no dimension row — a fourth is refused) */
+    atMax?: boolean
   }>(),
-  { context: 'testruns', project: '', testid: 'group-by', compact: false },
+  { context: 'testruns', project: '', testid: 'group-by', compact: false, mode: 'add', levels: undefined, atMax: false },
 )
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+  /** what a row stood for: a dimension (append me), none (remove the
+   *  level) or the gallery (replace the whole list) */
+  apply: [value: string, source: 'dimension' | 'none' | 'gallery']
+}>()
+
+const isAdd = computed(() => props.mode === 'add')
+/** the gallery and the star belong to the `add` picker alone */
+const galleryEnabled = computed(() => isAdd.value)
+/** the field list steps aside at three levels (the gallery is the door) */
+const fieldsHidden = computed(() => isAdd.value && props.atMax)
 
 // ── the registries (settings-defined fields only, the shared seam) ──
 const registries = ref<FieldRegistries>({ labelKinds: [], propertyKeys: [] })
@@ -148,8 +182,21 @@ async function loadPresets() {
 const favorites = computed(() => presets.value.filter((p) => p.favorite))
 const templates = computed(() => presets.value.filter((p) => !p.favorite))
 
-function applyPreset(p: GroupingPreset | GroupingTemplate) {
+// ── RECENT (improve-dashboards design 1): the last five distinct
+// groupings applied in this project, between Favorites and Templates —
+// the account preference grouping_recent, written whenever a grouping
+// becomes active (a pick, a preset, a quick chip or a URL) ──────────
+const recent = useGroupingRecent(() => props.project)
+const recentRows = computed(() =>
+  recent.list.value.map((groupBy) => ({
+    groupBy,
+    label: parseLevels(groupBy).map((k) => dimLabel(groups.value, k)).join(' › '),
+  })),
+)
+
+function applyPreset(p: GroupingPreset | GroupingTemplate | { groupBy: string }) {
   emit('update:modelValue', p.groupBy)
+  emit('apply', p.groupBy, 'gallery')
   close()
   void nextTick(() => triggerEl.value?.focus())
 }
@@ -167,10 +214,11 @@ async function saveStar() {
   starBusy.value = true
   starError.value = ''
   try {
+    // starring stars the WHOLE level list (a star is a list)
     await saveGroupingPreset(props.project, {
       name,
       context: props.context === 'dashboard' ? 'dashboard' : 'testruns',
-      groupBy: props.modelValue,
+      groupBy: serializeLevels(props.levels ?? (props.modelValue ? [props.modelValue] : [])),
       favorite: true,
     })
     starOpen.value = false
@@ -243,7 +291,9 @@ function selectNav(key: string) {
 }
 
 function pick(row: Row | null) {
-  emit('update:modelValue', row ? row.field.key : '')
+  const value = row ? row.field.key : ''
+  emit('update:modelValue', value)
+  emit('apply', value, row ? 'dimension' : 'none')
   close()
   void nextTick(() => triggerEl.value?.focus())
 }
@@ -286,7 +336,6 @@ function onSearchKeydown(e: KeyboardEvent) {
 }
 
 const label = computed(() => dimLabel(groups.value, props.modelValue))
-const note = computed(() => dimNote(props.modelValue))
 </script>
 
 <template>
@@ -298,41 +347,54 @@ const note = computed(() => dimNote(props.modelValue))
     :width="480"
   >
     <template #trigger="{ props: tp, pin }">
-      <button
-        v-bind="tp"
-        class="tgp-trigger"
-        type="button"
-        :class="{ on: !!modelValue }"
-        :title="modelValue ? `Grouped by ${label}` : 'Group the runs by any field'"
-        :data-testid="testid"
-        @keydown.down.prevent="pin()"
-        @keydown.up.prevent="pin()"
+      <!-- the level chips wear this picker under their own button (the
+           slot); a host of one dimension takes the default trigger -->
+      <slot
+        name="trigger"
+        :props="tp"
+        :pin="pin"
+        :open="open"
       >
-        <!-- fix-defect-icon-system §1c/2b.2: the GROUP BY concept reads
-             `rows` — `layers` is the Test cases entity glyph and may not
-             collide (one icon per concept) -->
-        <TorIcon
-          name="rows"
-          :size="14"
-        />
-        <span class="tgp-word">Group by</span>
-        <span
-          v-if="modelValue || !compact"
-          class="tgp-value tor-mono"
-          :class="{ none: !modelValue }"
-        >{{ modelValue ? label : 'nothing' }}</span>
-        <TorIcon
-          name="chevron-down"
-          :size="12"
-          class="tgp-chev"
-        />
-      </button>
+        <button
+          v-bind="tp"
+          class="tgp-trigger"
+          type="button"
+          :class="{ on: !!modelValue }"
+          :aria-label="`Group by: ${modelValue ? label : 'None'}`"
+          :title="modelValue ? `Grouped by ${label}` : 'Group the runs by any field'"
+          :data-testid="testid"
+          @keydown.down.prevent="pin()"
+          @keydown.up.prevent="pin()"
+        >
+          <!-- fix-defect-icon-system §1c/2b.2: the GROUP BY concept reads
+               `rows` — `layers` is the Test cases entity glyph and may not
+               collide (one icon per concept) -->
+          <TorIcon
+            name="rows"
+            :size="14"
+          />
+          <!-- THE ANATOMY'S COPY LAW (design-system "The UI copy of the
+               anatomy"): the grouping control reads "Group by: None" -->
+          <span class="tgp-word">Group by:</span>
+          <span
+            v-if="modelValue || !compact"
+            class="tgp-value tor-mono"
+            :class="{ none: !modelValue }"
+          >{{ modelValue ? label : 'None' }}</span>
+          <TorIcon
+            name="chevron-down"
+            :size="12"
+            class="tgp-chev"
+          />
+        </button>
+      </slot>
     </template>
     <div
       class="tgp-pop"
       :data-testid="`${testid}-popover`"
     >
       <input
+        v-if="!fieldsHidden"
         ref="searchEl"
         v-model="search"
         class="tgp-search tor-ring-inset"
@@ -350,7 +412,7 @@ const note = computed(() => dimNote(props.modelValue))
            above the field list — one click applies (the saved-filter
            precedent), the current grouping is starrable -->
       <div
-        v-if="!search.trim() && (favorites.length || templates.length || builtins.length)"
+        v-if="galleryEnabled && !search.trim() && (favorites.length || recentRows.length || templates.length || builtins.length || modelValue || levels?.length)"
         class="tgp-gallery"
         :data-testid="`${testid}-gallery`"
       >
@@ -375,6 +437,31 @@ const note = computed(() => dimNote(props.modelValue))
           >
             <span class="tgp-gname">{{ p.name }}</span>
             <span class="tgp-gkey tor-mono">{{ p.groupBy }}</span>
+          </button>
+        </div>
+        <!-- RECENT: the last five distinct groupings applied here -->
+        <div
+          v-if="recentRows.length"
+          class="tgp-gsec"
+          :data-testid="`${testid}-recent`"
+        >
+          <p class="tgp-ghead">
+            <TorIcon
+              name="clock"
+              :size="12"
+            />Recent
+          </p>
+          <button
+            v-for="(r, i) in recentRows"
+            :key="r.groupBy"
+            class="tgp-grow tor-ring-inset"
+            type="button"
+            :class="{ picked: r.groupBy === modelValue }"
+            :data-testid="`${testid}-recent-${i}`"
+            :title="r.groupBy"
+            @click="applyPreset(r)"
+          >
+            <span class="tgp-gname">{{ r.label }}</span>
           </button>
         </div>
         <div
@@ -413,7 +500,7 @@ const note = computed(() => dimNote(props.modelValue))
         </div>
         <!-- star the current grouping: name it once, one click forever -->
         <div
-          v-if="modelValue"
+          v-if="modelValue || levels?.length"
           class="tgp-star"
         >
           <template v-if="!starOpen">
@@ -458,7 +545,19 @@ const note = computed(() => dimNote(props.modelValue))
           </p>
         </div>
       </div>
-      <div class="tgp-body">
+      <!-- at three levels the field list steps aside: the gallery (and
+           the star) is the door; a fourth level is the server's refusal -->
+      <p
+        v-if="fieldsHidden"
+        class="tgp-maxnote"
+        :data-testid="`${testid}-at-max`"
+      >
+        Three grouping levels are set. Pick a saved grouping above, or remove a level first.
+      </p>
+      <div
+        v-else
+        class="tgp-body"
+      >
         <nav
           class="tgp-nav"
           aria-label="Field groups"
@@ -503,7 +602,7 @@ const note = computed(() => dimNote(props.modelValue))
                 class="tgp-mark"
               />
               <span class="tgp-name">No grouping</span>
-              <span class="tgp-type">{{ note }}</span>
+              <span class="tgp-type">{{ dimNote('') }}</span>
             </button>
           </li>
           <template
@@ -704,6 +803,12 @@ const note = computed(() => dimNote(props.modelValue))
   color: var(--color-intent-danger-text);
   font-size: var(--tor-text-2xs);
 }
+.tgp-maxnote {
+  margin: 0;
+  padding: var(--tor-space-2) var(--tor-space-1);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
 /* the trigger: the toolbar cluster grammar (one height/radius/padding
  * with every control; the ON state carries the accent pair) */
 .tgp-trigger {
@@ -734,7 +839,7 @@ const note = computed(() => dimNote(props.modelValue))
   white-space: nowrap;
   font-size: var(--tor-text-xs);
 }
-/* S-C3 #5 (audit cluster 2, R0-a): the "nothing" value reads on the
+/* S-C3 #5 (audit cluster 2, R0-a): the "None" value reads on the
  * trigger's control fill — secondary is the fill tier (L21); "unset"
  * still reads from the word + the mono face */
 .tgp-value.none {

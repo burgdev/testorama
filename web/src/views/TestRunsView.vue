@@ -41,8 +41,8 @@ import { apiBase } from '@/lib/runtimeEnv'
 import { DOCS_LINKS } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
-import TorGroupByPicker from '@/components/filter/TorGroupByPicker.vue'
-import TestRunGroupedList from '@/components/runs/TestRunGroupedList.vue'
+import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
+import TestRunGroupedList, { buildGroupTree, flattenTree, EXPAND_PAGE, type GroupNode } from '@/components/runs/TestRunGroupedList.vue'
 import TestRunCard from '@/components/TestRunCard.vue'
 import { filterContains } from '@/lib/filterContexts'
 import TestRunTable, { windowMedianMs } from '@/components/TestRunTable.vue'
@@ -70,7 +70,11 @@ const project = computed(() => (route.params.project as string) ?? '')
 const filter = computed(() => (route.query.filter as string) ?? '')
 const order = computed(() => (route.query.order as string) ?? 'created:desc')
 const groupBy = computed(() => (route.query.group_by as string) ?? '')
-const topN = computed(() => (route.query.top as string) ?? '10')
+/** `?top=` is sent ONLY when the URL carries it (improve-dashboards
+ *  design 4, R4.4: whole groups by default — "10 test runs in 1 group"
+ *  over 42 rows was the topped counters; the server keeps top's meaning
+ *  for a caller who asks) */
+const topN = computed(() => (route.query.top as string) ?? '')
 const savedId = computed(() => (route.query.saved as string) ?? '')
 /** ?show=hidden — the maintainer's hidden-runs view (add-deletion-hiding):
  *  the server role-gates the flag; everyone else just gets the ordinary view. */
@@ -228,7 +232,7 @@ async function fetchTestruns(keep = false) {
     if (showHidden.value) params.show = 'hidden'
     if (groupBy.value) {
       params.group_by = groupBy.value
-      params.top = topN.value
+      if (topN.value) params.top = topN.value
     }
     let env = await api<ListEnvelope<TestRunItem | TestRunGroup>>(
       `/api/v1/projects/${project.value}/testruns`,
@@ -250,12 +254,16 @@ async function fetchTestruns(keep = false) {
       // Open groups + latest mode refetch in place (stale rows stay
       // visible until their fetch lands); collapsed groups fetch again
       // on expand.
-      if (singleKeyGroup.value) {
-        groups.value.forEach((g, idx) => {
-          const key = groupKey(g)
-          if ((latestPerGroup.value && idx < 30) || expandedGroups.value.has(key))
-            void fetchGroupRows(g, latestPerGroup.value && !expandedGroups.value.has(key))
-        })
+      // open leaves and latest mode refetch in place, the leaves in
+      // reading order (the eager cap keeps the first 30 under latest)
+      if (latestPerGroup.value || expandedGroups.value.size) {
+        let idx = 0
+        for (const node of flattenTree(tree.value)) {
+          if (!node.leaf) continue
+          const open = expandedGroups.value.has(node.key)
+          if ((latestPerGroup.value && idx < 30) || open) void fetchGroupRows(node, latestPerGroup.value && !open)
+          idx++
+        }
       }
     } else {
       groups.value = null
@@ -330,7 +338,7 @@ async function exportCsv() {
     if (showHidden.value) params.set('show', 'hidden')
     if (groupBy.value) {
       params.set('group_by', groupBy.value)
-      params.set('top', topN.value)
+      if (topN.value) params.set('top', topN.value)
     }
     // latest-per-group rides the export (the flag collapses each group
     // to its newest row server-side when the query plane picks it up)
@@ -344,44 +352,55 @@ async function exportCsv() {
   }
 }
 
-// --- result grouping v2 (add-query-builder-v2) --------------------------------
-// Single-key group_by renders COLLAPSIBLE group headers (value +
-// per-group count + the aggregate counters) with the group's runs a
-// fetch away: expanding composes the active filter with kind==value
-// (parenthesized so a filter's OR chains keep their grouping) and asks
-// the plain list endpoint. latest_per_group=1 collapses every group to
-// its newest row. Multi-key group_by keeps the aggregate table.
+// --- result grouping v2 → THE NESTED LEVELS (improve-dashboards design 1) ---
+// One collapsible header per level (TestRunGroupedList builds and renders
+// the tree from the server's leaf groups): expanding a LEAF composes the
+// active filter with EVERY ancestor level's predicate (parenthesized so a
+// filter's OR chains keep their grouping) and asks the plain list
+// endpoint. The expand renders its first EXPAND_PAGE rows and walks on
+// through "Show n more" (design 2). latest_per_group=1 keeps every LEAF's
+// newest row open. A collapsed leaf's header prefetches its rows after a
+// 120 ms dwell or at once on focus, one request in flight at a time; the
+// answer stays in the cache, so the expand finds the rows already there
+// (the expand still refetches in place: blocker #2's freshness law).
 
-const singleKeyGroup = computed(() => !!groupBy.value && !groupBy.value.includes(','))
+const tree = computed<GroupNode[]>(() => buildGroupTree(groups.value ?? [], groupKeys.value))
 
 const expandedGroups = ref<Set<string>>(new Set())
 const groupRows = ref<Record<string, TestRunItem[]>>({})
 const groupLoading = ref<Record<string, boolean>>({})
+/** rows each expanded leaf shows (the expand bound walks by EXPAND_PAGE) */
+const groupShown = ref<Record<string, number>>({})
+/** leaves whose walk came back short: nothing more to reveal */
+const groupExhausted = ref<Set<string>>(new Set())
 /** groups whose row fetch FAILED with nothing cached (ux-overhaul
  * blocker #2): a never-loaded group gets the honest retry note (not
  * silence, not a lying "no testruns match"); a group with cached rows
  * keeps them on failure instead */
 const groupFailed = ref<Set<string>>(new Set())
 let groupRowsSeq = 0
+/** THE PREFETCH's single slot (design 2): one request in flight at a
+ *  time — a sweep of the pointer down the headers never becomes a sweep
+ *  of the server */
+let prefetchInFlight = false
 
-/** the group's header value for display (missing value reads as no value) */
-function groupValue(g: TestRunGroup): string {
-  return g.group[groupBy.value] ?? ''
+/** the composed filter for one LEAF: EVERY ancestor level's predicate
+ *  (kind==value per level, joined AND) beside the active filter — the
+ *  parens keep the active filter's top-level OR chains intact */
+function leafFilter(leaf: TestRunGroup): string {
+  const preds = groupKeys.value.map((k) => `${k}==${quoteValue(leaf.group[k] ?? '')}`)
+  const joined = preds.join(';')
+  if (!filter.value) return joined
+  // the active filter's top-level OR chains keep their grouping: a
+  // multi-level predicate is parenthesized beside it (the single-level
+  // form stays the shipped `(active);kind==value`)
+  return preds.length > 1 ? `(${filter.value});(${joined})` : `(${filter.value});${joined}`
 }
 
-function groupKey(g: TestRunGroup): string {
-  return groupValue(g)
-}
-
-/** the composed filter for one group's rows: (active);kind==value — the
- *  parens keep the active filter's top-level OR chains intact. */
-function groupFilter(g: TestRunGroup): string {
-  const pred = `${groupBy.value}==${quoteValue(groupValue(g))}`
-  return filter.value ? `(${filter.value});${pred}` : pred
-}
-
-async function fetchGroupRows(g: TestRunGroup, latest: boolean) {
-  const key = groupKey(g)
+async function fetchGroupRows(node: GroupNode, latest: boolean, append = false) {
+  const leaf = node.leaf
+  if (!leaf) return
+  const key = node.key
   const mySeq = groupRowsSeq
   groupLoading.value = { ...groupLoading.value, [key]: true }
   if (groupFailed.value.has(key)) {
@@ -390,17 +409,24 @@ async function fetchGroupRows(g: TestRunGroup, latest: boolean) {
     groupFailed.value = next
   }
   try {
+    const base = groupRows.value[key] ?? []
     const params: Record<string, string | number> = latest
       ? { limit: 1, order: 'created:desc' }
-      : { limit: 50, order: order.value }
-    params.filter = groupFilter(g)
+      : { limit: EXPAND_PAGE * 5, order: order.value }
+    // the walk ("Show n more" past the loaded rows): the next page after
+    // what the cache holds
+    if (append && base.length) params.offset = base.length
+    params.filter = leafFilter(leaf)
     if (showHidden.value) params.show = 'hidden'
     const env = await api<ListEnvelope<TestRunItem>>(
       `/api/v1/projects/${project.value}/testruns`,
       { params },
     )
     if (mySeq !== groupRowsSeq) return
-    groupRows.value = { ...groupRows.value, [key]: env.data ?? [] }
+    const data = env.data ?? []
+    groupRows.value = { ...groupRows.value, [key]: append ? [...base, ...data] : data }
+    // the walk ended short of the header's count: nothing more to reveal
+    if (append && data.length === 0) groupExhausted.value = new Set(groupExhausted.value).add(key)
   } catch {
     // blocker #2: a failed fetch keeps whatever is loaded — cached rows
     // stay on screen (never swapped for an empty lie); a never-loaded
@@ -413,25 +439,51 @@ async function fetchGroupRows(g: TestRunGroup, latest: boolean) {
   }
 }
 
-function toggleGroup(g: TestRunGroup) {
-  const key = groupKey(g)
+function toggleGroup(node: GroupNode) {
+  const key = node.key
   const next = new Set(expandedGroups.value)
   if (next.has(key)) {
     next.delete(key)
   } else {
     next.add(key)
-    // EVERY expand refetches (blocker #2: refreshes keep the group-row
-    // cache, and collapsed groups are not refetched by a refresh — so a
-    // cached set may be arbitrarily old). Cached rows stay visible while
-    // the fetch lands (visibleGroupRows !== null); a latest-mode group
-    // swaps its 1-row snapshot for the full list the same way.
-    void fetchGroupRows(g, false)
+    if (node.leaf) {
+      // THE EXPAND BOUND (design 2): the first EXPAND_PAGE rows render
+      groupShown.value = { ...groupShown.value, [key]: EXPAND_PAGE }
+      // EVERY expand refetches (blocker #2: refreshes keep the group-row
+      // cache, and a cached set may be arbitrarily old — never trusted as
+      // fresh); a prefetched cache shows its rows at once while that
+      // refetch lands in place
+      void fetchGroupRows(node, false)
+    }
   }
   expandedGroups.value = next
 }
 
-/** rows to render for one group moved INTO TestRunGroupedList (the
- *  presentational contract); the view keeps only the fetch + cache */
+/** "Show n more" (design 2): reveal loaded rows first; when they run
+ *  out, walk the next page, then reveal */
+async function showMore(node: GroupNode) {
+  const key = node.key
+  if (!node.leaf || groupLoading.value[key]) return
+  const shown = groupShown.value[key] ?? EXPAND_PAGE
+  const loaded = (groupRows.value[key] ?? []).length
+  if (shown >= loaded) await fetchGroupRows(node, false, true)
+  const after = (groupRows.value[key] ?? []).length
+  if (after > shown) groupShown.value = { ...groupShown.value, [key]: Math.min(shown + EXPAND_PAGE, after) }
+}
+
+/** THE PREFETCH (design 2): the header's 120 ms dwell or its focus
+ *  starts the leaf's row fetch; one in flight at a time; the answer
+ *  stays in the cache for the expand */
+async function prefetchGroup(node: GroupNode) {
+  const key = node.key
+  if (!node.leaf || prefetchInFlight || key in groupRows.value || groupLoading.value[key]) return
+  prefetchInFlight = true
+  try {
+    await fetchGroupRows(node, false)
+  } finally {
+    prefetchInFlight = false
+  }
+}
 
 /** any group state reset when the grouping inputs change */
 function resetGroupState() {
@@ -439,6 +491,8 @@ function resetGroupState() {
   expandedGroups.value = new Set()
   groupRows.value = {}
   groupLoading.value = {}
+  groupShown.value = {}
+  groupExhausted.value = new Set()
   groupFailed.value = new Set()
 }
 
@@ -826,8 +880,8 @@ watch(() => items.value.length, () => rebindLiveHost())
 const count = computed(() => {
   if (groupBy.value && groups.value) {
     const match = filter.value ? 'matching ' : ''
-    if (singleKeyGroup.value && latestPerGroup.value) {
-      // every group shows its newest run: the selected runs, one per
+    if (latestPerGroup.value) {
+      // every leaf shows its newest run: the selected runs, one per
       // group; past the top-N window the scope narrows to the groups shown
       return groups.value.length >= total.value
         ? { n: groups.value.length, noun: `${match}test run` }
@@ -874,11 +928,9 @@ const meta = computed<MetaLineItem[]>(() => {
   }
   const rendered = groups.value.length
   const allShown = rendered >= total.value
-  // the latest-per-group facts are the single-key form's (the toggle
-  // exists there alone); the multi-key aggregate reads its grouping scope
-  // like the single-key form does (the second fix round's P1-B: "16 test
-  // runs · in 4 groups", never a bare count over groups)
-  if (singleKeyGroup.value && latestPerGroup.value) {
+  // the latest-per-group facts (the toggle is offered at every level
+  // count since improve-dashboards: it applies at the leaf)
+  if (latestPerGroup.value) {
     if (allShown) out.push('latest per group')
     else out.push(`latest run of the top ${rendered.toLocaleString()}`)
     const last = globalLastStart.value
@@ -963,7 +1015,7 @@ const toolbarMore = computed<TorToolbarMoreItem[]>(() => [
     testid: 'more-show-hidden',
     action: () => setShowHidden(!showHidden.value),
   },
-  ...(singleKeyGroup.value
+  ...(groupBy.value
     ? [
         {
           key: 'latest-per-group',
@@ -1065,20 +1117,16 @@ onBeforeUnmount(() => loadSeq++)
             aria-hidden="true"
           />
         </div>
-        <!-- THE GROUPING CLUSTER (overhaul-grouping task 1): the dimension
-             picker the TorFilter way (two-pane browse + typed autocomplete
-             over the property/label/env registries) + the latest-per-group
-             toggle: grouping reads as one coherent control family -->
-        <div class="cluster">
-          <TorGroupByPicker
-            :model-value="groupBy"
-            context="testruns"
-            :project="project"
-            :compact="compact"
-            @update:model-value="setGroupBy"
-          />
+        <!-- THE LATEST-PER-GROUP toggle (overhaul-grouping task 4): the
+             grouping itself moved to the filter bar's quick slot
+             (improve-dashboards design 1: the level chips, as on the
+             board); the toggle is offered at every level count and
+             applies at the leaf -->
+        <div
+          v-if="groupBy && !compact"
+          class="cluster"
+        >
           <button
-            v-if="singleKeyGroup && !compact"
             class="live-pill"
             :class="{ on: latestPerGroup }"
             type="button"
@@ -1095,7 +1143,7 @@ onBeforeUnmount(() => loadSeq++)
           </button>
         </div>
         <span
-          v-if="!compact"
+          v-if="groupBy && !compact"
           class="cluster-sep"
           aria-hidden="true"
         />
@@ -1197,6 +1245,22 @@ onBeforeUnmount(() => loadSeq++)
           @update:filter="(v) => onQuickPatch({ filter: v })"
           @update:saved="(v) => onQuickPatch({ saved: v })"
         />
+        <!-- THE GROUPING (improve-dashboards design 1; the web-ui-shell
+             delta): the level chips in the quick slot — the same
+             TorGroupLevels the board's filter bar carries — behind a
+             hairline after the chips -->
+        <span
+          class="quick-sep"
+          aria-hidden="true"
+        />
+        <TorGroupLevels
+          :model-value="groupBy"
+          context="testruns"
+          :project="project"
+          testid="group-by"
+          :compact="compact"
+          @update:model-value="setGroupBy"
+        />
       </template>
     </TorFilterBar>
 
@@ -1270,19 +1334,23 @@ onBeforeUnmount(() => loadSeq++)
          that reconcile (groupRatePct) — TestRunGroupedList owns the
          table; this view owns the fetching -->
     <TestRunGroupedList
-      v-else-if="singleKeyGroup && groups"
+      v-else-if="groups"
       :project="project"
-      :groups="groups"
-      :group-by="groupBy"
+      :tree="tree"
+      :levels="groupKeys"
       :latest="latestPerGroup"
       :expanded="expandedGroups"
       :rows="groupRows"
+      :shown="groupShown"
       :loading="groupLoading"
       :failed="groupFailed"
+      :exhausted="groupExhausted"
       :median-window="groupedMedian ?? undefined"
       :total="total"
       @toggle="toggleGroup"
-      @retry="(g) => fetchGroupRows(g, latestPerGroup && !expandedGroups.has(groupKey(g)))"
+      @retry="(node: GroupNode) => fetchGroupRows(node, latestPerGroup && !expandedGroups.has(node.key))"
+      @more="showMore"
+      @prefetch="prefetchGroup"
       @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
     />
     <!-- THE CARD VIEW (task 3): the run summary tiles — the persisted
@@ -1374,14 +1442,13 @@ onBeforeUnmount(() => loadSeq++)
 .testruns > .tor-page-header {
   margin-block-end: 0;
 }
-/* INTERIM (a finding for the primitives' owner, lane A1's report): the
- * bar renders a row for a provided slot, and TorFilterQuickChips keeps
- * its root when the project has no quick chips, so the bar's column gap
- * bought an 8px empty band between the search row and the body. The
- * host hides the quick row while the chips root is empty; the day the
- * bar (or the chips) collapses an empty quick row itself, this rule
- * goes. */
-.testruns > .tor-filter-bar > :deep(.tor-filter-bar-quick:has(> .tqc:empty)) {
+/* THE QUICK ROW always renders (improve-dashboards design 1): the
+   grouping's level chips are its tenant beside the quick favorite chips.
+   An empty chips root (no chip for this project and viewer) takes no
+   room, and the hairline that would dangle before the grouping hides
+   with it — the row itself never does. (The old rule hid the whole row
+   on an empty root; the grouping moved in.) */
+.testruns > .tor-filter-bar > :deep(.tor-filter-bar-quick:has(> .tqc:empty)) > .quick-sep {
   display: none;
 }
 
@@ -1552,5 +1619,14 @@ onBeforeUnmount(() => loadSeq++)
 .cmd-note code {
   font-size: var(--tor-text-xs);
   color: var(--color-text-secondary);
+}
+/* THE GROUPING in the quick slot (improve-dashboards design 1): the
+   hairline between the quick favorite chips and the level chips — the
+   board's filter bar's own separator grammar */
+.quick-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--color-border-subtle);
 }
 </style>

@@ -185,7 +185,7 @@ func apiRoutes() []apiRoute {
 			Tags: query, RespRef: "TestRunList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size (default 50)"}, {"offset", "offset page (keyset via after preferred)"},
 				{"after", "keyset cursor from links.next"}, {"order", "sort keys, e.g. created:desc"}, {"group_by", "facet key to group over"},
-				{"top", "groups to return when group_by is set"}, {"format", "json (default) or csv"}, {"start_from", "start_ms range lower bound (epoch ms or ISO-8601)"},
+				{"top", "each group's newest N runs in the counters"}, {"format", "json (default) or csv"}, {"start_from", "start_ms range lower bound (epoch ms or ISO-8601)"},
 				{"start_to", "start_ms range upper bound"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}", Summary: "Get a testRun",
 			Desc: "TestRun detail with public properties and report ref (ETag / If-None-Match conditional GET)",
@@ -2188,6 +2188,7 @@ func buildSchemas() map[string]any {
 		"DashboardDoc": obj("The stored JSON document — a grid of registered widgets (Grafana-model; gridPos on a 12-column grid)", map[string]any{
 			"version": num("document version (currently 1)"),
 			"name":    str("mirrored from the dashboard row at save time"),
+			"groupBy": str("the board's own default grouping: the ?group_by= grammar, one to three comma-joined levels, validated as a widget's groupBy (≤ 128 chars, no leading underscore); a non-empty ?group_by= in the URL wins and Reset returns to it"),
 			"widgets": arr(obj("", map[string]any{
 				"id":      str("widget id (unique within the doc)"),
 				"type":    str("verdict-trend | counts-bar | verdict-pie | metric-line | quality-stack | kpi"),
@@ -2200,6 +2201,12 @@ func buildSchemas() map[string]any {
 					"metric":  str("metric-line: the metric name; kpi: pass_rate|new_fails|known_fails|flaky|total|passed|failed"),
 					"dims":    mapof("metric-line dimension filters", map[string]any{"type": "string"}),
 					"window":  obj("", map[string]any{"from": num("epoch ms, run start lower bound"), "to": num("epoch ms, upper bound"), "limit": num("runs (trends, default 30), buckets (counts-bar, default 20) or points (metric-line)")}),
+				}),
+				"display": obj("the display preferences the chart builders read (doc v2; absent = Auto everywhere)", map[string]any{
+					"xLabels":  str("auto | horizontal | angled | vertical"),
+					"runLabel": str("auto | name | short-name | short-id | sequence | date (legacy title | title+date still load)"),
+					"legend":   str("auto | show | hide"),
+					"form":     str("the AUTHOR's default chart form: bars | horizontal-bars | lines | area | steps | percent | donut | table — which forms a widget offers depends on its family and axis (a stored form the family does not offer falls to the default); the VIEWER's switch is the chart_forms preference"),
 				}),
 				"option": obj("raw ECharts option override — merged client-side over the generated chart (advanced lane; opaque JSON, ≤16 KB)", nil),
 			}, "id", "type", "gridPos", "query")),
@@ -2262,7 +2269,7 @@ func buildSchemas() map[string]any {
 		"WidgetData": obj("Per-query outcomes aligned on ref — a bad query answers its own error, never fails the batch; visibility failures fail the whole request", map[string]any{
 			"data": obj("", map[string]any{"results": arr(obj("", map[string]any{
 				"ref": str(""), "type": str(""),
-				"data":  obj("type- and source-specific chart payload (points / buckets / latest-run / kpi / metric series)", nil),
+				"data":  obj("type- and source-specific chart payload (points / buckets / latest-run / kpi / metric series). A counts-bar answer is {source, groupBy, buckets: CountBucket[]}; CountBucket is {key, parts?, testRuns?, results?, counts} — parts carries one value per group_by level under two or more levels (the level-1 band first), key stays the joined whole, and under levels the window limit counts level-1 bands carried whole", nil),
 				"error": obj("", map[string]any{"code": str("400-class machine code"), "message": str("")}),
 			}))}),
 		}),

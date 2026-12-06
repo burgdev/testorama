@@ -28,8 +28,21 @@
  * in the builder's preview cells — links simply stay off) and can be
  * switched off wholesale (`run-links=false`, TV mode: a kiosk board
  * must not navigate on a stray click).
+ *
+ * THE CHART FORM (improve-dashboards design 3): the widget renders the
+ * form lib/chartForms.ts resolves from its family, its axis (grouped
+ * answers plot buckets), the viewer's stored switch (`chart_forms`,
+ * keyed by the board id) and the document's `display.form`. Wherever
+ * the `...` menu shows (`interactive`), a 24px trigger beside it — the
+ * registered `charts` glyph and a chevron — opens a TorPopover menu of
+ * the family's forms (roving focus, the current one checked) and a pick
+ * autosaves the preference at once. The table form prints a real
+ * <table> in the body (never an ECharts option). THE COMPACT LAW
+ * (design 4, R4.1): useViewport is read ONCE at setup — inside a
+ * computed its mount hook never registered and `compact` stayed false
+ * (at 390 the trend's labels rotated and clipped).
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NDropdown } from 'naive-ui'
 import { VChart, CHART_TEXT_STYLE, useChartTheme } from '@/lib/echartsCore'
@@ -47,18 +60,40 @@ import {
   verdictPieOption,
   verdictTrendOption,
   widgetRunLinks,
+  widgetTable,
   type WidgetRunLink,
+  type WidgetTableModel,
 } from '@/lib/dashboardCharts'
+import { chartAxisOf, chartFormKey, familyOf, formChoices, formLabel, storedChartForm, widgetForm, withChartForm } from '@/lib/chartForms'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { useSpaceNav } from '@/lib/spaceNav'
-import type { Widget, WidgetDataResult } from '@/api/types'
+import { usePref } from '@/stores/prefs'
+import type { ChartForm, Widget, WidgetDataResult } from '@/api/types'
 import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
 import { scaleFontSizes } from './tvScale'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 const props = withDefaults(
-  defineProps<{ widget: Widget; result?: WidgetDataResult; mark?: string; interactive?: boolean; scale?: number; project?: string; runLinks?: boolean }>(),
+  defineProps<{
+    widget: Widget
+    result?: WidgetDataResult
+    /** the header's marks (§4.2): "Ignores …", the board grouping's
+     *  "grouped by …", "your view: <form>" (improve-dashboards design 3) */
+    mark?: string | string[]
+    interactive?: boolean
+    scale?: number
+    project?: string
+    runLinks?: boolean
+    /** the board row id: with `project` it keys the viewer's chart-form
+     *  switch (improve-dashboards design 3); absent = no switch (the
+     *  builder's preview cells) */
+    dashboardId?: string
+    /** the board grouping's level names, level 1 first (the table form's
+     *  level columns read them) */
+    levelLabels?: string[]
+  }>(),
   { interactive: false, scale: 1, runLinks: true },
 )
 
@@ -70,8 +105,104 @@ const emit = defineEmits<{
 const { resolved } = useTheme()
 const { chartTheme } = useChartTheme()
 
+const marks = computed<string[]>(() =>
+  props.mark === undefined || props.mark === '' ? [] : Array.isArray(props.mark) ? props.mark.filter(Boolean) : [props.mark],
+)
+
 const loading = computed(() => !props.result)
 const error = computed(() => props.result?.error)
+const data = computed<unknown>(() => (props.result && !props.result.error ? props.result.data : undefined))
+
+// ── the chart form (improve-dashboards design 3) ────────────────────────
+
+/** the viewer's switch: READ ONLY WHERE THE FORM TRIGGER RENDERS — view
+ *  mode on a board (opus's G2): the TV board, the single-widget surface
+ *  and the builder resolve the document's form, else the family default,
+ *  whatever the viewer stored. THE GATE IS LIVE (the code review's F3):
+ *  `interactive` flips with zen and the focus surface on these same
+ *  instances, so `viewMode` is a computed — leaving a wall kept at tv=1
+ *  applies the stored forms, entering zen drops them. Only the board id
+ *  is read at setup (the builder's preview cells mount without one, and
+ *  without a Pinia; the store handle itself is created once). */
+const chartFormsPref = props.dashboardId ? usePref('chart_forms') : null
+const viewMode = computed(() => !!props.dashboardId && props.interactive)
+/** the stored switch's value (the preference map) */
+const forms = computed(() => chartFormsPref?.value.value)
+const family = computed(() => familyOf(props.widget.type))
+const axis = computed(() => chartAxisOf(props.widget.type, data.value))
+const offered = computed(() => formChoices(family.value, axis.value))
+const formKey = computed(() => (props.dashboardId ? chartFormKey(props.dashboardId, props.widget.id) : ''))
+const storedForm = computed(() =>
+  viewMode.value && forms.value && formKey.value && props.project ? storedChartForm(forms.value, props.project, formKey.value) : undefined,
+)
+/** the RESOLVED form: the preference, else the document's, else the family
+ *  default; an unoffered stored form falls to the default */
+const form = computed<ChartForm>(() => widgetForm(props.widget, data.value, storedForm.value))
+const formLabelNow = computed(() => formLabel(form.value, family.value))
+/** the trigger shows exactly where the `...` menu does, and only for a
+ *  family with more than one form */
+const formTrigger = computed(() => props.interactive && offered.value.length > 1)
+
+const formMenuOpen = ref(false)
+const menuEl = ref<HTMLElement | null>(null)
+
+/** the popover's trigger element: TorPopover gives it the panel id + "-t"
+ *  (a template ref here would compete with the one v-bind carries) */
+function triggerElement(): HTMLElement | null {
+  const panelId = menuEl.value?.closest<HTMLElement>('.tor-pop')?.id
+  return panelId ? document.getElementById(`${panelId}-t`) : null
+}
+
+/** ROVING FOCUS: opening the menu lands on the current form's row */
+watch(formMenuOpen, async (open) => {
+  if (!open) return
+  await nextTick()
+  await nextTick()
+  focusRow(form.value)
+})
+
+function rows(): HTMLButtonElement[] {
+  return [...(menuEl.value?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])]
+}
+
+function focusRow(target: ChartForm) {
+  const all = rows()
+  const el = all.find((b) => b.dataset.form === target) ?? all[0]
+  el?.focus()
+}
+
+/** the menu's arrow grammar: Down/Up cycle, Home/End jump; Enter and
+ *  Space are the button's own click */
+function onMenuKey(e: KeyboardEvent) {
+  const all = rows()
+  const i = all.indexOf(document.activeElement as HTMLButtonElement)
+  const move = (to: number) => {
+    e.preventDefault()
+    all[(to + all.length) % all.length]?.focus()
+  }
+  if (e.key === 'ArrowDown') move(i + 1)
+  else if (e.key === 'ArrowUp') move(i - 1)
+  else if (e.key === 'Home') move(0)
+  else if (e.key === 'End') move(all.length - 1)
+}
+
+/** focus leaving the menu (and its trigger) closes it — Tab never
+ *  strands an open popover behind */
+function onMenuFocusout(e: FocusEvent) {
+  const next = e.relatedTarget as Node | null
+  if (!next) return
+  const trigger = triggerElement()
+  if (menuEl.value?.contains(next) || trigger?.contains(next)) return
+  formMenuOpen.value = false
+}
+
+/** the pick autosaves the preference at once (like every Preference);
+ *  the popover closes and returns focus to the trigger */
+function pickForm(f: ChartForm) {
+  formMenuOpen.value = false
+  if (!viewMode.value || !chartFormsPref || !formKey.value || !props.project || f === form.value) return
+  chartFormsPref.set(withChartForm(forms.value, props.project, formKey.value, f))
+}
 
 /** the chart body's measured width + height — the width feeds the
  * 0/45/90 label rotation, the height the tile budget
@@ -92,6 +223,23 @@ onMounted(() => {
   ro.observe(bodyEl.value)
 })
 onBeforeUnmount(() => ro?.disconnect())
+
+/** a deep copy of a built option for the renderer's own walks (the TV
+ *  scale, the stored override merge): plain objects and arrays copied,
+ *  primitives and FUNCTIONS by reference. The builders hand out SHARED
+ *  objects on purpose (the label render memo: equal input, the identical
+ *  render) — a walk that mutated in place scaled the cached rich styles
+ *  on every render and poisoned every later board of the session (the UI
+ *  review's F2). */
+function cloneOption(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(cloneOption)
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) out[k] = cloneOption(x)
+    return out
+  }
+  return v
+}
 
 function deepMerge(base: Record<string, unknown>, over: unknown): Record<string, unknown> {
   if (!over || typeof over !== 'object') return base
@@ -115,9 +263,11 @@ const option = computed<Record<string, unknown> | null>(() => {
   // runLabel / legend overrides reach the builders through ctx.display
   // (U1: the pipe is complete, no display mode is silently dropped).
   // I2 (audit cluster 2): the compact tier rides too — the category
-  // axis never rotates its labels there, whatever the display mode
-  const { compact } = useViewport()
-  const ctx = { scheme: resolved.value, widthPx: bodyWidth.value, heightPx: bodyHeight.value, display: props.widget.display, compact: compact.value }
+  // axis never rotates its labels there, whatever the display mode.
+  // R4.1 (improve-dashboards): useViewport lives at SETUP (below) —
+  // called inside this computed its mount hook never registered
+  const ctx = { scheme: resolved.value, widthPx: bodyWidth.value, heightPx: bodyHeight.value, display: props.widget.display, compact: compact.value, form: form.value }
+  if (form.value === 'table') return null // a real <table> renders instead
   switch (props.widget.type) {
     case 'verdict-trend':
       // fix-dashboards-grouping B1: a grouped answer (buckets) renders
@@ -135,6 +285,18 @@ const option = computed<Record<string, unknown> | null>(() => {
       return null
   }
 })
+
+/** THE COMPACT LAW AT SETUP (design 4, R4.1): the viewport tier is read
+ *  once here, so its mount hook registers and `compact` reaches every
+ *  builder through the context */
+const { compact } = useViewport()
+
+/** the table form's rows (design 3): null unless the resolved form is
+ *  the table. The compact tier rides in (the re-check's N3): under levels
+ *  its key is the last level, the one that tells the rows apart */
+const table = computed<WidgetTableModel | null>(() =>
+  form.value === 'table' && props.result && !props.result.error ? widgetTable(props.widget.type, props.result.data, { levelLabels: props.levelLabels, compact: compact.value }) : null,
+)
 
 const kpi = computed(() => {
   if (props.widget.type !== 'kpi' || !props.result || props.result.error) return null
@@ -173,6 +335,11 @@ function openRun(testrunId: string) {
   void router.push({ name: 'testrun-report', params: { ...projectParams(props.project), testrunId } })
 }
 
+/** the table form's run cell links (the same safeHref'd route path) */
+function tableRunPath(testrunId: string): string {
+  return props.project ? reportRoutePath(props.project, testrunId, projectParams(props.project).spaceId) : ''
+}
+
 /** the echarts click: `dataIndex` indexes the run axis for the trend
  *  charts (every stacked series shares it); a single-link chart (the
  *  pie is one run's mix) opens its one run from any segment. Points
@@ -208,13 +375,16 @@ function onWidgetMenu(key: string) {
  * widget. */
 const finalOption = computed(() => {
   if (!option.value) return null
-  let base = option.value
+  // the renderer's own copy: nothing below touches the builders' shared objects
+  let base = cloneOption(option.value) as Record<string, unknown>
   if (props.widget.option) {
     try {
-      base = deepMerge(option.value, sanitizeOption(props.widget.option))
+      // merged INTO the copy: deepMerge shares every branch the override
+      // does not name, so a merge into option.value handed the TV walk
+      // the builders' shared objects again
+      base = deepMerge(base, sanitizeOption(props.widget.option))
     } catch (e) {
       if (!(e instanceof OptionUnsafeError)) throw e
-      base = option.value
     }
   }
   // the UI font on every chart (ux-overhaul P2): canvas text = page text;
@@ -233,44 +403,135 @@ const finalOption = computed(() => {
     :data-testid="`widget-${widget.id}`"
   >
     <header
-      v-if="widget.title || mark || interactive"
+      v-if="widget.title || marks.length || interactive"
       class="wtitle"
     >
       <span
-        v-if="widget.title"
         class="wtitle-text"
       >{{ widget.title }}</span>
-      <!-- the opt-out mark (§4.2): "ignores time range" — muted, never a
-           status hue; visible so the opt-out is not silent -->
+      <!-- the header's marks (§4.2 "Ignores time range", the board's
+           "grouped by …", improve-dashboards' "your view: Lines") — muted,
+           never a status hue; visible so nothing is silent. At the wide
+           tiers they sit inline and yield (a shrink budget, an ellipsis);
+           at the compact tier they take their OWN ROW under the title (the
+           UI review's F8: two marks erased the title on a 364 px tile) -->
+      <template v-if="!compact">
+        <span
+          v-for="m in marks"
+          :key="m"
+          class="wmark"
+          :title="m"
+          data-testid="widget-filter-mark"
+        >{{ m }}</span>
+      </template>
+      <!-- THE CHART FORM SWITCH (improve-dashboards design 3): beside the
+           ⋯ menu, exactly where it shows. The charts glyph + a chevron;
+           the popover is a menu of text rows, the current one checked;
+           roving focus. Reveals with the menu from 1024, always visible
+           below (no hover on touch). -->
       <span
-        v-if="mark"
-        class="wmark"
-        :title="mark"
-        data-testid="widget-filter-mark"
-      >{{ mark }}</span>
-      <!-- the ⋯ widget menu (§5.2): View larger + Copy embed code. Reveals
-           on hover/focus-within but is always focusable in the tab order. -->
-      <NDropdown
-        v-if="interactive"
-        trigger="click"
-        placement="bottom-end"
-        :options="widgetMenu"
-        @select="onWidgetMenu"
+        v-if="formTrigger || interactive"
+        class="wtools"
       >
-        <button
-          class="wmenu"
-          type="button"
-          :aria-label="`Actions for ${widget.title || 'widget'}`"
-          :data-testid="`widget-menu-${widget.id}`"
-          @click.stop
+        <TorPopover
+          v-if="formTrigger"
+          v-model:open="formMenuOpen"
+          kind="menu"
+          :label="`Chart forms for ${widget.title || widget.type}`"
+          placement="bottom-end"
         >
-          <TorIcon
-            name="more"
-            :size="14"
-          />
-        </button>
-      </NDropdown>
+          <template #trigger="{ props: tp }">
+            <!-- ONE click handler (the popover's own — naive-ui calls the
+                 trigger's onClick as a function): nothing else binds here -->
+            <button
+              v-bind="tp"
+              type="button"
+              class="wform tor-hit"
+              :aria-label="`Chart form: ${formLabelNow}`"
+              :data-testid="`widget-form-${widget.id}`"
+            >
+              <TorIcon
+                name="charts"
+                :size="14"
+              />
+              <TorIcon
+                name="chevron-down"
+                :size="12"
+              />
+            </button>
+          </template>
+          <div
+            ref="menuEl"
+            class="wform-menu"
+            @keydown="onMenuKey"
+            @focusout="onMenuFocusout"
+          >
+            <button
+              v-for="c in offered"
+              :key="c.form"
+              type="button"
+              role="menuitemradio"
+              :aria-checked="c.form === form"
+              :data-form="c.form"
+              :data-testid="`widget-form-${widget.id}-${c.form}`"
+              class="wform-item"
+              :class="{ current: c.form === form }"
+              tabindex="-1"
+              @click="pickForm(c.form)"
+            >
+              <span class="wform-item-label">{{ c.label }}</span>
+              <span
+                v-if="c.form === form"
+                class="wform-check"
+                aria-hidden="true"
+              ><TorIcon
+                name="check"
+                :size="12"
+              /></span>
+            </button>
+          </div>
+        </TorPopover>
+        <!-- the ⋯ widget menu (§5.2): View larger + Copy embed code. Reveals
+             on hover/focus-within but is always focusable in the tab order. -->
+        <NDropdown
+          v-if="interactive"
+          trigger="click"
+          placement="bottom-end"
+          :options="widgetMenu"
+          @select="onWidgetMenu"
+        >
+          <button
+            class="wmenu tor-hit"
+            type="button"
+            :aria-label="`Actions for ${widget.title || 'widget'}`"
+            :data-testid="`widget-menu-${widget.id}`"
+            @click.stop
+          >
+            <TorIcon
+              name="more"
+              :size="14"
+            />
+          </button>
+        </NDropdown>
+      </span>
     </header>
+    <!-- the compact tier's mark row: under the title, the whole marks:
+         BETWEEN the header and the body (inside the body it sat under the
+         full-height chart and the table's inset layer, clipped by the
+         card: the fix round's re-check at 390) -->
+    <div
+      v-if="compact && marks.length"
+      class="wmarks"
+      data-testid="widget-marks"
+    >
+      <span
+        v-for="m in marks"
+        :key="m"
+        class="wmark"
+        :title="m"
+        data-testid="widget-filter-mark"
+      >{{ m }}</span>
+    </div>
     <div
       ref="bodyEl"
       class="wbody"
@@ -294,16 +555,70 @@ const finalOption = computed(() => {
         class="kpi"
       >
         <span class="kpi-value tor-nums">{{ kpi.text }}</span>
-        <span class="kpi-sub">{{ kpi.sub }}</span>
+        <span
+          class="kpi-sub"
+          :title="kpi.title"
+        >{{ kpi.sub }}</span>
       </div>
-      <VChart
-        v-else-if="finalOption"
-        class="chart"
-        :option="finalOption"
-        :theme="chartTheme"
-        autoresize
-        @click="onChartClick"
-      />
+      <!-- the chart ↔ table swap crossfades at --tor-motion-fast (design
+           3); the table wrapper is the body's absolute layer, so the
+           leaving chart keeps its flow size under it -->
+      <Transition
+        v-else
+        name="wswap"
+      >
+        <div
+          v-if="table"
+          class="wtable-wrap"
+          :data-testid="`widget-table-${widget.id}`"
+        >
+          <table class="wtable">
+            <thead>
+              <tr>
+                <th
+                  v-for="c in table?.columns ?? []"
+                  :key="c.key"
+                  scope="col"
+                  :class="{ keep: c.keep }"
+                >
+                  {{ c.label }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(r, ri) in table?.rows ?? []"
+                :key="ri"
+              >
+                <td
+                  v-for="(cell, ci) in r.cells"
+                  :key="ci"
+                  :class="{ keep: table?.columns[ci]?.keep, 'tor-nums': ci > 0 }"
+                  :title="ci === 0 ? r.cellTitle : undefined"
+                >
+                  <a
+                    v-if="ci === 0 && r.testrunId && project && runLinks.length > 0"
+                    :href="safeHref(tableRunPath(r.testrunId))"
+                    :title="r.cellTitle"
+                    @click.prevent="openRun(r.testrunId!)"
+                  >{{ cell }}</a>
+                  <template v-else>
+                    {{ cell }}
+                  </template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <VChart
+          v-else-if="finalOption"
+          class="chart"
+          :option="finalOption ?? undefined"
+          :theme="chartTheme"
+          autoresize
+          @click="onChartClick"
+        />
+      </Transition>
       <!-- the keyboard/screen-reader path (item 9): canvas charts are
            opaque to assistive tech and unreachable by keyboard, so a
            linked chart carries its run links as REAL anchors — visually
@@ -357,6 +672,12 @@ const finalOption = computed(() => {
   min-width: 0;
 }
 .wtitle-text {
+  /* the title takes the free space (an empty one is the spacer), so the
+   * marks and the tools sit together at the end. A FLOOR (the code
+   * review's F7): the title never collapses under 3ch — the marks give
+   * way first (their shrink weight is ten times the title's) */
+  flex: 1 1 auto;
+  min-width: 3ch;
   font-size: calc(var(--tor-text-sm) * var(--tor-dash-scale));
   font-weight: 600;
   color: var(--color-text-secondary);
@@ -368,9 +689,17 @@ const finalOption = computed(() => {
    * min-width keeps that intent legible at the compact pair's floor */
   min-width: 0;
 }
+/* THE MARKS' SHRINK BUDGET (the code review's F7): before this change a
+   widget wore at most one mark; "Ignores …", "grouped by a › b › c" and
+   "your view: …" stack now. Each mark may shrink to nothing (an
+   ellipsis; the full text rides its title), ten times sooner than the
+   title — so the marks never starve the title nor push the tools (flex:
+   none) out of a half tile */
 .wmark {
-  flex: none;
-  margin-left: auto;
+  flex: 0 10 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 6px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
@@ -378,14 +707,41 @@ const finalOption = computed(() => {
   color: var(--color-text-muted);
   white-space: nowrap;
 }
-.wmenu {
+/* the header's tools: the chart form trigger and the ⋯ menu, together
+   at the end of the title row */
+/* the compact tier's mark row: the whole marks under the title, wrapped
+   at the widget's padding; the title keeps its line (the UI review's F8) */
+.wmarks {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 4px 12px 0;
+}
+.wmarks .wmark {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+.wtools {
+  flex: none;
   align-self: center;
   display: inline-flex;
   align-items: center;
+  gap: 2px;
+  margin-left: 8px;
+}
+/* the ⋯ menu and the chart form trigger share ONE reveal (improve-
+   dashboards design 3): hidden at rest, shown on hover and
+   focus-within from 1024 up; always visible below 1024 (no hover on
+   touch) — the one rule at the bottom of this block */
+.wmenu,
+.wform {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: 2px;
   width: 24px;
   height: 24px;
-  margin-left: auto;
   border: 0;
   border-radius: var(--tor-radius-control);
   background: none;
@@ -399,13 +755,67 @@ const finalOption = computed(() => {
 /* always reachable: hover/focus-within reveals, keyboard focus keeps it */
 .widget:hover .wmenu,
 .widget:focus-within .wmenu,
-.wmenu:focus-visible {
+.wmenu:focus-visible,
+.widget:hover .wform,
+.widget:focus-within .wform,
+.wform:focus-visible {
   opacity: 1;
 }
+/* the form trigger wears TWO glyphs (the charts icon and a chevron):
+   the menu's 24px height, a width that fits both */
+.wform {
+  width: auto;
+  min-width: 24px;
+  padding: 0 3px;
+}
 .wmenu:hover,
-.wmenu:focus-visible {
+.wmenu:focus-visible,
+.wform:hover,
+.wform:focus-visible {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+@media (max-width: 1023px) {
+  .wmenu,
+  .wform {
+    opacity: 1;
+  }
+}
+/* the form menu's rows: text, one per form, the current one checked;
+   focus rings come from base.css's rule (never a component ring) */
+.wform-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 168px;
+}
+.wform-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-4);
+  min-height: 28px;
+  padding: 0 var(--tor-space-2);
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.wform-item:hover,
+.wform-item:focus-visible {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.wform-item.current {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+.wform-check {
+  color: var(--color-text-muted);
 }
 .wbody {
   flex: 1;
@@ -415,6 +825,76 @@ const finalOption = computed(() => {
 .chart {
   width: 100%;
   height: 100%;
+}
+/* the chart ↔ table swap (design 3): an opacity crossfade at the fast
+   motion token (zeroed under reduced motion) */
+.wswap-enter-active,
+.wswap-leave-active {
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+}
+.wswap-enter-from,
+.wswap-leave-to {
+  opacity: 0;
+}
+/* THE TABLE FORM (design 3): a real table scrolling INSIDE the widget
+   body (never the page); the key column stays put when it scrolls
+   sideways, the header when it scrolls down */
+.wtable-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.wtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-secondary);
+}
+.wtable th,
+.wtable td {
+  padding: 2px var(--tor-space-3);
+  text-align: right;
+  white-space: nowrap;
+}
+.wtable th:first-child,
+.wtable td:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  background: var(--color-bg-primary);
+}
+.wtable th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-bg-primary);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.wtable th:first-child {
+  z-index: 2;
+}
+.wtable a {
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.wtable a:hover {
+  text-decoration: underline;
+}
+/* below 640 the table keeps three columns: the key, the total, the rate */
+@media (max-width: 640px) {
+  .wtable th:not(.keep),
+  .wtable td:not(.keep) {
+    display: none;
+  }
+  /* the key stays WHOLE (under levels it is the last level, the one that
+     tells the rows apart: the re-check's N3), so when the three columns run
+     past the tile the two headers yield a line instead ("Test / runs",
+     "Pass / rate"): a column takes its one-line width when the tile has
+     room, and wraps only when it has not */
+  .wtable th:not(:first-child) {
+    white-space: normal;
+  }
 }
 /* the run-link fallback strip (item 9): hidden by clip (focusable,
  * unlike display/visibility hiding), revealed on focus-within as an
@@ -452,11 +932,6 @@ const finalOption = computed(() => {
 }
 .wrunlinks a:hover {
   text-decoration: underline;
-}
-.wrunlinks a:focus-visible {
-  
-  
-  border-radius: var(--tor-radius-control);
 }
 .wstate {
   margin: 0;

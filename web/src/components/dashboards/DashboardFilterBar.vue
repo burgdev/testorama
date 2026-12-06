@@ -16,11 +16,23 @@
  * and the board grouping (Group by) sits at that row's RIGHT END: the
  * bar is ONE row (the dashboards delta's letter, "as one row directly
  * under the header"; design 1's Board line), the way add-dashboard-
- * refactoring §4.1 had it. The board fills no `quick` slot of its own
- * (the opus UI review of record, item 1: a quick slot made the bar two
- * rows at every tier). The edit surface's own pickers (the settings
- * panel's search, the widget picker) are not page filters and are not
- * wrapped (design 9).
+ * refactoring §4.1 had it. THE GROUPING MOVED TO THE QUICK SLOT
+ * (improve-dashboards design 1; DESIGN.md "Page anatomy": Group by in
+ * the `quick` slot): the level chips need the quick row's room (three
+ * chips, the add button and the starred quick chips), so the search row
+ * keeps the filters alone and the quick row carries TorGroupLevels —
+ * the opus UI review's one-row ruling stands for the FILTERS, and the
+ * grouping is the quick row's one tenant. The edit surface's own
+ * pickers (the settings panel's search, the widget picker) are not page
+ * filters and are not wrapped (design 9).
+ *
+ * THE BOARD'S OWN GROUPING (improve-dashboards design 1): a document may
+ * declare `groupBy`, the author's default. The URL's non-empty
+ * ?group_by= wins; removing the last level of a board that declares one
+ * writes an EMPTY group_by (the quick vars' write law — an explicit
+ * clear, a deviation, Reset returns to the document's) and `reset()`
+ * alone deletes the key. Reset also clears the viewer's chart forms for
+ * THIS board (design 3).
  *
  * Selections live in the URL (?v.<key>=, ?filter=, ?from/&to=) so a
  * filtered board is shareable; composition into widget queries happens
@@ -35,6 +47,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NPopover } from 'naive-ui'
 import { api } from '@/api/client'
+import { usePref } from '@/stores/prefs'
+import { chartFormKey, clearBoardForms, storedChartForm, viewMark } from '@/lib/chartForms'
 import {
   deviatesFromDefault,
   MILESTONE_FILTER_KEY,
@@ -49,7 +63,7 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import TorFilterBar from '@/components/ui/TorFilterBar.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
-import TorGroupByPicker from '@/components/filter/TorGroupByPicker.vue'
+import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
 
 const props = defineProps<{
   project: string
@@ -74,7 +88,9 @@ const pinned = computed(() => (filters.value.pinned ?? '').trim())
 
 /** the selection from the URL (with var defaults applied) */
 const selection = computed<FilterSelection>(() => selectionFromQuery(route.query as Record<string, unknown>, props.doc))
-const deviated = computed(() => deviatesFromDefault(selection.value, props.doc))
+/** Reset shows for a filter deviation OR a "your view" form (opus's G5):
+ *  both return to the board's defaults */
+const deviated = computed(() => deviatesFromDefault(selection.value, props.doc) || formsOverridden.value)
 
 /** does the bar carry ANY content? (collapsed = only + Filter, §4.1) */
 const hasContent = computed(
@@ -91,18 +107,46 @@ function setQuery(mutate: (q: Record<string, unknown>) => void) {
   void router.replace({ query: q as Record<string, string | number | undefined> })
 }
 
-/** THE BOARD GROUPING (overhaul-grouping task 5): the same dimension
- *  picker the test runs list carries, writing ?group_by= — the runs
- *  counts-bar widgets re-bucket to follow it (composeWidgetQuery). */
+/** THE BOARD GROUPING (overhaul-grouping task 5; improve-dashboards
+ *  design 1): TorGroupLevels in the quick slot, writing ?group_by= — the
+ *  groupable widgets re-bucket to follow it (composeWidgetQuery). */
 const groupBy = computed(() => selection.value.groupBy ?? '')
 function setGroupBy(v: string) {
   setQuery((q) => {
     if (v) q.group_by = v
+    // the quick vars' write law: the last level leaving a board that
+    // DECLARES a grouping is an explicit clear (Reset returns to it);
+    // a board without one simply drops the key
+    else if (docGroupBy.value) q.group_by = ''
     else delete q.group_by
   })
 }
+const docGroupBy = computed(() => (props.doc.groupBy ?? '').trim())
+
+/** the viewer's chart-form switch (improve-dashboards design 3): read
+ *  only in VIEW mode on a known board (opus's G2: the builder shows the
+ *  author's forms; an unsaved draft has no row id) */
+const dashboardId = computed(() => (route.params.dashboardId as string | undefined) ?? '')
+const chartForms = dashboardId.value && !props.editable ? usePref('chart_forms') : null
+
+/** opus's G5: Reset SHOWS while any widget of the board wears the "your
+ *  view" mark — the viewer's stored form resolves differently from the
+ *  document's — not only when the filters deviate. (The widget's axis
+ *  is unknown before its data: a run trend's resting axis is time, the
+ *  resolution the renderer starts from.) */
+const formsOverridden = computed(() => {
+  if (!chartForms || !props.project || !dashboardId.value) return false
+  return (props.doc.widgets ?? []).some((w) =>
+    !!viewMark(w, storedChartForm(chartForms.value.value, props.project, chartFormKey(dashboardId.value, w.id)), undefined, true),
+  )
+})
 
 function reset() {
+  // the board's forms return to their documents (design 3: Reset clears
+  // the viewer's forms for THAT board only)
+  if (chartForms && dashboardId.value) {
+    chartForms.set(clearBoardForms(chartForms.value.value, props.project, dashboardId.value))
+  }
   setQuery((q) => {
     for (const v of vars.value) delete q[`v.${v.key}`]
     delete q.filter
@@ -289,6 +333,18 @@ const timeSummary = computed(() => {
          TorFilter in its + Filter popover (L28: inside this bar), then
          Group by at the row's right end (no quick row: the delta's
          letter, "as one row directly under the header") -->
+    <!-- THE QUICK SLOT (improve-dashboards design 1): the grouping in
+         levels — the chips, the add button, the starred quick chips -->
+    <template #quick>
+      <TorGroupLevels
+        :model-value="groupBy"
+        context="dashboard"
+        :project="project"
+        testid="board-group-by"
+        :compact="false"
+        @update:model-value="setGroupBy"
+      />
+    </template>
     <template #search>
       <div class="fbar">
         <!-- pinned chips: lock glyph, muted, fixed by the author -->
@@ -551,22 +607,6 @@ const timeSummary = computed(() => {
           Reset
         </button>
 
-        <!-- THE BOARD GROUPING (overhaul-grouping task 5) at the row's
-             right end: the same dimension picker the test runs list
-             carries — the runs counts-bar widgets follow it; the choice
-             rides ?group_by= so a grouped board is shareable like every
-             other board state. Inside the chips row, so at the narrow
-             tier it flows WITH the chips (the filter geometry) instead
-             of standing a column beside them -->
-        <span class="fbar-groupby">
-          <TorGroupByPicker
-            :model-value="groupBy"
-            context="dashboard"
-            :project="project"
-            testid="board-group-by"
-            @update:model-value="setGroupBy"
-          />
-        </span>
       </div>
     </template>
   </TorFilterBar>
@@ -584,17 +624,6 @@ const timeSummary = computed(() => {
   flex: 1 1 auto;
   min-width: 0;
   flex-wrap: wrap;
-}
-/* Group by ends the chips row (margin-left: auto: the row's right end
-   at the wide tiers, after the last chip when the row wraps at the
-   narrow one); the picker keeps its width (one row, the delta's letter).
-   The wrapper is this file's own element: the picker's root is a popover
-   trigger, a class on the component would ride naive-ui's fallthrough */
-.fbar-groupby {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  margin-left: auto;
 }
 /* the quick chips' root at zero width (no chip for this project and
    viewer) is no flex item: the row's gap would otherwise set + Filter

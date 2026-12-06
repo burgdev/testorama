@@ -403,6 +403,111 @@ a noted server follow-up):
 Stale ids (deleted, invisible) are skipped at read and pruned on the
 next write — nothing ever needs a DELETE to self-heal.
 
+**Chart forms, grouping levels and the label law** (improve-dashboards,
+2026-12-06; the change's design 1, 3 and 4):
+
+* **Forms per family and axis.** A chart widget offers the forms its
+  axis makes true (`lib/chartForms.ts`, the one table): a run trend on
+  the time axis (verdict trend, quality stack) Stacked bars (default) ·
+  Lines · Stacked area · Steps · 100% stacked · Horizontal bars · Table;
+  the same widgets under a board grouping Stacked bars · Horizontal
+  bars · 100% stacked · Table — never Lines, Steps or Area (categories
+  sorted by size draw no trend); a counts bar Bars · Horizontal bars ·
+  Donut · Table; a verdict pie Donut · Horizontal bar · Table; a metric
+  line Lines · Steps · Bars · Area · Table; a KPI tile none.
+* **The switch.** A 24px icon trigger beside the `...` menu (the
+  registered `charts` glyph and a chevron, label "Chart form: <form>"),
+  wherever that menu shows — never the TV board, the single-widget
+  surface or the builder. From 1024 it shares the menu's hover and
+  focus-within reveal; below 1024 both are always visible. The menu is a
+  `TorPopover` (`kind="menu"`, roving focus, the current form checked);
+  no icon per form. A widget whose form differs from its document's
+  wears a muted "your view: <form>" mark.
+* **What persists where.** The AUTHOR's default is `widget.display.form`
+  (Edit, the config panel's Form select). The VIEWER's switch is the
+  account preference `chart_forms` (`projectMap`, keyed
+  `<boardId>/<widgetId>`, LRU-trimmed under the server's 4 KiB value
+  cap, the coldest project's coldest board first), autosaving at once; Reset
+  clears one board's forms and SHOWS while any widget of the board
+  wears the "your view" mark (not only on a filter deviation).
+  Resolution: the preference, else the document, else the family
+  default; a form the family does not offer on the current axis falls
+  to the default. The preference is READ ONLY WHERE THE FORM TRIGGER
+  RENDERS — view mode on a board: the TV board, the single-widget
+  surface and the builder show the author's form, else the family
+  default, whatever the viewer stored. The URL carries no form.
+* **Motion and status.** Bars, lines, area, steps, 100% and the donut
+  morph (`UniversalTransition`, stable series ids) at the chart update
+  duration (200ms; 0 under reduced motion); Table crossfades at
+  `--tor-motion-fast`. The line forms give every series a distinct
+  symbol (`triangle, diamond, circle, rect, pin`), always shown; status
+  hues stay the chart status palette and non-status series the
+  categorical palette; the table prints the status word, never color
+  alone. A pie's legend, and a grouped counts bar's, is one bounded row
+  (a two-ring donut lists its bands; the tooltip names each leaf under
+  its band, and each segment of a grouped bar its series), shown unless
+  the tile budget or the author's Display setting hides it, the tooltip
+  naming every series.
+* **Grouping in levels.** The Group by control is `TorGroupLevels`: up
+  to three level chips joined by a muted `›` (`--tor-filter-token-h` 24,
+  radius 6), each chip a token with two SIBLING buttons (the pick in
+  mono, an `x` "Remove level"), each re-picking its level through the
+  picker (a chip's picker offers dimensions only; the `+` alone carries
+  the gallery and the star, and is always rendered — at three levels it
+  is "Grouping gallery", the gallery's door); Alt+Left/Right moves a
+  focused chip; no drag. Starred groupings are quick chips after the
+  levels (`--tor-filter-quick-h` 28, at most three by position then
+  name, the active one pressed) from 1024 up; below 1024 the gallery
+  only. The gallery's Recent section lists the last five distinct
+  groupings applied in the project (the account preference
+  `grouping_recent`). The pick, remove and add buttons wear `.tor-hit`
+  (the 44px coarse floor). The control sits in its `TorFilterBar` quick
+  slot on both surfaces (the board's filter bar and the Test runs list:
+  the filters stay one row, the grouping is the quick row's tenant). The
+  URL stays `?group_by=a,b,c`. Level 1 is the category axis; level 2
+  splits a counts bar into stacked series and a grouped pie into an
+  outer ring (categorical hues); the status-stacked widgets take a
+  TWO-TIER category axis — a second category axis names each level-1
+  band at its centre, the level-2 (and joined level-3) labels inside
+  their band, the bands in level 1's order, a 1px
+  `--color-border-subtle` rule between bands. The bucket limit counts
+  bands, each carried whole. A board may declare its own `groupBy` (the
+  author's default, set in the builder's settings through the same
+  chips; the URL wins; removing the last level of a board that declares
+  one is an explicit clear, an empty `group_by`; Reset returns to it).
+  The section landing keeps every query key and the hash.
+* **The Test runs list nests and tells whole truths.** Under two or
+  three levels the list renders one collapsible header per level (each
+  deeper one indented one `--tor-space-4` step) with the reconciled
+  counts and rate of the runs beneath; a leaf's rows are fetched with
+  every ancestor predicate beside the active filter. An expanded group
+  renders its first 10 rows, then "Show n more" (n the group's count
+  minus the rows shown: a press reveals loaded rows first and walks on
+  when they run out); a collapsed group's header prefetches its rows
+  after a 120ms pointer dwell and at once on focus, one request in
+  flight at a time. The list asks for whole groups: `top` is sent only
+  when the URL carries it, so a header's count and the count line equal
+  the rows a complete walk reaches. A header's total pills stay on one
+  line from 1024 up (the RUN TOTALS column sizes to them); below 1024
+  the two-line row carries them on their own line. Long labels (a
+  header's value, a row's secondary title) are cut after a whole word,
+  the full text in the `title`.
+* **The compact law reaches the board.** The renderer reads the viewport
+  tier once at setup and hands it to every builder through the context:
+  at 640px and below a board chart's category labels never rotate,
+  whatever the display mode, sampled and truncated at the measured slot.
+* **Labels tell neighbours apart.** When the run titles of a trend's
+  axis share a longest common prefix longer than 12 characters, the
+  Auto label is the text after it, a common suffix dropped too, both
+  cuts at word boundaries ("Synthetic scale fixture (4000 results), run
+  1/10 (series daily)" reads "run 1/10"); a one-token prefix (run
+  references, no space) cuts at its last `-`, `_`, `/` or `:` instead;
+  a cut that would empty a label keeps the titles. The full title rides the axis tooltip and
+  the run-link strip; an explicit author mode still wins.
+* **The KPI's as-of line** reads the house absolute time (`absTime`:
+  "Dec 03, 2026, 09:10 PM") with the relative form in its `title` —
+  never a bare `toLocaleString()`.
+
 ## Fonts
 
 **One pairing everywhere — IBM Plex Sans (UI) + JetBrains Mono (code, ids, hashes) —

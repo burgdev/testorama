@@ -1142,7 +1142,26 @@ export interface WidgetDisplay {
   runLabelDate?: boolean
   /** legend mode: auto | show | hide */
   legend?: 'auto' | 'show' | 'hide'
+  /** the AUTHOR's default chart form (improve-dashboards design 3);
+   *  which forms a widget offers depends on its family and axis
+   *  (lib/chartForms.ts); the viewer's switch is the chart_forms
+   *  preference and wins over this */
+  form?: ChartForm
 }
+
+/** the chart-form vocabulary (improve-dashboards design 3; mirrors the
+ *  server's validChartForms). bars = the stacked forms' stacked bars and
+ *  the counts bar's plain bars; percent = 100% stacked; the table is a
+ *  real <table>, never an ECharts option. */
+export type ChartForm =
+  | 'bars'
+  | 'horizontal-bars'
+  | 'lines'
+  | 'area'
+  | 'steps'
+  | 'percent'
+  | 'donut'
+  | 'table'
 
 export interface Widget {
   id: string
@@ -1185,6 +1204,10 @@ export interface DashboardDoc {
   filters?: DashboardFilters
   /** auto-refresh default in seconds (0/undefined = off; slice D reads) */
   refresh?: number
+  /** the board's own default grouping (improve-dashboards design 1): the
+   *  `?group_by=` grammar, one to three comma-joined levels; a non-empty
+   *  URL ?group_by= wins and Reset returns to it */
+  groupBy?: string
 }
 
 export interface Dashboard {
@@ -1210,6 +1233,9 @@ export interface DashboardTemplate {
 export interface TrendPoint {
   testrunId: string
   title?: string
+  /** the run's reference — the list row's own grammar reads it first
+   *  (external ref, else title, else the RUN- short id) */
+  externalRef?: string
   createdAt: number
   counts: Counts
   /** the executor's build.order property when the server sends it
@@ -1220,6 +1246,7 @@ export interface TrendPoint {
 export interface QualityPoint {
   testrunId: string
   title?: string
+  externalRef?: string
   createdAt: number
   /** the executor's build.order property when the server sends it */
   buildOrder?: number
@@ -1231,6 +1258,7 @@ export interface QualityPoint {
 export interface LatestRun {
   testrunId: string
   title?: string
+  externalRef?: string
   createdAt: number
   counts: Counts
 }
@@ -1245,6 +1273,9 @@ export interface KpiValue {
 
 export interface CountBucket {
   key: string
+  /** one value per group_by level under two or more levels (the level-1
+   *  band first); absent under one level, where `key` IS the level */
+  parts?: string[]
   testRuns?: number
   results?: number
   counts?: Counts

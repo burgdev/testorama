@@ -1082,3 +1082,228 @@ func TestWidgetCountsByLabelProjectScope(t *testing.T) {
 		}
 	}
 }
+
+// --- improve-dashboards (design 1 and 3): levels on the wire, the band
+// limit, the board's own grouping, the author's form ------------------
+
+// seedLevelRun inserts one finished run with two run properties —
+// label.platform and label.team — the two grouping levels the pin-10
+// test composes (both resolve through the property path, as dashRun's
+// label.platform does; `verdict` would group by the PRESENTED verdict).
+func seedLevelRun(t *testing.T, s *Service, id, platform, team string, created int64) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`INSERT INTO testruns (id, project_id, external_ref, lifecycle, title, verdict, finished_at, created_at,
+			cnt_passed, cnt_failed, cnt_total)
+		VALUES (?, 'proj', ?, 'finished', ?, 'failed', ?, ?, 0, 1, 1)`), id, "ref-"+id, "title-"+id, created, created); err != nil {
+		t.Fatalf("seed run %s: %v", id, err)
+	}
+	for _, p := range [][2]string{{"label.platform", platform}, {"label.team", team}} {
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+			`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, ?, ?, 'file')`), id, p[0], p[1]); err != nil {
+			t.Fatalf("seed property %s %s: %v", id, p[0], err)
+		}
+	}
+}
+
+// TestWidgetBucketPartsAndBandLimit (pin 10): grouped buckets carry
+// `parts` equal to the split levels (the joined `key` unchanged), and
+// under two levels the limit counts level-1 BANDS carried whole — no
+// band renders cut. Red: parts omitted on two levels; the flat limit
+// kept (one bucket under limit 1).
+func TestWidgetBucketPartsAndBandLimit(t *testing.T) {
+	t.Parallel()
+	s := newDashTestService(t)
+	seedDashProject(t, s)
+	ctx := context.Background()
+
+	// band im910: three leaves (core ×3 runs is the page's largest leaf,
+	// web ×1, qa ×1); band elara: two leaves of two runs.
+	var n int
+	mk := func(prefix, platform, team string) string {
+		n++
+		id := fmt.Sprintf("r-%s-%d", prefix, n)
+		seedLevelRun(t, s, id, platform, team, int64(1000+n))
+		return id
+	}
+	for i := 0; i < 3; i++ {
+		mk("a", "im910", "core")
+	}
+	mk("a", "im910", "web")
+	mk("a", "im910", "qa")
+	for i := 0; i < 2; i++ {
+		mk("b", "elara", "core")
+	}
+	for i := 0; i < 2; i++ {
+		mk("b", "elara", "web")
+	}
+
+	ask := func(limit int) *CountsBarData {
+		t.Helper()
+		res, aerr := s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
+			{Ref: "cb", Type: WidgetCountsBar, Query: WidgetQuery{Source: WidgetSourceRuns, GroupBy: "label.platform,label.team", Window: WidgetWindow{Limit: limit}}},
+		})
+		if aerr != nil {
+			t.Fatalf("widget data: %v", aerr)
+		}
+		if res[0].Error != nil {
+			t.Fatalf("counts-bar errored: %s %s", res[0].Error.Code, res[0].Error.Message)
+		}
+		return res[0].Data.(*CountsBarData)
+	}
+
+	// limit 1 = ONE band, carried whole: im910's three leaves, in the
+	// server's order (core 3; qa 1 and web 1 tie, alphabetical); elara
+	// cut whole.
+	one := ask(1)
+	if len(one.Buckets) != 3 {
+		t.Fatalf("limit 1 under two levels: %d buckets, want 3 (the im910 band whole):\n%+v", len(one.Buckets), one.Buckets)
+	}
+	for i, want := range [][]string{{"im910", "core"}, {"im910", "qa"}, {"im910", "web"}} {
+		b := one.Buckets[i]
+		if len(b.Parts) != 2 || b.Parts[0] != want[0] || b.Parts[1] != want[1] {
+			t.Errorf("bucket %d parts = %v, want %v", i, b.Parts, want)
+		}
+		if b.Key != want[0]+" · "+want[1] {
+			t.Errorf("bucket %d key = %q, want %q (the joined key unchanged)", i, b.Key, want[0]+" · "+want[1])
+		}
+	}
+	if got := one.Buckets[0].TestRuns; got != 3 {
+		t.Errorf("im910/core testRuns = %d, want 3", got)
+	}
+
+	// limit 2 = both bands, five leaves, every one carrying its parts
+	two := ask(2)
+	if len(two.Buckets) != 5 {
+		t.Fatalf("limit 2 under two levels: %d buckets, want 5", len(two.Buckets))
+	}
+	for i, b := range two.Buckets {
+		if len(b.Parts) != 2 || b.Key != strings.Join(b.Parts, " · ") {
+			t.Errorf("bucket %d = %+v, want parts of two matching the key", i, b)
+		}
+	}
+
+	// ONE level: no parts (the key IS the level) — the wire stays additive
+	res, aerr := s.WidgetData(ctx, model.DefaultOrgID, "proj", []WidgetDataQuery{
+		{Ref: "flat", Type: WidgetCountsBar, Query: WidgetQuery{Source: WidgetSourceRuns, GroupBy: "label.team"}},
+	})
+	if aerr != nil {
+		t.Fatalf("flat: %v", aerr)
+	}
+	flat := res[0].Data.(*CountsBarData)
+	if len(flat.Buckets) != 3 {
+		t.Fatalf("flat by team: %d buckets, want 3", len(flat.Buckets))
+	}
+	for _, b := range flat.Buckets {
+		if b.Parts != nil {
+			t.Errorf("one-level bucket %q carries parts %v, want none", b.Key, b.Parts)
+		}
+	}
+	raw, err := json.Marshal(flat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"parts"`) {
+		t.Errorf("one-level wire carries parts: %s", raw)
+	}
+	rawTwo, err := json.Marshal(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rawTwo), `"parts":["im910","core"]`) {
+		t.Errorf("two-level wire lacks the parts: %s", rawTwo)
+	}
+}
+
+// TestDashboardDocGroupByAndForm: the board's own `groupBy` validates as
+// a widget's (at most 128 chars, no leading underscore) with the level
+// law (at most three, none empty); the author's `display.form` must be
+// the chart-form vocabulary. A fourth level and a leading underscore
+// answer 400.
+func TestDashboardDocGroupByAndForm(t *testing.T) {
+	t.Parallel()
+	bad := func(groupBy string, wantCode string) {
+		t.Helper()
+		doc := sampleDoc()
+		doc.GroupBy = groupBy
+		_, aerr := ValidateDashboardDoc(doc, "n")
+		if aerr == nil || aerr.Status != 400 || aerr.Code != wantCode {
+			t.Fatalf("groupBy %q: got %v, want 400 %s", groupBy, aerr, wantCode)
+		}
+	}
+	bad("a,b,c,d", "bad-dashboard-group-by")         // a fourth level
+	bad("_internal", "bad-dashboard-group-by")       // a leading underscore
+	bad("verdict,_hidden", "bad-dashboard-group-by") // ... at any level
+	bad("a,,b", "bad-dashboard-group-by")            // an empty level
+	bad(strings.Repeat("k", MaxWidgetGroupByLen+1), "bad-dashboard-group-by")
+	bad(strings.Join([]string{strings.Repeat("a", 64), strings.Repeat("b", 64), "c"}, ","), "bad-dashboard-group-by") // 131 chars over three levels
+
+	doc := sampleDoc()
+	doc.GroupBy = " verdict , env.os ,label.team "
+	out, aerr := ValidateDashboardDoc(doc, "n")
+	if aerr != nil {
+		t.Fatalf("three levels: %v", aerr)
+	}
+	if out.GroupBy != "verdict,env.os,label.team" {
+		t.Errorf("normalized groupBy = %q, want %q", out.GroupBy, "verdict,env.os,label.team")
+	}
+	plain, aerr := ValidateDashboardDoc(sampleDoc(), "n")
+	if aerr != nil || plain.GroupBy != "" {
+		t.Fatalf("a doc without groupBy: %v (%q)", aerr, plain.GroupBy)
+	}
+
+	// the author's form rides display and round-trips through validation
+	withForm := sampleDoc()
+	withForm.Widgets[0].Display = &WidgetDisplay{Form: "lines", Legend: "hide"}
+	out, aerr = ValidateDashboardDoc(withForm, "n")
+	if aerr != nil {
+		t.Fatalf("display.form lines: %v", aerr)
+	}
+	if out.Widgets[0].Display == nil || out.Widgets[0].Display.Form != "lines" {
+		t.Errorf("the author's form did not round-trip: %+v", out.Widgets[0].Display)
+	}
+	for _, f := range []string{"bars", "horizontal-bars", "lines", "area", "steps", "percent", "donut", "table"} {
+		d := sampleDoc()
+		d.Widgets[0].Display = &WidgetDisplay{Form: f}
+		if _, aerr := ValidateDashboardDoc(d, "n"); aerr != nil {
+			t.Errorf("form %q: %v", f, aerr)
+		}
+	}
+	d := sampleDoc()
+	d.Widgets[0].Display = &WidgetDisplay{Form: "sparkline"}
+	if _, aerr := ValidateDashboardDoc(d, "n"); aerr == nil || aerr.Code != "bad-widget-display" {
+		t.Errorf("form sparkline: got %v, want 400 bad-widget-display", aerr)
+	}
+	// an unknown display.form on the WIRE (a hand-written batch) never
+	// reaches the data path: display is document-only, the data path
+	// validates the query alone — the save gate above is the whole law.
+}
+
+// TestTrendPointsCarryExternalRef (improve-dashboards, opus's G3): every
+// per-run point carries the run's external ref, so the chart table's run
+// cell and the run-link strip read the LIST ROW's reference grammar.
+func TestTrendPointsCarryExternalRef(t *testing.T) {
+	t.Parallel()
+	s := newDashTestService(t)
+	seedDashRuns(t, s)
+	res, aerr := s.WidgetData(context.Background(), model.DefaultOrgID, "proj", []WidgetDataQuery{
+		{Ref: "trend", Type: WidgetVerdictTrend, Query: WidgetQuery{Source: WidgetSourceRuns}},
+		{Ref: "quality", Type: WidgetQualityStack, Query: WidgetQuery{Source: WidgetSourceRuns}},
+		{Ref: "pie", Type: WidgetVerdictPie, Query: WidgetQuery{Source: WidgetSourceRuns}},
+	})
+	if aerr != nil {
+		t.Fatalf("widget data: %v", aerr)
+	}
+	trend := res[0].Data.([]TrendPoint)
+	if len(trend) != 2 || trend[0].ExternalRef != "ref-r-old" || trend[1].ExternalRef != "ref-r-new" {
+		t.Errorf("trend external refs = %+v", trend)
+	}
+	quality := res[1].Data.([]QualityPoint)
+	if quality[0].ExternalRef != "ref-r-old" {
+		t.Errorf("quality external ref = %q, want ref-r-old", quality[0].ExternalRef)
+	}
+	if pie := res[2].Data.(LatestRun); pie.TestRunID != "r-new" || pie.ExternalRef != "ref-r-new" {
+		t.Errorf("latest run = %+v, want r-new / ref-r-new", pie)
+	}
+}

@@ -250,11 +250,15 @@ describe('result grouping v2 (collapsible headers + expand fetch)', () => {
     expect(header).toContain('16 test runs')
     expect(header).not.toMatch(/\b4 test runs/)
     expect(header).toContain('in 4 groups')
-    // the multi-key rows name the group through the palette's word for
-    // the verdict key (the opus UI review's P2: never the raw key)
-    const titles = wrapper.findAll('.groupkey.group-title').map((e) => e.text())
-    expect(titles).toContain('no results')
-    expect(titles.join(' | ')).not.toContain('no-results')
+    // THE NESTED LEVELS (improve-dashboards design 1): one collapsible
+    // header per level — the level-1 headers in the server's order, each
+    // naming the group through the palette's word for the verdict key
+    // (the opus UI review's P2: never the raw key)
+    const bands = wrapper.findAll('.ghead[data-level="1"] .gval').map((e) => e.text())
+    expect(bands).toEqual(['failed', 'passed', 'no results'])
+    expect(bands.join(' | ')).not.toContain('no-results')
+    // the level-2 headers sit under their band (collapsed until it opens)
+    expect(wrapper.findAll('.ghead[data-level="2"]')).toHaveLength(0)
     wrapper.unmount()
   })
 
@@ -402,16 +406,18 @@ describe('the grouping picker (the TorFilter way)', () => {
   const bodyQ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!
   const bodyHas = (sel: string): boolean => !!document.querySelector(sel)
 
+  // since improve-dashboards design 1 the control is TorGroupLevels: the
+  // + picker (testid `group-by-add`) is the TorFilter-way picker below
   it('offers the project label kinds through the registries (one row per device serial)', async () => {
     const wrapper = await mountReal({})
-    await wrapper.find('[data-testid="group-by"]').trigger('click')
+    await wrapper.find('[data-testid="group-by-add"]').trigger('click')
     await flushPromises()
-    expect(bodyHas('[data-testid="group-by-popover"]')).toBe(true)
+    expect(bodyHas('[data-testid="group-by-add-popover"]')).toBe(true)
     // the Label group is reachable in the nav...
-    bodyQ('[data-testid="group-by-nav-label"]').click()
+    bodyQ('[data-testid="group-by-add-nav-label"]').click()
     await flushPromises()
     // ...and label.serial is offered
-    const field = bodyQ('[data-testid="group-by-field-label.serial"]')
+    const field = bodyQ('[data-testid="group-by-add-field-label.serial"]')
     expect(field.textContent).toContain('serial')
     // picking it writes the URL
     field.click()
@@ -422,20 +428,20 @@ describe('the grouping picker (the TorFilter way)', () => {
 
   it('typed autocomplete search flattens the groups into one ranked list', async () => {
     const wrapper = await mountReal({})
-    await wrapper.find('[data-testid="group-by"]').trigger('click')
+    await wrapper.find('[data-testid="group-by-add"]').trigger('click')
     await flushPromises()
     const setSearch = (v: string) => {
-      const el = bodyQ<HTMLInputElement>('[data-testid="group-by-search"]')
+      const el = bodyQ<HTMLInputElement>('[data-testid="group-by-add-search"]')
       el.value = v
       el.dispatchEvent(new Event('input'))
     }
     setSearch('seri')
     await flushPromises()
-    expect(bodyQ('[data-testid="group-by-list"]').textContent).toContain('label.serial')
+    expect(bodyQ('[data-testid="group-by-add-list"]').textContent).toContain('label.serial')
     // a miss answers honestly
     setSearch('zzznothing')
     await flushPromises()
-    expect(bodyQ('[data-testid="group-by-list"]').textContent).toContain('No matching field')
+    expect(bodyQ('[data-testid="group-by-add-list"]').textContent).toContain('No matching field')
     wrapper.unmount()
   })
 })
@@ -470,7 +476,7 @@ describe('latest-per-group view states (review fixes)', () => {
     // (the fix round's P2), the wide header and the narrow meta alike
     expect(groupedVue.includes("test run{{"), 'no inline plural in the grouped list').toBe(false)
     expect(groupedVue.includes('pluralize('), 'the helper spells the count').toBe(true)
-    expect((groupedVue.match(/runCount\(g\.testruns\)/g) ?? []).length, 'both group headers (the wide cell and the narrow meta) call it').toBe(2)
+    expect((groupedVue.match(/runCount\(node\.testruns\)/g) ?? []).length, 'both group headers (the wide cell and the narrow meta) call it').toBe(2)
     expect(wrapper.findAll('thead th').map((h) => h.text())).toContain('Test run')
     expect(wrapper.findAll('thead th').map((h) => h.text()).some((t) => /testrun/i.test(t)), 'no "TestRun" in a header').toBe(false)
     wrapper.unmount()

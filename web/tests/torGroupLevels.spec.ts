@@ -1,0 +1,459 @@
+/**
+ * TorGroupLevels (improve-dashboards design 1; the design-system delta
+ * "Grouping levels are one primitive") and its level grammar
+ * (lib/groupDims): pins 7 and 15 of design 8 and the delta's scenarios —
+ * adding a second level, a repeated dimension moving, the fourth level
+ * not offered (the `+` is the gallery's door), the keyboard reorder,
+ * clearing in one click, the chip's two sibling buttons, and the starred
+ * quick chips from 1024 up.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { appendLevel, moveLevel, parseLevels, removeLevel, serializeLevels } from '@/lib/groupDims'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  storedKey: () => '',
+  storeKey: () => {},
+}))
+
+const TorGroupLevels = (await import('@/components/filter/TorGroupLevels.vue')).default
+const q = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!
+
+type Match = { matches: boolean; media: string; onchange: null; addListener: () => void; removeListener: () => void; addEventListener: () => void; removeEventListener: () => void; dispatchEvent: () => boolean }
+const viewport = (tier: 'wide' | 'narrow' | 'compact'): Match => ({
+  matches:
+    tier === 'compact' ? true : tier === 'narrow'
+      ? /min-width:\s*641px/.test('') || false
+      : false,
+  media: '',
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => false,
+})
+
+/** matchMedia stub for the three tiers (useViewport's two queries) */
+function atTier(tier: 'wide' | 'narrow' | 'compact') {
+  window.matchMedia = ((query: string): Match => ({
+    ...viewport(tier),
+    matches:
+      tier === 'compact' ? /max-width:\s*640px/.test(query) : tier === 'narrow' ? /min-width:\s*641px/.test(query) : false,
+    media: query,
+  })) as unknown as typeof window.matchMedia
+}
+
+async function mountLevels(modelValue: string, props: Record<string, unknown> = {}) {
+  const wrapper = mount(TorGroupLevels, {
+    attachTo: document.body,
+    props: { modelValue, project: 'demo', context: 'testruns', testid: 'gl', ...props },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+const emitted = (w: { emitted: (e: string) => unknown[][] | undefined }) => w.emitted('update:modelValue')?.at(-1)?.[0]
+const chips = (w: { findAll: (s: string) => { text: () => string }[] }) => w.findAll('.tgl-pick').map((b) => b.text())
+
+const preset = (id: string, name: string, position: number, groupBy: string) => ({
+  id, projectId: 'demo', name, context: 'testruns', groupBy, scope: 'personal', favorite: true, position, createdAt: 1, updatedAt: 1,
+})
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  localStorage.clear()
+  document.body.innerHTML = ''
+  apiMock.mockReset()
+  apiMock.mockImplementation(async () => ({ data: [] }))
+  atTier('wide')
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+  localStorage.clear()
+})
+
+describe('pin 7 — the level grammar (lib/groupDims)', () => {
+  it('a,b,c round-trips; blanks and whitespace normalize away', () => {
+    expect(serializeLevels(parseLevels('a,b,c'))).toBe('a,b,c')
+    expect(parseLevels(' verdict , env.os ,')).toEqual(['verdict', 'env.os'])
+    expect(parseLevels('')).toEqual([])
+    expect(serializeLevels([])).toBe('')
+  })
+
+  it('a fourth level is refused; a repeated dimension MOVES', () => {
+    expect(appendLevel(['verdict'], 'lifecycle')).toEqual(['verdict', 'lifecycle'])
+    expect(appendLevel(['a', 'b', 'c'], 'd')).toEqual(['a', 'b', 'c']) // the server refuses a fourth key
+    // a dimension appears once: picking one already in the list moves it
+    // to the new position (the pointer's reorder)
+    expect(appendLevel(['verdict', 'env.os'], 'verdict')).toEqual(['env.os', 'verdict'])
+    expect(appendLevel(['verdict', 'env.os', 'lifecycle'], 'env.os')).toEqual(['verdict', 'lifecycle', 'env.os'])
+  })
+
+  it('moveLevel and removeLevel are the keyboard and the x', () => {
+    expect(moveLevel(['verdict', 'env.os'], 1, 0)).toEqual(['env.os', 'verdict'])
+    expect(moveLevel(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a'])
+    expect(moveLevel(['a', 'b'], 1, 1)).toEqual(['a', 'b'])
+    expect(moveLevel(['a', 'b'], 1, 2)).toEqual(['a', 'b'])
+    expect(removeLevel(['a', 'b'], 0)).toEqual(['b'])
+  })
+})
+
+describe('the level chips (the delta’s scenarios)', () => {
+  it('ADDING A SECOND LEVEL: the chips read verdict › lifecycle, the control emits the URL grammar', async () => {
+    const w = await mountLevels('verdict')
+    expect(chips(w)).toEqual(['verdict'])
+    expect(w.find('[aria-hidden="true"].tgl-sep').exists()).toBe(false)
+    // the + picker appends
+    await w.find('[data-testid="gl-add"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-add-field-lifecycle"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('verdict,lifecycle')
+    // the host writes the URL; the chips follow
+    await w.setProps({ modelValue: 'verdict,lifecycle' })
+    expect(chips(w)).toEqual(['verdict', 'lifecycle'])
+    const sep = w.find('.tgl-sep')
+    expect(sep.attributes('aria-hidden')).toBe('true')
+    expect(sep.text()).toBe('›')
+    w.unmount()
+  })
+
+  it('A REPEATED DIMENSION MOVES: adding verdict while it is level 1 moves it to the end, once', async () => {
+    const w = await mountLevels('verdict,env.os')
+    await w.find('[data-testid="gl-add"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-add-field-verdict"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('env.os,verdict')
+    w.unmount()
+  })
+
+  it('a chip’s picker REPLACES its level (dimensions only: no gallery, no star) and removes it on "No grouping"', async () => {
+    const w = await mountLevels('verdict,lifecycle')
+    await w.find('[data-testid="gl-0"]').trigger('click')
+    await flushPromises()
+    expect(q('[data-testid="gl-0-popover"]')).toBeTruthy()
+    expect(document.querySelector('[data-testid="gl-0-gallery"]')).toBeNull()
+    expect(document.querySelector('[data-testid="gl-0-star"]')).toBeNull()
+    // a dimension already at another level leaves it there: swapping
+    // level 1 to lifecycle leaves two levels, never a duplicate
+    q('[data-testid="gl-0-field-lifecycle"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('lifecycle,verdict')
+    // "No grouping" removes the level (the popover's 120ms exit fade
+    // runs out first: a re-click DURING the fade hides the panel — a
+    // TorPopover retake quirk, ledgered, not this control's)
+    await new Promise((r) => setTimeout(r, 200))
+    document.body.innerHTML = ''
+    await w.setProps({ modelValue: 'verdict,lifecycle' })
+    await w.find('[data-testid="gl-0"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-0-field-"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('lifecycle')
+    w.unmount()
+  })
+
+  it('THE FOURTH LEVEL IS NOT OFFERED: the + reads "Grouping gallery", opens the gallery and the star with no dimension row, and the star saves all three', async () => {
+    apiMock.mockImplementation(async () => ({ data: [] }))
+    const w = await mountLevels('verdict,lifecycle,external_ref')
+    const add = w.find('[data-testid="gl-add"]')
+    expect(add.attributes('aria-label')).toBe('Grouping gallery')
+    expect(add.text()).toContain('Grouping gallery')
+    await add.trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="gl-add-at-max"]')).toBeTruthy()
+    expect(document.querySelector('[data-testid="gl-add-field-verdict"]')).toBeNull()
+    expect(document.querySelector('[data-testid="gl-add-search"]')).toBeNull()
+    // the three-level list can be starred
+    q('[data-testid="gl-add-star"]').click()
+    await flushPromises()
+    const name = q<HTMLInputElement>('[data-testid="gl-add-star-name"]')
+    name.value = 'three levels'
+    name.dispatchEvent(new Event('input'))
+    await flushPromises()
+    q('[data-testid="gl-add-star-save"]').click()
+    await flushPromises()
+    const save = apiMock.mock.calls.find((c) => String(c[0]).includes('/grouping-presets') && (c[1] as { method?: string })?.method === 'POST')
+    expect((save![1] as { body: { groupBy: string } }).body.groupBy).toBe('verdict,lifecycle,external_ref')
+    w.unmount()
+  })
+
+  it('THE LEVELS REORDER BY KEYBOARD: Alt+Left on the second chip moves it first; focus follows the moved chip', async () => {
+    const w = await mountLevels('verdict,lifecycle')
+    const second = w.find('[data-testid="gl-1"]')
+    const secondEl = second.element as HTMLElement
+    secondEl.focus()
+    await second.trigger('keydown', { key: 'ArrowLeft', altKey: true })
+    expect(emitted(w)).toBe('lifecycle,verdict')
+    await w.setProps({ modelValue: 'lifecycle,verdict' })
+    await flushPromises() // the focus hop lands one tick after the order
+    // focus follows the MOVED level once the order lands (lifecycle is now level 1)
+    expect((document.activeElement as HTMLElement).dataset.level).toBe('lifecycle')
+    // Alt+Right moves it back; Alt+Left on the first chip changes nothing
+    await w.find('[data-testid="gl-0"]').trigger('keydown', { key: 'ArrowRight', altKey: true })
+    expect(emitted(w)).toBe('verdict,lifecycle')
+    await w.setProps({ modelValue: 'verdict,lifecycle' })
+    await w.find('[data-testid="gl-0"]').trigger('keydown', { key: 'ArrowLeft', altKey: true })
+    expect(w.emitted('update:modelValue')?.slice(-1)[0]).toEqual(['verdict,lifecycle']) // the last emission is still the Alt+Right one: an edge move emits nothing
+    w.unmount()
+  })
+
+  it('CLEARING IN ONE CLICK: the only level’s x empties the grammar; zero levels read "Group by: None" with no x (the anatomy’s copy law)', async () => {
+    const w = await mountLevels('verdict')
+    const x = w.find('[data-testid="gl-remove-0"]')
+    expect(x.attributes('aria-label')).toBe('Remove level verdict')
+    await x.trigger('click')
+    expect(emitted(w)).toBe('')
+    await w.setProps({ modelValue: '' })
+    // visible and accessible: the anatomy's copy law ("Group by: None")
+    expect(w.text()).toContain('Group by:')
+    expect(w.find('[data-testid="group-levels-none"]').text()).toBe('None')
+    expect(w.text()).not.toContain('nothing')
+    expect(w.find('[data-testid="gl"]').attributes('aria-label')).toBe('Group by: None')
+    expect(w.find('[data-testid="gl-remove-0"]').exists()).toBe(false)
+    // the compact tier drops the "None" chip; the name keeps the law
+    await w.setProps({ compact: true })
+    expect(w.find('[data-testid="group-levels-none"]').exists()).toBe(false)
+    expect(w.find('[data-testid="gl"]').attributes('aria-label')).toBe('Group by: None')
+    w.unmount()
+  })
+
+  it('THE ANATOMY’S COPY LAW (design-system "The UI copy of the anatomy"): the picker’s trigger reads "Group by: None", its accessible name too; set, it names the dimension', async () => {
+    const { default: TorGroupByPicker } = await import('@/components/filter/TorGroupByPicker.vue')
+    const picker = mount(TorGroupByPicker, { attachTo: document.body, props: { project: 'demo', context: 'testruns', modelValue: '', testid: 'gp' } })
+    await flushPromises()
+    const trigger = picker.find('[data-testid="gp"]')
+    expect(trigger.text()).toBe('Group by:None')
+    expect(trigger.attributes('aria-label')).toBe('Group by: None')
+    await picker.setProps({ modelValue: 'verdict' })
+    expect(trigger.attributes('aria-label')).toBe('Group by: verdict')
+    // the compact tier drops the filler; the name keeps the law
+    await picker.setProps({ modelValue: '', compact: true })
+    expect(trigger.text()).toBe('Group by:')
+    expect(trigger.attributes('aria-label')).toBe('Group by: None')
+    picker.unmount()
+    // the level control: set, its name walks the levels
+    const w = await mountLevels('verdict,external_ref')
+    expect(w.find('[data-testid="gl"]').attributes('aria-label')).toBe('Group by: verdict › run ref')
+    w.unmount()
+  })
+
+  it('a chip holds TWO SIBLING buttons, never a nested one; the + is always rendered; all three wear .tor-hit (opus’s G4, the 44px coarse floor)', async () => {
+    const w = await mountLevels('verdict')
+    const chip = w.find('[data-testid="gl-chip-0"]').element
+    expect(chip.querySelectorAll(':scope > button')).toHaveLength(2)
+    expect(chip.querySelector('button button')).toBeNull()
+    expect(w.find('[data-testid="gl-add"]').exists()).toBe(true)
+    expect(w.find('[data-testid="gl-0"]').classes()).toContain('tor-hit')
+    expect(w.find('[data-testid="gl-remove-0"]').classes()).toContain('tor-hit')
+    expect(w.find('[data-testid="gl-add"]').classes()).toContain('tor-hit')
+    w.unmount()
+  })
+})
+
+describe('the code review’s round 1 (F10, F11, F16)', () => {
+  it('F10 — the chip does not clip the shared .tor-hit floor: no overflow on the chip, the corners and the text clip on its buttons', () => {
+    const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'filter', 'TorGroupLevels.vue'), 'utf8')
+    // (a plain string, never a template literal: `\s` and `\{` lose their backslashes there)
+    const rule = (sel: string): string => new RegExp('\\n' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(src)?.[1] ?? ''
+    expect(rule('.tgl-chip')).not.toContain('overflow')
+    // nor on the pick itself (it would clip its own ::before): the ellipsis
+    // lives on the pick's label
+    expect(rule('.tgl-pick')).not.toContain('overflow')
+    expect(rule('.tgl-pick-text')).toContain('overflow: hidden')
+    expect(rule('.tgl-pick')).toMatch(/border-radius:[^;]*0 0 /) // the left corners
+    expect(rule('.tgl-x')).toMatch(/border-radius: 0 /) // the right corners
+  })
+
+  it('F11 — a repeated level in the URL renders ONE chip (its first occurrence)', async () => {
+    expect(parseLevels('verdict,verdict,env.os,')).toEqual(['verdict', 'env.os'])
+    const w = await mountLevels('verdict,verdict')
+    expect(chips(w)).toEqual(['verdict'])
+    w.unmount()
+  })
+
+  it('F16 — a chip re-picking a used dimension MOVES it to the picked slot at three levels ([a, b, c], the third picks a → [b, c, a]); at two, the swap the pin always knew', async () => {
+    const w = await mountLevels('verdict,lifecycle,external_ref')
+    await w.find('[data-testid="gl-2"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-2-field-verdict"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('lifecycle,external_ref,verdict')
+    await new Promise((r) => setTimeout(r, 200))
+    document.body.innerHTML = ''
+    await w.setProps({ modelValue: 'verdict,lifecycle,external_ref' })
+    await w.find('[data-testid="gl-0"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-0-field-external_ref"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('external_ref,verdict,lifecycle')
+    w.unmount()
+  })
+})
+
+describe('the re-check’s round 2 (N1, N4)', () => {
+  /** a registry field for the FRESH pick at three levels: the three
+   *  built-ins are all used there, so the fourth dimension comes from the
+   *  property registry (a cache miss by its own project name) */
+  const registry = () =>
+    apiMock.mockImplementation(async (path: string) => {
+      if (String(path).endsWith('/property-keys')) {
+        return { data: [{ key: 'os', type: 'text', status: 'confirmed', valuesSeen: 1, valuesMatching: 1, distinctValues: 2, enumSuggested: false, firstSeenAt: 1, updatedAt: 1, updatedBy: 'test' }] }
+      }
+      return { data: [] }
+    })
+
+  // N1: the F16 rewrite made every FRESH pick an insert (one level became
+  // two, two became three, and at three one pick rendered four chips over a
+  // list the server refuses). A chip's pick REPLACES its slot, whatever the
+  // count; the mutant (the else branch dropped: the insert) reds all three
+  it('N1 — a chip’s pick of a dimension NOT yet in the list REPLACES its slot: one level stays one', async () => {
+    const w = await mountLevels('verdict')
+    await w.find('[data-testid="gl-0"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-0-field-external_ref"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('external_ref')
+    w.unmount()
+  })
+
+  it('N1 — two levels stay two: the slot is replaced, its neighbour untouched', async () => {
+    const w = await mountLevels('verdict,lifecycle')
+    await w.find('[data-testid="gl-0"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-0-field-external_ref"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('external_ref,lifecycle')
+    w.unmount()
+  })
+
+  it('N1 — three levels stay three: the fourth chip never renders and the add button stays the gallery’s door (a registry field is the fresh pick)', async () => {
+    registry()
+    const w = await mountLevels('verdict,lifecycle,external_ref', { project: 'demo-fresh' })
+    await w.find('[data-testid="gl-1"]').trigger('click')
+    await flushPromises()
+    // the chip's picker lists every dimension (no exclusion): the registry's
+    // Env group behind its nav row
+    q<HTMLElement>('[data-testid="gl-1-nav-env"]').click()
+    await flushPromises()
+    q('[data-testid="gl-1-field-os"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('verdict,os,external_ref')
+    // the host writes the URL; three chips follow, never four
+    await w.setProps({ modelValue: 'verdict,os,external_ref' })
+    expect(chips(w)).toEqual(['verdict', 'os', 'run ref'])
+    expect(w.find('[data-testid="gl-add"]').attributes('aria-label')).toBe('Grouping gallery')
+    w.unmount()
+  })
+
+  // N4: at 390 the `›` dangled at the end of the wrapped line ("PLATFORM × ›
+  // env.os × ›" then "run ref ×"). A separator and its chip are ONE flex item
+  // now, and a flex item never splits across the wrapped rows
+  it('N4 — a separator and its chip are ONE flex item: a wrapped row never ends in a dangling ›', async () => {
+    atTier('compact')
+    const w = await mountLevels('verdict,lifecycle,external_ref', { compact: true })
+    const seps = w.findAll('.tgl-sep')
+    expect(seps.map((s) => s.text())).toEqual(['›', '›'])
+    for (const sep of seps) {
+      const level = sep.element.parentElement!
+      expect(level.classList.contains('tgl-level')).toBe(true)
+      // the wrapper holds exactly its separator and its chip, in that order
+      expect([...level.children].map((c) => c.className)).toEqual(['tgl-sep', 'tgl-chip'])
+      expect(level.querySelector('[data-level]')).toBeTruthy()
+    }
+    // the first level wears no separator; the row is three items plus the add button
+    const items = w.findAll('.tgl-level')
+    expect(items).toHaveLength(3)
+    expect(items[0]!.find('.tgl-sep').exists()).toBe(false)
+    // the wrapper is an unshrinking, UNCLIPPED flex item (the chip's .tor-hit
+    // floor reaches past its box: no overflow here, the F10 law)
+    const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'filter', 'TorGroupLevels.vue'), 'utf8')
+    const rule = (sel: string): string => new RegExp('\\n' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(src)?.[1] ?? ''
+    expect(rule('.tgl-level')).toMatch(/display:\s*inline-flex/)
+    expect(rule('.tgl-level')).toMatch(/flex:\s*none/)
+    expect(rule('.tgl-level')).not.toContain('overflow')
+    w.unmount()
+  })
+})
+
+describe('the UI review’s round 1 (F6): the chips stay readable at the compact tier', () => {
+  it('compact: the add button drops its word (the accessible name keeps it); the chips never shrink; the row may wrap', async () => {
+    atTier('compact')
+    const w = await mountLevels('verdict,external_ref', { compact: true })
+    const add = w.find('[data-testid="gl-add"]')
+    expect(add.attributes('aria-label')).toBe('Add a grouping level')
+    expect(add.find('.tgl-addword').exists()).toBe(false)
+    expect(chips(w)).toEqual(['verdict', 'run ref'])
+    w.unmount()
+    // three levels: the door is the gallery's, its word dropped the same
+    const three = await mountLevels('verdict,external_ref,build.name', { compact: true })
+    expect(three.find('[data-testid="gl-add"]').attributes('aria-label')).toBe('Grouping gallery')
+    expect(three.find('[data-testid="gl-add"] .tgl-addword').exists()).toBe(false)
+    expect(chips(three)).toEqual(['verdict', 'run ref', 'build.name']) // no registries in this harness: the key reads raw
+    three.unmount()
+    const w2 = w
+    // the builder's narrow settings column: three whole chips, the row wraps rather than crush
+    const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'filter', 'TorGroupLevels.vue'), 'utf8')
+    const rule = (sel: string): string => new RegExp('\\n' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(src)?.[1] ?? ''
+    expect(rule('.tgl')).toContain('flex-wrap: wrap')
+    expect(rule('.tgl-chip')).toMatch(/flex:\s*none/)
+    void w2
+    // wide: the word is back
+    atTier('wide')
+    const wide = await mountLevels('verdict', { compact: false })
+    expect(wide.find('[data-testid="gl-add"] .tgl-addword').text()).toBe('Add a grouping level')
+    wide.unmount()
+  })
+})
+
+describe('pin 15 — quick chips: at most three starred groupings from 1024 up, none below', () => {
+  const presets = () =>
+    apiMock.mockImplementation(async (path: string) => {
+      if (String(path).includes('/grouping-presets')) {
+        return {
+          data: [
+            preset('g1', 'zeta', 0, 'verdict,env.os'),
+            preset('g2', 'alpha', 0, 'lifecycle'),
+            preset('g3', 'mid', 1, 'verdict'),
+            preset('g4', 'late', 2, 'external_ref'),
+            { ...preset('g5', 'template', 0, 'verdict'), favorite: false },
+          ],
+        }
+      }
+      return { data: [] }
+    })
+
+  it('wide: three by position then name, the active one pressed, one click applies the whole list', async () => {
+    presets()
+    const w = await mountLevels('lifecycle')
+    const quick = w.findAll('.tgl-quick')
+    expect(quick.map((b) => b.text())).toEqual(['alpha', 'zeta', 'mid']) // by position, then name
+    expect(quick.map((b) => b.attributes('aria-pressed'))).toEqual(['true', 'false', 'false'])
+    await quick[1]!.trigger('click') // zeta: a two-level star
+    expect(emitted(w)).toBe('verdict,env.os')
+    w.unmount()
+  })
+
+  it('below 1024 (the narrow tier): none — the gallery inside the picker carries them', async () => {
+    presets()
+    atTier('narrow')
+    const w = await mountLevels('verdict')
+    expect(w.findAll('.tgl-quick')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('quickChips off: none (the builder’s settings row)', async () => {
+    presets()
+    const w = await mountLevels('verdict', { quickChips: false })
+    expect(w.findAll('.tgl-quick')).toHaveLength(0)
+    w.unmount()
+  })
+})

@@ -9,8 +9,10 @@
  *   authors see the composition (§4).
  * - Group by: an NSelect fed by the testRun registry keys plus
  *   label.<kind> from the project's label-kinds API (never free text).
- * - Display (doc v2): x-axis labels, run label, legend — stored as
- *   widget.display and read by the chart builders.
+ * - Display (doc v2): the chart FORM (improve-dashboards design 3: the
+ *   author's default, the viewer's switch wins over it), x-axis labels,
+ *   run label, legend — stored as widget.display and read by the chart
+ *   builders / lib/chartForms.ts.
  * - Every change emits `change` — the grid editor debounces the
  *   in-place preview re-fetch at 400ms (§3.4). The widget rides a
  *   defineModel (two-way): the panel mutates the DRAFT object the
@@ -21,6 +23,7 @@ import { useRoute } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { KPI_METRICS, runLabelSpec } from '@/lib/dashboardCharts'
+import { chartAxisOf, familyOf, formChoices } from '@/lib/chartForms'
 import type { DashboardFilterVar, LabelKind, Widget, WidgetDisplay } from '@/api/types'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
@@ -110,10 +113,22 @@ const IGNORE_LAYERS: { value: IgnoreLayer; label: string }[] = [
   { value: 'time', label: 'Time range' },
 ]
 
+/** the author's default form (improve-dashboards design 3): the forms
+ *  the widget's family offers on its natural axis (a run trend's time
+ *  axis here — the builder knows no board grouping; under one, the
+ *  viewer's resolution falls to the default for an unoffered form) */
+const formOptions = computed(() =>
+  formChoices(familyOf(widget.value.type), chartAxisOf(widget.value.type, undefined)).map((c) => ({ value: c.form, label: c.label })),
+)
+
+function displayIsEmpty(d: WidgetDisplay): boolean {
+  return !d.xLabels && !d.runLabel && !d.runLabelDate && !d.legend && !d.form
+}
+
 function setDisplay(key: keyof WidgetDisplay, v: string | null) {
   if (!widget.value.display) widget.value.display = {}
   widget.value.display[key] = (v ?? undefined) as never
-  if (!widget.value.display.xLabels && !widget.value.display.runLabel && !widget.value.display.runLabelDate && !widget.value.display.legend) {
+  if (displayIsEmpty(widget.value.display)) {
     widget.value.display = undefined
   }
   emit('change')
@@ -138,7 +153,7 @@ function setRunLabel(v: string | null) {
 function toggleRunLabelDate(e: Event) {
   if (!widget.value.display) widget.value.display = {}
   widget.value.display.runLabelDate = (e.target as HTMLInputElement).checked || undefined
-  if (!widget.value.display.xLabels && !widget.value.display.runLabel && !widget.value.display.runLabelDate && !widget.value.display.legend) {
+  if (displayIsEmpty(widget.value.display)) {
     widget.value.display = undefined
   }
   emit('change')
@@ -281,6 +296,24 @@ function toggleIgnore(layer: IgnoreLayer) {
 
     <fieldset class="f display">
       <legend>Display</legend>
+      <!-- THE FORM (improve-dashboards design 3): the author's default —
+           the forms the widget's family offers; viewers switch it per
+           board (the chart_forms preference) and their switch wins -->
+      <label
+        v-if="formOptions.length > 1"
+        class="f"
+      >
+        <span>Form</span>
+        <NSelect
+          :value="widget.display?.form ?? null"
+          :options="formOptions"
+          size="small"
+          clearable
+          :placeholder="`Default (${formOptions[0]?.label ?? 'bars'})`"
+          data-testid="config-form"
+          @update:value="(v: string | null) => setDisplay('form', v)"
+        />
+      </label>
       <label class="f">
         <span>X-axis labels</span>
         <NSelect

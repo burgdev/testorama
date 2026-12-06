@@ -9,14 +9,37 @@
  * flip; the builders never read dataset.theme themselves) and the body
  * WIDTH IN PX the caller measured with a ResizeObserver, which drives
  * the category-axis label rotation escalation (0 → 45 → 90).
+ *
+ * THE FORMS (improve-dashboards design 3): every builder renders the
+ * RESOLVED form ctx.form names (lib/chartForms.ts owns which forms a
+ * family offers and which one resolves; absent = the family default,
+ * the shape every earlier call relied on). Bars stack natively; lines,
+ * steps and area give each series a distinct always-shown symbol (status
+ * is never color-alone); 100% stacked normalises every x to 100;
+ * horizontal bars swap the axes (long category labels read flat instead
+ * of rotated). The table form is not an option: widgetTable() derives
+ * the rows the renderer prints as a real <table>. Series carry STABLE
+ * IDS so a switch morphs (UniversalTransition) instead of redrawing.
+ *
+ * THE GROUP AXIS UNDER LEVELS (design 1): buckets carrying `parts`
+ * (two or more group_by levels) render a NESTED category axis — the
+ * level-2 (and joined level-3) labels inside their level-1 band, the
+ * bands in level 1's order, a 1px --color-border-subtle rule between
+ * bands (a second category axis places each band's label at its centre;
+ * a markLine draws the rules). A counts bar takes level 2 as SERIES
+ * (stacked, categorical hues); a grouped pie keeps one slice per bucket.
  */
 import { api } from '@/api/client'
 import { CHART_LANGUAGE, SERIES_EMPHASIS, chartAnim, chartVar } from '@/lib/echartsCore'
 import { shortId } from '@/lib/entityId'
-import { runNameTail } from '@/lib/format'
+import { EMPTY_VALUE, absTime, relTime, runNameTail } from '@/lib/format'
+import { isBucketData } from '@/lib/chartForms'
+import { pluralize } from '@/lib/plural'
 
 import { CATEGORICAL_PALETTE, CHART_STATUS_PALETTE, type StatusPalette } from '@/styles/statusPalette'
 import type {
+  ChartForm,
+  CountBucket,
   CountsBarData,
   KpiValue,
   LatestRun,
@@ -51,9 +74,6 @@ export async function fetchWidgetData(
 
 // --- option builders --------------------------------------------------------
 
-const theme = (): 'light' | 'dark' =>
-  document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
-
 /** the context every builder accepts: the resolved scheme (reactive
  *  recolor on theme flips — §6.2), the measured body width (rotation
  *  escalation — §6.4), the measured body HEIGHT (the tile budget,
@@ -69,6 +89,15 @@ export interface ChartContext {
    *  viewport tier (≤ 640, lib/viewport's band) — category labels
    *  never rotate there, whatever the display mode says */
   compact?: boolean
+  /** the RESOLVED chart form (improve-dashboards design 3; the caller
+   *  resolves it through lib/chartForms.ts). Absent = the family
+   *  default — the shape every earlier call relied on. `table` never
+   *  reaches a builder: the renderer prints widgetTable() instead. */
+  form?: ChartForm
+  /** the board grouping's level names, level 1 first (the table form's
+   *  level columns read them — the same names the chips and the
+   *  "grouped by" mark read) */
+  levelLabels?: string[]
 }
 
 /** THE TILE BUDGET (fix-audit-cluster-3, finding 9): rotation spends
@@ -114,9 +143,17 @@ const ANIM = chartAnim
  *  exactly those points (as object items; a series-level radius on a
  *  zero-filled top series would round nothing, and a theme-level one
  *  rounds everything). */
-function stackTopData(columns: number[][], s: number): (number | { value: number; itemStyle: { borderRadius: number[] } })[] {
+function stackTopData(
+  columns: number[][],
+  s: number,
+  horizontal = false,
+): (number | { value: number; itemStyle: { borderRadius: number[] } })[] {
   const xCount = columns[0]?.length ?? 0
   const out: (number | { value: number; itemStyle: { borderRadius: number[] } })[] = []
+  const r = CHART_LANGUAGE.barTopRadius
+  // the radius belongs to the stack's OUTER edge: the top for vertical
+  // bars, the far end for horizontal ones
+  const radius = horizontal ? [0, r, r, 0] : [r, r, 0, 0]
   for (let i = 0; i < xCount; i++) {
     let top = -1
     for (let t = columns.length - 1; t >= 0; t--) {
@@ -128,7 +165,7 @@ function stackTopData(columns: number[][], s: number): (number | { value: number
     const value = columns[s]?.[i] ?? 0
     out.push(
       top === s
-        ? { value, itemStyle: { borderRadius: [CHART_LANGUAGE.barTopRadius, CHART_LANGUAGE.barTopRadius, 0, 0] } }
+        ? { value, itemStyle: { borderRadius: radius } }
         : value,
     )
   }
@@ -249,8 +286,13 @@ export interface RunLabelSpec {
 }
 
 export interface RunLabelRender {
-  /** plain axis data — tooltip-safe (no rich markup leaks into tooltips) */
+  /** plain axis data — tooltip-safe (no rich markup leaks into
+   *  tooltips); the FULL titles under the neighbour law, so the axis
+   *  tooltip names the run even when the label shows less (R4.2) */
   data: string[]
+  /** what the axis labels show: `data`, or the text after the titles'
+   *  common prefix when they share one longer than 12 characters */
+  display: string[]
   /** rich-markup formatter for the axis; absent when one-line */
   formatter?: (value: string) => string
   /** ECharts rich styles for the two-line title+date mode */
@@ -297,18 +339,66 @@ function richSafe(s: string): string {
   return s.replace(/[{}]/g, '')
 }
 
+/** LABELS TELL NEIGHBOURS APART (improve-dashboards R4.2): when the
+ *  titles share a longest common prefix longer than 12 characters, a
+ *  label is the text after it, a common suffix dropped too — both cuts
+ *  at word boundaries: the prefix ends BEFORE its last whole word (so
+ *  "…, run 1/10 (series daily)" keeps its noun and reads "run 1/10"),
+ *  the suffix begins at a word start. A cut that would empty any label
+ *  keeps the titles; a prefix that is one token (no word boundary to
+ *  cut at) keeps them too — a cut mid-word is never made. */
+export const NEIGHBOUR_PREFIX_MIN = 12
+
+function commonPrefix(a: string, b: string): string {
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  return a.slice(0, i)
+}
+
+function commonSuffix(a: string, b: string): string {
+  let i = 0
+  while (i < a.length && i < b.length && a[a.length - 1 - i] === b[b.length - 1 - i]) i++
+  return a.slice(a.length - i)
+}
+
+export function neighbourLabels(titles: string[]): string[] {
+  if (titles.length < 2 || titles.some((t) => !t)) return titles
+  let prefix = titles[0]!
+  for (const t of titles.slice(1)) prefix = commonPrefix(prefix, t)
+  if (prefix.length <= NEIGHBOUR_PREFIX_MIN) return titles // a short prefix keeps the title
+  // the prefix ends before a whole word: cut at the start of its last word
+  // THE CUT at a word boundary — or, for ONE-TOKEN labels (the UI
+  // review's F5: the demo's run refs "huge-4000-20261203204444-r1" carry
+  // no space), at the last separator inside the prefix (`-`, `_`, `/`,
+  // `:`): the refs' differing tails then read ("20261203204444-r1")
+  const core = prefix.trimEnd()
+  let cut = core.lastIndexOf(' ') + 1
+  if (cut === 0) cut = Math.max(core.lastIndexOf('-'), core.lastIndexOf('_'), core.lastIndexOf('/'), core.lastIndexOf(':')) + 1
+  if (cut === 0) return titles // no boundary of any kind to cut at
+  const bodies = titles.map((t) => t.slice(cut))
+  let suffix = bodies.reduce((acc, b) => commonSuffix(acc, b))
+  if (suffix && !/^\s/.test(suffix)) {
+    // the suffix begins at a WORD (a space only: a separator inside a
+    // token is no boundary — "run 1/10 (series daily)" must keep its
+    // "/10", the common suffix "/10 (series daily)" backs off to the
+    // space)
+    const at = suffix.search(/\s/)
+    suffix = at === -1 ? '' : suffix.slice(at)
+  }
+  const labels = suffix ? bodies.map((b) => b.slice(0, b.length - suffix.length).trimEnd()) : bodies
+  return labels.some((l) => !l) ? titles : labels // an empty remainder keeps the titles
+}
+
 /** name + date as two-line rich text (§6.4): a full title is long — the
- *  date gets its own muted row instead of an inline join */
-function nameRich(points: { title?: string; createdAt: number }[], dates: string[]): RunLabelRender {
+ *  date gets its own muted row instead of an inline join. `data` is
+ *  what the axis (and its tooltip) names; `shown` is the title row
+ *  (the neighbour law may have stripped it) */
+function nameRich(data: string[], shown: string[], dates: string[]): RunLabelRender {
   const byLabel = new Map<string, string>()
-  const data: string[] = []
-  points.forEach((p, i) => {
-    const t = p.title || dates[i] || ''
-    data.push(t)
-    byLabel.set(t, `{t|${richSafe(t)}}\n{d|${dates[i]}}`)
-  })
+  data.forEach((t, i) => byLabel.set(t, `{t|${richSafe(shown[i] ?? t)}}\n{d|${dates[i]}}`))
   return {
     data,
+    display: shown,
     formatter: (value: string) => byLabel.get(value) ?? richSafe(value),
     rich: {
       t: { color: chartVar('--color-text-secondary', '#46514f'), fontSize: 12, lineHeight: 16 },
@@ -344,6 +434,49 @@ export function runLabels(
   mode: RunLabelMode | RunLabelSpec = 'auto',
 ): RunLabelRender {
   const spec = typeof mode === 'object' ? mode : runLabelSpec(mode)
+  // THE SAME RENDER FOR THE SAME INPUT (the run overview's pin: its wide
+  // and compact tiers build the same trend twice and must stay
+  // structurally equal): the neighbour law's formatter is a closure, and
+  // a fresh closure per build would differ by reference under toEqual —
+  // so an equal input returns the identical render, closure included.
+  // THE THEME IS AN INPUT (the code review's F5): the name+date
+  // composition resolves its two text colors at build, so a cached RICH
+  // render is reused only while those colors hold — a theme flip rebuilds
+  // it (a plain render depends on no color and is reused as is)
+  const key = JSON.stringify([spec, points.map((p) => [p.title ?? '', p.createdAt, p.testrunId ?? '', p.buildOrder ?? null])])
+  const hit = LABEL_CACHE.get(key)
+  if (hit && (!hit.rich || sameColors(hit.rich))) return hit.render
+  const out = runLabelsUncached(points, spec)
+  const rich = out.rich ? richColors() : undefined
+  if (LABEL_CACHE.size >= 64) LABEL_CACHE.clear()
+  LABEL_CACHE.set(key, { render: out, rich })
+  return out
+}
+
+interface CachedLabels {
+  render: RunLabelRender
+  /** the two text colors a rich render resolved at build; absent for a plain one */
+  rich?: [string, string]
+}
+
+/** the last label renders by input (bounded: cleared at 64) */
+const LABEL_CACHE = new Map<string, CachedLabels>()
+
+/** the rich text colors the name+date composition resolves AT BUILD (the
+ *  two vars nameRich reads — a theme flip changes them) */
+function richColors(): [string, string] {
+  return [chartVar('--color-text-secondary', '#46514f'), chartVar('--color-text-muted', '#5f6b6a')]
+}
+
+function sameColors(recorded: [string, string]): boolean {
+  const now = richColors()
+  return now[0] === recorded[0] && now[1] === recorded[1]
+}
+
+function runLabelsUncached(
+  points: { title?: string; createdAt: number; testrunId?: string; buildOrder?: number }[],
+  spec: RunLabelSpec | null,
+): RunLabelRender {
   const titles = points.map((p) => p.title ?? '')
   const haveTitles = titles.some((t) => t !== '')
   const allIdentical = haveTitles && new Set(titles).size === 1
@@ -352,38 +485,38 @@ export function runLabels(
     points.length > 1 && new Set(points.map((p) => new Date(p.createdAt).toDateString())).size > 1
 
   if (!spec) {
-    if (!haveTitles || allIdentical) return { data: dates }
-    if (spansDays) return nameRich(points, dates)
-    return { data: points.map((p, i) => p.title || dates[i]) } // no redundant date row
+    if (!haveTitles || allIdentical) return { data: dates, display: dates }
+    // R4.2: the axis DATA stays the full titles (the tooltip names the
+    // run); the label shows the text after their common prefix
+    const data = points.map((p, i) => p.title || dates[i])
+    const shown = neighbourLabels(data)
+    if (spansDays) return nameRich(data, shown, dates)
+    if (shown === data) return { data, display: data } // no redundant date row
+    const byTitle = new Map(data.map((t, i) => [t, shown[i]!]))
+    return { data, display: shown, formatter: (value: string) => byTitle.get(value) ?? value }
   }
 
-  if (spec.identity === 'date') return { data: dates }
+  if (spec.identity === 'date') return { data: dates, display: dates }
 
   if (spec.identity === 'name') {
-    if (!spec.withDate) return { data: points.map((p, i) => p.title || dates[i]) }
-    return nameRich(points, dates)
+    const data = points.map((p, i) => p.title || dates[i])
+    if (!spec.withDate) return { data, display: data }
+    return nameRich(data, data, dates)
   }
 
   const identity = (p: (typeof points)[number], i: number) => identityLabel(spec.identity, p, dates[i])
-  if (!spec.withDate) return { data: points.map(identity) }
+  if (!spec.withDate) {
+    const data = points.map(identity)
+    return { data, display: data }
+  }
 
   // short identity + date: ONE line, " · " join ("#25 · Nov 8",
   // "RUN-STV7QT7 · 14:02"); a one-day window drops the redundant day
   // and keeps the time
   const oneDay = new Set(points.map((p) => new Date(p.createdAt).toDateString())).size === 1
   const comboDates = oneDay ? points.map((p) => fmtTime.format(new Date(p.createdAt))) : dates
-  return { data: points.map((p, i) => `${identity(p, i)} · ${comboDates[i]}`) }
-}
-
-/** the category axis block shared by the run-over-run builders
- *  (fix-audit-cluster-3: the tile/compact budget rides in — the
- *  compact law's flat/sampled labels apply to small BODIES on any
- *  viewport, not only the ≤640 tier) */
-function runAxis(labels: RunLabelRender, widthPx: number | undefined, mode: WidgetDisplay['xLabels'] | undefined, budget: boolean): Record<string, unknown> {
-  const axisLabel: Record<string, unknown> = categoryAxisLabel(labels.data, widthPx, mode, budget)
-  if (labels.rich) axisLabel.rich = labels.rich
-  if (labels.formatter) axisLabel.formatter = labels.formatter
-  return { type: 'category' as const, data: labels.data, axisLabel }
+  const data = points.map((p, i) => `${identity(p, i)} · ${comboDates[i]}`)
+  return { data, display: data }
 }
 
 /** the legend block per the display mode (§3.4): hide drops it, show
@@ -404,64 +537,441 @@ function legendBlock(
   return natural
 }
 
-/** verdict-trend: native stacked bars per status over runs. The
- *  bars are RUN LINKS (owner round 3, item 9: "In the dashboard and
- *  everywhere else where we have trends I want them linked to the
- *  actual test run"): every point carries its run's id, the renderer
- *  binds the echarts click to the run report route, and the cursor
- *  says so (pointer) — aggregates (counts-bar, metric-line) render
- *  cursor default instead, never a false affordance. */
-export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {}) {
-  const labels = runLabels(points, runLabelSelection(ctx.display))
-  // per-stack top radius: the columns in stack order (bottom → top)
-  const columns = STACK_STATUSES.map((s) => points.map((p) => p.counts?.[s] ?? 0))
+// ── the forms (improve-dashboards design 3) ─────────────────────────────
+
+/** the line forms' symbols, in series order (repeating beyond five — a
+ *  metric family's groups): status is never color-alone in a line chart,
+ *  so every series wears its own shape, always shown (failed triangle,
+ *  broken diamond, passed circle, skipped rect, unknown pin) */
+export const LINE_SYMBOLS = ['triangle', 'diamond', 'circle', 'rect', 'pin'] as const
+
+/** one plotted series of the generic model */
+interface PlotSeries {
+  name: string
+  color: string
+  values: number[]
+  /** per-point colors (a status mix drawn as bars); absent = the series color */
+  colors?: string[]
+}
+
+/** a level-1 band over the leaf indexes [from, to) of the category axis */
+interface PlotBand {
+  label: string
+  from: number
+  to: number
+}
+
+/** the model every cartesian form renders from */
+interface PlotModel {
+  /** the category axis' data — what the axis tooltip names */
+  cats: string[]
+  /** what the axis labels show (the neighbour law may strip them) */
+  leafLabels: string[]
+  series: PlotSeries[]
+  /** the level-1 bands (two or more levels); null = a flat axis */
+  bands: PlotBand[] | null
+  /** the stack name when the series stack (run trends); '' = single series */
+  stack: string
+}
+
+/** a built series, typed for the specs and the renderer (every field the
+ *  builders set; ECharts reads the option as its own loose shape) */
+export interface BuiltSeries {
+  id: string
+  name: string
+  type: string
+  cursor?: 'pointer' | 'default'
+  universalTransition?: boolean
+  stack?: string
+  step?: string
+  areaStyle?: unknown
+  showSymbol?: boolean
+  symbol?: string
+  symbolSize?: number
+  itemStyle?: { color?: string; borderRadius?: number[] }
+  lineStyle?: unknown
+  data: unknown[]
+  markLine?: unknown
+  emphasis?: unknown
+  blur?: unknown
+  radius?: unknown
+  center?: unknown
+  label?: unknown
+}
+
+/** a built option: the generic record plus its typed series list */
+export interface BuiltOption extends Record<string, unknown> {
+  series: BuiltSeries[]
+}
+
+/** STABLE SERIES IDS (design 3): the same logical series wears the same
+ *  id in every form, so a switch morphs through UniversalTransition
+ *  instead of redrawing */
+const seriesId = (name: string): string => `s:${name}`
+
+/** the y category axis' label room (horizontal bars): a measured share
+ *  of the body width, clamped — each label owns a row, so nothing
+ *  rotates; it truncates instead */
+function sideLabelRoom(widthPx: number | undefined): number {
+  if (!widthPx) return 140
+  return Math.max(56, Math.min(180, Math.round(widthPx * 0.3)))
+}
+
+/** the category axis of a cartesian form: the vertical labels follow
+ *  the 0/45/90 escalation and the compact law (the run-trend forms add
+ *  their rich/formatter block); a y category axis (horizontal bars)
+ *  never rotates and truncates in its measured room */
+function categoryAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean, run?: RunLabelRender): Record<string, unknown> {
+  // the axis PRINTS the leaf labels (the neighbour law, band by band) —
+  // the categories stay the bucket keys so the scale and the series
+  // align; without a run render the labels reach the canvas through this
+  // formatter alone (the fix round's re-check: the grouped axis printed
+  // the raw keys, "huge-4000-202612…" ten times)
+  const leafFormatter = !run && m.leafLabels.some((l, i) => l !== m.cats[i])
+    ? { formatter: (v: string, i: number) => m.leafLabels[i] ?? v }
+    : {}
+  const extra = { ...(run?.rich ? { rich: run.rich } : {}), ...(run?.formatter ? { formatter: run.formatter } : leafFormatter) }
+  if (!horizontal) {
+    const axisLabel = { ...categoryAxisLabel(run ? run.display : m.leafLabels, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)), ...extra }
+    return { type: 'category', data: m.cats, axisLabel }
+  }
+  return {
+    type: 'category',
+    data: m.cats,
+    inverse: true, // the first category on top, as the vertical form reads left to right
+    axisTick: { show: false },
+    axisLabel: { rotate: 0, width: sideLabelRoom(ctx.widthPx), overflow: 'truncate', interval: 0, hideOverlap: true, ...extra },
+  }
+}
+
+/** THE NESTED AXIS (design 1): a second category axis with the leaf
+ *  axis' own data (so its scale matches to the pixel) whose labels print
+ *  each level-1 band's name at the band's centre leaf only — the band
+ *  header over (or beside) its leaves */
+function bandAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean): Record<string, unknown> | null {
+  if (!m.bands?.length) return null
+  const centers = new Map<number, string>()
+  for (const b of m.bands) centers.set(b.from + Math.floor((b.to - b.from - 1) / 2), b.label)
+  const formatter = (_value: unknown, i: number) => centers.get(i) ?? ''
+  const width = horizontal
+    ? sideLabelRoom(ctx.widthPx)
+    : Math.max(40, Math.min(200, Math.floor((ctx.widthPx ?? 600) / Math.max(m.cats.length, 1)) * 3))
+  const common = {
+    type: 'category' as const,
+    data: m.cats,
+    axisLine: { show: false },
+    axisTick: { show: false },
+    splitLine: bandRule(m),
+    axisLabel: {
+      interval: 0,
+      formatter,
+      hideOverlap: true,
+      overflow: 'truncate',
+      rotate: 0,
+      width,
+      color: chartVar('--color-text-primary', '#15201f'),
+      fontWeight: 600,
+    },
+  }
+  return horizontal ? { ...common, inverse: true, position: 'right' } : { ...common, position: 'bottom' }
+}
+
+/** THE BAND RULES (design 1: "a 1px --color-border-subtle rule between
+ *  bands"). They ride the BAND AXIS's own splitLine (the UI review's F4):
+ *  a category axis draws its split lines on the band boundaries by
+ *  construction, and the `interval` callback names the band starts alone.
+ *  (A markLine at a raw ordinal landed mid-bar: ECharts reads a number on
+ *  a category axis as a data value, a half band off the edge.) */
+function bandRule(m: PlotModel): Record<string, unknown> {
+  const starts = new Set((m.bands ?? []).filter((b) => b.from > 0).map((b) => b.from))
+  return {
+    show: starts.size > 0,
+    // ECharts calls a category interval as (INDEX, label) —
+    // axisTickLabelBuilder's categoryInterval(tickObj.value, tickLabel):
+    // the index comes FIRST (the fix round's re-check: a (label, index)
+    // reading matched nothing and no rule drew)
+    interval: (i: number) => starts.has(i),
+    // the rules sit BETWEEN bands: ECharts frames the plot's two edges
+    // whatever the interval says, unless told not to
+    showMinLine: false,
+    showMaxLine: false,
+    lineStyle: { color: chartVar('--color-border-subtle', '#e3e8e8'), width: 1, type: 'solid' },
+  }
+}
+
+/** THE GROUPED COUNTS PLOT'S BOUND (the master's ruling on M1: the same bound as
+ *  the pie's). A counts bar under a grouping lists its leaves as SERIES, and
+ *  its natural legend — twelve names of about 200 px on the demo — wrapped
+ *  into twelve rows over the bars. With a `measure` the plot takes its bound:
+ *  the legend is ONE scroll row (`type: 'scroll'`, the metric chart's
+ *  precedent), still through legendBlock, and the tooltip names what the row
+ *  pages out — every series with a segment at the hovered category, its
+ *  colour marker beside it and its count in the house grammar (a single-series
+ *  plot names the count alone). richText and confined, the pie tooltip's
+ *  shape: the names are data, and canvas text is no HTML sink. The default
+ *  axis tooltip listed the zero segments too, unconfined, past the tile. */
+function plotTooltip(unit: string): Record<string, unknown> {
+  type P = { axisValueLabel?: string; seriesName?: string; value?: number | number[]; marker?: string }
+  const value = (p: P): number => (Array.isArray(p.value) ? (p.value[0] ?? 0) : (p.value ?? 0))
+  return {
+    trigger: 'axis',
+    renderMode: 'richText',
+    confine: true,
+    axisPointer: { type: 'shadow' },
+    formatter: (params: P | P[]) => {
+      const list = Array.isArray(params) ? params : [params]
+      // stack order; a series with no segment on this bar has nothing to name
+      const lines = list
+        .filter((p) => value(p) !== 0)
+        .map((p) => (list.length > 1 ? `${p.marker ?? ''}${p.seriesName ?? ''}: ${pluralize(value(p), unit)}` : `${p.marker ?? ''}${pluralize(value(p), unit)}`))
+      return [list[0]?.axisValueLabel ?? '', ...lines].join('\n')
+    },
+  }
+}
+
+/** THE GENERIC RENDER: every cartesian form of every family from one
+ *  model. `links` = the categories are runs (pointer cursor; the
+ *  renderer maps the click); `run` = the run-trend label render;
+ *  `measure` = what the values count (a COUNTS plot): the legend bound and
+ *  the built tooltip above. */
+function renderPlot(
+  m: PlotModel,
+  form: ChartForm,
+  ctx: ChartContext,
+  opts: { links: boolean; run?: RunLabelRender; measure?: string },
+): BuiltOption {
+  const horizontal = form === 'horizontal-bars'
+  const percent = form === 'percent'
+  const lineForm = form === 'lines' || form === 'area' || form === 'steps'
+  const budget = tileBudget(ctx)
+  const n = m.cats.length
+
+  // 100% stacked (design 3; Allure's percent mode): every x normalises
+  // to 100 whatever its total
+  const totals = Array.from({ length: n }, (_, i) => m.series.reduce((a, s) => a + (s.values[i] ?? 0), 0))
+  const val = (s: PlotSeries, i: number): number => {
+    const v = s.values[i] ?? 0
+    return percent && totals[i] ? (v / totals[i]) * 100 : v
+  }
+  const columns = m.series.map((s) => Array.from({ length: n }, (_, i) => val(s, i)))
+
+  const cat = categoryAxisBlock(m, ctx, horizontal, opts.run)
+  const band = bandAxisBlock(m, ctx, horizontal)
+  const value = { type: 'value' as const, ...(percent ? { max: 100, axisLabel: { formatter: '{value}%' } } : {}) }
+  const [xAxis, yAxis] = horizontal ? [value, band ? [cat, band] : cat] : [band ? [cat, band] : cat, value]
+
+  const cursor = opts.links ? 'pointer' : 'default'
+  const r = CHART_LANGUAGE.barTopRadius
+  const radius = horizontal ? [0, r, r, 0] : [r, r, 0, 0]
+  const series: BuiltSeries[] = m.series.map((s, i) => {
+    const base = { id: seriesId(s.name), name: s.name, cursor: cursor as 'pointer' | 'default', universalTransition: true, ...SERIES_EMPHASIS }
+    const tail = {}
+    if (lineForm) {
+      return {
+        ...base,
+        ...tail,
+        type: 'line',
+        showSymbol: true,
+        symbol: LINE_SYMBOLS[i % LINE_SYMBOLS.length],
+        symbolSize: 6,
+        step: form === 'steps' ? ('end' as const) : undefined,
+        stack: form === 'area' ? `${m.stack || 'series'}-area` : undefined,
+        areaStyle: form === 'area' ? { opacity: CHART_LANGUAGE.areaFillOpacity, color: s.color } : undefined,
+        itemStyle: { color: s.color },
+        lineStyle: { width: CHART_LANGUAGE.lineWidth, color: s.color },
+        data: columns[i],
+      } as BuiltSeries
+    }
+    const plain = s.colors
+      ? columns[i].map((v, x) => ({ value: v, itemStyle: { color: s.colors?.[x], borderRadius: radius } }))
+      : columns[i].map((v) => ({ value: v, itemStyle: { borderRadius: radius } }))
+    return {
+      ...base,
+      ...tail,
+      type: 'bar',
+      stack: m.stack || undefined,
+      itemStyle: { color: s.color },
+      data: m.stack ? stackTopData(columns, i, horizontal) : plain,
+    } as BuiltSeries
+  })
+
+  // the legend: the line forms print each series' own symbol (status is
+  // never color-alone, legend included); a single-series plot wears no
+  // natural legend (the counts bar never had one — its one hue names
+  // nothing); a forced display.legend='show' still wins. A COUNTS plot's
+  // block is one scroll row (its bound, above)
+  const bound = opts.measure ? { type: 'scroll' } : {}
+  const natural =
+    m.series.length < 2
+      ? undefined
+      : lineForm
+        ? { top: 0, ...bound, itemWidth: 12, itemHeight: 8, data: m.series.map((s, i) => ({ name: s.name, icon: LINE_SYMBOLS[i % LINE_SYMBOLS.length] })) }
+        : { top: 0, ...bound, icon: 'circle', itemWidth: 8, itemHeight: 8 }
   return {
     ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
-    tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend, tileBudget(ctx)),
-    xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
-    yAxis: { type: 'value' as const },
-    series: STACK_STATUSES.map((s, i) => ({
-      name: s,
-      type: 'bar' as const,
-      stack: 'verdicts',
-      cursor: 'pointer' as const,
-      itemStyle: { color: statusColor(s) },
-      ...SERIES_EMPHASIS,
-      data: stackTopData(columns, i),
-    })),
+    tooltip: opts.measure ? plotTooltip(opts.measure) : { trigger: 'axis' as const, axisPointer: { type: (lineForm ? 'line' : 'shadow') as 'line' | 'shadow' } },
+    legend: legendBlock(natural, ctx.display?.legend, budget),
+    xAxis,
+    yAxis,
+    series,
   }
 }
+
+/** THE PIE'S LEGEND AND TOOLTIP (the re-check's N2: a fifteen-row
+ *  legend printed over the rings of a half tile). Both pie builders go
+ *  through legendBlock like every line form: 'hide' drops the legend, the
+ *  tile budget drops it in Auto (the tooltip then names every slice), a
+ *  forced 'show' wins. The block is BOUNDED to one row: `type: 'scroll'`
+ *  (the metric chart's precedent), so a pie of many slices pages its
+ *  legend instead of wrapping it up across the rings. The two-ring donut
+ *  lists its BANDS alone (level 1: the categorical hues the inner ring
+ *  wears and every leaf shades); a leaf is named by the tooltip, under its
+ *  band. */
+function pieLegend(names: string[]): Record<string, unknown> {
+  return { bottom: 0, type: 'scroll', icon: 'circle', itemWidth: 8, itemHeight: 8, data: names.map((name) => ({ name })) }
+}
+
+/** the pie's tooltip: a slice names its WHOLE path, its count and its share
+ *  ("darwin › huge-4000-20261203204444-r1", "3 test runs · 12.5%"), a band its
+ *  name alone; under the tile budget it is the legend's whole information.
+ *  The count is the one count-line helper's ("1 test run", "7 test runs",
+ *  `pluralize`) and the share carries the tables' one decimal. The default
+ *  item tooltip headed every slice with the series id. richText and
+ *  confined, the metricCharts hardening: the names are DATA (run refs, env
+ *  values) and canvas text is no HTML sink. `unit` is the SINGULAR noun. */
+function pieTooltip(unit: string): Record<string, unknown> {
+  return {
+    trigger: 'item',
+    renderMode: 'richText',
+    confine: true,
+    formatter: (p: { name?: string; value?: number | number[]; percent?: number; data?: { band?: string; leaf?: string } }) => {
+      const d = p.data
+      const path = d?.band && d.leaf ? `${d.band} › ${d.leaf}` : (p.name ?? '')
+      const value = Array.isArray(p.value) ? (p.value[0] ?? 0) : (p.value ?? 0)
+      const share = typeof p.percent === 'number' ? ` · ${Math.round(p.percent * 10) / 10}%` : ''
+      return `${path}\n${pluralize(value, unit)}${share}`
+    },
+  }
+}
+
+/** the pie form: one slice per item, its own color, a stable series id
+ *  (the family's stack name) so the donut morphs into the bars */
+function pieOption(
+  slices: { name: string; value: number; color: string }[],
+  opts: { cursor: 'pointer' | 'default'; id: string; unit: string },
+  ctx: ChartContext = {},
+): BuiltOption {
+  return {
+    ...ANIM(),
+    tooltip: pieTooltip(opts.unit),
+    legend: legendBlock(pieLegend(slices.map((s) => s.name)), ctx.display?.legend, tileBudget(ctx)),
+    series: [
+      {
+        id: opts.id,
+        name: opts.id,
+        type: 'pie',
+        cursor: opts.cursor,
+        universalTransition: true,
+        radius: ['45%', '72%'],
+        center: ['50%', '44%'],
+        itemStyle: { borderColor: 'transparent', borderWidth: 1 },
+        label: { show: false },
+        emphasis: { scale: true, scaleSize: 4 },
+        blur: { itemStyle: { opacity: 0.55 } },
+        data: slices.map((s) => ({ name: s.name, value: s.value, itemStyle: { color: s.color } })),
+      } as BuiltSeries,
+    ],
+  }
+}
+
+/** the buckets' levels: under `parts` (two or more levels) the leaves
+ *  regroup by level-1 band in level 1's order (first appearance — the
+ *  server answers by size, so a band's leaves may sit apart in that
+ *  order) and the leaf label joins the deeper levels; a flat answer is
+ *  its own category. The leaf labels obey the neighbour law within
+ *  their band (R4.2). */
+function bucketLeaves(buckets: CountBucket[]): { cats: string[]; bands: PlotBand[] | null; ordered: CountBucket[] } {
+  const leveled = buckets.some((b) => Array.isArray(b.parts) && b.parts.length >= 2)
+  if (!leveled) {
+    const cats = buckets.map((b) => b.key)
+    return { cats, bands: null, ordered: buckets }
+  }
+  const parts = buckets.map((b) => (Array.isArray(b.parts) && b.parts.length >= 2 ? b.parts : b.key.split(' · ')))
+  const order: string[] = []
+  for (const p of parts) if (!order.includes(p[0]!)) order.push(p[0]!)
+  const ordered: CountBucket[] = []
+  const cats: string[] = []
+  const bands: PlotBand[] = []
+  for (const band of order) {
+    const from = cats.length
+    parts.forEach((p, i) => {
+      if (p[0] !== band) return
+      ordered.push(buckets[i]!)
+      cats.push(p.slice(1).join(' · '))
+    })
+    if (cats.length > from) bands.push({ label: band, from, to: cats.length })
+  }
+  return { cats, bands, ordered }
+}
+
+/** the leaf labels with the neighbour law applied inside each band */
+function leafLabels(cats: string[], bands: PlotBand[] | null): string[] {
+  if (!bands) return neighbourLabels(cats)
+  const out = [...cats]
+  for (const b of bands) {
+    const labels = neighbourLabels(cats.slice(b.from, b.to))
+    labels.forEach((l, i) => (out[b.from + i] = l))
+  }
+  return out
+}
+
+/** verdict-trend: the run trend's forms over the time axis. Stacked bars
+ *  (the default) are RUN LINKS (owner round 3, item 9: "In the dashboard
+ *  and everywhere else where we have trends I want them linked to the
+ *  actual test run"): every point carries its run's id, the renderer
+ *  binds the echarts click to the run report route, and the cursor says
+ *  so (pointer) — aggregates render cursor default instead, never a
+ *  false affordance. Lines, area, steps, 100%, horizontal bars and the
+ *  table keep the links (points and rows open the run). */
+export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {}) {
+  const labels = runLabels(points, runLabelSelection(ctx.display))
+  return renderPlot(
+    {
+      cats: labels.data,
+      leafLabels: labels.display,
+      series: STACK_STATUSES.map((s) => ({ name: s, color: statusColor(s), values: points.map((p) => p.counts?.[s] ?? 0) })),
+      bands: null,
+      stack: 'verdicts',
+    },
+    ctx.form ?? 'bars',
+    ctx,
+    { links: true, run: labels },
+  )
+}
+
+const QUALITY_FIELDS = [
+  { key: 'knownFails', name: 'known fails', color: statusColor('skipped') },
+  { key: 'newFails', name: 'new fails', color: statusColor('failed') },
+  { key: 'flaky', name: 'flaky', color: statusColor('unstable') },
+] as const
 
 /** quality-stack: known/new/flaky per run — a run-linked trend like
  *  verdict-trend (item 9): each x position is one run, clickable. */
 export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {}) {
   const labels = runLabels(points, runLabelSelection(ctx.display))
-  const fields = [
-    { key: 'knownFails', name: 'known fails', color: statusColor('skipped') },
-    { key: 'newFails', name: 'new fails', color: statusColor('failed') },
-    { key: 'flaky', name: 'flaky', color: statusColor('unstable') },
-  ] as const
-  // per-stack top radius: the columns in stack order (bottom → top)
-  const columns = fields.map((f) => points.map((p) => p[f.key] ?? 0))
-  return {
-    ...ANIM(),
-    grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
-    tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend, tileBudget(ctx)),
-    xAxis: runAxis(labels, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
-    yAxis: { type: 'value' as const },
-    series: fields.map((f, i) => ({
-      name: f.name,
-      type: 'bar' as const,
+  return renderPlot(
+    {
+      cats: labels.data,
+      leafLabels: labels.display,
+      series: QUALITY_FIELDS.map((f) => ({ name: f.name, color: f.color, values: points.map((p) => p[f.key] ?? 0) })),
+      bands: null,
       stack: 'quality',
-      cursor: 'pointer' as const,
-      itemStyle: { color: f.color },
-      ...SERIES_EMPHASIS,
-      data: stackTopData(columns, i),
-    })),
-  }
+    },
+    ctx.form ?? 'bars',
+    ctx,
+    { links: true, run: labels },
+  )
 }
 
 /** the grouped-mode detector (fix-dashboards-grouping B1): a
@@ -470,75 +980,48 @@ export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {
  *  an object with a buckets array is the grouped wire shape, nothing
  *  else the widget family answers looks like it. */
 export function isGroupedWidgetData(d: unknown): d is CountsBarData {
-  return !!d && typeof d === 'object' && !Array.isArray(d) && Array.isArray((d as CountsBarData).buckets)
+  return isBucketData(d)
 }
 
 /** grouped trend (fix-dashboards-grouping): the board dimension's
  *  buckets on the axis, the SAME stacked status columns summed per
  *  group — the time axis becomes the group axis ("verdicts by
  *  platform"). Buckets are aggregates over many runs: no run links,
- *  cursor default (the honest-affordance law). */
+ *  cursor default (the honest-affordance law). Under levels the axis
+ *  nests (design 1): bands in level 1's order, the deeper labels inside
+ *  their band. */
 export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) {
-  const buckets = data.buckets ?? []
-  const keys = buckets.map((b) => b.key)
-  // per-stack top radius: the columns in stack order (bottom → top)
-  const columns = STACK_STATUSES.map((s) => buckets.map((b) => b.counts?.[s] ?? 0))
-  return {
-    ...ANIM(),
-    grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
-    tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend, tileBudget(ctx)),
-    xAxis: {
-      type: 'category' as const,
-      data: keys,
-      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
-    },
-    yAxis: { type: 'value' as const },
-    series: STACK_STATUSES.map((s, i) => ({
-      name: s,
-      type: 'bar' as const,
+  const { cats, bands, ordered } = bucketLeaves(data.buckets ?? [])
+  return renderPlot(
+    {
+      cats,
+      leafLabels: leafLabels(cats, bands),
+      series: STACK_STATUSES.map((s) => ({ name: s, color: statusColor(s), values: ordered.map((b) => b.counts?.[s] ?? 0) })),
+      bands,
       stack: 'verdicts',
-      cursor: 'default' as const,
-      itemStyle: { color: statusColor(s) },
-      ...SERIES_EMPHASIS,
-      data: stackTopData(columns, i),
-    })),
-  }
+    },
+    ctx.form ?? 'bars',
+    ctx,
+    { links: false },
+  )
 }
 
 /** grouped quality-stack: known/new/flaky summed per group value —
  *  the same three-column stack, the group axis underneath. */
 export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}) {
-  const buckets = data.buckets ?? []
-  const keys = buckets.map((b) => b.key)
-  const fields = [
-    { key: 'knownFails', name: 'known fails', color: statusColor('skipped') },
-    { key: 'newFails', name: 'new fails', color: statusColor('failed') },
-    { key: 'flaky', name: 'flaky', color: statusColor('unstable') },
-  ] as const
-  // per-stack top radius: the columns in stack order (bottom → top)
-  const columns = fields.map((f) => buckets.map((b) => b.counts?.[f.key] ?? 0))
-  return {
-    ...ANIM(),
-    grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
-    tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    legend: legendBlock({ top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }, ctx.display?.legend, tileBudget(ctx)),
-    xAxis: {
-      type: 'category' as const,
-      data: keys,
-      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
-    },
-    yAxis: { type: 'value' as const },
-    series: fields.map((f, i) => ({
-      name: f.name,
-      type: 'bar' as const,
+  const { cats, bands, ordered } = bucketLeaves(data.buckets ?? [])
+  return renderPlot(
+    {
+      cats,
+      leafLabels: leafLabels(cats, bands),
+      series: QUALITY_FIELDS.map((f) => ({ name: f.name, color: f.color, values: ordered.map((b) => b.counts?.[f.key] ?? 0) })),
+      bands,
       stack: 'quality',
-      cursor: 'default' as const,
-      itemStyle: { color: f.color },
-      ...SERIES_EMPHASIS,
-      data: stackTopData(columns, i),
-    })),
-  }
+    },
+    ctx.form ?? 'bars',
+    ctx,
+    { links: false },
+  )
 }
 
 /** grouped verdict-pie: one slice per group value, run counts — the
@@ -547,130 +1030,423 @@ export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}
  *  status hue for non-status data). */
 export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
   const buckets = data.buckets ?? []
-  const pal = CATEGORICAL_PALETTE[ctx.scheme ?? theme()]
+  const pal = categorical(ctx)
+  const form = ctx.form ?? 'donut'
+  if (form === 'horizontal-bars') {
+    const { cats, bands, ordered } = bucketLeaves(buckets)
+    return renderPlot(
+      { cats, leafLabels: leafLabels(cats, bands), series: [{ name: 'test runs', color: pal[0]!, values: ordered.map((b) => b.testRuns ?? 0) }], bands, stack: '' },
+      form,
+      ctx,
+      { links: false },
+    )
+  }
+  return leveledPieOption(buckets, (b) => b.testRuns ?? 0, ctx, { cursor: 'default', id: seriesId('test runs'), unit: 'test run' })
+}
+
+/** THE GROUPED PIE'S TWO RINGS (design 1: level 2 splits "a grouped pie
+ *  into an outer ring"; nested rings for the donut — the code review's
+ *  F6): the inner ring is level 1, one slice per band in its categorical
+ *  hue; the outer ring the leaves (level 2, level 3 joined) in shades of
+ *  their band's hue, so a leaf reads as its band's child, never as an
+ *  unrelated color. A flat answer stays one ring, one slice per bucket.
+ *  Both rings share the center; the outer keeps the family's series id
+ *  (the morph partner of the bars). */
+const RING_SHADES = [1, 0.66, 0.44, 0.3, 0.2] as const
+
+function leveledPieOption(
+  buckets: CountBucket[],
+  valueOf: (b: CountBucket) => number,
+  ctx: ChartContext,
+  opts: { cursor: 'pointer' | 'default'; id: string; unit: string },
+): BuiltOption {
+  const pal = categorical(ctx)
+  const { bands, ordered } = bucketLeaves(buckets)
+  if (!bands) {
+    return pieOption(
+      buckets.map((b, i) => ({ name: b.key, value: valueOf(b), color: pal[i % pal.length]! })),
+      opts,
+      ctx,
+    )
+  }
+  const bandOf = new Map<string, number>(bands.map((b, i) => [b.label, i]))
+  const seen = new Map<number, number>()
+  const outer = ordered.map((b) => {
+    const p = b.parts && b.parts.length >= 2 ? b.parts : b.key.split(' · ')
+    const bi = bandOf.get(p[0] ?? '') ?? 0
+    const n = seen.get(bi) ?? 0
+    seen.set(bi, n + 1)
+    // a leaf carries its band and its own label beside its name: the
+    // tooltip names the path (the legend lists the bands alone)
+    return { name: b.key, value: valueOf(b), band: p[0], leaf: p.slice(1).join(' · '), itemStyle: { color: pal[bi % pal.length]!, opacity: RING_SHADES[n % RING_SHADES.length]! } }
+  })
+  const inner = bands.map((b, i) => ({
+    name: b.label,
+    value: ordered.filter((x) => x.parts?.[0] === b.label).reduce((a, x) => a + valueOf(x), 0),
+    itemStyle: { color: pal[i % pal.length]! },
+  }))
+  const ring = (radius: [string, string], data: unknown[], id: string): BuiltSeries =>
+    ({
+      id,
+      name: id,
+      type: 'pie',
+      cursor: opts.cursor,
+      universalTransition: true,
+      radius,
+      center: ['50%', '44%'],
+      itemStyle: { borderColor: 'transparent', borderWidth: 1 },
+      label: { show: false },
+      emphasis: { scale: true, scaleSize: 4 },
+      blur: { itemStyle: { opacity: 0.55 } },
+      data,
+    }) as BuiltSeries
   return {
     ...ANIM(),
-    tooltip: { trigger: 'item' as const },
-    legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
-    series: [
-      {
-        type: 'pie' as const,
-        cursor: 'default' as const,
-        radius: ['45%', '72%'],
-        center: ['50%', '44%'],
-        itemStyle: { borderColor: 'transparent', borderWidth: 1 },
-        label: { show: false },
-        emphasis: { scale: true, scaleSize: 4 },
-        blur: { itemStyle: { opacity: 0.55 } },
-        data: buckets.map((b, i) => ({
-          name: b.key,
-          value: b.testRuns ?? 0,
-          itemStyle: { color: pal[i % pal.length] },
-        })),
-      },
-    ],
+    tooltip: pieTooltip(opts.unit),
+    legend: legendBlock(pieLegend(bands.map((b) => b.label)), ctx.display?.legend, tileBudget(ctx)),
+    series: [ring(['52%', '74%'], outer, opts.id), ring(['32%', '48%'], inner, `${opts.id}:bands`)],
   }
 }
 
 /** verdict-pie: the latest run's status mix. Not a trend, but it
  *  plots ONE run's data — the whole chart links to that run's report
  *  (any segment opens it; the renderer maps single-link charts to
- *  link 0 regardless of dataIndex). ctx keeps the uniform builder
- *  signature (the renderer passes it to every builder); the 2026-11-22
- *  chart-status ruling removed its only read — status marks are
- *  scheme-fixed now. */
+ *  link 0 regardless of dataIndex). Horizontal bars draw the same mix
+ *  as one bar per status, each in its status hue. */
 export function verdictPieOption(run: LatestRun, _ctx: ChartContext = {}) {
   const c = run.counts ?? ({} as LatestRun['counts'])
-  return {
-    ...ANIM(),
-    tooltip: { trigger: 'item' as const },
-    legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 },
-    series: [
+  const form = _ctx.form ?? 'donut'
+  if (form === 'horizontal-bars') {
+    return renderPlot(
       {
-        type: 'pie' as const,
-        cursor: 'pointer' as const,
-        radius: ['45%', '72%'],
-        center: ['50%', '44%'],
-        itemStyle: { borderColor: 'transparent', borderWidth: 1 },
-        label: { show: false },
-        emphasis: { scale: true, scaleSize: 4 },
-        blur: { itemStyle: { opacity: 0.55 } },
-        data: STACK_STATUSES.filter((s) => (c[s] ?? 0) > 0).map((s) => ({
-          name: s,
-          value: c[s],
-          itemStyle: { color: statusColor(s) },
-        })),
+        cats: [...STACK_STATUSES],
+        leafLabels: [...STACK_STATUSES],
+        series: [{ name: 'results', color: statusColor('passed'), values: STACK_STATUSES.map((s) => c[s] ?? 0), colors: STACK_STATUSES.map((s) => statusColor(s)) }],
+        bands: null,
+        stack: '',
       },
-    ],
+      form,
+      _ctx,
+      { links: false },
+    )
+  }
+  return pieOption(
+    STACK_STATUSES.filter((s) => (c[s] ?? 0) > 0).map((s) => ({ name: s, value: c[s] ?? 0, color: statusColor(s) })),
+    { cursor: 'pointer', id: seriesId('verdicts'), unit: 'result' },
+    _ctx,
+  )
+}
+
+/** the counts bar's model: flat, one series; under levels (parts) level
+ *  1 is the category and level 2 (level 3 joined) the SERIES — stacked
+ *  bars in categorical hues (design 1) */
+function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
+  const valueKey = data.source === 'results' ? 'results' : 'testRuns'
+  const buckets = data.buckets ?? []
+  const { cats, bands, ordered } = bucketLeaves(buckets)
+  if (!bands) {
+    return { cats, leafLabels: neighbourLabels(cats), series: [{ name: valueKey === 'results' ? 'results' : 'test runs', color: categorical(ctx)[0]!, values: ordered.map((b) => b[valueKey] ?? 0) }], bands: null, stack: '' }
+  }
+  // level 1 = the category, the deeper levels = the series
+  const pal = categorical(ctx)
+  const level1: string[] = []
+  const names: string[] = []
+  const cells = new Map<string, number>()
+  for (const b of ordered) {
+    const p = b.parts ?? b.key.split(' · ')
+    const c = p[0]!
+    const s = p.slice(1).join(' · ')
+    if (!level1.includes(c)) level1.push(c)
+    if (!names.includes(s)) names.push(s)
+    const k = `${c}\u0000${s}`
+    cells.set(k, (cells.get(k) ?? 0) + (b[valueKey] ?? 0))
+  }
+  return {
+    cats: level1,
+    leafLabels: neighbourLabels(level1),
+    series: names.map((s, i) => ({ name: s, color: pal[i % pal.length]!, values: level1.map((c) => cells.get(`${c}\u0000${s}`) ?? 0) })),
+    bands: null,
+    stack: 'counts',
   }
 }
 
 /** counts-bar: run or result counts by a registry key / label kind.
- *  Buckets are AGGREGATES over many runs — no one run to open, so the
- *  bars are not clickable and the cursor stays default (item 9's
+ *  Bars (the default), horizontal bars, a donut of the same buckets, or
+ *  the table. Buckets are AGGREGATES over many runs — no one run to
+ *  open, so nothing is clickable and the cursor stays default (item 9's
  *  honest-affordance half). */
 export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
-  const buckets = data.buckets ?? []
-  const valueKey = data.source === 'results' ? 'results' : 'testRuns'
-  const keys = buckets.map((b) => b.key)
-  return {
-    ...ANIM(),
-    grid: { left: 8, right: 8, top: 8, bottom: 0, containLabel: true },
-    tooltip: { trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
-    xAxis: {
-      type: 'category' as const,
-      data: keys,
-      axisLabel: categoryAxisLabel(keys, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)),
-    },
-    yAxis: { type: 'value' as const },
-    series: [
-      {
-        type: 'bar' as const,
-        cursor: 'default' as const,
-        // non-status counts paint CATEGORICAL-1, never a status hue
-        // (fix-b2-tokens B2-05: this was statusColor('unknown') — violet
-        // is the unknown STATUS binding; counts by registry key/label
-        // kind are not status data — the color-semantics law). The 2px
-        // top radius rides the series (a single bar IS its own top —
-        // see stackTopData for the stacked builders)
-        itemStyle: {
-          color: CATEGORICAL_PALETTE[ctx.scheme ?? theme()][0],
-          borderRadius: [CHART_LANGUAGE.barTopRadius, CHART_LANGUAGE.barTopRadius, 0, 0],
-        },
-        ...SERIES_EMPHASIS,
-        data: buckets.map((b) => (b[valueKey] ?? 0) as number),
-      },
-    ],
+  const form = ctx.form ?? 'bars'
+  if (form === 'donut') {
+    const buckets = data.buckets ?? []
+    const valueKey = data.source === 'results' ? 'results' : 'testRuns'
+    return leveledPieOption(buckets, (b) => b[valueKey] ?? 0, ctx, { cursor: 'default', id: seriesId(valueKey === 'results' ? 'results' : 'test runs'), unit: valueKey === 'results' ? 'result' : 'test run' })
   }
+  // the bars of the same buckets take the pie's bound: one legend row and
+  // the built, confined tooltip (the master's ruling on M1)
+  const measure = data.source === 'results' ? 'result' : 'test run'
+  return renderPlot(countsModel(data, ctx), form, ctx, { links: false, measure })
 }
 
-/** metric-line: the metric series surface (grouped numeric series).
+/** metric-line: the metric series surface (grouped numeric series) on
+ *  a TIME axis — lines (the default), steps, bars, area, or the table.
  *  Points are metric captures, not runs — nothing to link (the
  *  metric-history surfaces own per-point navigation). */
 export function metricLineOption(
   data: { series?: { group?: string; points?: { capturedAt: number; value?: number }[] }[] },
   ctx: ChartContext = {},
-) {
+): BuiltOption {
   const series = data.series ?? []
+  const form = ctx.form ?? 'lines'
+  const lineForm = form === 'lines' || form === 'steps' || form === 'area'
   return {
     ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
     tooltip: { trigger: 'axis' as const },
     legend: legendBlock(
-      series.length > 1 ? { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 } : undefined,
+      series.length > 1
+        ? { top: 0, itemWidth: 12, itemHeight: 8, data: series.map((s, i) => ({ name: s.group ?? '', ...(lineForm ? { icon: LINE_SYMBOLS[i % LINE_SYMBOLS.length] } : {}) })) }
+        : undefined,
       ctx.display?.legend,
       tileBudget(ctx),
     ),
     xAxis: { type: 'time' as const, axisLabel: { hideOverlap: true } },
     yAxis: { type: 'value' as const },
-    series: series.map((s) => ({
+    series: series.map((s, i): BuiltSeries => ({
+      id: seriesId(s.group ?? ''),
       name: s.group ?? '',
-      type: 'line' as const,
-      showSymbol: false,
+      type: form === 'bars' ? ('bar' as const) : ('line' as const),
+      showSymbol: lineForm,
+      symbol: LINE_SYMBOLS[i % LINE_SYMBOLS.length],
+      symbolSize: 6,
+      step: form === 'steps' ? ('end' as const) : undefined,
+      stack: form === 'area' ? 'metric-area' : undefined,
+      areaStyle: form === 'area' ? { opacity: CHART_LANGUAGE.areaFillOpacity } : undefined,
       cursor: 'default' as const,
+      universalTransition: true,
       ...SERIES_EMPHASIS,
       data: (s.points ?? []).map((p) => [p.capturedAt, p.value]),
     })),
+  }
+}
+
+/** the active scheme (canvas cannot read CSS vars) */
+function activeScheme(): 'light' | 'dark' {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+}
+
+/** the categorical palette of the context's (or the active) scheme */
+function categorical(ctx: ChartContext): string[] {
+  return CATEGORICAL_PALETTE[ctx.scheme ?? activeScheme()]
+}
+
+// ── the table form (design 3) ────────────────────────────────────────────
+
+/** one column of the table form; `keep` = the three columns a phone
+ *  (below 640) keeps: the key, the total, the rate */
+export interface WidgetTableColumn {
+  key: string
+  label: string
+  keep?: boolean
+}
+
+/** one row: the cells in column order; a run-trend row links its run */
+export interface WidgetTableRow {
+  cells: string[]
+  testrunId?: string
+  /** the first cell's title (the run's full id — the ULID display law) */
+  cellTitle?: string
+}
+
+export interface WidgetTableModel {
+  columns: WidgetTableColumn[]
+  rows: WidgetTableRow[]
+}
+
+const isBuckets = (d: unknown): d is CountsBarData => isBucketData(d)
+const pct = (num: number, den: number): string => (den ? `${((num / den) * 100).toFixed(1)}%` : EMPTY_VALUE)
+const num = (v: number | undefined): string => String(v ?? 0)
+
+/** widgetTable: the TABLE form's rows for one widget's answer — a real
+ *  table the renderer prints (a <th scope> per header; status columns
+ *  carry the status word, never color alone). One column per grouping
+ *  level; below 640 the renderer keeps the key, the total and the rate.
+ *  Null for a family without a table (the KPI) or a malformed answer. */
+export function widgetTable(type: Widget['type'], data: unknown, ctx: ChartContext = {}): WidgetTableModel | null {
+  switch (type) {
+    case 'verdict-trend': {
+      // under a board grouping the answer is BUCKETS (the group axis
+      // offers the Table form — the code review's F2: a null here was a
+      // blank widget)
+      if (isBuckets(data)) return bucketTable(data, ctx, 'verdict')
+      if (!Array.isArray(data)) return null
+      return {
+        columns: [
+          { key: 'run', label: 'Run', keep: true },
+          ...STACK_STATUSES.map((s) => ({ key: s, label: s })),
+          { key: 'total', label: 'Total', keep: true },
+          { key: 'rate', label: 'Pass rate', keep: true },
+        ],
+        rows: data.map((p) => {
+          const c = p.counts ?? {}
+          return {
+            cells: [runReference(p), ...STACK_STATUSES.map((s) => num(c[s])), num(c.total), pct(c.passed ?? 0, c.total ?? 0)],
+            testrunId: p.testrunId,
+            cellTitle: p.testrunId,
+          }
+        }),
+      }
+    }
+    case 'quality-stack': {
+      if (isBuckets(data)) return bucketTable(data, ctx, 'quality')
+      if (!Array.isArray(data)) return null
+      return {
+        columns: [
+          { key: 'run', label: 'Run', keep: true },
+          { key: 'knownFails', label: 'known fails' },
+          { key: 'newFails', label: 'new fails' },
+          { key: 'flaky', label: 'flaky' },
+          { key: 'total', label: 'Total', keep: true },
+          { key: 'rate', label: 'New fail rate', keep: true },
+        ],
+        rows: data.map((p) => {
+          const total = (p.knownFails ?? 0) + (p.newFails ?? 0) + (p.flaky ?? 0)
+          return {
+            cells: [runReference(p), num(p.knownFails), num(p.newFails), num(p.flaky), num(total), pct(p.newFails ?? 0, total)],
+            testrunId: p.testrunId,
+            cellTitle: p.testrunId,
+          }
+        }),
+      }
+    }
+    case 'verdict-pie': {
+      if (isBuckets(data)) return bucketTable(data, ctx)
+      const run = data as LatestRun
+      if (!run || typeof run !== 'object' || !run.counts) return null
+      const c = run.counts
+      return {
+        columns: [
+          { key: 'run', label: 'Run', keep: true },
+          ...STACK_STATUSES.map((s) => ({ key: s, label: s })),
+          { key: 'total', label: 'Total', keep: true },
+          { key: 'rate', label: 'Pass rate', keep: true },
+        ],
+        rows: [
+          {
+            cells: [runReference(run), ...STACK_STATUSES.map((s) => num(c[s])), num(c.total), pct(c.passed ?? 0, c.total ?? 0)],
+            testrunId: run.testrunId,
+            cellTitle: run.testrunId,
+          },
+        ],
+      }
+    }
+    case 'counts-bar':
+      return isBuckets(data) ? bucketTable(data, ctx) : null
+    case 'metric-line': {
+      const series = (data as { series?: { group?: string; points?: { capturedAt: number; value?: number }[] }[] })?.series ?? []
+      if (!series.length) return null
+      const stamps = [...new Set(series.flatMap((s) => (s.points ?? []).map((p) => p.capturedAt)))].sort((a, b) => a - b)
+      const at = (s: (typeof series)[number], t: number): string => {
+        const hit = (s.points ?? []).find((p) => p.capturedAt === t)
+        return hit ? String(hit.value ?? EMPTY_VALUE) : EMPTY_VALUE
+      }
+      // R4.3's house absolute time (never a second time grammar — the
+      // code review's F13)
+      return {
+        columns: [
+          { key: 'time', label: 'Captured', keep: true },
+          ...series.map((s, i) => ({ key: `s${i}`, label: s.group || `series ${i + 1}`, keep: i === 0 })),
+        ],
+        rows: stamps.map((t) => ({ cells: [absTime(t), ...series.map((s) => at(s, t))] })),
+      }
+    }
+    default:
+      return null
+  }
+}
+
+/** the buckets' table: one column per grouping level (the groupBy
+ *  keys), the value, and the row's share of the whole */
+function bucketTable(
+  data: CountsBarData,
+  ctx: ChartContext = {},
+  kind: 'counts' | 'verdict' | 'quality' = 'counts',
+): WidgetTableModel | null {
+  const buckets = data.buckets ?? []
+  if (!buckets.length) return null
+  const valueKey = data.source === 'results' ? 'results' : 'testRuns'
+  const keys = (data.groupBy ?? '').split(',').map((k) => k.trim()).filter(Boolean)
+  // the level columns read the dimension LABELS the chips and the
+  // "grouped by" mark read (ctx.levelLabels, the board's grouping names —
+  // the code review's F13), the raw keys when none were handed in
+  const levelName = (i: number): string => ctx.levelLabels?.[i] || keys[i] || `level ${i + 1}`
+  const leveled = buckets.some((b) => Array.isArray(b.parts) && b.parts.length >= 2)
+  // THE COMPACT TIER'S KEY (the re-check's N3): below 640 the table keeps
+  // three columns, the key, the total and the rate, and under levels the
+  // key is the LAST level, the one that tells the rows apart (level 1
+  // alone read "darwin" on twelve rows that differed in nothing visible);
+  // the whole path rides the key cell's title
+  const width = leveled ? (buckets[0]!.parts ?? []).length : 1
+  const compactKey = !!ctx.compact && leveled
+  const levelCols: WidgetTableColumn[] = leveled
+    ? compactKey
+      ? [{ key: `l${width - 1}`, label: levelName(width - 1), keep: true }]
+      : (buckets[0]!.parts ?? []).map((_, i) => ({ key: `l${i}`, label: levelName(i), keep: i === 0 }))
+    : [{ key: 'key', label: levelName(0) === `level 1` ? 'group' : levelName(0), keep: true }]
+  const count = (b: CountBucket): number => b[valueKey] ?? 0
+  const partsOf = (b: CountBucket): string[] => (leveled ? (b.parts ?? b.key.split(' · ')) : [b.key])
+  const keyCellsOf = (b: CountBucket): string[] => {
+    const parts = partsOf(b)
+    return compactKey ? [parts[parts.length - 1] ?? b.key] : parts
+  }
+  /** the compact key cell's title: the row's whole path (no key at the
+   *  wide tiers: a row's title stays the caller's to set) */
+  const keyTitle = (b: CountBucket): { cellTitle?: string } => {
+    const title = compactKey ? partsOf(b).join(' › ') : ''
+    return title ? { cellTitle: title } : {}
+  }
+  if (kind === 'verdict' || kind === 'quality') {
+    // a grouped run trend / quality stack as a table: one row per
+    // bucket, the reconciled counters, the run count, the group's rate
+    const quality = kind === 'quality'
+    const valueCols: WidgetTableColumn[] = quality
+      ? [{ key: 'knownFails', label: 'known fails' }, { key: 'newFails', label: 'new fails' }, { key: 'flaky', label: 'flaky' }]
+      : STACK_STATUSES.map((s) => ({ key: s, label: s }))
+    const rateLabel = quality ? 'New fail rate' : 'Pass rate'
+    return {
+      columns: [...levelCols, ...valueCols, { key: 'value', label: 'Test runs', keep: true }, { key: 'rate', label: rateLabel, keep: true }],
+      rows: buckets.map((b) => {
+        const c = b.counts ?? ({} as NonNullable<CountBucket['counts']>)
+        const cells = quality
+          ? [num(c.knownFails), num(c.newFails), num(c.flaky)]
+          : STACK_STATUSES.map((s) => num(c[s]))
+        const rate = quality
+          ? pct(c.newFails ?? 0, (c.knownFails ?? 0) + (c.newFails ?? 0) + (c.flaky ?? 0))
+          : pct(c.passed ?? 0, c.total ?? 0)
+        return { cells: [...keyCellsOf(b), ...cells, num(count(b)), rate], ...keyTitle(b) }
+      }),
+    }
+  }
+  const trend = valueKey === 'testRuns' && buckets.some((b) => b.counts && b.counts.total > 0)
+  const sum = buckets.reduce((a, b) => a + count(b), 0)
+  return {
+    columns: [
+      ...levelCols,
+      ...(trend ? STACK_STATUSES.map((s) => ({ key: s, label: s })) : []),
+      { key: 'value', label: valueKey === 'results' ? 'Results' : 'Test runs', keep: true },
+      { key: 'share', label: 'Share', keep: true },
+    ],
+    rows: buckets.map((b) => {
+      return {
+        cells: [
+          ...keyCellsOf(b),
+          ...(trend ? STACK_STATUSES.map((s) => num(b.counts?.[s])) : []),
+          num(count(b)),
+          pct(count(b), sum),
+        ],
+        ...keyTitle(b),
+      }
+    }),
   }
 }
 
@@ -684,6 +1460,15 @@ export interface WidgetRunLink {
   label: string
 }
 
+/** THE RUN REFERENCE (the list row's own grammar, TestRunTable's
+ *  testrunRef; opus's G3): the external ref, else the title, else the
+ *  RUN- short id (the ULID display law; the full id rides the title) */
+export function runReference(r: { externalRef?: unknown; title?: unknown; testrunId?: unknown }): string {
+  if (typeof r.externalRef === 'string' && r.externalRef) return r.externalRef
+  if (typeof r.title === 'string' && r.title) return r.title
+  return typeof r.testrunId === 'string' && r.testrunId ? shortId('run', r.testrunId) : ''
+}
+
 /** the runs a widget's chart plots, in x-axis order — the renderer's
  *  echarts-click index map AND the a11y fallback list's rows.
  *  verdict-trend and quality-stack carry one run per point (dataIndex
@@ -694,9 +1479,9 @@ export interface WidgetRunLink {
  *  and no pointer affordance. */
 export function widgetRunLinks(type: Widget['type'], data: unknown): WidgetRunLink[] {
   const link = (p: unknown): WidgetRunLink | null => {
-    const r = p as { testrunId?: unknown; title?: unknown }
+    const r = p as { testrunId?: unknown; title?: unknown; externalRef?: unknown }
     if (!r || typeof r.testrunId !== 'string' || !r.testrunId) return null
-    return { testrunId: r.testrunId, label: typeof r.title === 'string' && r.title ? r.title : shortId('run', r.testrunId) }
+    return { testrunId: r.testrunId, label: runReference(r) }
   }
   if (type === 'verdict-trend' || type === 'quality-stack') {
     if (!Array.isArray(data)) return []
@@ -710,10 +1495,13 @@ export function widgetRunLinks(type: Widget['type'], data: unknown): WidgetRunLi
 }
 
 /** kpi: a big number tile (no chart) */
-export function kpiDisplay(k: KpiValue): { text: string; sub: string } {
+/** kpi: a big number tile (no chart). THE AS-OF LINE (improve-dashboards
+ *  R4.3): the house absolute time (absTime — "Dec 03, 2026, 09:10 PM",
+ *  the STARTED column's grammar), the relative form in the line's
+ *  title — never a bare toLocaleString(). */
+export function kpiDisplay(k: KpiValue): { text: string; sub: string; title: string } {
   const text = k.unit === 'ratio' ? `${(k.value * 100).toFixed(1)}%` : String(Math.round(k.value))
-  const sub = new Date(k.createdAt).toLocaleString()
-  return { text, sub }
+  return { text, sub: absTime(k.createdAt), title: relTime(k.createdAt) }
 }
 
 export const WIDGET_TYPES: { type: Widget['type']; label: string; hint: string }[] = [

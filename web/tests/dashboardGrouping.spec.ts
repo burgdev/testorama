@@ -92,8 +92,8 @@ describe('composeWidgetQuery: the widgets\u2019 data grouped', () => {
   })
 })
 
-describe('the filter bar carries the same picker', () => {
-  async function mountBar(query: Record<string, string> = {}) {
+describe('the filter bar carries the level control', () => {
+  async function mountBar(query: Record<string, string> = {}, doc: DashboardDoc = DOC, at = '/projects/demo/dashboards/d1') {
     const pinia = createPinia()
     setActivePinia(pinia)
     const { default: DashboardFilterBar } = await import('@/components/dashboards/DashboardFilterBar.vue')
@@ -101,12 +101,12 @@ describe('the filter bar carries the same picker', () => {
       history: createMemoryHistory(),
       routes: [{ path: '/projects/:project/dashboards/:dashboardId', name: 'board', component: { template: '<div />' } }],
     })
-    await router.push({ path: '/projects/demo/dashboards/d1', query })
+    await router.push({ path: at, query })
     await router.isReady()
     const wrapper = mount(DashboardFilterBar, {
       attachTo: document.body,
       global: { plugins: [pinia, router] },
-      props: { project: 'demo', doc: DOC },
+      props: { project: 'demo', doc },
     })
     await flushPromises()
     return { wrapper, router }
@@ -125,18 +125,24 @@ describe('the filter bar carries the same picker', () => {
     document.body.innerHTML = ''
   })
 
-  it('the picker writes ?group_by= and shows the picked dimension', async () => {
+  it('the level control writes ?group_by= and shows the picked dimension (the + picker appends)', async () => {
     const { wrapper, router } = await mountBar()
-    const trigger = wrapper.find('[data-testid="board-group-by"]')
-    expect(trigger.exists()).toBe(true)
-    expect(trigger.text()).toContain('nothing')
+    const control = wrapper.find('[data-testid="board-group-by"]')
+    expect(control.exists()).toBe(true)
+    expect(control.attributes('role')).toBe('group')
+    expect(control.text()).toContain('Group by:')
+    expect(control.attributes('aria-label')).toBe('Group by: None')
+    // the + is always rendered, even at zero levels
+    const add = wrapper.find('[data-testid="board-group-by-add"]')
+    expect(add.exists()).toBe(true)
+    expect(add.attributes('aria-label')).toBe('Add a grouping level')
 
-    await trigger.trigger('click')
+    await add.trigger('click')
     await flushPromises()
     // the Run group's verdict dimension (S6b: the picker rides
     // TorPopover — the panel teleports, so the field reads through the
     // document)
-    document.querySelector<HTMLElement>('[data-testid="board-group-by-field-verdict"]')!.click()
+    document.querySelector<HTMLElement>('[data-testid="board-group-by-add-field-verdict"]')!.click()
     await flushPromises()
     expect(router.currentRoute.value.query.group_by).toBe('verdict')
     wrapper.unmount()
@@ -149,6 +155,115 @@ describe('the filter bar carries the same picker', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.group_by).toBeUndefined()
     expect(router.currentRoute.value.query.filter).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  // ── improve-dashboards design 1: the board's own grouping (pin 8) ────
+  it('pin 8 — the author’s grouping is the default; Reset returns to it; an explicit clear is a deviation', async () => {
+    const authored: DashboardDoc = { ...DOC, groupBy: 'env.os' }
+    // the pure law
+    expect(defaultSelection(authored).groupBy).toBe('env.os')
+    expect(deviatesFromDefault(defaultSelection(authored), authored)).toBe(false) // the author's default is not a deviation
+    expect(deviatesFromDefault({ ...defaultSelection(authored), groupBy: '' }, authored)).toBe(true) // an empty ?group_by= over a doc that declares one
+    expect(deviatesFromDefault({ ...defaultSelection(authored), groupBy: 'verdict' }, authored)).toBe(true) // another grouping
+    expect(deviatesFromDefault({ ...defaultSelection(DOC), groupBy: '' }, DOC)).toBe(false) // '' equals '' over a doc without one
+    expect(selectionFromQuery({ group_by: '' }, authored).groupBy).toBe('') // the empty URL value is read as the explicit clear
+
+    // Reset returns to the author's grouping: viewed with ?group_by=verdict
+    const viewed = await mountBar({ group_by: 'verdict' }, authored)
+    expect(viewed.wrapper.find('[data-testid="filter-reset"]').exists()).toBe(true)
+    await viewed.wrapper.find('[data-testid="filter-reset"]').trigger('click')
+    await flushPromises()
+    expect(viewed.router.currentRoute.value.query.group_by).toBeUndefined()
+    expect(viewed.wrapper.text()).toContain('env.os') // the board groups by env.os again (the registries mock lists nothing: the key reads raw)
+    expect(viewed.wrapper.find('[data-testid="filter-reset"]').exists()).toBe(false)
+    viewed.wrapper.unmount()
+
+    // Clearing the author's grouping: opened without ?group_by, the
+    // viewer removes that level → the URL carries an EMPTY group_by and
+    // Reset shows
+    const cleared = await mountBar({}, authored)
+    expect(cleared.wrapper.find('[data-testid="filter-reset"]').exists()).toBe(false)
+    await cleared.wrapper.find('[data-testid="board-group-by-remove-0"]').trigger('click')
+    await flushPromises()
+    expect(cleared.router.currentRoute.value.query.group_by).toBe('')
+    expect(cleared.wrapper.find('[data-testid="filter-reset"]').exists()).toBe(true)
+    cleared.wrapper.unmount()
+  })
+
+  it('pin 6 — Reset clears THIS board’s chart forms and no other board’s', async () => {
+    const { usePref } = await import('@/stores/prefs')
+    const { wrapper } = await mountBar({ group_by: 'verdict' })
+    // written through the bar's own Pinia (the active one after mountBar):
+    // a fresh store boots from the import-time bucket snapshot while the
+    // auth store sits at its cold-boot 'loading'
+    usePref('chart_forms').set({ demo: { 'd1/w1': 'lines', 'd2/w1': 'steps' } })
+    await flushPromises()
+    await wrapper.find('[data-testid="filter-reset"]').trigger('click')
+    await flushPromises()
+    const values = (JSON.parse(localStorage.getItem('testorama.prefs.v1:local') ?? '{}').values ?? {}) as { chart_forms?: Record<string, Record<string, string>> }
+    expect(values.chart_forms).toEqual({ demo: { 'd2/w1': 'steps' } })
+    wrapper.unmount()
+  })
+
+  it('opus’s G5 — Reset SHOWS while a widget wears the "your view" mark (no filter deviation) and clears that board’s forms', async () => {
+    const { usePref } = await import('@/stores/prefs')
+    const { default: DashboardRuntime } = await import('@/components/dashboards/DashboardRuntime.vue')
+    const docWithWidget: DashboardDoc = { ...DOC, widgets: [{ id: 'w1', type: 'verdict-trend', gridPos: { x: 0, y: 0, w: 6, h: 4 }, query: { source: 'runs' } }] }
+    // no stored form: nothing deviates, no Reset
+    const plain = await mountBar({}, docWithWidget)
+    expect(plain.wrapper.find('[data-testid="filter-reset"]').exists()).toBe(false)
+    plain.wrapper.unmount()
+    // the viewer stored Lines for the board's trend while the document
+    // says nothing: the widget wears the mark, and Reset shows (the
+    // preference is written through the bar's own Pinia — the active one
+    // after mountBar; a fresh store boots from the import-time snapshot)
+    const marked = await mountBar({}, docWithWidget)
+    usePref('chart_forms').set({ demo: { 'd1/w1': 'lines' } })
+    await flushPromises()
+    expect(marked.wrapper.find('[data-testid="filter-reset"]').exists()).toBe(true)
+    expect(marked.wrapper.classes()).not.toContain('collapsed')
+    // the runtime agrees: the widget wears the mark
+    apiMock.mockImplementation(async () => ({ data: { results: [{ ref: 'w1', type: 'verdict-trend', data: [] }] } }))
+    // (the runtime mounts on the same active Pinia the bar's store uses)
+    const runtime = mount(DashboardRuntime, { attachTo: document.body, props: { project: 'demo', doc: docWithWidget, dashboardId: 'd1' } })
+    await flushPromises()
+    expect(runtime.findAll('[data-testid="widget-filter-mark"]').map((m) => m.text())).toEqual(['your view: Lines'])
+    runtime.unmount()
+    // Reset clears the forms and goes
+    await marked.wrapper.find('[data-testid="filter-reset"]').trigger('click')
+    await flushPromises()
+    const values = (JSON.parse(localStorage.getItem('testorama.prefs.v1:local') ?? '{}').values ?? {}) as { chart_forms?: Record<string, Record<string, string>> }
+    expect(values.chart_forms).toEqual({})
+    expect(marked.wrapper.find('[data-testid="filter-reset"]').exists()).toBe(false)
+    marked.wrapper.unmount()
+  })
+
+  it('the builder’s settings panel sets the default grouping through the same level chips', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const { default: DashboardSettingsPanel } = await import('@/components/dashboards/DashboardSettingsPanel.vue')
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/projects/:project/dashboards/:dashboardId/edit', name: 'board-edit', component: { template: '<div />' } }],
+    })
+    await router.push('/projects/demo/dashboards/d1/edit')
+    await router.isReady()
+    const doc: DashboardDoc = { ...DOC }
+    const wrapper = mount(DashboardSettingsPanel, {
+      attachTo: document.body,
+      global: { plugins: [pinia, router] },
+      props: { modelValue: doc, scope: 'personal', canMaintain: false, isProjectDefault: false, 'onUpdate:modelValue': (d: DashboardDoc) => void Object.assign(doc, d) },
+    })
+    await flushPromises()
+    const row = wrapper.find('[data-testid="settings-grouping"]')
+    expect(row.exists()).toBe(true)
+    expect(row.text()).toContain('Default grouping')
+    await row.find('[data-testid="settings-group-levels-add"]').trigger('click')
+    await flushPromises()
+    document.querySelector<HTMLElement>('[data-testid="settings-group-levels-add-field-verdict"]')!.click()
+    await flushPromises()
+    expect(doc.groupBy).toBe('verdict')
     wrapper.unmount()
   })
 })

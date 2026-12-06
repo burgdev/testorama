@@ -707,30 +707,46 @@ describe('the List master\'s header and filter bar (design 1 and 5; the one-row 
     w.unmount()
   })
 
-  it('wide: the dividers stay purposeful, one between each cluster, in the order live | grouping | view/export', async () => {
+  it('wide: the dividers stay purposeful, one between each cluster, in the order live | view/export; the grouping sits in the filter bar\'s quick slot (improve-dashboards design 1)', async () => {
     stubTiers()
     const w = await mountRuns()
-    expect(w.findAll('.cluster-sep')).toHaveLength(2)
+    // no grouping: live, one hairline, the view/export cluster
+    expect(w.findAll('.cluster-sep')).toHaveLength(1)
     const bar = w.find('header.tor-page-header [role="toolbar"]').element
     const live = bar.querySelector('[data-testid="live-auto"]')!.closest('.cluster')!
-    const group = bar.querySelector('[data-testid="group-by"]')!.closest('.cluster')!
     const csv = bar.querySelector('[data-testid="export-csv"]')!.closest('.cluster')!
     const kids = Array.from(bar.children)
-    expect(kids.indexOf(live)).toBeLessThan(kids.indexOf(group))
-    expect(kids.indexOf(group)).toBeLessThan(kids.indexOf(csv))
+    expect(kids.indexOf(live)).toBeLessThan(kids.indexOf(csv))
+    // THE GROUPING LEFT THE TOOLBAR for the quick slot (the web-ui-shell
+    // delta: the list's grouping control sits in its TorFilterBar quick
+    // slot, not in the page header's action row)
+    expect(bar.querySelector('[data-testid="group-by"]')).toBeNull()
+    expect(w.find('.tor-filter-bar-quick [data-testid="group-by"]').exists()).toBe(true)
     w.unmount()
   })
 
-  it('compact: the grouping trigger drops the muted "nothing" filler (the row width diet); the picked dimension stays', async () => {
+  it('wide, grouped: the latest-per-group pill is its own cluster between the two hairlines (offered at every level count)', async () => {
+    stubTiers()
+    const w = await mountRuns({ group_by: 'milestone' })
+    expect(w.findAll('.cluster-sep')).toHaveLength(2)
+    expect(w.find('header.tor-page-header [data-testid="latest-per-group"]').exists()).toBe(true)
+    const two = await mountRuns({ group_by: 'verdict,lifecycle' })
+    expect(two.find('header.tor-page-header [data-testid="latest-per-group"]').exists()).toBe(true)
+    w.unmount()
+    two.unmount()
+  })
+
+  it('compact: the grouping control drops the muted "None" chip (the row width diet); the picked dimension stays on its chip', async () => {
     stubTiers()
     compactMql.matches = true
     const w = await mountRuns()
-    expect(w.find('[data-testid="group-by"]').exists()).toBe(true)
-    expect(w.find('[data-testid="group-by"] .tgp-value').exists()).toBe(false)
+    const control = w.find('[data-testid="group-by"]')
+    expect(control.exists()).toBe(true)
+    expect(w.find('[data-testid="group-levels-none"]').exists()).toBe(false)
     const grouped = await mountRuns({ group_by: 'milestone' })
-    const value = grouped.find('[data-testid="group-by"] .tgp-value')
-    expect(value.exists()).toBe(true)
-    expect(value.text()).toBe('milestone')
+    const chip = grouped.find('[data-testid="group-by"] [data-testid="group-by-0"]')
+    expect(chip.exists()).toBe(true)
+    expect(chip.text()).toBe('milestone')
     w.unmount()
     grouped.unmount()
   })

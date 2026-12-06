@@ -7,8 +7,10 @@ package ingest
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/model"
@@ -452,7 +454,14 @@ func TestVerdictFrozenOnStragglerBatch(t *testing.T) {
 // the batch), and a SECOND project (each badge computes in its own
 // project — the batch joins the project from the run row).
 func TestResolvedSinceFailsBatchParity(t *testing.T) {
-	s := newBareService(t)
+	t.Parallel()
+	badgeParity(t, newBareService(t))
+}
+
+// badgeParity is the parity matrix on whatever engine `s` runs on (the
+// SQLite template, or a disposable Postgres — verdict_postgres_test.go).
+func badgeParity(t *testing.T, s *Service) {
+	t.Helper()
 	ctx := context.Background()
 
 	finishedAt := func(id string) int64 {
@@ -635,5 +644,326 @@ func TestFinishEventPayloadShape(t *testing.T) {
 	}
 	if decoded.Counters.KnownFails != 2 || decoded.Counters.NewFails != 0 || decoded.Counters.Failed != 2 || decoded.Counters.Total != 3 {
 		t.Errorf("payload counters = %+v, want knownFails=2 newFails=0 failed=2 total=3", decoded.Counters)
+	}
+}
+
+// ── improve-dashboards design 2a: the probe and the badge's boundaries ──
+//
+// Pins 13 and 14 of the change's design 8. The parity test above covers
+// the state × link-level matrix; these pin what it did not: the strict
+// boundary (a close time EQUAL to the finish), counting BY RESULT (one
+// result, two qualifying defects → one; two results, one defect → two),
+// the per-project probe scope on a virtual page, and the reads the
+// batch makes (the probe path never reads test_results).
+
+// recordingQuerier logs every query it runs (text + args) and delegates
+// to the real read handle — the tests assert WHICH tables a batch read
+// and which projects its driven read named.
+type recordingQuerier struct {
+	RowsQuerier
+	queries []string
+	args    [][]any
+}
+
+func (r *recordingQuerier) QueryContext(ctx context.Context, query string, a ...any) (*sql.Rows, error) {
+	r.queries = append(r.queries, query)
+	r.args = append(r.args, a)
+	return r.RowsQuerier.QueryContext(ctx, query, a...)
+}
+
+// touching counts the recorded queries whose text names the table.
+func (r *recordingQuerier) touching(table string) int {
+	n := 0
+	for _, q := range r.queries {
+		if strings.Contains(q, table) {
+			n++
+		}
+	}
+	return n
+}
+
+func runFinishedAt(t *testing.T, s *Service, id string) int64 {
+	t.Helper()
+	var at int64
+	if err := s.db.Read.QueryRowContext(context.Background(), s.db.Rebind(
+		`SELECT finished_at FROM testruns WHERE id = ?`), id).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+func runProject(t *testing.T, s *Service, id string) string {
+	t.Helper()
+	var p string
+	if err := s.db.Read.QueryRowContext(context.Background(), s.db.Rebind(
+		`SELECT project_id FROM testruns WHERE id = ?`), id).Scan(&p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// closeDefectAt sets a defect's state with its stamps at the run's
+// finish + delta (delta 0 = EXACTLY the finish snapshot).
+func closeDefectAt(t *testing.T, s *Service, defectID, runID, state string, delta int64) {
+	t.Helper()
+	if _, err := s.db.Write.ExecContext(context.Background(), s.db.Rebind(
+		`UPDATE defects SET state=?,
+		 fixed_at = (SELECT finished_at FROM testruns WHERE id = ?) + ?,
+		 updated_at = (SELECT finished_at FROM testruns WHERE id = ?) + ? WHERE id = ?`),
+		state, runID, delta, runID, delta, defectID); err != nil {
+		t.Fatalf("close defect: %v", err)
+	}
+}
+
+// TestResolvedSinceFailsBatchBoundaries (pin 13): the batch equals the
+// per-row badge across every boundary — a close BEFORE nothing (all
+// open), AFTER (counted), EXACTLY AT the finish (zero: the strict >), by
+// occurrence and by case link, ONE result linked to two qualifying
+// defects (one), TWO results linked to one defect (two) — and on a
+// virtual page across three projects the driven read names the projects
+// the probe answered some for, and those alone.
+func TestResolvedSinceFailsBatchBoundaries(t *testing.T) {
+	t.Parallel()
+	badgeBoundaries(t, newBareService(t))
+}
+
+// badgeBoundaries is the boundary matrix on whatever engine `s` runs on.
+func badgeBoundaries(t *testing.T, s *Service) {
+	t.Helper()
+	ctx := context.Background()
+	uploadIn := func(project, ref string, files ...FileInput) string {
+		t.Helper()
+		res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
+			Project: project, ExternalRef: ref, Live: true, Files: files,
+		})
+		if aerr != nil {
+			t.Fatalf("IngestBatch %s: %d %s (%s)", project, aerr.Status, aerr.Message, aerr.Code)
+		}
+		return res.TestRunID
+	}
+	finishIn := func(project, id string) {
+		t.Helper()
+		if _, aerr := s.FinishTestRun(ctx, model.DefaultOrgID, project, id, "", nil); aerr != nil {
+			t.Fatalf("finish %s: %v", id, aerr)
+		}
+	}
+
+	// rEq: its occurrence defect closed EXACTLY at the finish → zero.
+	rEq := uploadLive(t, s, "eq#1", mkResult("a.json", "case-eqa", "failed"))
+	dEq := seedDefect(t, s, "proj", rEq, "", 1, 0)
+	finishRun(t, s, rEq)
+	closeDefectAt(t, s, dEq, rEq, "fixed", 0)
+
+	// rAfter: closed 60 s after the finish → one.
+	rAfter := uploadLive(t, s, "after#1", mkResult("a.json", "case-aftera", "failed"))
+	dAfter := seedDefect(t, s, "proj", rAfter, "", 1, 0)
+	finishRun(t, s, rAfter)
+	closeDefectAt(t, s, dAfter, rAfter, "verified", 60_000)
+
+	// rTwo: ONE failing result linked to TWO qualifying defects — one by
+	// occurrence, one by case link — counts ONCE (the per-run form's
+	// COUNT(*) is over results).
+	rTwo := uploadLive(t, s, "two#1", mkResult("a.json", "case-twoa", "failed"))
+	dOcc := seedDefect(t, s, "proj", rTwo, "", 1, 0)
+	dLink := seedDefect(t, s, "proj", rTwo, "", 0, 0)
+	finishRun(t, s, rTwo)
+	closeDefectAt(t, s, dOcc, rTwo, "fixed", 60_000)
+	closeDefectAt(t, s, dLink, rTwo, "fixed", 60_000)
+
+	// rOne: TWO failing results linked to ONE qualifying defect (an
+	// occurrence each) count TWICE.
+	rOne := uploadLive(t, s, "one#1", mkResult("a.json", "case-onea", "failed"), mkResult("b.json", "case-oneb", "failed"))
+	finishRun(t, s, rOne)
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`INSERT INTO defects (id, project_id, title, state, category, created_by, created_at, updated_at, occurrences)
+		 VALUES ('defect-one-shared', 'proj', 'shared', 'new', 'product', 'test', 1, 1, 0)`)); err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		rs, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT id, case_id FROM test_results WHERE testrun_id = ? AND is_latest = 1 AND status IN ('failed','broken') ORDER BY seq`), rOne)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rs.Close() }()
+		for rs.Next() {
+			var resultID, caseID string
+			if err := rs.Scan(&resultID, &caseID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+				`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
+				 VALUES ('defect-one-shared', ?, 'proj', ?, ?, 1)`), resultID, caseID, rOne); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := rs.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	closeDefectAt(t, s, "defect-one-shared", rOne, "fixed", 60_000)
+
+	// other2: a hit in a SECOND project (a virtual page spans both).
+	rOP := uploadIn("other2", "op#1", mkResult("a.json", "case-opa", "failed"))
+	dOP := seedDefect(t, s, "other2", rOP, "", 1, 0)
+	finishIn("other2", rOP)
+	closeDefectAt(t, s, dOP, rOP, "fixed", 60_000)
+
+	// quiet: a THIRD project whose only defect is open — zero badges, and
+	// never a driven read (the probe answers none for it).
+	rQuiet := uploadIn("quiet", "quiet#1", mkResult("a.json", "case-quieta", "failed"))
+	seedDefect(t, s, "quiet", rQuiet, "", 1, 0)
+	finishIn("quiet", rQuiet)
+
+	page := []string{rEq, rAfter, rTwo, rOne, rOP, rQuiet}
+	rec := &recordingQuerier{RowsQuerier: s.db.Read}
+	batch, err := ResolvedSinceFailsBatch(ctx, rec, s.db.Rebind, page)
+	if err != nil {
+		t.Fatalf("ResolvedSinceFailsBatch: %v", err)
+	}
+	want := map[string]int64{rAfter: 1, rTwo: 1, rOne: 2, rOP: 1}
+	for _, id := range page {
+		perRow, err := ResolvedSinceFails(ctx, s.db.Read, s.db.Rebind, runProject(t, s, id), id, runFinishedAt(t, s, id))
+		if err != nil {
+			t.Fatalf("per-row ResolvedSinceFails(%s): %v", id, err)
+		}
+		if got := batch[id]; got != perRow {
+			t.Errorf("batch[%s] = %d, per-row = %d (boundary drift)", id, got, perRow)
+		}
+		if perRow != want[id] {
+			t.Errorf("per-row(%s) = %d, want %d (setup wrong)", id, perRow, want[id])
+		}
+	}
+	if n := batch[rTwo]; n != 1 {
+		t.Errorf("batch[rTwo] = %d, want 1 (one result, two qualifying defects counts once)", n)
+	}
+	if n := batch[rOne]; n != 2 {
+		t.Errorf("batch[rOne] = %d, want 2 (two results, one defect count twice)", n)
+	}
+
+	// THE READ SHAPE: the page read (testruns), ONE probe per project of
+	// the page (three), and ONE driven read — the only query that names
+	// test_results, carrying the hit projects and their runs alone.
+	if n := len(rec.queries); n != 1+3+1 {
+		t.Fatalf("the batch ran %d queries, want 5 (page + 3 probes + 1 driven):\n%s", n, strings.Join(rec.queries, "\n---\n"))
+	}
+	if n := rec.touching("test_results"); n != 1 {
+		t.Errorf("%d queries read test_results, want 1 (the driven read)", n)
+	}
+	if n := rec.touching("SELECT EXISTS"); n != 3 {
+		t.Errorf("%d queries probe the defects, want 3 (one per project)", n)
+	}
+	// the UNION's two branches (occurrence, case link) each bind the
+	// hit projects + their runs once
+	branch := 2 + 5
+	driven := rec.args[len(rec.args)-1]
+	have := map[any]bool{}
+	for _, a := range driven {
+		have[a] = true
+	}
+	if have["quiet"] {
+		t.Errorf("the driven read names the quiet project: the probe lost its project scope")
+	}
+	if len(driven) != 2*branch {
+		t.Fatalf("the driven read carries %d args, want 2 branches × (%d)", len(driven), branch)
+	}
+	if !have["proj"] || !have["other2"] {
+		t.Errorf("the driven read names projects %v, %v; want proj and other2", driven[0], driven[1])
+	}
+	for i, a := range driven {
+		if a != driven[i%branch] {
+			t.Errorf("driven arg %d = %v, want %v (the second branch binds what the first did)", i, a, driven[i%branch])
+		}
+	}
+}
+
+// TestResolvedSinceFailsBatchProbeSkipsResults (pin 14): the probe path
+// never reads test_results when no defect resolved after the oldest
+// finish of the page's project — a project whose defects are all open,
+// and one whose only closed defect closed EXACTLY at that oldest finish
+// (the probe's strict >) — while a close after it runs the one driven
+// read. Each scenario owns its project: the probe is per project (any
+// later close in the project legitimately answers "some").
+func TestResolvedSinceFailsBatchProbeSkipsResults(t *testing.T) {
+	t.Parallel()
+	badgeProbeSkips(t, newBareService(t))
+}
+
+// badgeProbeSkips is the probe's read law on whatever engine `s` runs on.
+func badgeProbeSkips(t *testing.T, s *Service) {
+	t.Helper()
+	ctx := context.Background()
+	uploadIn := func(project, ref string, files ...FileInput) string {
+		t.Helper()
+		res, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{
+			Project: project, ExternalRef: ref, Live: true, Files: files,
+		})
+		if aerr != nil {
+			t.Fatalf("IngestBatch %s: %d %s (%s)", project, aerr.Status, aerr.Message, aerr.Code)
+		}
+		return res.TestRunID
+	}
+	finishIn := func(project, id string) {
+		t.Helper()
+		if _, aerr := s.FinishTestRun(ctx, model.DefaultOrgID, project, id, "", nil); aerr != nil {
+			t.Fatalf("finish %s: %v", id, aerr)
+		}
+	}
+
+	// allopen: its only defect stays open.
+	rOpen := uploadIn("allopen", "open#1", mkResult("a.json", "case-opena", "failed"))
+	seedDefect(t, s, "allopen", rOpen, "", 1, 0)
+	finishIn("allopen", rOpen)
+
+	// exact: rEq finishes FIRST (the page's oldest finish) and its defect
+	// closes exactly at that finish; rLater finishes after it, defect open.
+	rEq := uploadIn("exact", "eq#1", mkResult("a.json", "case-eqa", "failed"))
+	dEq := seedDefect(t, s, "exact", rEq, "", 1, 0)
+	finishIn("exact", rEq)
+	closeDefectAt(t, s, dEq, rEq, "fixed", 0)
+	rLater := uploadIn("exact", "later#1", mkResult("a.json", "case-latera", "failed"))
+	seedDefect(t, s, "exact", rLater, "", 1, 0)
+	finishIn("exact", rLater)
+	if runFinishedAt(t, s, rEq) >= runFinishedAt(t, s, rLater) {
+		t.Fatal("setup: rEq must be the page's oldest finish")
+	}
+
+	// after: closes 60 s after its finish → the driven read must run.
+	rAfter := uploadIn("after", "after#1", mkResult("a.json", "case-aftera", "failed"))
+	dAfter := seedDefect(t, s, "after", rAfter, "", 1, 0)
+	finishIn("after", rAfter)
+	closeDefectAt(t, s, dAfter, rAfter, "fixed", 60_000)
+
+	run := func(page ...string) (*recordingQuerier, map[string]int64) {
+		t.Helper()
+		rec := &recordingQuerier{RowsQuerier: s.db.Read}
+		batch, err := ResolvedSinceFailsBatch(ctx, rec, s.db.Rebind, page)
+		if err != nil {
+			t.Fatalf("ResolvedSinceFailsBatch(%v): %v", page, err)
+		}
+		return rec, batch
+	}
+
+	for name, page := range map[string][]string{
+		"all defects open":                {rOpen},
+		"closed exactly at the oldest":    {rEq, rLater},
+		"closed exactly at it, one run":   {rEq},
+		"the two quiet projects together": {rOpen, rEq, rLater},
+	} {
+		rec, batch := run(page...)
+		if n := rec.touching("test_results"); n != 0 {
+			t.Errorf("%s: %d queries read test_results, want 0 (the probe alone answers zero):\n%s", name, n, strings.Join(rec.queries, "\n---\n"))
+		}
+		if len(batch) != 0 {
+			t.Errorf("%s: batch = %v, want no badges", name, batch)
+		}
+	}
+
+	rec, batch := run(rAfter)
+	if n := rec.touching("test_results"); n != 1 {
+		t.Errorf("a close after the finish: %d queries read test_results, want 1 (the driven read)", n)
+	}
+	if n := batch[rAfter]; n != 1 {
+		t.Errorf("batch[rAfter] = %d, want 1", n)
 	}
 }

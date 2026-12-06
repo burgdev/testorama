@@ -84,7 +84,7 @@ Chart widgets SHALL offer the forms of their family and axis: a run trend on the
 
 ### Requirement: The chart form persists in two layers
 
-A widget's form SHALL resolve as: the viewer's account preference `chart_forms` (per project, keyed `<boardId>/<widgetId>`; read only where the form trigger renders, so the TV board, the single-widget surface and the builder show the author's form), else the document's `widget.display.form`, else the family default; a stored form the family does not offer on the current axis SHALL fall to the default. The viewer's switch SHALL autosave at once (anonymous and signed-out viewers keep it in the browser's local bucket). Both preference values SHALL be trimmed under the server's 4 KiB value cap before every write, the coldest board's entries first, so the sync never meets a 400. The author's default SHALL be set in Edit through the widget config panel and saved with the board. The board's Reset SHALL clear the viewer's forms for that board only, and SHALL show while any widget of the board wears the "your view" mark. The URL SHALL carry no form.
+A widget's form SHALL resolve as: the viewer's account preference `chart_forms` (per project, keyed `<boardId>/<widgetId>`; read only where the form trigger renders, so the TV board, the single-widget surface and the builder show the author's form), else the document's `widget.display.form`, else the family default; a stored form the family does not offer on the current axis SHALL fall to the default. The viewer's switch SHALL autosave at once (anonymous and signed-out viewers keep it in the browser's local bucket). Both preference values SHALL be trimmed under the server's 4 KiB value cap before every write, the coldest project's coldest board's entries first (the value is a project map: projects in write order, a project's boards in write order), so the sync never meets a 400. The author's default SHALL be set in Edit through the widget config panel and saved with the board. The board's Reset SHALL clear the viewer's forms for that board only, and SHALL show while any widget of the board wears the "your view" mark. The URL SHALL carry no form.
 
 #### Scenario: The viewer's form follows them
 
@@ -112,12 +112,17 @@ A board chart's category axis SHALL never rotate its labels at a viewport of 640
 
 ### Requirement: Labels tell neighbours apart
 
-When the run titles of a trend's axis share a longest common prefix longer than 12 characters, the Auto run label SHALL be the text after it, with a common suffix dropped too, both cuts at word boundaries (the prefix ends before a whole word, the suffix begins at one), so "Synthetic scale fixture (4000 results), run 1/10 (series daily)" reads "run 1/10"; when a cut would leave any label empty the titles stay. The label SHALL still be truncated at the measured slot, and in the title-and-date composition the title row is the stripped label; the full title SHALL ride the axis tooltip and the run-link strip. A grouped axis SHALL apply the same law within each level-1 band. An explicit author run-label mode SHALL still win.
+When the run titles of a trend's axis share a longest common prefix longer than 12 characters, the Auto run label SHALL be the text after it, with a common suffix dropped too, both cuts at word boundaries (the prefix ends before a whole word, the suffix begins at one), so "Synthetic scale fixture (4000 results), run 1/10 (series daily)" reads "run 1/10"; when the shared prefix holds no space (one-token labels such as run references), the prefix cut SHALL fall at its last `-`, `_`, `/` or `:` instead, while the suffix cut keeps the whitespace law; when a cut would leave any label empty the titles stay. The label SHALL still be truncated at the measured slot, and in the title-and-date composition the title row is the stripped label; the full title SHALL ride the axis tooltip and the run-link strip. A grouped axis SHALL apply the same law within each level-1 band. An explicit author run-label mode SHALL still win.
 
 #### Scenario: Ten runs named alike
 
 - **WHEN** ten runs titled "Synthetic scale fixture (4000 results), run N/10 (series daily)" render their verdict trend on Auto
 - **THEN** the labels read "run 1/10" to "run 10/10"
+
+#### Scenario: One-token references read their tails
+
+- **WHEN** a grouped trend's leaves are the run references "huge-4000-20261203204444-r1", "huge-4000-20261203211502-r1" and "huge-4000-20261204080011-r1" on Auto
+- **THEN** the labels read "20261203204444-r1", "20261203211502-r1" and "20261204080011-r1"
 
 #### Scenario: Distinct titles keep theirs
 

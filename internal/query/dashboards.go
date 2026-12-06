@@ -96,6 +96,11 @@ type DashboardDoc struct {
 	// Refresh is the board's auto-refresh default in seconds (0 = off;
 	// min 30). The URL overrides it at view time (§5.1).
 	Refresh int `json:"refresh,omitempty"`
+	// GroupBy is the board's own default grouping (improve-dashboards
+	// design 1): the `?group_by=` grammar — one to three comma-joined
+	// levels — the author sets through the builder's settings panel.
+	// The URL's non-empty ?group_by wins; Reset returns to it.
+	GroupBy string `json:"groupBy,omitempty"`
 }
 
 // DashboardFilters are the author-declared filter layers (§4): the
@@ -154,6 +159,21 @@ type WidgetDisplay struct {
 	XLabels  string `json:"xLabels,omitempty"`  // auto | horizontal | angled | vertical
 	RunLabel string `json:"runLabel,omitempty"` // auto | name | short-name | short-id | sequence | date (+ legacy title | title+date, still valid in saved docs)
 	Legend   string `json:"legend,omitempty"`   // auto | show | hide
+	// Form is the AUTHOR's default chart form (improve-dashboards design
+	// 3): one of the chart-form vocabulary (validChartForms). Which forms
+	// a widget offers depends on its family and axis — the CLIENT
+	// resolves an unoffered stored form to the family default; the
+	// server validates the vocabulary alone, never the family.
+	Form string `json:"form,omitempty"`
+}
+
+// validChartForms is the chart-form vocabulary shared with the client's
+// lib/chartForms.ts (improve-dashboards design 3): bars (the stacked
+// forms' default), horizontal bars, lines, stacked area, steps, 100%
+// stacked, the donut, the table.
+var validChartForms = map[string]bool{
+	"bars": true, "horizontal-bars": true, "lines": true, "area": true,
+	"steps": true, "percent": true, "donut": true, "table": true,
 }
 
 // GridPos is the cell rectangle on the 24-column grid.
@@ -337,6 +357,13 @@ func ValidateDashboardDoc(doc *DashboardDoc, name string) (*DashboardDoc, *inges
 	}
 	out.Filters = doc.Filters
 	out.Refresh = doc.Refresh
+	// the board's own default grouping (improve-dashboards design 1):
+	// validated as a widget's groupBy, normalized, carried on the doc
+	groupBy, aerr := validateDashboardGroupBy(doc.GroupBy)
+	if aerr != nil {
+		return nil, aerr
+	}
+	out.GroupBy = groupBy
 	if doc.Refresh < 0 || (doc.Refresh > 0 && doc.Refresh < 30) || doc.Refresh > 86400 {
 		return nil, badReq("bad-dashboard-refresh", "refresh must be 0 (off) or 30-86400 seconds")
 	}
@@ -414,7 +441,8 @@ const v1RowScale = 84.0 / 52.0
 // (lib/dashboardLayout.ts).
 func migrateDocV1(src *DashboardDoc) *DashboardDoc {
 	out := &DashboardDoc{Version: DashboardDocVersion, Name: src.Name,
-		Widgets: make([]Widget, len(src.Widgets)), Filters: src.Filters, Refresh: src.Refresh}
+		Widgets: make([]Widget, len(src.Widgets)), Filters: src.Filters, Refresh: src.Refresh,
+		GroupBy: src.GroupBy}
 	copy(out.Widgets, src.Widgets)
 	doc := out
 	type mapped struct {
@@ -551,7 +579,45 @@ func validWidgetDisplay(d *WidgetDisplay) error {
 	default:
 		return fmt.Errorf("display.legend must be auto|show|hide (got %q)", d.Legend)
 	}
+	if d.Form != "" && !validChartForms[d.Form] {
+		return fmt.Errorf("display.form must be one of bars|horizontal-bars|lines|area|steps|percent|donut|table (got %q)", d.Form)
+	}
 	return nil
+}
+
+// maxDashboardGroupLevels is the server's own grouping law
+// (runGroupsCore refuses a fourth key).
+const maxDashboardGroupLevels = 3
+
+// validateDashboardGroupBy checks the document's default grouping with
+// a WIDGET's groupBy rules (at most MaxWidgetGroupByLen chars, no
+// leading underscore) plus the level law: at most three non-empty
+// comma-joined levels. It returns the normalized grammar (each level
+// trimmed, joined by one comma).
+func validateDashboardGroupBy(groupBy string) (string, *ingest.APIError) {
+	g := strings.TrimSpace(groupBy)
+	if g == "" {
+		return "", nil
+	}
+	if len(g) > MaxWidgetGroupByLen {
+		return "", badReq("bad-dashboard-group-by", "groupBy longer than %d chars", MaxWidgetGroupByLen)
+	}
+	raw := strings.Split(g, ",")
+	if len(raw) > maxDashboardGroupLevels {
+		return "", badReq("bad-dashboard-group-by", "at most %d groupBy levels (got %d)", maxDashboardGroupLevels, len(raw))
+	}
+	levels := make([]string, 0, len(raw))
+	for _, level := range raw {
+		level = strings.TrimSpace(level)
+		if level == "" {
+			return "", badReq("bad-dashboard-group-by", "groupBy levels must not be empty")
+		}
+		if strings.HasPrefix(level, "_") {
+			return "", badReq("bad-dashboard-group-by", "internal groupBy keys are hidden")
+		}
+		levels = append(levels, level)
+	}
+	return strings.Join(levels, ","), nil
 }
 
 // validateIgnoreFilters: the opt-out set is a subset of the three
@@ -1122,28 +1188,35 @@ type WidgetDataResult struct {
 
 // TrendPoint is one run of a verdict-trend / quality-stack series.
 type TrendPoint struct {
-	TestRunID string       `json:"testrunId"`
-	Title     string       `json:"title,omitempty"`
-	CreatedAt int64        `json:"createdAt"`
-	Counts    model.Counts `json:"counts"`
+	TestRunID string `json:"testrunId"`
+	Title     string `json:"title,omitempty"`
+	// ExternalRef is the run's reference — the LIST ROW's own grammar
+	// reads it first (external ref, else title, else the RUN- short id);
+	// the chart table's run cell and the run-link strip read it the same
+	// way (improve-dashboards, opus's G3)
+	ExternalRef string       `json:"externalRef,omitempty"`
+	CreatedAt   int64        `json:"createdAt"`
+	Counts      model.Counts `json:"counts"`
 }
 
 // QualityPoint is one run's defect-aware quality mix.
 type QualityPoint struct {
-	TestRunID  string `json:"testrunId"`
-	Title      string `json:"title,omitempty"`
-	CreatedAt  int64  `json:"createdAt"`
-	KnownFails int64  `json:"knownFails"`
-	NewFails   int64  `json:"newFails"`
-	Flaky      int64  `json:"flaky"`
+	TestRunID   string `json:"testrunId"`
+	Title       string `json:"title,omitempty"`
+	ExternalRef string `json:"externalRef,omitempty"`
+	CreatedAt   int64  `json:"createdAt"`
+	KnownFails  int64  `json:"knownFails"`
+	NewFails    int64  `json:"newFails"`
+	Flaky       int64  `json:"flaky"`
 }
 
 // LatestRun is the verdict-pie population (one run's status mix).
 type LatestRun struct {
-	TestRunID string       `json:"testrunId"`
-	Title     string       `json:"title,omitempty"`
-	CreatedAt int64        `json:"createdAt"`
-	Counts    model.Counts `json:"counts"`
+	TestRunID   string       `json:"testrunId"`
+	Title       string       `json:"title,omitempty"`
+	ExternalRef string       `json:"externalRef,omitempty"`
+	CreatedAt   int64        `json:"createdAt"`
+	Counts      model.Counts `json:"counts"`
 }
 
 // KpiValue is one number tile over the latest run.
@@ -1163,6 +1236,11 @@ type CountBucket struct {
 	TestRuns int64        `json:"testRuns,omitempty"`
 	Results  int64        `json:"results,omitempty"`
 	Counts   model.Counts `json:"counts"`
+	// Parts carries one value per group_by level under two or more
+	// levels (improve-dashboards design 1): the level-1 band first, the
+	// deeper levels after. `Key` stays the " · "-joined whole. Absent
+	// under one level (the key IS the level).
+	Parts []string `json:"parts,omitempty"`
 }
 
 // CountsBarData is the counts-bar answer.
@@ -1281,6 +1359,16 @@ func runWindowLimit(w WidgetWindow) int {
 // through the same runGroupsCore the runs list speaks (builtin columns,
 // run properties, and the label.<kind> labels join all resolve here).
 // Ordered by testRuns DESC (the counts-bar law), truncated to limit.
+//
+// LEVELS (improve-dashboards design 1): under two or more keys every
+// bucket carries `parts` (one value per level; the joined `key` stays)
+// and THE LIMIT COUNTS LEVEL-1 BANDS, each carried whole: the groups
+// arrive by size, so a band's leaves may sit apart in that order — the
+// first `limit` distinct level-1 values (first appearance = largest
+// leaf) are kept with EVERY leaf they hold, and a band beyond the limit
+// is cut whole, never partially (a cut band would read as a false
+// composition). The count stays bounded: the window's runs, one leaf
+// each.
 func (s *Service) runGroupBuckets(ctx context.Context, org, project string, q WidgetQuery, limit int) (*CountsBarData, *ingest.APIError) {
 	where, args, aerr := s.widgetWhere(ctx, org, project, q)
 	if aerr != nil {
@@ -1292,15 +1380,29 @@ func (s *Service) runGroupBuckets(ctx context.Context, org, project string, q Wi
 		return nil, aerr
 	}
 	data := &CountsBarData{Source: WidgetSourceRuns, GroupBy: q.GroupBy, Buckets: []CountBucket{}}
+	leveled := len(keys) >= 2
+	bands := map[string]bool{} // the level-1 values kept, in first-appearance order
 	for _, g := range res.Groups {
-		key := make([]string, 0, len(keys))
+		parts := make([]string, 0, len(keys))
 		for _, k := range keys {
-			key = append(key, g.Group[strings.TrimSpace(k)])
+			parts = append(parts, g.Group[strings.TrimSpace(k)])
 		}
-		data.Buckets = append(data.Buckets, CountBucket{
-			Key: strings.Join(key, " · "), TestRuns: g.TestRuns, Results: g.Counters.Total, Counts: g.Counters,
-		})
-		if len(data.Buckets) >= limit {
+		if leveled {
+			if !bands[parts[0]] {
+				if len(bands) >= limit {
+					continue // a band beyond the limit: cut whole
+				}
+				bands[parts[0]] = true
+			}
+		}
+		b := CountBucket{
+			Key: strings.Join(parts, " · "), TestRuns: g.TestRuns, Results: g.Counters.Total, Counts: g.Counters,
+		}
+		if leveled {
+			b.Parts = parts
+		}
+		data.Buckets = append(data.Buckets, b)
+		if !leveled && len(data.Buckets) >= limit {
 			break
 		}
 	}
@@ -1325,7 +1427,7 @@ func (s *Service) widgetTrend(ctx context.Context, org, project string, q Widget
 	limit := runWindowLimit(q.Window)
 	args = append(args, limit)
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
-		SELECT l.id, l.title, l.created_at,
+		SELECT l.id, l.title, l.external_ref, l.created_at,
 		       l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown, l.cnt_total,
 		       l.cnt_flaky, l.cnt_known_fails, l.cnt_new_fails
 		FROM testruns l WHERE `+where+`
@@ -1337,19 +1439,19 @@ func (s *Service) widgetTrend(ctx context.Context, org, project string, q Widget
 	revTrend := []TrendPoint{}
 	revQuality := []QualityPoint{}
 	for rows.Next() {
-		var id, title string
+		var id, title, ref string
 		var created int64
 		var c model.Counts
-		if err := rows.Scan(&id, &title, &created,
+		if err := rows.Scan(&id, &title, &ref, &created,
 			&c.Passed, &c.Failed, &c.Broken, &c.Skipped, &c.Unknown, &c.Total,
 			&c.Flaky, &c.KnownFails, &c.NewFails); err != nil {
 			return nil, s.internalQ(err)
 		}
 		if quality {
-			revQuality = append(revQuality, QualityPoint{TestRunID: id, Title: title,
+			revQuality = append(revQuality, QualityPoint{TestRunID: id, Title: title, ExternalRef: ref,
 				CreatedAt: created, KnownFails: c.KnownFails, NewFails: c.NewFails, Flaky: c.Flaky})
 		} else {
-			revTrend = append(revTrend, TrendPoint{TestRunID: id, Title: title, CreatedAt: created, Counts: c})
+			revTrend = append(revTrend, TrendPoint{TestRunID: id, Title: title, ExternalRef: ref, CreatedAt: created, Counts: c})
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -1396,13 +1498,13 @@ func (s *Service) widgetLatestRun(ctx context.Context, org, project string, q Wi
 	where += " AND l.cnt_total > 0"
 	args = append(args, 1)
 	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
-		SELECT l.id, l.title, l.created_at,
+		SELECT l.id, l.title, l.external_ref, l.created_at,
 		       l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown, l.cnt_total,
 		       l.cnt_flaky, l.cnt_known_fails, l.cnt_new_fails
 		FROM testruns l WHERE `+where+`
 		ORDER BY l.created_at DESC, l.id DESC LIMIT ?`), args...)
 	var lr LatestRun
-	err := row.Scan(&lr.TestRunID, &lr.Title, &lr.CreatedAt,
+	err := row.Scan(&lr.TestRunID, &lr.Title, &lr.ExternalRef, &lr.CreatedAt,
 		&lr.Counts.Passed, &lr.Counts.Failed, &lr.Counts.Broken, &lr.Counts.Skipped,
 		&lr.Counts.Unknown, &lr.Counts.Total, &lr.Counts.Flaky, &lr.Counts.KnownFails, &lr.Counts.NewFails)
 	if errors.Is(err, sql.ErrNoRows) {

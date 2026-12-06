@@ -157,6 +157,28 @@ adds files and edits no shared one.
   (the total first, then the breakdown); the status word is the
   lowercase palette word on every chip; the copy reads "test runs" and
   "test cases" in two words.
+- **The grouping levels** (improve-dashboards design 1;
+  `filter/TorGroupLevels.vue`): every surface that groups test runs by
+  a dimension renders it through this one primitive in its
+  `TorFilterBar` quick slot — the `rows` glyph and the word, up to
+  three level chips joined by a muted `›` (a 24px `--tor-filter-token-h`
+  token, the control radius, TWO SIBLING buttons: the pick in mono and
+  an `x`; never a nested button), the `+` always rendered (at three
+  levels "Grouping gallery"), the starred quick chips (`--tor-filter-quick-h`,
+  at most three, from 1024 up). A chip's picker is `TorGroupByPicker`
+  in `mode="replace"` (dimensions only); the `+` is `mode="add"` (the
+  gallery, Recent and the star). Alt+Left/Right reorders the focused
+  chip; no drag. The pick, remove and add buttons wear `.tor-hit`.
+- **The chart form switch** (improve-dashboards design 3;
+  `dashboards/WidgetRenderer.vue`): wherever a widget's `...` menu
+  renders, a 24px icon trigger beside it (the registered `charts` glyph
+  and a chevron, label "Chart form: <form>") opens a `TorPopover`
+  `kind="menu"` of the family's forms as text rows (`menuitemradio`,
+  the current one checked, roving focus); a pick autosaves the
+  `chart_forms` preference at once and the widget morphs. The trigger
+  and the menu share one reveal (hover and focus-within from 1024, always
+  visible below). No icon per form. A widget whose form differs from its
+  document's wears the muted mark "your view: <form>".
 
 ## The plugin state chips (the detection policy)
 

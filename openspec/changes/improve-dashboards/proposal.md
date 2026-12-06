@@ -87,6 +87,24 @@ re-seen by the resuming lane, (P) the opus lane's reading, not re-seen.
 8. (R, code) The widget's `...` menu has no always-visible rule below 1024: on a touch
    device it is invisible until focused. CLOSED by design 3: it lands with the
    trigger.
+9. (R) The neighbour law's prefix is all-or-nothing: ONE unlike title on an axis
+   ("Nightly regression 30/30" among ten "Synthetic scale fixture ...") empties the
+   common prefix, and the alike labels stay whole and truncated (the UI review's F5b,
+   round 1; design R4.2). A ruling wanted: per-band stripping past one outlier, or
+   first-and-last-only.
+10. (R) The badge's probe-HIT path (a defect closed after the page's oldest finish): the
+    rows calls answer in 9 to 33 ms on Postgres and 300 to 620 ms on SQLite, against the
+    expand budget's 90 ms (design 2), which holds on the fixture as it stands (3 to 6 ms).
+    A change of its own: `speed-badge-driven-read-sqlite` (the driven read's plan on SQLite).
+11. (R, fix round 2) The widget's marks at their floor: on an 8-column tile two marks read
+    "grouped by P…" and "your v…"; on a six-column tile three read "I… g… y…" (14 px each).
+    The laws hold (the title's 3ch floor, the tools inside the tile) and the whole text rides
+    each mark's `title`; a marks row by TILE width (the KPI tile's `container-type`
+    precedent) would read better. A note for the UI, not a defect of the round.
+12. (R, re-check 3's P2) The compact table's key repeats across rows when the last
+    level does (`PLATFORM › verdict`: "failed" on every row on a phone): level 1 should
+    ride along as a second line whenever the last level repeats (the re-check's proven
+    fix in `bucketTable`, its record); a polish for the next dashboards change.
 
 ## Impact
 

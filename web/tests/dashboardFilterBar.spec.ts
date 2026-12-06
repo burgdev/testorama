@@ -138,7 +138,9 @@ describe('the quick-filter chips (§4.1: facets-fed dropdowns)', () => {
     // the token menu: both options with product labels + the raw tokens,
     // and the builder pointer for names (no counts — they are unknowable
     // client-side, a 0 would lie)
-    expect(apiMock).not.toHaveBeenCalled()
+    // never the FACETS endpoint (the grouping's own presets load is the
+    // level control's mount business, not a facets read)
+    expect(apiMock.mock.calls.some((c) => String(c[0]).includes('/facets'))).toBe(false)
     expect(document.body.textContent).toContain('Current milestone')
     expect(document.body.textContent).toContain('Previous milestone')
     expect(document.body.textContent).toContain('@current')

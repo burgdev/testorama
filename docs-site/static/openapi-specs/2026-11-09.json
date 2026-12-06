@@ -1822,6 +1822,10 @@
       "DashboardDoc": {
         "description": "The stored JSON document — a grid of registered widgets (Grafana-model; gridPos on a 12-column grid)",
         "properties": {
+          "groupBy": {
+            "description": "the board's own default grouping: the ?group_by= grammar, one to three comma-joined levels, validated as a widget's groupBy (≤ 128 chars, no leading underscore); a non-empty ?group_by= in the URL wins and Reset returns to it",
+            "type": "string"
+          },
           "name": {
             "description": "mirrored from the dashboard row at save time",
             "type": "string"
@@ -1835,6 +1839,28 @@
             "items": {
               "description": "",
               "properties": {
+                "display": {
+                  "description": "the display preferences the chart builders read (doc v2; absent = Auto everywhere)",
+                  "properties": {
+                    "form": {
+                      "description": "the AUTHOR's default chart form: bars | horizontal-bars | lines | area | steps | percent | donut | table — which forms a widget offers depends on its family and axis (a stored form the family does not offer falls to the default); the VIEWER's switch is the chart_forms preference",
+                      "type": "string"
+                    },
+                    "legend": {
+                      "description": "auto | show | hide",
+                      "type": "string"
+                    },
+                    "runLabel": {
+                      "description": "auto | name | short-name | short-id | sequence | date (legacy title | title+date still load)",
+                      "type": "string"
+                    },
+                    "xLabels": {
+                      "description": "auto | horizontal | angled | vertical",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
                 "gridPos": {
                   "description": "12-column grid cell",
                   "properties": {
@@ -12922,7 +12948,7 @@
                   "description": "",
                   "properties": {
                     "data": {
-                      "description": "type- and source-specific chart payload (points / buckets / latest-run / kpi / metric series)",
+                      "description": "type- and source-specific chart payload (points / buckets / latest-run / kpi / metric series). A counts-bar answer is {source, groupBy, buckets: CountBucket[]}; CountBucket is {key, parts?, testRuns?, results?, counts} — parts carries one value per group_by level under two or more levels (the level-1 band first), key stays the joined whole, and under levels the window limit counts level-1 bands carried whole",
                       "type": "object"
                     },
                     "error": {
@@ -29515,7 +29541,7 @@
             }
           },
           {
-            "description": "groups to return when group_by is set",
+            "description": "each group's newest N runs in the counters",
             "in": "query",
             "name": "top",
             "schema": {

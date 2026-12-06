@@ -22,6 +22,12 @@
  * (in-place focus — the filter bar stays active in the parent view);
  * `solo` is the single-widget embed route (fetch ONE widget, edge to
  * edge); `tv` hides every interactive affordance (the ⋯ widget menus).
+ *
+ * THE CHART FORMS (improve-dashboards design 3): each renderer gets the
+ * board id (the key of the viewer's `chart_forms` switch) and its
+ * header marks name every grouping level ("grouped by verdict › run
+ * ref") and, when the viewer's stored form differs from the document's,
+ * "your view: <form>" — the same muted mark slot as the opt-outs.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchWidgetData, type WidgetFetchRequest } from '@/lib/dashboardCharts'
@@ -31,6 +37,8 @@ import { loadFieldRegistries } from '@/lib/filterContexts'
 import { GAP, GRID_COLS, ROW_H, migrateDoc, narrowFlow, readingOrder, stackHeight } from '@/lib/dashboardLayout'
 import { useViewport } from '@/lib/viewport'
 import { markBoardRefreshed, useBoardRefreshState } from './boardRefresh'
+import { usePref } from '@/stores/prefs'
+import { chartFormKey, storedChartForm, viewMark } from '@/lib/chartForms'
 import { TV_SCALE } from './tvScale'
 import WidgetRenderer from './WidgetRenderer.vue'
 import type { DashboardDoc, Widget, WidgetDataResult } from '@/api/types'
@@ -119,43 +127,69 @@ watch([() => props.doc, sel, generation], load, { deep: true })
 // changed); plain focus toggles do NOT (the data is already there)
 watch(() => props.solo, load)
 
-/** the opt-out mark for one widget's header (§4.2): "ignores time range".
- *  THE BOARD GROUPING MARK (overhaul-grouping task 5, widened by
- *  fix-dashboards-grouping B1/B3): EVERY re-pointed groupable widget
- *  carries "grouped by <dim>" so the board dimension is never silent
- *  (the authored grouping visibly steps aside) — a widget that CANNOT
- *  follow (kpi, results-source, metrics) carries nothing: the mark is
- *  the honest record of what the re-bucket did, and a scalar tile
- *  never re-buckets. */
-const boardGroupLabel = ref('')
+/** the viewer's chart-form switch: the store handle is created once per
+ *  board (the board id is fixed at setup); WHERE it is read is live —
+ *  the mark gate below answers "is this view mode on the board right
+ *  now", so a tv toggle on these same instances (zen) shows and hides
+ *  the mark with the wall (the code review's F3) */
+const chartFormsPref = props.dashboardId ? usePref('chart_forms') : null
+
+/** THE BOARD GROUPING MARK (overhaul-grouping task 5, widened by
+ *  fix-dashboards-grouping B1/B3, one name per LEVEL since
+ *  improve-dashboards): EVERY re-pointed groupable widget carries
+ *  "grouped by <dim>" so the board dimension is never silent (the
+ *  authored grouping visibly steps aside); a widget that CANNOT follow
+ *  (kpi, results-source, metrics) carries nothing: the mark is the
+ *  honest record of what the re-bucket did, and a scalar tile never
+ *  re-buckets. Each level reads its own dimension label, joined "›". */
+const boardGroupLabels = ref<string[]>([])
 watch(
   () => [props.project, sel.value.groupBy] as const,
   async ([project, key]) => {
-    if (!key) {
-      boardGroupLabel.value = ''
+    const keys = (key ?? '').split(',').map((k) => k.trim()).filter(Boolean)
+    if (!keys.length) {
+      boardGroupLabels.value = []
       return
     }
     try {
       const registries = await loadFieldRegistries(project)
-      boardGroupLabel.value = dimLabel(groupDims('dashboard', registries), key)
+      const dims = groupDims('dashboard', registries)
+      boardGroupLabels.value = keys.map((k) => dimLabel(dims, k))
     } catch {
-      boardGroupLabel.value = key
+      boardGroupLabels.value = keys
     }
   },
   { immediate: true },
 )
 
-function markFor(w: Widget): string {
+/** "your view: <form>" (improve-dashboards design 3): the viewer's
+ *  stored switch differs from what the document resolves to on this
+ *  axis — and only where the trigger renders RIGHT NOW: the TV board
+ *  (zen's tv flips live), the solo embed and a focused widget show the
+ *  document's form (lib/chartForms.ts viewMark) */
+function viewMarkOf(w: Widget): string {
+  if (!chartFormsPref || !props.dashboardId || !props.project || props.tv || props.solo || singleId.value) return ''
+  const stored = storedChartForm(chartFormsPref.value.value, props.project, chartFormKey(props.dashboardId, w.id))
+  return viewMark(w, stored, results.value.get(w.id)?.data, true)
+}
+
+/** the header's marks for one widget (§4.2): the opt-out ("Ignores …"),
+ *  the board grouping ("grouped by …"), the viewer's form ("your view: …") */
+function markFor(w: Widget): string[] {
   const ig = w.query.ignoreDashboardFilters ?? []
   const parts: string[] = []
   if (ig.includes('vars')) parts.push('quick filters')
   if (ig.includes('adhoc')) parts.push('ad-hoc filter')
   if (ig.includes('time')) parts.push('time range')
-  if (!parts.length && sel.value.groupBy && GROUPABLE_RUN_WIDGETS.has(w.type) && w.query.source === 'runs') {
-    return `grouped by ${boardGroupLabel.value || sel.value.groupBy}`
+  const out: string[] = []
+  if (parts.length) out.push(`Ignores ${parts.join(' and ')}`)
+  if (sel.value.groupBy && GROUPABLE_RUN_WIDGETS.has(w.type) && w.query.source === 'runs') {
+    const names = boardGroupLabels.value.length ? boardGroupLabels.value.join(' › ') : sel.value.groupBy
+    out.push(`grouped by ${names}`)
   }
-  if (!parts.length) return ''
-  return `Ignores ${parts.join(' and ')}`
+  const view = viewMarkOf(w)
+  if (view) out.push(view)
+  return out
 }
 
 /** a widget keeps its last data while refreshing (§4.2): dim + hairline */
@@ -265,6 +299,8 @@ const gridStyle = computed(() => {
           :result="results.get(singleWidget.id)"
           :mark="markFor(singleWidget)"
           :project="project"
+          :dashboard-id="dashboardId"
+          :level-labels="boardGroupLabels"
           :run-links="!tv"
           :class="{ stale: isStale(singleWidget) }"
         />
@@ -312,6 +348,8 @@ const gridStyle = computed(() => {
           :scale="props.tv ? TV_SCALE : 1"
           :interactive="menuEnabled()"
           :project="project"
+          :dashboard-id="dashboardId"
+          :level-labels="boardGroupLabels"
           :run-links="!props.tv"
           @view-larger="emit('view-larger', w.id)"
           @copy-embed="emit('copy-embed', w.id)"

@@ -30,14 +30,13 @@ of 160). Browser 1440x900, light; three-run ranges unless marked R (five runs).
 | Test runs, ungrouped walk (`limit=1000`) | 310 ms; R 331 ms | one long task 72 ms | |
 | Chart form change | none exists | | Edit, delete, re-add another type: 6 or more clicks; no run trend offers lines |
 
-The expand's server time: `limit=1` 13 ms (R 38), `limit=10` 145 ms (R 314),
-`limit=50` 170 ms (R 314): linear in the page's RESULT count (about 14 ms per
-4,000-result run), not in rows. The cause is `ingest.ResolvedSinceFailsBatch`
-(`Service.enrichResolvedSince`): on the fixture's database copy 93 to 99 ms (R 159 to
-180) of the 170 (R 314), walking 6,831 failing results through four correlated
-subqueries to answer ZERO badges (the fixture's 12 defects are all open). The group
-aggregate and the widget data never call it; the probe of design 2 answers the same
-page in 1 to 5 ms (R, on the copy).
+The expand's server time: `limit=1` 13 ms (R 38), `limit=10` 145 ms (R 314), `limit=50` 170
+ms (R 314): linear in the page's RESULT count (about 14 ms per 4,000-result run), not in
+rows. The cause is `ingest.ResolvedSinceFailsBatch` (`Service.enrichResolvedSince`): on the
+fixture's database copy 93 to 99 ms (R 159 to 180) of the 170 (R 314), walking 6,831 failing
+results through four correlated subqueries to answer ZERO badges (the fixture's 12 defects
+are all open). The group aggregate and the widget data never call it; the probe of design 2
+answers the same page in 1 to 5 ms (R, on the copy).
 
 Two more truths, verified in the code, behind design 4. `WidgetRenderer` calls
 `useViewport()` INSIDE its `option` computed, whose mount hook never registers, so
@@ -65,7 +64,8 @@ three levels; a gallery pick or a star REPLACES the whole list (a star is a list
   "Grouping gallery"). A chip is a 24px token (`--tor-filter-token-h`, radius 6)
   holding TWO sibling buttons (never nested, `web-ui-defects`' "No interactive
   nesting in the run header (M8)"): the pick button reading the `dimLabel` in mono,
-  and an `x` (label "Remove level <name>"). Zero levels: one chip reading "nothing",
+  and an `x` (label "Remove level <name>"). Zero levels: one chip reading "None"
+  (the anatomy's copy law: the control reads "Group by: None"),
   no `x` (dropped at the compact tier, as today).
 - **Levels.** At most THREE: the server's own law (`runGroupsCore` refuses a fourth
   key). A dimension appears once; picking one already used MOVES it to the new
@@ -117,37 +117,33 @@ three levels; a gallery pick or a star REPLACES the whole list (a star is a list
 
 ## 2. Faster grouping: the lever, with its numbers
 
-**Options.** (a) Server: make the badge cheap. (b) Client: bound and prefetch the
-expand. (c) Drop the badge from list rows: rejected, a shipped law (api-query "The
-runs list batches the live badge enrich"). **Ruling: (a) and (b), in that order of
-weight.**
+**Options.** (a) Server: make the badge cheap. (b) Client: bound and prefetch the expand.
+(c) Drop the badge from list rows: rejected, a shipped law (api-query "The runs list batches
+the live badge enrich"). **Ruling: (a) and (b), in that order of weight.**
 
-- **(a) Resolved defects first.** `ResolvedSinceFailsBatch` first runs ONE probe per
-  project of the page: does any defect sit resolved (`fixed`, `verified`, `invalid`)
-  with its close time (the badge's COALESCE) after the OLDEST `finished_at` of that project's runs?
-  None: every badge is zero and `test_results` is never read (measured 1 to 5 ms,
-  R). Some: the batch drives from those defects' occurrences and case links into the
-  page's failing results (the few resolved defects outer, the many results inner),
-  still comparing each defect's close time with ITS run's finish, and COUNTS BY
-  RESULT: a failing result counts once however many qualifying defects link it (the
-  per-run form's `COUNT(*)` is over results). Semantics are UNCHANGED (the parity
-  test the existing requirement pins keeps passing, plus pin 13's boundaries).
-  Expected on the fixture: the batch from 93 to 99 ms (R 159 to 180) to a few ms;
-  the expand's server call from 170 ms (R 314) to about 75. The lane measures before
-  and after on the same copy and records both.
-- **(b) Bound the expand.** An expanded group renders its first 10 rows and a
-  `TorLoadMore` reading "Show n more" (n the group's run count minus the rows shown; a
-  press reveals loaded rows first and walks on when they run out). The long task
-  scales with rows (55 to 236 ms at 42), so the cap holds it near a quarter. A
-  collapsed header prefetches its rows after a 120 ms dwell (a constant, the
-  `TorPopover` hover-preview precedent: `--tor-motion-fast`'s value, never read from
-  the token, which is 80 ms under reduced motion; no TS reads a token) on pointer
-  enter and at once on focus, one request in flight at a time, the answer kept in the
-  list's row cache: a sweep of the pointer down the headers never becomes a sweep of
-  the server.
-- **The board** has no query lever (2 to 8 ms at every level count); its ~122 ms
-  settle is the chart update animation, the intended motion (reduced motion takes it
-  to zero).
+- **(a) Resolved defects first.** `ResolvedSinceFailsBatch` first runs ONE probe per project
+  of the page: does any defect sit resolved (`fixed`, `verified`, `invalid`) with its close
+  time (the badge's COALESCE) after the OLDEST `finished_at` of that project's runs? None:
+  every badge is zero and `test_results` is never read (measured 1 to 5 ms, R). Some: the
+  batch drives from those defects' occurrences and case links into the page's failing
+  results (the few resolved defects outer, the many results inner), still comparing each
+  defect's close time with ITS run's finish, and COUNTS BY RESULT: a failing result counts
+  once however many qualifying defects link it (the per-run form's `COUNT(*)` is over
+  results). Semantics are UNCHANGED (the parity test the existing requirement pins keeps
+  passing, plus pin 13's boundaries). Expected on the fixture: the batch from 93 to 99 ms (R
+  159 to 180) to a few ms; the expand's server call from 170 ms (R 314) to about 75. The
+  lane measures before and after on the same copy and records both.
+- **(b) Bound the expand.** An expanded group renders its first 10 rows and a `TorLoadMore`
+  reading "Show n more" (n the group's run count minus the rows shown; a press reveals
+  loaded rows first and walks on when they run out). The long task scales with rows (55 to
+  236 ms at 42), so the cap holds it near a quarter. A collapsed header prefetches its rows
+  after a 120 ms dwell (a constant, the `TorPopover` hover-preview precedent:
+  `--tor-motion-fast`'s value, never read from the token, which is 80 ms under reduced
+  motion; no TS reads a token) on pointer enter and at once on focus, one request in flight
+  at a time, the answer kept in the list's row cache: a sweep of the pointer down the
+  headers never becomes a sweep of the server.
+- **The board** has no query lever (2 to 8 ms at every level count); its ~122 ms settle is
+  the chart update animation, the intended motion (reduced motion takes it to zero).
 
 **Budget (the UI review's oracle).** On `examples-huge` at 1440, light, on the quiet
 box: expanding the 42-run group shows its first rows within 250 ms of the click (from
@@ -173,26 +169,26 @@ because long category labels (run refs, env values) read flat instead of rotated
 stacked normalises each x position to 100 (Allure's `percent` mode). Table is a real
 `<table>` (a `<th scope>` per header; status columns carry the status word, never
 color alone) scrolling INSIDE the widget body, never the page; below 640 it keeps
-three columns: the key, the total, the rate.
+three columns: the key, the total, the rate (under levels the key is the LAST level,
+the one that tells the rows apart, its whole path in the cell's title; the two headers
+yield a line when the tile is narrow: the re-check's N3).
 
 **The switch. Options.** (a) A per-widget form trigger in the widget header. (b) A
 board-wide switch: wrong grain, a board mixes families. (c) A "Chart form" submenu of
 the widget's `...` menu: one step deeper, the current form invisible. (d) Only in
 Edit: today's cost, the problem itself. **Ruling: (a)**, under three laws:
 
-- **Anatomy.** A 24px icon trigger beside the `...` menu wearing the REGISTERED
-  `charts` glyph and a chevron, label "Chart form: <form>", opening a `TorPopover`
-  menu (`kind="menu"`, roving focus, one text row per form, the current one
-  checked). NO new glyphs: the icon laws forbid custom icons, and the pinned sets
-  carry none for Steps or 100% stacked (Lucide 0.552.0, Allure 3.22.1); a name reads
-  better than a 14px glyph.
-- **Where.** Exactly where the `...` menu shows (`menuEnabled`: view mode on a board;
-  never the TV board, the single-widget surface or the builder, where the author's
-  form is the config panel's select). From 1024 up its reveal is the menu's own
-  (`.wmenu`: `opacity: 0` at rest, 1 on hover and focus-within); below 1024 the
-  trigger AND the menu are ALWAYS visible (no hover on touch): one
-  `(max-width: 1023px)` rule in `WidgetRenderer.vue`, DASH-C's, closing section 10's
-  item 8.
+- **Anatomy.** A 24px icon trigger beside the `...` menu wearing the REGISTERED `charts`
+  glyph and a chevron, label "Chart form: <form>", opening a `TorPopover` menu
+  (`kind="menu"`, roving focus, one text row per form, the current one checked). NO new
+  glyphs: the icon laws forbid custom icons, and the pinned sets carry none for Steps or
+  100% stacked (Lucide 0.552.0, Allure 3.22.1); a name reads better than a 14px glyph.
+- **Where.** Exactly where the `...` menu shows (`menuEnabled`: view mode on a board; never
+  the TV board, the single-widget surface or the builder, where the author's form is the
+  config panel's select). From 1024 up its reveal is the menu's own (`.wmenu`: `opacity: 0`
+  at rest, 1 on hover and focus-within); below 1024 the trigger AND the menu are ALWAYS
+  visible (no hover on touch): one `(max-width: 1023px)` rule in `WidgetRenderer.vue`,
+  DASH-C's, closing section 10's item 8.
 - **Your view.** A widget whose resolved form differs from its document's wears a
   muted mark in the mark slot, "your view: Lines" (the "grouped by" mark's grammar).
   Two clicks: the trigger, the form.
@@ -205,7 +201,7 @@ in Edit through `WidgetConfigPanel`. The VIEWER's switch is the account preferen
 `chart_forms` (`projectMap: { [projectId]: { "<boardId>/<widgetId>": form } }`, the
 whole value LRU-trimmed under the SERVER's 4 KiB value cap: `maxSettingValue` answers
 400 `bad-settings-value` above it, the `stores/dashboards.ts` precedent
-`MAX_PREF_BYTES`; the coldest board's entries drop first; `grouping_recent` likewise),
+`MAX_PREF_BYTES`; the coldest project's coldest board drops first (the value is a project map: projects in write order, a project's boards in write order); `grouping_recent` likewise),
 autosaving at once like every Preference; anonymous and signed-out viewers keep it in
 the browser's local bucket (the prefs store's law). Resolution: the preference (only where the trigger renders), else
 the document's `display.form`, else the family default; a stored form the family does
@@ -215,21 +211,24 @@ clears (and shows for) the viewer's forms of THAT board. The URL carries no form
 **Status and shape.** The line forms (Lines, Steps, Area) give every series a DISTINCT
 symbol, in series order from `triangle, diamond, circle, rect, pin` (repeating beyond
 five, a metric family's groups), always shown; the legend shows unless `tileBudget`
-hides it, in which case the tooltip names every series. Status hues stay
-`CHART_STATUS_PALETTE` (the owner's ruling of 2026-11-22); non-status series stay
-`CATEGORICAL_PALETTE`. Every run-trend form keeps the click map (`widgetRunLinks`):
-bars, points and table rows open the run; the table's first cell is the run's link in
-the list row's own grammar (`runRef`: external ref, else title, else the `RUN-` short
-id, the ULID display law; the full id in `title`).
+hides it, in which case the tooltip names every series. The pies obey the same law,
+their block BOUNDED to one scroll row (the two-ring donut lists its bands, the tooltip
+names each leaf under its band: fifteen rows once printed over the rings, the re-check's
+N2); a grouped counts bar takes the same bound (twelve leaf names once wrapped into
+twelve rows over its bars), its built tooltip naming every segment's series (a flat bar:
+the count alone). Status hues stay `CHART_STATUS_PALETTE` (the owner's ruling of
+2026-11-22); non-status series stay `CATEGORICAL_PALETTE`. Every run-trend form keeps the
+click map (`widgetRunLinks`): bars, points and table rows open the run; the table's first
+cell is the run's link in the list row's own grammar (`runRef`: external ref, else title,
+else the `RUN-` short id, the ULID display law; the full id in `title`).
 
 **Motion.** Bars, lines, area, steps, 100% and the donut morph through ECharts'
 `UniversalTransition` (stable series ids) at `chartAnim()`'s update duration (200 ms).
 Measured: 24,700 raw, 6,258 bytes gzip (echarts 6.1.0,
-`lib/animation/universalTransition.js`), under the 8 KB per-feature budget (ruled
-here: no recorded budget exists in DESIGN.md, the STYLEGUIDE or the specs; re-measured
-6,293 B gzip at the default level): ruled in; it joins `echartsCore`'s frozen
-`REGISTERED` set and its pin test. Table crossfades at `--tor-motion-fast`. Reduced
-motion: instant.
+`lib/animation/universalTransition.js`), under the 8 KB per-feature budget (ruled here: no
+recorded budget exists in DESIGN.md, the STYLEGUIDE or the specs; re-measured 6,293 B gzip
+at the default level): ruled in; it joins `echartsCore`'s frozen `REGISTERED` set and its
+pin test. Table crossfades at `--tor-motion-fast`. Reduced motion: instant.
 
 ## 4. What else the dashboards need under the design laws
 
@@ -244,14 +243,17 @@ builders from `widthPx`; (c) a CSS undo. Ruling (a): one line at the cause; (b) 
 second breakpoint source (the mobile law's ban); (c) cannot reach canvas.
 
 **R4.2 Labels tell neighbours apart.** At 1440 ten labels "Synthetic scale fixtu..."
-rotated spend about 110 px of a 350 px chart; the titles differ only in "run N/10".
-Options: (a) Auto strips what the labels share; (b) Auto falls to the short id; (c)
-the author's run-label mode. Ruling (a): when the titles' longest common prefix
-exceeds 12 characters, the label is the text after it, a common suffix dropped too
-("run 10/10"), both cuts at word boundaries (a cut that would empty a label keeps the
-titles), still truncated at the measured slot; the full title rides the axis tooltip
-and the run-link strip. (b) loses the "run N/10"; (c) makes every viewer pay on every
-board. Grouped labels obey it within their band. An explicit author mode still wins.
+rotated spend about 110 px of a 350 px chart; the titles differ only in "run N/10". Options:
+(a) Auto strips what the labels share; (b) the short id; (c) the author's run-label
+mode. Ruling (a): when the titles' longest common prefix exceeds 12 characters, the
+label is the text after it, a common suffix dropped too ("run 10/10"), both cuts at
+word boundaries (a cut that would empty a label keeps the titles), still truncated at
+the measured slot; the full title rides the axis tooltip and the run-link strip; a
+ONE-TOKEN prefix (run refs, no space) cuts at its last `-`, `_`, `/` or `:` instead
+(the UI review's F5a; the suffix keeps the whitespace law, "run 1/10" keeps its
+"/10"). (b) loses "run N/10"; (c) makes every viewer pay on every board. Grouped
+labels obey it within their band. An explicit author mode still wins. F5b (ONE
+unlike title empties the prefix; the alike labels stay whole): proposal, Deferred, 9.
 
 **R4.3 The KPI's as-of line.** Every tile reads "12/3/2026, 9:10:53 PM" (`kpiDisplay`
 calls `toLocaleString()` bare). Options: (a) the house absolute time
@@ -260,18 +262,17 @@ relative form in `title`; (b) relative only; (c) one as-of line per board. Rulin
 each tile states the moment ITS number describes, in the grammar the list reads; (b)
 hides the day on long-lived boards; (c) breaks a tile embedded singly.
 
-**R4.4 The grouped list tells whole truths.** "10 test runs in 1 group" and a header
-of 10 over 42 rows, because the list sends `top=10`; the header's five total pills
-wrap to two lines. Options: (a) the list asks for whole groups (it sends `top` only
-when the URL carries it) and the pills never wrap; (b) keep `top=10` and label the
-headers "newest 10"; (c) raise the default to 50. Ruling (a): the reconcile law ("sums
-that reconcile with the rows shown") and the whole-set law (the registry chips'
-precedent) both say the number is the set's; (b) makes every grouped view a sample;
-(c) only moves the lie. The server keeps `top`'s meaning for a caller who asks.
-Whole-group counters cost the aggregate one more scan of the filtered set (the
-cardinality guard's size); the lane records the un-topped time beside the topped one.
-The header's totals sit on ONE line: RUN TOTALS sizes to the header's pills; below
-1024 the two-line row carries them on their own line.
+**R4.4 The grouped list tells whole truths.** "10 test runs in 1 group" and a header of 10
+over 42 rows, because the list sends `top=10`; the header's five total pills wrap to two
+lines. Options: (a) the list asks for whole groups (it sends `top` only when the URL carries
+it) and the pills never wrap; (b) keep `top=10` and label the headers "newest 10"; (c) raise
+the default to 50. Ruling (a): the reconcile law ("sums that reconcile with the rows shown")
+and the whole-set law (the registry chips' precedent) both say the number is the set's; (b)
+makes every grouped view a sample; (c) only moves the lie. The server keeps `top`'s meaning
+for a caller who asks. Whole-group counters cost the aggregate one more scan of the filtered
+set (the cardinality guard's size); the lane records the un-topped time beside the topped
+one. The header's totals sit on ONE line: RUN TOTALS sizes to the header's pills; below 1024
+the two-line row carries them on their own line.
 
 ## 5. The wire, the doc, the preferences
 
@@ -383,17 +384,16 @@ Behaviour first; test mechanics are the implementer's. Each pin's mutant, named 
 
 ## 9. The UI review's oracle (opus)
 
-Sheets: the board (light, dark) at 1440 and 390; grouped one, two and three levels;
-each family in each form on both axes; the form menu opened by keyboard; a "your view"
-mark; the KPI as-of line; Test runs grouped two levels with a leaf open; the picker
-with Recent; the TV board and the single-widget surface without the trigger. Pass
-when: the level chips read as one control with the filter bar's geometry (24/28/32; `.tor-hit` at a coarse pointer);
-the form menu works by keyboard alone; status is never color-alone in any form; Table
-never scrolls the page; at 390 nothing rotates; the expand budget of design 2 holds
-(the lane's trace attached); every interaction works on the demo data (evidence and
-tiers: task 5.2).
+Sheets: the board (light, dark) at 1440 and 390; grouped one, two and three levels; each
+family in each form on both axes; the form menu opened by keyboard; a "your view" mark; the
+KPI as-of line; Test runs grouped two levels with a leaf open; the picker with Recent; the
+TV board and the single-widget surface without the trigger. Pass when: the level chips read
+as one control with the filter bar's geometry (24/28/32; `.tor-hit` at a coarse pointer);
+the form menu works by keyboard alone; status is never color-alone in any form; Table never
+scrolls the page; at 390 nothing rotates; the expand budget of design 2 holds (the UI review's in-browser measurements; a DevTools trace owed at a quiet window); every interaction works on the demo data (evidence and tiers: task 5.2).
 
 ## 10. Noted for the full UI review (recorded, not designed here)
 
-The survey's eight items live under "Deferred, BLOCKED" in `proposal.md` (seven not
-designed here; item 8 closes with design 3); task 5.6 hands that list to the master.
+The survey's eight items and the round's later notes live under "Deferred, BLOCKED" in
+`proposal.md` (seven not designed here; item 8 closes with design 3; items 9 to 11 are the
+re-check's and the fix round's); task 5.6 hands that list to the master.
