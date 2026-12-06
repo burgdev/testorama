@@ -8284,3 +8284,29 @@ VERDICT with opus's re-confirmation owed when the window reopens at 19:00.
 The rest of the board runs on GLM regardless. OWED AT 19:00: opus's
 re-confirmation of the parity spec's review (and of the fix rounds'
 re-checks that fall before then).
+
+## The donut's ring diagnosed: one missing translate; its spec landed (15:06 by the box clock, 2026-12-06)
+
+`fix-overview-donut-ring` (fallback lane d3c81f98): landed by cherry-pick.
+THE MECHANISM: `StatusDonut.vue` renders `ringArc(d)` paths (d3-shape's
+`arc()` about the origin) straight into `<svg viewBox="0 0 100 100">`
+with no translate: the ring's centre sits on the svg's top-left corner and
+the root svg clips three quarters of it; only the quadrant holding
+failed's tail and passed's head paints; broken and skipped (the smallest,
+sorted first from twelve o'clock) fall entirely in the clipped part. THE
+REVEAL MASK IS INNOCENT (at rest the dash offset is 0; removing the mask
+paints identical pixels). PARITY: the vendored Awesome ring emits the
+IDENTICAL `d` strings inside `<g transform="translate(50, 50)">`: our
+port (`f9738d79`) dropped only that translate; uncaught because
+`donutParity.spec.ts` pins source strings and every other donut test
+stubs the component. THE FIX: one element in one file, an inner
+`<g transform="translate(50 50)">` between the masked group and the paths
+(the translate on the mask-referencing group moves the `userSpaceOnUse`
+mask region with it and still reveals one quadrant: measured, 19 of 72).
+FOUR PINS with mutants (tiling for every verdict mix incl. a zero segment;
+centred with the mask group untransformed; the mask complete at rest;
+reduced motion instant); the UI oracle pairs with the Awesome ring, both
+themes, 1440 and 390. THE SHOTS: `~/.tmp-ci/donut-repro/shots/`. OPENED:
+its spec review (fallback). A TEST LESSON for the micro queue: the donut
+tests stub the component and pin source strings (a tiling pin through the
+real SVG would have caught the port's drop).
