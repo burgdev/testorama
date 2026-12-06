@@ -7370,3 +7370,28 @@ at 02:20: ONE opus lane re-confirms the three evening fallback verdicts
 on landed, archived work (the editor's-save code review, R-B3's code
 review, the cost setter's review), two or more mutants re-planted each.
 On its record the last OWED line of the ledger closes.
+
+## The last owed line closes: opus confirms the three evening fallback verdicts (2026-12-06, $T by the box clock)
+
+OPUS (152c059e; `_work/briefs/reconfirmation-fallbacks-2026-12-06.md`;
+three mutants per change in its own clone, each red at the expected
+line): ALL THREE CONFIRMED, none overturned. (1) fix-pattern-update-order:
+the row write between the rehash and the narrowing, nothing before it
+reading the row's pair; the old order red on U1 a to d and I1; the old
+pair fed red on a to c; A NEW MUTANT of the reviewer's (the new order
+kept but the row written with the old pair) red on a to d and I1: the
+tests check WHICH pair is written, not only when. (2) R-B3: the copy
+replaced by a served-branch Migrate red on both in-tree pins; the exit
+dropped red at the child-binary pin; the fresh-boot branch removed red
+(the survivor before the folds); the census: db.Open and Migrate only in
+the wrapper and the two Postgres helpers, 33 call sites;
+TestDefectD0CaseRuns a flake on reading (the broken upload triaged
+asynchronously; the test does not wait before its snapshot: routed).
+(3) THE COST SETTER: the dummy never re-derived red at :57; TestMain
+stopping the lowering red under P1's alarm (cost 12 read); PRODUCTION
+CANNOT REACH THE SETTER FOR TWO INDEPENDENT REASONS: a non-test probe
+binary is refused by the guard (through only with -X testing.testBinary=1,
+which no build recipe sets) and the production builds do not contain the
+setter at all (the linker drops it); no test loses a check. THE LEDGER
+OWES NOTHING NOW: every fallback verdict of 2026-12-05 is confirmed at
+its tier. ZERO OPEN CHANGES; ZERO LANES; the tree clean and pushed.
