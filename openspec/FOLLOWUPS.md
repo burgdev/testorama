@@ -7271,3 +7271,17 @@ T1 NOW OPEN on the landed tree: the server battery's four shards, each
 shard's ok line (zero fresh boots) and its wall against 20 m (the
 projection 4 to 12 min); on green the change archives with the three
 product fixes.
+
+## Heartbeat 01:07 (2026-12-06): the proof run's walls are IN; its FAILs under attribution
+
+THE QUIET T1 (e28ab445; the load 0.9 at the start): the four server
+shards at 308.5, 375.6, 261.5 and 282.4 s: EVERY WALL INSIDE THE 20 m BOUND
+and the 4 to 12 min projection (the cut is gone; the bcrypt floor and
+the 33 copied environments did it); the shards FAIL on tests inside them
+(2, 5, 3 and 7 FAIL lines; no timeout), which the lane is attributing
+(the known pre-existing six and the load-only four, and one possibly
+new: its focused-new-red.log). Its report follows; the archive of the
+four changes waits on it. Landed since the last board beat: the
+server-battery fix whole (d1fec006 to 74ec13be). The box: load 2.2,
+the demo 200, the inhibitor held, both race slots free, the tree clean
+and pushed. Claude's window reopens at 02:20.
