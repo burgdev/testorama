@@ -8058,3 +8058,22 @@ the web follow-ups having landed, the stage toggle's implementation
 (fallback). In flight: fix-server-red-set-2 (review), improve-dashboards
 (waves 0 and 1 running), fix-report-stage-toggle (implementation): three.
 The implementer parked.
+
+## The parity change's spec opened; two slips of the master corrected ($T by the box clock, 2026-12-06)
+
+`unify-defects-runs-anatomy` (the owner's \"Defect view and test run look
+similiar\" and \"not good on mobile\"): its spec opens on the freed change
+slot (A14: four in flight with it) on the fallback profile, from the
+survey; the five questions Q1 to Q5 carried as PENDING THE OWNER'S WORD
+with the master's recommendations (Q1 yes, Q2 yes, Q3 yes, Q4 the tabs
+law's More menu, Q5 a visible Select verb): the owner may overturn; the
+implementation proceeds on them. THE MASTER'S TWO SLIPS, corrected: the
+`fix-web-followups` archive commit (`09998b6f`) staged the archive and
+the specs but not the old directory's removal (the change stood twice on
+the branch for about fifteen minutes): completed `f6ffe7f5`; the visual
+run wrote one unreviewed baseline (the styleguide's TorEntityIdCard):
+removed, never committed. LESSON: `git add -A openspec/changes/<name>`
+at every archive. In flight: fix-server-red-set-2 (its code review),
+improve-dashboards (waves 0 and 1), fix-report-stage-toggle (its
+implementation), unify-defects-runs-anatomy (its spec). The master's
+untracked `devtool` binary: a micro item (ignore it).
