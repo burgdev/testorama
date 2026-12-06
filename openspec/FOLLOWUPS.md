@@ -9237,3 +9237,35 @@ the master `bfcdf251`. OPENED: the implementation (fallback GLM): items
 baselines) the master's at the composed tree. THREE LANES. In flight
 (three): improve-dashboards, unify-defects-runs-anatomy,
 fix-micro-2026-12-06.
+
+## The parity's waves 1 and 2 done; code and UI reviews opened in parallel (21:44 by the box clock, 2026-12-06)
+
+`unify-defects-runs-anatomy` implementation (the resumed GLM lane 3b6f7d6d
+over the opus predecessor's twenty-one commits, rebased onto caa98c37;
+seven of its own: the zone lint's one error, the zone map's three
+appended lists (`useTabOverflow.ts` an orphan: the gate was red), DESIGN's
+page anatomy, the Total chip's accessible name with its a11y-known entry
+retired by that list's own law, the baselines Defects at 1440 both themes
+and TorPaneHeader four, two controls left under the floor (the select-all
+label, \"Show the table\"), the tasks and the record): branch in
+`~/.tmp-ci/udra-clone`, HEAD `0b6d80cc`, 28 commits over the spec's tip.
+GATES: 58 spec files, 972 passed, one skipped; `dev lint` 0; typos at the
+recorded 2; the vocabulary gate 0; the floors journey green on the final
+build. PINS P1 to P12 each red once on its mutant (P5's runtime clause
+green on the token mutant because under Q1 the token is 12 px: the
+journey probe proved live with a raw 11 px instead, 32 runs red; P13
+routed with zone R). READINGS (base build against final, same seed): text
+under 12 px 16 to 0 at 390 and 11 to 0 at 1440; the first row at y298
+against the budget 305; truncated labels 1 to 0; no new axe failure; the
+sweep's smallest font 11 to 12 in every cell. REMAIN under 2.10: recipe
+(b) for the report, cases and compare routes; the examples-huge cells (no
+such fixture on the lane's server). FOR THE FULL UI REVIEW (the lane's
+notes): the detail sheet's inner controls still under the touch floor at
+390 (Back 32 high, the pager icons 30 by 30, the triage verbs 28, \"Open
+signature\" 22: ruled by neither M3 nor M11); the quick row scrolls at 390
+under the owner's fade law (Sort one swipe in: a wrapped row would break
+the first-row budget); five visual reds not the lane's (the a11y board
+cell NOW FIXED by the tab strip's landing, the perf probe, the runs seed
+cell, the styleguide baselines). EVIDENCE: `~/.tmp-ci/udra-shots/`. OPENED
+(A10): the code review and the UI review, both fallback; opus's
+re-confirmation owed at 00:00. The implementer parked. FOUR LANES.
