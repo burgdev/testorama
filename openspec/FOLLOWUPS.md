@@ -7786,3 +7786,25 @@ the fallback profile; waves 2 to 4 rebase onto `fix-web-followups` after
 it lands. THE MASTER'S CONFESSION ON A14: five changes are open (the
 stage toggle's spec, the owner's reported bug, beyond the cap of four);
 no sixth opens before two land.
+
+## The server reds' spec approved; its implementation opened (2026-12-06, $T by the box clock)
+
+`fix-server-red-set-2` R2 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-server-red-set-2.round2.md`): APPROVED-WITH-
+FOLDS: 16 of 17 HELD; H1's MODIFIED block diffs to exactly the one
+sentence, matching `voidDefectForMergeTx`; H2's four scenarios byte for
+byte; the race slot, never the compile slot; no header collision with
+`fix-web-followups`' ci-release delta. THREE FOLDS (verbatim-trivial),
+folded by the master `05634dbe` (design 397 lines): F1 `just web-build`
+is NO RECIPE (the entry is the dispatcher `just web build`): nine sites
+corrected; F2 a fourth built-product reader named
+(`TestReportStyleRoutingMatrix`: a built-only assert dropped silently
+when unbuilt: a micro item); F3 L6's lever is the limiter's clock
+(`tracker`'s `ipLimiter`), not the caller's. A MICRO ITEM FOR THE QUEUE:
+the product's own not-built page (`routes_ui.go`), its pin
+(`it_ui_test.go`) and `requireWebBundle`'s messages name the hyphenated
+`web-build`, which is no recipe. OPENED: the implementation (fallback
+GLM): the nineteen reds, `compare.go`'s one function, the recipe
+`_server-bundle-state`; the oracle is the master's quiet-window re-read
+of T1. Five lanes: the web, triage and dashboards implementations, the
+stage toggle's R1, the server reds' implementation.
