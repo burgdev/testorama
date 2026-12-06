@@ -8248,3 +8248,29 @@ requirement ("Merge then rerun") never reached `openspec/specs/`; the
 merge's hidden occurrences (the void loads visible ones only) and
 `DefectMergeResult.Detached`'s json comment ("re-entered triage"): the
 micro queue.
+
+## The parity spec landed; its review on opus; the donut's diagnosis opened (14:35 by the box clock, 2026-12-06)
+
+`unify-defects-runs-anatomy` drafted (fallback lane 552e3c73): landed
+`820d71eb` (design 350 lines; deltas web-ui-defects 7 MODIFIED and 8
+ADDED, design-system 2 MODIFIED and 1 ADDED, web-ui-shell 1 and 1): TWO
+WAVES (desktop parity: the \"Show as table\" bug first, L30's ancestor arm,
+Q1, the URL Group by control, the sort grammar and refresh, `TorListRow`
+group and table rows, the walk over offset, one noun, the Test runs tab
+rows; mobile: the one-row head (Q3), the Overview verb and sheet, the
+Select verb (Q5), the sheet's bar, the More menu (Q4), the floors, the
+docs and baselines) and zone R (the reference's gaps) after
+improve-dashboards lands. THE FIVE RULINGS carried PENDING THE OWNER'S
+WORD as recommended. THE DRAFTER'S DEPARTURES FROM THE SURVEY, for the
+review: the chip strip stays without the fit at 360 (its clipped hit
+areas fixed); the table not offered below 1024; the walk stages its pages
+and lands once; no group-row glyph or sums; the Test runs tab keeps its
+Load more walk; `TorSheet`'s title optional in zone P; improve-dashboards'
+delta re-pins \"Group by nothing\" against the copy law (a fold for that
+change). OPENED: its spec review R1 on OPUS (the window is open) and, in
+the fourth change slot, the donut's diagnosis and spec
+`fix-overview-donut-ring` (the overview's Run totals ring draws only
+part: a visible defect on the landed demo). In flight: improve-dashboards,
+fix-report-stage-toggle, unify-defects-runs-anatomy,
+fix-overview-donut-ring: four. THREE CHANGES LANDED TODAY: triage, web,
+server reds.
