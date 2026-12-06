@@ -44,7 +44,9 @@ with the prefix `idb-`.
 - [ ] 1.2 (DASH-S) `internal/query/dashboards.go`: buckets carry `parts`;
       the document's `groupBy` is validated (at most 128 chars, no leading
       `_`, at most three levels). `internal/server/openapi.go`: the three
-      fields and the corrected `top` line. ORACLE: pin 10; a 400 on a
+      fields and the corrected `top` line; `api/openapi-v1.json` regenerated
+      (`just openapi`; shared with fix-triage-followups, which lands first:
+      DASH-S regenerates it on the rebased tree). ORACLE: pin 10; a 400 on a
       fourth level and on a leading underscore.
 - [ ] 1.3 (DASH-C) `web/src/api/types.ts`: `ChartForm`,
       `WidgetDisplay.form`, `DashboardDoc.groupBy`, `CountBucket.parts`.
@@ -88,9 +90,10 @@ with the prefix `idb-`.
       pin 8.
 - [ ] 2.4 (DASH-G, SHARED with fix-web-followups) `web/src/components/dashboards/DashboardFilterBar.vue`:
       `TorGroupLevels` in the quick slot; Reset clears the board's forms;
-      the mark names every level. If B2's `.chip.pinned` colour line is
-      unlanded when this opens, carry it (VERBATIM-TRIVIAL, A8).
-      ORACLE: pin 6; design 9's level sheets.
+      the mark names every level. B2 lands first: this task opens after that
+      landing and rebases. Only by the master's call at dispatch may it open
+      before, and then it carries B2's `.chip.pinned` colour line
+      (VERBATIM-TRIVIAL, A8). ORACLE: pin 6; design 9's level sheets.
 - [ ] 2.5 (DASH-G) `web/src/components/dashboards/DashboardSettingsPanel.vue`:
       the Default grouping row. `web/src/views/DashboardsLanding.vue`: the
       landing replace carries the query and the hash. ORACLE: pin 9.
@@ -101,8 +104,10 @@ with the prefix `idb-`.
       the grouping control moves into the `TorFilterBar` quick slot; `top`
       is sent only from the URL; multi-key groups nest; a leaf's fetch
       composes every ancestor predicate; the expand renders 10 rows and
-      walks on; the prefetch (120 ms dwell, one in flight). If B2's
-      `.live-pill.paused` colour line is unlanded, carry it. ORACLE: pins
+      walks on; the prefetch (120 ms dwell, one in flight). B2 lands first:
+      this task opens after that landing and rebases. Only by the master's
+      call at dispatch may it open before, and then it carries B2's
+      `.live-pill.paused` colour line (VERBATIM-TRIVIAL, A8). ORACLE: pins
       11, 12, 19.
 - [ ] 3.2 (DASH-L) `web/src/components/runs/TestRunGroupedList.vue`: the
       nested headers, the totals on one line, "Show n more", the hover and
@@ -134,6 +139,6 @@ with the prefix `idb-`.
       names.
 - [ ] 5.5 The landing by strict pathspec and the committed-tree check
       (a train if other changes are ready, A15).
-- [ ] 5.6 Hand design 10 to the master as the full UI review's seed (the
-      owner's "afterwards"): recorded there, built by that review's
-      changes, not here.
+- [ ] 5.6 Hand the proposal's Deferred list (design 10 points at it) to
+      the master as the full UI review's seed (the owner's "afterwards"):
+      recorded there, built by that review's changes, not here.

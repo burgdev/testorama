@@ -4,7 +4,7 @@
 
 ### Requirement: Grouping levels are one primitive
 
-Every surface that groups test runs by a dimension (the board's filter bar and the Test runs list) SHALL render its grouping through ONE `TorGroupLevels` primitive placed in its `TorFilterBar` quick slot: the "Group by" label, one chip per level (at most three) joined by a muted `›`, an add-level button while fewer than three levels exist, and a remove button beside every chip's pick button as its sibling (never nested). Each chip SHALL re-pick its own level through `TorGroupByPicker`. The chips SHALL wear the filter geometry (`--tor-filter-token-h` 24, radius 6) and the starred quick chips `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. The URL state SHALL stay `?group_by=` with the levels comma-joined in order.
+Every surface that groups test runs by a dimension (the board's filter bar and the Test runs list) SHALL render its grouping through ONE `TorGroupLevels` primitive placed in its `TorFilterBar` quick slot: the "Group by" label, one chip per level (at most three) joined by a muted `›`, an add-level button while fewer than three levels exist, and a remove button beside every chip's pick button as its sibling (never nested). Each chip SHALL re-pick its own level through `TorGroupByPicker`. A chip's picker SHALL list dimensions only (its "No grouping" row removes the level); the add-level picker alone SHALL carry the gallery and the star, and a gallery pick SHALL replace the whole level list. The chips SHALL wear the filter geometry (`--tor-filter-token-h` 24, radius 6) and the starred quick chips `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. The URL state SHALL stay `?group_by=` with the levels comma-joined in order.
 
 #### Scenario: Adding a second level
 
@@ -28,12 +28,12 @@ Every surface that groups test runs by a dimension (the board's filter bar and t
 
 #### Scenario: Clearing in one click
 
-- **WHEN** the viewer presses the remove button of the only level's chip
+- **WHEN** the viewer presses the remove button of the only level's chip on the Test runs list
 - **THEN** the control reads "Group by nothing" and the URL carries no `group_by`
 
 ### Requirement: The chart form switch pattern
 
-Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `charts` glyph and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). The trigger SHALL follow that menu's reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024. No new icon SHALL be registered for a chart form. A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.
+Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `charts` glyph and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). The trigger and the `...` menu SHALL share one reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024 (no hover on touch). No new icon SHALL be registered for a chart form. A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.
 
 #### Scenario: Switching by keyboard alone
 

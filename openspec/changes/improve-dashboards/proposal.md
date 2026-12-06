@@ -59,15 +59,34 @@ re-measured by the resuming lane):
    compact chart-axis law reaches the board; labels tell neighbours apart;
    the KPI's as-of line reads the house time grammar; the grouped list
    tells whole truths (whole-group counts, totals on one line).
-5. **The full UI review's seed** (design 10): what the survey saw that this
-   change does not design, recorded for the review the owner ordered
-   "afterwards".
+5. **The full UI review's seed** (the list under "Deferred, BLOCKED" below;
+   design 10 points at it): what the survey saw that this change does not
+   design, recorded for the review the owner ordered "afterwards".
 
 ## Deferred, BLOCKED with the owner's words
 
 "Do a full ui review afterwards. I still see many issues." The review is
-the master's step (D) after this change lands; design 10 is its seed list,
-not its scope.
+the master's step (D) after this change lands; the list below is its seed,
+not its scope (design 10 points here). Seen on 8670, build `c942d0a5`; (R)
+re-seen by the resuming lane, (P) the opus lane's reading, not re-seen.
+
+1. (R) 390: the board's tab strip shows only "More 1"; the active board has no visible
+   tab, though the tabs law collapses only tabs beyond the measured strip width.
+2. (R) The More trigger's count is the TOTAL boards by law; at 390 it reads as a
+   notification badge. A critique of the law: the owner's.
+3. (R) Dark: the stacked trend's passed and failed fills (the chart-status palette,
+   the owner's ruling of 2026-11-22) read as one pastel mass against the dark surface.
+4. (R) The sidebar truncates "Def..." and "Test r..." at 1440 with two badges shown.
+5. (P) Projects overview, cards: `examples-huge` reads "no runs yet" over "no runs ·
+   43 runs · 2d ago" with a dash ring; the list form reads the row correctly (R):
+   the cards' own defect.
+6. (P) Projects overview: a grid of identical cards (the ban list); the sparkline has
+   no scale or anchor.
+7. (R) Projects overview: the h1 reads the space name ("General") under a "Projects"
+   back link while the top bar's crumb reads "Projects".
+8. (R, code) The widget's `...` menu has no always-visible rule below 1024: on a touch
+   device it is invisible until focused. CLOSED by design 3: it lands with the
+   trigger.
 
 ## Impact
 

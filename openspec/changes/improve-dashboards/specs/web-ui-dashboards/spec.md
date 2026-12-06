@@ -4,7 +4,7 @@
 
 ### Requirement: The board groups in up to three levels
 
-The board's grouping SHALL accept up to three ordered levels (`?group_by=a,b,c`). Level 1 SHALL be the category axis of every grouped widget. Level 2 SHALL split a counts-bar into stacked series and a grouped pie into an outer ring (categorical hues); on the status-stacked widgets (verdict trend, quality stack), whose series are already the statuses, the axis SHALL carry a nested category axis: level-2 labels inside their level-1 band, bands in level 1's order, a 1px `--color-border-subtle` rule between bands. Level 3 SHALL join the level-2 label. Grouped buckets SHALL carry `parts` (one value per level) beside the unchanged joined `key`. A widget following the board grouping SHALL name every level in its "grouped by" mark.
+The board's grouping SHALL accept up to three ordered levels (`?group_by=a,b,c`). Level 1 SHALL be the category axis of every grouped widget. Level 2 SHALL split a counts-bar into stacked series and a grouped pie into an outer ring (categorical hues); on the status-stacked widgets (verdict trend, quality stack), whose series are already the statuses, the axis SHALL carry a nested category axis: level-2 labels inside their level-1 band, bands in level 1's order, a 1px `--color-border-subtle` rule between bands. Level 3 SHALL join the level-2 label. Grouped buckets SHALL carry `parts` (one value per level) beside the unchanged joined `key`. Under two or more levels the bucket limit SHALL count level-1 bands, each carried whole; no band SHALL render cut. A widget following the board grouping SHALL name every level in its "grouped by" mark.
 
 #### Scenario: A counts bar under two levels
 
@@ -14,7 +14,7 @@ The board's grouping SHALL accept up to three ordered levels (`?group_by=a,b,c`)
 #### Scenario: The wire carries the parts
 
 - **WHEN** the widget-data surface answers a two-level grouping
-- **THEN** every bucket carries `parts` of length two equal to the split of its `key`
+- **THEN** every bucket carries `parts` of length two, the group's level values (which `key` joins with ` · `)
 
 #### Scenario: A trend under two levels
 
@@ -37,12 +37,17 @@ The board and the Test runs list SHALL show the viewer's starred groupings (the 
 
 ### Requirement: A board carries its own default grouping
 
-The board document SHALL accept an optional `groupBy` (the `?group_by=` grammar, at most three levels, validated as a widget's `groupBy`). The board's default selection SHALL include it, Reset SHALL return to it, and the board SHALL count as deviating only when the viewer's grouping differs from it (an empty `?group_by=` is an explicit clear and a deviation). A non-empty `?group_by=` in the URL SHALL win. The builder's settings panel SHALL set it through the same `TorGroupLevels` control.
+The board document SHALL accept an optional `groupBy` (the `?group_by=` grammar, at most three levels, validated as a widget's `groupBy`). The board's default selection SHALL include it, Reset SHALL return to it, and the board SHALL count as deviating only when the viewer's grouping differs from it (an empty `?group_by=` is an explicit clear, and a deviation when the document declares a grouping). A non-empty `?group_by=` in the URL SHALL win. The builder's settings panel SHALL set it through the same `TorGroupLevels` control.
 
 #### Scenario: Reset returns to the author's grouping
 
 - **WHEN** a board whose document groups by `env.os` is viewed with `?group_by=verdict` and the viewer presses Reset
 - **THEN** the board groups by `env.os` and Reset hides
+
+#### Scenario: Clearing the author's grouping
+
+- **WHEN** a board whose document groups by `env.os` is opened without `?group_by=` and the viewer removes that level
+- **THEN** the board groups by nothing, the URL carries an empty `group_by`, and Reset shows
 
 #### Scenario: The author's default is not a deviation
 
@@ -79,7 +84,7 @@ Chart widgets SHALL offer the forms of their family and axis: a run trend on the
 
 ### Requirement: The chart form persists in two layers
 
-A widget's form SHALL resolve as: the viewer's account preference `chart_forms` (per project, keyed `<boardId>/<widgetId>`), else the document's `widget.display.form`, else the family default; a stored form the family does not offer on the current axis SHALL fall to the default. The viewer's switch SHALL autosave at once (anonymous and signed-out viewers keep it in the browser's local bucket). The author's default SHALL be set in Edit through the widget config panel and saved with the board. The board's Reset SHALL clear the viewer's forms for that board only. The URL SHALL carry no form.
+A widget's form SHALL resolve as: the viewer's account preference `chart_forms` (per project, keyed `<boardId>/<widgetId>`), else the document's `widget.display.form`, else the family default; a stored form the family does not offer on the current axis SHALL fall to the default. The viewer's switch SHALL autosave at once (anonymous and signed-out viewers keep it in the browser's local bucket). Both preference values SHALL be trimmed under the server's 4 KiB value cap before every write, the coldest board's entries first, so the sync never meets a 400. The author's default SHALL be set in Edit through the widget config panel and saved with the board. The board's Reset SHALL clear the viewer's forms for that board only. The URL SHALL carry no form.
 
 #### Scenario: The viewer's form follows them
 
@@ -107,7 +112,7 @@ A board chart's category axis SHALL never rotate its labels at a viewport of 640
 
 ### Requirement: Labels tell neighbours apart
 
-When the run titles of a trend's axis share a longest common prefix longer than 12 characters, the Auto run label SHALL be the text after it, with a common suffix dropped too, still truncated at the measured slot; the full title SHALL ride the axis tooltip and the run-link strip. A grouped axis SHALL apply the same law within each level-1 band. An explicit author run-label mode SHALL still win.
+When the run titles of a trend's axis share a longest common prefix longer than 12 characters, the Auto run label SHALL be the text after it, with a common suffix dropped too, both cuts at word boundaries (the prefix ends before a whole word, the suffix begins at one), so "Synthetic scale fixture (4000 results), run 1/10 (series daily)" reads "run 1/10"; when a cut would leave any label empty the titles stay. The label SHALL still be truncated at the measured slot, and in the title-and-date composition the title row is the stripped label; the full title SHALL ride the axis tooltip and the run-link strip. A grouped axis SHALL apply the same law within each level-1 band. An explicit author run-label mode SHALL still win.
 
 #### Scenario: Ten runs named alike
 
@@ -125,5 +130,5 @@ A KPI tile's as-of line SHALL be the house absolute time of the value's run (`ab
 
 #### Scenario: The as-of line
 
-- **WHEN** a KPI tile describes a run that started at 21:10:53 on 3 December 2026
+- **WHEN** a KPI tile describes a run created (`createdAt`, the field the subline reads) at 21:10:53 on 3 December 2026, in an en-US locale
 - **THEN** its as-of line reads "Dec 03, 2026, 09:10 PM" and its title reads the relative time

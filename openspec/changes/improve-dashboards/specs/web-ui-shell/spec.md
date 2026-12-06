@@ -1,5 +1,21 @@
 # web-ui-shell Specification (delta)
 
+## MODIFIED Requirements
+
+### Requirement: Grouped views align and reconcile
+
+The grouped list SHALL render the group summary on the same columns as its rows, with the group's WHOLE sums (every run the group holds, the number a complete walk of its rows reaches) and a rate that matches those sums; a group shown in pages SHALL name its whole count and how many rows it still holds. Under latest-per-group the sums SHALL be the selected runs'. Row badges SHALL not shift the data columns.
+
+#### Scenario: The group summary
+
+- **WHEN** a group of four runs renders
+- **THEN** its counts equal the rows' sums and its columns align with the rows' columns
+
+#### Scenario: A paged group keeps the whole truth
+
+- **WHEN** a group of 42 runs is expanded to its first 10 rows
+- **THEN** its header reads the sums of all 42 and its control reads "Show 32 more"
+
 ## ADDED Requirements
 
 ### Requirement: The Test runs list nests its groups by level
@@ -37,7 +53,7 @@ The Test runs list SHALL request whole groups: it SHALL send `top` only when the
 #### Scenario: The header matches the rows
 
 - **WHEN** the list groups the 42 visible runs of a project by verdict at the default URL
-- **THEN** the count line reads "42 test runs in 1 group", the group header reads 42, and expanding it shows 42 rows
+- **THEN** the count line reads "42 test runs in 1 group", the group header reads 42, and a complete walk of the group shows 42 rows (10, then "Show 32 more")
 
 #### Scenario: An explicit top keeps its meaning
 

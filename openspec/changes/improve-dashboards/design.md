@@ -13,9 +13,8 @@ RESUME NOTE (the fallback profile). An opus lane measured the baseline and surve
 the demo (8670, build `c942d0a5`) and drafted designs 1 to 3 before its window closed;
 this resumes that draft and keeps its sound rulings. Numbers marked R were re-measured
 here while other lanes ran (about 1.8x the quiet wall times; the ratios hold). Changed
-here: the form trigger (no new glyphs), the forms under a grouping, chip reorder (no
-drag), the prefetch dwell, the zones (two SHARED files), and two gaps closed: design 4
-and `tasks.md`.
+against the draft: the trigger, the grouped forms, chip reorder, the dwell, design 4,
+the zones and `tasks.md` (the landing commit's message has each).
 
 ## 0. The measured baseline (the demo on 8670)
 
@@ -40,15 +39,13 @@ subqueries to answer ZERO badges (the fixture's 12 defects are all open). The gr
 aggregate and the widget data never call it; the probe of design 2 answers the same
 page in 1 to 5 ms (R, on the copy).
 
-Two more truths, verified on the demo and in the code. At 390 the board's trend labels
-rotate 90 degrees and clip, though the compact law forbids it: `WidgetRenderer` calls
+Two more truths, verified in the code, behind design 4. `WidgetRenderer` calls
 `useViewport()` INSIDE its `option` computed, whose mount hook never registers, so
-`compact` is always false there. And the grouped Test runs list reads "10 test runs in
-1 group" over 42 rows: the list sends `top=10` by default, and the server's `top`
-keeps each group's NEWEST N runs in the counters (`runGroupsCore`), not "groups to
-return" as the OpenAPI line says. So the board's grouping is fast and costly in
-CLICKS, the list's costly in the ROW EXPAND and untruthful in its counts: designs 1, 2
-and 4 cut those.
+`compact` is always false there: at 390 the trend labels rotate and clip. And the
+server's `top` keeps each group's NEWEST N runs in the counters (`runGroupsCore`), not
+"groups to return" as the OpenAPI line says: "10 test runs in 1 group" over 42 rows.
+So the board's grouping is fast and costly in CLICKS, the list's costly in the ROW
+EXPAND and untruthful in its counts: designs 1, 2 and 4 cut those.
 
 ## 1. Flexible grouping: levels, quick switches, a board default
 
@@ -57,15 +54,19 @@ stay hidden, removing one is 3 clicks. (b) A level-chip row: each level a chip; 
 re-picks its level through the same picker, `+` adds one, an `x` removes one. (c) A
 side panel with drag lists: a second surface for three items; modal-as-first-thought.
 **Ruling: (b), `TorGroupLevels`**, a primitive in `web/src/components/filter/` hosting
-the existing `TorGroupByPicker` per level (the picker keeps its vocabulary, search,
-scoping and gallery; it gains `mode: 'replace' | 'add'` and nothing else).
+the existing `TorGroupByPicker` per level; it gains `mode: 'replace' | 'add'` and
+nothing else. `replace`, a CHIP's picker: dimensions only, its pick swaps that level,
+its "No grouping" row removes the level. `add`, the `+` picker, alone carries the
+gallery (Favorites, Recent, Templates) and the star: a dimension appends; a gallery
+pick or a star REPLACES the whole level list (a starred grouping is a list).
 
 - **Anatomy.** The `rows` glyph and "Group by", the level chips joined by a muted `›`
   (`aria-hidden`), then `+` (label "Add a grouping level") while fewer than three
-  levels exist. A chip is a 24px token (`--tor-filter-token-h`, radius 6) holding TWO
-  sibling buttons (never nested, the M8 law): the pick button reading the `dimLabel`
-  in mono, and an `x` (label "Remove level <name>"). Zero levels: one chip reading
-  "nothing", no `x` (dropped at the compact tier, as today).
+  levels exist. A chip is a 24px token (`--tor-filter-token-h`, radius 6) holding
+  TWO sibling buttons (never nested, `web-ui-defects`' "No interactive nesting in
+  the run header (M8)"): the pick button reading the `dimLabel` in mono, and an `x`
+  (label "Remove level <name>"). Zero levels: one chip reading "nothing", no `x`
+  (dropped at the compact tier, as today).
 - **Levels.** At most THREE: the server's own law (`runGroupsCore` refuses a fourth
   key). A dimension appears once; picking one already used MOVES it to the new
   position. Level 1 is the outer group. Reorder by keyboard, Alt+Left/Right on a
@@ -79,13 +80,16 @@ scoping and gallery; it gains `mode: 'replace' | 'add'` and nothing else).
   gallery gains a **Recent** section between Favorites and Templates: the last five
   distinct groupings applied in this project, the account preference
   `grouping_recent`, written whenever a grouping becomes active (a pick, a preset, a
-  quick chip or a URL). Starring stars the WHOLE level list.
+  quick chip or a URL; the `grouping_last` precedent: a recorded deliberate choice,
+  not tie-breaker 3's last-viewed note). Starring stars the WHOLE level list.
 - **The board's own grouping.** The board document gains `groupBy?` (the same
   grammar): the author's default, set as a "Default grouping" row of
-  `DashboardSettingsPanel` through the same `TorGroupLevels`. `defaultSelection` reads
-  it, Reset returns to it, `deviatesFromDefault` is false while the viewer's grouping
-  equals it. The URL wins; an empty `?group_by=` is an explicit clear and therefore a
-  deviation (the quick vars' law).
+  `DashboardSettingsPanel` through the same `TorGroupLevels`. `defaultSelection`
+  reads it, Reset returns to it, `deviatesFromDefault` is false while the viewer's
+  grouping equals it. The URL wins; an empty `?group_by=` is an explicit clear and
+  therefore a deviation (the quick vars' law). `setGroupBy` DELETES the key today;
+  it writes an empty `group_by` when the last level leaves a board that declares one
+  (the quick vars' write law, `toggleVarValue`), and `reset()` alone deletes it.
 - **Deep links survive the landing.** `DashboardsLanding`'s replace drops
   `route.query` today (verified: `/dashboards?group_by=external_ref` lands with "Group
   by nothing"); every landing replace carries the query and the hash, as
@@ -94,15 +98,19 @@ scoping and gallery; it gains `mode: 'replace' | 'add'` and nothing else).
   level; the joined `key` stays). Level 1 is the category axis. Level 2 splits: a
   counts bar and a grouped pie take it as SERIES (stacked bars in categorical hues;
   nested rings for the donut); the status-stacked widgets (verdict trend, quality
-  stack) take a NESTED category axis (ECharts category data with `children`): level-2
-  labels inside their level-1 band, bands in level 1's order, a 1px
-  `--color-border-subtle` rule between bands. Level 3 joins the level-2 label. The
-  table form shows one column per level. Labels obey R4.2 (today every bar under two
-  levels reads "failed · huge-4000-…", verified).
+  stack) take a NESTED category axis (ECharts category data with `children`):
+  level-2 labels inside their level-1 band, bands in level 1's order, a 1px
+  `--color-border-subtle` rule between bands. Level 3 joins the level-2 label. THE
+  BUCKET LIMIT COUNTS BANDS: `runGroupBuckets` truncates FLAT buckets today (a
+  band's children would be cut, a false composition); under two or more levels it
+  stops at the limit of level-1 bands and carries each whole (bounded: the window's
+  runs, one leaf each). The table form shows one column per level. Labels obey R4.2
+  (today every bar under two levels reads "failed · huge-4000-…", verified).
 - **The Test runs list nests.** One header per level (a level-2 header indented
   `--tor-space-4`), the reconciled counts per header (`groupRatePct` over summed
   counters, the unchanged law); leaf rows fetch with the composed filter of EVERY
-  ancestor predicate. Latest per group applies at the leaf.
+  ancestor predicate. Latest per group applies at the leaf, its toggle offered at
+  every level count (today `singleKeyGroup` gates both the pill and the `...` item).
 
 **Clicks after.** A Run field 2 (same). Add a level 2 (from no path). Remove a level 1
 (from 2). Clear 1 (from 2).
@@ -117,22 +125,26 @@ weight.**
 - **(a) Resolved defects first.** `ResolvedSinceFailsBatch` first runs ONE probe per
   project of the page: does any defect sit resolved (`fixed`, `verified`, `invalid`)
   with its resolution time after the OLDEST `finished_at` of that project's runs?
-  None: every badge is zero and `test_results` is never read (measured 1 to 5 ms, R).
-  Some: the batch drives from those defects' occurrences and case links into the
+  None: every badge is zero and `test_results` is never read (measured 1 to 5 ms,
+  R). Some: the batch drives from those defects' occurrences and case links into the
   page's failing results (the few resolved defects outer, the many results inner),
-  still comparing each defect's close time with ITS run's finish. Semantics are
-  UNCHANGED (the parity test the existing requirement pins keeps passing, plus pin
-  13's boundaries). Expected on the fixture: the batch from 93 to 99 ms (R 159 to 180)
-  to a few ms; the expand's server call from 170 ms (R 314) to about 75. The lane
-  measures before and after on the same copy and records both.
+  still comparing each defect's close time with ITS run's finish, and COUNTS BY
+  RESULT: a failing result counts once however many qualifying defects link it (the
+  per-run form's `COUNT(*)` is over results). Semantics are UNCHANGED (the parity
+  test the existing requirement pins keeps passing, plus pin 13's boundaries).
+  Expected on the fixture: the batch from 93 to 99 ms (R 159 to 180) to a few ms;
+  the expand's server call from 170 ms (R 314) to about 75. The lane measures before
+  and after on the same copy and records both.
 - **(b) Bound the expand.** An expanded group renders its first 10 rows and a
   `TorLoadMore` reading "Show n more" (n the group's run count minus the rows shown; a
   press reveals loaded rows first and walks on when they run out). The long task
   scales with rows (55 to 236 ms at 42), so the cap holds it near a quarter. A
-  collapsed header prefetches its rows after a 120 ms dwell (`--tor-motion-fast`) on
-  pointer enter and at once on focus, one request in flight at a time, the answer kept
-  in the list's row cache: a sweep of the pointer down the headers never becomes a
-  sweep of the server.
+  collapsed header prefetches its rows after a 120 ms dwell (a constant, the
+  `TorPopover` hover-preview precedent: `--tor-motion-fast`'s value, never read from
+  the token, which is 80 ms under reduced motion; no TS reads a token) on pointer
+  enter and at once on focus, one request in flight at a time, the answer kept in the
+  list's row cache: a sweep of the pointer down the headers never becomes a sweep of
+  the server.
 - **The board** has no query lever (2 to 8 ms at every level count); its ~122 ms
   settle is the chart update animation, the intended motion (reduced motion takes it
   to zero).
@@ -170,16 +182,17 @@ Edit: today's cost, the problem itself. **Ruling: (a)**, under three laws:
 
 - **Anatomy.** A 24px icon trigger beside the `...` menu wearing the REGISTERED
   `charts` glyph and a chevron, label "Chart form: <form>", opening a `TorPopover`
-  menu (`kind="menu"`, roving focus, one text row per form, the current one checked).
-  NO new glyphs: the icon laws forbid custom icons, and the pinned sets carry none for
-  Steps or 100% stacked (Lucide 0.552.0 has chart-column-stacked, chart-bar,
-  chart-line, chart-area, chart-pie, table; Allure 3.22.1 has four chart glyphs, none
-  a form); a name reads better than a 14px glyph.
+  menu (`kind="menu"`, roving focus, one text row per form, the current one
+  checked). NO new glyphs: the icon laws forbid custom icons, and the pinned sets
+  carry none for Steps or 100% stacked (Lucide 0.552.0, Allure 3.22.1); a name reads
+  better than a 14px glyph.
 - **Where.** Exactly where the `...` menu shows (`menuEnabled`: view mode on a board;
   never the TV board, the single-widget surface or the builder, where the author's
   form is the config panel's select). From 1024 up its reveal is the menu's own
-  (`.wmenu`: `opacity: 0` at rest, 1 on hover and focus-within); below 1024 it is
-  ALWAYS visible (no hover on touch; the menu itself lacks that rule, section 10).
+  (`.wmenu`: `opacity: 0` at rest, 1 on hover and focus-within); below 1024 the
+  trigger AND the menu are ALWAYS visible (no hover on touch): one
+  `(max-width: 1023px)` rule in `WidgetRenderer.vue`, DASH-C's, closing section 10's
+  item 8.
 - **Your view.** A widget whose resolved form differs from its document's wears a
   muted mark in the mark slot, "your view: Lines" (the "grouped by" mark's grammar).
   Two clicks: the trigger, the form.
@@ -189,28 +202,34 @@ preference. (c) The document only. (d) The URL. The rule: a choice about the DAT
 read follows me (account); a choice about the SCREEN I sit at stays with the screen
 (device). **Ruling: two layers.** The AUTHOR's default is `widget.display.form`, set
 in Edit through `WidgetConfigPanel`. The VIEWER's switch is the account preference
-`chart_forms` (`projectMap: { [projectId]: { "<boardId>/<widgetId>": form } }`, LRU
-under the bucket cap), autosaving at once like every Preference; anonymous and
-signed-out viewers keep it in the browser's local bucket (the prefs store's law).
-Resolution: the preference, else the document's `display.form`, else the family
-default; a stored form the family does not offer on the current axis falls to the
-default (validate, never throw). Reset clears the viewer's forms for THAT board. The
-URL carries no form.
+`chart_forms` (`projectMap: { [projectId]: { "<boardId>/<widgetId>": form } }`, the
+whole value LRU-trimmed under the SERVER's 4 KiB value cap: `maxSettingValue` answers
+400 `bad-settings-value` above it, the `stores/dashboards.ts` precedent
+`MAX_PREF_BYTES`; the coldest board's entries drop first; `grouping_recent` likewise),
+autosaving at once like every Preference; anonymous and signed-out viewers keep it in
+the browser's local bucket (the prefs store's law). Resolution: the preference, else
+the document's `display.form`, else the family default; a stored form the family does
+not offer on the current axis falls to the default (validate, never throw). Reset
+clears the viewer's forms for THAT board. The URL carries no form.
 
 **Status and shape.** The line forms (Lines, Steps, Area) give every series a DISTINCT
-symbol, in series order from `triangle, diamond, circle, rect, pin`, always shown; the
-legend shows unless `tileBudget` hides it, in which case the tooltip names every
-series. Status hues stay `CHART_STATUS_PALETTE` (the owner's ruling of 2026-11-22);
-non-status series stay `CATEGORICAL_PALETTE`. Every run-trend form keeps the click map
-(`widgetRunLinks`): bars, points and table rows open the run; the table's first cell
-is the run's link (its `RUN-` short id, the ULID display law; the full id in `title`).
+symbol, in series order from `triangle, diamond, circle, rect, pin` (repeating beyond
+five, a metric family's groups), always shown; the legend shows unless `tileBudget`
+hides it, in which case the tooltip names every series. Status hues stay
+`CHART_STATUS_PALETTE` (the owner's ruling of 2026-11-22); non-status series stay
+`CATEGORICAL_PALETTE`. Every run-trend form keeps the click map (`widgetRunLinks`):
+bars, points and table rows open the run; the table's first cell is the run's link in
+the list row's own grammar (`runRef`: external ref, else title, else the `RUN-` short
+id, the ULID display law; the full id in `title`).
 
 **Motion.** Bars, lines, area, steps, 100% and the donut morph through ECharts'
 `UniversalTransition` (stable series ids) at `chartAnim()`'s update duration (200 ms).
 Measured: 24,700 raw, 6,258 bytes gzip (echarts 6.1.0,
-`lib/animation/universalTransition.js`), under the 8 KB budget: ruled in; it joins
-`echartsCore`'s frozen `REGISTERED` set and its pin test. Table crossfades at
-`--tor-motion-fast`. Reduced motion: instant.
+`lib/animation/universalTransition.js`), under the 8 KB per-feature budget (ruled
+here: no recorded budget exists in DESIGN.md, the STYLEGUIDE or the specs; re-measured
+6,293 B gzip at the default level): ruled in; it joins `echartsCore`'s frozen
+`REGISTERED` set and its pin test. Table crossfades at `--tor-motion-fast`. Reduced
+motion: instant.
 
 ## 4. What else the dashboards need under the design laws
 
@@ -229,10 +248,10 @@ rotated spend about 110 px of a 350 px chart; the titles differ only in "run N/1
 Options: (a) Auto strips what the labels share; (b) Auto falls to the short id; (c)
 the author's run-label mode. Ruling (a): when the titles' longest common prefix
 exceeds 12 characters, the label is the text after it, a common suffix dropped too
-("run 10/10"), still truncated at the measured slot; the full title rides the axis
-tooltip and the run-link strip. (b) loses the "run N/10"; (c) makes every viewer pay
-on every board. Grouped labels obey it within their band. An explicit author mode
-still wins.
+("run 10/10"), both cuts at word boundaries (a cut that would empty a label keeps the
+titles), still truncated at the measured slot; the full title rides the axis tooltip
+and the run-link strip. (b) loses the "run N/10"; (c) makes every viewer pay on every
+board. Grouped labels obey it within their band. An explicit author mode still wins.
 
 **R4.3 The KPI's as-of line.** Every tile reads "12/3/2026, 9:10:53 PM" (`kpiDisplay`
 calls `toLocaleString()` bare). Options: (a) the house absolute time
@@ -248,9 +267,11 @@ when the URL carries it) and the pills never wrap; (b) keep `top=10` and label t
 headers "newest 10"; (c) raise the default to 50. Ruling (a): the reconcile law ("sums
 that reconcile with the rows shown") and the whole-set law (the registry chips'
 precedent) both say the number is the set's; (b) makes every grouped view a sample;
-(c) only moves the lie. The server keeps `top`'s meaning for a caller who asks. The
-header's totals sit on ONE line: RUN TOTALS sizes to the header's pills; below 1024
-the two-line row carries them on their own line.
+(c) only moves the lie. The server keeps `top`'s meaning for a caller who asks.
+Whole-group counters cost the aggregate one more scan of the filtered set (the
+cardinality guard's size); the lane records the un-topped time beside the topped one.
+The header's totals sit on ONE line: RUN TOTALS sizes to the header's pills; below
+1024 the two-line row carries them on their own line.
 
 ## 5. The wire, the doc, the preferences
 
@@ -279,22 +300,31 @@ The `DASH-` prefix: the design-system map already owns an S, a C and a D.
 
 | Zone | Files | Wave |
 |---|---|---|
-| DASH-S (server) | `internal/ingest/verdict.go` (`ResolvedSinceFailsBatch`, its tests), `internal/query/dashboards.go` (bucket `parts`, the doc's `groupBy` validation, tests), `internal/server/openapi.go` | 1 |
-| DASH-C (charts) | `web/src/lib/chartForms.ts` (new), `web/src/lib/{dashboardCharts,echartsCore}.ts`, `web/src/api/types.ts`, `web/src/lib/prefs/registry.ts`, `web/src/components/dashboards/{WidgetRenderer,WidgetConfigPanel}.vue`, `web/tests/echartsCore.spec.ts`; their specs | 1, then 2 |
+| DASH-S (server) | `internal/ingest/verdict.go` (`ResolvedSinceFailsBatch`, its tests), `internal/query/dashboards.go` (bucket `parts`, the doc's `groupBy` validation, tests), `internal/server/openapi.go`, `api/openapi-v1.json` (the golden `TestOpenAPIGolden` pins byte for byte; `just openapi` regenerates it) | 1 |
+| DASH-C (charts) | `web/src/lib/chartForms.ts` (new), `web/src/lib/{dashboardCharts,echartsCore}.ts`, `web/src/api/types.ts`, `web/src/lib/prefs/registry.ts`, `web/src/components/dashboards/{WidgetRenderer,WidgetConfigPanel,DashboardRuntime}.vue`, `web/tests/echartsCore.spec.ts`; their specs | 1, then 2 |
 | DASH-G (grouping) | `web/src/components/filter/{TorGroupByPicker,TorGroupLevels}.vue`, `web/src/lib/{groupDims,groupingPresets,dashboardFilters}.ts`, `web/src/composables/useGroupingRecent.ts` (new), `web/src/components/dashboards/{DashboardFilterBar,DashboardSettingsPanel}.vue`, `web/src/views/DashboardsLanding.vue`; their specs | 2 |
 | DASH-L (lists) | `web/src/views/TestRunsView.vue`, `web/src/components/runs/TestRunGroupedList.vue`; their specs | 3 |
 | DASH-D (docs) | `openspec/changes/archive/2026-11-24-add-design-system/zones.md` (this table, first), `DESIGN.md` (the dashboards section), `web/STYLEGUIDE.md`, `docs-site/docs/guides/dashboards.md` | 0, then 4 |
 
 `api/types.ts` and `prefs/registry.ts` are DASH-C's: C lands the additive fields and
-both preferences in wave 1, before G reads them. SHARED with `fix-web-followups` (B2,
-item 4): `DashboardFilterBar.vue` (its `.chip.pinned` colour line) and
-`TestRunsView.vue` (its `.live-pill.paused` colour line); B2's rule applies: whichever
-implementation opens first owns the file, and if it is this change, those one-line
-fixes travel to it. No new token (`styles/tokens.css` is B2's). Untouched by name:
-`DashboardView.vue` (the projects landing), `DashboardsManage.vue`,
-`MilestonesView.vue`, `DashboardTabs.vue`, `BoardBareHeader.vue` and every
-`components/ui/` primitive. The master runs `just check-design-zones --wave
-DASH-S,DASH-C,DASH-G,DASH-L,DASH-D` at each dispatch.
+both preferences in wave 1, before G reads them; so is `DashboardRuntime.vue` (the
+board id to the renderer, the `your view` mark, `markFor`'s per-level name). THE
+ORDER: B2 (`fix-web-followups`) LANDS FIRST; waves 2 to 4 open after that landing and
+rebase onto it. SHARED with B2 until then, by the master's call only:
+`DashboardFilterBar.vue` (`.chip.pinned`), `TestRunsView.vue` (`.live-pill.paused`),
+`DESIGN.md` and `web/STYLEGUIDE.md` (other sections of each) and the `board` and
+`runs` keyViews baselines (each change refreshes them once, on its own tree); a wave
+dispatched early owns the code file and carries the one-line fix (VERBATIM-TRIVIAL,
+A8), landing after B2. SHARED with `fix-triage-followups` (Z4), which lands FIRST and
+owns `internal/server/openapi.go` and `api/openapi-v1.json`; DASH-S rebases and
+regenerates the golden on the landed tree. The wave check reads `web/src` only; the
+Go, golden, doc and baseline shares are read by eye at each dispatch. The batch keeps
+its signature (`[]string`), reading the page's projects and finishes from `testruns`
+itself: `internal/query/service.go` and `badge_detail_postgres_test.go` untouched. No
+new token (`styles/tokens.css` is B2's). Untouched by name: `DashboardView.vue` (the
+projects landing), `DashboardsManage.vue`, `MilestonesView.vue`, `DashboardTabs.vue`,
+`BoardBareHeader.vue` and every `components/ui/` primitive. The master runs
+`just check-design-zones --wave DASH-S,DASH-C,DASH-G,DASH-L,DASH-D` at each dispatch.
 
 ## 8. Pins and the mutants that must red them
 
@@ -309,33 +339,41 @@ Behaviour first; test mechanics are the implementer's. Each pin's mutant, named 
 3. The line forms give each series a DISTINCT symbol. Red: one symbol.
 4. Resolution: preference, then `display.form`, then the family default; an unoffered
    stored form falls to the default. Red: the first two swapped.
-5. `chart_forms` and `grouping_recent` are `sync: 'account'` with `projectMap`. Red:
-   `device`.
+5. `chart_forms` and `grouping_recent` are `sync: 'account'` with `projectMap`; a
+   value grown past 3,800 bytes is trimmed under it before the write. Red:
+   `device`; the trim removed.
 6. Reset clears that board's `chart_forms` entries and no other board's. Red: the
    project's map cleared.
 7. Levels: `a,b,c` round-trips; a fourth is refused; a repeated dimension moves. Red:
    the duplicate kept.
 8. `defaultSelection` reads `doc.groupBy`; `deviatesFromDefault` is false at the doc's
-   grouping, true at another and at an empty `?group_by=`. Red: always true under a
-   grouping.
+   grouping and at no grouping over a doc without one (`''` equals `''`, the quick vars'
+   law), true at another and at an empty `?group_by=` over a doc that declares one. Red:
+   always true under a grouping; an empty `?group_by=` over a doc without one.
 9. The landing keeps every query key. Red: `query` dropped.
-10. Grouped buckets carry `parts` equal to the split levels; `key` unchanged. Red:
-    `parts` omitted on two levels.
+10. Grouped buckets carry `parts` equal to the split levels; `key` unchanged; under
+    two levels no band is cut at the limit. Red: `parts` omitted on two levels;
+    the flat limit kept.
 11. A leaf's row fetch composes EVERY ancestor predicate. Red: level 1's dropped.
 12. An expanded group renders at most 10 rows plus "Show n more", n the group's count
     minus the rows shown. Red: all rows rendered.
 13. The badge batch equals the per-row badge across: no resolved defect; one resolved
     BEFORE the finish (zero); AFTER (counted); at exactly `finished_at` (zero, the
-    strict `>`); by occurrence and by case link; a virtual page across two projects.
-    Red: `>` as `>=`; the probe without project scope.
+    strict `>`); by occurrence and by case link; ONE result linked to two
+    qualifying defects counts one, two results linked to one defect count two; a
+    virtual page across two projects. Red: `>` as `>=` in the batch; the driven
+    query counted by defect; the probe without project scope.
 14. The probe path never reads `test_results` when no defect resolved after the oldest
-    finish (the query trace the harness exposes). Red: the short-circuit removed.
+    finish, nor when one resolved EXACTLY at it (a recording `RowsQuerier` the test
+    supplies; none today). Red: the short-circuit removed; the probe's `>` as `>=`.
 15. Quick chips: at most three starred groupings from 1024 up, none below. Red:
     rendered below 1024.
-16. At a 640 viewport a board trend's category axis carries `rotate: 0`. Red: the
+16. At a 640 viewport a board trend's category axis carries `rotate: 0` under a
+    display mode or a measured width that would otherwise rotate. Red: the
     composable back inside the computed.
 17. Auto labels a run by the text after a common prefix over 12 characters, a common
-    suffix dropped; a short prefix keeps the title. Red: the full title always.
+    suffix dropped, both cuts at word boundaries; an empty remainder keeps the titles; a
+    short prefix keeps the title. Red: the full title always; a cut mid-word.
 18. The KPI subline is `absTime(createdAt)`. Red: the bare `toLocaleString()`.
 19. The list sends `top` only when the URL carries it; a 42-run group's header and the
     count line read 42. Red: `top=10` sent.
@@ -352,29 +390,10 @@ with Recent; the TV board and the single-widget surface without the trigger. Pas
 when: the level chips read as one control with the filter bar's geometry (24/28/32);
 the form menu works by keyboard alone; status is never color-alone in any form; Table
 never scrolls the page; at 390 nothing rotates; the expand budget of design 2 holds
-(the lane's trace attached); every interaction works on the demo data. Evidence:
-before and after pairs, both themes, 1440 and 390, localStorage cleared. Tiers: sonnet
-for the component states, opus for the surface audit.
+(the lane's trace attached); every interaction works on the demo data (evidence and
+tiers: task 5.2).
 
 ## 10. Noted for the full UI review (recorded, not designed here)
 
-Seen on 8670, build `c942d0a5`; (R) re-seen here, (P) the opus lane's reading, not
-re-seen.
-
-1. (R) 390: the board's tab strip shows only "More 1"; the active board has no visible
-   tab, though the tabs law collapses only tabs beyond the measured strip width.
-2. (R) The More trigger's count is the TOTAL boards by law; at 390 it reads as a
-   notification badge. A critique of the law: the owner's.
-3. (R) Dark: the stacked trend's passed and failed fills (the chart-status palette,
-   the owner's ruling of 2026-11-22) read as one pastel mass against the dark surface.
-4. (R) The sidebar truncates "Def..." and "Test r..." at 1440 while its two badges
-   show.
-5. (P) Projects overview, cards: `examples-huge` reads "no runs yet" above "no runs ·
-   43 runs · 2d ago" with a dash ring; the list form reads the row correctly (R), so
-   the defect is the cards' own.
-6. (P) Projects overview: a grid of identical cards (the ban list); the sparkline has
-   no scale or anchor.
-7. (R) Projects overview: the h1 reads the space name ("General") under a "Projects"
-   back link while the top bar's crumb reads "Projects".
-8. (R, code) The widget's `...` menu has no always-visible rule below 1024: on a touch
-   device it is invisible until focused.
+The eight items the survey saw and this change does not design live under "Deferred,
+BLOCKED" in `proposal.md`; task 5.6 hands that list to the master.
