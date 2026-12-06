@@ -8631,3 +8631,16 @@ remedy, the silent built-only assert, the two UI-test skips, the devtool
 binary ignored, MergeDefects' stale comments, the tasks-oracle wording,
 the "Merge then rerun" requirement missing from the main specs, the
 styleguide baselines, P2c) and `fix-summary-sheet-wide-pin` (W1).
+
+## Beat (17:07 by the box clock, 2026-12-06): four landed, six lanes at the cap
+
+SINCE THE LAST BEAT: fix-report-stage-toggle LANDED (`556b4d56`, archived
+`4ff3bfba`): the owner's set up and tear down report answered. RUNNING
+(six, the cap): the dashboards' code and UI reviews, the donut's code and
+UI reviews, the tab strip's diagnosis, the parity implementation. In
+flight (four): improve-dashboards, fix-overview-donut-ring,
+unify-defects-runs-anatomy, fix-dashboards-tabs-a11y. The tree clean and
+pushed; load 6.2 (two reviewers' builds and browsers); the demo 200; the
+inhibitor held. OWED: opus at 19:00 (the re-confirmations since its last
+window); the composed tree's one `dev visual` run and baseline refresh
+after the last landing; the quiet-window re-read of T1 and `dev check`.
