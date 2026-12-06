@@ -64,8 +64,9 @@ under `$HOME/.tmp-ci/` with the prefix `udra-`.
       on `?group_by=`; `RegistryLane.vue` renders the Group by control in
       the `quick` slot ("Group by: None", the menu of four keys, the test
       ids on the items); the rail, the session key and its loader retire (the
-      lane's `groupBy` prop and `set-group-by` emit; the report host passes
-      none). ORACLE: P3; the grouping scenarios.
+      lane's optional `groupBy` prop and `set-group-by` emit; the report host
+      passes none, and there the lane's own memory holds the pick). ORACLE:
+      P3; the grouping scenarios.
 - [ ] 1.5 (PAR-D, Q2) `RegistryLane.vue`: the sort trigger in the List's
       grammar (the control height, `.tor-hit`, the arrow, the direction
       pair in the menu); the placeholder; the menu ("Defects menu", an
@@ -92,9 +93,11 @@ under `$HOME/.tmp-ci/` with the prefix `udra-`.
       and the Overview's verb hide below; `laneView` reads list).
       ORACLE: P8; the table's two scenarios.
 - [ ] 1.9 (PAR-D) The words: "Defects" in every name (design 3, D24,
-      its list included: the lane's strings, `PatternEditor.vue`'s and
-      `DismissSuggestionAsk.vue`'s); the empty state's filtered copy, its
-      Muted-and-Closed hint and "Clear the filters" in `RegistryLane.vue`.
+      its list included: the lane's strings, `PatternEditor.vue`'s (both its
+      messages), `DismissSuggestionAsk.vue`'s, `KeyboardHelp.vue`'s intro and
+      `DefectsView.vue`'s pager fallback "N rows" to "N defects"); the empty
+      state's filtered copy, its Muted-and-Closed hint and "Clear the filters"
+      in `RegistryLane.vue`, `DefectsView.vue` binding the new `@update:search`.
       ORACLE: P11; the empty copy's scenarios.
 - [ ] 1.10 (PAR-D, the wave's last) The detail's Test runs tab:
       `runs/RunsRow.vue` and `runs/RunsGroupHeader.vue` on `TorListRow`
@@ -174,8 +177,9 @@ under `$HOME/.tmp-ci/` with the prefix `udra-`.
       survey's shot list regenerated in the lane's clone by the same
       recipe, the pairs of design 9, both themes, 1440 and 390 and 360,
       localStorage cleared, the narrow tier (641 to 1023) shot too; P14's
-      recipe (a), the committed baselines refreshed WITH their diff images,
-      and P14's recipe (b) for `report`, `cases` and the compare views.
+      recipe (a) (`defects` refreshed WITH its diff image; `report`, `cases`
+      and `runs` re-compared), and P14's recipe (b) for `report`, `cases`
+      and the compare views.
       ORACLE: the measured manifest of P14, each after cell against its
       before.
 

@@ -118,7 +118,7 @@ cost is named. The proposal carries them under "THE OWNER'S".
 | D6 | The bar's three rows stay (search, quick, status) | `TorFilterBar` |
 | D7 | The placeholder takes the Cases form: one short line that keeps the promise, "Search defects: words, status==open, category==product"; the `aria-label` keeps the whole promise (titles, messages, test cases) | the `TorFilter`'s `placeholder` |
 | D8 | The sort trigger takes the List's grammar at every tier: one control at `--tor-control-h` with `.tor-hit`, "Sort: <key>", the direction an arrow glyph (`sort-up`, `sort-down`), a caret; its menu lists `SORT_MENU` and the direction pair ("Ascending", "Descending"); a re-click on the same key still flips the direction; its text never collapses to an icon (m6) | `button.sortctl.tor-hit[data-testid="registry-sort"]`; the grammar is `TestRunTable.vue`'s `.sortctl` and `.sort-dir`; `.sortbtn` retires |
-| D9 | The Group by control rides the `quick` slot at every tier (the Workspace law, design 2): one control reading "Group by: None" (None, Status, Category or Test case) with a caret, opening a `TorPopover` menu of `role="menuitemradio"` items (the `registry-group-<key>` test ids move to the items); its state is the host's (on the Defects page the URL's `?group_by=`, an absent or unknown value reading None; elsewhere the host's memory); the rail retires | `button.groupctl.tor-hit[data-testid="registry-group"]`; the grouping is the HOST's through a `groupBy` prop and a `set-group-by` emit: the Defects page binds `useDefectsRoute.ts`'s `groupBy` and `setGroupBy` (`writeQuery` on `?group_by=`); a host that owns no such URL (the report's Defects tab, untouched) holds it in memory. `.rl-group-rail`, `GROUP_SESSION_KEY`, `loadGroupBy` and `pickGroup`'s session write retire everywhere |
+| D9 | The Group by control rides the `quick` slot at every tier (the Workspace law, design 2): one control reading "Group by: None" (None, Status, Category or Test case) with a caret, opening a `TorPopover` menu of `role="menuitemradio"` items (the `registry-group-<key>` test ids move to the items); its state is the host's (on the Defects page the URL's `?group_by=`, an absent or unknown value reading None; elsewhere the host's memory); the rail retires | `button.groupctl.tor-hit[data-testid="registry-group"]`; the grouping is the HOST's through a `groupBy` prop and a `set-group-by` emit: the Defects page binds `useDefectsRoute.ts`'s `groupBy` and `setGroupBy` (`writeQuery` on `?group_by=`); a host that passes no `groupBy` (the report's Defects tab, untouched) leaves the state to the lane's own memory, which dies with the lane's mount. `.rl-group-rail`, `GROUP_SESSION_KEY`, `loadGroupBy` and `pickGroup`'s session write retire everywhere |
 | D10 | The lane chips stay in the `status` slot (the recorded reason: the lane words are not palette statuses) | `div.chiprow[data-testid="registry-chips"]` |
 
 ## 3. The body, the bug, the words (D11 to D20, D24)
@@ -190,8 +190,8 @@ cost is named. The proposal carries them under "THE OWNER'S".
   rows" and "No {set} rows match {via}." retire. One hint survives under the
   generic title: chips Muted and Closed alone read "A defect-driven mute lifts
   the moment its defect closes, so a mute can never be closed." The verb clears
-  through the lane's emits (`update:search` included), which both hosts bind: the
-  report's tab renders the same copy, untouched.
+  through the lane's emits (`update:search` new; both hosts bind it): the report's
+  tab renders the same copy, untouched.
 - **D24, one noun.** "Defects" and "defects" in every name and state: "Registry
   menu" to "Defects menu", "Sort the registry" to "Sort defects",
   "Group the registry by" to "Group defects by", the list's `aria-label` "The
@@ -200,11 +200,12 @@ cost is named. The proposal carries them under "THE OWNER'S".
   and URLs keep `registry` (the test ids, the storage keys): the gate is the
   user-facing strings (P11). Also: "reopens from the registry's Dismissed
   filter" to "reopens from the Dismissed filter in Defects" (the lane's
-  `queueBulkCopy`, `DismissSuggestionAsk.vue`), "Edit it in the registry’s
-  Custom patterns section" to "Edit it in the Custom patterns section of
-  Defects" (`PatternEditor.vue`), "Select all shown rows" to
-  "Select all shown defects", "Two-line rows beside the detail or overview" to
-  "Two lines beside the detail or overview".
+  `queueBulkCopy`, `DismissSuggestionAsk.vue`); `PatternEditor.vue`'s two
+  "Edit it/them in the registry’s Custom patterns section" to "Edit it/them in
+  the Custom patterns section of Defects" ("which row" to "which of them");
+  `KeyboardHelp.vue`'s "One registry:" to "One list:"; "Select all shown rows"
+  to "Select all shown defects", "Two-line rows beside the detail or overview"
+  to "Two lines beside the detail or overview".
 
 ## 4. The detail, its sheet, its Test runs tab (D21 to D25, M10 to M14)
 
@@ -293,11 +294,11 @@ cost is named. The proposal carries them under "THE OWNER'S".
   `toContain('nothing')`, and improve-dashboards' delta pins the words in its
   design-system scenario "Clearing in one click" and its dashboards scenario):
   it is improve-dashboards' to correct at its own landing or fix round, the
-  master handing the exact patch: the picker's zero-level word "nothing" to
-  "None", that assertion to `toContain('None')`, those two lines to "Group by
-  None". The picker's grammar stays "Group by" + the value (no colon; the
-  compact diet drops the value, B0R2-05). Zone R verifies it after the rebase
-  (P13) and opens no edit on the file.
+  master handing the exact patch to the law's words: the trigger reads "Group
+  by" + ": " + the value (the zero level ": None"; the colon rides the value,
+  so the compact diet reads "Group by" alone, B0R2-05), that assertion to
+  `toContain('None')`, its two scenario lines to "Group by: None" and "the
+  board renders ungrouped". Zone R verifies (P13) and edits nothing.
 - **R3.** `TestRunGroupedList.vue`'s wide single-key head is a hand `tr.ghead`
   (its compact twin `TorListRow.ghead-li` is lawful). The file is
   improve-dashboards' (DASH-L reworks the grouped list in its wave 3). ROUTED
@@ -318,7 +319,7 @@ and P.
 | Zone | Files | Opens |
 |---|---|---|
 | PAR-P | `web/src/components/ui/TorPaneHeader.vue`, `web/src/components/ui/TorSheet.vue`; `web/src/views/styleguide/sections/TorPaneHeader.vue`, `TorSheet.vue` (their fixtures); `web/tests/ui/torPaneHeader.spec.ts`; `web/src/components/ui/TorFilterBar.vue` (its coarse gap, M3), `web/styleguide/TorFilterBar.md`, `web/tests/ui/torFilterBar.spec.ts`; the three specs that mount `TorSheet` (`web/tests/mobileReportCompact.spec.ts`, `web/tests/ui/askLook.spec.ts`, `web/tests/ui/exitRace.spec.ts`: read, edited only if the optional title moves them); `web/tests/designLaw/migratedViews.ts` (the Defects entry's `rows`), `scan.ts`, `laws.ts`; `web/tests/designSystemLaw.spec.ts`, `designSystemLaw.fixtures.spec.ts` | the scan in wave 1; the two primitives in wave 2 |
-| PAR-D | `web/src/views/DefectsView.vue`; `web/src/components/defects/RegistryLane.vue`, `RegistryRow.vue`, `registryRows.ts`, `DefectHeader.vue`, `DefectView.vue`, `DefectLifecycleTrack.vue`, `overview/DefectsOverview.vue`, `overview/DefectBars.vue`, `tabs/OverviewTab.vue`, `CustomPatternsSection.vue`, `runs/RunsSurface.vue`, `runs/RunsRow.vue`, `runs/RunsGroupHeader.vue`, `PatternEditor.vue`, `DismissSuggestionAsk.vue` (their copy, D24); `web/src/views/TestRunReportView.vue` (the lane's second host, the report's Defects tab: read; edited only if the lane's props move it); `web/src/composables/useDefectsRoute.ts`, `useRegistryBulk.ts`, `useTabOverflow.ts` (new); `web/tests/defects*.spec.ts` (among them `defectsFloorsFx.spec.ts`, whose ledger Q1 voids, and the `defectsRuns*.spec.ts`, the runs tab's roots), `web/tests/mobileDefectsLayout.spec.ts`; the journeys `ds-defects-sheet.e2e.ts`, `ds-defects-zen.e2e.ts`, `mobileDefectsComments.e2e.ts` | waves 1 and 2 |
+| PAR-D | `web/src/views/DefectsView.vue`; `web/src/components/defects/RegistryLane.vue`, `RegistryRow.vue`, `registryRows.ts`, `DefectHeader.vue`, `DefectView.vue`, `DefectLifecycleTrack.vue`, `overview/DefectsOverview.vue`, `overview/DefectBars.vue`, `tabs/OverviewTab.vue`, `CustomPatternsSection.vue`, `runs/RunsSurface.vue`, `runs/RunsRow.vue`, `runs/RunsGroupHeader.vue`, `PatternEditor.vue`, `DismissSuggestionAsk.vue`, `KeyboardHelp.vue` (their copy, D24); `web/src/views/TestRunReportView.vue` (the lane's second host, the report's Defects tab: read; edited only if the lane's props move it); `web/src/composables/useDefectsRoute.ts`, `useRegistryBulk.ts`, `useTabOverflow.ts` (new); `web/tests/defects*.spec.ts` (among them `defectsFloorsFx.spec.ts`, whose ledger Q1 voids, and the `defectsRuns*.spec.ts`, the runs tab's roots), `web/tests/mobileDefectsLayout.spec.ts`; the journeys `ds-defects-sheet.e2e.ts`, `ds-defects-zen.e2e.ts`, `mobileDefectsComments.e2e.ts` | waves 1 and 2 |
 | PAR-R | `web/src/views/TestRunsView.vue`; `web/src/components/runs/TestRunGroupedList.vue`; `web/tests/runsFilterBar.spec.ts`; the journeys `ds-runs-*.e2e.ts` | after improve-dashboards lands |
 | PAR-N | `DESIGN.md` ("Page anatomy"), `web/STYLEGUIDE.md` (the TorPaneHeader and TorSheet rows), `web/styleguide/TorPaneHeader.md`, `web/styleguide/TorSheet.md`, the design-system zone map; the visual baselines by pathspec | with each wave |
 
@@ -349,7 +350,7 @@ review. Each mutant, named after "red", must fail its pin.
 |---|---|---|
 | P1 | At 390 with nothing selected `[data-testid="defect-detail-scroll"]` is absent and the head carries `[data-testid="registry-overview-btn"]`; tapping it opens the sheet (`[data-testid="detail-sheet"]`) holding the Overview's heading; at 1440 with a selection the same verb clears the selection and the Overview pane renders | Restore the stacked branch below 1024 in `DefectsView.vue` |
 | P2 | Every group row's root carries `.tor-list-row` and `role="treeitem"` with `aria-expanded` and `aria-controls`; its meta reads "2 defects" through `pluralize`, then the lane breakdown for a mixed group; the count line reads "in 2 groups" under grouping | Revert to the hand `li.group` |
-| P3 | The Group by control sits inside `.tor-filter-bar`'s quick row and reads "Group by: None" (or Status, Category, Test case); `?group_by=status` survives a reload; an unknown value reads None; a pick writes no `tor.defects.groupBy:` key, and a key pre-seeded with another grouping is neither read nor kept | Read the session key again |
+| P3 | The Group by control sits inside `.tor-filter-bar`'s quick row and reads "Group by: None" (or Status, Category, Test case); `?group_by=status` survives a reload; an unknown value reads None; a pick writes no `tor.defects.groupBy:` key, and a key pre-seeded with another grouping is neither read nor kept; in the report's Defects tab (no `groupBy` passed) a pick groups the rows, the control reads the pick, and neither the URL nor storage changes | Read the session key again; ignore the pick where no `groupBy` is passed |
 | P4 | A planted `<template v-for><li class="group" role="treeitem">` in a SCRATCH copy of a rows file fails `designSystemLaw.spec.ts` under L30; the note `<li class="gnote-li">` and Milestones' `census-row` items under a `<template v-for>` INSIDE a list container pass (none carries `role="treeitem"`), and so does the look-alike outside one | Remove the ancestor arm of L30's grammar |
 | P5 | `RegistryRow.vue` holds no `font-size: var(--tor-text-2xs)` rule on `.facts`; and at 390 no text run under 12px renders inside `[data-testid="registry-list"]` | Re-add the compact rule |
 | P6 | At 390 with `hasTouch`, the effective hit box (an `elementFromPoint` probe) of `[data-testid^="status-"]`, `registry-sort`, `registry-group`, `registry-category`, `registry-override`, `registry-refresh`, `custom-patterns-toggle` and `.bulkbar .btn` is at least 44 in both directions | Remove the chip row's hit padding; restore the bar's 8px row gap |
@@ -360,7 +361,7 @@ review. Each mutant, named after "red", must fail its pin.
 | P11 | A grep over `web/src/components/defects/**` and `views/DefectsView.vue` finds no "registry" in any user-facing string, attribute or prose (the template's text and the script's literals; comments, code identifiers, test ids and storage keys aside) and no "rows" in the lane's, the head's or the empty state's copy | Re-add "Registry menu" |
 | P12 | In the detail's Test runs tab every row and run group head root carries `.tor-list-row`; no `div.r-row[role="treeitem"]` or `div.r-head[role="treeitem"]` remains; the walk's "Load more" (`runs-load-more`) still renders while the cursor is set; the run toggle holds only its chevron | Revert `RunsRow.vue` to the hand `div` |
 | P13 (zone R) | An unknown `?group_by=` renders Test runs' ungrouped list, never `TorErrorState`; the picker's zero-level trigger reads "Group by: None" from 1024 up (the compact diet keeps "Group by" alone); `TestRunGroupedList.vue` holds no `tr.ghead`; at 390 `live-auto`, `manual-refresh` and the Group by trigger measure 44 on a coarse pointer | Remove the null guard |
-| P14 | Three recipes, each whole: (a) the committed baselines (`just visual update`): the `defects`, `report`, `cases` and `runs` keyViews at 1440 in both themes, each refreshed WITH its diff image (`runs` only if R4 moves a pixel); (b) the audit sweep (`just audit-frontend --filter defects` and the report, cases and compare routes): 390, 820 and 1440, both themes, before and after, its cells under `.review/screens/<run>/`; (c) the survey's `shoot.cjs`: 390 and 360 with the measured manifest; the first registry row at 390 (`demo`) at or above y305 (BEFORE 323, the reference 281, the estimate 283); the measured manifest, each after cell against its before: text runs under 12px inside the registry 14 to 0 and 24 to 0; surface-owned controls under 44px on touch 23 to 0 and 16 to 0; no label ellipsized or clipped by a non-scrolling ancestor; no new axe contrast failure; `scrollGate` where the before passed | A baseline without a diff image fails the review, by the rule |
+| P14 | Three recipes, each whole: (a) the committed baselines: the `defects` keyView at 1440 in both themes refreshed WITH its diff image, and the `report`, `cases` and `runs` keyViews re-compared at 1440 (`just visual`), refreshed with a diff image only where a pixel of theirs moved (Q3 is compact-only; the bar's gap and R4's pseudo are coarse-only); (b) the audit sweep (`just audit-frontend --filter defects` and the report, cases and compare routes): 390, 820 and 1440, both themes, before and after, its cells under `.review/screens/<run>/`; (c) the survey's `shoot.cjs`: 390 and 360 with the measured manifest; the first registry row at 390 (`demo`) at or above y305 (BEFORE 323, the reference 281, the estimate 283); the measured manifest, each after cell against its before: text runs under 12px inside the registry 14 to 0 and 24 to 0; surface-owned controls under 44px on touch 23 to 0 and 16 to 0; no label ellipsized or clipped by a non-scrolling ancestor; no new axe contrast failure; `scrollGate` where the before passed | A refreshed baseline without a diff image fails the review, by the rule |
 
 ## 9. The UI review's oracle (opus, in parallel with the code review: A10)
 

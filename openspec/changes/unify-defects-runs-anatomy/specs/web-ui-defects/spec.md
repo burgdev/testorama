@@ -511,9 +511,11 @@ The registry's Group by control SHALL render inside its
 control height reading "Group by: <value>" (None, Status, Category or
 Test case) that opens a menu of the four keys, and its state SHALL be
 the host's: on the Defects page the URL's `?group_by=` (an absent or
-unknown value reads None), elsewhere the host's memory. The rail inside
-the scroller SHALL NOT render, and no session storage key SHALL hold
-the grouping on any host. Under Group by Status the row's state glyph
+unknown value reads None); a host that passes no grouping (the report's
+Defects tab) leaves it to the lane's own memory, which a pick writes and
+which dies with the lane's mount. The rail inside the scroller SHALL NOT
+render, and no session storage key SHALL hold the grouping on any host.
+Under Group by Status the row's state glyph
 SHALL drop, as today, while its state fact stays (the Open lane holds
 New and Open alike).
 
@@ -531,6 +533,15 @@ New and Open alike).
 
 - **THEN** the control reads "Group by: None" and the ungrouped list
   renders, and session storage holds no `tor.defects.groupBy:` key
+
+#### Scenario: a host with no grouping URL
+
+- **WHEN** the report's Defects tab mounts the lane with no `groupBy`
+  and the viewer picks Status in the Group by menu
+
+- **THEN** the rows render in their groups, the control reads "Group by:
+  Status", the report's URL carries no `group_by`, and session storage
+  holds no `tor.defects.groupBy:` key
 
 ### Requirement: The registry's head converges on the List's
 

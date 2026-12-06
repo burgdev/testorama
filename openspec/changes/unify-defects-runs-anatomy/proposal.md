@@ -151,8 +151,8 @@ on the answer.
   `registryRows.ts`, `DefectHeader.vue`, `DefectView.vue`,
   `DefectLifecycleTrack.vue`, `overview/{DefectsOverview,DefectBars}.vue`,
   `tabs/OverviewTab.vue`, `CustomPatternsSection.vue`,
-  `runs/{RunsSurface,RunsRow,RunsGroupHeader}.vue`, `PatternEditor.vue`
-  and `DismissSuggestionAsk.vue` (two copy strings);
+  `runs/{RunsSurface,RunsRow,RunsGroupHeader}.vue`, `PatternEditor.vue`,
+  `DismissSuggestionAsk.vue` and `KeyboardHelp.vue` (their copy strings);
   `web/src/views/TestRunReportView.vue` (the registry's second host, the
   report's Defects tab: read, edited only if the lane's props move it);
   `web/src/composables/{useDefectsRoute,useRegistryBulk}.ts` and the
@@ -177,7 +177,8 @@ on the answer.
   unknown grouping key). No delta in `testruns` or `api-*`: no wire
   field changes.
 - No migration, no server change: the three list endpoints page on
-  `offset` today (`limit`, `offset`, `page.total`); the 1440 baselines of
-  the `defects`, `report` and `cases` keyViews refresh with their diff
-  images, and the compact tiers are evidenced by the sweep and the
+  `offset` today (`limit`, `offset`, `page.total`); the 1440 baseline of
+  the `defects` keyView refreshes with its diff image (the `report`,
+  `cases` and `runs` keyViews pass unchanged where no pixel of theirs
+  moves), and the compact tiers are evidenced by the sweep and the
   survey's recipe.

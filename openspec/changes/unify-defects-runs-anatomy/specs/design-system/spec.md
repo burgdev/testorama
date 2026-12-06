@@ -149,6 +149,37 @@ declare `.tor-row-on` (the CSS arm stays reach-wide).
   and a note `<li>` carrying no `role="treeitem"` under a template
   inside the list passes
 
+### Requirement: TorFilterBar
+
+`ui/TorFilterBar.vue` SHALL render the filter rows in the order
+search, quick, status: the `search` slot (exactly one `TorFilter`) on
+a 32px row (`--tor-control-h`) with `--tor-filter-gap`, then the
+`quick` slot, then the `status` slot (`TorStatusCounts`). An empty slot
+SHALL render no row. Below 1024 the rows SHALL wrap per the filter
+geometry.
+The bar SHALL take `label`, the `role="search"` landmark's name, and in development SHALL echo L29 by counting the filter roots in its search slot and warning naming the law (ruled at the first landing).
+Under a coarse pointer the gap between the rows SHALL read
+`--tor-space-3` (12px), so two neighbouring rows' 44px hit bands over
+32px controls do not overlap (openspec unify-defects-runs-anatomy, M3).
+
+#### Scenario: The report's order
+
+- **WHEN** a Workspace renders its `TorFilterBar` with all three slots
+- **THEN** the search field is the first row under the pane head, the
+  quick chips the second, the counts the third
+
+#### Scenario: An empty status slot
+
+- **WHEN** a List renders a `TorFilterBar` with no `status` slot
+- **THEN** no counts row renders and the body follows the search row
+
+#### Scenario: Two hit bands on a touch screen
+
+- **WHEN** the bar renders its `quick` and `status` rows with `.tor-hit`
+  controls under a coarse pointer
+- **THEN** the rows sit 12px apart and no row's control has its hit
+  band covered by the next row's
+
 ## ADDED Requirements
 
 ### Requirement: TorSheet's title is the host's to give
