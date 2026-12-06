@@ -816,6 +816,21 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 	idOwner := sweepIDOwnerTable(s)
 	nameOwner := sweepNameOwnerTable(s)
 	bodies := sweepBodies(s)
+	// THE SPACE-ICON ROUTE's probe bundle (fix-triage-followups, design
+	// 3.2, S1): three spaces through the admin verbs, and the cast the
+	// route's own class probes with — the three above plus a foreign-org
+	// session (a user created through the API, then moved to the second
+	// org by direct SQL: bootBattEnv's three acts) and the anonymous leg.
+	// The derived and project classes keep their three principals; the
+	// cross-org twin of those is TestOrgsCrossOrgRouteSweep's.
+	icons := e.seedIconSpaces(t)
+	iconCast := []iconPrincipal{
+		{name: cast[0].name, token: cast[0].token, scoped: []string{sweepA}}, // the viewer key: read:* on sweep-a
+		{name: cast[1].name, token: cast[1].token, member: true},             // the editor session: an org member
+		{name: cast[2].name, token: cast[2].token, member: true},             // the project-admin session: an org member
+		{name: "foreign-org-session", token: e.foreignOrgSession(t)},
+		{name: "anonymous"},
+	}
 
 	// Every id that can appear in a body (for normalization) — both
 	// bundles' ids plus the miss shapes.
@@ -826,7 +841,7 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 		"res-sw-miss", "case-sw-miss", "usr-sw-miss", "sw-miss-kind", "sw-miss-key",
 		"id-sw-miss", "name-sw-miss", "sc-sw-miss", s.fingerprint, "fp-sw-miss", "dfc-sw-miss"}
 
-	derived, projectClass := 0, 0
+	derived, projectClass, iconProbes := 0, 0, 0
 	for _, pattern := range sweepMuxPatterns(t) {
 		pattern := pattern
 		if sweepSkipPatterns[pattern] {
@@ -1049,6 +1064,57 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 				}
 			})
 
+		case path == "/api/v1/spaces/{id}/icon":
+			// THE SPACE-ICON ROUTE (fix-triage-followups, design 3.2, S1 — the
+			// exemption it carried is gone): an ORG/SPACE-visibility surface
+			// outside the project plane this sweep's two classes walk. As the
+			// ghost answers, so answers every refused leg, byte for byte: for
+			// the scoped key the victim-member space, for the foreign-org
+			// session every org space, for every member the iconless space,
+			// anonymous every leg. No icon bytes on a refused leg. CONTROLS:
+			// every leg a principal may read answers 200 with the STORED
+			// bytes — the scoped key's member space, a member's.
+			iconProbes++
+			t.Run("icon "+pattern, func(t *testing.T) {
+				for _, c := range iconCast {
+					gs, gb := e.raw("GET", "/api/v1/spaces/spc-sw-miss/icon", c.token, "", nil)
+					gb = normIds(gb, allIds...)
+					// the ghost's own answer: the miss 404 for a principal, the
+					// pre-auth 401 for the anonymous leg (the auth demand precedes
+					// the handler; every anonymous leg must equal it)
+					wantGhost := http.StatusNotFound
+					if c.token == "" {
+						wantGhost = http.StatusUnauthorized
+					}
+					if gs != wantGhost {
+						t.Errorf("ICON GHOST: the unknown space answers %d, want %d (principal %s): %s", gs, wantGhost, c.name, truncateForSweep(gb, 120))
+					}
+					for _, sp := range icons.spaces() {
+						fs, fb := e.raw("GET", "/api/v1/spaces/"+sp.id+"/icon", c.token, "", nil)
+						if len(sp.icon) > 0 && fb == string(sp.icon) && !c.reads(sp) {
+							t.Errorf("ICON LEAK: %s served space %q's stored icon to %s, who may not read it", pattern, sp.name, c.name)
+							continue
+						}
+						if c.reads(sp) {
+							// the CONTROL: a readable space serves 200 with the stored bytes
+							if fs != http.StatusOK || fb != string(sp.icon) {
+								t.Errorf("ICON CONTROL DRIFT: %s must serve space %q to %s with the stored bytes (200), got %d: %s — the refused legs would be vacuous",
+									pattern, sp.name, c.name, fs, truncateForSweep(fb, 120))
+							}
+							continue
+						}
+						fb = normIds(fb, allIds...)
+						if fs != gs || fb != gb {
+							t.Errorf("ICON ORACLE: %s space %q refused = (%d, %s) but the ghost = (%d, %s) — a refused space must answer the unknown one byte-identically (principal %s)",
+								pattern, sp.name, fs, truncateForSweep(fb, 200), gs, truncateForSweep(gb, 200), c.name)
+						}
+						if strings.Contains(fb, "Sweep Icon") {
+							t.Errorf("ICON LEAK: %s space %q named itself to %s: %s", pattern, sp.name, c.name, truncateForSweep(fb, 200))
+						}
+					}
+				}
+			})
+
 		default:
 			// Mounted route outside the project plane with a derived ref
 			// we do not seed yet: FAIL the completeness property — the
@@ -1057,23 +1123,16 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 				!strings.HasPrefix(path, "/api/v1/me/") && !strings.HasPrefix(path, "/api/v1/auth/") &&
 				!strings.HasPrefix(path, "/api/v1/notifications") && !strings.HasPrefix(path, "/api/v1/plugins") &&
 				!strings.HasPrefix(path, "/api/v1/config/") && !strings.HasPrefix(path, "/api/v1/settings") &&
-				path != "/api/v1/query/suggest" && path != "/api/v1/trackers/{name}/webhook" &&
-				// the space icon bytes (6e370799): an ORG/SPACE-visibility route,
-				// outside the project plane this sweep walks. EXEMPT BY RULING
-				// (fix-server-battery-bound, the master's ruling 2026-12-05):
-				// its boundary is pinned in it_space_icons_test.go
-				// (TestSpaceIconPipeline: member 200; unknown space, cleared
-				// icon and scoped-outside key 404, by status only, the bodies
-				// unpinned). OWED: a probe class for this route (foreign and
-				// miss answered byte-identically), routed to the next fix-micro
-				// change; this exemption goes when it lands.
-				path != "/api/v1/spaces/{id}/icon" {
+				path != "/api/v1/query/suggest" && path != "/api/v1/trackers/{name}/webhook" {
 				t.Errorf("sweep incomplete: mounted param route %q has no probe class — extend the sweep", pattern)
 			}
 		}
 	}
 	if derived < 60 || projectClass < 60 {
 		t.Fatalf("sweep fired %d derived + %d project probes — the walk is broken", derived, projectClass)
+	}
+	if iconProbes != 1 {
+		t.Fatalf("the icon class fired %d times — the space-icon route left the sweep's walk", iconProbes)
 	}
 	// Control legs (review fix 7): the own-project twins answer 200 for
 	// the admin on the load-bearing reads — a shared 401/403/404 pair in

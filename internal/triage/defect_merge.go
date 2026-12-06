@@ -399,18 +399,24 @@ func (s *Service) repointCustomsTx(ctx context.Context, tx *sql.Tx, actor string
 // already-covered (the target's pair is unchanged). All still void the
 // source and detach its occurrences. An INVALID target refuses 409
 // before any write: nothing can ever attach to a voided defect.
-func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, intoID, note string, invalidate bool) (*DefectMergeResult, error) {
+func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, intoID, note string, invalidate bool) (out *DefectMergeResult, err error) {
 	if strings.TrimSpace(intoID) == "" {
 		return nil, badReq("into must name the surviving defect")
 	}
 	if intoID == sourceID {
 		return nil, badReq("a defect cannot merge into itself")
 	}
-	tx, err := s.db.Write.BeginTx(ctx, nil)
+	caller := ctx
+	tx, save, done, err := s.beginPatternSaveTx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	ctx = save // THE BUDGET (fix-triage-followups B1): the budgeted context from here to the commit
+	defer func() {
+		_ = tx.Rollback()
+		err = patternSaveErr(caller, save, err)
+		done()
+	}()
 	seq := ids.NewEventSequencer()
 	src, err := s.defectTxVis(ctx, tx, project, sourceID)
 	if err != nil {
@@ -566,6 +572,8 @@ func (s *Service) MergeDefects(ctx context.Context, actor, project, sourceID, in
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	done()
+	ctx = caller // the rows after the commit and the reloads ride the caller's context (B1)
 	s.auditReleasedClaims(ctx, actor, tgt.ID, broadened.releasedClaims)
 	s.auditf(ctx, actor, "defect.merge", "defect:"+tgt.ID, src.ID, map[string]any{
 		"source": src.ID, "broadened": reason == "", "detached": detached,

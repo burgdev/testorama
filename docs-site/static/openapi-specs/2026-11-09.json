@@ -18947,7 +18947,7 @@
         ]
       },
       "post": {
-        "description": "Author one tier-0 rule (the 2×2: ref + autoMerge on = attach directly; ref + off = suggestions on the target, the confirm gate; standalone = autoMerge is a 400 and matches attach to the pattern-born defect minted in the same transaction). Dedup: an identical active regex pair refuses 409 naming the existing pattern. The mandatory preview guard: a pattern matching \u003e10% of the project's failures refuses 409 with the preview payload until confirmBreadth arrives",
+        "description": "Author one tier-0 rule (the 2×2: ref + autoMerge on = attach directly; ref + off = suggestions on the target, the confirm gate; standalone = autoMerge is a 400 and matches attach to the pattern-born defect minted in the same transaction). Dedup: an identical active regex pair refuses 409 naming the existing pattern — on every engine, a lost race included. The mandatory preview guard: a pattern matching \u003e10% of the project's failures refuses 409 with the preview payload until confirmBreadth arrives. The save is bounded: past 60 s on the database its transaction rolls back and the verb answers 503 pattern-save-timeout (nothing changed; retry)",
         "parameters": [
           {
             "in": "path",
@@ -19159,7 +19159,7 @@
     },
     "/api/v1/projects/{project}/custom-patterns/{id}": {
       "delete": {
-        "description": "Remove the rule AND release what it routed: the target's routed occurrences detach and re-resolve through the ladder (computed first, then suggestions), their shape claims release, the gate clears when no other active replace custom targets the defect. A standalone's occurrences keep their links (the pattern-born defect lives on)",
+        "description": "Remove the rule AND release what it routed: the target's routed occurrences detach and re-resolve through the ladder (computed first, then suggestions), their shape claims release, the gate clears when no other active replace custom targets the defect. A standalone's occurrences keep their links (the pattern-born defect lives on). The save is bounded: past 60 s on the database its transaction rolls back and the verb answers 503 pattern-save-timeout (nothing changed; retry)",
         "parameters": [
           {
             "in": "path",
@@ -19266,7 +19266,7 @@
         ]
       },
       "patch": {
-        "description": "Edit a rule: a regex change re-matches the pattern's OWN world synchronously (non-matching occurrences detach and re-resolve, covered suggestions absorb — never a project-wide scan, the no-backfill default); a standalone's regex edit rehashes its pattern-born defect in the same transaction; mode/target/autoMerge changes maintain the no-resurrection gate; active=false releases what the pattern routed. The dedup and the breadth guard run on the new shape",
+        "description": "Edit a rule: a regex change re-matches the pattern's OWN world synchronously (non-matching occurrences detach and re-resolve, covered suggestions absorb — never a project-wide scan, the no-backfill default); a standalone's regex edit rehashes its pattern-born defect in the same transaction; mode/target/autoMerge changes maintain the no-resurrection gate; active=false releases what the pattern routed. The dedup and the breadth guard run on the new shape. The save is bounded: past 60 s on the database its transaction rolls back and the verb answers 503 pattern-save-timeout (nothing changed; retry)",
         "parameters": [
           {
             "in": "path",
@@ -19335,7 +19335,7 @@
     },
     "/api/v1/projects/{project}/custom-patterns/{id}/accept": {
       "post": {
-        "description": "Accept a plugin's proposed rule as its author (lifecycle accepted: created_by and accepted_by are the actor, proposed_by keeps the plugin). The body is the authoring body with every field optional: absent accepts the proposal exactly as proposed (standalone, auto-merge on); a present one carries the human's edits and runs the create path's whole law (the 2×2, the pair dedup 409, the exact breadth preview and its 409 with the preview payload). The key's other contents are revoked as superseded. 404 on an unknown or foreign id; 409 pattern-not-a-proposal on an authored or a revoked row",
+        "description": "Accept a plugin's proposed rule as its author (lifecycle accepted: created_by and accepted_by are the actor, proposed_by keeps the plugin). The body is the authoring body with every field optional: absent accepts the proposal exactly as proposed (standalone, auto-merge on); a present one carries the human's edits and runs the create path's whole law (the 2×2, the pair dedup 409 naming the holder on every engine, the exact breadth preview and its 409 with the preview payload). The key's other contents are revoked as superseded. 404 on an unknown or foreign id; 409 pattern-not-a-proposal on an authored or a revoked row. The save is bounded: past 60 s on the database its transaction rolls back and the verb answers 503 pattern-save-timeout (nothing changed; retry)",
         "parameters": [
           {
             "in": "path",
@@ -19565,7 +19565,7 @@
     },
     "/api/v1/projects/{project}/custom-patterns/{id}/revoke": {
       "post": {
-        "description": "End a plugin-origin rule (proposed, accepted or auto_merged) as a tombstone: lifecycle revoked, revoked_kind human, revoked_by the actor. A live rule releases what it routed and its open suggestions first (they stay open with their candidate cleared, never dismissed). The plugin's next spawn re-proposes the content and the booking changes nothing. 400 on an authored (human) rule, pattern-not-plugin-authored: delete it instead; a second revoke is a 200 no-op answering the row",
+        "description": "End a plugin-origin rule (proposed, accepted or auto_merged) as a tombstone: lifecycle revoked, revoked_kind human, revoked_by the actor. A live rule releases what it routed and its open suggestions first (they stay open with their candidate cleared, never dismissed). The plugin's next spawn re-proposes the content and the booking changes nothing. 400 on an authored (human) rule, pattern-not-plugin-authored: delete it instead; a second revoke is a 200 no-op answering the row. The save is bounded: past 60 s on the database its transaction rolls back and the verb answers 503 pattern-save-timeout (nothing changed; retry)",
         "parameters": [
           {
             "in": "path",
@@ -21546,7 +21546,7 @@
     },
     "/api/v1/projects/{project}/defects/{id}/merge": {
       "post": {
-        "description": "Atomic two-defect merge (the client's 3-call composition in ONE transaction: broaden target pattern → void source (no resurrection) → optional retire; opposite-wildcard unions void the source without broadening, reason rides the result). Non-broadened reasons: opposite-wildcards | target-patternless (a signature-less computed target has no pattern to broaden) | already-covered. An INVALID target refuses 409 — nothing can ever attach to a voided defect; re-open it first",
+        "description": "Atomic two-defect merge (the client's 3-call composition in ONE transaction: broaden target pattern → void source (no resurrection) → optional retire; opposite-wildcard unions void the source without broadening, reason rides the result). Non-broadened reasons: opposite-wildcards | target-patternless (a signature-less computed target has no pattern to broaden) | already-covered | pattern-conflict (the merged pair is another defect's active custom: the broaden skips, the merge holds — on every engine). An INVALID target refuses 409 — nothing can ever attach to a voided defect; re-open it first. The save is bounded: past 60 s on the database its transaction rolls back and the verb answers 503 pattern-save-timeout (nothing changed; retry)",
         "parameters": [
           {
             "in": "path",
@@ -21707,7 +21707,7 @@
     "/api/v1/projects/{project}/defects/{id}/pattern": {
       "delete": {
         "deprecated": true,
-        "description": "DEPRECATED (add-custom-patterns): delegates to the custom-pattern clear (every active pattern targeting this defect releases — occurrences re-resolve, claims release, the no-resurrection gate clears). Removed the release after",
+        "description": "DEPRECATED (add-custom-patterns): delegates to the custom-pattern clear (every active pattern targeting this defect releases — occurrences re-resolve, claims release, the no-resurrection gate clears). Removed the release after. The save is bounded: past 60 s on the database its transaction rolls back and the verb answers 503 pattern-save-timeout (nothing changed; retry)",
         "parameters": [
           {
             "in": "path",
@@ -21775,7 +21775,7 @@
       },
       "put": {
         "deprecated": true,
-        "description": "DEPRECATED (add-custom-patterns): delegates to a custom-pattern upsert with this defect as the reference (replace mode, auto-merge on) — the two stores are identical since the migration. Removed the release after; author patterns at /custom-patterns",
+        "description": "DEPRECATED (add-custom-patterns): delegates to a custom-pattern upsert with this defect as the reference (replace mode, auto-merge on) — the two stores are identical since the migration. Removed the release after; author patterns at /custom-patterns. The save is bounded: past 60 s on the database its transaction rolls back and the verb answers 503 pattern-save-timeout (nothing changed; retry)",
         "parameters": [
           {
             "in": "path",

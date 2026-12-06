@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"time"
 
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ids"
@@ -86,9 +87,23 @@ type AuditEntry struct {
 	Org string
 }
 
+// auditWriteBudget bounds each audit row's write on the caller's context
+// (fix-triage-followups, design 2, B2): the writer stays best-effort, so
+// a starved write pool — every connection held elsewhere, on SQLite the
+// one writer inside a save's transaction — is given up on within the
+// budget instead of pinning the request until the client does. A write
+// the pool can serve is not cut (SQLite's own busy_timeout sits inside
+// the same order); the context's values stay. A package variable, as the
+// triage's patternSaveBudget, so the pin can shorten it.
+var auditWriteBudget = 30 * time.Second
+
 // Record appends the entry (never returns an error — best effort). The
 // metric counts the audited ACTION (spec 11) even when the row write
 // fails — the action happened; the failed write is already loudly logged.
+// The row write runs under auditWriteBudget (B2): the failure law is the
+// same one — the row is logged `audit: write failed` with the action
+// named — and the audited operation is neither failed nor pinned by the
+// wait.
 func (a *AuditWriter) Record(ctx context.Context, e AuditEntry) {
 	a.metrics.AuditAction(e.Action)
 	org := e.Org
@@ -103,7 +118,9 @@ func (a *AuditWriter) Record(ctx context.Context, e AuditEntry) {
 		// rows carry their org above).
 		org = model.DefaultOrgID
 	}
-	err := a.w.InsertAudit(ctx, dbqueries.InsertAuditParams{
+	wctx, cancel := context.WithTimeout(ctx, auditWriteBudget)
+	defer cancel()
+	err := a.w.InsertAudit(wctx, dbqueries.InsertAuditParams{
 		ID: ids.New(), OrgID: org, Actor: e.Actor, Action: e.Action, Target: e.Target,
 		OldValue: boundJSON(e.Before), NewValue: boundJSON(e.After),
 		SourceIp: e.SourceIP, CreatedAt: a.nextMs(),

@@ -46,7 +46,7 @@ type PatternOverrideResult struct {
 // the synchronous narrowing/absorb pass runs over the defect's OWN
 // world. The prior project-wide re-triage kick is RETIRED (the
 // no-backfill default; the optional job is the pattern editor's).
-func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defectID, messageRe, traceRe, note string) (*PatternOverrideResult, error) {
+func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defectID, messageRe, traceRe, note string) (out *PatternOverrideResult, err error) {
 	if messageRe == "" && traceRe == "" {
 		return nil, badReq("a pattern override needs at least one non-empty regex (message or trace)")
 	}
@@ -58,11 +58,17 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 			return nil, badReq("override %s regex does not compile: %v", name, err)
 		}
 	}
-	tx, err := s.db.Write.BeginTx(ctx, nil)
+	caller := ctx
+	tx, save, done, err := s.beginPatternSaveTx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	ctx = save // THE BUDGET (fix-triage-followups B1): the budgeted context from here to the commit
+	defer func() {
+		_ = tx.Rollback()
+		err = patternSaveErr(caller, save, err)
+		done()
+	}()
 	seq := ids.NewEventSequencer()
 	d, err := s.defectTxVis(ctx, tx, project, defectID)
 	if err != nil {
@@ -86,6 +92,8 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	done()
+	ctx = caller // the rows after the commit and the reload ride the caller's context (B1)
 	s.auditReleasedClaims(ctx, actor, d.ID, applied.releasedClaims)
 	s.auditf(ctx, actor, "defect.pattern_override", "defect:"+d.ID,
 		map[string]any{"matchSource": d.MatchSource}, map[string]any{
@@ -135,10 +143,25 @@ func (s *Service) upsertDefectCustomTx(ctx context.Context, tx *sql.Tx, seq *ids
 		} else if dup != "" {
 			return out, conflict("an active custom pattern with this regex pair already exists (%s)", dup)
 		}
-		if _, err := tx.ExecContext(ctx, s.db.Rebind(
-			`UPDATE custom_patterns SET message_re = ?, trace_re = ?, mode = 'replace', updated_at = ? WHERE id = ?`),
-			messageRe, traceRe, now, pid); err != nil {
-			return out, fmt.Errorf("update custom pattern: %w", err)
+		// THE LOCK ORDER (fix-triage-followups, design 1.2): the defect's
+		// row — the one this branch writes below (the gate, the narrowing) —
+		// before the pattern row, the live attach's own order.
+		if err := s.lockDefectRowsTx(ctx, tx, d.ID); err != nil {
+			return out, err
+		}
+		// under the savepoint (design 5, R2): a lost race for the pair is
+		// the dedup 409 on both engines, the transaction still usable
+		conflictErr, werr := s.patternRowWriteTx(ctx, tx, d.ProjectID, messageRe, traceRe, pid, func() error {
+			_, ierr := tx.ExecContext(ctx, s.db.Rebind(
+				`UPDATE custom_patterns SET message_re = ?, trace_re = ?, mode = 'replace', updated_at = ? WHERE id = ?`),
+				messageRe, traceRe, now, pid)
+			return ierr
+		})
+		if conflictErr != nil {
+			return out, conflictErr
+		}
+		if werr != nil {
+			return out, fmt.Errorf("update custom pattern: %w", werr)
 		}
 		// REVIEW FIX 9: the delegated PUT is REPLACE by law ("the pair
 		// REPLACES the defect's computed fingerprint exactly as before") —
@@ -171,12 +194,21 @@ func (s *Service) upsertDefectCustomTx(ctx context.Context, tx *sql.Tx, seq *ids
 		return out, conflict("an active custom pattern with this regex pair already exists (%s)", dup)
 	}
 	pid := model.NewID(model.PrefixPattern)
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO custom_patterns (id, project_id, message_re, trace_re, target_defect_id,
+	// under the savepoint (design 5, R2): a lost race for the pair is the
+	// dedup 409 on both engines, the transaction still usable
+	conflictErr, werr := s.patternRowWriteTx(ctx, tx, d.ProjectID, messageRe, traceRe, "", func() error {
+		_, ierr := tx.ExecContext(ctx, s.db.Rebind(
+			`INSERT INTO custom_patterns (id, project_id, message_re, trace_re, target_defect_id,
 		     priority, mode, auto_merge, created_by, created_at, updated_at, active)
 		 VALUES (?, ?, ?, ?, ?, 0, 'replace', 1, ?, ?, ?, 1)`),
-		pid, d.ProjectID, messageRe, traceRe, d.ID, actor, now, now); err != nil {
-		return out, fmt.Errorf("create custom pattern: %w", err)
+			pid, d.ProjectID, messageRe, traceRe, d.ID, actor, now, now)
+		return ierr
+	})
+	if conflictErr != nil {
+		return out, conflictErr
+	}
+	if werr != nil {
+		return out, fmt.Errorf("create custom pattern: %w", werr)
 	}
 	if err := emit(ctx, tx, s.db.Rebind, seq, EventDefectUpdated, d.ProjectID, "", actor, map[string]any{
 		"defectId": d.ID, "change": "pattern-override", "matchSource": MatchOverride,
@@ -224,12 +256,18 @@ func (s *Service) defectCustomIDsTx(ctx context.Context, tx *sql.Tx, project, de
 // ladder, their shape claims release, and the no-resurrection gate
 // clears when no other active replace custom targets the defect
 // (computed fingerprint matching resumes).
-func (s *Service) ClearPatternOverride(ctx context.Context, actor, project, defectID, note string) (*Defect, error) {
-	tx, err := s.db.Write.BeginTx(ctx, nil)
+func (s *Service) ClearPatternOverride(ctx context.Context, actor, project, defectID, note string) (out *Defect, err error) {
+	caller := ctx
+	tx, save, done, err := s.beginPatternSaveTx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	ctx = save // THE BUDGET (fix-triage-followups B1): the budgeted context from here to the commit
+	defer func() {
+		_ = tx.Rollback()
+		err = patternSaveErr(caller, save, err)
+		done()
+	}()
 	seq := ids.NewEventSequencer()
 	d, err := s.defectTxVis(ctx, tx, project, defectID)
 	if err != nil {
@@ -240,6 +278,12 @@ func (s *Service) ClearPatternOverride(ctx context.Context, actor, project, defe
 	}
 	pids, err := s.defectCustomIDsTx(ctx, tx, project, defectID)
 	if err != nil {
+		return nil, err
+	}
+	// THE LOCK ORDER (fix-triage-followups, design 1.2): the defect's row,
+	// once, before the first delete — the release and the gate's clear
+	// below write it — ahead of every pattern row, the live attach's order.
+	if err := s.lockDefectRowsTx(ctx, tx, defectID); err != nil {
 		return nil, err
 	}
 	detached, released := 0, 0
@@ -272,6 +316,8 @@ func (s *Service) ClearPatternOverride(ctx context.Context, actor, project, defe
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	done()
+	ctx = caller // the row after the commit and the reload ride the caller's context (B1)
 	s.auditf(ctx, actor, "defect.pattern_override.clear", "defect:"+d.ID,
 		map[string]any{"matchSource": MatchOverride}, map[string]any{
 			"matchSource": MatchComputed, "detached": detached, "released": released})

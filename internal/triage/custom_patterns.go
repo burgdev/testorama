@@ -336,7 +336,7 @@ func (s *Service) resolveCustomPatternShape(ctx context.Context, q queryer, proj
 
 // CreateCustomPattern authors one tier-0 rule (the 2×2 lives in
 // resolveCustomPatternShape, shared with the accept).
-func (s *Service) CreateCustomPattern(ctx context.Context, actor, project string, in CustomPatternInput) (*CustomPattern, error) {
+func (s *Service) CreateCustomPattern(ctx context.Context, actor, project string, in CustomPatternInput) (out *CustomPattern, err error) {
 	// The pair law first (a bad regex is a 400 before the project gate's
 	// 404: the body is judged before the address).
 	messageRe, traceRe := "", ""
@@ -367,11 +367,17 @@ func (s *Service) CreateCustomPattern(ctx context.Context, actor, project string
 	}
 	messageRe, traceRe, mode, autoMerge, target, priority := shape.messageRe, shape.traceRe, shape.mode, shape.autoMerge, shape.target, shape.priority
 
-	tx, err := s.db.Write.BeginTx(ctx, nil)
+	caller := ctx
+	tx, save, done, err := s.beginPatternSaveTx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	ctx = save // THE BUDGET (fix-triage-followups B1): the budgeted context from here to the commit
+	defer func() {
+		_ = tx.Rollback()
+		err = patternSaveErr(caller, save, err)
+		done()
+	}()
 	seq := ids.NewEventSequencer()
 	now := nowMillis()
 	id := model.NewID(model.PrefixPattern)
@@ -393,21 +399,27 @@ func (s *Service) CreateCustomPattern(ctx context.Context, actor, project string
 			return nil, conflict("the pattern-born defect is voided") // unreachable with reactivate true
 		}
 	}
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO custom_patterns (id, project_id, message_re, trace_re, target_defect_id,
+	// under the savepoint (fix-triage-followups, design 5, R2): REVIEW
+	// FIX 11's race — a concurrent create that won the pair between the
+	// read pool's advisory probe and the INSERT — answers the honest 409
+	// on BOTH engines, naming the winner; before, only SQLite's text was
+	// recognised (Postgres: the raw 500) and the re-probe ran inside the
+	// transaction Postgres had just aborted. A create needs no lock
+	// order: its row is invisible until the commit, so no live attach
+	// waits for it (design 1.1, lawful by order).
+	conflictErr, werr := s.patternRowWriteTx(ctx, tx, project, messageRe, traceRe, "", func() error {
+		_, ierr := tx.ExecContext(ctx, s.db.Rebind(
+			`INSERT INTO custom_patterns (id, project_id, message_re, trace_re, target_defect_id,
 		     priority, mode, auto_merge, created_by, created_at, updated_at, active)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`),
-		id, project, messageRe, traceRe, targetID, priority, mode, boolToInt(autoMerge), actor, now, now); err != nil {
-		// REVIEW FIX 11 (the dedup race): the read-plane dup probe is
-		// advisory — a concurrent create that won the pair between probe
-		// and INSERT surfaces here as the index's own violation. Map it to
-		// the same honest 409 (naming the winner), never a raw 500.
-		if isUniqueViolation(err) {
-			if dup, derr := s.dupActivePatternTx(ctx, tx, project, messageRe, traceRe, ""); derr == nil && dup != "" {
-				return nil, conflict("an active custom pattern with this regex pair already exists (%s)", dup)
-			}
-		}
-		return nil, fmt.Errorf("create custom pattern: %w", err)
+			id, project, messageRe, traceRe, targetID, priority, mode, boolToInt(autoMerge), actor, now, now)
+		return ierr
+	})
+	if conflictErr != nil {
+		return nil, conflictErr
+	}
+	if werr != nil {
+		return nil, fmt.Errorf("create custom pattern: %w", werr)
 	}
 	// THE NO-RESURRECTION GATE (r3 spot 1): a replace-mode custom with
 	// a ref abandons the target's own computed shape — set on create;
@@ -440,6 +452,8 @@ func (s *Service) CreateCustomPattern(ctx context.Context, actor, project string
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	done()
+	ctx = caller // the rows after the commit and the reload ride the caller's context (B1)
 	s.auditReleasedClaims(ctx, actor, target, applied.releasedClaims)
 	s.auditf(ctx, actor, "pattern.create", "pattern:"+id, nil, map[string]any{
 		"messageRe": messageRe, "traceRe": traceRe, "targetDefectId": target,
@@ -868,12 +882,18 @@ func (s *Service) auditReleasedClaims(ctx context.Context, actor, defectID strin
 // changes maintain the no-resurrection gate; deactivation releases.
 // NEVER a project-wide rescan (the no-backfill default — the optional
 // job is custom_backfill.go's).
-func (s *Service) UpdateCustomPattern(ctx context.Context, actor, project, id string, in CustomPatternInput) (*CustomPattern, error) {
-	tx, err := s.db.Write.BeginTx(ctx, nil)
+func (s *Service) UpdateCustomPattern(ctx context.Context, actor, project, id string, in CustomPatternInput) (out *CustomPattern, err error) {
+	caller := ctx
+	tx, save, done, err := s.beginPatternSaveTx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	ctx = save // THE BUDGET (fix-triage-followups B1): the budgeted context from here to the commit
+	defer func() {
+		_ = tx.Rollback()
+		err = patternSaveErr(caller, save, err)
+		done()
+	}()
 	seq := ids.NewEventSequencer()
 	old, err := s.customPatternTx(ctx, tx, project, id)
 	if err != nil {
@@ -885,6 +905,8 @@ func (s *Service) UpdateCustomPattern(ctx context.Context, actor, project, id st
 	// This transaction has written nothing; the write pool is the single
 	// serialized writer, so it is released BEFORE the accept opens its
 	// own (a second BeginTx on the held connection would wait forever).
+	// The accept takes its own budget, on the CALLER's context (B1: the
+	// adoption's answer is the accept's, never this save's 503).
 	// A proposed or revoked row is not editable: accept it (the accept
 	// body carries the edits). Authored and accepted rows: today's path.
 	switch old.Lifecycle {
@@ -892,6 +914,8 @@ func (s *Service) UpdateCustomPattern(ctx context.Context, actor, project, id st
 		if err := tx.Rollback(); err != nil {
 			return nil, err
 		}
+		done()
+		ctx = caller
 		return s.AcceptPluginRule(ctx, actor, project, id, in)
 	case LifecycleProposed, LifecycleRevoked:
 		return nil, patternNotAProposal(id, old.Lifecycle)
@@ -993,25 +1017,37 @@ func (s *Service) UpdateCustomPattern(ctx context.Context, actor, project, id st
 	// the Tx, whose tier 0 reads the customs; written first, it reads the
 	// EDITED row (pair, target, mode, auto_merge, active), never the old
 	// pair that would re-attach the split-off occurrence.
+	//
+	// THE LOCK ORDER (fix-triage-followups, design 1.2): the old target's
+	// row and the new target's — the two defects the gate upkeep and the
+	// release below write — are locked BEFORE the pattern row, the live
+	// attach's own order (it locks the defect, bumps the pattern last).
+	// The standalone rehash above is a defect write BEFORE the row:
+	// lawful without the helper.
+	if err := s.lockDefectRowsTx(ctx, tx, old.TargetDefectID, target); err != nil {
+		return nil, err
+	}
 	now := nowMillis()
 	var targetID any
 	if target != "" {
 		targetID = target
 	}
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(
-		`UPDATE custom_patterns SET message_re = ?, trace_re = ?, target_defect_id = ?,
+	// under the savepoint (design 5, R2): REVIEW FIX 11's race (a
+	// reactivation or a concurrent pair change that won the unique index
+	// between the probe and the UPDATE) is the honest 409 on both engines
+	conflictErr, werr := s.patternRowWriteTx(ctx, tx, project, messageRe, traceRe, id, func() error {
+		_, ierr := tx.ExecContext(ctx, s.db.Rebind(
+			`UPDATE custom_patterns SET message_re = ?, trace_re = ?, target_defect_id = ?,
 		     priority = ?, mode = ?, auto_merge = ?, active = ?, updated_at = ?
 		 WHERE id = ? AND project_id = ?`),
-		messageRe, traceRe, targetID, priority, mode, boolToInt(autoMerge), boolToInt(active), now, id, project); err != nil {
-		// REVIEW FIX 11 (reactivation + concurrent edits): a reactivation
-		// or concurrent pair change that won the unique index between
-		// probe and UPDATE surfaces here — map it to the honest 409.
-		if isUniqueViolation(err) {
-			if dup, derr := s.dupActivePatternTx(ctx, tx, project, messageRe, traceRe, id); derr == nil && dup != "" {
-				return nil, conflict("an active custom pattern with this regex pair already exists (%s)", dup)
-			}
-		}
-		return nil, fmt.Errorf("update custom pattern: %w", err)
+			messageRe, traceRe, targetID, priority, mode, boolToInt(autoMerge), boolToInt(active), now, id, project)
+		return ierr
+	})
+	if conflictErr != nil {
+		return nil, conflictErr
+	}
+	if werr != nil {
+		return nil, fmt.Errorf("update custom pattern: %w", werr)
 	}
 	// A ref'd regex change re-matches the (possibly new) target's own
 	// world synchronously — ONLY for replace customs (review fix 5: a
@@ -1065,6 +1101,8 @@ func (s *Service) UpdateCustomPattern(ctx context.Context, actor, project, id st
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	done()
+	ctx = caller // the rows after the commit and the reload ride the caller's context (B1)
 	s.auditReleasedClaims(ctx, actor, target, applied.releasedClaims)
 	s.auditf(ctx, actor, "pattern.update", "pattern:"+id, old.CustomPattern, map[string]any{
 		"messageRe": messageRe, "traceRe": traceRe, "targetDefectId": target,
@@ -1274,15 +1312,27 @@ func (s *Service) applyCustomNarrowingTx(ctx context.Context, tx *sql.Tx, seq *i
 // history, not stolen claims; the defect lives on, closed to new
 // matches). The no-resurrection gate clears when no other active
 // replace custom targets the defect. NEVER a project-wide scan.
-func (s *Service) DeleteCustomPattern(ctx context.Context, actor, project, id string) error {
-	tx, err := s.db.Write.BeginTx(ctx, nil)
+func (s *Service) DeleteCustomPattern(ctx context.Context, actor, project, id string) (err error) {
+	caller := ctx
+	tx, save, done, err := s.beginPatternSaveTx(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
+	ctx = save // THE BUDGET (fix-triage-followups B1): the budgeted context from here to the commit
+	defer func() {
+		_ = tx.Rollback()
+		err = patternSaveErr(caller, save, err)
+		done()
+	}()
 	seq := ids.NewEventSequencer()
 	old, err := s.customPatternTx(ctx, tx, project, id)
 	if err != nil {
+		return err
+	}
+	// THE LOCK ORDER (fix-triage-followups, design 1.2): the old target's
+	// row — the release below writes it — before the pattern row, the
+	// live attach's own order (it locks the defect, bumps the pattern last).
+	if err := s.lockDefectRowsTx(ctx, tx, old.TargetDefectID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(
@@ -1296,6 +1346,8 @@ func (s *Service) DeleteCustomPattern(ctx context.Context, actor, project, id st
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	done()
+	ctx = caller // the row after the commit rides the caller's context (B1)
 	s.auditf(ctx, actor, "pattern.delete", "pattern:"+id, old.CustomPattern, map[string]any{
 		"detached": applied.detached, "released": applied.released,
 	})

@@ -683,12 +683,18 @@ func patternNotAProposal(id, lifecycle string) *ingest.APIError {
 // commit. 404 on a foreign id; 409 pattern-not-a-proposal on an
 // authored or revoked row; an accepted row is a human's already — the
 // verb on it is the edit (PATCH's path).
-func (s *Service) AcceptPluginRule(ctx context.Context, actor, project, id string, in CustomPatternInput) (*CustomPattern, error) {
-	tx, err := s.db.Write.BeginTx(ctx, nil)
+func (s *Service) AcceptPluginRule(ctx context.Context, actor, project, id string, in CustomPatternInput) (out *CustomPattern, err error) {
+	caller := ctx
+	tx, save, done, err := s.beginPatternSaveTx(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	ctx = save // THE BUDGET (fix-triage-followups B1): the budgeted context from here to the commit
+	defer func() {
+		_ = tx.Rollback()
+		err = patternSaveErr(caller, save, err)
+		done()
+	}()
 	old, err := s.customPatternTx(ctx, tx, project, id)
 	if err != nil {
 		return nil, err
@@ -699,17 +705,23 @@ func (s *Service) AcceptPluginRule(ctx context.Context, actor, project, id strin
 	case LifecycleAccepted:
 		// a human's row already: the verb is its edit (today's path).
 		// The write pool is the single serialized writer, so this
-		// transaction is released before the edit opens its own.
+		// transaction is released before the edit opens its own — which
+		// takes its own budget on the CALLER's context (B1).
 		if err := tx.Rollback(); err != nil {
 			return nil, err
 		}
+		done()
+		ctx = caller
 		return s.UpdateCustomPattern(ctx, actor, project, id, in)
 	}
-	return s.acceptPluginRuleTx(ctx, tx, actor, project, id, in, old)
+	return s.acceptPluginRuleTx(ctx, caller, tx, actor, project, id, in, old)
 }
 
 // acceptPluginRuleTx is the accept's body on the caller's open
-// transaction (the verb's accept and the edit's adoption share it). THE
+// transaction (the verb's accept and the edit's adoption share it). ctx
+// is the save's budgeted context (every statement to the commit); caller
+// is the verb's own context, the one the rows after the commit ride (B1).
+// THE
 // FINAL SHAPE comes from the create path's law run once for both paths
 // (resolveCustomPatternShape; the code review of record, item 2: this
 // second copy had drifted — its dedup ran only on a moved pair, its
@@ -722,7 +734,7 @@ func (s *Service) AcceptPluginRule(ctx context.Context, actor, project, id strin
 // another rule's — a deleted rule's survivor, a revoked sibling's) and
 // the mint on the final pair reuses or mints; an `auto_merged` row
 // owned one and rehashes it as the edit always did.
-func (s *Service) acceptPluginRuleTx(ctx context.Context, tx *sql.Tx, actor, project, id string, in CustomPatternInput, old *customPatternRow) (*CustomPattern, error) {
+func (s *Service) acceptPluginRuleTx(ctx, caller context.Context, tx *sql.Tx, actor, project, id string, in CustomPatternInput, old *customPatternRow) (*CustomPattern, error) {
 	seq := ids.NewEventSequencer()
 	q := s.pluginRuleQueries(tx)
 	org, err := s.projectOrgTx(ctx, tx, project)
@@ -752,17 +764,45 @@ func (s *Service) acceptPluginRuleTx(ctx context.Context, tx *sql.Tx, actor, pro
 	if shape.target != "" {
 		targetID = &shape.target
 	}
+	// THE LOCK ORDER (fix-triage-followups, design 1.2): the target when
+	// ref'd, and the old pair's pattern-born defect when an auto_merged
+	// standalone is rehashed below (the row rehashPatternBornTx resolves and
+	// writes AFTER the compare-and-set) — before the pattern row, the live
+	// attach's own order. A `proposed` row never owned a pattern-born
+	// defect: nothing to lock on that side.
+	bornID := ""
+	if shape.regexChanged && old.Lifecycle == LifecycleAutoMerged && shape.target == "" {
+		if bornID, err = s.pluginRuleDefectIDTx(ctx, tx, project, old.MessageRe, old.TraceRe, old.TargetDefectID); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.lockDefectRowsTx(ctx, tx, shape.target, bornID); err != nil {
+		return nil, err
+	}
 	// (1) THE LIFECYCLE LEAVES THE FENCE WITH THE WHOLE FINAL SHAPE, IN ONE
 	// STATEMENT (A8): the human becomes created_by AND accepted_by; the
 	// pair, the target, the priority, the mode, the flag and active land
 	// with the lifecycle, so no reader ever sees an accepted row on the
 	// proposal's pair and the CHECK passes on the result row.
-	if n, err := q.AcceptPluginRuleShaped(ctx, dbqueries.AcceptPluginRuleShapedParams{
-		Active: int64(boolToInt(active)), CreatedBy: actor, AcceptedBy: actor, AcceptedAt: &now,
-		MessageRe: shape.messageRe, TraceRe: shape.traceRe, TargetDefectID: targetID, Priority: int64(shape.priority),
-		Mode: shape.mode, AutoMerge: int64(boolToInt(shape.autoMerge)), UpdatedAt: now, ProjectID: project, ID: id}); err != nil {
-		return nil, fmt.Errorf("accept plugin rule: %w", err)
-	} else if n != 1 {
+	// Under the savepoint (design 5, R2): the final pair's race for the
+	// active-pair index is the dedup 409 on both engines, naming the
+	// holder; before, this verb mapped nothing (Postgres: the raw 500).
+	var n int64
+	conflictErr, werr := s.patternRowWriteTx(ctx, tx, project, shape.messageRe, shape.traceRe, id, func() error {
+		var ierr error
+		n, ierr = q.AcceptPluginRuleShaped(ctx, dbqueries.AcceptPluginRuleShapedParams{
+			Active: int64(boolToInt(active)), CreatedBy: actor, AcceptedBy: actor, AcceptedAt: &now,
+			MessageRe: shape.messageRe, TraceRe: shape.traceRe, TargetDefectID: targetID, Priority: int64(shape.priority),
+			Mode: shape.mode, AutoMerge: int64(boolToInt(shape.autoMerge)), UpdatedAt: now, ProjectID: project, ID: id})
+		return ierr
+	})
+	if conflictErr != nil {
+		return nil, conflictErr
+	}
+	if werr != nil {
+		return nil, fmt.Errorf("accept plugin rule: %w", werr)
+	}
+	if n != 1 {
 		return nil, patternNotAProposal(id, "no longer a proposal")
 	}
 	// The defect an auto_merged row switched off RELEASES (block 3), taken
@@ -832,6 +872,7 @@ func (s *Service) acceptPluginRuleTx(ctx context.Context, tx *sql.Tx, actor, pro
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	ctx = caller // the rows after the commit and the reload ride the caller's context (B1)
 	s.auditReleasedClaims(ctx, actor, shape.target, applied.releasedClaims)
 	s.auditf(ctx, actor, "pattern.accept", "pattern:"+id, old.CustomPattern, map[string]any{
 		"messageRe": shape.messageRe, "traceRe": shape.traceRe, "targetDefectId": shape.target,
@@ -851,12 +892,18 @@ func (s *Service) acceptPluginRuleTx(ctx context.Context, tx *sql.Tx, actor, pro
 // 400 pattern-not-plugin-authored on an authored row; a second revoke
 // is a no-op. A revoked content is a tombstone: the plugin's next
 // spawn re-proposes it and the booking changes nothing.
-func (s *Service) RevokePluginRule(ctx context.Context, actor, project, id, note string) error {
-	tx, err := s.db.Write.BeginTx(ctx, nil)
+func (s *Service) RevokePluginRule(ctx context.Context, actor, project, id, note string) (err error) {
+	caller := ctx
+	tx, save, done, err := s.beginPatternSaveTx(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
+	ctx = save // THE BUDGET (fix-triage-followups B1): the budgeted context from here to the commit
+	defer func() {
+		_ = tx.Rollback()
+		err = patternSaveErr(caller, save, err)
+		done()
+	}()
 	seq := ids.NewEventSequencer()
 	q := s.pluginRuleQueries(tx)
 	old, err := s.customPatternTx(ctx, tx, project, id)
@@ -871,6 +918,20 @@ func (s *Service) RevokePluginRule(ctx context.Context, actor, project, id, note
 	if old.Lifecycle == LifecycleRevoked {
 		return nil // a second revoke is a no-op
 	}
+	// THE LOCK ORDER (fix-triage-followups, design 1.2): the target when
+	// ref'd, else the pattern-born defect (pluginRuleDefectIDTx's answer),
+	// BEFORE the revoke's release and its compare-and-set (the pattern-row
+	// write). An active standalone writes no defect first (releaseCustomTx
+	// returns), so without this lock the revoke's pattern-row write would
+	// precede its suggestion release while a live attach holds (defect,
+	// suggestion) and waits for the pattern: the two now meet on the defect.
+	defectID, err := s.pluginRuleDefectIDTx(ctx, tx, project, old.MessageRe, old.TraceRe, old.TargetDefectID)
+	if err != nil {
+		return err
+	}
+	if err := s.lockDefectRowsTx(ctx, tx, defectID); err != nil {
+		return err
+	}
 	if old.Active {
 		if _, err := s.releaseCustomTx(ctx, tx, seq, actor, old); err != nil {
 			return err
@@ -882,16 +943,14 @@ func (s *Service) RevokePluginRule(ctx context.Context, actor, project, id, note
 	} else if n != 1 {
 		return nil // moved on under us (a raced revoke): nothing to do
 	}
-	defectID, err := s.pluginRuleDefectIDTx(ctx, tx, project, old.MessageRe, old.TraceRe, old.TargetDefectID)
-	if err != nil {
-		return err
-	}
 	if err := s.releasePluginRuleSuggestionsTx(ctx, q, project, []string{defectID}); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	done()
+	ctx = caller // the row after the commit rides the caller's context (B1)
 	s.auditf(ctx, actor, "pattern.revoke", "pattern:"+id, old.CustomPattern, map[string]any{
 		"lifecycle": LifecycleRevoked, "revokedKind": RevokedKindHuman, "note": note})
 	return nil

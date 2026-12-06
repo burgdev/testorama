@@ -42,3 +42,7 @@ versioned; the audit recipe is for contributors to the web UI.
   transaction touches that pool again (an audit writer included), so
   audit rows follow the commit, never precede it; a failed audit row
   is logged and never undoes the save it records.
+- **Audit writes are bounded**: the audit writer gives a row write 30 s
+  on the caller's context; a write the pool cannot serve in that budget
+  is given up and logged (`audit: write failed`, the action named), so
+  a starved pool never pins the request. The audited operation stands.

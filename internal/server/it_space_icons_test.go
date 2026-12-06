@@ -268,29 +268,41 @@ func TestSpaceIconPipeline(t *testing.T) {
 	if st, _, _ := e.iconRaw("GET", servePath, memberTok, "", nil); st != http.StatusOK {
 		t.Errorf("org member icon read: %d, want 200", st)
 	}
+	// THE NO-ORACLE 404s, BYTE FOR BYTE (fix-triage-followups, design
+	// 3.2): the unknown space is the ghost every refusal must equal —
+	// status AND bytes (a refusal that named the space, or answered a
+	// 403, would classify the id). The unknown-space answer is taken
+	// here, before the scoped-outside and cleared-icon legs compare to it.
+	stG, _, ghostBody := e.iconRaw("GET", "/api/v1/spaces/spc-miss/icon", sweepAdminToken, "", nil)
+	if stG != http.StatusNotFound {
+		t.Fatalf("unknown space icon: %d, want 404", stG)
+	}
+	if len(ghostBody) == 0 || !strings.Contains(string(ghostBody), "no such icon") {
+		t.Fatalf("the ghost's 404 must be the one miss body: %q", ghostBody)
+	}
 	// a project-scoped key OUTSIDE the space: the honest 404
 	if st, body := e.admin("POST", "/api/v1/admin/keys", map[string]any{
 		"name": "icon-scoped-out", "scopes": []string{"projects:read"}, "projects": []string{"other-proj"}}); st != http.StatusCreated {
 		t.Fatalf("scoped key: %d %v", st, body)
 	} else {
 		scopedTok, _ := body["token"].(string)
-		if st, _, _ := e.iconRaw("GET", servePath, scopedTok, "", nil); st != http.StatusNotFound {
-			t.Errorf("scoped-outside key icon read: %d, want 404", st)
+		st, _, outBody := e.iconRaw("GET", servePath, scopedTok, "", nil)
+		if st != stG || string(outBody) != string(ghostBody) {
+			t.Errorf("scoped-outside key icon read: (%d, %q), want the ghost's byte-identical 404 (%d, %q)", st, outBody, stG, ghostBody)
+		}
+		if string(outBody) == string(fresh) {
+			t.Errorf("scoped-outside key icon read: served the stored icon to a key outside the space")
 		}
 	}
-	// unknown space and iconless space answer the byte-identical 404
-	stA, _, bodyA := e.iconRaw("GET", "/api/v1/spaces/spc-miss/icon", sweepAdminToken, "", nil)
-	if stA != http.StatusNotFound {
-		t.Errorf("unknown space icon: %d, want 404", stA)
-	}
-	_ = bodyA
 
 	// ── 6. clear: the letter fallback's server side ─────────────────────
 	if st, _, _ := e.iconRaw("DELETE", iconPath, sweepAdminToken, "", nil); st != http.StatusNoContent {
 		t.Fatalf("icon clear: %d", st)
 	}
-	if st, _, _ := e.iconRaw("GET", servePath, sweepAdminToken, "", nil); st != http.StatusNotFound {
-		t.Errorf("cleared icon serve: %d, want 404", st)
+	// the iconless (cleared) space answers the ghost's byte-identical 404
+	// (design 3.2: the discarded body goes — status AND bytes)
+	if st, _, clearedBody := e.iconRaw("GET", servePath, sweepAdminToken, "", nil); st != stG || string(clearedBody) != string(ghostBody) {
+		t.Errorf("cleared icon serve: (%d, %q), want the ghost's byte-identical 404 (%d, %q)", st, clearedBody, stG, ghostBody)
 	}
 	st, body = e.admin("GET", "/api/v1/admin/spaces/"+space, nil)
 	if st != http.StatusOK {
@@ -302,4 +314,111 @@ func TestSpaceIconPipeline(t *testing.T) {
 	if n := e.iconRefCount(newHash); n != 0 {
 		t.Fatalf("cleared icon refcount: %d, want 0", n)
 	}
+}
+
+// --- the sweep's icon probe bundle (fix-triage-followups, design 3.2) ---------------
+
+// iconSpace is one space of the sweep's icon probe bundle.
+type iconSpace struct {
+	id, name string
+	icon     []byte   // the stored bytes (nil = iconless)
+	members  []string // the member projects: a project-scoped key's door
+}
+
+// iconSpaces is the bundle: an iconed space whose only member is the
+// victim project, an iconed space with the caller's project as a member,
+// and an iconless space.
+type iconSpaces struct{ victim, member, iconless iconSpace }
+
+func (b iconSpaces) spaces() []iconSpace {
+	return []iconSpace{b.victim, b.member, b.iconless}
+}
+
+// iconPrincipal is one leg of the sweep's icon class: an org member
+// here (reads every iconed org space), a project-scoped key (reads a
+// space through a member project), a foreign-org session or the
+// anonymous leg (neither reads any).
+type iconPrincipal struct {
+	name, token string
+	member      bool
+	scoped      []string
+}
+
+// reads says whether the principal may read the space (the serve
+// lane's own law, spaceIconServedFor): an iconless space serves nothing
+// whatever the principal; an org member reads every iconed org space; a
+// scoped key reads one through a member project; nobody else does.
+func (p iconPrincipal) reads(sp iconSpace) bool {
+	if len(sp.icon) == 0 {
+		return false
+	}
+	if p.member {
+		return true
+	}
+	for _, m := range sp.members {
+		for _, pr := range p.scoped {
+			if m == pr {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// seedIconSpaces seeds the three spaces through the admin verbs: the
+// create, the member assign, the icon upload.
+func (e *sweepEnv) seedIconSpaces(t *testing.T) iconSpaces {
+	t.Helper()
+	mk := func(name string, members ...string) iconSpace {
+		t.Helper()
+		st, body := e.admin("POST", "/api/v1/admin/spaces", map[string]any{"name": name})
+		if st != http.StatusCreated {
+			t.Fatalf("seed space %q: %d %v", name, st, body)
+		}
+		sp := iconSpace{name: name, members: members}
+		sp.id, _ = body["data"].(map[string]any)["id"].(string)
+		if sp.id == "" {
+			t.Fatalf("seed space %q: no id in %v", name, body)
+		}
+		for _, m := range members {
+			if st, body := e.admin("POST", "/api/v1/admin/spaces/"+sp.id+"/projects/"+m, nil); st != http.StatusOK {
+				t.Fatalf("seed space %q member %q: %d %v", name, m, st, body)
+			}
+		}
+		return sp
+	}
+	set := func(sp *iconSpace, w, h int) {
+		t.Helper()
+		sp.icon = iconTestPNG(t, w, h)
+		if st, _, _ := e.iconRaw("PUT", "/api/v1/admin/spaces/"+sp.id+"/icon", sweepAdminToken, "image/png", sp.icon); st != http.StatusOK {
+			t.Fatalf("seed space %q icon: %d", sp.name, st)
+		}
+	}
+	out := iconSpaces{}
+	out.victim = mk("Sweep Icon Victim", sweepB)
+	out.member = mk("Sweep Icon Member", sweepA)
+	out.iconless = mk("Sweep Iconless")
+	set(&out.victim, 16, 16) // distinct bytes per space: a leak is provable
+	set(&out.member, 24, 24)
+	return out
+}
+
+// foreignOrgSession joins the icon class's cast with a principal from
+// OUTSIDE the org: a user created through the API, then moved to the
+// second org by direct SQL — bootBattEnv's three acts (the org row,
+// users.org_id, the org_members row). The password hash survives the
+// move; login resolves org-bound.
+func (e *sweepEnv) foreignOrgSession(t *testing.T) string {
+	t.Helper()
+	must := func(q string, args ...any) {
+		if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(q), args...); err != nil {
+			t.Fatalf("seed [%s]: %v", truncateForSweep(q, 60), err)
+		}
+	}
+	must(`INSERT INTO orgs (id, slug, name, created_at) VALUES (?, 'sweep-org-b', 'Sweep Org B', 0)`, orgB)
+	const login = "sweep.orgb.member"
+	uid := e.createUser(t, login, false)
+	must(`UPDATE users SET org_id = ? WHERE id = ?`, orgB, uid)
+	must(`UPDATE org_members SET org_id = ?, role = 'owner', disabled = 0 WHERE user_id = ?`, orgB, uid)
+	return e.login(t, login)
 }

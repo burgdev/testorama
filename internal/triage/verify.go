@@ -49,8 +49,20 @@ type verifyCandidate struct {
 
 // isUniqueViolation reports a unique-constraint refusal (a raced mint
 // is a mint - idempotence under sweep concurrency).
+// isUniqueViolation recognises a unique-index refusal on BOTH engines
+// (fix-triage-followups, design 5, R1): SQLite's text, pgx's text and
+// the SQLSTATE alone — the internal/ingest helper's set (the jsdetector
+// helper in this package matches the two texts). Before, only SQLite's
+// text matched: on Postgres a pattern row's violation of the active-pair
+// index was never recognised and answered the raw 500.
 func isUniqueViolation(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint")
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "UNIQUE constraint") || // SQLite
+		strings.Contains(msg, "duplicate key value") || // Postgres (pgx)
+		strings.Contains(msg, "23505") // SQLSTATE unique_violation
 }
 
 // SweepVerified promotes fixed defects whose effective policy holds and

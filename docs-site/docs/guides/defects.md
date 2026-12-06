@@ -229,7 +229,9 @@ occurrence). When several patterns match one failure, the winner is
 Saving is guarded: a **preview** (`POST …/custom-patterns/preview`)
 walks the project's failures read-only, and a pattern matching more
 than 10% of them asks for an explicit breadth confirm before it
-saves. An identical active pair refuses 409 (dedup). A **narrowing**
+saves. An identical active pair refuses 409 (dedup) — on every
+engine, a lost race included: the 409 names the pattern that holds
+the pair. A **narrowing**
 edit still detaches the target's non-matching occurrences
 synchronously and re-resolves them through the ladder; a **clear**
 releases everything the pattern routed (occurrences and fingerprint
@@ -238,6 +240,16 @@ claims find their natural home). Saves never rescan the project —
 results. The optional job
 (`POST …/custom-patterns/{pid}/backfill`, with status and cancel)
 replays the history in chunks, resumable, below consumer priority.
+
+Every pattern save — a custom pattern's create, edit or delete, a
+plugin rule's accept or revoke, a defect merge, and the deprecated
+per-defect verbs alike — is **bounded**: when its transaction waits
+more than 60 s for the database (another writer holding it, on SQLite
+the single writer), it rolls back and the verb answers
+`503 pattern-save-timeout`: nothing changed; retry the save, and if it
+times out again another writer is holding the database. A merge whose
+broadened pair is another defect's active custom skips the broaden with
+reason `pattern-conflict` and still merges.
 
 Each pattern carries `matchCount` / `lastMatchedAt` (the preview
 surfaces the historical count too). The old per-defect endpoints

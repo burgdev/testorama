@@ -412,11 +412,224 @@ func TestPatternSaveSurvivesAFailedAudit(t *testing.T) {
 	}
 }
 
+// txScan is one function's verdict under the rule of order.
+type txScan struct {
+	audits int         // the audit calls seen
+	bad    []token.Pos // the audit calls that run inside their function's open Tx
+	opened int         // transactions opened through beginPatternSaveTx
+}
+
+// auditsByOrder judges ONE function's audit calls, BY ORDER (openspec
+// fix-triage-followups, design 4.2): for each `s.auditf` (or
+// `s.auditReleasedClaims`) call its Tx is the LAST open before it — the
+// latest Begin/BeginTx/beginPatternSaveTx before the call, else the
+// function's start when a *sql.Tx is received. The call is legal when
+// nothing opened before it, or when a Commit or a PLAIN Rollback lies
+// between that open and the call. A DEFERRED Rollback never closes a Tx
+// (it runs at exit; counting it would clear every function). THE ONE
+// JUDGMENT the package scan (TestNoAuditInsideAnOpenTx) and the fixture
+// (TestNoAuditRuleByOrder) share: the first-Begin rule it replaces let
+// an audit inside a SECOND Tx, opened after the first one's Commit,
+// pass the scan (`Begin; Commit; Begin; auditf`: the first Commit
+// cleared the second's).
+func auditsByOrder(fn *ast.FuncDecl) txScan {
+	out := txScan{}
+	if fn.Body == nil {
+		return out
+	}
+	var opens, closes, audits []token.Pos
+	if receivesTx(fn) {
+		opens = append(opens, fn.Pos()) // a received Tx is open from the start
+	}
+	atExit := callsAtExit(fn.Body)
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if _, deferred := atExit[call.Pos()]; deferred {
+			return true // runs at exit, after every audit: no close, no open
+		}
+		switch sel.Sel.Name {
+		case "Begin", "BeginTx":
+			opens = append(opens, call.Pos())
+		case "beginPatternSaveTx":
+			opens = append(opens, call.Pos())
+			out.opened++
+		case "Commit", "Rollback":
+			closes = append(closes, call.Pos())
+		case "auditf", "auditReleasedClaims":
+			audits = append(audits, call.Pos())
+		}
+		return true
+	})
+	for _, a := range audits {
+		out.audits++
+		open := lastOpenBefore(opens, a)
+		if open == token.NoPos {
+			continue // no Tx opened before it
+		}
+		if closedBetween(closes, open, a) {
+			continue // its Tx was closed before the audit
+		}
+		out.bad = append(out.bad, a)
+	}
+	return out
+}
+
+// lastOpenBefore answers the LATEST open before pos (NoPos when none):
+// the audit's own Tx.
+func lastOpenBefore(opens []token.Pos, pos token.Pos) token.Pos {
+	last := token.NoPos
+	for _, o := range opens {
+		if o < pos && (last == token.NoPos || o > last) {
+			last = o
+		}
+	}
+	return last
+}
+
+// closedBetween says whether a close lies after open and before pos.
+func closedBetween(closes []token.Pos, open, pos token.Pos) bool {
+	for _, c := range closes {
+		if c > open && c < pos {
+			return true
+		}
+	}
+	return false
+}
+
+// receivesTx says whether the function receives a *sql.Tx.
+func receivesTx(fn *ast.FuncDecl) bool {
+	if fn.Type.Params == nil {
+		return false
+	}
+	for _, p := range fn.Type.Params.List {
+		if star, ok := p.Type.(*ast.StarExpr); ok {
+			if sel, ok := star.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "Tx" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// callsAtExit answers the positions of the calls that run when the
+// function exits: the deferred call itself, and every call inside a
+// deferred closure (`defer func() { _ = tx.Rollback() }()`).
+func callsAtExit(body *ast.BlockStmt) map[token.Pos]bool {
+	out := map[token.Pos]bool{}
+	ast.Inspect(body, func(n ast.Node) bool {
+		d, ok := n.(*ast.DeferStmt)
+		if !ok {
+			return true
+		}
+		out[d.Call.Pos()] = true
+		if lit, ok := d.Call.Fun.(*ast.FuncLit); ok {
+			ast.Inspect(lit.Body, func(m ast.Node) bool {
+				if c, ok := m.(*ast.CallExpr); ok {
+					out[c.Pos()] = true
+				}
+				return true
+			})
+		}
+		return true
+	})
+	return out
+}
+
+// TestNoAuditRuleByOrder is P5f: the rule of order on a fixture table of
+// parsed source strings — one function each, judged by the one judgment
+// the package scan runs. (a) is the second-Tx case the first-Begin rule
+// let through; (e) is the deferred Rollback that must close nothing; (g)
+// is B1's opener, an open like Begin. M4 (the first-Begin rule restored
+// in lastOpenBefore): (a) goes RED; (b) to (g) keep their answers.
+func TestNoAuditRuleByOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		body     string
+		received bool // the function receives a *sql.Tx
+		reported bool // an audit call runs inside its function's open Tx
+	}{
+		{name: "a: a second Tx after the first one's commit", reported: true, body: `
+			tx1, _ := s.db.Write.BeginTx(ctx, nil)
+			_ = tx1.Commit()
+			tx2, _ := s.db.Write.BeginTx(ctx, nil)
+			s.auditf(ctx, "a", "b", nil, nil)
+			_ = tx2.Commit()`},
+		{name: "b: the Tx committed before the audit", body: `
+			tx, _ := s.db.Write.BeginTx(ctx, nil)
+			_ = tx.Commit()
+			s.auditf(ctx, "a", "b", nil, nil)`},
+		{name: "c: a received Tx, never closed", received: true, reported: true, body: `
+			s.auditf(ctx, "a", "b", nil, nil)`},
+		{name: "d: begun, audited, never closed", reported: true, body: `
+			tx, _ := s.db.Write.BeginTx(ctx, nil)
+			s.auditf(ctx, "a", "b", nil, nil)`},
+		{name: "e: a deferred Rollback closes nothing", reported: true, body: `
+			tx, _ := s.db.Write.BeginTx(ctx, nil)
+			defer func() { _ = tx.Rollback() }()
+			s.auditf(ctx, "a", "b", nil, nil)`},
+		{name: "e: a plain deferred Rollback closes nothing either", reported: true, body: `
+			tx, _ := s.db.Write.BeginTx(ctx, nil)
+			defer tx.Rollback()
+			s.auditReleasedClaims(ctx, "a", "b", nil)`},
+		{name: "f: a plain Rollback closes the Tx", body: `
+			tx, _ := s.db.Write.BeginTx(ctx, nil)
+			_ = tx.Rollback()
+			s.auditf(ctx, "a", "b", nil, nil)`},
+		{name: "g: the budget's opener is an open", reported: true, body: `
+			tx, _, _, _ := s.beginPatternSaveTx(ctx)
+			s.auditf(ctx, "a", "b", nil, nil)
+			_ = tx.Rollback()`},
+		{name: "g: a Commit after the budget's opener, clean", body: `
+			tx, _, _, _ := s.beginPatternSaveTx(ctx)
+			_ = tx.Commit()
+			s.auditf(ctx, "a", "b", nil, nil)`},
+		{name: "a received Tx, a Commit before the audit, clean", received: true, body: `
+			_ = tx.Commit()
+			s.auditReleasedClaims(ctx, "a", "b", nil)`},
+		{name: "no Tx at all: the audit is free", body: `
+			s.auditf(ctx, "a", "b", nil, nil)`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recv := ""
+			if tc.received {
+				recv = ", tx *sql.Tx"
+			}
+			src := "package p\n\nfunc (s *Service) f(ctx context.Context" + recv + ") {" + tc.body + "\n}\n"
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "fixture.go", src, 0)
+			if err != nil {
+				t.Fatalf("the fixture must parse: %v\n%s", err, src)
+			}
+			fn := file.Decls[0].(*ast.FuncDecl)
+			got := auditsByOrder(fn)
+			if got.audits != 1 {
+				t.Fatalf("the fixture carries exactly one audit call, the judgment saw %d", got.audits)
+			}
+			if (len(got.bad) > 0) != tc.reported {
+				t.Fatalf("reported=%v, want %v (the audit at %s)", len(got.bad) > 0, tc.reported, fset.Position(fn.Body.Pos()+1))
+			}
+		})
+	}
+}
+
 // TestNoAuditInsideAnOpenTx is P5: a source scan of the package's
-// non-test files. An `s.auditf` (or `s.auditReleasedClaims`) call is legal only when the function
-// holds no Tx at that point (none received, none begun yet) or after the Commit of the Tx
-// in scope. Lexical, one function at a time: a callee's audit is out of
-// reach (the breaker path is the sibling change's).
+// non-test files. An `s.auditf` (or `s.auditReleasedClaims`) call is
+// legal only when the LAST Tx opened before it in its function (a
+// received one, a begun one, or B1's beginPatternSaveTx) was closed
+// before it by a Commit or a plain Rollback — the judgment of
+// auditsByOrder, the fixture's (TestNoAuditRuleByOrder). Lexical, one
+// function at a time: a callee's audit is out of reach (the breaker's
+// call-graph scan is the sibling change's). The scan counts the verbs
+// it sees open through beginPatternSaveTx: fewer than the eight pattern
+// verbs reds (the open set lost its opener). A red on the tree is a
+// finding for the master, never a relaxed scan.
 func TestNoAuditInsideAnOpenTx(t *testing.T) {
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
@@ -425,7 +638,7 @@ func TestNoAuditInsideAnOpenTx(t *testing.T) {
 	}
 	sort.Strings(files)
 	var bad []string
-	calls := 0
+	calls, opened := 0, 0
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -439,62 +652,24 @@ func TestNoAuditInsideAnOpenTx(t *testing.T) {
 			if !ok || fn.Body == nil {
 				continue
 			}
-			// openFrom is where the function's Tx opens: its start for a Tx
-			// received, the BeginTx call's position for one begun here.
-			openFrom := token.NoPos
-			if fn.Type.Params != nil {
-				for _, p := range fn.Type.Params.List {
-					if star, ok := p.Type.(*ast.StarExpr); ok {
-						if sel, ok := star.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "Tx" {
-							openFrom = fn.Pos()
-						}
-					}
-				}
+			res := auditsByOrder(fn)
+			calls += res.audits
+			if res.opened > 0 {
+				opened++
 			}
-			var commits, audits []token.Pos
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok {
-					return true
-				}
-				switch sel.Sel.Name {
-				case "BeginTx", "Begin":
-					if openFrom == token.NoPos || call.Pos() < openFrom {
-						openFrom = call.Pos()
-					}
-				case "Commit":
-					commits = append(commits, call.Pos())
-				case "auditf", "auditReleasedClaims":
-					audits = append(audits, call.Pos())
-				}
-				return true
-			})
-			for _, a := range audits {
-				calls++
-				if openFrom == token.NoPos || a < openFrom {
-					continue // no Tx held at that point
-				}
-				after := false
-				for _, c := range commits {
-					if c > openFrom && c < a {
-						after = true
-					}
-				}
-				if !after {
-					bad = append(bad, fset.Position(a).String()+" in "+fn.Name.Name)
-				}
+			for _, pos := range res.bad {
+				bad = append(bad, fset.Position(pos).String()+" in "+fn.Name.Name)
 			}
 		}
 	}
 	if calls == 0 {
 		t.Fatal("the scan found no s.auditf call at all: the scan itself is broken")
 	}
+	if opened < 8 {
+		t.Fatalf("the scan sees %d functions open their transaction through beginPatternSaveTx; the eight pattern verbs must — the open set lost its opener", opened)
+	}
 	if len(bad) > 0 {
-		t.Fatalf("s.auditf while a Tx is open in its function (the write pool's one connection is awaited twice):\n  %s",
+		t.Fatalf("s.auditf while the LAST Tx opened before it is still open (the write pool's one connection is awaited twice):\n  %s",
 			strings.Join(bad, "\n  "))
 	}
 }
