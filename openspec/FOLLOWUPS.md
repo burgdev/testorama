@@ -7927,3 +7927,24 @@ on its own: squash it with its finisher), the two folds (A8), the
 committed-tree check with `TestAPIVersionFixtureGate` and the UI-paths
 tests named, `dev visual` (the 16 colour sites: the board and runs
 keyViews refreshed once on the composed tree), lint ONCE there.
+
+## The Go side's code review: FIX-FIRST, one defect (2026-12-06, $T by the box clock)
+
+`fix-triage-followups` code review R1 (fallback for opus and sonnet,
+GLM; the record `_work/briefs/code-review-fix-triage-followups.round1.md`):
+FIX-FIRST: F1 (MEDIUM, a narrow window): `AcceptPluginRule` never calls
+`done()` at its commit, so the 60 s budget runs through the post-commit
+reload: a reload failing raw under a live caller after expiry is dressed
+as 503 `pattern-save-timeout` "nothing changed" for an accept that IS
+committed (proved 3/3): THE FIX ROUND to the same implementer (A7), with
+the pin (the reload's own error, never the 503) and its mutant; the
+re-check a logic change (opus tier: the fallback again). V1
+(verbatim-trivial: the zone map and task 7.2's pathspec miss the dated
+OpenAPI copy): the master folds it at the landing. R1:
+`docs-site/static/openapi-specs/2026-11-09.json` is a GENERATED COPY
+(byte-identical to the canonical spec; the strict docs build serves it:
+the precedent `beb3fa88`): it lands with the change. GREEN by the
+reviewer's re-run on the lane's clone: the lock-order legs 7/7, the
+unique-violation legs 5/5, the budget verbs 8/8 with the control, the
+scan's eleven fixtures, the sweep, the icon pipeline, the golden; RED
+each at its own oracle: M1 six times, M2a eight times, M4, M5a, M5b.
