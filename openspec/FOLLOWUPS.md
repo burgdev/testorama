@@ -7880,3 +7880,27 @@ tasks-oracle wording (`dev test <Focus> web` is Go's testf): a fold for
 the review. OPENED (A10, same commit): the code review and the UI review,
 both fallback (sonnet's and opus's re-confirmations owed at 13:50). The
 implementer PARKED (A7): archived at the landing.
+
+## The Go side's follow-ups implemented; its code review opened (2026-12-06, $T by the box clock)
+
+`fix-triage-followups` implementation (fallback lane 582c7938): branch
+`fix-triage-followups` in `~/.tmp-ci/trf-clone`, HEAD `5b2898c0` over
+`0782e805` (19 files, +1837/-173), items 1 to 5 done and pinned, item 6
+ruled (design 6, no code). (1) `lockDefectRowsTx`: one portable no-op
+UPDATE per id, ascending and distinct, at six call sites (the four
+writers, the clear before its first delete, the revoke before its
+release), the lock before the savepoint; a seven-leg Postgres pin on
+testcontainers. (2) `beginPatternSaveTx` opens the eight verbs' write
+transaction under the 60 s budget with each verb's literal BeginTx kept;
+the 503 `pattern-save-timeout` only under a live caller and never for a
+typed refusal; `Record` under the 30 s audit budget; the OpenAPI's eight
+verbs name the 503. (3) the icon route's probe class in the sweep (three
+seeded spaces, a foreign-org session by the three acts: refused legs
+byte-equal the ghost); the exemption deleted. (4) `auditsByOrder`: the
+last open before each audit; a deferred Rollback closes nothing; the
+eight-count guard. (5) `isUniqueViolation` on both engines' texts;
+`patternRowWriteTx` by SAVEPOINT: the re-probe on a usable transaction;
+around the five writes. ZONE NOTE for the review:
+`docs-site/static/openapi-specs/2026-11-09.json` (a generated copy or a
+stray). OPENED: the code review (fallback; opus's re-confirmation owed
+for items 2, 3, 5 at 13:50). The implementer PARKED (A7).
