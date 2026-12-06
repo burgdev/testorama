@@ -21,8 +21,8 @@ with the prefix `idb-`.
       fallback profile): rules on design 1 (levels, no chip drag, Recent),
       design 2 (the probe and its parity, the expand's bound and dwell),
       design 3 (the forms per axis, the trigger without new glyphs, the
-      account store), design 4 (R4.1 to R4.4), the zones (the two SHARED
-      files) and the pins. ORACLE: the review record; `openspec validate
+      account store), design 4 (R4.1 to R4.4), the zones (the SHARED
+      code files, docs and baselines, design 7) and the pins. ORACLE: the review record; `openspec validate
       improve-dashboards --strict` valid (the validator reads each
       requirement's FIRST line for its SHALL); the vocabulary gate (the
       forbidden word in the change: 0); `dev typos` at its recorded count.
