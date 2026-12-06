@@ -7706,7 +7706,7 @@ ITS RULINGS CARRIED: the header `!sectionOpen`; the tri-state a sibling
 ghost IconButton for stages with expandable content; memory per the
 store's law; an untouched stage opens on the store's default with the
 failed path revealed. MEASURED BY THE LANE: shape C (leaf-only on all
-three stages) is the named demo result; shape B is on
+three stages) is the named demo result (shape A, leaf-only on all three stages; the design's table is right); shape B is on
 `res_01M8YRG73J9STXQFJSQ6RXRSZ5`; the UI oracle shoots C on the wire.
 MASTER'S RULING for its review: the ghost's guard is
 `collectExpandable(steps).length > 0` (any expandable node, a root or a
@@ -7808,3 +7808,27 @@ GLM): the nineteen reds, `compare.go`'s one function, the recipe
 `_server-bundle-state`; the oracle is the master's quiet-window re-read
 of T1. Five lanes: the web, triage and dashboards implementations, the
 stage toggle's R1, the server reds' implementation.
+
+## The stage toggle's spec: FIX-FIRST folded in full (2026-12-06, $T by the box clock)
+
+`fix-report-stage-toggle` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-report-stage-toggle.round1.md`): FIX-FIRST,
+2 HIGH, 2 MEDIUM, 6 LOW, every one with machine-checked replacement text.
+H1: the draft carried the master's guard wrong (nested-only
+`some(n => !n.isRoot)` at thirteen sites: a root-expandable body would
+lose its expand-all): the guard is `collectExpandable(steps).length > 0`
+everywhere, scenario 5 gains the shape-B act, P2 gains the mutant. H2:
+the glyph directions were inverted against the oracle (the vendored
+viewer: single-down collapsed, double-down at the first level, double-up
+expanded: down opens, up closes). M1: the oracle's ghost on a leaf-only
+body is a second header, not a dead control (the why of a ruling must be
+true). M2: RULED, the master accepting the default: the ghost STAYS
+visible while its section is closed (a stable header row). Six LOW (the
+size `s`, the package's own focus ring, THE ORDER: fix-web-followups lands
+first and this change's implementation opens on the tree carrying that
+landing; a test id; the title "toggle their section"). VERIFIED SOUND:
+the mechanism by symbol, all seven pins killable, ADDED is right (no
+"Result stages" requirement in the main spec), the laws cited real.
+FOLDED by the master, 26 texts (design 247 lines). LEDGER CORRECTED
+(N1): the named demo result is shape A (leaf-only on all three stages).
+OWED: its R2 (fallback); opus's re-confirmation of H1, H2, M1, M2.

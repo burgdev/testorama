@@ -2,16 +2,18 @@
 
 ## ADDED Requirements
 
-### Requirement: Stage headers toggle one step, and the subtree tri-state rides its own control
+### Requirement: Stage headers toggle their section, and the subtree tri-state rides its own control
 
 The composed test detail's stage headers (Set up, Test body, Tear down) SHALL
 be boolean toggles: one activation closes the section and one opens it,
 for every stage and every stage shape (leaf-only, expandable roots only,
-nested). A header SHALL NOT drive its stage's subtree tri-state. A nested
-stage, one with a non-root expandable node, SHALL render beside its header
-exactly one separate ghost icon button that cycles the stage's subtree
-(the first level, all, and on through the cycle) and SHALL never open or
-close the section; a stage with no nested node SHALL render none. Opening
+nested). A header SHALL NOT drive its stage's subtree tri-state. A stage
+with at least one expandable node (a root row or a branch) SHALL render
+beside its header exactly one separate ghost icon button that cycles the
+stage's subtree (all, the first level and none, on through the cycle; on
+a stage whose expandable nodes are all roots, all and none) and SHALL
+never open or close the section; a leaf-only stage, one with none, SHALL
+render none. Opening
 or closing a section SHALL write nothing to the per-result step store: the
 store (each step's open state and the tri-state's memory) SHALL survive a
 close and reopen and a switch to another result and back, and SHALL NOT be
@@ -46,19 +48,20 @@ the three section flags.
 
 #### Scenario: A nested stage closes on the first activation
 
-- **WHEN** a stage holds a root with an expandable child and the reader
-  activates its header once, then once more
+- **WHEN** a stage open at the start holds a root with an expandable
+  child and the reader activates its header once, then once more
 - **THEN** the section is closed after the first activation (the body is
   gone) and open again after the second; no shape needs a third or
   fourth activation to close
 
-#### Scenario: The ghost renders only for a nested stage
+#### Scenario: The ghost renders only for a stage with an expandable node
 
-- **WHEN** a stage's expandable nodes are all roots, or the stage has
-  none, and another stage holds a root with an expandable child
-- **THEN** the first two render no subtree control, the nested one
-  renders exactly one, beside its header, while the section is open and
-  while it is closed
+- **WHEN** one stage has no expandable node, another's are all roots,
+  and a third holds a root with an expandable child
+- **THEN** the leaf-only stage renders no subtree control, the other two
+  render exactly one each, beside their headers, while the section is
+  open and while it is closed; on the stage of roots only the ghost's
+  first activation closes every root row and its second opens them
 
 #### Scenario: The ghost cycles the subtree without closing the section
 
@@ -102,10 +105,11 @@ the three section flags.
 
 - **WHEN** the ghost's next act is to open the whole subtree, or to
   close it, or to show the first level only
-- **THEN** its glyph is the double chevron up, the double chevron down,
-  or the single chevron respectively, and it changes after each
-  activation; its name reads the act and the stage ("Collapse all steps
-  in Test body")
+- **THEN** its glyph is the double chevron down, the double chevron up,
+  or the single chevron in the act's direction (down when it opens the
+  roots, up when it closes the nested rows) respectively, and it changes
+  after each activation; its name reads the act and the stage ("Collapse
+  all steps in Test body")
 
 #### Scenario: The stage defaults are unchanged
 

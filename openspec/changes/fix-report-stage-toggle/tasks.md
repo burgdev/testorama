@@ -8,7 +8,10 @@ parallel on one commit; a fix-first verdict gets one fix round to the
 same implementer (A7); implementers never commit: the master lands by
 strict pathspec, then the committed tree is re-checked. Commands go
 through the devtool (`just dev ...`), never raw `go test`, `npm` or
-`pnpm`. ORDER: this change lands AFTER `fix-web-followups` (design 6).
+`pnpm`. ORDER (ruled at the spec review): `fix-web-followups` lands
+FIRST; this change's implementation opens on the tree that carries that
+landing (one owner per file, rule 3: it edits two style rules in this
+component and in `StepRows.vue`), and lands after it (design 6).
 
 ## 1. The before, on the tip
 
@@ -44,16 +47,21 @@ through the devtool (`just dev ...`), never raw `go test`, `npm` or
 
 - [ ] 3.1 The sibling ghost: one `PreactIsland` of Allure's `IconButton`
       (`style: 'ghost'`) in `.steps-head-row`, after the header and
-      before the shared-fixture toggle, rendered only for a nested stage
-      (`collectExpandable(steps).some(n => !n.isRoot)`), open or closed;
+      before the shared-fixture toggle, rendered for a stage with an
+      expandable node (`collectExpandable(steps).length > 0`), open or
+      closed, `data-testid="stage-subtree-toggle"` with the stage's
+      suffix;
       its click calls `nextStageState` then `applyStage` and touches no
       section flag; its glyph names the next act through the registry
       (`torAllureId`: `chevron-up-double`, `chevron-down-double`,
       `chevron-up`, `chevron-down`); `title` and `aria-label` name the
       act and the stage, sentence case, no em dash; the size meets the
-      24 px hit floor. ORACLE: P2, P3's second line, P5 and P7 red
+      24 px hit floor (`size: 's'` with `iconSize: 's'`, a 24 px box, the
+      report's island precedent; the package's `xs` is 22 px, and
+      `iconSize: 'xs'` on an icon button is 32 by 20). ORACLE: P2, P3's
+      second line, P5 and P7 red
       first, green after; the mutants red where design 3 says (the
-      guard to `true`; the ghost touching a flag; the ghost nested in
+      guard to `true`, and to the draft's nested predicate; the ghost touching a flag; the ghost nested in
       the header; a static glyph).
 - [ ] 3.2 `stepExpansion.ts`: the head comment names the subtree
       control as the cycle's driver; `nextStageState`, `applyStage` and
@@ -75,7 +83,7 @@ through the devtool (`just dev ...`), never raw `go test`, `npm` or
 ## 5. The UI evidence and the lane's gates
 
 - [ ] 5.1 Shoot the AFTER on the cells of 1.1 and the pairs of 1.2;
-      the ghost's states on B (if the review widens the guard) and on C.
+      the ghost's states on B (none, then all) and on C (all, first level).
       ORACLE: ours reads as the oracle on the toggle (the expanded state
       and the body alternating with each click, both widths, both
       themes, the three shapes); the ghost at the header's right edge,
@@ -99,4 +107,4 @@ through the devtool (`just dev ...`), never raw `go test`, `npm` or
       round answers both; the verdict text filed under the change.
 - [ ] 6.2 Land by strict pathspec after `fix-web-followups`; the
       committed tree re-checked; the CHANGELOG line and the ledger entry
-      written; section 2's open point's outcome recorded.
+      written; the guard's ruling (`length > 0`) carried in the ledger line.

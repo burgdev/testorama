@@ -46,8 +46,9 @@ on the worktree. Its findings, as this change carries them:
   nested). The four-click case is gone.
 - **Ruling 2, THE PARITY FOLD IS IN: the tri-state (first, all, none)
   becomes its own control.** A sibling ghost `IconButton` beside the
-  header, rendered only for a nested stage, as the vendored report
-  wears it; it never closes the section. One ruling, recorded with its
+  header, rendered for every stage with an expandable node (the guard
+  `collectExpandable(steps).length > 0`), as the vendored report wears
+  it on the body; it never closes the section. One ruling, recorded with its
   why in the design (the fused control was the drift). Its memory is
   the store's own: per result, in memory, surviving a switch to another
   result and back; no localStorage (ours by ruling, as before).
