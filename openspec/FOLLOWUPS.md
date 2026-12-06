@@ -9683,3 +9683,27 @@ specs by file (glyphLaw, designSystemLaw, reportTypeFloor) and the token
 lint, not only the change's own slice: the lane skills take it at the
 next micro. THE REST OF THE GATE IS GREEN: the type floor, the anatomy
 laws, the whole suite. A THIRD RUN follows the band-row fix's landing.
+
+## The tie-order spec approved and folded; its implementation opened (00:32 by the box clock, 2026-12-07)
+
+`fix-donut-tie-order` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-donut-tie-order.round1.md`): APPROVED-WITH-
+FOLDS, 3 findings, 9 items verified (the oracle's order confirmed in the
+served bundle: its ring built over `bA` = failed, broken, passed, skipped,
+unknown; the crossing tie's three strings and angles byte-equal by the
+web's own d3-shape; the three P2 rows pin OURS through the passed-first
+literal: confirmed; no demo cell carries a crossing tie). F1 (MEDIUM):
+the pending micro holds a MODIFIED delta of the SAME requirement and
+neither block carries the other's clause: THE ARCHIVE ORDER RULED AND
+NAMED: the micro archives first, this delta folds onto the main spec as
+it stands then, the micro's two clauses kept. F2 (MEDIUM): the spec edited
+the archived donut design by one parenthetical against the ledger's
+ruling an hour later: RULED (b), THE ARCHIVE IS NEVER EDITED: the
+retirement lives in this change's proposal and its CHANGELOG line; five
+folds. F3 (LOW): an unmeasured "36 of 42" dropped for the seed's
+construction, with the pane's five counts to be logged. E1 taken (the
+server named). O1 FOR THE LEDGER: `RunOverviewView`'s `donutCounts` drops
+`Counts.unknown`: a testrun with unknown results paints no unknown slice
+while its sentence's "N results" exceeds its four named counts
+(pre-existing, outside A-2). FOLDED by the master `c94f4621`, `090e0e8d`.
+OPENED: the implementation (fallback GLM). THREE LANES.
