@@ -57,16 +57,16 @@ side panel with drag lists: a second surface for three items; modal-as-first-tho
 the existing `TorGroupByPicker` per level; it gains `mode: 'replace' | 'add'` and
 nothing else. `replace`, a CHIP's picker: dimensions only, its pick swaps that level,
 its "No grouping" row removes the level. `add`, the `+` picker, alone carries the
-gallery (Favorites, Recent, Templates) and the star: a dimension appends; a gallery
-pick or a star REPLACES the whole level list (a starred grouping is a list).
+gallery (Favorites, Recent, Templates) and the star: a dimension appends, none at
+three levels; a gallery pick or a star REPLACES the whole list (a star is a list).
 
 - **Anatomy.** The `rows` glyph and "Group by", the level chips joined by a muted `›`
-  (`aria-hidden`), then `+` (label "Add a grouping level") while fewer than three
-  levels exist. A chip is a 24px token (`--tor-filter-token-h`, radius 6) holding
-  TWO sibling buttons (never nested, `web-ui-defects`' "No interactive nesting in
-  the run header (M8)"): the pick button reading the `dimLabel` in mono, and an `x`
-  (label "Remove level <name>"). Zero levels: one chip reading "nothing", no `x`
-  (dropped at the compact tier, as today).
+  (`aria-hidden`), then `+`, always (below three "Add a grouping level"; at three
+  "Grouping gallery"). A chip is a 24px token (`--tor-filter-token-h`, radius 6)
+  holding TWO sibling buttons (never nested, `web-ui-defects`' "No interactive
+  nesting in the run header (M8)"): the pick button reading the `dimLabel` in mono,
+  and an `x` (label "Remove level <name>"). Zero levels: one chip reading "nothing",
+  no `x` (dropped at the compact tier, as today).
 - **Levels.** At most THREE: the server's own law (`runGroupsCore` refuses a fourth
   key). A dimension appears once; picking one already used MOVES it to the new
   position. Level 1 is the outer group. Reorder by keyboard, Alt+Left/Right on a
@@ -395,5 +395,5 @@ tiers: task 5.2).
 
 ## 10. Noted for the full UI review (recorded, not designed here)
 
-The eight items the survey saw and this change does not design live under "Deferred,
-BLOCKED" in `proposal.md`; task 5.6 hands that list to the master.
+The survey's eight items live under "Deferred, BLOCKED" in `proposal.md` (seven not
+designed here; item 8 closes with design 3); task 5.6 hands that list to the master.

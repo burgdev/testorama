@@ -91,7 +91,7 @@ re-seen by the resuming lane, (P) the opus lane's reading, not re-seen.
 ## Impact
 
 - Web: `web/src/components/filter/**` (the picker, the new level chips),
-  `web/src/components/dashboards/{WidgetRenderer,WidgetConfigPanel,DashboardFilterBar,DashboardSettingsPanel}.vue`,
+  `web/src/components/dashboards/{WidgetRenderer,WidgetConfigPanel,DashboardRuntime,DashboardFilterBar,DashboardSettingsPanel}.vue`,
   `web/src/lib/{dashboardCharts,echartsCore,dashboardFilters,groupDims,groupingPresets}.ts`,
   the new `web/src/lib/chartForms.ts` and `web/src/composables/useGroupingRecent.ts`,
   `web/src/lib/prefs/registry.ts`, `web/src/api/types.ts`,
@@ -99,7 +99,7 @@ re-seen by the resuming lane, (P) the opus lane's reading, not re-seen.
   `web/src/components/runs/TestRunGroupedList.vue`.
 - Server: `internal/ingest/verdict.go` (the badge batch),
   `internal/query/dashboards.go` (bucket parts, the doc's `groupBy`),
-  `internal/server/openapi.go`.
+  `internal/server/openapi.go`, `api/openapi-v1.json` (regenerated).
 - Docs: `docs-site/docs/guides/dashboards.md`, `DESIGN.md`'s dashboards
   section, `web/STYLEGUIDE.md`, the design-system zone map.
 - Specs: `design-system`, `web-ui-dashboards`, `web-ui-shell`, `api-query`.

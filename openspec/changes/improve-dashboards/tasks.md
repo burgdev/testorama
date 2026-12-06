@@ -17,14 +17,14 @@ with the prefix `idb-`.
 
 ## 0. The spec review and the zone map (zone DASH-D)
 
-- [ ] 0.1 THE OPUS SPEC REVIEW (A5, two rounds; round 1 under the
-      fallback profile): rules on design 1 (levels, no chip drag, Recent),
+- [ ] 0.1 THE OPUS SPEC REVIEW (A5, two rounds; both under the fallback
+      profile): rules on design 1 (levels, no chip drag, Recent),
       design 2 (the probe and its parity, the expand's bound and dwell),
       design 3 (the forms per axis, the trigger without new glyphs, the
-      account store), design 4 (R4.1 to R4.4), the zones (the SHARED
-      code files, docs and baselines, design 7) and the pins. ORACLE: the review record; `openspec validate
-      improve-dashboards --strict` valid (the validator reads each
-      requirement's FIRST line for its SHALL); the vocabulary gate (the
+      account store), design 4 (R4.1 to R4.4), the zones (the SHARED code
+      files, docs and baselines, design 7) and the pins. ORACLE: the review
+      record; `openspec validate improve-dashboards --strict` valid (the validator
+      reads each requirement's FIRST line for its SHALL); the vocabulary gate (the
       forbidden word in the change: 0); `dev typos` at its recorded count.
 - [ ] 0.2 The zone map: append the `DASH-S`, `DASH-C`, `DASH-G`, `DASH-L`
       and `DASH-D` buckets of design 7 to
@@ -41,7 +41,8 @@ with the prefix `idb-`.
       Measure before and after on the fixture copy and record both
       (design 2's budget: the expand's server call under 90 ms on the
       quiet box). ORACLE: pins 13, 14.
-- [ ] 1.2 (DASH-S) `internal/query/dashboards.go`: buckets carry `parts`;
+- [ ] 1.2 (DASH-S) `internal/query/dashboards.go`: buckets carry `parts`; under
+      two or more levels the bucket limit counts whole level-1 bands (design 1);
       the document's `groupBy` is validated (at most 128 chars, no leading
       `_`, at most three levels). `internal/server/openapi.go`: the three
       fields and the corrected `top` line; `api/openapi-v1.json` regenerated

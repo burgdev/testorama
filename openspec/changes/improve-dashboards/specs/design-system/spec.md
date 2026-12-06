@@ -4,7 +4,7 @@
 
 ### Requirement: Grouping levels are one primitive
 
-Every surface that groups test runs by a dimension (the board's filter bar and the Test runs list) SHALL render its grouping through ONE `TorGroupLevels` primitive placed in its `TorFilterBar` quick slot: the "Group by" label, one chip per level (at most three) joined by a muted `›`, an add-level button while fewer than three levels exist, and a remove button beside every chip's pick button as its sibling (never nested). Each chip SHALL re-pick its own level through `TorGroupByPicker`. A chip's picker SHALL list dimensions only (its "No grouping" row removes the level); the add-level picker alone SHALL carry the gallery and the star, and a gallery pick SHALL replace the whole level list. The chips SHALL wear the filter geometry (`--tor-filter-token-h` 24, radius 6) and the starred quick chips `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. The URL state SHALL stay `?group_by=` with the levels comma-joined in order.
+Every surface that groups test runs by a dimension (the board's filter bar and the Test runs list) SHALL render its grouping through ONE `TorGroupLevels` primitive placed in its `TorFilterBar` quick slot: the "Group by" label, one chip per level (at most three) joined by a muted `›`, an add-level button (at three levels it opens the gallery and the star alone, no dimension), and a remove button beside every chip's pick button as its sibling (never nested). Each chip SHALL re-pick its own level through `TorGroupByPicker`. A chip's picker SHALL list dimensions only (its "No grouping" row removes the level); the add-level picker alone SHALL carry the gallery and the star, and a gallery pick SHALL replace the whole level list. The chips SHALL wear the filter geometry (`--tor-filter-token-h` 24, radius 6) and the starred quick chips `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. The URL state SHALL stay `?group_by=` with the levels comma-joined in order.
 
 #### Scenario: Adding a second level
 
@@ -19,7 +19,7 @@ Every surface that groups test runs by a dimension (the board's filter bar and t
 #### Scenario: The fourth level is not offered
 
 - **WHEN** three levels are set
-- **THEN** no add-level button renders
+- **THEN** the add-level button, labelled "Grouping gallery", opens the gallery and the star with no dimension row, and the three-level list can be starred
 
 #### Scenario: The levels reorder by keyboard
 
