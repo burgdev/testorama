@@ -108,7 +108,7 @@ under `$HOME/.tmp-ci/` with the prefix `udra-`.
       key renders the ungrouped list) and `.tor-hit` on the live pill, the
       refresh and the Group by trigger; `TestRunGroupedList.vue`: the wide
       hand head onto `TorListRow as="tr"` if DASH-L left it; verify the
-      picker's "Group by None" (the routed patch: no edit here).
+      picker's "Group by: None" (the routed patch: no edit here).
       ORACLE: P13.
 
 ## 2. Wave 2: the mobile wave (zones PAR-P, PAR-D, PAR-N)
