@@ -8599,3 +8599,35 @@ design); O5 a pre-existing order-dependence under a shuffled sequence
 (seeds 42, 1, 2) on the tip and the base: the recipe does not shuffle.
 OWED: opus's re-confirmation of the two fallback reviews at 19:00. FOUR
 CHANGES LANDED TODAY.
+
+## The donut implemented; two reviews and the tab strip's diagnosis opened (17:01 by the box clock, 2026-12-06)
+
+`fix-overview-donut-ring` implementation (fallback lane 589012a7): branch
+`fix-overview-donut-ring-lane` in `~/.tmp-ci/donut-clone`, HEAD `050e2edc`
+on `3c72e0e2`: StatusDonut.vue (+12, -2: the inner translate group with
+the trap comment), a new statusDonut.spec.ts, donutParity.spec.ts (+32),
+the two refreshed `report` baselines. P1 RED FIRST against the tip's
+component (seven mixes, the sum at the origin); 55 green after; TEN
+MUTANTS red once (the translate removed, the trap, the zero filter, the
+unknown, the sort, the arc's pad at 0, the raw-order swap, the dash under
+the circumference, the rest offset, a literal duration), the control
+(the padAngle call removed) green as the design says; the vitest slice
+156 passed; `dev lint` 0. THE LANE'S FLAG, RULED BY THE MASTER: the
+`cases` key view (CaseOverview's Case health card) wears the same ring:
+its two baselines move by the ring's box alone (about 5940 px): they land
+REFRESHED with this change (the zone fold; the pair waits in the lane's
+evidence). EVIDENCE: BEFORE | AFTER | Awesome triptychs, the ring 71 of
+72 both themes both widths, the Awesome `d` strings identical on all
+three runs, the trap reproduced at 19 of 72. OPENED (A10): the code
+review and the UI review (fallback). OPENED IN THE FREED SLOT (four in
+flight): `fix-dashboards-tabs-a11y`, the visual gate's critical axe
+violations on the board's tab strip (aria-required-children,
+aria-required-parent, a list with role=presentation children): a
+diagnosis and spec (fallback). THE MASTER'S SLIP, corrected: the stage
+toggle's archive commit first named the directory the archive had moved
+(git refused the pathspec): redone `4ff3bfba`. QUEUED BEHIND THE LANE
+CAP: the daily micro (`fix-micro-2026-12-06`: the stale `web-build`
+remedy, the silent built-only assert, the two UI-test skips, the devtool
+binary ignored, MergeDefects' stale comments, the tasks-oracle wording,
+the "Merge then rerun" requirement missing from the main specs, the
+styleguide baselines, P2c) and `fix-summary-sheet-wide-pin` (W1).
