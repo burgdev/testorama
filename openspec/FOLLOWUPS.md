@@ -9707,3 +9707,32 @@ server named). O1 FOR THE LEDGER: `RunOverviewView`'s `donutCounts` drops
 while its sentence's "N results" exceeds its four named counts
 (pre-existing, outside A-2). FOLDED by the master `c94f4621`, `090e0e8d`.
 OPENED: the implementation (fallback GLM). THREE LANES.
+
+## The band-row spec landed; its review opened (00:36 by the box clock, 2026-12-07)
+
+`fix-dashboards-band-row` (fallback GLM lane d6131be6): landed by
+cherry-pick (design 265 lines; four MODIFIED requirements across
+web-ui-dashboards and design-system). REPRODUCED ON THE DEMO (GETs and
+the widget-data read batch only, read from the page's own ECharts
+instance): at `verdict,PLATFORM` ONE band "failed" over three leaves, the
+band word's rect over "linux" at 1440 and 390; the picker's row reads
+`picked` at two levels and its click leaves the URL unchanged; glyphLaw 2
+red on `WidgetRenderer.vue`. THE MECHANISMS AND FIXES: A-1
+`bandAxisBlock`'s second bottom axis has no `offset` (ECharts lays a
+bottom axis at `grid.bottom + offset`): the offset = the leaf labels'
+extent read from the leaf block (20 flat; 101 at 45 degrees; 128 at 90:
+the 120 truncation cap an upper bound by construction), the grid's
+containment paying the row: live-simulated, 0 overlaps, a gap of 8 px
+(flat) and 14.7 at 45 degrees; the band rules ride the grid rect:
+unmoved. A-2 `TorGroupLevels.onAdd` answers 'dimension' and 'gallery'
+only: 'none' writes '' and `setGroupBy`'s law does the rest; plus the
+add picker's picked comparisons read `modelValue` (pinned to '' by the
+add host): one active value for the none row and the gallery rows.
+ITEM 3: the trigger wears the dashboards ENTITY glyph: CHOSEN `pie`
+(Lucide's ChartPie: registered, rendered nowhere, owned by no concept; no
+line or column chart glyph exists in the registry and the requirement's
+own sentence bars registering one for a chart form); the archived
+design's sentence corrected by record in the proposal. EIGHT PINS with
+their mutants (two drawn through the SVG renderer at three rotations; the
+unit, URL, picked-state, glyph-law and form-suite pins). OPENED: the spec
+review (fallback). FOUR CHANGES IN FLIGHT. THREE LANES.
