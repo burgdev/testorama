@@ -8126,3 +8126,30 @@ question) and the in-flight specs' (the server reds' H1 ruling weighed
 against the product's code; the dashboards' three designs and the
 ECharts wording; the stage toggle's H1, H2, M1, M2). The box: load 2.1,
 the demo 200, the inhibitor held, the tree clean and pushed.
+
+## The server reds' code review: FIX-FIRST, two test-only findings (14:09 by the box clock, 2026-12-06)
+
+`fix-server-red-set-2` code review R1 (fallback for sonnet, GLM; the
+record `_work/briefs/code-review-fix-server-red-set-2.round1.md`):
+FIX-FIRST, 2 MEDIUM (test-only), 2 LOW folds, 3 observations; no HIGH, no
+product defect. F1: `TestExportJobLifecycle` lost the base's pin that the
+delete-after-download frees the cap's slot (the expiry subtest starts
+with a free slot by construction): a third export after the second
+download's 404. F2: `TestLeaseOutlivesBatchQuietPeriods` no longer needs
+a refresh to re-stamp `lease_refreshed_at` (10 s against 0.8 s of
+refreshes): read the stored stamp and assert it strictly advances. BOTH
+PROVEN BOTH WAYS (the reviewer's product mutants leave the tip green
+where the base's tests go red). SOUND, by the reviewer's reading: R7
+(`seq` one per-run counter; `is_latest` follows the highest visible row:
+the views differ only on a case whose newest row is hidden, the defect);
+R2 end to end (the exit 1 is load-bearing); R4 lawful and stale-guarded;
+the justfile as designed, no slot taken; the zones clean. GATES RE-RUN
+green: the inventory, the RBAC walk, the liveness six at count 2 (none
+slower), the CSP test embedded and its skip by name without the bundle,
+the compare IT and the query package, the two matrices on Docker, the CSV
+export; MUTANTS RED: the splice removed, the filter restored, TestMain's
+check on an unconditional skip, the gate removed without the bundle, the
+lease leg re-planted, the sturdy options reverted (2 of 2 and 1 of 2). F3
+and F4 (the spec's citations: 150 before and after; R7's M2 oracle in
+`internal/query`): the master folds them at the landing. THE FIX ROUND to
+the same implementer (A7).
