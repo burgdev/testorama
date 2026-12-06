@@ -87,7 +87,7 @@ component and in `StepRows.vue`), and lands after it (design 6).
       ORACLE: ours reads as the oracle on the toggle (the expanded state
       and the body alternating with each click, both widths, both
       themes, the three shapes); the ghost at the header's right edge,
-      titled; its hit area 24 px or more at 390; the header's height
+      titled; its hit area 24 px or more at 1440, 44 px or more at 390 (coarse); the header's height
       equal to the BEFORE on every cell; the triptychs and the logs ride
       with the report.
 - [ ] 5.2 The report's vitest slice (`composedResultDetail.spec.ts` and

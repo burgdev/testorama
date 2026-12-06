@@ -8169,3 +8169,51 @@ round carried a build error (an `if at := ...` scope slip), replaced by
 the amended commit with `go vet` clean; a mutant left applied by an
 interrupted script was restored byte-identical. O1 and O2 stay
 observations. OPENED: the re-check (fallback). The implementer parked.
+
+## Opus re-confirmed the two landed changes and the three in-flight specs (14:20 by the box clock, 2026-12-06)
+
+THE TWO LANDED (opus lane 0bc83484; the records
+`_work/briefs/reconfirmation-{triage,web}-followups-opus.md`): ALL FOUR
+TRIAGE VERDICTS CONFIRMED, 0 findings (the bounds: every verb ends its
+budget at its commit; the icon route byte-identical with a non-vacuous
+served leg; the Postgres 409 by savepoint with the re-probe on a usable
+transaction; the pins re-run green, the Postgres one against a
+container); O5 nothing owed: a nanoseconds-wide leftover of F1 (the timer
+firing between a commit and done()), the record's sturdier form for the
+next touch. THE WEB THREE CONFIRMED, 1 finding: W1 (P2): the race HAD a
+pointer path, but not the one design 1 names: below wide none (the sheet
+is modal, the page inert); at or above wide the tree is clickable while
+the URL carries the hash (a shared overview link, or Overview on a narrow
+window then widened): PROVED both ways with real clicks on the pre-change
+binary (the selection lost at 1440 and 1100) and the landed build (it
+holds; Back returns to the hash, then the bare report): no scenario and
+no pin cover that path: A SMALL FIX CHANGE `fix-summary-sheet-wide-pin`
+(the record has the scenario text and the wide-viewport pin leg).
+FOR THE FULL UI REVIEW (opus, outside this change): the overview's "Run
+totals" donut draws only part of its ring on the landed demo, in
+headless Chromium, both themes and widths, with or without reduced
+motion (the suspect: the reveal mask in `StatusDonut.vue`).
+THE THREE IN-FLIGHT SPECS (opus lane 14a65e80; the records
+`_work/briefs/reconfirmation-spec-{...}-opus.md`): ALL THREE HOLD IN
+SUBSTANCE. `fix-server-red-set-2` CONFIRMED, 3 verbatim-trivial folds
+(the pin's provenance is `6f655c72` of 2026-11-21, carrying the OWNER'S
+WORDS "I can merge, then the other defect is deleted, and the other has
+two"; the sentence's is not `dd5ca973`): H1 (A) COMPLETES AN OWNER
+RULING: no product defect (B); R7 and R5 hold; A LEDGER ITEM:
+fix-suggestion-lifecycle's added requirement ("Merge then rerun") never
+reached `openspec/specs/`. `improve-dashboards` CONFIRMED-WITH-FOLDS, 6:
+G1 the ECharts wording (a TWO-TIER category axis), G2 LOGIC: the
+preference was read everywhere (the builder's Form select would not take
+effect for an author with a stored form): read only where the trigger
+renders; G3 the table's run cell; G4 the 44 px coarse floor (`.tor-hit`)
+on the new buttons; G5 LOGIC: Reset unreachable for a viewer who changed
+only forms: it shows while any widget wears the "your view" mark; G6 the
+probe's close time is the badge's COALESCE. THE IMPLEMENTER'S ROUTED (3)
+REFUTED: `defect_links`' primary key leads with `defect_id`: the
+case-link branch is drivable now, no migration. `fix-report-stage-toggle`:
+H1, H2, M1 CONFIRMED; M2 HALF REFUTED: the ghost on a closed section
+OPENS it and applies its act, never closes (the oracle's open: a click
+must show its act): S1 the single chevrons on a stage of roots; S3 the
+44 px coarse floor (the `::before` on the button, never the host). ALL
+FOLDED by the master (15 texts in the dashboards, 13 and a row in the
+stage toggle); the two running implementers STEERED with the logic items.

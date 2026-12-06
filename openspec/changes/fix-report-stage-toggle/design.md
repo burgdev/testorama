@@ -69,14 +69,14 @@ one, the section open or closed (the oracle's header carries its action
 in both states). On B its cycle is all and none only (`nextStageState`
 on a list of roots). Its
 click calls `expansion.nextStageState(stageId, steps)` then
-`expansion.applyStage(stageId, steps, next)` and touches no section
-flag. Its glyph names the act it will perform next, in the oracle's
+`expansion.applyStage(stageId, steps, next)`; on a closed section it first sets the stage's
+touched flag true (opens it), and it never closes one. Its glyph names the act it will perform next, in the oracle's
 directions (down opens, up closes; `ro` and `Qd` in the dist):
 `chevron-down-double` for all, `chevron-up-double` for none, and for the
 first-level act the single chevron the way it moves: `chevron-down` when
 the rows stand collapsed (it opens the roots), `chevron-up` when the
 subtree stands expanded (it closes the nested rows), each through the
-registry (`torAllureId`, law L24). The header's caret is keyed by the
+registry (`torAllureId`, law L24); on a stage of roots only (B) the all and none acts wear the single chevrons, down and up (`ro`'s `hasOnlyLeafResults` branch). The header's caret is keyed by the
 state (down when open) and is not the ghost's model. Being a sibling,
 its click cannot
 reach the header.
@@ -105,10 +105,10 @@ items.
 | Placement | inside the header's `actions` slot (their header is a `div`) | a SIBLING in `.steps-head-row` | our header is a `<button>`; a button inside a button is invalid HTML (the fix-report-steps fix round) |
 | Name | none: no `title`, no `aria-label` | both, naming the act and the stage | our a11y floors; the island precedent (`TracebackView`'s syntax toggle) |
 | Box | 22 x 22 px at 1440 and at 390 (`size xs`) | the 24 px hit floor (`size: 's'`, `iconSize: 's'`; the package's `xs` is 22 px, and `iconSize: 'xs'` on an icon button is 32 by 20) | STYLEGUIDE "A11y floors": 24 px on fine pointers, 44 on coarse |
-| Glyph | keyed by the STATE (`ro` in the dist): single-down when collapsed, double-down at the first level, double-up otherwise | keyed by the ACT, the oracle's directions (down opens, up closes) | the oracle's key misreads its own next act on a partly open subtree (double-up, next click: all) and at the first level after an all (double-down, next click: none); ours names the act, as its title does; L24, L25 |
+| Glyph | keyed by the STATE (`ro` in the dist): single-down when collapsed, double-down at the first level, double-up otherwise; on a list of roots single-down or single-up | keyed by the ACT, the oracle's directions (down opens, up closes) | the oracle's key misreads its own next act on a partly open subtree (double-up, next click: all) and at the first level after an all (double-down, next click: none); ours names the act, as its title does; L24, L25 |
 | Memory | localStorage `collapsedTrees` | the per-result store, in memory | ours by ruling (kept) |
 | Defaults | all three sections open | Set up and Tear down collapsed; the first failure opens | ours by ruling (kept) |
-| The section | a node of the same list: the ghost OPENS a closed section (collapsed reads `first`) and CLOSES it at `none` (`Rn(sectionId, ...)`, read in the dist) | never: the header alone owns the section (R1) | our section is a per-selection flag, not a store node; a second control over it would race the tri-state's memory |
+| The section | a node of the same list: the ghost OPENS a closed section (collapsed reads `first`) and CLOSES it at `none` (`Rn(sectionId, ...)`, read in the dist) | it OPENS a closed section (the oracle's open, kept), never closes one: the header alone closes (R1) | a click must show its act (Hard rule 8); our section is a per-selection flag outside the store, so the open races nothing; the close stays the header's |
 
 THE OPEN POINT IS CLOSED (the master's ruling for the review): on a shape
 B body the ghost has a visible act, it collapses and expands every root
@@ -130,7 +130,8 @@ mutant is run on a scratch copy and is RED where the table says.
 | P2 | The ghost renders only for a stage with an expandable node: none on shape A, exactly one beside the header on shape B and on shape C; on B its first click closes every root row, the second opens them | the guard to `true` | the ghost on the leaf-only stage |
 | | | the guard to the draft's `some(n => !n.isRoot)` | no ghost on the shape-B stage |
 | P3 | The four-click case is gone: on a nested Test body the header's first click closes, the second reopens | the header calling `nextStageState` again | the first click leaves it open |
-| | The ghost cycles first, all, first (and on through none) with the section open throughout | the ghost touching a section flag | `aria-expanded` leaves `"true"` |
+| | The ghost cycles first, all, first (and on through none) with the section open throughout | the ghost closing an open section | `aria-expanded` leaves `"true"` |
+| | The ghost on a closed section opens it with its act applied; it never closes a section | the ghost leaving a closed section closed | the body absent after the click |
 | P4 | The store's persistence: a nested row opened by its own caret, the stage closed by the header and reopened, the row is open again; after a switch to another result and back, the stage opens on the same place and the ghost's alternation continues; nothing is written to localStorage | the close writing the store (`applyStage(..., 'none')` in the header) | the row is closed after the reopen |
 | | | the state dropped on the close or the unmount (`drop`) | the place is lost after the switch |
 | P5 | The ghost is a sibling: a child of `.steps-head-row`, never of the header button; the header holds no interactive descendant (the shared-fixture toggle's pin, extended) | the ghost nested in the header | the DOM pin |
@@ -188,7 +189,7 @@ The states, per cell: fresh; Set up opened (one click), closed (the
 second), reopened (the third); Tear down, the same three; the Test body
 closed (one click; it starts open) and reopened; then, on C, the ghost:
 one click (all), a second (first level), the section open throughout,
-the section closed with the ghost still present; on B, the ghost: one
+the section closed with the ghost still present, and its click opening it; on B, the ghost: one
 click (none: every root row closes), a second (all).
 
 The pairs: ours and the vendored report on the same result and viewport,
@@ -200,8 +201,8 @@ The reading: ours AFTER matches the oracle's readings on the toggle
 (`aria-expanded` and the body alternating with each click, at both
 widths and in both themes, on the three shapes); the ghost reads as the
 oracle's on the body (a ghost icon button at the header's right edge),
-titled where theirs is mute; the hit area measures 24 px or more at
-390; the header's height is unchanged on every cell.
+titled where theirs is mute; the hit area measures 24 px or more at 1440 and 44 px or more at
+390 under a coarse pointer; the header's height is unchanged on every cell.
 
 ## 6. Zones and the order
 
@@ -235,9 +236,9 @@ parallel with the code review on one commit; implementers never commit.
   here, not left to the UI review (A5): it STAYS while the section is
   closed. The header row keeps one shape (a control that came and went
   with the section would shift the header at every toggle), its glyph
-  and name change at the click, and the reopen shows what it set. Ours
-  by ruling (section 2's row "The section"): the oracle's ghost opens
-  the section there; ours never opens or closes it.
+  and name change at the click, and the click opens the section, so
+  what it set is seen (the oracle's open, section 2's row "The section");
+  it never closes a section.
 - [The nested guard forgoes the oracle's act on shape B] CLOSED by the
   ruling: the guard is `collectExpandable(steps).length > 0` (section 2).
 - [The body's new row wrapper moves the header's box] the row is the

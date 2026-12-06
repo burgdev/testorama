@@ -12,7 +12,7 @@ with at least one expandable node (a root row or a branch) SHALL render
 beside its header exactly one separate ghost icon button that cycles the
 stage's subtree (all, the first level and none, on through the cycle; on
 a stage whose expandable nodes are all roots, all and none) and SHALL
-never open or close the section; a leaf-only stage, one with none, SHALL
+never close the section (activated on a closed section, it opens it and applies its act, so the act is seen); a leaf-only stage, one with none, SHALL
 render none. Opening
 or closing a section SHALL write nothing to the per-result step store: the
 store (each step's open state and the tri-state's memory) SHALL survive a
@@ -20,7 +20,7 @@ close and reopen and a switch to another result and back, and SHALL NOT be
 written to local storage. The ghost SHALL be a sibling of the header,
 never inside it; a native button with an accessible name that states its
 act and the stage; its glyph SHALL name the act it performs next; its hit
-area SHALL meet the 24 px floor on fine pointers. The stage defaults SHALL
+area SHALL meet the 24 px floor on fine pointers and the 44 px floor on coarse ones. The stage defaults SHALL
 stay as ruled (Set up and Tear down collapsed, the Test body open, the
 first failure opening its stage), and a selection change SHALL still reset
 the three section flags.
@@ -62,6 +62,12 @@ the three section flags.
   render exactly one each, beside their headers, while the section is
   open and while it is closed; on the stage of roots only the ghost's
   first activation closes every root row and its second opens them
+
+#### Scenario: The ghost on a closed section shows its act
+
+- **WHEN** a nested stage's section is closed and the reader activates its ghost
+- **THEN** the section opens with the ghost's named act applied, and a further
+  activation cycles the subtree with the section still open
 
 #### Scenario: The ghost cycles the subtree without closing the section
 
@@ -108,7 +114,7 @@ the three section flags.
 - **THEN** its glyph is the double chevron down, the double chevron up,
   or the single chevron in the act's direction (down when it opens the
   roots, up when it closes the nested rows) respectively, and it changes
-  after each activation; its name reads the act and the stage ("Collapse
+  after each activation (on a stage whose expandable nodes are all roots, the single chevron down opens them and the single chevron up closes them); its name reads the act and the stage ("Collapse
   all steps in Test body")
 
 #### Scenario: The stage defaults are unchanged

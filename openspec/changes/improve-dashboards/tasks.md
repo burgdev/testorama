@@ -59,7 +59,7 @@ with the prefix `idb-`.
       family defaults. ORACLE: pins 1, 4.
 - [ ] 1.5 (DASH-C) `web/src/lib/dashboardCharts.ts`: every form of design
       3's table (the line forms and their symbols, steps, area, 100%,
-      horizontal bars, the donut, the table, the nested category axis
+      horizontal bars, the donut, the table, the two-tier category axis
       under levels); every run-trend form keeps `widgetRunLinks`. ORACLE:
       pins 2, 3, 10; the trend-links spec green.
 - [ ] 1.6 (DASH-C) `web/src/lib/echartsCore.ts`: `UniversalTransition`

@@ -98,7 +98,7 @@ three levels; a gallery pick or a star REPLACES the whole list (a star is a list
   level; the joined `key` stays). Level 1 is the category axis. Level 2 splits: a
   counts bar and a grouped pie take it as SERIES (stacked bars in categorical hues;
   nested rings for the donut); the status-stacked widgets (verdict trend, quality
-  stack) take a NESTED category axis (ECharts category data with `children`):
+  stack) take a TWO-TIER category axis (a second category axis; ECharts 6.1.0 has no nested category data):
   level-2 labels inside their level-1 band, bands in level 1's order, a 1px
   `--color-border-subtle` rule between bands. Level 3 joins the level-2 label. THE
   BUCKET LIMIT COUNTS BANDS: `runGroupBuckets` truncates FLAT buckets today (a
@@ -124,7 +124,7 @@ weight.**
 
 - **(a) Resolved defects first.** `ResolvedSinceFailsBatch` first runs ONE probe per
   project of the page: does any defect sit resolved (`fixed`, `verified`, `invalid`)
-  with its resolution time after the OLDEST `finished_at` of that project's runs?
+  with its close time (the badge's COALESCE) after the OLDEST `finished_at` of that project's runs?
   None: every badge is zero and `test_results` is never read (measured 1 to 5 ms,
   R). Some: the batch drives from those defects' occurrences and case links into the
   page's failing results (the few resolved defects outer, the many results inner),
@@ -207,10 +207,10 @@ whole value LRU-trimmed under the SERVER's 4 KiB value cap: `maxSettingValue` an
 400 `bad-settings-value` above it, the `stores/dashboards.ts` precedent
 `MAX_PREF_BYTES`; the coldest board's entries drop first; `grouping_recent` likewise),
 autosaving at once like every Preference; anonymous and signed-out viewers keep it in
-the browser's local bucket (the prefs store's law). Resolution: the preference, else
+the browser's local bucket (the prefs store's law). Resolution: the preference (only where the trigger renders), else
 the document's `display.form`, else the family default; a stored form the family does
 not offer on the current axis falls to the default (validate, never throw). Reset
-clears the viewer's forms for THAT board. The URL carries no form.
+clears (and shows for) the viewer's forms of THAT board. The URL carries no form.
 
 **Status and shape.** The line forms (Lines, Steps, Area) give every series a DISTINCT
 symbol, in series order from `triangle, diamond, circle, rect, pin` (repeating beyond
@@ -338,7 +338,7 @@ Behaviour first; test mechanics are the implementer's. Each pin's mutant, named 
    0.01). Red: percent un-normalised.
 3. The line forms give each series a DISTINCT symbol. Red: one symbol.
 4. Resolution: preference, then `display.form`, then the family default; an unoffered
-   stored form falls to the default. Red: the first two swapped.
+   stored form falls to the default; the builder and the wall skip the preference. Red: the first two swapped; the preference read in the builder.
 5. `chart_forms` and `grouping_recent` are `sync: 'account'` with `projectMap`; a
    value grown past 3,800 bytes is trimmed under it before the write. Red:
    `device`; the trim removed.
@@ -387,7 +387,7 @@ Sheets: the board (light, dark) at 1440 and 390; grouped one, two and three leve
 each family in each form on both axes; the form menu opened by keyboard; a "your view"
 mark; the KPI as-of line; Test runs grouped two levels with a leaf open; the picker
 with Recent; the TV board and the single-widget surface without the trigger. Pass
-when: the level chips read as one control with the filter bar's geometry (24/28/32);
+when: the level chips read as one control with the filter bar's geometry (24/28/32; `.tor-hit` at a coarse pointer);
 the form menu works by keyboard alone; status is never color-alone in any form; Table
 never scrolls the page; at 390 nothing rotates; the expand budget of design 2 holds
 (the lane's trace attached); every interaction works on the demo data (evidence and
