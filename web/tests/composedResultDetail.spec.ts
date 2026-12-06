@@ -29,12 +29,15 @@ vi.mock('@/api/client', async () => {
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import { resultDocUrl } from '@/components/report/resultDoc'
-import { sharedFixturesHidden } from '@/components/report/stepExpansion'
+import { expansionOf, sharedFixturesHidden } from '@/components/report/stepExpansion'
 const ComposedResultDetail = (await import('@/components/report/ComposedResultDetail.vue')).default
 // PRE-LOAD the lazy report route target (the dot pushes onto it)
 await import('@/views/TestRunReportView.vue')
 import MetricPlot from '@/components/MetricPlot.vue'
 void MetricPlot
+/** P7's glyph oracle: the registry's own drawing of a name (the ghost
+ *  wears the same package icon, through torAllureId) */
+const TorIcon = (await import('@/components/ui/TorIcon.vue')).default
 
 import type { ResultDetail, ResultItem, ViewerStep } from '@/api/types'
 
@@ -701,39 +704,10 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('steps: the stage header cycles the awesome tri-state (collapsed → first → all → first → …)', async () => {
-    // a NESTED expandable subtree (the shared fixture's branches are all
-    // single-node — onlyLeaves subtrees just toggle all↔none)
-    const deepDoc: ResultDetail = JSON.parse(JSON.stringify(doc))
-    const s1 = (deepDoc.steps ?? []).find((s) => s.stepId === 's1')!
-    const s11 = (s1.steps ?? []).find((s) => s.stepId === 's1-1')!
-    s11.steps = [{ stepId: 's1-1-1', name: 'inner leaf', status: 'passed', type: 'step', parameters: [], steps: [] }]
-    apiMock.mockImplementation(async (url: string | URL) => {
-      const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/document')) return deepDoc
-      if (u.includes('/metrics/series')) return seriesEnv
-      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
-      return { data: {} }
-    })
-    const w = await mountDetail()
-    const sec = w.find('[data-testid="composed-steps"]')
-    expect(sec.exists()).toBe(true)
-    const openCount = () => sec.findAll('details.step').filter((d) => (d.element as HTMLDetailsElement).open).length
-    // default render = all-open (roots by the first-level-only default,
-    // the nested failed path by expand_failed_only)
-    expect(openCount()).toBe(2)
-    await sec.find('.steps-head').trigger('click') // all-open → first
-    await flushPromises()
-    const afterFirst = openCount()
-    expect(afterFirst).toBe(1) // roots open, nested closed
-    await sec.find('.steps-head').trigger('click') // first → all (lastToggle memory: null → 'all')
-    await flushPromises()
-    expect(openCount()).toBeGreaterThan(afterFirst)
-    await sec.find('.steps-head').trigger('click') // all → first
-    await flushPromises()
-    expect(openCount()).toBe(afterFirst)
-    w.unmount()
-  })
+  // "steps: the stage header cycles the awesome tri-state" — the FUSED
+  // cycle through the header — is re-homed by fix-report-stage-toggle:
+  // the header's clicks are pin P3's first lines and the cycle is the
+  // ghost's (the describe block below, after the stage-defaults pin)
 
   it('attachments tab: every attachment in one list, inline open by content type (image element, zip download, missed inert)', async () => {
     const w = await mountDetail()
@@ -777,12 +751,13 @@ describe('ComposedResultDetail — composed sections', () => {
     // the BODY is open (and carries the failed path)
     const body = w.find('[data-testid="composed-steps"]')
     expect(body.text()).toContain('assert total')
-    // a click opens the section (tri-state from collapsed → first)
+    // a click opens the section (the header is a boolean toggle —
+    // fix-report-stage-toggle R1)
     await setup.find('.steps-head').trigger('click')
     await flushPromises()
     expect(setup.findAll('[data-testid="step-leaf"]').length).toBeGreaterThan(0)
-    // …and closes again
-    // (onlyLeaves subtree: open → 'none' → section closes)
+    // …and closes again (one click; the roots-only subtree's tri-state
+    // rides its own ghost since fix-report-stage-toggle R2)
     await setup.find('.steps-head').trigger('click')
     await flushPromises()
     expect(setup.find('.steps-body').exists()).toBe(false)
@@ -807,6 +782,462 @@ describe('ComposedResultDetail — composed sections', () => {
     // the teardown stays collapsed (its failure-free)
     expect(w2.find('[data-testid="composed-teardown"]').find('.steps-body').exists()).toBe(false)
     w2.unmount()
+  })
+
+  describe('fix-report-stage-toggle — the header is a boolean toggle (R1) and the subtree tri-state rides its own ghost (R2)', () => {
+    /** THE OWNER'S REPORT (2026-12-06, verbatim): "Set up and teardown step
+     *  in a test run is not collabsable and open again .." The pins P1 to
+     *  P7 of the change's design 3; every mutant of that table reds where
+     *  it says. The old pin "the stage header cycles the awesome tri-state"
+     *  pinned the FUSED cycle through the header and is re-homed here: the
+     *  header's clicks are P3's first lines, the cycle is the ghost's. */
+
+    /** a pure leaf step, named by its id */
+    const leaf = (stepId: string, status = 'passed'): ViewerStep =>
+      ({ stepId, name: stepId, status, type: 'step', parameters: [], steps: [] })
+    /** a clone of the base doc as a PASSING result (no failure anywhere,
+     *  no error item): the stage defaults then are the plain ruling */
+    const passedDoc = (): ResultDetail => {
+      const d: ResultDetail = JSON.parse(JSON.stringify(doc))
+      d.status = 'passed'
+      d.error = {}
+      d.flaky = false
+      return d
+    }
+    /** the document answer: one fixture doc, whatever id is asked */
+    const serveDoc = (d: ResultDetail) =>
+      apiMock.mockImplementation(async (url: string | URL) => {
+        const u = typeof url === 'string' ? url : url.toString()
+        if (u.includes('/document')) return d
+        if (u.includes('/metrics/series')) return seriesEnv
+        if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+        return { data: {} }
+      })
+    /** every pin mounts under its OWN result id: the step store is a
+     *  module Map keyed by the result uid and outlives a mount */
+    let mounts = 0
+    const mountStage = (d: ResultDetail, status = 'passed') => {
+      const id = `r-stage-${++mounts}`
+      expansionOf(`l1:${id}`).drop(`l1:${id}`)
+      serveDoc(d)
+      return mountDetail({ result: { ...result, id, status } })
+    }
+
+    /** one mounted detail, and one stage section's wrapper */
+    type W = Awaited<ReturnType<typeof mountDetail>>
+    type Sec = ReturnType<W['find']>
+    const head = (sec: Sec) => sec.find('button.steps-head')
+    const expanded = (sec: Sec) => head(sec).attributes('aria-expanded')
+    const bodyOf = (sec: Sec) => sec.find('.steps-body').exists()
+    /** the <details> rows a reader can see: open ones only (jsdom keeps a
+     *  closed details' content in the DOM) */
+    const openDetails = (sec: Sec) =>
+      sec.findAll('details.step').filter((x) => (x.element as HTMLDetailsElement).open)
+    const openCount = (sec: Sec) => openDetails(sec).length
+    const detailNamed = (sec: Sec, name: string) =>
+      sec.findAll('details.step').find((x) => x.find('.step-name').text() === name)
+    const rowOpen = (sec: Sec, name: string) => {
+      const x = detailNamed(sec, name)
+      return x?.exists() ? (x.element as HTMLDetailsElement).open : null
+    }
+    const ghosts = (sec: Sec) => sec.findAll('[data-testid^="stage-subtree-toggle"]')
+    const ghost = (sec: Sec, stage: string) =>
+      sec.find(`[data-testid="stage-subtree-toggle-${stage}"]`)
+    const ghostButton = (sec: Sec, stage: string) => ghost(sec, stage).find('button')
+    const clickGhost = async (sec: Sec, stage: string) => {
+      await ghostButton(sec, stage).trigger('click')
+      await flushPromises()
+    }
+    const clickHead = async (sec: Sec) => {
+      await head(sec).trigger('click')
+      await flushPromises()
+    }
+    const stageOf = (w: W, tid: string) => w.find(`[data-testid="${tid}"]`)
+
+    it('P1: a leaf-only stage closes and reopens — Set up, Tear down, and a Test body whose only step with a child carries an attachment', async () => {
+      const d = passedDoc()
+      d.setup = [leaf('su0'), leaf('su1')]
+      d.teardown = [leaf('td0'), leaf('td1')]
+      // an attachment is not content: this step is a leaf (the demo's shape A)
+      d.steps = [{
+        stepId: 'b0', name: 'attach the log', status: 'passed', type: 'step', parameters: [],
+        steps: [{ type: 'attachment', name: 'out.log', link: { id: 'hash-out', name: 'out.log', contentType: 'text/plain', contentLength: 207 } }],
+      }]
+      const w = await mountStage(d)
+      const setup = stageOf(w, 'composed-setup')
+      const teardown = stageOf(w, 'composed-teardown')
+      const body = stageOf(w, 'composed-steps')
+      // Set up: closed at the start; one click opens (two leaf rows), the
+      // second closes (no body), the third opens
+      expect(expanded(setup)).toBe('false')
+      expect(bodyOf(setup)).toBe(false)
+      await clickHead(setup)
+      expect(expanded(setup)).toBe('true')
+      expect(setup.findAll('[data-testid="step-leaf"]')).toHaveLength(2)
+      await clickHead(setup)
+      expect(expanded(setup)).toBe('false')
+      expect(bodyOf(setup)).toBe(false)
+      await clickHead(setup)
+      expect(expanded(setup)).toBe('true')
+      expect(setup.findAll('[data-testid="step-leaf"]')).toHaveLength(2)
+      // Tear down: symmetric
+      expect(expanded(teardown)).toBe('false')
+      await clickHead(teardown)
+      expect(expanded(teardown)).toBe('true')
+      expect(teardown.findAll('[data-testid="step-leaf"]')).toHaveLength(2)
+      await clickHead(teardown)
+      expect(expanded(teardown)).toBe('false')
+      expect(bodyOf(teardown)).toBe(false)
+      await clickHead(teardown)
+      expect(expanded(teardown)).toBe('true')
+      // the leaf-only Test body (open at the start): closed after the first
+      // activation, open again after the second
+      expect(expanded(body)).toBe('true')
+      await clickHead(body)
+      expect(expanded(body)).toBe('false')
+      expect(bodyOf(body)).toBe(false)
+      await clickHead(body)
+      expect(expanded(body)).toBe('true')
+      expect(bodyOf(body)).toBe(true)
+      w.unmount()
+    })
+
+    it('P2: the ghost renders only for a stage with an expandable node — none on a leaf-only stage, exactly one beside the header on roots-only and on nested; on roots-only its first click closes every root row, the second opens them', async () => {
+      const d = passedDoc()
+      d.setup = [leaf('su0'), leaf('su1')]                                             // shape A
+      d.teardown = [{ ...leaf('td0'), steps: [leaf('td0-1')] }]                       // shape B
+      d.steps = [{ ...leaf('b0'), steps: [{ ...leaf('b1'), steps: [leaf('b1-1')] }] }] // shape C
+      const w = await mountStage(d)
+      const setup = stageOf(w, 'composed-setup')
+      const teardown = stageOf(w, 'composed-teardown')
+      const body = stageOf(w, 'composed-steps')
+      // A: none — while the section is closed, and after the header opens it
+      expect(expanded(setup)).toBe('false')
+      expect(ghosts(setup)).toHaveLength(0)
+      await clickHead(setup)
+      expect(ghosts(setup)).toHaveLength(0)
+      // B: exactly one, while the section is closed and while it is open
+      expect(expanded(teardown)).toBe('false')
+      expect(ghosts(teardown)).toHaveLength(1)
+      await clickHead(teardown)
+      expect(ghosts(teardown)).toHaveLength(1)
+      // its first click closes every root row; its second opens them; the
+      // ghost never closes the section
+      expect(rowOpen(teardown, 'td0')).toBe(true)
+      await clickGhost(teardown, 'teardown')
+      expect(expanded(teardown)).toBe('true')
+      expect(openCount(teardown)).toBe(0)
+      await clickGhost(teardown, 'teardown')
+      expect(expanded(teardown)).toBe('true')
+      expect(openCount(teardown)).toBe(1)
+      expect(rowOpen(teardown, 'td0')).toBe(true)
+      // C: exactly one
+      expect(ghosts(body)).toHaveLength(1)
+      w.unmount()
+    })
+
+    it('P2b: under "hide fixtures" the guard reads the visible rows — a stage whose every expandable node is hidden renders no ghost; a stage with one visible expandable node keeps its ghost, and its act still reaches every node', async () => {
+      // Set up: ONE shared step with a nested child (every expandable node
+      // a fixture that ran outside this test); Tear down: one plain
+      // expandable root plus one shared nested one; a leaf-only body
+      const d = passedDoc()
+      d.setup = [{ ...leaf('su0'), shared: true, steps: [{ ...leaf('su1'), steps: [leaf('su1-1')] }] }]
+      d.teardown = [
+        { ...leaf('td0'), steps: [leaf('td0-1')] },
+        { ...leaf('td1'), shared: true, steps: [{ ...leaf('td1-1'), steps: [leaf('td1-1-1')] }] },
+      ]
+      d.steps = [leaf('b0')]
+      const w = await mountStage(d)
+      const setup = stageOf(w, 'composed-setup')
+      const teardown = stageOf(w, 'composed-teardown')
+      const actName = (sec: Sec, stage: string) => ghostButton(sec, stage).attributes('title')
+      try {
+        // fixtures shown: both stages carry an expandable node, both render one ghost
+        await clickHead(setup)
+        expect(setup.text()).toContain('su0')
+        expect(ghosts(setup)).toHaveLength(1)
+        expect(ghosts(teardown)).toHaveLength(1)
+        // the fixtures hidden (the session-wide toggle riding the Set up row)
+        await setup.find('[data-testid="shared-fixture-toggle"]').trigger('click')
+        await flushPromises()
+        expect(sharedFixturesHidden.value).toBe(true)
+        // Set up: every expandable node hidden — the honest note, no row,
+        // and NO ghost (never a dead control)
+        expect(setup.find('[data-testid="setup-all-shared"]').exists()).toBe(true)
+        expect(setup.findAll('[data-testid="step-leaf"], [data-testid="step-branch"]')).toHaveLength(0)
+        expect(ghosts(setup)).toHaveLength(0)
+        // Tear down: one plain root still visible — its ghost stays, named
+        // for the WHOLE subtree (the act keeps the full list)
+        await clickHead(teardown)
+        expect(teardown.text()).toContain('td0')
+        expect(teardown.text()).not.toContain('td1')
+        expect(ghosts(teardown)).toHaveLength(1)
+        expect(actName(teardown, 'teardown')).toBe('Expand all steps in Tear down')
+        await clickGhost(teardown, 'teardown')
+        // the fixtures shown again: Set up's ghost is back, and the act
+        // reached the hidden nested row too
+        await setup.find('[data-testid="shared-fixture-toggle"]').trigger('click')
+        await flushPromises()
+        expect(sharedFixturesHidden.value).toBe(false)
+        expect(ghosts(setup)).toHaveLength(1)
+        expect(setup.find('[data-testid="setup-all-shared"]').exists()).toBe(false)
+        expect(teardown.text()).toContain('td1')
+        expect(rowOpen(teardown, 'td1-1')).toBe(true)
+      } finally {
+        sharedFixturesHidden.value = false
+      }
+      w.unmount()
+    })
+
+    it('P3: the four-click case is gone — a nested Test body closes on the header\'s first click and reopens on the second; the ghost cycles first, all, first, none with the section open throughout; on a closed section the ghost opens it with its act applied, and it never closes one', async () => {
+      // a NESTED expandable subtree: s1 (root) → s1-1 (failed, expandable)
+      // → a leaf. (The shape the old "the stage header cycles the awesome
+      // tri-state" pin used, when the cycle rode the header.)
+      const deepDoc: ResultDetail = JSON.parse(JSON.stringify(doc))
+      const s1 = (deepDoc.steps ?? []).find((s) => s.stepId === 's1')!
+      const s11 = (s1.steps ?? []).find((s) => s.stepId === 's1-1')!
+      s11.steps = [leaf('s1-1-1', 'failed')]
+      const w = await mountStage(deepDoc, 'failed')
+      const body = stageOf(w, 'composed-steps')
+      // the default render: the root open, the failed nested path revealed
+      expect(expanded(body)).toBe('true')
+      expect(openCount(body)).toBe(2)
+      // THE HEADER: one click closes, the second reopens — no third or
+      // fourth activation to close
+      await clickHead(body)
+      expect(expanded(body)).toBe('false')
+      expect(bodyOf(body)).toBe(false)
+      await clickHead(body)
+      expect(expanded(body)).toBe('true')
+      expect(openCount(body)).toBe(2) // the reopen shows the same place
+      // THE GHOST: the cycle with the section open throughout — the
+      // section is read FIRST at every click (its header's expanded state
+      // and its body in the DOM), then the rows
+      const ghostKeepsSection = async (rows: number, note: string) => {
+        await clickGhost(body, 'body')
+        expect(expanded(body), note).toBe('true')
+        expect(bodyOf(body), note).toBe(true)
+        expect(openCount(body), note).toBe(rows)
+      }
+      expect(ghosts(body)).toHaveLength(1)
+      await ghostKeepsSection(1, 'all-open → first')
+      await ghostKeepsSection(2, 'first → all (lastToggle memory: null → all)')
+      await ghostKeepsSection(1, 'all → first')
+      await ghostKeepsSection(0, 'first → none (the memory says all)')
+      await ghostKeepsSection(1, 'none → first')
+      w.unmount()
+
+      // THE GHOST ON A CLOSED SECTION (the scenario "The ghost on a closed
+      // section shows its act"): the Test body closed by the header, its
+      // ghost still present and still naming its act. The ghost's click
+      // OPENS the section with the act applied (a ghost that leaves the
+      // section closed shows no body), and the next click cycles on with
+      // the section still open. A stage never opened (Set up) behaves the
+      // same. The ghost never closes a section: the header alone does.
+      const d = passedDoc()
+      d.setup = [{ ...leaf('su0'), steps: [{ ...leaf('su1'), steps: [leaf('su1-1')] }] }]
+      d.steps = [{ ...leaf('b0'), steps: [{ ...leaf('b1'), steps: [leaf('b1-1')] }] }]
+      const w2 = await mountStage(d)
+      const body2 = stageOf(w2, 'composed-steps')
+      const setup2 = stageOf(w2, 'composed-setup')
+      const actName = (sec: Sec, stage: string) => ghostButton(sec, stage).attributes('title')
+      // the body: open at the start; the act it names is all (the first level only, nothing remembered)
+      expect(expanded(body2)).toBe('true')
+      expect(actName(body2, 'body')).toBe('Expand all steps in Test body')
+      await clickHead(body2) // the header alone closes
+      expect(expanded(body2)).toBe('false')
+      expect(bodyOf(body2)).toBe(false)
+      expect(ghosts(body2)).toHaveLength(1) // the ghost stays, still naming its act
+      expect(actName(body2, 'body')).toBe('Expand all steps in Test body')
+      await clickGhost(body2, 'body') // the ghost opens the section, the act applied
+      expect(bodyOf(body2)).toBe(true)
+      expect(expanded(body2)).toBe('true')
+      expect(openCount(body2)).toBe(2) // all
+      await clickGhost(body2, 'body') // the cycle goes on, the section still open
+      expect(expanded(body2)).toBe('true')
+      expect(openCount(body2)).toBe(1) // the first level
+      // Set up: never opened, closed at the start; its ghost opens it with its act applied
+      expect(expanded(setup2)).toBe('false')
+      expect(actName(setup2, 'setup')).toBe('Expand all steps in Set up')
+      await clickGhost(setup2, 'setup')
+      expect(expanded(setup2)).toBe('true')
+      expect(openCount(setup2)).toBe(2) // all
+      w2.unmount()
+    })
+
+    it('P4: the store\'s persistence — the close keeps the reader\'s place, the state survives a result switch, the ghost\'s alternation continues, and nothing is written to local storage', async () => {
+      const a = passedDoc()
+      a.steps = [{ ...leaf('b0'), steps: [{ ...leaf('b1'), steps: [leaf('b1-1')] }] }]
+      const b = passedDoc()
+      b.steps = [leaf('other')]
+      b.setup = undefined
+      b.teardown = undefined
+      expansionOf('l1:r-p4-a').drop('l1:r-p4-a')
+      expansionOf('l1:r-p4-b').drop('l1:r-p4-b')
+      apiMock.mockImplementation(async (url: string | URL) => {
+        const u = typeof url === 'string' ? url : url.toString()
+        if (u.includes('/document')) return u.includes('/r-p4-b/') ? b : a
+        if (u.includes('/metrics/series')) return seriesEnv
+        if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+        return { data: {} }
+      })
+      const w = await mountDetail({ result: { ...result, id: 'r-p4-a', status: 'passed' } })
+      const body = () => stageOf(w, 'composed-steps')
+      const keysBefore = Object.keys(localStorage).sort().join(',')
+      // the store's default for a passing subtree: the root open, the
+      // nested row closed
+      expect(rowOpen(body(), 'b0')).toBe(true)
+      expect(rowOpen(body(), 'b1')).toBe(false)
+      // the reader opens the nested row by its own caret
+      await detailNamed(body(), 'b1')!.find('summary').trigger('click')
+      await flushPromises()
+      expect(rowOpen(body(), 'b1')).toBe(true)
+      // the header closes the stage and opens it again: the row is open
+      // again — the close wrote nothing to the store
+      await clickHead(body())
+      expect(bodyOf(body())).toBe(false)
+      await clickHead(body())
+      expect(rowOpen(body(), 'b0')).toBe(true)
+      expect(rowOpen(body(), 'b1')).toBe(true)
+      // the section closed by the header, another result selected and
+      // left again: the stage is back at its default (open) and opens on
+      // the reader's place
+      await clickHead(body())
+      expect(expanded(body())).toBe('false')
+      await w.setProps({ result: { ...result, id: 'r-p4-b', status: 'passed' } } as never)
+      await flushPromises()
+      expect(body().text()).toContain('other')
+      await w.setProps({ result: { ...result, id: 'r-p4-a', status: 'passed' } } as never)
+      await flushPromises()
+      expect(expanded(body())).toBe('true')
+      expect(rowOpen(body(), 'b0')).toBe(true)
+      expect(rowOpen(body(), 'b1')).toBe(true)
+      // the ghost: first, all (remembered), first — the cycle now stands
+      // at the first level with 'all' as its memory, so NONE is next
+      await clickGhost(body(), 'body')
+      expect(rowOpen(body(), 'b1')).toBe(false)
+      await clickGhost(body(), 'body')
+      expect(rowOpen(body(), 'b1')).toBe(true)
+      await clickGhost(body(), 'body')
+      expect(rowOpen(body(), 'b1')).toBe(false)
+      // away and back once more: the alternation continues where it stood
+      await w.setProps({ result: { ...result, id: 'r-p4-b', status: 'passed' } } as never)
+      await flushPromises()
+      await w.setProps({ result: { ...result, id: 'r-p4-a', status: 'passed' } } as never)
+      await flushPromises()
+      expect(rowOpen(body(), 'b0')).toBe(true)
+      expect(rowOpen(body(), 'b1')).toBe(false)
+      await clickGhost(body(), 'body') // → none: every row closes (a lost memory would answer 'all')
+      expect(openCount(body())).toBe(0)
+      await clickGhost(body(), 'body') // → first: the root reopens
+      expect(rowOpen(body(), 'b0')).toBe(true)
+      expect(rowOpen(body(), 'b1')).toBe(false)
+      // nothing was written to local storage by a toggle or the ghost
+      expect(Object.keys(localStorage).sort().join(',')).toBe(keysBefore)
+      w.unmount()
+    })
+
+    it('P5: the ghost is a sibling of the header — a child of the header row, never of the header button, which holds no interactive descendant (the shared-fixture toggle\'s pin, extended); its hit extension rides the native button, never the island host', async () => {
+      const d = passedDoc()
+      d.setup = [{ ...leaf('su0'), steps: [{ ...leaf('su1'), steps: [leaf('su1-1')] }] }]
+      d.teardown = [{ ...leaf('td0'), steps: [leaf('td0-1')] }]
+      d.steps = [{ ...leaf('b0'), steps: [leaf('b0-1')] }]
+      const w = await mountStage(d)
+      for (const [tid, stage] of [['composed-setup', 'setup'], ['composed-steps', 'body'], ['composed-teardown', 'teardown']] as const) {
+        const sec = stageOf(w, tid)
+        const ghostEl = ghost(sec, stage)
+        expect(ghostEl.exists(), `${stage}: the ghost renders`).toBe(true)
+        // a child of the header ROW (the Test body's row is new in this change)
+        expect(sec.find(`.steps-head-row > [data-testid="stage-subtree-toggle-${stage}"]`).exists()).toBe(true)
+        // never inside the header button; the header holds no interactive descendant
+        expect(head(sec).find(`[data-testid="stage-subtree-toggle-${stage}"]`).exists()).toBe(false)
+        expect(head(sec).find('button, a, input, select, textarea').exists()).toBe(false)
+        // a native button with an accessible name that states its act and the stage
+        const btn = ghostEl.find('button')
+        expect(btn.exists()).toBe(true)
+        expect(btn.attributes('aria-label')).toMatch(/^(Expand all steps|Collapse all steps|Show the first level only) in (Set up|Test body|Tear down)$/)
+        expect(btn.attributes('title')).toBe(btn.attributes('aria-label'))
+        expect(btn.attributes('aria-label')).toContain(stage === 'body' ? 'Test body' : stage === 'setup' ? 'Set up' : 'Tear down')
+        // the coarse-pointer floor (44 px) is the shared .tor-hit extension:
+        // its ::before is the native BUTTON's own hit box, never the island
+        // host's (there the pseudo-box would take the click)
+        expect(btn.classes(), `${stage}: tor-hit on the ghost's button`).toContain('tor-hit')
+        expect(ghostEl.classes(), `${stage}: no tor-hit on the island host`).not.toContain('tor-hit')
+      }
+      w.unmount()
+    })
+
+    it('P6: an untouched stage opens on the store\'s default — a Tear down whose nested step fails, behind a body that fails first, shows the failed path open on its header\'s click', async () => {
+      const d: ResultDetail = JSON.parse(JSON.stringify(doc)) // the body fails first
+      const sa1 = d.teardown![0]!.steps![0]!
+      sa1.status = 'failed'
+      sa1.steps = [leaf('sa1-1', 'failed')]
+      const w = await mountStage(d, 'failed')
+      const teardown = stageOf(w, 'composed-teardown')
+      // behind the body's failure the stage starts closed
+      expect(expanded(teardown)).toBe('false')
+      await clickHead(teardown)
+      expect(expanded(teardown)).toBe('true')
+      // roots open and the failure revealed: the state a stage opened by
+      // the first-failure rule shows
+      expect(rowOpen(teardown, 'dashboard_session::1')).toBe(true)
+      expect(rowOpen(teardown, 'release session')).toBe(true)
+      w.unmount()
+    })
+
+    it('P7: the ghost\'s glyph names the next act and changes after each activation; its name reads the act and the stage', async () => {
+      const d = passedDoc()
+      d.steps = [{ ...leaf('b0'), steps: [{ ...leaf('b1'), steps: [leaf('b1-1')] }] }] // nested
+      d.teardown = [{ ...leaf('td0'), steps: [leaf('td0-1')] }]                       // roots only
+      const w = await mountStage(d)
+      /** the glyph's signature: the svg's path data, in order (the icon
+       *  id is the package's own; its drawing is what renders) */
+      const drawing = (svg: Sec) => svg.findAll('path').map((p) => p.attributes('d')).join('|')
+      const named = (name: string) => {
+        const m = mount(TorIcon, { props: { name } })
+        const sig = drawing(m.find('svg'))
+        m.unmount()
+        return sig
+      }
+      const UP_DOUBLE = named('chevron-up-double')
+      const DOWN_DOUBLE = named('chevron-down-double')
+      const UP = named('chevron-up')
+      const DOWN = named('chevron-down')
+      expect(new Set([UP_DOUBLE, DOWN_DOUBLE, UP, DOWN]).size).toBe(4)
+      const glyph = (sec: Sec, stage: string) => drawing(ghost(sec, stage).find('svg'))
+      const name = (sec: Sec, stage: string) => ghostButton(sec, stage).attributes('title')
+
+      const body = stageOf(w, 'composed-steps')
+      // the first level only, nothing remembered: the act is ALL
+      expect(glyph(body, 'body')).toBe(DOWN_DOUBLE)
+      expect(name(body, 'body')).toBe('Expand all steps in Test body')
+      await clickGhost(body, 'body')
+      // expanded: the act is FIRST, it closes the nested rows — the single chevron up
+      expect(glyph(body, 'body')).toBe(UP)
+      expect(name(body, 'body')).toBe('Show the first level only in Test body')
+      await clickGhost(body, 'body')
+      // the first level after an all ('all' remembered): the act is NONE
+      expect(glyph(body, 'body')).toBe(UP_DOUBLE)
+      expect(name(body, 'body')).toBe('Collapse all steps in Test body')
+      await clickGhost(body, 'body')
+      // collapsed: the act is FIRST, it opens the roots — the single chevron down
+      expect(glyph(body, 'body')).toBe(DOWN)
+      expect(name(body, 'body')).toBe('Show the first level only in Test body')
+
+      // roots only (Tear down): all and none only, in the SINGLE chevrons
+      // (the oracle's hasOnlyLeafResults branch: one row a level, one
+      // chevron) — read beside the closed header and after it opens
+      const teardown = stageOf(w, 'composed-teardown')
+      expect(expanded(teardown)).toBe('false')
+      expect(glyph(teardown, 'teardown')).toBe(UP)
+      expect(name(teardown, 'teardown')).toBe('Collapse all steps in Tear down')
+      await clickHead(teardown)
+      expect(glyph(teardown, 'teardown')).toBe(UP)
+      await clickGhost(teardown, 'teardown')
+      expect(glyph(teardown, 'teardown')).toBe(DOWN)
+      expect(name(teardown, 'teardown')).toBe('Expand all steps in Tear down')
+      w.unmount()
+    })
   })
 
   it('fix-report-steps task 3: shared fixture stages fade + note, and the toggle hides them entirely', async () => {

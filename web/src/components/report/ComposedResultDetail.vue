@@ -70,10 +70,10 @@ import { parseFs } from '@/composables/useOverlayRoute'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Button, Counter, Heading, StatusLabel, Tag, TreeItemIcon, ArrowButton } from '@allurereport/web-components/core'
+import { Button, Counter, Heading, IconButton, StatusLabel, Tag, TreeItemIcon, ArrowButton } from '@allurereport/web-components/core'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
-import TorIcon from '@/components/ui/TorIcon.vue'
+import TorIcon, { torAllureId } from '@/components/ui/TorIcon.vue'
 import TorCopyButton from '@/components/ui/TorCopyButton.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
@@ -93,7 +93,7 @@ import HistoryKeyPicker from './HistoryKeyPicker.vue'
 import DescriptionSection from './DescriptionSection.vue'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 import { historyFilterHints, matchesHistory } from '@/lib/historyFilter'
-import { expansionOf, sharedFixturesHidden } from './stepExpansion'
+import { collectExpandable, expansionOf, hasStepContent, sharedFixturesHidden } from './stepExpansion'
 import { stageHasFailure, stageSpanMs } from './stageTiming'
 import { shortId } from '@/lib/entityId'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
@@ -688,21 +688,83 @@ const linkOverflow = computed(() => (doc.value?.links?.length ?? 0) - LINK_LIMIT
 const resultUid = computed(() => `${props.testrunId}:${props.result.id}`)
 const expansion = computed(() => expansionOf(resultUid.value))
 
-/** the stage-header TRI-STATE (awesome's getNextSubtreeToggleState):
- *  collapsed → first-level-only → all|none (alternating, remembered) → …
- *  'none' closes the section; roots honor their failed-path defaults on 'first'.
- *  The SECTION is the stage root: while it is hidden the subtree reads
- *  collapsed-all, whatever the store remembers. */
-function stageToggle(stageId: string, steps: ViewerStep[], sectionOpen: boolean): boolean {
-  if (!sectionOpen) {
-    expansion.value.applyStage(stageId, steps, 'first')
-    return true
-  }
-  const next = expansion.value.nextStageState(stageId, steps)
-  expansion.value.applyStage(stageId, steps, next)
-  // the section stays open unless the cycle landed on 'none' (their
-  // collapse-all includes the stage root)
-  return next !== 'none'
+/** THE STAGE HEADER IS A BOOLEAN TOGGLE (fix-report-stage-toggle R1;
+ *  the owner: "Set up and teardown step in a test run is not collabsable
+ *  and open again"). Each header flips its section's flag and nothing
+ *  else: `!sectionOpen` at the click. The fused tri-state cycle that rode
+ *  this click (the drift) could never close a leaf-only stage and took
+ *  four clicks on a nested one.
+ *  OPENING WRITES NOTHING to the store: an untouched stage opens on
+ *  isOpen's default (roots open, the failed path revealed) — the state a
+ *  stage opened by the first-failure rule already shows. CLOSING WRITES
+ *  NOTHING either: the v-if unmounts StepRows, the per-result store keeps
+ *  every entry, and the reopen shows the reader's place. */
+
+/** THE SUBTREE TRI-STATE (R2, the parity fold): the vendored report
+ *  wears awesome's cycle (collapsed → first-level-only → all|none,
+ *  alternating and remembered) on a SEPARATE ghost IconButton beside the
+ *  stage header; ours rode the header's own click. The ghost is that
+ *  control: a sibling of the head button in .steps-head-row, rendered for
+ *  a stage with an expandable node — THE GUARD (the master's ruling):
+ *  `collectExpandable(steps).length > 0`, a root row or a branch. A
+ *  leaf-only stage (shape A) renders none (no control without an act);
+ *  roots-only (B) and nested (C) stages render one, open or closed. Its
+ *  click drives the store and OPENS a closed section, so the act is seen
+ *  (the oracle's open, kept — design 2's row "The Section"); it never
+ *  CLOSES a section: the header alone closes (R1). */
+type StageId = 'setup' | 'body' | 'teardown'
+type StageAct = 'first' | 'all' | 'none'
+const STAGE_LABEL: Record<StageId, string> = {
+  setup: 'Set up',
+  body: 'Test body',
+  teardown: 'Tear down',
+}
+
+/** THE GUARD: any expandable node among the stage's VISIBLE rows (a root
+ *  row or a branch). The rows render the visible lists (with the shared
+ *  fixtures hidden the shared stages are filtered out), so the guard
+ *  reads them: a stage whose every expandable node is hidden renders no
+ *  ghost (never a dead control — design 1), while the act itself keeps
+ *  the FULL list and still reaches every node (the fix round's F1) */
+function hasExpandableNode(steps: ViewerStep[]): boolean {
+  return collectExpandable(steps).length > 0
+}
+
+/** a branch under a root: the stage's expandable nodes are not all roots */
+function hasNestedNode(steps: ViewerStep[]): boolean {
+  return collectExpandable(steps).some((n) => !n.isRoot)
+}
+
+/** whether the stage's root rows stand collapsed (the store's own open
+ *  state; a reactive read — the Maps are tracked, so the glyph re-keys
+ *  at every toggle) */
+function stageRootsCollapsed(steps: ViewerStep[]): boolean {
+  const root = steps.find((s) => s.type !== 'attachment' && hasStepContent(s))
+  return root ? !expansion.value.isOpen(root, steps.indexOf(root), true) : true
+}
+
+/** the glyph names the act the ghost performs NEXT, in the oracle's
+ *  directions (down opens, up closes): the double chevron for all and
+ *  none where a nested node exists; the SINGLE chevron where the
+ *  expandable nodes are all roots (the oracle's `hasOnlyLeafResults`
+ *  branch: one row a level, one chevron); and for the first-level act the
+ *  single chevron the way it moves — down when the rows stand collapsed
+ *  (it opens the roots), up when the subtree stands expanded (it closes
+ *  the nested rows). Through the registry (L24); the header's caret is
+ *  keyed by the STATE and is not this glyph's model. */
+function stageActIcon(act: StageAct, steps: ViewerStep[]): string {
+  const doubles = hasNestedNode(steps)
+  if (act === 'all') return torAllureId(doubles ? 'chevron-down-double' : 'chevron-down')
+  if (act === 'none') return torAllureId(doubles ? 'chevron-up-double' : 'chevron-up')
+  return stageRootsCollapsed(steps) ? torAllureId('chevron-down') : torAllureId('chevron-up')
+}
+
+/** the ghost's name: the act and the stage, sentence case (design 4) */
+function stageActLabel(act: StageAct, stageId: StageId): string {
+  const stage = STAGE_LABEL[stageId]
+  if (act === 'all') return `Expand all steps in ${stage}`
+  if (act === 'none') return `Collapse all steps in ${stage}`
+  return `Show the first level only in ${stage}`
 }
 
 /** THE STAGE DEFAULTS (fix-report-steps, the owner's ruling + the
@@ -749,6 +811,40 @@ function onTestToggle(open: boolean) {
 }
 function onTeardownToggle(open: boolean) {
   teardownTouched.value = open
+}
+
+/** the ghost's click: a CLOSED section opens first (the stage's touched
+ *  flag set true, so the act is seen), then the store's answer for the
+ *  next state is applied to the subtree. An open section stays open: the
+ *  ghost never closes one, the header alone does. */
+function onSubtreeToggle(stageId: StageId, steps: ViewerStep[]): void {
+  if (stageId === 'setup') setupTouched.value = true
+  else if (stageId === 'body') testTouched.value = true
+  else teardownTouched.value = true
+  const next = expansion.value.nextStageState(stageId, steps)
+  expansion.value.applyStage(stageId, steps, next)
+}
+
+/** the island's props, read on every render: the store's Maps are
+ *  reactive, so a toggle (a caret, the ghost, a reopen) re-keys the
+ *  glyph and the name. The box is the package's size s with iconSize s
+ *  (24 px, the fine-pointer floor; its xs is 22 px). The coarse-pointer
+ *  floor (44 px) is the shared `.tor-hit` extension (base.css), worn by
+ *  the package's own <button> through its className so the ::before is
+ *  the BUTTON's hit box — on the island host it would take the click. */
+function subtreeToggleProps(stageId: StageId, steps: ViewerStep[]) {
+  const act = expansion.value.nextStageState(stageId, steps)
+  const label = stageActLabel(act, stageId)
+  return {
+    icon: stageActIcon(act, steps),
+    style: 'ghost',
+    size: 's',
+    iconSize: 's',
+    className: 'tor-hit',
+    title: label,
+    'aria-label': label,
+    onClick: () => onSubtreeToggle(stageId, steps),
+  }
 }
 
 const setupSteps = computed(() => doc.value?.setup ?? [])
@@ -1756,7 +1852,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               type="button"
               class="steps-head tor-ring-inset"
               :aria-expanded="setupOpen"
-              @click="onSetupToggle(stageToggle('setup', setupSteps, setupOpen))"
+              @click="onSetupToggle(!setupOpen)"
             >
               <span
                 class="steps-caret"
@@ -1793,6 +1889,19 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 title="Set up duration"
               >{{ setupDuration }}</span>
             </button>
+            <!-- the stage's SUBTREE toggle (fix-report-stage-toggle R2):
+                 Allure's own ghost IconButton, a SIBLING of the head
+                 button (never its child), for a stage with an expandable
+                 VISIBLE row (the guard reads the visible list, the act the
+                 full one); it stays while the section is closed. The
+                 package draws its box and its focus ring (L14) -->
+            <PreactIsland
+              v-if="hasExpandableNode(visibleSetupSteps)"
+              class="stage-subtree-toggle"
+              :comp="IconButton"
+              :island-props="subtreeToggleProps('setup', setupSteps)"
+              data-testid="stage-subtree-toggle-setup"
+            />
             <!-- the shared-fixture toggle (fix-report-steps): present only
                  when this result actually CARRIES shared stages; hides them
                  across BOTH stages (session-wide state). A SIBLING of the
@@ -1856,48 +1965,62 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           aria-label="Test steps"
           data-testid="composed-steps"
         >
-          <button
-            type="button"
-            class="steps-head tor-ring-inset"
-            :aria-expanded="testOpen"
-            @click="onTestToggle(stageToggle('body', testSteps, testOpen))"
-          >
-            <span
-              class="steps-caret"
-              aria-hidden="true"
-              :class="{ closed: !testOpen }"
+          <!-- the header rides the steps-head-row wrapper its two
+               siblings use (fix-report-stage-toggle): the row seats the
+               subtree toggle beside it -->
+          <div class="steps-head-row">
+            <button
+              type="button"
+              class="steps-head tor-ring-inset"
+              :aria-expanded="testOpen"
+              @click="onTestToggle(!testOpen)"
             >
+              <span
+                class="steps-caret"
+                aria-hidden="true"
+                :class="{ closed: !testOpen }"
+              >
+                <TorIcon
+                  name="chevron-down"
+                  :size="16"
+                />
+              </span>
               <TorIcon
-                name="chevron-down"
+                class="steps-head-icon"
+                name="play-circle"
                 :size="16"
               />
-            </span>
-            <TorIcon
-              class="steps-head-icon"
-              name="play-circle"
-              :size="16"
-            />
-            <span class="steps-title">Test body</span>
-            <span
-              class="steps-head-arrow"
-              aria-hidden="true"
-            >
-              <TorIcon
-                name="chevron-down"
-                :size="16"
+              <span class="steps-title">Test body</span>
+              <span
+                class="steps-head-arrow"
+                aria-hidden="true"
+              >
+                <TorIcon
+                  name="chevron-down"
+                  :size="16"
+                />
+              </span>
+              <PreactIsland
+                v-if="bodyCount > 0"
+                :comp="Counter"
+                :island-props="{ count: bodyCount, size: 's' }"
               />
-            </span>
+              <span
+                v-if="bodyDuration !== 'unknown'"
+                class="steps-head-dur tor-nums"
+                title="Test body duration"
+              >{{ bodyDuration }}</span>
+            </button>
+            <!-- the stage's SUBTREE toggle (fix-report-stage-toggle R2):
+                 the same sibling ghost as Set up and Tear down -->
             <PreactIsland
-              v-if="bodyCount > 0"
-              :comp="Counter"
-              :island-props="{ count: bodyCount, size: 's' }"
+              v-if="hasExpandableNode(testSteps)"
+              class="stage-subtree-toggle"
+              :comp="IconButton"
+              :island-props="subtreeToggleProps('body', testSteps)"
+              data-testid="stage-subtree-toggle-body"
             />
-            <span
-              v-if="bodyDuration !== 'unknown'"
-              class="steps-head-dur tor-nums"
-              title="Test body duration"
-            >{{ bodyDuration }}</span>
-          </button>
+          </div>
           <div
             v-if="testOpen"
             class="steps-body"
@@ -2006,7 +2129,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               type="button"
               class="steps-head tor-ring-inset"
               :aria-expanded="teardownOpen"
-              @click="onTeardownToggle(stageToggle('teardown', teardownSteps, teardownOpen))"
+              @click="onTeardownToggle(!teardownOpen)"
             >
               <span
                 class="steps-caret"
@@ -2043,6 +2166,16 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 title="Tear down duration"
               >{{ teardownDuration }}</span>
             </button>
+            <!-- the stage's SUBTREE toggle (fix-report-stage-toggle R2):
+                 the same sibling ghost as Set up: the guard reads the
+                 visible list, the act the full one -->
+            <PreactIsland
+              v-if="hasExpandableNode(visibleTeardownSteps)"
+              class="stage-subtree-toggle"
+              :comp="IconButton"
+              :island-props="subtreeToggleProps('teardown', teardownSteps)"
+              data-testid="stage-subtree-toggle-teardown"
+            />
             <!-- the shared-fixture toggle: SIBLING in the row (the same
                  pattern as Set up — never a button inside a button) -->
             <button
@@ -3314,6 +3447,19 @@ button.tag-chip:hover {
   min-width: 0;
   width: auto;
   max-width: none;
+}
+/* the stage's SUBTREE toggle (fix-report-stage-toggle R2): Allure's own
+   ghost IconButton as an island, a SIBLING of the head button — between
+   the head and the shared-fixture toggle. The package draws its box (24
+   px at size s, the fine-pointer floor) and its :focus-visible ring (L14:
+   no ring of ours here); the coarse-pointer floor (44 px) is the shared
+   .tor-hit extension on the package's own button (island props), never
+   on this host. It stays while the section is closed (design 7), so the
+   header row keeps one shape */
+.stage-subtree-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
 }
 /* the shared-fixture toggle riding the header row (fix-report-steps):
    quiet icon button; pressed = the fixtures are hidden */

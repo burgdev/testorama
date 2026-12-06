@@ -13,7 +13,9 @@ beside its header exactly one separate ghost icon button that cycles the
 stage's subtree (all, the first level and none, on through the cycle; on
 a stage whose expandable nodes are all roots, all and none) and SHALL
 never close the section (activated on a closed section, it opens it and applies its act, so the act is seen); a leaf-only stage, one with none, SHALL
-render none. Opening
+render none. With the shared fixtures hidden, the guard SHALL read the
+visible rows: a stage whose every expandable node is hidden SHALL render
+none, and the ghost's act SHALL still reach every node. Opening
 or closing a section SHALL write nothing to the per-result step store: the
 store (each step's open state and the tri-state's memory) SHALL survive a
 close and reopen and a switch to another result and back, and SHALL NOT be

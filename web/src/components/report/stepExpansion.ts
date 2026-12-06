@@ -9,9 +9,15 @@
  * DEFAULT when its status is failed/broken OR ANY descendant is — so the
  * full path to a failure reveals itself. Everything else starts closed.
  *
- * Stage headers cycle a TRI-STATE (their getNextSubtreeToggleState):
+ * The stage's SUBTREE control (the ghost IconButton beside the stage
+ * header — fix-report-stage-toggle R2) cycles a TRI-STATE (their
+ * getNextSubtreeToggleState):
  *   collapsed-all → first-level-only → all|none (alternating, remembered)
  *   expanded-all  → first-level-only
+ * The stage HEADER is a plain boolean over its section alone (R1) and
+ * never drives the cycle: opening or closing the section writes nothing
+ * here, so the store keeps the reader's place across both. The ghost
+ * opens a closed section (so its act is seen) and never closes one.
  *
  * Expansion state is PER-RESULT (keyed by the result's uid) and survives
  * switching to another result and back — a module store, not component

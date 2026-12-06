@@ -15,7 +15,7 @@ component and in `StepRows.vue`), and lands after it (design 6).
 
 ## 1. The before, on the tip
 
-- [ ] 1.1 Serve the tip in a clone (the BEFORE) and shoot the cells of
+- [x] 1.1 Serve the tip in a clone (the BEFORE) and shoot the cells of
       design 5 at 1440 and 390 in both themes: shape A on the named
       result, shape B on the named broken result, shape C on the wire
       (the document endpoint patched), each through the states fresh,
@@ -24,14 +24,14 @@ component and in `StepRows.vue`), and lands after it (design 6).
       cleared, reduced motion. ORACLE: the BEFORE log reads the defect
       (Set up and Tear down stay open on the second click; the body
       never closes on shape A) and records each header's box height.
-- [ ] 1.2 The pairs on the same cells against the vendored report
+- [x] 1.2 The pairs on the same cells against the vendored report
       (`/testruns/<run>/report/awesome/#<res>`), both themes, from the
       diagnosis's `repro.mjs`. ORACLE: the oracle's log reads the
       toggle alternating with every click on the three shapes.
 
 ## 2. The header is a boolean toggle (ruling 1)
 
-- [ ] 2.1 In `ComposedResultDetail.vue`, the header's handler flips the
+- [x] 2.1 In `ComposedResultDetail.vue`, the header's handler flips the
       section flag (`!sectionOpen`) and nothing else; the open no longer
       applies the first-level state to the subtree; `setupTouched`,
       `testTouched`, `teardownTouched`, the three open computeds,
@@ -39,13 +39,13 @@ component and in `StepRows.vue`), and lands after it (design 6).
       (design 1). ORACLE: P1, P3's first line and P6 red first on the
       tip, green after; the three mutants of P1 red where design 3 says
       (each run on one handler alone too).
-- [ ] 2.2 The Test body's header gains the `.steps-head-row` wrapper.
+- [x] 2.2 The Test body's header gains the `.steps-head-row` wrapper.
       ORACLE: the header's box height equal to the BEFORE on every cell
       (the UI review's reading).
 
 ## 3. The ghost (ruling 2, the parity fold)
 
-- [ ] 3.1 The sibling ghost: one `PreactIsland` of Allure's `IconButton`
+- [x] 3.1 The sibling ghost: one `PreactIsland` of Allure's `IconButton`
       (`style: 'ghost'`) in `.steps-head-row`, after the header and
       before the shared-fixture toggle, rendered for a stage with an
       expandable node (`collectExpandable(steps).length > 0`), open or
@@ -63,26 +63,31 @@ component and in `StepRows.vue`), and lands after it (design 6).
       first, green after; the mutants red where design 3 says (the
       guard to `true`, and to the draft's nested predicate; the ghost touching a flag; the ghost nested in
       the header; a static glyph).
-- [ ] 3.2 `stepExpansion.ts`: the head comment names the subtree
+- [x] 3.2 `stepExpansion.ts`: the head comment names the subtree
       control as the cycle's driver; `nextStageState`, `applyStage` and
       `lastStageToggle` unchanged. ORACLE: the diff is comments only.
 
 ## 4. The pins
 
-- [ ] 4.1 P1 to P7 of design 3 in `web/tests/composedResultDetail.spec.ts`
+- [x] 4.1 P1 to P7 of design 3 in `web/tests/composedResultDetail.spec.ts`
       (the mechanics are the implementer's); the pin "the stage header
       cycles the awesome tri-state" is re-homed: its header clicks
       become P3's first line, the cycle moves to the ghost. ORACLE: each
       pin red first against the tip's behaviour, then green; every
       mutant of design 3 red where the table says, each restored and
       the restore's checksum logged.
-- [ ] 4.2 P4's local-storage reading: nothing written under any key by
+- [x] 4.2 P4's local-storage reading: nothing written under any key by
       a toggle or the ghost. ORACLE: the storage is empty after the
       clicks in the pin.
+- [x] 4.3 The fix round (both reviews' one defect, F1): the two guards
+      read the visible lists, the act keeps the full ones; P2b beside P2
+      with its two mutants (design 3); the design's line and the delta's
+      sentence. ORACLE: P2b red first on `46a37827`, green after; the
+      mutants red, each restored.
 
 ## 5. The UI evidence and the lane's gates
 
-- [ ] 5.1 Shoot the AFTER on the cells of 1.1 and the pairs of 1.2;
+- [x] 5.1 Shoot the AFTER on the cells of 1.1 and the pairs of 1.2;
       the ghost's states on B (none, then all) and on C (all, first level).
       ORACLE: ours reads as the oracle on the toggle (the expanded state
       and the body alternating with each click, both widths, both
@@ -90,21 +95,21 @@ component and in `StepRows.vue`), and lands after it (design 6).
       titled; its hit area 24 px or more at 1440, 44 px or more at 390 (coarse); the header's height
       equal to the BEFORE on every cell; the triptychs and the logs ride
       with the report.
-- [ ] 5.2 The report's vitest slice (`composedResultDetail.spec.ts` and
+- [x] 5.2 The report's vitest slice (`composedResultDetail.spec.ts` and
       the zone's report specs), the design law and the glyph law specs
       (`designSystemLaw.spec.ts`, `glyphLaw.spec.ts`), `reportTypeFloor.spec.ts`;
       `dev check` (the lane gate); `dev lint` ONCE, at the end. ORACLE:
       the logs under `$TMPDIR`; zero new law findings, the ratchet lists
       still empty.
-- [ ] 5.3 Copy laws: no em dash in the ghost's copy; the vocabulary gate
+- [x] 5.3 Copy laws: no em dash in the ghost's copy; the vocabulary gate
       green (testrun, testcase; the forbidden word absent from the
       diff); sentence case. ORACLE: the greps in the report.
 
 ## 6. Reviews and landing (the master)
 
-- [ ] 6.1 Code review (sonnet, by mutation) and UI review (opus, on
+- [x] 6.1 Code review (sonnet, by mutation) and UI review (opus, on
       the pairs at 1440 and 390 in both themes) on one commit; one fix
       round answers both; the verdict text filed under the change.
-- [ ] 6.2 Land by strict pathspec after `fix-web-followups`; the
+- [x] 6.2 Land by strict pathspec after `fix-web-followups`; the
       committed tree re-checked; the CHANGELOG line and the ledger entry
       written; the guard's ruling (`length > 0`) carried in the ledger line.

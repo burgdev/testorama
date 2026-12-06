@@ -64,7 +64,13 @@ toggle. It renders when the stage has an expandable node: THE GUARD
 `collectExpandable(steps).length > 0`, a root row or a branch (the
 master's ruling for the review: never a dead control on a leaf-only
 stage, never a lost expand-all on a root-expandable body); shape A
-renders none, B and C one. It renders for as long as the stage keeps
+renders none, B and C one. With the shared fixtures hidden the guard reads
+the visible list (`visibleSetupSteps`, `visibleTeardownSteps`): a stage
+whose every expandable node is hidden renders none, while its act still
+reaches every node. The test-level error row (`TEST_ERROR_KEY`) sits
+outside `collectExpandable` and outside the guard: a body of leaf steps and
+its error row renders no ghost, and the row's own caret stays its control.
+It renders for as long as the stage keeps
 one, the section open or closed (the oracle's header carries its action
 in both states). On B its cycle is all and none only (`nextStageState`
 on a list of roots). Its
@@ -129,6 +135,8 @@ mutant is run on a scratch copy and is RED where the table says.
 | | | the fix on ONE handler alone (the other two keep the cycle) | the other two stages' pins: a Set-up-only fix reds |
 | P2 | The ghost renders only for a stage with an expandable node: none on shape A, exactly one beside the header on shape B and on shape C; on B its first click closes every root row, the second opens them | the guard to `true` | the ghost on the leaf-only stage |
 | | | the guard to the draft's `some(n => !n.isRoot)` | no ghost on the shape-B stage |
+| P2b | Under "hide fixtures" the guard reads the visible rows: a stage whose every expandable node is hidden renders no ghost; a stage with one visible expandable node keeps its ghost, and its act still reaches every node | the guard back on the unfiltered lists | the ghost beside the all-shared note |
+| | | the act on the visible list | the ghost names the visible rows' act ("Collapse all steps in Tear down" where the whole subtree stands at its first level) |
 | P3 | The four-click case is gone: on a nested Test body the header's first click closes, the second reopens | the header calling `nextStageState` again | the first click leaves it open |
 | | The ghost cycles first, all, first (and on through none) with the section open throughout | the ghost closing an open section | `aria-expanded` leaves `"true"` |
 | | The ghost on a closed section opens it with its act applied; it never closes a section | the ghost leaving a closed section closed | the body absent after the click |
