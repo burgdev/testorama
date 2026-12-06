@@ -8112,3 +8112,17 @@ change; the no-hit path unaffected); (4) the form ids
 VERIFICATION (5.2) was not in this dispatch: an SSR smoke through real
 ECharts stood in; the oracle comes with waves 2 to 4's evidence. OPENED:
 waves 2 to 4 on the same implementer after a rebase onto the tip.
+
+## Beat (14:07 by the box clock, 2026-12-06): opus's window open; the re-confirmations dispatched
+
+SINCE THE LAST BEAT: two landings (fix-triage-followups `b9479b55`,
+fix-web-followups `f124017c`), both archived, the demo rebuilt on them.
+RUNNING (six, the cap): the dashboards' waves 2 to 4, the stage toggle's
+implementation, the server reds' code review, the parity spec, and TWO
+OPUS LANES dispatched at the window's reopening: the landed changes'
+re-confirmation (the triage spec and code, opus tier on items 2, 3, 5;
+the web spec, code and UI review, with the reviewer's pointer-path
+question) and the in-flight specs' (the server reds' H1 ruling weighed
+against the product's code; the dashboards' three designs and the
+ECharts wording; the stage toggle's H1, H2, M1, M2). The box: load 2.1,
+the demo 200, the inhibitor held, the tree clean and pushed.
