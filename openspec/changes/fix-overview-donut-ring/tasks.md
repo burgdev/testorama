@@ -49,8 +49,8 @@ self-contained: no order dependency.
       the mount pins over the mixes table, with the expected strings
       computed in the test over its own literal `parts` order (design
       3, P2) and the tiling read from the `d`.
-      ORACLE: each pin red first against the tip's template, then
-      green; every mutant of design 3 red where the table says, each
+      ORACLE: P1 red first against the tip's template, then green; P2 green
+      on the tip and after; every mutant of design 3 red where the table says, each
       restored and the restore's checksum logged.
 - [ ] 3.2 P3 and P4 of design 3 in `web/tests/donutParity.spec.ts`: the
       sweep's dash against its circumference and the rest rule; the
