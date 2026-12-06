@@ -7713,3 +7713,40 @@ MASTER'S RULING for its review: the ghost's guard is
 branch: never a dead control on a leaf-only stage, never a lost
 expand-all on a root-expandable body). OWED: its R1 (fallback) at the
 next freed lane.
+
+## The parity survey: 25 differences, 17 mobile defects; five questions for the owner (2026-12-06, $T by the box clock)
+
+THE SURVEY (fallback lane 7a567fdd; the record
+`_work/briefs/defects-runs-parity-survey.md`; 51 shots under
+`~/.tmp-ci/defects-mobile-shots/`) for the owner's \"Also make sure defect
+view and test run look similiar.\" and \"Defect view is not good on
+mobile.\": 25 differences tabled (D1 to D25) and 17 mobile defects seen at
+390 and 360 in both themes (M1 to M17). THE FIVE LARGEST: the Overview
+STACKS under the list on a phone (the anatomy says never a stack; two
+older specs pin the stack; Cases' lawful form is the Overview verb
+opening a sheet); the group anatomy (hand rows with "(2)" pills, no
+counters, the Group by control outside the filter bar); the touch and
+type floors (24 px controls on touch, 14 text runs at 11 px; Test runs
+has none under 12 px); "Show as table" BROKEN at every tier (a blank
+Title column: a bug found in passing); the detail sheet's header (the
+title twice, "Defects" twice, an orphaned menu, two of six tabs hidden,
+36 percent of the screen). THE REFERENCE: Test runs (the List master)
+where both forms are lawful; the archetypes stay (List against
+Workspace); the law wins where neither is lawful. THE REFERENCE'S OWN
+FOUR GAPS (named so the oracle is honest): an unknown `?group_by=` key
+crashes the page into an error state at every tier; "Group by nothing"
+against the ruled "Group by: None"; its wide single-key group head a hand
+row; its header controls 32 px on touch. THE CHANGE
+`unify-defets-runs-anatomy` keeps its name with a mobile wave (zones by
+file, 14 pins with mutants, the UI oracle in the record); its spec opens
+at the first freed CHANGE slot (A14: four in flight, plus the stage
+toggle's spec landed as the owner's reported bug). THIRTEEN RULINGS
+PROPOSED (section 4) and FIVE QUESTIONS PUT TO THE OWNER: Q1 may the
+registry drop the report's type scale (Cases wears it too)? Q2 a manual
+refresh on the registry, as the List has? Q3 below 1024 may a level-1
+pane header be ONE row (all three Workspaces move together)? Q4 the
+detail's tabs on a phone: wrap, or a More menu? Q5 how does a phone
+SELECT a row for the bulk verbs: a Select verb, or a long-press? THE
+MASTER'S RECOMMENDATIONS: Q1 yes (the List archetype's scale; Cases in
+its own change); Q2 yes; Q3 yes; Q4 the tabs law (a More menu, as the
+board's strip); Q5 a Select verb (a visible verb, never a hidden gesture).
