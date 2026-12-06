@@ -9154,3 +9154,29 @@ load 2.9; the demo 200; the inhibitor held. OWED: opus's re-confirmations
 at 00:00 (one-shot wake 00:03); the quiet window's battery ok re-read and
 `just check web` after the lanes finish; the composed tree's one visual
 run and refresh after the last landing.
+
+## The daily micro's spec landed; its one review opened (21:11 by the box clock, 2026-12-06)
+
+`fix-micro-2026-12-06` (A13; fallback lane e6ab0a21): landed `30f3b456`
+(proposal 216 lines, design 289; deltas web-ui-defects two MODIFIED and
+one ADDED, web-ui-reports one MODIFIED). THE ELEVEN ITEMS RULED (size,
+zone): (1) the stale `web-build` remedy: the notice, its pin,
+`requireWebBundle`'s two messages and nine comment sites, gated by a grep
+at zero; (2) the routing matrix's silent built-only assert: its own test
+through `skipWithoutBundle` (a whole-test skip or a named log rejected
+with the why); (3) the two UI-test skips through the helper (its CI-fatal
+character kept); (4) MergeDefects' comments to the pin's law, with
+`pattern-conflict` found in the code since `95bde82b` folded in; (5) the
+archived tasks-oracle wording, EIGHT wrapping sites; (6) the devtool
+binary ignored; (7) fix-suggestion-lifecycle's requirement ADDED to
+web-ui-defects verbatim as archived (in no main spec today); (8) the stage
+toggle's P2c pin gaps; (9) the donut's mask region pin with a MODIFIED
+requirement (the lane's call: strike if unwanted); (10)
+`scrollActiveIntoView`'s frame: `.dtab-slot`'s `position: relative` makes
+the tab's offsetParent its slot, so the strip is sent to 0 on every route
+change in narrow mode (derived): a NOTE for fix-dashboards-tabs-a11y,
+done after it lands; (11) the styleguide baselines: the compact one STALE
+from before the detector id (observed in the 12-03 run's surviving diff
+pair: 117 by 1341 against 117 by 1317), the desktop ones predate it too
+and pass only under the ratio; four Card baselines never on any ref: the
+master's hand. OPENED: the one review (A13). FOUR LANES.
