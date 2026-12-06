@@ -12,7 +12,7 @@ its generators, and then a failure on any tracked file the build
 changed.
 That battery SHALL build the web bundle in its copy BEFORE any Go step
 compiles (the Go binaries embed `web/dist` at compile time through the
-bridge file `just web-build` generates, so the committed-tree server
+bridge file `just web build` generates, so the committed-tree server
 battery tests the built product), and the server battery's recipe
 (`just test-server`) SHALL print, before its first shard compiles,
 whether the bundle is embedded in the tree it runs from — read from
@@ -51,4 +51,4 @@ held race slot, and the bundle is the caller's to build).
 - **WHEN** `just test-server` runs from a tree whose web bridge
   (`web/distembed_gen.go`) is absent
 - **THEN** the recipe prints the absent notice, naming the skip and
-  `just web-build`, before its first shard compiles, and builds nothing
+  `just web build`, before its first shard compiles, and builds nothing

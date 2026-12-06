@@ -68,7 +68,7 @@ hold).
       embedded (red at the three SPA directives). `dev lint` once.
 - [ ] 3. THE OWED PROOF, the bundle built (zone: none in the tree; the
       clone's `web/dist`). THE LEDGER'S OWED LINE ("NOT PROVEN green with
-      the bundle"): `just web-build` in the clone (through the compile
+      the bundle"): `just web build` in the clone (through the compile
       slot), then the focused `TestSecurityUserContentCSPExtras` through
       the devtool — GREEN against the built shells, recorded; the clone's
       `web/dist` is never committed (git-ignored). ORACLE: the focused
@@ -168,7 +168,7 @@ hold).
       verbatim, two sentences and two scenarios added). ORACLE: `bash -n
       justfile`; in a scratch extract of the clone `just
       _server-bundle-state` alone prints the ABSENT line, and after
-      `just web-build` there (through the compile slot; the recipe
+      `just web build` there (through the compile slot; the recipe
       installs the web dependencies itself) the `embedded` line —
       `just test-server` has no focus valve, so a lane never runs the
       whole battery: the preamble in the battery's own output is the

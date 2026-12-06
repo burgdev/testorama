@@ -63,7 +63,7 @@ existing guard.
 THE CAUSE. `TestSecurityUserContentCSPExtras` reads the CSP of `/` and
 `/testruns/{id}/report/`. The SPA is embedded at COMPILE time
 (`web/distembed_gen.go`, the bridge `web/scripts/gen-embed.sh` writes after
-`just web-build`: `//go:embed all:dist`; `web.Built()` is false without the bridge).
+`just web build`: `//go:embed all:dist`; `web.Built()` is false without the bridge).
 An extract lacks it, so both paths serve `serveUINotBuilt` (`uiBaseCSP`, the
 baseline without the extras; only the built bundle's path adds them, `uiCSPWith`).
 Green with the bundle is NOT YET PROVEN (the ledger's owed proof): task 3.
@@ -73,8 +73,9 @@ BINARY WAS COMPILED WITHOUT IT, AND SHALL NEVER SKIP WHEN ITS BINARY WAS COMPILE
 WITH IT.
 - Kept as they are: `TestUIShell`, `TestUIStorageDeepLink` (`it_ui_test.go`) and
   `requireWebBundle`'s callers (`it_analytics_test.go`, CI-fatal) — each guarded by
-  `!web.Built()`; the helper is the one road for new shell-reading tests; the two
-  `it_ui_test.go` skips are a micro item.
+  `!web.Built()` — and `TestReportStyleRoutingMatrix` (`it_report_styles_test.go`):
+  a built-only `#app` assert, dropped silently when unbuilt. Micro items: it and the
+  two `it_ui_test.go` skips; the helper is the one road for new shell-reading tests.
 
 THE FIX: `skipWithoutBundle(t)` (the test's file, `package server`): when
 `!web.Built()` it counts itself in a package-level counter (through
@@ -325,8 +326,8 @@ No overlap with `fix-triage-followups` (`internal/triage`) or `fix-web-followups
 - R12, THE LOAD-ONLY PAIR: `TestTrackerWebhookFloodGuardE2E` (a 60/min bucket
   against 70 deliveries that must land inside about 6 s) and
   `TestTreeGroupMergedSourceNeverAppears` were green in the T1 and every focused
-  run; the first's lever is a clock seam at the CALLER (`Allow` takes `now`; the
-  plane passes the wall clock — a product seam), the second gains R8's wider
+  run; the first's lever is a clock seam in the LIMITER (`tracker`'s `ipLimiter`:
+  `Allow` reads `time.Now()` itself — a product seam), the second gains R8's wider
   `eventually`. Neither is otherwise edited.
 - THE DETECTORS' UNKNOWN-PROJECT 403 (an observation): a user's write on a project
   that does not exist answers the blind 403 where other routes answer the project
@@ -344,6 +345,7 @@ No overlap with `fix-triage-followups` (`internal/triage`) or `fix-web-followups
 - TIER 2 WITHOUT A BUNDLE (NAMED): `_ci` builds none, so CI's battery reads the
   absent notice and `requireWebBundle`'s CI branch fatals — a `ci-release` ruling
   for the ledger.
+- THE STALE REMEDY (NAMED, the ledger — product code, its own change): the not-built page (`routes_ui.go`), its pin (`it_ui_test.go`) and `requireWebBundle`'s messages name the hyphenated `web-build`, which is no recipe; this change's notice names `just web build`.
 
 ## 5. Risks and trade-offs
 
@@ -362,11 +364,11 @@ No overlap with `fix-triage-followups` (`internal/triage`) or `fix-web-followups
 
 THE RECIPE (justfile). `_check-committed-full` builds the bundle in its copy BEFORE
 any Go step compiles: the web install moves to right after the extract, then
-`just web-build` (through the compile slot), then `go build ./...` and the rest as
+`just web build` (through the compile slot), then `go build ./...` and the rest as
 they stand. `test-server` prints, before `go test -list` compiles the binary,
 `server battery: web bundle embedded`, or
 `server battery: web bundle ABSENT — the shell-reading tests skip
-(web-dist-not-embedded); run just web-build before the battery to pin the committed
+(web-dist-not-embedded); run just web build before the battery to pin the committed
 product`. The preamble is its own recipe, `_server-bundle-state`, printed by
 `test-server` before `go test -list`, so a lane can run it alone; it reads the
 bridge file, never `web/dist` alone, and never builds the bundle itself
