@@ -12475,3 +12475,23 @@ onto the landed tree and resolves that file (one helper, the test
 appended) and applies L1's fold; then the landing. THE ONLY OVERLAP
 between the change's files and C3's fifty is that one file. TWO LANES:
 C1, the no-value UI re-check.
+
+## A correction and a lesson: C3's landing verified sound; the master's scratch files go private (17:44 by the clock, 2026-12-07)
+
+A CORRECTION to the previous entry's last line (\"the only overlap between
+the change's files and C3's fifty is that one file: `coarseFloor.vis.ts`\"):
+that was RIGHT, though the check that printed a longer list was wrong:
+THE MASTER'S TEMPORARY FILE of C3's fifty paths (`/tmp/c3-files.txt`) HAD
+BEEN OVERWRITTEN BY ANOTHER LANE (the box's `/tmp` is shared): it held
+138 paths (everything landed since 4cab1ee8). Recomputed from the
+commits (`git diff --name-only 4cab1ee8 914f338f`): fifty paths; the TRUE
+overlap with the no-value change's eighteen is exactly
+`web/tests/visual/coarseFloor.vis.ts`; plus the TWO DOCS the landing
+commit touched for the master's folds (DESIGN.md, web/STYLEGUIDE.md: the
+no-value branch edits other hunks of both): a THREE-WAY MERGE at its
+rebase, never a path checkout over them. THE C3 LANDING RE-VERIFIED
+SOUND: it did not touch the no-value spec (the lane's tip predates it);
+its only differences in the two docs are the four folds. THE LESSON: the
+master's scratch files live under `$HOME/.tmp-ci/master/` from now on
+(never a bare `/tmp` name a lane may reuse). TWO LANES: C1, the no-value
+UI re-check.
