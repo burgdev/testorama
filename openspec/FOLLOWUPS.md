@@ -10796,3 +10796,37 @@ C1's spec says C3 shares no file, contradicting the CasesView borrow
 (C3 lands first and owns it). OPENED: C3's implementation (fallback GLM;
 sonnet's code review and opus's UI review owed at 10:00) and C2's spec
 review (fallback). FOUR LANES.
+
+## C1's spec: FIX-FIRST on its fallback review, eight logic items (06:43 by the box clock, 2026-12-07)
+
+`unify-defects-runs-look` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-unify-defects-runs-look.round1.md`): FIX-FIRST:
+8 logic items, 12 folds with exact text, 5 notes; 14 delta blocks (5
+MODIFIED faithful to their bases, 9 ADDED), 47 scenarios. WHAT THE
+REVIEWER CONCURS WITH: THE DRAFTER IS RIGHT ON THE P0: the boundary, not
+the order (`RunListRow.vue`'s recipe is status, id and meta on line 1 and
+the title and counts on line 2: id first, as the design-system law's
+SHALL says; the shots show the title as the row's last line 2 px above
+the next row's id with no rule); Q1 (a) and Q2; Q8 once F1 is fixed; the
+wheel-to-sideways ruled in with guardrails; the arithmetic (the 390 head
+one row at about 347 of 366; it wraps at 360 under Q3's rule). THE EIGHT:
+F1 Q8's select-all rule removed the ONLY touch entry into bulk selection
+in the report's Defects tab (it passes no Select mode); F2 the strips'
+fades at every tier REVERSED THE OWNER'S FADE RULING (\"Transition is only
+needed when I can scroll it (only on mobile or with touch)\") without
+carrying it; F3 the base scenario still says the h1 computes 16 px: a
+MODIFIED block needed; F4 the zones do not hold (two spec files out of
+zone, one going red; the new composable an orphan; UDL-C narrowing Cases'
+reach; C3 shares two files; C2 opens after C1, not the lender); F5 the
+row's air has two mechanisms and the group row none (P1 reds); F6 the
+4 px gap has no mechanism through an inline TorMetaLine; F7 DEF-7's lead-in
+overclaims and re-labels the tally (the house grammar \"Last N runs, H
+with this defect\"); F8 the reference drops the hairline under an open
+group header where the spec claims that parity and pins the opposite.
+WAVE 1 (the P0) is blocked by F5 and F8 only. THE MASTER'S RULINGS for
+the fix round: F1 the report's Defects tab GETS the Select mode; F2 THE
+OWNER'S FADE RULING STANDS AS THE DEFAULT and \"fades at every tier\" is
+carried as the fifth ruling pending the owner's word; F4 the zones as the
+record says with the ruled order (C3 first and owning its two shared
+files; C1 the lender of the filter files to C2). OPENED: the fix round
+(fallback GLM). FOUR LANES.
