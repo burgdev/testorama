@@ -12151,3 +12151,38 @@ until its change lands; if the fallback reviews return FIX-FIRST before
 parked agent cannot run in the closed window); at the landing it is
 archived with the change. FOUR LANES on the fallback: C1's follow-up,
 C3's round 3, the no-value code review, the no-value UI review.
+
+## The no-value code review (fallback): GREEN (16:36 by the clock, 2026-12-07)
+
+`add-no-value-groups` code review R1 (GLM 5.3-flash: FALLBACK VERDICT,
+sonnet re-confirms at 20:10; its own clone `~/.tmp-ci/nvg-code-review`
+at 228cee1b; the record
+`_work/briefs/code-review-add-no-value-groups.round1.md`): GREEN: SIX
+FINDINGS, 0 LOGIC DEFECTS. R1 and R2 (LOW, VERBATIM-TRIVIAL, exact
+patches in the record: the master folds at the landing):
+`runGroupBuckets`' stale doc comment; DESIGN.md and the dashboards delta
+over-claiming the muted-mark law (the stacked-status builders rightly
+keep their status hues: the doc records that reading: hard rule 6). R3
+(LOW, the micro queue: item M-d): `countsModel` detects the no-value
+group by its LABEL (\"no value\") not the raw key: a genuine user value
+named \"no value\" would render muted. R4 RULED: `WidgetRenderer.vue` was
+named untouched but the edit is required by the delta (the table form's
+muted key cell); disjoint from C2's DB2-C; the zone map and the pathspec
+updated at the landing (`groupLevelKind.ts` added to NVG-L's row). R5
+RULED: P12's compact-row leg unpinned: the landing MAY CARRY it (the same
+expression in both templates and a shared style; the UI review shows the
+390 evidence per design 7). R6 OUT OF SCOPE, RECORDED: `group_by=milestone`
+answers 500 TODAY (proven by a scratch probe, deleted; never side-fixed):
+QUEUED as a change of its own: `fix-group-by-milestone-500`. ALSO RULED:
+the `groupLevelKind` heuristic (a non-registry `label.x`: no link) correct
+against L9; P9 to P11's pins exist and kill (A4); the rewritten
+`grouped_cte_join_test.go` oracle right and load-bearing (the base reds
+it). GATES RE-RUN: `dev test NoValue ./internal/query` GREEN ON BOTH
+ENGINES (sqlite and postgres, zero skips; docker up); FOUR MUTANTS each
+red exactly its pin and restored (the reservation dropped; every flag
+leading: P16; the numeric lane parsing the empty text: P17; the link
+filter dropped: P13); the two web spec files 51 of 51 on a pristine tree;
+the vocabulary gate ok; the lane's ten Go and six web mutants read: A9's
+evidence complete. OPEN: the UI review (flash, running), sonnet's
+re-confirmation at 20:10, the committed-tree check at the landing. THREE
+LANES: C1's follow-up, C3's round 3, the no-value UI review.
