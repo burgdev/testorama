@@ -13481,3 +13481,18 @@ running), C2 (flash), the fix-forward's round 2 (GLM-5.4), C1's final
 code review (GLM-5.4), the label-leaf takeover (flash). FIVE. In flight
 (four): C1, C2, fix-label-leaf-expansion, fix-no-value-groups-floor-and-
 legend.
+
+## C1's final UI review fell to the limit too; re-sent on the fallback (21:27 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` FINAL UI REVIEW (opus) ERRORED on the
+five-hour limit; its server on 8803 (cwd its own clone) killed by the
+master; its clone carried one leftover edit (a hard reset ordered for
+the next lane). RE-SENT on GLM 5.3-flash with the same brief (a FALLBACK
+VERDICT; opus re-confirms at 01:10; its own build on 8803; the hit areas
+by `elementFromPoint` edge taps; the facts line on a defect WITH a
+timeline; the 520 px rule measured against the CONTAINER). EVERY CLAUDE
+LANE OF THE EVENING'S LAST WAVE IS NOW ON THE FALLBACK: five lanes (C2,
+the fix-forward spec's round 2, C1's final code review, the label-leaf
+takeover, C1's final UI review); the reset at 01:10, the wake
+`claude-resume-0113` at 01:13. In flight (four): C1, C2,
+fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
