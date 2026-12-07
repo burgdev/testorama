@@ -169,6 +169,15 @@ adds files and edits no shared one.
   in `mode="replace"` (dimensions only); the `+` is `mode="add"` (the
   gallery, Recent and the star). Alt+Left/Right reorders the focused
   chip; no drag. The pick, remove and add buttons wear `.tor-hit`.
+- **The no value group head** (add-no-value-groups;
+  `runs/TestRunGroupedList.vue`): the head of the group on the reserved
+  key (the empty string) reads "no value" in `--color-text-muted` at the
+  wide cell and the compact row, last among its siblings; the raw key
+  stays on `data-group`, `aria-controls` and the test ids. On a PROPERTY
+  level a real `button.gnarrow` beside the toggle narrows the list with
+  `(key=='',key=isnull=true)`; a label level's head and a column level's
+  carry no link. The dashboards' table form mutes the same key cell
+  (`td.novalue`). Never a status dot, a status word or a categorical fill.
 - **The chart form switch** (improve-dashboards design 3;
   `dashboards/WidgetRenderer.vue`): wherever a widget's `...` menu
   renders, a 24px icon trigger beside it (the registered `chart-form`

@@ -519,7 +519,17 @@ next write — nothing ever needs a DELETE to self-heal.
   author's default, set in the builder's settings through the same
   chips; the URL wins; removing the last level of a board that declares
   one is an explicit clear, an empty `group_by`; Reset returns to it).
-  The section landing keeps every query key and the hash.
+  The section landing keeps every query key and the hash. THE NO VALUE
+  GROUP: a run without a value at a property or label level (a missing
+  and a stored empty value alike) is never dropped; it joins ONE group on
+  the reserved key, the empty string, that reads "no value" in
+  `--color-text-muted`, sorts LAST under its parent (a parent still ranks
+  by its largest leaf), and whose chart mark is the muted neutral, never a
+  scheme-keyed fill or a status hue; the label is always present, so
+  membership is never colour alone. Builtin column levels never gain it
+  (an empty `external_ref` only takes the same last-and-muted look).
+  Allure's tree has no such group (it is per-test), so the muted last
+  group is a recorded ruling of this product, not drift.
 * **The Test runs list nests and tells whole truths.** Under two or
   three levels the list renders one collapsible header per level (each
   deeper one indented one `--tor-space-4` step) with the reconciled
