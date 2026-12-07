@@ -51,9 +51,10 @@ lands AFTER `add-no-value-groups` (NVG-L owns `leafFilter` in flight).
   400 today already, through the static resolver's property refusal, and keeps that
   answer. A saved filter carrying a refused label spelling is ruled, never silent: its
   read answers 400 (the per-project validation is a successor's, Deferred).
-- **The key is quoted on the wire.** One web helper, one call site: `quoteKey`
+- **The key is quoted on the wire.** One web helper, two call sites: `quoteKey`
   (`web/src/lib/rsql.ts`, beside `quoteValue`) and `leafFilter` quoting every level's
-  key, so a registry kind outside the field-name grammar (a hyphen) fetches too: the
+  key (and `noValuePredicate` its own), so a registry kind outside the field-name grammar
+  (a hyphen) fetches too: the
   wire is byte-for-byte today's for every kind inside it, `'label.build-number'==v`
   outside it. The first draft's "zero web code" is corrected to this.
 - **The list pins the reconciliation.** A label leaf expands to exactly its rows:
@@ -72,11 +73,11 @@ lands AFTER `add-no-value-groups` (NVG-L owns `leafFilter` in flight).
   block (fields.go: the new kind's constant), `compileCmp`, `parseOrder` and the new
   `compileLabelSetCmp` (compile.go), `labelGroupKind` and `runGroupsCore` reused as-is
   (service.go, untouched), `quoteKey` (rsql.ts, new) and `leafFilter`'s key
-  (TestRunsView.vue, one call site), `quoteValue` reused as-is; new `internal/query/`
+  (TestRunsView.vue) and `noValuePredicate`'s key (groupLevelKind.ts), two call sites, `quoteValue` reused as-is; new `internal/query/`
   test file and new `web/tests/` spec file.
 - **Review tiers**: spec review on the routine tier (GLM-5.4's pre-review and its fix
   round; opus gates round 2 at 20:10 in a fresh context, the 17:00 ruling); code review
-  sonnet (product code: the Go side and the web's one helper and call site); no UI
+  sonnet (product code: the Go side and the web's one helper and two call sites); no UI
   review (no visible UI change: the surface renders as NVG landed it; the leaves only
   stop lying, and the fetch's wire form changes for hyphenated kinds alone).
 - **Parity note (hard rule 6)**: Allure's report has no cross-run label filter to match;
@@ -115,7 +116,7 @@ lands AFTER `add-no-value-groups` (NVG-L owns `leafFilter` in flight).
   change's P4 filters as the property it is) is a label level to the web: its no value
   head carries no link and its no value leaf sends the plain empty compare, which the
   property path answers with the stored empty alone, never the key-absent runs the group
-  holds. The leaf lies there after this change. The fix classes a level by the registry
+  holds. The leaf lies there after this change. The same holds for a hidden or draft kind's key reached as a level by URL (`group_by=label.<hidden kind>`): the server groups it on the property path, and the web sends the plain empty compare.  The fix classes a level by the registry
   the group picker already loads: NVG-L's and C2's files (DB2-G names `groupDims.ts`),
   a successor on the no-value change's zone. The owner's words, verbatim: "Fix the gaps
   and do all the final changes needed ..".

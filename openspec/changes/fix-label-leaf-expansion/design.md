@@ -151,7 +151,7 @@ pair with `value = ''`).
   rejected for properties. The refusal turns today's every-run lie into an honest 400.
 - **D5: Quote the key on the wire, never widen the parser.** `quoteKey`
   (`web/src/lib/rsql.ts`, beside `quoteValue`): the key bare when it matches the
-  server's field-name grammar (a letter, `_` or `*` first; letters, digits, `_`, `.`,
+  server's field-name grammar (a letter, `_`, `.` or `*` first, never a digit; letters, digits, `_`, `.`,
   `*` after), single-quoted otherwise (the escape `quoteValue` uses). `leafFilter`
   quotes every level's key and `noValuePredicate` its own: one helper, two call sites,
   the grammar and the suggest feed untouched. Widening `validFieldName` is rejected: one grammar shared by every
@@ -199,7 +199,7 @@ logged (A9).
 | P6 | List, the leaves reconcile: grouped by `label.env`, the `linux` leaf expands to exactly its header's testruns (E once, in each of its leaves), the no value leaf to its group's; beside an active filter the composed filter ANDs | the label predicate dropped from `leafFilter`'s composition; the empty value's predicate dropped (the no-value leaf fetches unfiltered) |
 | P7 | API, the quoted key: `'label.build-number'==canary` answers A through the labels store; the bare `label.build-number==canary` is a parser 400 (the grammar's law, base-green) | the property path kept for a kind outside the grammar (0 rows: P7); the bare spelling accepted (a grammar widened against D5: P7) |
 | P8 | List, the quoted key: grouped by `label.build-number`, the `canary` leaf's fetch sends `'label.build-number'==canary` and shows the leaf's testruns; a `label.env` leaf's fetch still sends the bare `label.env==linux`, byte for byte | the key emitted bare (a 400 at the wire; the mocked API asserts the exact filter: P8); `quoteKey` quoting every key (the byte-for-byte leg: P8) |
-| P9 | List, the no value link on a hyphenated property key: grouped by `env.build-os`, the no value head's link and the no value leaf's fetch send `'env.build-os'=='','env.build-os'=isnull=true` and answer exactly the group's testruns; an unhyphenated key's wire is byte for byte today's (`env=='',env=isnull=true`) | the predicate's key emitted bare (a 400 at the wire: P9) |
+| P9 | List, the no value link on a hyphenated property key: grouped by `env.build-os`, the no value head's link and the no value leaf's fetch send `('env.build-os'=='','env.build-os'=isnull=true)` and answer exactly the group's testruns; an unhyphenated key's wire is byte for byte today's (`(env=='',env=isnull=true)`) | the predicate's key emitted bare (a 400 at the wire: P9) |
 
 ## 5. Zones (disjoint; one owner per file)
 
@@ -211,24 +211,26 @@ C1 `unify-defects-runs-look` and C2 `improve-dashboards-2` name web files only (
 `TestRunsView.vue` and the Go tree untouched by name; C1's UDL-F owns
 `components/filter/**`: the filter picker gains nothing here, the grammar keeps today's
 spelling); neither names `rsql.ts`; the Go tree is named untouched by C1, C2 and C3
-alike. The queued but unfiled `fix-group-by-milestone-500` (NVG code review R6) names
-the grouping engine's milestone path, not this change's files; the master arbitrates if
-it opens on `milestones.go` first.
+alike. `add-no-value-groups` has landed (`ecb97408`, archived `edd7e017`): NVG-L's and
+NVG-Q's files are free. `fix-group-by-milestone-500` is filed (`535dff01`; M500-Q:
+`service.go`'s `runGroupsCore` and a new test), disjoint from LL-Q and LL-L: either
+landing order.
 
 | Zone | Files | Notes |
 |---|---|---|
 | LL-Q (the engine) | `internal/query/milestones.go` (`testRunFieldResolver` only), `internal/query/compile.go` (`compileCmp`'s dispatch, the new `compileLabelSetCmp`, `parseOrder`'s refusal row; never NVG-Q's two functions), `internal/query/fields.go` (the `fieldKind` const block only: `kLabelSet`), `internal/query/label_leaf_test.go` (new) | `service.go` untouched: `labelGroupKind` reused as-is |
-| LL-L (the list) | `web/src/lib/rsql.ts` (`quoteKey`, new, beside `quoteValue`), `web/src/views/TestRunsView.vue` (`leafFilter` only: the key quoted; NVG-L's until it lands), `web/src/lib/groupLevelKind.ts` (`noValuePredicate` only: its key quoted; NVG-L's until it lands), `web/tests/labelLeafExpansion.spec.ts` (new) | `TestRunGroupedList.vue` untouched (NVG-L's) |
+| LL-L (the list) | `web/src/lib/rsql.ts` (`quoteKey`, new, beside `quoteValue`), `web/src/views/TestRunsView.vue` (`leafFilter` only: the key quoted; NVG-L's until it lands), `web/src/lib/groupLevelKind.ts` (`noValuePredicate` and the file's head comment: its key quoted, and the comment's "a label kind is not [filter-addressable] (`label.<kind>=isnull=true` would match every run)" corrected: addressable now, `=isnull=` refuses 400, label heads still carry no link (Deferred); NVG-L's until it lands), `web/tests/labelLeafExpansion.spec.ts` (new) | `TestRunGroupedList.vue` untouched (NVG-L's) |
 
 One owner at a time (AGENTS.md rule 3). Untouched by name: `service.go`,
-`dashboards.go`, `groupLevelKind.ts`, the migrations, `components/filter/**`,
+`dashboards.go`, `groupLevelKind.ts` beyond `noValuePredicate` and its head comment, the
+migrations, `components/filter/**`,
 `TestRunGroupedList.vue`, `groupDims.ts`, every `components/ui/` primitive, the report.
 
 ## 6. The review tiers
 
 Spec review: the routine tier (GLM-5.4's pre-review and fix round; opus gates round 2 at
 20:10 in a fresh context, the 17:00 ruling). Code review: sonnet (product code: the Go
-side; the web's one helper and one call site; the rest of the web side is a test-only
+side; the web's one helper and two call sites; the rest of the web side is a test-only
 file). No UI review: no visible UI change (the surface renders as NVG landed it; the
 leaves only stop lying; the fetch's wire form changes for hyphenated kinds alone); the
 successor head-link change carries the UI review its tier requires.
@@ -237,8 +239,8 @@ successor head-link change carries the UI review its tier requires.
 
 The label no-value head's link (Deferred). Label addressability in link templates and
 the standing predicates, and the per-project saved-filter validation (Deferred). Label
-levels on a virtual project (BLOCKED, Deferred). The web's prefix-based level kind and
-the no value link's bare key (BLOCKED, Deferred: NVG-L's and C2's files). The filter
+levels on a virtual project (BLOCKED, Deferred). The web's prefix-based level kind (BLOCKED, Deferred: NVG-L's and
+C2's files); the no value link's bare key is RULED IN (L7, P9). The filter
 picker and the suggestion lists (a dimension picker lists dimensions, not values;
 UDL-F's zone; the operator feed for a typed `label.<kind>` key is static today and
 advertises the ordering operators that refuse here, the suggestion lists' follow-up).

@@ -44,14 +44,16 @@ committed tree. This change lands AFTER `add-no-value-groups` (NVG-L owns
 ## 2. LL-L: the list
 
 - [ ] 2.1 `quoteKey` (`web/src/lib/rsql.ts`, new, beside `quoteValue`): the key bare
-      when it matches the server's field-name grammar (a letter, `_` or `*` first;
+      when it matches the server's field-name grammar (a letter, `_`, `.` or `*` first, never a digit;
       letters, digits, `_`, `.`, `*` after), single-quoted otherwise (D5).
 - [ ] 2.2 `leafFilter` (`web/src/views/TestRunsView.vue`, the key alone):
       `${quoteKey(k)}==${quoteValue(v)}` on every level.
 - [ ] 2.2b `noValuePredicate` (`web/src/lib/groupLevelKind.ts`, the key alone): the key
       quoted on both sides of its OR through `quoteKey` (the second call site: the leaf
       fetch and the head's link share it; the master's ruling; NVG-L's file until
-      add-no-value-groups lands).
+      add-no-value-groups lands); the file's HEAD comment corrected (a label kind is
+      addressable now; `=isnull=` refuses 400; label heads still carry no link: Deferred);
+      its comment's "a label level keeps today's compare (the deferred label leaf gap)" made true.
 - [ ] 2.3 `web/tests/labelLeafExpansion.spec.ts` (new): P6's legs (the valued leaf's
       reconciliation, the no-value leaf's, the composed walk beside an active filter)
       and P8's (the hyphenated kind's quoted key on the wire, the `label.env` leaf's

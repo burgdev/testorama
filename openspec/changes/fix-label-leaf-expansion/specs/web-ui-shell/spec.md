@@ -15,7 +15,8 @@ with the rows a viewer reaches by expanding and paging, the landed `?top` cap ex
 active filter, the label predicate SHALL compose ANDed with the active filter and with
 the ancestor levels' predicates, the active filter's top-level OR chains kept intact. The
 one product change this implies is the key's quoting (`quoteKey` beside `quoteValue` in
-`web/src/lib/rsql.ts`; `leafFilter` quotes every level's key): the wire is byte-for-byte
+`web/src/lib/rsql.ts`; `leafFilter` quotes every level's key, and `noValuePredicate` quotes its own, so a property
+level's no value leaf and head link share the quoted form): the wire is byte-for-byte
 today's for a kind inside the grammar and `'label.<kind>'==value` outside it. No other
 product code change is implied: the leaf fetch already emits the form; this requirement
 pins the reconciliation the resolution fix delivers.
@@ -51,6 +52,6 @@ pins the reconciliation the resolution fix delivers.
 
 - **WHEN** the list is grouped by `env.build-os` and the no value head's link is used,
   and the no value leaf is expanded
-- **THEN** both send `'env.build-os'=='','env.build-os'=isnull=true` and the list answers
-  exactly the group's testruns, and for `env` the wire is still `env=='',env=isnull=true`,
+- **THEN** both send `('env.build-os'=='','env.build-os'=isnull=true)` and the list answers
+  exactly the group's testruns, and for `env` the wire is still `(env=='',env=isnull=true)`,
   byte for byte
