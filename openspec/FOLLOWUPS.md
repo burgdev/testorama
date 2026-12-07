@@ -12573,3 +12573,44 @@ fix-label-leaf-expansion (its spec awaits the opus gate). QUEUED: the
 label-leaf change's implementation after its gate; `fix-group-by-
 milestone-500`; `fix-grouped-leaf-rows-keyboard`; the micro (M-a, M-b,
 M-c). ONE LANE (C1, rebasing onto this landing before its final reviews).
+
+## C1's waves 3 to 5 done in its clone; the micro opened in the freed slot (18:26 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` waves 3 to 5 (the same lane, flash; REBASED onto
+C3's landing with ZERO conflicts: DESIGN.md auto-merged, both intents
+verified; the L38 law holds): `58a823f7` 3.3 Cases' ONE Group by control
+(Test case: Package, ceiling one, the grammar mapped onto the tree view;
+the hand popover retired); `601e0f3d` 4.2 the defect detail's header (the
+facts line as TorMetaLine: RPT-2; the lead-in \"Last 1 run, 1 with this
+defect\": DEF-7; the id chip's tier switch: DEF-9; the floors: DEF-5);
+`3b90bf97` 4.3 the section's air (DEF-8) and the empty branch's verb
+(DEF-6); `de029961` 4.4 THE REPORT'S DEFECTS TAB (`titled=false` and the
+Select mode: the master's ruling; PAR-D's clause honoured); `8e403bcb`
+5.1 DESIGN.md's rulings and the Workspace size note, the STYLEGUIDE's five
+passages; `9b033dc4` 5.2 the baselines. TEN MUTANTS RED, each on its named
+pin (P9 twice, P10, P13, P14, P16, P11, P12, P17 twice); journey pins for
+the picker flow, the measured hit boxes at 390 touch, the chip-below-title
+geometry, the 5 px em-box air with no bar, the tab's no-Defects-heading
+with the Select verb and bar. THE RE-TAKEN BASELINES (once, on 8895, each
+read by eye): cases (both themes), defects (both), projects-overview
+(both: the cards' fact lines ride the break law), runs and the overview
+(C3's landed nav badges ride the refresh), the styleguide's TorMetaLine
+cells. READINGS: the detail's facts line as mid-dot items with no bars;
+\"DFC-SA6444H\" (the ULID law); the report's tab with no Defects heading,
+the Select verb at 390, hairline rows, Sort on screen; Cases reading
+\"Group by: None\" flat. THE LANE'S RETURNS (for the quiet window or the
+reviews): the perf probe (one 62 ms long task at 4x throttle, 33 dropped
+frames: two compile slots were held by other lanes: a quiet-window job);
+`dev docs build` (over the 600 s budget: a quiet-window gate); the nested
+pick button's 33 to 43 px band (UDL-F's: left recorded); P10's \"both
+ways\" wording against the base law's never-sideways clause (for the
+reviews to re-word the pin). GATES: vue-tsc clean at every step; 407 of
+407 in the final sweep; the journey 28 of 28; the token lint OK; lint
+once. THE MASTER'S STEP: C1 rebases ONCE MORE onto the no-value landing
+(edd7e017: the grouped Test runs list changed) and re-runs its gates
+BEFORE its final reviews (sonnet code, opus UI at 20:10). THE MICRO
+`fix-micro-2026-12-08` OPENED in the freed slot (A14; GLM-5.4: the
+routine tier): M-a the archived D4 cell, M-b the two em-dash captions
+with their four images, M-c the id-chip and seen-stamp masks (C3's UI
+review R2-F3). In flight (four): C1, C2, fix-label-leaf-expansion, the
+micro. TWO LANES.
