@@ -11714,3 +11714,39 @@ rounds (C3's and C1's, on flash): the sonnet tier of their code reviews,
 the opus tier of their UI reviews (as round 2 with the fix round's diff),
 then C3's landing, C1's waves 3 to 5 and C2's remaining waves on sonnet.
 FOUR LANES.
+
+## The no-value spec: opus re-confirmation FIX-FIRST on four new logic defects (15:19 by the clock, 2026-12-07)
+
+`add-no-value-groups` opus re-confirmation (the spec's tier; the record
+`_work/briefs/reconfirmation-spec-add-no-value-groups-opus.md`):
+FIX-FIRST: FOUR NEW LOGIC DEFECTS and two nits, all missed by both fallback
+rounds (the flash rounds verified the fix OF their own finding and the
+named items; the opus read went past them). CONFIRMED (4 of 7): F1's fix
+(no engine change, no second query: a pre-scan of the in-memory groups;
+the sums law agrees with the landed cut law; P15 kills); the grammar (the
+OR of the empty and the null forms needed; `=isnull=` alone misses the
+empty-carrying runs; the COALESCE needed against two groups with one key);
+the label head's no-link gap FORCED (a link with `=isnull=true` would match
+every run: `label.env` resolves to a plain property); the parity ruling
+with its why; the zones sound under C4, C3, C1, C2; A4, the vocabulary,
+the deltas, fifteen pins killable. THE DEFECTS: N1 the sort rule (D3) puts
+a no-value flag for EVERY level at the front of the ORDER BY: the valued
+bands REORDERED; in the record's example a 10-run band whose runs lack the
+level-2 value is CUT at the limit while a 2-run band is kept: the fix:
+\"last\" among siblings under the same parent only, pin P16; N2 a `key==''`
+filter on a numeric-typed property is a 400 today (`build_order`, int,
+float, derived date keys): the no-value head's link and its leaf fetch
+would FAIL: the fix: `==''` compiles to the empty-text compare for every
+property kind (the compile functions join NVG-Q), pin P17; N3 the counting
+law (\"every grouping's group counts sum to the filtered set's total\") is
+false in three cases (label kinds with several values per run; properties
+under several sources; the list's `?top`): restated with scoped text; N4
+LABEL-LEVEL LEAVES CANNOT EXPAND TO THEIR ROWS: they resolve as a property
+filter, so expansion returns 0 rows for every label leaf TODAY, before
+this change (a PRE-EXISTING GAP: recorded BLOCKED in the proposal's
+Deferred block with the owner's wording, a follow-up change of its own,
+never side-fixed); N5 the sort flag NULL-safe (`external_ref` nullable)
+and the empty `external_ref` group's pin; N6 a derived key groups every
+run into no-value: rule the picker. THE FIX ROUND with the same opus lane
+(a spec-only edit in the worktree, uncommitted; the master lands it);
+round 3 re-checks only those spots (opus: a logic change). FOUR LANES.
