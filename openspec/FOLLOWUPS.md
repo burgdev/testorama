@@ -13193,3 +13193,58 @@ fresh context; the three unrun mutants; the memo's correctness; the
 injection surface flagged for the opus security pass if anything).
 SIX LANES (the cap): C1's fix round, C2, the milestone code review, the
 fix-forward spec, the no-value sonnet review, this.
+
+## LANDED AND ARCHIVED: fix-group-by-milestone-500; the label-leaf code review green (21:09 by the clock, 2026-12-07)
+
+THE FOURTH LANDING OF THE EVENING. `fix-group-by-milestone-500`: THE CODE
+REVIEW (sonnet; the record
+`_work/briefs/code-review-fix-group-by-milestone-500.round1.md`): GREEN,
+0 fix-first: the allow-list admits exactly the eighteen column entries,
+refuses the milestone family (kMilestone, kSet, kIsNull) and any unknown
+kind; the build aliases never reach the branch; the guard sits inside the
+builtin `else` after the label and property splits and only returns
+early (every successful path's SQL unchanged, by reading); the 400's
+shape matches the package's other answers with the key named by `%q`;
+`internal/server` and `dashboards.go` untouched; THE TABLE on SQLite AND
+Postgres (Postgres ran); the devtool runs with `-race`: the sequential
+kBool pin's map write race-clean; FOUR MUTANTS red on both engines and
+restored (the guard dropped: P1 to P3; the list without kNumber: P4; the
+list without kBool: the two non-parallel tests red and the parallel one
+green; the guard hoisted above the property split: P4 on `build_name`).
+N1: tasks 3.1 and 3.4 ticked without `dev check` or lint logs: THE
+COMMITTED-TREE CHECK RAN BOTH. N2 (a nit): the synthetic kBool pin puts
+all four runs in one group (the type admitted, not bucketed). LANDED
+`baa3b091` (one commit, three files, cherry-picked); THE COMMITTED-TREE
+CHECK on a fresh clone: the pin table ok on both engines; the Group, Dash,
+WidgetData and NoValue families ok; `dev build` ok; `just lint` 0 issues;
+the vocabulary gate and typos clean (a first families run died on the
+devtool's pipe-in-focus trap: rerun per family). ARCHIVED `c0bda757` as
+`2026-12-07-fix-group-by-milestone-500` (one requirement added; 33 of 33
+specs valid); the demo rebuilt on 8670; the lanes archived. WHAT THE
+OWNER GETS: `group_by=milestone` (and its status and is-null siblings,
+and any future non-column kind) answers 400 `bad-group-by` naming the key
+instead of a 500, and one such widget no longer blanks every widget on a
+board. In flight (three): C1, C2, fix-label-leaf-expansion; the
+fix-forward spec drafts in the worktree.
+`fix-label-leaf-expansion` CODE REVIEW (sonnet; the record
+`_work/briefs/code-review-fix-label-leaf-expansion.round1.md`): GREEN, 0
+fix-first, three notes: THE THREE UNRUN P3 MUTANTS each red on both
+engines and restored (the values apart: P2 and P3; the probe ORed into
+the rest: P3; the empty literal read as `IN ('')`: P2 and P3); two of the
+lane's mutants red (P1, P2); the web (33 of 33; the key emitted bare: one
+test; `quoteKey` quoting every key: sixteen); the resolver routes a
+chartable label kind through the registry first (absent, dotted, hidden
+and draft kinds stay properties; the memo per closure, the closure per
+request: no stale registry); `compileLabelSetCmp`'s membership exactly
+the grouping CTE's (a run answers once however many results carry the
+label); only the kind and the values bound, the SQL text constant, the
+alias `tr` fixed and unused by any enclosing query; the refusals; the
+web's `quoteKey` matching `validFieldName` exactly. N1 (for the opus
+security pass): nothing beyond the constant SQL and `placeholders`. N2 (a
+micro item: M-e): the P14 test description at `testRunsGroupedLevels.spec.ts`
+still says \"the deferred leaf gap\". N3: the cold-start timeout not
+reproducible (a first-run flake). OPENED (rule 2: opus for security): THE
+SECURITY PASS on the new query builder (a reading review: injection,
+the kind's path, scoping, the DoS shape, the web's quoting, the
+refusals); then the landing. FIVE LANES: C1's fix round, C2, the
+fix-forward spec, the no-value sonnet review, the security pass.
