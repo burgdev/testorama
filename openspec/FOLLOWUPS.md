@@ -14243,3 +14243,48 @@ and mutant (the cell re-cut only onto a tree where it is green); larger:
 its own change first. THE FIX ROUND with the same lane (a spec-only edit
 in the worktree). FOUR LANES: C1's re-check, C2's fix round, the tooltip
 spec, this.
+
+## C1's fix round 2 re-check (routine tier): APPROVED-WITH-FOLDS; a red gate by exit code caught (00:34 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` RE-CHECK of fix round 2 (GLM-5.4: the routine
+tier as THE FALLBACK; the record
+`_work/briefs/recheck-unify-defects-runs-look.fixround2-glm54.md`; both
+clones at fd9035d4): APPROVED-WITH-FOLDS: NO NEW PRODUCT-LOGIC DEFECT; one
+NEW test-side defect reddens a gate by exit code. SOUND: R1 THE
+BLOCK-LEVEL STRIP RED through a real rebuild (P16 at 1440: the probe
+`flex`, the strip 816 wide, the centre 18 px off; restored: `inline-flex`,
+24, 3; the 390 half non-vacuous); R2 `.tor-hit` off red in vitest and in
+the journey (the pick 0 x 0, the x 39 x 37); R3 by `elementFromPoint`
+over every open defect (390 touch a minimum of 88 x 45; one client rect
+per link; no column overflow); R4 (820 coarse a minimum of 88 x 45);
+F1 (the binding dropped red at 390 and 360); F2 CLOSED LIVE IN THE
+REGISTRY (all three paths); THE FOUR JOURNEYS 42 of 42 TWICE on fresh
+seeds; the zones green; `nav.e2e` REPRODUCED as C3's (the same stale
+`aria-label` regex on the rail and the bar: `App.vue`'s name grammar,
+landed 2b5bb950: an ancestor of the base). THE FINDINGS: N1 (NEW, test
+mechanics): the F2 vitest leaks an UNHANDLED REJECTION
+(`TorGroupByPicker.vue:341`'s `scrollIntoView` nextTick, absent in jsdom):
+`torGroupLevels.spec.ts` at HEAD runs 35 passed with ERRORS 1 and EXIT 1
+(exit 0 at 8a0c85d0): the devtool carries the exit verbatim: A RED GATE
+BY EXIT CODE that the lane's \"twenty files green\" missed; FOLD A: the
+house stub `Element.prototype.scrollIntoView = vi.fn()` (verified exit 0).
+N2 (strings): the F2 title claims the add button holds the focus while
+the body reads the still-focused chip; the mutant `refocusChip(i-1)`
+dropped SURVIVES: FOLD B. N3 and N4 (LOW, PRODUCT LOGIC in the primitive
+`TorGroupLevels.vue`): `refocusChip` assumes a one-flush host; Cases is
+route-driven with ceiling one (the add unmounted at that tick): after a
+replace commit on CASES the focus falls to BODY: the UI F2 fix was
+INCOMPLETE on that host; the mount never re-emits so the pin never
+exercised the remount; FOLD C (+12/-9 in the primitive plus the HONEST
+test: it fails under HEAD with `expected <body>` and passes under the
+fold: the focus lands on `cases-grouping-add`: verified live through a
+rebuild by the reviewer). INFO x4 (a glance note for the UI tier: 44 px
+boxes inside the 32 px chip; 26 px of air under the \"Last found\"
+sentence at 390; no vitest pin on the strip's display; the x path's focus
+pre-existing). THE MASTER'S RULING: fold C is product logic (the tiers'
+call by A6) but the honest test FAILS under HEAD: it is ruled IN before
+the landing; the sonnet and opus tiers re-confirm at 01:10. SENT to C1's
+lane: apply the reviewer's two patches (A and B mandatory; C), the gates
+with the EXIT CODES checked. THEN THE LANDING of C1 on the routine tier's
+APPROVED-WITH-FOLDS and the fallback UI APPROVAL. FOUR LANES: C1's folds,
+C2's fix round, the tooltip spec, the a11y fix round.
