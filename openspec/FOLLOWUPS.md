@@ -10915,3 +10915,38 @@ lines. C2's SPEC STANDS APPROVED (a fallback verdict; opus re-confirms F1,
 F2, F3 at 10:00). OPENED: the implementation (fallback GLM; sonnet's code
 review and opus's UI review owed at 10:00), waves 1 (charts and grouping)
 first. FOUR CHANGES IMPLEMENTING OR REVIEWING: C4, C3, C1 (round 2), C2.
+
+## C4 implemented; code and UI reviews opened in parallel (07:31 by the clock, 2026-12-07)
+
+`fix-styleguide-390-frame` implementation (fallback GLM lane 3f2073b0):
+branch `fix-styleguide-390-frame-lane` in `~/.tmp-ci/sg390-clone`, HEAD
+`59d5a350` over da5ad660: the two sources and 34 images. THE RULINGS MET:
+D1 the rail a ONE-ROW TOP STRIP at 640 and below (the same buttons,
+testids and `?s=` writer; `.tor-hit` and `tor-ring-inset` on the strip's
+buttons; the active section kept in view on a deep link and after clicks;
+the pane never moves; zen survives the writer: smoke at 390: the strip
+366 by 59, 36 buttons, one row); D3 the section a page's content width
+(all 26 390 images 366 px); D2 the fit at both tiers (desktop: every
+section fitted, the pane 1407 of 1407; 390 fitted per section); D4 the
+pins before each shot; D5 the re-take: 34 kept, no other image changed,
+34 eye-read lines (`~/.tmp-ci/sg390-logs/eye-read.md`), no image stopped.
+PINS RED: the compact block deleted (117 px), the inline padding kept
+(318), the fit dropped (the pane overflows by 555 px; 644 at 390),
+`flex-wrap: wrap` (33 of 36 buttons on another row), `scrollIntoView`
+dropped (the active button past the strip's right), the strip rules
+outside the media query (a 1172 px image). GATES: the web build green;
+the styleguide spec 5 of 5, the law spec 97 passed, the fixtures 47 of 47;
+`dev visual` 23 passed and 1 failed (the perf probe at 4x throttle:
+PRE-EXISTING, HEAD failing 3 of 3 the same way); the flags journey and its
+siblings 13 of 13; web lint 0; lint 0. THE LANE'S THREE FINDINGS: (1) two
+`dev visual update` invocations, not one: under the suite's ratio the
+clipped desktop images were judged EQUAL to the whole ones (the lost band
+a card background one shade off the canvas), so the eight were removed
+and re-captured; the 26 byte-identical across both runs: one
+deterministic capture set; (2) `revealActive` is compact-only (a house
+`matchMedia` guard): unguarded it scrolled the desktop pane on load
+(`scrollTop` 159 for TorSection); (3) of the 18 untouched desktop
+baselines, a fresh capture reproduces 6 byte for byte; 12 from Nov 22 do
+not (sub-threshold drift: for the reviews to rule). OPENED (A10): the
+code review and the UI review, both fallback (sonnet owed at 10:00). The
+implementer parked. FIVE LANES.
