@@ -26,8 +26,9 @@ swapped (design 9).
 
 | Prop | Type | Default | Meaning |
 |---|---|---|---|
-| `title` | `string` | required | the pane's title (sentence case) |
+| `title` | `string` | required | the pane's title (sentence case); an EMPTY title renders no title element and the count line and the top row stand alone (the report's Defects tab, whose tab IS the title) |
 | `level` | `1 \| 2` | required | 1: the page h1, two rows from 1024 and one wrapping row below it; 2: an h2 at the same size, the one title row |
+| `size` | `'md' \| 'xl'` | `'md'` | the title's size (openspec unify-defects-runs-look, Q1 (a), RULED by the owner's word of 2026-12-07): `md` is the pane's own rule and every host but one reads it; `xl` at LEVEL 1 reads TorPageHeader's own rule (`--tor-text-xl` / 600 / tight, one line, an ellipsis), so a Workspace member's head reads beside the List's h1 (Defects). Level 2 ignores it: an h2 is never larger than the level-1 title |
 | `count` | `{ n: number; noun: string }` | none | the total through `pluralize`; level 2 never repeats level 1's count |
 | `meta` | `MetaLineItem[]` | none | the facts after the count ("2 open", "2 suggested"), a `TorMetaLine` pass-through |
 | `back` | `{ label: string; to: RouteLocationRaw }` | none | "‹ Run report": a `RouterLink` leading the top row (the compare modes) |
@@ -46,6 +47,17 @@ swapped (design 9).
 The title
 42 test cases · 12 muted
 ```
+
+The title's size is the `size` prop's (openspec
+unify-defects-runs-look, Q1 (a), RULED by the owner's word of
+2026-12-07): `md`, the default, is the pane's own md/600 rule on both
+levels; `xl` at level 1 reads TorPageHeader's own rule
+(`--tor-text-xl` / 600 / `--tor-tracking-tight`, ONE line, an
+ellipsis), so a Workspace member's head reads beside the List's h1 at
+the same size — Defects', today the only host. Level 2 ignores it: an
+h2 is never larger than the level-1 title. An EMPTY `title` renders no
+title element at all: the count line and the top row stand alone (the
+report's Defects tab, whose tab IS the title).
 
 - **The top row**: 44px minimum, 4/8 padding, an 8px gap (both masters'
   `headrow`); at 640 and below 40px with a 2/4 padding (Cases' compact

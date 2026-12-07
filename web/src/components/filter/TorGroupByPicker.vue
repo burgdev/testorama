@@ -75,8 +75,13 @@ const props = withDefaults(
     /** three levels are set: the `add` picker offers the gallery and
      *  the star alone (no dimension row — a fourth is refused) */
     atMax?: boolean
+    /** the HOST'S dimension vocabulary (openspec unify-defects-runs-look,
+     *  Q2: Defects, Cases): the picker lists these and "No grouping"
+     *  alone: no registry read, no Favorites, Recent or Templates, no
+     *  preset fetch, no star; absent, the context's run dimensions */
+    groups?: PickerGroup[]
   }>(),
-  { context: 'testruns', project: '', testid: 'group-by', compact: false, mode: 'add', levels: undefined, atMax: false },
+  { context: 'testruns', project: '', testid: 'group-by', compact: false, mode: 'add', levels: undefined, atMax: false, groups: undefined },
 )
 const emit = defineEmits<{
   'update:modelValue': [value: string]
@@ -89,18 +94,21 @@ const isAdd = computed(() => props.mode === 'add')
 /** the active grouping the none row and the gallery rows read: the level
  *  list serialized when the host passes one, else this picker's own value */
 const activeGrouping = computed(() => (props.levels ? serializeLevels(props.levels) : props.modelValue))
-/** the gallery and the star belong to the `add` picker alone */
-const galleryEnabled = computed(() => isAdd.value)
+/** a host vocabulary: no registry, no gallery, no star, no preset fetch */
+const hostVocab = computed(() => props.groups !== undefined)
+/** the gallery and the star belong to the `add` picker alone, on the run
+ *  dimensions alone (a host vocabulary has no saved groupings) */
+const galleryEnabled = computed(() => isAdd.value && !hostVocab.value)
 /** the field list steps aside at three levels (the gallery is the door) */
 const fieldsHidden = computed(() => isAdd.value && props.atMax)
 
 // ── the registries (settings-defined fields only, the shared seam) ──
 const registries = ref<FieldRegistries>({ labelKinds: [], propertyKeys: [] })
-const groups = computed<PickerGroup[]>(() => groupDims(props.context, registries.value))
+const groups = computed<PickerGroup[]>(() => props.groups ?? groupDims(props.context, registries.value))
 
 // ── registries mount (unchanged) ──────────────────────────────────────
 onMounted(async () => {
-  if (!props.project) return
+  if (!props.project || hostVocab.value) return
   try {
     registries.value = await loadFieldRegistries(props.project)
   } catch {
@@ -180,7 +188,7 @@ const presetError = ref('')
 const builtins = computed<GroupingTemplate[]>(() => builtinGroupingTemplates(registries.value))
 
 async function loadPresets() {
-  if (!props.project) return
+  if (!props.project || hostVocab.value) return
   try {
     // the preset store knows the two picker surfaces; every other
     // filter context reads the runs-list default

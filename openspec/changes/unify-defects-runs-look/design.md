@@ -1,8 +1,8 @@
 # Design: unify-defects-runs-look
 
 > FALLBACK DRAFT (the GLM profile, 2026-12-07): every ruling is opus's to
-> re-confirm (A6); Q1 (a), Q2 and Q8 are the master's, PENDING THE OWNER'S
-> WORD; section 1's fourth question is this spec's own. THE FIX ROUND
+> re-confirm (A6); Q1 (a), Q2 and Q8 were the master's, now RULED by the owner's word of 2026-12-07;
+> section 1's fourth question is this spec's own. THE FIX ROUND
 > (FALLBACK, GLM; R1's F1 to F8, N1 to N12): F1, F2 and F4 carry the
 > master's rulings; opus re-confirms every one (A6).
 
@@ -39,7 +39,7 @@ is NOT title first. Its recipe is `[['status', 'id', 'meta'], ['title',
 'counts']]` with `separated`: the ref on line 1, the human title on line 2.
 What the registry's row lacks is the reference's BOUNDARY, and that is the P0.
 
-## 1. The rulings, each PENDING THE OWNER'S WORD
+## 1. The rulings, each RULED by the owner's word of 2026-12-07
 
 The implementation proceeds on each; an overturn is one fix round on the
 files named. The proposal carries them under "THE OWNER'S".
@@ -52,14 +52,14 @@ files named. The proposal carries them under "THE OWNER'S".
   pane head passes `size="xl"`. MEASURED at 390 (the review's shot): "Defects"
   at 24px is about 96px; today's cluster (Overview, Select, the live dot, the
   refresh, the one menu) spans 243px; the row holds 362: the compact head
-  stays ONE row (PAR-D's Q3). OVERTURN (option (b), a List): not this change.
+  stays ONE row (PAR-D's Q3). OVERTURN (option (b), a List) (CLOSED): not this change.
 - **Q2, one Group by control: YES, on each surface's own dimensions.**
-  Section 5. OVERTURN: the two hand popovers return (`button.groupctl`,
+  Section 5. OVERTURN (CLOSED): the two hand popovers return (`button.groupctl`,
   `span.groupsel`); the registry's tree returns to one level.
 - **Q8, Defects at 390: OPUS'S THIRD OPTION.** Sort leads the quick row; below
   1024 and on coarse pointers the select-all leaves the quick row for the
   Select mode's bar (PAR-D's Q5) on every host (F1: the report's Defects tab
-  passes the Select mode). Section 4. OVERTURN (a wrapped quick row):
+  passes the Select mode). Section 4. OVERTURN (a wrapped quick row) (CLOSED):
   `flex-wrap` returns to `.rl-quick` and the checkbox to its start.
 - **THE ROW'S LINE ORDER: KEPT (the owner's).** The review's fix direction for
   DEF-1 reads "title first, then the id". That turns OWNER RULING 2
@@ -72,15 +72,15 @@ files named. The proposal carries them under "THE OWNER'S".
   next row's first line, and a title-first row would set its facts against
   the next row's title. (4) On a phone the title owns its line; the review's
   own DEF-9 shows what a title squeezed beside an id chip reads like.
-  OVERTURN: `ROW_LINES` to `[['status', 'title'], ['id', 'meta', 'counts']]`,
+  OVERTURN (CLOSED): `ROW_LINES` to `[['status', 'title'], ['id', 'meta', 'counts']]`,
   the scenario "A defect row keeps its order" re-worded, the baselines.
 - **The strips' fades (F2): the owner's ruling is the DEFAULT; the
-  fine-pointer fade is the fifth ruling, PENDING THE OWNER'S WORD.** The
+  fine-pointer fade is the fifth ruling, RULED by the owner's word of 2026-12-07.** The
   owner's words (fix-report-overview, verbatim; PAR-D's M4): "Transition is
   only needed when I can scroll it (only on mobile or with touch)." A strip
   fades only while it can scroll: at the touch tiers as today, at the
   fine-pointer tiers only a strip that overflows (section 4's wheel makes it
-  scrollable). OVERTURN: the fades return under `(pointer: coarse),
+  scrollable). OVERTURN (CLOSED): the fades return under `(pointer: coarse),
   (max-width: 640px)` and design 4's three rows hold at every tier, no fade.
 
 ## 2. THE P0: the row's boundary (DEF-1)
@@ -354,7 +354,7 @@ code review. Each mutant, named after "red", must fail its pin.
 | P7 | Q2, Defects' control: the quick slot holds one `[data-testid="registry-group"][role="group"]` reading "Group by: None" at every tier (the 360px pane too: its None chip stays and the add button's word drops alone); its pickers list Status, Category, Test case and "No grouping" alone (no verdict, env or build; no Favorites, Recent or Templates); `?group_by=status,category` survives a reload with the chips "Status › Category"; `?group_by=branch` reads None, ungrouped; a pick writes no `grouping_recent` value and fetches no preset; a third level is offered, a fourth is not; in the report's Defects tab a pick groups the rows and neither URL nor storage changes | Pass `context="defects"` with no `groups`; keep `recent.remember` |
 | P8 | Q2, the tree: with `?group_by=status,category` and a fixture of two Suggested rows (one with category "ui", one with none), one Open and one Dismissed: Suggested is a level-1 group holding a level-2 group "Ui" with the first row and the second row DIRECTLY under it, no "Unknown"; every group root is `role="treeitem"` with its `aria-level`, `aria-expanded` and `aria-controls` naming each child group and row; a row under "Ui" carries `aria-level="3"`; Suggested and Open start expanded and every other Status group collapsed, at every level, while under Category at level 1 every group starts expanded; with Status a level no row shows the state glyph and the chips row is absent while, with a chip active, the filter note renders (the note is `v-if` on an active chip set); the count line reads "in 3 groups" | Group by the first level alone; synthesize an "Unknown" group |
 | P9 | Q2, Cases: `CasesView.vue` holds no `.groupsel`; its quick slot holds `[data-testid="cases-grouping"][role="group"]` reading "Group by: None" flat and "Group by: Package" at `?view=tree`; its picker lists Package and "No grouping"; no add button at one level; a pick writes `view` and nothing else; `caseShellParity.spec.ts` passes on the new ids (`cases-grouping-0`, `cases-grouping-add`, `cases-grouping-remove-0`); `caretRotationBox.spec.ts`'s Cases case ("the cases grouping caret") and `auditFixCluster3.spec.ts`'s two CasesView cases (the `.groupsel-pop` block, the `groupsel-caret` TorIcon) RETIRE with the hand control (the primitive has no caret) | Restore the hand popover |
-| P10 | DEF-5: at 390 with a coarse pointer the effective hit box (an `elementFromPoint` probe) of `defect-rename`, each `facts-open-*` link, "Show changes" and each of the overview's three run links measures at least 44px both ways | Remove `.tor-hit` from any one |
+| P10 | DEF-5: at 390 with a coarse pointer the effective hit box (an `elementFromPoint` probe) of `defect-rename`, each `facts-open-*` link, "Show changes" and each of the overview's three run links measures at least 44px TALL (the shared .tor-hit law's never-sideways clause: the inline fact links and the rail's run links are adjacent inline targets, their floor is the height) and the square rename trigger measures at least 44px both ways | Remove `.tor-hit` from any one |
 | P11 | DEF-6: with zero custom patterns the opened section renders `custom-patterns-empty` and `custom-patterns-new`, and the verb opens `custom-patterns-create-editor` | Leave the verb in the populated branch alone |
 | P12 | DEF-8: `.cps` computes a 1px bottom border in `--color-border-subtle` and a margin below; the first suggestion row after it computes `border-top-width: 0`; the toggle's bottom to that row's top is at least 8px | Remove the margin (the rule already stands) |
 | P13 | DEF-7: for a timeline of ten hit dots the lead-in reads "Last 10 runs, 10 with this defect", for three dots with no hit "Last 3 runs, none with this defect", and a nopass dot counts in N and never in H; at most ten dots render; each dot link's accessible name names its run; H equals the Test runs tab's badge when the timeline is ten or shorter | Remove the lead-in |

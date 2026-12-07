@@ -553,7 +553,7 @@ describe('the V3 state presentation (§3): the pill, the next-step sentence, the
   it('the info line: the pill first, the last-10 hit/miss dots, every number links its tab', async () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper, 'd1')
-    const info = wrapper.find('[data-testid="defect-view"] .info-data')
+    const info = wrapper.find('[data-testid="defect-view"] .dhead-info[data-testid="tor-meta"]')
     // the pill leads the line
     expect(info.find('[data-testid="state-pill"]').exists()).toBe(true)
     // the timeline feed renders as dots (oldest to newest), every dot

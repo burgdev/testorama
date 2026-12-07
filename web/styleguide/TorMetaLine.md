@@ -19,9 +19,24 @@ line is facts, it goes through here.
 
 | Prop | Type | Meaning |
 |---|---|---|
-| `items` | `Array<string \| number \| null \| undefined \| false>` | the facts, in order; `false`/`null`/`undefined`/`''` drop silently |
+| `items` | `Array<string \| number \| null \| undefined \| false \| { key: string }>` | the facts, in order; `false`/`null`/`undefined`/`''` drop silently; `{ key }` is a RICH item |
+
+| Slot | Props | Meaning |
+|---|---|---|
+| `item` | `{ item, index }` | what a `{ key }` item renders (a status pill, a strip of dots), inside the item's span, between the same separators |
 
 An all-absent list renders nothing at all.
+
+## The break law (openspec unify-defects-runs-look, design 7)
+
+The separator rides INSIDE the item it FOLLOWS (`.tor-meta-fact` holds the
+item, `.tor-meta-item`, and its dot) and the `wbr` comes AFTER that span. The
+line wraps between facts, so a wrapped line NEVER STARTS with a separator (it
+may END on one) and the last item carries none. This reverses anatomy lane
+F's ruling (a `wbr` before every separator, a wrapped line starting with its
+dot, which read as a stray bullet). A host that hides an item hides its
+`.tor-meta-fact`, taking its separator with it (`.tor-meta-fact:has(.x)`):
+never the content alone, which would leave two dots side by side.
 
 ## Do / don't
 

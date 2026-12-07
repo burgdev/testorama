@@ -7,26 +7,45 @@
  * a mid-dot at `text-muted` with 6px of space on each side (§5.1.7),
  * aria-hidden, never a typed "·" in a template (§4.2 copy law).
  *
- * Items: strings, numbers, false/null/undefined/'' all DROP. Rich
- * items (a status chip inside a fact line) pass as slots when the
- * zones migrate — the separator law is the item list's.
+ * Items: strings, numbers, false/null/undefined/'' all DROP. RICH ITEMS
+ * (openspec unify-defects-runs-look, design 7): an item may be `{ key }`;
+ * the primitive renders `<slot name="item" :item :index />` in its place,
+ * inside the item's span (nowrap, as a string item), between the same
+ * separators: a status pill or a strip of dots rides a fact line and is
+ * still one of its facts. The separator law is the item list's.
  *
- * THE BREAK (anatomy lane F's UI review, round 1, item 1): a `wbr`
- * sits before every separator and never before the first item, so the
- * line wraps BETWEEN items: each item is nowrap and the separator is
- * glued to the item it introduces, so without the break the whole line
- * is one unbreakable run (Space's header meta clipped at 390). A
- * wrapped line starts with its dot and never ends on one — the house
- * separator law of DefectsOverview's facts line.
+ * THE BREAK LAW (design 7, reversing anatomy lane F's ruling): the
+ * separator rides INSIDE the item's span (`.tor-meta-fact`: the item and
+ * the dot it FOLLOWS) and the `wbr` comes AFTER that span, so the line wraps
+ * BETWEEN items: each fact is nowrap, the dot is glued to the fact it ends,
+ * and a wrapped line NEVER STARTS with a separator (it may end on one; the
+ * LAST item carries none, so the list never ends on a dangling dot). The
+ * item's own content stays `.tor-meta-item` (what a reader of the line
+ * reads: the fact without its dot). A host that hides an item hides its
+ * SPAN, taking its separator with it (`.tor-meta-fact:has(.info-history)`
+ * for the defect header's dots under a 520px container): never the content
+ * alone, which would leave two dots side by side.
  */
 import { computed } from 'vue'
+import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 
 const props = defineProps<{
-  items: Array<string | number | null | undefined | false>
+  items: Array<MetaLineItem | { key: string }>
 }>()
 
-const present = computed(() =>
-  props.items.filter((it): it is string | number => typeof it === 'number' || (typeof it === 'string' && it !== '')),
+defineSlots<{
+  /** a rich item `{ key }`, rendered in its fact's place */
+  item?: (p: { item: { key: string }; index: number }) => unknown
+}>()
+
+type Present = string | number | { key: string }
+const rich = (it: Present): it is { key: string } => typeof it === 'object'
+
+const present = computed<Present[]>(() =>
+  props.items.filter(
+    (it): it is Present =>
+      typeof it === 'number' || (typeof it === 'string' && it !== '') || (typeof it === 'object' && it !== null),
+  ),
 )
 </script>
 
@@ -40,13 +59,16 @@ const present = computed(() =>
       v-for="(item, i) in present"
       :key="i"
     >
-      <wbr v-if="i > 0">
-      <span
-        v-if="i > 0"
+      <span class="tor-meta-fact"><span class="tor-meta-item"><slot
+        v-if="rich(item)"
+        name="item"
+        :item="item"
+        :index="i"
+      /><template v-else>{{ item }}</template></span><span
+        v-if="i < present.length - 1"
         class="tor-meta-sep"
         aria-hidden="true"
-      >·</span>
-      <span class="tor-meta-item">{{ item }}</span>
+      >·</span></span><wbr v-if="i < present.length - 1">
     </template>
   </span>
 </template>
@@ -57,12 +79,14 @@ const present = computed(() =>
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
 }
-/* the separator (§5.1.7): a mid-dot at text-muted, 6px each side */
+/* the separator (§5.1.7): a mid-dot at text-muted, 6px each side; it rides
+ * inside the item it follows (the break law), so it never leads a line */
 .tor-meta-sep {
   margin: 0 6px;
   color: var(--color-text-muted);
 }
-.tor-meta-item {
+/* the fact (the item and the dot it follows): one unbreakable unit */
+.tor-meta-fact {
   white-space: nowrap;
 }
 </style>

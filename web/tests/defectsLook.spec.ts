@@ -1,0 +1,606 @@
+/**
+ * The pins of openspec unify-defects-runs-look, the registry's waves (the
+ * vitest leg: structure, behaviour and the source rules jsdom never
+ * computes; the geometry rides the journey `ds-defects-look.e2e.ts`).
+ *
+ *  P1 (THE P0, DEF-1)  every registry row and group row wears the
+ *      primitive's `separated` and the host's block inset (ONE mechanism on
+ *      both rows); an open group's first row wears no top hairline
+ *  P2  `ROW_LINES` keeps the owner's line order (OWNER RULING 2)
+ *  P3  Q1 (a): the head is `size="xl"`; the report's host (no title)
+ *      renders no h1
+ *  P4  the count line: the count, "in N groups", "loading N of M"; never a
+ *      lane breakdown
+ *  P5  Q8: the quick row's order (Sort first, Group by, Category, Override;
+ *      no spacer); the select-all's home (the quick row on a fine desktop,
+ *      the Select bar's "All shown" below 1024 or on a coarse pointer)
+ *  P6  the strips: nowrap, one line, scroll-snap only on touch, the wheel
+ *      wired on both
+ *  P7  Q2: one Group by control on the registry's own vocabulary; the URL
+ *      grammar nests to three levels; unknown keys read None
+ *  P8  Q2: the tree (levels, aria, defaults, the Status-level glyph law)
+ *
+ * The mutant of each pin, run red once (the lane's evidence log under
+ * $HOME/.tmp-ci/udl-logs/): remove `separated` from the list form or the
+ * group row; remove the block inset from either host rule; drop the
+ * open-header rule; flip ROW_LINES to title first; and for P3 to P8 (the
+ * log lists each): drop `size="xl"`, restore the breakdown, restore the
+ * spacer and the old order, restore the quick-row box below 1024, restore
+ * `flex-wrap: wrap`, remove the wheel, pass no `groups`, group by the
+ * first level alone, synthesize an "Unknown" group.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import RegistryLane from '@/components/defects/RegistryLane.vue'
+import type { Defect, Mute, TriageSuggestion } from '@/api/types'
+import type { SignatureDefect } from '@/components/defects/signature'
+import type { RegistryChip, RegistryGroupBy, UnifiedRow } from '@/components/defects/registryRows'
+
+const WEB = join(import.meta.dirname, '..')
+const src = (p: string) => readFileSync(join(WEB, 'src', p), 'utf8')
+const now = Date.now()
+
+// --- the source readers: a rule's selector and body, comments stripped ----
+
+const noComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '')
+const styleOf = (vue: string): string =>
+  noComments([...vue.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]!).join('\n'))
+function rules(css: string): { selector: string; body: string }[] {
+  const out: { selector: string; body: string }[] = []
+  const walk = (text: string, prelude: string): void => {
+    let i = 0
+    while (i < text.length) {
+      const open = text.indexOf('{', i)
+      if (open === -1) break
+      const selector = text.slice(i, open).trim()
+      let depth = 1
+      let j = open + 1
+      while (j < text.length && depth > 0) {
+        if (text[j] === '{') depth++
+        else if (text[j] === '}') depth--
+        j++
+      }
+      const body = text.slice(open + 1, j - 1)
+      if (selector.startsWith('@')) walk(body, `${prelude}${selector} `)
+      else out.push({ selector: `${prelude}${selector}`, body })
+      i = j
+    }
+  }
+  walk(css, '')
+  return out
+}
+const bodyOf = (css: string, selector: string): string =>
+  rules(css)
+    .filter((r) => r.selector === selector)
+    .map((r) => r.body)
+    .join('\n')
+
+// --- the fixtures --------------------------------------------------------
+
+function defect(id: string, title: string, state: string, over: Partial<Defect> = {}): SignatureDefect {
+  return {
+    id,
+    projectId: 'p1',
+    title,
+    state,
+    category: 'assert',
+    createdBy: 'tester',
+    createdAt: now - 100_000,
+    updatedAt: now - 10_000,
+    occurrences: 2,
+    lastOccurrenceAt: now - 20_000,
+    caseCount: 1,
+    ...over,
+  }
+}
+function suggestion(id: string, category: string, over: Record<string, unknown> = {}): TriageSuggestion {
+  return {
+    id,
+    projectId: 'p1',
+    kind: 'fingerprint',
+    caseId: `case-${id}`,
+    resultId: `r-${id}`,
+    category,
+    state: 'open',
+    sampleStatus: 'failed',
+    sampleMessage: `expected 200, got 500 (${id})`,
+    occurrences: 9,
+    firstSeenAt: now - 3_600_000,
+    lastSeenAt: now - 60_000,
+    ...over,
+  } as unknown as TriageSuggestion
+}
+const mute = { id: 'mute-1', projectId: 'p1', caseId: 'case-3', caseName: 'Checkout flow', reason: 'flaky', createdAt: now - 60_000, createdBy: 'tester' } as unknown as Mute
+
+const ROWS: UnifiedRow[] = [
+  { kind: 'defect', id: 'd1', defect: defect('d1', 'expected 200, got 500', 'new') as Defect },
+  { kind: 'defect', id: 'd2', defect: defect('d2', 'login 500s', 'known', { category: 'product' }) as Defect },
+  { kind: 'queue', id: 'sug-a', suggestion: suggestion('sug-a', 'assert') },
+  { kind: 'mute', id: 'mute-1', mute },
+]
+
+beforeEach(() => {
+  Element.prototype.scrollTo = () => {}
+  sessionStorage.clear()
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  localStorage.clear()
+})
+
+/** the lane alone, as the report's Defects tab mounts it */
+async function mountLane(extra: Record<string, unknown> = {}) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const wrapper = mount(RegistryLane, {
+    props: {
+      project: 'p1',
+      rows: ROWS,
+      chips: new Set<RegistryChip>(),
+      chipCounts: { open: 2, closed: 1, queue: 4, dismissed: 0, muted: 1 },
+      totalCount: 8,
+      pageTotals: { open: 2, closed: 1, queue: 4, muted: 1, shownOpen: 2, shownClosed: 1, shownQueue: 4, shownMuted: 1 },
+      search: '',
+      filter: '',
+      filterError: '',
+      cat: '',
+      override: false,
+      sortKey: 'updated',
+      sortDir: 'desc',
+      selectedIds: new Set<string>(),
+      selectedRowId: '',
+      cursorId: '',
+      acting: '',
+      allShownSelected: false,
+      bulkMuteCases: null,
+      bulkMuteLoading: false,
+      view: 'list',
+      timelines: {},
+      ...extra,
+    },
+    global: {
+      plugins: [pinia],
+      components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } },
+    },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  await nextTick()
+  return wrapper
+}
+
+// ── P1: THE P0, the row's boundary ───────────────────────────────────────
+
+describe('P1: every registry row and group row carries the boundary', () => {
+  it('flat: every defect row wears the primitive\'s hairline class', async () => {
+    const w = await mountLane()
+    const rows = w.findAll('[data-testid="registry-list"] > [role="treeitem"]')
+    expect(rows.length).toBe(ROWS.length)
+    for (const r of rows) expect(r.classes(), `row ${r.attributes('data-row-id')}`).toContain('tor-list-row-sep')
+    w.unmount()
+  })
+
+  it('grouped: the group rows and their child rows all wear it, the open header is aria-expanded', async () => {
+    const w = await mountLane({ groupBy: 'category' as RegistryGroupBy })
+    const items = w.findAll('[data-testid="registry-list"] > [role="treeitem"]')
+    expect(items.length).toBeGreaterThan(ROWS.length) // the heads and the rows
+    const heads = items.filter((i) => i.classes().includes('group-row'))
+    expect(heads.length).toBeGreaterThan(0)
+    for (const i of items) expect(i.classes(), i.attributes('data-testid') ?? i.attributes('data-row-id')).toContain('tor-list-row-sep')
+    for (const h of heads) expect(h.attributes('aria-expanded')).toBe('true')
+    w.unmount()
+  })
+
+  it('the host rules: both rows read the chapter\'s block inset (one token), and an open group\'s first row drops its top rule', () => {
+    const row = styleOf(src('components/defects/RegistryRow.vue'))
+    const lane = styleOf(src('components/defects/RegistryLane.vue'))
+    expect(bodyOf(row, '.tor-list-row.reg-row')).toContain('padding-block: var(--tor-space-1)')
+    expect(bodyOf(lane, '.tor-list-row.group-row')).toContain('padding-block: var(--tor-space-1)')
+    const open = bodyOf(lane, ".reg-list .group-row[aria-expanded='true'] + .tor-list-row.tor-list-row-sep")
+    expect(open).toContain('border-top: 0')
+  })
+
+  it('the table form is untouched: no `separated` on the tr', () => {
+    const t = src('components/defects/RegistryRow.vue')
+    const tableForm = t.slice(t.indexOf('v-if="mode === \'table\'"'), t.indexOf('v-else'))
+    expect(tableForm).not.toContain('separated')
+  })
+})
+
+// ── P2: the owner's line order stands (OWNER RULING 2) ───────────────────
+
+describe('P2: the row keeps the owner\'s line order', () => {
+  it('ROW_LINES reads the id line first, the title second', () => {
+    expect(src('components/defects/RegistryRow.vue')).toContain(
+      "const ROW_LINES: readonly (readonly TorListRowSlot[])[] = [['status', 'id', 'meta', 'counts'], ['title']]",
+    )
+  })
+
+  it('in the DOM the title part follows the id part, on its own line', async () => {
+    const w = await mountLane()
+    const row = w.find('[data-testid="registry-list"] [data-defect]')
+    const lines = row.findAll('.tor-list-row-line')
+    expect(lines).toHaveLength(2)
+    expect(lines[0]!.find('.tor-list-row-id').exists()).toBe(true)
+    expect(lines[1]!.find('.tor-list-row-title').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// ── the viewport stub: the tier laws need compact, narrow and coarse ─────
+
+function stubMedia(answers: Record<string, boolean>) {
+  const original = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: answers[query] ?? false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia
+  return () => {
+    window.matchMedia = original
+  }
+}
+const COMPACT = '(max-width: 640px)'
+const NARROW = '(min-width: 641px) and (max-width: 1023px)'
+const COARSE = '(pointer: coarse)'
+const LANE = src('components/defects/RegistryLane.vue')
+const LANE_CSS = styleOf(LANE)
+
+// ── P3: the head (Q1 (a)) ────────────────────────────────────────────────
+
+describe('P3: the head reads the List\'s own size', () => {
+  it('the lane\'s head is size="xl" at every tier (the source of the one head)', () => {
+    const head = /<TorPaneHeader[\s\S]*?>/.exec(LANE)?.[0] ?? ''
+    expect(head).toContain('size="xl"')
+    expect(head).toContain(":level=\"1\"")
+  })
+
+  it('the h1 renders as the xl title and reads "Defects"; the report\'s host (titled=false) renders no h1', async () => {
+    const w = await mountLane()
+    const h1 = w.get('h1')
+    expect(h1.text()).toBe('Defects')
+    expect(h1.classes()).toContain('tor-pane-header-title-xl')
+    w.unmount()
+    const report = await mountLane({ titled: false })
+    expect(report.find('h1').exists()).toBe(false)
+    expect(report.find('[data-testid="tor-pane-header-count"]').exists()).toBe(true)
+    report.unmount()
+  })
+
+  it('the head keeps its single row at 390: the actions render in the head\'s top row (the BAND is the journey\'s measure — jsdom lays out nothing, so a rect pin here cannot bite; ds-defects-look P3 shares the band at 390 for real, the pre-review\'s F5a)', async () => {
+    const restore = stubMedia({ [COMPACT]: true, [COARSE]: true })
+    const w = await mountLane({ selecting: false, overviewVerb: true })
+    expect(w.find('h1').exists(), 'the compact head renders its h1').toBe(true)
+    const actions = [...w.find('.tor-pane-header-top').element.querySelectorAll<HTMLElement>('button')]
+    expect(actions.length, 'the head row carries actions beside the h1').toBeGreaterThan(0)
+    w.unmount()
+    restore()
+  })
+})
+
+// ── P4: the count line ───────────────────────────────────────────────────
+
+describe('P4: the count line', () => {
+  const line = (w: Awaited<ReturnType<typeof mountLane>>) => w.get('[data-testid="tor-pane-header-count"]').text()
+
+  it('flat: the count alone, never a lane breakdown', async () => {
+    const w = await mountLane({ totalCount: 904 })
+    expect(line(w)).toBe('904 defects')
+    expect(line(w)).not.toMatch(/open|suggested|muted|closed/)
+    w.unmount()
+  })
+
+  it('grouped: the count, then "in N groups" through the line\'s own separator element', async () => {
+    const w = await mountLane({ totalCount: 4, groupBy: 'category' })
+    // TorMetaLine's separator is an element: the TEXT glues the parts
+    // ("4 defects·in 2 groups"), the room is the CSS (P4)
+    expect(line(w)).toMatch(/^4 defects·in \d+ groups?$/)
+    w.unmount()
+  })
+
+  it('while the walk runs: the count, then "loading N of M" through the separator element', async () => {
+    const w = await mountLane({ totalCount: 904, walk: { fetched: 100, total: 904 } })
+    expect(line(w)).toBe('904 defects·loading 100 of 904')
+    w.unmount()
+  })
+})
+
+// ── P5: the bar's order and the select-all's home (Q8) ───────────────────
+
+describe('P5: the quick row', () => {
+  const parts = (w: Awaited<ReturnType<typeof mountLane>>): string[] =>
+    [...w.get('.rl-quick').element.children].map((c) => {
+      const t = c.getAttribute('data-testid')
+      if (t) return t
+      if (c.querySelector('[data-testid="bulk-all"]')) return 'bulk-all'
+      if (c.querySelector('[data-testid="registry-sort"]')) return 'registry-sort'
+      if (c.querySelector('[data-testid="registry-category"]')) return 'registry-category'
+      return c.className
+    })
+
+  it('a fine desktop: the select-all leads the quick row, then Sort, Group by, Category, Override; no spacer', async () => {
+    const w = await mountLane()
+    const order = parts(w)
+    const at = (id: string) => order.findIndex((x) => x === id)
+    expect(at('bulk-all')).toBe(0)
+    expect(at('registry-sort')).toBeGreaterThan(at('bulk-all'))
+    expect(at('registry-group')).toBeGreaterThan(at('registry-sort'))
+    expect(at('registry-category')).toBeGreaterThan(at('registry-group'))
+    expect(at('registry-override')).toBeGreaterThan(at('registry-category'))
+    expect(w.find('.rl-quick-spacer').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('below 1024 with the Select mode offered: Sort leads the quick row; the box is absent until Select, then it rides the bar as "All shown"', async () => {
+    const restore = stubMedia({ [NARROW]: true })
+    const off = await mountLane({ selecting: false })
+    expect(off.find('.rl-quick [data-testid="bulk-all"]').exists()).toBe(false)
+    expect(off.find('[data-testid="bulk-bar"]').exists()).toBe(false)
+    expect(parts(off)[0]).toBe('registry-sort')
+    off.unmount()
+    const on = await mountLane({ selecting: true })
+    expect(on.find('.rl-quick [data-testid="bulk-all"]').exists()).toBe(false)
+    const box = on.get('[data-testid="bulk-bar"] [data-testid="bulk-all"]')
+    expect(box.element.closest('label')?.textContent).toContain('All shown')
+    // the bar is the box\'s first part
+    expect(on.get('[data-testid="bulk-bar"]').element.firstElementChild?.contains(box.element)).toBe(true)
+    on.unmount()
+    restore()
+  })
+
+  it('a coarse pointer at 1024 and up: the same (the Select verb\'s own condition)', async () => {
+    const restore = stubMedia({ [COARSE]: true })
+    const w = await mountLane({ selecting: true })
+    expect(w.find('.rl-quick [data-testid="bulk-all"]').exists()).toBe(false)
+    expect(w.find('[data-testid="bulk-bar"] [data-testid="bulk-all"]').exists()).toBe(true)
+    w.unmount()
+    restore()
+  })
+
+  it('a host with no Select mode (selecting absent) keeps the box in the quick row at every tier', async () => {
+    const restore = stubMedia({ [COMPACT]: true, [COARSE]: true })
+    const w = await mountLane()
+    expect(w.find('.rl-quick [data-testid="bulk-all"]').exists()).toBe(true)
+    w.unmount()
+    restore()
+  })
+
+  it('the box fires toggle-all from either home', async () => {
+    const w = await mountLane()
+    await w.get('[data-testid="bulk-all"]').setValue(true)
+    expect(w.emitted('toggle-all')?.[0]).toEqual([true])
+    w.unmount()
+    const restore = stubMedia({ [NARROW]: true })
+    const bar = await mountLane({ selecting: true })
+    await bar.get('[data-testid="bulk-bar"] [data-testid="bulk-all"]').setValue(true)
+    expect(bar.emitted('toggle-all')?.[0]).toEqual([true])
+    bar.unmount()
+    restore()
+  })
+})
+
+// ── P6: the strips ───────────────────────────────────────────────────────
+
+describe('P6: the two strips', () => {
+  it('both strips are one line at every tier: nowrap, no wrapping fallback', () => {
+    for (const sel of ['.rl-quick', '.chiprow']) {
+      const base = bodyOf(LANE_CSS, sel)
+      expect(base, `${sel} base rule`).toContain('flex-wrap: nowrap')
+      for (const r of rules(LANE_CSS).filter((x) => x.selector.includes(sel) && /flex-wrap:\s*wrap(?!-)/.test(x.body))) {
+        throw new Error(`${r.selector} wraps: ${r.body}`)
+      }
+    }
+  })
+
+  it('scroll-snap rides touch alone: no snap rule outside a coarse or compact media block', () => {
+    const snaps = rules(LANE_CSS).filter((r) => /scroll-snap-type/.test(r.body) && (r.selector.includes('.rl-quick') || r.selector.includes('.chiprow')))
+    expect(snaps.length).toBeGreaterThan(0)
+    for (const r of snaps) expect(r.selector, 'scroll-snap-type outside touch').toMatch(/@media \(pointer: coarse\)|max-width: 640px/)
+  })
+
+  it('both strips have the wheel wired to the lane\'s scroller, and the fade rides data-scroll', () => {
+    expect(LANE).toContain('useWheelSideways(rlQuickEl, laneScrollEl)')
+    expect(LANE).toContain('useWheelSideways(chipRowEl, laneScrollEl)')
+    expect(LANE).toContain(':data-scroll="rlQuickFade"')
+    expect(LANE).toContain(':data-scroll="chipRowFade"')
+  })
+
+  it('the composable keeps its guardrails: fine pointer, an overflowing strip, a vertical-dominant wheel, no modifier; released at the end', () => {
+    const c = src('composables/useWheelSideways.ts')
+    expect(c.toLowerCase()).toContain('fine pointer')
+    expect(c).toMatch(/ctrlKey|metaKey|altKey|shiftKey/)
+    expect(c).toMatch(/scrollWidth/)
+    expect(c).toMatch(/Math\.abs\(e\.deltaY\)/)
+    expect(c).toMatch(/scrollLeft/)
+  })
+
+  it("the release forwards to the host's target only while it can scroll, clamped, never animated (the fix round's F-R1)", () => {
+    const c = src('composables/useWheelSideways.ts')
+    // the target gate: a target that cannot scroll releases as before
+    expect(c).toMatch(/targetMax > 1/)
+    // the forward is a clamped scrollTop write, never animated
+    expect(c).toMatch(/target\.scrollTop = Math\.max\(0, Math\.min\(targetMax, target\.scrollTop \+ /)
+    // preventDefault rides the FORWARD alone: the fall-through release
+    // returns without cancelling (the page never traps)
+    const forward = c.slice(c.indexOf('targetMax > 1'), c.indexOf('e.preventDefault()\n    node.scrollLeft'))
+    expect(forward).toContain('e.preventDefault()')
+  })
+})
+
+// ── P7: the one Group by control (Q2) ────────────────────────────────────
+
+describe('P7: Group by', () => {
+  it('the quick slot holds one role=group reading "Group by: None" flat; the picker lists the registry\'s dimensions alone', async () => {
+    const w = await mountLane()
+    const g = w.get('[data-testid="registry-group"]')
+    expect(g.attributes('role')).toBe('group')
+    expect(g.text()).toContain('Group by')
+    expect(g.get('[data-testid="group-levels-none"]').text()).toBe('None')
+    expect(w.findAll('[data-testid="registry-group"]')).toHaveLength(1)
+    await w.get('[data-testid="registry-group-add"]').trigger('click')
+    await flushPromises()
+    for (const k of ['status', 'category', 'case']) expect(document.querySelector(`[data-testid="registry-group-add-field-${k}"]`), k).not.toBeNull()
+    expect(document.querySelector('[data-testid="registry-group-add-field-verdict"]')).toBeNull()
+    expect(document.querySelector('[data-testid="registry-group-add-gallery"]')).toBeNull()
+    w.unmount()
+  })
+
+  it('a pick emits the grammar (and the lane\'s own memory groups the rows when no host passes one)', async () => {
+    const w = await mountLane()
+    await w.get('[data-testid="registry-group-add"]').trigger('click')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="registry-group-add-field-category"]') as HTMLElement).click()
+    await flushPromises()
+    expect(w.findAll('[data-testid="registry-list"] > .group-row').length).toBeGreaterThan(0)
+    expect(sessionStorage.length, 'no storage holds the grouping').toBe(0)
+    expect(localStorage.length, 'no grouping_recent entry').toBe(0)
+    w.unmount()
+  })
+
+  it('the URL grammar: status,category survives; an unknown key reads None, ungrouped', async () => {
+    const two = await mountLane({ groupBy: 'status,category' })
+    expect(two.findAll('[data-testid="registry-group"] .tgl-pick').map((b) => b.text())).toEqual(['Status', 'Category'])
+    two.unmount()
+    const bad = await mountLane({ groupBy: 'branch' })
+    expect(bad.find('[data-testid="group-levels-none"]').exists()).toBe(true)
+    expect(bad.findAll('.group-row')).toHaveLength(0)
+    bad.unmount()
+  })
+
+  it('a third level is offered, a fourth is not (no add button at the ceiling)', async () => {
+    const two = await mountLane({ groupBy: 'status,category' })
+    expect(two.find('[data-testid="registry-group-add"]').exists()).toBe(true)
+    two.unmount()
+    const three = await mountLane({ groupBy: 'status,category,case' })
+    expect(three.find('[data-testid="registry-group-add"]').exists()).toBe(false)
+    three.unmount()
+  })
+
+  it('the lane passes the host vocabulary (the mutant: the control with no `groups`)', () => {
+    expect(LANE).toMatch(/<TorGroupLevels[\s\S]*?:groups="DEFECT_GROUPS"[\s\S]*?:max-levels="REGISTRY_MAX_LEVELS"/)
+  })
+})
+
+// ── P8: the tree ─────────────────────────────────────────────────────────
+
+describe('P8: the grouping tree', () => {
+  const TREE: UnifiedRow[] = [
+    { kind: 'queue', id: 'sug-1', suggestion: suggestion('sug-1', 'ui') },
+    { kind: 'queue', id: 'sug-2', suggestion: suggestion('sug-2', '') },
+    { kind: 'defect', id: 'd-open', defect: defect('d-open', 'login 500s', 'new', { category: 'product' }) as Defect },
+    { kind: 'defect', id: 'd-dis', defect: defect('d-dis', 'old noise', 'dismissed', { category: 'product' }) as Defect },
+  ]
+
+  it('status then category: a level-2 group nests under its level-1 group; a row with no category sits directly under the level-1 group (no Unknown)', async () => {
+    const w = await mountLane({ rows: TREE, groupBy: 'status,category' })
+    const items = w.findAll('[data-testid="registry-list"] > [role="treeitem"]')
+    const heads = items.filter((i) => i.classes().includes('group-row'))
+    const text = (i: (typeof items)[number]) => i.text()
+    expect(heads.some((h) => h.find('.ghead-label').text() === 'Suggested' && h.attributes('aria-level') === '1')).toBe(true)
+    const ui = heads.find((h) => h.find('.ghead-label').text().toLowerCase() === 'ui')
+    expect(ui, 'a level-2 group "Ui"').toBeTruthy()
+    expect(ui!.attributes('aria-level')).toBe('2')
+    expect(heads.some((h) => /Unknown/i.test(text(h))), 'no synthesized Unknown group').toBe(false)
+    // the visual order: Suggested, then Ui, then the rows (ui's first, the bare one after)
+    const order = items.map((i) => i.attributes('data-row-id') ?? text(i))
+    const iUi = items.indexOf(ui!)
+    expect(items[iUi + 1]!.attributes('data-row-id')).toBe('sug-1')
+    expect(items[iUi + 1]!.attributes('aria-level')).toBe('3')
+    void order
+    w.unmount()
+  })
+
+  it('every group root is a treeitem with aria-level, aria-expanded; an EXPANDED root names its children in aria-controls', async () => {
+    const w = await mountLane({ rows: TREE, groupBy: 'status,category' })
+    const heads = w.findAll('[data-testid="registry-list"] > .group-row')
+    expect(heads.length).toBeGreaterThan(2)
+    let expandedHeads = 0
+    for (const h of heads) {
+      expect(h.attributes('role')).toBe('treeitem')
+      expect(h.attributes('aria-level')).toMatch(/^[12]$/)
+      expect(['true', 'false']).toContain(h.attributes('aria-expanded'))
+      if (h.attributes('aria-expanded') !== 'true') continue // collapsed: its children are not rendered, so there is nothing to name
+      expandedHeads++
+      const controls = (h.attributes('aria-controls') ?? '').split(/\s+/).filter(Boolean)
+      expect(controls.length, `${h.find('.ghead-label').text()} names its children`).toBeGreaterThan(0)
+      for (const id of controls) expect(document.getElementById(id), `controlled id ${id} exists`).not.toBeNull()
+    }
+    expect(expandedHeads, 'the defaults leave expanded heads to pin').toBeGreaterThan(0)
+    w.unmount()
+  })
+
+  it("the treeitem's accessible name carries its visible count text EXACTLY ONCE, reading title, space, count (the fix round's F-R2)", async () => {
+    const w = await mountLane({ rows: TREE, groupBy: 'status,category' })
+    for (const h of w.findAll('[data-testid="registry-list"] > .group-row')) {
+      const count = h.find('[data-testid="registry-group-count"]').text()
+      expect(count, 'the visible count text').toMatch(/^\d+ defects?$/)
+      // the name is the labelledby parts' text, the accname join between
+      // the references a space: it reads title, space, count
+      const parts = (h.attributes('aria-labelledby') ?? '')
+        .split(/\s+/).filter(Boolean)
+        .map((id) => document.getElementById(id)?.textContent ?? '')
+      const name = parts.join(' ')
+      expect(name, `${count}: the name reads title, space, count exactly once`).toBe(`${h.find('.ghead-label').text()} ${count}`)
+      expect(name.split(count).length - 1, 'the count appears EXACTLY ONCE (never the hidden copy beside the visible part)').toBe(1)
+      // ONE source: the title part carries the label alone, never the count
+      const titleId = (h.attributes('aria-labelledby') ?? '').split(/\s+/).find((id) => id.endsWith('-title'))
+      expect(document.getElementById(titleId!)?.textContent, 'the title part carries no count copy').not.toContain(count)
+    }
+    w.unmount()
+  })
+
+  it('Suggested and Open start expanded; every other Status group starts collapsed; under Category every group starts expanded', async () => {
+    // the defaults need groups on BOTH sides of the law: a Suggested, an
+    // Open (a 'known' defect maps there), a New, a Dismissed (a
+    // 'dismissed' suggestion maps there) and a Closed (a 'verified'
+    // defect maps there) — statusGroupOf's mapping
+    const BOTH: UnifiedRow[] = [
+      { kind: 'queue', id: 'sug-1', suggestion: suggestion('sug-1', 'ui') },
+      { kind: 'queue', id: 'sug-2', suggestion: suggestion('sug-2', 'ui', { state: 'dismissed' }) },
+      { kind: 'defect', id: 'd-known', defect: defect('d-known', 'flaky retry', 'known') as Defect },
+      { kind: 'defect', id: 'd-new', defect: defect('d-new', 'login 500s', 'new') as Defect },
+      { kind: 'defect', id: 'd-ver', defect: defect('d-ver', 'old noise', 'verified') as Defect },
+    ]
+    const w = await mountLane({ rows: BOTH, groupBy: 'status' })
+    const heads = w.findAll('[data-testid="registry-list"] > .group-row')
+    const expOf = (label: string): string | undefined =>
+      heads.find((h) => h.find('.ghead-label').text() === label)?.attributes('aria-expanded')
+    expect(expOf('Suggested')).toBe('true')
+    expect(expOf('Open')).toBe('true')
+    expect(expOf('New'), 'every Status group but Suggested and Open starts collapsed').toBe('false')
+    expect(expOf('Closed')).toBe('false')
+    expect(expOf('Dismissed')).toBe('false')
+    w.unmount()
+    const cat = await mountLane({ rows: BOTH, groupBy: 'category' })
+    for (const h of cat.findAll('[data-testid="registry-list"] > .group-row')) expect(h.attributes('aria-expanded')).toBe('true')
+    cat.unmount()
+  })
+
+  it('with Status a level the rows drop the state glyph; flat they keep it', async () => {
+    // the glyph is DefectStatusGlyph's .glyph inside the row's status
+    // part (the part span itself renders whether or not it is filled)
+    const flat = await mountLane({ rows: TREE })
+    expect(flat.find('[data-testid="registry-list"] .tor-list-row-status .glyph').exists()).toBe(true)
+    flat.unmount()
+    const grouped = await mountLane({ rows: TREE, groupBy: 'status' })
+    const rowsOnly = grouped.findAll('[data-testid="registry-list"] > [role="treeitem"]:not(.group-row)')
+    expect(rowsOnly.length).toBeGreaterThan(0)
+    for (const r of rowsOnly) expect(r.find('.tor-list-row-status .glyph').exists(), r.attributes('data-row-id')).toBe(false)
+    grouped.unmount()
+  })
+
+  it('the count line reads the level-1 groups rendered', async () => {
+    const w = await mountLane({ rows: TREE, groupBy: 'status,category' })
+    expect(w.get('[data-testid="tor-pane-header-count"]').text()).toMatch(/in 3 groups$/)
+    w.unmount()
+  })
+})

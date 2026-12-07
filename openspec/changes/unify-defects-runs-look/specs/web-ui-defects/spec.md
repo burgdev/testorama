@@ -144,7 +144,7 @@ FX-4's zone)
   grouped or not
 - **THEN** its root carries no `tor-type-v1`, its h1 computes the List
   master's `--tor-text-xl` (openspec unify-defects-runs-look, Q1 (a),
-  PENDING THE OWNER'S WORD), the
+  RULED by the owner's word of 2026-12-07), the
   id and kind chips and every fact compute at least 12px, and no
   stylesheet rule of the zone drops `.facts` below `--tor-text-min`
 
@@ -154,7 +154,7 @@ The registry's Group by control SHALL be the one `TorGroupLevels`
 primitive, rendered inside its `TorFilterBar`'s `quick` slot at every
 tier, on the registry's own dimensions (Status, Category and Test case)
 with a ceiling of three levels (openspec unify-defects-runs-look, Q2,
-PENDING THE OWNER'S WORD). It SHALL list no run dimension (no verdict,
+RULED by the owner's word of 2026-12-07). It SHALL list no run dimension (no verdict,
 lifecycle, env or build), no Favorites, Recent or Templates section;
 it SHALL fetch no grouping preset and write no Recent value. Its state
 SHALL be the host's: on the Defects page the URL's `?group_by=` in the
@@ -238,7 +238,7 @@ The registry's pane head SHALL keep `TorPaneHeader` at level 1 and
 SHALL pass `size="xl"`: its h1 reads the List master's rule
 (`--tor-text-xl`/600/`--tor-tracking-tight`, one line) at every tier,
 and no other pane head's size moves (openspec unify-defects-runs-look,
-Q1 (a), PENDING THE OWNER'S WORD). The head SHALL gain a manual refresh
+Q1 (a), RULED by the owner's word of 2026-12-07). The head SHALL gain a manual refresh
 beside the live dot at every tier (the control height, the
 coarse-pointer hit pseudo, its label "Refresh defects"; the Defects
 page: the report's Defects tab passes no live dot and renders no
@@ -335,7 +335,7 @@ and below: the owner's ask 9), and the 44px figure SHALL stay a floor.
 The row's line order SHALL stay the owner's (OWNER RULING 2: the id
 chip and the facts on line 1, the title on line 2), which is the List
 master's own narrow recipe (`RunListRow.vue`); the review's title-first
-direction is PENDING THE OWNER'S WORD and is not built (openspec
+direction is RULED by the owner's word of 2026-12-07 and is not built (openspec
 unify-defects-runs-look, design 1).
 
 #### Scenario: the hairline at every width
@@ -387,8 +387,7 @@ the status strip, each ONE line (the strip's form: no wrap, a sideways
 scroll; its edge fades only while it can scroll, by the owner's fade
 ruling "Transition is only needed when I can scroll it": at the touch
 tiers as before, and at the fine-pointer tiers only a strip that
-overflows (openspec unify-defects-runs-look, the fifth ruling, PENDING
-THE OWNER'S WORD); the snap stays a touch-tier property; the owner's
+overflows (openspec unify-defects-runs-look, the fifth ruling, RULED by the owner's word of 2026-12-07); the snap stays a touch-tier property; the owner's
 M4 ruling stands for the status chips). The quick row's parts SHALL
 read, in order, the sort trigger, the Group by control, Category and
 Override, with no spacer. Below 1024 and on a coarse pointer the
@@ -396,8 +395,7 @@ select-all SHALL leave the quick row for the Select mode's bar, which
 SHALL carry "All shown" at its start from zero selected, on EVERY host
 that mounts the lane: the report's Defects tab SHALL pass the Select
 mode, the same verb and bar as the Defects page's (openspec
-unify-defects-runs-look, Q8 and its fix round's F1, PENDING THE
-OWNER'S WORD); from 1024 on a fine pointer the quick row SHALL keep
+unify-defects-runs-look, Q8 and its fix round's F1, RULED by the owner's word of 2026-12-07); from 1024 on a fine pointer the quick row SHALL keep
 its select-all box at its start. On a fine pointer an overflowing
 strip SHALL take a vertical wheel as its sideways scroll while it can
 still scroll that way, and at its end SHALL pass the wheel to the
@@ -579,4 +577,6 @@ requirement's.
 - **WHEN** the sheet renders at 390 with a coarse pointer
 
 - **THEN** each named control's effective hit box measures at least
-  44px in both directions
+  44px tall, and the square rename trigger's at least 44px both ways (the
+  shared `.tor-hit` law: the band reaches into the row's gaps above and
+  below, never sideways into an adjacent inline target)

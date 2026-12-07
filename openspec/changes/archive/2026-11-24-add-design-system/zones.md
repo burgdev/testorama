@@ -875,3 +875,71 @@ rule, as PAR-D keeps DefectsView's), then the two primitives the fix round
 touched under the master's ruling that the 44px touch floor is a law for
 every control (TorGroupLevels' add trigger, TorToolbarMore's width), and
 the zone's spec and journeys.
+
+```zone UDL-P (unify-defects-runs-look, for its life)
+web/src/components/ui/TorPaneHeader.vue
+web/src/components/ui/TorMetaLine.vue
+web/src/views/styleguide/sections/TorPaneHeader.vue
+web/src/views/styleguide/sections/TorMetaLine.vue
+web/styleguide/TorPaneHeader.md
+web/styleguide/TorMetaLine.md
+web/tests/ui/torPaneHeader.spec.ts
+web/tests/ui/torMetaLine.spec.ts
+web/tests/ui/torPageHeader.spec.ts
+```
+
+```zone UDL-D (unify-defects-runs-look, for its life)
+web/src/views/DefectsView.vue
+web/src/components/defects/**
+web/src/composables/useDefectsRoute.ts
+web/src/composables/useRegistryBulk.ts
+web/src/composables/useWheelSideways.ts
+web/tests/defects*.spec.ts
+web/tests/mobileDefectsLayout.spec.ts
+web/tests/journey/ds-defects-*.e2e.ts
+web/tests/journey/seed-journey.sh
+```
+
+```zone UDL-F (unify-defects-runs-look, opens first; then the lender of components/filter/** to improve-dashboards-2)
+web/src/components/filter/TorGroupLevels.vue
+web/src/components/filter/TorGroupByPicker.vue
+web/tests/torGroupLevels.spec.ts
+```
+
+```zone UDL-C (unify-defects-runs-look, after UDL-F lands, on fix-a11y-floors-and-popovers' tree)
+web/src/views/CasesView.vue
+web/src/components/cases/**
+web/src/components/case/**
+web/tests/caseShellParity.spec.ts
+web/tests/caretRotationBox.spec.ts
+web/tests/auditFixCluster3.spec.ts
+web/tests/journey/ds-cases-*.e2e.ts
+```
+
+```zone UDL-N (unify-defects-runs-look, with each wave)
+DESIGN.md
+web/STYLEGUIDE.md
+web/styleguide/TorListRow.md
+web/styleguide/TorPaneHeader.md
+web/styleguide/TorMetaLine.md
+openspec/changes/archive/2026-11-24-add-design-system/zones.md
+web/tests/visual/__screenshots__/**
+```
+
+UDL-P (the head's primitives): TorPaneHeader's `size` and empty-title
+law, TorMetaLine's break law and rich items, their chapters, sections
+and specs. UDL-D (the registry): DefectsView and `defects/**` whole,
+the lane's composables (`useWheelSideways.ts` is new: without this
+block it is an orphan under rule 3) and the registry's specs,
+journeys and their seed (`seed-journey.sh`: the journeys' data law
+grew with the waves). UDL-F (the grouping primitive): the host
+vocabulary and ceiling land FIRST, and the change is the LENDER of
+`components/filter/**` to improve-dashboards-2 (its spec is written
+against the tree this change leaves). UDL-C (Cases): the view with its
+WHOLE component set under the LAST-block rule, its hand control
+retiring to the primitive. UDL-N (the change's docs) shares
+`DESIGN.md` and `web/STYLEGUIDE.md` BY SECTION with every lane (this
+change's: "Page anatomy"'s Defects rulings and the TorPaneHeader,
+TorMetaLine and TorListRow rows, the grouping-levels and fact-line
+passages) and refreshes the visual baselines by pathspec, with the
+diff images.

@@ -3,7 +3,7 @@
 > FALLBACK DRAFT, 2026-12-07: written by the GLM profile while the
 > Claude window is closed (it opens at 10:00). Every ruling below is
 > opus's to re-confirm at the spec review (A6); the marked rulings are
-> the master's, carried PENDING THE OWNER'S WORD. THE FIX ROUND (FALLBACK,
+> the master's, carried RULED by the owner's word of 2026-12-07. THE FIX ROUND (FALLBACK,
 > GLM; R1's F1 to F8, N1 to N12): F1, F2 and F4 carry the master's
 > rulings; the strips' fades join as the fifth ruling.
 
@@ -98,12 +98,11 @@ wave's C1.
    actions stay); its rows carry the boundary by construction; the tab
    passes the Select mode (the same verb and bar as the page's).
 
-## THE OWNER'S: four rulings PENDING THE OWNER'S WORD, and one question
+## THE OWNER'S: the five rulings, RULED "yes" on 2026-12-07
 
-Each is carried as **PENDING THE OWNER'S WORD**: the master's
-recommendation is written into the design, the implementation proceeds
-on it, and the owner may overturn any. An overturn is one fix round on
-the files the design names under that question.
+Each is **RULED by the owner's word of 2026-12-07** ("yes", on every pending question, ledgered): the master's
+recommendation stands as written in the design and is built as ruled.
+The overturn branches below are CLOSED.
 
 - **Q1, the heading scale and the archetype: option (a).** Defects keeps
   the split Workspace; its h1 goes to the List's size (24px) and its
@@ -126,7 +125,7 @@ the files the design names under that question.
   is id first and title second, so the order is the reference's;
   whichever part ends a row abuts the next row's first line, and only
   the boundary cures that; on a phone the title owns its line. (design
-  2.) OVERTURN: one slot-order change, one scenario's wording, the
+  2.) OVERTURN (CLOSED): one slot-order change, one scenario's wording, the
   baselines with their diff images.
 - **The strips' fades at every tier (the fix round's F2, the master's
   ruling).** The owner's fade ruling (fix-report-overview, verbatim;
@@ -136,8 +135,8 @@ the files the design names under that question.
   makes the strips one-line at the fine-pointer tiers too, scrollable
   by the wheel (design 4), and a strip that overflows there takes the
   fade: that is the ruling's own condition past its parenthetical, and
-  it is carried here as the FIFTH ruling, PENDING THE OWNER'S WORD.
-  (design 1, 4.) OVERTURN: the fades return under `(pointer: coarse),
+  it is carried here as the FIFTH ruling, RULED by the owner's word of 2026-12-07.
+  (design 1, 4.) OVERTURN (CLOSED): the fades return under `(pointer: coarse),
   (max-width: 640px)` and the three one-line rows hold at every tier
   alone.
 

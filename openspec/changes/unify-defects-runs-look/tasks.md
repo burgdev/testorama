@@ -28,7 +28,7 @@ with the prefix `udl-`.
 
 - [ ] 0.1 THE OPUS SPEC REVIEW (A5, two rounds; A6: opus re-confirms
       this FALLBACK draft and its FALLBACK fix round): rules on the
-      five rulings carried PENDING THE OWNER'S WORD (Q1 (a), Q2, Q8,
+      five rulings RULED by the owner's word of 2026-12-07 (Q1 (a), Q2, Q8,
       the row's line order this spec adds, and the strips' fades), the
       master's rulings on F1, F2 and F4, the other rulings of designs 2
       to 9, the two ROUTED items for the report's zone (RPT-4's right
@@ -54,9 +54,8 @@ with the prefix `udl-`.
 - [ ] 0.3 THE OWNER'S WORD on Q1 (a), Q2, Q8, the row's order and the
       strips' fades (the fifth ruling): the
       master reads the proposal's section to the owner when the window
-      opens. No task blocks on it; an overturn is recorded here as one
-      fix round on the files that question's overturn branch names
-      (design 1).
+      opens. The owner ruled "yes" on all five (2026-12-07, ledgered); each
+      overturn branch (design 1) is CLOSED.
 
 ## 1. Wave 1: THE P0, the row's boundary (zone UDL-D)
 

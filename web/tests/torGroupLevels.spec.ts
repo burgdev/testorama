@@ -588,3 +588,122 @@ describe('the add picker’s "No grouping" row (fix-dashboards-band-row, ruling 
     set.unmount()
   })
 })
+
+describe('a host vocabulary (unify-defects-runs-look design 5, Q2; the primitive half of pin P7)', () => {
+  const DEFECT_GROUPS = [
+    {
+      key: 'defect-status',
+      label: 'Defect',
+      fields: [
+        { key: 'status', name: 'Status', kind: 'enum' },
+        { key: 'category', name: 'Category', kind: 'enum' },
+        { key: 'case', name: 'Test case', kind: 'enum' },
+      ],
+    },
+  ]
+  // a project no earlier test loaded (KEEP THIS FRESH: the code review's
+  // F4) — the registry loader caches by project, so a shared or seeded
+  // project would make the no-read pin vacuous and the mutant survive
+  const props = { groups: DEFECT_GROUPS, maxLevels: 3, quickChips: false, testid: 'gl', project: 'host-vocab-fresh' }
+
+  it('chips read the host labels; no run registry is read, no preset fetched, no recent entry written', async () => {
+    const w = await mountLevels('status,case', props)
+    expect(chips(w)).toEqual(['Status', 'Test case'])
+    expect(apiMock, 'a host vocabulary reads no run registry and fetches no grouping preset').not.toHaveBeenCalled()
+    await w.find('[data-testid="gl-add"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-add-field-category"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('status,case,category')
+    expect(localStorage.length, 'no grouping_recent entry rides a host vocabulary').toBe(0)
+    w.unmount()
+  })
+
+  it('the picker lists the dimensions and "No grouping" alone: no gallery (Favorites, Recent, Templates)', async () => {
+    const w = await mountLevels('', props)
+    await w.find('[data-testid="gl-add"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="gl-add-gallery"]')).toBeNull()
+    expect(document.querySelector('[data-testid="gl-add-field-status"]')).not.toBeNull()
+    expect(document.querySelector('[data-testid="gl-add-field-case"]')).not.toBeNull()
+    w.unmount()
+  })
+
+  it('at the ceiling the add button does not render (no gallery to open)', async () => {
+    const w = await mountLevels('status,category,case', props)
+    expect(w.find('[data-testid="gl-add"]').exists()).toBe(false)
+    expect(chips(w)).toEqual(['Status', 'Category', 'Test case'])
+    w.unmount()
+    // a ceiling of two: the third level is refused by the host's own number
+    const two = await mountLevels('status,category', { ...props, maxLevels: 2 })
+    expect(two.find('[data-testid="gl-add"]').exists()).toBe(false)
+    two.unmount()
+  })
+
+  it('compact keeps the None chip (the value stays visible in a narrow pane) and drops the add word alone', async () => {
+    atTier('compact')
+    const w = await mountLevels('', { ...props, compact: true })
+    expect(w.find('[data-testid="group-levels-none"]').exists()).toBe(true)
+    expect(w.find('[data-testid="gl-add"]').exists()).toBe(true)
+    expect(w.find('[data-testid="gl-add"] .tgl-addword').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('with `groups` absent the control is what it was: the run registry loads and the gallery is the door', async () => {
+    const w = await mountLevels('verdict', { quickChips: false })
+    expect(apiMock).toHaveBeenCalled()
+    await w.find('[data-testid="gl-add"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="gl-add-field-lifecycle"]')).not.toBeNull()
+    w.unmount()
+  })
+})
+
+// ══ unify-defects-runs-look, the UI pre-review's F2: the replace commit's focus ══
+
+describe("the replace commit returns the focus to the re-picked chip (the UI pre-review's F2)", () => {
+  it('after a two-arrow re-pick the RE-RENDERED chip\'s pick button holds the focus; after "No grouping" at the ceiling the add button does', async () => {
+    // THE HOST WRITES BACK (the real hosts do: the registry at once, Cases
+    // by route): without the write-back the trigger never dies and the pin
+    // reads a live node. Ceiling ONE, Cases' own: the add button is
+    // unmounted at the level and mounts at None
+    const w = await mountLevels('status', { groups: [
+      { key: 'testruns', label: 'Test run', fields: [
+        { key: 'status', name: 'Status', kind: 'enum' },
+        { key: 'category', name: 'Category', kind: 'enum' },
+      ] },
+    ], quickChips: false, testid: 'gl', maxLevels: 1 })
+    await w.find('[data-testid="gl-0"]').trigger('click')
+    await flushPromises()
+    const search = document.querySelector('[data-testid="gl-0-search"]') as HTMLElement
+    expect(document.activeElement, 'the picker opens to its search').toBe(search)
+    // jsdom has no scrollIntoView (the house stub, defectsCompactSheet)
+    Element.prototype.scrollIntoView = vi.fn()
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    ;(document.querySelector('[data-testid="gl-0-field-category"]') as HTMLElement).click()
+    await flushPromises()
+    const replaced = emitted(w)
+    expect(replaced, 'the replace commit emits the new grammar').toBe('category')
+    await w.setProps({ modelValue: String(replaced) })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    const pick = document.querySelector('[data-testid="gl-0"]') as HTMLElement
+    expect(pick.dataset.level, 'the chip RE-RENDERED (the old trigger is a dead node)').toBe('category')
+    expect(document.activeElement, 'the focus returns to the re-rendered chip\'s pick button').toBe(pick)
+    expect(document.querySelector('[data-testid="gl-add"]'), 'at the ceiling the add button is unmounted').toBeNull()
+    // "No grouping": the level goes; the add button mounts at None and takes the focus
+    await w.find('[data-testid="gl-0"]').trigger('click')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="gl-0-field-"]') as HTMLElement).click()
+    await flushPromises()
+    const cleared = emitted(w)
+    expect(cleared, '"No grouping" emits the empty grammar').toBe('')
+    await w.setProps({ modelValue: '' })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    const add = document.querySelector('[data-testid="gl-add"]') as HTMLElement | null
+    expect(add, 'the add button mounted at None').not.toBeNull()
+    expect(document.activeElement, 'the focus falls to the add button at None').toBe(add)
+    w.unmount()
+  })
+})

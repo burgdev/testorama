@@ -81,7 +81,7 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorPopover.vue` | [TorPopover](styleguide/TorPopover.md) | the 18 hand-rolled popovers |
 | `ui/TorCopyButton.vue` | [TorCopyButton](styleguide/TorCopyButton.md) | the 11 direct clipboard calls |
 | `ui/TorLoadMore.vue` | [TorLoadMore](styleguide/TorLoadMore.md) | the 20 pager footers |
-| `ui/TorMetaLine.vue` | [TorMetaLine](styleguide/TorMetaLine.md) | the "·" fact lines |
+| `ui/TorMetaLine.vue` | [TorMetaLine](styleguide/TorMetaLine.md) | the "·" fact lines (the separator rides the fact it follows: a wrapped line never starts on a dot; `{ key }` rich items through the `item` slot) |
 | `.tor-empty-note` (T1, `base.css`) | [TorMetaLine's empty-note section](styleguide/TorMetaLine.md) | the ~68 inline empties |
 | `ui/TorDialog.vue` | [TorDialog](styleguide/TorDialog.md) | the act rung — the NModal dialogs (the zones migrate, §7.8) |
 | `ui/TorSheet.vue` | [TorSheet](styleguide/TorSheet.md) | the drawer rung — right (master-detail) + bottom (menu) placements on the layer stack, with the dirty guard; its title is the host's to give (a sheet may carry none: the payload's own heading is the title); the `DetailSheet` shim is gone (S7) |
@@ -107,10 +107,10 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorInlineForm.vue` | [TorInlineForm](styleguide/TorInlineForm.md) | the one inline-form well (audit I3: the duplicated `.form/.f/.in/em` family, muted-on-fill and opacity-hint debt closed at the root) |
 | `ui/TorCodeEditor.vue` | [TorCodeEditor](styleguide/TorCodeEditor.md) | the one code editor (CodeMirror 6 over untrusted text: parsed and linted, never evaluated in the browser; the JS detector authoring GUI's field) |
 | `ui/TorPageHeader.vue` | [TorPageHeader](styleguide/TorPageHeader.md) | the page title rule (the List master's header: the h1, the count line through one pluralize helper, the actions, the one-line description) |
-| `ui/TorPaneHeader.vue` | [TorPaneHeader](styleguide/TorPaneHeader.md) | the pane heads' title rules (the two-row Workspace head at level 1, one wrapping row below 1024; the level-2 pane and Settings topic heading) |
+| `ui/TorPaneHeader.vue` | [TorPaneHeader](styleguide/TorPaneHeader.md) | the pane heads' title rules (the two-row Workspace head at level 1, one wrapping row below 1024; the level-2 pane and Settings topic heading; `size="xl"` reads the List's page-h1 rule at level 1 — Defects', the one host) |
 | `ui/TorDetailHeader.vue` | [TorDetailHeader](styleguide/TorDetailHeader.md) | the detail heads (the back link, the title, the id chip, the status chip, the meta line, the tabs) |
 | `ui/TorFilterBar.vue` | [TorFilterBar](styleguide/TorFilterBar.md) | the hand filter rows (search, quick, status in the report's order; one `TorFilter` per bar) |
-| `ui/TorListRow.vue` | [TorListRow](styleguide/TorListRow.md) | the thirteen native row tags of the nine row files (a slot container: the host's order, the host's lines, both heights stated; `hang`, off by default, makes the parts line 1 leads with a column spanning both lines, so line 2 starts under the title) |
+| `ui/TorListRow.vue` | [TorListRow](styleguide/TorListRow.md) | the thirteen native row tags of the nine row files (a slot container: the host's order, the host's lines, both heights stated; `hang`, off by default, makes the parts line 1 leads with a column spanning both lines, so line 2 starts under the title; `separated` draws the List's hairline — the registry's rows wear it with the host's `--tor-space-1` block inset, unify-defects-runs-look design 2) |
 | `ui/TorSection.vue` | [TorSection](styleguide/TorSection.md) | the uppercase eyebrow section cards (one heading case, the count badge, the rule between sections) |
 
 The layer stack (`ui/layers.ts`) and the router binding
@@ -138,7 +138,7 @@ adds files and edits no shared one.
   off-screen or irreversible ones. `window.confirm`, `alert` and
   `prompt` are banned (L18).
 - **The pager**: `TorLoadMore` — one copy everywhere.
-- **The fact line**: `TorMetaLine` — a typed "·" is a violation.
+- **The fact line**: `TorMetaLine` — a typed "·" is a violation. The separator rides inside the fact it follows and the `wbr` comes after it (`styleguide/TorMetaLine.md`): a wrapped line never starts with a dot, and a host that hides an item hides its `.tor-meta-fact` (through `:deep`), never the content alone.
 - **The split**: `TorSplitDivider` (the one split; S7 relocated it
   from `report/`).
 - **The page anatomy** (add-ui-page-anatomy; DESIGN.md's "Page anatomy"
@@ -168,7 +168,16 @@ adds files and edits no shared one.
   at most three, from 1024 up). A chip's picker is `TorGroupByPicker`
   in `mode="replace"` (dimensions only); the `+` is `mode="add"` (the
   gallery, Recent and the star). Alt+Left/Right reorders the focused
-  chip; no drag. The pick, remove and add buttons wear `.tor-hit`.
+  chip; no drag. The pick, remove and add buttons wear `.tor-hit`. THE
+  HOST VOCABULARY (unify-defects-runs-look, design 5, Q2): a surface
+  whose dimensions are not run dimensions passes `groups` (its own
+  vocabulary) and `maxLevels` (its ceiling) — the control then reads no
+  run registry, lists the host's dimensions and "No grouping" alone (no
+  Favorites, Recent or Templates), fetches no preset, writes no
+  `grouping_recent`, and renders the add button only UNDER the ceiling;
+  the compact tier keeps its None chip and drops the add button's word
+  alone. Defects passes Status, Category, Test case at three levels;
+  Cases passes Test case: Package at one.
 - **The no value group head** (add-no-value-groups;
   `runs/TestRunGroupedList.vue`): the head of the group on the reserved
   key (the empty string) reads "no value" in `--color-text-muted` at the

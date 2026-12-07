@@ -457,26 +457,38 @@ describe('the fix-round UX laws', () => {
     w.unmount()
   })
 
-  it('P1-4: the grouping select — Flat ▾ with Flat / By package, wired to the tree view', async () => {
+  it("P9: the ONE Group by control — TorGroupLevels on the surface's own dimension, the grammar mapped onto ?view=tree (unify-defects-runs-look, 3.3)", async () => {
     routeApi(/\/testcases$/, envelope([caseItem('c1', 'login')]))
     const w = mount(CasesView)
     await flushPromises()
     const sel = w.find('[data-testid="cases-grouping"]')
-    expect(sel.exists()).toBe(true)
-    expect(sel.text()).toContain('Flat')
+    expect(sel.exists(), 'the quick slot holds the one control').toBe(true)
+    expect(sel.attributes('role')).toBe('group')
+    expect(sel.attributes('aria-label'), 'zero levels read the flat list').toBe('Group by: None')
     expect(w.find('[data-testid="cases-tree"]').exists()).toBe(false)
-    await sel.trigger('click')
-    // S5: the menu rides TorPopover — the panel teleports to the layer
-    // container, so the item click goes through the document
-    ;(document.querySelector('[data-testid="cases-group-package"]') as HTMLElement).click()
-    // one navigation writes the structured view key
+    // the pick: the add picker lists Package and No grouping alone
+    await w.find('[data-testid="cases-grouping-add"]').trigger('click')
+    await flushPromises()
+    const labels = [...document.querySelectorAll('[data-testid="cases-grouping-add-list"] .tgp-name')].map((n) => n.textContent)
+    expect(labels).toEqual(['No grouping', 'Package'])
+    ;(document.querySelector('[data-testid="cases-grouping-add-field-package"]') as HTMLElement).click()
+    await flushPromises()
+    // one navigation writes the structured view key (the host's own law)
     expect(replaceMock.mock.calls.at(-1)![0].query.view).toBe('tree')
     w.unmount()
-    // and the tree view renders under ?view=tree
+    // and the tree view renders under ?view=tree: the chip reads the
+    // pick, the ceiling of one leaves no add button, and removing the
+    // level returns the flat list
     routeState.query = { view: 'tree' }
     const w2 = mount(CasesView)
     await flushPromises()
     expect(w2.find('[data-testid="cases-tree"]').exists()).toBe(true)
+    expect(w2.find('[data-testid="cases-grouping"]').attributes('aria-label')).toBe('Group by: Package')
+    expect(w2.find('[data-testid="cases-grouping-0"]').exists()).toBe(true)
+    expect(w2.find('[data-testid="cases-grouping-add"]').exists(), 'no add button at one level (the ceiling)').toBe(false)
+    await w2.find('[data-testid="cases-grouping-remove-0"]').trigger('click')
+    await flushPromises()
+    expect(replaceMock.mock.calls.at(-1)![0].query.view).toBeUndefined()
     w2.unmount()
   })
 

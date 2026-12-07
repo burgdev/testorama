@@ -837,6 +837,39 @@ describe('the left panel contract', () => {
       w.unmount()
     })
 
+    it("P17 (unify-defects-runs-look 4.4): the Defects tab holds no 'Defects' heading, its count line renders, and it carries the Select mode (F1)", async () => {
+      // the Select verb's own condition reads the viewport (below 1024):
+      // the tier stub answers compact, as a phone does
+      const original = window.matchMedia
+      window.matchMedia = ((query: string) => ({
+        matches: query === '(max-width: 640px)',
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia
+      const b = await mountReport(`${RP}/#tab=defects`)
+      const body = b.w.find('[data-testid="run-defects-body"]')
+      expect(body.exists()).toBe(true)
+      // the tab IS the title: the lane's h1 reads none (the host passes
+      // titled=false; the mutant restores it and this reds)
+      const headings = body.findAll('h1, h2').filter((h) => h.text().trim() === 'Defects')
+      expect(headings.length, 'no heading reads Defects under the Defects tab').toBe(0)
+      expect(body.find('[data-testid="tor-pane-header-count"]').exists(), 'the count line renders').toBe(true)
+      // F1: the Select mode — the verb renders (the vitest viewport is
+      // below 1024: the verb's own condition) and pressing it opens the bar
+      const verb = body.find('[data-testid="registry-select"]')
+      expect(verb.exists(), 'the tab carries the Select verb (F1)').toBe(true)
+      await verb.trigger('click')
+      await flushPromises()
+      expect(body.find('[data-testid="bulk-bar"]').exists(), 'the Select mode opens its bar').toBe(true)
+      b.w.unmount()
+      window.matchMedia = original
+    })
+
     it('#tab=meta opens Meta — the shareable tab link (every tab key answers the same)', async () => {
       const { w, router } = await mountReport(`${RP}/#tab=meta`)
       expect(w.find('[data-testid="pane-tab-meta"]').attributes('aria-selected')).toBe('true')

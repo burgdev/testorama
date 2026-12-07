@@ -360,24 +360,22 @@ describe('ask 2: the selected row wears the shared list-active style', () => {
 // ── ask 3: the group-by control (one trigger in the quick slot, D9) ───────────
 
 describe('ask 3: the Group by control (unify-defects-runs-anatomy, D9)', () => {
-  it('the quick slot holds one control reading "Group by: None"; its menu lists the four keys; a pick regroups and moves the check', async () => {
+  it('the quick slot holds one control reading "Group by: None"; its picker lists the three keys and No grouping; a pick regroups (unify-defects-runs-look, Q2)', async () => {
     const w = await mountDefects()
     expect(w.find('[data-testid="registry-group-rail"]').exists()).toBe(false)
     const ctl = w.find('.tor-filter-bar-quick [data-testid="registry-group"]')
     expect(ctl.exists()).toBe(true)
-    expect(ctl.text()).toBe('Group by: None')
-    await ctl.trigger('click')
+    expect(ctl.attributes('aria-label')).toBe('Group by: None')
+    await w.find('[data-testid="registry-group-add"]').trigger('click')
     await flushPromises()
-    const item = (v: string) => document.querySelector(`[data-testid="registry-group-${v}"]`)
-    const labels = ['none', 'status', 'category', 'case'].map((v) => item(v)!.querySelector('.rl-pop-label')!.textContent!.trim())
-    expect(labels).toEqual(['None', 'Status', 'Category', 'Test case'])
-    expect(item('none')!.getAttribute('aria-checked')).toBe('true')
-    ;(item('status') as HTMLElement).click()
+    const labels = [...document.querySelectorAll('[data-testid="registry-group-add-list"] .tgp-name')].map((n) => n.textContent)
+    expect(labels).toEqual(['No grouping', 'Status', 'Category', 'Test case'])
+    ;(document.querySelector('[data-testid="registry-group-add-field-status"]') as HTMLElement).click()
     await flushPromises()
     await new Promise((r) => setTimeout(r, 180)) // the panel's 120ms exit fade
     await flushPromises()
     expect(w.find('[data-group="suggested"]').exists()).toBe(true)
-    expect(w.find('[data-testid="registry-group"]').text()).toBe('Group by: Status')
+    expect(w.find('[data-testid="registry-group"]').attributes('aria-label')).toBe('Group by: Status')
     w.unmount()
   })
 })

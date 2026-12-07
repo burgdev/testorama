@@ -64,9 +64,20 @@ import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 import { pluralize, type CountSpec } from '@/lib/plural'
 
 const props = defineProps<{
+  /** an EMPTY title renders no title element (the count line and the top
+   *  row render as they do): the report's Defects tab, where the tab is
+   *  the title */
   title: string
   /** 1: the left pane, the page h1; 2: the right pane or a Settings topic, an h2 at the same size */
   level: 1 | 2
+  /** the title's size (openspec unify-defects-runs-look, Q1 (a), RULED by
+   *  the owner's word of 2026-12-07): `md` (the default: the pane's own
+   *  rule, every host but one) or `xl`, at level 1 the page h1's rule
+   *  (TorPageHeader's: --tor-text-xl / 600 / tight, one line, an
+   *  ellipsis), the List's own size, for a Workspace member whose head
+   *  must read beside the List's (Defects). Level 2 ignores it: an h2 is
+   *  never larger than the level-1 title */
+  size?: 'md' | 'xl'
   /** "42 test cases": level 2 never repeats level 1's count */
   count?: CountSpec
   /** the breakdown after the count ("2 open", "2 suggested") */
@@ -100,6 +111,8 @@ const hasCountLine = computed(() => countItems.value.some(present))
 const hasTop = computed(() => Boolean(props.back || slots.nav || slots.actions))
 const topRenders = computed(() => hasTop.value || (props.live && props.level === 1))
 const inlineLive = computed(() => Boolean(props.live && props.level === 2 && !hasTop.value))
+/** the page h1's size: level 1 only (level 2 never outgrows level 1) */
+const xl = computed(() => props.size === 'xl' && props.level === 1)
 </script>
 
 <template>
@@ -153,7 +166,8 @@ const inlineLive = computed(() => Boolean(props.live && props.level === 2 && !ha
         <component
           :is="level === 1 ? 'h1' : 'h2'"
           class="tor-pane-header-title"
-          :class="{ 'has-count': hasCountLine }"
+          v-if="title"
+          :class="{ 'has-count': hasCountLine, 'tor-pane-header-title-xl': xl }"
           :title="title"
         >
           {{ title }}
@@ -235,6 +249,19 @@ const inlineLive = computed(() => Boolean(props.live && props.level === 2 && !ha
 }
 .tor-pane-header-title.has-count {
   margin-bottom: 4px;
+}
+/* `size="xl"` at level 1 (openspec unify-defects-runs-look, Q1 (a)): the
+ * page h1's rule, TorPageHeader's verbatim: --tor-text-xl / 600 / tight,
+ * ONE line, an ellipsis. One class heavier than the base rule, so it
+ * holds at every tier; level 2 never wears it (the template guards) */
+.tor-pane-header-title.tor-pane-header-title-xl {
+  display: block;
+  font-size: var(--tor-text-xl);
+  letter-spacing: var(--tor-tracking-tight);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  -webkit-line-clamp: unset;
 }
 /* the count line: sm on secondary, tabular figures; the master's 3px
  * under it (the report's .rp-sub) */

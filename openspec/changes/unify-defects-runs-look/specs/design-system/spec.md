@@ -25,7 +25,7 @@ leads with nothing. At level 2 it SHALL render the one title row.
 Cases' Group by control is the `TorGroupLevels` primitive, so it SHALL
 leave the pane head for the `TorFilterBar`'s `quick` slot at every tier
 (reading "Group by: None" flat, "Group by: Package" in the package
-tree; openspec unify-defects-runs-look, Q2, PENDING THE OWNER'S WORD),
+tree; openspec unify-defects-runs-look, Q2, RULED by the owner's word of 2026-12-07),
 and its "Show hidden" toggle SHALL stay on the top row in `actions`
 (at the wide tiers beside the live dot; the one item of the top row's
 `TorToolbarMore` at the compact tier). Defects' top row SHALL carry its
@@ -35,7 +35,7 @@ live dot, its refresh verb, zen, the keyboard help and the one
 top row leads with its Select verb alone, openspec
 unify-defects-runs-look); the h1 with its count
 stays on the title row, at `size="xl"` (openspec unify-defects-runs-look,
-Q1 (a), PENDING THE OWNER'S WORD). Below 1024 a level-1 header SHALL
+Q1 (a), RULED by the owner's word of 2026-12-07). Below 1024 a level-1 header SHALL
 render ONE wrapping row instead (openspec unify-defects-runs-anatomy,
 Q3, PENDING THE OWNER'S WORD): the h1 first, then the top row's parts at
 its right in their order (`back`, `nav`, the live dot, `actions`); a
@@ -138,8 +138,7 @@ surface's own law where it has one. At zero levels the control SHALL
 read "Group by: None" in the anatomy's copy law, its accessible name
 alike. A surface whose dimensions are not run dimensions SHALL pass
 them as the primitive's `groups` (a `PickerGroup[]`) and MAY pass its
-ceiling as `maxLevels` (openspec unify-defects-runs-look, Q2, PENDING
-THE OWNER'S WORD); on a host vocabulary the control SHALL read no run
+ceiling as `maxLevels` (openspec unify-defects-runs-look, Q2, RULED by the owner's word of 2026-12-07); on a host vocabulary the control SHALL read no run
 registry: its pickers SHALL list the host's dimensions and "No grouping"
 alone (no Favorites, Recent or Templates), the add button SHALL render
 only under the ceiling, no grouping preset SHALL be fetched and no

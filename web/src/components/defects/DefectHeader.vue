@@ -32,6 +32,8 @@ import { useToastStore } from '@/stores/toast'
 import type { DefectTimelineTick, EffectiveResolution, Mute } from '@/api/types'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
+import TorMetaLine from '@/components/ui/TorMetaLine.vue'
+import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 import type { EntityKind } from '@/lib/entityId'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
@@ -298,6 +300,49 @@ const dots = computed(() => {
     })
 })
 
+/** DEF-7 (openspec unify-defects-runs-look, design 6): the strip's
+ * meaning in words, off the same timeline, BEFORE the dots, in the
+ * house's grammar: "Last N runs, H with this defect"; at H = 0, "Last N
+ * runs, none with this defect". N is the dots rendered (ten or fewer).
+ * H IS THE OVERVIEW HEAD'S COUNT (the pre-review's F2, one feed one
+ * story): the runs whose `occurrences` carry this defect — the same
+ * number the Test runs badge prints, so a retried-then-passed run (the
+ * wire's own shape: occurrences 1, latestOccurrences 0, retries 1)
+ * reads "1 with this defect" HERE and "1 with this defect" in the
+ * Overview head, never "none" against the badge's 1. The DOT'S HUE
+ * keeps the retry law (the newest attempt's outcome governs the
+ * colour); the nopass tick counts in N and never in H (FX-2). */
+const leadIn = computed<string | false>(() => {
+  if (props.kind !== 'defect') return false
+  const n = dots.value.length
+  if (!n) return false
+  const timeline = (props.timeline ?? []) as readonly RichTick[]
+  const h = timeline
+    .slice(0, DOTS)
+    .filter((t) => t.occurrences > 0).length
+  return h > 0
+    ? `Last ${n} run${n === 1 ? '' : 's'}, ${h} with this defect`
+    : `Last ${n} run${n === 1 ? '' : 's'}, none with this defect`
+})
+
+/** the facts line IS TorMetaLine now (RPT-2, unify-defects-runs-look
+ * design 6/7): the pill, the timeline strip and the linked counts ride
+ * the item slot as rich items; the plain facts (last seen, category)
+ * are string items. The id chip leads at the compact tier (DEF-9); the
+ * lead-in fact rides before the dots (DEF-7). */
+const factItems = computed<(MetaLineItem | { key: string })[]>(() => [
+  ...(entity.value ? [{ key: 'id' }] : []),
+  { key: 'pill' },
+  leadIn.value,
+  ...(dots.value.length ? [{ key: 'dots' }] : []),
+  ...counts.value.map((b) => (b.tab ? { key: `count-${b.tab}` } : b.text)),
+])
+
+/** the linked count's word, for the slot's button */
+function countText(key: string): string {
+  return counts.value.find((b) => b.tab === key.slice(6))?.text ?? ''
+}
+
 /** the counts: every number links the tab it counts (the V2 law kept) */
 const counts = computed<{ text: string; tab?: string }[]>(() => {
   if (props.kind === 'defect') {
@@ -544,7 +589,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
         <button
           v-if="renamable"
           type="button"
-          class="dtitle-rename"
+          class="dtitle-rename tor-hit"
           aria-label="Rename this defect"
           title="Rename (r)"
           data-testid="defect-rename"
@@ -572,63 +617,71 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
       >
     </div>
 
-    <!-- the ONE info line, the report's .info-data grammar: pill first,
-         then the hit/miss dots, then the counts (numbers link tabs).
-         Whole facts wrap below ~1200px (the sweep's C3): every fact is
-         nowrap so a wrap always moves a whole fact, never a word, and
-         the dots hide under a 520px container (the query below) -->
-    <div class="info-data dhead-info">
-      <!-- §8.5 row 1: a live state change CROSSFADES the capsule (keyed
-           on seq, the shared fade preset) — an in-place update is a
-           change the eye catches, never a remount -->
-      <Transition name="tor-fade">
-        <DefectStatusGlyph
-          :key="`${glyphStatus}-${seq ?? 0}`"
-          variant="pill"
-          :status="glyphStatus"
+    <!-- THE FACTS LINE (unify-defects-runs-look, design 6/7, RPT-2's
+         header half): TorMetaLine — the pill, the id chip (DEF-9: it
+         leads the line at the compact tier), the lead-in fact (DEF-7),
+         the hit/miss dots and the linked counts ride the item slot as
+         rich items; the hand .info-data separators (which led a wrapped
+         line with "|") retire with the flex line. Whole facts wrap,
+         never words (the primitive's nowrap facts). -->
+    <TorMetaLine
+      class="dhead-info"
+      :items="factItems"
+    >
+      <template #item="{ item }">
+        <TorEntityId
+          v-if="item.key === 'id' && entity"
+          :id="entity.id"
+          :kind="entity.kind"
+          variant="chip"
+          class="facts-id"
         />
-      </Transition>
-      <span
-        v-if="dots.length"
-        class="info-history"
-        title="Recent test runs (oldest to newest)"
-        data-testid="defect-hit-dots"
-      >
-        <router-link
-          v-for="d in dots"
-          :key="d.key"
-          class="info-history-item"
-          :class="{ current: d.current }"
-          :to="d.to"
-          :title="d.label"
-          :aria-label="d.label"
+        <!-- §8.5 row 1: a live state change CROSSFADES the capsule (keyed
+             on seq, the shared fade preset) — an in-place update is a
+             change the eye catches, never a remount -->
+        <Transition
+          v-else-if="item.key === 'pill'"
+          name="tor-fade"
         >
-          <span
-            class="info-history-dot"
-            :class="[d.tone, { hollow: d.hollow }]"
-            aria-hidden="true"
+          <DefectStatusGlyph
+            :key="`${glyphStatus}-${seq ?? 0}`"
+            variant="pill"
+            :status="glyphStatus"
           />
-        </router-link>
-      </span>
-      <template
-        v-for="(b, i) in counts"
-        :key="i"
-      >
-        <button
-          v-if="b.tab"
-          class="info-link tor-nums"
-          type="button"
-          :data-testid="`facts-open-${b.tab}`"
-          @click="emit('open-tab', b.tab)"
-        >
-          {{ b.text }}
-        </button>
+        </Transition>
         <span
-          v-else
-          class="info-fact tor-nums"
-        >{{ b.text }}</span>
+          v-else-if="item.key === 'dots'"
+          class="info-history"
+          title="Recent test runs (oldest to newest)"
+          data-testid="defect-hit-dots"
+        >
+          <router-link
+            v-for="d in dots"
+            :key="d.key"
+            class="info-history-item"
+            :class="{ current: d.current }"
+            :to="d.to"
+            :title="d.label"
+            :aria-label="d.label"
+          >
+            <span
+              class="info-history-dot"
+              :class="[d.tone, { hollow: d.hollow }]"
+              aria-hidden="true"
+            />
+          </router-link>
+        </span>
+        <button
+          v-else-if="item.key.startsWith('count-')"
+          class="info-link tor-nums tor-hit"
+          type="button"
+          :data-testid="`facts-open-${item.key.slice(6)}`"
+          @click="emit('open-tab', item.key.slice(6))"
+        >
+          {{ countText(item.key) }}
+        </button>
       </template>
-    </div>
+    </TorMetaLine>
 
     <!-- the next-step sentence (the regressed marker when reopened) -->
     <p
@@ -1079,6 +1132,22 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
+/* P10 (unify-defects-runs-look, 4.2): the rename verb is an ICON-ONLY
+ * SQUARE trigger — its coarse band is a 44px square, the registry's own
+ * refresh rule (the shared pseudo is as wide as its control, which an
+ * icon verb is not) */
+@media (pointer: coarse) {
+  .dtitle-rename.tor-hit::before {
+    inset: calc(50% - 22px);
+  }
+  /* the band's 6px above the verb need daylight: the sheet bar (a later
+   * sibling) would otherwise claim the seam — the hit law's own clamp
+   * clause — so the coarse sheet gives the title row the room (a
+   * surface opts into room under its OWN coarse rule) */
+  .dtitle-row {
+    margin-top: 10px;
+  }
+}
 .dtitle-input {
   width: min(46ch, 100%);
   height: 30px;
@@ -1090,15 +1159,35 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   font-size: var(--tor-text-md);
   font-weight: 600;
 }
-/* the info line rides the shared .info-data grammar (detail-chrome);
- * these are the defect additions only. C3: whole FACTS wrap (row-gap
- * 4px) and every fact is nowrap, so a word never breaks mid-fact and
- * the dots never draw over a fact */
+/* THE FACTS LINE (unify-defects-runs-look, design 6/7, RPT-2's header
+ * half): the line IS TorMetaLine — the hand .info-data grammar (whose
+ * left-border separators led a wrapped line with "|") retires with the
+ * flex line. FX-1's 4px wrapped-line air lives in the LINE PITCH (a
+ * flex row-gap is dead around an inline span): the pitch is the font
+ * size + 5px, so the wrapped lines' em boxes keep 5px of air */
 .dhead-info {
-  margin-bottom: 0;
-  font-size: var(--tor-text-xs);
-  flex-wrap: wrap;
-  row-gap: 4px;
+  font-size: var(--tor-text-sm);
+  line-height: calc(var(--tor-text-sm) + 5px);
+}
+/* DEF-9 (design 6): at the compact tier the id chip LEADS the facts
+ * line and the title takes its whole row; from 641 the chip rides the
+ * title row as today. One chip per tier, never two announced.
+ * THE HIDE IS THE PRIMITIVE'S CONTRACT (design 7; the pre-review's F1b):
+ * a host that hides an item hides its FACT SPAN (:deep reaches the
+ * primitive's span, whose scope attr is the child's, never the host's)
+ * so the separator travels with it — the CONTENT alone hidden leaves
+ * the line starting on a separator. The fact span renders inline by
+ * default, which the compact container restores */
+.dhead-info :deep(.tor-meta-fact:has(.facts-id)) {
+  display: none;
+}
+@container (max-width: 640px) {
+  .dtitle-id {
+    display: none;
+  }
+  .dhead-info :deep(.tor-meta-fact:has(.facts-id)) {
+    display: inline;
+  }
 }
 .info-link {
   border: 0;
@@ -1121,14 +1210,15 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   color: var(--color-text-secondary);
   white-space: nowrap;
 }
-/* the dots keep their slot while the line fits; under a 520px detail
+/* the dots keep their fact while the line fits; under a 520px detail
  * container they cede the line to the facts (C3, the registry's
- * @container law: queries on the pane, never the viewport) */
-.info-history {
-  flex: none;
-}
+ * @container law: queries on the pane, never the viewport). The host
+ * hides the dots' FACT SPAN through :deep (design 7's law; the scoped
+ * selector without :deep compiles against the HOST's scope attr, which
+ * the primitive's span does not carry — the pre-review's F1c): the
+ * item's separator travels with it, never two dots side by side */
 @container (max-width: 520px) {
-  .dhead-info .info-history {
+  .dhead-info :deep(.tor-meta-fact:has(.info-history)) {
     display: none;
   }
 }
@@ -1139,8 +1229,13 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
  * FILLED = an outcome this defect can claim (its failure, or a linked
  * case passing), HOLLOW = a linked case ran but none passed (the wire
  * cannot say why, so the ring claims nothing) — never color alone. */
+/* the strip rides INSIDE the meta line's inline fact (the pre-review's
+ * F1a): a block-level flex box here took its own full-width line and
+ * left the next line starting on a separator — the break law broken on
+ * the very surface that claims it. inline-flex keeps the strip on the
+ * line, sized by its dots */
 .info-history {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
 }

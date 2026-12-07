@@ -286,17 +286,50 @@ title wraps under it, right-aligned, as the List's actions do, and the
 count line renders under that row. No separate icon-only row sits above
 the title on a phone. The rule is the primitive's (CSS over one DOM), so
 the report, Cases, Defects and the three compare views move together
-and no view carries a rule of its own for it; level 2 is unchanged.
+and no view carries a rule of its own for it; level 2 is unchanged. A
+member whose head must read BESIDE the List's may take the List's h1
+size through the primitive's `size="xl"` (unify-defects-runs-look,
+Q1 (a)) — Defects' pane does; the report's and Cases' heads do not.
+
+**Defects, the member's rulings, THE BOUNDARY** (unify-defects-runs-look,
+the owner's ask "defect view and test run look similiar"): every defect
+row and every group row wears the List's hairline (`TorListRow`'s
+`separated`: 1px `--color-border-subtle`, none on a list's first row nor
+on an open group's first row, the reference's rule) and the chapter's air
+between rows (a `--tor-space-1` block inset above and below the lines,
+one host rule on each row, so a title sits nearer its own id than the next
+row's), at every tier and in the report's Defects tab, which mounts the
+same rows. The row keeps the owner's line order (the id line first, the
+title second), which is the List master's own narrow recipe.
 
 **Defects, the member's rulings** (unify-defects-runs-anatomy; the
-Test runs List is the reference wherever both are lawful): the registry
-reads the app scale, with no `.tor-type-v1` on its root (its h1 16
-against the report's parity-pinned 15; Cases keeps 15 until its own
-change), and its facts and chips never render under `--tor-text-min`.
-The Group by control reads "Group by: None" (Status, Category, Test
-case) and its state is the page's URL (`?group_by=`; the report's
-Defects tab, which passes none, keeps the pick in memory for its
-mount). The sort trigger is the List's `sortctl` grammar at every tier
+Test runs List is the reference wherever both are lawful): the
+registry's facts and chips never render under `--tor-text-min`. THE
+HEAD (unify-defects-runs-look, Q1 (a), RULED 2026-12-07): the pane's
+title reads the LIST's h1 through `TorPaneHeader`'s `size="xl"` —
+24px/600 at every tier, one row beside the verbs at 390 — the member
+reading its master's size beside it (the report's and Cases' level-1
+heads keep the pane's md; the report's Defects tab passes no title at
+all). THE BAR (Q8, the fades RULED): three one-line rows at every tier
+and pointer — search, quick, chips — each a touch strip (nowrap,
+overflow-x, the hidden scrollbar) whose edge fades only WHILE it can
+scroll (the owner's law, at every tier: a strip that fits paints none);
+the quick row reads Select-all (from 1024 on a fine pointer), Sort,
+Group by, Category, Override, no spacer; below 1024 and on a coarse
+pointer the select-all lives in the Select mode's bar ("All shown");
+a vertical wheel scrolls an overflowing strip sideways and forwards to
+the lane's scroller at its end (`useWheelSideways`, the page never
+traps). THE GROUP BY CONTROL (Q2): one `TorGroupLevels` on the
+registry's OWN dimensions — Status, Category, Test case, nested to
+three levels (the URL's `?group_by=` carries the comma-joined grammar;
+the report's Defects tab, which passes none, keeps the pick in memory
+for its mount; Cases maps its own grammar onto `?view=tree`), a tree
+of `TorListRow` treeitems with `aria-level`, rows without a key
+attached to their nearest ancestor, never an "Unknown" group. THE
+DETAIL'S HISTORY STRIP (design 6): the hit/miss dots carry a visible
+lead-in fact off the same timeline — "Last N runs, H with this defect"
+("none" at H = 0) — before them, and the header's facts line is
+`TorMetaLine` (the separator never leads a wrapped line). The sort trigger is the List's `sortctl` grammar at every tier
 and a manual refresh joins the live dot. The Overview is a verb in the
 head's `nav`, never a stack: from 1024 it clears the selection and shows
 the Overview pane in the list anatomy; below 1024 it opens the Overview

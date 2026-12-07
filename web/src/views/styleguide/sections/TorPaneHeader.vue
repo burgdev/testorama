@@ -88,13 +88,14 @@ const TEST_RUNS = { name: 'testruns', params: { spaceId: 'general', project: 'de
       </TorPaneHeader>
     </div>
 
-    <h3>Level 1, Defects: the top row leads with nothing; the count line reads the total, then the breakdown</h3>
+    <h3>Level 1, Defects: size="xl" (the List's h1 size, Q1 (a)); the top row leads with nothing; the count line reads the total, the meta after it</h3>
     <div class="pane pane-head">
       <TorPaneHeader
         title="Defects"
         :level="1"
-        :count="{ n: 4, noun: 'defect' }"
-        :meta="['2 open', '2 suggested']"
+        size="xl"
+        :count="{ n: 904, noun: 'defect' }"
+        :meta="['in 7 groups']"
         live
       >
         <template #actions>
@@ -181,6 +182,53 @@ const TEST_RUNS = { name: 'testruns', params: { spaceId: 'general', project: 'de
           the card's content edge
         </p>
       </div>
+    </div>
+
+    <h3>The size: xl is level 1's page-h1 rule; an h2 ignores it (never larger than the h1), and a default host never moves</h3>
+    <div class="split">
+      <div class="pane pane-head">
+        <TorPaneHeader
+          title="Topic"
+          :level="2"
+          size="xl"
+        />
+        <p class="sg-line">
+          level 2 ignores size: it stays the md/600 h2
+        </p>
+      </div>
+      <div class="pane pane-head">
+        <TorPaneHeader
+          title="Overview"
+          :level="2"
+          :meta="['Every number the list counts']"
+        />
+        <p class="sg-line">
+          no size passed: md, as every host but one reads it
+        </p>
+      </div>
+    </div>
+
+    <h3>An empty title renders no title element: the count line and the top row stand alone (the report's Defects tab, whose tab IS the title)</h3>
+    <div class="pane pane-head">
+      <TorPaneHeader
+        title=""
+        :level="1"
+        size="xl"
+        :count="{ n: 4, noun: 'defect' }"
+      >
+        <template #actions>
+          <button
+            type="button"
+            class="sg-ico tor-hit"
+            aria-label="Expand"
+          >
+            <TorIcon
+              name="fullscreen"
+              :size="16"
+            />
+          </button>
+        </template>
+      </TorPaneHeader>
     </div>
 
     <h3>Level 1 with a back link and no verb (the compare modes), at the pane's own width</h3>

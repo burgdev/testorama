@@ -1456,7 +1456,7 @@ function openStandalone() {
         Updated just now.
         <button
           type="button"
-          class="dv-updated-link"
+          class="dv-updated-link tor-hit"
           @click="liveEnt.showChanges"
         >
           Show changes

@@ -540,4 +540,26 @@ EOF
   rm -rf "$tmp"
 fi
 
+# journey-new-defect (unify-defects-runs-look, the fix round's follow-up):
+# ONE defect in state new, so the registry's status grouping renders a
+# SECOND group (#reg-g-new, "New 1 defect") beside Suggested — the state
+# the UI review's axe probe probed (#reg-g-suggested, #reg-g-new) and the
+# accessible-name pin asserts. Idempotent the script's own way: present is
+# asked through the list's q search before the POST.
+if curl -sf "$BASE/api/v1/projects/$PROJECT/defects?limit=25&q=journey-new-defect" \
+    | grep -q 'journey-new-defect'; then
+  say "journey-new-defect already exists — skipping"
+else
+  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' -X POST \
+    -H 'Content-Type: application/json' \
+    -d '{"title":"journey-new-defect: the second group for the treeitem-name pin","category":"test","note":"journey-seeded; state new by construction"}' \
+    "$BASE/api/v1/projects/$PROJECT/defects")
+  if [ "$code" = 201 ] || [ "$code" = 200 ]; then
+    say "journey-new-defect seeded: the registry's second group (#reg-g-new)"
+  else
+    say "journey-new-defect seed FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)" >&2
+    exit 1
+  fi
+fi
+
 say "done"

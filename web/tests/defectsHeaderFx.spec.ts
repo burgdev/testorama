@@ -292,22 +292,25 @@ describe('C2: the state pill', () => {
 // ══ C3: the header fits every verified width ════════════════════════
 
 describe('C3: the info line, the title, the tab strip', () => {
-  it('whole facts wrap: the line wraps with a 4px row gap', () => {
-    const info = rule(HeaderRaw, '.dhead-info {')
-    expect(info).toContain('flex-wrap: wrap')
-    expect(info).toContain('row-gap: 4px')
-  })
-
-  it('every fact is nowrap (a wrap moves a whole fact, never a word)', () => {
+  it('whole facts wrap (REPLACES the 4px row-gap pin: the line is TorMetaLine now, unify-defects-runs-look P16)', () => {
+    // the flex line retired with .info-data; the facts line is the
+    // primitive's inline line and the facts' nowrap rides its law
+    expect(HeaderRaw).toContain('<TorMetaLine')
+    expect(HeaderRaw).not.toContain('class="info-data dhead-info"')
     expect(rule(HeaderRaw, '.info-link {')).toContain('white-space: nowrap')
     expect(rule(HeaderRaw, '.info-fact {')).toContain('white-space: nowrap')
   })
 
-  it('the dots hide under a 520px detail container (a container query, never viewport media)', () => {
+  it('the dots hide under a 520px detail container as their FACT SPAN (a container query, never viewport media; unify-defects-runs-look P16/design 7)', () => {
     const at = HeaderRaw.indexOf('@container (max-width: 520px)')
     expect(at).toBeGreaterThanOrEqual(0)
     const q = HeaderRaw.slice(at)
-    expect(q).toContain('.dhead-info .info-history')
+    // the host hides the dots' FACT SPAN (:has): the separator travels
+    // with it, never two mid-dots side by side
+    // :deep reaches the primitive's part (the scoped selector without it
+    // compiles against the HOST's scope attr, which the span does not
+    // carry — the pre-review's F1c: the rule was dead)
+    expect(q).toContain('.dhead-info :deep(.tor-meta-fact:has(.info-history))')
     expect(q).toContain('display: none')
     expect(HeaderRaw).not.toMatch(/@media\s*\(max-width: 520px\)/)
   })
@@ -336,10 +339,88 @@ describe('C3: the info line, the title, the tab strip', () => {
   it('mounts with every fact rendered and the strip scrollable from mount', async () => {
     const w = await mountDetail()
     const info = w.find('.dhead-info')
-    expect(info.findAll('.info-link, .info-fact').length).toBeGreaterThanOrEqual(3)
+    // the linked counts are the line's buttons; the plain facts ride the
+    // primitive's own items now (the .info-fact span retired with the line)
+    expect(info.findAll('.info-link').length).toBeGreaterThanOrEqual(2)
+    expect(info.findAll('.tor-meta-item').length).toBeGreaterThanOrEqual(3)
     const tabs = w.find('[data-testid="defect-view"] .tabs')
     expect(['none', 'start', 'middle', 'end']).toContain(tabs.attributes('data-scroll'))
     w.unmount()
+  })
+})
+
+// ══ unify-defects-runs-look: the detail header's waves (4.2) ════════
+
+describe('unify-defects-runs-look 4.2: the facts line, the lead-in, the id chip', () => {
+  const tick = (over: Partial<Record<string, unknown>> = {}) => ({
+    testrunId: 'r1', runTitle: 'A run', at: Date.now(),
+    occurrences: 0, evidence: false, ...over,
+  })
+
+  it("P13 (on the WIRE shape, the pre-review's F2): a hit tick carries occurrences >= 1; ten hits read ten with; misses read none; a nopass counts in N never H; a RETRIED run counts with the badge", async () => {
+    const hits = Array.from({ length: 10 }, (_, i) => tick({ testrunId: `r${i}`, occurrences: 1, latestOccurrences: 1 }))
+    const w = await mountHeader({ timeline: hits })
+    const line = w.find('.dhead-info[data-testid="tor-meta"]')
+    expect(line.exists(), 'the facts line IS TorMetaLine (the class rides the primitive\'s root)').toBe(true)
+    expect(line.text(), 'the lead-in fact rides before the dots').toContain('Last 10 runs, 10 with this defect')
+    expect(line.findAll('.info-history-item').length).toBe(10)
+    w.unmount()
+    const misses = [tick({ evidence: true }), tick({ evidence: true }), tick({ evidence: true })]
+    const w2 = await mountHeader({ timeline: misses })
+    expect(w2.find('.dhead-info[data-testid="tor-meta"]').text()).toContain('Last 3 runs, none with this defect')
+    w2.unmount()
+    const nopass = [tick({ ranNoMatch: 2 }), tick({ ranNoMatch: 1 }), tick({ evidence: true })]
+    const w3 = await mountHeader({ timeline: nopass })
+    const text3 = w3.find('.dhead-info[data-testid="tor-meta"]').text()
+    // the nopass tick counts in N (3 runs) and NEVER in H (none with this defect)
+    expect(text3).toContain('Last 3 runs, none with this defect')
+    expect(text3).not.toMatch(/\d+ with this defect/)
+    w3.unmount()
+    // THE RETRIED RUN (the wire's own fixture, it_defectview_runs_test:
+    // occurrences 1, latestOccurrences 0, retries 1): the DOT'S HUE keeps
+    // the retry law (passed, the newest attempt), while the lead-in's H
+    // equals the BADGE'S count (1 with this defect — the Overview head's
+    // own number, never "none" against the badge's 1)
+    const retried = [tick({ occurrences: 1, latestOccurrences: 0, retries: 1, evidence: true })]
+    const w4 = await mountHeader({ timeline: retried, defect: defect({ occurrences: 1 }) })
+    const line4 = w4.find('.dhead-info[data-testid="tor-meta"]')
+    expect(line4.text(), 'H equals the badge: the retried run counts').toContain('Last 1 run, 1 with this defect')
+    expect(line4.find('.info-history-dot').classes(), "the dot's hue keeps the retry law").toContain('hist-status-passed')
+    w4.unmount()
+  })
+
+  it('P16 (the source leg): the facts line is TorMetaLine, no hand separator, and the declared pitch carries the wrapped-line air', async () => {
+    const w = await mountHeader({ timeline: [tick({ latestOccurrences: 1 })] })
+    const info = w.find('.dhead-info[data-testid="tor-meta"]')
+    expect(info.exists(), '.dhead-info IS the tor-meta line').toBe(true)
+    expect(info.text(), 'no hand separator survives the join').not.toContain('|')
+    w.unmount()
+    // the MEASURED gap (pitch less font, ≥4px) rides the journey: jsdom
+    // cannot resolve the calc() pitch (the lane's evidence, ds-defects-sheet P10)
+    const infoCss = rule(HeaderRaw, '.dhead-info {')
+    expect(infoCss).toContain('line-height: calc(var(--tor-text-sm) + 5px)')
+    expect(infoCss).toContain('font-size: var(--tor-text-sm)')
+  })
+
+  it('P14: the id chip exists in BOTH homes and the container switch moves it (the compact tier leads the facts line)', () => {
+    // the title row's chip (from 641) and the facts line's chip (at 640
+    // and below): one per tier, never two announced
+    expect(HeaderRaw).toMatch(/class="dtitle-id"/)
+    expect(HeaderRaw).toMatch(/class="facts-id"/)
+    const at = HeaderRaw.indexOf('@container (max-width: 640px)')
+    expect(at, 'the switch is a container query (the pane, never the viewport)').toBeGreaterThanOrEqual(0)
+    const q = HeaderRaw.slice(at)
+    expect(q).toContain('.dtitle-id')
+    expect(q).toContain('.facts-id')
+    expect(q).toMatch(/\.facts-id[\s\S]*display: inline-flex/)
+  })
+
+  it('P10 (the source leg): the four touch sites wear .tor-hit — the rename verb, the linked counts, Show changes, the overview run links', () => {
+    expect(HeaderRaw).toMatch(/class="dtitle-rename tor-hit"/)
+    expect(HeaderRaw).toMatch(/class="info-link tor-nums tor-hit"/)
+    expect(src('../src/components/defects/DefectView.vue')).toMatch(/class="dv-updated-link tor-hit"/)
+    const overview = src('../src/components/defects/tabs/OverviewTab.vue')
+    expect(overview.match(/class="ov-link ov-mono tor-hit"/g)?.length, 'the three run links').toBe(3)
   })
 })
 

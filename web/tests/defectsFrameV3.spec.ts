@@ -232,9 +232,22 @@ async function mountDefects() {
  *  `registry-group-<value>` (menuitemradio). The menu teleports to
  *  body: its items live in the document, outside the wrapper tree */
 async function pickGroup(w: Awaited<ReturnType<typeof mountDefects>>, value: string) {
-  await w.find('[data-testid="registry-group"]').trigger('click')
+  // THE ONE CONTROL (openspec unify-defects-runs-look, Q2): TorGroupLevels
+  // on the registry's dimensions. A single-level pick: "none" removes every
+  // level through its chips' x; a key takes level 1 (the first chip's
+  // picker when a level is set, the add picker else). The pickers teleport
+  // to body
+  if (value === 'none') {
+    while (w.find('[data-testid="registry-group-remove-0"]').exists()) {
+      await w.find('[data-testid="registry-group-remove-0"]').trigger('click')
+      await flushPromises()
+    }
+    return
+  }
+  const id = w.find('[data-testid="registry-group-0"]').exists() ? 'registry-group-0' : 'registry-group-add'
+  await w.find(`[data-testid="${id}"]`).trigger('click')
   await flushPromises()
-  const item = document.querySelector(`[data-testid="registry-group-${value}"]`)
+  const item = document.querySelector(`[data-testid="${id}-field-${value}"]`)
   if (!(item instanceof HTMLElement)) throw new Error(`group item ${value} not open`)
   item.click()
   await flushPromises()
@@ -290,7 +303,9 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
     // lifecycle order (design 5), through the header's count and meta
     // (L34); TorMetaLine's separators are elements, the text has no room
     const line = w.find('[data-testid="tor-pane-header-count"]')
-    expect(line.text()).toBe('11 defects·2 open·3 closed·4 suggested·2 muted')
+    // the lane breakdown LEFT the line (unify-defects-runs-look, H2): the
+    // chips are that breakdown
+    expect(line.text()).toBe('11 defects')
     // the canvas h1 + subtitle are GONE (the page starts at the pane)
     expect(w.find('.def-head').exists()).toBe(false)
     expect(w.text()).not.toContain('One registry: defects, triage suggestions and mutes')
@@ -640,13 +655,8 @@ describe('R7: Group by (default flat, one control per dimension)', () => {
     expect(w.find('[data-testid="registry-group-rail"]').exists()).toBe(false)
     const ctl = w.find('[data-testid="registry-group"]')
     expect(ctl.exists()).toBe(true)
-    expect(ctl.text()).toBe('Group by: None')
-    await ctl.trigger('click')
-    await flushPromises()
-    const checked = ['none', 'status', 'category', 'case'].filter(
-      (v) => document.querySelector(`[data-testid="registry-group-${v}"]`)?.getAttribute('aria-checked') === 'true',
-    )
-    expect(checked).toEqual(['none'])
+    expect(ctl.attributes('aria-label')).toBe('Group by: None')
+    expect(w.find('[data-testid="group-levels-none"]').exists()).toBe(true)
     expect(w.find('[data-testid="registry-chips"]').exists()).toBe(true)
     // flat: every row is a root leaf, no group headers
     expect(w.findAll('[data-testid="registry-list"] > li[data-group]').length).toBe(0)
@@ -726,7 +736,7 @@ describe('R7: Group by (default flat, one control per dimension)', () => {
     await pickGroup(w, 'status')
     await pickGroup(w, 'none')
     expect(replacedQuery().group_by).toBeUndefined()
-    expect(w.find('[data-testid="registry-group"]').text()).toBe('Group by: None')
+    expect(w.find('[data-testid="registry-group"]').attributes('aria-label')).toBe('Group by: None')
     expect(w.find('[data-testid="registry-chips"]').exists()).toBe(true)
     expect(w.findAll('[data-testid="registry-list"] > li[data-group]').length).toBe(0)
     expect(w.findAll('[data-testid="registry-list"] [data-glyph]').length).toBe(11)

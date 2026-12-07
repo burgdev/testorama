@@ -49,6 +49,8 @@ import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
 import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import TorFilterBar from '@/components/ui/TorFilterBar.vue'
+import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
+import type { PickerGroup } from '@/lib/filterContexts'
 import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
 import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
@@ -57,6 +59,7 @@ import Breadcrumbs from '@/components/nav/Breadcrumbs.vue'
 import type { CrumbSegment } from '@/components/nav/breadcrumbs.types'
 import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 import { useScrollFades } from '@/composables/useScrollFades'
+import { useWheelSideways } from '@/composables/useWheelSideways'
 import { useScrollFold } from '@/composables/useScrollFold'
 import { useViewport } from '@/lib/viewport'
 import { projectLabel } from '@/lib/nav'
@@ -83,21 +86,24 @@ import type { DefectTimelines } from '@/components/defects/overview/defectOvervi
 import {
   CHIP_LABELS,
   CHIP_WORDS,
-  GROUP_BY_OPTIONS,
+  GROUP_DIMS,
   REGISTRY_CHIPS,
+  REGISTRY_MAX_LEVELS,
   defaultExpandedKeys,
   defectsSearchGrammar,
   describeChips,
   groupRegistryRows,
+  groupRowsDeep,
+  parseRegistryLevels,
   rowLane,
   rowSelectable,
+  walkGroups,
   type RegistryChip,
-  type RegistryGroupBy,
   type RegistryGroup,
   type UnifiedRow,
 } from '@/components/defects/registryRows'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   project: string
   rows: UnifiedRow[]
   /** the active chip set (empty = Total) */
@@ -186,12 +192,26 @@ const props = defineProps<{
    *  passes none (the report's Defects tab) renders no Select verb */
   selecting?: boolean
   /** THE GROUPING IS THE HOST'S (unify-defects-runs-anatomy, D9): the
-   *  Defects page passes the URL's `?group_by=`; a host that passes
-   *  none (the report's Defects tab) leaves the state to the lane's own
-   *  memory, which dies with the lane's mount. An unknown value reads
-   *  None (the route composable parses) */
-  groupBy?: RegistryGroupBy
-}>()
+   *  Defects page passes the URL's `?group_by=` (the levels grammar since
+   *  unify-defects-runs-look: up to three of status, category, case,
+   *  comma-joined); a host that passes none (the report's Defects tab)
+   *  leaves the state to the lane's own memory, which dies with the lane's
+   *  mount. An unknown key drops, an empty value reads None (the route
+   *  composable parses) */
+  groupBy?: string
+  /** the pane's own title (default true): a host whose tab IS the title
+   *  (the report's Defects tab) passes false and the head renders no
+   *  "Defects" heading, keeping the count line and the actions
+   *  (unify-defects-runs-look, design 9) */
+  titled?: boolean
+}>(), {
+  // a boolean prop an SFC leaves absent reads FALSE (Vue's casting); these
+  // two read through absence: `selecting` undefined = the host offers no
+  // Select mode (no verb, the select-all stays in the quick row), `titled`
+  // default true
+  selecting: undefined,
+  titled: true,
+})
 
 const emit = defineEmits<{
   /** a chip toggled (the shell owns the set law) */
@@ -225,10 +245,10 @@ const emit = defineEmits<{
   /** D18: the walk's Retry (the host loads again) */
   retry: []
   sort: [k: RegistrySortKey]
-  /** the Group by pick (the host owns the state: the Defects page
-   *  writes `?group_by=`; the report's tab passes no groupBy and never
-   *  hears this) */
-  'set-group-by': [v: RegistryGroupBy]
+  /** the Group by pick, the levels grammar (the host owns the state: the
+   *  Defects page writes `?group_by=`; the report's tab passes no groupBy
+   *  and never hears this) */
+  'set-group-by': [v: string]
   'toggle-row': [row: UnifiedRow, on: boolean]
   'toggle-all': [on: boolean]
   /** sub-threshold bulk: rides the T1 engine (hold + Undo) */
@@ -271,30 +291,22 @@ const crumbSegments = computed<CrumbSegment[]>(() => [
 ])
 
 /** the count line through the pane header (add-ui-page-anatomy task
- *  2.B; design 5: "the total first, then the breakdown"): the count is
- *  the whole registry ("4 defects", every row kind is a registry row),
- *  the meta the non-zero segments in lifecycle order (zeros stay
- *  unsaid). The List's state ladder keeps the count line at zero: it
- *  reads "0 defects". THE REFERENCE'S FACTS (unify-defects-runs-anatomy,
- *  D3): under grouping the scope ("in 2 groups", the RENDERED groups,
- *  as Test runs reads "in 4 groups"); while the walk runs "loading N of
- *  M" (D18; `walk` is the host's, null when nothing walks) */
-const countMeta = computed<MetaLineItem[]>(() => {
-  const c = props.chipCounts
-  return [
-    c.open ? `${c.open} ${CHIP_WORDS.open}` : false,
-    c.closed ? `${c.closed} ${CHIP_WORDS.closed}` : false,
-    c.queue ? `${c.queue} ${CHIP_WORDS.queue}` : false,
-    c.dismissed ? `${c.dismissed} ${CHIP_WORDS.dismissed}` : false,
-    c.muted ? `${c.muted} ${CHIP_WORDS.muted}` : false,
-    // `grouped` is declared below (the grouping model): the computed
-    // reads it lazily, after the setup ran
-    grouped.value.groups.length ? `in ${pluralize(grouped.value.groups.length, 'group')}` : false,
-    props.walk && props.walk.total > 0
-      ? `loading ${props.walk.fetched.toLocaleString()} of ${props.walk.total.toLocaleString()}`
-      : false,
-  ]
-})
+ *  2.B; design 5): the count is the whole registry ("4 defects", every row
+ *  kind is a registry row). THE REFERENCE'S FACTS (unify-defects-runs-anatomy,
+ *  D3; unify-defects-runs-look, design 3, H2): under grouping the scope
+ *  ("in 2 groups", the level-1 groups RENDERED, as Test runs reads "in 4
+ *  groups"); while the walk runs "loading N of M" (D18; `walk` is the
+ *  host's, null when nothing walks). The lane breakdown LEAVES the line:
+ *  the status chips two rows below are that breakdown, and in the 360px
+ *  pane the old line wrapped onto a second line that led with a dot */
+const countMeta = computed<MetaLineItem[]>(() => [
+  // `grouped` is declared below (the grouping model): the computed
+  // reads it lazily, after the setup ran
+  grouped.value.groups.length ? `in ${pluralize(grouped.value.groups.length, 'group')}` : false,
+  props.walk && props.walk.total > 0
+    ? `loading ${props.walk.fetched.toLocaleString()} of ${props.walk.total.toLocaleString()}`
+    : false,
+])
 
 // --- R8: the ⋯ menu (the List|Table toggle's home) on TorToolbarMore: the
 // --- engine is TorPopover's (Esc, outside-close and the focus return ride
@@ -474,69 +486,90 @@ watch(sortMenuOpen, (on) => {
   })
 })
 
-// --- R7 / D9: Group by — one control in the quick slot, the state the host's --------
+// --- R7 / D9 / Q2: Group by — the ONE TorGroupLevels in the quick slot, the state the host's ---
 
 /** the lane's OWN memory (a host that passes no `groupBy`: the report's
  *  Defects tab): default FLAT with the chips (the advisor's Q3 ruling:
  *  Status is opt-in, never the resting posture); it dies with the
  *  lane's mount. No session-storage key holds the grouping on any host
  *  (the lane used to keep `tor.defects.groupBy:<project>`; retired) */
-const ownGroupBy = ref<RegistryGroupBy>('none')
+const ownGroupBy = ref('')
 
 /** the grouping in force: the host's when it passes one, else the
  *  lane's own */
-const groupBy = computed<RegistryGroupBy>(() => props.groupBy ?? ownGroupBy.value)
-const groupLabel = computed(
-  () => GROUP_BY_OPTIONS.find((o) => o.value === groupBy.value)?.label ?? GROUP_BY_OPTIONS[0]!.label,
-)
+const groupBy = computed<string>(() => props.groupBy ?? ownGroupBy.value)
+/** the ordered levels (the grammar's known keys) */
+const levels = computed(() => parseRegistryLevels(groupBy.value))
+/** Status is a level: the group heads carry the state, so the rows drop
+ *  their glyph and the chips row drops (the active-chip note stays) */
+const statusLevel = computed(() => levels.value.includes('status'))
 
-const groupMenuOpen = ref(false)
-const groupItemEls = useTemplateRef<HTMLButtonElement[]>('groupItemEls')
-const onGroupKey = popoverKey(() => groupItemEls.value ?? [])
+/** the registry's own dimension vocabulary, the control's `groups`: one
+ *  group, Defect (the labels are registryRows' GROUP_DIMS) */
+const DEFECT_GROUPS: PickerGroup[] = [
+  {
+    key: 'defect-status',
+    label: 'Defect',
+    fields: GROUP_DIMS.map((d) => ({ key: d.value, name: d.label, kind: 'enum' as const })),
+  },
+]
 
-/** opening the menu moves focus in (the checked item when set) */
-watch(groupMenuOpen, (on) => {
-  if (!on) return
-  void nextTick(() => {
-    const items = groupItemEls.value ?? []
-    const checked = items.findIndex((b) => b?.getAttribute('aria-checked') === 'true')
-    items[checked >= 0 ? checked : 0]?.focus({ preventScroll: true })
-  })
-})
-
-function pickGroup(v: RegistryGroupBy) {
-  groupMenuOpen.value = false
-  if (props.groupBy !== undefined) emit('set-group-by', v)
-  else ownGroupBy.value = v
+/** the control's write: the host's URL, or the lane's own memory */
+function onGroupLevels(v: string) {
+  const next = parseRegistryLevels(v).join(',')
+  if (props.groupBy !== undefined) emit('set-group-by', next)
+  else ownGroupBy.value = next
 }
 
-/** the rows, grouped client-side (no backend); root rows (rows with no
- *  group key on the wire) render AFTER the groups as flat leaves —
- *  never an "Unknown" group (the parity law) */
-const grouped = computed(() => groupRegistryRows(props.rows, groupBy.value))
+/** the compact control form (the None chip stays, the add word drops)
+ *  while the lane's root is under 640px: the PANE's width, measured, as
+ *  the 360px Workspace pane is narrower than the viewport */
+const groupCompact = ref(false)
+let groupRo: ResizeObserver | undefined
+onMounted(() => {
+  const node = rootEl.value
+  if (!node) return
+  groupCompact.value = node.clientWidth > 0 && node.clientWidth < 640
+  if (typeof ResizeObserver === 'undefined') return
+  groupRo = new ResizeObserver(() => {
+    groupCompact.value = node.clientWidth > 0 && node.clientWidth < 640
+  })
+  groupRo.observe(node)
+})
+onBeforeUnmount(() => groupRo?.disconnect())
 
-/** the expanded group keys: Suggested + Open by default under Status
- *  (R7), every group under the other groupings; collapses are the
- *  user's own and survive data reloads */
-const expanded = ref<Set<string>>(defaultExpandedKeys(groupBy.value, grouped.value.groups))
+/** the rows, grouped client-side (no backend) into the levels' TREE; root
+ *  rows (rows with no level-1 key on the wire) render AFTER the groups as
+ *  flat leaves, and a row with no key at a deeper level sits directly
+ *  under the nearest group that names it — never an "Unknown" group (the
+ *  parity law) */
+const grouped = computed(() => groupRegistryRows(props.rows, levels.value))
+
+/** the expanded group keys: a Status group starts expanded for Suggested
+ *  and Open alone, AT EVERY LEVEL (R7), every other group expanded;
+ *  collapses are the user's own and survive data reloads */
+const expanded = ref<Set<string>>(defaultExpandedKeys(levels.value, grouped.value.groups))
 /** keys the user collapsed THEMSELVES: their collapse survives a
  *  data reload (a group emptying and returning), so a late-landing
  *  reload never re-opens what they closed */
 const userCollapsed = new Set<string>()
-watch(groupBy, () => {
-  userCollapsed.clear()
-  expanded.value = defaultExpandedKeys(groupBy.value, grouped.value.groups)
-})
+watch(
+  () => levels.value.join(','),
+  () => {
+    userCollapsed.clear()
+    expanded.value = defaultExpandedKeys(levels.value, grouped.value.groups)
+  },
+)
 // the review round's minor: the defaults must also apply to groups
 // that FIRST APPEAR after mount (the async feed landing, a reload,
 // a state materializing mid-session) — not only when the grouping
 // menu is used. A NEW key follows the default law unless the user
 // collapsed it themselves; an EXISTING key keeps its current state.
 watch(grouped, (g, prev) => {
-  const known = new Set((prev?.groups ?? []).map((x) => x.key))
+  const known = new Set(walkGroups(prev?.groups ?? []).map((x) => x.key))
   let changed = false
   const next = new Set(expanded.value)
-  for (const key of defaultExpandedKeys(groupBy.value, g.groups)) {
+  for (const key of defaultExpandedKeys(levels.value, g.groups)) {
     if (!known.has(key) && !userCollapsed.has(key) && !next.has(key)) {
       next.add(key)
       changed = true
@@ -545,26 +578,55 @@ watch(grouped, (g, prev) => {
   if (changed) expanded.value = next
 })
 
+/** the list as rendered (design 5, the tree): a FLAT run of items in
+ *  visual order, each group followed by its subgroups and then its direct
+ *  rows while it is expanded, the root rows last. A row's depth is its
+ *  group's depth + 1 (0 for a root row): its aria-level is that + 1 */
+type RenderItem = { kind: 'group'; g: RegistryGroup } | { kind: 'row'; row: UnifiedRow; depth: number }
+const renderItems = computed<RenderItem[]>(() => {
+  const out: RenderItem[] = []
+  const visit = (g: RegistryGroup): void => {
+    out.push({ kind: 'group', g })
+    if (!expanded.value.has(g.key)) return
+    g.groups.forEach(visit)
+    for (const row of g.rows) out.push({ kind: 'row', row, depth: g.depth + 1 })
+  }
+  grouped.value.groups.forEach(visit)
+  for (const row of grouped.value.rootRows) out.push({ kind: 'row', row, depth: 0 })
+  return out
+})
+
+/** the rows in the order the list shows them (j/k walk it: a collapsed
+ *  group's rows are not on screen) */
+function renderedRowIds(): string[] {
+  return renderItems.value.flatMap((it) => (it.kind === 'row' ? [it.row.id] : []))
+}
+
 /** D15 (openspec unify-defects-runs-anatomy): the group rows are
- *  TorListRows whose root is the TREEITEM (role, level 1, aria-expanded
- *  and aria-controls naming the rows it shows); the toggle in the title
- *  slot is the activation target with no expanded state of its own. The
- *  meta slot reads the pluralized count ("2 defects") and then the lane
- *  breakdown when the group MIXES lanes ("2 open · 1 suggested", the
- *  head's own grammar). No sums are invented for a counts slot (D14):
- *  the registry's rows carry text facts, and a lane has no single
- *  state glyph (the Open lane holds New and Open alike) */
+ *  TorListRows whose root is the TREEITEM (role, level, aria-expanded
+ *  and aria-controls naming the child groups and rows it shows); the
+ *  toggle in the title slot is the activation target with no expanded
+ *  state of its own. The meta slot reads the pluralized count ("2
+ *  defects", every row under the group) and then the lane breakdown when
+ *  the group MIXES lanes ("2 open · 1 suggested", the head's own grammar).
+ *  No sums are invented for a counts slot (D14): the registry's rows carry
+ *  text facts, and a lane has no single state glyph (the Open lane holds
+ *  New and Open alike) */
 const domIdOf = (id: string): string => `reg-${id.replace(/[^\w-]/g, '')}`
+const groupDomId = (key: string): string => `reg-g-${key.replace(/[^\w-]/g, '_')}`
 
 function groupControls(g: RegistryGroup): string | undefined {
-  return expanded.value.has(g.key) ? g.rows.map((r) => domIdOf(r.id)).join(' ') : undefined
+  if (!expanded.value.has(g.key)) return undefined
+  const ids = [...g.groups.map((c) => groupDomId(c.key)), ...g.rows.map((r) => domIdOf(r.id))]
+  return ids.length ? ids.join(' ') : undefined
 }
 
 function groupCount(g: RegistryGroup): string {
-  const lanes = REGISTRY_CHIPS.map((c) => [c, g.rows.filter((r) => rowLane(r) === c).length] as const).filter(
+  const all = groupRowsDeep(g)
+  const lanes = REGISTRY_CHIPS.map((c) => [c, all.filter((r) => rowLane(r) === c).length] as const).filter(
     ([, n]) => n > 0,
   )
-  const head = pluralize(g.rows.length, 'defect')
+  const head = pluralize(all.length, 'defect')
   // one lane: the count alone says it (the group's own label names the lane)
   if (lanes.length < 2) return head
   return `${head} · ${lanes.map(([c, n]) => `${n} ${CHIP_WORDS[c]}`).join(' · ')}`
@@ -600,17 +662,31 @@ function focusRow(id: string) {
     ;(el as HTMLElement).focus()
     return
   }
-  // the row may sit inside a collapsed group: expand its group (never
-  // toggle — an expanded group must never collapse under j/k), focus
-  const holder = grouped.value.groups.find((g) => g.rows.some((r) => r.id === id))
-  if (holder && !expanded.value.has(holder.key)) {
+  // the row may sit inside a collapsed group (at any depth): expand its
+  // whole ancestry (never toggle — an expanded group must never collapse
+  // under j/k), focus
+  const path = ancestryOf(id)
+  if (path.length && path.some((g) => !expanded.value.has(g.key))) {
     const next = new Set(expanded.value)
-    next.add(holder.key)
+    for (const g of path) next.add(g.key)
     expanded.value = next
     void nextTick(() =>
       (rootEl.value?.querySelector(`${q} .dopen`) as HTMLElement | null)?.focus(),
     )
   }
+}
+
+/** the groups holding a row, outermost first ([] when it is a root row) */
+function ancestryOf(id: string): RegistryGroup[] {
+  const find = (groups: readonly RegistryGroup[]): RegistryGroup[] | null => {
+    for (const g of groups) {
+      if (g.rows.some((r) => r.id === id)) return [g]
+      const inner = find(g.groups)
+      if (inner) return [g, ...inner]
+    }
+    return null
+  }
+  return find(grouped.value.groups) ?? []
 }
 
 // --- the ONE keymap's lane hooks (keymap.ts) ----------------------------------
@@ -637,6 +713,21 @@ const rlQuickEl = ref<HTMLElement | null>(null)
 const rlQuickFade = useScrollFades(rlQuickEl)
 const chipRowEl = ref<HTMLElement | null>(null)
 const chipRowFade = useScrollFades(chipRowEl)
+/* THE WHEEL (openspec unify-defects-runs-look, design 4): on a fine pointer
+ * an overflowing strip takes a vertical wheel as its sideways scroll until
+ * its end, then the wheel's delta FORWARDS to the lane's scroller (wired
+ * below, once `laneScrollEl` exists; the fix round's F-R1, the master's
+ * ruling: the strip sits outside `.lane-scroll`, so the released wheel
+ * would otherwise move nothing at the wide tiers; while the scroller
+ * cannot take it — the compact tier, its content fitting — the pointer's
+ * container acts as today). ONE composable serves both strips (its
+ * guardrails are its header's). The wiring sits below, once
+ * `laneScrollEl` exists */
+/** THE SELECT-ALL'S HOME (Q8, F1): below 1024 and on a coarse pointer the
+ *  box leaves the quick row for the Select mode's bar ("All shown"); the
+ *  condition is the Select verb's own, so a host that offers no Select
+ *  mode (it passes no `selecting`) keeps the box in the quick row */
+const selectAllInBar = computed(() => props.selecting !== undefined && (!wide.value || coarse.value))
 /* THE HEAD FOLD (fix-mobile-parity-2, the owner's report 4: "Defect
  * scroll down needs to hide header on mobile as well, same as
  * tests"): ONE composable (useScrollFold — the tests list's own
@@ -648,6 +739,8 @@ const chipRowFade = useScrollFades(chipRowEl)
  * now, rows win the viewport. */
 const laneScrollEl = ref<HTMLElement | null>(null)
 const { folded: laneScrolled, onScroll: onLaneScroll } = useScrollFold(laneScrollEl)
+useWheelSideways(rlQuickEl, laneScrollEl)
+useWheelSideways(chipRowEl, laneScrollEl)
 
 /** THE structured filter beside the search (fix-defects-surfaces
  *  task 2): the server now exposes the defect fields — the same
@@ -667,7 +760,6 @@ function overlayOpen(): boolean {
     filterEdit.editing ||
     sortMenuOpen.value ||
     catMenuOpen.value ||
-    groupMenuOpen.value ||
     !!stripTo.value ||
     !!queueBulkStrip.value ||
     !!queueMergeStrip.value ||
@@ -680,6 +772,8 @@ function overlayOpen(): boolean {
 defineExpose({
   focusSearch: () => theFilter.value?.focus(),
   focusRow,
+  /** the rows in the order the list shows them (the shell's j/k walk) */
+  renderedRowIds,
   overlayOpen,
   escClose,
   escAvailable,
@@ -695,7 +789,6 @@ function escClose(): boolean {
   for (const close of [
     () => (sortMenuOpen.value ? ((sortMenuOpen.value = false), true) : false),
     () => (catMenuOpen.value ? ((catMenuOpen.value = false), true) : false),
-    () => (groupMenuOpen.value ? ((groupMenuOpen.value = false), true) : false),
     () => (stripTo.value ? ((stripTo.value = ''), true) : false),
     () => (queueBulkStrip.value ? ((queueBulkStrip.value = ''), true) : false),
     () => (queueMergeStrip.value ? ((queueMergeStrip.value = ''), true) : false),
@@ -717,7 +810,6 @@ function escAvailable(): boolean {
   return !!(
     sortMenuOpen.value ||
     catMenuOpen.value ||
-    groupMenuOpen.value ||
     stripTo.value ||
     queueBulkStrip.value ||
     queueMergeStrip.value ||
@@ -1005,8 +1097,9 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            collapse law: the height SNAPS, only the content fades). -->
       <TorPaneHeader
         class="rl-pane-head"
-        title="Defects"
+        :title="titled ? 'Defects' : ''"
         :level="1"
+        size="xl"
         :count="{ n: totalCount, noun: 'defect' }"
         :meta="countMeta"
       >
@@ -1170,13 +1263,22 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
           />
         </template>
         <template #quick>
+          <!-- THE QUICK ROW (openspec unify-defects-runs-look, design 4, Q8):
+               ONE LINE at every tier and pointer, the touch strip
+               everywhere (nowrap, the hidden scrollbar, the edge fades
+               only while it can scroll, the wheel sideways on a fine
+               pointer). THE ORDER, at every tier: Sort, Group by,
+               Category, Override (the spacer retired). The select-all
+               stands first from 1024 on a fine pointer; below 1024 and on
+               a coarse pointer it moves to the Select mode's bar (the
+               Select verb's own condition) -->
           <div
             ref="rlQuickEl"
             class="rl-quick"
             :data-scroll="rlQuickFade"
           >
             <label
-              v-if="laneBody === 'list' && rows.length"
+              v-if="laneBody === 'list' && rows.length && !selectAllInBar"
               class="rl-bulk tor-hit tor-hit-box"
             >
               <input
@@ -1188,124 +1290,6 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
                 @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
               >
             </label>
-            <!-- S4: the menus ride TorPopover (the ONE popover engine):
-             the trigger slot carries the aria pair, the panel is the
-             engine's own (teleported, viewport-clamped, outside-close,
-             Esc + focus return through the layer stack) -->
-            <TorPopover
-              v-model:open="catMenuOpen"
-              kind="menu"
-              label="Filter by category"
-            >
-              <template #trigger="{ props: tp }">
-                <button
-                  v-bind="tp"
-                  type="button"
-                  class="rl-qbtn tor-hit"
-                  :class="{ on: !!cat }"
-                  :title="cat ? `Category: ${cat}` : 'Filter by category'"
-                  data-testid="registry-category"
-                >
-                  {{ catLabel }}
-                  <TorIcon
-                    class="rl-caret"
-                    name="chevron-down"
-                    :size="12"
-                  />
-                </button>
-              </template>
-              <div
-                class="rl-pop-items"
-                @keydown="onCatKey"
-              >
-                <button
-                  v-for="c in [''].concat(categories)"
-                  :key="c || 'all'"
-                  ref="catItemEls"
-                  type="button"
-                  class="rl-pop-item tor-ring-inset"
-                  role="menuitemradio"
-                  :aria-checked="cat === c"
-                  :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
-                  @click="pickCategory(c)"
-                >
-                  <span class="rl-pop-label">{{ c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All categories' }}</span>
-                  <span
-                    v-if="cat === c"
-                    class="rl-pop-check"
-                    aria-hidden="true"
-                  >✓</span>
-                </button>
-              </div>
-            </TorPopover>
-            <button
-              type="button"
-              class="rl-qbtn tor-hit"
-              :class="{ on: override }"
-              :aria-pressed="override"
-              title="Only defects matching through a human pattern override"
-              data-testid="registry-override"
-              @click="emit('toggle-override')"
-            >
-              Override
-            </button>
-            <span class="rl-quick-spacer" />
-            <!-- D9 (unify-defects-runs-anatomy): THE GROUP BY CONTROL in
-             the quick slot at every tier (the Workspace law, design 2),
-             the List's sortctl grammar: one control reading "Group by:
-             <value>" with a caret, opening a menu of the four keys
-             (menuitemradio, the check on the picked one). The state is
-             the HOST's (groupBy / set-group-by) or the lane's own
-             memory; the rail inside the scroller and its session key
-             are retired -->
-            <TorPopover
-              v-model:open="groupMenuOpen"
-              kind="menu"
-              label="Group defects by"
-              placement="bottom-start"
-            >
-              <template #trigger="{ props: tp }">
-                <button
-                  v-bind="tp"
-                  type="button"
-                  class="groupctl tor-hit"
-                  data-testid="registry-group"
-                >
-                  <!-- one line: the space between the two spans is the
-                       visible one (the compiler condenses away a
-                       newline between elements) -->
-                  <span class="ctl-dim">Group by:</span> <span class="ctl-key">{{ groupLabel }}</span>
-                  <TorIcon
-                    class="rl-caret"
-                    name="chevron-down"
-                    :size="12"
-                  />
-                </button>
-              </template>
-              <div
-                class="rl-pop-items"
-                @keydown="onGroupKey"
-              >
-                <button
-                  v-for="o in GROUP_BY_OPTIONS"
-                  :key="o.value"
-                  ref="groupItemEls"
-                  type="button"
-                  class="rl-pop-item tor-ring-inset"
-                  role="menuitemradio"
-                  :aria-checked="groupBy === o.value"
-                  :data-testid="`registry-group-${o.value}`"
-                  @click="pickGroup(o.value)"
-                >
-                  <span class="rl-pop-label">{{ o.label }}</span>
-                  <span
-                    v-if="groupBy === o.value"
-                    class="rl-pop-check"
-                    aria-hidden="true"
-                  >✓</span>
-                </button>
-              </div>
-            </TorPopover>
             <!-- D8 (unify-defects-runs-anatomy): THE SORT TRIGGER in the
                  Test runs list's grammar at every tier (its .sortctl):
                  one control at --tor-control-h with .tor-hit, "Sort:
@@ -1318,7 +1302,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               v-model:open="sortMenuOpen"
               kind="menu"
               label="Sort defects"
-              placement="bottom-end"
+              placement="bottom-start"
             >
               <template #trigger="{ props: tp }">
                 <button
@@ -1412,6 +1396,84 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
                 </div>
               </div>
             </TorPopover>
+            <!-- Q2 (openspec unify-defects-runs-look): THE ONE GROUP BY
+                 CONTROL, TorGroupLevels (the Test runs list's and the
+                 dashboards'), on the registry's own dimensions: Status,
+                 Category and Test case as up to three nested levels
+                 (the URL's levels grammar), no run dimension, no
+                 Favorites, Recent or Templates, no quick chips; compact
+                 while the pane is under 640px. The state is the HOST's
+                 (groupBy / set-group-by) or the lane's own memory -->
+            <TorGroupLevels
+              :model-value="levels.join(',')"
+              :groups="DEFECT_GROUPS"
+              :max-levels="REGISTRY_MAX_LEVELS"
+              :compact="groupCompact"
+              :quick-chips="false"
+              testid="registry-group"
+              @update:model-value="onGroupLevels"
+            />
+            <!-- S4: the menus ride TorPopover (the ONE popover engine):
+             the trigger slot carries the aria pair, the panel is the
+             engine's own (teleported, viewport-clamped, outside-close,
+             Esc + focus return through the layer stack) -->
+            <TorPopover
+              v-model:open="catMenuOpen"
+              kind="menu"
+              label="Filter by category"
+            >
+              <template #trigger="{ props: tp }">
+                <button
+                  v-bind="tp"
+                  type="button"
+                  class="rl-qbtn tor-hit"
+                  :class="{ on: !!cat }"
+                  :title="cat ? `Category: ${cat}` : 'Filter by category'"
+                  data-testid="registry-category"
+                >
+                  {{ catLabel }}
+                  <TorIcon
+                    class="rl-caret"
+                    name="chevron-down"
+                    :size="12"
+                  />
+                </button>
+              </template>
+              <div
+                class="rl-pop-items"
+                @keydown="onCatKey"
+              >
+                <button
+                  v-for="c in [''].concat(categories)"
+                  :key="c || 'all'"
+                  ref="catItemEls"
+                  type="button"
+                  class="rl-pop-item tor-ring-inset"
+                  role="menuitemradio"
+                  :aria-checked="cat === c"
+                  :data-testid="c ? `registry-cat-${c}` : 'registry-cat-all'"
+                  @click="pickCategory(c)"
+                >
+                  <span class="rl-pop-label">{{ c ? c.charAt(0).toUpperCase() + c.slice(1) : 'All categories' }}</span>
+                  <span
+                    v-if="cat === c"
+                    class="rl-pop-check"
+                    aria-hidden="true"
+                  >✓</span>
+                </button>
+              </div>
+            </TorPopover>
+            <button
+              type="button"
+              class="rl-qbtn tor-hit"
+              :class="{ on: override }"
+              :aria-pressed="override"
+              title="Only defects matching through a human pattern override"
+              data-testid="registry-override"
+              @click="emit('toggle-override')"
+            >
+              Override
+            </button>
           </div>
         </template>
         <template #status>
@@ -1424,7 +1486,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            filter artifact. DROPS under Group by Status (R7 +
            advisor Q3: one control per dimension) -->
           <div
-            v-if="groupBy !== 'status'"
+            v-if="!statusLevel"
             ref="chipRowEl"
             class="chiprow"
             role="group"
@@ -1474,7 +1536,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            goes invisible: one quiet line names it, Clear is the way
            out (the shell owns the chip set) -->
           <div
-            v-if="groupBy === 'status' && chips.size"
+            v-if="statusLevel && chips.size"
             class="rl-fnote"
             data-testid="registry-filter-note"
           >
@@ -1499,6 +1561,25 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
       class="bulkbar"
       data-testid="bulk-bar"
     >
+      <!-- Q8 (openspec unify-defects-runs-look, F1): THE SELECT-ALL, in the
+           bar below 1024 and on a coarse pointer (the quick row's box left
+           for here), at its start, from zero selected: "All shown",
+           checked when every shown row is selected, firing toggle-all as
+           the quick row's box does -->
+      <label
+        v-if="selectAllInBar && laneBody === 'list' && rows.length"
+        class="rl-bulk bulk-all-label tor-hit tor-hit-box"
+      >
+        <input
+          type="checkbox"
+          class="checkbox"
+          :checked="allShownSelected"
+          aria-label="Select all shown defects"
+          data-testid="bulk-all"
+          @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
+        >
+        <span>All shown</span>
+      </label>
       <span
         class="tor-nums"
         data-testid="bulk-count"
@@ -1868,91 +1949,76 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
         aria-label="Defects"
         data-testid="registry-list"
       >
-        <template v-if="grouped.groups.length">
-          <template
-            v-for="g in grouped.groups"
-            :key="g.key"
+        <!-- THE TREE, flat in visual order (renderItems): a group row, its
+             subgroups and its direct rows while it is open, the root
+             rows last. D15: the group row IS a TorListRow (L30; the hand
+             li.group and its "(n)" pill retire). The review round's MUST 4
+             stands: the TREEITEM, the primitive's root, carries
+             aria-level (its depth + 1) + aria-expanded (+ aria-controls
+             naming the child groups and rows it shows); the toggle in the
+             title slot is only its activation target, so the tree reads
+             flat-with-levels: a row's level is its group's + 1, root
+             rows at 1. Every group and row wears the boundary (design 2) -->
+        <template
+          v-for="it in renderItems"
+          :key="it.kind === 'group' ? `g:${it.g.key}` : `r:${it.row.id}`"
+        >
+          <TorListRow
+            v-if="it.kind === 'group'"
+            :id="groupDomId(it.g.key)"
+            class="group-row"
+            separated
+            role="treeitem"
+            :aria-level="it.g.depth + 1"
+            :aria-expanded="expanded.has(it.g.key)"
+            :aria-controls="groupControls(it.g)"
+            :style="{ '--tor-reg-depth': it.g.depth }"
+            :data-group="it.g.key"
+            :data-testid="`registry-group-head-${it.g.key}`"
           >
-            <!-- D15: the group row IS a TorListRow (L30; the hand li.group
-                 and its "(n)" pill retire). The review round's MUST 4
-                 stands: the TREEITEM — the primitive's root — carries
-                 aria-level + aria-expanded (+ aria-controls naming the
-                 rows it shows); the toggle in the title slot is only its
-                 activation target, so the tree reads flat-with-levels:
-                 group at 1, its rows at 2, root rows at 1 -->
-            <TorListRow
-              class="group-row"
-              role="treeitem"
-              :aria-level="1"
-              :aria-expanded="expanded.has(g.key)"
-              :aria-controls="groupControls(g)"
-              :data-group="g.key"
-              :data-testid="`registry-group-head-${g.key}`"
-            >
-              <template #title>
-                <button
-                  type="button"
-                  class="ghead-toggle tor-ring-inset tor-hit"
-                  :data-testid="`registry-group-row-${g.key}`"
-                  :title="expanded.has(g.key) ? 'Collapse this group' : 'Expand this group'"
-                  @click="toggleGroup(g.key)"
-                >
-                  <TorIcon
-                    class="ghead-chev"
-                    :name="expanded.has(g.key) ? 'chevron-down' : 'chevron-right'"
-                    :size="12"
-                  />
-                  <span class="ghead-label">{{ g.label }}</span>
-                </button>
-              </template>
-              <template #meta>
-                <span
-                  class="ghead-count tor-nums"
-                  data-testid="registry-group-count"
-                >{{ groupCount(g) }}</span>
-              </template>
-            </TorListRow>
-            <RegistryRow
-              v-for="r in expanded.has(g.key) ? g.rows : []"
-              :id="domIdOf(r.id)"
-              :key="r.id"
-              mode="list"
-              :row="r"
-              :depth="1"
-              :selected="selectedIds.has(r.id) && rowSelectable(r)"
-              :current="r.id === selectedRowId"
-              :cursor="r.id === cursorId"
-              :acting="acting"
-              :timelines="timelines"
-              :any-selected="selectedIds.size > 0 || selecting === true"
-              :selecting="selecting === true"
-              :show-state-icon="groupBy !== 'status'"
-              @toggle="(row, on) => emit('toggle-row', row, on)"
-              @open="(row) => emit('open', row)"
-              @set-cursor="(id) => emit('set-cursor', id)"
-              @primary="(row) => emit('primary', row)"
-            />
-          </template>
+            <template #title>
+              <button
+                type="button"
+                class="ghead-toggle tor-ring-inset tor-hit"
+                :data-testid="`registry-group-row-${it.g.key}`"
+                :title="expanded.has(it.g.key) ? 'Collapse this group' : 'Expand this group'"
+                @click="toggleGroup(it.g.key)"
+              >
+                <TorIcon
+                  class="ghead-chev"
+                  :name="expanded.has(it.g.key) ? 'chevron-down' : 'chevron-right'"
+                  :size="12"
+                />
+                <span class="ghead-label">{{ it.g.label }}</span>
+              </button>
+            </template>
+            <template #meta>
+              <span
+                class="ghead-count tor-nums"
+                data-testid="registry-group-count"
+              >{{ groupCount(it.g) }}</span>
+            </template>
+          </TorListRow>
+          <RegistryRow
+            v-else
+            :id="it.depth > 0 ? domIdOf(it.row.id) : undefined"
+            mode="list"
+            :row="it.row"
+            :depth="it.depth"
+            :selected="selectedIds.has(it.row.id) && rowSelectable(it.row)"
+            :current="it.row.id === selectedRowId"
+            :cursor="it.row.id === cursorId"
+            :acting="acting"
+            :timelines="timelines"
+            :any-selected="selectedIds.size > 0 || selecting === true"
+            :selecting="selecting === true"
+            :show-state-icon="!statusLevel"
+            @toggle="(row, on) => emit('toggle-row', row, on)"
+            @open="(row) => emit('open', row)"
+            @set-cursor="(id) => emit('set-cursor', id)"
+            @primary="(row) => emit('primary', row)"
+          />
         </template>
-        <RegistryRow
-          v-for="r in grouped.rootRows"
-          :key="r.id"
-          mode="list"
-          :row="r"
-          :depth="0"
-          :selected="selectedIds.has(r.id) && rowSelectable(r)"
-          :current="r.id === selectedRowId"
-          :cursor="r.id === cursorId"
-          :acting="acting"
-          :timelines="timelines"
-          :any-selected="selectedIds.size > 0 || selecting === true"
-          :selecting="selecting === true"
-          :show-state-icon="groupBy !== 'status'"
-          @toggle="(row, on) => emit('toggle-row', row, on)"
-          @open="(row) => emit('open', row)"
-          @set-cursor="(id) => emit('set-cursor', id)"
-          @primary="(row) => emit('primary', row)"
-        />
       </ul>
       <table
         v-else
@@ -2185,15 +2251,12 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 }
 /* the pane head is TorPaneHeader's (the two rows, the md/600 title
  * rule, the count line): the host paints no title of its own (L27) */
-.rl-quick-spacer {
-  flex: 1;
-}
-/* THE CONTROL GRAMMAR (unify-defects-runs-anatomy, D8 + D9: the List's
+/* THE CONTROL GRAMMAR (unify-defects-runs-anatomy, D8: the List's
  * .sortctl): one height (--tor-control-h), the control radius and
  * padding, sentence case, the key in the primary word, the gap a
  * space token; .tor-hit (the host's class) lifts the coarse-pointer hit
- * to 44px. Worn by the Group by trigger and (D8) the sort trigger */
-.groupctl,
+ * to 44px. Worn by the sort trigger (the Group by control is the shared
+ * TorGroupLevels since unify-defects-runs-look) */
 .sortctl {
   display: inline-flex;
   align-items: center;
@@ -2210,8 +2273,6 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
   flex: none;
   cursor: pointer;
 }
-.groupctl:hover,
-.groupctl:focus-visible,
 .sortctl:hover,
 .sortctl:focus-visible {
   background: var(--color-control-bg-hover);
@@ -2221,12 +2282,6 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 .dir-ico {
   flex: none;
   color: var(--color-text-muted);
-}
-.ctl-dim {
-  color: var(--color-text-secondary);
-}
-.ctl-key {
-  color: var(--color-text-primary);
 }
 @media (prefers-reduced-motion: reduce) {
   .rl-head {
@@ -2275,65 +2330,129 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
   min-width: 0;
 }
 
-/* the quick row: THE FADE LAW (fix-report-overview, the owner:
- * "Defects has a transition to transparent. Transition is only
- * needed when I can scroll it (only on mobile or with touch)") — on
- * a fine-pointer desktop the row WRAPS (every control reachable, no
- * hidden-scrollbar trap, no decorative transparency); the
- * touch-scroll strip + the edge-fade affordance (data-scroll /
- * useScrollFades, the EDGE LAW: 'start' fades the edge that holds
- * more — the corrected pair) live under (pointer: coarse) or the
- * ≤640 tier, where a finger can actually swipe. */
+/* THE QUICK ROW (openspec unify-defects-runs-look, design 4, Q8): ONE
+ * LINE at every tier, pointer and pane width: the touch strip everywhere
+ * (nowrap, the hidden scrollbar, the overflow scrolling sideways: by a
+ * finger, or on a fine pointer by the wheel, useWheelSideways). THE FADE
+ * LAW (fix-report-overview, the owner: "Transition is only needed when I
+ * can scroll it (only on mobile or with touch)", RULED again 2026-12-07
+ * for the fine-pointer tiers): the edge fade (data-scroll / useScrollFades,
+ * the EDGE LAW: 'start' fades the edge that holds more) paints only while
+ * the strip CAN scroll, at every tier ('none' paints none). The snap is a
+ * touch-tier property (a snap container rounds a wheel's pixel steps). */
 .rl-quick {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  scroll-padding-right: 24px;
+  /* the 44px hit pseudo of a .tor-hit child reaches past its control
+   * ((44 - --tor-control-h) / 2: 6px over the 32px controls of M3), and
+   * the focus ring past it too; an overflow scroller clips both, so the
+   * strip owns that reach as padding (cancelled by the negative margin:
+   * no layout). EXACTLY the reach, never more: a strip wearing its fade
+   * mask is a stacking context, and a box padded past the reach paints
+   * over the next row's band */
+  padding-block: calc((44px - var(--tor-control-h)) / 2);
+  margin-block: calc((var(--tor-control-h) - 44px) / 2);
 }
 @media (pointer: coarse), (max-width: 640px) {
   .rl-quick {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    scroll-padding-right: 24px;
-    /* the 44px hit pseudo of a .tor-hit child reaches past its control
-     * ((44 - --tor-control-h) / 2: 6px over the 32px controls of M3); an
-     * overflow scroller clips it, so the strip owns that reach as padding
-     * (cancelled by the negative margin: no layout). EXACTLY the reach,
-     * never more: a strip wearing its fade mask is a stacking context,
-     * and a box padded past the reach paints over the next row's band */
-    padding-block: calc((44px - var(--tor-control-h)) / 2);
-    margin-block: calc((var(--tor-control-h) - 44px) / 2);
-  }
-  .rl-quick::-webkit-scrollbar {
-    display: none;
   }
   .rl-quick > * {
     scroll-snap-align: start;
   }
-  .rl-quick[data-scroll='start'] {
-    /* the EDGE LAW (listsMobile §2.3): 'start' = more sits RIGHT */
-    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+}
+.rl-quick::-webkit-scrollbar {
+  display: none;
+}
+/* the Group by control is one strip item, never wrapped inside */
+.rl-quick > .tgl {
+  flex: none;
+  flex-wrap: nowrap;
+}
+/* the control's tokens read the bar's ONE control height here (M3):
+ * Sort, Category and Override stand --tor-control-h, so the Group by
+ * chip and its add button stand with them — and their .tor-hit bands
+ * then reach the 44px coarse floor through the strip's own padding
+ * (at the primitive's 24px token height the band would clip at 36).
+ * The runs' and dashboards' defaults are untouched: this is the
+ * lane's own rule (unify-defects-runs-look, the fix round's floors
+ * finding) */
+.rl-quick :deep(.tgl-chip),
+.rl-quick :deep(.tgl-add) {
+  height: var(--tor-control-h);
+}
+/* and the chip carries the coarse 44 band itself (the lane's own
+ * .tor-hit grammar — the band rides the strip's own padding): the chip
+ * is the finger's target, the inner pick's own band would stop at the
+ * chip's box */
+@media (pointer: coarse) {
+  .rl-quick :deep(.tgl-chip) {
+    position: relative;
   }
-  .rl-quick[data-scroll='end'] {
-    mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+  .rl-quick :deep(.tgl-chip)::before {
+    content: '';
+    position: absolute;
+    /* 48px, two past the 44 floor each way: the neighbouring strips'
+     * bands claim the shared seam pixel, and the floor is "at least 44" */
+    inset: calc(50% - 24px) 0;
   }
-  .rl-quick[data-scroll='middle'] {
-    mask-image:
-      linear-gradient(to right, transparent 0, #fff 24px),
-      linear-gradient(to left, transparent 0, #fff 24px);
-    mask-composite: intersect;
-    -webkit-mask-composite: source-in;
+  /* the chip's remove button (the x): an ICON-ONLY SQUARE trigger whose
+   * own .tor-hit band is as wide as its ~22px box (the UI pre-review's
+   * F-P3) — the lane gives it the 44px square, the registry refresh's
+   * own rule */
+  .rl-quick :deep(.tgl-x) {
+    position: relative;
   }
+  .rl-quick :deep(.tgl-x)::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px);
+  }
+  /* R2 (the code pre-review): the chip's pick and remove stand as 44px
+   * boxes at coarse, as the add trigger already does — the band alone
+   * measured 39-42 in the chip's room. The rules ride .tor-hit, so the
+   * mutant that drops it shrinks the boxes and the floors pin reds */
+  .rl-quick :deep(.tgl-pick.tor-hit),
+  .rl-quick :deep(.tgl-x.tor-hit) {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+.rl-quick[data-scroll='start'] {
+  /* the EDGE LAW (listsMobile §2.3): 'start' = more sits RIGHT */
+  mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+}
+.rl-quick[data-scroll='end'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+}
+.rl-quick[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 24px),
+    linear-gradient(to left, transparent 0, #fff 24px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
 }
 .rl-bulk {
   flex: none;
   display: inline-flex;
   align-items: center;
+}
+/* "All shown": the select-all in the Select mode's bar, its word beside
+ * the box (the bar's own text size and colour) */
+.bulk-all-label {
+  gap: var(--tor-space-1-5);
+  cursor: pointer;
 }
 @media (pointer: coarse), (max-width: 640px) {
   /* the select-all's LABEL is the target: .tor-hit-box extends the 44px
@@ -2514,54 +2633,54 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 /* the STATUS CHIP row (U1): the report's rp-statusrow grammar — label +
  * FILLED count badge, the badge carries the status tone (no dot beside
  * the label), multi-select with the accent band ON per chip.
- * THE FADE LAW (fix-report-overview): desktop WRAPS (every chip
- * reachable — the owner's "transition to transparent" report); the
- * touch-scroll strip + fades live under (pointer: coarse) or ≤640 */
+ * ONE LINE at every tier (openspec unify-defects-runs-look, design 4):
+ * the touch strip everywhere, its fades only while it can scroll (the
+ * owner's fade law, as the quick row's), the wheel sideways on a fine
+ * pointer; the snap stays a touch-tier property */
 .chiprow {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  scroll-padding-right: 20px;
+  /* M3/M4 (unify-defects-runs-anatomy): the quick row's hit padding —
+   * the 44px pseudo of a .tor-hit chip reaches past the chip, and an
+   * overflow scroller clips it, so the strip owns that reach as
+   * padding (cancelled by the negative margin: no layout). Exactly the
+   * reach of a 32px control (the quick row's rule, above) */
+  padding-block: calc((44px - var(--tor-control-h)) / 2);
+  margin-block: calc((var(--tor-control-h) - 44px) / 2);
 }
 @media (pointer: coarse), (max-width: 640px) {
   .chiprow {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    scroll-padding-right: 20px;
-    /* M3/M4 (unify-defects-runs-anatomy): the quick row's hit padding —
-     * the 44px pseudo of a .tor-hit chip reaches past the chip, and an
-     * overflow scroller clips it, so the strip owns that reach as
-     * padding (cancelled by the negative margin: no layout). Exactly the
-     * reach of a 32px control (the quick row's rule, above) */
-    padding-block: calc((44px - var(--tor-control-h)) / 2);
-    margin-block: calc((var(--tor-control-h) - 44px) / 2);
-  }
-  .chiprow::-webkit-scrollbar {
-    display: none;
   }
   .chiprow > * {
     scroll-snap-align: start;
   }
-  .chiprow[data-scroll='start'] {
-    /* the EDGE LAW (see .rl-quick above): 'start' fades the RIGHT
-     * edge — the edge that holds the off-screen chips */
-    mask-image: linear-gradient(to left, transparent 0, #fff 20px);
-  }
-  .chiprow[data-scroll='end'] {
-    mask-image: linear-gradient(to right, transparent 0, #fff 20px);
-  }
-  .chiprow[data-scroll='middle'] {
-    mask-image:
-      linear-gradient(to right, transparent 0, #fff 20px),
-      linear-gradient(to left, transparent 0, #fff 20px);
-    mask-composite: intersect;
-    -webkit-mask-composite: source-in;
-  }
+}
+.chiprow::-webkit-scrollbar {
+  display: none;
+}
+.chiprow[data-scroll='start'] {
+  /* the EDGE LAW (see .rl-quick above): 'start' fades the RIGHT
+   * edge — the edge that holds the off-screen chips */
+  mask-image: linear-gradient(to left, transparent 0, #fff 20px);
+}
+.chiprow[data-scroll='end'] {
+  mask-image: linear-gradient(to right, transparent 0, #fff 20px);
+}
+.chiprow[data-scroll='middle'] {
+  mask-image:
+    linear-gradient(to right, transparent 0, #fff 20px),
+    linear-gradient(to left, transparent 0, #fff 20px);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
 }
 .chipbtn {
   position: relative;
@@ -2589,8 +2708,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
     min-width: 44px;
   }
 }
-/* a chip never shrinks below its words: the strip scrolls (touch, 640
- * and below) or wraps (a fine pointer) instead */
+/* a chip never shrinks below its words: the strip scrolls instead */
 .chipbtn {
   flex: none;
 }
@@ -2688,7 +2806,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 }
 
 /* ── R7's rail and its buttons RETIRED (unify-defects-runs-anatomy, D9):
- *    the Group by control is .groupctl in the quick slot (above) ── */
+ *    the Group by control is TorGroupLevels in the quick slot (above) ── */
 /* ── D15: the GROUP ROW on TorListRow (one line at every tier; the
  *    primitive owns the box, the hover and the height). The toggle is
  *    the treeitem's activation target: the chevron and the label, the
@@ -2696,6 +2814,31 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
  *    secondary) ── */
 .group-row {
   font-weight: 500;
+}
+/* THE ROW'S BOUNDARY (openspec unify-defects-runs-look, design 2): the
+ * group row wears `separated` and the SAME block inset the defect rows
+ * read (one mechanism on both rows, else a group row meets its first
+ * child at about 6px). The reference's rule: an OPEN group's first row
+ * wears no top hairline (`.ghead-li.open + .tor-list-row`), the header
+ * above it is its boundary; a collapsed header keeps its hairline to
+ * the next group */
+.tor-list-row.group-row {
+  padding-block: var(--tor-space-1);
+}
+.reg-list .group-row[aria-expanded='true'] + .tor-list-row.tor-list-row-sep {
+  border-top: 0;
+}
+/* THE SUBGROUP'S INDENT (N12): one step per depth below 1, as the
+ * reference's `indentNarrow` steps every depth (16px a depth), read through
+ * the registry's --tor-reg-depth (a level-1 group sits at the inset); the
+ * compact tier's zero indent (D17) holds at every depth */
+.tor-list-row.group-row {
+  padding-left: calc(var(--tor-space-2) + var(--tor-reg-depth, 0) * 16px);
+}
+@media (max-width: 640px) {
+  .tor-list-row.group-row {
+    padding-left: var(--tor-space-2);
+  }
 }
 .ghead-toggle {
   display: inline-flex;

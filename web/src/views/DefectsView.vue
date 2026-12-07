@@ -1106,6 +1106,19 @@ function focusRow(i: number) {
 }
 
 function moveCursor(delta: 1 | -1) {
+  // THE WALK FOLLOWS THE EYE (openspec unify-defects-runs-look, design 5):
+  // under a grouping the list renders a tree, so j/k step through the rows
+  // in the order the list SHOWS them (a collapsed group's rows are not on
+  // screen); with no grouping, or a cursor off the rendered rows, the walk
+  // is the flat list's, as before
+  const shown = groupBy.value ? (registryLane.value?.renderedRowIds?.() ?? []) : []
+  const at = shown.indexOf(cursorId.value)
+  if (shown.length && at >= 0) {
+    const id = shown[Math.min(shown.length - 1, Math.max(0, at + delta))]!
+    const i = rows.value.findIndex((r) => r.id === id)
+    if (i >= 0) focusRow(i)
+    return
+  }
   const next = Math.min(rows.value.length - 1, Math.max(0, cursorIndex.value + delta))
   focusRow(next)
 }

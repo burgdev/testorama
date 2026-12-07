@@ -239,3 +239,28 @@ describe('TorPaneHeader: the coarse top room (unify-defects-runs-anatomy P6)', (
     expect(block).toMatch(/padding-top:\s*var\(--tor-space-1-5\)/)
   })
 })
+
+describe('TorPaneHeader: the size (unify-defects-runs-look, Q1 (a), RULED 2026-12-07; the primitive half of pin P3)', () => {
+  it('`size="xl"` at level 1 wears the page h1\'s class; the default and level 2 do not', async () => {
+    const xl = await mountHeader({ props: { title: 'Defects', level: 1, size: 'xl' } })
+    expect(xl.get('h1').classes()).toContain('tor-pane-header-title-xl')
+    const md = await mountHeader({ props: { title: 'Defects', level: 1 } })
+    expect(md.get('h1').classes()).not.toContain('tor-pane-header-title-xl')
+    const l2 = await mountHeader({ props: { title: 'Topic', level: 2, size: 'xl' } })
+    expect(l2.get('h2').classes(), 'an h2 is never larger than the level-1 title').not.toContain('tor-pane-header-title-xl')
+  })
+
+  it('the xl rule reads the page h1\'s tokens, one line with an ellipsis', () => {
+    const body = /\.tor-pane-header-title\.tor-pane-header-title-xl\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(body).toContain('font-size: var(--tor-text-xl)')
+    expect(body).toContain('letter-spacing: var(--tor-tracking-tight)')
+    expect(body).toContain('white-space: nowrap')
+    expect(body).toContain('text-overflow: ellipsis')
+  })
+
+  it('an empty title renders no title element: the count line still renders', async () => {
+    const w = await mountHeader({ props: { title: '', level: 1, size: 'xl', count: { n: 2, noun: 'defect' } } })
+    expect(w.find('h1').exists()).toBe(false)
+    expect(w.get('[data-testid="tor-pane-header-count"]').text()).toBe('2 defects')
+  })
+})

@@ -35,7 +35,6 @@ vi.mock('vue-router', () => ({
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 const ResultsTreeSidebar = (await import('@/components/report/ResultsTreeSidebar.vue')).default
-const CasesView = (await import('@/views/CasesView.vue')).default
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -71,14 +70,6 @@ describe('the caret rotation box (B1)', () => {
     w.unmount()
   })
 
-  it('the cases grouping caret: closed and open', async () => {
-    const w = mount(CasesView, { attachTo: document.body })
-    await flushPromises()
-    const btn = w.find('[data-testid="cases-grouping"]')
-    expectRealBox(btn.find('.groupsel-caret').element, false)
-    await btn.trigger('click')
-    await flushPromises()
-    expectRealBox(btn.find('.groupsel-caret').element, true)
-    w.unmount()
-  })
+  // the cases grouping caret RETIRED (unify-defects-runs-look 3.3): the hand
+  // control is TorGroupLevels — the primitive has no caret to rotate
 })

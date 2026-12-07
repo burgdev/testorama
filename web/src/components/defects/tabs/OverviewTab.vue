@@ -396,7 +396,7 @@ const mutesSummary = computed(() => {
           >{{ lastFound.row.caseName || shortId('result', lastFound.row.resultId) }}</router-link>
           in
           <router-link
-            class="ov-link ov-mono"
+            class="ov-link ov-mono tor-hit"
             :to="lastFound.runLink"
             :title="`open the test run (${lastFound.row.testrunId})`"
           >{{ lastFound.short }}</router-link><span
@@ -491,7 +491,7 @@ const mutesSummary = computed(() => {
             >{{ created.row.caseName || shortId('result', created.row.resultId) }}</router-link>
             <span> in </span>
             <router-link
-              class="ov-link ov-mono"
+              class="ov-link ov-mono tor-hit"
               :to="created.runLink"
               :title="`open the test run (${created.row.testrunId})`"
             >{{ created.short }}</router-link>
@@ -519,7 +519,7 @@ const mutesSummary = computed(() => {
             >{{ lastFound.row.caseName || shortId('result', lastFound.row.resultId) }}</router-link>
             <span> in </span>
             <router-link
-              class="ov-link ov-mono"
+              class="ov-link ov-mono tor-hit"
               :to="lastFound.runLink"
               :title="`open the test run (${lastFound.row.testrunId})`"
             >{{ lastFound.short }}</router-link>
@@ -1023,5 +1023,21 @@ const mutesSummary = computed(() => {
   margin: var(--tor-space-4) 0 0;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
+}
+/* R3/R4 (the code pre-review): the run links are INLINE-BLOCK — a
+ * wrapped inline link's .tor-hit band spans the union of its fragments
+ * (under the error card's Copy button through the 8px seam: the later
+ * sibling's band won 3.6px of the link's floor at 390/820), and a
+ * hyphen-wrapped fragment pair put the box's centre between fragments
+ * (the probe read 0). One box per link: the band matches the visible
+ * link, and at a coarse pointer the box itself stands at the 44px floor
+ * (the rail's Created from measured 26-28 tall) */
+.ov-link.ov-mono {
+  display: inline-block;
+}
+@media (pointer: coarse) {
+  .ov-link.ov-mono {
+    min-height: 44px;
+  }
 }
 </style>

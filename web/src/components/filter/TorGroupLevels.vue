@@ -49,6 +49,19 @@
  *
  * The URL state is the HOST's: this control emits the whole grammar
  * ('' = no levels); it never reads or writes the route.
+ *
+ * A HOST VOCABULARY (openspec unify-defects-runs-look, design 5, Q2): a
+ * surface whose dimensions are not run dimensions (Defects: Status,
+ * Category, Test case) passes them as `groups` (a `PickerGroup[]`) and its
+ * own ceiling as `maxLevels` (default MAX_GROUP_LEVELS, 3). On a host
+ * vocabulary the control reads no run registry: the pickers list the
+ * dimensions and "No grouping" alone (no Favorites, Recent or Templates),
+ * the add button renders only UNDER the ceiling (no gallery at it), no
+ * grouping preset is fetched and no `grouping_recent` entry is written
+ * (those are run groupings'). THE COMPACT TIER on a host vocabulary keeps
+ * its None chip and drops the add button's word alone ("Group by: [None]
+ * [+]": the value stays visible in a narrow pane). No caller's default
+ * moves: with `groups` absent the control is what it was.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { loadFieldRegistries, type FieldRegistries, type FilterContext, type PickerGroup } from '@/lib/filterContexts'
@@ -82,16 +95,32 @@ const props = withDefaults(
     word?: string
     /** starred groupings as quick chips after the levels (1024 up) */
     quickChips?: boolean
+    /** the HOST'S dimension vocabulary (Defects, Cases); absent, the
+     *  context's run dimensions (`groupDims`) */
+    groups?: PickerGroup[]
+    /** the surface's ceiling (default MAX_GROUP_LEVELS) */
+    maxLevels?: number
   }>(),
-  { context: 'testruns', project: '', testid: 'group-levels', compact: false, word: 'Group by:', quickChips: true },
+  {
+    context: 'testruns',
+    project: '',
+    testid: 'group-levels',
+    compact: false,
+    word: 'Group by:',
+    quickChips: true,
+    groups: undefined,
+    maxLevels: MAX_GROUP_LEVELS,
+  },
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 // ── the registries: the dimension labels ───────────────────────────────
 const registries = ref<FieldRegistries>({ labelKinds: [], propertyKeys: [] })
-const groups = computed<PickerGroup[]>(() => groupDims(props.context, registries.value))
+/** a host vocabulary reads no run registry, no preset, no Recent */
+const hostVocab = computed(() => props.groups !== undefined)
+const dims = computed<PickerGroup[]>(() => props.groups ?? groupDims(props.context, registries.value))
 onMounted(async () => {
-  if (!props.project) return
+  if (!props.project || hostVocab.value) return
   try {
     registries.value = await loadFieldRegistries(props.project)
   } catch {
@@ -101,10 +130,11 @@ onMounted(async () => {
 
 // ── the levels ──────────────────────────────────────────────────────────
 const levels = computed<string[]>(() => parseLevels(props.modelValue))
-const atMax = computed(() => levels.value.length >= MAX_GROUP_LEVELS)
-const dimName = (key: string): string => dimLabel(groups.value, key)
+const atMax = computed(() => levels.value.length >= props.maxLevels)
+const dimName = (key: string): string => dimLabel(dims.value, key)
 
 function write(next: string[]) {
+  refocusIdx = null // a pending index from a write the host refused dies at the next write
   emit('update:modelValue', serializeLevels(next))
 }
 
@@ -119,6 +149,30 @@ function write(next: string[]) {
  *  N1: the F16 rewrite filtered nothing out for a fresh pick and
  *  spliced it IN, one level becoming two, three becoming four).
  *  "No grouping" removes the level. */
+/** THE REPLACE COMMIT'S FOCUS (the UI pre-review's F2): a replace
+ *  commit re-renders the levels list, so the picker's own trigger is a
+ *  DEAD node and its focus return drops to body (the add path's trigger
+ *  survives and holds — its return works). The chip's re-picked pick
+ *  button is the focus's home: same chip when it survives, the last
+ *  chip when a removal shrank the list, the add button at None. The
+ *  focus lands AFTER the levels change (the move's own pattern below):
+ *  a route-driven host (Cases: `?view=tree`) re-renders a tick LATER
+ *  than the emit, and at its ceiling its add button mounts only then. */
+let refocusIdx: number | null = null
+function refocusChip(i: number) {
+  refocusIdx = i
+}
+watch(levels, async () => {
+  if (refocusIdx === null) return
+  const i = refocusIdx
+  refocusIdx = null
+  await nextTick()
+  const root = document.querySelector<HTMLElement>(`[data-testid="${props.testid}"]`)
+  const at = (idx: number) => root?.querySelector<HTMLElement>(`[data-testid="${props.testid}-${idx}"]`)
+  const add = root?.querySelector<HTMLElement>(`[data-testid="${props.testid}-add"]`)
+  ;(at(i) ?? at(i - 1) ?? add ?? root)?.focus()
+})
+
 function onChipPick(i: number, value: string, source: 'dimension' | 'none' | 'gallery') {
   if (source === 'dimension') {
     if (levels.value.includes(value)) {
@@ -130,8 +184,10 @@ function onChipPick(i: number, value: string, source: 'dimension' | 'none' | 'ga
       next[i] = value // a FRESH dimension replaces the slot: the count unchanged
       write(next)
     }
+    refocusChip(i)
   } else if (source === 'none') {
     write(removeLevel(levels.value, i))
+    refocusChip(i - 1) // the level is gone: the chip before it, or the add at None
   }
 }
 
@@ -144,7 +200,14 @@ function onChipPick(i: number, value: string, source: 'dimension' | 'none' | 'ga
  *  (DashboardFilterBar's setGroupBy drops or empties the key; the
  *  builder's panel maps '' to no groupBy). */
 function onAdd(value: string, source: 'dimension' | 'none' | 'gallery') {
-  if (source === 'dimension') write(appendLevel(levels.value, value))
+  if (source === 'dimension') {
+    // the surface's ceiling: a dimension already listed MOVES to the end,
+    // a fresh one appends only under the ceiling (appendLevel refuses a
+    // fourth; a host ceiling under three refuses sooner)
+    const rest = levels.value.filter((l) => l !== value)
+    if (rest.length >= props.maxLevels) return
+    write(appendLevel(levels.value, value))
+  }
   else if (source === 'gallery') write(parseLevels(value))
   else write([])
 }
@@ -179,14 +242,17 @@ watch(levels, async () => {
 const recent = useGroupingRecent(() => props.project)
 watch(
   () => props.modelValue,
-  (v) => recent.remember(v),
+  (v) => {
+    // Recent is a RUN grouping's memory: a host vocabulary writes none
+    if (!hostVocab.value) recent.remember(v)
+  },
   { immediate: true },
 )
 
 // ── the starred quick chips (1024 up; at most three by position then name)
 const presets = ref<GroupingPreset[]>([])
 onMounted(async () => {
-  if (!props.project) return
+  if (!props.project || hostVocab.value) return
   try {
     const ctx = props.context === 'dashboard' ? 'dashboard' : 'testruns'
     const list = await fetchGroupingPresets(props.project, ctx)
@@ -232,7 +298,7 @@ function applyQuick(p: GroupingPreset) {
     <!-- zero levels: one chip reading "None", no x (the compact tier drops
          it) — the anatomy's copy law: the control reads "Group by: None" -->
     <span
-      v-if="!levels.length && !compact"
+      v-if="!levels.length && (!compact || hostVocab)"
       class="tgl-chip tgl-none"
       data-testid="group-levels-none"
     >None</span>
@@ -261,6 +327,7 @@ function applyQuick(p: GroupingPreset) {
           mode="replace"
           :context="context"
           :project="project"
+          :groups="groups"
           :testid="`${testid}-${i}`"
           @apply="(v: string, s: 'dimension' | 'none' | 'gallery') => onChipPick(i, v, s)"
         >
@@ -297,12 +364,14 @@ function applyQuick(p: GroupingPreset) {
          gallery's door ("Grouping gallery": the saved groupings and the
          star, no dimension row) -->
     <TorGroupByPicker
+      v-if="!hostVocab || !atMax"
       :model-value="''"
       mode="add"
       :levels="levels"
       :at-max="atMax"
       :context="context"
       :project="project"
+      :groups="groups"
       :testid="`${testid}-add`"
       @apply="onAdd"
     >

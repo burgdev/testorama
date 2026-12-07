@@ -197,8 +197,9 @@ export const FIXTURE_PAGER = {
 
 /** meta line fixtures (TorMetaLine): present, absent and falsy mixed */
 export type MetaItem = string | number | false | null | undefined
-export const FIXTURE_META: { full: MetaItem[]; holes: MetaItem[]; empty: MetaItem[] } = {
+export const FIXTURE_META: { full: MetaItem[]; holes: MetaItem[]; empty: MetaItem[]; long: MetaItem[] } = {
   full: ['api', 12, '2m ago'],
+  long: ['12 failed', '3 flaky', 'build 1042', 'nightly'],
   holes: [false, 'api', null, 12, undefined, '', '2m ago'],
   empty: [null, undefined, false, ''],
 }

@@ -2204,6 +2204,9 @@ const defectListRows = computed(() => {
 //    (useRegistryBulk) mounted with this surface's feeds ──────────
 const defectSelectedIds = ref(new Set<string>())
 const defectCursorId = ref('')
+// RPT-4 (unify-defects-runs-look, design 9, F1): the tab carries the
+// Select mode — the lane's own flag and events, as the page's does
+const defectSelecting = ref(false)
 function toggleDefectRowSel(row: UnifiedRow, on: boolean) {
   const next = new Set(defectSelectedIds.value)
   if (on) next.add(row.id)
@@ -4478,6 +4481,8 @@ const durationText = computed(() => {
               <RegistryLane
                 :project="project"
                 :rows="defectListRows"
+                :titled="false"
+                :selecting="defectSelecting"
                 :chips="defectChips"
                 :chip-counts="defectChipCounts"
                 :total-count="defectTotalCount"
@@ -4507,6 +4512,8 @@ const durationText = computed(() => {
                 @toggle-override="defectMatch = defectMatch === 'override' ? '' : 'override'"
                 @sort="toggleDefectSort"
                 @view="() => {}"
+                @select="defectSelecting = true"
+                @select-done="defectSelecting = false"
                 @toggle-row="toggleDefectRowSel"
                 @toggle-all="toggleDefectAll"
                 @bulk-transition="defectBulk.bulkTransition"

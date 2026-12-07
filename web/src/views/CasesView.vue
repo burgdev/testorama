@@ -59,6 +59,8 @@ import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import type { PickerGroup } from '@/lib/filterContexts'
+import { parseLevels } from '@/lib/groupDims'
 import TorSheet from '@/components/ui/TorSheet.vue'
 import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import CaseOverview from '@/components/case/CaseOverview.vue'
@@ -67,7 +69,7 @@ import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
 import CaseDetailView from '@/views/CaseDetailView.vue'
 import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
 import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
-import TorPopover from '@/components/ui/TorPopover.vue'
+import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
 import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
@@ -828,14 +830,41 @@ function share(c: CaseItem): number {
   return flakyShare(c)
 }
 
-// ── the grouping select (P1-4, the opus UX review): the run's own
-// 'Flat ▾' control — the tree-menu-btn pattern the report's sidebar
-// ships (the current pick + caret + menu), options Flat / By package
-const groupMenuOpen = ref(false)
-function setGrouping(v: 'flat' | 'tree') {
-  setTree(v === 'tree')
-  groupMenuOpen.value = false
+// ── THE ONE GROUP BY CONTROL (openspec unify-defects-runs-look, task 3.3,
+// Q2): TorGroupLevels on the surface's own dimension — Test case: Package,
+// the ceiling one level — mapping the levels grammar onto the view's OWN
+// URL law (?view=tree, which every deep link and pin keeps): zero levels
+// read the flat list, one level the package tree. The hand popover
+// (span.groupsel, its menu and groupMenuOpen) retires with it
+const CASE_GROUPS: PickerGroup[] = [
+  {
+    key: 'testcase',
+    label: 'Test case',
+    fields: [{ key: 'package', name: 'Package', kind: 'enum' }],
+  },
+]
+function onGroupLevels(v: string) {
+  setTree(parseLevels(v).length > 0)
 }
+
+/* THE COMPACT TIER (unify-defects-runs-look, design 5, N10; the UI
+ * pre-review's F1): the control's compact form (the None chip kept, the
+ * add button's WORD dropped alone) while the view's root is under 640px
+ * — MEASURED, as the registry's host does: at 390 and 360 the phone
+ * reads "Group by: None [+]", never the word */
+const casesCompact = ref(false)
+let casesRo: ResizeObserver | undefined
+onMounted(() => {
+  const node = splitEl.value
+  if (!node) return
+  casesCompact.value = node.clientWidth > 0 && node.clientWidth < 640
+  if (typeof ResizeObserver === 'undefined') return
+  casesRo = new ResizeObserver(() => {
+    casesCompact.value = node.clientWidth > 0 && node.clientWidth < 640
+  })
+  casesRo.observe(node)
+})
+onBeforeUnmount(() => casesRo?.disconnect())
 
 // ── the full-size rung (P1-5 → S5, §7.8 rung 5): the report's ⤢ verb.
 // A DIALOG FOR READING is the wrong rung (the RunGlobalsFold ruling):
@@ -926,6 +955,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   <section
     ref="splitEl"
     class="cases tor-type-v1"
+    data-testid="cases-view"
     :data-split="wide ? 'on' : undefined"
   >
     <!-- ── the LEFT pane: the tests, in the run view's anatomy ─────── -->
@@ -1062,95 +1092,21 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             >
               Clear
             </button>
-            <!-- THE GROUPING SELECT (P1-4): "Group by: Flat" / "Group by:
-                 By package" (design 5's form): the tree-menu-btn pattern
-                 the report's sidebar ships, a label + the current pick +
-                 a caret over a popover menu. It TRAILS the quick row,
-                 pinned at its right end beside Clear (the Board's own
-                 Group by sits at its bar's end too), so the chips keep
-                 the before's one line at the default split width; when
-                 it does not fit beside them ("By package" is the
-                 wider pick) it drops WHOLE to its own right-aligned
-                 line and the pills never split for it (the quick row
-                 wraps at every tier: the second fix round's P2-3); on
-                 a phone the chips scroll and this stays in reach -->
-            <span class="groupsel">
-              <span
-                class="groupsel-label"
-                aria-hidden="true"
-              >Group by:</span>
-              <TorPopover
-                v-model:open="groupMenuOpen"
-                kind="menu"
-                label="Group the list"
-                placement="bottom-start"
-              >
-                <template #trigger="{ props: tp }">
-                  <button
-                    v-bind="tp"
-                    type="button"
-                    class="groupsel-btn tor-hit"
-                    :aria-label="`Group by: ${tree ? 'By package' : 'Flat'}`"
-                    title="Group the list"
-                    data-testid="cases-grouping"
-                  >
-                    <span class="groupsel-value">{{ tree ? 'By package' : 'Flat' }}</span>
-                    <span
-                      class="groupsel-caret"
-                      :class="{ open: groupMenuOpen }"
-                      aria-hidden="true"
-                    >
-                      <TorIcon
-                        name="chevron-down"
-                        :size="12"
-                      />
-                    </span>
-                  </button>
-                </template>
-                <div class="groupsel-pop">
-                  <button
-                    type="button"
-                    class="groupsel-item"
-                    role="menuitem"
-                    :class="{ active: !tree }"
-                    data-testid="cases-group-flat"
-                    @click="setGrouping('flat')"
-                  >
-                    <TorIcon
-                      name="rows"
-                      :size="14"
-                      class="groupsel-item-icon"
-                    />
-                    <span class="groupsel-item-label">Flat</span>
-                    <span
-                      v-if="!tree"
-                      class="groupsel-check"
-                      aria-hidden="true"
-                    >✓</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="groupsel-item"
-                    role="menuitem"
-                    :class="{ active: tree }"
-                    data-testid="cases-group-package"
-                    @click="setGrouping('tree')"
-                  >
-                    <TorIcon
-                      name="sitemap"
-                      :size="14"
-                      class="groupsel-item-icon"
-                    />
-                    <span class="groupsel-item-label">By package</span>
-                    <span
-                      v-if="tree"
-                      class="groupsel-check"
-                      aria-hidden="true"
-                    >✓</span>
-                  </button>
-                </div>
-              </TorPopover>
-            </span>
+            <!-- THE ONE GROUP BY CONTROL (openspec unify-defects-runs-look,
+                 task 3.3, Q2): TorGroupLevels on the surface's own
+                 dimension (Test case: Package, the ceiling one level),
+                 the grammar mapped onto ?view=tree — zero levels the flat
+                 list, one level the package tree. The hand popover
+                 retires -->
+            <TorGroupLevels
+              :model-value="tree ? 'package' : ''"
+              :groups="CASE_GROUPS"
+              :max-levels="1"
+              :compact="casesCompact"
+              :quick-chips="false"
+              testid="cases-grouping"
+              @update:model-value="onGroupLevels"
+            />
           </template>
           <template #status>
             <!-- THE STATUS ROW IS THE GROUP (fix-report-overview §5.3):
@@ -1741,118 +1697,10 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
 }
-/* THE GROUPING SELECT (P1-4; add-ui-page-anatomy design 5): "Group
- * by: Flat" — a muted label, then the run's tree-menu family (the
- * current pick + caret over a popover menu, the house popover law).
- * It rides the filter bar's quick row at every tier, at the row's
- * right end (it trails the chips, so they keep their line at the
- * default split width), and never scrolls away on a phone (a mode
- * control, not a filter chip) */
-.groupsel {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--tor-space-1);
-  flex: none;
-  min-width: 0;
-  margin-left: auto;
-}
-.groupsel-label {
-  flex: none;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-  white-space: nowrap;
-}
-.groupsel-btn {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-1);
-  /* the control ladder's height (STYLEGUIDE "32 controls"; the fix
-   * round's P2-6: 30 was off it) and the ladder's first steps as the
-   * inset (the raw 6/8 went with it): at the default 368px pane the
-   * quick row keeps ONE line beside the sentence-case chips ("Failures"
-   * reads 85px where "failing" read 79: the three need 238, the area
-   * is 242; the bundled face makes the widths deterministic) */
-  min-height: var(--tor-control-h);
-  padding: 0 var(--tor-space-1-5) 0 var(--tor-space-1);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-.groupsel-btn:hover {
-  background: var(--color-control-bg-hover);
-}
-.groupsel-value {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.groupsel-caret {
-  /* a real box (the Allure icon root is display:contents — a rotation on it is dead) */
-  display: inline-flex;
-  flex: none;
-  /* the registry's chevron-down at the 12 rung (not a typed glyph) */
-  color: var(--color-text-muted);
-  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
-}
-.groupsel-caret.open {
-  transform: rotate(180deg);
-}
-/* fix-audit-cluster-3, finding 6 (the ghost anchor): this block was
- * the pre-TorPopover hand-rolled placement (position:absolute;
- * top:calc(100%+4px); right:0) — inside the teleported .tor-pop panel
- * it ripped itself out of the popover's box, leaving a 26×26
- * padding-only ghost aligned to the trigger while the menu landed
- * ~140px left / ~38px low against the teleport ancestor. TorPopover
- * owns surface + anchor now: this is plain content (the .tor-pop
- * panel paints bg/border/radius/shadow and pads it). */
-.groupsel-pop {
-  display: flex;
-  flex-direction: column;
-  min-width: 160px;
-}
-.groupsel-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  background: none;
-  border-radius: var(--tor-radius-control);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  text-align: left;
-  padding: 6px 10px;
-  cursor: pointer;
-}
-.groupsel-item:hover,
-.groupsel-item:focus-visible {
-  background: var(--color-control-bg-hover);
-}
-.groupsel-item.active {
-  color: var(--color-intent-primary-text);
-  background: var(--color-accent-bg-subtle);
-}
-.groupsel-item-icon {
-  flex: none;
-  color: var(--color-text-muted);
-}
-.groupsel-item.active .groupsel-item-icon {
-  color: var(--color-intent-primary-text);
-}
-.groupsel-item-label {
-  flex: 1;
-}
-.groupsel-check {
-  flex: none;
-  color: var(--color-intent-primary-text);
-}
+/* THE GROUPING SELECT retired (openspec unify-defects-runs-look, task 3.3):
+ * the hand popover (span.groupsel and its menu) is TorGroupLevels in the
+ * quick slot — cases-grouping — on the surface's own dimension. */
+
 .quiet-toggle {
   display: inline-flex;
   align-items: center;

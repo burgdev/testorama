@@ -58,13 +58,6 @@ describe('the sheet body floor + the scrim (findings 3-4)', () => {
 // ── findings 6-7: THE POPOVER ANCHORS ────────────────────────────────────
 
 describe('the popover anchors land on their triggers (findings 6-7)', () => {
-  it('CasesView: the grouping menu is TorPopover CONTENT — the hand-rolled absolute placement stays retired', () => {
-    const css = src('src/views/CasesView.vue')
-    const block = css.slice(css.indexOf('.groupsel-pop {'), css.indexOf('.groupsel-pop {') + 400)
-    expect(block).not.toContain('position: absolute')
-    expect(block).toMatch(/display:\s*flex;\s*flex-direction:\s*column/)
-  })
-
   it('HistoryKeyPicker: bottom-START (vueuc never demotes it — the panel lands under its own trigger at every width)', () => {
     expect(src('src/components/report/HistoryKeyPicker.vue')).toContain('placement="bottom-start"')
   })
@@ -149,13 +142,8 @@ describe('the tile budget (findings 9-10)', () => {
 // ── finding 11: THE 12PX FLOOR ───────────────────────────────────────────
 
 describe('the fn subtitles read the 12px floor (finding 11, L13)', () => {
-  it('CasesView: the row subtitle reads --tor-text-min; the caret is a TorIcon chevron-down at the 12px rung (no typed glyph)', () => {
+  it('CasesView: the row subtitle reads --tor-text-min (the grouping caret half retired with the hand control, unify-defects-runs-look 3.3)', () => {
     const css = src('src/views/CasesView.vue')
     expect(css).toMatch(/\.crow-sub\s*{[^}]*font-size:\s*var\(--tor-text-min\)/s)
-    // the caret: a wrapper span holding the registry's chevron-down at the 12 rung
-    expect(css).toMatch(/<span[^>]*class="groupsel-caret"[^>]*>\s*<TorIcon[^>]*name="chevron-down"[^>]*:size="12"[^>]*\/>\s*<\/span>/)
-    // ...and the wrapper never types a glyph below the floor
-    const wrap = css.match(/\.groupsel-caret\s*{([^}]*)}/s)?.[1] ?? ''
-    expect(wrap).not.toMatch(/font-size:\s*(?!var\(--tor-text-min\))/)
   })
 })

@@ -914,13 +914,13 @@ describe('P9: the registry walks its pages and says so (design 3, D18)', () => {
     // the first pages painted at once (the input-change posture)
     expect(rowIds(w2).length).toBe(25)
     const firstPaint = rowIds(w2)
-    expect(countLine(w2)).toBe('60 defects · 60 suggested · loading 25 of 60')
+    expect(countLine(w2)).toBe('60 defects · loading 25 of 60')
     expect(w2.find('[data-testid="registry-page-note"]').exists()).toBe(false)
     // page 2 lands in the staging area: the count moves, the rows do not
     expect(fx.heldCount()).toBe(1)
     fx.releaseNext().resolve(undefined)
     await flushPromises()
-    expect(countLine(w2)).toBe('60 defects · 60 suggested · loading 50 of 60')
+    expect(countLine(w2)).toBe('60 defects · loading 50 of 60')
     expect(rowIds(w2)).toEqual(firstPaint)
     // page 3: still staged
     fx.releaseNext().resolve(undefined)
@@ -930,7 +930,7 @@ describe('P9: the registry walks its pages and says so (design 3, D18)', () => {
     await flushPromises()
     const ids = rowIds(w2)
     expect(ids.length).toBe(60)
-    expect(countLine(w2)).toBe('60 defects · 60 suggested')
+    expect(countLine(w2)).toBe('60 defects')
     expect(w2.find('[data-testid="registry-walk-note"]').exists()).toBe(false)
     // one request per page in flight per source: offsets 25 then 50, never two at once
     expect(fx.offsetCalls().map((c) => c.params.offset)).toEqual([25, 50])
@@ -954,18 +954,18 @@ describe('P9: the registry walks its pages and says so (design 3, D18)', () => {
     await flushPromises()
     // nothing superseded the walk: the true-up took no token and fetched nothing yet
     expect(firstPageCalls()).toEqual([])
-    expect(countLine(w)).toBe('60 defects · 60 suggested · loading 25 of 60')
+    expect(countLine(w)).toBe('60 defects · loading 25 of 60')
     // the held page lands, then the next, then the walk settles and lands
     fx.releaseNext().resolve(undefined)
     await flushPromises()
-    expect(countLine(w)).toBe('60 defects · 60 suggested · loading 50 of 60')
+    expect(countLine(w)).toBe('60 defects · loading 50 of 60')
     expect(fx.heldCount()).toBe(1)
     fx.releaseNext().resolve(undefined)
     await flushPromises()
     fx.holdPages(false)
     await flushPromises()
     expect(rowIds(w).length).toBe(60)
-    expect(countLine(w)).toBe('60 defects · 60 suggested')
+    expect(countLine(w)).toBe('60 defects')
     expect(w.find('[data-testid="registry-walk-note"]').exists()).toBe(false)
     // the re-armed true-up ran ONCE, after the landing: eight first-page
     // requests (the five row feeds and the three count fetches); the only
@@ -996,7 +996,7 @@ describe('P9: the registry walks its pages and says so (design 3, D18)', () => {
     fx.releaseNext().resolve(undefined)
     await flushPromises()
     expect(rowIds(w).length).toBe(60)
-    expect(countLine(w)).toBe('60 defects · 60 suggested')
+    expect(countLine(w)).toBe('60 defects')
     expect(w.find('[data-testid="registry-walk-note"]').exists()).toBe(false)
     expect(firstPageCalls().length).toBe(8)
     expect(fx.offsetCalls().map((c) => c.params.offset)).toEqual([25, 50])
@@ -1022,14 +1022,14 @@ describe('P9: the registry walks its pages and says so (design 3, D18)', () => {
     // feed takes no q (the client pass narrows it), so the search still
     // walks the queue: one match so far, and the walk's fact on the line
     expect(rowIds(w)).toEqual(['sug-000'])
-    expect(countLine(w)).toBe('60 defects · 60 suggested · loading 25 of 60')
+    expect(countLine(w)).toBe('60 defects · loading 25 of 60')
     // two pages are out: the older walk's and the search's own
     expect(fx.heldCount()).toBe(2)
     // the OLDER walk's page arrives late: dropped (the token), nothing changes
     fx.releaseNext().resolve(undefined)
     await flushPromises()
     expect(rowIds(w)).toEqual(['sug-000'])
-    expect(countLine(w)).toBe('60 defects · 60 suggested · loading 25 of 60')
+    expect(countLine(w)).toBe('60 defects · loading 25 of 60')
     // the search's own pages land: the walked queue, narrowed by the
     // client pass to the one match; no stale row ever rendered
     fx.releaseNext().resolve(undefined)
@@ -1037,7 +1037,7 @@ describe('P9: the registry walks its pages and says so (design 3, D18)', () => {
     fx.releaseNext().resolve(undefined)
     await flushPromises()
     expect(rowIds(w)).toEqual(['sug-000'])
-    expect(countLine(w)).toBe('60 defects · 60 suggested')
+    expect(countLine(w)).toBe('60 defects')
     w.unmount()
   })
 
@@ -1084,7 +1084,7 @@ describe('P9: the registry walks its pages and says so (design 3, D18)', () => {
     // list with the pointer clear: it lands)
     expect(rowIds(w)).toContain('sug-new')
     expect(rowIds(w).length).toBe(61)
-    expect(countLine(w)).toBe('61 defects · 61 suggested')
+    expect(countLine(w)).toBe('61 defects')
     w.unmount()
   })
 
@@ -1098,7 +1098,7 @@ describe('P9: the registry walks its pages and says so (design 3, D18)', () => {
     const note = w.find('[data-testid="registry-walk-note"]')
     expect(note.exists()).toBe(true)
     expect(note.text()).toContain('Could not load every defect.')
-    expect(countLine(w)).toBe('60 defects · 60 suggested')
+    expect(countLine(w)).toBe('60 defects')
     expect(w.find('[data-testid="registry-page-note"]').exists()).toBe(false)
     // Retry: the load runs again and completes
     await w.find('[data-testid="registry-walk-retry"]').trigger('click')
@@ -1118,16 +1118,16 @@ const settleFade = async () => {
 const ruleFor = (css: string, needle: string) => rules(css).filter((r) => r.selector.includes(needle))
 
 describe('the head beside the reference (design 2: D3 to D8, Q2)', () => {
-  it("the count line reads \"8 defects · 2 open · 1 closed · 4 suggested · 1 muted\" flat and appends \"in N groups\" grouped", async () => {
+  it("the count line reads \"8 defects\" flat and appends \"in N groups\" grouped, never a lane count (unify-defects-runs-look, P4 replaces the breakdown pin)", async () => {
     // TorMetaLine renders the separators as their own hidden spans: the
     // words are compared with the separators spaced out
     const lineOf = (w: Awaited<ReturnType<typeof mountDefects>>) =>
       w.find('[data-testid="tor-pane-header-count"]').text().replace(/\s*·\s*/g, ' · ').trim()
     const w = await mountDefects()
-    expect(lineOf(w)).toBe('8 defects · 2 open · 1 closed · 4 suggested · 1 muted')
+    expect(lineOf(w)).toBe('8 defects')
     w.unmount()
     const w2 = await mountDefects({ group_by: 'status' })
-    expect(lineOf(w2)).toBe('8 defects · 2 open · 1 closed · 4 suggested · 1 muted · in 5 groups')
+    expect(lineOf(w2)).toBe('8 defects · in 5 groups')
     w2.unmount()
   })
 
@@ -1175,7 +1175,7 @@ describe('the head beside the reference (design 2: D3 to D8, Q2)', () => {
     // never icon-only: the text is the control's own text node
     expect(btn.find('.sortctl-text').text()).toBe('Sort: Updated')
     const css = styleOf(src('components/defects/RegistryLane.vue'))
-    const ctl = rules(css).find((r) => r.selector === '.groupctl,\n.sortctl' || /^\.groupctl,\s*\.sortctl$/.test(r.selector))
+    const ctl = rules(css).find((r) => r.selector === '.sortctl')
     expect(ctl, 'the List\'s .sortctl grammar').toBeDefined()
     expect(ctl!.body).toContain('height: var(--tor-control-h)')
     expect(css).not.toMatch(/(^|\n)\.sortbtn\s*\{/)
@@ -1326,7 +1326,7 @@ describe('P2: the group rows (design 2, D15 to D17)', () => {
     expect(tmpl).not.toMatch(/<li\b[^>]*class="group"/)
     expect(tmpl).not.toContain('group-pill')
     expect(tmpl).toContain('class="group-row"')
-    expect(tmpl).toContain(':aria-controls="groupControls(g)"')
+    expect(tmpl).toContain(':aria-controls="groupControls(it.g)"')
   })
 
   it('a child row indents through a rule the compact tier releases (D17): no inline padding; the 640 media sets it to the row inset', () => {
@@ -1340,7 +1340,7 @@ describe('P2: the group rows (design 2, D15 to D17)', () => {
     for (const r of compact) expect(r.body).toContain('padding-left: var(--tor-space-2)')
     const wide = rules(css).filter((r) => !r.selector.startsWith('@media') && r.selector.includes('.reg-row.child'))
     expect(wide.length).toBeGreaterThan(0)
-    for (const r of wide) expect(r.body).toContain('var(--tor-reg-depth) * 30px')
+    for (const r of wide) expect(r.body).toContain('(var(--tor-reg-depth) - 1) * 16px')
   })
 })
 
@@ -1355,38 +1355,48 @@ function replacedQuery(): Record<string, string> {
 function allReplacedQueries(): Record<string, string>[] {
   return vueRouterMock.replace.mock.calls.map((c) => (c[0] as { query?: Record<string, string> }).query ?? {})
 }
-const item = (v: string) => document.querySelector<HTMLElement>(`[data-testid="registry-group-${v}"]`)
+/** the Group by control (openspec unify-defects-runs-look, Q2: the shared
+ *  TorGroupLevels on the registry's own dimensions; P7 replaces PAR-D's P3
+ *  hand-popover pins by name): its root, its accessible name, and a pick
+ *  through a level chip's picker (`registry-group-<i>`) or the add picker
+ *  (`registry-group-add`); the field rows are `<picker testid>-field-<key>`
+ *  and "No grouping" is `-field-` */
+const groupRoot = (w: { find: (s: string) => { attributes: (n: string) => string | undefined } }) => w.find('[data-testid="registry-group"]')
+const groupName = (w: Parameters<typeof groupRoot>[0]) => groupRoot(w).attributes('aria-label')
 
-/** open the control's menu and pick a key; the panel's 120ms exit fade
- *  is waited out (a trigger click inside it is the engine's retake) */
-async function pick(w: ReturnType<typeof mount>, v: string) {
-  await w.find('[data-testid="registry-group"]').trigger('click')
+/** open a picker and pick a key (or '' = No grouping); the panel's 120ms
+ *  exit fade is waited out (a trigger click inside it is the engine's retake) */
+async function pick(w: ReturnType<typeof mount>, picker: 'add' | number, key: string) {
+  const id = picker === 'add' ? 'registry-group-add' : `registry-group-${picker}`
+  await w.find(`[data-testid="${id}"]`).trigger('click')
   await flushPromises()
-  const el = item(v)
-  if (!el) throw new Error(`group item ${v} not open`)
+  const el = document.querySelector<HTMLElement>(`[data-testid="${id}-field-${key}"]`)
+  if (!el) throw new Error(`group field ${id}-field-${key} not open`)
   el.click()
   await flushPromises()
   await new Promise((r) => setTimeout(r, 180))
   await flushPromises()
 }
 
-describe('P3: the Group by control rides the quick slot and the URL (design 2, D9)', () => {
+describe('P3/P7: the Group by control rides the quick slot and the URL (unify-defects-runs-look, Q2)', () => {
   it('the control sits in the filter bar\'s quick row (never the search row, never the scroller) and reads "Group by: None"', async () => {
     const w = await mountDefects()
     const ctl = w.find('.tor-filter-bar-quick [data-testid="registry-group"]')
     expect(ctl.exists()).toBe(true)
+    expect(ctl.attributes('role')).toBe('group')
     expect(w.find('.tor-filter-bar-search [data-testid="registry-group"]').exists()).toBe(false)
     expect(w.find('.lane-scroll [data-testid="registry-group"]').exists()).toBe(false)
-    expect(ctl.text()).toBe('Group by: None')
-    expect(ctl.classes()).toContain('tor-hit')
+    expect(groupName(w)).toBe('Group by: None')
+    expect(w.find('[data-testid="group-levels-none"]').text()).toBe('None')
     expect(w.find('[data-testid="registry-group-rail"]').exists()).toBe(false)
+    expect(w.find('button.groupctl').exists()).toBe(false) // the hand popover is retired
     w.unmount()
   })
 
   it('?group_by=status renders grouped on arrival and survives a reload: the key is never written away', async () => {
     routeQuery = { group_by: 'status' }
     const w = await mountDefects()
-    expect(w.find('[data-testid="registry-group"]').text()).toBe('Group by: Status')
+    expect(groupName(w)).toBe('Group by: Status')
     expect(w.findAll('[data-testid="registry-list"] > [role="treeitem"][data-group]').length).toBeGreaterThan(0)
     expect(w.find('[data-testid="registry-chips"]').exists()).toBe(false) // one control per dimension
     // nothing the page wrote dropped the key (the URL still carries it)
@@ -1396,42 +1406,73 @@ describe('P3: the Group by control rides the quick slot and the URL (design 2, D
     const last = allReplacedQueries().at(-1)
     routeQuery = { ...last, group_by: 'status' }
     const w2 = await mountDefects()
-    expect(w2.find('[data-testid="registry-group"]').text()).toBe('Group by: Status')
+    expect(groupName(w2)).toBe('Group by: Status')
     expect(w2.findAll('[data-testid="registry-list"] > [role="treeitem"][data-group]').length).toBeGreaterThan(0)
     w2.unmount()
   })
 
-  it('an unknown value reads None and renders the ungrouped list; session storage holds no grouping key', async () => {
-    routeQuery = { group_by: 'branch' }
+  it('?group_by=status,category survives a reload with the chips "Status › Category"; an unknown key reads None', async () => {
+    routeQuery = { group_by: 'status,category' }
     const w = await mountDefects()
-    expect(w.find('[data-testid="registry-group"]').text()).toBe('Group by: None')
-    expect(w.findAll('[data-testid="registry-list"] > [role="treeitem"][data-group]').length).toBe(0)
-    expect(sessionStorage.getItem('tor.defects.groupBy:p1')).toBeNull()
+    expect(groupName(w)).toBe('Group by: Status › Category')
+    expect(w.findAll('.tgl-pick').map((b) => b.text())).toEqual(['Status', 'Category'])
     w.unmount()
+    routeQuery = { group_by: 'branch' }
+    const w2 = await mountDefects()
+    expect(groupName(w2)).toBe('Group by: None')
+    expect(w2.findAll('[data-testid="registry-list"] > [role="treeitem"][data-group]').length).toBe(0)
+    expect(sessionStorage.getItem('tor.defects.groupBy:p1')).toBeNull()
+    w2.unmount()
   })
 
-  it('a pick writes no session key, and a key pre-seeded with another grouping is neither read nor kept', async () => {
+  it('a pick writes the URL and no session key; a key pre-seeded with another grouping is neither read nor kept', async () => {
     sessionStorage.setItem('tor.defects.groupBy:p1', 'status')
     const w = await mountDefects()
     // not READ: the pre-seeded status grouping does not apply
-    expect(w.find('[data-testid="registry-group"]').text()).toBe('Group by: None')
+    expect(groupName(w)).toBe('Group by: None')
     expect(w.findAll('[data-testid="registry-list"] > [role="treeitem"][data-group]').length).toBe(0)
-    await pick(w, 'category')
-    expect(w.find('[data-testid="registry-group"]').text()).toBe('Group by: Category')
+    await pick(w, 'add', 'category')
+    expect(groupName(w)).toBe('Group by: Category')
     expect(replacedQuery().group_by).toBe('category')
     // not KEPT: the lane leaves the stale key exactly as it found it
     expect(sessionStorage.getItem('tor.defects.groupBy:p1')).toBe('status')
-    await pick(w, 'none')
+    await w.find('[data-testid="registry-group-remove-0"]').trigger('click')
+    await flushPromises()
     expect(replacedQuery().group_by).toBeUndefined()
     expect(sessionStorage.getItem('tor.defects.groupBy:p1')).toBe('status')
     w.unmount()
   })
 
+  it('the pickers list Status, Category, Test case and "No grouping" alone: no run dimension, no Favorites, Recent or Templates, no preset fetch, no Recent write; a third level is offered, a fourth is not', async () => {
+    const w = await mountDefects()
+    await w.find('[data-testid="registry-group-add"]').trigger('click')
+    await flushPromises()
+    const names = [...document.querySelectorAll('[data-testid="registry-group-add-list"] .tgp-name')].map((n) => n.textContent)
+    expect(names).toEqual(['No grouping', 'Status', 'Category', 'Test case'])
+    expect(document.querySelector('[data-testid="registry-group-add-gallery"]')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Favorites|Recent|Templates|verdict|build/i)
+    document.querySelector<HTMLElement>('[data-testid="registry-group-add-field-status"]')!.click()
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 180))
+    await pick(w, 'add', 'category')
+    expect(groupName(w)).toBe('Group by: Status › Category')
+    expect(w.find('[data-testid="registry-group-add"]').exists()).toBe(true) // a third is offered
+    await pick(w, 'add', 'case')
+    expect(groupName(w)).toBe('Group by: Status › Category › Test case')
+    expect(replacedQuery().group_by).toBe('status,category,case')
+    expect(w.find('[data-testid="registry-group-add"]').exists()).toBe(false) // a fourth is not
+    // a RUN grouping's memory: no preset read, no grouping_recent write
+    const paths = calls.map((c) => `${c.path}`)
+    expect(paths.some((x) => x.includes('/grouping-presets'))).toBe(false)
+    expect(apiMock.mock.calls.some((c) => (c[1] as { method?: string } | undefined)?.method === 'PUT' && String(c[0]).includes('/me/prefs'))).toBe(false)
+    w.unmount()
+  })
+
   it('a host with no grouping (the report\'s Defects tab): a pick groups the rows, the control reads the pick, and neither the URL nor storage changes', async () => {
     const w = await mountLane()
-    expect(w.find('[data-testid="registry-group"]').text()).toBe('Group by: None')
-    await pick(w, 'status')
-    expect(w.find('[data-testid="registry-group"]').text()).toBe('Group by: Status')
+    expect(groupName(w)).toBe('Group by: None')
+    await pick(w, 'add', 'status')
+    expect(groupName(w)).toBe('Group by: Status')
     // the lifecycle order: the suggestion, the new defect, the known one
     // (the Open lane), the mute
     expect(w.findAll('[data-testid="registry-list"] > [role="treeitem"][data-group]').map((g) => g.attributes('data-group'))).toEqual([

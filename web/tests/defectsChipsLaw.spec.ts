@@ -184,7 +184,8 @@ describe('the whole-set chip law, live (MUST 1: the search never moves a badge)'
     // the total first, then the breakdown (design 5)
     // TorMetaLine separates the facts with its own element: the text
     // reads "11 defects·2 open·…", the separator's room is CSS
-    expect(w.find('[data-testid="tor-pane-header-count"]').text()).toBe('11 defects·2 open·3 closed·4 suggested·2 muted')
+    // the lane breakdown LEFT the count line (unify-defects-runs-look, H2)
+    expect(w.find('[data-testid="tor-pane-header-count"]').text()).toBe('11 defects')
     // the request shapes: the two limit-1 count fetches exist and
     // carry NO q (whole-set truth, never a searched count)
     const mounted = callsSince(0)
@@ -222,7 +223,8 @@ describe('the whole-set chip law, live (MUST 1: the search never moves a badge)'
     // the badges NEVER move: whole-set numbers under an active search
     expect(['open', 'closed', 'queue', 'muted'].map((c) => badgeOf(w, c))).toEqual(before)
     expect(Number(w.find('[data-testid="status-total"] .chipbadge').text())).toBe(11)
-    expect(w.find('[data-testid="tor-pane-header-count"]').text()).toBe('11 defects·2 open·3 closed·4 suggested·2 muted')
+    // the lane breakdown LEFT the count line (unify-defects-runs-look, H2)
+    expect(w.find('[data-testid="tor-pane-header-count"]').text()).toBe('11 defects')
 
     // the reload really happened and its shapes are the law:
     const reload = callsSince(mountedCalls)

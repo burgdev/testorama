@@ -25,6 +25,35 @@ import { FIXTURE_EMPTY_NOTES, FIXTURE_META } from '../fixtures'
       <span class="done-note">the third line renders nothing at all</span>
     </div>
 
+    <h3>Wrapped in a narrow box: the line never starts on a dot</h3>
+    <div class="pane">
+      <div
+        class="narrow"
+        data-testid="sg-meta-narrow"
+      >
+        <TorMetaLine :items="FIXTURE_META.long" />
+      </div>
+      <span class="done-note">the separator rides with the fact it follows: a wrapped line may end on a dot, never start on one</span>
+    </div>
+
+    <h3>A rich item through the item slot</h3>
+    <div class="pane">
+      <div
+        class="narrow wide-box"
+        data-testid="sg-meta-rich"
+      >
+        <TorMetaLine :items="['3 open', { key: 'pill' }, false, 'last seen 2m ago']">
+          <template #item="{ item }">
+            <span
+              v-if="item.key === 'pill'"
+              class="sg-pill"
+            >Open</span>
+          </template>
+        </TorMetaLine>
+      </div>
+      <span class="done-note">a { key } item renders its slot between the same separators; a dropped item takes none</span>
+    </div>
+
     <h3>.tor-empty-note (the T1 rung below a page state)</h3>
     <div class="pane">
       <p
@@ -68,6 +97,22 @@ import { FIXTURE_EMPTY_NOTES, FIXTURE_META } from '../fixtures'
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
+}
+.narrow {
+  width: 120px;
+  border: 1px dashed var(--color-border-subtle);
+  padding: var(--tor-space-1);
+}
+.wide-box {
+  width: auto;
+}
+.sg-pill {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--tor-radius-pill);
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
+  font-size: var(--tor-text-min);
 }
 .done-note {
   font-size: var(--tor-text-min);

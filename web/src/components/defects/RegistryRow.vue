@@ -401,6 +401,7 @@ defineExpose({
     }"
     :selected="current"
     variant="tall"
+    separated
     :lines="ROW_LINES"
     :style="{
       '--tor-reg-depth': depth ?? 0,
@@ -645,16 +646,31 @@ defineExpose({
   user-select: none;
   outline: none;
 }
-/* THE TREE INDENT (R5): a child row (under a group) indents 30px per
- * level over the row's inset, through a custom property the rule below
- * reads (an inline padding could not answer a media query). D17
+/* THE ROW'S BOUNDARY (openspec unify-defects-runs-look, design 2, the P0):
+ * the hairline is the primitive's `separated` (passed in the template: the
+ * List master's narrow row wears it); the AIR is the chapter's own
+ * --tor-space-1 block inset above and below the two lines, so a title
+ * sits nearer its own id than the next row's. `TorListRow` carries that
+ * inset in `hang` alone (which wants a line-1 title; this recipe's title is
+ * line 2), so the HOST reads the chapter's token: ONE mechanism, the group
+ * row's rule in RegistryLane.vue the same (L30 forbids a host's
+ * --tor-row-height and .tor-row-on alone). The inline inset is the
+ * primitive's (the compact tier narrows it) */
+.tor-list-row.reg-row {
+  padding-block: var(--tor-space-1);
+}
+/* THE TREE INDENT (R5): a child row (under a group) indents 30px under a
+ * level-1 group over the row's inset and one 16px step (the subgroups' own
+ * step, openspec unify-defects-runs-look N12) for each deeper level, through
+ * a custom property the rule below reads (an inline padding could not
+ * answer a media query). D17
  * (openspec unify-defects-runs-anatomy): at the COMPACT tier (640 and
  * below) a child row's indent is 0 — the group row above says the
  * group, and the 38px indent ate the title's width (M6); the narrow and
  * wide tiers keep it. The primitive's class rides the selector so the
  * rule outranks the primitive's compact padding by specificity */
 .tor-list-row.reg-row.child {
-  padding-left: calc(var(--tor-space-2) + var(--tor-reg-depth) * 30px);
+  padding-left: calc(var(--tor-space-2) + 30px + (var(--tor-reg-depth) - 1) * 16px);
 }
 @media (max-width: 640px) {
   .tor-list-row.reg-row.child {

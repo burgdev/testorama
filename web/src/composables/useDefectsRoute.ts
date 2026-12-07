@@ -51,7 +51,7 @@ import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useSelectionRoute } from '@/composables/useSelectionRoute'
 import { withFlags, flagValue } from '@/lib/chromeFlags'
-import type { RegistryGroupBy } from '@/components/defects/registryRows'
+import { parseRegistryLevels } from '@/components/defects/registryRows'
 
 export type DefectsLifecycle = 'open' | 'closed'
 export type RegistrySortKey =
@@ -124,18 +124,18 @@ function parseSort(raw: unknown): { key: RegistrySortKey; dir: RegistrySortDir }
   return { key: key as RegistrySortKey, dir }
 }
 
-/** `?group_by=` (openspec unify-defects-runs-anatomy, D9): the
- *  registry's grouping is the HOST's state and the URL is its home on
- *  the Defects page (the reference's law: Test runs reads
- *  `route.query.group_by`). An absent or unknown value reads None
- *  (never an error state, never a guess); the session-storage key the
- *  lane used to keep is retired everywhere. */
-const GROUP_BY_KEYS: readonly RegistryGroupBy[] = ['status', 'category', 'case']
-
-export function parseGroupBy(raw: unknown): RegistryGroupBy {
-  return typeof raw === 'string' && (GROUP_BY_KEYS as readonly string[]).includes(raw)
-    ? (raw as RegistryGroupBy)
-    : 'none'
+/** `?group_by=` (openspec unify-defects-runs-anatomy, D9; the LEVELS
+ *  GRAMMAR since unify-defects-runs-look, Q2): the registry's grouping is
+ *  the HOST's state and the URL is its home on the Defects page (the
+ *  reference's law: Test runs reads `route.query.group_by`). The value is
+ *  the levels grammar: up to three of the registry's own dimensions
+ *  (status, category, case), comma-joined, in order, level 1 the outer
+ *  group; a lone key reads as it always did. An unknown key drops, an
+ *  absent or empty value reads None ('' ) (never an error state, never a
+ *  guess); the session-storage key the lane used to keep is retired
+ *  everywhere. The result is the normalized grammar string */
+export function parseGroupBy(raw: unknown): string {
+  return parseRegistryLevels(raw).join(',')
 }
 
 /** `?status=open,queue` — canonical order, unknown values dropped;
@@ -183,7 +183,7 @@ export function useDefectsRoute() {
   /** the registry's grouping (D9): the URL's, replace-written like a
    *  filter change; None (the default) drops the key, so a reload keeps
    *  the grouping and a cleared one leaves no stale value */
-  const groupBy = ref<RegistryGroupBy>(parseGroupBy(route.query.group_by))
+  const groupBy = ref<string>(parseGroupBy(route.query.group_by))
   /** the detail pane's tab (the view consumes; ?tab= replace-writes).
    *  Since U1 the key means ONLY this: a legacy lane value never selects
    *  a detail tab (it migrated into the chips above) and a v1 detail
@@ -387,12 +387,13 @@ export function useDefectsRoute() {
     })
   }
 
-  /** the Group by pick (D9): one state change, one URL write; None
-   *  drops the key */
-  function setGroupBy(v: RegistryGroupBy) {
+  /** the Group by pick (D9; the levels grammar): one state change, one
+   *  URL write; None ('' or an unknown key) drops the key */
+  function setGroupBy(raw: string) {
+    const v = parseGroupBy(raw)
     if (groupBy.value === v) return
     groupBy.value = v
-    writeQuery({ group_by: v === 'none' ? undefined : v })
+    writeQuery({ group_by: v || undefined })
   }
 
   /** what the right pane shows a detail for, if anything ('' = none) */

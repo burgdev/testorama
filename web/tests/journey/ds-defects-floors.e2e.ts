@@ -121,15 +121,18 @@ test('P5: at 390 no text run inside the registry list renders under 12px', async
 })
 
 /** the seed ships suggestions only: confirm the first one ONCE so a real
- *  defect's sheet exists (idempotent: a later run finds the open defect) */
-async function ensureOpenDefect(page: Page): Promise<void> {
+ *  defect's sheet exists (idempotent: a later run finds the open defect).
+ *  Returns the OPEN defect's id (the R4 leg needs a defect whose wire
+ *  carries retained occurrence rows — the confirmed one has them) */
+async function ensureOpenDefect(page: Page): Promise<string | null> {
   const open = await (await page.request.get('/api/v1/projects/demo/defects?limit=1&state=open')).json()
-  if ((open?.page?.total ?? 0) > 0) return
+  if ((open?.page?.total ?? 0) > 0) return open?.data?.[0]?.id ?? null
   const queue = await (await page.request.get('/api/v1/projects/demo/triage/queue?limit=1')).json()
   const sug = queue?.data?.[0]
-  if (!sug) return
+  if (!sug) return null
   const confirmed = await page.request.post(`/api/v1/projects/demo/triage/queue/${sug.id}/confirm`, { data: {} })
   expect(confirmed.ok(), 'the gate confirms one suggestion so a real defect exists').toBeTruthy()
+  return ((await confirmed.json()) as { data?: { defectId?: string } }).data?.defectId ?? null
 }
 
 test('P6: at 390 on a touch screen every registry control\'s effective hit box is 44 by 44', async ({ browser }) => {
@@ -137,14 +140,16 @@ test('P6: at 390 on a touch screen every registry control\'s effective hit box i
   await openRegistry(page)
   const sels = [
     '[data-testid="registry-sort"]',
-    '[data-testid="registry-group"]',
+    // THE ONE GROUP CONTROL (unify-defects-runs-look, Q2): its add
+    // trigger is the bar's button (the root is a wrapper, the None chip
+    // a display chip — neither is a control)
+    '[data-testid="registry-group-add"]',
     '[data-testid="registry-category"]',
     '[data-testid="registry-override"]',
     '[data-testid="registry-refresh"]',
     '[data-testid="custom-patterns-toggle"]',
-    // the select-all's label is the target (the 13px checkbox alone is
-    // no target on a phone: the label stands 44 wide, M3)
-    '.rl-quick label.rl-bulk',
+    // below 1024 the select-all lives in the Select mode's bar (Q8): its
+    // label is the target, measured with the bar's verbs below
     // the fix round (the master's ruling): the one menu trigger stands 44 square
     '[data-testid="registry-menu"]',
   ]
@@ -154,21 +159,82 @@ test('P6: at 390 on a touch screen every registry control\'s effective hit box i
   expect(chips, 'the chip strip renders its chips').toBeGreaterThan(1)
   for (let i = 0; i < chips; i++) boxes.push(await hitBox(page, '[data-testid="registry-chips"] [data-testid^="status-"]', i))
   // F3 (the code review): the group rows' toggle, under a grouping (the
-  // group heads render only grouped)
-  await page.getByTestId('registry-group').click()
-  await page.locator('[data-testid="registry-group-status"]').click()
+  // group heads render only grouped). THE ONE CONTROL (unify-defects-runs-look,
+  // Q2): TorGroupLevels — the add picker lists the registry's dimensions
+  await page.getByTestId('registry-group-add').click()
+  await page.locator('[data-testid="registry-group-add-field-status"]').click()
   await expect(page.locator('[data-testid^="registry-group-row-"]').first()).toBeVisible()
   await page.waitForTimeout(250) // the menu's exit fade
   const toggles = await page.locator('[data-testid^="registry-group-row-"]').count()
   expect(toggles, 'the grouping renders its group heads').toBeGreaterThan(0)
   for (let i = 0; i < toggles; i++) boxes.push(await hitBox(page, '[data-testid^="registry-group-row-"]', i))
+  // the level chips' pick buttons (REAL controls, .tor-hit — the same
+  // utility as every passing control here). The display-only None chip is
+  // no control (no verb); the lane gives the tokens the bar's 32px height
+  // and the chip a coarse band of its own (RegistryLane's fix-round rule)
+  // (the fix round's measured 33-38 residual is closed at HEAD: the
+  // pick's band reads 44 at 390 and 360, by the pre-review's probe and
+  // by this pin's own assertion over .tgl-pick)
+  const picks = await page.locator('.rl-quick .tgl-pick').count()
+  for (let i = 0; i < picks; i++) boxes.push(await hitBox(page, '.rl-quick .tgl-pick', i))
+  // the chip's remove button (the x): the lane's 44px SQUARE band (the
+  // UI pre-review's F-P3; the mutant drops its .tor-hit and this reds)
+  const xs = await page.locator('.rl-quick .tgl-x').count()
+  for (let i = 0; i < xs; i++) boxes.push(await hitBox(page, '.rl-quick .tgl-x', i))
   // the bulk bar: Select enters the selection mode (the bar renders from
   // zero selected); Done leaves it
+  // R4 (the code pre-review): the rail's run links stand at the 44px
+  // coarse floor at the WIDE tiers too — a separate context, coarse at
+  // 820, measured through the overview's own rail
+  const wideContext = await browser.newContext({
+    baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+    viewport: { width: 820, height: 1000 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  })
+  const widePage = await wideContext.newPage()
+  await widePage.goto('/projects/demo/defects')
+  await appReady(widePage)
+  // THE CONFIRMED DEFECT: the leg confirms ITS OWN suggestion — only a
+  // freshly confirmed defect's wire is guaranteed to carry the retained
+  // occurrence rows (an existing open defect may be a 0-occurrence
+  // leftover whose rail has no links)
+  const wq = await (await widePage.request.get('/api/v1/projects/demo/triage/queue?limit=1')).json()
+  const wsug = wq?.data?.[0]
+  expect(wsug, 'the triage queue carries a suggestion (R4)').toBeTruthy()
+  const wconfirmed = await widePage.request.post(`/api/v1/projects/demo/triage/queue/${wsug.id}/confirm`, { data: {} })
+  expect(wconfirmed.ok(), 'the leg confirms its own suggestion (R4)').toBeTruthy()
+  const openDefectId = ((await wconfirmed.json()) as { data?: { defectId?: string } }).data?.defectId
+  expect(openDefectId, 'the confirmation answers the defect id (R4)').toBeTruthy()
+  // THE CONFIRMED DEFECT: its wire carries the retained occurrence rows
+  // (the R4 rail needs them); it is the registry's most recently updated
+  const wideRow = widePage.locator(`[data-testid="registry-list"] li[data-defect="${openDefectId}"] .dopen`)
+  await expect(wideRow).toBeVisible()
+  await wideRow.click()
+  const wideView = widePage.getByTestId('defect-view')
+  await expect(wideView).toBeVisible()
+  const railLinks = widePage.locator('.ov-link.ov-mono.tor-hit')
+  const railCount = await railLinks.count()
+  expect(railCount, 'the rail carries its run links at 820 coarse (R4)').toBeGreaterThanOrEqual(1)
+  for (let i = 0; i < railCount; i++) {
+    const b = await widePage.evaluate((i) => {
+      const el = document.querySelectorAll('.ov-link.ov-mono.tor-hit')[i as number]!
+      el.scrollIntoView({ block: 'center' })
+      const r = el.getBoundingClientRect()
+      return { w: Math.round(r.width), h: Math.round(r.height) }
+    }, i)
+    expect(b.h, `the rail's run link ${i} stands 44 tall at 820 coarse (R4)`).toBeGreaterThanOrEqual(44)
+    expect(b.w, `the rail's run link ${i} width at 820 coarse`).toBeGreaterThanOrEqual(44)
+  }
+  await wideContext.close()
   await page.getByTestId('registry-select').click()
   await expect(page.getByTestId('bulk-bar')).toBeVisible()
   const btns = await page.locator('.bulkbar .btn').count()
   expect(btns, 'the bulk bar renders its verbs').toBeGreaterThan(1)
   for (let i = 0; i < btns; i++) boxes.push(await hitBox(page, '.bulkbar .btn', i))
+  // the select-all moved here (Q8): its label is the target (M3)
+  boxes.push(await hitBox(page, '.bulkbar label.rl-bulk'))
   // THE SHEET'S OWN CONTROLS (the master's ruling of the fix round): on a
   // real defect's sheet the bar's back and pager verbs, the header's primary
   // verb and its menu trigger; on a suggestion's the triage strip's verbs
@@ -301,10 +367,20 @@ test('P7: the chip strip never clips its chips\' hit areas, and it fades only wh
   expect(probe.misses, 'the strip clips no chip\'s hit band').toEqual([])
   await page.context().close()
 
-  // 1440: the wide pane fits every chip, no fade
+  // 1440: the 360px pane OVERFLOWS (the strip is one line at every tier
+  // since unify-defects-runs-look, design 4; the pre-wave pin read the
+  // wrapped world), so the owner's fade law fades it — and the hit bands
+  // still hold under the overflow
   const context = await browser.newContext({ baseURL: BASE(), viewport: { width: 1440, height: 900 } })
   const wide = await context.newPage()
   await openRegistry(wide)
-  await expect(wide.getByTestId('registry-chips')).toHaveAttribute('data-scroll', 'none')
+  await expect(wide.getByTestId('registry-chips')).toHaveAttribute('data-scroll', 'start')
+  // the hit-band probe is a COARSE concern (the 44px floor); the wide
+  // pane pins the fade's honesty alone (the overflow is the fade's cause)
+  const wideProbe = await wide.evaluate(() => {
+    const row = document.querySelector<HTMLElement>('[data-testid="registry-chips"]')!
+    return { overflows: row.scrollWidth - row.clientWidth }
+  })
+  expect(wideProbe.overflows, 'the 360px pane overflows: the fade is honest').toBeGreaterThan(0)
   await context.close()
 })

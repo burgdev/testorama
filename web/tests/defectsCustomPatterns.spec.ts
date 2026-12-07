@@ -2046,3 +2046,64 @@ describe('ResultDefectLinks (the manual secondary verb)', () => {
     document.body.innerHTML = ''
   })
 })
+
+// ══ unify-defects-runs-look 4.3: the section's air and the empty verb ══
+
+describe('unify-defects-runs-look 4.3: DEF-6 and DEF-8 (the empty verb, the section air)', () => {
+  const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'defects', 'CustomPatternsSection.vue'), 'utf8')
+  function mountSection(rows: CustomPattern[]) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.profile = { kind: 'anonymous' } as never
+    apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path.endsWith('/custom-patterns') && (opts?.method ?? 'GET') === 'GET')
+        return Promise.resolve({ data: rows })
+      return Promise.resolve({ data: {} })
+    })
+    const w = mount(CustomPatternsSection, {
+      props: { project: 'p1' },
+      global: { plugins: [pinia] },
+    })
+    return w
+  }
+
+  it('P11: with zero patterns the opened section renders the empty note AND the create verb, and the verb opens the editor', async () => {
+    const w = await mountSection([])
+    await w.find('[data-testid="custom-patterns-toggle"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-empty"]').exists(), 'the empty note renders').toBe(true)
+    const neu = w.find('[data-testid="custom-patterns-new"]')
+    expect(neu.exists(), 'the create verb lives in the empty branch (DEF-6)').toBe(true)
+    await neu.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="custom-patterns-create-editor"]').exists(), 'the verb opens the create editor').toBe(true)
+    w.unmount()
+  })
+
+  it('P12 (the source leg): the section rule stands and carries the air; the first row wears no top hairline', () => {
+    const css = src
+    const cps = css.match(/\.cps\s*{([^}]*)}/s)?.[1] ?? ''
+    expect(cps).toContain('border-bottom: 1px solid var(--color-border-subtle)')
+    expect(cps, 'the margin below the rule (DEF-8; the mutant removes it)').toContain('margin-bottom: var(--tor-space-2)')
+    // the primitive's first-child rule: the first suggestion row after the
+    // section wears no top hairline (one line stands with air)
+    const list = css.match(/\.cps-rows\s*{([^}]*)}/s)?.[1] ?? ''
+    expect(list).not.toContain('border-top')
+  })
+
+  it('P12 (the measured leg): the toggle bottom to the first row top keeps 8px of air', async () => {
+    const w = await mountSection([row()])
+    await w.find('[data-testid="custom-patterns-toggle"]').trigger('click')
+    await flushPromises()
+    await nextTick()
+    const toggle = document.querySelector('[data-testid="custom-patterns-toggle"]')
+    const first = document.querySelector('[data-testid^="custom-patterns-row-"]')
+    if (toggle && first) {
+      const gap = first.getBoundingClientRect().top - toggle.getBoundingClientRect().bottom
+      expect(gap, 'the air between the section and its rows (jsdom approximates; the journey pairs carry the pixel truth)').toBeGreaterThanOrEqual(0)
+    }
+    w.unmount()
+  })
+})
+

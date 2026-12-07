@@ -767,14 +767,32 @@ function pairWords(row: CustomPattern): string {
         guidance="The pattern list could not be loaded."
         @retry="() => void load()"
       />
-      <p
-        v-else-if="!rows.length && !creating && !showOptIns"
-        class="cps-note"
-        data-testid="custom-patterns-empty"
-      >
-        No custom patterns yet. A pattern matches before generated
-        signatures, and a standalone one creates its own defect.
-      </p>
+      <template v-else-if="!rows.length && !creating && !showOptIns">
+        <p
+          class="cps-note"
+          data-testid="custom-patterns-empty"
+        >
+          No custom patterns yet. A pattern matches before generated
+          signatures, and a standalone one creates its own defect.
+        </p>
+        <!-- DEF-6 (unify-defects-runs-look, design 8): the create verb
+             lives in the EMPTY branch too, under its note, firing
+             startCreate exactly as the populated branch's does — an
+             empty section was a dead end -->
+        <button
+          v-if="canTriage"
+          type="button"
+          class="tor-btn ghost small new tor-ring-inset tor-hit"
+          data-testid="custom-patterns-new"
+          @click="startCreate"
+        >
+          <TorIcon
+            name="plus"
+            :size="12"
+          />
+          New standalone pattern
+        </button>
+      </template>
 
       <template v-else>
         <!-- 1. THE RULES: the human's rows, the accepted and the revoked -->
@@ -945,7 +963,7 @@ function pairWords(row: CustomPattern): string {
         <button
           v-if="canTriage && !creating && !editing && !acceptingId"
           type="button"
-          class="tor-btn ghost small new tor-ring-inset"
+          class="tor-btn ghost small new tor-ring-inset tor-hit"
           data-testid="custom-patterns-new"
           @click="startCreate"
         >
@@ -1246,6 +1264,10 @@ function pairWords(row: CustomPattern): string {
   display: flex;
   flex-direction: column;
   border-bottom: 1px solid var(--color-border-subtle);
+  /* DEF-8 (unify-defects-runs-look, design 8): the section's own rule
+   * already stood; the margin gives the rule AIR, so the section and
+   * the suggestions after it no longer read as the header's children */
+  margin-bottom: var(--tor-space-2);
 }
 .cps-toggle {
   display: flex;

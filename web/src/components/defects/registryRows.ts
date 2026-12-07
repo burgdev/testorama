@@ -175,28 +175,72 @@ export function matchesQuick(row: UnifiedRow, f: QuickFilter): boolean {
  *  The allure-parity tree law applies verbatim: levels a row does not
  *  carry are SKIPPED, never synthesized as an "Unknown" group — such
  *  rows attach to the nearest known ancestor, which for a one-level
- *  grouping is the ROOT (flat leaves above/below the groups). */
-export type RegistryGroupBy = 'none' | 'status' | 'category' | 'case'
+ *  grouping is the ROOT (flat leaves above/below the groups).
+ *
+ *  THE LEVELS (openspec unify-defects-runs-look, design 5, Q2): the
+ *  grouping is up to THREE ordered levels of the registry's own
+ *  dimensions (the `?group_by=` levels grammar, comma-joined, level 1
+ *  the outer group), a TREE: a group holds its subgroups and the rows
+ *  whose next level key is absent. */
+export type RegistryDim = 'status' | 'category' | 'case'
+/** the single-dimension keys plus the legacy 'none' (no levels) */
+export type RegistryGroupBy = 'none' | RegistryDim
 
-export const GROUP_BY_OPTIONS: readonly { value: RegistryGroupBy; label: string }[] = [
-  { value: 'none', label: 'None' },
+/** the registry's dimension vocabulary, in the control's order */
+export const GROUP_DIMS: readonly { value: RegistryDim; label: string }[] = [
   { value: 'status', label: 'Status' },
   { value: 'category', label: 'Category' },
   { value: 'case', label: 'Test case' },
 ]
+/** compat: the single-pick option list the retired hand popover read */
+export const GROUP_BY_OPTIONS: readonly { value: RegistryGroupBy; label: string }[] = [
+  { value: 'none', label: 'None' },
+  ...GROUP_DIMS,
+]
+/** the registry's ceiling: three nested levels */
+export const REGISTRY_MAX_LEVELS = 3
+
+/** the grammar to its levels: known keys only, in order, a repeat keeps
+ *  its first place, at most the ceiling; an unknown key (or 'none') drops,
+ *  empty reads None (never an error state) */
+export function parseRegistryLevels(raw: unknown): RegistryDim[] {
+  if (typeof raw !== 'string') return []
+  const known = new Set<string>(GROUP_DIMS.map((d) => d.value))
+  const out: RegistryDim[] = []
+  for (const k of raw.split(',').map((x) => x.trim())) {
+    if (known.has(k) && !out.includes(k as RegistryDim)) out.push(k as RegistryDim)
+  }
+  return out.slice(0, REGISTRY_MAX_LEVELS)
+}
 
 export interface RegistryGroup {
+  /** unique across the tree: a level-1 group's own key, a deeper group's
+   *  path (`parent/own`) */
   key: string
   label: string
-  /** the plain-language state word when grouping by status ('' else) */
+  /** the dimension this group's level groups by */
+  dim: RegistryDim
+  /** the plain-language state word when this level groups by status ('' else) */
   status?: string
+  /** the nesting depth (0 = a level-1 group) */
+  depth: number
+  /** the subgroups (the next level) */
+  groups: RegistryGroup[]
+  /** the rows directly under this group: those whose next level key is
+   *  absent (the R7 law), or every row at the last level */
   rows: UnifiedRow[]
 }
 
 export interface GroupedRegistry {
   groups: RegistryGroup[]
-  /** rows with no group key on the wire: root leaves (never "Unknown") */
+  /** rows with no level-1 key on the wire: root leaves (never "Unknown") */
   rootRows: UnifiedRow[]
+}
+
+/** every row under a group, subgroups first then its direct rows (the
+ *  render order): the header's count and the j/k walk read it */
+export function groupRowsDeep(g: RegistryGroup): UnifiedRow[] {
+  return [...g.groups.flatMap(groupRowsDeep), ...g.rows]
 }
 
 /** status grouping: the wire states mapped to the plain-language group
@@ -227,11 +271,12 @@ const STATUS_GROUP_ORDER: readonly { key: string; label: string }[] = [
   { key: 'muted', label: 'Muted' },
 ]
 
-/** one row's group entry under a grouping: null = no key on the wire
- *  (the row stays a root leaf — the parity law, never "Unknown") */
+/** one row's group entry under one dimension: null = no key on the wire
+ *  (the row stays under its nearest ancestor — the parity law, never
+ *  "Unknown") */
 function groupEntryOf(
   r: UnifiedRow,
-  by: RegistryGroupBy,
+  by: RegistryDim,
 ): { key: string; label: string; status?: string } | null {
   if (by === 'status') {
     const key = statusGroupOf(r)
@@ -243,51 +288,86 @@ function groupEntryOf(
     return { key: cat, label: cat.charAt(0).toUpperCase() + cat.slice(1) }
   }
   // 'case': only rows that NAME a case on the wire group; defects
-  // carry just a caseCount (never which) and stay root leaves
+  // carry just a caseCount (never which) and stay under their ancestor
   const caseId = r.suggestion?.caseId ?? r.mute?.caseId
   if (!caseId) return null
   return { key: caseId, label: r.mute?.caseName || caseId }
 }
 
-/** the groups a row set forms under one Group by choice. Category and
- *  Test case sort their groups by label (deterministic); Status keeps
- *  the lifecycle order above. Rows inside a group keep the incoming
- *  order (the sort menu already ordered them). */
-export function groupRegistryRows(rows: UnifiedRow[], by: RegistryGroupBy): GroupedRegistry {
-  if (by === 'none') return { groups: [], rootRows: rows }
-  const buckets = new Map<string, RegistryGroup>()
-  const rootRows: UnifiedRow[] = []
+/** the groups one level forms over a row set, recursing into the next
+ *  level. Category and Test case sort their groups by label
+ *  (deterministic); Status keeps the lifecycle order above, at EVERY
+ *  level. Rows inside a group keep the incoming order (the sort menu
+ *  already ordered them). Rows with no key at this level are returned
+ *  apart: the caller attaches them to the nearest ancestor */
+function groupLevel(
+  rows: UnifiedRow[],
+  levels: readonly RegistryDim[],
+  depth: number,
+  parentKey: string,
+): { groups: RegistryGroup[]; unkeyed: UnifiedRow[] } {
+  const by = levels[depth]!
+  const buckets = new Map<string, { entry: { key: string; label: string; status?: string }; rows: UnifiedRow[] }>()
+  const unkeyed: UnifiedRow[] = []
   for (const r of rows) {
     const entry = groupEntryOf(r, by)
     if (!entry) {
-      rootRows.push(r)
+      unkeyed.push(r)
       continue
     }
-    let g = buckets.get(entry.key)
-    if (!g) {
-      g = { ...entry, rows: [] }
-      buckets.set(entry.key, g)
+    let b = buckets.get(entry.key)
+    if (!b) {
+      b = { entry, rows: [] }
+      buckets.set(entry.key, b)
     }
-    g.rows.push(r)
+    b.rows.push(r)
   }
-  const groups = [...buckets.values()]
+  const groups: RegistryGroup[] = [...buckets.values()].map(({ entry, rows: inner }) => {
+    const key = parentKey ? `${parentKey}/${entry.key}` : entry.key
+    const g: RegistryGroup = { key, label: entry.label, dim: by, status: entry.status, depth, groups: [], rows: inner }
+    if (depth + 1 < levels.length) {
+      const next = groupLevel(inner, levels, depth + 1, key)
+      g.groups = next.groups
+      g.rows = next.unkeyed // the rows the next level has no key for sit under THIS group
+    }
+    return g
+  })
   if (by === 'status') {
     const order = new Map(STATUS_GROUP_ORDER.map((g, i) => [g.key, i]))
-    groups.sort((a, b) => order.get(a.key)! - order.get(b.key)!)
+    groups.sort((a, b) => order.get(a.status!)! - order.get(b.status!)!)
   } else {
     groups.sort((a, b) => a.label.localeCompare(b.label))
   }
-  return { groups, rootRows }
+  return { groups, unkeyed }
 }
 
-/** which groups start EXPANDED (R7): Suggested and Open when present
- *  (the triage-inbox groups); every group for the other groupings */
-export function defaultExpandedKeys(by: RegistryGroupBy, groups: RegistryGroup[]): Set<string> {
-  if (by === 'status') {
-    const want = new Set(['suggested', 'open'])
-    return new Set(groups.filter((g) => want.has(g.key)).map((g) => g.key))
-  }
-  return new Set(groups.map((g) => g.key))
+/** the tree a row set forms under the levels (the grammar's string, a
+ *  parsed list, or the legacy single key; none = no groups) */
+export function groupRegistryRows(rows: UnifiedRow[], by: RegistryGroupBy | string | readonly RegistryDim[]): GroupedRegistry {
+  const levels = typeof by === 'string' ? parseRegistryLevels(by) : by.slice(0, REGISTRY_MAX_LEVELS)
+  if (!levels.length) return { groups: [], rootRows: rows }
+  const top = groupLevel(rows, levels, 0, '')
+  return { groups: top.groups, rootRows: top.unkeyed }
+}
+
+/** every group of the tree, parents before children */
+export function walkGroups(groups: readonly RegistryGroup[]): RegistryGroup[] {
+  return groups.flatMap((g) => [g, ...walkGroups(g.groups)])
+}
+
+/** which groups start EXPANDED (R7): a Status group starts expanded for
+ *  Suggested and Open alone (the triage-inbox groups), AT EVERY LEVEL;
+ *  every other group starts expanded */
+export function defaultExpandedKeys(
+  _by: RegistryGroupBy | string | readonly RegistryDim[],
+  groups: RegistryGroup[],
+): Set<string> {
+  const want = new Set(['suggested', 'open'])
+  return new Set(
+    walkGroups(groups)
+      .filter((g) => g.dim !== 'status' || want.has(g.status!))
+      .map((g) => g.key),
+  )
 }
 
 /** the whole-set count of one chip (the badge law, owner round
