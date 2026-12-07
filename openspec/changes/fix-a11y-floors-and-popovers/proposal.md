@@ -32,7 +32,8 @@ floors broken app-wide:
   `aria-selected="true"` and its selected fill (`flows/N1-after-close.png`).
   `TestRunReportView.vue`'s `clearSelection` clears the detail and the
   hash; the tree's selection state is `ResultsTreeSidebar.vue`'s own
-  (written by its `select`), and nothing tells it.
+  (written by its `select`, reset by its plain `load()`), and no close
+  path tells it.
 - **A11Y-1**, three critical axe failures: the Milestones row menu's trigger has
   no name (`#tor-pop-v-2-t`, `#tor-pop-v-4-t`: button-name, 6 of 6
   cells); Settings › General's import file input has no label
@@ -45,9 +46,10 @@ floors broken app-wide:
   run switcher, the status count chips in the report and in Cases, the
   board's More and Filter, the shell crumb's root).
 - **SHELL-2**: the nav badge chip (`.defect-open`, `.defect-suggested`)
-  measures 4.47:1 and 4.34:1 on the active rail band at 1440 light. The
-  contrast gate (`web/tests/statusContrast.spec.ts`) already pins those
-  two values under "the master flag"; this change is that ruling.
+  measures 4.45:1 and 4.32:1 on the active rail band at 1440 light by the
+  contrast gate's own math (its pin reads 4.47 and 4.33, its comment
+  4.34). The gate (`web/tests/statusContrast.spec.ts`) pins those two
+  values under "the master flag"; this change is that ruling.
 - **DEF-5, the traceback viewer's half**: its copy, download, fullscreen
   and syntax buttons are 24×24 and Wrap is 24 high on a coarse pointer.
 
@@ -64,10 +66,13 @@ floors broken app-wide:
    in a `.vue` file outside `components/ui/`. The six raw dashboards sites
    move onto `TorPopover` (the engine only; their content unchanged), so
    the law lands with an empty known list and no waiver.
-3. **The report tree's selection clears with its detail.** Every close
-   path of the report (Close selection, Back, the sheet's Back, the
-   Overview verb, a hash with no result id) clears the tree's selection
-   state with the detail.
+3. **The report tree's selection clears with its detail, and follows
+   it.** Every close path of the report (Close selection, Back, the
+   sheet's Back, the Overview verb, a hash with no result id, a run
+   change) clears the tree's selection state with the detail, and a
+   selection arrived at from outside the tree (Forward, prev/next, a
+   search hit, a defect's test row) selects its row when the tree holds
+   it.
 4. **The three critical axe failures are fixed at their sites**: a name on the
    Milestones row menu's trigger, a name and one Tab stop for the import
    file input, a true role for the builder's items.
@@ -78,7 +83,8 @@ floors broken app-wide:
 6. **The nav badge chip's pair reaches 4.5:1 on every nav surface** in
    both themes, in its own lane's colours, without stepping the shared
    status text tokens (design R9). Its one visual delta is the chip on
-   the active band; a baseline that shows it is re-taken once.
+   the active band (and the row's hover); each Defects baseline that
+   shows it (light and dark) is re-taken once.
 7. **Standing gates**: axe cells for Milestones, Settings General (the
    project and the global scope), the builder and the badge; one
    coarse-floor cell at 390 with touch.
@@ -95,8 +101,8 @@ No breaking change. No API, schema or migration change.
 
 ### Modified Capabilities
 
-Each gains ADDED requirements; none of the existing requirements is
-modified or removed.
+Each gains ADDED requirements; one existing requirement is MODIFIED
+(the L37 law's registry clause, which names `LAW_IDS`); none is removed.
 
 - `design-system`: the popover keyboard contract; law L38; the coarse
   floor at the named sites.
@@ -112,11 +118,12 @@ modified or removed.
 ## Impact
 
 - Code (web only): `components/ui/TorPopover.vue`; the law in
-  `tests/designLaw/{scan,laws}.ts` and `tests/designSystemLaw.spec.ts`;
+  `tests/designLaw/{scan,laws}.ts`, `tests/designSystemLaw.spec.ts` and
+  its fixtures spec;
   `components/dashboards/{DashboardTabs,DashboardFilterBar,WidgetPalette,DashboardNewPopover,DashboardGridEditor}.vue`
   (block borrows, design 7); `views/TestRunReportView.vue` and
-  `components/report/{ResultsTreeSidebar,TreeNodeRow,RunSwitcher,TracebackView}.vue`;
-  `views/MilestonesView.vue`, `components/milestones/MilestoneRowMenu.vue`;
+  `components/report/{ResultsTreeSidebar,TreeNodeRow,RunSwitcher,TracebackView,ResultErrorBlock}.vue`;
+  `views/MilestonesView.vue`, `components/milestones/{MilestoneRowMenu,MilestoneCombobox}.vue`;
   `components/settings/ExportImportCard.vue`;
   `components/nav/NavBadge.vue`; `App.vue` (the crumb's root link);
   `views/CasesView.vue` (its status chips' coarse rule; a block borrow).

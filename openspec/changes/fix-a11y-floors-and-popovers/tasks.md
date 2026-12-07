@@ -14,7 +14,8 @@
 - [ ] 1.3 K6: a focus move from the panel or the trigger to an element
       that is not the trigger, not inside the panel and not inside a
       descendant layer's container closes the popover; focus to nothing
-      does not. Read the move's target, never a timer.
+      does not. Read the move's target, never a timer. `RunSwitcher.vue`'s
+      own `@focusout` relay (the one the engine did not own) retires.
 - [ ] 1.4 K7 holds by construction (the panel carries no `aria-modal`);
       add the assertion, and write K1 to K7 into the file's header
       comment.
@@ -24,9 +25,9 @@
 
 ## 2. Law L38 and the six migrations
 
-- [ ] 2.1 The law (design 2): `scan.ts` gains L38 (a `<NPopover` tag in
-      a `.vue` file under `web/src` outside `components/ui/`, one per
-      tag); `laws.ts` adds it to `LawId` and `LAW_IDS` with its comment;
+- [ ] 2.1 The law (design 2): `scan.ts` gains L38 (a `<NPopover` or
+      `<n-popover` tag in a `.vue` file under `web/src` outside
+      `components/ui/`, one per tag); `laws.ts` adds it to `LawId` and `LAW_IDS` with its comment;
       `designSystemLaw.spec.ts`'s registry expects L1 to L25, L37, L38;
       the fixture pair (a raw popover under `components/dashboards/`
       flagged, one under `components/ui/` clean) joins
@@ -53,15 +54,22 @@
 
 ## 3. The report tree's selection clears with its detail (design 3)
 
-- [ ] 3.1 `ResultsTreeSidebar.vue`: the clear seam (`selectedResultId`,
-      `selectedPath`, `selectedAncestors` emptied together; `select`
-      stays the one writer of a selection).
-- [ ] 3.2 `TestRunReportView.vue`: `clearSelection` and the hash
-      watcher's no-result branch both reach the seam.
+- [ ] 3.1 `ResultsTreeSidebar.vue`: the `selectedResultId` prop and its
+      projection (a loaded leaf is selected through `select` without
+      its emits; an empty, unresolved or unloaded id empties
+      `selectedResultId`, `selectedPath` and `selectedAncestors`
+      together; the plain `load()` clears and each level landing
+      re-projects; unbound, the
+      compare view keeps its click-only selection).
+- [ ] 3.2 `TestRunReportView.vue`: passes its selected result id to the
+      sidebar (every writer of `selected` reaches the tree by
+      construction).
 - [ ] 3.3 P11 beside `treeRoving.spec.ts`'s selection cases: after
-      Close selection, the Overview verb and a hash with no result id,
-      no row is `aria-selected="true"` or wears the selected fill, no
-      group row `.has-selected`; a later select selects.
+      Close selection, the Overview verb, a hash with no result id and
+      a prev/next away, no stale row is `aria-selected="true"` or wears
+      the selected fill, no group row `.has-selected`; Forward and a
+      prev/next onto a loaded leaf select that row; a later click
+      selects.
 
 ## 4. The three critical axe failures (design 4)
 
@@ -93,21 +101,24 @@
       (`DashboardTabs.vue`, `DashboardFilterBar.vue`).
 - [ ] 5.7 `App.vue`: the crumb's root link reaches 44×44 at the compact
       tier (icon-only there).
-- [ ] 5.8 `TracebackView.vue`: copy, download, fullscreen and syntax
-      reach 44×44 and Wrap 44 tall, the extension drawn by the vendored
-      button element itself (R7); the visual size is unchanged.
+- [ ] 5.8 `TracebackView.vue` (syntax, download, fullscreen, Wrap) and
+      `ResultErrorBlock.vue` (the error-block title's copy, download,
+      fullscreen): each reaches 44×44 and Wrap 44 tall, the extension
+      drawn by the vendored button element itself (R7); the visual size
+      is unchanged.
 
 ## 6. The nav badge's contrast (design 6, R9)
 
 - [ ] 6.1 `NavBadge.vue`: each lane chip paints an opaque ground (the
       canvas token) under its tinted lane pair; the status text tokens
       are not stepped; the comment names the measured pairs.
-- [ ] 6.2 `statusContrast.spec.ts`: the two light pins (4.47, 4.33)
-      become the 4.5 floor; both lanes' pairs measure over the canvas,
-      the active band and its hover, both themes (P14).
-- [ ] 6.3 A visual baseline that shows the chip on the active band is
-      re-taken once and read by eye: the chip's ground is its only
-      difference. Any other difference, on this or any touched surface,
+- [ ] 6.2 `statusContrast.spec.ts`: the two light pins (4.47 and 4.33,
+      retired) become the 4.5 floor; the gate reads `NavBadge.vue`'s
+      chip rule for the opaque canvas ground, then measures both lanes'
+      text over the tint-on-canvas pair, both themes (P14).
+- [ ] 6.3 Each Defects baseline that shows the chip on the active band
+      (light and dark) is re-taken once and read by eye: the chip's
+      ground is its only difference. Any other difference, on this or any touched surface,
       is a defect to fix, never a baseline to refresh.
 
 ## 7. The pins and the mutation proof (design 8)
@@ -125,11 +136,14 @@
 - [ ] 7.5 P15: the axe cells in `tests/visual/a11y.vis.ts` (Milestones
       light and dark, Settings General in the project and the global
       scope, the builder in edit mode, the side nav on Defects at 1440
-      light, scoped outside `#main`); `a11y-known.json` gains no entry.
+      light, scoped to the side-nav element, never `#main`);
+      `a11y-known.json` gains no entry.
 - [ ] 7.6 P16: one coarse-floor cell at 390 with touch and
       `pointer: coarse`: every control of design 5's table measures at
-      least 44 tall (44 wide where icon-only) by `hit.mjs`'s rule, and a
-      real tap on one extended area per surface activates it.
+      least 44 tall (44 wide where icon-only) by `hit.mjs`'s rule (the
+      probe lives at `$HOME/.tmp-ci/fur/hit.mjs`, outside the tree: the
+      cell ports it), and a real tap on one extended area per surface
+      activates it.
 - [ ] 7.7 Mutation proof in the report: each of design 8's mutants, run
       once on its focused file, reds its pin.
 - [ ] 7.8 `dev check`, then the lane's single `dev lint` at the end;
@@ -163,16 +177,18 @@
 - [ ] 8.4 The master's fold (A8) in `DESIGN.md`, the Components
       section's parenthetical after `designSystemLaw.spec.ts`: "(L1–L25,
       and L37, the filled primary's ring)" becomes "(L1–L25, L37, the
-      filled primary's ring, and L38, the one popover engine)".
+      filled primary's ring, and L38, the one popover engine)". The
+      anchor wraps across `DESIGN.md`'s two lines: join it in the fold.
 
 ## 9. Landing (the master)
 
 - [ ] 9.1 The code review (sonnet) and the UI review (opus, with a
       sonnet re-check) in parallel on one commit (A10); one fix round
       answers both.
-- [ ] 9.2 Sequence: this change lands before C1 and C2 touch the
-      borrowed blocks (`components/dashboards/**`, `views/CasesView.vue`),
-      or the master re-borrows by name.
+- [ ] 9.2 THE MASTER'S RULING (the ledger, 2026-12-07): the wave lands
+      C4, then C3, then C1, then C2. C3 owns its borrowed blocks (the
+      five `components/dashboards/**` files, `views/CasesView.vue`'s
+      `.rp-sbtn` rule) until it lands; C1 and C2 rebase onto its landing.
 - [ ] 9.3 The UI oracle's evidence (design 9): the four sites axe-clean
       at 1440, 820 and 390 in both themes; the keyboard flows of F2 and
       F8 before and after; the N1 flow; `hit.mjs` before and after at

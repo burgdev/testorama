@@ -14,7 +14,8 @@ I still see many issues."
 
 The findings are the review's (`_work/briefs/full-ui-review-2026-12-07.md`):
 RPT-1, POP-1, A11Y-1, A11Y-2, SHELL-2 and the traceback viewer's half of
-DEF-5. Their evidence (shots, axe runs, `hit.mjs`) is the review's Method;
+DEF-5. Their evidence (shots, axe runs, `hit.mjs`, the review's probe at
+`$HOME/.tmp-ci/fur/hit.mjs`, outside the tree) is the review's Method;
 the proposal's "Why" carries the root causes read on the tree.
 
 The rulings this change carries as law:
@@ -55,14 +56,9 @@ The rulings this change carries as law:
   This change makes that the rule for every trigger with no visible text
   (the report head's Zen and Report menu, the crumb's root at the compact
   tier, the traceback viewer's four). A text control keeps its own width.
-- **R9, the nav badge chip paints its own ground.** SHELL-2 is the gap
-  the contrast gate pinned as "a master ruling": on the light active
-  band the lane pair reads 4.47 and 4.34. The status text tokens are
-  Allure's dialect, shared, never stepped for chrome. The chip keeps its
-  lane's tinted pair and paints an opaque ground (the canvas token) under
-  it, so the row's band no longer shows through; the measured pair is
-  then the canvas pair (5.40 and 5.18 light by the file's own probe), on
-  every nav surface.
+- **R9, the nav badge chip paints its own ground.** The status text
+  tokens are Allure's dialect, never stepped for chrome; SHELL-2's gap,
+  the mechanism and the measured pairs are design 6's.
 
 ## 1. The popover keyboard contract (`ui/TorPopover`)
 
@@ -120,9 +116,9 @@ Constraints on the mechanism (the rest is the implementer's, A4):
 
 ## 2. Law L38 and the six migrations
 
-**The law.** `scan.ts` gains `L38`: a `<NPopover` tag in a `.vue` file
-under `web/src` outside `web/src/components/ui/` is a violation, one per
-tag, named by file and line. It joins `LAW_IDS` (L1 to L25, L37, L38) in
+**The law.** `scan.ts` gains `L38`: a `<NPopover` (or `<n-popover`) tag
+in a `.vue` file under `web/src` outside `web/src/components/ui/` is a
+violation, one per tag, named by file and line. It joins `LAW_IDS` (L1 to L25, L37, L38) in
 the ratchet loop with empty known lists and no waiver; the registry test
 in `designSystemLaw.spec.ts` names the new range.
 
@@ -166,8 +162,10 @@ writes `selectedResultId`, `selectedPath` and `selectedAncestors`;
 `selectedTreeKey` derives from them and feeds the rows' `isSelected`
 (their `aria-selected` and `.tor-row-on`) and the groups' `.has-selected`.
 `TestRunReportView.vue`'s `clearSelection` clears the detail (`selected`)
-and the hash; the sidebar exposes no selection verb (`defineExpose`:
-`refresh` and the grouping seam), so the tree hears nothing.
+and the hash; the run-change watcher and `resolveRid`'s missing branch
+clear it by their own hand; the sidebar's plain `load()` resets the three
+refs itself and exposes no selection verb (`defineExpose`: `refresh` and
+the grouping seam), so no close path reaches the tree.
 
 The behaviour: every path that leaves the report with no selected result
 clears the tree's selection state with it: "Close selection" and every
@@ -180,12 +178,15 @@ the selected fill, no group row carries `.has-selected`, and the roving
 tab stop falls back by its own rule (the last-focused row, else the
 first root). Selecting again works as before.
 
-The seam is the view's `clearSelection` and the hash watcher's no-result
-branch: after either, the sidebar's three refs are empty. How the view
-reaches them is the implementer's: an exposed `clearSelection` on the
-sidebar, called beside the view's own, or the selected result id passed
-as a prop the sidebar watches. `select` stays the one writer of a
-selection.
+The seam is one prop: the view passes its selected result id
+(`selectedResultId`; unbound in the compare view, which keeps its
+click-only selection). The sidebar projects it: an id naming a leaf in a
+LOADED level is selected through `select` without its emits (the view
+already holds it; a second write would push a duplicate history entry);
+an empty id, an unresolved one, or one no loaded leaf carries clears the
+three refs; its plain `load()` clears through the same seam, and every
+level landing re-projects. Back, Forward, prev/next, a search hit, a
+defect's test row, a run change and a missing id reach it by construction.
 
 ## 4. The three critical axe failures (A11Y-1)
 
@@ -224,15 +225,13 @@ pointers are untouched.
 | Report tree (`TreeNodeRow.vue`) | the rows (30 high): the row box itself, R6 |
 | Board (`components/dashboards/**`) | More and Filter (28 high) |
 | Shell crumb (`App.vue`) | "All projects" at the compact tier (30×20) |
-| Traceback viewer (`TracebackView.vue`) | copy, download, fullscreen, syntax (24×24); Wrap (24 high); R7 |
+| Traceback viewer (`TracebackView.vue`; the block's copy, download and fullscreen sit on the error-block title, `ResultErrorBlock.vue`) | copy, download, fullscreen, syntax (24×24); Wrap (24 high); R7 |
 
-Two facts the implementer meets. Three of these controls already wear
-`.tor-hit` and still measured short (the report head's Zen and Report
-menu, the report's status chips): the inset is only as tall as its
-clipping ancestor allows (a sideways scroller clips it), or the control
-paints a pseudo of its own; the pin is the measured hit area, never the
-class. And the review's `hit.mjs` reads computed styles, so it cannot
-see a clip: the cell taps one extended area per surface for real.
+Two facts the implementer meets. Only the report's status chips wear
+`.tor-hit` today, and still measured short (a sideways scroller clips
+the inset, or a pseudo of the control's own wins); the pin is the
+measured hit area, never the class. `hit.mjs` reads computed styles and
+cannot see a clip: the cell taps one extended area per surface.
 
 Tree rows are rows, not buttons: stacked rows cannot borrow height from
 their neighbours (a later sibling wins the overlap), so the row box
@@ -245,32 +244,33 @@ the global floor's family list). The milestone control is
 `NavBadge.vue`'s chip pairs (`.nav-badge-chip.defect-open`,
 `.defect-suggested`) were measured against the canvas, but the chip sits
 on the side nav's rows, and on the ACTIVE band (a 16% teal mix) the
-light pair reads 4.47 and 4.34 (`statusContrast.spec.ts`'s pinned
-values; axe's serious finding on Defects at 1440 light). The behaviour:
-each chip's text reaches 4.5:1 against its composited fill on every
-surface it sits on (the nav's rest, hover and active row) in both
-themes, with the status-tone stadium grammar kept, in its lane's tinted
-pair, the shared status text tokens unstepped (R9). The gate's light
-pins (4.47, 4.33) become the floor. The file's comment is corrected to
-the measured pairs.
+light pair reads 4.45 and 4.32 by the gate's own math on this tree (its
+retired pin: 4.47 and 4.33, its comment 4.34). The behaviour: each
+chip's text reaches 4.5:1 against its composited fill on every surface
+it sits on (the rail's rest, hover and active row, the bottom bar's tab
+at the compact tier) in both themes, with the status-tone stadium
+grammar kept, in its lane's tinted pair, the shared status text tokens
+unstepped (R9). The gate reads the chip's rule for the opaque canvas
+ground and holds the floor, no pin; the comment names the measured pairs.
 
 ## 7. The zones
 
 | Zone | Owner during this change |
 |---|---|
-| `components/ui/TorPopover.vue`, `web/styleguide/TorPopover.md`, the law files (`tests/designLaw/{scan,laws}.ts`, `tests/designSystemLaw.spec.ts`), `tests/ui/TorPopover.spec.ts` | this change, by the design-system zone owner's law |
-| `views/TestRunReportView.vue` (the selection clear, the head's controls, the status chips), `components/report/{ResultsTreeSidebar,TreeNodeRow,RunSwitcher,TracebackView}.vue` | this change |
+| `components/ui/TorPopover.vue`, `web/styleguide/TorPopover.md`, the law files (`tests/designLaw/{scan,laws}.ts`, `tests/designSystemLaw.spec.ts`, `tests/designSystemLaw.fixtures.spec.ts`), `tests/ui/TorPopover.spec.ts` | this change, by the design-system zone owner's law |
+| `views/TestRunReportView.vue` (the selection clear, the head's controls, the status chips), `components/report/{ResultsTreeSidebar,TreeNodeRow,RunSwitcher,TracebackView,ResultErrorBlock}.vue` | this change |
 | `views/MilestonesView.vue`, `components/milestones/{MilestoneRowMenu,MilestoneCombobox}.vue` | this change |
 | `components/settings/ExportImportCard.vue` | this change |
 | `components/nav/NavBadge.vue`, `App.vue` (the crumb's root link only), `tests/statusContrast.spec.ts` | this change |
-| `components/dashboards/{DashboardTabs,DashboardFilterBar,WidgetPalette,DashboardNewPopover,DashboardGridEditor}.vue` | BLOCK BORROWS from C2 (`improve-dashboards-2`): the six popover blocks (the engine swap), the item's role attributes, the More and Filter triggers' hit areas; nothing else |
-| `views/CasesView.vue` | BLOCK BORROW from C1 (`unify-defects-runs-look`): the `.rp-sbtn` chips' coarse rule only |
+| `components/dashboards/{DashboardTabs,DashboardFilterBar,WidgetPalette,DashboardNewPopover,DashboardGridEditor}.vue` | C3's BLOCKS, borrowed from C2 (`improve-dashboards-2`) and OWNED by C3 until it lands: the six popover blocks (the engine swap), the item's role attributes, the More and Filter triggers' hit areas; nothing else |
+| `views/CasesView.vue` | C3's BLOCK, borrowed from C1 (`unify-defects-runs-look`) and OWNED by C3 until it lands: the `.rp-sbtn` chips' coarse rule only |
 | `tests/visual/a11y.vis.ts`, one new coarse-floor cell, the sites' focused specs | this change |
 | `web/STYLEGUIDE.md`, `DESIGN.md` | the master's verbatim folds (tasks 8.2 to 8.4) |
 
-One owner at a time (AGENTS.md rule 3): the master sequences the borrows.
-The recommendation: C3 lands before C2 and C1 touch those blocks, and
-C2's spec is drafted knowing the board's popovers ride `TorPopover`.
+One owner at a time (AGENTS.md rule 3). THE MASTER'S RULING (the ledger,
+2026-12-07): the wave lands C4, then C3 (the primitive first, so the
+dashboards' redesign builds on the lawful popover), then C1, then C2; C3
+OWNS its borrowed blocks, and C1 and C2 rebase onto C3's landing.
 
 ## 8. The pins (what each pins, which mutant reds it)
 
@@ -315,34 +315,34 @@ Sites (focused specs):
   roledescription, its name holding the title and the geometry; the
   selected one alone carries `aria-current`; none is a gridcell or
   carries `aria-selected`. Mutant: restore `gridcell`.
-- **P11, the tree clears**: after "Close selection", after the Overview
-  verb, and after a hash with no result id, no row is
-  `aria-selected="true"` or wears the selected fill, no group row
-  `.has-selected`; a later select selects. Mutant: drop the reset.
+- **P11, the tree clears and follows**: after "Close selection", the
+  Overview verb, a hash with no result id and a prev/next away, no stale
+  row is `aria-selected="true"` or wears the fill, no group row
+  `.has-selected`; Forward and a prev/next onto a loaded leaf select that
+  row; a later click selects. Mutants: drop the clear; drop the select.
 - **P12, the file input**: named "Import <plane> settings file", not
   tabbable; the Import… button still opens the picker. Mutant: drop the
   name.
 - **P13, the row menu**: the Milestones row menu trigger is named
   "Actions for <milestone>". Mutant: drop the name.
-- **P14, the badge**: the `statusContrast.spec.ts` method on both lanes'
-  chips, composited over each nav surface (canvas, active band, its
-  hover), both themes, at or above 4.5; no pinned value remains. Mutant:
-  restore today's chip (reds at 4.47 and 4.34).
+- **P14, the badge**: the gate reads the chip's rule for its opaque
+  canvas ground, then measures both lanes' text over the tint-on-canvas
+  pair, both themes, at or above 4.5; no pin. Mutant: today's chip reds.
 
 Visual tier (the quiet window, A9):
 
 - **P15, the axe cells** (`a11y.vis.ts`, zero serious or critical, known
   lists empty): Milestones (light and dark), Settings General in the
-  project and the global scope, the builder in edit mode, and a
-  nav-scoped cell for the badge on Defects at 1440 light. Mutants: P10,
-  P12, P13 or P14's revert reds its cell.
+  project and the global scope, the builder in edit mode, and a side-nav
+  cell (`.sidenav`, not `#main`) for the badge on Defects at 1440 light.
+  Mutants: P10, P12, P13 or P14's revert reds its cell.
 - **P16, the coarse-floor cell**: 390 with touch and `pointer: coarse`;
   every control of design 5's table measures a hit area of at least 44
   tall (44 wide too where R8 names it) by `hit.mjs`'s rule (box with its
-  `::before`), and a tap on the extended area of one control per surface
-  activates it. Mutant: drop one site's extension (the cell names it);
-  move a viewer button's extension to the island's wrapper (the tap
-  misses).
+  `::before`, ported into the cell), and a tap on the extended area of
+  one control per surface activates it. Mutant: drop one site's
+  extension (the cell names it); move a viewer button's extension to the
+  island's wrapper (the tap misses).
 
 Sixteen pins.
 
@@ -366,8 +366,8 @@ The tiers: UI review opus, with a sonnet re-check (the brief). Evidence
   and after, plus the cell's real taps; the shots show the visual
   geometry unchanged at 390 and at 1440 (the tree rows the one ruled
   visual delta, R6); the desktop baselines stay byte-identical but for
-  one that shows the badge chip on the active band (re-taken once; the
-  chip's ground, R9, its only difference).
+  the Defects cells that show the badge chip on the active band (light
+  and dark, re-taken once; the chip's ground, R9, their only difference).
 - **The badge**: Defects at 1440 light and dark, the chips readable, the
   stadium and the lane glyph kept.
 - **The migrated popovers**: each of the six open at 1440 in both themes
@@ -387,8 +387,8 @@ The tiers: UI review opus, with a sonnet re-check (the brief). Evidence
 - [A widened square trigger overlaps a neighbour] The width reaches into
   the row's gap only; where two icon triggers sit closer than 44, the
   later one wins the overlap and the cell's tap names it.
-- [Zone collision with C1 and C2] → design 7's block borrows, sequenced
-  by the master.
+- [Zone collision with C1 and C2] → design 7's ruling: C3 owns its
+  blocks; C1 and C2 rebase onto its landing.
 
 ## 11. Non-goals
 

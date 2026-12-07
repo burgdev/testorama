@@ -13,8 +13,12 @@ after that SHALL select it as before.
 
 The tree's selection state (the selected result id, the selected path
 and the ancestor set in `ResultsTreeSidebar.vue`) SHALL have one writer
-(`select`) and SHALL be cleared through one seam that the view's
-`clearSelection` and the hash watcher's no-result branch both reach.
+(`select`) and SHALL follow the view's selected result id through one
+prop: an id naming a leaf in a loaded level is selected (without
+emitting `select` back to the view), an empty, unresolved or unloaded
+id clears the three, the sidebar's plain `load()` clears through the
+same seam and every level landing re-projects. Unbound (the compare
+view), the sidebar keeps its click-only selection.
 
 #### Scenario: Close selection clears the row
 
@@ -30,6 +34,13 @@ and the ancestor set in `ResultsTreeSidebar.vue`) SHALL have one writer
   hash
 - **THEN** the tree holds no selection; browser Forward selects that
   row again
+
+#### Scenario: A selection from outside the tree moves the row
+
+- **WHEN** a test's row is selected and prev/next, a search hit or a
+  defect's test row opens another result the loaded tree holds
+- **THEN** that row alone is `aria-selected="true"`; a result no loaded
+  leaf carries leaves the tree unselected
 
 #### Scenario: The Overview verb and the sheet's Back clear the row
 
@@ -53,10 +64,11 @@ and the ancestor set in `ResultsTreeSidebar.vue`) SHALL have one writer
 
 On a coarse pointer the traceback viewer's own controls SHALL have a
 hit area of at least 44 px in each direction, drawn by the button
-element itself: the copy, download, fullscreen and syntax buttons of
-the vendored viewer, and the Wrap toggle, in `TracebackView.vue`. Their
-visual size SHALL be unchanged, and on a fine pointer nothing SHALL
-change.
+element itself: the vendored viewer's copy, download, fullscreen and
+syntax buttons (`TracebackView.vue`; the block variant's copy, download
+and fullscreen sit on the error-block title, `ResultErrorBlock.vue`),
+and the Wrap toggle. Their visual size SHALL be unchanged, and on a fine
+pointer nothing SHALL change.
 
 #### Scenario: A tap beside a vendored button reaches it
 

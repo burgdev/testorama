@@ -4,14 +4,17 @@
 
 The Defects rail badge's two lane chips SHALL measure at least 4.5:1
 (text on its composited fill) on every nav surface they sit on (the
-rail's rest, the row's hover, the active band and its hover) in both
-themes: `.defect-open` and `.defect-suggested` in `NavBadge.vue`. They SHALL keep the status-tone stadium grammar, the lane glyph
-beside the count and the lane's tinted pair; the shared status text
-tokens SHALL NOT be stepped. The chip SHALL paint its own opaque ground
-so the row's band no longer shows through it. The contrast gate
-(`web/tests/statusContrast.spec.ts`) SHALL measure both lanes' pairs
-over the canvas and over the active band and its hover, in both themes,
-at or above 4.5, and SHALL hold no pinned value under that floor.
+rail's rest, the row's hover, the active band and its hover, the bottom
+bar's tab at the compact tier) in both themes: `.defect-open` and
+`.defect-suggested` in `NavBadge.vue`. They SHALL keep the status-tone
+stadium grammar, the lane glyph beside the count and the lane's tinted
+pair; the shared status text tokens SHALL NOT be stepped. The chip SHALL
+paint its own opaque ground (the canvas token) so the row's band and
+hover no longer show through it. The contrast gate
+(`web/tests/statusContrast.spec.ts`) SHALL read the chip's rule for that
+ground and measure both lanes' text over the tint-on-canvas pair, in
+both themes, at or above 4.5, and SHALL hold no pinned value under that
+floor.
 
 #### Scenario: The light active band clears AA
 
@@ -23,10 +26,9 @@ at or above 4.5, and SHALL hold no pinned value under that floor.
 #### Scenario: The gate holds the floor, not a pinned value
 
 - **WHEN** the contrast gate runs after this change
-- **THEN** the two lanes' pairs measure at least 4.5:1 over the canvas,
-  the active band and its hover in both themes, and no pinned value
-  under 4.5 remains; restoring today's chip reds the light band pair at
-  4.47 and 4.34
+- **THEN** the two lanes' text measures at least 4.5:1 over its ground in
+  both themes and no pinned value under 4.5 remains; restoring today's
+  chip (its ground gone) reds the gate
 
 #### Scenario: The look is the lane's
 
@@ -60,9 +62,9 @@ fine pointer SHALL NOT change.
 The a11y gate (`web/tests/visual/a11y.vis.ts`) SHALL scan Milestones,
 Settings › General in the project scope and in the global scope, the
 builder in edit mode (at the tiers where it renders), and the side nav
-on the Defects page (a cell scoped outside `#main`). Each cell SHALL
-report zero serious or critical violations and SHALL add no entry to the
-known list.
+on the Defects page (a cell scoped to the side-nav element, never to
+`#main`). Each cell SHALL report zero serious or critical violations and
+SHALL add no entry to the known list.
 
 #### Scenario: The four sites are clean
 

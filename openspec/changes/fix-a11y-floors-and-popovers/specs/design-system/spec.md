@@ -1,3 +1,55 @@
+## MODIFIED Requirements
+
+### Requirement: A filled primary button never wears the inset ring
+
+A filled `tor-btn primary` SHALL NOT also carry `tor-ring-inset`: the
+inset ring paints `--color-focus-ring` inside the border box, the
+primary fill is that same token, and the focused verb shows nothing at
+all. The global halo SHALL be a filled primary verb's focus indicator.
+
+Law L37 (`web/tests/designSystemLaw.spec.ts`) SHALL flag the pairing:
+a static `class` or `v-bind:class` attribute whose tokens hold
+`tor-btn`, `primary` and `tor-ring-inset`, any order, a multi-line
+attribute included, in any `.vue` or `.ts` file under `web/src`. A
+`ghost` or `danger` verb SHALL keep its inset ring and pass the law.
+L37 SHALL sit in the ratchet loop (`LAW_IDS`: L1 to L25 and every law
+numbered after the anatomy's, L37 and L38 today) with EMPTY known lists
+on every slice and no waiver: the ratchet lists stay empty (a law, not
+an entry).
+
+The eight verbs SHALL drop the class and render the halo when focused:
+`DetectorsSection.vue` (New detector), `DetectorActivateDialog.vue`
+(Activate detector), `DetectorEditor.vue` (Save),
+`DetectionPolicyChain.vue` (Add plugin), `DetectionPolicyForm.vue`
+(Rewrite, Stop overriding, the rewrite confirm) and
+`DetectionPolicyActiveTypes.vue` (Add plugin).
+
+#### Scenario: A new pairing is caught
+
+- **WHEN** a component ships `class="tor-btn primary tor-ring-inset"`
+- **THEN** the law gate fails naming the file and the attribute, and
+  no known list may take it
+
+#### Scenario: A ghost verb keeps its inset ring
+
+- **WHEN** a row's verb is `class="tor-btn ghost small tor-ring-inset"`
+- **THEN** L37 passes it
+
+#### Scenario: The eight verbs show their ring
+
+- **WHEN** each of the eight verbs is focused by the keyboard at 1440,
+  820 and 390 in both themes: the five policy verbs live, and the three
+  detector verbs (they need an authorable tier) by their exact class
+  lists on the app's own CSS
+- **THEN** the 1px halo sits at its 2px offset outside the fill after
+  this change, and no ring shows before it
+
+#### Scenario: The registry
+
+- **THEN** `LAW_IDS` is L1 to L25, L37 and L38 (each later law's own
+  requirement adds its number), L37 reads the corpus with no violation,
+  and its known lists and waivers are empty
+
 ## ADDED Requirements
 
 ### Requirement: The popover keyboard contract
@@ -96,9 +148,9 @@ preview focus law: it takes and gives no focus.
 ### Requirement: Law L38, one popover engine
 
 Law L38 (`web/tests/designSystemLaw.spec.ts`) SHALL flag every
-`<NPopover` tag in a `.vue` file under `web/src` outside
-`web/src/components/ui/`: one violation per tag, named by file and
-line. L38 SHALL sit in the ratchet loop (`LAW_IDS`: L1 to L25, L37,
+`<NPopover` or `<n-popover` tag in a `.vue` file under `web/src`
+outside `web/src/components/ui/`: one violation per tag, named by file
+and line. L38 SHALL sit in the ratchet loop (`LAW_IDS`: L1 to L25, L37,
 L38) with EMPTY known lists on every slice and no waiver. The six raw
 sites in `components/dashboards/**` (the board's More, a variable's
 values, the ad hoc filter, the time range, the widget palette, New
@@ -108,7 +160,7 @@ outside L38.
 #### Scenario: A raw popover outside ui/ is caught
 
 - **WHEN** a component outside `components/ui/` ships an `<NPopover`
-  tag
+  or `<n-popover` tag
 - **THEN** the law gate fails naming the file and the line, and no
   known list may take it
 
@@ -134,16 +186,16 @@ its `::before` inset at a 390 viewport with touch on:
 | Report tree (`TreeNodeRow.vue`) | every row (the row's own box) |
 | Board (`components/dashboards/**`) | More and Filter |
 | Shell crumb (`App.vue`) | the root link at the compact tier |
-| Traceback viewer (`TracebackView.vue`) | copy, download, fullscreen, syntax, Wrap |
+| Traceback viewer (`TracebackView.vue`; the block's copy, download and fullscreen sit on the error-block title, `ResultErrorBlock.vue`) | copy, download, fullscreen, syntax, Wrap |
 
 An icon-only trigger among them (no visible text) SHALL also stand
 44 px wide; a text control SHALL keep its own width. The traceback
 viewer's vendored buttons SHALL draw their own extension (the parity
 components' button element, never a pseudo-element on the island's
 wrapper). On fine pointers no visual geometry SHALL change: the desktop
-baselines of these surfaces SHALL stay byte-identical, except a
-baseline that shows the badge chip on the active band, which is
-re-taken once with the chip's ground as its only difference.
+baselines of these surfaces SHALL stay byte-identical, except each
+Defects baseline that shows the badge chip on the active band (light
+and dark), re-taken once with the chip's ground as its only difference.
 
 #### Scenario: The floor holds at 390 with touch
 
@@ -162,6 +214,6 @@ re-taken once with the chip's ground as its only difference.
 
 - **WHEN** the same surfaces render at 1440 with a fine pointer
 - **THEN** no control's box changes and the visual baselines pass
-  byte-identical; a baseline that shows the badge chip on the active
-  band is the one named exception (re-taken once, its only difference
-  the chip's ground)
+  byte-identical; the Defects baselines that show the badge chip on the
+  active band are the named exception (re-taken once, their only
+  difference the chip's ground)
