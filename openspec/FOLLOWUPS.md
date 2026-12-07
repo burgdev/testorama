@@ -13790,3 +13790,43 @@ proof over both shapes; the fence's mutant; the folds in the worktree's
 design); then the tiers at 01:10 (sonnet's code re-check and OPUS's
 SECURITY re-check). FIVE LANES: C1's fix round 2, the fix-forward's
 implementation, C2's two pre-reviews, this.
+
+## The no-value fix-forward implemented; its two pre-reviews opened (22:49 by the clock, 2026-12-07)
+
+`fix-no-value-groups-floor-and-legend` implementation (flash; the clone
+`~/.tmp-ci/nvf-impl`, four commits, never pushed): `e00748bb` 1.1 (the
+coarse block: `min-height: 44px` beside `min-width` on `.ghead-toggle`
+and `.gnarrow`; the comment rewritten: the title part's `overflow:
+hidden` clips `.tor-hit`'s inset to 26: the height is the surface's own
+`min-height`, base.css's standalone-button sentence cited); `f434c345`
+2.1 to 2.5 (`dashboardCharts.ts`: `pieLegend` keyed by raw keys with
+`formatter` through `valueLabel`, the reserved entry's `textStyle` in the
+muted token, `type: 'scroll'` kept with its receipt; `PlotBand.key`;
+`pieOption`'s slices named by `b.key` with the reserved item's
+`tooltip.textStyle`; `leveledPieOption`: the flat branch by `b.key`, the
+two-ring inner sum over `ordered.slice(b.from, b.to)`, the leaf's band by
+range (`bandOf` retired), `noValue` by the raw path; `pieTooltip`'s
+fallback; `verdictPieOption` untouched; the pins P2 to P4);
+`1ad3d7a8` 3.1 (the NVG cell in `coarseFloor.vis.ts`: the `hitBox` sweep
+COPIED from `ds-runs-floors.e2e.ts`, both no-value controls and one
+valued head's toggle, at least 44 x 44, REAL taps one pixel inside the
+centred squares' edges (the toggle flips; the link narrows to the
+empty-or-null filter); the doc comment to the truth; the P16 cell
+untouched); `3f9774e3` the ticks. NINE MUTANTS RED (`/tmp/nvf-logs/`):
+the minimum height removed (the cell red: all three heads walk 44 x 26);
+`textStyle` dropped; `type: 'plain'`; the item tooltip dropped; the
+`valueLabel` fallback dropped; names keyed by label; the sum keyed by
+label; the sum off `parts?.[0]` (the parts-less bucket landing in the
+reserved band); `leafColors` returning the series colour (the existing
+mark pin). OPENED (A10): the code pre-review on GLM-5.4 (by symbol; four
+mutants through real rebuilds; a pie WITHOUT a no-value band compared
+before and after) and the UI pre-review on flash (its own build on 8878:
+the touch floor by edge taps in both themes at 390 and 1440; the legend
+and tooltip text; the literal \"no value\" value beside the reserved
+group; the recorded difference confirmed against what renders). THE
+TIERS at 01:10 (sonnet code; opus UI and the spec's re-confirmation).
+THE ORDER: C2 lands first (under its pre-reviews); this fix-forward
+rebases onto C2's two one-spot conflicts at its landing. SIX LANES (the
+cap): C1's fix round 2, C2's two pre-reviews, the label-leaf fix round 2,
+the fix-forward's two pre-reviews. In flight (four): C1, C2,
+fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
