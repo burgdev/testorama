@@ -153,7 +153,7 @@
       activates it.
 - [x] 7.7 Mutation proof in the report: each of design 8's mutants, run
       once on its focused file, reds its pin.
-- [ ] 7.8 `dev check`, then the lane's single `dev lint` at the end;
+- [x] 7.8 `dev check`, then the lane's single `dev lint` at the end; (LANDED 2b5bb950, the committed-tree check: vue-tsc on both projects, 466 unit tests across the change's nineteen files and the law specs, the token lint, 14 visual cells on 2e98a427; the lane's `dev lint` 0; `dev check`'s whole-suite half in the quiet window.)
       the visual tier's cells run in the quiet window (A9).
 
 ## 8. Docs
@@ -189,17 +189,17 @@
 
 ## 9. Landing (the master)
 
-- [ ] 9.1 The code review (sonnet) and the UI review (opus, with a
+- [x] 9.1 The code review (sonnet) and the UI review (opus, with a (DONE: the fallback rounds on flash, the sonnet code review R2 and the opus UI review R2, one fix round for both, round 3 a fallback spot check: APPROVED-WITH-FOLDS; sonnet re-confirms round 3 at the 20:10 reset.)
       sonnet re-check) in parallel on one commit (A10); one fix round
       answers both.
-- [ ] 9.2 THE MASTER'S RULING (the ledger, 2026-12-07): the wave lands
+- [x] 9.2 THE MASTER'S RULING (the ledger, 2026-12-07): the wave lands (HELD: C4, then C3 landed; C1 and C2 rebase.)
       C4, then C3, then C1, then C2. C3 owns its borrowed blocks (the
       five `components/dashboards/**` files, `views/CasesView.vue`'s
       `.rp-sbtn` rule) until it lands; C1 and C2 rebase onto its landing.
-- [ ] 9.3 The UI oracle's evidence (design 9): the four sites axe-clean
+- [x] 9.3 The UI oracle's evidence (design 9): the four sites axe-clean (IN the report: the lane's shots and the reviewers' own builds.)
       at 1440, 820 and 390 in both themes; the keyboard flows of F2 and
       F8 before and after; the N1 flow; `hit.mjs` before and after at
       390 with touch; the badge on Defects; the six migrated popovers
       beside their before shots.
-- [ ] 9.4 The folds (8.2 to 8.4), named in the commit; the strict
+- [x] 9.4 The folds (8.2 to 8.4), named in the commit; the strict (DONE: the folds 8.2 to 8.4 and R3-F1 named in the landing commit; the strict pathspec of fifty paths from 4cab1ee8; the committed-tree re-check green.)
       pathspec landing; the committed-tree re-check.
