@@ -12018,3 +12018,45 @@ lint and the law specs, the demo rebuild), C1's owed tiers (sonnet code,
 opus UI) and then its waves 3 to 5, the no-value change's reviews
 (sonnet code, opus UI: a dashboards surface), C2's remaining waves. In
 flight (four): C3, C1, C2, add-no-value-groups.
+
+## The no-value implementation complete in its clone; its two reviews opened (16:09 by the clock, 2026-12-07)
+
+`add-no-value-groups` (sonnet) on `nvg-impl`, HEAD `228cee1b` (six
+commits over 55380163; fifteen files; 895 insertions): `d4c11b23` NVG-L
+(tasks 2.1 to 2.4 plus the muted table cell), `5ab1673c` NVG-D (4.4),
+`228cee1b` a lint fix. NVG-L: `TestRunGroupedList.vue` marks the no-value
+head `.novalue` in the muted text at the wide cell and the compact row
+(the raw key kept on `data-group` and the test ids); a real
+`button.gnarrow` (\"filter\") beside the toggle on PROPERTY levels only,
+emitting `narrow`; the view applies the empty-or-null OR; label, column
+and valued heads carry no link; `leafFilter` the same OR on property
+levels (label levels keep today's compare: the BLOCKED gap untouched); the
+`narrowToNoValue` handler and binding in `TestRunsView.vue` (outside
+`leafFilter`: the link cannot work without them: named by the lane); the
+new `groupLevelKind.ts` (column, label or property; a `label.<kind>` key
+not in the registry: a label in the web, a property on the server: no
+link there: a safe degrade, RULED AT THE CODE REVIEW). FIVE MUTANTS RED
+(`vm-*.log`): the link filter dropped (P13); the leaf fetch's
+property-level scoping removed (P14); the head's mute class dropped (P12,
+P13); the table cell's class dropped; NOT COVERED: the compact-row leg of
+P12 (the spec file mocks the wide tier: ruled at the review). THE VISUAL
+CHECK (4.1) on a private port 8899 (`~/.tmp-ci/nvg-shots/`, both themes
+at 1440 and 390: the list by `env`: staging 2, no value 14): the head
+last and muted (rgb 89,100,99 against 21,32,31), the link narrowing the
+URL to the empty-or-null filter, the expanded group \"10 of 14 / Show 4
+more\" matching its header, the board's muted no-value bar labelled and
+last, the muted table cell, a two-tier chart's band label; read by the
+lane with the image reader (`z_ai_vision` unavailable to it); `dev
+visual` NOT run: whether a baseline moved is unknown (the committed-tree
+check at landing tells; tasks 4.1 and 4.3 unticked for that reason). THE
+DOCS (4.4): DESIGN.md's \"THE NO VALUE GROUP\" passage under \"Grouping in
+levels\"; the STYLEGUIDE's \"no value group head\" bullet; PRODUCT.md and
+the dashboards paragraph left to C2. A NAMING MISMATCH named by the lane:
+task 3.3 names `dashboardGrouping.spec.ts` and
+`dashboardChartLabels.spec.ts` for P9 to P11; the pins sit in
+`dashboardCharts.spec.ts` (A4: the mechanics are the implementer's: the
+code review verifies the pins exist and kill). GATES: the focused Go
+family ok; vue-tsc clean; the token lint OK; the law specs and the two
+edited spec files green; `dev lint` 0 once; `openspec validate --strict`
+valid; the vocabulary gate ok. OPENED (A10): the code review (sonnet) and
+the UI review (opus: a dashboards surface). FOUR LANES.
