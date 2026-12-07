@@ -10766,3 +10766,33 @@ anatomy`): C2 TAKES the row's label (the helper `groupValueStatus` ships
 with it); (d) the palette proof's scratch script kept at
 `~/.tmp-ci/c2-spec-clone-probe.cjs`. OPENED: the spec review (fallback;
 opus at 10:00). FOUR LANES.
+
+## C3's spec approved and folded; its implementation and C2's review opened (06:34 by the box clock, 2026-12-07)
+
+`fix-a11y-floors-and-popovers` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-a11y-floors-and-popovers.round1.md`): APPROVED-
+WITH-FOLDS, 0 fix-first; opus re-confirms F1, F2, F4 by name. WHAT HELD
+AGAINST THE TREE: six raw `<NPopover` tags in four dashboards files
+(counted); L38's number free; the primitive's gaps as described (the panel
+is a body-level container, so Tab never enters it and Tab past its last
+control leaves the document; Escape and aria-modal already hold); P1 to P7
+killable; the three axe failures and every floor site real; R5
+(`role=\"group\"` for the builder items) over a true grid (the arrows move
+the item, not focus); R9's opaque canvas ground (the rail's ground is the
+canvas token); four of five deltas faithful; the vocabulary gate 0. F1
+(HIGH, logic): the tree's selection seam: design 3 was clear-only while
+the reports delta's own scenario has Forward re-selecting the row; three
+clear paths unnamed and `load` writes the refs: FOLDED AS TEXT A (the
+tree PROJECTS the view's selected result id: every path by construction).
+F2 the zone map now states the ruling (C4, C3, C1, C2; C3 owns, C1 and C2
+rebase); F3 the viewer's copy, download and fullscreen live in
+`ResultErrorBlock.vue`, now zoned; F4 P14's mutant reads the chip's rule;
+F5 L38 falsifies the base's L37 registry clause: ONE MODIFIED block; F6
+to F12 (seven low: the report's chips alone wear the hit, the numbers by
+the gate's math, two Defects baselines, the side-nav scope, kebab-case,
+RunSwitcher's relay retires, `hit.mjs` outside the tree, zone-row nits).
+FOLDED by the master, 48 of 48 (design 399 lines). N1 FOR C1's REVIEW:
+C1's spec says C3 shares no file, contradicting the CasesView borrow
+(C3 lands first and owns it). OPENED: C3's implementation (fallback GLM;
+sonnet's code review and opus's UI review owed at 10:00) and C2's spec
+review (fallback). FOUR LANES.
