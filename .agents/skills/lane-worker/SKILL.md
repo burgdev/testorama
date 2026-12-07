@@ -70,6 +70,14 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   glyph law red after it until the band-row fix.
 - **Continuation on death**: provider deaths (502s, caps) are normal;
   the master revives or replaces you; your WIP lives in the tree.
+- **A HIT AREA IS MEASURED, NEVER READ OFF A STYLE**: the 44px floor
+  holds where a tap lands, measured with `elementFromPoint` at the
+  edges of the target (a sweep out from the centre, then a real tap
+  there), never by a pseudo-element's computed height; a clipping
+  ancestor (`overflow: hidden`) or a later sibling eats the inset the
+  computed style still reports. Evidence: 2026-12-07, the no value
+  head's toggle and link read 44 by 44 from `.tor-hit::before` and hit
+  44 by 26 at 390 (the landed add-no-value-groups' opus UI review, F5).
 - **The lens check is not a gate**: pi-lens's end-of-turn lines (typos
   on domain words, a single-file golangci-lint `typecheck`, a fallback
   cascade) are advisory: verify against the compiler, `dev build`, your

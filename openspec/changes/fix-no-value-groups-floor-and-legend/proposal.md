@@ -60,8 +60,9 @@ the 44px floor.
   bars have an axis-triggered rich text tooltip. In the vendored ECharts (6.1.0) such
   a tooltip takes ONE text colour (a series' option at most) and a formatter string
   cannot name a rich style of its own (the only registered style is the marker's, a
-  dot, not a text fill). Its heading stays in the tooltip's text colour. Recorded with
-  the receipts in the design (D5), the owner's words carried: Deferred.
+  dot, not a text fill). Its heading stays in the tooltip's text colour; its MARKER
+  dot takes the muted neutral (the master's ruling: in scope, P3's bar leg). Recorded
+  with the receipts in the design (D5), the owner's words carried: Deferred.
 - **The lesson.** One line in two lane skills (`lane-worker`, `lane-ui-reviewer`): a
   hit area is measured with `elementFromPoint` taps at the edges, never a
   pseudo-element's computed height.

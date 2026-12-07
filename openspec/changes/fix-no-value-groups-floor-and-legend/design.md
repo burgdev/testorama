@@ -72,7 +72,10 @@ P16).
   colour for every category. A formatter string can name only the styles
   `markupStyleCreator` registered, and 6.1.0's marker is a DOT style
   (`getTooltipMarker`: `width`, `height`, `borderRadius`, `backgroundColor`; an empty
-  fragment), not a text fill. Rejected: an item trigger (it drops the stacked form's
+  fragment), not a text fill. THE MASTER'S RULING (2026-12-07): the marker's dot style
+  IS reachable: the reserved category's tooltip marker in the counts bar and the
+  horizontal bars takes the muted neutral (`backgroundColor`), IN SCOPE as P3's bar
+  leg with its mutant; only the heading's TEXT colour is BLOCKED. Rejected: an item trigger (it drops the stacked form's
   column list and the axis pointer) and HTML tooltips (the richText ruling: names are
   data). Deferred, BLOCKED, the owner's words carried.
 - **D6, the identity by the raw key, end to end.** Flat: `pieOption`'s slices are
@@ -90,7 +93,7 @@ P16).
 |---|---|---|
 | P1 | The visual cell (NVF-T): both controls' `hitBox` at least 44 by 44 at 390 coarse; the two edge taps act | `min-height: 44px` removed: the walk stops at 13 (44 by 26), the edge taps land on the title part |
 | P2 | Unit: the grouped pie's legend: the reserved entry's `textStyle.color` is the muted token, the valued entry's absent; `formatter('')` reads "no value" | the `textStyle` dropped |
-| P3 | Unit: the reserved item carries its `tooltip.textStyle.color` (flat, the ring's inner slice, a leaf of the reserved band, a leaf whose deeper level is reserved); a valued slice's does not; the formatter's fallback heads "no value" for the name `''` | the item `tooltip` dropped; the `valueLabel` fallback dropped (an empty heading) |
+| P3 | Unit: the reserved item carries its `tooltip.textStyle.color` (flat, the ring's inner slice, a leaf of the reserved band, a leaf whose deeper level is reserved); a valued slice's does not; the formatter's fallback heads "no value" for the name `''` | the item `tooltip` dropped; the `valueLabel` fallback dropped (an empty heading); the counts bar's tooltip marker for the reserved category in the muted neutral (its mutant: the marker's colour dropped) |
 | P4 | Unit: `alpha` (3), the literal `no value` (2), the reserved `''` (7): three distinct slice names and three legend entries, two printing "no value", only the reserved muted; two rings: a literal band beside the reserved band, two inner slices summing 2 and 7 | the names keyed by label (they merge); `bandOf` or the sum keyed by label (the sums double) |
 | P5 | The probe's proof (D2), once: the new cell red on the landed tree | the `hitOf` reading restored (green on the defective tree) |
 

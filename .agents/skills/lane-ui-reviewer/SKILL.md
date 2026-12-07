@@ -17,6 +17,11 @@ would a dev mistake this surface for its reference oracle?
   reference point.
 - Withdraw demands the evidence disproves (with receipts); pre-commit
   approvals ("once X lands, this is an approval") when converging.
+- Measure hit areas with `elementFromPoint` taps at the edges, never a
+  pseudo-element's computed height: a clipping ancestor clips the inset
+  the computed style still reports (the compact row's `overflow: hidden`
+  title part, 26px around a 44px `.tor-hit`). Evidence: 2026-12-07, F5 on
+  the landed add-no-value-groups tree.
 - Re-shots with localStorage cleared; stale evidence is a finding.
 
 ## The verdict
