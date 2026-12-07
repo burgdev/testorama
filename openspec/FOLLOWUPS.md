@@ -12186,3 +12186,53 @@ the vocabulary gate ok; the lane's ten Go and six web mutants read: A9's
 evidence complete. OPEN: the UI review (flash, running), sonnet's
 re-confirmation at 20:10, the committed-tree check at the landing. THREE
 LANES: C1's follow-up, C3's round 3, the no-value UI review.
+
+## C3 LANDED AND ARCHIVED: fix-a11y-floors-and-popovers (16:59 by the clock, 2026-12-07)
+
+THE SIXTEENTH CHANGE'S CODE IN TWO DAYS, THE FIRST OF THE WAVE'S FOUR.
+`fix-a11y-floors-and-popovers`: LANDED `2b5bb950` (the lane's eleven
+commits from the base 4cab1ee8 to 914f338f by STRICT PATHSPEC: fifty
+paths) and `2e98a427` (one rewording: see below); ARCHIVED `c324e881` as
+`2026-12-07-fix-a11y-floors-and-popovers` (eleven requirements added,
+one modified, across design-system, the dashboards, the reports, the
+settings and the shell; `openspec validate --all --strict`: 32 of 32);
+the demo rebuilt on 8670; the fix-round implementer archived. WHAT THE
+OWNER GETS: one popover engine with one keyboard contract (Tab from the
+trigger enters, Tab past the last control continues after the trigger,
+Shift+Tab returns, focus leaving closes); the report tree's selection
+cleared on every close path (Back, Forward, an empty hash, the sheet at
+390); three axe fixes (Milestones, Settings General, the builder); the
+44 px coarse floors on every design-5 control and the traceback viewer's
+buttons; THE NAV BADGE by the ruling (one badge, two numbers in the
+lanes' colours, no icons, open first, a 2 px divider, the label never
+truncated) and its link's name right at EVERY count pair (the space
+between the numbers: the gate scanning an uncapped pair too). THE
+MASTER'S FOLDS (A8), named in the landing commit: tasks 8.2, 8.3 and 8.4
+(the STYLEGUIDE's laws paragraph, the a11y floors line, the layer stack
+paragraph; DESIGN.md's Components parenthetical joined onto one line)
+and round 3's R3-F1 (the report's runs-light stamp note). THE MASTER'S
+RULING at the landing: fold 8.2's verbatim text carried the literal tag
+opener and tripped the lane's own law L38 (its corpus reads the
+STYLEGUIDE): the sentence stands with one character dropped (\"an
+`NPopover` tag\"): the test is right about `.vue` files, a doc line must
+not carry the opener (`2e98a427`). THE COMMITTED-TREE CHECK on a fresh
+clone of the landed tree: vue-tsc clean on the app project AND the test
+project (a lens stop on `milestones.spec.ts` retired by identity:
+false); 466 unit tests across the change's nineteen spec files and the
+law specs green (after the rewording); the token lint OK (120 var() and
+14 quoted refs); FOURTEEN VISUAL CELLS on a private port 8897 (the nav
+badge cell with both scans, the six key views in both themes, the coarse
+floor): all pass. A RECIPE NOTE: the devtool's web build runs `pnpm
+install --frozen-lockfile`, which refuses a symlinked `node_modules`
+without a TTY (never force it: it would purge the shared tree): in a
+landing clone run the recipe's other steps verbatim. IN FLIGHT (three):
+C1 (rebasing onto the landing, then waves 3 to 5), C2 (after C1),
+add-no-value-groups (its fix round on flash). OWED: sonnet's
+re-confirmation of C3's round 3 at 20:10; `dev check`'s whole-suite half
+and the cold lint in the quiet window; the micro queue (M-a the archived
+D4 cell, M-b two em-dash captions, M-c the id-chip and seen-stamp masks,
+M-d `countsModel`'s label match); `fix-group-by-milestone-500`;
+`fix-label-leaf-expansion`; the grouped leaf rows' missing tabindex
+(pre-existing: `fix-grouped-leaf-rows-keyboard`). C1's and C2's deltas on
+the five touched specs re-cut onto the new main specs at their archives.
+TWO LANES.
