@@ -11055,3 +11055,29 @@ BY C3's running lane (635e49bc: it owns `NavBadge.vue`): a pin at 99+ and
 99+ (the label whole; two numbers, no glyph in the DOM; its mutant: a
 chip or glyph back), an ADDED scenario in its web-ui-shell delta, the
 evidence beside the two-chip before.
+
+## THE OWNER RULED: "yes" (10:18 by the box clock, 2026-12-07)
+
+THE OWNER'S WORD, verbatim, in answer to the master's status and its list
+of pending questions (opus's and the master's recommendations on all):
+"yes". THE READING (the master's; the owner may correct a line): EVERY
+PENDING QUESTION IS RULED AS RECOMMENDED. THE NINE OF THE FULL UI REVIEW:
+Q1 (a) Defects keeps the split Workspace with the List master's heading
+size and two-row chrome; Q2 one multi-level Group by control on Defects
+and Cases; Q3 the chart-form switch always shown on desktop; Q4 the More
+count is the hidden count, or none when nothing is hidden; Q5 the
+chart-status palette ruling of 2026-11-22 RE-OPENED for the stacked fills:
+scheme-keyed, failed against broken 2.5:1 and 25 L*, light keeping the four
+values; Q6 TV mode drops the tab strip; Q7 the neighbour prefix per band
+with the one-outlier guard; Q8 Sort first in the quick row at 390,
+select-all into the Select mode's bar; Q9 the projects overview redesign
+in the second wave. THE WAVE'S EXTRAS: C1's fifth: THE OWNER'S OWN FADE
+RULING STANDS (a strip fades only while it can scroll); C2's sixth (DSH-2):
+the active tab always renders at 390. THE NAV BADGE: one badge, two numbers
+in the lanes' colours, no icons, open first then suggested with a thin
+divider, the label never truncated. THE FOUR EARLIER ONES: visible "no
+value" groups for runs without a property value (ITS OWN CHANGE,
+`add-no-value-groups`: queued); the chart-form switch (Q3); one heading
+size (Q1); Sort first (Q8). THE LANES STEERED: C1, C2 and C3 carry their
+spec's PENDING lines as RULED by this word (their clones' spec dirs; the
+master lands them with the code).
