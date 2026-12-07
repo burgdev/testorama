@@ -12776,3 +12776,43 @@ treeitems (the landed name correct). STEERED into the running fix round
 (F1 with the UI evidence; F-P3 with `.tor-hit` and a pin; F-P4 recorded).
 The reviewer's server on 8897 stays for opus's re-verification at 20:10.
 TWO LANES: C1's fix round, the micro's review.
+
+## LANDED AND ARCHIVED: fix-micro-2026-12-08 (19:51 by the clock, 2026-12-07)
+
+THE THIRD LANDING OF THE EVENING. `fix-micro-2026-12-08` (GLM-5.4: the
+routine tier; A13: one spec-as-list `3f2d3a6d`, one lane, ONE REVIEW,
+one landing): THE REVIEW (`_work/briefs/review-fix-micro-2026-12-08.round1.md`;
+its own clone; the cells on two fresh seeds): GREEN with SEVEN
+VERBATIM-TRIVIAL FOLDS: three of three items PASS; M-a the archived cell
+byte-identical to the record (294 bytes; only line 106 changed); M-b
+punctuation only, no logic: the styleguide cells green on a fresh seed
+with nothing written, the captures byte-identical to the committed
+images, only the three copy bands different from the predecessors, the
+twelve other images identical; M-c the masks in the recipe's idiom and
+not over-matching: both cells green on two fresh seeds, the strict
+reading 0, the committed pair different from its predecessors only inside
+the twenty boxes; THE SMALLEST SET RULED KEEP (twenty boxes a theme: the
+chips differ on every reseed and a chip is one text node; the stamps
+read 0 on three seeds but sit half a second from the minute line). THE
+FOLDS (the master's, named in the landing commit): F-c1 the delta's
+third scenario (against the committed baselines a dropped selector is
+RED under the default threshold too: 12,405 and 12,406 px for the chip,
+10,124 and 10,160 for the stamp; only after a mask-less refresh the
+1,800), F-c2 and F-c3 the before-reading attributed to the chips alone
+(the stamps 0), F-a1, F-p1, F-p2 (A13 quoted verbatim), F-p3 (R2-F3's
+words; the sweep's queue id named). LANDED: the three commits
+cherry-picked (`1ddad320` the last) and the folds `794ec82b`; ARCHIVED
+`ea015793` as `2026-12-07-fix-micro-2026-12-08` (one requirement added:
+\"The defects view's two masks SHALL ride as additions to the shared
+masks\"; 32 of 32 specs valid); the demo rebuilt on 8670; the lanes
+archived. THE COMMITTED-TREE CHECK on a fresh clone of 794ec82b: vue-tsc
+clean; 125 law and styleguide-spec tests green; the token lint OK; SIX
+VISUAL CELLS on a fresh seed on a private port 8899 (the four styleguide
+cells, the two Defects key views): all pass, nothing written. QUEUED from
+the review's observation N1: the recipe's seed anchor sits every
+suggestion's seen stamp half a second from the minute line (an anchor of
+two and a half minutes gives a thirty-second margin; it moves stamps and
+re-takes the key views: its own change, never a micro item:
+`fix-journey-seed-stamp-margin`). C1 STEERED: rebase onto the micro and
+re-take the two Defects cells once more WITH the masks. In flight
+(three): C1, C2, fix-label-leaf-expansion. ONE LANE (C1's fix round).
