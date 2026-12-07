@@ -458,7 +458,9 @@ next write — nothing ever needs a DELETE to self-heal.
   Donut · Table; a verdict pie Donut · Horizontal bar · Table; a metric
   line Lines · Steps · Bars · Area · Table; a KPI tile none.
 * **The switch.** A 24px icon trigger beside the `...` menu (the
-  registered `charts` glyph and a chevron, label "Chart form: <form>"),
+  registered `chart-form` glyph — Lucide's combined chart, a package
+  glyph owned by no entity and no widget type, one glyph for every form
+  — and a chevron, label "Chart form: <form>"),
   wherever that menu shows — never the TV board, the single-widget
   surface or the builder. From 1024 it shares the menu's hover and
   focus-within reveal; below 1024 both are always visible. The menu is a
@@ -905,6 +907,7 @@ itself); a name added to `TorIcon.vue` joins this table in the same change.
 | total | `total` | L | absent — no sum glyph; deliberately not a circle (the circle family is for states) |
 | history | `history` | L | absent — a case REVISION is not a retry (`refresh` is the reload action and the retry marker) |
 | minus bare | `minus-bare` | L | absent — the bare "skipped" match-state mark; the circled minus is the lifecycle circle family |
+| chart form | `chart-form` | L | absent — no chart-form glyph in Allure's set (checked against the pinned 3.22.1 set); the dashboards' form switch, one glyph for every form (fix-dashboards-band-row, ruling G) |
 
 ### The defect lifecycle grammar (fix-defect-icon-system §2a, normative)
 

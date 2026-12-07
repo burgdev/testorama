@@ -34,7 +34,7 @@
  * answers plot buckets), the viewer's stored switch (`chart_forms`,
  * keyed by the board id) and the document's `display.form`. Wherever
  * the `...` menu shows (`interactive`), a 24px trigger beside it — the
- * registered `charts` glyph and a chevron — opens a TorPopover menu of
+ * registered `chart-form` glyph and a chevron — opens a TorPopover menu of
  * the family's forms (roving focus, the current one checked) and a pick
  * autosaves the preference at once. The table form prints a real
  * <table> in the body (never an ECharts option). THE COMPACT LAW
@@ -425,7 +425,7 @@ const finalOption = computed(() => {
         >{{ m }}</span>
       </template>
       <!-- THE CHART FORM SWITCH (improve-dashboards design 3): beside the
-           ⋯ menu, exactly where it shows. The charts glyph + a chevron;
+           ⋯ menu, exactly where it shows. The chart-form glyph + a chevron;
            the popover is a menu of text rows, the current one checked;
            roving focus. Reveals with the menu from 1024, always visible
            below (no hover on touch). -->
@@ -451,7 +451,7 @@ const finalOption = computed(() => {
               :data-testid="`widget-form-${widget.id}`"
             >
               <TorIcon
-                name="charts"
+                name="chart-form"
                 :size="14"
               />
               <TorIcon
@@ -761,7 +761,7 @@ const finalOption = computed(() => {
 .wform:focus-visible {
   opacity: 1;
 }
-/* the form trigger wears TWO glyphs (the charts icon and a chevron):
+/* the form trigger wears TWO glyphs (the chart-form glyph and a chevron):
    the menu's 24px height, a width that fits both */
 .wform {
   width: auto;

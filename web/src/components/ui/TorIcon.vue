@@ -246,6 +246,7 @@ import {
   Bookmark,
   Funnel,
   ChartPie,
+  ChartNoAxesCombined,
   Activity,
   ChevronsLeft,
   ChevronsRight,
@@ -339,6 +340,15 @@ const LUCIDE: Record<string, Component> = {
   bookmark: Bookmark,
   filter: Funnel,
   pie: ChartPie,
+  // THE CHART-FORM TRIGGER (fix-dashboards-band-row, ruling G): the
+  // dashboards' form switch is a chart's FORM to pick, one glyph for
+  // every form — Lucide's combined chart (five bars under a trend line).
+  // A package glyph registered by name under the icon laws: Allure has
+  // no chart-form concept, so Lucide carries it; never a custom icon,
+  // never an entity's mark (`charts` is the Dashboards entity's) and
+  // never a widget type's (`pie`, `activity`, `gauge`, `rows` are the
+  // builder palette's). Imported HERE alone (DESIGN.md "One path", L24).
+  'chart-form': ChartNoAxesCombined,
   activity: Activity,
   'chevrons-left': ChevronsLeft,
   'chevrons-right': ChevronsRight,

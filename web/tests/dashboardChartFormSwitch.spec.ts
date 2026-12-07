@@ -6,7 +6,10 @@
  * builder), opens a menu with roving focus, a pick autosaves the
  * `chart_forms` preference at once and re-renders; a widget whose form
  * differs from its document's wears "your view: <form>"; the compact
- * law reaches the board's charts (useViewport at setup).
+ * law reaches the board's charts (useViewport at setup); and
+ * (fix-dashboards-band-row, ruling G) the trigger's glyph is the
+ * registered `chart-form` — rendered, registered, no entity's and no
+ * widget type's (P7).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -65,6 +68,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DashboardDoc, TrendPoint, Widget, WidgetDataResult } from '@/api/types'
 import { runLabels, widgetRunLinks } from '@/lib/dashboardCharts'
+import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { shortId } from '@/lib/entityId'
 
 const POINTS: TrendPoint[] = Array.from({ length: 3 }, (_, i) => ({
@@ -527,5 +531,73 @@ describe('pin 16 — the compact law reaches the board’s charts (R4.1)', () =>
     const option = await lastOption()
     expect(option.xAxis.axisLabel.rotate).toBe(0)
     expect(option.xAxis.axisLabel.width).toBeLessThanOrEqual(120)
+  })
+})
+
+
+// ── fix-dashboards-band-row, ruling G: the trigger's glyph ──────────────
+describe('the trigger wears the registered chart-form glyph (fix-dashboards-band-row, ruling G)', () => {
+  const read = (rel: string) => readFileSync(join(import.meta.dirname, '..', 'src', rel), 'utf8')
+
+  it('P7 — the trigger\u2019s TorIcon is name="chart-form": no audited entity literal stands on it', () => {
+    const renderer = read('components/dashboards/WidgetRenderer.vue')
+    // the trigger's own glyph: the TorIcon inside the form trigger's button
+    const m = /<button[^>]*:data-testid="`widget-form-\$\{widget\.id\}`"[\s\S]*?<TorIcon\s+name="([\w-]+)"/.exec(renderer)
+    expect(m, 'the form trigger carries a TorIcon with a static name').toBeTruthy()
+    const name = m![1]!
+    // the entity clause: the name is none of the entity glyphs (the Dashboards entity wears `charts`)
+    expect(Object.values(ENTITY_GLYPH), `the trigger\u2019s "${name}" is no entity\u2019s`).not.toContain(name)
+    // the palette clause: no widget type's mark (the builder palette's TYPE_ICON names them:
+    // `pie` is the verdict pie\u2019s, `activity` the metric line\u2019s)
+    const palette = read('components/dashboards/WidgetPalette.vue')
+    const typeIcons = [...palette.matchAll(/^\s*'?[\w-]+'?:\s*'([\w-]+)',?\s*$/gm)].map((x) => x[1])
+    expect(typeIcons.length, 'the palette\u2019s TYPE_ICON literal is read').toBeGreaterThan(4)
+    expect(typeIcons, `the trigger\u2019s "${name}" is no widget type\u2019s`).not.toContain(name)
+    // and it is the ruled name
+    expect(name).toBe('chart-form')
+    // the glyph law's own allowlist carries no entry for the renderer (path 2, REJECTED:
+    // it would weaken the law's scan); the law itself stays green untouched
+    const law = readFileSync(join(import.meta.dirname, 'glyphLaw.spec.ts'), 'utf8')
+    const allowlist = /const ALLOWLIST: Record<string, string> = \{([\s\S]*?)\n {2}\}/.exec(law)?.[1] ?? ''
+    expect(allowlist).not.toContain('WidgetRenderer')
+  })
+
+  it('P7 — the name is REGISTERED: TorIcon\u2019s LUCIDE map maps it to the Lucide component (a package glyph by name; no SVG path written)', () => {
+    const tor = read('components/ui/TorIcon.vue')
+    const lucide = tor.slice(tor.indexOf('const LUCIDE'), tor.indexOf('const REGISTRY'))
+    expect(lucide).toMatch(/^\s*'chart-form':\s*ChartNoAxesCombined,\s*$/m)
+    // the component is the pinned package\u2019s (imported by name, in the one import)
+    expect(tor).toMatch(/import \{[^}]*\bChartNoAxesCombined\b[^}]*\} from 'lucide-vue-next'/)
+    // no map of lib/glyphs.ts takes it: the concept maps are the entities\u2019 and the defect states\u2019 alone
+    const glyphs = read('lib/glyphs.ts')
+    expect(glyphs).not.toContain('chart-form')
+    expect(glyphs).not.toContain('lucide')
+  })
+
+  it('P7 — RENDERED: the trigger\u2019s glyph is Lucide\u2019s combined chart at 14 px on the ladder, the chevron beside it', () => {
+    const w = track(mount(WidgetRenderer, { props: { widget: WIDGET(), result: RESULT, interactive: true, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
+    const trigger = w.get('[data-testid="widget-form-t1"]')
+    const svgs = trigger.findAll('svg')
+    expect(svgs.length).toBe(2)
+    const [glyph, chevron] = svgs
+    // Lucide\u2019s own class names the icon; Allure\u2019s path (the `charts` square) wears the island class instead
+    expect(glyph!.classes()).toContain('lucide-chart-no-axes-combined')
+    expect(glyph!.attributes('width')).toBe('14')
+    expect(glyph!.attributes('height')).toBe('14')
+    expect(glyph!.attributes('aria-hidden')).toBe('true')
+    expect(glyph!.element.closest('.tor-icon-allure')).toBeNull()
+    expect(glyph!.element.querySelector('.tor-icon-missing, [role="img"]')).toBeNull()
+    // the stroke law by the branch: 1.5px at the rung, non-scaling (Lucide's absolute stroke)
+    expect(Number(glyph!.attributes('stroke-width'))).toBeCloseTo((1.5 * 24) / 14, 2)
+    // the trigger's box, label and hit area are untouched: 24px tall, the menu beside it
+    expect(trigger.attributes('aria-label')).toBe('Chart form: Stacked bars')
+    expect(trigger.classes()).toContain('tor-hit')
+    // the chevron beside it is Allure's, as before, sized through the ladder (the stroke law holds by the branch)
+    expect(chevron!.element.closest('.tor-icon-allure')).not.toBeNull()
+    expect((chevron!.element as SVGElement).style.width).toBe('var(--tor-icon-xs)')
+    // the head comment, the template comment and the style comment name the glyph
+    const renderer = read('components/dashboards/WidgetRenderer.vue')
+    expect(renderer).not.toMatch(/charts. (glyph|icon)/)
+    expect(renderer.match(/chart-form/g)?.length ?? 0).toBeGreaterThanOrEqual(4) // the name, the three comments
   })
 })

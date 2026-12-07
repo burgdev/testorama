@@ -171,8 +171,10 @@ adds files and edits no shared one.
   chip; no drag. The pick, remove and add buttons wear `.tor-hit`.
 - **The chart form switch** (improve-dashboards design 3;
   `dashboards/WidgetRenderer.vue`): wherever a widget's `...` menu
-  renders, a 24px icon trigger beside it (the registered `charts` glyph
-  and a chevron, label "Chart form: <form>") opens a `TorPopover`
+  renders, a 24px icon trigger beside it (the registered `chart-form`
+  glyph — Lucide's combined chart, one glyph for every form, never an
+  entity's or a widget type's mark — and a chevron, label "Chart form:
+  <form>") opens a `TorPopover`
   `kind="menu"` of the family's forms as text rows (`menuitemradio`,
   the current one checked, roving focus); a pick autosaves the
   `chart_forms` preference at once and the widget morphs. The trigger

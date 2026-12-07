@@ -26,8 +26,17 @@
  * level-2 (and joined level-3) labels inside their level-1 band, the
  * bands in level 1's order, a 1px --color-border-subtle rule between
  * bands (a second category axis places each band's label at its centre;
- * a markLine draws the rules). A counts bar takes level 2 as SERIES
+ * its splitLine draws the rules). A counts bar takes level 2 as SERIES
  * (stacked, categorical hues); a grouped pie keeps one slice per bucket.
+ * THE TWO TIERS NEVER SHARE A LINE (fix-dashboards-band-row, ruling
+ * A1): on a vertical plot the band axis takes an `offset` equal to the
+ * leaf labels' drawn extent below their axis line, at the rotation the
+ * leaf axis RESOLVES (leafLabelExtent: the label margin plus one line
+ * flat; plus the truncation cap's projection at 45 and 90), so the band
+ * words print one label margin UNDER the leaf row; the grid's label
+ * containment pays the row (the plot's bottom rises by it and nothing
+ * leaves the canvas). The horizontal form keeps its band axis on the
+ * right, beside the leaf labels, with no offset.
  */
 import { api } from '@/api/client'
 import { CHART_LANGUAGE, SERIES_EMPHASIS, chartAnim, chartVar } from '@/lib/echartsCore'
@@ -260,6 +269,29 @@ export function categoryAxisLabel(
     hideOverlap: true,
     interval: 'auto',
   }
+}
+
+/** THE LEAF LABELS' EXTENT (fix-dashboards-band-row, ruling A1): how far
+ *  below their axis line the leaf labels reach as the leaf axis draws
+ *  them — the label margin plus the label block's height at the RESOLVED
+ *  rotation. The block is the truncation `width` × one line (`h`): flat,
+ *  one line (`h`); at 45 degrees the box turned (`w · sin 45° + h · cos
+ *  45°` = 101 at the 120 cap); at 90 the box on end (`w` = 128). `w` is
+ *  the leaf label's truncation width, never a measured string: no
+ *  printed leaf is wider, so the measure is an upper bound by
+ *  construction (the cap's surplus at a rotated tier: about 7 px on the
+ *  demo's refs). READ FROM THE LEAF BLOCK categoryAxisBlock builds (its
+ *  `rotate` and `width`, through categoryAxisLabel), so the band axis
+ *  and the leaf axis can never disagree: the compact tier's flat slot
+ *  measures one line like the wide tier's. */
+export const AXIS_LABEL_MARGIN = 8 // ECharts' axisLabel.margin default: the gap between an axis line and its labels
+const AXIS_LABEL_LINE = 12 // the category label's line height (the chart theme's label size)
+
+export function leafLabelExtent(leaf: Record<string, unknown>): number {
+  const label = (leaf.axisLabel ?? {}) as { rotate?: number; width?: number }
+  const rad = ((label.rotate ?? 0) * Math.PI) / 180
+  const w = label.width ?? 120
+  return Math.round(AXIS_LABEL_MARGIN + w * Math.abs(Math.sin(rad)) + AXIS_LABEL_LINE * Math.abs(Math.cos(rad)))
 }
 
 // ── run labels: title + date, rich text (§6.4) ──────────────────────────────
@@ -647,8 +679,8 @@ function categoryAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean,
 /** THE NESTED AXIS (design 1): a second category axis with the leaf
  *  axis' own data (so its scale matches to the pixel) whose labels print
  *  each level-1 band's name at the band's centre leaf only — the band
- *  header over (or beside) its leaves */
-function bandAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean): Record<string, unknown> | null {
+ *  header UNDER its leaves (or beside them, on the horizontal form). */
+function bandAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean, leaf: Record<string, unknown>): Record<string, unknown> | null {
   if (!m.bands?.length) return null
   const centers = new Map<number, string>()
   for (const b of m.bands) centers.set(b.from + Math.floor((b.to - b.from - 1) / 2), b.label)
@@ -673,7 +705,15 @@ function bandAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean): Re
       fontWeight: 600,
     },
   }
-  return horizontal ? { ...common, inverse: true, position: 'right' } : { ...common, position: 'bottom' }
+  // THE ROW LAW (ruling A1): ECharts lays a bottom axis on the grid's
+  // bottom edge plus its `offset` and prints its labels one label margin
+  // under that; at offset 0 both axes stood on one line and the band
+  // word printed over its band's centre leaf. The band axis stands below
+  // the leaf labels' drawn extent; the band rules do not move with it
+  // (they ride the splitLine, drawn over the grid's rect — bandRule). The
+  // horizontal form keeps its band axis on the right, beside the leaf
+  // labels on the left: no offset there.
+  return horizontal ? { ...common, inverse: true, position: 'right' } : { ...common, position: 'bottom', offset: leafLabelExtent(leaf) }
 }
 
 /** THE BAND RULES (design 1: "a 1px --color-border-subtle rule between
@@ -756,7 +796,7 @@ function renderPlot(
   const columns = m.series.map((s) => Array.from({ length: n }, (_, i) => val(s, i)))
 
   const cat = categoryAxisBlock(m, ctx, horizontal, opts.run)
-  const band = bandAxisBlock(m, ctx, horizontal)
+  const band = bandAxisBlock(m, ctx, horizontal, cat)
   const value = { type: 'value' as const, ...(percent ? { max: 100, axisLabel: { formatter: '{value}%' } } : {}) }
   const [xAxis, yAxis] = horizontal ? [value, band ? [cat, band] : cat] : [band ? [cat, band] : cat, value]
 

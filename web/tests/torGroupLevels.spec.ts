@@ -5,7 +5,9 @@
  * adding a second level, a repeated dimension moving, the fourth level
  * not offered (the `+` is the gallery's door), the keyboard reorder,
  * clearing in one click, the chip's two sibling buttons, and the starred
- * quick chips from 1024 up.
+ * quick chips from 1024 up; and (fix-dashboards-band-row, ruling A2) the
+ * add picker's "No grouping" row clearing every level (P4) and its rows
+ * reading the active grouping (P6).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -455,5 +457,134 @@ describe('pin 15 — quick chips: at most three starred groupings from 1024 up, 
     const w = await mountLevels('verdict', { quickChips: false })
     expect(w.findAll('.tgl-quick')).toHaveLength(0)
     w.unmount()
+  })
+})
+
+
+describe('the add picker’s "No grouping" row (fix-dashboards-band-row, ruling A2)', () => {
+  const openAdd = async (w: Awaited<ReturnType<typeof mountLevels>>) => {
+    await w.find('[data-testid="gl-add"]').trigger('click')
+    await flushPromises()
+    return q<HTMLElement>('[data-testid="gl-add-field-"]')
+  }
+
+  // P4: the row emitted nothing (onAdd answered 'dimension' and 'gallery'
+  // alone); it writes the EMPTY grammar now, and the host's write law does
+  // the rest (a board drops or empties the key — the board tier, P5)
+  it('P4 — from two levels the row emits the EMPTY grammar (every level cleared); the control then reads "Group by: None"', async () => {
+    const w = await mountLevels('verdict,PLATFORM')
+    const row = await openAdd(w)
+    expect(row.querySelector('.tgp-name')?.textContent?.trim()).toBe('No grouping')
+    expect(row.querySelector('.tgp-type')?.textContent?.trim()).toBe('One flat list, no groups')
+    row.click()
+    await flushPromises()
+    expect(emitted(w)).toBe('')
+    expect(w.emitted('update:modelValue')).toHaveLength(1)
+    // the host writes the URL; the control follows: the anatomy's copy law
+    await w.setProps({ modelValue: '' })
+    expect(chips(w)).toEqual([])
+    expect(w.find('[data-testid="group-levels-none"]').text()).toBe('None')
+    expect(w.find('[data-testid="gl"]').attributes('aria-label')).toBe('Group by: None')
+    w.unmount()
+  })
+
+  it('P4 — from ONE level the same: the row clears it', async () => {
+    const w = await mountLevels('verdict')
+    const row = await openAdd(w)
+    row.click()
+    await flushPromises()
+    expect(emitted(w)).toBe('')
+    w.unmount()
+  })
+
+  // P6: the add host pins the picker's model-value to '' and passes the
+  // list, so `picked: !modelValue` read PICKED at every level (the tip) and
+  // a gallery row compared against '' and never read picked
+  it('P6 — the none row is picked at ZERO levels and not at one or two; at three it is not offered (the existing law), so never picked', async () => {
+    const zero = await mountLevels('')
+    expect((await openAdd(zero)).classList.contains('picked')).toBe(true)
+    zero.unmount()
+    for (const levels of ['verdict', 'verdict,PLATFORM']) {
+      document.body.innerHTML = ''
+      const w = await mountLevels(levels)
+      const row = await openAdd(w)
+      expect(row.classList.contains('picked'), `at "${levels}"`).toBe(false)
+      w.unmount()
+    }
+    document.body.innerHTML = ''
+    const three = await mountLevels('verdict,lifecycle,external_ref')
+    await three.find('[data-testid="gl-add"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="gl-add-at-max"]')).toBeTruthy()
+    expect(document.querySelector('[data-testid="gl-add-field-"]')).toBeNull()
+    three.unmount()
+  })
+
+  it('P6 — a gallery row (a favorite, a recent entry) whose grouping IS the level list reads picked; one that differs does not', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (String(path).includes('/grouping-presets')) {
+        return { data: [preset('g1', 'the pair', 0, 'verdict,PLATFORM'), preset('g2', 'verdict alone', 1, 'verdict')] }
+      }
+      return { data: [] }
+    })
+    const w = await mountLevels('verdict,PLATFORM')
+    const row = await openAdd(w)
+    // the none row: not picked
+    expect(row.classList.contains('picked')).toBe(false)
+    // Favorites: the one whose grouping equals the level list is picked; the other is not
+    expect(q('[data-testid="gl-add-preset-g1"]').classList.contains('picked')).toBe(true)
+    expect(q('[data-testid="gl-add-preset-g2"]').classList.contains('picked')).toBe(false)
+    // Recent: the active grouping became an entry as it activated; it reads picked
+    const recent = document.querySelector<HTMLElement>('[data-testid="gl-add-recent-0"]')
+    expect(recent?.getAttribute('title')).toBe('verdict,PLATFORM')
+    expect(recent?.classList.contains('picked')).toBe(true)
+    // the built-in "by verdict" differs: not picked
+    expect(q('[data-testid="gl-add-builtin-by-verdict"]').classList.contains('picked')).toBe(false)
+    w.unmount()
+  })
+
+  it('P6 — a recent entry that differs from the level list does not read picked (the comparison is the whole list)', async () => {
+    // an earlier grouping sits in Recent; the active one is another
+    const first = await mountLevels('lifecycle')
+    first.unmount()
+    document.body.innerHTML = ''
+    const w = await mountLevels('verdict,PLATFORM')
+    await openAdd(w)
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-testid^="gl-add-recent-"]')]
+    expect(rows.map((r) => r.getAttribute('title'))).toEqual(['verdict,PLATFORM', 'lifecycle'])
+    expect(rows.map((r) => r.classList.contains('picked'))).toEqual([true, false])
+    w.unmount()
+  })
+
+  it('P6 — a chip’s picker (replace mode, no list) never marks its "No grouping" row: a chip always holds a level', async () => {
+    const w = await mountLevels('lifecycle,verdict')
+    await w.find('[data-testid="gl-1"]').trigger('click')
+    await flushPromises()
+    expect(q('[data-testid="gl-1-field-"]').classList.contains('picked')).toBe(false)
+    // its dimension row for the chip's own level is the picked one
+    expect(q('[data-testid="gl-1-field-verdict"]').classList.contains('picked')).toBe(true)
+    // and the row still REMOVES that level (the chip picker's own law)
+    q('[data-testid="gl-1-field-"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('lifecycle')
+    w.unmount()
+  })
+
+  it('P6 — a host of one dimension (the single picker, no list) is unchanged: "No grouping" reads picked at none, its dimension at set', async () => {
+    const { default: TorGroupByPicker } = await import('@/components/filter/TorGroupByPicker.vue')
+    const picker = mount(TorGroupByPicker, { attachTo: document.body, props: { project: 'demo', context: 'testruns', modelValue: '', testid: 'gp' } })
+    await flushPromises()
+    await picker.find('[data-testid="gp"]').trigger('click')
+    await flushPromises()
+    expect(q('[data-testid="gp-field-"]').classList.contains('picked')).toBe(true)
+    picker.unmount()
+    document.body.innerHTML = ''
+    const set = mount(TorGroupByPicker, { attachTo: document.body, props: { project: 'demo', context: 'testruns', modelValue: 'verdict', testid: 'gp' } })
+    await flushPromises()
+    await set.find('[data-testid="gp"]').trigger('click')
+    await flushPromises()
+    expect(q('[data-testid="gp-field-"]').classList.contains('picked')).toBe(false)
+    expect(q('[data-testid="gp-field-verdict"]').classList.contains('picked')).toBe(true)
+    set.unmount()
   })
 })

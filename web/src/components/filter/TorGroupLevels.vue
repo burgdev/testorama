@@ -26,7 +26,10 @@
  * (Favorites, Recent, Templates) and the star: a dimension APPENDS (a
  * dimension appears once: one already in the list moves to the new
  * position — the pointer's reorder), a gallery pick or a star REPLACES
- * the whole level list (a star is a list).
+ * the whole level list (a star is a list), and its "No grouping" row
+ * CLEARS every level (fix-dashboards-band-row, ruling A2: the empty
+ * grammar; the host's write law does the rest — a board drops the key or
+ * writes it empty, the Test runs list writes its own URL).
  *
  * THE KEYBOARD: Alt+Left/Right on a focused chip moves it (the tab
  * strip's reorder grammar); no drag — a 24px token that opens a popover
@@ -132,10 +135,18 @@ function onChipPick(i: number, value: string, source: 'dimension' | 'none' | 'ga
   }
 }
 
-/** the `+` picker: a dimension appends (or moves); the gallery replaces */
+/** the `+` picker: a dimension appends (or moves); the gallery replaces
+ *  the whole list; "No grouping" clears every level — the row's own
+ *  words ("One flat list, no groups"): the EMPTY grammar
+ *  (serializeLevels([])), whatever the count (the chip picker's none
+ *  row removes ONE level; this one is the add picker's, and a level
+ *  list is all or nothing here). The host's write law does the rest
+ *  (DashboardFilterBar's setGroupBy drops or empties the key; the
+ *  builder's panel maps '' to no groupBy). */
 function onAdd(value: string, source: 'dimension' | 'none' | 'gallery') {
   if (source === 'dimension') write(appendLevel(levels.value, value))
   else if (source === 'gallery') write(parseLevels(value))
+  else write([])
 }
 
 function remove(i: number) {

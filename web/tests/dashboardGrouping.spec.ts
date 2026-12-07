@@ -8,6 +8,8 @@
  *    to the board dimension (its buckets follow the viewer); a
  *    results-source counts-bar (label-kind grouping) and metric
  *    widgets keep their authored grouping — never silently broken
+ *  - the add picker's "No grouping" row clears every level through the
+ *    same write law (fix-dashboards-band-row, ruling A2: P5)
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -189,6 +191,38 @@ describe('the filter bar carries the level control', () => {
     expect(cleared.router.currentRoute.value.query.group_by).toBe('')
     expect(cleared.wrapper.find('[data-testid="filter-reset"]').exists()).toBe(true)
     cleared.wrapper.unmount()
+  })
+
+  // ── fix-dashboards-band-row, ruling A2 (P5): the add picker's "No grouping"
+  // row writes the empty grammar; the host's write law does the rest
+  it('P5 — the add picker’s "No grouping" drops the key on a board that declares no grouping (Reset hides)', async () => {
+    const { wrapper, router } = await mountBar({ group_by: 'verdict,PLATFORM' })
+    expect(wrapper.find('[data-testid="board-group-by-chip-1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="filter-reset"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="board-group-by-add"]').trigger('click')
+    await flushPromises()
+    const row = document.querySelector<HTMLElement>('[data-testid="board-group-by-add-field-"]')!
+    expect((row.textContent || '').replace(/\s+/g, ' ').trim()).toBe('No groupingOne flat list, no groups')
+    row.click()
+    await flushPromises()
+    expect(router.currentRoute.value.query.group_by).toBeUndefined()
+    expect(wrapper.findAll('[data-testid^="board-group-by-chip-"]')).toHaveLength(0)
+    expect(wrapper.find('[data-testid="board-group-by"]').attributes('aria-label')).toBe('Group by: None')
+    expect(wrapper.find('[data-testid="filter-reset"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('P5 — the add picker’s "No grouping" leaves an EMPTY group_by on a board that declares a grouping (Reset shows)', async () => {
+    const authored: DashboardDoc = { ...DOC, groupBy: 'env.os' }
+    const { wrapper, router } = await mountBar({ group_by: 'verdict,PLATFORM' }, authored)
+    await wrapper.find('[data-testid="board-group-by-add"]').trigger('click')
+    await flushPromises()
+    document.querySelector<HTMLElement>('[data-testid="board-group-by-add-field-"]')!.click()
+    await flushPromises()
+    expect(router.currentRoute.value.query.group_by).toBe('')
+    expect(wrapper.find('[data-testid="board-group-by"]').attributes('aria-label')).toBe('Group by: None')
+    expect(wrapper.find('[data-testid="filter-reset"]').exists()).toBe(true)
+    wrapper.unmount()
   })
 
   it('pin 6 — Reset clears THIS board’s chart forms and no other board’s', async () => {

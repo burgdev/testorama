@@ -85,3 +85,63 @@ do not read either. No registered chart-family glyph is free of a
 concept. The ruling of the fix round: ONE name registered,
 `chart-form` to Lucide's `ChartNoAxesCombined` (exported by the pinned
 `lucide-vue-next` 0.552.0: `dist/esm/icons/chart-no-axes-combined.js`).
+
+
+## The fix, measured (the lane, 2026-12-07; its own builds, never the shared demo)
+
+Two builds of one clone under `$HOME/.tmp-ci/fix-dashboards-band-row`, each served on its
+own port against one read-only copy of the demo DB (sqlite's backup API): the tip
+`90d8d0da` on :8696 (the spec at `f77f556a` is its ancestor; only the ledger differs), the
+fix `4398056d` on :8697. A fresh context per cell, localStorage cleared, reduced motion,
+the theme through the system preference; GETs and the board's own widget-data read batch
+only (17 and 21 non-GET attempts over the two phases, all that batch; everything else
+aborted). The reader is this
+file's own (the chart's display list through vue-echarts' `chart`); the scripts, the logs
+and the PNGs are transient under `$HOME/.tmp-ci/band-row-logs/` (the `.parity/` class):
+`evidence/{before,after}/{evidence.log,facts.json,*.png}`, `evidence/pairs/*.png`.
+
+```
+## A-1 AFTER, the offsets as built (the BEFORE column is the table above, re-read identically)
+cell                                  plot before → after   leaf row        band row      the gap   overlaps
+verdict › PLATFORM, 1440, offset 20   268 → 248             y 286..298      y 306..318     8         1 → 0
+verdict › PLATFORM, 390,  offset 20   244 → 224             y 262..274      y 282..294     8         1 → 0
+PLATFORM › run ref, 1440, offset 101  191.6 → 167            to y 291.3      y 306..318     14.7      6 → 0
+(dark: the same numbers to the pixel; off-canvas: none; the band row ends at the canvas bottom, as the leaf row did before)
+
+## A-2 AFTER, the + picker at ?group_by=verdict,PLATFORM (1440 and 390, light and dark)
+the row: "No grouping / One flat list, no groups"  class="tgp-row tor-ring-inset active"   (BEFORE: "... active picked")
+gallery: recent-0 "verdict › PLATFORM" picked=true; builtin "by verdict" picked=false   (BEFORE: false, false)
+after the click: no group_by in the URL; chips []; "Group by: None"; the None chip renders: 1; Reset: 0   (BEFORE: unchanged)
+
+## G AFTER, the trigger (1440 hovered, 390 at rest; light and dark)
+"Chart form: Stacked bars", box 34x24, opacity 1 at hover
+  icon 1: Lucide chart-no-axes-combined, 14x14, stroke-width 2.571 on the 24 grid (1.5px absolute)
+          d = M12 16v5 | M16 14v7 | M20 10v11 | m22 3-8.646 8.646… | M4 18v3 | M8 14v7
+          (BEFORE: the Allure island, 14x14, d = M8 13v4m8-6v6M12 7v10m-4 4h11l2-2V5l-2-2H5L3 5v14l2 2z: the `charts` square)
+  icon 2: Allure's chevron, 12x12, non-scaling stroke (unchanged)
+
+## The pins' own SSR readings (dashboardGroupedAxisRender.spec.ts, ECharts 6.1.0, no canvas: zrender's fallback metrics)
+FLAT 800x300  offset 20:  grid bottom 260 (plot 230); leaves y 268..280; bands y 288..300; gap 8
+R45  1300x318 offset 101: grid bottom 197 (plot 167); leaves y 200.8..292.1; bands y 306..318; gap 13.9
+R90  800x318  offset 128: grid bottom 170 (plot 140); leaves y 178..295.1;  bands y 306..318; gap 10.9
+```
+
+Read by eye (`evidence/pairs/a1-flat-1440.png`, `a1-flat-390.png`, `a1-rot45-1440.png`,
+`a2-picker.png`, `a2-after.png`, `g-trigger.png`, `g-widget.png` — BEFORE beside AFTER, the
+axis strip at 3x under each chart cell): the band words bold on their own row under the
+leaves, one label margin below, centred over their bands; the rule between bands
+unchanged; the plot shorter by the row and no bar narrower; the picker's row unpicked at
+two levels and the Recent row of the active grouping picked; the trigger's glyph the
+combined chart at 14 px, legible (its bars and its line), in the same box and reveal.
+
+**The mechanism, one correction of reading (for the record; the fix's path is as design 1
+says).** ECharts 6.1.0's grid contains its axis labels by default even with
+`containLabel: false`: `coord/cartesian/Grid.js`'s `resize` takes the `outerBounds`
+branch and `prepareOuterBounds` defaults `outerBoundsContain` to `'all'`. So the design's
+third mutant ("the containment dropped for a fixed `grid.bottom` of one row") is reached
+only by `containLabel: false` AND `outerBoundsMode: 'none'`; with the flag alone the
+labels still laid out inside the canvas and P1 stayed green
+(`mutants/A1-M3a-containment-flag-only-green.log`). With the containment truly dropped,
+P1 (3) reds: `"failed" ends inside the chart: expected 320 to be less than or equal to
+300.01`. The fix itself keeps `containLabel: true` (the `layOutGridByOuterBounds(…,
+'axisLabel', …)` path, exactly the containment design 1 reads).

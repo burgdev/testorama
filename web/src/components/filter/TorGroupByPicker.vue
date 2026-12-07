@@ -28,6 +28,16 @@
  * modelValue` keeps firing the row's value for the hosts that own one
  * dimension. The `trigger` slot lets the level chips wear this picker
  * under their own button.
+ *
+ * THE PICKED STATE READS THE ACTIVE GROUPING (fix-dashboards-band-row,
+ * ruling A2): the `add` host pins this picker's `modelValue` to '' and
+ * passes the whole `levels` list, so the none row and the gallery rows
+ * (a preset IS a whole list) compare against that list serialized —
+ * "No grouping" picked at zero levels alone, a Favorites or Recent row
+ * picked when its grouping is the level list. Without a list (a chip's
+ * picker, a host of one dimension) the value itself is the active
+ * grouping, as before. The dimension rows keep `modelValue`: a dimension
+ * is one level, not the list.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { loadFieldRegistries, type FieldRegistries, type FilterContext, type PickerField, type PickerGroup } from '@/lib/filterContexts'
@@ -76,6 +86,9 @@ const emit = defineEmits<{
 }>()
 
 const isAdd = computed(() => props.mode === 'add')
+/** the active grouping the none row and the gallery rows read: the level
+ *  list serialized when the host passes one, else this picker's own value */
+const activeGrouping = computed(() => (props.levels ? serializeLevels(props.levels) : props.modelValue))
 /** the gallery and the star belong to the `add` picker alone */
 const galleryEnabled = computed(() => isAdd.value)
 /** the field list steps aside at three levels (the gallery is the door) */
@@ -431,7 +444,7 @@ const label = computed(() => dimLabel(groups.value, props.modelValue))
             :key="p.id"
             class="tgp-grow tor-ring-inset"
             type="button"
-            :class="{ picked: p.groupBy === modelValue }"
+            :class="{ picked: p.groupBy === activeGrouping }"
             :data-testid="`${testid}-preset-${p.id}`"
             @click="applyPreset(p)"
           >
@@ -456,7 +469,7 @@ const label = computed(() => dimLabel(groups.value, props.modelValue))
             :key="r.groupBy"
             class="tgp-grow tor-ring-inset"
             type="button"
-            :class="{ picked: r.groupBy === modelValue }"
+            :class="{ picked: r.groupBy === activeGrouping }"
             :data-testid="`${testid}-recent-${i}`"
             :title="r.groupBy"
             @click="applyPreset(r)"
@@ -476,7 +489,7 @@ const label = computed(() => dimLabel(groups.value, props.modelValue))
             :key="p.id"
             class="tgp-grow tor-ring-inset"
             type="button"
-            :class="{ picked: p.groupBy === modelValue }"
+            :class="{ picked: p.groupBy === activeGrouping }"
             :data-testid="`${testid}-preset-${p.id}`"
             @click="applyPreset(p)"
           >
@@ -489,7 +502,7 @@ const label = computed(() => dimLabel(groups.value, props.modelValue))
             :key="t.groupBy"
             class="tgp-grow tor-ring-inset"
             type="button"
-            :class="{ picked: t.groupBy === modelValue }"
+            :class="{ picked: t.groupBy === activeGrouping }"
             :data-testid="`${testid}-builtin-${t.name.replace(/\s+/g, '-')}`"
             @click="applyPreset(t)"
           >
@@ -591,7 +604,7 @@ const label = computed(() => dimLabel(groups.value, props.modelValue))
             <button
               class="tgp-row tor-ring-inset"
               type="button"
-              :class="{ active: activeIdx === 0, picked: !modelValue }"
+              :class="{ active: activeIdx === 0, picked: !activeGrouping }"
               :data-testid="`${testid}-field-`"
               @click="pick(null)"
               @mousemove="activeIdx = 0"
