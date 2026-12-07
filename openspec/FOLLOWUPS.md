@@ -10123,3 +10123,27 @@ value" groups, the form switch always visible. ELEVEN CHANGES' CODE
 LANDED IN THESE TWO DAYS. In flight (three): fix-dashboards-band-row (in
 its reviews), fix-micro-2026-12-06 (item 11, then its archive),
 fix-donut-tie-order (its archive after the micro's).
+
+## The band-row code review: FIX-FIRST on one lint error in a test (02:35 by the box clock, 2026-12-07)
+
+`fix-dashboards-band-row` code review R1 (fallback, GLM; the record
+`_work/briefs/code-review-fix-dashboards-band-row.round1.md`): FIX-FIRST:
+ONE finding (MEDIUM, no logic defect): G's P7 pin's ALLOWLIST regex carries
+two literal spaces (`no-regex-spaces`, an ESLint error on
+`dashboardChartFormSwitch.spec.ts` line 561): the last step of the web
+test gate would exit 1; the fix exact (`\n  \}` to `\n {2}\`: eslint 0,
+the file 25 of 25), filed as a fix item since it edits an assertion's
+pattern. A-1, A-2 and G HOLD by source, measurement and mutation. GATES
+RE-RUN on the clone: the six spec files 185 passed (with two neighbours
+the lane's 320); EIGHT mutants red where design 4 says (the offset, the
+margin, the containment WITH `outerBoundsMode: 'none'`: the flag alone
+green, the lane's ECharts finding re-proved both ways; the flat measure at
+45 and 90; the 90-at-45 with a gap of 40.9; the none branch; `charts`
+back; the LUCIDE entry removed). VERIFIED: `leafLabelExtent` 20, 101 and
+128 as an upper bound by construction (live 94.3 and 125.1); the
+horizontal form untouched; the rules on the grid rect under every mutant;
+`write([])` the empty grammar with `setGroupBy`'s law untouched; the one
+active value on five sites; the LUCIDE entry and import in TorIcon.vue
+alone; both docs; the four commits cherry-pick cleanly onto the tip. THE
+FIX ROUND waits for the UI verdict (A10). The implementer parked. ONE
+LANE RUNNING (the UI review).
