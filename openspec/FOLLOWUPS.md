@@ -10147,3 +10147,21 @@ active value on five sites; the LUCIDE entry and import in TorIcon.vue
 alone; both docs; the four commits cherry-pick cleanly onto the tip. THE
 FIX ROUND waits for the UI verdict (A10). The implementer parked. ONE
 LANE RUNNING (the UI review).
+
+## Beat (03:07 by the box clock, 2026-12-07): eleven landed, one lane
+
+SINCE THE LAST BEAT: unify-defects-runs-anatomy LANDED (`cc162e9e`,
+archived `dc375fcf`): ELEVEN changes' code landed in these two days; the
+demo rebuilt on it. RUNNING (one): the band-row fix's UI review (its code
+review's one lint item waits for that verdict: one round answers both).
+Parked: the band-row's implementer (ddc4db23, until its landing). In
+flight (three): fix-dashboards-band-row, fix-micro-2026-12-06 (item 11,
+then its archive), fix-donut-tie-order (its archive after the micro's).
+The tree clean and pushed; load 0.3; the demo 200; the inhibitor held.
+THE LENS: its stop line on `useRegistryBulk.ts` is the session's stale
+cache of the shim's named-export class (the live probe: already
+suppressed by a disposition; vue-tsc green): no action; the class is the
+shim's next item for the next micro. OWED: the band-row landing, then the
+micro's item 11 and the board pair on the final tree, the two archives,
+the quiet window's battery ok re-read and the web check's third run, then
+THE FULL UI REVIEW.
