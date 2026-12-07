@@ -106,7 +106,7 @@ owner's word; design 7 records the shape it takes.
 - **Tests:** a new `internal/query/group_by_refusal_test.go`: both surfaces
   (`ListTestRuns`, `WidgetData`), both engines (`newDashTestService`,
   `bootBadgePG`: the loud skip without docker), the mutants of design 4: the
-  list without kNumber or kDateMs, the guard hoisted above the property
+  list without kNumber, kDateMs or kBool, the prefix and first-key-only guards, the guard hoisted above the property
   split, the kSet filter arm refused. No test pins the grammar's standing
   refusals today; the new file carries two base-green rows for them beside
   its own.
