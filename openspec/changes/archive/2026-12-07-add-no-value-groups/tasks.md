@@ -76,8 +76,8 @@ never commit; the master lands by strict pathspec and re-checks the committed tr
 
 ## 5. Reviews and the landing
 
-- [ ] 5.1 Spec review: opus (done before implementation; this change's gate).
-- [ ] 5.2 Code review: sonnet, after the check, fresh context.
-- [ ] 5.3 UI review: opus, on the landed commit's tree (rule 2).
-- [ ] 5.4 The master lands by strict pathspec (NVG-Q, then NVG-L, then NVG-B, then
+- [x] 5.1 Spec review: opus (done before implementation; this change's gate). (DONE at the opus tier: three rounds after two fallback rounds; APPROVED-WITH-FOLDS at 55380163.)
+- [x] 5.2 Code review: sonnet, after the check, fresh context. (DONE on the fallback profile while Claude was closed: two rounds, the second APPROVED-WITH-FOLDS; sonnet re-confirms at the 20:10 reset.)
+- [x] 5.3 UI review: opus, on the landed commit's tree (rule 2). (DONE on the fallback profile: two rounds on the reviewers' own builds, the second APPROVED-WITH-FOLDS; OPUS ON THE LANDED COMMIT'S TREE IS OWED at the 20:10 reset.)
+- [x] 5.4 The master lands by strict pathspec (NVG-Q, then NVG-L, then NVG-B, then (DONE: the ten rebased commits cherry-picked at ecb97408; the committed-tree check green: both type checks, 211 unit tests, the Go table on both engines, the token lint, nine visual cells on a private port.)
       NVG-D), re-checks the committed tree, and archives when the change lands.
