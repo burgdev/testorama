@@ -10614,3 +10614,41 @@ to write). C4's spec is the wave's only landed artifact (`e719177e`).
 In flight (four): the first wave. Opus's window resets at 10:00: owed
 then, the re-confirmations of the three drafts and C4's review, and the
 wave's spec reviews at the opus tier. Load 3.3 (the four lanes reading).
+
+## C3's spec landed; its review opened (06:00 by the box clock, 2026-12-07)
+
+`fix-a11y-floors-and-popovers` (the fallback GLM drafter da1d023d over the
+opus drafter's complete 332-line design, checked by symbol and corrected):
+landed by cherry-pick (design 399 lines; sixteen pins each with its
+mutant). THE DESIGN: (1) `ui/TorPopover` gets the Tab contract (a pinned
+popover behaves as the trigger's next sibling: Tab in from the trigger,
+Tab out past the last control continues after it, Shift+Tab from the first
+returns to the trigger, focus leaving closes it); Escape pinned again; a
+popover never carries `aria-modal`; (2) LAW L38, ONE POPOVER ENGINE: no
+`<NPopover` outside `components/ui/`: the six raw dashboards sites
+migrate, so the law lands with an empty known list; (3)
+`ResultsTreeSidebar.vue` owns the tree's selection: every close path of
+the report clears it (Close selection, Back, the sheet, Overview, a hash
+with no result id); (4) the three axe criticals fixed at their sites; the
+44 px coarse floor reaches every A11Y-2 site and the traceback viewer's
+buttons; (5) the nav badge chip paints its own opaque ground (the active
+band no longer shows through: SHELL-2 was pinned in statusContrast.spec
+as "the master flag": this is that ruling). THE FALLBACK'S CORRECTIONS OF
+THE OPUS TEXT: the selection refs live in ResultsTreeSidebar, not the
+view; K6 reads the trigger as well as the panel (a listbox keeps focus on
+its trigger); R8 (an icon-only square trigger stands 44 wide) stated; R9
+(the chip's own ground) replaces "status tokens only"; the variable-values
+popover is a dialog; 23 TorPopover host files outside the styleguide (not
+35); the builder's axe cells four (it does not render at 390); ONE desktop
+baseline re-taken once (the chip's ground changes its pixels on the active
+band). FOR OPUS'S EYE: R5's `role=\"group\"` for the builder items over a
+true grid, and R9's mechanism. THE ZONES AND BORROWS: five
+`components/dashboards/*` files from C2 and `views/CasesView.vue` from
+C1: THE MASTER'S RULING FOR THE REVIEW: THE LANDING ORDER of the wave is
+C4, then C3 (the primitive first, so the dashboards' redesign builds on
+the lawful popover), then C1, then C2: C3 OWNS its borrowed blocks and C1
+and C2 rebase onto it. FOUND OUTSIDE THE ZONE (the daily micro's): the
+shell spec's "Modal containment" still says a popover inside a modal
+renders in that layer's container, contradicting the primitive's amended
+M3a and its chapter. OPENED: the spec review (fallback; opus's
+re-confirmation owed at 10:00). FOUR LANES.
