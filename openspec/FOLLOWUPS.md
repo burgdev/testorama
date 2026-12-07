@@ -11354,3 +11354,40 @@ C1, C2, plus the micro (its implementation DONE in its clone: fbeeed04:
 thirty-five files, 46 tests green, lint 0; its one review opens now on the
 model with quota). ARCHIVED: C4's implementer (its change landed), C3's
 verifier, the micro's implementer.
+
+## LANDED: fix-micro-2026-12-07 (13:34 by the box clock, 2026-12-07)
+
+THE FIFTEENTH CODE LANDING: `4aef9d5b` (the lane's tree at fbeeed04 by
+strict pathspec, thirty-six files), archived `3ffd63c7` (one settings
+requirement: the tokens section says it needs sign-in). THE OWNER'S WORDS,
+verbatim: \"Fix the gaps and do all the final changes needed ..\" THE
+GAPS CLOSED: THE SIX LANE-SKILL LESSONS are law lines in the three skills
+(each with its evidence sentence; the proposal's attributions ruled over
+tasks.md's narrower lists); THE COPY ITEMS: the settings note's lane
+jargon cut (the whole final sentence: the fragment would leave a verbless
+stump); the sign-in page's doubled instruction, its stray space AND ITS
+503 (the `/auth/sessions` probe skipped under auth none: safe: the
+anonymous status derives the same plane); the storage view's absent value
+through `EMPTY_VALUE`; the compare's strings in sentence case (and a
+sibling button, recorded); the card note without em dashes; the tokens
+section's note under auth none (\"Sign in to use this section.\": the
+proposal's literal was false copy on a tokens page); twelve desktop
+baselines re-taken once; the navigating-row example's link resolved (its
+row renders: \"Python demo suite #25\"). THE ONE REVIEW (A13; the fallback
+profile 5.3-flash while 5.4 is closed: FALLBACK VERDICT, the 5.4 tier
+re-confirms later): GREEN, 0 findings, four rulings recorded; three
+mutants red at their pins; eighty tests green; the four styleguide cells
+green. THE MASTER'S LANDING CHECK, with ONE HAZARD CAUGHT: the micro's
+clone was cut BEFORE the styleguide frame's landing (C4): its four 390
+images of the entity-id sections were OLD-FRAME 117 px versions (the lane's
+re-take ran in the old frame): REFUSED; C4's kept; the four RE-TAKEN ONCE
+on the composed tree (the fixture's row: 780 to 861 px; the card's note:
+the same height, the new text), read by eye (the row renders; the note
+reads), the four cells green read-only. The other gates: the token lint
+green; eight spec files 196 passed; web lint 0; `just lint` 0; typos at
+the recorded count; the vocabulary gate 0. ROUTED from the micro (their
+owners' waves): PRODUCT.md's dashboards paragraph (C2), the shell spec's
+Modal-containment sentence (C3). IN FLIGHT (three): C3, C1, C2 (their
+implementations and reviews at the sonnet and opus tiers at 15:10). A
+SLOT IS FREE: `add-no-value-groups`'s spec opens on opus at 15:10 (the
+15:13 wake carries the program).
