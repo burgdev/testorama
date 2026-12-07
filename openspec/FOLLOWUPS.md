@@ -12440,3 +12440,38 @@ site, task 2.2b, PIN P9 with its mutant, a shell scenario; the zone row
 LL-L gains `noValuePredicate` only (the no-value change owns the file
 until it lands). THE GATE: opus at 20:10 in a fresh context (round 2).
 THREE LANES: C1, the two no-value re-checks.
+
+## The no-value code re-check R2 (fallback): APPROVED-WITH-FOLDS; a landing hazard named (17:42 by the clock, 2026-12-07)
+
+`add-no-value-groups` code re-check R2 (GLM 5.3-flash: FALLBACK VERDICT,
+sonnet re-confirms at 20:10; the record
+`_work/briefs/code-review-add-no-value-groups.round2.md`; its own clone
+at cb25d9cf): APPROVED-WITH-FOLDS: no logic defect in the fix round; both
+P1s fixed and mutant-proven; six of six items PASS. VERIFIED: the colour
+plumbing (the four stacked-status builders carry no colours: their marks
+byte-identical; a stacked counts widget WITHOUT a no-value band proven
+identical by a scratch spec, deleted after); R3's raw-key detection (its
+pin bites honestly: the label-match mutant fails at exactly the stacked
+leg); F2 (four `.tor-hit` sites, the coarse rule, no cascade conflicts,
+the RegistryLane pattern); THREE MUTANTS RED and restored (the status
+green back: F1's pin; the label match back: R3's pin; `.tor-hit` off the
+link: THE COARSE CELL run for real on a scratch server in its own clone
+on 8893: \"44 x 15, needs 44 x 44\"); the pristine tree: 53 web tests and
+the Go table green on BOTH engines (fourteen Postgres legs, zero skips);
+the folds R1, R2, R4 verbatim; the zone map one owner per file;
+`internal/server` and the OpenAPI untouched; valid; the tasks honest
+(seventeen ticked, the open ones the open gates). FINDINGS: L1 (a
+ruling, CARRIED with a record): the stacked model keys its cells by the
+printed label, so a genuine value reading \"no value\" and the reserved
+band share one category: one VERBATIM-TRIVIAL fold, a D9 decision
+appended to the design (exact text in the record); L2 (INFO, a LANDING
+INSTRUCTION): the branch's NEW `web/tests/visual/coarseFloor.vis.ts`
+collides with the file C3 landed at 2b5bb950 (the no-value branch was
+cut before that landing: the file did not exist at its base): `hitOf` is
+byte-identical: at the landing keep ONE helper and APPEND the no-value
+test (the cell's own provenance comment). MASTER'S PLAN: when the
+parallel UI re-check has left the clone, the fix lane rebases `nvg-impl`
+onto the landed tree and resolves that file (one helper, the test
+appended) and applies L1's fold; then the landing. THE ONLY OVERLAP
+between the change's files and C3's fifty is that one file. TWO LANES:
+C1, the no-value UI re-check.
