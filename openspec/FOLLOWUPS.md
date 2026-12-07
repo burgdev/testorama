@@ -10318,3 +10318,25 @@ to zero, TS 7006 three to zero); the app project's plain tsc 1 to 0;
 mutant red. OPENED: its code review (fallback GLM: the micro's one review
 predates it). ONE LANE. After its approval: the micro's archive, then
 the tie-order's.
+
+## THE WEB GATE GREEN on the committed tree of the twelve landings (04:17 by the box clock, 2026-12-07)
+
+THE THIRD `just check web` (04:08 to 04:13, the load at the start 0.4 and
+6.3 at the height of the run itself), on `7b7d9102` (the tree of TWELVE
+landings: triage, web follow-ups, server reds, stage toggle, donut ring,
+grouped CTE, tab strip, micro, dashboards, tie order, parity, band row;
+the one visual refresh): THE TOKEN LINT green (120 var() refs and 14
+quoted refs, all defined); the quarantine OK (one expected-failure
+annotation with its reason and owner: 301 spec files walked); TEST FILES
+301 PASSED of 301; TESTS 4502 PASSED, one skipped by design; NO ERRORS
+LINE; EXIT 0. THE ORACLE MET: the web red set that opened this program
+(129 quarantined rows) is closed, the report-sheet race's expected failure
+retired with its fix, the three pre-existing visual reds of the first run
+closed by their landings (the tab strip's a11y, the board baselines, the
+styleguide cells) or not baselines at all (the perf probe). THE TWO
+EARLIER RUNS, for the record: the first red on a comment (the token lint:
+item 12), the second red on the glyph law (the band-row fix's third item):
+both fixed and landed. STILL OWED: the server battery's quiet ok re-read
+(a lane runs: after item 14's review and the two archives), THE FULL UI
+REVIEW, opus's re-confirmations of the day's later fallback verdicts (the
+band-row's two, the micro's items 12 to 14, the tie-order's two).
