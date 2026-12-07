@@ -11161,3 +11161,38 @@ tasks 2.2 and 1.5's table half in other files, and DB2-Z, DB2-V, DB2-D
 wait for C3's and C1's landings. THE REVIEWS WAIT for the complete
 implementation (the remaining waves after those landings); the lane
 PARKED (A7). THREE LANES.
+
+## C4's code review: GREEN; one fix round for both reviews (10:58 by the box clock, 2026-12-07)
+
+`fix-styleguide-390-frame` code review R1 (sonnet lane 73431bbb, GLM's
+routine tier closed; the record
+`_work/briefs/code-review-fix-styleguide-390-frame.round1.md`; a fresh
+journey-clean on 8897 with the web dist REBUILT from HEAD: the clone's
+dist was a mutant build from the dead GLM reviewer): GREEN: no important
+or fix-first finding; two A8 verbatim-trivial folds; three items queued.
+GATES RE-RUN: the styleguide and law specs 102 passed, one skipped; the
+flags journey and its siblings 13 passed; the four styleguide cells 4
+passed with nothing written to the snapshots; ALL SIX MUTANTS red their
+pins and restored (117 px; 318 px; the pane overflows by 555 px; 33 of 36
+buttons on another row; the active button 25 px past the strip; a 1172 px
+desktop shot). THE 34 IMAGES: the 26 at 390 366 px wide and whole (old and
+new composites read for five sections, seven new-only); the eight desktop
+ones 924 px wide at 911 to 856 px each ending with its last element; the
+18 others untouched; the committed set ONE deterministic capture (the
+lane's finding 1 answered). THE FOLDS: F1 the hard-coded `(max-width:
+640px)` at line 168 becomes `COMPACT_MAX` from `@/lib/viewport` (the
+house constant); F2 a comment patch on the desktop fit (driven by the
+1320 px rail column, not the section: a plain 900 px capture and the
+fitted one byte-identical) and the master corrects the D4 table. QUEUED:
+Q1 the lane's \"no primitive defect\" was wrong: TorMetaLine's orphan
+separator at 390 (\" last seen 5d ago\") in two baselines: the primitive's
+defect, which C1's design reverses; Q2 the styleguide head at 390 crushed
+(the UI review's P1-2: folded into C4's fix round); Q3 the 12 Nov 22
+desktop baselines drifting under the threshold are the micro's (the
+reviewer added the control: the drift is the tree's own, not the fit's).
+FOR THE LEDGER: the perf probe fails identically on HEAD (task 3.2's
+\"`dev visual` green\" is not literally true); the lane's lint logs were
+empty (no evidence: the fix round runs lint once more). THE FIX ROUND to
+the same implementer (3f2073b0): P1-1 the `focusin` scroll with the D1
+sentence and the 0-of-36 probe; P1-2 the header's three rules with a short
+amendment; the two folds; lint. FOUR LANES.
