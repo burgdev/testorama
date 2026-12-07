@@ -11593,3 +11593,34 @@ capped forms into the link's name and the cell widened to every serious or
 critical rule; R2 the truncation measure; R3 the zone map; the inherited
 6.3 (the two Defects baselines re-taken once and read by eye) and 2.6 (the
 23-host audit's artifact); F2 within its section. TWO LANES.
+
+## C1's waves 1 and 2 implemented; code and UI reviews opened in parallel (14:36 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` (the fallback profile 5.3-flash over the sonnet
+lane's two commits): branch `udl-c1` in `~/.tmp-ci/udl-c1`, HEAD `43b511f0`
+(six implementation commits over 2ef4faf8). WHAT LANDED IN THE CLONE:
+2.1 `TorPaneHeader`'s `size` (xl: the List's page-h1 rule at level 1); 4.1
+`TorMetaLine`'s break law reversed (a separator never leads a line) and the
+rich item; 3.1 `TorGroupLevels` and `TorGroupByPicker` with a host
+vocabulary and a ceiling (no registry read, no Recent, preset or gallery,
+the add button only under the ceiling, the compact None chip kept); 2.2,
+2.3 and 3.2 the registry: the xl head and `titled`, the count line without
+the lane breakdown, THE BAR as one-line strips at every tier (fades only
+while scrollable: THE OWNER'S RULING; Sort first; select-all into the bar
+below 1024 or coarse; `useWheelSideways` with its release), the levels
+tree (`groupRegistryRows`, the URL grammar, never \"Unknown\"). PINS AND
+REDS: nineteen (wave 1's six re-run; wave 2's thirteen, incl. a
+journey-grade release mutant on a built server; the sonnet log's one
+survivor closed). GATES: vue-tsc clean; 272 focused tests, 148 law specs
+and 765 in the touched families green; the journey `ds-defects-look` 27 of
+27 on a private port; the token lint OK; `dev lint` 0 once. EVIDENCE:
+`~/.tmp-ci/udl-fur/wave2/`: the registry beside the list at 1440, 820, 390
+and 360 in both themes; the h1 16 to 24 px; Sort x 379 (off-screen) to x 8
+at 390; wrap to nowrap everywhere. THE LANE'S RECORDED DECISIONS (for its
+reviews): the count line's \"in N groups\" only under grouping; P6's
+release wording vs the DOM truth (no scrollable ancestor at the wide
+tiers: the positive half pins at 390, the wide tiers pin never-traps: a
+spec-wording note); the select-all unchecked from zero selected. REMAINING
+(after C3 lands): 3.3 CasesView, 4.2 to 4.4 the report's tab, 5.1 the docs,
+5.2(b) the capture; the reviews at their tiers at 15:10. OPENED (A10): the
+code review and the UI review on flash (FALLBACK VERDICTS). THREE LANES.
