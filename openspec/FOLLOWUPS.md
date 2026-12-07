@@ -11212,3 +11212,14 @@ committed: four commits, clean). NO PROVIDER can run a lane until 15:10:
 a one-shot wake then resumes each on Claude (sonnet: the law's tiers),
 RESUME-DON'T-RESTART; the owed reviews follow the reports. In flight
 (four): C4, C3, C1, C2.
+
+## Beat (11:07 by the box clock, 2026-12-07): both windows closed until 15:10
+
+RUNNING (one, by status only): C4's fix round (3f2073b0: it falls to the
+limit at its next step; its clone at 59d5a350 with one file uncommitted).
+PARKED: C2's implementer (f907691c: its first wave committed; archived at
+its landing). No landing since the last beat. In flight (four): C4, C3,
+C1, C2. The tree clean and pushed; load 1.9 and falling; the demo 200;
+the inhibitor held. NOTHING CAN RUN until Claude's window resets at
+15:10 (a one-shot wake at 15:13 resumes C1, C3 and C4's round on
+sonnet); GLM's at 17:07.
