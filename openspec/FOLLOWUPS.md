@@ -10898,3 +10898,20 @@ one (at least 4 px); F7 the house grammar (\"Last N runs, H with this
 defect\"; a no-pass dot counts in N, never in H); F8 the reference's
 parity adopted (an open group's first row wears no hairline). OPENED:
 round 2 (fallback; a spot check; opus at 10:00). FOUR LANES.
+
+## C2's spec approved and folded; its implementation opened (07:22 by the box clock, 2026-12-07)
+
+`improve-dashboards-2` fold round (fallback GLM lane 03179dd4 over the
+landed spec): `36585d74`, landed by cherry-pick: ALL FIFTEEN applied, each
+proven by a grep (the two base scenarios restored in the Grouping-levels
+delta and the three chip quotes in R6.1's names; the REBASED sentence for
+C1's block; R7.3 narrowed to Manage's root with the picker frame kept, the
+delta \"Manage spans the page\", its scenario, task 4.2, design 11; F3 the
+Test runs group row in the zone, R6.4, the scenario, pin 29, task 2.4 and
+the proposal's Deferred; F4 the zone map's landing order and DB2-Z's specs
+and journeys; F5 the template picker in DB2-V; F6 the compact sheet keeps
+every board; F7 the KPI with no run; F8 to F11 and T1 to T4): design 287
+lines. C2's SPEC STANDS APPROVED (a fallback verdict; opus re-confirms F1,
+F2, F3 at 10:00). OPENED: the implementation (fallback GLM; sonnet's code
+review and opus's UI review owed at 10:00), waves 1 (charts and grouping)
+first. FOUR CHANGES IMPLEMENTING OR REVIEWING: C4, C3, C1 (round 2), C2.
