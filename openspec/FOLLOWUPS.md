@@ -11021,3 +11021,15 @@ implementations on SONNET (product code), C4's code review on sonnet
 (GLM's routine tier, closed), C4's UI review on OPUS. Five lanes. In
 flight (four): C4, C3, C1, C2. The box: load 1.3, the demo 200, the
 inhibitor held, the tree clean and pushed.
+
+## The wave resumed on Claude's window (10:12 by the box clock, 2026-12-07)
+
+FIVE LANES: C3's implementation RESUMED on sonnet (635e49bc: four commits
+and the floors wave kept in `~/.tmp-ci/a11y-clone`); C1's implementation
+STARTED on sonnet (3f5d6735: waves 1 and 2: the P0 row rhythm, the head,
+the bar, the Group by control); C2's implementation RESUMED on sonnet
+(f907691c: its commit and the charts wave kept in `~/.tmp-ci/idb2-clone`:
+the files it alone owns); C4's code review on sonnet (73431bbb: GLM's
+routine tier closed until 17:07; the lane's clone restored to its HEAD
+first) and C4's UI review on opus (ee7bf635). In flight (four): C4, C3,
+C1, C2. THE LANDING ORDER: C4, C3, C1, C2.
