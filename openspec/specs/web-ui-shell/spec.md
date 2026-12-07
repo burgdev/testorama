@@ -2122,6 +2122,15 @@ level's leaf expansion is out of scope (a pre-existing gap, deferred). An empty 
 builtin column value (`external_ref`) SHALL render the same way: "no value", muted, last. Status SHALL never be conveyed
 by colour alone: the head is muted text that names itself.
 
+The head's expand toggle and, where it renders, its link SHALL reach a hit area of at
+least 44 by 44 at the compact row under a coarse pointer (390 with touch), as SHALL
+every valued head's toggle: the controls' own boxes meet the floor, so no clipping
+ancestor can take it away, and a tap 1px inside each edge of a control's 44 by 44
+square lands on that control and activates it. A hit area SHALL be measured by where a
+tap lands (`document.elementFromPoint`, then a real tap), never by a pseudo-element's
+computed size: a clipping ancestor clips the hit and leaves the computed style
+unchanged.
+
 #### Scenario: The head reads "no value" and is muted
 
 - **WHEN** the list groups a project by `PLATFORM` where 31 of 43 testruns carry no
@@ -2161,6 +2170,22 @@ by colour alone: the head is muted text that names itself.
 
 - **WHEN** the list groups by `external_ref` and some testruns carry none
 - **THEN** their head reads "no value" in the muted text token and sits last
+
+#### Scenario: The head's controls reach 44 by 44 at 390 with touch
+
+- **WHEN** the list groups a project by a property at 390 on a touch screen and the no
+  value head renders its toggle and its link
+- **THEN** for each control the points walked out from its centre while they still
+  resolve to it span at least 44 by 44, a tap 1px inside the toggle's top edge expands
+  the group, a tap 1px inside the link's bottom edge narrows the list, and a valued
+  head's toggle measures at least 44 by 44 the same way
+
+#### Scenario: A clipped hit extension is seen as too small
+
+- **WHEN** a head's control keeps a 44px hit extension only as a pseudo-element that an
+  ancestor clips (a 26px title part with `overflow: hidden`)
+- **THEN** the measure reads the smaller hit area (44 by 26) and a tap at the edge of
+  the 44 by 44 square misses the control; a computed size of 44 fools no measure
 
 ### Requirement: A label leaf expands to its rows
 
