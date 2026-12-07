@@ -11539,3 +11539,26 @@ implementation (A5: the spec's tier); the implementation then on the
 available profile. THREE CHANGES' SPECS now approved (C1, C3, C2 and
 add-no-value-groups: four). THREE LANES: C1's implementation, C3's UI
 review (its fix round waits for it).
+
+## Beat (14:07 by the clock, 2026-12-07): two landed since the last beat; two lanes on the model with quota
+
+SINCE THE LAST BEAT (12:07): fix-styleguide-390-frame LANDED (`055db05f`,
+archived `c8851f34`) and fix-micro-2026-12-07 LANDED (`4aef9d5b`, archived
+`3ffd63c7`): FIFTEEN changes' code landed in two days; the demo rebuilt on
+them. THE OWNER'S WORDS this hour: \"Is everything done?\" (answered), \"Is
+docu up to date?\" (answered: two gaps, both closed by the micro and C2's
+docs wave), \"Fix the gaps and do all the final changes needed ..\", \"Why
+can you not run it? Make sure to finish everything in the next few hours
+..\", \"Why wait for claude, can u not use fallback?\" (the fallback now;
+the tiers re-confirm at 15:10). RUNNING (two, GLM 5.3-flash): C1's
+implementation (three commits: the P0 and a wave-2 WIP; five files in
+progress) and C3's UI review (its fix round waits for it: the code review
+was FIX-FIRST on the badge's name mismatch, an unpinned truncation and a
+stale zone map). SPECS APPROED: C1, C3, C2 and add-no-value-groups (the
+last on two fallback rounds; opus re-confirms before its implementation).
+In flight (four): C3, C1, C2, add-no-value-groups. The tree clean and
+pushed; load 4.7 and falling; the demo 200; the inhibitor held. AT 15:10
+(the wake at 15:13): the batch re-confirmation of the fallback verdicts,
+C1's and C2's remaining implementations on sonnet, the reviews at their
+tiers, then the landings in the ruled order (C3, C1, C2), the no-value
+implementation, and the second wave's drafting as slots free.
