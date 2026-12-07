@@ -9800,3 +9800,24 @@ the law's scan). OPUS RE-CONFIRMS G under A6. AN OBSERVATION FOR THE NEXT
 MICRO (O1): glyphLaw 2's patterns do not read TYPE_ICON-style maps, so
 the palette already renders `charts` and `layers` (two audited entity
 literals) for widget types. OPENED: the spec fix round (fallback GLM).
+
+## The band-row spec's fix round landed; round 2 to opus (01:06 by the box clock, 2026-12-07)
+
+`fix-dashboards-band-row` fix round (fallback GLM lane a2f08ebb): landed
+by cherry-pick `73df9086` (design 321 lines; six files): F1 to F7 as the
+record gave them (27 of 27 grep-verified); G by the master's ruling, PATH
+(1): the trigger's glyph the registered `chart-form`: "a NAME registered
+for an installed Lucide glyph under the one-path law (a package glyph
+registered by name: never a custom icon, never an entity's and never a
+widget type's mark), worn by every form alike"; P7 rewritten (registered
+and rendered; the mutants `charts` back, `pie`, unregistered, the LUCIDE
+entry removed); path 2 recorded REJECTED; A6's opus re-confirmation
+stated. THE LANE'S CORRECTION OF THE MASTER'S BRIEF, accepted: the
+registration line (`'chart-form': ChartNoAxesCombined,`) belongs in
+`web/src/components/ui/TorIcon.vue`'s LUCIDE map, not `glyphs.ts`: L24
+(One path: the packages are imported in TorIcon.vue alone); the zone gains
+TorIcon.vue (owned by no in-flight change); `ChartNoAxesCombined` is
+exported by the pinned lucide-vue-next 0.552.0; `chart-form` in neither
+ENTITY_GLYPH's nor TYPE_ICON's values. OPENED: round 2 on OPUS (A6: G is
+a logic change): the spot re-check of F1 to F7 and G, the path choice
+re-confirmed.
