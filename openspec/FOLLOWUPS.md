@@ -10590,3 +10590,16 @@ TorPaneHeader likely by height): THE MASTER'S RULING: the same fit fixes
 them: FOLDED INTO C4 by its review or fix round (the zone grows by those
 eight images); `web/STYLEGUIDE.md`'s one line is the master's A8 fold at
 the landing. OPENED: the spec review (opus; short).
+
+## Claude's window closed again (05:39 by the box clock, 2026-12-07; resets 10:00): the first wave on the fallback profile
+
+THE FIVE-HOUR LIMIT took C1's drafter (nothing drafted: one scratch file),
+C2's drafter (one file begun) and C4's reviewer (before a line); C3's
+drafter falls at its next step (its proposal begun). KEPT: C4's SPEC
+LANDED (`e719177e`, the opus drafter's, complete). PER THE RULE: the three
+pass to the FALLBACK profile (GLM, fresh context, RESUMING each clone's
+work), their verdicts marked FALLBACK with opus's re-confirmation owed at
+10:00: C1's drafter, C2's drafter, C4's spec review (which also writes the
+master's fold of the eight clipped desktop baselines into C4). C3: its
+lane archived when it errors, then resumed the same way. FOUR CHANGES IN
+FLIGHT.
