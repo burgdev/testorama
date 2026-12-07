@@ -11081,3 +11081,40 @@ value" groups for runs without a property value (ITS OWN CHANGE,
 size (Q1); Sort first (Q8). THE LANES STEERED: C1, C2 and C3 carry their
 spec's PENDING lines as RULED by this word (their clones' spec dirs; the
 master lands them with the code).
+
+## C4's UI review (opus): FIX-FIRST on one item (10:23 by the box clock, 2026-12-07)
+
+`fix-styleguide-390-frame` UI review R1 (opus lane ee7bf635; the record
+`_work/briefs/ui-review-fix-styleguide-390-frame.round1.md`; its own build
+of 59d5a350 on 8911, a copy of the demo DB): FIX-FIRST on ONE. FIFTEEN OF
+SEVENTEEN PASS: the rail one row of 36 buttons at 390, scrolling sideways;
+the active button in view on a deep link (five sections) and after a click
+or tap (first, last, half-hidden); every button 44 px on touch with the
+inset ring; the section 366 px wide as a real page's content; the bottom
+bar covering nothing and a tall section scrolling to its end; at 1440 the
+rail unchanged and no scroll on open; Tab into the strip and Enter opening
+a section; status never colour alone; the 34 images whole (seven read side
+by side in full, the bottom edge of all 34 enlarged), the card's five ids
+complete, no 365 px. P1-1 (IN SCOPE, THE FIX): KEYBOARD FOCUS LANDS ON A
+STRIP BUTTON THAT IS MOSTLY HIDDEN in 11 of the 36 Tab stops (the worst,
+`TorStatusLetter`: 9 of its 114 px, no label, a sliver of ring): the code
+scrolls the active button into view only when the section changes, and a
+browser does not scroll a partly visible focused button: THE FIX: the same
+scroll on `focusin`, at 640 and below; one sentence added to design D1
+(the text in the brief); the mutant: the handler removed brings the 11
+back. P1-2 (PRE-EXISTING, OUT OF THE SPEC'S SCOPE: the styleguide's own
+header at 390 is 107 px tall, button labels breaking inside their pills
+(\"Theme: / light\", \".tor- / type- / v1\"), the note in five lines): THE
+MASTER'S RULING: FOLDED INTO THE SAME FIX ROUND (the same file, three CSS
+rules, a short spec amendment). NOTES FOR THE NEXT WAVE (none this
+change's): N1 the TorEntityId \"Inside a navigating row\" example renders
+NOTHING at any size (its router link throws \"Missing required param
+spaceId\"; four baselines show the empty spot as approved: a real fixture
+defect: the daily micro's); N2 a TorMetaLine wrapping with its separator
+leading the second line at 390 (C1's design reverses that law); N3 a 9 px
+page nudge on a click when the strip is half hidden, and the page keeping
+its old scroll position after a section switch; N4 nothing shows the strip
+continues (labels cut raw at the left edge); N5 a tapped button keeping
+its hover colour on touch; N6 at 641 px the 200 px rail column (truncated
+in the brief). THE FIX ROUND waits for the code review's verdict (A10).
+FOUR LANES.
