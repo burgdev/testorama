@@ -13915,3 +13915,48 @@ mutants killed; the compact measure; the vocabulary allowlist line; the
 folds; the zone-map buckets); the UI pre-review's findings to be steered
 in. SIX LANES (the cap): C1's fix round 2, C2's fix round and UI
 pre-review, the fix-forward's two pre-reviews, the label-leaf spot check.
+
+## C2's UI pre-review (fallback): FIX-FIRST on one P1; four findings steered into the fix round (23:03 by the clock, 2026-12-07)
+
+`improve-dashboards-2` UI PRE-REVIEW (GLM 5.3-flash: THE FALLBACK for the
+opus UI tier; the record
+`_work/briefs/ui-review-improve-dashboards-2.prereview-flash.md`; its own
+clone and build of 5557f84b on a private port 8876): FIX-FIRST on ONE
+P1. THE PASSES: the More count = the hidden count or none (\"More 3\" with
+nine boards and six shown at a wide overflow, the active tab counted
+shown; \"More\" when all fit; no count at 820; \"More 5\" on a board at 390;
+all chips and no count off-board at 390); one entry per board; ZEN (the
+tablist only: no cadence, fullscreen, Edit or dot cluster; More only
+while tabs hide; the sheet lists boards alone; ONE exit: the bar without
+Exit; the pill's corner clear by `elementFromPoint` taps; the name
+once); TV (no strip; the bar's names; no Exit; the pill reserve 1325
+within 1345; the scale; the auto-hide at 3 s and its return; the pill at
+the bottom right at 390); DSH-2 (the active chip leads at 390: the one
+roving stop); the keyboard and axe (zero serious or critical at 1440,
+820 and 390 in both themes); THE CHART FORM SWITCH (opacity 1 at rest
+with its title at 1440; visible below 1024; the switch works, the focus
+returns, it persists across a reload; the marks row by tile width; the
+outlier guard on screen; its pins green); THE PALETTE (failed vs broken
+told apart in both themes by the reviewer's OWN measure: 2.72:1 and
+28.6 L* light, 2.66:1 and 29.9 L* dark; failed highest on the card; the
+dark minimum 3.58:1; the owner's four light hexes by hex; 12 px
+swatches, symbols and words; 81 status-contrast tests green); the widget
+page (one title; the way-back link carrying `focus` and the filter; the
+click restores the filter; a framed view shows no back); Manage (no cap;
+the plus glyphs; the picker three across); the builder (zero preview
+titles); the glance (the key views 16 of 16 against the lane's re-taken
+baselines; 34 design-11 sheets re-taken fresh). F-1 (P1): THE GROUP BY
+PICKER CLIPS OFF THE VIEWPORT AT 390: the panel's left edge at x 470 to
+474 in a 390 px viewport on BOTH the Test runs list and the board bar
+(`placement=\"bottom-start\"` at a right-hand trigger). F-2 (P2): the
+lane's committed MANAGE sheets are 404s (a wrong URL in the capture
+script). F-3 (P2): the form switch and the widget menu at 390 touch are
+44 tall but NOT 44 wide (THE STANDING FLOOR: every icon-only square
+trigger's hit area stands 44 wide as well as tall). F-4 (P2): the capture
+script leaks an undeletable scratch project into the journey DB. THE
+MASTER'S RULING on F-3: a law, not an option: fixed in this change (the
+trigger's host is in DB2-C). ALL FOUR STEERED into C2's running fix
+round (A10); the reviewer's server on 8876 stopped by the master (its
+build is the pre-fix tip; the tiers build their own at 01:10). FIVE
+LANES: C1's fix round 2, C2's fix round, the fix-forward's two
+pre-reviews, the label-leaf spot check.
