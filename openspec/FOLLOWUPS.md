@@ -10250,3 +10250,24 @@ item 11 (the styleguide baselines: the stale compact TorEntityId and the
 four TorEntityIdCard cells never on any ref) and the board key-view pair
 (stale against the landed dashboards and the band-row fix) refreshed ONCE
 on the now-final tree, then the micro's archive and the tie-order's.
+
+## The composed tree's one visual refresh landed (03:35 by the box clock, 2026-12-07)
+
+THE MASTER'S HAND (the dashboards' design rule: whichever lands last
+refreshes once; the micro's item 11): by the recipe (`journey-clean`, a
+fresh seed through `_journey-serve`, the binary and the web built on the
+final tree), update for the TWO spec files only, then a read-only run:
+16 passed (all twelve key views, all four styleguide composites). TWELVE
+PNGs: the board key view in both themes (the landed dashboards' look and
+the band-row fix: stale by 67900 px on the base too); the styleguide's
+compact TorEntityId pair (stale since before the detector id: item 11)
+and its four TorEntityIdCard cells never before on any ref; the compact
+TorPageHeader and TorMetaLine pairs in both themes, which THE PARITY's
+landing moved (the one-row head in zone P and the 12 px type floor) and
+the serial chain never read (it stopped at the missing Card baseline):
+117 by 1317 to 1338 and 117 by 687 to 729: the count line wraps in the
+styleguide's 117 px column (CONFIRMED BY EYE on the light pair: the type
+floor's doing, not a layout regression). NOT REFRESHED: the perf probe
+(not a baseline; the busy box's dropped frame). COMMITTED and pushed.
+AFTER item 14's landing and its review: the micro's archive, then the
+tie-order's.
