@@ -10230,3 +10230,23 @@ its next window. TWELVE CHANGES' CODE LANDED IN THESE TWO DAYS. In flight
 named-export class on `useRegistryBulk.ts`): the structural fix (the six
 named exports out of `.vue` files into `.ts` modules) goes to a lane as
 the micro's item 14.
+
+## The micro's item 14 opened: named exports out of .vue files (03:30 by the box clock, 2026-12-07)
+
+THE LENS's one line on `useRegistryBulk.ts` (TS 2614: `MuteCaseRow` not
+exported by module `"*.vue"`) is the Vue shim's next class: a default-only
+module shim cannot declare an SFC's named exports; the file already
+carries an inline ignore for it (a lane's, with the reason); vue-tsc is
+green. THE MASTER'S RULING: the structural fix, not another retirement:
+the handful of named exports (types, consts, helpers) MOVE out of their
+`.vue` files into sibling `.ts` modules, the SFCs re-export for
+compatibility, the consumers import from the modules, the inline ignore
+goes; never a behaviour change; a named export that cannot move is listed
+and left. OPENED as the micro's item 14 (fallback GLM) with five proofs
+(vue-tsc both projects 0; a plain tsc's eleven errors to zero or the
+remainder classed; the whole web's eslint 0; the touched specs green; the
+lens clean on each file). IN PARALLEL, THE MASTER'S HAND: the micro's
+item 11 (the styleguide baselines: the stale compact TorEntityId and the
+four TorEntityIdCard cells never on any ref) and the board key-view pair
+(stale against the landed dashboards and the band-row fix) refreshed ONCE
+on the now-final tree, then the micro's archive and the tie-order's.
