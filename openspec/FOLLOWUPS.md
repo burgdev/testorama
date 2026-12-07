@@ -13126,3 +13126,33 @@ kBool form against Go's scheduling; a `-race` run of the family if the
 devtool allows); no UI review (no visible change: the design's ruling).
 SIX LANES (the cap): C1's fix round, C2, the label-leaf implementation,
 the C3 sonnet re-check, the fix-forward spec, this review.
+
+## C3's round 3 CONFIRMED at the sonnet tier; the no-value code review opened at its tier (20:50 by the clock, 2026-12-07)
+
+`fix-a11y-floors-and-popovers` round 3, the sonnet re-confirmation of the
+fallback spot check ON THE LANDED TREE (the record
+`_work/briefs/recheck-fix-a11y-floors-and-popovers.round3b-sonnet.md`; its
+own clone and build on 8898): CONFIRMED: all five items hold, 0 fix-first
+findings, NO FIX-FORWARD OWED. The diff by symbol (one whitespace node
+between the numbers; `navTitle` words-only on both nav lists with
+`navAriaLabel` on `aria-label`; the second intercept fakes only the
+nav-badges payload, the cap, badge, name and axe on the served bundle;
+the unit pin `'99+ 99+'`); the pins 74 of 74; the nav cell green; THE
+SPACE DELETED through a real rebuild: red ONLY at the uncapped leg (axe's
+mismatch; the 99+ scan before it passed); the title helper fed the name
+string: the two title pins red; both restored and green; the runs
+baselines against the predecessor (752 px light: the chip band plus three
+minute-stamp clusters; 503 px dark: the chip band only); the geometry
+(99+/99+ at 68 x 16 and 3/12 at 47 x 16, labels whole, no icons); the
+tooltips words-only (\"Defects, 3 open defects, 12 suggestions\") with the
+names carrying the shown numbers. N1 (an observation, no action): the
+title mutant also reds a deep-link pin on a `Test cases` aria-label it
+should not touch (deterministic; the clean tree green three times; the
+cause untraced: NOTED for the next nav work). The lane's note on the
+report fold R3-F1 (the third stamp cluster) matches the fold as applied
+(the fallback reviewer read the crops: two rows 1m to 2m, the third 2m
+to 3m). OPENED in the freed slot: the owed SONNET CODE REVIEW of
+add-no-value-groups ON THE LANDED TREE (a fresh context; the Go table on
+both engines; four mutants; the fix-forward's known findings excluded).
+SIX LANES (the cap): C1's fix round, C2, the label-leaf implementation,
+the milestone code review, the fix-forward spec, this review.
