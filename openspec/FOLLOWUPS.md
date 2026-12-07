@@ -11651,3 +11651,36 @@ it. F2 to F4 recorded, no code change. GATES RE-RUN: ten spec files 242 of
 on a private port. THE UI REVIEW runs; C1's waves 3 to 5 (CasesView, the
 report's Defects tab, the docs, the capture) follow C3's landing; then the
 fix round if any, and the landing. TWO LANES.
+
+## C1's UI review (fallback): FIX-FIRST on one P1; the round to its own implementer (15:04 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` UI review R1 (GLM 5.3-flash: FALLBACK VERDICT,
+opus re-confirms at 15:10; the record
+`_work/briefs/ui-review-unify-defects-runs-look.round1.md`; its own build
+of 43b511f0 on a private port 8743): FIX-FIRST. FIFTEEN CHECKS PASS: THE
+P0 computed on every row kind (the separated rule plus a 1 px subtle
+border in both themes; the first row and an open group's first row 0 px;
+the collapsed header's hairline kept; the same 4 px block padding; the air
+9 px at every tier); the head 24 px and 600 at 1440, 820, 390 and 360 in
+both themes; the 390 head one row (the band y 54 to 86; the count line
+under); the count line without the breakdown; three one-line rows at
+every tier; THE FADES live by resize (appear when overflowing, gone when
+fitting; the direction flips at the end); Sort at x 8 at 390 and 360;
+select-all in the Select bar below 1024; \"Group by: None\" at every tier
+with the compact None chip; three nesting levels committed through the URL
+(`status,category,case`); every chip re-picking; the picker with only the
+three dimensions; no Recent written; the add button only under the
+ceiling; the meta line's break law live; the wheel at 390 (the strip
+sideways, then the page, never trapping); the keyboard walk (Tab order,
+arrows, Enter, Escape with the focus back); axe clean except F-R2.
+FINDINGS: F-R2 (P1, the fix round's item): the new group treeitems'
+`aria-labelledby` omits the visible count (\"2 defects\"): a LIVE SERIOUS
+`label-content-name-mismatch` on the change's own new surface. F-R1 (P2,
+rides along): the wheel's release inert at the wide tiers (the pinned bar
+outside `.lane-scroll`: no trap; 390 correct). MASTER'S RULING: forward
+the released delta to the lane's scroller (so the spec's P6 is TRUE at
+every tier as written: the code review's F1 design patch dropped). O1
+(the bulk verb's ellipsis at 820) and O2 (\"loading N of M\" not
+demonstrable on four defects: the code carries it) recorded for later.
+THE FIX ROUND sent to the same implementer (A7); its waves 3 to 5 wait
+for C3's landing. TWO LANES.
