@@ -10603,3 +10603,14 @@ work), their verdicts marked FALLBACK with opus's re-confirmation owed at
 master's fold of the eight clipped desktop baselines into C4). C3: its
 lane archived when it errors, then resumed the same way. FOUR CHANGES IN
 FLIGHT.
+
+## Beat (05:40 by the box clock, 2026-12-07): the first wave on the fallback profile
+
+C3's opus drafter fell to the limit (its proposal begun) and is resumed on
+GLM in its clone (da1d023d). RUNNING (four, GLM): C1's and C2's and C3's
+drafters (fallbacks 7cba491b, b3871794, da1d023d), C4's spec review
+(782b5539: with the master's fold of the eight clipped desktop baselines
+to write). C4's spec is the wave's only landed artifact (`e719177e`).
+In flight (four): the first wave. Opus's window resets at 10:00: owed
+then, the re-confirmations of the three drafts and C4's review, and the
+wave's spec reviews at the opus tier. Load 3.3 (the four lanes reading).
