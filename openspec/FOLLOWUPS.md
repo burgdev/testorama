@@ -12110,3 +12110,17 @@ reviews (Claude). OWED AT 20:10: the batch re-confirmation of every
 fallback verdict taken in the window (C3's round 3; the no-value reviews
 if they fall to flash), C1's owed tiers (sonnet code, opus UI), C2's
 remaining waves (sonnet).
+
+## The no-value UI review fell to the limit too; re-sent on the fallback (16:13 by the clock, 2026-12-07)
+
+`add-no-value-groups` UI review (opus) ERRORED on the same five-hour
+limit mid-build (its build had reached the Go binary). RE-SENT on GLM
+5.3-flash with the same brief (a FALLBACK VERDICT; opus re-confirms at
+20:10; a private port 8801; the recipe's install step skipped in the
+clone: its `node_modules` is a symlink into the shared tree). THE
+ONE-SHOT WAKE `claude-resume-2013` set for 20:13 (the batch
+re-confirmation of every fallback verdict taken in the closed window,
+then the owed tiers and the landings). STILL ON CLAUDE: the no-value code
+review (sonnet), mid-work (the Go table and its mutants). THE LANES:
+C1's follow-up (flash), C3's round 3 (flash), the no-value UI review
+(flash), the no-value code review (Claude). FOUR LANES.
