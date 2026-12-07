@@ -1,7 +1,10 @@
 <script lang="ts">
-/** the attachment caps (the comment plane's law: 5 files, 4 MiB each). */
-export const MAX_FILES = 5
-export const MAX_FILE_BYTES = 4 << 20
+import { MAX_FILES, MAX_FILE_BYTES } from './torMarkdownEditor.model'
+
+/** the attachment caps live in ./torMarkdownEditor.model
+ *  (fix-micro-2026-12-06 item 14: an SFC's named exports are invisible
+ *  to the plain TypeScript server); re-exported here for compatibility */
+export { MAX_FILES, MAX_FILE_BYTES } from './torMarkdownEditor.model'
 </script>
 
 <script setup lang="ts">

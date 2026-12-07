@@ -74,7 +74,8 @@ import TorDialog from '@/components/ui/TorDialog.vue'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
-import DetectorPreviewPanel, { type PreviewState } from './DetectorPreviewPanel.vue'
+import DetectorPreviewPanel from './DetectorPreviewPanel.vue'
+import type { PreviewState } from './detectorPreviewPanel.types'
 import {
   PREVIEW_NOTHING_TITLE,
   RUNTIME_OFF_SHORT,

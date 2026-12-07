@@ -39,19 +39,11 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorLoadMore from '@/components/ui/TorLoadMore.vue'
 
-/** a list row; `properties` is the wire gap noted above — optional,
- * rendered the moment the server ships it */
-export type SwitchRun = TestRunItem & { properties?: Record<string, string> }
+import type { BaseHint, SwitchRun } from './runSwitcher.types'
 
-/** C3's compare envelope base block, verbatim shape. resolved gates the
- * row mark (the review ruling): 'default' bases carry the compare-base
- * chip — an explicit base is the user's own choice, already visible to
- * them; the mark exists to surface what the POLICY resolved silently */
-export interface BaseHint {
-  id: string
-  resolved?: string
-  policy?: string
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the types live in
+ *  ./runSwitcher.types, where every language tool resolves them */
+export type { BaseHint, SwitchRun } from './runSwitcher.types'
 
 const props = withDefaults(
   defineProps<{

@@ -10,7 +10,8 @@
  */
 import TorDetailHeader from '@/components/ui/TorDetailHeader.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
-import TorToolbarMore, { type TorToolbarMoreItem } from '@/components/ui/TorToolbarMore.vue'
+import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
+import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 import { FIXTURE_IDS } from '../fixtures'
 
 const CASE_MORE: TorToolbarMoreItem[] = [

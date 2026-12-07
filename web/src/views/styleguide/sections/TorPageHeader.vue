@@ -10,7 +10,8 @@
 import { ref } from 'vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
-import TorToolbarMore, { type TorToolbarMoreItem } from '@/components/ui/TorToolbarMore.vue'
+import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
+import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 
 const hidden = ref(false)
 const RUN_MORE: TorToolbarMoreItem[] = [

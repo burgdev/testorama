@@ -92,7 +92,7 @@ import {
 import RegexField from './pattern/RegexField.vue'
 import RegexHelper from './pattern/RegexHelper.vue'
 import ServerPreviewComp from './pattern/ServerPreview.vue'
-import type { ServerPreviewData } from './pattern/ServerPreview.vue'
+import type { ServerPreviewData } from './pattern/serverPreview.types'
 import { evaluatePreview, type PreviewRow } from './pattern/previewMatch'
 import { re2Why } from './pattern/regexTokens'
 import { announce } from '@/components/ui/layers'

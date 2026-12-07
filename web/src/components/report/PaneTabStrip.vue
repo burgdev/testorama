@@ -14,25 +14,11 @@ import { Counter } from '@allurereport/web-components/core'
 import { useScrollFades } from '@/composables/useScrollFades'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import { DEFECT_STATE_GLYPH } from '@/lib/glyphs'
+import type { PaneTabDef } from './paneTabStrip.types'
 
-/** one tab: the icon — a TorIcon REGISTRY NAME (Allure's glyph or the
- *  registry's Lucide fallback, e.g. the message glyph: one path, every
- *  tab icon renders through TorIcon — fix-icon-consistency 2.5), the
- *  sentence-case label, the optional count (0/undefined → no badge) */
-export interface PaneTabDef {
-  key: string
-  label: string
-  icon?: string
-  count?: number
-  /** THE TWO-NUMBER BADGE (fix-mobile-parity-2, the owner's report
-   *  3: "show both numbers .. (similar to navigation)"): the run's
-   *  Defects tab carries defects AND suggestions side by side in the
-   *  nav-badge grammar — two tone-coded stadiums with their lane
-   *  glyphs, one figure each, from the feeds' page.total (never
-   *  capped row lengths). Present → the single Counter badge
-   *  yields. */
-  lanes?: { defects: number; suggestions: number }
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./paneTabStrip.types, where every language tool resolves it */
+export type { PaneTabDef } from './paneTabStrip.types'
 
 const props = defineProps<{
   tabs: PaneTabDef[]

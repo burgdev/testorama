@@ -29,35 +29,16 @@ import { Counter } from '@allurereport/web-components/core'
 import { relTime, runNameTail} from '@/lib/format'
 
 import { useSpaceNav } from '@/lib/spaceNav'
-import type { TorListRowSlot } from '@/components/ui/TorListRow.vue'
+import type { TorListRowSlot } from '@/components/ui/torListRow.types'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorListRow from '@/components/ui/TorListRow.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import { shortId } from '@/lib/entityId'
+import type { RunsGroupData } from './runsGroupHeader.types'
 
-/** one group's display shape (built by RunsSurface) */
-export interface RunsGroupData {
-  kind: 'run' | 'case'
-  /** the expansion key: testrunId under runs, caseId under tests */
-  key: string
-  /** the count sentence's parts: matched n, total m (null = unknown) */
-  countMatched: number
-  countTotal: number | null
-  /** the FULL sentence (title + aria — opus 1.6) */
-  countSentence: string
-  /** the visible tail after the Counter island ('of N' | 'of N runs matched') */
-  countTailText: string
-  lastAt: number
-  /** kind 'run' facts */
-  runTitle: string
-  branch: string
-  /** the props line (chosen-first, capped) + the hidden rest + all */
-  lineProps: [string, string][]
-  hiddenProps: [string, string][]
-  allProps: [string, string][]
-  /** kind 'case': the case's full-name label */
-  label: string
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./runsGroupHeader.types, where every language tool resolves it */
+export type { RunsGroupData } from './runsGroupHeader.types'
 
 const props = defineProps<{
   project: string

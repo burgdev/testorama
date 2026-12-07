@@ -22,7 +22,8 @@
  */
 import { computed, ref, useSlots } from 'vue'
 import { useNameFit, type NameFitRung } from '@/components/ui/useNameFit'
-import TorStatusCount, { type TorStatusKey } from '@/components/ui/TorStatusCount.vue'
+import TorStatusCount from '@/components/ui/TorStatusCount.vue'
+import type { TorStatusKey } from '@/components/ui/torStatusCount.types'
 import type { StatusCounts } from '@/components/ui/statusCounts'
 
 const props = withDefaults(

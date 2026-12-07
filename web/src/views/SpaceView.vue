@@ -40,7 +40,8 @@ import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
-import TorListRow, { type TorListRowSlot } from '@/components/ui/TorListRow.vue'
+import TorListRow from '@/components/ui/TorListRow.vue'
+import type { TorListRowSlot } from '@/components/ui/torListRow.types'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 
 const route = useRoute()

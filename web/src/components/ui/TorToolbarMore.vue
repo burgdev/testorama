@@ -15,20 +15,11 @@
 import { computed, ref } from 'vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
+import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 
-/** one menu row: a verb or a view toggle (on → the check glyph) */
-export interface TorToolbarMoreItem {
-  key: string
-  label: string
-  icon?: string
-  /** toggle state — rendered as the trailing check, like the pressed
-   *  quick chips (glyph + label, never hue-only) */
-  on?: boolean
-  disabled?: boolean
-  title?: string
-  testid?: string
-  action: () => void
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./torToolbarMore.types, where every language tool resolves it */
+export type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 
 const props = defineProps<{
   /** the trigger's accessible name, e.g. "Test runs toolbar, more actions" */

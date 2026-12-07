@@ -18,11 +18,11 @@ import { useToastStore } from '@/stores/toast'
 
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import { shortId } from '@/lib/entityId'
+import type { MuteCaseRow } from './muteDefectCases.types'
 
-export interface MuteCaseRow {
-  caseId: string
-  fullName: string
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./muteDefectCases.types, where every language tool resolves it */
+export type { MuteCaseRow } from './muteDefectCases.types'
 
 const props = defineProps<{
   project: string

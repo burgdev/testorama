@@ -18,17 +18,13 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import TorPopover from '@/components/ui/TorPopover.vue'
-import type { HistoryItem } from '@/api/types'
 import { historyColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import type { HistoryPickerRow } from './historyKeyPicker.types'
 
-/** the narrow read surface this picker consumes: per-row labels + the
- *  owning run's id/properties. HistoryItem satisfies it structurally
- *  (the history tab); the MATRIX tab (fix-compare-unified item 1b)
- *  feeds doc-derived sibling rows — same testrun, no property lane. */
-export type HistoryPickerRow = Pick<HistoryItem, 'labels'> & {
-  testrun?: { id?: string; properties?: Record<string, string> }
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./historyKeyPicker.types, where every language tool resolves it */
+export type { HistoryPickerRow } from './historyKeyPicker.types'
 
 const props = defineProps<{ rows: HistoryPickerRow[]; project: string }>()
 

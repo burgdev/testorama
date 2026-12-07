@@ -26,21 +26,11 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { installKeyRegistry, registerKey } from '@/components/ui/keys'
+import type { FilterChip } from './compareFilterBar.types'
 
-export interface FilterChip {
-  key: string
-  label: string
-  count: number
-  pressed: boolean
-  disabled?: boolean
-  /** the Counter island's status tint ('' = the neutral aggregate) */
-  tone?: string
-  /** a chip-level tone class for marks that are NOT statuses (the
-   *  golden-amber diff mark); 'diff' is the one defined tone today */
-  toneClass?: 'diff' | ''
-  testid?: string
-  title?: string
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./compareFilterBar.types, where every language tool resolves it */
+export type { FilterChip } from './compareFilterBar.types'
 
 defineProps<{
   chips: FilterChip[]

@@ -15,7 +15,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import type { Counts, TestRunGroup, TestRunItem } from '@/api/types'
 import { clearFieldRegistries } from '@/lib/filterContexts'
-import { buildGroupTree, flattenTree, wholeWordCut, EXPAND_PAGE, GROUP_KEY_SEP } from '@/components/runs/TestRunGroupedList.vue'
+import { buildGroupTree, flattenTree, wholeWordCut, EXPAND_PAGE, GROUP_KEY_SEP } from '@/components/runs/testRunGroupedList.model'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({

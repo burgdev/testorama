@@ -20,8 +20,7 @@ import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 
 import { useToastStore } from '@/stores/toast'
-// pi-lens-ignore: typescript(2614), typescript -- the LSP cascade misfires here: MuteDefectCases.vue exports MuteCaseRow and vue-tsc -b passes this file
-import type { MuteCaseRow } from '@/components/defects/MuteDefectCases.vue'
+import type { MuteCaseRow } from '@/components/defects/muteDefectCases.types'
 import type { DeferredActionEngine } from '@/composables/useDeferredAction'
 import type { UnifiedRow } from '@/components/defects/registryRows'
 import { shortId } from '@/lib/entityId'

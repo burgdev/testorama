@@ -15,7 +15,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
 
 ## 1. The spec
 
-- [ ] 1.1 The four artifacts: the proposal (the list of thirteen items,
+- [x] 1.1 The four artifacts: the proposal (the list of fourteen items,
       sizes and zones), the design (short), this list, the deltas
       (`web-ui-defects`: two MODIFIED and one ADDED; `web-ui-reports`:
       one MODIFIED). ORACLE: `openspec validate fix-micro-2026-12-06
@@ -142,14 +142,42 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       reds the plain server again (658 errors, TS 2353 at 50) and leaves
       vue-tsc at exit 0 on both projects. `pnpm exec eslint
       src/shims-vue.d.ts` 0. The eleven that remain are the proposal's
-      list, not fixed.
+      list, not fixed; nine of them are item 14's (5.5).
+- [x] 5.5 ITEM 14 (the lane, 2026-12-07): the 32 named exports of 21
+      SFCs (proposal 14: types, consts, pure helpers) move byte for byte
+      into 21 sibling modules (`<name>.types.ts`, `<name>.model.ts`, in
+      `ui/` through `@/components/ui/`), the SFCs import what they use
+      and re-export the names, the 47 consumer sites import from the
+      modules, `useRegistryBulk.ts`'s inline ignore is deleted;
+      `TorIcon.vue`'s two stay (listed, with the why at the site).
+      ORACLE, BEFORE to AFTER on the lane's clone (base `ee055943`):
+      (a) `cd web && pnpm exec vue-tsc -b` exit 0 and `pnpm exec vue-tsc
+      -p tsconfig.vitest.json --noEmit` exit 0, both sides; (b) `pnpm
+      exec tsc -p tsconfig.vitest.json --noEmit`: 11 errors in 4 files
+      to 2 in 2, TS 2614 and TS 7006 to 0 (the two left: item 13's
+      props class, proposal 14); `pnpm exec tsc -p tsconfig.app.json
+      --noEmit`: 1 to 0; (c) `pnpm exec eslint . --quiet`: 0; (d) `pnpm
+      run test tests/testRunsGroupedLevels.spec.ts
+      tests/ui/torListRow.spec.ts --maxWorkers=2` green; (e) the lens
+      on the 24 touched `.ts` files: TS 2614 0. THE GATES: `rg -U
+      --count-matches "import\s+(type\s+)?(\w+\s*,\s*)?\{[^}]*\}\s+from\s+['\"][^'\"]+\.vue['\"]"
+      web/src -g '*.ts' -g '*.vue'` summed over its lines reads 50
+      before, 5 after (each `torAllureId`'s); the same over `web/tests
+      -g '*.ts'` reads 5 before, 3 after (the law spec's fixture
+      strings); `rg -n '^\s*export\s' web/src web/tests -g '*.vue'
+      | grep -v -E "export default| from '"` prints three lines, 35
+      before: `TestRunTable.vue`'s multi-line re-export (pre-existing;
+      its `from` sits nine lines below) and `TorIcon.vue`'s two. A
+      SUPPORTING MUTANT: one consumer pointed back at the `.vue`
+      (`torListRow.spec.ts`): the plain server 3 errors, TS 2614 at 1,
+      vue-tsc still exit 0 (it reads the SFC's re-export).
 
 ## 6. The landing (the master)
 
-- [ ] 6.1 The code review, fresh context (GLM), by mutation on the
+- [x] 6.1 The code review, fresh context (GLM), by mutation on the
       shared caches (A9): the logged gates read; the mutants of 2.3,
       5.1 and 5.2 re-run; a fix round answers its findings.
-- [ ] 6.2 ITEM 11, THE STYLEGUIDE REFRESH, in the quiet window at the
+- [x] 6.2 ITEM 11, THE STYLEGUIDE REFRESH, in the quiet window at the
       composed tree: `dev visual` once. The `TorEntityId` 390 pair's
       diff read against the observed shape (counted pixels from the
       eighth line, `DET- JS7K3Y2`, down and none above; else BLOCKED
@@ -160,7 +188,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       `web/tests/visual/__screenshots__/styleguide.vis.ts-snapshots/`
       in the landing's pathspec, each with its diff image in the
       record.
-- [ ] 6.3 The landing by strict pathspec; the archive
+- [x] 6.3 The landing by strict pathspec; the archive
       (`git add -A openspec/changes/fix-micro-2026-12-06`), which folds
       the deltas into `openspec/specs/web-ui-defects/spec.md` (three
       phrases; "The suggestion lifecycle holds" one requirement, its
@@ -168,7 +196,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       region clause, one AND). ORACLE, the committed tree: the four
       shell-reading tests by name pass with no skip; the vocabulary
       gate 0; `just lint` 0; `openspec validate --strict` green.
-- [ ] 6.4 The ledger: item 10's note (design 8) paid in this lane by the
+- [x] 6.4 The ledger: item 10's note (design 8) paid in this lane by the
       ruling of 2026-12-06; the proposal's "Not in this
       micro" list routed (the note string; the helper's law as a
       `test-harness` sync; the parity change's styleguide cells; the

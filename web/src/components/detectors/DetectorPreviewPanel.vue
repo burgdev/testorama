@@ -68,19 +68,13 @@ import {
   zeroCause,
 } from './detectorCopy'
 import { compileMessage, runErrorText } from './jsDetectorLint'
+import type { PreviewState } from './detectorPreviewPanel.types'
 
 type SampleItem = DetectorPreview['samples'][number]['items'][number]
 
-/** the preview's state, as the editor knows it */
-export type PreviewState =
-  | { kind: 'idle' }
-  | { kind: 'running' }
-  | { kind: 'ok'; preview: DetectorPreview }
-  /** the server's message and guidance are never rendered: the 422 has
-   * one product wording (MISMATCH_GUIDANCE) */
-  | { kind: 'nondeterministic'; preview: DetectorPreview | null }
-  | { kind: 'rate-limited'; retryAfter: number }
-  | { kind: 'failed'; message: string; guidance?: string }
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./detectorPreviewPanel.types, where every language tool resolves it */
+export type { PreviewState } from './detectorPreviewPanel.types'
 
 const props = withDefaults(
   defineProps<{

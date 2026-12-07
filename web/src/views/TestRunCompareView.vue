@@ -48,13 +48,15 @@ import type { ListEnvelope, ResultDetail, ResultItem, TestRunDetail } from '@/ap
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { useSpaceNav } from '@/lib/spaceNav'
 
-import RunSwitcher, { type BaseHint, type SwitchRun } from '@/components/report/RunSwitcher.vue'
+import RunSwitcher from '@/components/report/RunSwitcher.vue'
+import type { BaseHint, SwitchRun } from '@/components/report/runSwitcher.types'
 import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import ChangeList from '@/components/report/compare/ChangeList.vue'
 import DualReport from '@/components/report/compare/DualReport.vue'
 import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
 import PairHeader from '@/components/report/compare/PairHeader.vue'
-import CompareFilterBar, { type FilterChip } from '@/components/defects/compare/CompareFilterBar.vue'
+import CompareFilterBar from '@/components/defects/compare/CompareFilterBar.vue'
+import type { FilterChip } from '@/components/defects/compare/compareFilterBar.types'
 import {
   CHANGED_CLASSES,
   TRANSITIONS,

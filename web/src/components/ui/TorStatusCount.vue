@@ -33,8 +33,11 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import { compactCount } from '@/lib/format'
+import type { TorStatusKey } from '@/components/ui/torStatusCount.types'
 
-export type TorStatusKey = 'total' | 'failed' | 'broken' | 'passed' | 'skipped' | 'unknown'
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./torStatusCount.types, where every language tool resolves it */
+export type { TorStatusKey } from '@/components/ui/torStatusCount.types'
 
 const props = withDefaults(
   defineProps<{

@@ -37,17 +37,20 @@ import { errorText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { shortId as runShortId } from '@/lib/entityId'
 import { fetchResultDoc } from '@/components/report/resultDoc'
-import CompareFilterBar, {
-  type FilterChip,
-} from '../compare/CompareFilterBar.vue'
+import CompareFilterBar from '../compare/CompareFilterBar.vue'
+import type { FilterChip } from '../compare/compareFilterBar.types'
 import { rowVsSides, vsCompareTarget } from '../compare/comparePicker'
-import RunsRow, { hasRowDisclosure, type RunsRowData, type RunsRowDoc } from './RunsRow.vue'
-import RunsGroupHeader, { type RunsGroupData } from './RunsGroupHeader.vue'
+import RunsRow from './RunsRow.vue'
+import { hasRowDisclosure, type RunsRowData, type RunsRowDoc } from './runsRow.model'
+import RunsGroupHeader from './RunsGroupHeader.vue'
+import type { RunsGroupData } from './runsGroupHeader.types'
 import { useHistoryPrefs, parseHistoryColumnKey } from '@/stores/historyPrefs'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
+import type { RunsSubjectKind } from './runsSurface.types'
 
-/** the subject the surface mounts for */
-export type RunsSubjectKind = 'defect' | 'suggestion' | 'mute'
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./runsSurface.types, where every language tool resolves it */
+export type { RunsSubjectKind } from './runsSurface.types'
 
 const props = defineProps<{
   project: string

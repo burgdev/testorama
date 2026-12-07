@@ -24,12 +24,9 @@ import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import { treeRowKey } from '@/lib/treeMerge'
 import type { TreeNode } from '@/api/types'
 
-export interface TreeStateMaps {
-  childrenOf: Map<string, TreeNode[]>
-  capOf: Map<string, { loaded: number; total: number; limit: number }>
-  expanded: Set<string>
-  selectedPath: string
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./treeNodeRow.types, where every language tool resolves it */
+export type { TreeStateMaps } from './treeNodeRow.types'
 
 const props = defineProps<{
   node: TreeNode

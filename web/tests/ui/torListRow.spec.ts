@@ -13,7 +13,8 @@ import { mount, type ComponentMountingOptions } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import TorListRow, { type TorListRowSlot } from '@/components/ui/TorListRow.vue'
+import TorListRow from '@/components/ui/TorListRow.vue'
+import type { TorListRowSlot } from '@/components/ui/torListRow.types'
 
 const SRC = readFileSync(join(import.meta.dirname, '../../src/components/ui/TorListRow.vue'), 'utf8')
 /** the style block alone: the CSS pins read it, never a doc comment */

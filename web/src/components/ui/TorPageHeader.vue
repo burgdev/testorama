@@ -43,9 +43,11 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import { pluralize, type CountSpec } from '@/lib/plural'
+import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 
-/** TorMetaLine's item (the pass-through): a fact, or a hole that drops */
-export type MetaLineItem = string | number | null | undefined | false
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./torPageHeader.types, where every language tool resolves it */
+export type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 
 const props = withDefaults(
   defineProps<{

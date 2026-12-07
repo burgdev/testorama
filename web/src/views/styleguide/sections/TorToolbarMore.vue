@@ -5,7 +5,8 @@
  * the focus return ride the layer stack).
  */
 import { ref } from 'vue'
-import TorToolbarMore, { type TorToolbarMoreItem } from '@/components/ui/TorToolbarMore.vue'
+import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
+import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 
 const zen = ref(false)
 const items: TorToolbarMoreItem[] = [

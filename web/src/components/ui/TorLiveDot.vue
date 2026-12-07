@@ -1,12 +1,3 @@
-<script lang="ts">
-/**
- * THE connection states the ONE dot speaks (S-L, §8.5) — the same
- * union `stores/live.ts`'s ConnState carries, restated here so the
- * primitive stays store-free (L5: hosts pass `:state="live.conn"`).
- */
-export type LiveDotState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'polling'
-</script>
-
 <script setup lang="ts">
 /**
  * THE live dot (add-design-system S-L, DESIGN.md §8.5): the ONE dot
@@ -35,6 +26,11 @@ export type LiveDotState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'po
  * label, plus a title for pointer users.
  */
 import { computed } from 'vue'
+import type { LiveDotState } from '@/components/ui/torLiveDot.types'
+
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./torLiveDot.types, where every language tool resolves it */
+export type { LiveDotState } from '@/components/ui/torLiveDot.types'
 
 const props = withDefaults(
   defineProps<{

@@ -203,7 +203,10 @@ const ALLURE_VIEWBOX_PATCH: Record<string, string> = {
  *  id comes from the registry, never a literal `allureIcons.*` (law
  *  L24). A Lucide-side or unknown name has no Allure id: '' renders the
  *  component's text-only form (L25 fails the SITE at the gate, so this
- *  never ships). */
+ *  never ships). It and `TorIconSize` STAY named exports of this file,
+ *  unlike those of the other SFCs (fix-micro-2026-12-06 item 14): it
+ *  reads the registry, L24 names this file as the one icon path, and
+ *  torIconRegistry.spec.ts reads the ladder's declaration in it. */
 export function torAllureId(name: string): string {
   const id = ALLURE[name]
   return typeof id === 'string' ? id : ''

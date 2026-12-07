@@ -69,8 +69,11 @@
  */
 import { computed, useId, useSlots } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
+import type { TorListRowSlot } from '@/components/ui/torListRow.types'
 
-export type TorListRowSlot = 'status' | 'id' | 'title' | 'meta' | 'counts' | 'actions'
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./torListRow.types, where every language tool resolves it */
+export type { TorListRowSlot } from '@/components/ui/torListRow.types'
 
 /** the canonical order (the one line when no recipe is given) */
 const CANON: readonly TorListRowSlot[] = ['status', 'id', 'title', 'meta', 'counts', 'actions']

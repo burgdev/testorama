@@ -24,7 +24,7 @@ import StatusDonut from '@/components/report/StatusDonut.vue'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
-import type { MetaLineItem } from '@/components/ui/TorPageHeader.vue'
+import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 
 const props = withDefaults(
   defineProps<{

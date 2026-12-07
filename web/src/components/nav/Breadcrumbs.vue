@@ -22,22 +22,13 @@
  * segment as always (the report's switcher IS the compact tail).
  */
 import { computed } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import { useViewport } from '@/lib/viewport'
+import type { CrumbSegment } from './breadcrumbs.types'
 
-/** one trail segment: a link when `to` is set, the aria-current leaf
- *  when it is not. Labels arrive PRE-RESOLVED — the project NAME, the
- *  run title — never a raw id (lib/nav.ts projectLabel). */
-export interface CrumbSegment {
-  label: string
-  to?: RouteLocationRaw
-  /** leading TorIcon name (the Projects root carries one) */
-  icon?: string
-  /** the link's title: tooltips carry the full id where labels cut */
-  title?: string
-  testid?: string
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./breadcrumbs.types, where every language tool resolves it */
+export type { CrumbSegment } from './breadcrumbs.types'
 
 const props = withDefaults(defineProps<{ segments: CrumbSegment[]; testid?: string }>(), { testid: undefined })
 

@@ -31,26 +31,11 @@ import TorSheet from '@/components/ui/TorSheet.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
 import NavInfoItem from '@/components/nav/NavInfoItem.vue'
 import SpaceGlyph from '@/components/nav/SpaceGlyph.vue'
-import type { NavBadge as NavBadgeModel } from '@/stores/navBadges'
+import type { BottomTab } from './bottomBar.types'
 
-/** one bar tab / one More-sheet row: everything the rail's nav-item
- *  grammar carries, pre-resolved by the shell (href, active, the
- *  aria-label with the badge's meaning — the tab never re-derives
- *  routing truth the shell already owns) */
-export interface BottomTab {
-  /** router route name (identity only — the href is pre-resolved) */
-  name: string
-  label: string
-  icon: string
-  /** the resolved href (App.vue navTarget: project + space segments) */
-  href: string
-  active: boolean
-  /** the accessible name incl. the badge's meaning (navAriaLabel) */
-  aria: string
-  /** 0..2 badges (fix-defect-icon-system §2c: the defect tab carries
-   *  BOTH lane dots — open top-right, suggestions bottom-right) */
-  badges?: NavBadgeModel[]
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./bottomBar.types, where every language tool resolves it */
+export type { BottomTab } from './bottomBar.types'
 
 const props = defineProps<{
   /** the main sections — the tab bar itself (the five-item rule rides

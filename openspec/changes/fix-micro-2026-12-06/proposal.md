@@ -4,7 +4,7 @@
 
 The owner's ruling A13 (2026-12-03): comment, doc, citation and config
 fixes queue into one daily micro-change: one spec as a list, one lane,
-one review, one landing. Thirteen items were routed to this change (eleven at the spec, two after the
+one review, one landing. Fourteen items were routed to this change (eleven at the spec, three after the
 review) by the
 ledger (`openspec/FOLLOWUPS.md`, 2026-12-06), each named there today
 with the record that found it. Ten are this micro's; item 10 touches
@@ -200,6 +200,103 @@ symbol (A4); the how is the design's.
     TS 2571); a typed props object refused by the index signature
     (`props: EidProps`, `tests/ui/TorEntityId.spec.ts`, TS 2322). SIZE XS.
     ZONE: `web/src/shims-vue.d.ts`.
+14. (the master, 2026-12-07; the ledger's "The micro's item 14 opened")
+    THE VUE SHIM'S NAMED-EXPORT CLASS. Nine of the eleven errors item 13
+    left on the plain server were one class: the `*.vue` module shim
+    (`web/src/shims-vue.d.ts`) declares the DEFAULT export alone, so it
+    can never declare an SFC's NAMED exports, and a plain TypeScript
+    server (pi-lens's `typescript` server; any editor without the Vue
+    plugin) reports TS 2614 "Module '\"*.vue\"' has no exported member X"
+    on every named import from a `.vue` file that sits in a `.ts` file
+    (and what follows it: TS 7006 on the callback beside it); vue-tsc
+    resolves SFCs natively and the real gate is green. THE INVENTORY
+    (the class whole, by grep, at `ee055943`): 34 named exports declared
+    in 22 SFCs (types in 18, a const or a pure helper in 4), two SFCs
+    already re-exporting a `.ts` module in the form this item
+    generalizes (`DefectBars.vue`, `TestRunTable.vue`), and 52 consumer
+    sites importing a name from a `.vue` file: 3 in `.ts` files
+    (`tests/testRunsGroupedLevels.spec.ts`, `tests/ui/torListRow.spec.ts`,
+    `src/composables/useRegistryBulk.ts`, the last under an inline
+    `pi-lens-ignore`), 49 in SFCs (six of them styleguide sections).
+    THE RULE: an SFC declares its default export alone; its named
+    exports - types, consts, pure helpers - live in ONE sibling module
+    beside it, named after the component: `<name>.types.ts` when types
+    alone, `<name>.model.ts` with a const or a helper (in `ui/` reached
+    through `@/components/ui/`: L5's tier law reads a relative import
+    there as unlisted); the SFC imports what it uses and re-exports the
+    names for compatibility (the two precedents' own form); every
+    consumer imports from the module. NEVER a behaviour change: each
+    declaration moves byte for byte, with the imports it needs. LEFT,
+    LISTED (cannot move): `TorIcon.vue`'s `torAllureId` and
+    `TorIconSize` - the helper reads the registry, L24 names that file
+    as the one icon path, and `torIconRegistry.spec.ts` reads the
+    ladder's declaration in its source - with their five consumers
+    (`ResultErrorBlock.vue`, `AttachmentChip.vue`, `TracebackView.vue`,
+    `RunGlobalsFold.vue`, `ComposedResultDetail.vue`), all SFCs: no
+    plain-TS reader exists for them. THE GATE (the consumer side; an
+    `import` with a brace clause and a specifier ending `.vue`, single-
+    or multi-line): under `web/src` 50 before, 5 after, each
+    `torAllureId`'s; under `web/tests` 5 before, 3 after, each a string
+    literal the law spec's fixtures hold. THE PROOFS, BEFORE to AFTER
+    (the lane's clone, base `ee055943`; typescript 5.9.3, vue-tsc
+    3.3.14): (a) the real gate unchanged: `cd web && pnpm exec vue-tsc -b`
+    exit 0 and `pnpm exec vue-tsc -p tsconfig.vitest.json --noEmit` exit
+    0, both sides; (b) the plain server, `pnpm exec tsc -p
+    tsconfig.vitest.json --noEmit`: 11 errors in 4 files to 2 in 2, TS
+    2614 six to 0 and TS 7006 three to 0; and on the app project (`pnpm
+    exec tsc -p tsconfig.app.json --noEmit`, the reading a `.ts` file
+    under `src/` gets in an editor): 1 to 0 (`useRegistryBulk.ts`'s).
+    THE TWO THAT REMAIN are item 13's other class, the shim's PROPS
+    type, not this item's: TS 2571 at `tests/milestones.spec.ts:1129` (a
+    prop read, `unknown` under `Record<string, unknown>`, indexed) and
+    TS 2322 at `tests/ui/TorEntityId.spec.ts:46` (a local `interface`
+    carries no index signature for the mount's props parameter); one
+    line each, in the specs: the master's call. (c) `pnpm exec eslint .
+    --quiet` over the whole web: 0. (d) `pnpm run test
+    tests/testRunsGroupedLevels.spec.ts tests/ui/torListRow.spec.ts
+    --maxWorkers=2` green, and the 146 spec files that name a touched SFC
+    or view (the source-text pins' reach): 2300 passed, 1 skipped (the
+    law spec's own conditional skip); `vite build` exit 0. (e) the lens,
+    `lens_diagnostics source=lsp`, on the 24 touched `.ts` files:
+    TypeScript 0, TS 2614 0 (ast-grep style notes alone: eight on
+    pre-existing lines of `useRegistryBulk.ts`, one on a non-null
+    assertion moved verbatim, `testRunGroupedList.model.ts:53`); the 48
+    touched SFCs the lens's TypeScript server does not open (vue-tsc is
+    their reading). SIZE S (one lane, one sit: 21 modules, 21 SFCs, 47
+    consumer sites in 32 files). ZONE: under `web/src/components/`, the
+    21 SFCs that declared and their 21 siblings -
+    `defects/compare/CompareFilterBar.vue` + `compareFilterBar.types.ts`,
+    `defects/MuteDefectCases.vue` + `muteDefectCases.types.ts`,
+    `defects/pattern/ServerPreview.vue` + `serverPreview.types.ts`,
+    `defects/runs/RunsGroupHeader.vue` + `runsGroupHeader.types.ts`,
+    `defects/runs/RunsRow.vue` + `runsRow.model.ts`,
+    `defects/runs/RunsSurface.vue` + `runsSurface.types.ts`,
+    `detectors/DetectorPreviewPanel.vue` +
+    `detectorPreviewPanel.types.ts`, `markdown/TorMarkdownEditor.vue` +
+    `torMarkdownEditor.model.ts`, `nav/BottomBar.vue` +
+    `bottomBar.types.ts`, `nav/Breadcrumbs.vue` + `breadcrumbs.types.ts`,
+    `report/HistoryKeyPicker.vue` + `historyKeyPicker.types.ts`,
+    `report/PaneTabStrip.vue` + `paneTabStrip.types.ts`,
+    `report/RunSwitcher.vue` + `runSwitcher.types.ts`,
+    `report/TreeNodeRow.vue` + `treeNodeRow.types.ts`,
+    `runs/TestRunGroupedList.vue` + `testRunGroupedList.model.ts`, and in
+    `ui/` the pairs of `TorInput`, `TorListRow`, `TorLiveDot`,
+    `TorPageHeader`, `TorStatusCount` and `TorToolbarMore` (each `.vue`
+    + `<name>.types.ts`) - and their consumers: `web/src/App.vue`; in
+    `web/src/components/`, `case/CaseOverview.vue`,
+    `defects/PatternEditor.vue`, `defects/RegistryLane.vue`,
+    `defects/RegistryRow.vue`, `defects/overview/DefectsOverview.vue`,
+    `detectors/DetectorEditor.vue`, `milestones/MilestonesTable.vue`,
+    `ui/TorDetailHeader.vue`, `ui/TorPaneHeader.vue`,
+    `ui/TorStatusCounts.vue`, and `ui/TorIcon.vue` (one comment);
+    `web/src/composables/useRegistryBulk.ts` (the inline ignore
+    deleted); in `web/src/views/`, `CaseDetailView.vue`, `CasesView.vue`,
+    `CompareModeView.vue`, `DashboardView.vue`, `SpaceView.vue`,
+    `StorageView.vue`, `TestRunCompareView.vue`, `TestRunReportView.vue`,
+    `TestRunsView.vue`, and in `styleguide/sections/` `TorDetailHeader.vue`,
+    `TorListRow.vue`, `TorLiveDot.vue`, `TorPageHeader.vue`,
+    `TorPaneHeader.vue`, `TorToolbarMore.vue`; the two spec files named
+    above.
 
 ## Capabilities
 
@@ -219,7 +316,7 @@ None.
   about the centre" (the mask's region as the third condition of
   "complete at rest").
 
-No other delta: items 1, 2, 3, 5, 6, 8, 10, 11, 12 and 13 move no requirement
+No other delta: items 1, 2, 3, 5, 6, 8, 10, 11, 12, 13 and 14 move no requirement
 (the helper's law for items 2 and 3 is the landed change's design and
 the code's own; the pins of 8 and 9 pin behaviour the web-ui-reports
 and stage-toggle requirements already state, save the region). `api`:
@@ -232,7 +329,9 @@ Go: four remedy strings, nine comments, one new test, two skips
 re-routed, one exported name, one comment block (three server test
 files, one triage file, the page, the justfiles' comments). Web: three
 spec files gain pins; one function of one component moves (item 10); one
-type of the Vue shim opens to every prop (item 13); six PNGs by the
+type of the Vue shim opens to every prop (item 13); the named exports
+of 21 SFCs (types, consts, pure helpers) move into 21 sibling `.ts`
+modules and their consumers import from there (item 14); six PNGs by the
 master.
 Docs: one archived tasks file's wording, two main specs through the
 deltas. Config: `.gitignore`. No migration, no API, no token.

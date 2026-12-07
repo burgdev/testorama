@@ -43,7 +43,8 @@
  * a private band variant.
  */
 import { computed, ref } from 'vue'
-import TorListRow, { type TorListRowSlot } from '@/components/ui/TorListRow.vue'
+import TorListRow from '@/components/ui/TorListRow.vue'
+import type { TorListRowSlot } from '@/components/ui/torListRow.types'
 import DefectBars from '@/components/defects/overview/DefectBars.vue'
 import { sparkBars, type DefectTimelines } from '@/components/defects/overview/defectOverview'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'

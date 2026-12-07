@@ -1,7 +1,7 @@
 <script lang="ts">
-/** the geometry module is the strip's own law — re-exported so the
- *  component's importers (the overview, the tests) keep importing
- *  BarPoint from the .vue as before */
+/** the geometry module is the strip's own law — re-exported for
+ *  compatibility only (fix-micro-2026-12-06 item 14: every importer,
+ *  the overview and the tests included, imports the module) */
 export { plotBars } from './defectBarsGeometry'
 export type { BarPoint, PlotBar } from './defectBarsGeometry'
 </script>

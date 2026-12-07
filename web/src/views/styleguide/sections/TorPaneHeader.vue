@@ -13,7 +13,8 @@
  */
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
-import TorToolbarMore, { type TorToolbarMoreItem } from '@/components/ui/TorToolbarMore.vue'
+import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
+import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 
 const REPORT_MORE: TorToolbarMoreItem[] = [
   { key: 'globals', label: 'Run globals', action: () => {} },

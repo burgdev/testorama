@@ -6,7 +6,8 @@
  * liveness adopt exactly this component.
  */
 import { ref } from 'vue'
-import TorLiveDot, { type LiveDotState } from '@/components/ui/TorLiveDot.vue'
+import TorLiveDot from '@/components/ui/TorLiveDot.vue'
+import type { LiveDotState } from '@/components/ui/torLiveDot.types'
 
 const state = ref<LiveDotState>('live')
 const STATES: { id: LiveDotState; note: string }[] = [

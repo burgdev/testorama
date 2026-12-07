@@ -50,10 +50,11 @@
  */
 import { computed, nextTick, ref } from 'vue'
 import { announce, ESC_SELF_ATTR } from '@/components/ui/layers'
+import type { TorInputType } from '@/components/ui/torInput.types'
 
-/** the native types this field renders: text-like only. A checkbox, a
- *  radio or a button is not a text field and never wears the law. */
-export type TorInputType = 'text' | 'search' | 'url' | 'tel' | 'email' | 'password' | 'number'
+/** compat re-export (fix-micro-2026-12-06 item 14): the type lives in
+ *  ./torInput.types, where every language tool resolves it */
+export type { TorInputType } from '@/components/ui/torInput.types'
 
 const props = withDefaults(
   defineProps<{

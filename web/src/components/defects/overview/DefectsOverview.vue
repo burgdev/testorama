@@ -24,7 +24,8 @@
 import { computed } from 'vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import TorSection from '@/components/ui/TorSection.vue'
-import DefectBars, { type BarPoint } from '@/components/defects/overview/DefectBars.vue'
+import DefectBars from '@/components/defects/overview/DefectBars.vue'
+import type { BarPoint } from '@/components/defects/overview/defectBarsGeometry'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import {
   TIMELINE_IDS_CAP,

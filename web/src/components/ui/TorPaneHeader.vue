@@ -60,7 +60,7 @@ import { computed, useSlots } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
-import type { MetaLineItem } from '@/components/ui/TorPageHeader.vue'
+import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 import { pluralize, type CountSpec } from '@/lib/plural'
 
 const props = defineProps<{

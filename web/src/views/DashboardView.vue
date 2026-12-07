@@ -49,7 +49,8 @@ import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
-import TorListRow, { type TorListRowSlot } from '@/components/ui/TorListRow.vue'
+import TorListRow from '@/components/ui/TorListRow.vue'
+import type { TorListRowSlot } from '@/components/ui/torListRow.types'
 import type { RouteLocationRaw } from 'vue-router'
 
 const router = useRouter()

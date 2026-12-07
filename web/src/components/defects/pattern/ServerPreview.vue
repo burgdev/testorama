@@ -8,16 +8,11 @@
  * opens the merge picker on the same tab, it never merges alone).
  */
 import TorIcon from '@/components/ui/TorIcon.vue'
+import type { ServerPreviewData } from './serverPreview.types'
 
-export interface PreviewBucket {
-  count: number
-  sampleRids: string[]
-}
-export interface ServerPreviewData {
-  wouldDetach: PreviewBucket
-  wouldAbsorb: PreviewBucket
-  wouldAlsoMatch: PreviewBucket & { defects: number }
-}
+/** compat re-export (fix-micro-2026-12-06 item 14): the types live in
+ *  ./serverPreview.types, where every language tool resolves them */
+export type { PreviewBucket, ServerPreviewData } from './serverPreview.types'
 
 defineProps<{
   result: ServerPreviewData

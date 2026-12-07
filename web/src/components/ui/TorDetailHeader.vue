@@ -35,7 +35,7 @@ import { computed, onMounted } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import TorStatusChip from '@/components/ui/TorStatusChip.vue'
-import type { TorStatusKey } from '@/components/ui/TorStatusCount.vue'
+import type { TorStatusKey } from '@/components/ui/torStatusCount.types'
 import type { EntityKind } from '@/lib/entityId'
 
 const props = withDefaults(
