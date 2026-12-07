@@ -10271,3 +10271,17 @@ floor's doing, not a layout regression). NOT REFRESHED: the perf probe
 (not a baseline; the busy box's dropped frame). COMMITTED and pushed.
 AFTER item 14's landing and its review: the micro's archive, then the
 tie-order's.
+
+## Beat (04:07 by the box clock, 2026-12-07): twelve landed; the web check's third run started
+
+SINCE THE LAST BEAT: fix-dashboards-band-row LANDED (`b3c48d23`,
+archived): TWELVE changes' code landed in these two days; the glyph law
+green again; and the composed tree's one visual refresh landed
+(`80951eca`). RUNNING (one): the micro's item 14 (the named exports out
+of the `.vue` files: the lens's one line's structural fix). In flight
+(two): fix-micro-2026-12-06 (item 14, then its archive),
+fix-donut-tie-order (its archive after the micro's). The tree clean and
+pushed; load 0.4; the demo 200; the inhibitor held. STARTED: the full web
+check's THIRD run on the committed tree in the background (its reading at
+a one-shot wake 04:37). OWED: item 14's review, the two archives, the
+quiet window's battery ok re-read, THE FULL UI REVIEW.
