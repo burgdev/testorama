@@ -12140,3 +12140,14 @@ NO-VALUE CHANGE AND C3's ROUND 3 ARE NOW ON THE FALLBACK; the reset is
 20:10, the wake `claude-resume-2013` at 20:13. FOUR LANES: C1's
 follow-up, C3's round 3, the no-value code review, the no-value UI review
 (all flash).
+
+## The no-value implementer errored while parked; nothing lost (16:19 by the clock, 2026-12-07)
+
+`add-no-value-groups` implementer (sonnet, PARKED with a background task
+under A7): its background wake hit the five-hour limit; its work is whole
+at `228cee1b` (the clone clean). MASTER'S RULING: it stays unarchived
+until its change lands; if the fallback reviews return FIX-FIRST before
+20:10, a fresh flash lane takes the fix round in the same clone (the
+parked agent cannot run in the closed window); at the landing it is
+archived with the change. FOUR LANES on the fallback: C1's follow-up,
+C3's round 3, the no-value code review, the no-value UI review.
