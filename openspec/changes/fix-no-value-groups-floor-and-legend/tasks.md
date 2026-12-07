@@ -53,8 +53,11 @@ committed tree. THE LANDING ORDER (design 5): this change lands FIRST if
       `hitOf` reading
       replaced by the `hitBox` sweep of `ds-runs-floors.e2e.ts` (walked from the
       control's centre while `elementFromPoint` resolves inside it), asserted at least
-      44 by 44; a real tap 1px inside the toggle's top edge flips `aria-expanded`; a
-      real tap 1px inside the link's bottom edge puts the OR predicate in the URL. The
+      44 by 44; a real tap 1px inside the top edge of the toggle's centred 44 by 44
+      square flips `aria-expanded`; a real tap 1px inside the bottom edge of the link's
+      centred square puts the OR predicate in the URL (the square centred on the
+      control's centre, whatever the control's own box: under the P1 mutant the taps
+      land off the control). The
       cell's doc comment rewritten to the truth (D2). The P16 cell and its `hitOf`
       stay as they are (queued: `fix-coarse-floor-probe-taps`, the proposal's Deferred).
 - [ ] 3.2 The probe's proof, once, logged (P5): the new cell on the tree WITHOUT 1.1
