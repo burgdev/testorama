@@ -57,9 +57,11 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   (`--color-text-muted`). The chart mark for the group takes the muted neutral, and the
   label is always present: status (and here membership) is never colour alone.
 - **L6 — No status anatomy.** The no value head takes no status dot or status word: the
-  verdict level never produces the group (L8), and `groupValueStatus(levelKey, value)`
-  (improve-dashboards-2 design R6.4) answers null for a non-verdict level, so the head is
-  plain muted text.
+  list's head anatomy (`TestRunGroupedList.vue`'s `TorListRow` head) carries none at any
+  level today. When improve-dashboards-2's `groupValueStatus(levelKey, value)` lands (its
+  task 2.3), it SHALL answer null for the reserved key — verdict levels never produce the
+  group (L8) and non-verdict levels answer null by its law — so the head stays plain
+  muted text.
 - **L7 — The counting law, restated.** Valued runs: unchanged (a column level every run;
   a property level the runs carrying it; a label level the runs whose latest results
   carry a value). Valueless runs: the level's no value group. Consequently every
@@ -80,10 +82,14 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   the limitation is recorded here, not worked around.
 - **L10 — The board's bucket.** The widget surfaces carry the same group: one bucket with
   the reserved key, rendered "no value", muted, as the LAST band; its counters sum over
-  its runs. Under the band limit the no value band is kept WHOLE and last (the valued
-  bands take the remaining slots): cutting it would re-create the defect the ruling
-  removes. The buckets' testrun counts, no value bucket included, sum to the widget's run
-  window total.
+  its runs. The band limit is met SERVER-SIDE, in `runGroupBuckets`' cut (the leveled
+  `bands` map and the flat break): the reservation keeps the no value band WHOLE and
+  last, the valued bands taking the remaining slots — the band arrives last (D3), so
+  without the reservation it is the FIRST band cut, re-creating the defect the ruling
+  removes; beyond the limit the landed cut law (`b4a617ca`) still holds for the valued
+  bands. When the bands fit the limit, the buckets' testrun counts, no value bucket
+  included, sum to the widget's run window total; over the limit the cut law governs the
+  sum and the no value band is still kept whole and last.
 
 ## 3. Decisions
 
@@ -110,9 +116,12 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   neutral for chart marks. No new token, no status-palette entry, no categorical hue: the
   group is the absence of a value, and it must never read as a status.
 - **D6 — Widgets take the group through the engine, no widget-side SQL.**
-  `runGroupBuckets` maps the engine's rows to buckets unchanged; the band-keep (L10) and
-  the label/muted rendering live in the builders' label steps (`web/src/lib/
-  dashboardCharts.ts`).
+  `runGroupBuckets` (`internal/query/dashboards.go`, by symbol only) maps the engine's
+  rows to buckets and owns the band-limit reservation in its cut (L10): the leveled path
+  keeps limit−1 valued bands by today's order plus the whole no value band last; the flat
+  path reserves the same at the bucket cut. The builders' label steps (`web/src/lib/
+  dashboardCharts.ts`) keep the label/muted rendering only: the reserved key to "no
+  value", the muted neutral mark.
 
 ## 4. Pins, and the mutants that must red them
 
@@ -132,22 +141,25 @@ results each) extended with a run carrying `PLATFORM=''`.
 | P7 | API, order invariance: `PLATFORM,verdict` and `verdict,PLATFORM` answer the same counts, no value rows included | an order-dependent coalesce or filter |
 | P8 | API, the deeper level: `PLATFORM,verdict,env.os` where one `PLATFORM` run lacks `env.os`: that run sits in the no value group under its `PLATFORM`; valued counts unchanged | the old inner-join behaviour at level 2 |
 | P9 | Widgets, the same group: a runs counts-bar under the same `groupBy` carries the no value bucket, its counters equal | a widget path that filters the empty key out |
-| P10 | Widgets, last band whole: at the band limit with a no value band present, the no value band renders last and whole; the valued bands take the remaining slots | the band cut by the limit; the band sorted into the middle |
-| P11 | Widgets, the sums: the buckets' testrun counts (no value included) equal the window's run count (the board's summary figure) | any group dropped from the sum |
+| P10 | Widgets, last band whole: at the band limit with a no value band present, the no value band renders last and whole; the valued bands take the remaining slots | the reservation dropped (the band cut by the limit); the band sorted into the middle |
+| P11 | Widgets, the sums under the limit: when the bands fit the limit, the buckets' testrun counts (no value included) equal the window's run count (the board's summary figure); over the limit the landed cut law governs the sum, the no value band kept whole and last | any group dropped from the sum |
 | P12 | List, the head: the no value head reads "no value" in the muted token at the wide cell and the compact row; `data-group` and the test ids stay the raw key | the muted token dropped (text-primary); the label renamed; the key humanized |
 | P13 | List, the link: clicking the no value head of a property level narrows the list to exactly the group's runs (the OR predicate in the URL); a label level's head carries no link; the valued heads are unchanged (no link today) | the `=isnull=`-only spelling (loses the empty-carrying runs); a link on label or valued heads |
 | P14 | List, the expansion reconciles: expanding the no value leaf shows the header's count of rows (the leaf fetch's OR predicate) | the leaf fetch's plain `==''` (misses the key-absent runs) |
+| P15 | Widgets, the reservation at the server's cut: a grouped widget whose level answers more valued bands than the limit keeps its no value band whole and last, the valued bands taking the remaining slots — the keep lives in `runGroupBuckets` (the leveled `bands` map and the flat break), not in a builder | the reservation dropped: the no value band, arriving last (D3), is the first band cut |
 
 ## 5. Zones (disjoint; one owner per file)
 
 The three in-flight changes: C1 `unify-defects-runs-look`, C2 `improve-dashboards-2`,
 C3 `fix-a11y-floors-and-popovers`. THE ORDER (the master's ruling, 2026-12-07: C4, C3,
-C1, C2): this change is the first lane and lands before C2 OPENS, so C2's DB2-G and DB2-C
-rebase onto the landed NVG blocks (C2's design 9 already records the rebase habit).
+C1, C2): this change is the first lane and lands before C2's implementation opens (C2's
+spec review is already underway; all its tasks unchecked), so C2's DB2-G and DB2-C
+implement on the landed NVG blocks (C2's design 9 already records the rebase habit; the
+landing order C4, C3, C1, C2 is folded there).
 
 | Zone | Files | Against the in-flight |
 |---|---|---|
-| NVG-Q (the engine) | `internal/query/service.go` (`runGroupsCore` only), `internal/query/no_value_groups_test.go` (new), `api/openapi-v1.json` checked untouched | none: the Go tree is named "untouched" by C1 (UDL-N, UDL-D, UDL-F, UDL-C), C2 and C3 alike |
+| NVG-Q (the engine) | `internal/query/service.go` (`runGroupsCore` only), `internal/query/dashboards.go` (`runGroupBuckets` only), `internal/query/no_value_groups_test.go` (new), `api/openapi-v1.json` checked untouched | `service.go`: none, the Go tree is named "untouched" by C1 (UDL-N, UDL-D, UDL-F, UDL-C), C2 and C3 alike. `dashboards.go` is the landed improve-dashboards' file (its cut law `b4a617ca`), not C2's unstarted wave: NVG lands first in the ruled order and C2 rebases (its design 9 records the habit) |
 | NVG-L (the list) | `web/src/components/runs/TestRunGroupedList.vue` (the muted class, the link), `web/src/views/TestRunsView.vue` (`leafFilter`'s no-value OR), `web/tests/testRunsGroupedLevels.spec.ts` | C2's DB2-G names `TestRunGroupedList.vue` and `testRunsGroupedLevels.spec.ts` (with `groupDims.ts`, `TorGroupByPicker.vue`, `TorGroupLevels.vue`): NVG-L lands first; C2 rebases and its `groupValueStatus` anatomy (R6.4) wraps NVG-L's label law. C1's UDL-F owns `components/filter/**` and is left whole: the picker gains NOTHING here (a dimension picker lists dimensions, not values). C3's zones (the popover, the report, milestones, settings, nav) are disjoint |
 | NVG-B (the board) | `web/src/lib/dashboardCharts.ts` (the label steps, the muted mark), `web/tests/dashboardGrouping.spec.ts`, `web/tests/dashboardChartLabels.spec.ts` | C2's DB2-C names `dashboardCharts.ts` (the scheme-keyed fills, R3/Q5) and `WidgetRenderer.vue`/`DashboardRuntime.vue`: NVG-B lands first and touches only the label steps and the muted neutral; C2 rebases. No `WidgetRenderer.vue` or `DashboardRuntime.vue` edit is planned; if one proves needed it waits for C2's tree |
 | NVG-D (docs) | the DESIGN.md "Grouping in levels" bullet and the STYLEGUIDE's grouped-list heading passage, by named block | C2's DB2-D owns other named passages of the same files; one owner per passage, NVG-D's blocks land first |
@@ -155,8 +167,7 @@ rebase onto the landed NVG blocks (C2's design 9 already records the rebase habi
 One owner at a time (AGENTS.md rule 3). Untouched by name: `components/filter/**`,
 `TorGroupByPicker.vue`, `TorGroupLevels.vue`, `groupDims.ts`, `WidgetRenderer.vue`,
 `DashboardRuntime.vue`, `App.vue`, every `components/ui/` primitive, `styles/brand.css`,
-the report, `internal/query/dashboards.go` (the engine fix serves it; its file need not
-move), `internal/server/openapi.go`, the migrations.
+the report, `internal/server/openapi.go`, the migrations.
 
 ## 6. The review tiers and the visual verification
 

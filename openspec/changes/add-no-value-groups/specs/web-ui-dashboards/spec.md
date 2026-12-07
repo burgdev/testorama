@@ -10,10 +10,12 @@ value at a property or label level: one bucket on the reserved key (the empty st
 entry, the tooltip, the table form's key cell), in the muted text token. The bucket SHALL
 be the LAST band of the axis and its mark SHALL take the muted neutral, with its label
 always present: membership is never colour alone. Under the band limit the no value band
-SHALL be kept whole and last, the valued bands taking the remaining slots. The buckets'
-testrun counts, the no value bucket included, SHALL sum to the widget window's run count
-(the board's summary figure). A widget whose window holds no valueless run SHALL render
-unchanged.
+SHALL be kept whole and last, the valued bands taking the remaining slots (the keep
+lives in the widget batch's band cut, server-side). When the bands fit the limit, the
+buckets' testrun counts, the no value bucket included, SHALL sum to the widget window's
+run count (the board's summary figure); over the limit the landed cut law holds (the
+valued bands beyond the limit are cut whole) and the no value band SHALL still be kept
+whole and last. A widget whose window holds no valueless run SHALL render unchanged.
 
 #### Scenario: The band renders muted and last
 
@@ -29,8 +31,16 @@ unchanged.
 
 #### Scenario: The buckets reconcile with the window
 
-- **WHEN** the same widget's buckets are summed, the no value bucket included
+- **WHEN** the same widget's buckets are summed, the no value bucket included, and the
+  level's bands fit the limit
 - **THEN** the sum equals the window's run count, the figure the board's summary states
+
+#### Scenario: Over the limit, the cut law holds
+
+- **WHEN** a grouping answers more valued bands than the limit, with a no value band
+  present
+- **THEN** the valued bands beyond the limit are cut whole (the landed law) and the
+  whole no value band is kept, last
 
 #### Scenario: A valueless window changes nothing
 
