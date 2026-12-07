@@ -14288,3 +14288,51 @@ lane: apply the reviewer's two patches (A and B mandatory; C), the gates
 with the EXIT CODES checked. THEN THE LANDING of C1 on the routine tier's
 APPROVED-WITH-FOLDS and the fallback UI APPROVAL. FOUR LANES: C1's folds,
 C2's fix round, the tooltip spec, the a11y fix round.
+
+## C2's fix round complete (rebased onto the landed fix-forward); its re-check opened (00:38 by the clock, 2026-12-07)
+
+`improve-dashboards-2` FIX ROUND (flash; the clone `~/.tmp-ci/idb2-clone`,
+branch `idb2-c2-impl`): THE REBASE onto a469f4c1 (carrying the landed
+fix-forward 934afd62): exactly the two foreseen one-spot overlaps, no
+STOP: `pieLegend`'s return line BOTH kept (the landed raw-key `formatter`
+and muted `textStyle`, and C2's 12 px `LEGEND_MARK`); the coarse-floor
+comment ONE copy kept (the landed, newer one, which explains the
+`min-height`: the duplicate had ridden into the conflict on two replayed
+commits: resolved identically). FIFTEEN COMMITS (the bot, never pushed):
+`ee8e7bed` F3/T1; `75b7b152` F1; `ca1b951f` F4; `3a93aa29` F5's DOM half;
+`92fb1575` F6; `fd089d1b` T2 to T6; `2f010103` F2; `bb462527` task 0.3;
+`b13907c8` F-1; `cbf71fe6` F-3; `3eba6f82` F-2; `55c09527` F-4;
+`2d8f4f0b` F1's zen sheets; `6f2eae54` the journey-round fixes (F5's
+journey half); `bc6bf6db` the fixture's finally. PER FINDING: F1 (HIGH)
+THE STRIP RESERVES THE PILL'S CORNER (`DashboardTabs.vue` is
+`useZenPillReserve`'s second reader: a trailing `aria-hidden` spacer last
+in the tabs and in the chip row, in zen only, its min-width bound;
+`recomputeOverflow` reads its width); the zen fixture carries SEVEN
+row-long boards: the sheets at 1024 (\"More 4\" clear of the pill by
+about 20 px) and at 900 scrolled to its end (the last tab stops about
+25 px short). F2 (HIGH): THE Q5 RULING RECORDED in five places (the
+proposal's Impact with \"Not touched\" corrected; Deferred; design 4's
+Consumers with the why; designs 8 and 13); task 6.1 names the report's
+two cells' three causes: the seed stamp's wall-clock and C3's nav badge
+BOTH ALREADY RED ON THE BASE TREE (git-log proof: the baselines' history
+ends before this change), the shared builder's fills the only cause this
+change owns. F3: the allowlist line; the gate EXIT 0 (3101 files, 37
+allowlisted). F4: PIN 7 BITES (in zen the refresh, fullscreen, the tab
+menus and the edit are absent; with a faked hidden count the trigger
+renders and the cluster carries no verb); a TV strip unit pin beside the
+journey. F5: PIN 11's DOM half (the bar's and the strip's last child a
+`.pill-reserve` with its min-width bound) AND ITS JOURNEY HALF WRITTEN
+(seven boards at 1280, 1150, 1024, 900 and 700: the pill's swept area
+resolves to the pill alone; every control ends left of the pill; the
+trigger centre-clickable at the wide widths, absent at narrow; 0 px at
+390). F6: `recomputeCompactOverflow` reserves once: THREE CHIPS AT 390
+with the pill present. F-1 (P1): `TorGroupByPicker` shifts its own panel
+by `translateX(-over)` to the 8 px gutter, measured from the real box
+once the REF BINDS (the open watch had seen a null element: the fix's
+key). F-2 the manage sheets re-taken at the right URL; F-3 the form
+switch and the widget menu 44 wide; F-4 the capture script's cleanup.
+OPENED: the re-check on GLM-5.4 (the routine tier as the fallback; the
+exit codes read; the strip's reserve by a mutant build; the picker's
+shift on both hosts; the triggers by edge taps; the rebase resolutions;
+the baselines' pairs). THE TIERS at 01:10 (sonnet code, opus UI). FOUR
+LANES: C1's folds, C2's re-check, the a11y fix round, the tooltip spec.
