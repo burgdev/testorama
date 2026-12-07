@@ -12060,3 +12060,35 @@ family ok; vue-tsc clean; the token lint OK; the law specs and the two
 edited spec files green; `dev lint` 0 once; `openspec validate --strict`
 valid; the vocabulary gate ok. OPENED (A10): the code review (sonnet) and
 the UI review (opus: a dashboards surface). FOUR LANES.
+
+## C3's second fix round done; round 3 opened as a sonnet spot check (16:10 by the clock, 2026-12-07)
+
+`fix-a11y-floors-and-popovers` fix round 2 (the same lane, flash):
+`914f338f` (eleven files; the round-1 commit `272b40a9` before it; the
+clone clean; the port 8894 freed). R2-F1 FIXED as the record gives it: the
+defect stadium's `v-for` replaced by a template rendering ONE whitespace
+text node between the two numbers (zero geometry change); THE NAV CELL
+SCANS TWO INTERCEPTS: 99+ and 99+, and an UNCAPPED 3 and 12 (with
+`toHaveText` anti-vacuous assertions); the shell delta's uncapped
+scenario; a unit pin (`'99+ 99+'`). THE MUTANT (the space deleted, a real
+rebuild): RED AT THE UNCAPPED LEG ONLY (axe's mismatch, one node): the
+99+ scan still passes there (the plus signs split the tokens): the gate is
+PROVEN to see what it scans; restored, green. N1 DONE: the cell forces the
+Test runs count and asserts its chip reads 99+ before the truncation leg
+(the leg measures a real capped badge). R2-F2 DONE: a `navTitle` helper
+(words only) on the tooltips of App.vue's two nav lists and the bottom
+bar's tabs and More-sheet rows; `aria-label` keeps the axe-safe form; the
+unit pins flipped (the title \"Test runs, 3 new test runs\"). F1, THE
+LANDING CONDITION, MET: the two runs baselines RE-TAKEN ON A CLEAN RE-SEED
+(`just journey-clean`, the recipe's seed from scratch), the two runs cells
+only: runs-light 752 px strict (the chip band 597 px: the stale glyph chip
+to the ruled stadium; three \"1m ago\" to \"2m ago\" marks: the frozen
+clock's minute boundary, the class the recipe masks), runs-dark 503 px
+(the chip band only); NO live-to-timeout drift (the clean re-seed restored
+the live rows); both under the budget on the strict count. GATES: 74 unit
+pins green before and after the mutant; the nav cell (both scans) and the
+four baselines 5 of 5 on the final build (round 1's Defects baselines pass
+on the fresh seed under the ratchet); vue-tsc clean; the token lint green;
+`dev lint` 0 once; `openspec validate --strict` valid. ROUND 3 opened
+(sonnet: a spot check of the fix round's diff with two mutants through a
+real rebuild); then THE LANDING. FOUR LANES.
