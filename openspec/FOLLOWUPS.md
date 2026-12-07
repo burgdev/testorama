@@ -12909,3 +12909,35 @@ fallback and the routine tier): C1's fix round, C2's rebase and waves,
 the milestone pre-review. SIX LANES NOW. In flight (four): C1, C2,
 fix-label-leaf-expansion, fix-group-by-milestone-500. THREE LANDINGS
 stand on the demo (C3, add-no-value-groups, the micro).
+
+## The milestone-500 spec's pre-review (routine tier): FIX-FIRST on six; the fix round opened (20:17 by the clock, 2026-12-07)
+
+`fix-group-by-milestone-500` pre-review (GLM-5.4: the routine tier, an
+early catch; opus is the gate; the record
+`_work/briefs/spec-review-fix-group-by-milestone-500.prereview-glm54.md`):
+FIX-FIRST: 6 findings (2 MEDIUM, 4 LOW; 3 verbatim-trivial folds), 5
+notes; NO finding touches THE CHOICE (refuse by kind, fail-closed, inside
+the key loop, both surfaces, `milestone.isnull` refused too, the real
+dimension BLOCKED). SOUND: THE CAUSE EXACT, quoted (`service.go` lines
+561 to 601; `fields.go` 199 to 201); `testRunFields` ENUMERATED: 23
+entries, 9 kinds; the three filter-only kinds are exactly the milestone
+family; the allow-list is the right fence ON THE CONDITION it sits
+inside the else-branch (F1); the placement (after the label resolution
+and the property split: `label.x` and `milestone.note` still group); P3
+TODAY'S CONTRACT, proven (`WidgetData`'s 5xx branch against the
+per-widget code and message; an existing pin beside a good sibling); the
+grammar (`bad-group-by` exists; codes registered nowhere: no zone
+growth); the zones sound in either order (LL-Q's \"`service.go`
+untouched\" holds: `parseOrder` is `compile.go`'s; C2 and C1 web-only);
+A4 (132 lines), the vocabulary, the delta. THE FINDINGS: F1 (MEDIUM) the
+delta's \"a built-in field which is not a column\" LITERALLY CONDEMNS
+`build_name` and `build_order` (`build_name` picker-offered through
+`WidgetConfigPanel.vue`'s registry keys): the law must be the allow-list
+inside the else-branch; F2 (MEDIUM) P4 covers only kVocab and kString: a
+dropped kNumber or kDateMs would survive; F3 `milestone.status` filtering
+unpinned; F4 Recent and the star re-offer a typed key, a second registry
+list uncited, the validators mis-described; F5 the guidance rides the
+list only; F6 the board-level typed dimension unlisted. THE FIX ROUND
+with the same lane (a spec-only edit in the worktree; the master lands
+it); then the opus gate. SIX LANES (the cap): C1's fix round, C2, the
+milestone fix round, the three Claude re-confirmations.
