@@ -12002,3 +12002,19 @@ NVG-Q by ruling (its oracle pinned the inner-join law this change
 replaces); (4) task 4.1's visual verification on a private port 8899 and
 (5) task 4.4's docs follow in the same lane. THE CONTINUATION sent. THREE
 LANES.
+
+## Beat (16:07 by the clock, 2026-12-07): no landing; three lanes near their ends
+
+ROSTER: three lanes running (C1's follow-up on the row's name; C3's
+second fix round on the badge's space, the gate's uncapped pair and the
+clean-seed runs baselines; the no-value continuation on its list zone,
+the muted cell, the visual check and the docs: already committing). NO
+LANDING since 15:07 (the last landed code: the micro at 13:5x). THE BOX:
+load 12.7 (three lanes' builds: each within its four-worker cap), the
+demo 200, the inhibitor held; the tree clean and pushed. OWED WHEN THE
+LANES REPORT: C3's round 3 (a sonnet spot check) then its LANDING (the
+strict pathspec from 4cab1ee8, the committed-tree check with the token
+lint and the law specs, the demo rebuild), C1's owed tiers (sonnet code,
+opus UI) and then its waves 3 to 5, the no-value change's reviews
+(sonnet code, opus UI: a dashboards surface), C2's remaining waves. In
+flight (four): C3, C1, C2, add-no-value-groups.
