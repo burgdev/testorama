@@ -13091,3 +13091,38 @@ implementations, all small and near their ends); it lands BEFORE C2 where
 possible. A LESSON for every lane skill: a hit area is measured with
 `elementFromPoint` taps at the edges, never a pseudo-element's computed
 height.
+
+## The milestone-500 fix implemented; its code review opened (20:44 by the clock, 2026-12-07)
+
+`fix-group-by-milestone-500` implementation (sonnet; a fresh clone
+`~/.tmp-ci/m500-impl`, branch `m500-impl`): ONE COMMIT `7ee53544`: three
+files. `internal/query/service.go`: a new predicate
+`groupableColumnKind` above `runGroupsCore` (the allow-list: kString,
+kNumber, kDateMs, kBool, kVocab) consulted inside the builtin `else`:
+any other built-in kind answers 400 `bad-group-by` naming the key with
+`%q`, plus a guidance line; the property, alias and label paths
+untouched; `dashboards.go` and `internal/server` untouched. THE TESTS
+(`internal/query/group_by_refusal_test.go`, new; both surfaces:
+`ListTestRuns` and a runs counts-bar through `WidgetData`):
+`TestGroupByRefusal` (SQLite, parallel), `TestGroupByRefusalBool`
+(SQLite, DELIBERATELY NOT parallel: it registers a synthetic kBool entry
+in `testRunFields` and removes it by defer: the opus fold honoured),
+`TestGroupByRefusalPostgres` (serial, the kBool check too: docker was
+available: passed, not skipped). TEN MUTANTS, each red on its named pins
+(`~/.tmp-ci/m500-logs/mut-*.log`): the guard dropped (P1, P2, P3); the
+expr-empty guard (P2); the over-wide guard without kVocab (P2 to P4, P6,
+P7); the list without kNumber (P4), without kDateMs (P4), without kBool
+(the non-parallel test); the first-key-only guard (P2); the prefix guard
+hoisted (P5); the guard hoisted above the property split (P4: the build
+aliases); the refusal written into `compileSetCmp` (P6). P3 checks the
+batch directly: 200 with the verdict buckets beside the refused widget's
+`error.code`. GATES: `dev test GroupByRefusal ./internal/query` ok; the
+grouping families ok; `dev build` green; the vocabulary gate green;
+typos at the recorded count; `just lint` 0 once; valid; `dev check` (the
+lane gate 3.1) NOT run by the lane: the committed-tree check at landing
+runs it. NOTHING RETURNED. OPENED: the code review at the sonnet tier (a
+fresh context; the table on both engines; four mutants; the non-parallel
+kBool form against Go's scheduling; a `-race` run of the family if the
+devtool allows); no UI review (no visible change: the design's ruling).
+SIX LANES (the cap): C1's fix round, C2, the label-leaf implementation,
+the C3 sonnet re-check, the fix-forward spec, this review.
