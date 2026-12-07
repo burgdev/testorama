@@ -11033,3 +11033,25 @@ the files it alone owns); C4's code review on sonnet (73431bbb: GLM's
 routine tier closed until 17:07; the lane's clone restored to its HEAD
 first) and C4's UI review on opus (ee7bf635). In flight (four): C4, C3,
 C1, C2. THE LANDING ORDER: C4, C3, C1, C2.
+
+## THE OWNER: the Defects nav label cut off by its badges (10:14 by the box clock, 2026-12-07)
+
+THE OWNER'S WORDS, verbatim: "The title Defects in the left navbar is cutoff
+(with ...) when I have 99+ suggestions and defects. Can we better add the
+badges? Maybe dont add the icon, just two numbers with different colors?"
+THE FACT (read in the tree): the Defects rail item wears TWO stadium chips
+(`NavBadge.vue`'s expanded form: a 12 px lane glyph plus the count, capped
+at 99+; the glyph added by the owner's 2026-11-22 ruling so the two lanes
+read apart without hue); the pair squeezes the label into an ellipsis (the
+full UI review's seeded note 4 of the dashboards' Deferred list). THE
+MASTER'S RULING (the owner may overturn by a word): ONE badge, TWO
+NUMBERS in their lanes' colours, NO GLYPHS, OPEN FIRST then SUGGESTED,
+a thin divider between: the order and the divider are the non-colour cue
+the law \"status never colour alone\" requires (two bare coloured numbers
+alone would be colour-only status); the nav link's accessible name carries
+the full meaning and the badge a title; the label NEVER truncated at any
+count (\"Defects\" and \"Test runs\" whole with 99+ on every count). TAKEN
+BY C3's running lane (635e49bc: it owns `NavBadge.vue`): a pin at 99+ and
+99+ (the label whole; two numbers, no glyph in the DOM; its mutant: a
+chip or glyph back), an ADDED scenario in its web-ui-shell delta, the
+evidence beside the two-chip before.
