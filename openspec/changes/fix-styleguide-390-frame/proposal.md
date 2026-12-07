@@ -28,32 +28,38 @@ measures nothing real:
 1. **The rail becomes a top strip at the compact tier (≤640, L8).** At 640
    and below, the section buttons sit in one horizontally scrolling row
    above the section, and the main column takes the full width. The active
-   button is scrolled into the strip's view. Desktop is unchanged.
+   button is scrolled into the strip's view. The desktop rail is unchanged.
 2. **The section gets a phone page's content width.** At ≤640, `.sg-main`
    drops its own inline padding, so a section is exactly as wide as a routed
    page's content (`.content`'s compact gutter is the page gutter): 366 px at
    a 390 viewport.
-3. **The 390 capture sees the whole section** (the SG-2 fix, design D2). In
-   `styleguide.vis.ts` the 390 run fits the viewport height to the section
-   before each shot, so the pane holds the section and the bar sits below
-   it. No bottom padding is added (the shell already has it).
+3. **The capture sees the whole section, at 390 and at desktop** (the SG-2
+   fix, design D2). In `styleguide.vis.ts` each run fits the viewport
+   height to the section before each shot, so the pane holds the section
+   and the bar sits below it. No bottom padding is added (the shell
+   already has it).
 4. **Four preconditions pin the frame** in the 390 run before each shot
    (design D4): the section's width, the strip's one row, the active
-   button's visibility, the whole section in the pane.
-5. **All 26 `styleguide-*-390-*` baselines are re-taken once by the lane**
-   on the fixed frame, and each image is read by eye against its section
-   (design D5). No desktop baseline changes.
+   button's visibility, the whole section in the pane. The last also runs
+   before each desktop shot.
+5. **All 26 `styleguide-*-390-*` baselines and the 8 clipped desktop ones
+   are re-taken once by the lane** on the fitted frame, and each image is
+   read by eye against its section (design D5). The other 18 desktop
+   baselines do not change.
 6. **Docs:** the view's and the suite's header comments; one STYLEGUIDE.md
    line, folded verbatim by the master (A8; text in tasks 4.2).
 
-**Found, the master's to rule (not in this change's zone):** the same pane
-clip cuts DESKTOP shots. By eye, `styleguide-TorSection-light-desktop`
-loses its History card's lower part at about 850 px. By height, three more
-are likely cut the same way: TorDetailHeader (878), TorListRow (899) and
-TorPaneHeader (856), against a pane about 850 px tall. That is 8 desktop
-images. The fit helper (D2) does not depend on the frame, so applying it to
-desktop would re-take those 8. Fold into C4 (zone + 8 images) or route to a
-later change.
+**Ruled by the master (2026-12-07): folded into this change.** The same
+pane clip cuts DESKTOP shots. Playwright scrolls the section's top to the
+pane's top before the shot, so every image taller than the pane is cut at
+exactly its height: 852 px at desktop (900 − the 48 px topbar), about
+744 px at 390. Read off the fixtures and the pixels: TorSection (911)
+loses History's second row, TorListRow (899) its passed link row,
+TorDetailHeader (878) the end of its wrapping title, TorPaneHeader (856)
+the Compare card's bottom edge. That is 8 desktop images; every other
+desktop image is at most 705 px tall and whole. The fit (design D2) is
+width-free and applies at both tiers; the zone grows by those 8 and the
+re-take is 34.
 
 ## Capabilities
 
@@ -64,7 +70,8 @@ later change.
 ### Modified Capabilities
 
 - `design-system`: ADDED one requirement: the styleguide's 390 frame
-  measures the section at a phone page's width, whole. **No design-system
+  measures the section at a phone page's width, whole at both tiers. **No
+  design-system
   law (L1–L37) changes;** `designSystemLaw.spec.ts` is untouched.
 
 ## Impact
@@ -72,9 +79,10 @@ later change.
 - Zones (the lane): `web/src/views/StyleguideView.vue`,
   `web/tests/visual/styleguide.vis.ts` (its capture recipe changes),
   `web/tests/visual/__screenshots__/styleguide.vis.ts-snapshots/*-390-*`
-  (26 images).
+  (26 images) and the eight
+  `styleguide-{TorSection,TorDetailHeader,TorListRow,TorPaneHeader}-{light,dark}-desktop-linux.png`.
 - The master's fold at landing: one line in `web/STYLEGUIDE.md` (A8).
 - Untouched: `App.vue` and the shell, every primitive, the section files,
-  the desktop baselines, `ds-nav-flags.e2e.ts` (it runs at desktop and its
+  the other 18 desktop baselines, `ds-nav-flags.e2e.ts` (it runs at desktop and its
   `sg-nav-*` testids stay).
 - Tiers: spec as a list (opus review, short); code GLM (routine); UI sonnet.

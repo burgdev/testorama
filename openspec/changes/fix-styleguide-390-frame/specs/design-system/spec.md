@@ -8,18 +8,23 @@ The strip SHALL keep the same section buttons, their `sg-nav-*` testids and
 the `?s=` writer. It SHALL scroll sideways, never wrap, and keep the active
 button in view. Each button SHALL carry the coarse-pointer hit floor and the
 inset focus ring. At that tier the section SHALL take the full width of a
-routed page's content: `.sg-main` adds no inline padding of its own inside
-the shell's compact gutter.
+routed page's content: `.sg-main` adds no inline padding, cap or rule of
+its own inside the shell's compact gutter (the `sg-frame` flag's cap and
+rule are desktop-only).
 
-In the visual suite's 390 pass, the viewport height SHALL be fitted to each
-section before its shot, so that the content pane holds the whole section
-and the shell's bottom bar sits below it. The pass SHALL assert the frame
-before every shot. The desktop rail, the desktop pass and its baselines
-SHALL be unchanged.
+In the visual suite, the viewport height SHALL be fitted to each section
+before its shot, at 390 and at desktop, so that the content pane holds the
+whole section and the shell's bottom bar (compact only) sits below it. The
+390 pass SHALL assert the frame before every shot; the desktop pass SHALL
+assert the whole section. The desktop rail SHALL be unchanged.
 
-The 26 `styleguide-*-390-*` baselines SHALL be re-taken once on this frame.
-Every re-taken image SHALL be read by eye against its section, and every
-difference from the old image SHALL be explained by the frame alone.
+The 26 `styleguide-*-390-*` baselines and the eight clipped desktop ones
+(TorSection, TorDetailHeader, TorListRow and TorPaneHeader, light and dark)
+SHALL be re-taken once; the other 18 desktop baselines SHALL stay
+byte-identical. Every re-taken image SHALL be read by eye against its
+section, and every difference from the old image SHALL be explained by the
+frame alone or by a change of the same wave already landed, named with its
+commit.
 
 #### Scenario: A 390 section is as wide as a phone page's content
 
@@ -37,10 +42,12 @@ difference from the old image SHALL be explained by the frame alone.
 
 #### Scenario: The whole section, with no bar over it
 
-- **WHEN** a section taller than the pane at 844 px is shot in the 390 pass
+- **WHEN** a section taller than the pane is shot in the 390 pass (844 px)
+  or in the desktop pass (900 px)
 - **THEN** after the fit, the pane does not overflow, the section's bottom
-  lies at or above the bottom bar's top, and the image shows no bar pixels
-  and no blank band below the content
+  lies at or above the bottom bar's top (390) or the pane's bottom
+  (desktop), and the image shows no bar pixels and no blank band below the
+  content
 
 #### Scenario: The active section stays in view in the strip
 
@@ -49,16 +56,19 @@ difference from the old image SHALL be explained by the frame alone.
 - **THEN** the active button's box lies inside the strip's box; deleting the
   scroll-into-view call fails this assertion
 
-#### Scenario: Desktop is untouched
+#### Scenario: The desktop rail is untouched; the clipped eight are made whole
 
 - **WHEN** the desktop pass runs on the tree with this change
-- **THEN** all 26 desktop styleguide baselines pass byte-identical, and the
-  flags journey's `sg-nav-*` clicks still open their sections
+- **THEN** the 18 desktop styleguide baselines that fit the pane pass
+  byte-identical, the eight taller than the pane are re-taken at the same
+  size with their last element shown whole, and the flags journey's
+  `sg-nav-*` clicks still open their sections
 
 #### Scenario: The re-take is read, not blessed
 
-- **WHEN** the 26 390 baselines are re-taken
-- **THEN** each image is 366 px wide, ends with its section's last element
+- **WHEN** the 34 baselines are re-taken
+- **THEN** each 390 image is 366 px wide and each desktop one 924 px, each
+  ends with its section's last element
   shown whole, and shows the five `TorEntityIdCard` ids whole (prefix and
   full tail). Any difference that is not the frame's stops the re-take for
   that image and is named for the master
