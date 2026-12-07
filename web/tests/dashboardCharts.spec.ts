@@ -309,6 +309,61 @@ describe('the no value bucket (the reserved key is the empty string)', () => {
     expect(band.axisLabel.color?.('', 0)).not.toBe(MUTED)
   })
 
+  it('the two-level counts bar\'s no value band column is the muted neutral, the valued band keeps the hues', () => {
+    // the stacked form: level 1 the category, level 2 the series (the
+    // board's cb2 shape); the mark law is unconditional (the delta's
+    // SHALL) — the F1 fix round's pin, its mutant the status green back
+    const buckets = [
+      { key: 'linux · passed', parts: ['linux', 'passed'], testRuns: 4, counts: { passed: 4, total: 4 } },
+      { key: 'linux · failed', parts: ['linux', 'failed'], testRuns: 1, counts: { failed: 1, total: 1 } },
+      { key: ' · passed', parts: ['', 'passed'], testRuns: 3, counts: { passed: 3, total: 3 } },
+      { key: ' · failed', parts: ['', 'failed'], testRuns: 1, counts: { failed: 1, total: 1 } },
+    ]
+    const opt = countsBarOption({ source: 'testRuns', groupBy: 'PLATFORM,verdict', buckets } as never) as unknown as { series: { name: string; data: unknown[] }[] }
+    expect(opt.series.map((s) => s.name)).toEqual(['passed', 'failed'])
+    const cell = (v: unknown): { itemStyle?: { color?: string } } => (typeof v === 'number' ? {} : (v as { itemStyle?: { color?: string } }))
+    for (const s of opt.series) {
+      expect(cell(s.data[1]).itemStyle?.color, `${s.name} over the no value band`).toBe(MUTED)
+      expect(cell(s.data[0]).itemStyle?.color, `${s.name} over the valued band`).not.toBe(MUTED)
+    }
+  })
+
+  it('a valued group whose value is literally "no value" stays unmuted, in engine order — the raw key decides, never the label', () => {
+    // R3's pin (its mutant: the label match back — red). The engine
+    // orders the reserved band last; the genuine "no value" value keeps
+    // its arrival position FIRST and renders unmuted. The flat path is
+    // bucket-keyed: three categories, the clean triple. The stacked
+    // model keys its cells by the printed label, so a genuine "no
+    // value" and the reserved band share one category there — its
+    // detection still reads the raw first-appearance key
+    const flatOpt = countsBarOption({ source: 'testRuns', buckets: [{ key: 'no value', testRuns: 5 }, { key: 'linux', testRuns: 4 }, { key: '', testRuns: 6 }] } as never) as unknown as { xAxis: Axis; series: { data: { itemStyle?: { color?: string } }[] }[] }
+    expect(flatOpt.xAxis.data, 'engine order kept, never forced last').toEqual(['no value', 'linux', 'no value'])
+    expect(flatOpt.xAxis.axisLabel.color?.('no value', 0), 'the genuine value unmuted').not.toBe(MUTED)
+    expect(flatOpt.xAxis.axisLabel.color?.('no value', 2), 'the reserved key muted').toBe(MUTED)
+    expect(flatOpt.series[0]!.data[0]!.itemStyle?.color, 'the genuine mark keeps its colour').not.toBe(MUTED)
+    expect(flatOpt.series[0]!.data[2]!.itemStyle?.color, 'the reserved mark mutes').toBe(MUTED)
+    // the R3 site itself: the stacked branch
+    const stacked = [
+      { key: 'no value · passed', parts: ['no value', 'passed'], testRuns: 2, counts: { passed: 2, total: 2 } },
+      { key: 'linux · passed', parts: ['linux', 'passed'], testRuns: 4, counts: { passed: 4, total: 4 } },
+      { key: ' · passed', parts: ['', 'passed'], testRuns: 3, counts: { passed: 3, total: 3 } },
+    ]
+    const opt = countsBarOption({ source: 'testRuns', groupBy: 'PLATFORM,verdict', buckets: stacked } as never) as unknown as { xAxis: Axis; series: { color: string; data: unknown[] }[] }
+    expect(opt.xAxis.data, 'engine order kept, never forced last').toEqual(['no value', 'linux'])
+    const cell = (v: unknown): { itemStyle?: { color?: string } } => (typeof v === 'number' ? {} : (v as { itemStyle?: { color?: string } }))
+    expect(cell(opt.series[0]!.data[0]).itemStyle?.color, 'the genuine mark keeps its colour').not.toBe(MUTED)
+    expect(opt.series[0]!.color, 'the series keeps its scheme colour').not.toBe(MUTED)
+    // the level-2 series name: the literal "no value" leaf (first
+    // arrival) keeps the hue the merged series carries
+    const deep = [
+      { key: 'linux · no value', parts: ['linux', 'no value'], testRuns: 2, counts: { passed: 2, total: 2 } },
+      { key: 'linux · ', parts: ['linux', ''], testRuns: 3, counts: { passed: 3, total: 3 } },
+    ]
+    const two = countsBarOption({ source: 'testRuns', groupBy: 'PLATFORM,env.os', buckets: deep } as never) as unknown as { series: { name: string; color: string }[] }
+    expect(two.series.map((s) => s.name)).toEqual(['no value'])
+    expect(two.series[0]!.color, 'the literal leaf keeps its hue').not.toBe(MUTED)
+  })
+
   it('the pie legend and slice read "no value" in the muted neutral', () => {
     const opt = groupedPieOption(flat) as unknown as { legend: { data: { name: string }[] }; series: { data: { name: string; itemStyle: { color: string } }[] }[] }
     expect(opt.legend.data.map((d) => d.name)).toEqual(['linux', 'no value'])

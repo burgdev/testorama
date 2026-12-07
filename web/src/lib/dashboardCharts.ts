@@ -156,9 +156,10 @@ function stackTopData(
   columns: number[][],
   s: number,
   horizontal = false,
-): (number | { value: number; itemStyle: { borderRadius: number[] } })[] {
+  colors?: (string | undefined)[],
+): (number | { value: number; itemStyle: { borderRadius?: number[]; color?: string } })[] {
   const xCount = columns[0]?.length ?? 0
-  const out: (number | { value: number; itemStyle: { borderRadius: number[] } })[] = []
+  const out: (number | { value: number; itemStyle: { borderRadius?: number[]; color?: string } })[] = []
   const r = CHART_LANGUAGE.barTopRadius
   // the radius belongs to the stack's OUTER edge: the top for vertical
   // bars, the far end for horizontal ones
@@ -172,10 +173,13 @@ function stackTopData(
       }
     }
     const value = columns[s]?.[i] ?? 0
+    const color = colors?.[i]
     out.push(
       top === s
-        ? { value, itemStyle: { borderRadius: radius } }
-        : value,
+        ? { value, itemStyle: color ? { color, borderRadius: radius } : { borderRadius: radius } }
+        : color
+          ? { value, itemStyle: { color } }
+          : value,
     )
   }
   return out
@@ -593,8 +597,11 @@ interface PlotSeries {
   name: string
   color: string
   values: number[]
-  /** per-point colors (a status mix drawn as bars); absent = the series color */
-  colors?: string[]
+  /** per-point colors (a status mix drawn as bars; under a stack the
+   *  no value band's whole column takes the muted neutral through the
+   *  same array, undefined = the series colour at that point); absent =
+   *  the series color */
+  colors?: (string | undefined)[]
 }
 
 /** a level-1 band over the leaf indexes [from, to) of the category axis */
@@ -861,7 +868,7 @@ function renderPlot(
       type: 'bar',
       stack: m.stack || undefined,
       itemStyle: { color: s.color },
-      data: m.stack ? stackTopData(columns, i, horizontal) : plain,
+      data: m.stack ? stackTopData(columns, i, horizontal, s.colors) : plain,
     } as BuiltSeries
   })
 
@@ -1226,7 +1233,11 @@ function leafColors(ordered: CountBucket[], color: string): string[] | undefined
 
 /** the counts bar's model: flat, one series; under levels (parts) level
  *  1 is the category and level 2 (level 3 joined) the SERIES — stacked
- *  bars in categorical hues (design 1) */
+ *  bars in categorical hues (design 1). The no value band's whole
+ *  column takes the muted neutral at every level (add-no-value-groups:
+ *  the mark law is unconditional — this builder stacks CATEGORICAL
+ *  hues, so its band mutes; a stacked-STATUS form keeps its hues and
+ *  carries the group through the muted label, R2's reading) */
 function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
   const valueKey = data.source === 'results' ? 'results' : 'testRuns'
   const buckets = data.buckets ?? []
@@ -1235,25 +1246,41 @@ function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
     const color = categorical(ctx)[0]!
     return { cats, leafLabels: neighbourLabels(cats), muted, series: [{ name: valueKey === 'results' ? 'results' : 'test runs', color, values: ordered.map((b) => b[valueKey] ?? 0), colors: leafColors(ordered, color) }], bands: null, stack: '' }
   }
-  // level 1 = the category, the deeper levels = the series
+  // level 1 = the category, the deeper levels = the series; the RAW
+  // values ride beside the labelled ones (first appearance each)
   const pal = categorical(ctx)
   const level1: string[] = []
+  const raw1: string[] = []
   const names: string[] = []
+  const raw2: string[] = []
   const cells = new Map<string, number>()
   for (const b of ordered) {
     const p = b.parts ?? b.key.split(' · ')
-    const c = valueLabel(p[0]!)
+    const rawC = p[0]!
+    const c = valueLabel(rawC)
+    const rawS = p.slice(1).join(' · ')
     const s = p.slice(1).map(valueLabel).join(' · ')
-    if (!level1.includes(c)) level1.push(c)
-    if (!names.includes(s)) names.push(s)
+    if (!level1.includes(c)) {
+      level1.push(c)
+      raw1.push(rawC)
+    }
+    if (!names.includes(s)) {
+      names.push(s)
+      raw2.push(rawS)
+    }
     const k = `${c}\u0000${s}`
     cells.set(k, (cells.get(k) ?? 0) + (b[valueKey] ?? 0))
   }
+  // the no-value detection reads the RAW reserved key, never the printed
+  // label (R3): a genuine user value "no value" stays unmuted, in the
+  // engine's order
+  const bandMuted = raw1.map((r) => r === NO_VALUE_KEY)
+  const bandColors = bandMuted.some(Boolean) ? bandMuted.map((m) => (m ? noValueColor() : undefined)) : undefined
   return {
     cats: level1,
     leafLabels: neighbourLabels(level1),
-    muted: level1.map((c) => c === NO_VALUE_LABEL),
-    series: names.map((s, i) => ({ name: s, color: s === NO_VALUE_LABEL ? noValueColor() : pal[i % pal.length]!, values: level1.map((c) => cells.get(`${c}\u0000${s}`) ?? 0) })),
+    muted: bandMuted,
+    series: names.map((s, i) => ({ name: s, color: raw2[i] === NO_VALUE_KEY ? noValueColor() : pal[i % pal.length]!, values: level1.map((c) => cells.get(`${c}\u0000${s}`) ?? 0), colors: bandColors })),
     bands: null,
     stack: 'counts',
   }
