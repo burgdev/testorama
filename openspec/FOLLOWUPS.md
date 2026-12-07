@@ -12332,3 +12332,37 @@ paths). GLM-5.4's window reopened at 17:07: THE PRE-REVIEW opened on the
 ROUTINE TIER (an early catch, not the gate: opus reviews at 20:10). In
 flight (four): C1, C2, add-no-value-groups, fix-label-leaf-expansion.
 THREE LANES.
+
+## The no-value fix round done; its two re-checks opened on the fallback (17:18 by the clock, 2026-12-07)
+
+`add-no-value-groups` fix round (flash; one round for both reviews, A10):
+`f820a6c5` (NVG-B: F1 and R3), `958af100` (NVG-L: F2), `cb25d9cf` (the
+folds R1, R2, R4 and the zone map) on `nvg-impl`; the clone clean. F1
+(P1) FIXED: THE MISS was stacked bars discarding their per-point colours
+(`stackTopData` threw `colors` away): `renderPlot` now passes them and
+`countsModel`'s stacked branch mutes every series' segment over the
+no-value category; the flat, pie and ring paths were already right; the
+stacked-status and quality builders recolour nothing (R2's reading,
+recorded in the doc comment); PIN: both series' band cells in the muted
+neutral; MUTANT (the status green back): red exactly that pin. R3 (the
+steer) DONE: the detection by the reserved raw key at both levels, never
+by the label; PIN (a valued group literally named \"no value\" stays
+unmuted, in engine order: flat, stacked and the level-2 series-name legs);
+MUTANT (the label match back): red exactly that pin. F2 (P1) DONE: both
+buttons wear `.tor-hit` in both templates plus a coarse `min-width: 44px`
+rule (the RegistryLane twin's pattern); a new coarse cell (C3's probe
+verbatim) green; MUTANT (`.tor-hit` off the link): red (the link 44 x 15);
+a live probe on the fixed build: both 44 x 44. THE FOLDS: R1
+`runGroupBuckets`' doc comment; R2 DESIGN.md and the dashboards delta's
+stacked-status reading; R4 the zone map (NVG-B gains `WidgetRenderer.vue`,
+NVG-L gains `groupLevelKind.ts`). A SPEC-SILENT DECISION FLAGGED by the
+lane, not absorbed (for the re-checks to rule): the STACKED model still
+keys its cells by the PRINTED LABEL, so a genuine value reading \"no
+value\" and the reserved band share one category (its colour from the
+first-appearance raw key); the flat path is bucket-keyed and never
+merges. GATES: the two web spec files 29 and 24 green; vue-tsc clean
+(one real type error found and fixed en route: the `out` array's local
+type); the token lint OK; lint once at the end. OPENED: the code
+re-check R2 (in its own clone) and the UI re-check R2 (its own build on
+8801), both fallback verdicts. FOUR LANES: C1, the label-leaf
+pre-review, the two no-value re-checks.
