@@ -12843,3 +12843,48 @@ change (a correct grouping or an honest refusal, never a 500), the zones
 against the label-leaf change and C2. In flight (four): C1, C2,
 fix-label-leaf-expansion, fix-group-by-milestone-500. THREE LANES: C1's
 fix round, C2, the milestone spec.
+
+## The milestone-500 spec landed; its pre-review opened (20:06 by the clock, 2026-12-07)
+
+`fix-group-by-milestone-500` (the no-value code review's R6: the
+pre-existing 500): SPEC LANDED `535dff01` (drafted on GLM-5.4: the
+routine tier; 351 lines; valid; the vocabulary gate 0; typos at the
+recorded count). THE CAUSE, by reading: `runGroupsCore`
+(`internal/query/service.go`), the builtin else-branch appends
+`def.expr AS gvN` and so ASSUMES every non-property built-in is a column;
+`testRunFields[\"milestone\"]` (`fields.go`) is `kind: kMilestone` with NO
+`expr` (its predicate is `compileMilestoneCmp`'s, a name-or-alias
+EXISTS): the select list becomes `SELECT l.*, AS gv0`, a syntax error at
+the cardinality guard on BOTH engines, mapped by `internalQ` to 500. THE
+SAME LINE, TWO SIBLINGS: `milestone.status` (kSet, no expr) the same 500;
+`milestone.isnull` (kIsNull, with an expr) a 200 printing one group per
+RAW MILESTONE ID under a boolean's name. THE BLAST RADIUS: `WidgetData`
+fails the WHOLE batch on any 5xx: one such widget blanks every widget on
+the board. THE REACH: the picker never offers it (`groupDims.ts`: the
+builtin run dimensions and the registry groups omit it): typed URL,
+preset, hand-written groupBy, the API. THE CHOICE: REFUSE BY KIND: a
+fail-closed list of column kinds (kString, kNumber, kDateMs, kBool,
+kVocab), a `label.<kind>`, a property; any other built-in kind a 400
+`bad-group-by` naming the key, inside the key loop, on both surfaces;
+THE CORRECT GROUPING (a relation-level CTE over testruns joined to
+milestones plus a picker dimension in C2's file) recorded BLOCKED as a
+feature in design 7. REJECTED: raw `l.milestone_id` (unreadable ids);
+the label-set pattern (a testrun's milestone is single-valued); the
+`expr == \"\"` guard (leaves `milestone.isnull` mis-answering);
+save-site validators, a name match, a web-side drop (design D5). THE
+MASTER'S RULING on the lane's one question: `milestone.isnull` IS
+REFUSED too (its 200 prints raw ids; no surface, test or doc pins it).
+SEVEN PINS with their mutants on both surfaces and engines (the 500
+gone; the siblings and the composed keys; a batch with one refused
+widget answering 200 with `error.code` on that widget; the neighbouring
+dimensions untouched; a property named `milestone.note` still grouping;
+the filters `milestone==v1.0` and `milestone.isnull==true` base-green;
+the fourth-key and empty-key 400s base-green). THE ZONE: M500-Q
+(`service.go`'s `runGroupsCore` only, a new test file): disjoint from
+the label-leaf change (which names `service.go` untouched and reads no
+kind this change adds), from C2 and C1 (web zones only); no web delta.
+OPENED: the pre-review on GLM-5.4 (the cause quoted by lines; every
+other non-column kind enumerated; the batch's one-widget-400 contract
+proven or the pin re-worded; the error code's registration). In flight
+(four): C1, C2, fix-label-leaf-expansion, fix-group-by-milestone-500.
+THREE LANES: C1's fix round, C2, the milestone pre-review.
