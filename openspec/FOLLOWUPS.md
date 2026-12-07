@@ -10727,3 +10727,42 @@ the C3 brief, its spec and the ledger; the finding-id prefix CPY quoted in
 the ledger): fixed (`critical axe failures`; the prefix registered in
 `_typos.toml` as the repo's other local names): the gate 2 at the
 recorded count again. OPENED: C1's spec review (fallback; opus at 10:00).
+
+## C2's spec landed; its review opened; two zone questions ruled (06:17 by the box clock, 2026-12-07)
+
+`improve-dashboards-2` (the fallback GLM drafter b3871794 over the opus
+lane's bare yaml): landed by cherry-pick (design 261 lines; 28 pins; the
+deltas web-ui-dashboards 5 MODIFIED and 4 ADDED, design-system 3 and 1).
+THE DESIGN: (1) zen and TV (DSH-1, Q6): the strip keeps its tabs only in
+zen, the bar drops its own Exit (the pill is the one exit) and reserves
+the pill's corner above 640, the board's name in one row; TV drops the
+strip; (2) the strip (DSH-2, DSH-3, Q4): More counts the hidden tabs or
+nothing, one entry per board, the active chip leads the compact row; (3)
+charts (DSH-4, DSH-5, DSH-9, the deferred 11): the form trigger visible at
+rest with a `title`; the marks take a row by tile width (a container query
+at 480); the legend swatch 12 px; the neighbour prefix gains the
+one-outlier guard per band (Q7); (4) THE FILLS (Q5): `CHART_STATUS_PALETTE`
+becomes scheme-keyed, proven by four laws: failed against broken 2.5:1 and
+25 L* (measured 2.72 and 28.6 light, 2.66 and 29.9 dark), failed the most
+contrasted fill on each card, every dark fill 3:1, light keeping the
+owner's four 2026-11-22 values (light changes failed only); (5) grouping,
+tiles and pages (GRP-1, DSH-6 to DSH-8, DSH-10, the deferred 12): sentence-
+case dimension names, a picker row that says a thing once and opens
+bottom-start, the KPI line "Latest run: 10h ago" with "4,000", the widget
+page's way back, Manage uncapped with the `plus` glyph, the builder's tile
+named once. FOUR THINGS FOR THE MASTER, RULED: (a) DSH-2, "the active tab
+always renders at 390", amends the owner-greenlit E2 (fix-ux-escalations:
+the crumbs and the tab strip yield): CARRIED AS THE SIXTH PENDING ITEM
+with the drafter's fallback (`only-more` plus Q4's count); the master
+concurs with the finding (at 390 the strip shows only "More 1": the
+active board has no visible tab: a defect); (b) Q5's two borrowed files
+(`styles/statusPalette.ts`, `tests/statusContrast.spec.ts`, whose pin
+asserts the map is flat): BORROWED, and by the wave's order C3 LANDS FIRST
+and touches statusContrast.spec.ts for its R9: C2 REBASES onto C3's
+version of that pin; (c) one GRP-1 bullet out of zone (the Test runs group
+row's label in `components/runs/**`, PAR-R's): PAR-R's zones were
+RELEASED by the parity's landing (archived `2026-12-07-unify-defects-runs-
+anatomy`): C2 TAKES the row's label (the helper `groupValueStatus` ships
+with it); (d) the palette proof's scratch script kept at
+`~/.tmp-ci/c2-spec-clone-probe.cjs`. OPENED: the spec review (fallback;
+opus at 10:00). FOUR LANES.
