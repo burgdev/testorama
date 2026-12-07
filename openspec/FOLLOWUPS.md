@@ -11268,3 +11268,38 @@ resumes C1, C3, C4's re-check, then C2's remaining waves); GLM's at
 17:07. OWED AFTER THE WAVE: the daily micro (the UI review's copy items
 and the six lane-skill lessons), `add-no-value-groups`, the second wave
 of the UI review, the routed follow-ups.
+
+## THE OWNER: "Fix the gaps and do all the final changes needed" (12:21 by the box clock, 2026-12-07)
+
+THE OWNER'S WORDS, verbatim: "Is docu up to date?" (answered: the design
+docs, the styleguide and the user guides moved with every landing; two
+gaps found: the lane skills without the day's six lessons; the small copy,
+fixture and baseline items the full UI review and C4's code review queued)
+and "Fix the gaps and do all the final changes needed .." THE MASTER'S
+READING: the whole remaining program, in this order. (1) THE DAILY MICRO
+`fix-micro-2026-12-07`: its SPEC-AS-LIST DRAFTED BY THE MASTER NOW
+(`8e77ef5e`, `d550a30f`), no provider being available (Claude's window
+closed until 15:10, GLM's until 17:07): fourteen items: the six lane-skill
+lessons (the web gates at every landing; an item that outgrows its brief
+returns; a product refactor is never a micro item; a lane kills only its
+own; the archive stages the removal; the lens's stale classes), the six
+copy items (CPY-1 the "settings-backend lane" sentence shown to users;
+LOG-1 the sign-in page's doubled instruction and stray space; STO-1's
+hyphen for `EMPTY_VALUE`; CMP-2's lowercase strings; item 44 the card
+note's em dashes; item 45 the tokens section's note under auth none), the
+twelve drifting Nov 22 desktop baselines re-taken once, the navigating-row
+fixture's broken link. ROUTED from it: PRODUCT.md's dashboards paragraph to
+C2's docs wave; the shell spec's stale Modal-containment sentence to C3's
+delta; TorMetaLine's orphan separator and the h1 sizes to C1. THE MICRO's
+ONE REVIEW covers the list with the implementation (A13); its LANE opens at
+the first freed slot. ON A14: the micro's SPEC is the fifth open change by
+the owner's explicit word; NO LANE runs on it while four are in flight.
+(2) THE FIRST WAVE resumes at 15:10 on Claude (C4's re-check and landing
+first; C3's verify-and-report, reviews, landing; C1's resume; C2's
+remaining waves after C3's and C1's landings). (3) THEN, as slots free:
+`add-no-value-groups` (the owner's yes); `fix-sfc-named-imports-rule` with
+the `runsRow.model` spec; `fix-summary-sheet-wide-pin`; `speed-badge-driven-
+read-sqlite`; THE UI REVIEW'S SECOND WAVE (RPT-3, RPT-5, RPT-7; SHELL-1 the
+sidebar's truncation; PRJ-1, PRJ-2 the projects overview, Q9; CMP-1; NF-1
+the raw 404 on unknown paths; STO-1's layout), grouped into changes by zone
+at its drafting. The 15:13 wake carries this program.
