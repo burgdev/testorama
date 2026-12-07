@@ -13447,3 +13447,37 @@ whether they reproduce in isolation and whether its build is the cause
 on that. FIVE LANES: C2, C1's final code and UI reviews, the label-leaf
 fix round, the fix-forward's round 2. In flight (four): C1, C2,
 fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
+
+## A SECOND USAGE LIMIT: Claude's window closed at 21:2x until 01:10 (21:26 by the clock, 2026-12-07)
+
+THE OPUS GATE of the fix-forward spec (round 2) ERRORED first (\"You've
+hit your 5-hour limit: resets 1:10am (Europe/Zurich)\"): THE RESET IS
+01:10; the one-shot wake `claude-resume-0113` set for 01:13. THE SAME
+LIMIT then took C1's FINAL CODE REVIEW (sonnet) MID-REVIEW, WITH AN OPEN
+QUESTION: two journey legs red on ITS build (the facts-line dots at
+1440; the 44 px hit boxes at 390) where the lane's build was green
+(28 of 28): unresolved whether the code, the seed, the timing or a stale
+binary; its clone verified clean at 8a0c85d0 (no mutant left applied);
+its server on 8896 (cwd its own clone) killed by the master. AND THE
+LABEL-LEAF FIX ROUND (sonnet) MID-ROUND: its clone holds ONE COMMIT
+`f24b1903` (\"S1/S2: the label probe row-independent\": the security fix's
+query rewrite), the clone clean, and the design's re-wording (D2, L3, L6,
+section 8: the row-independent `l.id IN (...)` form scoped to the
+scope's project ids) left UNCOMMITTED in the worktree, substantially
+written; the once-proof, the pins and the gates unknown. BY THE OWNER'S
+RULING THE WORK PASSES TO THE FALLBACK NOW: the fix-forward spec's round
+2 on GLM-5.4 (a FALLBACK VERDICT; opus re-confirms at 01:10); C1's final
+code review on GLM-5.4 with the two legs' reproduction as its FIRST task
+(two fresh builds, isolation, the lane's own server on 8895 as the
+comparison), sonnet re-confirms; the label-leaf fix round taken over by
+a fresh flash lane (complete the once-proof, the leak pin, the gates;
+finish the design edits); C1's final UI review (opus) still running at
+this writing (it falls, it passes to flash the same way). OWED AT 01:10:
+the batch re-confirmation of every fallback verdict (the fix-forward
+spec's round 2 at the opus tier; C1's final code review at the sonnet
+tier; C1's final UI review and the label-leaf security re-check at the
+opus tier if they fall to flash). LANES: C1's final UI review (Claude,
+running), C2 (flash), the fix-forward's round 2 (GLM-5.4), C1's final
+code review (GLM-5.4), the label-leaf takeover (flash). FIVE. In flight
+(four): C1, C2, fix-label-leaf-expansion, fix-no-value-groups-floor-and-
+legend.
