@@ -33,8 +33,8 @@ lands AFTER `add-no-value-groups` (NVG-L owns `leafFilter` in flight).
 
 - **The routing law.** `testRunFieldResolver` resolves a `label.<kind>` field the same
   way the grouping resolves the same key: `labelGroupKind` decides; a chartable registry
-  kind routes to a new label lane in the compiler (an EXISTS over the labels join,
-  correlated on the run, latest and non-hidden results only); every other `label.*` key
+  kind routes to a new label lane in the compiler (an `l.id IN` subquery over the labels join,
+  row-independent and scope-bound, latest and non-hidden results only); every other `label.*` key
   (absent, dotted, hidden, draft kinds) keeps the run-property path byte-for-byte. The
   registry-first precedence is the same in both engines, so on a real project a filter
   and its grouping always answer the same store. On a virtual project they do not, and

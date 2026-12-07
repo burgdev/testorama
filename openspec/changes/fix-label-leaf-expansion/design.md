@@ -54,8 +54,8 @@ pair with `value = ''`).
   keeps the fallback property def. The precedence order is the registry first, the
   typed overlay and the property path after, matching `runGroupsCore`'s order; a filter
   and the grouping over the same key therefore read the same store on a REAL project
-  (`sc.projectWhere` pins `l.project_id`, so the probe's `lv.project_id = l.project_id`
-  is the CTE's bound `?`). On a VIRTUAL project they do not, and nothing here promises
+  (`sc.projectWhere` pins `l.project_id`, and the probe's `lv.project_id IN (<the scope's
+  project ids>)` binds the same id the CTE binds). On a VIRTUAL project they do not, and nothing here promises
   it: `labelGroupKind` reads the virtual project's own registry (a kind confirmed in a
   member alone stays the property path), and the grouping's CTE binds the virtual id,
   an empty store. The filter answers the members' values for a kind the virtual
@@ -64,12 +64,12 @@ pair with `value = ''`).
   runs whose latest, non-hidden results carry v; a run carrying v on several latest
   results answers once (the predicate filters rows, it never joins rows in). A run
   carrying the kind only on a superseded or a hidden result is NOT a carrier: it sits
-  in the no value group and answers the empty literal, never the value. `=in=` ORs the
-  per-value probes. `!=` and `=out=` are the complement (kSet's law: the whole probe
+  in the no value group and answers the empty literal, never the value. `=in=` is membership in the
+  value list (one subquery, the values inside its `IN` list; a run carrying any of them answers once). `!=` and `=out=` are the complement (kSet's law: the whole probe
   wrapped in NOT): a run carrying no value of the kind honestly matches "not x".
 - **L3: The empty literal is the no-value spelling.** `label.<kind>==''` answers
-  exactly the runs the level's reserved-key group holds: `EXISTS (a value = '')` OR
-  `NOT EXISTS (any value of the kind)`, both halves over the same latest, non-hidden
+  exactly the runs the level's reserved-key group holds: `l.id IN (a value = '')` OR
+  `l.id NOT IN (any value of the kind)` (the row-independent forms of D2), both halves over the same latest, non-hidden
   join. Neither half alone reconciles: the plain set form (`IN ('')`) misses the common
   no-row runs; the anti-join alone misses stored-empty carriers, which the grouping
   (DISTINCT pairs) seats in the no value group beside any valued group they carry; and
@@ -102,7 +102,7 @@ pair with `value = ''`).
   (`label.a.b`), a hidden or draft registry kind: the property fallback byte-for-byte
   (a dotted run property named `label.ghost` stays filterable as the property it is,
   and a kind's label values under such a key answer nothing).
-- **L6: Portable SQL.** The EXISTS is one portable form on SQLite and Postgres (the
+- **L6: Portable SQL.** The `IN` subquery is one portable form on SQLite and Postgres (the
   same joins the grouping CTE speaks); the package's testcontainers harness runs the
   pins on both engines.
 - **L7: The key is quoted on the wire.** `leafFilter` composes `${quoteKey(k)}==
@@ -129,15 +129,38 @@ pair with `value = ''`).
 - **D2: A new kind with its own compile lane, not an extended `compileSetCmp`.** The
   new `fieldKind` constant `kLabelSet` takes its place in `fields.go`'s `fieldKind`
   block, where every kind is declared and documented (LL-Q, by symbol). Its def carries
-  the kind in `prop`, and `compileLabelSetCmp` (compile.go) builds the probe: `EXISTS
-  (SELECT 1 FROM label_values lv JOIN result_labels rl ON rl.label_id = lv.id JOIN
-  test_results r ON r.rid = rl.result_rid WHERE r.testrun_id = l.id AND r.is_latest
-  = 1 AND r.hidden = 0 AND lv.project_id = l.project_id AND lv.kind = ? AND
-  lv.value = ?)`, args `[kind, values...]` (the `def.prop` prepending convention
-  `compileTypedPropCmp` uses); the empty literal adds the two-half union of L3;
-  negation wraps the whole probe in NOT. The project scope is the correlated
-  `lv.project_id = l.project_id`: zero bound args beyond the kind and the values, and
-  self-scoping per run (the truthful binding on a virtual scope, L1). Rejected:
+  the kind in `prop` and the scope's project ids in `scope` (the resolver already
+  receives them), and `compileLabelSetCmp` (compile.go) builds the probe: `l.id IN
+  (SELECT tr.testrun_id FROM label_values lv JOIN result_labels rl ON rl.label_id =
+  lv.id JOIN test_results tr ON tr.rid = rl.result_rid WHERE lv.project_id IN (<scope
+  ids>) AND lv.kind = ? AND tr.is_latest = 1 AND tr.hidden = 0 AND lv.value IN (?,
+  ...))`, args `[scope ids..., kind, values...]`; the empty literal adds the two-half
+  union of L3 (`l.id IN (... AND lv.value = '')` OR `l.id NOT IN (...)` over the same
+  join, no value predicate); negation wraps the whole probe in NOT. WHY NOT A
+  CORRELATED EXISTS (the security review's S1 and S2): the subquery names no outer
+  row, so each engine evaluates it ONCE per statement (SQLite materializes an
+  uncorrelated IN list; Postgres hashes the SubPlan). A correlated EXISTS re-ran per
+  run on SQLite, which never runs ANALYZE (the planner may drive from `label_values`,
+  runs x results: any reader could trigger it with `label.env==''`), and per RESULT
+  row on the results and history filters (`testrun.label.<kind>`, where the probe is
+  row-constant but Postgres cannot hoist it under OR or NOT: O(N squared) on a run
+  that does not match). `NOT IN` is chosen over `NOT (... IN ...)` or a negated EXISTS
+  because Postgres plans it as a hashed SubPlan evaluated once (a negated correlated
+  EXISTS under OR is re-run per row), and it is NULL-safe here: `testrun_id` is NOT
+  NULL. The project scope is the bound `lv.project_id IN (...)` of the request's
+  project ids: on a virtual scope the members' ids (the truthful binding, L1); no
+  outer-row scoping remains. The proof is the engine's plan
+  (`TestLabelLeafEvaluatedOnce`: an uncorrelated LIST SUBQUERY on SQLite, no
+  `(SubPlan n)` on Postgres) and a leak pin over every run (the scope dropped reds it).
+  N3 (noted): a registry read error makes `labelGroupKind` answer false, so the key
+  falls back to the property path: the old behaviour, never wider access. N1: the
+  `parseOrder` kLabelSet row is a forward-safe guard that cannot be reached over HTTP.
+  N2 (noted, not taken): the resolver's memo is per name — each distinct `label.*` key
+  in one filter costs one registry read (`ListLabelKinds`, two queries), bounded by the
+  filter's length; reading the kinds list once per request needs `labelGroupKind`
+  widened (service.go, outside this change's zone, and D3 forbids the re-derivation):
+  the successor's.
+  Rejected:
   extending `compileSetCmp` to prepend def args (shared code on four case fields, a
   second arg-ordering convention in one lane); declaring the constant in `compile.go`
   (a kind outside the list that registers the kinds).
@@ -182,10 +205,21 @@ beside `linux`: the MIXED carrier); the registry kinds `env` (chartable) and
 kind carrying label values on A's latest results; a confirmed property named
 `label.env` on F carrying a value no label carries, and a run property under the hidden
 kind's key on B; the second project: no `env` kind, a dotted run property
-`label.ghost`. The API
+`label.ghost`, and a run carrying `env=linux` labels though the kind is unregistered
+there (the leak pin's donor).
+
+The fix round (the security review's S1 and S2) adds P10 and P11 and rules the cost
+fixtures away: the once-proof is the ENGINE'S PLAN read on each surface's shape —
+SQLite's `EXPLAIN QUERY PLAN` prints an uncorrelated `LIST SUBQUERY` exactly when the
+probe names no outer row (a correlated probe prints `CORRELATED`), Postgres's `EXPLAIN`
+plans the uncorrelated set away from the per-row loop (a re-run prints `(SubPlan n)`);
+the plan is each engine's own statement of evaluated-once, so the
+many-results-on-one-run-within-a-bound fixtures are REPLACED by it (a time bound
+measures the same property indirectly and flakily). The API
 pins run on SQLite and Postgres through the harness; the web pins in a new vitest file.
 Each mutant is named with the pin that reds it; the risky ones run on the shared caches,
-logged (A9).
+logged (A9); the fix round's two mutants ran on both engines and their reds are logged
+in the lane's record.
 
 | # | The pin | Red (the mutant, the pin that reds it) |
 |---|---|---|
@@ -200,6 +234,8 @@ logged (A9).
 | P7 | API, the quoted key: `'label.build-number'==canary` answers A through the labels store; the bare `label.build-number==canary` is a parser 400 (the grammar's law, base-green) | the property path kept for a kind outside the grammar (0 rows: P7); the bare spelling accepted (a grammar widened against D5: P7) |
 | P8 | List, the quoted key: grouped by `label.build-number`, the `canary` leaf's fetch sends `'label.build-number'==canary` and shows the leaf's testruns; a `label.env` leaf's fetch still sends the bare `label.env==linux`, byte for byte | the key emitted bare (a 400 at the wire; the mocked API asserts the exact filter: P8); `quoteKey` quoting every key (the byte-for-byte leg: P8) |
 | P9 | List, the no value link on a hyphenated property key: grouped by `env.build-os`, the no value head's link and the no value leaf's fetch send `('env.build-os'=='','env.build-os'=isnull=true)` and answer exactly the group's testruns; an unhyphenated key's wire is byte for byte today's (`(env=='',env=isnull=true)`) | the predicate's key emitted bare (a 400 at the wire: P9) |
+| P10 | API, THE ONCE-PROOF (the fix round, S1/S2): on the results-filter shape (`testrun.label.env` over the `l` join) the probe is evaluated ONCE per statement on each engine: SQLite plans one uncorrelated `LIST SUBQUERY` (never `CORRELATED`), Postgres no per-row `(SubPlan n)` — over the empty literal, a value, `!=`, `=in=` and `=out=` (`TestLabelLeafEvaluatedOnce`, both engines) | the row-dependent form back (`lv.project_id = l.project_id` re-correlated: SQLite prints `CORRELATED`, Postgres a per-row `SubPlan`: P10); verified red on both engines |
+| P11 | API, THE LEAK PIN (the fix round, S1/S2): the scope bound from the request's project ids: over EVERY run (`FROM testruns l`, no outer project predicate) a run of the second project carrying the same kind and value answers nothing; the results filters carry the same membership (`TestLabelLeafResultsAndScope`, both engines) | the scope dropped from the subquery (the second project's run answers: P11); verified red on both engines |
 
 ## 5. Zones (disjoint; one owner per file)
 
@@ -245,6 +281,9 @@ picker and the suggestion lists (a dimension picker lists dimensions, not values
 UDL-F's zone; the operator feed for a typed `label.<kind>` key is static today and
 advertises the ordering operators that refuse here, the suggestion lists' follow-up).
 `testrun.label.<kind>` on the results and history filters and a widget's filter inherit
-the lane through `resultFieldResolver`'s `l` join and `compileTestRunWhere`: consistent,
-unpinned here. Ordering by label values and `=isnull=` on label fields (L4). Any change
+the lane through `resultFieldResolver`'s `l` join and `compileTestRunWhere`: pinned now
+by the fix round (P10's once-proof and P11's membership-and-scope pin run the results
+shape; the history resolver wraps `resultFieldResolver`, and the widget filter rides
+the same resolver with the scope's ids). Ordering by label values and `=isnull=` on
+label fields (L4). Any change
 to the grouping engine, the wire shape, the grammar or the storage (none needed).
