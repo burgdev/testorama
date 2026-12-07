@@ -175,8 +175,8 @@ concepts).
 registered by this change: `'chart-form'` maps to Lucide's
 `ChartNoAxesCombined` in `TorIcon.vue`'s `LUCIDE` map, imported from
 `lucide-vue-next` (the pinned 0.552.0 set exports it), its comment
-citing this change. The glyph is a mixed-form chart, bars of rising
-height under a rising line: the switch's meaning (the chart's FORM,
+citing this change. The glyph is a mixed-form chart, five bars
+under a trend line: the switch's meaning (the chart's FORM,
 every form by one mark). A package glyph registered by name, the
 registry's own way: never a custom path (the icon laws forbid custom
 icons); never an entity's mark; never a widget type's; one glyph for
@@ -194,7 +194,7 @@ on the premise that a fitting registered glyph exists. That premise is
 gone (`charts` is the entity's; `pie`, `activity`, `gauge` and `rows`
 are widget types'), so this change MODIFIES the requirement: the
 trigger's glyph SHALL be the registered `chart-form`, a NAME registered
-for an installed Lucide glyph under the one-path law, never a custom
+for an installed Lucide glyph under the icon laws (Allure has no chart-form concept; Lucide carries it, by the one path), never a custom
 icon, never an entity's and never a widget type's mark, worn by every
 form alike. The owner's ruling: it reverses an archived sentence,
 recorded below.
@@ -271,7 +271,7 @@ line, their pins and four doc lines):
 
 | Zone | Files |
 |---|---|
-| BAND | `web/src/lib/dashboardCharts.ts`, `web/src/components/filter/{TorGroupLevels,TorGroupByPicker}.vue`, `web/src/components/dashboards/WidgetRenderer.vue`, `web/src/components/ui/TorIcon.vue` (the `LUCIDE` map's ONE entry), `web/tests/{dashboardGroupedAxisRender,torGroupLevels,dashboardGrouping,dashboardChartFormSwitch}.spec.ts`, `DESIGN.md` (the dashboards' "The switch" bullet), `web/STYLEGUIDE.md` ("The chart form switch"), this change's directory |
+| BAND | `web/src/lib/dashboardCharts.ts`, `web/src/components/filter/{TorGroupLevels,TorGroupByPicker}.vue`, `web/src/components/dashboards/WidgetRenderer.vue`, `web/src/components/ui/TorIcon.vue` (the `LUCIDE` map's ONE entry and its import), `web/tests/{dashboardGroupedAxisRender,torGroupLevels,dashboardGrouping,dashboardChartFormSwitch}.spec.ts`, `DESIGN.md` (the dashboards' "The switch" bullet), `web/STYLEGUIDE.md` ("The chart form switch"), this change's directory |
 
 Read-only neighbours: `web/tests/glyphLaw.spec.ts` (the acceptance;
 never edited to pass, its allowlist untouched),
@@ -288,7 +288,7 @@ landing: whichever lands second rebases the one line); `DESIGN.md` and
 `web/STYLEGUIDE.md` by section with `unify-defects-runs-anatomy` (ours:
 the dashboards; theirs: the page anatomy). `unify` names
 `TorGroupByPicker.vue` untouched. The map's historical owners (S1b for
-`dashboardCharts.ts`, S6b for `components/filter/**`) are landed. The
+`dashboardCharts.ts`, S6b for `components/filter/**`, DONE for `components/ui/**`, `TorIcon.vue` among them) are landed. The
 master runs `just check-design-zones` at the dispatch.
 
 ## 7. Risks
@@ -310,7 +310,7 @@ master runs `just check-design-zones` at the dispatch.
   and `torGroupLevels.spec.ts` pins of the single-picker hosts stay
   green).
 - [`chart-form` reads small at 14 px] Lucide's combined chart draws
-  five bars and a rising line on the 24 grid; at the ladder's 14 rung
+  five bars and a trend line on the 24 grid; at the ladder's 14 rung
   (the trigger's size) the bars stand some 2.3 px apart, centre to
   centre, at the 1.5 stroke. The trigger's label names the form for a
   screen reader; the glyph says "a chart, its form to pick". Read on
