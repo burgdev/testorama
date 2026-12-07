@@ -53,5 +53,3 @@
       a 390 viewport shows each section at a phone page's content width;
       the visual suite fits the viewport height to each section before its
       shot, at 390 and at desktop, so its baselines show the whole section."
-- [ ] 4.3 The master rules the desktop clip (proposal, "Found"): fold into
-      this change (8 desktop images) or route it to a later change.
