@@ -11499,3 +11499,20 @@ SOUND (the two shared files are the landed improve-dashboards': NVG edits
 the current tree first, C2's unstarted waves rebase). THE FIX ROUND on
 flash now; round 2 follows; opus re-confirms before implementation.
 THREE LANES.
+
+## The no-value spec's fix round landed; round 2 opened (13:59 by the clock, 2026-12-07)
+
+`add-no-value-groups` fix round (GLM 5.3-flash): `48a79f07`, landed by
+cherry-pick (design 234 lines): F1 the reservation now SERVER-SIDE in
+`runGroupBuckets` (the leveled bands map and the flat break: limit minus
+one valued bands by today's order plus the whole no-value band last); the
+builders keep the label and muted rendering only; the sums law scoped
+against the landed cut law (bands within the limit: the buckets sum to the
+window; over it: the cut law governs and the no-value band stays whole and
+last) with an over-limit scenario; a NEW PIN P15 with its mutant (the
+reservation dropped: the no-value band, arriving last, cut first); the
+band task moved into NVG-Q as 1.3; VF1 and VF2 verbatim. THE ZONES: NVG-Q
+gains `internal/query/dashboards.go` (`runGroupBuckets` only): the landed
+improve-dashboards' file, not C2's unstarted wave; NVG-B rendering-only.
+OPENED: round 2 (a spot check on flash); OPUS RE-CONFIRMS before the
+implementation (A5). THREE LANES.
