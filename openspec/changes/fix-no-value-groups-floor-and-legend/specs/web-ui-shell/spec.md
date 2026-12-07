@@ -74,8 +74,8 @@ unchanged.
   value head renders its toggle and its link
 - **THEN** for each control the points walked out from its centre while they still
   resolve to it span at least 44 by 44, a tap 1px inside the toggle's top edge expands
-  the group, a tap 1px inside the link's bottom edge narrows the list, and every valued
-  head's toggle measures the same
+  the group, a tap 1px inside the link's bottom edge narrows the list, and a valued
+  head's toggle measures at least 44 by 44 the same way
 
 #### Scenario: A clipped hit extension is seen as too small
 

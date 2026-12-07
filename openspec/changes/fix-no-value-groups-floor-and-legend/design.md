@@ -47,7 +47,8 @@ P16).
   and leaves the hit to paint order: "a later sibling wins the overlap"). The
   consequence is named: the compact head's first line is 44px under a coarse pointer
   and the wide cell's head row grows to host the button; fine pointers do not move.
-- **D2, the NVG cell measures; `hitOf` stays for the P16 cell.** For BOTH controls: the
+- **D2, the NVG cell measures; `hitOf` stays for the P16 cell (queued:
+  `fix-coarse-floor-probe-taps`).** For BOTH controls and one valued head's toggle: the
   `hitBox` sweep of `ds-runs-floors.e2e.ts` (from the centre, 1px each way while the
   point resolves inside) at least 44 by 44; a real tap 1px inside the toggle's top edge
   expands the group; a real tap 1px inside the link's bottom edge narrows the list.
@@ -57,7 +58,9 @@ P16).
   `formatter: (name) => valueLabel(name)`; the entry whose name is `NO_VALUE_KEY`
   carries `textStyle: { color: noValueColor() }`. The empty key is the only one that
   mutes, by construction: a genuine value can never be it (one group for missing and
-  empty, the landed D1).
+  empty, the landed D1). ECharts reads a plain legend's `''` entry as a line break
+  (`LegendView`; only `ScrollableLegendView` sets `newlineDisabled`): the pie legend
+  stays `type: 'scroll'`, pinned (P2).
 - **D4, the slice's own tooltip model.** The reserved data item carries `tooltip:
   { textStyle: { color: noValueColor() } }`. Receipt (the vendored 6.1.0):
   `_showSeriesItemTooltip` builds its model by `buildTooltipModel([data.getItemModel(
@@ -72,29 +75,41 @@ P16).
   colour for every category. A formatter string can name only the styles
   `markupStyleCreator` registered, and 6.1.0's marker is a DOT style
   (`getTooltipMarker`: `width`, `height`, `borderRadius`, `backgroundColor`; an empty
-  fragment), not a text fill. THE MASTER'S RULING (2026-12-07): the marker's dot style
-  IS reachable: the reserved category's tooltip marker in the counts bar and the
-  horizontal bars takes the muted neutral (`backgroundColor`), IN SCOPE as P3's bar
-  leg with its mutant; only the heading's TEXT colour is BLOCKED. Rejected: an item trigger (it drops the stacked form's
+  fragment), not a text fill. THE MASTER'S RULING (2026-12-07): the reserved
+  category's marker dot takes the muted neutral in the counts bar and the horizontal
+  bars; it ALREADY does: the dot's `backgroundColor` is the item's visual fill
+  (`getDataParams`), which `leafColors` and `countsModel`'s `bandColors` mute. Pinned
+  by the existing mark pins (mutant: `leafColors` returns the series colour) and seen
+  in the opus UI re-check's pixels; no code changes; only the heading's TEXT colour is
+  BLOCKED. Rejected: an item trigger (it drops the stacked form's
   column list and the axis pointer) and HTML tooltips (the richText ruling: names are
   data). Deferred, BLOCKED, the owner's words carried.
 - **D6, the identity by the raw key, end to end.** Flat: `pieOption`'s slices are
   named `b.key` (`{ name, value, itemStyle, noValue? }`). Two rings: `bucketLeaves`
-  gives each `PlotBand` a `key` (its raw level-1 value); `bandOf` is keyed by it; the
-  inner slice is `name: b.key`, its value summed over the leaves whose raw first part
-  equals it; an outer leaf is `name: b.key` (the raw path), `band` and `leaf` kept as
-  labels for the tooltip; the legend is `pieLegend(bands.map((b) => b.key))`.
+  gives each `PlotBand` a `key` (its raw level-1 value); the inner slice is
+  `name: b.key`, its value the sum over `ordered.slice(b.from, b.to)` (bucketLeaves'
+  own raw grouping, so a bucket without `parts` never falls into the reserved band),
+  and a leaf's band index is the band whose range holds it (`bandOf` retires); an outer
+  leaf is `name: b.key` (the raw path), `band` and `leaf` kept as labels for the
+  tooltip; the legend is `pieLegend(bands.map((b) => b.key))`.
   `pieTooltip`'s fallback heading becomes `valueLabel(p.name ?? '')`. `verdictPieOption`
   is untouched (status names carry no reserved key).
+- **D7, the recorded difference (THE MASTER'S RULING, 2026-12-07).** The pie and the
+  ring follow the flat path's identity (the landed D9's flat leg, whose axis already
+  prints two "no value" labels told apart by tone and the reserved one's last place):
+  two entries, told apart by name and key. The stacked counts bars keep D9's
+  documented label-keyed merge, so the bars and the donut of one widget differ on this
+  edge: named, not reconciled here. A follow-up opens only if a real value reading "no
+  value" is ever seen in one widget's two forms.
 
 ## 4. Pins, and the mutants that must red them
 
 | # | The pin | Red |
 |---|---|---|
-| P1 | The visual cell (NVF-T): both controls' `hitBox` at least 44 by 44 at 390 coarse; the two edge taps act | `min-height: 44px` removed: the walk stops at 13 (44 by 26), the edge taps land on the title part |
-| P2 | Unit: the grouped pie's legend: the reserved entry's `textStyle.color` is the muted token, the valued entry's absent; `formatter('')` reads "no value" | the `textStyle` dropped |
-| P3 | Unit: the reserved item carries its `tooltip.textStyle.color` (flat, the ring's inner slice, a leaf of the reserved band, a leaf whose deeper level is reserved); a valued slice's does not; the formatter's fallback heads "no value" for the name `''` | the item `tooltip` dropped; the `valueLabel` fallback dropped (an empty heading); the counts bar's tooltip marker for the reserved category in the muted neutral (its mutant: the marker's colour dropped) |
-| P4 | Unit: `alpha` (3), the literal `no value` (2), the reserved `''` (7): three distinct slice names and three legend entries, two printing "no value", only the reserved muted; two rings: a literal band beside the reserved band, two inner slices summing 2 and 7 | the names keyed by label (they merge); `bandOf` or the sum keyed by label (the sums double) |
+| P1 | The visual cell (NVF-T): the no value head's toggle and link and one VALUED head's toggle (the same coarse block serves every head), each `hitBox` at least 44 by 44 at 390 coarse; the two edge taps act | `min-height: 44px` removed: the walk stops at 13 (44 by 26) on every head, the edge taps miss the control (they land on the head row) |
+| P2 | Unit: the grouped pie's legend: `type` is `'scroll'`; the reserved entry's `textStyle.color` is the muted token, the valued entry's absent; `formatter('')` reads "no value" | the `textStyle` dropped; `type: 'plain'` (the `''` entry becomes a line break) |
+| P3 | Unit: the reserved item carries its `tooltip.textStyle.color` (flat, the ring's inner slice, a leaf of the reserved band, a leaf whose deeper level is reserved); a valued slice's does not; the formatter's fallback heads "no value" for the name `''` | the item `tooltip` dropped; the `valueLabel` fallback dropped (an empty heading) |
+| P4 | Unit: `alpha` (3), the literal `no value` (2), the reserved `''` (7): three distinct slice names and three legend entries, two printing "no value", only the reserved muted; two rings: a literal band beside the reserved band, two inner slices summing 2 and 7; a leveled answer whose one bucket carries no `parts` (its key split) sums into its own band, the reserved band's sum unchanged | the names keyed by label (they merge); the sum keyed by label (the sums double); the sum read off `parts?.[0] ?? ''` (the parts-less bucket lands in the reserved band) |
 | P5 | The probe's proof (D2), once: the new cell red on the landed tree | the `hitOf` reading restored (green on the defective tree) |
 
 ## 5. Zones, and the landing order
@@ -104,7 +119,7 @@ P16).
 | NVF-L | `web/src/components/runs/TestRunGroupedList.vue`: the coarse block alone | DB2-G's `644f1962` edits the label anatomy (`.gval-status`, `valueStatus`) and duplicates the coarse-floor comment directly ABOVE the block; the rule lines are untouched (its tree still reads `min-width: 44px` alone) |
 | NVF-B | `web/src/lib/dashboardCharts.ts`: `pieLegend`, `pieTooltip`, `pieOption`, `leveledPieOption`, `bucketLeaves` | DB2-C's `d726dfee` touches `legendBlock`, `renderPlot`'s legend lines, `pieLegend`'s ONE return line (`LEGEND_MARK`), the trend and quality stacks, `verdictPieOption`, `categorical`, the table: none of `plotTooltip`, `pieTooltip`, `pieOption`, `bucketLeaves`, `leveledPieOption` |
 | NVF-T | `web/tests/visual/coarseFloor.vis.ts` (the NVG cell), `web/tests/dashboardCharts.spec.ts` (the no value block) | C2 touches neither (it edits `dashboardChartLabels.spec.ts` and `testRunsGroupedLevels.spec.ts`) |
-| NVF-S | `.agents/skills/lane-worker/SKILL.md`, `.agents/skills/lane-ui-reviewer/SKILL.md`: one line each, inside the existing sections | none |
+| NVF-S | `.agents/skills/lane-worker/SKILL.md`, `.agents/skills/lane-ui-reviewer/SKILL.md`: one line each, inside the existing sections | none; LANDED with the spec at `b99f9a1a`: the lane does not edit them |
 
 Untouched by name: `components/ui/**` (TorListRow), `styles/base.css`, `web/STYLEGUIDE.md`,
 `DESIGN.md`, `WidgetRenderer.vue`, `verdictPieOption`, `countsModel`, `plotTooltip`.
@@ -116,14 +131,12 @@ muted entry's `textStyle`, the `formatter`), and (2) the coarse-floor comment, w
 C2's commit duplicates above the block this change rewrites (a comment: a
 verbatim-trivial fold, A8, the duplicate dropped at C2's landing). If C2 lands first,
 this change re-cuts on C2's `pieLegend` line and its comment. Every other hunk is
-disjoint, verified by reading C2's design's zone rows and its commits' hunks.
+disjoint (C2's design's zone rows and its commits' hunks, read).
 
 ## 6. Risks / Trade-offs
 
-- [The head rows grow under a coarse pointer] → the floor's price, named (D1); the
-  fine-pointer pairs are byte-identical.
-- [Two legend entries reading "no value"] → the flat path's accepted ruling (the landed
-  D9): they differ by tone, the reserved one muted.
+- [The head rows grow under a coarse pointer] → the floor's price (D1); fine unchanged.
+- [Two legend entries reading "no value"; the bars merge them] → recorded (D7).
 - [The counts plot's heading stays unmuted] → BLOCKED with its lifting paths (D5).
 - [A two-ring leaf's mark keeps its band shade] → the mark law is untouched; its
   tooltip mutes (L4); a mark-law reading is its own change.
@@ -133,4 +146,5 @@ disjoint, verified by reading C2's design's zone rows and its commits' hunks.
 glm-5.3-flash: did it render, the list at 390 in both themes. sonnet: the compact head
 at 390 coarse and the wide cell at 1440 fine (unchanged). opus, on the landed tree, the
 review's own method: `elementFromPoint` at 390, the legend and tooltip pixels on the
-board's pie and ring, the review's literal "no value" seed beside the reserved group.
+board's pie and ring and the counts bar's marker dot (D5), the review's literal "no
+value" seed beside the reserved group.

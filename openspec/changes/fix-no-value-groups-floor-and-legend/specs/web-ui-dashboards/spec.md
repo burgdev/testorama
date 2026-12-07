@@ -7,7 +7,8 @@
 A grouped widget SHALL carry the no value bucket for the runs of its window without a
 value at a property or label level: one bucket on the reserved key (the empty string in
 `parts`), rendered "no value" wherever a level value prints (the axis label, the legend
-entry, the tooltip, the table form's key cell), in the muted text token. The bucket SHALL
+entry, the tooltip (the counts plot's axis heading excepted, below), the table form's
+key cell), in the muted text token. The bucket SHALL
 be the LAST band of the axis and its own mark SHALL take the muted neutral
 (a stacked-status form keeps the status hues and carries the group through
 the muted label), with its label
@@ -30,10 +31,13 @@ entries SHALL be keyed by the raw key: a genuine value literally reading "no val
 SHALL keep its own slice, its own legend entry (unmuted, in its scheme hue) and its own
 count beside the reserved group's, in the engine's order, and toggling either entry
 SHALL hide its slice alone; in the two-ring pie each of the two bands SHALL carry its
-own inner slice and count. The counts plot's axis tooltip (the counts bar and the
+own inner slice and count. The stacked counts bars SHALL keep their label-keyed merge
+of the two (a recorded difference between one widget's bars and donut). The counts
+plot's axis tooltip (the counts bar and the
 horizontal bars) SHALL keep its heading in the tooltip's own text colour: an
 axis-triggered rich text tooltip takes one text colour (BLOCKED on the charting
-library, recorded in the change's Deferred).
+library, recorded in the change's Deferred). Its marker dot, the mark's own fill, reads
+the muted neutral.
 
 #### Scenario: The band renders muted and last
 

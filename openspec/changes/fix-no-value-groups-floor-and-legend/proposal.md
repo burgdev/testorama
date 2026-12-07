@@ -41,7 +41,8 @@ the 44px floor.
   change (both buttons paint nothing until hover).
 - **The measure.** A hit area is where a tap lands. The NVG cell of
   `coarseFloor.vis.ts` stops reading the pseudo's computed inset and measures BOTH
-  controls with `elementFromPoint`: the hit box walked out from each control's centre
+  controls, and one valued head's toggle, with `elementFromPoint`: the hit box walked
+  out from each control's centre
   (the floors journey's `hitBox` sweep), and a real tap at the edge of each control's
   44 by 44 square that activates it.
 - **F6, the legend's text.** `pieLegend` prints the reserved entry's text in the muted
@@ -56,12 +57,15 @@ the 44px floor.
   the tooltip). The reserved key, the empty string, can never equal a genuine value
   (a missing and an empty value are ONE group), so a literal "no value" value and the
   reserved group are two slices, two legend entries, two counts, each toggled alone.
+  The stacked counts bars keep the landed D9's label-keyed merge: the difference is
+  recorded, not reconciled (design D7).
 - **BLOCKED: the counts plot's tooltip heading.** The counts bar and the horizontal
   bars have an axis-triggered rich text tooltip. In the vendored ECharts (6.1.0) such
   a tooltip takes ONE text colour (a series' option at most) and a formatter string
   cannot name a rich style of its own (the only registered style is the marker's, a
   dot, not a text fill). Its heading stays in the tooltip's text colour; its MARKER
-  dot takes the muted neutral (the master's ruling: in scope, P3's bar leg). Recorded
+  dot is already the muted neutral (the master's ruling: ECharts colours it from the
+  bar's muted fill; no code, the existing mark pins and the UI re-check). Recorded
   with the receipts in the design (D5), the owner's words carried: Deferred.
 - **The lesson.** One line in two lane skills (`lane-worker`, `lane-ui-reviewer`): a
   hit area is measured with `elementFromPoint` taps at the edges, never a
@@ -110,3 +114,12 @@ the 44px floor.
   tier-agnostic (as its `min-width` half already was), so the wide cell's head reaches
   the floor by construction. The pin measures the compact row at 390 (the finding's
   surface); a tablet-landscape glance rides the UI re-check, not a new cell.
+- **Queued: `fix-coarse-floor-probe-taps`.** The P16 coarse cell of
+  `coarseFloor.vis.ts` still reads a pseudo-element's computed height (`hitOf`), the
+  reading the lesson forbids, and other `.tor-hit` controls may sit under an
+  `overflow: hidden` ancestor: re-measured by `hitBox` and edge taps in that change,
+  queued in `openspec/FOLLOWUPS.md`. It comes back with the owner's words, verbatim:
+  "Fix the gaps and do all the final changes needed ..".
+- **Recorded, not reconciled: the bars and the donut of one widget** (design D7). A
+  follow-up opens only if a real value reading "no value" is ever seen in one widget's
+  two forms.
