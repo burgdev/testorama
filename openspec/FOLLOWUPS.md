@@ -12495,3 +12495,38 @@ its only differences in the two docs are the four folds. THE LESSON: the
 master's scratch files live under `$HOME/.tmp-ci/master/` from now on
 (never a bare `/tmp` name a lane may reuse). TWO LANES: C1, the no-value
 UI re-check.
+
+## The no-value UI re-check R2 (fallback): APPROVED-WITH-FOLDS; the landing preparation opened (18:07 by the clock, 2026-12-07)
+
+`add-no-value-groups` UI re-check R2 (GLM 5.3-flash: FALLBACK VERDICT,
+opus re-confirms at 20:10; the record
+`_work/briefs/ui-review-add-no-value-groups.round2.md`; its own build of
+cb25d9cf on a private port 8801): APPROVED-WITH-FOLDS: TEN OF TEN PASS,
+no third round. F1: the two-level no-value band's mark the muted neutral
+(rgb 89,100,99 light; a2afae dark), LAST, zero status pixels in its
+column, its axis label muted, its tooltip with a muted swatch; NO
+REGRESSION on the bar, pie, ring and table (the muted cell); the
+STACKED-STATUS builders keep their hues (trend green, quality red: exactly
+the folded parenthetical); a stacked counts widget WITHOUT a no-value
+band unchanged; F2: at 390 with touch both head buttons 44 x 44 with
+REAL TAPS (the toggle folds; the link narrows: the URL carries the
+empty-or-null filter, \"30 matching test runs: in 1 group\"); at 1440 the
+visuals unchanged (26 x 26 and 33 x 15; 471 of 1,296,000 pixels differ,
+all in the sidebar's build stamp); R3 SEEDED HONESTLY on a throwaway
+project (a literal \"no value\" band renders green with a green swatch
+while the reserved band mutes, whole and last; the stacked form matches
+the landed pin's documented merge); round 1's passes hold; axe at round
+1's parity (the pre-existing nav mismatch only; a table-wrap hit was a
+probe artifact on a narrow tile); NO BASELINE MOVED. THE FOLD (F4, P2, no
+fix round): the pre-existing pin `resultGrouping.spec.ts` near line 331
+still expects `branch==''` while the change landed the OR form: a STALE
+PIN (red at round 1's tree too), the code the approved law: exact
+replacement text in the record. (Two other whole-suite failures pass
+alone: flakes, out of zone.) F3 (the grouped leaf rows' tabindex,
+pre-existing) stays queued as its own change. THE LANDING PREPARATION
+sent to the fix lane: stop the reviewer's server; rebase `nvg-impl` onto
+the landed tree (three expected conflicts: `coarseFloor.vis.ts` (one
+helper, the test appended), DESIGN.md and STYLEGUIDE.md (both changes'
+hunks)); the two folds (L1's D9, F4's pin); every gate on the rebased
+tree; then the master lands by cherry-picking the rebased commits. TWO
+LANES: C1, the no-value landing preparation.
