@@ -577,6 +577,17 @@ function legendBlock(
  *  broken diamond, passed circle, skipped rect, unknown pin) */
 export const LINE_SYMBOLS = ['triangle', 'diamond', 'circle', 'rect', 'pin'] as const
 
+/** THE NO VALUE GROUP (add-no-value-groups L3, L5, D5): the engine
+ *  answers a run without a value at a level under the reserved key, the
+ *  empty string. Every print of a level value reads it "no value" (the
+ *  list's own word), in the muted text token, and its mark takes the muted
+ *  neutral, never a scheme-keyed fill and never a status hue: membership
+ *  is the label, never colour alone. */
+const NO_VALUE_KEY = ''
+const NO_VALUE_LABEL = 'no value'
+const valueLabel = (v: string): string => (v === NO_VALUE_KEY ? NO_VALUE_LABEL : v)
+const noValueColor = (): string => chartVar('--color-text-muted', '#596463')
+
 /** one plotted series of the generic model */
 interface PlotSeries {
   name: string
@@ -591,6 +602,8 @@ interface PlotBand {
   label: string
   from: number
   to: number
+  /** the no value band: its label prints muted */
+  noValue?: boolean
 }
 
 /** the model every cartesian form renders from */
@@ -599,6 +612,8 @@ interface PlotModel {
   cats: string[]
   /** what the axis labels show (the neighbour law may strip them) */
   leafLabels: string[]
+  /** the leaves whose label prints muted (the no value group), by index */
+  muted?: boolean[]
   series: PlotSeries[]
   /** the level-1 bands (two or more levels); null = a flat axis */
   bands: PlotBand[] | null
@@ -649,6 +664,16 @@ function sideLabelRoom(widthPx: number | undefined): number {
   return Math.max(56, Math.min(180, Math.round(widthPx * 0.3)))
 }
 
+/** the no value leaves' label colour: the muted token there, the chart
+ *  theme's axis colour (text-secondary) everywhere else */
+function mutedLeafColor(m: PlotModel): Record<string, unknown> {
+  const muted = m.muted
+  if (!muted?.some(Boolean)) return {}
+  const base = chartVar('--color-text-secondary', '#46514f')
+  const quiet = noValueColor()
+  return { color: (_v: unknown, i: number) => (muted[i] ? quiet : base) }
+}
+
 /** the category axis of a cartesian form: the vertical labels follow
  *  the 0/45/90 escalation and the compact law (the run-trend forms add
  *  their rich/formatter block); a y category axis (horizontal bars)
@@ -662,7 +687,7 @@ function categoryAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean,
   const leafFormatter = !run && m.leafLabels.some((l, i) => l !== m.cats[i])
     ? { formatter: (v: string, i: number) => m.leafLabels[i] ?? v }
     : {}
-  const extra = { ...(run?.rich ? { rich: run.rich } : {}), ...(run?.formatter ? { formatter: run.formatter } : leafFormatter) }
+  const extra = { ...(run?.rich ? { rich: run.rich } : {}), ...(run?.formatter ? { formatter: run.formatter } : leafFormatter), ...mutedLeafColor(m) }
   if (!horizontal) {
     const axisLabel = { ...categoryAxisLabel(run ? run.display : m.leafLabels, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)), ...extra }
     return { type: 'category', data: m.cats, axisLabel }
@@ -683,7 +708,12 @@ function categoryAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean,
 function bandAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean, leaf: Record<string, unknown>): Record<string, unknown> | null {
   if (!m.bands?.length) return null
   const centers = new Map<number, string>()
-  for (const b of m.bands) centers.set(b.from + Math.floor((b.to - b.from - 1) / 2), b.label)
+  const quietBands = new Set<number>()
+  for (const b of m.bands) {
+    const at = b.from + Math.floor((b.to - b.from - 1) / 2)
+    centers.set(at, b.label)
+    if (b.noValue) quietBands.add(at)
+  }
   const formatter = (_value: unknown, i: number) => centers.get(i) ?? ''
   const width = horizontal
     ? sideLabelRoom(ctx.widthPx)
@@ -701,7 +731,7 @@ function bandAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean, lea
       overflow: 'truncate',
       rotate: 0,
       width,
-      color: chartVar('--color-text-primary', '#15201f'),
+      color: (_v: unknown, i: number) => (quietBands.has(i) ? noValueColor() : chartVar('--color-text-primary', '#15201f')),
       fontWeight: 600,
     },
   }
@@ -931,28 +961,30 @@ function pieOption(
  *  order) and the leaf label joins the deeper levels; a flat answer is
  *  its own category. The leaf labels obey the neighbour law within
  *  their band (R4.2). */
-function bucketLeaves(buckets: CountBucket[]): { cats: string[]; bands: PlotBand[] | null; ordered: CountBucket[] } {
+function bucketLeaves(buckets: CountBucket[]): { cats: string[]; bands: PlotBand[] | null; ordered: CountBucket[]; muted: boolean[] } {
   const leveled = buckets.some((b) => Array.isArray(b.parts) && b.parts.length >= 2)
   if (!leveled) {
-    const cats = buckets.map((b) => b.key)
-    return { cats, bands: null, ordered: buckets }
+    const cats = buckets.map((b) => valueLabel(b.key))
+    return { cats, bands: null, ordered: buckets, muted: buckets.map((b) => b.key === NO_VALUE_KEY) }
   }
   const parts = buckets.map((b) => (Array.isArray(b.parts) && b.parts.length >= 2 ? b.parts : b.key.split(' · ')))
   const order: string[] = []
   for (const p of parts) if (!order.includes(p[0]!)) order.push(p[0]!)
   const ordered: CountBucket[] = []
   const cats: string[] = []
+  const muted: boolean[] = []
   const bands: PlotBand[] = []
   for (const band of order) {
     const from = cats.length
     parts.forEach((p, i) => {
       if (p[0] !== band) return
       ordered.push(buckets[i]!)
-      cats.push(p.slice(1).join(' · '))
+      cats.push(p.slice(1).map(valueLabel).join(' · '))
+      muted.push(p[p.length - 1] === NO_VALUE_KEY)
     })
-    if (cats.length > from) bands.push({ label: band, from, to: cats.length })
+    if (cats.length > from) bands.push({ label: valueLabel(band), from, to: cats.length, ...(band === NO_VALUE_KEY ? { noValue: true } : {}) })
   }
-  return { cats, bands, ordered }
+  return { cats, bands, ordered, muted }
 }
 
 /** the leaf labels with the neighbour law applied inside each band */
@@ -1031,11 +1063,12 @@ export function isGroupedWidgetData(d: unknown): d is CountsBarData {
  *  nests (design 1): bands in level 1's order, the deeper labels inside
  *  their band. */
 export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) {
-  const { cats, bands, ordered } = bucketLeaves(data.buckets ?? [])
+  const { cats, bands, ordered, muted } = bucketLeaves(data.buckets ?? [])
   return renderPlot(
     {
       cats,
       leafLabels: leafLabels(cats, bands),
+      muted,
       series: STACK_STATUSES.map((s) => ({ name: s, color: statusColor(s), values: ordered.map((b) => b.counts?.[s] ?? 0) })),
       bands,
       stack: 'verdicts',
@@ -1049,11 +1082,12 @@ export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) 
 /** grouped quality-stack: known/new/flaky summed per group value —
  *  the same three-column stack, the group axis underneath. */
 export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}) {
-  const { cats, bands, ordered } = bucketLeaves(data.buckets ?? [])
+  const { cats, bands, ordered, muted } = bucketLeaves(data.buckets ?? [])
   return renderPlot(
     {
       cats,
       leafLabels: leafLabels(cats, bands),
+      muted,
       series: QUALITY_FIELDS.map((f) => ({ name: f.name, color: f.color, values: ordered.map((b) => b.counts?.[f.key] ?? 0) })),
       bands,
       stack: 'quality',
@@ -1073,9 +1107,9 @@ export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
   const pal = categorical(ctx)
   const form = ctx.form ?? 'donut'
   if (form === 'horizontal-bars') {
-    const { cats, bands, ordered } = bucketLeaves(buckets)
+    const { cats, bands, ordered, muted } = bucketLeaves(buckets)
     return renderPlot(
-      { cats, leafLabels: leafLabels(cats, bands), series: [{ name: 'test runs', color: pal[0]!, values: ordered.map((b) => b.testRuns ?? 0) }], bands, stack: '' },
+      { cats, leafLabels: leafLabels(cats, bands), muted, series: [{ name: 'test runs', color: pal[0]!, values: ordered.map((b) => b.testRuns ?? 0), colors: leafColors(ordered, pal[0]!) }], bands, stack: '' },
       form,
       ctx,
       { links: false },
@@ -1104,7 +1138,7 @@ function leveledPieOption(
   const { bands, ordered } = bucketLeaves(buckets)
   if (!bands) {
     return pieOption(
-      buckets.map((b, i) => ({ name: b.key, value: valueOf(b), color: pal[i % pal.length]! })),
+      buckets.map((b, i) => ({ name: valueLabel(b.key), value: valueOf(b), color: b.key === NO_VALUE_KEY ? noValueColor() : pal[i % pal.length]! })),
       opts,
       ctx,
     )
@@ -1113,17 +1147,23 @@ function leveledPieOption(
   const seen = new Map<number, number>()
   const outer = ordered.map((b) => {
     const p = b.parts && b.parts.length >= 2 ? b.parts : b.key.split(' · ')
-    const bi = bandOf.get(p[0] ?? '') ?? 0
+    const bi = bandOf.get(valueLabel(p[0] ?? '')) ?? 0
     const n = seen.get(bi) ?? 0
     seen.set(bi, n + 1)
     // a leaf carries its band and its own label beside its name: the
     // tooltip names the path (the legend lists the bands alone)
-    return { name: b.key, value: valueOf(b), band: p[0], leaf: p.slice(1).join(' · '), itemStyle: { color: pal[bi % pal.length]!, opacity: RING_SHADES[n % RING_SHADES.length]! } }
+    return {
+      name: p.map(valueLabel).join(' · '),
+      value: valueOf(b),
+      band: valueLabel(p[0] ?? ''),
+      leaf: p.slice(1).map(valueLabel).join(' · '),
+      itemStyle: { color: p[0] === NO_VALUE_KEY ? noValueColor() : pal[bi % pal.length]!, opacity: RING_SHADES[n % RING_SHADES.length]! },
+    }
   })
   const inner = bands.map((b, i) => ({
     name: b.label,
-    value: ordered.filter((x) => x.parts?.[0] === b.label).reduce((a, x) => a + valueOf(x), 0),
-    itemStyle: { color: pal[i % pal.length]! },
+    value: ordered.filter((x) => valueLabel(x.parts?.[0] ?? '') === b.label).reduce((a, x) => a + valueOf(x), 0),
+    itemStyle: { color: b.noValue ? noValueColor() : pal[i % pal.length]! },
   }))
   const ring = (radius: [string, string], data: unknown[], id: string): BuiltSeries =>
     ({
@@ -1177,15 +1217,23 @@ export function verdictPieOption(run: LatestRun, _ctx: ChartContext = {}) {
   )
 }
 
+/** a flat series' per-point colours: the no value bucket's mark takes the
+ *  muted neutral, every other point the series colour (D5) */
+function leafColors(ordered: CountBucket[], color: string): string[] | undefined {
+  if (!ordered.some((b) => b.key === NO_VALUE_KEY)) return undefined
+  return ordered.map((b) => (b.key === NO_VALUE_KEY ? noValueColor() : color))
+}
+
 /** the counts bar's model: flat, one series; under levels (parts) level
  *  1 is the category and level 2 (level 3 joined) the SERIES — stacked
  *  bars in categorical hues (design 1) */
 function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
   const valueKey = data.source === 'results' ? 'results' : 'testRuns'
   const buckets = data.buckets ?? []
-  const { cats, bands, ordered } = bucketLeaves(buckets)
+  const { cats, bands, ordered, muted } = bucketLeaves(buckets)
   if (!bands) {
-    return { cats, leafLabels: neighbourLabels(cats), series: [{ name: valueKey === 'results' ? 'results' : 'test runs', color: categorical(ctx)[0]!, values: ordered.map((b) => b[valueKey] ?? 0) }], bands: null, stack: '' }
+    const color = categorical(ctx)[0]!
+    return { cats, leafLabels: neighbourLabels(cats), muted, series: [{ name: valueKey === 'results' ? 'results' : 'test runs', color, values: ordered.map((b) => b[valueKey] ?? 0), colors: leafColors(ordered, color) }], bands: null, stack: '' }
   }
   // level 1 = the category, the deeper levels = the series
   const pal = categorical(ctx)
@@ -1194,8 +1242,8 @@ function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
   const cells = new Map<string, number>()
   for (const b of ordered) {
     const p = b.parts ?? b.key.split(' · ')
-    const c = p[0]!
-    const s = p.slice(1).join(' · ')
+    const c = valueLabel(p[0]!)
+    const s = p.slice(1).map(valueLabel).join(' · ')
     if (!level1.includes(c)) level1.push(c)
     if (!names.includes(s)) names.push(s)
     const k = `${c}\u0000${s}`
@@ -1204,7 +1252,8 @@ function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
   return {
     cats: level1,
     leafLabels: neighbourLabels(level1),
-    series: names.map((s, i) => ({ name: s, color: pal[i % pal.length]!, values: level1.map((c) => cells.get(`${c}\u0000${s}`) ?? 0) })),
+    muted: level1.map((c) => c === NO_VALUE_LABEL),
+    series: names.map((s, i) => ({ name: s, color: s === NO_VALUE_LABEL ? noValueColor() : pal[i % pal.length]!, values: level1.map((c) => cells.get(`${c}\u0000${s}`) ?? 0) })),
     bands: null,
     stack: 'counts',
   }
@@ -1296,6 +1345,9 @@ export interface WidgetTableRow {
   testrunId?: string
   /** the first cell's title (the run's full id — the ULID display law) */
   cellTitle?: string
+  /** the cells that print muted: the no value group's key cell
+   *  (add-no-value-groups L5; the renderer reads it) */
+  mutedCells?: number[]
 }
 
 export interface WidgetTableModel {
@@ -1436,13 +1488,19 @@ function bucketTable(
   const count = (b: CountBucket): number => b[valueKey] ?? 0
   const partsOf = (b: CountBucket): string[] => (leveled ? (b.parts ?? b.key.split(' · ')) : [b.key])
   const keyCellsOf = (b: CountBucket): string[] => {
-    const parts = partsOf(b)
-    return compactKey ? [parts[parts.length - 1] ?? b.key] : parts
+    const parts = partsOf(b).map(valueLabel)
+    return compactKey ? [parts[parts.length - 1] ?? valueLabel(b.key)] : parts
+  }
+  /** the key cells that are the no value group (muted, never colour alone: the cell reads "no value") */
+  const mutedOf = (b: CountBucket): { mutedCells?: number[] } => {
+    const raw = compactKey ? [partsOf(b)[partsOf(b).length - 1] ?? b.key] : partsOf(b)
+    const cells = raw.flatMap((v, i) => (v === NO_VALUE_KEY ? [i] : []))
+    return cells.length ? { mutedCells: cells } : {}
   }
   /** the compact key cell's title: the row's whole path (no key at the
    *  wide tiers: a row's title stays the caller's to set) */
   const keyTitle = (b: CountBucket): { cellTitle?: string } => {
-    const title = compactKey ? partsOf(b).join(' › ') : ''
+    const title = compactKey ? partsOf(b).map(valueLabel).join(' › ') : ''
     return title ? { cellTitle: title } : {}
   }
   if (kind === 'verdict' || kind === 'quality') {
@@ -1463,7 +1521,7 @@ function bucketTable(
         const rate = quality
           ? pct(c.newFails ?? 0, (c.knownFails ?? 0) + (c.newFails ?? 0) + (c.flaky ?? 0))
           : pct(c.passed ?? 0, c.total ?? 0)
-        return { cells: [...keyCellsOf(b), ...cells, num(count(b)), rate], ...keyTitle(b) }
+        return { cells: [...keyCellsOf(b), ...cells, num(count(b)), rate], ...keyTitle(b), ...mutedOf(b) }
       }),
     }
   }
@@ -1485,6 +1543,7 @@ function bucketTable(
           pct(count(b), sum),
         ],
         ...keyTitle(b),
+        ...mutedOf(b),
       }
     }),
   }

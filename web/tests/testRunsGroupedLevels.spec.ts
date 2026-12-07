@@ -401,3 +401,35 @@ describe('the label’s whole-word cut', () => {
     w.unmount()
   })
 })
+
+// add-no-value-groups: the no value group rides the engine's order and the
+// reserved key (the empty string) — the head reads "no value", the key stays
+// raw on data-group and the test ids, the group stays LAST at every level.
+describe('the no value group — the reserved key, last at every level', () => {
+  const platform: TestRunGroup[] = [
+    { group: { PLATFORM: 'linux' }, testruns: 2, counters: counts(2, 0), successRatio: 1 },
+    { group: { PLATFORM: 'mac' }, testruns: 1, counters: counts(1, 0), successRatio: 1 },
+    { group: { PLATFORM: '' }, testruns: 4, counters: counts(4, 0), successRatio: 1 },
+  ]
+  const levels: TestRunGroup[] = [
+    { group: { PLATFORM: 'linux', verdict: 'passed' }, testruns: 2, counters: counts(2, 0), successRatio: 1 },
+    { group: { PLATFORM: 'linux', verdict: '' }, testruns: 5, counters: counts(5, 0), successRatio: 1 },
+    { group: { PLATFORM: '', verdict: 'passed' }, testruns: 4, counters: counts(4, 0), successRatio: 1 },
+  ]
+
+  it('the head reads "no value", sits last whatever its count, and the key stays raw', async () => {
+    world({ PLATFORM: platform }, () => 4)
+    const w = await mountReal({ group_by: 'PLATFORM' })
+    const heads = w.findAll('.ghead[data-level="1"]')
+    expect(heads.map((h) => h.find('.gval').text())).toEqual(['linux', 'mac', 'no value'])
+    expect(heads.map((h) => h.attributes('data-group'))).toEqual(['linux', 'mac', ''])
+    w.unmount()
+  })
+
+  it('under levels the no value leaf is the last child of its band, and its band is last', () => {
+    const tree = buildGroupTree(levels, ['PLATFORM', 'verdict'])
+    expect(tree.map((n) => n.value)).toEqual(['linux', ''])
+    expect(tree[0]!.children.map((n) => n.value)).toEqual(['passed', ''])
+    expect(tree[0]!.testruns).toBe(7)
+  })
+})

@@ -67,11 +67,14 @@ const WidgetRenderer = (await import('@/components/dashboards/WidgetRenderer.vue
 const { VChart: VChartStub } = await import('@/lib/echartsCore')
 const {
   countsBarOption,
+  groupedPieOption,
+  groupedTrendOption,
   metricLineOption,
   qualityStackOption,
   verdictPieOption,
   verdictTrendOption,
   widgetRunLinks,
+  widgetTable,
 } = await import('@/lib/dashboardCharts')
 import type { Widget, WidgetDataResult } from '@/api/types'
 
@@ -257,5 +260,66 @@ describe('WidgetRenderer — clicking a plotted point opens its run report', () 
     const w = mountWidget(widget('verdict-trend'), r, { project: 'demo' })
     expect(w.find('[data-testid="widget-runlinks-w1"]').exists()).toBe(false)
     w.unmount()
+  })
+})
+
+// ── add-no-value-groups: the no value bucket prints "no value", muted ─────
+
+describe('the no value bucket (the reserved key is the empty string)', () => {
+  const MUTED = '#596463' // the muted neutral (the mock's chartVar answers the fallback)
+  const SECONDARY = '#46514f'
+  const flat = { source: 'testRuns', groupBy: 'PLATFORM', buckets: [{ key: 'linux', testRuns: 5 }, { key: '', testRuns: 3 }] } as never
+  type Axis = { data: string[]; axisLabel: { color?: (v: unknown, i: number) => string; formatter?: (v: unknown, i: number) => string } }
+
+  it('the axis names the bucket "no value" and the label is muted, the valued label is not', () => {
+    const opt = countsBarOption(flat) as unknown as { xAxis: Axis }
+    expect(opt.xAxis.data).toEqual(['linux', 'no value'])
+    expect(opt.xAxis.axisLabel.color?.('no value', 1)).toBe(MUTED)
+    expect(opt.xAxis.axisLabel.color?.('linux', 0)).toBe(SECONDARY)
+  })
+
+  it('the mark takes the muted neutral, the valued bar keeps the scheme colour', () => {
+    const opt = countsBarOption(flat)
+    const data = (opt.series[0] as { data: { itemStyle: { color?: string } }[] }).data
+    expect(data[1]!.itemStyle.color).toBe(MUTED)
+    expect(data[0]!.itemStyle.color).not.toBe(MUTED)
+  })
+
+  it('a window without a valueless run renders unchanged: no muted colour, no per-point colours', () => {
+    const opt = countsBarOption({ source: 'testRuns', buckets: [{ key: 'linux', testRuns: 5 }] } as never) as unknown as { xAxis: Axis; series: { data: { itemStyle: { color?: string } }[] }[] }
+    expect(opt.xAxis.axisLabel.color).toBeUndefined()
+    expect(opt.series[0]!.data[0]!.itemStyle.color).toBeUndefined()
+  })
+
+  it('under levels the no value band is the last band, labelled and muted; a leaf reads "no value"', () => {
+    const buckets = [
+      { key: 'linux · x', parts: ['linux', 'x'], testRuns: 4, counts: { passed: 4, total: 4 } },
+      { key: 'linux · ', parts: ['linux', ''], testRuns: 2, counts: { passed: 2, total: 2 } },
+      { key: ' · ', parts: ['', ''], testRuns: 1, counts: { passed: 1, total: 1 } },
+    ]
+    const opt = groupedTrendOption({ source: 'testRuns', groupBy: 'PLATFORM,env.os', buckets } as never) as unknown as { xAxis: Axis[] }
+    const [leaf, band] = opt.xAxis as [Axis, Axis]
+    expect(leaf.data).toEqual(['x', 'no value', 'no value'])
+    expect(leaf.axisLabel.color?.('', 1)).toBe(MUTED)
+    expect(leaf.axisLabel.color?.('', 0)).toBe(SECONDARY)
+    // band centres: linux spans [0,2) → centre 0; the no value band [2,3) → 2
+    expect(band.axisLabel.formatter?.('', 0)).toBe('linux')
+    expect(band.axisLabel.formatter?.('', 2)).toBe('no value')
+    expect(band.axisLabel.color?.('', 2)).toBe(MUTED)
+    expect(band.axisLabel.color?.('', 0)).not.toBe(MUTED)
+  })
+
+  it('the pie legend and slice read "no value" in the muted neutral', () => {
+    const opt = groupedPieOption(flat) as unknown as { legend: { data: { name: string }[] }; series: { data: { name: string; itemStyle: { color: string } }[] }[] }
+    expect(opt.legend.data.map((d) => d.name)).toEqual(['linux', 'no value'])
+    expect(opt.series[0]!.data[1]!.itemStyle.color).toBe(MUTED)
+    expect(opt.series[0]!.data[0]!.itemStyle.color).not.toBe(MUTED)
+  })
+
+  it('the table form prints the key cell "no value" and flags it muted', () => {
+    const table = widgetTable('counts-bar', flat)!
+    expect(table.rows.map((r) => r.cells[0])).toEqual(['linux', 'no value'])
+    expect(table.rows[0]!.mutedCells).toBeUndefined()
+    expect(table.rows[1]!.mutedCells).toEqual([0])
   })
 })
