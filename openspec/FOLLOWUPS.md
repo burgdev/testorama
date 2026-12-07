@@ -14095,3 +14095,55 @@ NVG cell are in flight in all three); an item needing more than a few
 lines returns as its own change. In flight (four): C1, C2, the
 fix-forward, fix-a11y-leftovers. FOUR LANES: C1's fix round 2, C2's fix
 round, the fix-forward's UI pre-review, this spec.
+
+## A JOURNEY RED ON THE LANDED TREE: nav.e2e's two stale legs from C3; the a11y bundle's spec drafted (00:05 by the clock, 2026-12-07)
+
+THE MASTER'S CHECK (C1's lane returned \"the nav.e2e DOT-badge failure on a
+fresh seed: C3's zone\"): `web/tests/journey/nav.e2e.ts` run by the recipe
+on the LANDED tree cd52e10a (a fresh clone, a private port 8881): 2
+FAILED, 24 passed. (a) `nav badges G6: a new run badges Test runs,
+visiting clears it`: expects the side nav link's `aria-label` to match
+`/^Test runs, \\d+ new test runs?$/`: the landed name since
+fix-a11y-floors-and-popovers is \"Test runs 1: 1 new test run\" (the name
+carries the badge's SHOWN forms for axe; the words-only form moved to the
+TITLE). (b) `nav at 390px: the bottom bar is the primary nav (D1), DOT
+badges on its tabs, and a TAP pins the info popover in the More sheet`:
+the title and its assertions still speak of DOT badges: the owner's
+report removed them (one badge, two numbers in the lanes' colours, no
+icons). THE CAUSE: C3's landing ran its own nav cell (a11y.vis.ts) and
+the four key views, not this journey: THE JOURNEY BATTERY IS NOT IN THE
+LANE GATES (it runs in the quiet window: it would have red there). THE
+PRODUCT IS RIGHT; THE PINS ARE STALE. THE FIX'S VEHICLE: the a11y bundle
+(item 5: test mechanics only; the two legs to the landed grammar), which
+lands last; until then the journey battery carries these two known reds.
+A LESSON for the lane skills: a change that alters a surface's accessible
+name or badge form updates EVERY journey that asserts it (grep the
+journeys for the old grammar at the landing's committed-tree check).
+`fix-a11y-leftovers` SPEC DRAFTED (GLM-5.4: the routine tier; uncommitted
+in the worktree): (1) A CORRECTION to the ledger's wording: the navs are
+NOT unnamed: every `<nav>` carries an `aria-label`; the axe
+`landmark-unique` pair is TWO LANDMARKS WITH THE SAME NAME \"Breadcrumb\":
+the shell's trail (`App.vue`'s `nav.crumbs`) and the defect detail's
+crumb row (`DefectHeader.vue`'s `nav.dhead-crumb`: C1's file: the bundle
+lands after C1): the fix ONE attribute: \"Defect location\"; (2) the group
+toggles' `aria-controls`: `TestRunGroupedList.vue` alone (both tiers'
+`ghead-toggle` name `grows-${node.key}`, no such id): the registry is
+already truthful (`RegistryLane.vue`'s `groupControls`): the truthful
+form taken from it (`rowDomId` = `grows-<raw key>-<run id>` on each
+rendered row; `rowControls` listing them iff the group is open): the raw
+key in every id keeps the archived P12 clause true by construction; (3)
+the percent tooltip's two paths (`renderPlot`'s line prints \"9.167 test
+runs\" under a percent source; a trend's default axis tooltip prints the
+raw float): `shareText(v)` = one decimal plus \"%\" (the pie tooltip's own
+expression), `plotTooltip(unit, percent)`, the trend's `valueFormatter`
+(a receipt in the vendored 6.1.0); a ruling recorded (Allure prints the
+count beside the share; ours the share alone); (4) the P16 cell's probe
+(`coarseFloor.vis.ts`: `hitOf` replaced in `floorOf`, the tree rows and
+`tapPoint` by a per-element sweep; taps one pixel inside the swept edge;
+a runtime-clip self-check: about fifty lines): THE RISK STATED: the sweep
+will read short where a later sibling's band overlaps (base.css: DOM order
+wins): a shortfall found is a finding returned to the master with its
+numbers: never a loosened cell. NOTHING RETURNED AS TOO LARGE UP FRONT.
+ITEM 5 ADDED BY THE MASTER (the nav.e2e legs). OPEN NEXT: the spec's
+pre-review (GLM-5.4), the opus gate at 01:10. FOUR LANES: C1's re-check,
+C2's fix round, the fix-forward's UI pre-review, the spec's item 5.
