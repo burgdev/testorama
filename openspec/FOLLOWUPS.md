@@ -14378,3 +14378,43 @@ C2, beside the a11y bundle. OPENED: its pre-review on GLM-5.4, with THE
 VEHICLE QUESTION first (keep as a small change, or fold its two pins
 into the a11y bundle and drop the change: the reviewer rules with its
 reason). FOUR LANES: C1's folds, C2's re-check, the a11y fix round, this.
+
+## The a11y bundle's fix round landed: the report head's floors ride in as the sixth item; round 2 opened (00:50 by the clock, 2026-12-07)
+
+`fix-a11y-leftovers` FIX ROUND (the same GLM-5.4 lane): all eight applied;
+LANDED by the master `27c7a49c` (705 lines in all; the design exactly
+150; valid; the vocabulary gate 0; typos at the recorded count). THE
+SCRATCH PROBE RAN FIRST (the clone `~/.tmp-ci/a11l-probe` at f33e0d16 on
+the landed tree's own `web/dist`, a private server on 8861, stopped; the
+scripts `a11l-probe.vis.ts`, `a11l-geo.vis.ts`, `a11l-verbs.vis.ts`; the
+table, the JSON and five screenshots under `.journey/a11l-probe/`): AT
+390 WITH TOUCH, THE P16 TABLE'S 34 CONTROLS: 28 PASS, 6 SHORT, ALL IN THE
+REPORT HEAD: the status chips `total`, `failed`, `passed` and `skipped`
+(54 x 26 boxes) SWEPT 33 TALL (23 up, 9 down: the later-sibling Arrange
+cluster starts its band 11 px inside theirs); `broken` (47 x 26) swept 42
+(the Group and Sort seam); the milestone control (176 x 22) swept 34
+(clipped above by `.rp-titleblock`'s `overflow: hidden`). Passing: the
+Milestones' three 44; the Cases chips 45; the board's More and Filter 44;
+the shell crumb 45 x 44; the Zen and Report menus 45 x 44; the run
+switcher 45; ten tree rows 44; the traceback's four 45; the Arrange
+buttons 45; the back and Overview verbs 45. `nearest` and centred scroll
+identical on every control. THE ITEM-6 RULING: RIDES IN: two rules in
+`TestRunReportView.vue` under `(pointer: coarse)` (the Arrange cluster
+parts from the chips by 11 px more; the title block hosts the milestone
+control's band with 12 px of top padding): few lines, one file, C1's
+zone only until C1 lands; the compact report head grows 23 px on a
+coarse pointer; fine pointers and every committed baseline stay. THE
+EDITS: F1 the encoding rule (the reserved key verbatim; every other key
+`encodeURIComponent`ed) with the space-bearing scenario and the fourth
+mutant; F2 the probe's numbers in the proposal and the item-6 section
+(pin P6: each rule removed reds 33 and 42, and 34); F3 the floor block's
+\"byte-identical\" and the Defects-baseline exception restored; F4 the
+journey requirement framed on behaviour (\"A nav item's badge reads one
+grammar on every nav surface\"); F5 the zones current (C1's hunks named by
+symbol: the crumb row fifty lines above C1's nearest); F6 the citation
+reworded to a ruling; F7 the centred scroll (both ways identical, on
+record); F8 P12's archived sentence noted. THE PINS NOW KILLABLE: P1
+(two mutants), P2 (four), P3 (two), P4 (`hitOf` restored), P5 (three),
+P6 (new). OPENED: round 2 on GLM-5.4 (THE FALLBACK for the opus tier; a
+fresh context; opus re-confirms at 01:10). FOUR LANES: C1's folds, C2's
+re-check, the tooltip pin's pre-review, this.
