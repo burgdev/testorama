@@ -1086,8 +1086,9 @@ slice's path SHALL be translated to the svg's centre, the same point the
 reveal sweep's circle and the empty ring are drawn about. The element
 that references the reveal mask SHALL carry no transform of its own. For
 any verdict mix the painted slices SHALL tile the full circle once,
-clockwise from 12 o'clock, smallest count first, separated by the
-oracle's pad alone. A status with a zero count SHALL paint no slice and
+clockwise from 12 o'clock, smallest count first and, among equal
+counts, in the oracle's status order (failed, broken, passed, skipped,
+unknown), separated by the oracle's pad alone. A status with a zero count SHALL paint no slice and
 SHALL leave neither a sliver nor an extra separation between its
 neighbours. A mix with exactly one non-zero status SHALL paint one
 seam-less full ring. A mix with no results SHALL paint the neutral empty
@@ -1107,6 +1108,14 @@ SHALL land complete on the first frame after mount.
   12 o'clock tile the full circle; no part of the ring falls outside the
   svg's box
 
+#### Scenario: A tie across passed follows the oracle's order
+
+- **WHEN** the ring is mounted with passed 3, failed 3, broken 1 and
+  skipped 0, at rest
+- **THEN** three slices paint, in order from 12 o'clock clockwise:
+  broken, failed, passed: failed takes the middle span and passed the
+  last, as the vendored Awesome report's own ring lays the same counts;
+  each slice's path string equals the oracle's for its status
 #### Scenario: A zero segment leaves no sliver
 
 - **WHEN** the ring is mounted with passed 3, failed 1, broken 0 and
@@ -1143,4 +1152,29 @@ SHALL land complete on the first frame after mount.
 - **THEN** the first painted frame after mount shows the complete ring,
   with no draw sweep; with no preference the sweep draws once over the
   draw token and completes
+
+### Requirement: The ring's accessible sentence names every painted count
+
+A caller's sentence for the summary ring's accessible name SHALL name,
+with its count, every status the ring paints, so that the counts it
+names sum to the population the ring summarizes. The case overview's
+Case health ring SHALL name the unknown count whenever the loaded
+window carries cases of unknown status; a window with no such cases
+SHALL carry no unknown clause (its sentence names passed, failed,
+broken and skipped, as today). The run overview's Run totals sentence
+SHALL name every status its ring is passed.
+
+#### Scenario: A window with cases of unknown status
+
+- **WHEN** the case overview is mounted over a loaded window of N cases
+  of which k carry no known status (unknown), k greater than zero
+- **THEN** the ring's accessible name carries `k unknown` beside the
+  passed, failed, broken and skipped counts, each with its count, and
+  the counts it names sum to N, the window's size
+
+#### Scenario: A window with no unknown cases
+
+- **WHEN** every case in the loaded window carries a known status
+- **THEN** the ring's accessible name is the sentence the case overview
+  carries today: the four counts and no unknown clause
 

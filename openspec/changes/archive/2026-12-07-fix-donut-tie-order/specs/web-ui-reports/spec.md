@@ -14,15 +14,15 @@ that references the reveal mask SHALL carry no transform of its own. For
 any verdict mix the painted slices SHALL tile the full circle once,
 clockwise from 12 o'clock, smallest count first and, among equal
 counts, in the oracle's status order (failed, broken, passed, skipped,
-unknown), separated by the
-oracle's pad alone. A status with a zero count SHALL paint no slice and
+unknown), separated by the oracle's pad alone. A status with a zero count SHALL paint no slice and
 SHALL leave neither a sliver nor an extra separation between its
 neighbours. A mix with exactly one non-zero status SHALL paint one
 seam-less full ring. A mix with no results SHALL paint the neutral empty
 ring and no slice. The reveal mask SHALL be complete at rest (its sweep
 dash no shorter than the sweep circle's circumference, its rest offset
-zero), and under `prefers-reduced-motion: reduce` the ring SHALL land
-complete on the first frame after mount.
+zero) and its region SHALL be the whole svg box in user units wherever
+the ring is drawn; and under `prefers-reduced-motion: reduce` the ring
+SHALL land complete on the first frame after mount.
 
 #### Scenario: The 6 / 2 / 1 / 1 run paints four slices about the centre
 
@@ -42,7 +42,6 @@ complete on the first frame after mount.
   broken, failed, passed: failed takes the middle span and passed the
   last, as the vendored Awesome report's own ring lays the same counts;
   each slice's path string equals the oracle's for its status
-
 #### Scenario: A zero segment leaves no sliver
 
 - **WHEN** the ring is mounted with passed 3, failed 1, broken 0 and
@@ -68,6 +67,10 @@ complete on the first frame after mount.
 - **THEN** the sweep's dash array is at least the sweep circle's
   circumference and its dash offset is zero, so the mask hides no part
   of the ring; removing the mask changes no painted pixel
+- **AND** the mask's units are `userSpaceOnUse` and its region spans the
+  whole svg box: x and y at the box's origin, its width and height the
+  box's side, so a region cut in any direction would hide that part of
+  the ring
 
 #### Scenario: Reduced motion lands complete on the first frame
 
@@ -75,6 +78,7 @@ complete on the first frame after mount.
 - **THEN** the first painted frame after mount shows the complete ring,
   with no draw sweep; with no preference the sweep draws once over the
   draw token and completes
+
 
 ## ADDED Requirements
 
