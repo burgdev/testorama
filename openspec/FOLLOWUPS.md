@@ -13872,3 +13872,46 @@ harness's PG version; two mutants; the spec true to the code). THE TIERS
 at 01:10: sonnet's code re-check and OPUS's SECURITY re-check; then the
 landing. SIX LANES (the cap): C1's fix round 2, C2's two pre-reviews,
 the fix-forward's two pre-reviews, this.
+
+## C2's code pre-review (routine tier): FIX-FIRST on two HIGH; the fix round opened (22:59 by the clock, 2026-12-07)
+
+`improve-dashboards-2` CODE PRE-REVIEW (GLM-5.4: the routine tier, an
+early catch; sonnet is the gate at 01:10; the record
+`_work/briefs/code-review-improve-dashboards-2.prereview-glm54.md`; its
+own clone at 5557f84b): FIX-FIRST: 2 HIGH, 2 MEDIUM, 1 LOW-MEDIUM, 1 LOW,
+4 INFO, 6 verbatim-trivial folds. F1 (HIGH): THE ZEN STRIP RESERVES
+NOTHING FOR THE PILL (`useZenPillReserve` has one reader, the bar):
+measured with SEVEN boards: the More trigger sits UNDER the pill at 1024,
+1150 and 1280 (unclickable at its centre: `tor-zen-exit` intercepts) and
+a tab under it at 700 and 900; the spec (R1.4), DESIGN.md and
+`TorZenPill.md` all say BOTH rows reserve; the lane's zen sheet had ONE
+board. F2 (HIGH): the report's Run-overview trend is RECOLOURED through
+the shared `verdictTrendOption`, unrecorded (\"Not touched: the report\"),
+and its two baselines were re-taken in the change (silencing the gate).
+F3 (MEDIUM, trivial): the tree-wide vocabulary gate EXITS 1 at HEAD
+(`capture-idb2-sheets.mjs:53`). F4 and F5 (MEDIUM): pins 7 and 11 do not
+red: FIVE MUTANTS SURVIVE (zen's More dot, cadence, fullscreen, the right
+cluster; the bar's reserve removed); PIN 11's JOURNEY HALF WAS NEVER
+WRITTEN: the pin that would have caught F1. F6 (LOW-MEDIUM): the compact
+measure reserves the More trigger TWICE (three chips fit, two render at
+390). THE REBASE RESOLUTIONS SOUND (the lane's delta line-identical
+across the rebase for 18 of 20 files incl. `dashboardCharts.ts`; the
+`:not(.novalue)` guards lawful and owed by this change; two merge
+artifacts a trivial fold). GATES RE-RUN: 25 spec files green on the tip
+(`torGroupLevels` 6 red = exactly C1's sentence-case pins, 29 of 29 with
+the kept-aside patch); the law specs green; the build clean; the token
+lint OK; the change's 30 files 0 lint errors; the palette's four laws
+re-derived exactly; SEVENTEEN MUTANTS: 12 red, 5 survive (the six named
+ones red, two through real mutant builds at `dashboards.e2e.ts:252` and
+`ds-shell-zen.e2e.ts:96`); the journeys 5 of 5 on its build. ALSO
+NOTED: the report cells were already red on the base tree (C3's badge) and
+carry a wall-clock; task 0.3's zone-map buckets not in the change. THE
+MASTER'S RULING on F2: the report's trend recolouring IS the owner's Q5
+ruling (one scheme-keyed palette law for every chart-status surface):
+RECORDED in the spec with the two baselines named; no revert. THE FIX
+ROUND opened on flash (a fresh lane: the strip's reserve through the
+hook; a seven-board zen sheet; pin 11's journey half; the five surviving
+mutants killed; the compact measure; the vocabulary allowlist line; the
+folds; the zone-map buckets); the UI pre-review's findings to be steered
+in. SIX LANES (the cap): C1's fix round 2, C2's fix round and UI
+pre-review, the fix-forward's two pre-reviews, the label-leaf spot check.
