@@ -9848,3 +9848,33 @@ among its files: the project's Vue-aware checker covers that exact file;
 the lens's plain TypeScript server misreads the component's props: the
 twelve lines are false positives, marked by identity under both capture
 wordings. THREE LANES.
+
+## The donut tie-order implemented; code and UI reviews opened in parallel (01:13 by the box clock, 2026-12-07)
+
+`fix-donut-tie-order` implementation (fallback GLM lane 1eef7b8f): branch
+`lane/fix-donut-tie-order` in `~/.tmp-ci/donut-tie-order`, HEAD `d896cf2d`
+over 0742973f (six files). RED FIRST on the tip: 11 failed, 83 passed (P5:
+failed reads the passed position's string; P6: ours passed-first against
+the bundle's `bA`; P7 at k greater than 0; P2's strings and order lines on
+exactly the four tied rows, the demo prefixes green); GREEN 94 of 94 on
+the fix. FOUR MUTANTS red once each, restored (M1 passed-first: P5, P2,
+P6; M2 broken and skipped swapped: P2 on 6/2/1/1; M3 the clause dropped:
+P7; M4 unconditional at k = 0: P7). P6 reads the bundle's `bA` getter
+through `const r=[...]` to the ring's `filter`/`map`. GATES: the slice 191
+passed, one skip by design; web lint 0 errors; token-lint, vocabulary,
+quarantine OK; `dev lint` 0. EVIDENCE: `~/.tmp-ci/donut-tie-logs/evidence/`
+(run `run_01M96VTEH0DH14RF49V2V8T74W`, a 3/3/1 crossing tie through the
+demo seed's wire, hidden after shooting): BEFORE ours broken-passed-failed
+against Awesome's broken-failed-passed, DIFFER four times; AFTER EQUAL
+strings and order four times; the Cases window 28 of 49 named with "21
+unknown". FLAGS: `dev visual` not green, none of it this change's (the
+tip stashed reds the same four cells: the runs seed drift, the 60 fps
+probe on a busy box, the styleguide's missing Card baseline and its 390
+cell; the twelve key cells run one by one on both builds: the ring cells
+pass against the committed baselines on both; no refresh; task 3.1
+unticked with the record); `dev check` whole the master's; the vendored
+report boots scrolled 75 px at 390 (its ring under the top bar: a parity
+note for the full review); the CHANGELOG line the master's (the lane
+suggests one); the zone map's orphan (`useGroupingRecent.ts`) named again.
+OPENED (A10): the code review and the UI review, both fallback. The
+implementer parked. FOUR LANES.
