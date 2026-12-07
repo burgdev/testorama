@@ -13630,3 +13630,56 @@ THE TIERS at 01:10 (sonnet code, opus UI). SIX LANES (the cap): C1's
 final code and UI reviews, the label-leaf pre-review, the fix-forward's
 implementation, C2's two pre-reviews. In flight (four): C1, C2,
 fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
+
+## C1's final code review (fallback): FIX-FIRST; the two red legs settled; fix round 2 opened (22:18 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` FINAL CODE REVIEW (GLM-5.4: the routine tier as
+THE FALLBACK for sonnet; the record
+`_work/briefs/code-review-unify-defects-runs-look.final-glm54.md`; both
+clones clean at 8a0c85d0): FALLBACK VERDICT: FIX-FIRST (sonnet
+re-confirms at 01:10). THE TWO RED LEGS THE DEAD SONNET LANE LEFT,
+SETTLED WITH EVIDENCE: THE LANE'S \"28 of 28\" WAS `ds-defects-look` ALONE
+(reproduced twice); THE THREE JOURNEYS ARE 39 TESTS, and the sheet and
+floors journeys' final state was NEVER GREEN in the lane's own logs. (1)
+THE DOTS AT 1440 (`sheet` P16-live): RED, DETERMINISTIC, on every build,
+seed and server (three of the reviewer's, the lane's 8895, the lane's
+three logs): THE PIN IS BROKEN, THE PRODUCT HOLDS: the facts line and
+the strip render 114 to 783 ms AFTER appReady (the leg reads before its
+subject) and even settled its `|dots.top - pill.top| < 8` cannot hold
+for a 22 px pill beside a 14 px strip on one line (the tops 10 px apart);
+the 390 half passes vacuously; the strip IS inline (inline-flex, 24 px,
+on the pill's line): BUT THE BLOCK-LEVEL-STRIP MUTANT SURVIVES VITEST
+61 of 61 and the journey leg reds identically before and after: THE LANE'S
+F1a FIX IS CAUGHT BY NO GREEN GATE. (2) THE 44 px HIT BOXES AT 390
+(`sheet` P10): GREEN on a fresh seed (twice, and on 8895): THE LANE'S RED
+IS REAL BUT DATA-DEPENDENT (`run link 0 = 40`: the \"Last found\" run
+link's band loses 3.6 px to the error card's Copy button's band (C3's
+`.tor-hit`) through the 8 px seam by the hit law's later-sibling clause,
+wherever the wrap puts the link under the button: 40 at 390, 41 at 820;
+a second state reads 0 for a hyphen-wrapped rail link). (3) A THIRD RED
+THE SONNET LANE DID NOT NAME (`floors` P6): `.tgl-pick` 42 wide and
+`.tgl-x` 39 wide on every run and in the lane's own last log: F-P3's band
+cannot reach 44 in the chip's room. THE NINE FINDINGS: R1 and R2 (HIGH:
+the two red landing gates), R3 (MEDIUM: the seam mis-tap), R4 (MEDIUM:
+the rail's \"Created from\" link 26 to 28 px tall on coarse at 820 and
+1440), R5 (LOW: the split-box probe), R6 (LOW: two additive files outside
+the named zones: A8), three INFO. RULED LAWFUL: the `:deep` reaches into
+TorMetaLine (no law governs a host's selector reach; design 7, the
+chapter and V4 document it; the container-query law leaves a host no
+other way): THE PRIMITIVE OWES THE HOOK (a per-item `hidden` contract: a
+named follow-up). GATES RE-RUN: the web build clean; 21 spec files 634
+passed; the three journeys twice on fresh seeds 37 passed and 2 failed
+(the same two legs); SIX MUTANTS each restored (M1 the inset red; M3 the
+lead-in law red; M4 the ceiling red; M5 the Select mode red 7 of 70; M2
+and M6 survive vitest and read by their numbers through real rebuilds:
+the strip 24 to 816, the x 39 to 20, the pick 42 to 54); `just
+check-design-zones` green; the vocabulary gate OK; `internal/`, `api/`
+and `cmd/` untouched. FIX ROUND 2 opened with the same lane (A7): the
+pin mended (wait for the subject; the law's assertion; the block-level
+mutant red through a rebuild); the pick and the x at a 44 px box at
+coarse; the seam (the link's band by edge taps at both widths); the
+rail link's floor; the probe; the zone rows; the follow-up recorded; the
+THREE journeys 39 of 39 twice on fresh seeds; the UI pre-review's
+findings to be steered in. SIX LANES (the cap): C1's fix round 2 and UI
+pre-review, the label-leaf pre-review, the fix-forward's implementation,
+C2's two pre-reviews.
