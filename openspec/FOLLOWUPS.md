@@ -12295,3 +12295,40 @@ inhibitor held; the tree clean but for the drafting spec; pushed. OWED AT
 label-leaf spec; C1's final sonnet code and opus UI reviews; C2's waves
 on sonnet after C1 lands; GLM-5.4's window at 17:07 (open now for the
 routine tier).
+
+## The label-leaf spec landed; its pre-review opened on the routine tier (17:08 by the clock, 2026-12-07)
+
+`fix-label-leaf-expansion` (the slot C3's landing freed): SPEC LANDED
+`9c1c0880` (drafted on flash; 379 lines in all; the design 154; valid;
+the vocabulary gate 0; typos at the recorded count). THE WHY: an expanded
+LABEL leaf answers 0 rows today: `leafFilter` sends `label.<kind>==value`
+through the testrun filter; `testRunFieldResolver` (`internal/query/
+milestones.go`) has no built-in and falls through to a plain
+`testrun_properties` read, while label values live in `label_values`,
+`result_labels` and `test_results`; the grouping resolves the same key
+correctly (`labelGroupKind` and the label CTE). THE CHOICE: today's
+dotted form with the existing operators, resolved by a new
+`compileLabelSetCmp` (`compile.go`: the dispatch, the function, and
+`parseOrder`'s refusal); `==''` as the no-value spelling (`EXISTS(value='')
+OR NOT EXISTS(any value)`: neither half alone reconciles with the header);
+`=isnull=` on a label a 400 (today's every-run lie becomes an honest
+refusal); registry-first precedence with a non-chartable fallback
+(absent, dotted, hidden or draft kinds stay properties byte for byte);
+ZERO WEB PRODUCT CODE (the list already emits the form; one new spec
+file). REJECTED: a `label:<kind>` form or a `has` operator (parser and
+web churn); typing labels through the property path (the wrong store); a
+web side-fix (the API would keep lying). SIX PINS with their mutants on
+both engines (valued membership once per run; the no-value leaf equal to
+the reserved-key group's count; honest negation and AND; the precedence;
+the two refusals; the web's composed walk). THE ZONES: LL-Q
+(`milestones.go`'s `testRunFieldResolver`, `compile.go`'s dispatch, the
+new function and `parseOrder`: never the no-value change's two
+functions), LL-L (one new spec file); lands AFTER add-no-value-groups;
+`fix-group-by-milestone-500` to arbitrate if it opens `milestones.go`.
+DEFERRED, never dropped: the label no-value head's LINK (one predicate
+away: presentation on the no-value change's surface: a successor with its
+UI tier) and label addressability in link templates (the static resolver
+paths). GLM-5.4's window reopened at 17:07: THE PRE-REVIEW opened on the
+ROUTINE TIER (an early catch, not the gate: opus reviews at 20:10). In
+flight (four): C1, C2, add-no-value-groups, fix-label-leaf-expansion.
+THREE LANES.
