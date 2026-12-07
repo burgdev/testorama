@@ -13352,3 +13352,48 @@ both engines; the design's D2 re-worded in the worktree (uncommitted:
 the master lands it); then the opus security re-check (round 2) and the
 landing. FIVE LANES: C2, the fix-forward's opus gate, C1's two final
 reviews, the label-leaf fix round.
+
+## The fix-forward spec's opus gate: FIX-FIRST on nine, two logic; the fix round opened (21:18 by the clock, 2026-12-07)
+
+`fix-no-value-groups-floor-and-legend` R1 at the opus gate (the record
+`_work/briefs/spec-review-fix-no-value-groups-floor-and-legend.round1-opus.md`):
+FIX-FIRST: 9 problems (2 major logic, 4 medium, 2 low, 1 nit; four
+verbatim-trivial with exact text). SOUND: THE F5 FIX (`min-height: 44px`
+on the two buttons is the smallest correct fix: TorListRow has no prop
+that would stop its title part clipping (its props size the row);
+`min-height` overrides the toggle's fixed height; law L30 unbroken); THE
+P1 PROBE (the sweep plus the edge taps cannot be fooled by the clip; its
+mutant reds it); THE PIE'S MUTED TOOLTIP (the colour on the slice itself
+works for a flat slice, the ring's inner slice and a leaf: checked against
+ECharts 6.1.0's tooltip code); THE LANDING ORDER against C2 (both
+one-spot conflicts verified in C2's clone: `pieLegend`'s one return line
+and the duplicated comment above the coarse block: everything else
+disjoint); the form (136 lines, symbols, both MODIFIED requirements
+byte-exact against the main specs). THE MAJORS: N1 THE MASTER'S OWN
+RULING OF AN HOUR AGO WAS VOID: the bar tooltip's marker dot is ALREADY
+the muted neutral in the landed code (ECharts colours the dot from the
+bar's fill, and the reserved bar's fill is muted): P3's bar leg has no
+code to drop and a unit test cannot see the dot: D5 re-worded, the check
+moved to the existing mark pins plus the UI re-check's pixels; N2 keying
+the pie by the RAW key CONTRADICTS the landed D9 (one counts widget would
+show the reserved group and a literal \"no value\" value as two bands in
+its donut and one merged column in its stacked bars; and D9 rejected two
+same-labelled entries told apart by colour alone, which F7 would create
+in the legend). THE MEDIUMS: N3 the ring's inner sum must use
+`bucketLeaves`' own band ranges (a bucket without `parts` falls into the
+reserved band today); N4 a REGULAR legend treats an entry named `''` as
+a line break (the scrolling type avoids it today: nothing pins it); N5
+the lesson lines ALREADY LANDED at b99f9a1a while tasks 4.1 and 4.2 stay
+open (the lane would add them twice); N6 the scenario requires EVERY
+valued head's toggle to meet the floor while P1 measures only the
+no-value head. LOW AND NIT: N7 the lesson says never measure from a
+pseudo-element's computed size while C3's P16 cell keeps doing exactly
+that (a follow-up entry: `fix-coarse-floor-probe-taps`, queued); N8 the
+dashboards requirement's \"the tooltip\" against its own exemption; N9
+P1's red wording. THE MASTER'S RULINGS: N1 and N2 as opus found and
+recommends (THE DIFFERENCE RECORDED, not reconciled here); N6 P1 WIDENED
+to a valued head's toggle beside the no-value head's (the floor is every
+head's); N3 and N4 pinned with mutants; N5 marked done; N7 queued with
+the owner's words. THE FIX ROUND with the same opus lane (a spec-only
+edit in the worktree; the master lands it); round 2 in a fresh context.
+FIVE LANES: C2, C1's two final reviews, the label-leaf fix round, this.
