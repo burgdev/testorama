@@ -14075,3 +14075,23 @@ in-flight step is idle): the bundled accessibility leftovers
 `aria-controls` pointing at ids no element carries; the percent
 tooltip's raw floats; the P16 coarse cell's computed-size probe), its
 spec drafted on GLM-5.4.
+
+## The accessibility leftovers bundled into one spec (23:42 by the clock, 2026-12-07)
+
+A14: the label-leaf landing freed a slot and no in-flight step was idle:
+A NEW CHANGE OPENED, a bundle of the small leftovers tonight's reviews
+queued: `fix-a11y-leftovers` (its spec drafted on GLM-5.4: the routine
+tier): (1) the app shell's two unnamed `<nav>` landmarks (axe
+`landmark-unique`: pre-existing): named by purpose; (2) the group
+toggles' `aria-controls` pointing at ids no element carries (since
+b4a617ca): the truthful form (the group's rows region, or the attribute
+dropped where none exists); (3) the percent form's tooltip printing raw
+floats (\"9.166666666666666\"): the surface's own precision; (4) the P16
+coarse cell's probe reading a pseudo-element's computed height through
+`hitOf`: re-measured by the `hitBox` sweep and edge taps (the lesson in
+the lane skills). THE ZONES: this change LANDS LAST (after C2, C1 and
+the fix-forward: `dashboardCharts.ts`, `TestRunGroupedList.vue` and the
+NVG cell are in flight in all three); an item needing more than a few
+lines returns as its own change. In flight (four): C1, C2, the
+fix-forward, fix-a11y-leftovers. FOUR LANES: C1's fix round 2, C2's fix
+round, the fix-forward's UI pre-review, this spec.
