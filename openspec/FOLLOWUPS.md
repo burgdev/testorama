@@ -11001,3 +11001,23 @@ WAVES 3 and 4 (the report's Defects tab's Select mode, Cases' site) WAIT
 for C3's landing (C3 owns `TestRunReportView.vue` and `CasesView.vue`
 until it lands: the ruled order). FIVE LANES; four changes implementing
 or reviewing.
+
+## GLM's limit closed the wave's five lanes; opus's window reopened (10:11 by the box clock, 2026-12-07)
+
+THE OUTAGE: 429 1308 "Usage limit reached for 5 hour" (reset 17:07:20)
+took, within minutes of each other at about 08:15, C3's implementation
+(four commits kept: the popover's Tab contract, law L38 with the six
+dashboards popovers migrated, the tree's selection following the view's
+id, the three critical axe failures; its floors wave uncommitted in sixteen
+files), C1's implementation (before it cloned: nothing lost), C2's
+implementation (one commit kept: `groupValueStatus`; its charts wave
+uncommitted in ten files), and C4's two reviews (the code reviewer's
+mutant scratch left in the lane's clone: RESTORED to the lane's HEAD by
+the master before the reviews resume). THREE HEARTBEATS (09:07, 10:07)
+arrived while the session was down. THE OWNER'S WORD at 10:10, verbatim:
+"Resume, what is the status?" THE MASTER'S PLAN: opus's window reset at
+10:00: the five resume on Claude NOW under the law's own tiers: the three
+implementations on SONNET (product code), C4's code review on sonnet
+(GLM's routine tier, closed), C4's UI review on OPUS. Five lanes. In
+flight (four): C4, C3, C1, C2. The box: load 1.3, the demo 200, the
+inhibitor held, the tree clean and pushed.
