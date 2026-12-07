@@ -6,32 +6,32 @@ never commit; the master lands by strict pathspec and re-checks the committed tr
 
 ## 1. NVG-Q: the engine (first; both surfaces follow from it)
 
-- [ ] 1.1 `runGroupsCore` (`internal/query/service.go`): each CTE-making level's join
+- [x] 1.1 `runGroupsCore` (`internal/query/service.go`): each CTE-making level's join
       becomes a LEFT JOIN and its `gv<i>` selection coalesces NULL to `''` (D2); the
       column levels and the join loop untouched.
-- [ ] 1.2 The order term (D3): the no value group last among its siblings under the
+- [x] 1.2 The order term (D3): the no value group last among its siblings under the
       same parent only; the valued groups keep today's order (a parent ranked by its
       largest leaf); the flag NULL-safe (`external_ref`); the same answer on SQLite and
       Postgres (P16, P18).
-- [ ] 1.2a The derived route (D8, L11): `runGroupsCore` declares a derived key's CTE
+- [x] 1.2a The derived route (D8, L11): `runGroupsCore` declares a derived key's CTE
       over `testrun_derived` (P19).
-- [ ] 1.2b The empty compare (D7): `compileNumericPropCmp` and `compileTypedPropCmp`
+- [x] 1.2b The empty compare (D7): `compileNumericPropCmp` and `compileTypedPropCmp`
       (`internal/query/compile.go`) answer `key==''` with the empty-text compare on the
       key's own table; non-empty literals and ordering unchanged (P17).
-- [ ] 1.3 `runGroupBuckets` (`internal/query/dashboards.go`, by symbol only): the
+- [x] 1.3 `runGroupBuckets` (`internal/query/dashboards.go`, by symbol only): the
       band-limit reservation (L10, D6) — the leveled path keeps limit-1 valued bands by
       today's order plus the whole no value band last; the flat path reserves the same
       at the bucket cut (P15).
-- [ ] 1.4 The pins P1 to P8, P15 to P17 (API legs), P18 (API leg), P19 and P20, in
+- [x] 1.4 The pins P1 to P8, P15 to P17 (API legs), P18 (API leg), P19 and P20, in
       `internal/query/no_value_groups_test.go` (new), one table over the fixture, both
       engines through the package's testcontainers harness (skipping loudly without
       docker), reusing the fix-grouped-cte-join table plus the `PLATFORM=''` run.
-- [ ] 1.5 The risky mutants run and logged on the shared caches (A9): the inner join
+- [x] 1.5 The risky mutants run and logged on the shared caches (A9): the inner join
       restored (P1), the COALESCE dropped (P2), the order term dropped (P6), the
       reservation dropped (P15), every level's flag leading the ORDER BY (P16), the
       numeric lane parsing `''` (P17), the NULL-unsafe flag (P18), the derived CTE on
       `testrun_properties` (P19).
-- [ ] 1.6 `dev test NoValue internal/query` focused green; the existing grouping pins
+- [x] 1.6 `dev test NoValue internal/query` focused green; the existing grouping pins
       (`grouped_cte_join_test.go`, `TestGroupByLabelKind`, the dashboards and
       grouping-presets suites) still green.
 
@@ -51,15 +51,15 @@ never commit; the master lands by strict pathspec and re-checks the committed tr
 
 ## 3. NVG-B: the board's widgets
 
-- [ ] 3.1 The label steps (`web/src/lib/dashboardCharts.ts`): every level-value print
+- [x] 3.1 The label steps (`web/src/lib/dashboardCharts.ts`): every level-value print
       (axis label, legend entry, tooltip, the table form's key) maps the reserved key to
       "no value"; the mark takes the muted neutral; the label always prints (never colour
       alone) (L5, L10).
-- [ ] 3.2 The band keep's rendering (L10): the no value band renders last and whole
+- [x] 3.2 The band keep's rendering (L10): the no value band renders last and whole
       under the band limit, the valued bands taking the remaining slots (P10) — the
       reservation itself is server-side (task 1.3); the label steps keep the label/muted
       law only.
-- [ ] 3.3 The bucket pins in `web/tests/dashboardGrouping.spec.ts` and
+- [x] 3.3 The bucket pins in `web/tests/dashboardGrouping.spec.ts` and
       `web/tests/dashboardChartLabels.spec.ts` (P9 to P11).
 
 ## 4. Verification and the gates
