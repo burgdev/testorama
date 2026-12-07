@@ -81,7 +81,7 @@ files named. The proposal carries them under "THE OWNER'S".
   fades only while it can scroll: at the touch tiers as today, at the
   fine-pointer tiers only a strip that overflows (section 4's wheel makes it
   scrollable). OVERTURN: the fades return under `(pointer: coarse),
-  (max-width: 640px)` and the three one-line rows hold there alone.
+  (max-width: 640px)` and design 4's three rows hold at every tier, no fade.
 
 ## 2. THE P0: the row's boundary (DEF-1)
 
@@ -257,16 +257,18 @@ files named. The proposal carries them under "THE OWNER'S".
   joins through `TorMetaLine`: the pill and the dots are rich items through
   the `item` slot (section 7), the counts its string items and links. FX-1's
   4px row gap (F6): the line is inline and a flex `row-gap` around one inline
-  span is dead; RULED a measured gap: at least 4px between wrapped lines (the
-  fact line's own leading). FX-1 is carried under MODIFIED with that clause.
+  span is dead; RULED a measured gap: at least 4px between the wrapped lines'
+  em boxes (their leading). FX-1 is carried under MODIFIED with that clause.
 
 ## 7. `TorMetaLine` (RPT-2, the primitive; the design-system owner)
 
 - **The break law reverses.** Today a `wbr` precedes every separator, so a
   wrapped line STARTS with its dot (the lane F ruling the chapter records).
-  Ruled: the separator glues to the item it FOLLOWS and the `wbr` comes after
-  it; a wrapped line never starts with a separator and may end on one. The
-  last item never carries one, so no line of the fact ENDS on a dangling dot.
+  Ruled: the separator rides INSIDE the item it follows, the `wbr` after its
+  span; a wrapped line never starts with a separator and may end on one; the
+  last item carries none, so no line ENDS on a dangling dot, and a host that
+  hides an item hides its SPAN (`:has(> .info-history)`: the dots under a
+  520px container), taking its separator: never the content alone (two dots).
 - **Rich items.** An item may be `{ key: string }`: the primitive renders
   `<slot name="item" :item :index />` in its place, between the same
   separators, inside the item span (nowrap, as a string item). Dropped items
@@ -324,11 +326,10 @@ change (the rest of its tree disjoint), both C3's until then:
 block, which would take the view's whole reach; task 4.4's attributes land on
 its tree) and `views/CasesView.vue` (C3 block-borrows it for its `.rp-sbtn`
 coarse rule; UDL-C's edit follows): waves 3 and 4 land on C3's tree. C2
-`improve-dashboards-2` (`components/dashboards/**`, `views/Dashboards*`,
-`lib/{chartForms,dashboardCharts,groupDims}.ts`) has no change dir and opens
+`improve-dashboards-2` has its spec (written against today's tree) and opens
 after this change lands: until then `components/filter/**` is UDL-F's and C1
-is its LENDER to C2, whose spec is written against the tree this change
-leaves. Untouched by name: `TorListRow.vue`, `RunListRow.vue`,
+is its LENDER (C2's design 9 (a) records the loan and rebases its "Grouping
+levels" block on C1's). Untouched by name: `TorListRow.vue`, `RunListRow.vue`,
 `TestRunsView.vue`, `lib/groupDims.ts`, `styles/detail-chrome.css`, the Go
 tree. The master runs `just check-design-zones --wave UDL-P,UDL-D,UDL-F` at
 each dispatch, and `--wave UDL-D,UDL-C` from wave 3.
@@ -358,8 +359,8 @@ code review. Each mutant, named after "red", must fail its pin.
 | P12 | DEF-8: `.cps` computes a 1px bottom border in `--color-border-subtle` and a margin below; the first suggestion row after it computes `border-top-width: 0`; the toggle's bottom to that row's top is at least 8px | Remove the margin (the rule already stands) |
 | P13 | DEF-7: for a timeline of ten hit dots the lead-in reads "Last 10 runs, 10 with this defect", for three dots with no hit "Last 3 runs, none with this defect", and a nopass dot counts in N and never in H; at most ten dots render; each dot link's accessible name names its run; H equals the Test runs tab's badge when the timeline is ten or shorter | Remove the lead-in |
 | P14 | DEF-9: at 390 the id chip's top is below the title's bottom and the title's width is at least 300px (BEFORE about 240); at 1440 the chip and the title share the row | Restore the chip to `.dtitle-row` at the compact tier |
-| P15 | RPT-2, the primitive: in a 120px box no rendered line starts with "·" (a Range probe per line) and each separator sits on the line of the item it follows; a `{ key }` item through the `item` slot takes a separator on each side; a dropped item takes none | Move the `wbr` back before the separator |
-| P16 | RPT-2, the header: `.dhead-info` holds `[data-testid="tor-meta"]`; its rendered text holds no "|"; at 390 its wrapped line does not start with a separator; whole facts still wrap, never words, and the gap between wrapped lines measures at least 4px (a rendered probe: `defectsHeaderFx.spec.ts`'s source read of `row-gap: 4px` retires with the inline line) | Restore `.info-data` |
+| P15 | RPT-2, the primitive: in a 120px box no rendered line starts with "·" (a Range probe per line) and each separator sits on the line of the item it follows; a `{ key }` item through the `item` slot takes a separator on each side; a dropped item takes none; a rich item whose span the host hides takes its separator with it, one mid-dot left between its neighbours | Move the `wbr` back before the separator; render a separator outside its item's span |
+| P16 | RPT-2, the header: `.dhead-info` holds `[data-testid="tor-meta"]`; its rendered text holds no "|"; its font-size computes the primitive's `--tor-text-sm`; at 390 its wrapped line does not start with a separator; whole facts still wrap, never words, and the gap between wrapped lines' em boxes (the line pitch less the font size) measures at least 4px; under a 520px box the dots are gone and no two mid-dots stand side by side (rendered probes: `defectsHeaderFx.spec.ts`'s source read of `row-gap: 4px` retires with the inline line) | Restore `.info-data`; set the fact line's line-height to 1; hide the dots' content alone |
 | P17 | RPT-4: in the report's Defects tab `[data-testid="run-defects-body"]` holds no heading whose text is "Defects"; its count line renders; P1's, P5's and P6's probes hold there (F1: the tab's Select verb renders below 1024 and on a coarse pointer, its bar from Select) | Restore the lane's title for the report's host; drop the tab's Select mode |
 | P18 | The recipes, each whole: (a) the committed baselines: the `defects` keyView at 1440 in both themes and the `cases` keyView refreshed WITH their diff images (Cases' quick row moves), the `report` and `runs` keyViews re-compared unchanged; the `styleguide-TorPaneHeader-{light,dark}-{desktop,390}` and `styleguide-TorMetaLine-{light,dark}-{desktop,390}` baselines (their sections change) with their diff images; all six keyViews re-compare: any that moved through the break law (a wrapped fact line in the overview's cards) is refreshed with its diff image and named; (b) the review's own `capture.mjs` re-run on the lane's build for `defects`, `defect-detail`, `run-report` (its Defects tab) and `cases`, before and after: rows with no boundary 0 (BEFORE every one); Defects' h1 24px at every tier (BEFORE 16), the report's 13px h1 at 390 untouched by this change; rows before the first defect at 1440: three filter rows and the Custom patterns row (BEFORE five and one); at 390 Sort on-screen, two strips each with a fade (BEFORE Sort off-screen); at 360 the head's cluster (245 + 8) wraps under the 82 to 96px title (Q3's rule, lawful: 336 held); the sheet's controls under 44px on touch 0 at this change's sites (BEFORE five); no new axe failure; `scrollGate` where the before passed | A refreshed baseline without a diff image fails the review, by the rule |
 

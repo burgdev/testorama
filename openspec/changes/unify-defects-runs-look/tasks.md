@@ -10,8 +10,8 @@ window is closed; opus re-confirms it (A6) before wave 1 opens. THE FIX
 ROUND (FALLBACK, GLM; R1's F1 to F8, N1 to N12) is folded: F1, F2 and F4
 carry the master's rulings, opus to re-confirm. THE ORDER (design 10):
 UDL-F opens first; until this change lands `components/filter/**` is
-UDL-F's, and C1 is its LENDER to C2 `improve-dashboards-2` (no change
-dir yet; it opens after this change lands, its spec written against the
+UDL-F's, and C1 is its LENDER to C2 `improve-dashboards-2` (its spec is
+written against today's tree; it opens after this change lands, on the
 tree this change leaves). C3 `fix-a11y-floors-and-popovers` lands FIRST
 and shares two files, both C3's until then (`TestRunReportView.vue`,
 `CasesView.vue`): waves 3 and 4 land on C3's tree. Every
@@ -168,13 +168,18 @@ with the prefix `udl-`.
       below `TorEntityId` leads the facts line and the title takes its
       row; `.dhead-info` leaves `.info-data` for `TorMetaLine` (the
       pill and the dots as rich items, the counts as items and links;
-      the hand "|" separators gone; the wrapped lines' gap measures at
-      least 4px); the lead-in fact before the dots in the house's
+      the hand "|" separators gone; the wrapped lines' em-box gap
+      measures at least 4px; under the 520px container query the dots'
+      item SPAN hides (`:has(> .info-history)`), never the dots alone);
+      the lead-in fact before the dots in the house's
       grammar ("Last N runs, H with this defect"; "Last N runs, none
       with this defect"). `DefectView.vue`'s `button.dv-updated-link`
       and each of `OverviewTab.vue`'s three run links wear `.tor-hit`.
       ORACLE: P10, P13, P14, P16 (`defectsHeaderFx.spec.ts`'s source
-      read of `row-gap: 4px` becomes a measured gap); the pairs
+      read of `row-gap: 4px` becomes a measured gap and its 520px
+      container read moves to the span's selector;
+      `defectsWorkflows.spec.ts`'s info-line case finds `tor-meta` for
+      `.info-data`); the pairs
       `defect-detail-390-light`,
       `defect-detail-1440-light` and `flows/F6-sheet` before and
       after.

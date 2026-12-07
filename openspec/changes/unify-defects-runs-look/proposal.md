@@ -53,8 +53,8 @@ wave's C1.
 1. **THE P0, the row's boundary (design 2).** Every registry row and
    every group row wears the List's hairline (`TorListRow`'s
    `separated`; an open group's first row none, as the reference's) and
-   the chapter's air between rows (a `--tor-space-1` block inset, the
-   host's one rule on both rows), at every tier, in the lane and so in
+   the chapter's air between rows (a `--tor-space-1` block inset, one
+   host rule on each row), at every tier, in the lane and so in
    the report's Defects tab, which mounts the same rows. The row keeps
    the owner's line order (OWNER RULING 2), which is the List master's
    own narrow recipe.

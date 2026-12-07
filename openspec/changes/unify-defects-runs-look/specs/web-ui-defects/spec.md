@@ -512,15 +512,20 @@ no reader needs a dot's hue for it.
 
 The defect header's facts line SHALL join through `TorMetaLine` (the
 status pill and the dots as rich items, the counts as its string items
-and links), and SHALL NOT wear the shared `.info-data` separators: no
-"|" SHALL render between two facts, and a wrapped line SHALL never start
-with a separator. Whole facts SHALL wrap, never words; the gap between
-wrapped lines SHALL measure at least 4px (the fact line's own leading;
-FX-1's clause, carried under MODIFIED), and the dots SHALL still hide
-under a 520px detail container. At the compact tier (640 and below) the
-entity id chip SHALL leave the title's row and lead the facts line, and
-the title SHALL take its whole row; from 641 the chip SHALL ride the
-title row as before.
+and links) at the primitive's own `--tor-text-sm` (14px at the app
+scale, one step over the `--tor-text-xs` `.dhead-info` reads today: the
+primitive's contract, no host override; openspec
+unify-defects-runs-look), and SHALL NOT wear the shared `.info-data`
+separators: no "|" SHALL render between two facts, and a wrapped line
+SHALL never start with a separator. Whole facts SHALL wrap, never words;
+the gap between wrapped lines, measured between their em boxes (the
+line pitch less the font size: the fact line's own leading), SHALL be
+at least 4px (FX-1's clause, carried under MODIFIED). The dots SHALL
+still hide under a 520px detail container (FX-1's container query) by
+their whole item span, so no two mid-dot separators stand side by side.
+At the compact tier (640 and below) the entity id chip SHALL leave the
+title's row and lead the facts line, and the title SHALL take its whole
+row; from 641 the chip SHALL ride the title row as before.
 
 #### Scenario: the facts line at 390
 
@@ -528,8 +533,9 @@ title row as before.
   long enough to wrap
 
 - **THEN** the facts join through mid-dots, the second line starts with
-  a fact and not a separator, the id chip leads the first line, and the
-  title's width is at least 300px
+  a fact and not a separator, the id chip leads the first line, the
+  title's width is at least 300px, and the dots being hidden, no two
+  mid-dots stand side by side
 
 #### Scenario: the facts line at 1440
 

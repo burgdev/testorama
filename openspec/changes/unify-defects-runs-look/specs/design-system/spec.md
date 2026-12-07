@@ -239,6 +239,53 @@ unchanged (openspec unify-defects-runs-look).
 - **THEN** it reads "Group by: None" with its add glyph and no add
   word, and at one level the level's chip with its remove button
 
+### Requirement: The UI copy of the anatomy
+
+UI copy SHALL write "test run(s)" and "test case(s)" in two words in
+sentence case; `testrun` and `testcase` SHALL stay the code and URL
+vocabulary. The count line SHALL read the total first, then the
+breakdown ("4 defects · 2 open · 2 suggested"), except the registry's
+count line, which reads its total and the reference's facts alone
+("4 defects", "4 defects · in 2 groups"): its lane breakdown reads in
+its status chips, which are it (openspec unify-defects-runs-look).
+"Show hidden" and "Show archived" SHALL be sentence case and one toggle
+shape (`aria-pressed`). The grouping control SHALL read "Group
+by: None".
+Quick filters SHALL be button labels in sentence case ("Flaky",
+"Muted"; the report's words where the concept is shared: "Failures"),
+never lowercase status words. The back link SHALL read "‹ `<Parent page
+name>`" (the plural for an entity list: "‹ Test runs", "‹ Test cases";
+the page's own name otherwise). The more menu SHALL be the one "⋮"
+through `TorToolbarMore`. The compare page's title SHALL be "Compare"
+with the mode as a tab. The five em dashes (the audit's three:
+`CaseDetailView`'s "Unhide" note, the Storage subtitle, the Preferences
+topic sentence; and the two StorageView sites the spec review found,
+the refresh error template at `:129` and the as-of stamp's `:title` at
+`:157`) SHALL become a colon or a full stop.
+
+#### Scenario: The empty titles
+
+- **WHEN** Test runs, Cases and Defects render their empty states after
+  their lanes
+- **THEN** the titles read "No test runs yet", "No test cases yet" and
+  "No defects yet"
+
+#### Scenario: The hidden toggle
+
+- **WHEN** Test runs and Milestones render their hidden toggles after
+  their lanes
+- **THEN** both read "Show hidden" and "Show archived" in sentence
+  case as `aria-pressed` toggles
+
+#### Scenario: No em dash in the touched copy
+
+- **WHEN** the three files are read after their lanes
+- **THEN** a grep for the em dash (U+2014) over the `<template>` blocks
+  and the string literals of `CaseDetailView.vue`, `StorageView.vue`
+  and `PreferencesView.vue`, with the comment lines removed, finds
+  nothing (the whole-file counts are about 35, 10 and 6 today, all but
+  the five in comments)
+
 ## ADDED Requirements
 
 ### Requirement: TorMetaLine's break law and rich items
@@ -253,8 +300,12 @@ line start with its dot). Its `items` SHALL take strings and numbers
 (dropped when `''`, `false`, `null` or `undefined`, with their
 separators) and rich items as `{ key }` objects rendered through one
 scoped slot, `item` (`item`, `index`), between the same separators and
-inside the item span (nowrap, as a string item). A typed "·" in a
-template SHALL stay a violation.
+inside the item span (nowrap, as a string item). Each separator SHALL
+ride inside the item it follows (the break opportunity after that
+span), so a rich item a host hides takes its separator with it when the
+host hides the item's span, never its content alone (two separators
+side by side); a line's last rich item is never hidden by CSS but
+dropped from `items`. A typed "·" in a template SHALL stay a violation.
 
 #### Scenario: A wrapped line never leads with a dot
 
@@ -270,7 +321,8 @@ template SHALL stay a violation.
   two string items
 
 - **THEN** the link renders in its place with a mid-dot on each side,
-  and a dropped rich item takes none
+  a dropped rich item takes none, and a rich item whose span the host
+  hides takes its own, one mid-dot left between its neighbours
 
 ### Requirement: A Workspace row wears the List's boundary
 
