@@ -14147,3 +14147,61 @@ numbers: never a loosened cell. NOTHING RETURNED AS TOO LARGE UP FRONT.
 ITEM 5 ADDED BY THE MASTER (the nav.e2e legs). OPEN NEXT: the spec's
 pre-review (GLM-5.4), the opus gate at 01:10. FOUR LANES: C1's re-check,
 C2's fix round, the fix-forward's UI pre-review, the spec's item 5.
+
+## LANDED AND ARCHIVED: fix-no-value-groups-floor-and-legend (00:22 by the clock, 2026-12-07)
+
+THE SIXTH LANDING OF THE EVENING. `fix-no-value-groups-floor-and-legend`
+THE UI PRE-REVIEW (flash: THE FALLBACK for the opus UI tier; the record
+`_work/briefs/ui-review-fix-no-value-groups-floor-and-legend.prereview-flash.md`;
+its own build of 3f9774e3 on 8878; 166 evidence files): APPROVED, every
+check PASS: THE TOUCH FLOOR (the no-value toggle and link and one valued
+toggle walk 44 x 44 at 390 coarse in both themes; the edge taps one pixel
+inside the toggle's top edge flip it and inside the link's bottom edge
+narrow to \"5 matching test runs\"; the head's first line 44 px under
+coarse with nothing clipped; at 1440 the fine cell unchanged at 26 x 26
+and the coarse wide head grown and walking 44 x 44); THE LEGEND AND
+TOOLTIPS (the reserved entry's text muted at 596463 and a2afae; the
+reserved slice, band, leaf and deeper-reserved leaf muted; the counts
+bar's marker dot muted, its heading the only unmuted \"no value\" text:
+within the record); THE RAW-KEY IDENTITY (a flat pie with three slices
+and three entries, two printing \"no value\" (the literal unmuted in its
+hue, the reserved muted): toggling either hides its slice alone; the
+ring's literal band beside the reserved band; the table keeps two rows
+by raw key); THE RECORDED DIFFERENCE MATCHES WHAT RENDERS (the stacked
+bars merge into one \"no value\" series while the same widget's ring keeps
+them distinct: exactly D7); a pie without a reserved band unchanged;
+round 1's passes holding; axe clean but the pre-existing table-wrap
+class. OBSERVATIONS: O-N1 PRE-EXISTING: THE HORIZONTAL-BARS FORM SHOWS NO
+TOOLTIP AT ALL (identical on the landed control build): a follow-up
+(`fix-horizontal-bars-tooltip`); O-N2 the group toggles' `aria-controls`
+(the a11y bundle's item 2); O-N3 the lane's shots live at `/tmp/nvf-shots/`.
+LANDED `934afd62` by STRICT PATHSPEC (the lane's four commits' five
+files: `TestRunGroupedList.vue`, `dashboardCharts.ts`,
+`dashboardCharts.spec.ts`, `coarseFloor.vis.ts`, the tasks; no drift on
+the branch since the lane's base; no markers) ON THE ROUTINE TIER'S GREEN
+CODE PRE-REVIEW AND THE FALLBACK UI APPROVAL (the tiers re-confirm at
+01:10). THE ORDER RULED: landed BEFORE C2 (the spec allows either
+order): C2 rebases onto its two one-spot overlaps at its landing
+preparation (its lane steered). THE COMMITTED-TREE CHECK on a fresh
+clone of 934afd62: vue-tsc clean on the app AND the test project; 240
+unit tests green; the token lint OK; SEVEN VISUAL CELLS on a fresh seed
+on a private port 8882 (both coarse-floor cells incl. the NVG cell, the
+nav badge cell, the Test runs and Defects views in both themes): all
+pass, nothing written; `just lint` 0 issues; the vocabulary gate 0;
+typos at the recorded count. ARCHIVED `f2eb827b` as
+`2026-12-07-fix-no-value-groups-floor-and-legend` (two requirements
+modified: the no-value group on the list, the no-value bucket on the
+board; 32 of 32 specs valid); the demo rebuilt on 8670. WHAT THE OWNER
+GETS: on a phone the \"no value\" group's toggle and filter link are
+tappable at the 44 px floor; the pie's legend and tooltips read the group
+muted; a genuine value named \"no value\" stays distinct in the pie and
+ring. OWED AT 01:10: sonnet's code and opus's UI re-confirmations of the
+landed form and the spec's opus re-confirmation. In flight (two): C1,
+C2; and `fix-a11y-leftovers` (its spec at cc1945e7 under its pre-review:
+FIVE items incl. the nav journey's stale legs; a correction by its
+drafter: the compact DOT badge on the bottom bar is the owner's
+2026-11-08 ruling and STAYS; only the link's name assertions were
+stale). THE FOURTH SLOT: `fix-horizontal-bars-tooltip` (the functional
+gap O-N1: a chart form without a tooltip): its spec drafted on GLM-5.4;
+lands after C2 and beside the a11y bundle. FOUR LANES: C1's re-check,
+C2's fix round, the a11y spec's pre-review, the tooltip spec.
