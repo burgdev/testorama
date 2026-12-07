@@ -10692,3 +10692,38 @@ inhibitor held. OWED: opus at 10:00 (the re-confirmations of the wave's
 fallback verdicts; the opus-tier spec reviews of C1 to C3); the daily
 micro `fix-micro-2026-12-07` at the first freed slot; the two routed
 follow-ups (`fix-sfc-named-imports-rule`, the `runsRow.model` unit spec).
+
+## C1's spec landed; the typos gate righted (06:14 by the box clock, 2026-12-07)
+
+`unify-defects-runs-look` (the fallback GLM drafter 7cba491b over nothing:
+the opus lane had left only its yaml): landed by cherry-pick `4bbfdd61`
+(design 336 lines; eighteen pins; two deltas: web-ui-defects 3 MODIFIED and
+7 ADDED, design-system 2 and 2). THE DRAFTER'S OWN RULING, for opus's
+re-confirmation: THE P0 IS THE BOUNDARY, NOT THE ORDER: the List master's
+own narrow row (`RunListRow.vue`: status, id and meta on line 1, the
+title and counts on line 2, `separated`) is id-first exactly as the
+registry's is, so the review's "title first" would turn OWNER RULING 2 for
+no parity gain; every row and group row takes `separated` plus a
+`--tor-space-1` block inset, at every tier and in the report's Defects tab
+by construction. THE DESIGN: one head (Q1 (a): `TorPaneHeader` gains
+`size`; Defects' h1 the List's 24 px at every tier, the 390 head still one
+row; the count line drops the lane breakdown the chips carry); one bar
+(Q8: three one-line rows at every tier, both strips as the touch strip
+with fades, Sort first, select-all into the Select mode's bar below 1024;
+one designer's addition flagged for opus: a wheel-to-sideways on fine
+pointers); one Group by control (Q2: `TorGroupLevels` takes a host
+vocabulary and a ceiling: Defects nests Status, Category and Test case to
+three levels, Cases reads Package at one; `TorMetaLine`'s break law
+reverses: a separator never leads a line). ROUTED, not taken: the report's
+right pane (RPT-4) and its fact-line glue (RPT-2) to the report's zone;
+the traceback viewer's buttons to C3. THE ZONES: UDL-P (`TorPaneHeader`,
+`TorMetaLine` through S2), UDL-D (`DefectsView`, `defects/**`,
+`useDefectsRoute`, `useRegistryBulk`, the specs and journeys), UDL-F
+(`TorGroupLevels`, `TorGroupByPicker`: borrowed from C2 first), UDL-C
+(CasesView's groupsel site), UDL-N (the docs, the zone map, the
+baselines). THE LANE'S FLAG, RIGHTED BY THE MASTER: the TYPOS GATE read 8
+over the recorded 2: six the master's own words ("criticals" as a noun in
+the C3 brief, its spec and the ledger; the finding-id prefix CPY quoted in
+the ledger): fixed (`critical axe failures`; the prefix registered in
+`_typos.toml` as the repo's other local names): the gate 2 at the
+recorded count again. OPENED: C1's spec review (fallback; opus at 10:00).
