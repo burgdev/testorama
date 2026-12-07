@@ -12977,3 +12977,34 @@ run: the design rules no visible change). SIX LANES (the cap): C1's fix
 round, C2, the milestone fix round, the three Claude re-confirmations
 minus the finished one plus this. In flight (four): C1, C2,
 fix-label-leaf-expansion, fix-group-by-milestone-500.
+
+## The milestone-500 spec's fix round landed; its opus gate opened (20:27 by the clock, 2026-12-07)
+
+`fix-group-by-milestone-500` fix round (the same GLM-5.4 lane): LANDED
+`4185a0e6` (407 lines in all; the design 148: under its 150 aim; valid;
+the vocabulary gate 0; typos at the recorded count); THE CHOICE INTACT.
+F1 (MEDIUM): THE LAW IS THE ALLOW-LIST: the requirement opens \"The
+grouping engine SHALL admit a group level by an ALLOW-LIST and refuse
+every other built-in\": an admitted level is a built-in column field, a
+registry label kind, or a run property (a bare key or one of the TWO
+REGISTRY PROPERTY ALIASES `build_name` and `build_order`, which group as
+their run properties `build.name` and `build.order` today and after);
+\"a kind not on the list, today's or one added later, is refused
+alike\"; the aliases placed in the design's table under the property
+path; D1 retitled; D5 gains the hoisted-guard rejection (`build_name`
+is picker-offered). F2 (MEDIUM): P4 on EVERY column kind with the
+mutants named (`verdict` and `lifecycle` kVocab; `external_ref` kString;
+`created` kDateMs; `total` kNumber; the two aliases; kBool through a
+synthetic registry entry the test registers and removes by defer). F3
+(LOW): `milestone.status` filtering pinned with the field's own grammar
+(`open`, `released`, `archived`; `@current` beside): P6's red names each
+arm. F4 to F6 the folds (no dimension, template or document offers the
+key: `WidgetConfigPanel.vue`'s registry keys cited; Recent and the star
+are echo paths; both validators as they are; the key as a whole (`%q`);
+the guidance on the list's answer alone; the typed board URL risk
+mirrored). THE PINS NOW KILLABLE: P1 to P7 with their mutants listed in
+the record. OPENED: the opus gate (round 2 at its tier: the allow-list
+enumerated against all 23 field entries; P3's contract proven; the
+zones against the label-leaf change). SIX LANES (the cap): C1's fix
+round, C2, the label-leaf implementation (sonnet), the no-value opus UI
+review, the C3 sonnet re-check, the milestone opus gate.
