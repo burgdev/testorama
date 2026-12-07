@@ -11391,3 +11391,23 @@ Modal-containment sentence (C3). IN FLIGHT (three): C3, C1, C2 (their
 implementations and reviews at the sonnet and opus tiers at 15:10). A
 SLOT IS FREE: `add-no-value-groups`'s spec opens on opus at 15:10 (the
 15:13 wake carries the program).
+
+## THE OWNER: "Why wait for claude, can u not use fallback?" (13:37 by the box clock, 2026-12-07)
+
+THE OWNER'S WORDS, verbatim: "Why wait for claude, can u not use fallback?"
+THE MASTER'S RULING: the fallback is lawful for implementations and
+reviews alike (the day's implementations ran on the fallback profile
+throughout; verdicts marked FALLBACK, the higher tier re-confirms); the
+model with quota now is one rung below (5.3-flash), so the 15:10
+re-confirmations carry more weight, but NOTHING WAITS. OPENED NOW (four
+lanes on flash): C1's implementation RESUMED (two commits kept, wave 2
+committed first as WIP, then continued); C3's CODE REVIEW and UI REVIEW
+in parallel (A10: fallback verdicts; sonnet and opus re-confirm at 15:10;
+a fix round on flash, then C3 LANDS before 15:10 if both approve, which
+unblocks C1's waves 3 and 4 and C2's remaining waves); the spec of
+`add-no-value-groups` DRAFTED (opus REVIEWS it at 15:10 before any
+implementation: A5 keeps the spec's quality at the opus tier). OWED AT
+15:10 (one batch lane): sonnet's re-confirmation of C3's code review and
+C1's implementation review, opus's of C3's UI review, C4's fix round, the
+micro's, and the spec of add-no-value-groups; then the rest of the
+program as slots free.
