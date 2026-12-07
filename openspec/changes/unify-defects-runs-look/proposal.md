@@ -2,8 +2,10 @@
 
 > FALLBACK DRAFT, 2026-12-07: written by the GLM profile while the
 > Claude window is closed (it opens at 10:00). Every ruling below is
-> opus's to re-confirm at the spec review (A6); the three marked
-> rulings are the master's, carried PENDING THE OWNER'S WORD.
+> opus's to re-confirm at the spec review (A6); the marked rulings are
+> the master's, carried PENDING THE OWNER'S WORD. THE FIX ROUND (FALLBACK,
+> GLM; R1's F1 to F8, N1 to N12): F1, F2 and F4 carry the master's
+> rulings; the strips' fades join as the fifth ruling.
 
 ## Why
 
@@ -50,11 +52,12 @@ wave's C1.
 
 1. **THE P0, the row's boundary (design 2).** Every registry row and
    every group row wears the List's hairline (`TorListRow`'s
-   `separated`) and the chapter's air between rows (a `--tor-space-1`
-   block inset), at every tier, in the lane and so in the report's
-   Defects tab, which mounts the same rows. The row keeps the owner's
-   line order (OWNER RULING 2), which is the List master's own narrow
-   recipe.
+   `separated`; an open group's first row none, as the reference's) and
+   the chapter's air between rows (a `--tor-space-1` block inset, the
+   host's one rule on both rows), at every tier, in the lane and so in
+   the report's Defects tab, which mounts the same rows. The row keeps
+   the owner's line order (OWNER RULING 2), which is the List master's
+   own narrow recipe.
 2. **One head (design 3, Q1 (a)).** `TorPaneHeader` gains a `size` prop;
    Defects' h1 reads the List's (`--tor-text-xl`/600/tight) at every
    tier and the compact head stays one row at 390. The count line reads
@@ -64,9 +67,11 @@ wave's C1.
    at every tier and pointer: search; quick (Sort first, then Group by,
    Category, Override); the status strip. Below 1024 and on coarse
    pointers the select-all leaves the quick row for the Select mode's
-   bar. The two strips are the touch strip at every tier, with the
-   fades; on a fine pointer a vertical wheel scrolls an overflowing
-   strip sideways until its end.
+   bar, on every host: the report's Defects tab passes the Select mode
+   too. The two strips are the touch strip at every tier, a strip
+   fading only while it can scroll (the owner's fade law; the
+   fine-pointer fade is the fifth ruling, below); on a fine pointer a
+   vertical wheel scrolls an overflowing strip sideways until its end.
 4. **One Group by control (design 5, Q2).** `TorGroupLevels` on Defects
    (Status, Category, Test case as up to three nested levels in the
    URL's levels grammar) and on Cases (Package, one level). The two
@@ -74,20 +79,26 @@ wave's C1.
    and its ceiling; no run dimension, run preset or Recent entry
    appears or is written on either surface.
 5. **The detail (design 6).** `.tor-hit` on the sheet's inner controls
-   (the rename pencil, the fact links, the `RUN-` link); at the compact
-   tier the id chip leads the facts line and the title takes its row;
-   the history dots follow a visible lead-in fact off the same feed.
+   (the rename pencil, the fact links, each of the overview's three
+   `RUN-` links); at the compact tier the id chip leads the facts line
+   and the title takes its row; the history dots follow a visible
+   lead-in fact off the same feed, in the house's grammar ("Last N
+   runs, H with this defect").
 6. **`TorMetaLine` (design 7, RPT-2).** The break law reverses: a
    separator never leads a wrapped line (it may end one). Rich items
    join a fact line through one scoped slot. The defect header's facts
-   join through it; its hand "|" separators retire.
-7. **The Custom patterns section (design 8).** The disclosure closes
-   with the section rule, and its empty note carries its create verb.
+   join through it; its hand "|" separators retire; whole facts wrap
+   with at least 4px between the lines (a measured gap: FX-1 under
+   MODIFIED).
+7. **The Custom patterns section (design 8).** The disclosure (its
+   section rule already standing) gains the section's margin below, and
+   its empty note carries its create verb.
 8. **The report's Defects tab (design 9, RPT-4).** The lane renders no
    page title there (the tab is the title; the count line and the
-   actions stay); its rows carry the boundary by construction.
+   actions stay); its rows carry the boundary by construction; the tab
+   passes the Select mode (the same verb and bar as the page's).
 
-## THE OWNER'S: three rulings PENDING THE OWNER'S WORD, and one question
+## THE OWNER'S: four rulings PENDING THE OWNER'S WORD, and one question
 
 Each is carried as **PENDING THE OWNER'S WORD**: the master's
 recommendation is written into the design, the implementation proceeds
@@ -102,7 +113,9 @@ the files the design names under that question.
 - **Q2, one Group by control everywhere: YES.** Defects and Cases get
   the multi-level `TorGroupLevels`, on their own dimensions. (design 5.)
 - **Q8, Defects at 390: opus's third option.** Sort first in the quick
-  row, the select-all into the Select mode's bar. (design 4.)
+  row, the select-all into the Select mode's bar, on every host (the
+  report's Defects tab passes the Select mode: the fix round's F1, the
+  master's ruling). (design 4.)
 - **THE ROW'S LINE ORDER (the question this spec adds).** The review's
   fix direction for DEF-1 reads "title first, then the id". That turns
   OWNER RULING 2 (`RegistryRow.vue`: "a TWO-LINE tree row in the
@@ -115,6 +128,18 @@ the files the design names under that question.
   the boundary cures that; on a phone the title owns its line. (design
   2.) OVERTURN: one slot-order change, one scenario's wording, the
   baselines with their diff images.
+- **The strips' fades at every tier (the fix round's F2, the master's
+  ruling).** The owner's fade ruling (fix-report-overview, verbatim;
+  PAR-D's M4): "Transition is only needed when I can scroll it (only
+  on mobile or with touch)." It STANDS AS THE DEFAULT: a strip fades
+  only while it can scroll, at the touch tiers as today. This change
+  makes the strips one-line at the fine-pointer tiers too, scrollable
+  by the wheel (design 4), and a strip that overflows there takes the
+  fade: that is the ruling's own condition past its parenthetical, and
+  it is carried here as the FIFTH ruling, PENDING THE OWNER'S WORD.
+  (design 1, 4.) OVERTURN: the fades return under `(pointer: coarse),
+  (max-width: 640px)` and the three one-line rows hold at every tier
+  alone.
 
 ## Deferred, BLOCKED with the wording
 
@@ -147,21 +172,27 @@ the files the design names under that question.
 
 - Web, zone UDL-P (the two primitives, through the design-system owner
   S2): `web/src/components/ui/TorPaneHeader.vue`, `TorMetaLine.vue`,
-  their styleguide sections and chapters, `web/tests/ui/torPaneHeader.spec.ts`
-  and a `web/tests/ui/torMetaLine.spec.ts`.
+  their styleguide sections and chapters, `web/tests/ui/torPaneHeader.spec.ts`,
+  `web/tests/ui/torPageHeader.spec.ts` (its lane F pin) and a
+  `web/tests/ui/torMetaLine.spec.ts`.
 - Web, zone UDL-D (Defects): `web/src/views/DefectsView.vue`;
   `web/src/components/defects/{RegistryLane,RegistryRow}.vue`,
   `registryRows.ts`, `DefectHeader.vue`, `CustomPatternsSection.vue`;
-  `web/src/composables/{useDefectsRoute,useRegistryBulk}.ts`; the specs
+  `web/src/composables/{useDefectsRoute,useRegistryBulk,useWheelSideways}.ts`
+  (the last new: the strips' wheel); the specs
   `web/tests/defects*.spec.ts`, `mobileDefectsLayout.spec.ts`; the
   journeys `ds-defects-*.e2e.ts`. `web/src/views/TestRunReportView.vue`
-  is read, edited only for the one attribute the lane's new prop takes.
-- Web, zone UDL-F (the grouping primitive, borrowed from C2 first):
-  `web/src/components/filter/{TorGroupLevels,TorGroupByPicker}.vue`,
+  (C3's; C3 lands first) is read, edited only as the lane's new props
+  move it (`titled`, the Select mode's flag and events).
+- Web, zone UDL-F (the grouping primitive: this change's until it
+  lands, then the LENDER of `components/filter/**` to C2, which opens
+  after it): `web/src/components/filter/{TorGroupLevels,TorGroupByPicker}.vue`,
   `web/tests/torGroupLevels.spec.ts`.
 - Web, zone UDL-C (the cases list's Group by site): the `groupsel`
-  block, `setGrouping` and the imports of `web/src/views/CasesView.vue`;
-  `web/tests/caseShellParity.spec.ts`, `caretRotationBox.spec.ts`.
+  block, `setGrouping` and the imports of `web/src/views/CasesView.vue`
+  (named with `components/cases/**` and `components/case/**`, its whole
+  reach); `web/tests/caseShellParity.spec.ts`, `caretRotationBox.spec.ts`,
+  `auditFixCluster3.spec.ts` (their hand-control cases retire).
 - Web, zone UDL-N (the docs): `DESIGN.md` ("Page anatomy": the Defects
   member's rulings), `web/STYLEGUIDE.md` (the TorPaneHeader, TorMetaLine
   and TorListRow rows; "The grouping levels"; "The fact line"),

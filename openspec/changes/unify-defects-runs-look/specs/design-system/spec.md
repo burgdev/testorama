@@ -31,7 +31,9 @@ and its "Show hidden" toggle SHALL stay on the top row in `actions`
 `TorToolbarMore` at the compact tier). Defects' top row SHALL carry its
 live dot, its refresh verb, zen, the keyboard help and the one
 `TorToolbarMore`, and SHALL lead with its Overview and Select verbs in
-`nav` (openspec unify-defects-runs-anatomy); the h1 with its count
+`nav` (openspec unify-defects-runs-anatomy; the report's Defects tab's
+top row leads with its Select verb alone, openspec
+unify-defects-runs-look); the h1 with its count
 stays on the title row, at `size="xl"` (openspec unify-defects-runs-look,
 Q1 (a), PENDING THE OWNER'S WORD). Below 1024 a level-1 header SHALL
 render ONE wrapping row instead (openspec unify-defects-runs-anatomy,
@@ -141,7 +143,11 @@ THE OWNER'S WORD); on a host vocabulary the control SHALL read no run
 registry: its pickers SHALL list the host's dimensions and "No grouping"
 alone (no Favorites, Recent or Templates), the add button SHALL render
 only under the ceiling, no grouping preset SHALL be fetched and no
-Recent value SHALL be written.
+Recent value SHALL be written. Under `compact` on a host vocabulary
+the control SHALL keep its None chip and drop the add button's word
+alone (the Defects pane at 360px reads "Group by: None" with its add
+glyph at zero levels); Test runs' and the dashboards' compact form is
+unchanged (openspec unify-defects-runs-look).
 
 #### Scenario: Adding a second level
 
@@ -225,6 +231,14 @@ Recent value SHALL be written.
 - **THEN** the control reads "Group by: None" flat and "Group by:
   Package" in the tree, and no add button renders at one level
 
+#### Scenario: The compact tier on a host vocabulary
+
+- **WHEN** Defects renders its Group by control under `compact` at
+  zero levels
+
+- **THEN** it reads "Group by: None" with its add glyph and no add
+  word, and at one level the level's chip with its remove button
+
 ## ADDED Requirements
 
 ### Requirement: TorMetaLine's break law and rich items
@@ -258,21 +272,27 @@ template SHALL stay a violation.
 - **THEN** the link renders in its place with a mid-dot on each side,
   and a dropped rich item takes none
 
-### Requirement: A Workspace row wears the List's boundary through the primitive
+### Requirement: A Workspace row wears the List's boundary
 
 A Workspace row SHALL take its boundary from `TorListRow`: the
-`separated` hairline between rows and the chapter's air between rows
-(a `--tor-space-1` block inset), never a hand border in the host. The
-registry's rows and group rows SHALL wear both at every tier, and
-wherever the registry's lane mounts (openspec unify-defects-runs-look,
-the full UI review's P0). A Workspace row SHALL keep its host's line
-form and its recorded order.
+`separated` hairline between rows, never a hand border in the host
+(none under an open group's header: the rule separates groups, never a
+header from its own first row, and a collapsed group's header keeps it
+to the next group), and the chapter's air between rows (a
+`--tor-space-1` block inset) through the host's rule on the row,
+reading the chapter's token (the primitive carries that air in `hang`
+alone, which a row whose title is line 2 cannot wear). The registry's
+rows and group rows SHALL wear both at every tier, through one rule on
+each row's class, and wherever the registry's lane mounts (openspec
+unify-defects-runs-look, the full UI review's P0). A Workspace row
+SHALL keep its host's line form and its recorded order.
 
 #### Scenario: The registry's rows
 
 - **WHEN** the registry renders at any tier
 
 - **THEN** every row and group row carries `tor-list-row-sep` with a
-  1px top border but the list's first, and a 4px block inset; the
+  1px top border but the list's first row and each open group's first
+  row, and a 4px block inset; the
   owner's line order (the id chip first, the title on line 2) is
   unchanged

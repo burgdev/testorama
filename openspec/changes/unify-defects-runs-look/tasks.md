@@ -6,11 +6,15 @@ implementation task. THE REVIEW TIERS: the spec opus; the code sonnet
 (product code, no security path); the UI opus, in parallel with the code
 review on one commit (A10), plus a sonnet re-check. THE FALLBACK OF
 2026-12-07: this spec is a GLM lane's FALLBACK DRAFT while the Claude
-window is closed; opus re-confirms it (A6) before wave 1 opens. THE
-ORDER (design 10): UDL-F opens first and closes at this change's landing
-(it borrows two files from C2 `improve-dashboards-2` by the zone map);
-C2's lanes wait for it on those two files. C3
-`fix-a11y-floors-and-popovers` shares no file with this change. Every
+window is closed; opus re-confirms it (A6) before wave 1 opens. THE FIX
+ROUND (FALLBACK, GLM; R1's F1 to F8, N1 to N12) is folded: F1, F2 and F4
+carry the master's rulings, opus to re-confirm. THE ORDER (design 10):
+UDL-F opens first; until this change lands `components/filter/**` is
+UDL-F's, and C1 is its LENDER to C2 `improve-dashboards-2` (no change
+dir yet; it opens after this change lands, its spec written against the
+tree this change leaves). C3 `fix-a11y-floors-and-popovers` lands FIRST
+and shares two files, both C3's until then (`TestRunReportView.vue`,
+`CasesView.vue`): waves 3 and 4 land on C3's tree. Every
 task names its ZONE (design 10) and its ORACLE (design 11's pins; design
 12's sheets; the deltas' scenarios). Implementers never commit; the
 master lands by strict pathspec and re-checks the committed tree.
@@ -23,11 +27,13 @@ with the prefix `udl-`.
 ## 0. The spec review, the owner's word, the zone map (zone UDL-N)
 
 - [ ] 0.1 THE OPUS SPEC REVIEW (A5, two rounds; A6: opus re-confirms
-      this FALLBACK draft): rules on the four rulings carried PENDING
-      THE OWNER'S WORD (Q1 (a), Q2, Q8, and the row's line order this
-      spec adds), the other rulings of designs 2 to 9, the two ROUTED
-      items for the report's zone (RPT-4's right pane, RPT-2's glue: no
-      A8 fold), the zones (design 10) and the pins (design 11).
+      this FALLBACK draft and its FALLBACK fix round): rules on the
+      five rulings carried PENDING THE OWNER'S WORD (Q1 (a), Q2, Q8,
+      the row's line order this spec adds, and the strips' fades), the
+      master's rulings on F1, F2 and F4, the other rulings of designs 2
+      to 9, the two ROUTED items for the report's zone (RPT-4's right
+      pane, RPT-2's glue: no A8 fold), the zones (design 10) and the
+      pins (design 11).
       ORACLE: the review record; `openspec validate
       unify-defects-runs-look --strict` valid; the vocabulary gate (the
       forbidden word in the change: 0); no em dash in a title; `dev
@@ -36,10 +42,17 @@ with the prefix `udl-`.
       and `UDL-N` blocks of design 10 to
       `openspec/changes/archive/2026-11-24-add-design-system/zones.md`
       (each view named with its WHOLE component set, under the map's
-      LAST-block rule).
+      LAST-block rule: UDL-C names `components/cases/**` and
+      `components/case/**` beside `CasesView.vue`; UDL-D names the new
+      `useWheelSideways.ts`, no orphan; UDL-P takes
+      `web/tests/ui/torPageHeader.spec.ts`, UDL-C
+      `web/tests/auditFixCluster3.spec.ts`). Neither block names
+      `TestRunReportView.vue` (C3's; task 4.4 rides PAR-D's clause).
       ORACLE: `just check-design-zones` green and `--wave
-      UDL-P,UDL-D,UDL-F` names no shared file.
-- [ ] 0.3 THE OWNER'S WORD on Q1 (a), Q2, Q8 and the row's order: the
+      UDL-P,UDL-D,UDL-F` (and `--wave UDL-D,UDL-C` at wave 3) names no
+      shared file.
+- [ ] 0.3 THE OWNER'S WORD on Q1 (a), Q2, Q8, the row's order and the
+      strips' fades (the fifth ruling): the
       master reads the proposal's section to the owner when the window
       opens. No task blocks on it; an overturn is recorded here as one
       fix round on the files that question's overturn branch names
@@ -51,7 +64,11 @@ with the prefix `udl-`.
       `separated`; `.tor-list-row.reg-row` takes
       `padding-block: var(--tor-space-1)`; the tall variant and
       `ROW_LINES` stay. `RegistryLane.vue`: the group row's
-      `TorListRow` passes `separated`. The table form is untouched.
+      `TorListRow` passes `separated` and `.tor-list-row.group-row`
+      the same inset (ONE mechanism, both rows); an open group's first
+      row wears no top hairline (the reference's
+      `.ghead-li.open + .tor-list-row { border-top: 0 }`). The table
+      form is untouched.
       ORACLE: P1 at 1440, 820, 390 and 360 and in the report's Defects
       tab; P2; the pairs `defects-390-light`, `defects-820-dark`,
       `defects-1440-light` and `flows/F3-defects-tab` before and after
@@ -76,25 +93,32 @@ with the prefix `udl-`.
       line high in the 360px pane).
 - [ ] 2.3 (UDL-D) The bar: `.rl-quick` and `.chiprow` are the touch
       strip at every tier and pointer (`nowrap`, `overflow-x: auto`,
-      `useScrollFades`), the hand wrap rules retire; the quick row reads
-      Sort, Group by, Category, Override and `.rl-quick-spacer` retires;
-      below 1024 and on coarse pointers `label.rl-bulk` leaves the
-      quick row and "All shown" opens `.bulkbar` (it fires `toggle-all`
-      as before; from 1024 on a fine pointer the quick row keeps its
-      box first); the wheel composable (new, under
-      `web/src/composables/`) serves both strips and passes to the
-      page at an end.
-      ORACLE: P5, P6; the pairs `defects-390-light` (Sort on-screen,
+      `useScrollFades`: a strip fades only while it can scroll), the
+      hand wrap rules retire; `scroll-snap-type` stays under the coarse
+      and 640 query; the quick row reads Sort, Group by, Category,
+      Override and `.rl-quick-spacer` retires; below 1024 and on coarse
+      pointers `label.rl-bulk` leaves the quick row and "All shown"
+      opens `.bulkbar` (it fires `toggle-all` as before; from 1024 on a
+      fine pointer the quick row keeps its box first);
+      `useWheelSideways.ts` (new, under `web/src/composables/`) serves
+      both strips (its guardrails, design 4) and passes the wheel to
+      the scroller under the pointer at an end.
+      ORACLE: P5, P6; `mobileReportCompact.spec.ts`'s ask 9 stays green
+      (the first block keeps `overflow-x: auto` and the snap within its
+      900 characters); the pairs `defects-390-light` (Sort on-screen,
       two fades) and `defects-1440-light` (three rows).
 
 ## 3. Wave 3: one Group by control (zones UDL-F, UDL-D, UDL-C)
 
-- [ ] 3.1 (UDL-F, FIRST) `TorGroupLevels.vue` and
+- [ ] 3.1 (UDL-F, FIRST; C1 the lender to C2, which opens after this
+      change lands) `TorGroupLevels.vue` and
       `TorGroupByPicker.vue`: `groups` (a host vocabulary:
       `PickerGroup[]`) and `maxLevels` (default `MAX_GROUP_LEVELS`); on
       a host vocabulary no registry read, no Favorites, Recent or
       Templates section, no preset fetch, no Recent write, and the add
-      button only under the ceiling. No caller's default moves.
+      button only under the ceiling; under `compact` on a host
+      vocabulary the None chip stays and the add button's word drops
+      alone. No caller's default moves.
       ORACLE: `web/tests/torGroupLevels.spec.ts` gains the host case;
       `dashboardGrouping.spec.ts`, `testRunsGroupedLevels.spec.ts`,
       `runsFilterBar.spec.ts`, `boardAnatomy.spec.ts` and
@@ -120,10 +144,13 @@ with the prefix `udl-`.
       (`groups` Test case: Package; `maxLevels` 1; no quick chips;
       `testid="cases-grouping"`); the host maps its grammar onto
       `?view=tree`; `span.groupsel`, its popover and `groupMenuOpen`
-      retire.
-      ORACLE: P9; `web/tests/caseShellParity.spec.ts` and
-      `caretRotationBox.spec.ts` on the new ids; the pair
-      `cases-1440-light` before and after.
+      retire. Lands on C3's tree (C3 block-borrows `CasesView.vue` for
+      its `.rp-sbtn` coarse rule and lands first).
+      ORACLE: P9; `web/tests/caseShellParity.spec.ts` on the new ids;
+      `caretRotationBox.spec.ts`'s Cases case and
+      `auditFixCluster3.spec.ts`'s two CasesView cases (the
+      `.groupsel-pop` block, the `groupsel-caret` TorIcon) retire with
+      the hand control; the pair `cases-1440-light` before and after.
 
 ## 4. Wave 4: the detail, the section, the report's tab (zones UDL-P, UDL-D)
 
@@ -134,27 +161,36 @@ with the prefix `udl-`.
       `web/tests/ui/torMetaLine.spec.ts` (new).
       ORACLE: P15; every spec that mounts `TorMetaLine` green but for
       the lane F pin it replaces by name ("a wrapped line starts with
-      its dot", lane F's UI review round 1, item 1).
+      its dot", `web/tests/ui/torPageHeader.spec.ts`, lane F's UI
+      review round 1, item 1; the spec is UDL-P's).
 - [ ] 4.2 (UDL-D) `DefectHeader.vue`: `.tor-hit` on
       `button.dtitle-rename` and each `button.info-link`; at 640 and
       below `TorEntityId` leads the facts line and the title takes its
       row; `.dhead-info` leaves `.info-data` for `TorMetaLine` (the
       pill and the dots as rich items, the counts as items and links;
-      the hand "|" separators gone); the lead-in fact before the dots
-      ("Failed in H of the last N test runs"; "No failure in the last N
-      test runs"). `DefectView.vue`'s `button.dv-updated-link` and
-      `OverviewTab.vue`'s run link wear `.tor-hit`.
-      ORACLE: P10, P13, P14, P16; the pairs `defect-detail-390-light`,
+      the hand "|" separators gone; the wrapped lines' gap measures at
+      least 4px); the lead-in fact before the dots in the house's
+      grammar ("Last N runs, H with this defect"; "Last N runs, none
+      with this defect"). `DefectView.vue`'s `button.dv-updated-link`
+      and each of `OverviewTab.vue`'s three run links wear `.tor-hit`.
+      ORACLE: P10, P13, P14, P16 (`defectsHeaderFx.spec.ts`'s source
+      read of `row-gap: 4px` becomes a measured gap); the pairs
+      `defect-detail-390-light`,
       `defect-detail-1440-light` and `flows/F6-sheet` before and
       after.
-- [ ] 4.3 (UDL-D) `CustomPatternsSection.vue`: `.cps` closes with the
-      section rule and a margin below; `custom-patterns-new` renders in
+- [ ] 4.3 (UDL-D) `CustomPatternsSection.vue`: `.cps` (its section
+      rule already standing) gains `margin-bottom: var(--tor-space-2)`;
+      `custom-patterns-new` renders in
       the empty branch under the note, firing `startCreate`.
       ORACLE: P11, P12; `defectsCustomPatterns.spec.ts`.
-- [ ] 4.4 (UDL-D) The report's host: `TestRunReportView.vue` passes
-      `:titled="false"` to the lane (the one attribute; no other line
-      of the report's file moves).
-      ORACLE: P17; the pair `flows/F3-defects-tab` before and after.
+- [ ] 4.4 (UDL-D, on C3's tree) The report's host:
+      `TestRunReportView.vue` passes `:titled="false"` and the Select
+      mode (a `selecting` flag with the lane's `select` and
+      `select-done` events) to the lane (those attributes and the
+      flag's lines; no other line of the report's file moves: PAR-D's
+      clause, C3 owning the file).
+      ORACLE: P17 and P5's report half; the pairs `flows/F3-defects-tab`
+      and the Defects tab in `defects-390-light` before and after.
 
 ## 5. The docs and the evidence (zone UDL-N, with each wave)
 
