@@ -69,8 +69,14 @@ test.describe.serial('the six key views', () => {
   // timing moves two rows between two seeds (the same titles, another
   // order: unify-defects-runs-anatomy's fix round read 2366 pixels of
   // difference between two fresh seeds with no code change). The title
-  // sort is a seed constant: the baseline does not depend on the seed
-  view('defects', () => '/projects/demo/defects?sort=title:asc', 'defect-list')
+  // sort is a seed constant. Two seed stamps remain on every row and are
+  // masked (fix-micro-2026-12-08, the a11y review's R2-F3): the id chip
+  // (`.idc`: the ULID tail a seed mints) and the "seen …" fact (the
+  // suggestion's lastSeenAt rides the seed's clock, not the frozen one)
+  view('defects', () => '/projects/demo/defects?sort=title:asc', 'defect-list', [
+    '.reg-row .idc',
+    '.reg-row .fact:has-text("seen")',
+  ])
   view('cases', () => '/projects/demo/testcases', 'cases-list')
   // board: every KPI tile's sub stamp is `new Date(createdAt)
   // .toLocaleString()` — absolute, reseeded per journey; the board
