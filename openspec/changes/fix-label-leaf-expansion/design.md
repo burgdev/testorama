@@ -7,28 +7,39 @@ reserved-key no value group), the landed `api-query` spec's set-field semantics
 (`compileSetCmp`: negation is the complement), `PRODUCT.md` ("Ask anything": a group's
 count must be the rows a walk of its leaves reaches). Evidence: the demo (label leaves
 expand to 0 rows at HEAD before NVG and after it; NVG-L deliberately left the gap, its
-design L9).
+design L9); the GLM-5.4 pre-review record
+(`_work/briefs/spec-review-fix-label-leaf-expansion.prereview-glm54.md`), whose fourteen
+items this revision folds.
 
 ## 1. The defect, by symbol
 
 `leafFilter` (`web/src/views/TestRunsView.vue`) composes per level
-`${k}==${quoteValue(leaf.group[k] ?? '')}`, ANDed beside the active filter. For a label
-level the key is `label.<kind>` and the value a label value or the reserved empty string.
-On the API the filter compiles through `testRunFieldResolver`
-(`internal/query/milestones.go`): built-ins, then the typed-dimension overlay, then the
-fallback `fieldDef{prop: name, kind: kProp}`. `label.<kind>` is none of the first two, so
-it lands in the fallback: `compilePropertyCmp` probes `testrun_properties` for a key
-named `label.env`. Label values are stored in `label_values` joined through
-`result_labels` to the run's `test_results`; `testrun_properties` never carries them.
-The probe is a legal EXISTS that matches nothing: every label leaf fetch returns 0 rows.
-Today's answer is not an error but a silent empty list under a true header count.
+`${k}==${quoteValue(leaf.group[k] ?? '')}`, ANDed beside the active filter (a property
+level's no value leaf sends NVG-L's OR instead). For a label level the key is
+`label.<kind>` and the value a label value or the reserved empty string. On the API the
+filter compiles through `testRunFieldResolver` (`internal/query/milestones.go`):
+built-ins, then the typed-dimension overlay, then the fallback `fieldDef{prop: name,
+kind: kProp}`. `label.<kind>` is none of the first two, so it lands in the fallback:
+`compilePropertyCmp` probes `testrun_properties` for a key named `label.env`. Label
+values are stored in `label_values` joined through `result_labels` to the run's
+`test_results`; `testrun_properties` never carries them. The probe is a legal EXISTS
+that matches nothing: every label leaf fetch returns 0 rows. Today's answer is not an
+error but a silent empty list under a true header count.
 
-The grouping engine resolves the SAME key differently and correctly:
-`labelGroupKind` (`internal/query/service.go`) cuts the `label.` prefix, rejects dotted
-kinds, consults the project's label registry (`ListLabelKinds`) and answers true only
-for a chartable kind (non-hidden, non-draft); `runGroupsCore` then declares the label
-CTE: `SELECT DISTINCT r.testrun_id, lv.value FROM label_values lv JOIN result_labels rl
-ON rl.label_id = lv.id JOIN test_results r ON r.rid = rl.result_rid WHERE lv.project_id
+The second defect is one character. `ValidLabelKind` (`internal/model/model.go`) admits
+`-` in a kind (the default kinds are camelCase; a confirmed custom kind may carry a
+hyphen), `group_by` keys are not grammar-checked, and the grouping charts the level. The
+filter's field-name grammar (`validFieldName`, `rsql.go`: letters, digits, `_`, `.`,
+`*`) refuses the bare key, and `leafFilter` emits it bare: a parser 400 on every leaf
+fetch of that level, before this change. A QUOTED field skips the name check (the
+parser's law for any field), so the mend is the wire's, not the grammar's (D5).
+
+The grouping engine resolves the SAME key correctly: `labelGroupKind`
+(`internal/query/service.go`) cuts the `label.` prefix, rejects dotted kinds, consults
+the project's label registry (`ListLabelKinds`) and answers true only for a chartable
+kind (non-hidden, non-draft); `runGroupsCore` then declares the label CTE: `SELECT
+DISTINCT r.testrun_id, lv.value FROM label_values lv JOIN result_labels rl ON
+rl.label_id = lv.id JOIN test_results r ON r.rid = rl.result_rid WHERE lv.project_id
 = ? AND lv.kind = ? AND r.is_latest = 1 AND r.hidden = 0`. That CTE is the membership
 law the leaf fetch must speak, including NVG's extension: the runs with no CTE row
 (coalesced to the reserved key) are the no value group, whose exact members are the
@@ -37,39 +48,77 @@ pair with `value = ''`).
 
 ## 2. The behaviour (the laws)
 
-- **L1 — The routing mirrors the grouping.** `testRunFieldResolver` asks the same
-  question the grouping asks of the same key, through `labelGroupKind` itself: a
-  chartable registry kind returns a label-lane def; every other `label.*` key keeps the
-  fallback property def. The precedence order is the registry first, the typed overlay
-  and the property path after, matching `runGroupsCore`'s order; a filter and the
-  grouping over the same key therefore always read the same store.
-- **L2 — The label compare speaks the CTE's membership.** `label.<kind>==v` (and `=in=`
-  lists) answer the runs whose latest, non-hidden results carry v; a run carrying v on
-  several latest results answers once (the predicate filters rows, it never joins
-  rows in). `!=` / `=out=` are the complement (kSet's law): a run carrying no value of
-  the kind honestly matches "not x".
-- **L3 — The empty literal is the no-value spelling.** `label.<kind>==''` answers
+- **L1: The routing mirrors the grouping, on a real project.** `testRunFieldResolver`
+  asks the same question the grouping asks of the same key, through `labelGroupKind`
+  itself: a chartable registry kind returns a label-lane def; every other `label.*` key
+  keeps the fallback property def. The precedence order is the registry first, the
+  typed overlay and the property path after, matching `runGroupsCore`'s order; a filter
+  and the grouping over the same key therefore read the same store on a REAL project
+  (`sc.projectWhere` pins `l.project_id`, so the probe's `lv.project_id = l.project_id`
+  is the CTE's bound `?`). On a VIRTUAL project they do not, and nothing here promises
+  it: `labelGroupKind` reads the virtual project's own registry (a kind confirmed in a
+  member alone stays the property path), and the grouping's CTE binds the virtual id,
+  an empty store. The filter answers the members' values for a kind the virtual
+  registry charts; the grouping's level is the engine's defect (BLOCKED, Deferred).
+- **L2: The label compare speaks the CTE's membership.** `label.<kind>==v` answers the
+  runs whose latest, non-hidden results carry v; a run carrying v on several latest
+  results answers once (the predicate filters rows, it never joins rows in). A run
+  carrying the kind only on a superseded or a hidden result is NOT a carrier: it sits
+  in the no value group and answers the empty literal, never the value. `=in=` ORs the
+  per-value probes. `!=` and `=out=` are the complement (kSet's law: the whole probe
+  wrapped in NOT): a run carrying no value of the kind honestly matches "not x".
+- **L3: The empty literal is the no-value spelling.** `label.<kind>==''` answers
   exactly the runs the level's reserved-key group holds: `EXISTS (a value = '')` OR
-  `NOT EXISTS (any value of the kind)`. Neither half alone reconciles: the plain set
-  form (`IN ('')`) misses the common no-row runs; the anti-join misses stored-empty
-  carriers, which the grouping (DISTINCT pairs) seats in the no value group beside any
-  valued group they carry.
-- **L4 — The refusals.** Ordering by a label field refuses 400 (membership has no
-  order; `parseOrder`'s existing refusal rows gain the new kind, which otherwise falls
-  through a def with no order expression). `label.<kind>=isnull=true` refuses 400:
-  today that spelling resolves through the property path and matches every run, a lie;
-  nothing sends it (the leaf sends the empty literal; NVG ruled label heads carry no
-  link).
-- **L5 — Non-chartable keys keep today's answer.** An absent kind, a dotted key
+  `NOT EXISTS (any value of the kind)`, both halves over the same latest, non-hidden
+  join. Neither half alone reconciles: the plain set form (`IN ('')`) misses the common
+  no-row runs; the anti-join alone misses stored-empty carriers, which the grouping
+  (DISTINCT pairs) seats in the no value group beside any valued group they carry; and
+  `NOT EXISTS (a value <> '')` misses the MIXED carrier (a stored empty beside a valued
+  label), which the grouping counts in both. Inside an `=in=` or `=out=` list the
+  empty literal carries the same meaning: each value's probe ORed with the no-value
+  union, `=out=` negating the whole (`=in=('',mac)` answers the no value runs and the
+  mac carriers; `=out=('',mac)` answers the runs carrying something else alone).
+  A RULING on the asymmetry this makes: on a chartable label field the empty literal is
+  the whole no value group, where on a property it is the stored empty alone (NVG D7:
+  the inner-join law has no other way to ask for the key-absent runs, so the property
+  link spends the OR). A label leaf has one wire form to spend (`leafFilter`) and
+  `=isnull=` is refused (D4), so the union is the only spelling that reconciles; a kind
+  hidden or set to draft moves its key to the property's meaning with the rest of its
+  path (L5).
+- **L4: The refusals.** Ordering by a label field refuses 400, and the refusal is
+  today's already: every `parseOrder` caller hands it a STATIC resolver, and
+  `ListTestRuns` hands `resolveTestRun`, whose property refusal answers
+  `label.env:asc` with `ordering by property "label.env" is not supported yet`, before
+  and after this change (a label-specific wording needs `service.go` or `fields.go`,
+  outside this change). `parseOrder`'s refusal row gains the new kind as a
+  forward-safe guard (a def with no order expression must never reach ORDER BY),
+  pinned directly, never through the list. The ordering operators (`=gt=` and kin) and
+  `~=` on a label field refuse 400 (membership has no order and no substring).
+  `label.<kind>=isnull=true` refuses 400: today that spelling resolves through the
+  property path and matches every run, a lie; nothing the product renders sends it (the
+  leaf sends the empty literal; NVG ruled label heads carry no link), but a saved filter
+  may: its READ becomes a 400 (D6).
+- **L5: Non-chartable keys keep today's answer.** An absent kind, a dotted key
   (`label.a.b`), a hidden or draft registry kind: the property fallback byte-for-byte
-  (a dotted run property named `label.ghost` stays filterable as the property it is).
-- **L6 — Portable SQL.** The EXISTS is one portable form on SQLite and Postgres (the
+  (a dotted run property named `label.ghost` stays filterable as the property it is,
+  and a kind's label values under such a key answer nothing).
+- **L6: Portable SQL.** The EXISTS is one portable form on SQLite and Postgres (the
   same joins the grouping CTE speaks); the package's testcontainers harness runs the
   pins on both engines.
+- **L7: The key is quoted on the wire.** `leafFilter` composes `${quoteKey(k)}==
+  ${quoteValue(v)}`: byte-for-byte today's wire for every kind inside the grammar
+  (`label.env==linux`), `'label.build-number'==canary` for a kind outside it. The
+  server parses the quoted field as the same field and resolves it through the same
+  lane; the bare spelling stays the grammar's 400, as for every field. A hyphenated
+  PROPERTY key's valued leaf is mended by the same line (the key was bare there too);
+  its no value leaf and the no value link take `quoteKey` too: `noValuePredicate`
+  (`groupLevelKind.ts`) quotes its key on both sides of its OR, so the leaf fetch and
+  the head's link share one wire form. The second call site is this change's (the
+  master's ruling): it lands after add-no-value-groups, the file's owner until then.
 
 ## 3. Decisions
 
-- **D1 — Keep the grammar, fix the resolution.** The chosen form is the one already on
+- **D1: Keep the grammar, fix the resolution.** The chosen form is the one already on
   the wire: the dotted field `label.<kind>` with the compare operators the parser
   already accepts. Rejected: a `label:<kind>` field form or a `has` operator (parser
   churn, a second spelling for one concept, and `leafFilter` would change to emit it);
@@ -77,78 +126,123 @@ pair with `value = ''`).
   properties; that lane probes `testrun_properties`/`testrun_derived`, the wrong
   store); a web-side side-fix (the leaf fetch bypassing the filter) would leave the API
   filter lying for every other consumer (the master's law: the gap is never side-fixed).
-- **D2 — A new kind with its own compile lane, not an extended `compileSetCmp`.** The
-  new def kind carries the kind in `prop` and a new `compileLabelSetCmp` (compile.go)
-  builds the probe: `EXISTS (SELECT 1 FROM label_values lv JOIN result_labels rl ON
-  rl.label_id = lv.id JOIN test_results r ON r.rid = rl.result_rid WHERE r.testrun_id =
-  l.id AND r.is_latest = 1 AND r.hidden = 0 AND lv.project_id = l.project_id AND
-  lv.kind = ? AND lv.value = ?)`, args `[kind, values...]` (the `def.prop` prepending
-  convention `compileTypedPropCmp` uses); negation wraps the probe in NOT. The
-  project scope is the correlated `lv.project_id = l.project_id`: zero bound args
-  beyond the kind and the values, and self-scoping per run. Rejected: extending
-  `compileSetCmp` to prepend def args (shared code on four case fields, a second
-  arg-ordering convention in one lane).
-- **D3 — Route through `labelGroupKind`, not a re-derivation.** The resolver calls the
+- **D2: A new kind with its own compile lane, not an extended `compileSetCmp`.** The
+  new `fieldKind` constant `kLabelSet` takes its place in `fields.go`'s `fieldKind`
+  block, where every kind is declared and documented (LL-Q, by symbol). Its def carries
+  the kind in `prop`, and `compileLabelSetCmp` (compile.go) builds the probe: `EXISTS
+  (SELECT 1 FROM label_values lv JOIN result_labels rl ON rl.label_id = lv.id JOIN
+  test_results r ON r.rid = rl.result_rid WHERE r.testrun_id = l.id AND r.is_latest
+  = 1 AND r.hidden = 0 AND lv.project_id = l.project_id AND lv.kind = ? AND
+  lv.value = ?)`, args `[kind, values...]` (the `def.prop` prepending convention
+  `compileTypedPropCmp` uses); the empty literal adds the two-half union of L3;
+  negation wraps the whole probe in NOT. The project scope is the correlated
+  `lv.project_id = l.project_id`: zero bound args beyond the kind and the values, and
+  self-scoping per run (the truthful binding on a virtual scope, L1). Rejected:
+  extending `compileSetCmp` to prepend def args (shared code on four case fields, a
+  second arg-ordering convention in one lane); declaring the constant in `compile.go`
+  (a kind outside the list that registers the kinds).
+- **D3: Route through `labelGroupKind`, not a re-derivation.** The resolver calls the
   grouping's own predicate, so eligibility can never drift between the two surfaces
   (the registry, the hidden and draft law, the dotted rejection live in one function).
-- **D4 — Refuse isnull, do not define it.** The membership `=isnull=` would need is
+  A per-closure memo of the registry read, the `typedPropDefs` pattern, is the
+  implementer's.
+- **D4: Refuse isnull, do not define it.** The membership `=isnull=` would need is
   already the empty literal's (L3); a second spelling invites the drift D4 of NVG
   rejected for properties. The refusal turns today's every-run lie into an honest 400.
+- **D5: Quote the key on the wire, never widen the parser.** `quoteKey`
+  (`web/src/lib/rsql.ts`, beside `quoteValue`): the key bare when it matches the
+  server's field-name grammar (a letter, `_` or `*` first; letters, digits, `_`, `.`,
+  `*` after), single-quoted otherwise (the escape `quoteValue` uses). `leafFilter`
+  quotes every level's key and `noValuePredicate` its own: one helper, two call sites,
+  the grammar and the suggest feed untouched. Widening `validFieldName` is rejected: one grammar shared by every
+  surface's filter, the saved-filter validation and the web's own tokenizer, for one
+  character. The first draft's "zero web code" is corrected.
+- **D6: Saved filters are read, not migrated.** A saved label condition becomes live on
+  read (the per-request resolver; the web resolves `?saved=` to its text and the read is
+  the ordinary one). A saved refused spelling 400s on read, named; `ValidateFilter`
+  (static, project-less) keeps accepting it at save time in this change. A transition
+  rule (mapping `=isnull=true` on a label to the union) is rejected: it would make one
+  spelling mean the key-absent question on properties and the group on labels, the
+  drift D4 refuses, and a silent every-run answer is worse than a named 400. The
+  successor: the per-project validation at `CreateFilter` and `UpdateFilter`, which
+  hold the scope.
+- **D7: Scope the reconciliation to a real project.** On a virtual scope the filter is
+  truthful and the grouping's label level is not; making the filter bind the virtual id
+  to lie alike is rejected. The requirement names the scope; the engine's defect is
+  BLOCKED with its reason (Deferred).
 
 ## 4. Pins, and the mutants that must red them
 
-Behaviour first; the mechanics are the implementer's (A4). The fixture reuses the NVG
-table (runs with latest and superseded results, a several-value run, a stored-`''`
-carrier, a valueless run; a second project with a dotted run property `label.ghost` and
-a confirmed property named `label.env` beside the registry kind `env`). The API pins run
-on SQLite and Postgres through the harness; the web pins in a new vitest file. Risky
-mutants on the shared caches, logged (A9).
+Behaviour first; the mechanics are the implementer's (A4). The fixture extends the NVG
+table's shape in project A: eight testruns, A (`env=linux` on three latest results), B
+(`linux` on a superseded result alone), C (`linux` on a HIDDEN latest result alone), D
+(`mac`), E (`linux` and `mac`), F (no `env`), G (a stored `''` alone), H (a stored `''`
+beside `linux`: the MIXED carrier); the registry kinds `env` (chartable) and
+`build-number` (chartable, hyphenated; A carries `canary`), a hidden kind and a draft
+kind carrying label values on A's latest results; a confirmed property named
+`label.env` on F carrying a value no label carries, and a run property under the hidden
+kind's key on B; the second project: no `env` kind, a dotted run property
+`label.ghost`. The API
+pins run on SQLite and Postgres through the harness; the web pins in a new vitest file.
+Each mutant is named with the pin that reds it; the risky ones run on the shared caches,
+logged (A9).
 
-| # | The pin | Red |
+| # | The pin | Red (the mutant, the pin that reds it) |
 |---|---|---|
-| P1 | API, the valued membership: `label.env==linux` answers the runs whose latest, non-hidden results carry linux, each once; a run carrying linux only on a superseded result does not answer | the property path kept (the base bug: 0 rows); the `is_latest` probe dropped (the superseded-only run answers); the `hidden` probe dropped |
-| P2 | API, the no-value leaf: `label.env==''` answers exactly the reserved-key group's runs (none of the kind; a stored-`''` carrier in; a linux carrier out) and the count equals the grouping's no value count | `IN ('')` only (the no-row runs missed: the common case); the anti-join only (the stored-`''` carrier missed) |
-| P3 | API, honest negation and composition: `label.env!=linux` answers carriers of none and of mac, not linux carriers; `verdict==failed;label.env==linux` ANDs; `=in=` and `=out=` behave as kSet's | the NOT dropped (negation answers linux carriers); the probe ORed into the rest |
-| P4 | API, the precedence and the fallback: a registry kind `env` beside a confirmed property named `label.env`: the filter AND the grouping answer the labels store; `label.ghost`, `label.a.b`, a hidden and a draft kind filter as properties (a stored dotted property answers) | the typed overlay consulted before the registry (the filter reads the property, the grouping the label); every `label.*` routed unconditionally (the fallback answers change) |
-| P5 | API, the refusals: `order=label.env:asc` is a 400; `label.env=isnull=true` is a 400, never the every-run answer | the `parseOrder` branch dropped (a broken order spec, a 500); the isnull spelling falling through to the property path |
-| P6 | List, the leaves reconcile: grouped by `label.env`, the valued leaf expands to exactly its header's runs (the several-value run once, in each of its leaves), the no-value leaf to its group's runs; beside an active filter the composed filter ANDs | the label predicate dropped from `leafFilter`'s composition; the empty value's predicate dropped (the no-value leaf fetches unfiltered) |
+| P1 | API, the valued membership: `label.env==linux` answers A, E and H once each (H carries `linux` beside its stored empty), not B (superseded), C (hidden) or D; `label.env==mac` answers D and E | the property path kept (the base bug: 0 rows); the `is_latest` probe dropped (B answers: P1); the `hidden` probe dropped (C answers: P1) |
+| P2 | API, the no value leaf: `label.env==''` answers B, C, F, G and H, and not A, D or E: exactly the grouping's no value group, whose count it equals | `IN ('')` alone (B, C and F missed: P2); the anti-join alone (G and H missed: P2); `NOT EXISTS (a value <> '')` (H missed while the header counts it: P2) |
+| P3 | API, negation, lists, composition: `label.env!=linux` answers B, C, D, F and G and none of A, E, H; `=in=(mac,'')` answers all but A; `=out=(mac,'')` answers A alone; `verdict==failed;label.env==linux` ANDs | the NOT dropped (A, E, H answer the negation: P3); `=out=` negating each value apart instead of the whole (P3); the probe ORed into the rest (P3); the empty literal in a list read as `IN ('')` (P3) |
+| P4 | API, the precedence and the fallback: `label.env` answers the labels store though a confirmed property of that name carries another value (the property's value answers nothing); the hidden and draft kinds' keys answer only the run property stored under the hidden key (their label values answer nothing); the second project's `label.ghost` answers its
+  stored property | the typed overlay consulted before the registry (the property's value answers: P4); every `label.*` routed unconditionally (the hidden kind's label values answer: P4) |
+| P5 | API, the refusals: `label.env=isnull=true`, `=gt=a` and `~=a` are 400s naming the field, never the every-run answer; `order=label.env:asc` is a 400 (today's property refusal's wording; a base-green regression pin of the real path, `resolveTestRun`) | the isnull spelling falling through to the property path (every run: P5); the ordering operators or `~=` accepted (P5) |
+| P5b | UNIT, the `parseOrder` guard: `parseOrder` with a resolver answering the label-lane def refuses 400 (the `fts_test.go` pattern for `message:asc`) | the guard dropped (an empty order expression reaches ORDER BY: P5b) |
+| P6 | List, the leaves reconcile: grouped by `label.env`, the `linux` leaf expands to exactly its header's testruns (E once, in each of its leaves), the no value leaf to its group's; beside an active filter the composed filter ANDs | the label predicate dropped from `leafFilter`'s composition; the empty value's predicate dropped (the no-value leaf fetches unfiltered) |
+| P7 | API, the quoted key: `'label.build-number'==canary` answers A through the labels store; the bare `label.build-number==canary` is a parser 400 (the grammar's law, base-green) | the property path kept for a kind outside the grammar (0 rows: P7); the bare spelling accepted (a grammar widened against D5: P7) |
+| P8 | List, the quoted key: grouped by `label.build-number`, the `canary` leaf's fetch sends `'label.build-number'==canary` and shows the leaf's testruns; a `label.env` leaf's fetch still sends the bare `label.env==linux`, byte for byte | the key emitted bare (a 400 at the wire; the mocked API asserts the exact filter: P8); `quoteKey` quoting every key (the byte-for-byte leg: P8) |
+| P9 | List, the no value link on a hyphenated property key: grouped by `env.build-os`, the no value head's link and the no value leaf's fetch send `'env.build-os'=='','env.build-os'=isnull=true` and answer exactly the group's testruns; an unhyphenated key's wire is byte for byte today's (`env=='',env=isnull=true`) | the predicate's key emitted bare (a 400 at the wire: P9) |
 
 ## 5. Zones (disjoint; one owner per file)
 
 This change lands AFTER `add-no-value-groups` (the master's ruled order, FOLLOWUPS
-17:00): NVG-L owns `TestRunsView.vue`'s `leafFilter` in flight, NVG-Q owns
-`compile.go`'s `compileNumericPropCmp` and `compileTypedPropCmp`; both land before this
-change's implementation opens. Against the other open changes: C1 `unify-defects-runs-look`
-and C2 `improve-dashboards-2` name web files only (C1's UDL-F owns
+17:00): NVG-L owns `TestRunsView.vue`'s `leafFilter` and `web/src/lib/groupLevelKind.ts`
+in flight, NVG-Q owns `compile.go`'s `compileNumericPropCmp` and `compileTypedPropCmp`;
+all land before this change's implementation opens. Against the other open changes:
+C1 `unify-defects-runs-look` and C2 `improve-dashboards-2` name web files only (C1 lists
+`TestRunsView.vue` and the Go tree untouched by name; C1's UDL-F owns
 `components/filter/**`: the filter picker gains nothing here, the grammar keeps today's
-spelling); the Go tree is named untouched by C1, C2 and C3 alike. The queued but
-unfiled `fix-group-by-milestone-500` (NVG code review R6) names the grouping engine's
-milestone path, not this change's files; the master arbitrates if it opens on
-`milestones.go` first.
+spelling); neither names `rsql.ts`; the Go tree is named untouched by C1, C2 and C3
+alike. The queued but unfiled `fix-group-by-milestone-500` (NVG code review R6) names
+the grouping engine's milestone path, not this change's files; the master arbitrates if
+it opens on `milestones.go` first.
 
 | Zone | Files | Notes |
 |---|---|---|
-| LL-Q (the engine) | `internal/query/milestones.go` (`testRunFieldResolver` only), `internal/query/compile.go` (`compileCmp`'s dispatch, the new `compileLabelSetCmp`, `parseOrder`'s refusal branch; never NVG-Q's two functions), `internal/query/label_leaf_test.go` (new) | `service.go` untouched: `labelGroupKind` reused as-is |
-| LL-L (the list) | `web/tests/labelLeafExpansion.spec.ts` (new) | no product web code: `leafFilter` and `quoteValue` already emit the form; NVG-L's files untouched by this change |
+| LL-Q (the engine) | `internal/query/milestones.go` (`testRunFieldResolver` only), `internal/query/compile.go` (`compileCmp`'s dispatch, the new `compileLabelSetCmp`, `parseOrder`'s refusal row; never NVG-Q's two functions), `internal/query/fields.go` (the `fieldKind` const block only: `kLabelSet`), `internal/query/label_leaf_test.go` (new) | `service.go` untouched: `labelGroupKind` reused as-is |
+| LL-L (the list) | `web/src/lib/rsql.ts` (`quoteKey`, new, beside `quoteValue`), `web/src/views/TestRunsView.vue` (`leafFilter` only: the key quoted; NVG-L's until it lands), `web/src/lib/groupLevelKind.ts` (`noValuePredicate` only: its key quoted; NVG-L's until it lands), `web/tests/labelLeafExpansion.spec.ts` (new) | `TestRunGroupedList.vue` untouched (NVG-L's) |
 
 One owner at a time (AGENTS.md rule 3). Untouched by name: `service.go`,
-`dashboards.go`, `fields.go`, the migrations, `components/filter/**`,
-`TestRunGroupedList.vue`, `groupLevelKind.ts`, `groupDims.ts`, every `components/ui/`
-primitive, the report.
+`dashboards.go`, `groupLevelKind.ts`, the migrations, `components/filter/**`,
+`TestRunGroupedList.vue`, `groupDims.ts`, every `components/ui/` primitive, the report.
 
 ## 6. The review tiers
 
-Spec review: GLM 5.3-flash (the fallback verdict; opus re-confirms at 20:10, the 17:00
-ruling). Code review: sonnet (product code, the Go side; the web side is a test-only
+Spec review: the routine tier (GLM-5.4's pre-review and fix round; opus gates round 2 at
+20:10 in a fresh context, the 17:00 ruling). Code review: sonnet (product code: the Go
+side; the web's one helper and one call site; the rest of the web side is a test-only
 file). No UI review: no visible UI change (the surface renders as NVG landed it; the
-leaves only stop lying); the successor head-link change carries the UI review its tier
-requires.
+leaves only stop lying; the fetch's wire form changes for hyphenated kinds alone); the
+successor head-link change carries the UI review its tier requires.
 
 ## 7. Not in this change
 
-The label no-value head's link (Deferred in the proposal; a successor with its UI
-tier). Label addressability in link templates and saved-filter validation (the static
-resolver paths; Deferred in the proposal). The filter picker and the suggestion lists
-(a dimension picker lists dimensions, not values; UDL-F's zone). Ordering by label
-values (L4's refusal). The report wave and the facets. `=isnull=` on label fields
-(D4). Any change to the grouping engine, the wire, or the storage (none needed).
+The label no-value head's link (Deferred). Label addressability in link templates and
+the standing predicates, and the per-project saved-filter validation (Deferred). Label
+levels on a virtual project (BLOCKED, Deferred). The web's prefix-based level kind and
+the no value link's bare key (BLOCKED, Deferred: NVG-L's and C2's files). The filter
+picker and the suggestion lists (a dimension picker lists dimensions, not values;
+UDL-F's zone; the operator feed for a typed `label.<kind>` key is static today and
+advertises the ordering operators that refuse here, the suggestion lists' follow-up).
+`testrun.label.<kind>` on the results and history filters and a widget's filter inherit
+the lane through `resultFieldResolver`'s `l` join and `compileTestRunWhere`: consistent,
+unpinned here. Ordering by label values and `=isnull=` on label fields (L4). Any change
+to the grouping engine, the wire shape, the grammar or the storage (none needed).
