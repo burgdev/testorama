@@ -13830,3 +13830,45 @@ rebases onto C2's two one-spot conflicts at its landing. SIX LANES (the
 cap): C1's fix round 2, C2's two pre-reviews, the label-leaf fix round 2,
 the fix-forward's two pre-reviews. In flight (four): C1, C2,
 fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
+
+## The label-leaf fix round 2 done: the plan proven on both engines; its spot check opened (22:58 by the clock, 2026-12-07)
+
+`fix-label-leaf-expansion` FIX ROUND 2 (GLM-5.4; a fresh lane): ONE COMMIT
+`1bcbaefe` (three files in `internal/query/`: the zone exact; `service.go`,
+`internal/server` and the web untouched). THE FENCED FORM: the valued
+part `(NOT (l.id NOT IN (SELECT tr.testrun_id FROM label_values lv JOIN
+result_labels rl ON rl.label_id = lv.id JOIN test_results tr ON tr.rid =
+rl.result_rid WHERE lv.project_id IN (<scope>) AND lv.kind = ? AND
+tr.is_latest = 1 AND tr.hidden = 0 AND lv.value IN (?, ...))))`:
+NULL-safe (`testrun_id` NOT NULL); THE MECHANISM confirmed in PG 17's
+`prepjointree.c` (`pull_up_sublinks_qual_recurse`): a bare `ANY` SubLink
+at a top-level AND arm becomes a semi join; an `ANY` under NOT, an `ALL`
+(`NOT IN`) and anything under OR are returned unmodified: a SubPlan. THE
+PLAN EVIDENCE for `==linux` (`EXPLAIN (ANALYZE)`, the fixture's own
+plans; PG 17 and PG 15.20 alike): BEFORE the list shape a `Nested Loop
+Semi Join` with the inner at `loops=8` (per run: S1) and the results
+shape the inner at `loops=12`, `Index Cond: (testrun_id = r.testrun_id)`
+(per result row: S2); AFTER both shapes `Filter: (... (hashed SubPlan 1)
+...)` with `SubPlan 1 ... loops=1`; the rows identical. THE TOKEN TABLE
+over 5 forms, 2 shapes and 2 versions: before, `==linux` `Semi Join 1 /
+hashed SubPlan 0` on both shapes (the false pass); after, all 20 cells
+`Semi Join 0 / hashed SubPlan >= 1`, no plain `(SubPlan n)`. THE PINS:
+P10 now over BOTH shapes and all five operators (Postgres refuses `Semi
+Join`, refuses a per-row `(SubPlan n)`, requires `hashed SubPlan`;
+SQLite unchanged); `LabelLeaf` ok on both engines (163 s; 0 skips). THE
+MUTANTS: the fence dropped (the bare `IN` back): red on Postgres at
+exactly the list and the results `==linux` legs (the other eight green;
+SQLite green); the re-correlated form: red on ALL TEN LEGS on both
+engines (the bare form now reds too); the scope dropped: red at exactly
+the leak leg on both engines (the lane's first application left a
+dangling `AND`: a syntax error, not the leak leg: re-applied correctly).
+THE DESIGN FOLDS LANDED by the master (`ca81bc5f`: the fenced form in
+D2, the once-proof over both shapes in the P10 row, `fieldDef.scope` in
+section 5's `fields.go` cell; the design 307 lines; valid). OPENED: a
+spot check on GLM-5.4 (the fence's truth table against `IN` with a NOT
+NULL column; the generated SQL per operator; the plan evidence re-run on
+both shapes; the token assertions' robustness across PG 15 and 17; the
+harness's PG version; two mutants; the spec true to the code). THE TIERS
+at 01:10: sonnet's code re-check and OPUS's SECURITY re-check; then the
+landing. SIX LANES (the cap): C1's fix round 2, C2's two pre-reviews,
+the fix-forward's two pre-reviews, this.
