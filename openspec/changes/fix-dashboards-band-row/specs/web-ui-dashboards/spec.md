@@ -27,7 +27,7 @@ The board's grouping SHALL accept up to three ordered levels (`?group_by=a,b,c`)
 #### Scenario: The band row clears rotated leaves
 
 - **WHEN** a trend renders under `group_by=PLATFORM,external_ref` and the leaf labels rotate, angled or vertical
-- **THEN** the band's label prints below the rotated leaves' ends by one label margin, by the measure of the rotation the leaves took (never the flat row's), and no label is cut off
+- **THEN** the band's label prints below the rotated leaves' ends by at least one label margin (the truncation cap's measure may add a few pixels and never takes any), by the measure of the rotation the leaves took (never the flat row's), and no label is cut off
 
 ### Requirement: A board carries its own default grouping
 

@@ -58,22 +58,30 @@ scripts of the diagnosis (`$HOME/.tmp-ci/band-spec/`) are transient, like
       declares a grouping, Reset showing there alone).
 - [ ] 3.2 `TorGroupByPicker.vue`: one active value (`levels` serialized
       when the host passes a list, else `modelValue`); every picked
-      comparison reads it (the none row, the gallery rows). ORACLE: P6
+      comparison reads it: the none row's and the gallery rows' alone (the dimension rows keep `modelValue`). ORACLE: P6
       green; the `picked: !modelValue` mutant reds it; the chip
       picker's pins and the single-picker hosts' pins stay green.
 
 ## 4. G: the trigger's glyph (ruling G)
 
-- [ ] 4.1 `WidgetRenderer.vue`: the trigger's `TorIcon` name `charts` to
-      `pie`; the three comments naming the glyph follow. ORACLE: P7
-      green (the focused run of `glyphLaw.spec.ts`: no offender; the
-      `charts`-back mutant reds it with `WidgetRenderer.vue` named); the
-      registry (`TorIcon.vue`, `lib/glyphs.ts`) untouched by diff.
+- [ ] 4.1 `TorIcon.vue`: the `LUCIDE` map gains ONE entry,
+      `'chart-form': ChartNoAxesCombined` (the import from
+      `lucide-vue-next`, the pinned set; its comment cites this change:
+      the chart's FORM, a package glyph, never an entity's and never a
+      widget type's; no SVG path is written). `WidgetRenderer.vue`: the
+      trigger's `TorIcon` name `charts` to `chart-form`; the three
+      comments naming the glyph follow. ORACLE: P7 green (the focused
+      run of `glyphLaw.spec.ts`: no offender, no allowlist entry added;
+      the `charts`-back mutant reds it with `WidgetRenderer.vue` named);
+      `torIconRegistry.spec.ts` green untouched (its reference pin and
+      its lower bound); `lib/glyphs.ts` untouched by diff.
 - [ ] 4.2 `DESIGN.md` ("The switch") and `web/STYLEGUIDE.md` ("The
-      chart form switch"): the glyph's name. The archived change's
-      sentence is corrected by THIS change's record (proposal "Why"),
-      never edited in the archive. ORACLE: `grep -n 'charts. glyph'`
-      over the two files reads the Dashboards entity rows alone.
+      chart form switch"): the glyph's name (`charts` to `chart-form`).
+      The archived change's sentences (the design's, the tasks', the
+      requirement's no-new-icon one) are corrected by THIS change's
+      record (proposal "Why"), never edited in the archive. ORACLE:
+      `grep -n 'charts. glyph'`
+      over the two files reads nothing (the Dashboards row of DESIGN.md's icon table names `charts` in its own words and is untouched).
 
 ## 5. The pins
 
@@ -90,9 +98,12 @@ scripts of the diagnosis (`$HOME/.tmp-ci/band-spec/`) are transient, like
       red on the tip (P4: nothing emitted; P5: the URL unchanged; P6:
       the row picked at two levels), green after; the mutants red.
 - [ ] 5.4 P7 in `web/tests/dashboardChartFormSwitch.spec.ts` (the
-      trigger's name resolves and is in no `ENTITY_GLYPH` value) beside
-      the untouched `glyphLaw.spec.ts`; P8: the form switch's suites
-      green as they are. ORACLE: the run's tail.
+      trigger renders `chart-form`; the name resolves in the registry to
+      a component, and is in no `ENTITY_GLYPH` value and in no
+      `WidgetPalette` `TYPE_ICON` value) beside the untouched
+      `glyphLaw.spec.ts` and `torIconRegistry.spec.ts`; its mutants per
+      design 4. P8: the form switch's suites green as they are. ORACLE:
+      the run's tail.
 
 ## 6. The UI evidence and the lane's gates
 
@@ -101,8 +112,9 @@ scripts of the diagnosis (`$HOME/.tmp-ci/band-spec/`) are transient, like
       margin (8 px) under the leaves, centred over their bands; the
       rule between bands unchanged; the plot shorter by the row and no
       bar narrower; the picker's row unpicked at two levels and the
-      active gallery row picked; the trigger's glyph a pie at 14 px in
-      the same box, hit area and reveal.
+      active gallery row picked; the trigger's glyph the combined chart
+      (`chart-form`) at 14 px, legible, in the same box, hit area and
+      reveal.
 - [ ] 6.2 The vitest slice of the zone, run by file with the worker cap
       passed by hand
       (`dashboardGroupedAxisRender.spec.ts`, `dashboardGrouping.spec.ts`,

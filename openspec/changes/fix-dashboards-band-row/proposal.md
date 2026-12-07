@@ -31,6 +31,34 @@ carried as spec content):
 > proposal that the archived dashboards design's sentence "the registered
 > charts glyph" is corrected here (the archived change is never edited).
 
+THE MASTER'S RULING ON G (the spec fix round of 2026-12-07, verbatim,
+carried as spec content; it supersedes the steer above for G alone):
+
+> for G THE MASTER'S RULING: PATH (1): register ONE Lucide package glyph
+> BY NAME, `chart-form` → Lucide's `ChartNoAxesCombined` (a mixed-form
+> chart: the switch's meaning), in `web/src/lib/glyphs.ts` per the
+> registry's own way (the pinned Lucide set: never a custom path), the
+> trigger wears it, and the design-system requirement "The chart form
+> switch pattern" is MODIFIED by this change so that its sentence "No new
+> icon SHALL be registered for a chart form" reads (exact wording yours,
+> the meaning fixed): the switch wears the registered `chart-form` glyph,
+> a package glyph registered by name; never a custom icon; no glyph per
+> form. Record in the proposal that the archived dashboards design's "the
+> registered charts glyph" and its no-new-icon sentence are corrected
+> here (the archive is never edited). The pin: glyphLaw 2 green and
+> `chart-form` registered and rendered by the trigger (its mutant: the
+> trigger back on `charts`). PATH (2) (an allowlist entry for `charts`) is
+> REJECTED: it would weaken the law's scan. OPUS RE-CONFIRMS G (A6): say
+> so in the proposal.
+
+The file, by the registry's own way (the ruling's own words): a name
+maps to its SVG source in `web/src/components/ui/TorIcon.vue`'s `LUCIDE`
+map ALONE; `web/src/lib/glyphs.ts` imports no icon package (DESIGN.md
+"One path", L24) and holds the concept maps (the entities', the defect
+states'), none of which takes this name. The registration line is
+`'chart-form': ChartNoAxesCombined,` in `TorIcon.vue`; `lib/glyphs.ts` is
+untouched.
+
 The three findings come from opus's re-confirmation of the landed
 `improve-dashboards` (`b4a617ca`; the record
 `_work/briefs/reconfirmation-2026-12-07-big-opus.md`, its A-1 and A-2) and
@@ -70,8 +98,17 @@ glyph)"). The switch is no entity.
 
 THE CORRECTION OF RECORD: the archived change's design
 (`2026-12-06-improve-dashboards`, design 3, "wearing the REGISTERED
-`charts` glyph and a chevron") and its tasks line ("the `charts` glyph")
-are corrected HERE, by this change; the archived change is never edited.
+`charts` glyph and a chevron"), its tasks line ("the `charts` glyph")
+AND its requirement's sentence "No new icon SHALL be registered for a
+chart form" are corrected HERE, by this change; the archived change is
+never edited. The first brief's steer for G ("pick a non-entity chart
+glyph from the registry; NEVER a new glyph") is superseded by the
+ruling above: no registered glyph is free (`pie` is the `verdict-pie`
+widget type's, `activity` the `metric-line` type's, `charts` the
+Dashboards entity's), so ONE name is registered, for a package glyph.
+The spec review's record: `_work/briefs/spec-review-fix-dashboards-band-row.round1.md`
+(R1, FIX-FIRST on G alone; A-1 and A-2 approved with folds F1 to F7,
+applied).
 
 ## What Changes
 
@@ -91,11 +128,19 @@ are corrected HERE, by this change; the archived change is never edited.
   row reads picked only at zero levels, and the add picker's gallery rows
   read picked when their grouping IS the level list (today they compare
   against the pinned empty value and never do).
-- **Ruling G: the chart-form trigger wears the registered `pie` glyph.**
-  Lucide's `ChartPie`, registered, rendered by no concept (grep 0); no
-  entity owns it; the registry is untouched ("No new icon SHALL be
-  registered for a chart form" stays true). The trigger's label ("Chart
-  form: <form>") names no glyph and stays.
+- **Ruling G: the chart-form trigger wears the registered `chart-form`
+  glyph, ONE name registered by this change.** `'chart-form'` maps to
+  Lucide's `ChartNoAxesCombined` (a mixed-form chart: bars under a line,
+  the switch's meaning), a package glyph registered by name in
+  `TorIcon.vue`'s `LUCIDE` map (the pinned 0.552 set; never a custom
+  icon; never an entity's and never a widget type's mark; one glyph for
+  every form, never one per form). The design-system requirement "The
+  chart form switch pattern" is MODIFIED: its sentence "No new icon SHALL
+  be registered for a chart form" is replaced, its premise (a fitting
+  registered glyph) being false. The trigger's label ("Chart form:
+  <form>") names no glyph and stays. Path 2, an allowlist entry for
+  `charts` in `glyphLaw 2`, is REJECTED by the master: it would weaken
+  the law's scan.
 - **Unchanged, by ruling:** the band rule between bands (the band axis's
   splitLine, drawn over the grid's rect, not its line), the band word's
   style (primary text, weight 600, truncated in its room), the leaf
@@ -133,7 +178,11 @@ are corrected HERE, by this change; the archived change is never edited.
     NOWHERE, which is how the defect shipped: a delta that left it out
     would lag the code it archives.
   - **"The chart form switch pattern"**: the trigger's glyph is the
-    registered `pie` glyph, never an entity's.
+    registered `chart-form` glyph (ONE name registered by this change for
+    a Lucide package glyph), never an entity's and never a widget
+    type's; the sentence "No new icon SHALL be registered for a chart
+    form" is MODIFIED to say so (the owner's ruling: it reverses an
+    archived sentence).
 
 ## Impact
 
@@ -145,8 +194,13 @@ are corrected HERE, by this change; the archived change is never edited.
 - `web/src/components/filter/TorGroupByPicker.vue`: the picked
   comparisons read the active grouping (the level list when the host
   passes one, else the value); the head comment.
+- `web/src/components/ui/TorIcon.vue`: the `LUCIDE` map gains ONE entry,
+  `'chart-form': ChartNoAxesCombined` (the import from
+  `lucide-vue-next`, a comment citing this change). `lib/glyphs.ts` is
+  untouched.
 - `web/src/components/dashboards/WidgetRenderer.vue`: the trigger's
-  `name` (`charts` to `pie`) and the three comments naming the glyph.
+  `name` (`charts` to `chart-form`) and the three comments naming the
+  glyph.
 - `DESIGN.md` ("The switch") and `web/STYLEGUIDE.md` ("The chart form
   switch"): the glyph's name. The docs-site guide says "chart icon" and
   stays true.
@@ -154,12 +208,15 @@ are corrected HERE, by this change; the archived change is never edited.
   of A1), `web/tests/torGroupLevels.spec.ts` (A2, the unit tier),
   `web/tests/dashboardGrouping.spec.ts` (A2, the board tier: the URL
   law), `web/tests/dashboardChartFormSwitch.spec.ts` (the trigger's
-  glyph resolves and is no entity's); `web/tests/glyphLaw.spec.ts` is
-  UNCHANGED and turns green by the fix.
+  glyph `chart-form` is registered, renders, and is no entity's and no
+  widget type's); `web/tests/glyphLaw.spec.ts` and
+  `web/tests/torIconRegistry.spec.ts` are UNCHANGED: the first turns
+  green by the fix, the second holds its lower bound with one more name.
 - No visual baseline moves: the `board` pair is shot at the wide tier,
   where the trigger rests at `opacity: 0`, and no baseline groups a
   board.
 - Review tiers (the owner's ruling of 2026-12-03): spec opus (two rounds
-  at most, A5); code sonnet (product code), by mutation (A9); UI opus on
-  the pairs at 1440 and 390, in parallel with the code review (A10);
-  implementers never commit.
+  at most, A5; G, the fix round's logic item, takes opus's
+  re-confirmation, A6); code sonnet (product code), by mutation (A9);
+  UI opus on the pairs at 1440 and 390, in parallel with the code
+  review (A10); implementers never commit.

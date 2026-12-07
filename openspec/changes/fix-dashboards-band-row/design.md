@@ -13,14 +13,18 @@ rulings, carried as this change's law:
 - **A2, the add picker's "No grouping" clears every level.** `onAdd`'s
   `'none'` writes the empty grammar; the host's write law does the rest.
   The picked state of the add picker's rows reads the active grouping.
-- **G, the trigger wears the `pie` glyph.** Registered, owned by no
-  concept, no entity's; the registry untouched.
+- **G, the trigger wears the `chart-form` glyph.** ONE name, registered
+  by this change for Lucide's `ChartNoAxesCombined` (a package glyph,
+  never a custom icon; never an entity's, never a widget type's); one
+  glyph for every form.
 
 What binds and does not move: DESIGN.md "Dashboards" (the charts'
 language), the compact chart-axis law, the labels' neighbour law, the
 band rules, `web-ui-dashboards`' "The board groups in up to three
 levels" (its two tiers, the rule between bands), the design-system's
-"Grouping levels are one primitive" and "The chart form switch pattern".
+"Grouping levels are one primitive" and "The chart form switch pattern"
+(each MODIFIED by this change's delta alone, and only where this design
+says: the add picker's row; the trigger's glyph and its one sentence).
 Allure has no dashboard charts (the allure-parity skill: dashboards are
 deliberately ours), so there is no parity pair; the oracle is the
 landed board itself, BEFORE against AFTER.
@@ -90,15 +94,15 @@ bottom, as the leaf row did before (the containment's own edge; the
 widget body's padding is outside the canvas).
 
 **Unchanged by construction.** The band rules ride the band axis's
-`splitLine`, which `axisSplitHelper` draws over `gridModel
+`splitLine`, which `CartesianAxisView`'s `axisElementBuilders.splitLine` draws over `gridModel
 .coordinateSystem.getRect()`, not over the axis line: the offset moves
 no rule (the F4 pin stays green). The horizontal form keeps `position:
 'right'` and no offset: its band words sit at the plot's right edge,
-beside the leaf labels on the left, never under them. A band axis rides
+beside the leaf labels on the left, never under them. A vertical band axis rides
 only the grouped verdict trend and the quality stack (the status-stacked
 widgets, whose leaf labels are plain text: the grouped builders pass no
 run render); the grouped counts bar and the pies take level 2 as series
-or rings and carry no band axis.
+or rings and carry no VERTICAL band axis; the grouped pie's `horizontal-bars` form renders through `renderPlot` with its bands and takes the horizontal one (`position: 'right'`, no offset), as every horizontal form does.
 
 **Rejected.** (a) A rich-text leaf label carrying the band word as a
 second line on the centre leaf: at 45 and 90 degrees the whole block
@@ -126,7 +130,7 @@ is untouched and does the rest: `DashboardFilterBar`'s `setGroupBy('')`
 deletes the key on a board that declares no grouping and writes an
 EMPTY `group_by` on one that declares one (the quick vars' write law);
 the Test runs list writes its own URL as it does for the chip's remove
-button. At three levels the row is not offered (the field list steps
+button; the builder's settings panel, the third host, maps `''` to an absent `groupBy` in its setter, as it does for the chip's `x`. At three levels the row is not offered (the field list steps
 aside, the existing law): a level leaves by its `x` or by a gallery pick.
 
 **The picked state.** The add host pins the picker's `model-value` to
@@ -136,7 +140,7 @@ row (`picked: !modelValue`, always true there: the finding's second
 symptom) and the gallery rows (`p.groupBy === modelValue`, never true
 while the active grouping IS that preset). The ruling: ONE active value
 in the picker, `levels` serialized when the host passes a list, else
-`modelValue`; every picked comparison reads it. A chip's picker
+`modelValue`; the none row's and the gallery rows' picked comparisons read it (a preset IS a whole list). The dimension rows keep `modelValue` (a dimension is one level, not the list: in the add picker none reads picked, as today). A chip's picker
 (`mode="replace"`, no list) keeps `modelValue`: its row is never picked
 for a chip (a chip always holds a level) and its "No grouping" still
 removes that level. A host of one dimension (no list) is unchanged.
@@ -148,30 +152,73 @@ literals as icon values; `name="charts"` is one
 (`ENTITY_GLYPH.dashboards`), and its message names the alternative:
 "pick a non-entity glyph".
 
-**The registry, read** (`web/src/components/ui/TorIcon.vue`; the master
-named `lib/glyphs.ts`, which holds the concept maps, the names map to
-sources in the component). Allure's `lineCharts*` family in the pinned
-3.22.1 set has TWO members: the bar-chart square (`charts`, the
-entity's) and the timeline (`timeline`: the Activity tab's glyph and the
-report's transitions'). No line or column chart glyph is registered, and
-`design-system`'s own sentence bars registering one ("No new icon SHALL
-be registered for a chart form"). Registered chart-family glyphs owned
-by no entity: `pie` (Lucide `ChartPie`, rendered nowhere: grep 0 over
-`web/src`), `activity` (Lucide's pulse, unrendered too, but the app's
-"Activity" tab concept reads on that word and that shape). `gauge` is
-Metrics', `total` (Sigma) the report overview's.
+**The registry, read right (the spec review's correction, R1).** A name
+maps to its SVG source in `TorIcon.vue` alone (the `ALLURE` and `LUCIDE`
+maps; `lib/glyphs.ts` imports no icon package and holds the CONCEPT
+maps: the entities' and the defect states'). Allure's `lineCharts*`
+family in the pinned 3.22.1 set has TWO members: the bar-chart square
+(`charts`, the entity's) and the timeline (`timeline`: the Activity
+tab's glyph and the report's transitions'). No registered chart-family
+glyph is free of a concept: `pie` is the builder palette's `verdict-pie`
+widget type (`WidgetPalette.vue`'s `TYPE_ICON`, rendered through
+`:name="TYPE_ICON[t.type]"` at 16 px, a binding a literal grep misses),
+`activity` is `metric-line`'s, `gauge` the KPI tile's, `rows` the counts
+bar's. No form menu offers a pie (`chartForms.ts`: bars, horizontal
+bars, percent, lines, area, steps, donut, table). The first brief's
+premise ("one of the registered chart glyphs no entity uses") is false
+for every candidate, and the trigger is ICON-ONLY (its label is
+`aria-label`): a sighted viewer would read a pie on a stacked bar,
+beside a palette that wears that pie for "Verdict pie" (one glyph, two
+concepts).
 
-**Ruling: `pie`.** A chart KIND, the icon sets' second "chart" noun
-after bars; owned by no concept; the registry untouched; and Lucide,
-the widget header's own language (the `...` menu is Lucide's `more`;
-the chevron beside it is Allure's, at the house stroke either way: the
-stroke law holds inside the control). The label "Chart form: <form>"
-carries the meaning; the glyph says "a chart".
+**The ruling (the master's, the fix round): `chart-form`.** ONE name,
+registered by this change: `'chart-form'` maps to Lucide's
+`ChartNoAxesCombined` in `TorIcon.vue`'s `LUCIDE` map, imported from
+`lucide-vue-next` (the pinned 0.552.0 set exports it), its comment
+citing this change. The glyph is a mixed-form chart, bars of rising
+height under a rising line: the switch's meaning (the chart's FORM,
+every form by one mark). A package glyph registered by name, the
+registry's own way: never a custom path (the icon laws forbid custom
+icons); never an entity's mark; never a widget type's; one glyph for
+every form, never one per form. The registration line is
+`'chart-form': ChartNoAxesCombined,`. `lib/glyphs.ts` is untouched (no
+map of its own takes it: the name is neither an entity's nor a defect
+state's; DESIGN.md "One path", L24: the icon packages are imported in
+`TorIcon.vue` alone). The stroke law holds by the branch (the Lucide
+path passes `absolute-stroke-width`: 1.5px, non-scaling), and the
+chevron beside it is Allure's, as before.
 
-**The correction of record.** The archived design's "the REGISTERED
-`charts` glyph" and its tasks line are corrected here, never edited
-there. `DESIGN.md` "The switch" and `web/STYLEGUIDE.md` "The chart form
-switch" take the new name.
+**The base sentence, MODIFIED.** `design-system`'s "The chart form
+switch pattern" said "No new icon SHALL be registered for a chart form",
+on the premise that a fitting registered glyph exists. That premise is
+gone (`charts` is the entity's; `pie`, `activity`, `gauge` and `rows`
+are widget types'), so this change MODIFIES the requirement: the
+trigger's glyph SHALL be the registered `chart-form`, a NAME registered
+for an installed Lucide glyph under the one-path law, never a custom
+icon, never an entity's and never a widget type's mark, worn by every
+form alike. The owner's ruling: it reverses an archived sentence,
+recorded below.
+
+**Rejected: the law's allowlist (path 2).** One commented entry in
+`glyphLaw 2`'s `ALLOWLIST` for `WidgetRenderer.vue`'s `charts` (the
+chart's FORM, never the Dashboards entity) would keep the trigger and
+move no doc line; the master REJECTED it: it would weaken the law's scan
+(the audited literal would stand on the very surface the audit reads,
+by exception). `glyphLaw.spec.ts` stays UNCHANGED, its allowlist as it
+is.
+
+**The correction of record.** The archived change's design
+(`2026-12-06-improve-dashboards`, design 3, "wearing the REGISTERED
+`charts` glyph and a chevron"), its tasks line ("the `charts` glyph")
+AND its requirement's sentence "No new icon SHALL be registered for a
+chart form" are corrected HERE, by this change; the archived change is
+never edited. `DESIGN.md` "The switch" and `web/STYLEGUIDE.md` "The
+chart form switch" take the new name.
+
+**The re-confirmation (A6).** G is a logic change: its fix round takes
+opus's re-confirmation, the one batched ask of the review's record (the
+defect and its path). A-1 and A-2 take none: both are verified in the
+package's sources and measured live at every tier.
 
 ## 4. The pins and their mutants
 
@@ -182,7 +229,7 @@ is run on a scratch copy and is RED where the table says.
 |---|---|---|---|
 | P1 | DRAWN (ECharts' SSR SVG renderer, the `dashboardGroupedAxisRender.spec.ts` class), a grouped trend of two or more bands with the leaves flat (`verdict › PLATFORM`), read from the display list's text rects: (1) no band word's rect intersects a leaf label's rect; (2) the band row starts one label margin below the leaf row (8 px, within two pixels: the pin's text metrics are the renderer's); (3) every label rect ends inside the chart's height | the `offset` removed | P1 (1) |
 | | | the margin dropped from the measure (the offset = the line height: the rows touch) | P1 (2) |
-| | | the containment dropped for a fixed `grid.bottom` | P1 (3) |
+| | | the containment dropped for a fixed `grid.bottom` of one row (20: the room the grid paid before the fix) | P1 (3) |
 | P2 | DRAWN, the rotated tier: the leaves at 45 degrees and at 90 (`PLATFORM › external_ref`, the width forcing each), on labels that fill the truncation width: (1) and (3) as P1; (2) the gap is the label margin within one line height (the measure follows the RESOLVED rotation) | the offset removed | P2 (1) |
 | | | the flat measure at every rotation (20) | P2 (1) |
 | | | the 90-degree measure at 45 degrees | P2 (2) |
@@ -190,8 +237,10 @@ is run on a scratch copy and is RED where the table says.
 | P4 | UNIT (`torGroupLevels.spec.ts`): from `verdict,PLATFORM`, the add picker's "No grouping" row emits `''`; from one level, the same; the control then reads "Group by: None" | the `'none'` branch removed from `onAdd` | P4 |
 | P5 | BOARD (`dashboardGrouping.spec.ts`): a board without a document grouping at `?group_by=verdict,PLATFORM`: the add picker's row drops the key and Reset hides; a board whose document groups by `env.os`: the row leaves `group_by=` empty and Reset shows | the `'none'` branch removed | P5 |
 | P6 | UNIT: the add picker's "No grouping" row wears `picked` at zero levels and not at one, two or three; a gallery row (a favorite or a recent entry) whose grouping equals the level list wears `picked`; one that differs does not; a chip's picker never marks the row | `picked: !modelValue` (the tip) | P6 |
-| P7 | The glyph: `glyphLaw 2`'s "no file names an audited entity literal" is green; the trigger's `TorIcon` name resolves in the registry and is in no `ENTITY_GLYPH` value | `charts` back on the trigger | P7 (glyphLaw 2, one offender) |
+| P7 | The glyph: `glyphLaw 2`'s "no file names an audited entity literal" is green with NO allowlist entry added; `chart-form` is registered (the `LUCIDE` map maps it to a component) and the trigger renders `name="chart-form"`; the name is in no `ENTITY_GLYPH` value and in no `WidgetPalette` `TYPE_ICON` value | `charts` back on the trigger | P7 (the entity clause) and glyphLaw 2 (one offender) |
+| | | `pie` on the trigger | P7 (the palette clause: `pie` is `verdict-pie`'s) |
 | | | an unregistered name | the registry's reference pin |
+| | | the `LUCIDE` entry removed | the registry's reference pin (the trigger's name no longer resolves) |
 | P8 | The form switch's suites green as they are (the trigger, the menu, the keyboard, the persistence, the reveal) | no new mutant: these ARE the net | any regression |
 
 The moved pin: none. `dashboardGrouping.spec.ts`'s "the + picker
@@ -210,23 +259,25 @@ their own row under the leaves, one label margin below (8 px), centred
 over their bands, the rule between bands unchanged; the plot shorter by
 the row and no bar narrower; at 390 the same in the compact slot; the
 picker's row unpicked at two levels, the gallery's active row picked;
-the trigger's glyph a pie at 14 px, its box, hit area, label and reveal
+the trigger's glyph the combined chart (`chart-form`) at 14 px,
+legible (its bars and its line), its box, hit area, label and reveal
 unchanged. Evidence tiers per the design skill: sonnet for the component
 check, opus for the pairs.
 
 ## 6. Zones and the order
 
-One lane, one zone (the change is three one-line causes, their pins and
-four doc lines):
+One lane, one zone (the change is three one-line causes, one registry
+line, their pins and four doc lines):
 
 | Zone | Files |
 |---|---|
-| BAND | `web/src/lib/dashboardCharts.ts`, `web/src/components/filter/{TorGroupLevels,TorGroupByPicker}.vue`, `web/src/components/dashboards/WidgetRenderer.vue`, `web/tests/{dashboardGroupedAxisRender,torGroupLevels,dashboardGrouping,dashboardChartFormSwitch}.spec.ts`, `DESIGN.md` (the dashboards' "The switch" bullet), `web/STYLEGUIDE.md` ("The chart form switch"), this change's directory |
+| BAND | `web/src/lib/dashboardCharts.ts`, `web/src/components/filter/{TorGroupLevels,TorGroupByPicker}.vue`, `web/src/components/dashboards/WidgetRenderer.vue`, `web/src/components/ui/TorIcon.vue` (the `LUCIDE` map's ONE entry), `web/tests/{dashboardGroupedAxisRender,torGroupLevels,dashboardGrouping,dashboardChartFormSwitch}.spec.ts`, `DESIGN.md` (the dashboards' "The switch" bullet), `web/STYLEGUIDE.md` ("The chart form switch"), this change's directory |
 
 Read-only neighbours: `web/tests/glyphLaw.spec.ts` (the acceptance;
-never edited to pass), `web/src/components/ui/TorIcon.vue` and
-`web/src/lib/glyphs.ts` (the registry untouched),
-`web/tests/torIconRegistry.spec.ts`, `web/src/lib/echartsCore.ts` (the
+never edited to pass, its allowlist untouched),
+`web/src/lib/glyphs.ts` (the concept maps untouched),
+`web/tests/torIconRegistry.spec.ts` (never edited: its lower bound holds
+with one more Lucide name), `web/src/lib/echartsCore.ts` (the
 frozen `REGISTERED`), `web/src/components/dashboards/DashboardFilterBar.vue`
 (`setGroupBy`'s law is used, not changed), `docs-site/docs/guides/dashboards.md`
 ("chart icon" stays true), the visual baselines (the `board` pair at
@@ -258,8 +309,13 @@ master runs `just check-design-zones` at the dispatch.
   passed, `modelValue` is read as today (the `dashboardGrouping.spec.ts`
   and `torGroupLevels.spec.ts` pins of the single-picker hosts stay
   green).
-- [`pie` reads as "the pie form"] The trigger's label names the form;
-  the glyph is the trigger's category mark, as the `...` menu's kebab
-  is its own. If the owner asks for a line glyph, the registry gains a
-  NAME for a package glyph under a ruling of its own (a design-system
-  change, the requirement's sentence with it); never a custom icon.
+- [`chart-form` reads small at 14 px] Lucide's combined chart draws
+  five bars and a rising line on the 24 grid; at the ladder's 14 rung
+  (the trigger's size) the bars stand some 2.3 px apart, centre to
+  centre, at the 1.5 stroke. The trigger's label names the form for a
+  screen reader; the glyph says "a chart, its form to pick". Read on
+  the UI review's hovered-trigger pair (1440) and at rest (390), both
+  themes. If it reads as noise, the NAME stays and the question of its
+  SOURCE is a ruling of the design system's own (another package glyph
+  by name; never a custom icon, never an entity's, never a widget
+  type's).

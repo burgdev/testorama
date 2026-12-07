@@ -75,3 +75,13 @@ Allure's `lineCharts*` family (3.22.1) holds the bar-chart square
 registered chart-family glyphs owned by no entity are `pie` (Lucide
 `ChartPie`, rendered nowhere) and `activity` (Lucide's pulse, unrendered;
 the app's "Activity" tab reads on that word). The ruling: `pie`.
+
+CORRECTED by the spec review (R1): the "rendered nowhere" reading was a
+literal grep's. `WidgetPalette.vue`'s `TYPE_ICON` maps
+`'verdict-pie': 'pie'` and `'metric-line': 'activity'` and renders each
+through `:name="TYPE_ICON[t.type]"` (16 px, the builder's "+ Add widget"
+list; seen: `review/g-palette-1440.png`), a binding the law's patterns
+do not read either. No registered chart-family glyph is free of a
+concept. The ruling of the fix round: ONE name registered,
+`chart-form` to Lucide's `ChartNoAxesCombined` (exported by the pinned
+`lucide-vue-next` 0.552.0: `dist/esm/icons/chart-no-axes-combined.js`).
