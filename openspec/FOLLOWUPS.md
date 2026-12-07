@@ -11130,3 +11130,34 @@ request and steered the lane: NEVER kill a process you did not start: read
 parent; the compile slot's wait is the slot's law, not a thing to free by
 killing. A RULE FOR THE LANE SKILLS (the next micro's item): a lane kills
 only processes whose cwd is its own clone's.
+
+## C2's first wave done in its own files; the lane parked (10:52 by the box clock, 2026-12-07)
+
+`improve-dashboards-2` (sonnet lane f907691c over the GLM predecessor's
+commit): branch in `~/.tmp-ci/idb2-clone`, three commits: 87bf45bc THE
+RULINGS FOLD (every PENDING replaced by RULED by the owner's word of
+2026-12-07; design 12 states the six; the fallback branches closed);
+189fa461 (DB2-C): the scheme-keyed `CHART_STATUS_PALETTE` with its four
+laws, the form trigger visible at rest with its title, the marks' row by
+tile width (a container query at 480), the 12 px legend swatch, the
+outlier guard per band, the KPI's "4,000" and "Latest run: 3d ago" line,
+the verdict cell in the table form, the compact key's parent line,
+`zenPillReserve.ts`; 2d30c688 (DB2-G): the sentence-case dimension names
+(Verdict, Lifecycle, Run ref) and `TorStatusLabel` in the Test runs group
+head at both sites. PINS: every mutant red once (sixteen listed: dark
+passed back to its old colour fails the 2.5:1 and 25 L* law; dark broken
+likewise; the scheme ignored; the guard removed; the container query as a
+media query; the raw key; the mono value kept at each site). The
+palette's pin a new describe in a new file `tests/statusPaletteContrast.spec.ts`
+(C3's `statusContrast.spec.ts` untouched). GATES: vue-tsc 0 with C3's
+patch (one error in C3's old scheme-invariant pin without it: the
+landing's rebase); every touched family and its palette-reading
+neighbours green; `dev lint` 0 once; web lint 0. HAND-OVERS FOR THE
+LANDING: C3 owns `statusContrast.spec.ts` (its old describe breaks: the
+patch `~/.tmp-ci/idb2-logs/C3-statusContrast-old-pin.patch`); C1 owns
+`torGroupLevels.spec.ts` (six chip and aria-label assertions against the
+old lowercase names: the patch `C1-torGroupLevels-sentence-case.patch`);
+tasks 2.2 and 1.5's table half in other files, and DB2-Z, DB2-V, DB2-D
+wait for C3's and C1's landings. THE REVIEWS WAIT for the complete
+implementation (the remaining waves after those landings); the lane
+PARKED (A7). THREE LANES.
