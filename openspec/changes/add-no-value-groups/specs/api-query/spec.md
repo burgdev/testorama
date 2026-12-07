@@ -36,7 +36,8 @@ this requirement pinned when the valueless had no group to join.
 - **WHEN** the same testruns are grouped by `PLATFORM,verdict,env.os` and one of the
   three `PLATFORM` testruns carries no `env.os`
 - **THEN** the valued `env.os` groups hold 2, the no value group under that testrun's
-  `PLATFORM` band holds 1, and the level-1 bands sum to 3
+  `PLATFORM` band holds 1, and the `PLATFORM` band's groups sum to its 3 (2 + 1), the
+  no value level-1 band carrying the fourth
 
 ## ADDED Requirements
 
