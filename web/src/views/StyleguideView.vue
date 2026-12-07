@@ -27,11 +27,39 @@
  * journey has replace-on-step writers it owns. The ENTITY_CARDS
  * provide is the FIXTURE registry with latency/failure toggles
  * (cardRegistry.ts); S3's real registry lands in main.ts.
+ *
+ * THE TWO TIERS of the rail (fix-styleguide-390-frame, design D1):
+ * above 640 it is the 200px column beside the section; at the compact
+ * tier (≤640, L8) the SAME buttons become ONE ROW above the section —
+ * a strip that scrolls sideways and never wraps — with the same
+ * `sg-nav-*` testids, the same `?s=` writer and the same `aria-current`,
+ * so the flags journey and a deep link work at both tiers. The active
+ * button is scrolled into the strip's view (on mount, on each section
+ * change and once more after the font swap, which moves the buttons),
+ * and so is a button that takes KEYBOARD FOCUS (the fix round, UI review
+ * P1-1): the browser's own focus scroll leaves a partly visible button
+ * partly hidden.
+ *
+ * THE HEAD at the compact tier (the fix round, UI review P1-2; design
+ * D7): the one desktop row cannot hold the eyebrow, the note and three
+ * toggles in 366px — the labels broke INSIDE their pills and the note
+ * was crushed into a five-line sliver. At 640 and below the rows wrap,
+ * the note takes its own line and a label never breaks (the CSS block
+ * at the end of the style, cited there).
+ *
+ * THE WIDTH RULE (design D3): at the compact tier `.sg-main` adds no
+ * inline padding, cap or rule of its own — the shell's 12px gutter is
+ * the page gutter, so a section is exactly as wide as a routed page's
+ * content (366px at a 390 viewport; the old 24px inset made 318, a
+ * width no page has). The `sg-frame` flag's 390px cap and rule are
+ * DESKTOP-ONLY: they preview a column inside the desktop tiers, a
+ * known limit (its media queries stay desktop) that this leaves alone.
  */
-import { computed, onBeforeUnmount, onMounted, provide, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { reapplyTheme, useTheme, writeThemeAttribute } from '@/composables/useTheme'
 import { ENTITY_CARDS } from '@/components/ui/entityCards'
+import { COMPACT_MAX } from '@/lib/viewport'
 import { fixtureCardRegistry } from './styleguide/cardRegistry'
 
 const route = useRoute()
@@ -130,6 +158,52 @@ onBeforeUnmount(() => {
 })
 
 const themeLabel = computed(() => `Theme: ${theme.value ?? resolved.value}`)
+
+/** THE ACTIVE BUTTON KEEPS IN VIEW (design D1): at the compact tier the
+ *  rail is a sideways scroller narrower than its 36 buttons, so the
+ *  open section's button is scrolled into its view — on mount, on each
+ *  `openId` change and once more after the fonts are ready (the swap
+ *  re-measures every label, so the first scroll can land short). Both
+ *  axes `nearest`: the strip is already in the pane's view vertically,
+ *  so the pane itself never moves (design, Risks). COMPACT ONLY: above
+ *  640 the rail is a 1320px column that is NOT a scroller (the page
+ *  scrolls), and a `nearest` scroll there would move the pane on load to
+ *  a button far down it, taking a deep-linked section's top out of view
+ *  — the desktop tier's behaviour stays what it was (measured on the
+ *  tree before this guard: the pane at scrollTop 159 for TorSection).
+ *  The breakpoint is the house constant (lib/viewport: no surface
+ *  re-invents one), read the way DetectorEditor reads NARROW_MAX.
+ *  jsdom (the unit specs) has neither `scrollIntoView` nor
+ *  `document.fonts`: guarded, the house way (RunSwitcher). */
+const rail = ref<HTMLElement | null>(null)
+
+/** scroll one rail button whole into the strip's view, compact only */
+function revealInStrip(el: HTMLElement | null | undefined): void {
+  if (typeof window === 'undefined' || !window.matchMedia(`(max-width: ${COMPACT_MAX}px)`).matches) return
+  if (el && typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
+
+function revealActive(): void {
+  revealInStrip(rail.value?.querySelector<HTMLElement>('[aria-current="true"]'))
+}
+
+/** THE FOCUSED BUTTON TOO (the fix round, UI review P1-1): Chromium does
+ *  not scroll a PARTLY visible focused element into view, and the reveal
+ *  above runs only when the section changes — so a Tab along the strip
+ *  left 11 of 36 stops partly hidden (TorStatusLetter showed 9 of its
+ *  114px: no label, a sliver of ring). The same scroll on `focusin`
+ *  (it bubbles; `focus` does not), behind the same guard. */
+function revealFocused(event: FocusEvent): void {
+  revealInStrip(event.target instanceof HTMLElement ? event.target : null)
+}
+
+onMounted(() => {
+  revealActive()
+  if ('fonts' in document) void document.fonts.ready.then(revealActive)
+})
+watch(openId, revealActive, { flush: 'post' })
 </script>
 
 <template>
@@ -174,13 +248,15 @@ const themeLabel = computed(() => `Theme: ${theme.value ?? resolved.value}`)
 
     <div class="sg-body">
       <nav
+        ref="rail"
         class="sg-rail"
         aria-label="Styleguide sections"
+        @focusin="revealFocused"
       >
         <button
           v-for="s in sectionDefs"
           :key="s.id"
-          class="sg-rail-btn"
+          class="sg-rail-btn tor-hit tor-ring-inset"
           :class="{ 'tor-row-on': s.id === openId }"
           type="button"
           :data-testid="`sg-nav-${s.id}`"
@@ -268,5 +344,63 @@ const themeLabel = computed(() => `Theme: ${theme.value ?? resolved.value}`)
 .sg-390 .sg-main {
   max-width: 390px;
   border-inline-end: 1px solid var(--color-border-default);
+}
+
+/* THE COMPACT TIER (≤640, L8; fix-styleguide-390-frame, design D1):
+ * the rail becomes ONE ROW above the section. It never wraps and
+ * scrolls sideways; its block padding (--tor-space-3) hosts the
+ * .tor-hit inset (a 44px hit on a 34px row reaches 5px past it) because
+ * a horizontal scroller clips what overflows vertically; its inline
+ * padding is 0, so the first button aligns with the section's edge
+ * (the gutter is the pane's). The buttons keep their size and their
+ * labels on one line. The inline-end rule becomes a bottom rule. */
+@media (max-width: 640px) {
+  .sg-body {
+    flex-direction: column;
+  }
+  .sg-rail {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    width: auto;
+    padding: var(--tor-space-3) 0;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--color-border-subtle);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .sg-rail-btn {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* THE WIDTH RULE (design D3): the section is as wide as a routed
+   * page's content — the shell's compact gutter is the page gutter, so
+   * .sg-main adds no inline padding of its own (366px at a 390), and
+   * the sg-frame flag's desktop cap and rule are dropped: the compact
+   * tier IS the frame (they would cut every image to 365 with a stray
+   * rule at its right edge). */
+  .sg-main {
+    padding: var(--tor-space-3) 0;
+  }
+  .sg-390 .sg-main {
+    max-width: none;
+    border-inline-end: 0;
+  }
+  /* THE HEAD at the compact tier (the fix round, UI review P1-2; design
+   * D7). The desktop row held the eyebrow, the note and three toggles
+   * side by side; in 366px it crushed the note into a five-line sliver
+   * and broke every toggle's label INSIDE its pill. Three rules: the
+   * rows wrap (an 8px row gap keeps the head short); the note takes its
+   * own line; a toggle's label never breaks. The toggles keep their auto
+   * inline start margin, so on their own row they sit at the end. */
+  .sg-head {
+    flex-wrap: wrap;
+    row-gap: var(--tor-space-2);
+  }
+  .sg-note {
+    flex-basis: 100%;
+  }
+  .sg-toggles .tor-btn {
+    white-space: nowrap;
+  }
 }
 </style>

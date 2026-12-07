@@ -28,7 +28,8 @@ measures nothing real:
 1. **The rail becomes a top strip at the compact tier (≤640, L8).** At 640
    and below, the section buttons sit in one horizontally scrolling row
    above the section, and the main column takes the full width. The active
-   button is scrolled into the strip's view. The desktop rail is unchanged.
+   button is scrolled into the strip's view, and so is a keyboard-focused
+   button (the fix round, UI review P1-1). The desktop rail is unchanged.
 2. **The section gets a phone page's content width.** At ≤640, `.sg-main`
    drops its own inline padding, so a section is exactly as wide as a routed
    page's content (`.content`'s compact gutter is the page gutter): 366 px at
@@ -48,6 +49,9 @@ measures nothing real:
    baselines do not change.
 6. **Docs:** the view's and the suite's header comments; one STYLEGUIDE.md
    line, folded verbatim by the master (A8; text in tasks 4.2).
+7. **The styleguide's own head fits the compact tier** (the fix round, UI
+   review P1-2, folded in by the master; design D7): its rows wrap, the
+   note takes its own line, no toggle's label breaks inside its pill.
 
 **Ruled by the master (2026-12-07): folded into this change.** The same
 pane clip cuts DESKTOP shots. Playwright scrolls the section's top to the

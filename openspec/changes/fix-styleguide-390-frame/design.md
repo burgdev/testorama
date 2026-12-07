@@ -21,8 +21,8 @@ re-blessed column cannot pass again.
 inside the desktop tiers (its media queries stay desktop: a known limit,
 unchanged). No primitive changes. No new sections enter the suite (13 stay
 listed). The desktop clip is ruled in (D2, D4, D5). The styleguide's own
-head at 390 (its eyebrow, note and toggles wrap; none of it is in a shot)
-is not ruled here.
+head at 390 is ruled by the fix round only (D7: it fits the tier); none of
+it is in a shot.
 
 ## Decisions
 
@@ -40,7 +40,11 @@ button also carries `.tor-ring-inset`, since the rail is a scroller at both
 tiers and L14 applies. On mount, on each `openId` change and once the
 fonts are ready (`document.fonts.ready`: the swap moves the buttons after
 mount), the active button is scrolled into the strip's view with
-`scrollIntoView({ block: 'nearest', inline: 'nearest' })`.
+`scrollIntoView({ block: 'nearest', inline: 'nearest' })`. A button that takes
+keyboard focus is scrolled whole into the strip's view the same way
+(`focusin`, compact only): the browser's own focus scroll leaves a partly
+visible button partly hidden (measured: 11 of 36 Tab stops; TorStatusLetter
+showed 9 of its 114 px).
 
 **Why the strip:**
 - It is the same control, the same `openSection` writer and the same
@@ -102,6 +106,8 @@ at or above the pane's bottom:
 | P2 whole | after the fit: `.content` does not overflow (`scrollHeight ≤ clientHeight`), and the section's bottom ≤ `bottom-bar`'s top | drop the fit step (every section taller than the pane reds; TorDetailHeader and TorListRow do so in both themes; at desktop TorSection, TorDetailHeader, TorListRow and TorPaneHeader red in both themes) |
 | P3 one row | every `sg-rail-btn` has the same top as the first | let the strip wrap (`flex-wrap: wrap`) |
 | P4 active seen | the active button's box lies inside the strip's box, horizontally, within 1 px (a snapped scroll offset) | drop the `scrollIntoView` call (TorSection's and TorPopover's buttons sit past 366 px of strip) |
+| P5 focus | (the fix round, UI review P1-1) a keyboard walk of the strip: the reader Tabs onto every button in turn; each focused button lies whole inside the strip's box, ±1 px (once per 390 pass) | drop the `focusin` reveal (11 of 36 stops partly hidden) |
+| P6 head | (the fix round, UI review P1-2) each toggle's label on one line inside its pill; the note on its own line below the eyebrow | delete the head's compact rules (2 of 3 labels break: line boxes 2, 3, 1) |
 
 **The desktop guard (existing, not new):** the 18 desktop baselines that
 fit the pane (every other image is at most 705 px tall) stay
@@ -110,7 +116,8 @@ TorListRow and TorPaneHeader, light and dark) are re-taken whole at the
 same size. Mutant: write the strip rules outside the media query, and the
 desktop shots red.
 
-The pins' count is **four new assertions** (P1 to P4), P2's second run at
+The pins' count is **six new assertions** (P1 to P4 from round 1, P5 and
+P6 from the fix round), P2's second run at
 desktop, and the 34 re-taken images. The implementer chooses the
 mechanics: one helper called per
 section, `boundingBox` or `evaluate`, and so on.
@@ -170,6 +177,27 @@ The lane owns:
 
 The master owns the A8 fold of `web/STYLEGUIDE.md`'s one line. Nothing else
 is touched.
+
+### D7. The head fits the compact tier (the fix round, UI review P1-2)
+
+**The defect (it existed before this change; folded in by the master):**
+`.sg-head` is one row — the eyebrow, the note, three toggles — and in
+366 px it crushed the note into a 41 px column over five lines, broke every
+toggle's label INSIDE its pill ("Theme: / light", ".tor- / type- / v1") and
+stood 107 px tall. The basis: DESIGN.md's control geometry (one control
+height; a label never breaks inside its pill) and the copy laws' 12 px floor.
+
+**The rules (≤640, the view's media block):** `.sg-head { flex-wrap: wrap;
+row-gap: var(--tor-space-2) }`, `.sg-note { flex-basis: 100% }` (its own
+line) and `.sg-toggles .tor-btn { white-space: nowrap }`. The toggles keep
+their auto inline-start margin, so on their own row they sit at the end.
+Measured after: 93 px tall, the eyebrow and the note on one line each,
+every label whole. None of it is in a shot (the shots are the section).
+
+**The pin (P6, the 390 pass):** each toggle's label on ONE line (a Range
+over its contents yields one line box) and the note on its own line (it
+starts below the eyebrow, flush with its edge). Mutant: delete the head's
+compact rules — 2 of 3 labels break (line boxes 2, 3, 1).
 
 ## Risks / Trade-offs
 

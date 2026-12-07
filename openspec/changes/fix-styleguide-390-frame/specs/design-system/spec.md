@@ -6,11 +6,14 @@ The `/_styleguide` route's section rail SHALL become a top strip of one row
 above the section at the compact tier (`@media (max-width: 640px)`).
 The strip SHALL keep the same section buttons, their `sg-nav-*` testids and
 the `?s=` writer. It SHALL scroll sideways, never wrap, and keep the active
-button in view. Each button SHALL carry the coarse-pointer hit floor and the
+button in view, and a keyboard-focused button whole in view the same way.
+Each button SHALL carry the coarse-pointer hit floor and the
 inset focus ring. At that tier the section SHALL take the full width of a
 routed page's content: `.sg-main` adds no inline padding, cap or rule of
 its own inside the shell's compact gutter (the `sg-frame` flag's cap and
-rule are desktop-only).
+rule are desktop-only). The route's own
+head SHALL fit the compact tier: its rows may wrap, and no toggle's label
+SHALL break inside its pill.
 
 In the visual suite, the viewport height SHALL be fitted to each section
 before its shot, at 390 and at desktop, so that the content pane holds the
@@ -55,6 +58,20 @@ commit.
   by deep link at 390 (TorSection, TorPopover)
 - **THEN** the active button's box lies inside the strip's box; deleting the
   scroll-into-view call fails this assertion
+
+#### Scenario: A keyboard-focused button is seen whole
+
+- **WHEN** the reader Tabs from the head onto the strip and along all its
+  buttons at a 390×844 viewport
+- **THEN** every focused button lies whole inside the strip's box, within
+  1 px; deleting the view's focus reveal fails this (11 of 36 stops partly
+  hidden)
+
+#### Scenario: The head fits the compact tier
+
+- **WHEN** the route opens at a 390×844 viewport in either theme
+- **THEN** the head's rows wrap, the note stands on its own line, and every
+  toggle's label stays on one line inside its pill
 
 #### Scenario: The desktop rail is untouched; the clipped eight are made whole
 
