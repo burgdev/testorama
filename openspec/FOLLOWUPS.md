@@ -11255,3 +11255,16 @@ lint 0. THE MASTER'S FOLD AT LANDING: D4's P2 mutant cell. OWED at 15:10:
 the combined re-check (sonnet code, opus UI: the reviewer's condition for
 APPROVAL was the probe at 0 of 36 with nothing else moved), then the
 LANDING (C4 leads the wave's order). FOUR CHANGES IN FLIGHT.
+
+## Beat (12:07 by the box clock, 2026-12-07): both windows closed until 15:10
+
+RUNNING: none. Not archived: one (C4's implementer 3f2073b0, parked until
+its change lands; C2's parked implementer has since left the roster: a
+fix round for C2 goes to a fresh lane). No landing since the last beat.
+In flight (four): C4, C3, C1, C2. The tree clean and pushed; load 2.9
+(the owner's other agents); the demo 200; the inhibitor held. NOTHING CAN
+RUN until Claude's window resets at 15:10 (the one-shot wake at 15:13
+resumes C1, C3, C4's re-check, then C2's remaining waves); GLM's at
+17:07. OWED AFTER THE WAVE: the daily micro (the UI review's copy items
+and the six lane-skill lessons), `add-no-value-groups`, the second wave
+of the UI review, the routed follow-ups.
