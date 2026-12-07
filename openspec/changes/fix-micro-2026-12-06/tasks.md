@@ -15,7 +15,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
 
 ## 1. The spec
 
-- [ ] 1.1 The four artifacts: the proposal (the list of eleven items,
+- [ ] 1.1 The four artifacts: the proposal (the list of thirteen items,
       sizes and zones), the design (short), this list, the deltas
       (`web-ui-defects`: two MODIFIED and one ADDED; `web-ui-reports`:
       one MODIFIED). ORACLE: `openspec validate fix-micro-2026-12-06
@@ -103,7 +103,7 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       the line; in a worktree holding the binary `git status --short`
       is silent for it.
 
-## 5. The web pins: items 8 and 9
+## 5. The web pins and the shim: items 8, 9 and 13
 
 - [x] 5.1 ITEM 8 (P2c): the three legs of design 7 in
       `web/tests/composedResultDetail.spec.ts` (an all-shared Tear
@@ -127,6 +127,22 @@ so its server tests run WITHOUT the bundle: that reading comes FIRST;
       scripts/check-vocabulary.sh`) 0; the typos count (`dev typos`)
       not over the dictionary's. `dev check` and `dev visual` are the
       master's, in the quiet window.
+- [x] 5.4 ITEM 13 (the master, 2026-12-07): the `*.vue` shim's props type
+      (`web/src/shims-vue.d.ts`) reads `Record<string, unknown>`, its
+      comment clause naming why (`Record<string, any>` measured and
+      refused: the web lint's `no-explicit-any`). ORACLE, BEFORE to AFTER on
+      the lane's clone (base `4c003049`): (a) `cd web && pnpm exec vue-tsc
+      -b` exit 0 and `pnpm exec vue-tsc -p tsconfig.vitest.json --noEmit`
+      exit 0, both sides; (b) `pnpm exec tsc -p tsconfig.vitest.json
+      --noEmit`: 73 errors in 15 files to 11 in 4, TS 2353 50 in 9 spec
+      files to 0 (`dashboardChartFormSwitch.spec.ts` 12 on lines 210 to
+      471, to 0); (c) `lens_diagnostics source=lsp
+      paths=[web/tests/dashboardChartFormSwitch.spec.ts]`: 12 findings to
+      0. MUTANT (the supporting one): the props type as `{ nope: string }`
+      reds the plain server again (658 errors, TS 2353 at 50) and leaves
+      vue-tsc at exit 0 on both projects. `pnpm exec eslint
+      src/shims-vue.d.ts` 0. The eleven that remain are the proposal's
+      list, not fixed.
 
 ## 6. The landing (the master)
 

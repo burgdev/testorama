@@ -4,7 +4,8 @@
 
 The owner's ruling A13 (2026-12-03): comment, doc, citation and config
 fixes queue into one daily micro-change: one spec as a list, one lane,
-one review, one landing. Eleven items were routed to this change by the
+one review, one landing. Thirteen items were routed to this change (eleven at the spec, two after the
+review) by the
 ledger (`openspec/FOLLOWUPS.md`, 2026-12-06), each named there today
 with the record that found it. Ten are this micro's; item 10 touches
 an in-flight change's file and is a NOTE for that change (hard rule 3:
@@ -165,6 +166,40 @@ symbol (A4); the how is the design's.
     named the token with a colon after it ("--tor-filter-quick-h: at most three"), which
     the token lint's grep reads as a component defining a `--tor-*` token: the colon
     to a comma, a comment alone (A8), folded by the master at the micro's landing.
+13. (the master, 2026-12-07; the ledger's "THE LENS'S ROOT CAUSE, FOUND")
+    THE SHIM'S PROPS TYPE. `web/src/shims-vue.d.ts` declares every `.vue`
+    module as `DefineComponent<object, object, unknown>`: `object` has no
+    index signature, so a plain TypeScript server (pi-lens's `typescript`
+    server; any editor without the Vue plugin) rejects every prop on every
+    mounted component in every spec (TS 2353), and the shim's own stated
+    purpose (its comment: editors and linters on the plain TS server) is
+    defeated by one type. vue-tsc resolves SFCs natively and never reads
+    the shim for a real `.vue` file. THE FIX: the props type
+    `Record<string, unknown>`, one line, with a comment clause naming why.
+    `Record<string, any>` measured and REFUSED: both take the plain
+    server's TS 2353 to 0; `any` hides two more of the errors that remain
+    (9 against 11) but reds the web lint (`no-explicit-any` on the shim).
+    THE PROOF, BEFORE to AFTER (the lane's clone; typescript 5.9.3,
+    vue-tsc 3.3.14): (a) the real gate unchanged: `cd web && pnpm exec
+    vue-tsc -b` exit 0 and `pnpm exec vue-tsc -p tsconfig.vitest.json
+    --noEmit` exit 0, both sides; (b) the plain server, `pnpm exec tsc -p
+    tsconfig.vitest.json --noEmit`: 73 errors in 15 files to 11 in 4; TS
+    2353 50 in 9 spec files to 0 (`tests/dashboardChartFormSwitch.spec.ts`
+    12 to 0, on lines 210 to 471); (c) the lens, `lens_diagnostics
+    source=lsp paths=[web/tests/dashboardChartFormSwitch.spec.ts]`: 12
+    findings to 0. A SUPPORTING MUTANT (the props type as `{ nope:
+    string }`): the plain server 658 errors, TS 2353 back at 50; vue-tsc
+    exit 0 on both projects: it does not read the shim. THE ELEVEN THAT
+    REMAIN are the shim's next items, listed, not fixed: an SFC's named
+    exports invisible to the plain server (TS 2614, six: `buildGroupTree`,
+    `flattenTree`, `wholeWordCut`, `EXPAND_PAGE`, `GROUP_KEY_SEP` of
+    `TestRunGroupedList.vue` in `tests/testRunsGroupedLevels.spec.ts`;
+    `TorListRowSlot` of `TorListRow.vue` in `tests/ui/torListRow.spec.ts`)
+    and the three implicit parameters that follow from them (TS 7006); a
+    prop READ indexed (`c.props('milestone').id`, `tests/milestones.spec.ts`,
+    TS 2571); a typed props object refused by the index signature
+    (`props: EidProps`, `tests/ui/TorEntityId.spec.ts`, TS 2322). SIZE XS.
+    ZONE: `web/src/shims-vue.d.ts`.
 
 ## Capabilities
 
@@ -184,7 +219,7 @@ None.
   about the centre" (the mask's region as the third condition of
   "complete at rest").
 
-No other delta: items 1, 2, 3, 5, 6, 8, 10 and 11 move no requirement
+No other delta: items 1, 2, 3, 5, 6, 8, 10, 11, 12 and 13 move no requirement
 (the helper's law for items 2 and 3 is the landed change's design and
 the code's own; the pins of 8 and 9 pin behaviour the web-ui-reports
 and stage-toggle requirements already state, save the region). `api`:
@@ -196,8 +231,9 @@ unchanged, its comments alone; the notice page's text is no contract).
 Go: four remedy strings, nine comments, one new test, two skips
 re-routed, one exported name, one comment block (three server test
 files, one triage file, the page, the justfiles' comments). Web: three
-spec files gain pins; one function of one component moves (item 10); six
-PNGs by the master.
+spec files gain pins; one function of one component moves (item 10); one
+type of the Vue shim opens to every prop (item 13); six PNGs by the
+master.
 Docs: one archived tasks file's wording, two main specs through the
 deltas. Config: `.gitignore`. No migration, no API, no token.
 

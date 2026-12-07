@@ -1,6 +1,8 @@
 # Design: fix-micro-2026-12-06 (the daily micro)
 
-One lane, ten items; the eleventh (the baselines) is the master's hand.
+One lane, twelve items; the eleventh (the baselines) is the master's hand, and
+items 12 and 13 came after the one review (a comment fold, the shim's props type
+landed on three proofs).
 Each item is its proposal line; the rulings and the oracles are here.
 The owner's ruling A13 (2026-12-03) is the law of the change: comment,
 doc, citation and config fixes, one lane, one review, one landing.
