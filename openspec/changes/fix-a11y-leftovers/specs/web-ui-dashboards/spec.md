@@ -12,7 +12,9 @@ place of its count line (the series name and its marker kept where the legend pa
 a trend's axis tooltip SHALL carry a `valueFormatter` printing the share. The tooltip
 SHALL never print a raw quotient ("9.166666666666666") nor a share with a count noun
 ("9.167 test runs"). The value axis label SHALL stay `{value}%`. RULING (hard rule 6):
-Allure's percent trend tooltip prints the count beside the share; the house tooltips
+the vendored oracle (`@allurereport/web-awesome` 3.16.0) carries no 100% stacked trend
+(its trends are count stacks; its one count-beside-share print is the treemap label);
+the house tooltips
 print the share alone, in the pie's grammar (the richText ruling: canvas text is no HTML
 sink and the names are data).
 

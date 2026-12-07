@@ -3,11 +3,11 @@
 The gates go through the devtool (`dev test <Focus> <pkg>` focused, `dev visual` for the
 visual tier, `dev build`, `dev check` the lane gate, `dev lint` ONCE at the end; THE
 BOX). Implementers never commit; the master lands by strict pathspec and re-checks the
-committed tree. THE LANDING ORDER (design 5, D-Z): LAST, after
-`unify-defects-runs-look`, `improve-dashboards-2` and
-`fix-no-value-groups-floor-and-legend`; the lane rebases onto each landing before it
-edits `dashboardCharts.ts` or `coarseFloor.vis.ts` (sections 3 and 4). Sections 1, 2, 5
-and 6 may run at once.
+committed tree. THE LANDING ORDER (design 5, D-Z): LAST, after `unify-defects-runs-look`
+and `improve-dashboards-2` (`fix-no-value-groups-floor-and-legend` landed and is
+archived: its hunks are the base); the lane rebases onto each landing before it edits
+`dashboardCharts.ts` (section 3). Sections 1, 2, 3, 5, 6 and 7 may run at once; section
+4's cell lands only where it is green: the bundle's own tree, section 5 in.
 
 ## 1. A11L-N: the landmarks are named apart (N)
 
@@ -19,26 +19,33 @@ and 6 may run at once.
       defect of `/api/v1/projects/demo/defects?limit=1&state=open`, its route at 1440 in
       the light theme; `nav.crumbs` and `nav.dhead-crumb` present with non-empty,
       distinct names; an axe scan of the WHOLE page under `landmark-unique` alone (not
-      the gate's `scan`: the rule is moderate) reports zero violations; the known list
-      gains no entry (the ratchet cell stays green). The file's doc comment gains the
-      cell's line.
+      the gate's `scan`: it reads serious and critical over `#main`, and this rule is
+      moderate) reports zero violations; the known list gains no entry (the ratchet cell
+      stays green). The file's doc comment gains the cell's line.
 - [ ] 1.3 The mutants (A9), each red then restored: the crumb row's name back to
       "Breadcrumb" (the rule fires naming both navs); the attribute dropped (an empty
       name).
 
 ## 2. A11L-T: the toggles name the rows they show (T)
 
-- [ ] 2.1 `web/src/components/runs/TestRunGroupedList.vue`: `rowDomId(key, id)` and
-      `rowControls(node)` beside `leafOpen` (D-T); both tiers' `ghead-toggle` read
-      `:aria-controls="rowControls(node)"`; the grid's `TorListRow` rows and the compact
-      `RunListRow`s carry `:id="rowDomId(node.key, l.id)"`; the comment at the
-      `aria-controls` note in the header doc tells the registry's form.
+- [ ] 2.1 `web/src/components/runs/TestRunGroupedList.vue`: `rowDomId(key, id)`
+      (`grows-${encodeURIComponent(key)}-${id}`: the reserved key encodes to itself, any
+      other key to one token) and `rowControls(node)` beside `leafOpen` (D-T); both
+      tiers' `ghead-toggle` read `:aria-controls="rowControls(node)"`; the grid's
+      `TorListRow` rows and the compact `RunListRow`s carry `:id="rowDomId(node.key,
+      l.id)"`; the comment at the `aria-controls` note in the header doc tells the
+      registry's form and the id-safe key.
 - [ ] 2.2 The pin P2 in `web/tests/testRunsGroupedLevels.spec.ts`: a new describe before
-      the prefetch describe; the compact leg mounts with a `matchMedia` stub answering
-      the compact query true.
+      the prefetch describe; by `PLATFORM` with the `linux` head expanded, and by
+      `PLATFORM` then `BRANCH` with a `release 1.0` leaf: `aria-controls` equals the
+      rendered rows' ids and every whitespace token of it resolves through
+      `document.getElementById` to a row carrying that run; closed heads and the
+      not-yet-answered head carry none; the compact leg mounts with a `matchMedia` stub
+      answering the compact query true.
 - [ ] 2.3 The mutants (A9), each red then restored: `grows-${node.key}` back on both
-      toggles (an unresolved id); an id listed whose row is not rendered; the attribute
-      bound while the group is closed.
+      toggles (an unresolved id); the raw key back in `rowDomId` for the space-bearing
+      leaf (two tokens, neither resolving); an id listed whose row is not rendered; the
+      attribute bound while the group is closed.
 
 ## 3. A11L-P: the percent tooltip speaks in shares (P)
 
@@ -55,56 +62,79 @@ and 6 may run at once.
       the counts plot's tooltip ("9.167 test runs"); the trend's `valueFormatter`
       dropped.
 
-## 4. A11L-F: the P16 cell measures where a tap lands (F; after the fix-forward lands)
+## 4. A11L-F: the P16 cell measures where a tap lands (F; the cell lands after 5)
 
 - [ ] 4.1 `web/tests/visual/coarseFloor.vis.ts`, the P16 cell alone: `sweepOf(el)`
-      (self-contained, through `evaluate`: the centre after `scrollIntoView`, four walks
-      capped at 80 while `elementFromPoint` resolves inside, the walks returned); `floorOf`
-      reads the swept `w`/`h`; `tapPoint` sits 1 px inside the swept edge (its
-      "extends beyond the box" leg kept on the walks); the tree rows read the swept `h`;
-      `hitOf` deleted; NVF's `hitBox` and `centreOf` untouched; the doc comment tells the
-      measure (D-F).
+      (self-contained, through `evaluate`: the centre after `scrollIntoView({ block:
+      'center', inline: 'nearest' })`, four walks capped at 80 while `elementFromPoint`
+      resolves inside, the walks returned); `floorOf` reads the swept `w`/`h`;
+      `tapPoint` sits 1 px inside the swept edge (its "extends beyond the box" leg kept
+      on the walks); the tree rows read the swept `h`; `hitOf` deleted; the NVG cell's
+      `hitBox` and `centreOf` untouched; the doc comment tells the measure (D-F). The
+      comment at the chips' edge tap reads, verbatim: "the chip's UPPER band: the sweep
+      reads these chips short below (the compact Arrange cluster's band takes their
+      lower one before item 5's room, a finding of the scratch probe, never a designed
+      tap), so the edge tap is taken above, where the chip keeps its band".
 - [ ] 4.2 The self-check in the same cell: the first Milestones control's parent clipped
       at runtime (`overflow: hidden` at the control's own height), the sweep read below
       44, the clip removed, the floor read again.
-- [ ] 4.3 The first honest run, logged (D-F, the proposal's Deferred): every control the
-      sweep finds below the floor is a finding with its numbers and its surface,
-      returned to the master before any product edit; the cell is never loosened.
+- [ ] 4.3 The cell's first run on the bundle's tree, logged (D-F, D-R; the scratch
+      probe's numbers are the proposal's): every control the sweep still finds below the
+      floor is a finding with its numbers and its surface, returned to the master before
+      any further product edit; the cell is committed only where it is green, never
+      loosened, never `fixme`.
 - [ ] 4.4 The mutant (A9), red then restored: `hitOf` restored in `floorOf`: the clip
       reads 44 and the self-check fails; the landed NVG cell stays green throughout.
 
-## 5. A11L-D: the style guide line
+## 5. A11L-R: the compact report head gets its bands' room (R; before 4's cell lands)
 
-- [ ] 5.1 `web/STYLEGUIDE.md`, "A11y floors": one bullet: landmarks of one role carry
+- [ ] 5.1 `web/src/views/TestRunReportView.vue`, under `(pointer: coarse)`: the Arrange
+      cluster (`.rp-arrange`) parts from the status row until its buttons' band starts
+      at or below the chips' (the probe's numbers: 11 px more than today's 4 px gap);
+      the title block (`.rp-titleblock`) hosts the milestone control's band in its top
+      padding (the probe: 12 px). A comment names the measure (the sweep) and the
+      probe's numbers. Nothing else in the file moves; a fine pointer is untouched.
+- [ ] 5.2 The pin P6 in the P16 cell (the Report head rows): the five status chips and
+      the milestone control swept at least 44 tall; the head's back and Overview verbs
+      (`.tor-pane-header-verb`) join the table's Report head row and sweep 44 too (the
+      room never moves a cut onto them).
+- [ ] 5.3 The mutants (A9), each red then restored: `.rp-arrange`'s room removed (the
+      chips read 33 and 42); the title block's top padding removed (the milestone
+      control reads 34).
+
+## 6. A11L-D: the style guide line
+
+- [ ] 6.1 `web/STYLEGUIDE.md`, "A11y floors": one bullet: landmarks of one role carry
       distinct names (the shell's trail, the defect detail's location); a flat list's
       group toggle carries `aria-controls` naming the rows it shows, absent while none
-      render.
+      render, each row id's key part id-safe (the reserved key verbatim, any other key
+      percent-encoded).
 
-## 6. A11L-J: the nav journey reads the landed grammar (J; test mechanics only)
+## 7. A11L-J: the nav journey reads the landed grammar (J; test mechanics only)
 
-- [ ] 6.1 `web/tests/journey/nav.e2e.ts`, leg "nav badges G6" (lines 283 to 297): the
-      name `/^Test runs (\d+): \1 new test runs?$/` (`navAriaLabel`: the shown form
-      behind the label, then the words), the title `/^Test runs, \d+ new test runs?$/`
+- [ ] 7.1 `web/tests/journey/nav.e2e.ts`, leg "nav badges G6": the name
+      `/^Test runs (\d+): \1 new test runs?$/` (`navAriaLabel`: the shown form behind
+      the label, then the words), the title `/^Test runs, \d+ new test runs?$/`
       (`navTitle`: the words only, the old name's regex), the chip beside the label
       scoped to the item with its text the shown count; after the visit the name and
       the title read "Test runs" and the chip is gone. The comment tells the landed
       grammar and its change (D-J).
-- [ ] 6.2 The same file, leg "nav at 390px" (lines 355 to 374) and its title: the same
-      name and title regexes on `a.bar-tab`; the mini DOT kept in `.bar-icon`
+- [ ] 7.2 The same file, leg "nav at 390px" and its title: the same name and title
+      regexes on `a.bar-tab`; the mini DOT kept in `.bar-icon`
       (`[data-testid="nav-badge-dot"]` visible, no `nav-badge-chip` in the bar); the
       title reads "the mini DOT badge on its tab under the landed name and title".
-- [ ] 6.3 The proof: `dev web journey` green for the nav journey on a fresh seed (the
+- [ ] 7.3 The proof: `dev web journey` green for the nav journey on a fresh seed (the
       master's run on `cd52e10a`: 2 FAILED, 24 passed; after: 26 passed).
-- [ ] 6.4 The mutants (A9), each red exactly its leg, then restored: `navAriaLabel`
+- [ ] 7.4 The mutants (A9), each red exactly its leg, then restored: `navAriaLabel`
       returning the words-only form (both legs' name red); `navTitle` returning the
       shown forms (both legs' title red); the `mini` prop dropped from `BottomBar.vue`'s
       `NavBadge` (leg (b): no dot, a chip in the bar).
 
-## 7. Gates
+## 8. Gates
 
-- [ ] 7.1 `dev build`; `dev test` focused green (2.2, 3.2); `dev visual` green for the
-      landmarks cell (1.2) and the coarse cells (4.1); `dev web journey` green for the
-      nav journey (6.3); vue-tsc clean.
-- [ ] 7.2 `openspec validate fix-a11y-leftovers --strict`;
+- [ ] 8.1 `dev build`; `dev test` focused green (2.2, 3.2); `dev visual` green for the
+      landmarks cell (1.2) and the coarse cell (4.1, with 5 in: P4 and P6); `dev web
+      journey` green for the nav journey (7.3); vue-tsc clean.
+- [ ] 8.2 `openspec validate fix-a11y-leftovers --strict`;
       `bash scripts/check-vocabulary.sh`; `./devtool typos`.
-- [ ] 7.3 `dev lint` ONCE, at the end (THE BOX).
+- [ ] 8.3 `dev lint` ONCE, at the end (THE BOX).

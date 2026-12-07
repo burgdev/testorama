@@ -14,7 +14,7 @@ pseudo-element's computed size:
 | Surface | Controls |
 |---|---|
 | Milestones (`MilestonesView.vue`) | Re-derive, Show archived, New milestone |
-| Report head (`TestRunReportView.vue`) | Zen, Report menu, the milestone control |
+| Report head (`TestRunReportView.vue`) | Zen, Report menu, the milestone control, the back and Overview verbs |
 | Run switcher (`RunSwitcher.vue`) | its trigger |
 | Report and Cases status chips (`.rp-sbtn`) | every count chip |
 | Report tree (`TreeNodeRow.vue`) | every row (the row's own box) |
@@ -59,6 +59,9 @@ the cell SHALL never be loosened to pass it.
 
 - **WHEN** the same surfaces render at 1440 with a fine pointer
 - **THEN** no control's box changes and the visual baselines pass
+  byte-identical; the Defects baselines that show the badge chip on the
+  active band are the named exception (re-taken once, their only
+  difference the chip's ground)
 
 #### Scenario: A clipped hit extension is seen as too small
 

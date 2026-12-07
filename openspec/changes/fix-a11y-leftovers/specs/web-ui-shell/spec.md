@@ -28,8 +28,11 @@ listing the ids of exactly the rows it renders while the group is open
 (`TestRunGroupedList.vue`'s `ghead-toggle`, the grid and the compact list alike), and
 SHALL carry no `aria-controls` while the group is closed or while none of its rows
 renders (loading, empty, failed). Every listed id SHALL resolve to a rendered row of that group, and each
-row's id SHALL carry its group's raw key (`grows-<group key>-<run id>`, the reserved
-empty key included and unaltered). `aria-expanded` SHALL keep carrying the state alone.
+row's id SHALL read `grows-<key>-<run id>` with a key that is safe inside an id and
+inside a space-joined reference list: the reserved empty key verbatim (`grows--<run id>`),
+every other key percent-encoded as a whole (`encodeURIComponent`: a value with a space,
+"release 1.0", or the level separator can never split into two references). `aria-expanded`
+SHALL keep carrying the state alone.
 The registry's group rows (`RegistryLane.vue`'s `groupControls`) are the form's
 precedent and are unchanged.
 
@@ -39,6 +42,15 @@ precedent and are unchanged.
 - **THEN** the toggle reads `aria-expanded="true"`, its `aria-controls` lists exactly the
   ids of the rows rendered under the head (`grows-linux-<run id>` each, space-joined),
   and every listed id resolves to a row carrying that run
+
+#### Scenario: A value with a space names its rows too
+
+- **WHEN** the list groups by `PLATFORM` then `BRANCH` and the `linux › release 1.0`
+  head's toggle is activated
+- **THEN** its rows carry `grows-linux%1Frelease%201.0-<run id>` each, the toggle's
+  `aria-controls` lists exactly those ids, and every token of the list resolves to a
+  rendered row; the raw key back in a row id splits the reference into two tokens that
+  resolve to nothing, and the pin reds naming the toggle
 
 #### Scenario: A closed toggle claims nothing
 
@@ -53,15 +65,16 @@ precedent and are unchanged.
   closed
 - **THEN** the unit pin fails naming the toggle, in the grid and in the compact list
 
-### Requirement: The nav journey reads the landed badge grammar
+### Requirement: A nav item's badge reads one grammar on every nav surface
 
-The navigation journey (`web/tests/journey/nav.e2e.ts`) SHALL read the landed badge
-grammar on both nav surfaces: the side nav link's accessible name (the label, the
-badge's shown form, then the words: "Test runs 1: 1 new test run") and its hover
-title (the words only: "Test runs, 1 new test run") on the expanded rail, and the same
-name and title on the bottom bar's tab under the compact badge, the mini DOT in the
-tab's icon slot with no count chip in the bar. A journey that reads a retired grammar
-is a red journey on a sound tree; the journey is the pin, green on a fresh seed.
+A nav item's new-items badge SHALL read the same grammar on both nav surfaces: the
+link's accessible name SHALL be the label, the badge's shown form, then the words
+("Test runs 1: 1 new test run"), its hover title the words only ("Test runs, 1 new test
+run"): on the expanded rail with the count chip beside the label, on the bottom bar with
+the mini DOT in the tab's icon slot and no count chip. Visiting the surface SHALL clear
+the name, the title and the badge to the label alone. The navigation journey
+(`web/tests/journey/nav.e2e.ts`) is this law's pin on both surfaces, green on a fresh
+seed; a journey that reads a retired grammar is a red journey on a sound tree.
 
 #### Scenario: The expanded rail's badge leg
 
