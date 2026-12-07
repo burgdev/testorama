@@ -53,8 +53,21 @@ export const MIGRATED_VIEWS: readonly MigratedView[] = [
   { path: 'web/src/views/NotFoundView.vue', rows: [] },
   // lane B (add-ui-page-anatomy task 2.B): the Defects Workspace; its
   // rows render through RegistryRow inside RegistryLane (the rows file
-  // L30's structural arm and L35's file prong read)
-  { path: 'web/src/views/DefectsView.vue', rows: ['web/src/components/defects/RegistryLane.vue'] },
+  // L30's structural arm and L35's file prong read). openspec
+  // unify-defects-runs-anatomy (design 3, row L30) names three more
+  // rows files: RegistryRow (the list row and the table row),
+  // runs/RunsRow and runs/RunsGroupHeader (the detail's Test runs tab:
+  // its rows, its group heads and the attempts list), each now on
+  // TorListRow
+  {
+    path: 'web/src/views/DefectsView.vue',
+    rows: [
+      'web/src/components/defects/RegistryLane.vue',
+      'web/src/components/defects/RegistryRow.vue',
+      'web/src/components/defects/runs/RunsRow.vue',
+      'web/src/components/defects/runs/RunsGroupHeader.vue',
+    ],
+  },
   // lane A1 (task 2.A1): the List master, Test runs, on TorPageHeader;
   // its rows: the flat virtualized table (and its two-line narrow form)
   // and the single-key grouped grid

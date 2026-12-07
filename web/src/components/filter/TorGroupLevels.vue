@@ -466,6 +466,15 @@ function applyQuick(p: GroupingPreset) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
+/* THE FLOOR (unify-defects-runs-anatomy's fix round, zone R: P13 names the
+ * Group by trigger; the 44px touch floor is a law for every control): the hit
+ * pseudo is as wide as the control, and the compact trigger is its 12px glyph
+ * alone (30 wide); on a coarse pointer it stands 44 wide */
+@media (pointer: coarse) {
+  .tgl-add {
+    min-width: 44px;
+  }
+}
 .tgl-addword {
   max-width: 180px;
   overflow: hidden;

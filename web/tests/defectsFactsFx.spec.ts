@@ -280,6 +280,23 @@ describe('M3: one feed, one story — the counts agree', () => {
     none.unmount()
   })
 
+  it('an all-zero strip draws no tick; a strip with a hit keeps every tick, each titled (unify-defects-runs-anatomy M14)', async () => {
+    const zero = await mountDetail(timeline([{ occurrences: 0 }, { occurrences: 0 }, { occurrences: 0, evidence: true }]))
+    const sec = zero.find('[data-testid="overview-timeline"]')
+    // the head already says it: "0 with this defect"
+    expect(sec.find('.tor-section-title').text()).toBe('Last 3 runs, 0 with this defect')
+    expect(sec.find('.ov-strip').exists()).toBe(false)
+    expect(sec.findAll('.ov-tick')).toHaveLength(0)
+    // and never the "no recent runs" note: runs DID exercise the cases
+    expect(sec.text()).not.toContain('No recent runs')
+    zero.unmount()
+    const hit = await mountDetail(timeline([{ occurrences: 0 }, { occurrences: 2 }, { occurrences: 0 }]))
+    const ticks = hit.findAll('[data-testid="overview-timeline"] .ov-tick')
+    expect(ticks).toHaveLength(3)
+    expect(ticks.every((t) => !!t.attributes('title'))).toBe(true)
+    hit.unmount()
+  })
+
   it('source gate: the head owns both numbers (no Counter beside them)', () => {
     // a third number on the head re-opened the 11-vs-2 disagreement
     const testid = OverviewTabRaw.indexOf('data-testid="overview-timeline"')

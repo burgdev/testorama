@@ -288,6 +288,7 @@ web/src/views/NotFoundView.vue
 web/src/views/ProjectHomeRedirect.vue
 web/src/views/ProjectSpaceRedirect.vue
 web/src/composables/useDashboardDraft.ts
+web/src/composables/useGroupingRecent.ts
 web/tests/designLaw/known/S6b.json
 web/tests/journey/ds-shell-*.e2e.ts
 docs-site/docs/guides/dashboards.md
@@ -768,3 +769,109 @@ globs and cannot see these); `web/tests/visual/__screenshots__/` (each
 lane refreshes its own baselines by pathspec); this file (P writes it
 once; a later correction is a spec update, never a silent edit);
 `web/STYLEGUIDE.md` (P only; the lanes add no chapter).
+
+### The parity lanes (unify-defects-runs-anatomy: who owns which file when)
+
+The change `openspec/changes/unify-defects-runs-anatomy/` (its design 7)
+takes its zones HERE, appended after the anatomy blocks under the rules
+above: the blocks only ADD ownership for the change's life, and a file
+may sit in an earlier block and in one of these. THE REACH IS KEPT
+WHOLE: `reachOf` resolves a listed view to the LAST block naming it and
+reads that block's `components/**` globs, so a parity block that names a
+view names the view's whole component set as its earlier block does
+(`PAR-D` names `defects/**` as `B` does), never the change's touch list
+(a narrower block would silently narrow the law's reach). Zones outside
+`web/src` are named for the record: both of the script's modes read
+`web/src` only.
+
+```zone PAR-P (unify-defects-runs-anatomy, for its life)
+web/src/components/ui/TorPaneHeader.vue
+web/src/components/ui/TorSheet.vue
+web/src/components/ui/TorFilterBar.vue
+web/src/views/styleguide/sections/TorPaneHeader.vue
+web/src/views/styleguide/sections/TorSheet.vue
+web/styleguide/TorPaneHeader.md
+web/styleguide/TorSheet.md
+web/styleguide/TorFilterBar.md
+web/tests/ui/torPaneHeader.spec.ts
+web/tests/ui/torSheet.spec.ts
+web/tests/ui/torFilterBar.spec.ts
+web/tests/designLaw/migratedViews.ts
+web/tests/designLaw/scan.ts
+web/tests/designLaw/laws.ts
+web/tests/designSystemLaw.spec.ts
+web/tests/designSystemLaw.fixtures.spec.ts
+```
+
+PAR-P (the two primitives and the law's scan) owns `TorPaneHeader.vue`
+(Q3: one wrapping row below 1024), `TorSheet.vue` (an optional title),
+`TorFilterBar.vue` (its coarse-pointer row gap) with their fixtures,
+chapters and specs, and the design law's files (L30's ancestor arm, the
+Defects entry's `rows`). `ui/` files are never in a view's reach, as
+P's note says. The three specs that mount `TorSheet`
+(`mobileReportCompact.spec.ts`, `ui/askLook.spec.ts`,
+`ui/exitRace.spec.ts`) stay with their owners: PAR-P reads them and
+routes a needed edit.
+
+```zone PAR-D (unify-defects-runs-anatomy, for its life)
+web/src/views/DefectsView.vue
+web/src/components/defects/**
+web/src/composables/useDefectsRoute.ts
+web/src/composables/useRegistryBulk.ts
+web/src/composables/useTabOverflow.ts
+web/src/styles/tokens.css
+web/tests/defects*.spec.ts
+web/tests/mobileDefectsLayout.spec.ts
+web/tests/journey/ds-defects-*.e2e.ts
+web/tests/journey/mobileDefectsComments.e2e.ts
+```
+
+PAR-D (Defects) owns the view and `defects/**` whole (B's set: the
+change touches the files its design 7 table names) plus the lane's
+three composables (`useTabOverflow.ts` is new: without this block it is
+an orphan under rule 3) and `tokens.css` for one neutral default,
+`--tor-reg-depth: 0` (the registry row's tree depth, set inline per row:
+the token lint's definition; the re-check's N1). `TestRunReportView.vue` (the lane's second
+host, the report's Defects tab) stays E's and is never named here: a
+block naming it would take the report's reach from `report/**` down to
+this block's globs. The wave's check is
+`just check-design-zones --wave PAR-P,PAR-D` (no shared file).
+
+```zone PAR-N (unify-defects-runs-anatomy, for its life)
+DESIGN.md
+web/STYLEGUIDE.md
+web/styleguide/TorPaneHeader.md
+web/styleguide/TorSheet.md
+openspec/changes/archive/2026-11-24-add-design-system/zones.md
+web/tests/visual/__screenshots__/**
+```
+
+PAR-N (the change's docs) shares `DESIGN.md` and `web/STYLEGUIDE.md` BY
+SECTION with every lane (this change's: "Page anatomy" and the
+TorPaneHeader, TorSheet and TorFilterBar rows; the dashboards' change:
+its own sections) and refreshes the visual baselines by pathspec, with
+the diff images.
+
+```zone PAR-R (unify-defects-runs-anatomy, for its life)
+web/src/views/TestRunsView.vue
+web/src/components/TestRunTable.vue
+web/src/components/TestRunCard.vue
+web/src/components/runs/**
+web/src/composables/useStickyColumns.ts
+web/src/components/filter/TorGroupLevels.vue
+web/src/components/ui/TorToolbarMore.vue
+web/tests/runsFilterBar.spec.ts
+web/tests/journey/ds-runs-*.e2e.ts
+```
+
+PAR-R (Test runs' own gaps, the reference's: an unknown `?group_by=` key,
+the wide group head, the header controls' touch floor) opened on
+2026-12-07, after improve-dashboards landed (`b4a617ca`) and the change
+rebased. Until then it was no block on purpose: a block naming
+`TestRunsView.vue` resolves the List master to itself, and two files would
+have narrowed its reach from A1's. The block therefore names A1's WHOLE
+component set beside the view (the reach kept whole under the LAST-block
+rule, as PAR-D keeps DefectsView's), then the two primitives the fix round
+touched under the master's ruling that the 44px touch floor is a law for
+every control (TorGroupLevels' add trigger, TorToolbarMore's width), and
+the zone's spec and journeys.

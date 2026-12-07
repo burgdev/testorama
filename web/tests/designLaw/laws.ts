@@ -37,7 +37,10 @@
  *   L28  a TorFilter sits inside a TorFilterBar
  *   L29  at most one TorFilter per TorFilterBar
  *   L30  list rows are TorListRow (the structural arm reads the entry's
- *        rows files; the CSS arm stays reach-wide)
+ *        rows files: a native row tag with `v-for`, or a tree row —
+ *        one with `role="treeitem"` — repeated by an ancestor
+ *        `<template v-for>`, the arm unify-defects-runs-anatomy adds;
+ *        the CSS arm stays reach-wide)
  *   L31  a TorDetailHeader passes its entity id
  *   L32  section headings are TorSection (no text-transform uppercase
  *        outside the licensed set)

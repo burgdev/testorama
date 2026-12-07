@@ -940,7 +940,7 @@ async function save(confirmBreadth = false) {
       const dup = dedupExistingId(err)
       serverErrorIsDedup.value = !!dup
       serverError.value = dup
-        ? `${DEDUP_MESSAGE} (${patternShortId(dup)}). Edit it in the registry’s Custom patterns section.`
+        ? `${DEDUP_MESSAGE} (${patternShortId(dup)}). Edit it in the Custom patterns section of Defects.`
         : DEDUP_MESSAGE
     } else {
       toastStore.error(`Pattern not saved: ${(err as Error).message}`)
@@ -1056,8 +1056,8 @@ async function clearOverride() {
       role="alert"
     >
       Several custom patterns route to this defect: the per-defect editor
-      cannot guess which row “the” pattern is. Edit them in the registry’s
-      Custom patterns section.
+      cannot guess which of them “the” pattern is. Edit them in the Custom
+      patterns section of Defects.
     </p>
     <CustomRuleControls
       v-else-if="!isDraft"

@@ -239,6 +239,17 @@ async function fetchTestruns(keep = false) {
       { params },
     )
     if (mySeq !== loadSeq) return
+    // R1 (unify-defects-runs-anatomy, P13): an unknown ?group_by= answers
+    // `data: null` (the server names no such key). Assigned unchecked it
+    // threw the page into TorErrorState at every tier; the lawful answer is
+    // the ungrouped list, and the key leaves the URL. The token moves first
+    // so this fetch's own settle touches nothing: the route watcher's
+    // ungrouped fetch owns the page from here
+    if (groupBy.value && !Array.isArray(env.data)) {
+      loadSeq++
+      setGroupBy('')
+      return
+    }
     loadedProject = project.value
     total.value = env.page?.total ?? env.data.length
     if (groupBy.value) {
@@ -1062,7 +1073,7 @@ onBeforeUnmount(() => loadSeq++)
              [live/refresh | grouping | view/export]. -->
         <div class="cluster">
           <button
-            class="live-pill"
+            class="live-pill tor-hit"
             :class="{ on: auto && liveActive, paused: !liveActive }"
             type="button"
             :aria-pressed="auto"
@@ -1085,7 +1096,7 @@ onBeforeUnmount(() => loadSeq++)
             Auto
           </button>
           <button
-            class="refresh"
+            class="refresh tor-hit"
             type="button"
             title="Refresh now (always available, even with Auto off)"
             data-testid="manual-refresh"
@@ -1101,7 +1112,7 @@ onBeforeUnmount(() => loadSeq++)
                case, one aria-pressed shape; the state is the button's -->
           <button
             v-if="!compact"
-            class="live-pill"
+            class="live-pill tor-hit"
             :class="{ on: showHidden }"
             type="button"
             :aria-pressed="showHidden"
@@ -1127,7 +1138,7 @@ onBeforeUnmount(() => loadSeq++)
           class="cluster"
         >
           <button
-            class="live-pill"
+            class="live-pill tor-hit"
             :class="{ on: latestPerGroup }"
             type="button"
             :aria-pressed="latestPerGroup"
@@ -1553,6 +1564,14 @@ onBeforeUnmount(() => loadSeq++)
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   cursor: pointer;
+}
+/* THE FLOOR (unify-defects-runs-anatomy, zone R: P13; the 44px touch floor
+ * is a law for every control): the hit pseudo is as wide as the control, and
+ * the refresh is a 32px square; on a coarse pointer it stands 44 wide */
+@media (pointer: coarse) {
+  .refresh {
+    min-width: 44px;
+  }
 }
 .refresh:hover {
   background: var(--color-control-bg-hover);

@@ -54,6 +54,9 @@ import {
 } from '@/composables/useDeferredAction'
 import { migrateDetailTab } from '@/composables/useDefectsRoute'
 import { useScrollFades } from '@/composables/useScrollFades'
+import { useTabOverflow } from '@/composables/useTabOverflow'
+import { useViewport } from '@/lib/viewport'
+import TorPopover from '@/components/ui/TorPopover.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorResourceState from '@/components/ui/TorResourceState.vue'
 import TorSection from '@/components/ui/TorSection.vue'
@@ -668,12 +671,66 @@ const tabsEl = ref<HTMLElement | null>(null)
  *  ride the ref (the strip mounts after the loading branch) */
 const tabsScroll = useScrollFades(tabsEl)
 
+/** THE TABS LAW on a phone (openspec unify-defects-runs-anatomy, Q4 /
+ *  M12): below 1024 the tabs beyond the measured strip width collapse
+ *  into ONE More menu (useTabOverflow measures; DashboardTabs'
+ *  recomputeOverflow is the precedent). The strip renders the tabs that
+ *  fit, in TABS order; the menu holds the rest, each item its tab's
+ *  label and count; the trigger reads the active tab's label while the
+ *  active tab is among them. From 1024 every tab renders and the strip
+ *  keeps its scroll and fade */
+const { wide: wideTier } = useViewport()
+const tabsRowEl = ref<HTMLElement | null>(null)
+const { visibleCount: tabsFit } = useTabOverflow(tabsRowEl, {
+  enabled: computed(() => !wideTier.value),
+  signature: () =>
+    disabledTabs.value.map((t) => `${t.key}:${t.disabled ? 0 : 1}:${tabCount(t.key)}`).join('|'),
+})
+const stripTabs = computed(() => disabledTabs.value.slice(0, tabsFit.value))
+const moreTabs = computed(() => disabledTabs.value.slice(tabsFit.value))
+/** the active tab sits in the More menu: its trigger reads that label */
+const activeInMore = computed(() => moreTabs.value.find((t) => t.key === activeTab.value) ?? null)
+/** the strip's one tab stop: the active tab, or (the active one in the
+ *  menu) the first enabled tab of the strip */
+const stripStop = computed(() =>
+  activeInMore.value ? (stripTabs.value.find((t) => !t.disabled)?.key ?? null) : activeTab.value,
+)
+const tabsMoreOpen = ref(false)
+const tabsMoreItemEls = ref<HTMLButtonElement[]>([])
+watch(tabsMoreOpen, (on) => {
+  if (!on) return
+  void nextTick(() => {
+    const items = tabsMoreItemEls.value.filter((b) => b && !b.disabled)
+    const checked = items.find((b) => b.getAttribute('aria-checked') === 'true')
+    ;(checked ?? items[0])?.focus({ preventScroll: true })
+  })
+})
+function pickMoreTab(t: Tab) {
+  tabsMoreOpen.value = false
+  setTab(t)
+}
+/** arrows rove the menu's items (Esc and the outside close are the
+ *  popover engine's) */
+function onTabsMoreKey(e: KeyboardEvent) {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  const list = tabsMoreItemEls.value.filter((b) => b && !b.disabled)
+  if (!list.length) return
+  e.preventDefault()
+  e.stopPropagation()
+  const i = list.findIndex((b) => b === document.activeElement)
+  const step = e.key === 'ArrowDown' ? 1 : -1
+  list[i < 0 ? 0 : (i + step + list.length) % list.length]?.focus()
+}
+
 function onTablistKeydown(e: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  // the strip's arrows rove the strip's own tabs (the menu's are the
+  // menu's): with the active tab in the menu, the roving starts at the
+  // strip's tab stop
   const next = radioKeyNav(
     e.key,
-    disabledTabs.value.map((t) => ({ value: t.key, disabled: t.disabled })),
-    activeTab.value,
+    stripTabs.value.map((t) => ({ value: t.key, disabled: t.disabled })),
+    stripStop.value ?? activeTab.value,
   )
   if (!next) return
   e.preventDefault()
@@ -1222,7 +1279,7 @@ function openStandalone() {
     </p>
     <!-- the honest load error (ux-overhaul #6, + fix-one-shell C2): a
          failed fetch renders the ONE resource state — a 404 reads
-         "Defect not found" with the way back to the registry (never a
+         "Defect not found" with the way back to Defects (never a
          Retry: retrying a missing defect is pointless), anything else
          keeps Retry. Never the "Nothing selected" empty state an
          outage used to disguise itself as -->
@@ -1231,7 +1288,7 @@ function openStandalone() {
       class="dv-detail-error"
       kind="Defect"
       :error="detailError"
-      back-label="Back to the registry"
+      back-label="Back to Defects"
       :back-to="{ name: 'defects', params: projectParams(project) }"
       @retry="() => void loadDetail(defectId)"
     />
@@ -1348,6 +1405,7 @@ function openStandalone() {
 
       <DefectHeader
         :project="project"
+        :sheet="!!sheet"
         :kind="kind"
         :defect="detail?.defect ?? null"
         :suggestion="suggestion ?? null"
@@ -1597,52 +1655,130 @@ function openStandalone() {
            tabs carry their reason, Counter badges, and the tab KEPT
            across selection AND kind -->
       <div
-        ref="tabsEl"
-        class="tabs"
-        role="tablist"
-        aria-label="Defect sections"
-        :data-scroll="tabsScroll"
-        @keydown="onTablistKeydown"
+        ref="tabsRowEl"
+        class="dtabs-row"
       >
-        <button
-          v-for="t in disabledTabs"
-          :key="t.key"
-          class="tab tor-ring-inset"
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === t.key"
-          :tabindex="activeTab === t.key ? 0 : -1"
-          :disabled="t.disabled"
-          :aria-disabled="t.disabled"
-          :data-empty="t.disabled"
-          :title="t.reason || undefined"
-          :aria-describedby="t.disabled ? `tab-reason-${t.key}` : undefined"
-          :data-testid="`detail-tab-${t.key}`"
-          @click="setTab(t.key)"
+        <div
+          ref="tabsEl"
+          class="tabs"
+          role="tablist"
+          aria-label="Defect sections"
+          :data-scroll="tabsScroll"
+          @keydown="onTablistKeydown"
         >
-          <!-- R11: the icon + label + Counter grammar, byte for byte the
-               report's tab (the shared chrome carries the CSS) — one
-               path: every tab icon is a TorIcon registry name -->
-          <TorIcon
-            v-if="t.icon"
-            class="tab-icon"
-            :name="t.icon"
-            :size="12"
-          />
-          <span class="tab-label">{{ t.label }}</span>
-          <!-- X6: the disabled reason is EXPOSED (aria-describedby), not
-               only title (title is not read reliably) -->
-          <span
-            v-if="t.disabled"
-            :id="`tab-reason-${t.key}`"
-            class="sr-only"
-          >{{ t.reason }}</span>
-          <PreactIsland
-            v-if="tabCount(t.key) > 0"
-            :comp="Counter"
-            :island-props="{ count: tabCount(t.key), size: 's' }"
-          />
-        </button>
+          <button
+            v-for="t in stripTabs"
+            :key="t.key"
+            class="tab tor-ring-inset"
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === t.key"
+            :tabindex="stripStop === t.key ? 0 : -1"
+            :disabled="t.disabled"
+            :aria-disabled="t.disabled"
+            :data-empty="t.disabled"
+            :title="t.reason || undefined"
+            :aria-describedby="t.disabled ? `tab-reason-${t.key}` : undefined"
+            :data-testid="`detail-tab-${t.key}`"
+            @click="setTab(t.key)"
+          >
+            <!-- R11: the icon + label + Counter grammar, byte for byte the
+                 report's tab (the shared chrome carries the CSS) — one
+                 path: every tab icon is a TorIcon registry name -->
+            <TorIcon
+              v-if="t.icon"
+              class="tab-icon"
+              :name="t.icon"
+              :size="12"
+            />
+            <span class="tab-label">{{ t.label }}</span>
+            <!-- X6: the disabled reason is EXPOSED (aria-describedby), not
+                 only title (title is not read reliably) -->
+            <span
+              v-if="t.disabled"
+              :id="`tab-reason-${t.key}`"
+              class="sr-only"
+            >{{ t.reason }}</span>
+            <PreactIsland
+              v-if="tabCount(t.key) > 0"
+              :comp="Counter"
+              :island-props="{ count: tabCount(t.key), size: 's' }"
+            />
+          </button>
+        </div>
+        <!-- Q4 (unify-defects-runs-anatomy): below 1024 the tabs that do
+             not fit ride ONE More menu, a sibling of the tablist (a
+             tablist owns tabs only); its trigger reads the active tab's
+             label while the active tab is among its items -->
+        <TorPopover
+          v-if="moreTabs.length"
+          v-model:open="tabsMoreOpen"
+          kind="menu"
+          label="More defect sections"
+          placement="bottom-end"
+        >
+          <template #trigger="{ props: tp }">
+            <button
+              v-bind="tp"
+              type="button"
+              class="tab tabs-more tor-ring-inset tor-hit"
+              :class="{ 'is-active': !!activeInMore }"
+              data-testid="detail-tabs-more"
+            >
+              <TorIcon
+                class="tab-icon"
+                :name="activeInMore?.icon ?? 'more'"
+                :size="12"
+              />
+              <span class="tab-label">{{ activeInMore?.label ?? 'More' }}</span>
+              <TorIcon
+                class="tab-icon"
+                name="chevron-down"
+                :size="12"
+              />
+            </button>
+          </template>
+          <div
+            class="tabs-more-items"
+            @keydown="onTabsMoreKey"
+          >
+            <button
+              v-for="t in moreTabs"
+              :key="t.key"
+              ref="tabsMoreItemEls"
+              type="button"
+              class="tabs-more-item tor-ring-inset"
+              role="menuitemradio"
+              :aria-checked="activeTab === t.key"
+              :disabled="t.disabled"
+              :title="t.reason || undefined"
+              :aria-describedby="t.disabled ? `tab-reason-${t.key}` : undefined"
+              :data-testid="`detail-tab-more-${t.key}`"
+              @click="pickMoreTab(t.key)"
+            >
+              <TorIcon
+                v-if="t.icon"
+                class="tab-icon"
+                :name="t.icon"
+                :size="12"
+              />
+              <span class="tab-label">{{ t.label }}</span>
+              <!-- F4 (the code review): a disabled item is not focusable, so the
+                   reason is EXPOSED here as the strip's tab exposes it: the
+                   same sr-only span's id (a tab is in exactly one of the two) -->
+              <span
+                v-if="t.disabled"
+                :id="`tab-reason-${t.key}`"
+                class="sr-only"
+              >{{ t.reason }}</span>
+              <PreactIsland
+                v-if="tabCount(t.key) > 0"
+                :comp="Counter"
+                :island-props="{ count: tabCount(t.key), size: 's' }"
+              />
+            </button>
+          </div>
+        </TorPopover>
       </div>
 
       <!-- the tab body scrolls itself (A1); the switch crossfades 120ms -->
@@ -1932,9 +2068,69 @@ function openStandalone() {
  * the chrome scrolls horizontally with the bar hidden, and the fade
  * masks — keyed to data-scroll (readTabsScroll) — mark the edge(s)
  * that hold more tabs; smooth scroll is motion-safe only */
-.tabs {
+.dtabs-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  flex: none;
   margin: var(--tor-space-2) calc(-1 * var(--tor-space-4)) 0;
   padding: 0 var(--tor-space-4);
+  border-bottom: 1px solid var(--color-border-default);
+}
+/* the row owns the bleed and the underline; the tablist inside it is
+ * the strip (its scroll and its fade from 1024) */
+.dtabs-row > .tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+}
+/* Q4: the More trigger wears the tab's anatomy; it reads selected while
+ * the active tab is among its items */
+.tabs-more {
+  flex: none;
+}
+.tabs-more.is-active {
+  color: var(--color-intent-primary-text);
+  border-bottom-color: var(--color-intent-primary-bg);
+}
+.tabs-more-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 180px;
+}
+.tabs-more-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tor-control-h);
+  border: 0;
+  background: none;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.tabs-more-item:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+}
+.tabs-more-item[aria-checked='true'] {
+  color: var(--color-intent-primary-text);
+  background: var(--color-accent-bg-subtle);
+}
+.tabs-more-item:disabled {
+  color: var(--color-text-muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.tabs-more-item .tab-label {
+  flex: 1;
 }
 .tabs[data-scroll='start'] {
   /* the EDGE LAW (fix-mobile-defects-comments, the listsMobile §2.3

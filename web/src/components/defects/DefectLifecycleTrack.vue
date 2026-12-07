@@ -190,6 +190,30 @@ function nodeTone(s: string): string | undefined {
   overflow: visible;
   text-overflow: clip;
 }
+/* M13 (unify-defects-runs-anatomy): below 1024 the track wraps ONE
+ * state per line, glyph and word whole; the exit takes its own line
+ * (the column already gives it one) and the connectors hide: a wrapped
+ * connector joins nothing. From 1024 the track is the one row above */
+@media (max-width: 1023px) {
+  .ltrack-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .ltrack-line {
+    display: none;
+  }
+  .ltrack-node {
+    max-width: none;
+  }
+  .ltrack-word {
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .ltrack-exit {
+    padding-left: 0;
+  }
+}
 .ltrack-here {
   margin: 2px 0 0;
   font-size: var(--tor-text-xs);

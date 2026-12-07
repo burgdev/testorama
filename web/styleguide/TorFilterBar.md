@@ -45,7 +45,11 @@ fill with the leading check: never colour alone).
 
 - **The search row**: `--tor-control-h` (the one-height law, 32px) at
   `--tor-filter-gap`, wrapped in `role="search"`; the rows sit
-  `--tor-space-2` apart.
+  `--tor-space-2` apart, and `--tor-space-3` apart under a coarse
+  pointer (`(pointer: coarse)`): a row's `.tor-hit` controls draw 44px
+  bands over 32px boxes and a touch strip owns that reach as padding,
+  so at the fine gap two rows' bands would overlap
+  (unify-defects-runs-anatomy, M3).
 - **The order**: search, quick, status, as siblings.
 - **Below 1024** (the house 1023 line, L8): the quick and status rows
   wrap per the filter geometry, each wrapped chip line

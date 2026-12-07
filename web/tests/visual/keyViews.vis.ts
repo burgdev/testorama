@@ -65,7 +65,12 @@ test.describe.serial('the six key views', () => {
   view('report', async () => `/projects/demo/testruns/${await nightlyRunId()}/report`, 'testrun-report', [
     '.rp-meta',
   ])
-  view('defects', () => '/projects/demo/defects', 'defect-list')
+  // defects: the registry's default sort is Updated, and the seed's ingest
+  // timing moves two rows between two seeds (the same titles, another
+  // order: unify-defects-runs-anatomy's fix round read 2366 pixels of
+  // difference between two fresh seeds with no code change). The title
+  // sort is a seed constant: the baseline does not depend on the seed
+  view('defects', () => '/projects/demo/defects?sort=title:asc', 'defect-list')
   view('cases', () => '/projects/demo/testcases', 'cases-list')
   // board: every KPI tile's sub stamp is `new Date(createdAt)
   // .toLocaleString()` — absolute, reseeded per journey; the board

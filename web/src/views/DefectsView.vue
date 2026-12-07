@@ -36,7 +36,7 @@
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/api/client'
-import type { ListEnvelope, Mute } from '@/api/types'
+import type { Mute } from '@/api/types'
 import { errorText, failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
@@ -56,7 +56,6 @@ import {
   matchesTitleChains,
   queueConfirmNeedsStrip,
   rowSearchText,
-  rowTitle,
   sortValueOf,
   buildUnifiedRows,
   suggestionTitle,
@@ -120,6 +119,9 @@ const {
   setCat,
   setMatchOverride,
   toggleSort,
+  groupBy,
+  setGroupBy,
+  setQ,
   openDefect,
   openSideRow,
   closeDetail,
@@ -207,9 +209,12 @@ const fullLayout = computed(
   () => !!selectionId.value && (full.value || legacyNavFull.value) && !belowWide.value,
 )
 /** the lane's anatomy: a selection forces the two-line rows (the table
- *  cannot live in a 240px pane) */
+ *  cannot live in a 240px pane), and the table is OFFERED from 1024 up
+ *  only (openspec unify-defects-runs-anatomy, D19): below that the lane
+ *  reads list whatever the view was (a table that sideways-scrolls, or
+ *  one that becomes the list the pane already shows, is no alternative) */
 const laneView = computed<'list' | 'table'>(() =>
-  selectionId.value ? 'list' : view.value,
+  selectionId.value || belowWide.value ? 'list' : view.value,
 )
 
 // --- the unified registry's data (U1) ----------------------------------------------
@@ -365,6 +370,110 @@ const totalCount = computed(
   () => openTotal.value + closedTotal.value + queueTotal.value + dismissedTotal.value + mutesTotal.value,
 )
 
+/** THE WALK (openspec unify-defects-runs-anatomy, D18): each source
+ *  whose page.total exceeds the rows it fetched is walked on `offset`,
+ *  one request per source in flight, under a token per load (a newer
+ *  load drops the older walk's pages). The pages STAGE behind the
+ *  count line ("loading N of M": N the rows fetched, M the sum of the
+ *  five ROW feeds' totals) and the rows on screen do not move; at the
+ *  settle the staged rows land in the list, which takes its sort once
+ *  (the merge of five client-sorted sources makes a page-at-a-time
+ *  landing a shuffle under the reader). The page size is this view's,
+ *  inside the server's ceiling (pageOpts caps a page at 200). */
+const WALK_PAGE = 200
+const walking = ref(false)
+const walkFetched = ref(0)
+const walkTotal = ref(0)
+/** a source's walk ended short (a failed page, a dead end): one note
+ *  under the list names it, with Retry */
+const walkFailed = ref(false)
+const walk = computed(() => (walking.value ? { fetched: walkFetched.value, total: walkTotal.value } : null))
+/** a token per load: a new load (a search, a filter, a refresh, an
+ *  unmount) drops the last */
+let loadSeq = 0
+/** the inputs the last load ran with: the same inputs make a REFRESH
+ *  (the rendered rows hold until the walk settles and swap once, never
+ *  clobbering a walked list back to its first pages), a change an INPUT
+ *  CHANGE (the first pages paint at once) */
+let lastInputs: string | null = null
+/** a live true-up that arrived while a walk owned the list re-arms and
+ *  lands right after the walk (the reference's law) */
+let liveRearm = false
+/** a load in flight, its first pages or its walk: the token is the
+ *  load's own drop signal, so a live frame that fires meanwhile must
+ *  take none (the code review's F1: a frame mid-walk bumped the token,
+ *  the walk died before its landing and the count line read "loading"
+ *  for good; the same frame over the FIRST pages' fetch killed the first
+ *  load and left the skeleton up). The frame re-arms and lands after */
+let loadInFlight = false
+/** did a walk ever fetch past the first pages for the current inputs?
+ *  Then a live true-up MERGES page one into the walked list instead of
+ *  replacing the feeds (which would throw the walked tail away) */
+let walkedHere = false
+/** the rows staged behind the first pages while a walk runs: the open
+ *  detail keeps its subject when the URL names a row past page one */
+const staged = ref<Feeds | null>(null)
+
+type Page<T> = { data: T[] | null; page?: { total?: number } }
+interface Feeds {
+  queue: SignatureSuggestion[]
+  dismissedQueue: SignatureSuggestion[]
+  openRows: SignatureDefect[]
+  closedRows: SignatureDefect[]
+  mutes: Mute[]
+}
+const feedsOf = (env: [Page<SignatureSuggestion>, Page<SignatureSuggestion>, Page<SignatureDefect>, Page<SignatureDefect>, Page<Mute>]): Feeds => ({
+  queue: [...(env[0].data ?? [])],
+  dismissedQueue: [...(env[1].data ?? [])],
+  openRows: [...(env[2].data ?? [])],
+  closedRows: [...(env[3].data ?? [])],
+  mutes: [...(env[4].data ?? [])],
+})
+const rowsOfFeed = (f: Feeds) => [f.queue, f.dismissedQueue, f.openRows, f.closedRows, f.mutes] as const
+const feedTotal = (env: { data: unknown[] | null; page?: { total?: number } }, rows: unknown[]): number =>
+  Math.max(env.page?.total ?? rows.length, rows.length)
+const idOf = (r: { id: string }) => r.id
+
+/** the inputs a load reads (the project, the search, the structured
+ *  filter); chips, Category and Override are client passes and load
+ *  nothing */
+const inputsOf = () => `${project.value}\u0000${search.value}\u0000${filter.value}`
+
+/** one source's walk: from its first page, pull the rest on `offset`
+ *  into the local array. A page that fails, an empty page or a page
+ *  adding no new row ends the walk (it must never spin); the caller
+ *  lands what was fetched and hears whether the walk ended short */
+async function walkSource<T extends { id: string }>(
+  path: string,
+  params: Record<string, string | number | undefined>,
+  local: T[],
+  total: number,
+  mySeq: number,
+): Promise<{ failed: boolean }> {
+  let failed = false
+  try {
+    while (local.length < total && mySeq === loadSeq) {
+      const env = await api<Page<T>>(path, { params: { ...params, offset: local.length, limit: WALK_PAGE } })
+      if (mySeq !== loadSeq) return { failed }
+      const page = env.data ?? []
+      const known = new Set(local.map(idOf))
+      let added = 0
+      for (const r of page) {
+        if (!known.has(r.id)) {
+          known.add(r.id)
+          local.push(r)
+          added++
+        }
+      }
+      walkFetched.value += added
+      if (!added) break // an empty page, a dead cursor, a repeating page
+    }
+  } catch {
+    failed = true
+  }
+  return { failed }
+}
+
 /** the page-note truth (first N of total, per source) */
 const pageTotals = computed(() => ({
   open: openTotal.value,
@@ -385,12 +494,43 @@ function onChipClear() {
   setChips(new Set())
 }
 
+/** THE OVERVIEW'S COMPACT SHEET (openspec unify-defects-runs-anatomy,
+ *  M8): below 1024 the Overview is a verb's sheet over the list, never a
+ *  block stacked under it (the Workspace law: "the right pane is a sheet
+ *  below 1024, never a stack"). A view-state layer: the URL is
+ *  unchanged, hardware Back closes it through the layer stack */
+const overviewOpen = ref(false)
+watch(belowWide, (below) => {
+  if (!below) overviewOpen.value = false
+})
+
+/** the pane head's Overview verb: below 1024 it opens the sheet; from
+ *  1024 up it clears the selection and reads the list anatomy, so the
+ *  right pane shows the Overview whatever the view was */
+function onOverview() {
+  if (belowWide.value) {
+    overviewOpen.value = true
+    return
+  }
+  view.value = 'list'
+  if (selectionId.value) closeDetail()
+}
+
 /** the overview's stat strip (U3): a number opens the list it counts —
- *  the chip selects the rows, the table shows them full-width (every
- *  number's click target stays literal) */
+ *  the chip selects the rows, the table shows them full-width from 1024
+ *  up (every number's click target stays literal); in the compact sheet
+ *  it sets its chip and closes (the table is not offered below 1024) */
 function onOverviewFilter(c: RegistryChip) {
   setChips(new Set([c]))
-  view.value = 'table'
+  view.value = belowWide.value ? 'list' : 'table'
+  overviewOpen.value = false
+}
+
+/** a latest row in the compact Overview sheet opens that defect's own
+ *  sheet: the Overview's sheet steps aside first (one layer at a time) */
+function onOverviewOpenDefect(id: string) {
+  overviewOpen.value = false
+  openDefect(id)
 }
 
 function toggleRow(row: UnifiedRow, on: boolean) {
@@ -407,7 +547,9 @@ const allShownSelected = computed(
 /** a row the chips/search hide leaves the selection: the bulk bar and
  *  every bulk call act on exactly the rows the triager can see */
 watch(rows, (shown) => {
-  if (!selectedIds.value.size) return
+  // while a walk stages its pages the first pages are not the settled
+  // list: the selection is pruned at the landing (settle), never here
+  if (!selectedIds.value.size || walking.value) return
   const visible = new Set(shown.map((r) => r.id))
   const kept = [...selectedIds.value].filter((id) => visible.has(id))
   if (kept.length !== selectedIds.value.size) selectedIds.value = new Set(kept)
@@ -455,16 +597,69 @@ watch(timelineIdKey, () => void loadTimelines())
 
 // --- the fetch (the four sources, one load) -----------------------------------------
 
-async function load(classifyLive = false) {
-  if (!loadedOnce.value) loading.value = true
+/** the selection-survival filters, ONCE, on the settled list at the
+ *  landing (never on the first pages: a row past page one is still
+ *  coming), and the live classify with them */
+function settle(prevRows: UnifiedRow[] | null) {
+  // selection survives reloads only for rows still loaded (any kind)
+  const shown = new Set(allRows.value.map((r) => r.id))
+  selectedIds.value = new Set([...selectedIds.value].filter((id) => shown.has(id)))
+  if (
+    selectedSuggestionId.value &&
+    ![...queue.value, ...dismissedQueue.value].some((sg) => sg.id === selectedSuggestionId.value)
+  )
+    selectedSuggestionId.value = ''
+  if (selectedMuteId.value && !mutes.value.some((mu) => mu.id === selectedMuteId.value))
+    selectedMuteId.value = ''
+  // DEFECT DEEP LINKS NEVER DIE ON PAGE CAPS (overhaul-test-detail,
+  // the owner's report: "The defect links do not work"): the report's
+  // Defects tab links to /defects/{id}, and this clear used to drop
+  // any defect not among the feed's first 30 open / 60 closed rows —
+  // on registries past those pages the link landed on the bare
+  // registry with the URL still naming the defect (a URL/pane
+  // mismatch, the exact trap the route watcher's own review fix
+  // warns about). The URL is the truth: a defect id the route names
+  // stays open (the detail fetches by id on its own); the registry's
+  // own rows keep their live filtering untouched. The side channels
+  // (?s=/?m=) keep their visibility clear — they are registry-local
+  // selections, never deep-link subjects.
+  if (selectedDefectId.value && route.name !== 'defect-detail') {
+    const known = [...openRows.value, ...closedRows.value].some((d) => d.id === selectedDefectId.value)
+    if (!known) selectedDefectId.value = ''
+  }
+  // THE LIVE CLASSIFY (§8.5 rows 1–2): only a refresh over an
+  // already-rendered list classifies — the first load renders
+  // everything (nothing is "new" to an empty list); useLiveList
+  // decides where the user is: at top of a newest-first list with
+  // the pointer clear, arrivals land (the row's flash); otherwise
+  // the pill holds them (the mask keeps them out of `rows`)
+  if (prevRows && prevRows.length) liveList.classify(rows.value, prevRows)
+}
+
+/** `load(true)` is the MANUAL REFRESH (Q2): the walk in its refresh
+ *  posture, and the live classify at the landing (an arrival lands in
+ *  place only at the top of the list with the pointer clear, otherwise
+ *  it waits at TorNewItemsPill). The SSE true-up is `trueUp`, never this */
+async function load(live = false) {
+  const mySeq = ++loadSeq
+  loadInFlight = true
+  const inputs = inputsOf()
+  // A REFRESH (over unchanged inputs: the manual verb, a mutation's
+  // settle, Retry) holds the RENDERED rows until the walk settles and
+  // swaps once; an INPUT CHANGE (the first load, a search, the
+  // structured filter) paints the first pages at once
+  const isRefresh = loadedOnce.value && inputs === lastInputs
   // THE LIVE CLASSIFY SNAPSHOT (§8.5 + the S4 fix round): taken ONLY
-  // for LIVE-source loads (scheduleLiveLoad/onResume — the SSE
-  // true-up); a reload the USER caused (a search, a filter, a scope
+  // for LIVE-source loads (the manual refresh — the SSE true-up merges
+  // in liveLoad); a reload the USER caused (a search, a filter, a scope
   // switch, a confirm's refetch) renders everything it matched — the
   // pill must never hold rows the user's own action produced
-  const prevRows = classifyLive && loadedOnce.value ? rows.value.slice() : null
+  const prevRows = live && loadedOnce.value ? rows.value.slice() : null
+  if (!loadedOnce.value) loading.value = true
   error.value = null
   filterError.value = ''
+  walking.value = false
+  walkFailed.value = false
   try {
     // NO per-feed swallow: any of the sources failing surfaces as the
     // load error (TorErrorState + Retry), never as an empty list. The
@@ -472,84 +667,109 @@ async function load(classifyLive = false) {
     // q): the chip badges are whole-set numbers that never narrow
     // with the search (the owner round 2026-11-10, item 4) — the row
     // feeds above still carry q so the list narrows server-side.
-    const [q, dismissedQ, open, closed, m, openAll, closedAll, dismissedAll] = await Promise.all([
-      api<ListEnvelope<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
+    const first = await Promise.all([
+      api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
         params: { limit: 25 },
       }),
       // the sticky dismiss's way back (fix-suggestion-lifecycle S3):
       // the dismissed rows ride their own feed; the Dismissed chip
       // selects them, their quiet counters render on the row, the
       // reopen verb sits one click away in the detail
-      api<ListEnvelope<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
+      api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
         params: { limit: 25, state: 'dismissed' },
       }),
-      api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
       }),
-      api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 60, state: 'closed', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
       }),
-      api<ListEnvelope<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
+      api<Page<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
         params: { limit: 10 },
       }),
-      api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 1, state: 'open' },
       }),
-      api<ListEnvelope<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 1, state: 'closed' },
       }),
-      api<ListEnvelope<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
+      api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
         params: { limit: 1, state: 'dismissed' },
       }),
     ])
+    if (mySeq !== loadSeq) return
+    lastInputs = inputs
     // Go marshals a nil slice as JSON null — a feed that comes back
     // `data: null` (the owner's other instance hit exactly this on the
     // defects page: "Cannot read properties of null (reading 'map')").
     // Every feed lands through the empty-array floor; the page renders
     // the honest empty state instead of crashing.
-    queue.value = q.data ?? []
-    queueTotal.value = q.page?.total ?? (q.data ?? []).length
-    dismissedQueue.value = dismissedQ.data ?? []
-    dismissedTotal.value = dismissedAll.page?.total ?? (dismissedAll.data ?? []).length
-    // the feed pairs, UN-swapped (fix-defect-surfaces-2, caught live by
+    const [q, dismissedQ, open, closed, m, openAll, closedAll, dismissedAll] = first
+    const local = feedsOf([q, dismissedQ, open, closed, m])
+    const totals = [feedTotal(q, local.queue), feedTotal(dismissedQ, local.dismissedQueue), feedTotal(open, local.openRows), feedTotal(closed, local.closedRows), feedTotal(m, local.mutes)]
+    // the feed pairs, UN-swapped (fix-defects-surfaces-2, caught live by
     // the chips-law spec): the ROWS ride the q-carrying row feeds (the
     // list narrows server-side); the BADGES ride the UNSEARCHED count
     // fetches (whole-set numbers that never move with the search — the
     // owner round 2026-11-10 item 4). The landed swap was masked by
     // mocks that answer count fetches with the full set.
-    openRows.value = open.data ?? []
-    closedRows.value = closed.data ?? []
-    mutes.value = m.data ?? []
-    mutesTotal.value = m.page?.total ?? (m.data ?? []).length
+    queueTotal.value = q.page?.total ?? local.queue.length
+    dismissedTotal.value = dismissedAll.page?.total ?? (dismissedAll.data ?? []).length
+    mutesTotal.value = m.page?.total ?? local.mutes.length
     openTotal.value = openAll.page?.total ?? (openAll.data ?? []).length
     closedTotal.value = closedAll.page?.total ?? (closedAll.data ?? []).length
-    // selection survives reloads only for rows still loaded (any kind)
-    const shown = new Set(allRows.value.map((r) => r.id))
-    selectedIds.value = new Set([...selectedIds.value].filter((id) => shown.has(id)))
-    if (
-      selectedSuggestionId.value &&
-      ![...queue.value, ...dismissedQueue.value].some((sg) => sg.id === selectedSuggestionId.value)
-    )
-      selectedSuggestionId.value = ''
-    if (selectedMuteId.value && !mutes.value.some((mu) => mu.id === selectedMuteId.value))
-      selectedMuteId.value = ''
-    // DEFECT DEEP LINKS NEVER DIE ON PAGE CAPS (overhaul-test-detail,
-    // the owner's report: "The defect links do not work"): the report's
-    // Defects tab links to /defects/{id}, and this clear used to drop
-    // any defect not among the feed's first 30 open / 60 closed rows —
-    // on registries past those pages the link landed on the bare
-    // registry with the URL still naming the defect (a URL/pane
-    // mismatch, the exact trap the route watcher's own review fix
-    // warns about). The URL is the truth: a defect id the route names
-    // stays open (the detail fetches by id on its own); the registry's
-    // own rows keep their live filtering untouched. The side channels
-    // (?s=/?m=) keep their visibility clear — they are registry-local
-    // selections, never deep-link subjects.
-    if (selectedDefectId.value && route.name !== 'defect-detail') {
-      const known = [...openRows.value, ...closedRows.value].some((d) => d.id === selectedDefectId.value)
-      if (!known) selectedDefectId.value = ''
+    walkFetched.value = rowsOfFeed(local).reduce((n, r) => n + r.length, 0)
+    walkTotal.value = totals.reduce((a, b) => a + b, 0)
+    staged.value = local
+    // the skeleton gives way to the first pages: the walk runs behind a
+    // rendered registry, never behind a loading state
+    loadedOnce.value = true
+    loading.value = false
+    // each paint hands the refs FRESH arrays: the staged pages are
+    // pushed into the raw local arrays, which a ref's reactive proxy
+    // would never see (and the same reference assigned twice never
+    // triggers), so a copy per paint is what makes the landing render
+    const paint = () => {
+      queue.value = [...local.queue]
+      dismissedQueue.value = [...local.dismissedQueue]
+      openRows.value = [...local.openRows]
+      closedRows.value = [...local.closedRows]
+      mutes.value = [...local.mutes]
     }
+    const needsWalk = walkFetched.value < walkTotal.value
+    walkedHere = needsWalk
+    // AN INPUT CHANGE (and the first load) paints the first pages at
+    // once; A REFRESH (the manual verb, a mutation's settle, Retry over
+    // unchanged inputs) holds the RENDERED rows until the walk settles
+    if (!isRefresh) paint()
+    if (needsWalk) {
+      walking.value = true
+      const defectsParams = (state: string, limit: number) => ({
+        limit,
+        state,
+        ...(search.value ? { q: search.value } : {}),
+        ...(filter.value ? { filter: filter.value } : {}),
+      })
+      const outcome = await Promise.all([
+        walkSource(`/api/v1/projects/${project.value}/triage/queue`, { limit: 25 }, local.queue, totals[0]!, mySeq),
+        walkSource(`/api/v1/projects/${project.value}/triage/queue`, { limit: 25, state: 'dismissed' }, local.dismissedQueue, totals[1]!, mySeq),
+        walkSource(`/api/v1/projects/${project.value}/defects`, defectsParams('open', 30), local.openRows, totals[2]!, mySeq),
+        walkSource(`/api/v1/projects/${project.value}/defects`, defectsParams('closed', 60), local.closedRows, totals[3]!, mySeq),
+        walkSource(`/api/v1/projects/${project.value}/mutes`, { limit: 10 }, local.mutes, totals[4]!, mySeq),
+      ])
+      if (mySeq !== loadSeq) return
+      // the walk ended short somewhere (a failed page, a dead end): land
+      // what was fetched and say so under the list, with Retry
+      walkFailed.value = outcome.some((o, i) => o.failed || rowsOfFeed(local)[i]!.length < totals[i]!)
+    }
+    if (mySeq !== loadSeq) return
+    // THE LANDING: one swap; the list takes its sort once (the computed)
+    paint()
+    walking.value = false
+    staged.value = null
+    settle(prevRows)
   } catch (err) {
+    if (mySeq !== loadSeq) return
     // a 400 under an active filter is the FILTER's own verdict (bad
     // field, bad vocabulary): inline in the bar, the view stays up —
     // everything else stays the whole-view TorErrorState law
@@ -559,15 +779,85 @@ async function load(classifyLive = false) {
       error.value = errorText(err)
     }
   } finally {
-    loadedOnce.value = true
-    loading.value = false
-    // THE LIVE CLASSIFY (§8.5 rows 1–2): only a refresh over an
-    // already-rendered list classifies — the first load renders
-    // everything (nothing is "new" to an empty list); useLiveList
-    // decides where the user is: at top of a newest-first list with
-    // the pointer clear, arrivals land (the row's flash); otherwise
-    // the pill holds them (the mask keeps them out of `rows`)
-    if (prevRows && prevRows.length) liveList.classify(rows.value, prevRows)
+    if (mySeq === loadSeq) {
+      loadInFlight = false
+      loadedOnce.value = true
+      loading.value = false
+      // a live true-up that arrived while this walk owned the list
+      // lands now (the reference's re-arm)
+      if (liveRearm && !error.value) {
+        liveRearm = false
+        void trueUp()
+      }
+    }
+  }
+}
+
+/** THE LIVE TRUE-UP (D18: `scheduleLiveLoad` and `onResume`, through
+ *  `trueUp`): the first pages only, never a walk. Where nothing was walked the first pages ARE
+ *  the list and the feeds are replaced as today; where a walk fetched
+ *  past them the pages MERGE into the walked list through the classify,
+ *  as the reference's mergeArrivals does: known ids settle to the fresh
+ *  snapshot in the feed the page names, unseen ids are arrivals (they
+ *  land at the top of a newest-first list with the pointer clear, or
+ *  wait at the pill — the composable decides, and the held ones join
+ *  the feeds masked), and a row the page no longer carries stays until
+ *  the manual refresh (the full truth-sync). */
+async function liveLoad(mySeq: number) {
+  // a walk in flight owns the list: the merge re-arms and lands after it
+  if (walking.value) {
+    liveRearm = true
+    return
+  }
+  const prevRows = rows.value.slice()
+  try {
+    const pages = await Promise.all([
+      api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, { params: { limit: 25 } }),
+      api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, { params: { limit: 25, state: 'dismissed' } }),
+      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+        params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
+      }),
+      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+        params: { limit: 60, state: 'closed', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
+      }),
+      api<Page<Mute>>(`/api/v1/projects/${project.value}/mutes`, { params: { limit: 10 } }),
+      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, { params: { limit: 1, state: 'open' } }),
+      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, { params: { limit: 1, state: 'closed' } }),
+      api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, { params: { limit: 1, state: 'dismissed' } }),
+    ])
+    if (mySeq !== loadSeq) return
+    const fresh = feedsOf([pages[0], pages[1], pages[2], pages[3], pages[4]])
+    // the badges follow the count fetches (whole-set, as ever)
+    dismissedTotal.value = pages[7].page?.total ?? (pages[7].data ?? []).length
+    mutesTotal.value = pages[4].page?.total ?? fresh.mutes.length
+    openTotal.value = pages[5].page?.total ?? (pages[5].data ?? []).length
+    closedTotal.value = pages[6].page?.total ?? (pages[6].data ?? []).length
+    queueTotal.value = pages[0].page?.total ?? fresh.queue.length
+    if (!walkedHere) {
+      // nothing was walked: the first pages are the list (as before)
+      queue.value = fresh.queue
+      dismissedQueue.value = fresh.dismissedQueue
+      openRows.value = fresh.openRows
+      closedRows.value = fresh.closedRows
+      mutes.value = fresh.mutes
+      settle(prevRows)
+      return
+    }
+    // THE MERGE: one classify over the whole page against the whole
+    // list (the land-or-hold verdict is the user's position's)
+    const pageRows = buildUnifiedRows([...fresh.openRows, ...fresh.closedRows], [...fresh.queue, ...fresh.dismissedQueue], fresh.mutes)
+    liveList.classify(pageRows, allRows.value)
+    const freshIds = new Set(pageRows.map((r) => r.id))
+    // every fresh row leaves its old place and returns in the feed the
+    // page names it (a defect that closed moves feeds); the rest stays
+    queue.value = [...queue.value.filter((x) => !freshIds.has(x.id)), ...fresh.queue]
+    dismissedQueue.value = [...dismissedQueue.value.filter((x) => !freshIds.has(x.id)), ...fresh.dismissedQueue]
+    openRows.value = [...openRows.value.filter((x) => !freshIds.has(x.id)), ...fresh.openRows]
+    closedRows.value = [...closedRows.value.filter((x) => !freshIds.has(x.id)), ...fresh.closedRows]
+    mutes.value = [...mutes.value.filter((x) => !freshIds.has(x.id)), ...fresh.mutes]
+  } catch {
+    /* the debounced next arrival (or the manual refresh) retries; the
+       stale-note pattern is the full load's (error.value) */
   }
 }
 
@@ -623,7 +913,7 @@ const pagerIndex = computed(() => rows.value.findIndex((r) => r.id === selection
 const pagerText = computed(() =>
   pagerIndex.value >= 0
     ? `${pagerIndex.value + 1} / ${rows.value.length}`
-    : `${rows.value.length} row${rows.value.length === 1 ? '' : 's'}`,
+    : `${rows.value.length} defect${rows.value.length === 1 ? '' : 's'}`,
 )
 
 function goNeighbor(delta: 1 | -1) {
@@ -662,6 +952,7 @@ const {
   onBulkMuteDone,
   bulkMuteCases,
   bulkMuteLoading,
+  selecting,
 } = useRegistryBulk({
   project: () => project.value,
   rows: () => rows.value,
@@ -855,7 +1146,9 @@ function overlayOpen(): boolean {
 /** the DETAIL V2 Esc ladder (F2), one rung per press: the help sheet,
  *  then the lane's open things (its strips and menus), then the open
  *  view's own things (the escClose contract), then full width, then
- *  the detail */
+ *  the detail, and LAST the selection mode (openspec
+ *  unify-defects-runs-anatomy, Q5: Esc leaves it after the page's other
+ *  rungs, the selection kept) */
 function escLadder(): boolean {
   if (helpOpen.value) {
     helpOpen.value = false
@@ -871,6 +1164,10 @@ function escLadder(): boolean {
     closeDetail()
     return true
   }
+  if (selecting.value) {
+    selecting.value = false
+    return true
+  }
   return false
 }
 
@@ -884,7 +1181,7 @@ function escLadder(): boolean {
 function escAvailable(): boolean {
   if (helpOpen.value) return true
   if (registryLane.value?.escAvailable()) return true
-  return !!selectionId.value
+  return !!selectionId.value || selecting.value
 }
 
 /** the registry keys guard against the COMPACT SHEET themselves: while
@@ -988,9 +1285,15 @@ const confirming = ref<SignatureSuggestion | null>(null)
 const selectedSuggestion = computed(
   () =>
     queue.value.find((sg) => sg.id === selectedSuggestionId.value) ??
+    // a row past the first pages is still coming while a walk runs: the
+    // staged pages keep the open detail in its subject (D18)
+    staged.value?.queue.find((sg) => sg.id === selectedSuggestionId.value) ??
+    staged.value?.dismissedQueue.find((sg) => sg.id === selectedSuggestionId.value) ??
     (confirming.value?.id === selectedSuggestionId.value ? confirming.value : null),
 )
-const selectedMute = computed(() => mutes.value.find((mu) => mu.id === selectedMuteId.value) ?? null)
+const selectedMute = computed(
+  () => mutes.value.find((mu) => mu.id === selectedMuteId.value) ?? staged.value?.mutes.find((mu) => mu.id === selectedMuteId.value) ?? null,
+)
 
 /** a suggestion switch consumes the arm (the view watches the id) */
 watch(selectedSuggestionId, () => {
@@ -1022,14 +1325,6 @@ const overviewDefectRows = computed(() => {
   return qRows.value
     .filter((r) => r.kind === 'defect' && matchesChips(r, stateOnly))
     .map((r) => r.defect!)
-})
-
-/** the sheet's title: the selected row's line-1 name (defect title /
- *  sample message / case name) — the loaded universe answers even
- *  when a filter hides the row from the rendered list */
-const sheetTitle = computed(() => {
-  const row = allRows.value.find((r) => r.id === selectionId.value)
-  return row ? rowTitle(row) : 'Defect details'
 })
 
 /** every sheet close path (Back · Escape · backdrop) routes through
@@ -1094,11 +1389,23 @@ let liveUnsub: (() => void) | null = null
 let liveLoadTimer: ReturnType<typeof setTimeout> | null = null
 
 /** a defect.* frame (created/updated/state_changed) means the registry
- *  changed server-side: true-up through the ONE debounced load lane —
- *  the classify in load() decides what lands and what waits */
+ *  changed server-side: true-up through the ONE debounced lane. THE
+ *  TRUE-UP NEVER WALKS (D18): the first pages only, merged against the
+ *  walked list through the classify (liveLoad); the manual refresh is
+ *  the full truth-sync */
+function trueUp() {
+  // a load in flight (its first pages, or its walk) owns the list and the
+  // token: the merge re-arms and lands after it (the code review's F1)
+  if (loadInFlight) {
+    liveRearm = true
+    return
+  }
+  return liveLoad(++loadSeq)
+}
+
 function scheduleLiveLoad() {
   if (liveLoadTimer) clearTimeout(liveLoadTimer)
-  liveLoadTimer = setTimeout(() => void load(true), 400)
+  liveLoadTimer = setTimeout(() => void trueUp(), 400)
 }
 
 function liveConsumer(p: string) {
@@ -1122,6 +1429,8 @@ onMounted(() => {
   liveUnsub = liveStore.subscribe(liveConsumer(project.value))
 })
 onBeforeUnmount(() => {
+  // the token: an unmount drops the last walk (its late pages land nowhere)
+  loadSeq++
   if (searchTimer) clearTimeout(searchTimer)
   if (liveLoadTimer) clearTimeout(liveLoadTimer)
   liveUnsub?.()
@@ -1142,10 +1451,12 @@ watch(project, (p, old) => {
        (R1: the canvas h1 and subtitle are gone), never lets the page
        scroll (the registry and the right pane each scroll themselves);
        no border, no radius, no shadow on either pane. R4: the root
-       carries .tor-type-v1, the report's type scale -->
+       carries NO parity scale (openspec unify-defects-runs-anatomy,
+       Q1: .tor-type-v1 was a copy of the report's head, not one of
+       DESIGN.md's four parity roots; the registry reads the app scale) -->
   <section
     ref="splitEl"
-    class="defects tor-type-v1"
+    class="defects"
     :class="{ 'is-split': splitLayout, 'is-full': fullLayout }"
     data-testid="defect-list"
     :data-tor-mount="mountN"
@@ -1174,6 +1485,9 @@ watch(project, (p, old) => {
         :chip-counts="chipCounts"
         :total-count="totalCount"
         :page-totals="pageTotals"
+        :walked="true"
+        :walk="walk"
+        :walk-failed="walkFailed"
         :search="search"
         :filter="filter"
         :filter-error="filterError"
@@ -1184,6 +1498,9 @@ watch(project, (p, old) => {
         :override="match === 'override'"
         :sort-key="sortKey"
         :sort-dir="sortDir"
+        :group-by="groupBy"
+        :overview-verb="true"
+        :selecting="selecting"
         :selected-ids="selectedIds"
         :selected-row-id="selectionId"
         :cursor-id="cursorId"
@@ -1196,10 +1513,15 @@ watch(project, (p, old) => {
         :timelines="timelines"
         @chip="onChipToggle"
         @chip-clear="onChipClear"
+        @update:search="setQ"
         @update:filter="setFilter"
         @update:cat="setCat"
         @toggle-override="setMatchOverride(match !== 'override')"
         @sort="toggleSort"
+        @set-group-by="setGroupBy"
+        @overview="onOverview"
+        @select="selecting = true"
+        @select-done="selecting = false"
         @view="(v: 'list' | 'table') => (view = v)"
         @toggle-row="toggleRow"
         @toggle-all="toggleAll"
@@ -1214,6 +1536,8 @@ watch(project, (p, old) => {
         @clear="selectedIds = new Set()"
         @toggle-help="helpOpen = !helpOpen"
         @reveal-pending="onRevealPending"
+        @refresh="load(true)"
+        @retry="load()"
         @toggle-zen="zen.toggle()"
         @open="onOpenRow"
         @primary="onPrimaryRow"
@@ -1224,7 +1548,7 @@ watch(project, (p, old) => {
     <TorSplitDivider
       v-if="splitLayout && !fullLayout"
       class="def-split"
-      label="Resize the defect registry"
+      label="Resize the Defects pane"
       :min="LIST_MIN_PX"
       :max="splitMax"
       :now="listWidth"
@@ -1243,13 +1567,13 @@ watch(project, (p, old) => {
          ruling). At full width (?full=1, F2) this pane spans the whole
          content area — the list hides, the shell stays.
          Below 1024 (R6 at compact; add-ui-page-anatomy R-U1 at narrow)
-         the pane NEVER carries the detail (the sheet owns it), so
-         the pane stays the stacked OVERVIEW under the overlay: the
-         page column's layout is IDENTICAL open and closed, which is
-         what keeps the list scroll alive (an overlay, not a swap:
-         §2.3) ══ -->
+         the pane NEVER renders (the detail is the sheet; the Overview
+         is the pane head's verb and its own sheet: openspec
+         unify-defects-runs-anatomy, M8 — the page column holds the
+         list alone, open and closed, which is what keeps the list
+         scroll alive: an overlay, not a swap) ══ -->
     <section
-      v-if="splitLayout"
+      v-if="splitLayout && !belowWide"
       class="def-right"
       :class="{ 'def-right-full': fullLayout }"
       aria-label="Defect details"
@@ -1314,6 +1638,31 @@ watch(project, (p, old) => {
       </div>
     </section>
 
+    <!-- ══ THE OVERVIEW'S SHEET below 1024 (openspec
+         unify-defects-runs-anatomy, M8): the Overview is a verb, never a
+         stack. A view-state TorSheet (the URL unchanged: hardware Back
+         closes it through the layer stack), no title (the Overview's own
+         level-2 header is the title: M11), "‹ Defects" the one back. A
+         number sets its chip and closes the sheet; a latest row opens
+         that defect's own sheet; "Show the table" never renders below
+         1024 ══ -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --><!-- L19: route-bound rides the tag line; view-state: Back closes it through the layer stack, never the URL (the BottomBar's own menu sheet is the precedent) -->
+    <TorSheet v-if="belowWide" route-bound view-state :open="overviewOpen" back-name="Defects" label="Defects overview" data-testid="defects-overview-sheet" @close="overviewOpen = false">
+      <DefectsOverview
+        :rows="overviewDefectRows"
+        :open-rows="openRows"
+        :lifecycle="chips.has('closed') && !chips.has('open') ? 'closed' : 'open'"
+        :open-total="openTotal"
+        :closed-total="closedTotal"
+        :queue-total="queueTotal"
+        :mutes-total="mutesTotal"
+        :timelines="timelines"
+        @open="onOverviewOpenDefect"
+        @filter="onOverviewFilter"
+        @run="(id: string) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
+      />
+    </TorSheet>
+
     <!-- ══ the detail SHEET below 1024 (R6 at compact, §2.3/§2.4;
          add-ui-page-anatomy R-U1 at narrow): the registry is the
          page; a selection pushes the detail as the full-screen drawer
@@ -1322,9 +1671,9 @@ watch(project, (p, old) => {
          close path routes to closeDetail() so hardware Back, the Back
          button and Escape all land in the same place; the list under
          the overlay never unmounts, so its scroll survives ══ -->
-    <!-- the sheet's back reads "‹ Defects" (design 5's copy ruling: "‹ <Parent page name>", the report's sheet reads "‹ Tests": the UI review's P1-5) -->
+    <!-- the sheet's back reads "‹ Defects" (design 5's copy ruling: "‹ <Parent page name>", the report's sheet reads "‹ Tests": the UI review's P1-5). M11 (openspec unify-defects-runs-anatomy): NO title — the detail's own h2 is the one title, so the bar never says it twice; it carries the back and the pager cluster only -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --><!-- L19: route-bound rides the tag line (the sheet's open state rides the URL/navigation, never a URL key of its own) -->
-    <TorSheet v-if="belowWide" route-bound back-name="Defects" :open="compactSheet" :title="sheetTitle" label="Defect details" @close="onSheetClose" @pane-keydown="onRightKeydown">
+    <TorSheet v-if="belowWide" route-bound back-name="Defects" :open="compactSheet" label="Defect details" @close="onSheetClose" @pane-keydown="onRightKeydown">
       <template #actions>
         <template v-if="selectionId">
           <span
@@ -1333,10 +1682,10 @@ watch(project, (p, old) => {
           >{{ pagerText }}</span>
           <button
             type="button"
-            class="rp-iconbtn"
+            class="rp-iconbtn sheet-verb tor-hit"
             :disabled="pagerIndex <= 0"
-            title="Previous row (←)"
-            aria-label="Previous row"
+            title="Previous defect (←)"
+            aria-label="Previous defect"
             data-testid="defect-prev"
             @click="goNeighbor(-1)"
           >
@@ -1347,10 +1696,10 @@ watch(project, (p, old) => {
           </button>
           <button
             type="button"
-            class="rp-iconbtn"
+            class="rp-iconbtn sheet-verb tor-hit"
             :disabled="pagerIndex < 0 || pagerIndex >= rows.length - 1"
-            title="Next row (→)"
-            aria-label="Next row"
+            title="Next defect (→)"
+            aria-label="Next defect"
             data-testid="defect-next"
             @click="goNeighbor(1)"
           >
@@ -1362,7 +1711,7 @@ watch(project, (p, old) => {
           <span class="rp-right-sep" />
           <button
             type="button"
-            class="rp-iconbtn"
+            class="rp-iconbtn sheet-verb tor-hit"
             :disabled="!selectedDefectId"
             title="Open standalone (chrome-free, shareable)"
             aria-label="Open standalone"
@@ -1491,22 +1840,20 @@ watch(project, (p, old) => {
  * is the surface, the divider has no pane pair. FX-3 (M1): the route
  * is UNCAPPED like the report's, so .content no longer scrolls
  * (overflow: hidden, padding 0), and at the NARROW tier (<=1023) the
- * VIEW owns the scroll: the page column stacks the LIST above the
- * OVERVIEW (add-ui-page-anatomy R-U1: the DETAIL is never stacked
- * here, it is the sheet over the list; at wide widths nothing
+ * VIEW owns the scroll: the page column holds the LIST alone (openspec
+ * unify-defects-runs-anatomy, M8: the detail is the sheet over the
+ * list and the Overview is the pane head's verb and its own sheet;
+ * nothing stacks under the list any more; at wide widths nothing
  * changes: the panes still scroll themselves, the page never scrolls).
  *
  * THE STACK LAW (fix-mobile-defects-comments, the owner's report: the
- * open-defect row clipped mid-height by a hard seam where the
- * Overview starts): flex children SHRINK by default, so the stacked
- * column never actually overflowed — .def-body squeezed until its
- * inner pane clipped a row in half and .def-right sat at its 320px
- * floor with the overview's tail clipped inside its own
- * overflow:hidden box (the "content under the bottom nav" read).
- * flex:none gives every pane its natural height and the page column
- * above owns the ONE scroll — the lane's internal pane scroll and
- * the overview's clip release with it (the lane's own styles stay
- * byte-identical: the report's Defects tab still scrolls itself). */
+ * open-defect row clipped mid-height by a hard seam): flex children
+ * SHRINK by default, so the column never actually overflowed — .def-body
+ * squeezed until its inner pane clipped a row in half. flex:none gives
+ * the lane its natural height and the page column above owns the ONE
+ * scroll — the lane's internal pane scroll releases with it (the
+ * lane's own styles stay byte-identical: the report's Defects tab
+ * still scrolls itself). */
 /* the tier line (Block 0 R1, lib/viewport.ts) — was 980px */
 @media (max-width: 1023px) {
   .defects {
@@ -1518,8 +1865,7 @@ watch(project, (p, old) => {
   }
   /* the stack law: natural heights, never shrink (see the block
    * comment) — the page column scrolls as one */
-  .defects > .def-body,
-  .defects > .def-right {
+  .defects > .def-body {
     flex: none;
   }
   /* the lane's flush-pane law releases for the stacked column: rows
@@ -1548,27 +1894,21 @@ watch(project, (p, old) => {
   .def-split {
     display: none;
   }
-  .def-right {
-    margin-top: var(--tor-space-3);
-    min-height: 320px;
-    /* the pane's wide-tier clip law releases with the stack: the
-     * overview (and the stacked detail) render at natural height in
-     * the page column instead of spilling under their own box */
-    overflow: visible;
-  }
-  .defects.is-full .def-right {
-    margin-top: 0;
-    min-height: 0;
-  }
-  .def-scroll {
-    overflow-y: visible;
-  }
 }
 
 /* ── the compact sheet's action cluster (R6): detail-chrome.css (the
  *    scoped import above) carries .rp-iconbtn; these two ride with
  *    the pane's own bar grammar (DefectView keeps its copies for the
  *    wide pane) ── */
+/* THE FLOOR (the master's ruling of the fix round: the 44px touch floor is
+ * a law for every registry control): the sheet bar's pager verbs are 44
+ * squares on a coarse pointer, their own box the target */
+@media (pointer: coarse) {
+  .sheet-verb {
+    width: 44px;
+    height: 44px;
+  }
+}
 .rp-pager-pos {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);

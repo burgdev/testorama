@@ -57,6 +57,19 @@ export interface RegistryBulkOptions {
 export function useRegistryBulk(o: RegistryBulkOptions) {
   const toast = useToastStore()
 
+  /** SELECTION MODE (openspec unify-defects-runs-anatomy, Q5): a phone
+   *  has no hover, so the per-row checkbox (revealed on hover, focus or
+   *  a first checked row) had no way in: the first single-row selection
+   *  went through "select all shown" and unticking. The pane head's
+   *  SELECT verb enters this mode: every row's checkbox is revealed, a
+   *  tap on a row toggles its selection and never opens it, the bulk bar
+   *  renders from zero selected (its verbs disabled at zero) with a
+   *  Done verb, and Esc leaves it (the Esc ladder's last rung). Never a
+   *  long press: the laws ask for a tap and a keyboard equivalent of
+   *  every hover affordance. The flag is the host's: it outlives a
+   *  selection and dies with Done or Esc */
+  const selecting = ref(false)
+
   /** a bulk transition rides the T1 engine when below the threshold
    *  (the lane's strip already confirmed the T2 cases): optimistic
    *  state move, hold, Undo restores every row. The T2-confirmed path
@@ -269,5 +282,6 @@ export function useRegistryBulk(o: RegistryBulkOptions) {
     onBulkMuteDone,
     bulkMuteCases,
     bulkMuteLoading,
+    selecting,
   }
 }

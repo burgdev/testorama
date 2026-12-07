@@ -51,6 +51,7 @@ import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useSelectionRoute } from '@/composables/useSelectionRoute'
 import { withFlags, flagValue } from '@/lib/chromeFlags'
+import type { RegistryGroupBy } from '@/components/defects/registryRows'
 
 export type DefectsLifecycle = 'open' | 'closed'
 export type RegistrySortKey =
@@ -123,6 +124,20 @@ function parseSort(raw: unknown): { key: RegistrySortKey; dir: RegistrySortDir }
   return { key: key as RegistrySortKey, dir }
 }
 
+/** `?group_by=` (openspec unify-defects-runs-anatomy, D9): the
+ *  registry's grouping is the HOST's state and the URL is its home on
+ *  the Defects page (the reference's law: Test runs reads
+ *  `route.query.group_by`). An absent or unknown value reads None
+ *  (never an error state, never a guess); the session-storage key the
+ *  lane used to keep is retired everywhere. */
+const GROUP_BY_KEYS: readonly RegistryGroupBy[] = ['status', 'category', 'case']
+
+export function parseGroupBy(raw: unknown): RegistryGroupBy {
+  return typeof raw === 'string' && (GROUP_BY_KEYS as readonly string[]).includes(raw)
+    ? (raw as RegistryGroupBy)
+    : 'none'
+}
+
 /** `?status=open,queue` — canonical order, unknown values dropped;
  *  the set is the deep-link OR grammar (owner round 3, item 6): every
  *  named status' rows union, one value or many */
@@ -165,6 +180,10 @@ export function useDefectsRoute() {
   const initialSort = parseSort(route.query.sort)
   const sortKey = ref<RegistrySortKey>(initialSort?.key ?? 'updated')
   const sortDir = ref<RegistrySortDir>(initialSort?.dir ?? 'desc')
+  /** the registry's grouping (D9): the URL's, replace-written like a
+   *  filter change; None (the default) drops the key, so a reload keeps
+   *  the grouping and a cleared one leaves no stale value */
+  const groupBy = ref<RegistryGroupBy>(parseGroupBy(route.query.group_by))
   /** the detail pane's tab (the view consumes; ?tab= replace-writes).
    *  Since U1 the key means ONLY this: a legacy lane value never selects
    *  a detail tab (it migrated into the chips above) and a v1 detail
@@ -368,6 +387,14 @@ export function useDefectsRoute() {
     })
   }
 
+  /** the Group by pick (D9): one state change, one URL write; None
+   *  drops the key */
+  function setGroupBy(v: RegistryGroupBy) {
+    if (groupBy.value === v) return
+    groupBy.value = v
+    writeQuery({ group_by: v === 'none' ? undefined : v })
+  }
+
   /** what the right pane shows a detail for, if anything ('' = none) */
   const selectionId = computed(() => defectId.value || s.value || m.value)
 
@@ -523,9 +550,12 @@ export function useDefectsRoute() {
   // the split), and a REMEMBERED full width (Q2) applies to a deep link
   // that carries no key of its own — one replace, never a loop.
   watch(
-    () => [route.params.defectId, route.query.s, route.query.m, route.query.full] as const,
-    ([id, sQ, mQ, fullQ]) => {
+    () => [route.params.defectId, route.query.s, route.query.m, route.query.full, route.query.group_by] as const,
+    ([id, sQ, mQ, fullQ, groupQ]) => {
       const v = typeof id === 'string' ? id : ''
+      // the grouping mirrors the query the same way (Back/Forward
+      // between two groupings, a foreign write): an unknown value reads None
+      groupBy.value = parseGroupBy(groupQ)
       if (v) defectId.value = v
       // Back/Forward closing the detail (the bare registry route, empty
       // param) CLEARS the selection - the URL is the truth and the pane
@@ -575,6 +605,8 @@ export function useDefectsRoute() {
     setCat,
     setMatchOverride,
     toggleSort,
+    groupBy,
+    setGroupBy,
     setS,
     setM,
     setOcc,

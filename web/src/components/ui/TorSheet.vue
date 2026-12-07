@@ -28,6 +28,15 @@
  * (native-scrollbar, unpadded); the body pads the home-indicator
  * band; reduced motion drops the slide for opacity.
  *
+ * THE TITLE IS THE HOST'S TO GIVE (openspec unify-defects-runs-anatomy,
+ * M11): `title` is optional. Given, the bar carries it as today;
+ * withheld, no `.tor-sheet-title` renders and the bar carries the back
+ * and the actions slot only, the actions keeping their place at the
+ * bar's right (the title's spacer becomes `margin-left: auto` on
+ * `.tor-sheet-actions`). The `label` names the dialog either way. The
+ * defect sheet withholds it: its own h2 is the one title, so the bar
+ * never says it twice.
+ *
  * THE DIRTY GUARD (§7.3 — ported from TorDialog, the design-system
  * follow-up of 2026-11-26: the authoring GUI chose the dialog for
  * exactly this): a host declares `dirty()` and EVERY close path — Esc,
@@ -76,8 +85,10 @@ const props = withDefaults(
   defineProps<{
     /** the URL-derived open state (controlled: the host owns it) */
     open: boolean
-    /** the header's title (the selected thing's name) */
-    title: string
+    /** the header's title (the selected thing's name); withheld, the
+     * bar carries the back and the actions only (the payload's own
+     * heading is the title) */
+    title?: string
     /** the dialog's accessible name */
     label?: string
     /** the Back affordance's accessible label */
@@ -104,6 +115,7 @@ const props = withDefaults(
     dirtyLabel?: string
   }>(),
   {
+    title: undefined,
     label: 'Details',
     backLabel: 'Back',
     backName: undefined,
@@ -381,11 +393,14 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
         class="tor-sheet-grab"
         aria-hidden="true"
       />
-      <header class="tor-sheet-bar">
+      <header
+        class="tor-sheet-bar"
+        :class="{ 'no-title': !title }"
+      >
         <button
           v-if="placement === 'right'"
           type="button"
-          class="tor-sheet-back"
+          class="tor-sheet-back tor-hit"
           data-testid="detail-sheet-back"
           :aria-label="backName ? `Back to ${backName}` : backLabel"
           :title="backName ? `Back to ${backName}` : backLabel"
@@ -398,6 +413,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
           <span>{{ backName ?? 'Back' }}</span>
         </button>
         <span
+          v-if="title"
           class="tor-sheet-title"
           :title="title"
         >{{ title }}</span>
@@ -410,7 +426,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
         <button
           v-if="placement === 'bottom'"
           type="button"
-          class="tor-sheet-x"
+          class="tor-sheet-x tor-hit"
           :aria-label="backLabel"
           @click="requestClose()"
         >
@@ -523,6 +539,15 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
   justify-content: center;
   padding: 0;
 }
+/* THE FLOOR (unify-defects-runs-anatomy's fix round, the master's ruling:
+ * the 44px touch floor is a law for every registry control): the bar's
+ * back and close wear the hit pseudo; the close is 44 wide on a coarse
+ * pointer (the back is as wide as its words) */
+@media (pointer: coarse) {
+  .tor-sheet-x {
+    width: 44px;
+  }
+}
 .tor-sheet-title {
   flex: 1 1 auto;
   min-width: 0;
@@ -538,6 +563,11 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
   display: flex;
   align-items: center;
   gap: 4px;
+}
+/* without a title the actions keep their place at the bar's right: the
+ * title's spacer becomes the cluster's own auto margin (M11) */
+.tor-sheet-bar.no-title .tor-sheet-actions {
+  margin-left: auto;
 }
 .tor-sheet-body {
   /* flex-basis AUTO (fix-audit-cluster-3, the P0 empty sheets): the

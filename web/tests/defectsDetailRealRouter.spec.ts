@@ -168,7 +168,7 @@ describe('defect deep links beyond the registry page caps (overhaul-test-detail)
     expect(pane.exists()).toBe(true)
     expect(pane.attributes('data-not-found')).toBe('true')
     expect(w.text()).toContain('Defect not found')
-    expect(w.text()).toContain('Back to the registry')
+    expect(w.text()).toContain('Back to Defects')
     // NEVER the "pick a defect" empty state over a URL that names one
     expect(w.text()).not.toContain('Nothing selected')
   })

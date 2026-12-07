@@ -136,11 +136,66 @@ describe('TorPaneHeader: the count line and the source pins', () => {
     expect(title).toMatch(/-webkit-line-clamp:\s*2/)
     expect(CSS).toMatch(/\.tor-pane-header-top\s*\{[^}]*min-height:\s*44px/)
     expect(CSS).toMatch(/\.tor-pane-header-titlerow\s*\{[^}]*padding:\s*var\(--tor-space-1\) var\(--tor-space-3\) var\(--tor-space-2\)/)
+    // the two literals of the law (L8): the master's compact block and
+    // the one-row rule below 1024 (openspec unify-defects-runs-anatomy, Q3)
     const medias = [...CSS.matchAll(/@media\s*\([^)]*\)/g)].map((m) => m[0])
-    expect(medias).toEqual(['@media (max-width: 640px)'])
+    // (the regex reads a query's first feature: the third is the coarse
+    // top room's `(max-width: 1023px) and (pointer: coarse)`)
+    expect(medias).toEqual(['@media (max-width: 640px)', '@media (max-width: 1023px)', '@media (max-width: 1023px)'])
+    expect(CSS).toContain('@media (max-width: 1023px) and (pointer: coarse)')
     expect(CSS).not.toMatch(/(?:^|\s)(?:outline|box-shadow)\s*:/)
     expect(CSS).not.toMatch(/font-size:\s*\d/)
     expect(CSS).not.toMatch(/text-transform/)
+  })
+})
+
+describe('TorPaneHeader: one row below 1024 (openspec unify-defects-runs-anatomy, Q3)', () => {
+  const block = (): string => {
+    const at = CSS.indexOf('@media (max-width: 1023px)')
+    expect(at).toBeGreaterThan(-1)
+    return CSS.slice(at, CSS.indexOf('\n}\n', at))
+  }
+  /** the declarations of the rule whose selector list ends in `last` */
+  const decls = (last: string): string => {
+    const re = new RegExp(`[^{}]*${last.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`)
+    return re.exec(block())?.[1] ?? ''
+  }
+
+  it('level 1 is ONE wrapping row there: the header a flex row, the wrappers display: contents, the h1 first, the top row one cluster at the right (wrapping under the title), the count line spanning; level 2 is untouched', () => {
+    const L1 = '.tor-pane-header:not(.tor-pane-header-l2)'
+    const header = decls(`${L1}`)
+    expect(header).toMatch(/display:\s*flex/)
+    expect(header).toMatch(/flex-wrap:\s*wrap/)
+    expect(decls(`${L1} .tor-pane-header-text`)).toMatch(/display:\s*contents/)
+    expect(decls(`${L1} .tor-pane-header-title`)).toMatch(/order:\s*0/)
+    const top = decls(`${L1} .tor-pane-header-top`)
+    expect(top).toMatch(/order:\s*1/)
+    expect(top).toMatch(/margin-left:\s*auto/)
+    expect(top).toMatch(/justify-content:\s*flex-end/)
+    const count = decls(`${L1} .tor-pane-header-count`)
+    expect(count).toMatch(/order:\s*2/)
+    expect(count).toMatch(/flex:\s*0 0 100%/)
+    // every selector of the block is the level-1 rule alone (the :not
+    // guard): level 2 never folds
+    for (const sel of block().match(/^[^\s@][^{]*(?=\s*\{)/gm) ?? []) expect(sel).toContain(':not(.tor-pane-header-l2)')
+    // after the compact block, before the inset rules (which stay last)
+    expect(CSS.indexOf('@media (max-width: 1023px)')).toBeGreaterThan(CSS.indexOf('@media (max-width: 640px)'))
+    expect(CSS.indexOf('.tor-pane-header-inset-edge .tor-pane-header-top')).toBeGreaterThan(CSS.indexOf('@media (max-width: 1023px)'))
+  })
+
+  it('the DOM is one for both tiers: the same top row, title row and count line render at every width (the rule is CSS, so every level-1 host moves together)', async () => {
+    const w = await mountHeader({
+      props: { title: 'Error panel showcase', level: 1, count: { n: 52, noun: 'test case' }, back: { label: 'Run report', to: REPORT }, live: true },
+      slots: { nav: '<button type="button" class="tor-pane-header-verb">Overview</button>', actions: '<button type="button">Expand</button>' },
+    })
+    const header = w.get('header')
+    expect(header.element.children).toHaveLength(2)
+    expect(w.get('.tor-pane-header-top').element.parentElement).toBe(header.element)
+    expect(w.get('.tor-pane-header-titlerow').element.parentElement).toBe(header.element)
+    expect(w.find('h1').exists()).toBe(true)
+    expect(w.find('[data-testid="tor-pane-header-count"]').exists()).toBe(true)
+    expect(w.get('.tor-pane-header-top').text()).toContain('Run report')
+    expect(w.get('.tor-pane-header-top').text()).toContain('Overview')
   })
 })
 
@@ -172,5 +227,15 @@ describe('TorPaneHeader: the inset (task 5: the three postures the tree holds, e
     expect(compact).toBeGreaterThan(0)
     expect(CSS.indexOf('.tor-pane-header-inset-edge .tor-pane-header-top')).toBeGreaterThan(compact)
     expect(CSS.indexOf('.tor-pane-header-inset-none .tor-pane-header-top')).toBeGreaterThan(compact)
+  })
+})
+
+describe('TorPaneHeader: the coarse top room (unify-defects-runs-anatomy P6)', () => {
+  it('below 1024 on a coarse pointer a level-1 head takes a 6px top padding (the 44px bands of its top row clear the shell bar); level 2 and the none inset keep theirs', () => {
+    const at = CSS.indexOf('@media (max-width: 1023px) and (pointer: coarse)')
+    expect(at).toBeGreaterThan(CSS.indexOf('@media (max-width: 1023px) {'))
+    const block = CSS.slice(at, CSS.indexOf('}', CSS.indexOf('{', CSS.indexOf('{', at) + 1)) + 1)
+    expect(block).toContain('.tor-pane-header:not(.tor-pane-header-l2):not(.tor-pane-header-inset-none)')
+    expect(block).toMatch(/padding-top:\s*var\(--tor-space-1-5\)/)
   })
 })

@@ -801,7 +801,7 @@ describe('the T2 strips (exact §1.3 copy, the V3 words)', () => {
     expect(strip.find('[data-testid="dismiss-ask-mode-run"]').exists()).toBe(false)
     expect(strip.text()).toContain('The 3 failures stay unassigned.')
     expect(strip.text()).toContain('never a new suggestion')
-    expect(strip.text()).toContain("registry's Dismissed filter")
+    expect(strip.text()).toContain('Dismissed filter in Defects')
     await wrapper.find('[data-testid="dismiss-ask-note"]').setValue('flaky infra blip')
     await wrapper.find('[data-testid="dismiss-ask-until-reopened"]').setValue('indefinite')
     await wrapper.find('[data-testid="dismiss-ask-confirm"]').trigger('click')

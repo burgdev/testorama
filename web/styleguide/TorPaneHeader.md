@@ -27,7 +27,7 @@ swapped (design 9).
 | Prop | Type | Default | Meaning |
 |---|---|---|---|
 | `title` | `string` | required | the pane's title (sentence case) |
-| `level` | `1 \| 2` | required | 1: the page h1, two rows; 2: an h2 at the same size, the one title row |
+| `level` | `1 \| 2` | required | 1: the page h1, two rows from 1024 and one wrapping row below it; 2: an h2 at the same size, the one title row |
 | `count` | `{ n: number; noun: string }` | none | the total through `pluralize`; level 2 never repeats level 1's count |
 | `meta` | `MetaLineItem[]` | none | the facts after the count ("2 open", "2 suggested"), a `TorMetaLine` pass-through |
 | `back` | `{ label: string; to: RouteLocationRaw }` | none | "‹ Run report": a `RouterLink` leading the top row (the compare modes) |
@@ -59,6 +59,16 @@ The title
 - **Level 2**: the one title row. A top row renders only for a back
   link, a verb or actions; a live dot at level 2 sits in the title row,
   so the header stays one row.
+- **Below 1024, one wrapping row (level 1)** (openspec
+  unify-defects-runs-anatomy, Q3): the h1 first, then the top row's
+  parts at its right in their order (the back link, `nav`, the live
+  dot, `actions`). The top row is one cluster there: when it does not
+  fit beside the title it wraps under it, right-aligned (as
+  `TorPageHeader`'s actions do), and the count line renders under that
+  row, spanning its width. No separate icon-only row renders above the
+  title on a phone. The DOM is one for both tiers (the rule is CSS), so
+  the report, Cases, Defects and the three compare views move together;
+  level 2 is unchanged.
 
 ## The inset (`inset`)
 

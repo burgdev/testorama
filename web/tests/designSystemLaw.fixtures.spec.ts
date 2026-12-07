@@ -794,6 +794,49 @@ describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed 
     expect(run('L30', new Map([[ZONE, cssOk]]), anatomyOf([view()]))).toEqual([])
   })
 
+  it('L30\'s ancestor arm (unify-defects-runs-anatomy, P4): a tree row — a native row tag with role="treeitem" repeated by an ancestor <template v-for> — fails red inside a list container; the note and the census item under the same template pass, and so does the look-alike outside a list container', () => {
+    // the planted violation: the registry's hand group row as it stood
+    // (the v-for rode the parent template, so the v-for arm never read it)
+    const planted = [
+      '  <ul role="tree">',
+      '    <template v-for="g in groups" :key="g.key">',
+      '      <li class="group" role="treeitem" :aria-level="1">',
+      '        <button class="group-btn">{{ g.label }}</button>',
+      '      </li>',
+      '    </template>',
+      '  </ul>',
+    ].join('\n')
+    expect(run('L30', both(planted, ''), anatomyOf([view([VIEW])]))).toEqual([
+      `${VIEW}:7 L30: a hand row root (<li role="treeitem"> under a <template v-for>) in ${VIEW}, a rows file of ${VIEW} (rows are TorListRow)`,
+    ])
+    // the file the entry does not name, or a reach that excludes it: never read
+    expect(run('L30', both(planted, ''), anatomyOf([view([ZONE])]))).toEqual([])
+    expect(run('L30', both('', planted), anatomyOf([view([VIEW])], (_v, f) => f === VIEW))).toEqual([])
+    // the non-rows under the same template: the grouped list's note and
+    // Milestones' census item carry no treeitem role (none is a tree row)
+    const notes = ['  <ul>', '    <template v-for="n in notes" :key="n">', '      <li class="gnote-li">{{ n }}</li>', '      <li class="census-row">{{ n }}</li>', '    </template>', '  </ul>'].join('\n')
+    expect(run('L30', both(notes, ''), anatomyOf([view([VIEW])]))).toEqual([])
+    // the look-alikes: the same tree row outside a list container (a
+    // menu's items), a static tree row no template repeats, and a tree
+    // row inside a TorListRow
+    const looks = [
+      '  <nav class="menu">',
+      '    <template v-for="i in items" :key="i">',
+      '      <li role="treeitem">{{ i }}</li>',
+      '    </template>',
+      '  </nav>',
+      '  <ul>',
+      '    <li role="treeitem">static</li>',
+      '    <TorListRow v-for="r in rows" :key="r" as="li">',
+      '      <template v-for="c in r.children" :key="c">',
+      '        <li role="treeitem">{{ c }}</li>',
+      '      </template>',
+      '    </TorListRow>',
+      '  </ul>',
+    ].join('\n')
+    expect(run('L30', both(looks, ''), anatomyOf([view([VIEW])]))).toEqual([])
+  })
+
   it('L31: a TorDetailHeader passes its entity id (id= or :id= on the tag); a reasoned marker counts, never lists', () => {
     const why = 'L31: a TorDetailHeader without id (its subject has an entity id: pass id and kind, so the chip renders)'
     // planted: a header with a title but no id, in the view and in a zone component

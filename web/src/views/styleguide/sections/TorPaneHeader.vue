@@ -5,7 +5,10 @@
  * the controls at the right, the h1 with its count under them), Defects'
  * form (a top row leading with nothing), level 2 (the one title row, the
  * right pane's and a Settings topic's), and the live dot at level 2
- * only when it is set, and the three insets (pane, edge, none). Pure
+ * only when it is set, and the three insets (pane, edge, none). Below
+ * 1024 (the styleguide's 390 frame) every level-1 fixture folds into
+ * ONE wrapping row: the h1 first, the top row's parts at its right, the
+ * count line under them (openspec unify-defects-runs-anatomy, Q3). Pure
  * fixtures.
  */
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -18,7 +21,7 @@ const REPORT_MORE: TorToolbarMoreItem[] = [
 ]
 const DEFECTS_MORE: TorToolbarMoreItem[] = [
   { key: 'zen', label: 'Zen mode', action: () => {} },
-  { key: 'help', label: 'What the registry shows', action: () => {} },
+  { key: 'help', label: 'What Defects shows', action: () => {} },
 ]
 
 /** the back link's targets: named routes of the app (the link must resolve) */
@@ -34,6 +37,7 @@ const TEST_RUNS = { name: 'testruns', params: { spaceId: 'general', project: 'de
     <h2>TorPaneHeader</h2>
     <p class="sec-note">
       The Workspace's pane head in two rows at level 1 (the master's form) and one row at level 2; md/600 on both levels, the level-2 h2 never larger than the h1.
+      Below 1024 (the 390 frame) a level-1 head is one wrapping row: the h1 first, the top row's parts at its right, the count line under them.
     </p>
 
     <h3>Level 1, the master: back link and the Overview verb, the live dot, the controls, then the h1 and its count</h3>

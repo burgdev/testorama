@@ -84,7 +84,7 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorMetaLine.vue` | [TorMetaLine](styleguide/TorMetaLine.md) | the "·" fact lines |
 | `.tor-empty-note` (T1, `base.css`) | [TorMetaLine's empty-note section](styleguide/TorMetaLine.md) | the ~68 inline empties |
 | `ui/TorDialog.vue` | [TorDialog](styleguide/TorDialog.md) | the act rung — the NModal dialogs (the zones migrate, §7.8) |
-| `ui/TorSheet.vue` | [TorSheet](styleguide/TorSheet.md) | the drawer rung — right (master-detail) + bottom (menu) placements on the layer stack, with the dirty guard; the `DetailSheet` shim is gone (S7) |
+| `ui/TorSheet.vue` | [TorSheet](styleguide/TorSheet.md) | the drawer rung — right (master-detail) + bottom (menu) placements on the layer stack, with the dirty guard; its title is the host's to give (a sheet may carry none: the payload's own heading is the title); the `DetailSheet` shim is gone (S7) |
 | `ui/TorInput.vue` | [TorInput](styleguide/TorInput.md) | the one text field — the field the layer stack's Esc exception holds for (a filled field clears on the first Esc; the layer stays) |
 | `ui/TorFullscreen.vue` | [TorFullscreen](styleguide/TorFullscreen.md) | the four view-flag fullscreens (S6 migrates them onto `?fs=`) |
 | `ui/TorZenPill.vue` | [TorZenPill](styleguide/TorZenPill.md) | zen's one explicit exit (with `useZen`) |
@@ -107,7 +107,7 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorInlineForm.vue` | [TorInlineForm](styleguide/TorInlineForm.md) | the one inline-form well (audit I3: the duplicated `.form/.f/.in/em` family, muted-on-fill and opacity-hint debt closed at the root) |
 | `ui/TorCodeEditor.vue` | [TorCodeEditor](styleguide/TorCodeEditor.md) | the one code editor (CodeMirror 6 over untrusted text: parsed and linted, never evaluated in the browser; the JS detector authoring GUI's field) |
 | `ui/TorPageHeader.vue` | [TorPageHeader](styleguide/TorPageHeader.md) | the page title rule (the List master's header: the h1, the count line through one pluralize helper, the actions, the one-line description) |
-| `ui/TorPaneHeader.vue` | [TorPaneHeader](styleguide/TorPaneHeader.md) | the pane heads' title rules (the two-row Workspace head at level 1, the level-2 pane and Settings topic heading) |
+| `ui/TorPaneHeader.vue` | [TorPaneHeader](styleguide/TorPaneHeader.md) | the pane heads' title rules (the two-row Workspace head at level 1, one wrapping row below 1024; the level-2 pane and Settings topic heading) |
 | `ui/TorDetailHeader.vue` | [TorDetailHeader](styleguide/TorDetailHeader.md) | the detail heads (the back link, the title, the id chip, the status chip, the meta line, the tabs) |
 | `ui/TorFilterBar.vue` | [TorFilterBar](styleguide/TorFilterBar.md) | the hand filter rows (search, quick, status in the report's order; one `TorFilter` per bar) |
 | `ui/TorListRow.vue` | [TorListRow](styleguide/TorListRow.md) | the thirteen native row tags of the nine row files (a slot container: the host's order, the host's lines, both heights stated; `hang`, off by default, makes the parts line 1 leads with a column spanning both lines, so line 2 starts under the title) |
@@ -299,8 +299,12 @@ section for the living FLIP / expand / reveal demos.
 - **24px** interactive hit area on fine pointers (32 controls, 28
   quick chips, 24 via the `::before` inset on 18px chips);
   **44px on coarse pointers** (`@media (pointer: coarse)`), same
-  technique, visual geometry unchanged. Every hover affordance has a
-  tap and a keyboard equivalent.
+  technique, visual geometry unchanged. Where the pseudo cannot widen
+  a control (it is as wide as the control), a trigger narrower than 44
+  stands 44 WIDE on a coarse pointer with its height kept: the
+  toolbar's ⋯ trigger, the sheet's close, the grouping add trigger and
+  Test runs' refresh (unify-defects-runs-anatomy's fix round). Every
+  hover affordance has a tap and a keyboard equivalent.
 - Focus ring everywhere: the global 1px/2px outline (candidate D);
   rows and tabs inside scrollers use `.tor-ring-inset` (L14 — no
   component writes its own focus ring); a filled `tor-btn primary`

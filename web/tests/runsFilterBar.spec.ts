@@ -27,12 +27,15 @@
  * on the real stack.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import TestRunsView from '@/views/TestRunsView.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
 import type { SavedFilter, TestRunItem } from '@/api/types'
 
 const apiMock = vi.fn()
@@ -210,5 +213,101 @@ describe("the Test runs filter bar (D1: the filter is the page's own)", { timeou
     expect(replace.mock.calls[0]![0]).toMatchObject({ query: { filter: 'verdict==passed', saved: 'sf-2' } })
     expect(router.currentRoute.value.query).toEqual({ filter: 'verdict==passed', saved: 'sf-2' })
     wrapper.unmount()
+  })
+})
+
+// ── P13 (unify-defects-runs-anatomy, zone R): the reference's own gaps ──────
+//
+// The survey named four: an unknown ?group_by= answered `data: null` and
+// threw the page into TorErrorState (R1); the picker read "Group by nothing"
+// against the anatomy's copy law (R2, improve-dashboards' before this
+// change opened zone R); the wide single-key group head was a hand `tr` (R3);
+// the header controls were 32px with no hit pseudo on a coarse pointer (R4,
+// whose live pin is the journey ds-runs-floors.e2e.ts).
+
+describe("P13 (unify-defects-runs-anatomy, zone R): the reference's own gaps", () => {
+  const counts = { passed: 0, failed: 42, broken: 0, skipped: 0, unknown: 0, total: 42, flaky: 0 }
+  const GROUP = { group: { verdict: 'failed' }, testruns: 42, counters: counts, successRatio: 0 }
+
+  function world(groups: unknown | ((key: string) => unknown)) {
+    apiMock.mockImplementation(async (path: string, opts?: { params?: Record<string, string | number | undefined> }) => {
+      const p = String(path)
+      const params = opts?.params ?? {}
+      if (p === '/api/v1/me/prefs') return { data: [] }
+      if (p.includes('/settings/label-kinds') || p.includes('/property-keys')) return { data: [] }
+      if (p.includes('/settings/filter-groups') || p.endsWith('/filters') || p.endsWith('/properties')) return { data: [] }
+      if (p.endsWith('/grouping-presets')) return { data: [] }
+      if (p.endsWith('/testruns') && params.group_by) {
+        const answer = typeof groups === 'function' ? groups(String(params.group_by)) : groups
+        return { data: answer, groupBy: String(params.group_by).split(','), page: { total: 1 } }
+      }
+      if (p.endsWith('/testruns')) return { data: ITEMS, page: { total: 2 } }
+      return { data: [] }
+    })
+  }
+
+  it('R1: an unknown ?group_by= answers `data: null`: the ungrouped list renders, never TorErrorState, and the key leaves the URL', async () => {
+    world((key: string) => (key === 'branch' ? null : [GROUP]))
+    const { wrapper, router } = await mountView({ group_by: 'branch' })
+    expect(wrapper.findComponent(TorErrorState).exists(), 'never the error state').toBe(false)
+    expect(router.currentRoute.value.query.group_by, 'the key leaves the URL').toBeUndefined()
+    expect(wrapper.text(), 'the ungrouped list renders').toContain('Run 1')
+    expect(wrapper.text()).toContain('Run 2')
+    wrapper.unmount()
+  })
+
+  it('R2: the grouping control reads "Group by: None" from 1024 up; the compact diet drops the None chip and keeps the word and the name', async () => {
+    const { wrapper } = await mountView({})
+    const control = wrapper.find('[data-testid="group-by"]')
+    expect(control.exists()).toBe(true)
+    expect(control.text()).toContain('Group by:')
+    expect(control.text()).toContain('None')
+    expect(control.attributes('aria-label')).toBe('Group by: None')
+    wrapper.unmount()
+    // the phone: the muted None filler drops, the word and the name stay
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /\(\s*max-width\s*:\s*640px\s*\)/.test(query),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }))
+    // (the file's afterEach lifts the stub: a mid-test unstubAllGlobals
+    // would take the harness's own globals with it)
+    const phone = await mountView({})
+    const c = phone.wrapper.find('[data-testid="group-by"]')
+    expect(c.text()).toContain('Group by:')
+    expect(c.text(), 'the compact diet').not.toContain('None')
+    expect(c.attributes('aria-label')).toBe('Group by: None')
+    phone.wrapper.unmount()
+  })
+
+  it("R3: the wide single-key group head is a TorListRow as=\"tr\" (no hand tr.ghead): rendered and in the source", async () => {
+    world([GROUP])
+    const { wrapper } = await mountView({ group_by: 'verdict' })
+    const heads = wrapper.findAll('tr.ghead')
+    expect(heads.length, 'the grouped list renders its head').toBeGreaterThan(0)
+    for (const h of heads) expect(h.classes()).toContain('tor-list-row')
+    const vue = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'runs', 'TestRunGroupedList.vue'), 'utf8')
+    expect(vue).not.toMatch(/<tr\b[^>]*class="ghead"/)
+    expect(vue).toMatch(/<TorListRow\s(?:[^>]*?)as="tr"\s(?:[^>]*?)class="ghead"/)
+    wrapper.unmount()
+  })
+
+  it('R4: the live pill, the refresh and the Group by trigger wear the hit pseudo (source; the live pin is ds-runs-floors.e2e.ts)', () => {
+    const view = readFileSync(join(import.meta.dirname, '..', 'src', 'views', 'TestRunsView.vue'), 'utf8')
+    expect(view.split('class="live-pill tor-hit"').length - 1, 'the live pill and its two sibling pills').toBe(3)
+    expect(view).toContain('class="refresh tor-hit"')
+    // and the 32px square stands 44 wide on a coarse pointer (P13's live pin measured it 32 by 44)
+    expect(view).toMatch(/@media \(pointer: coarse\) \{\s*\.refresh \{\s*min-width: 44px;/)
+    // the Group by control (TorGroupLevels): every trigger wears it
+    const levels = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'filter', 'TorGroupLevels.vue'), 'utf8')
+    expect(levels).toContain('class="tgl-add tor-hit"')
+    expect(levels).toContain('class="tgl-pick tor-mono tor-hit"')
+    // and the compact add trigger stands 44 wide on a coarse pointer (P13's live pin measured it 30)
+    expect(levels).toMatch(/@media \(pointer: coarse\) \{\s*\.tgl-add \{\s*min-width: 44px;/)
   })
 })

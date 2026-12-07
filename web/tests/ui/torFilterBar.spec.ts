@@ -108,12 +108,19 @@ describe('TorFilterBar: the styleguide fixture', () => {
 })
 
 describe('TorFilterBar: the source pins', () => {
+  it('the rows sit --tor-space-2 apart, and --tor-space-3 apart under a coarse pointer (unify-defects-runs-anatomy M3: two 44px bands never overlap)', () => {
+    const base = /(?:^|\})\s*\.tor-filter-bar\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(base).toMatch(/gap:\s*var\(--tor-space-2\)/)
+    const coarse = /@media \(pointer: coarse\)\s*\{\s*\.tor-filter-bar\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(coarse).toMatch(/gap:\s*var\(--tor-space-3\)/)
+  })
+
   it('the search row is the control height at the filter gap; the wrap below 1023 at the filter line; no filter import', () => {
     const search = /\.tor-filter-bar-search\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
     expect(search).toMatch(/min-height:\s*var\(--tor-control-h\)/)
     expect(search).toMatch(/gap:\s*var\(--tor-filter-gap\)/)
     const medias = [...CSS.matchAll(/@media\s*\([^)]*\)/g)].map((m) => m[0])
-    expect(medias).toEqual(['@media (max-width: 1023px)'])
+    expect(medias).toEqual(['@media (pointer: coarse)', '@media (max-width: 1023px)'])
     expect(CSS).toMatch(/row-gap:\s*var\(--tor-filter-gap\)/)
     // L5: the bar never imports a filter (components/filter/ is no ui/ tier)
     expect(SRC).not.toMatch(/from\s+['"]@\/components\/(?!ui\/)/)

@@ -276,8 +276,12 @@ function ruleBlock(css: string, sel: string): string {
   throw new Error(`${sel}: unbalanced braces`)
 }
 
-describe('the defects page stacks at the narrow tier (no inner pane seam)', () => {
-  it('the panes take natural height and the lane scroll releases into the page column', () => {
+describe('the defects page at the narrow tier: the list is the page, nothing stacks under it (openspec unify-defects-runs-anatomy, M8)', () => {
+  // RETIRED PIN: "the defects page stacks at the narrow tier" (the list
+  // above the Overview) is replaced by this: the Overview is a verb and
+  // its sheet, the detail is the sheet, and the lane alone owns the page
+  // column (its natural height, its scroll released into the page)
+  it('the lane takes natural height and its scroll releases into the page column; no right pane rule stacks under it', () => {
     const css = src('views/DefectsView.vue')
     const m = css.indexOf('@media (max-width: 1023px)')
     expect(m).toBeGreaterThan(-1)
@@ -285,12 +289,12 @@ describe('the defects page stacks at the narrow tier (no inner pane seam)', () =
     // slice-to-EOF that could match rules from later blocks
     const narrow = ruleBlock(css, '@media (max-width: 1023px)')
     // the stack law: natural heights, never shrink
-    expect(ruleBlock(narrow, '.defects > .def-right {')).toContain('flex: none')
+    expect(ruleBlock(narrow, '.defects > .def-body {')).toContain('flex: none')
+    // nothing stacks under the list: the right pane has no rule here
+    expect(narrow).not.toContain('.def-right {')
     // the lane's pane releases into the page column — BOTH deep rules
     expect(ruleBlock(narrow, ':deep(.lane)'), '.lane releases its clip').toContain('overflow: visible')
     expect(ruleBlock(narrow, ':deep(.lane-scroll)'), '.lane-scroll releases BOTH axes').toContain('overflow: visible')
-    // the overview pane releases its wide-tier clip with the stack
-    expect(ruleBlock(narrow, '\n  .def-right {'), '.def-right standalone rule').toContain('overflow: visible')
     // the release belongs to THIS shell only — RegistryLane itself
     // keeps its internal pane scroll (the report's Defects tab)
     const lane = src('components/defects/RegistryLane.vue')

@@ -347,6 +347,9 @@
  * values). */
 :root {
   --tor-tree-indent: 24px;
+  /* the registry row's tree depth (RegistryRow sets it inline per row;
+   * NEUTRAL 0 for a flat row, so a row that sets nothing indents nothing) */
+  --tor-reg-depth: 0;
   /* StepRows' guide line x: the measured caret column (summary pad 8 +
    * the xs arrow glyph ≈ 18px to its center); hoisted from the
    * component per the registry law */

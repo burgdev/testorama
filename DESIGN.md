@@ -260,12 +260,14 @@ more list to keep honest, and the sticky table at 390 is the very
 drift R-U6 retires.
 
 **Workspace (split).** Left pane: `TorPaneHeader` level 1 in TWO
-rows (the top row: the back link or the Overview verb, the live dot,
-⤢ and ⋮ in `actions`; the title row beneath: the page h1 at
-`--tor-text-md`/600 with its count) → `TorFilterBar` (Cases' Group by
-control rides `quick` and its "Show hidden" toggle the top row:
-design 2) → the `TorListRow` tree or list (two-line at every tier,
-the host's line form: design 2). `TorSplitDivider`.
+rows from 1024 up (the top row: the back link or the Overview verb, the
+live dot, ⤢ and ⋮ in `actions`; the title row beneath: the page h1 at
+`--tor-text-md`/600 with its count) and ONE wrapping row below it (the
+compact rule under this paragraph) → `TorFilterBar` (the Group by
+control rides `quick`, Cases' and Defects' alike, and Cases' "Show
+hidden" toggle the top row: design 2, unify-defects-runs-anatomy) →
+the `TorListRow` tree or list (two-line at every tier, the host's line
+form: design 2). `TorSplitDivider`.
 Right pane: `TorPaneHeader` level 2 (an h2 at the same rule, never
 larger than level 1, never repeating the left pane's title or count)
 → the detail. Below 1024 the right pane is a `TorSheet`; it never
@@ -275,6 +277,46 @@ as tabs; the base trigger, Swap and the presentation switch in the
 actions slot) and the left pane is the mode's rail. Master: the
 report's left pane (the parity oracle). Members: Cases, Defects, the
 compare modes (history, matrix, defect; the run-pair compare).
+
+**The Workspace's compact head** (openspec unify-defects-runs-anatomy,
+Q3): below 1024 a level-1 `TorPaneHeader` is ONE wrapping row, the
+List's `TorPageHeader` compact form: the h1 first, then the top row's
+parts at its right in their order (the back link or the Overview verb,
+the live dot, the actions); a cluster that does not fit beside the
+title wraps under it, right-aligned, as the List's actions do, and the
+count line renders under that row. No separate icon-only row sits above
+the title on a phone. The rule is the primitive's (CSS over one DOM), so
+the report, Cases, Defects and the three compare views move together
+and no view carries a rule of its own for it; level 2 is unchanged.
+
+**Defects, the member's rulings** (unify-defects-runs-anatomy; the
+Test runs List is the reference wherever both are lawful): the registry
+reads the app scale, with no `.tor-type-v1` on its root (its h1 16
+against the report's parity-pinned 15; Cases keeps 15 until its own
+change), and its facts and chips never render under `--tor-text-min`.
+The Group by control reads "Group by: None" (Status, Category, Test
+case) and its state is the page's URL (`?group_by=`; the report's
+Defects tab, which passes none, keeps the pick in memory for its
+mount). The sort trigger is the List's `sortctl` grammar at every tier
+and a manual refresh joins the live dot. The Overview is a verb in the
+head's `nav`, never a stack: from 1024 it clears the selection and shows
+the Overview pane in the list anatomy; below 1024 it opens the Overview
+in a `TorSheet` (a number tapped sets its chip and closes the sheet).
+The table is offered from 1024 up only: the two-line `TorListRow` list
+is the body at every tier, its group rows `TorListRow` treeitems. The
+registry walks its pages, sorts once at the landing and says so
+("loading N of M"); the empty state reads "No defects match this
+filter" with "Clear the filters". The words are one noun, "Defects":
+"registry" and "rows" leave every user-facing string (code
+identifiers, test ids and storage keys keep `registry`). On a phone a
+visible Select verb enters selection mode (never a long press); every
+registry control reads `--tor-control-h` and wears `.tor-hit`; the
+facts never truncate: they keep their first two, drop whole the
+trailing ones they have no room for, and move whole to their own line
+when the chips leave no room for that minimum. The detail's sheet
+carries no title (its h2 is the one title; the bar is the back and the
+pager) and its tabs' tail rides one More menu below 1024; the detail's
+Test runs tab wears the List's row.
 
 **Detail.** `TorDetailHeader` (the back link "‹ <Parent page name>"
 (the plural for an entity list: "‹ Test runs", "‹ Test cases"; the
@@ -461,7 +503,8 @@ next write — nothing ever needs a DELETE to self-heal.
   only. The gallery's Recent section lists the last five distinct
   groupings applied in the project (the account preference
   `grouping_recent`). The pick, remove and add buttons wear `.tor-hit`
-  (the 44px coarse floor). The control sits in its `TorFilterBar` quick
+  (the 44px coarse floor); on a coarse pointer the add trigger stands 44
+  wide. The control sits in its `TorFilterBar` quick
   slot on both surfaces (the board's filter bar and the Test runs list:
   the filters stay one row, the grouping is the quick row's tenant). The
   URL stays `?group_by=a,b,c`. Level 1 is the category axis; level 2

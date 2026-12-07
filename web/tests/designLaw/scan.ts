@@ -1339,6 +1339,24 @@ const isListContainer = (n: TplNode): boolean => {
   return role !== undefined && LIST_ROLES.has(role)
 }
 
+/** a hand row root's two arms (L30's structural grammar): a native row
+ *  tag carrying `v-for` itself, or a TREE ROW — a native row tag
+ *  carrying `role="treeitem"` whose repetition rides an ancestor
+ *  `<template v-for>` (the ancestor arm openspec
+ *  unify-defects-runs-anatomy adds: the registry's hand group row sat
+ *  under `<template v-for="g in groups">`, so the `v-for` arm never
+ *  read it). A plain note or an auxiliary item under the same template
+ *  carries no treeitem role and is no tree row. */
+const isHandRowRoot = (n: TplNode): boolean => {
+  if (!ROW_KEYS.has(n.key)) return false
+  const attrs = parseAttrs(n.attrs)
+  if (attrs.has('v-for')) return true
+  return attrs.get('role') === 'treeitem' && hasAncestor(n, (a) => a.key === 'template' && parseAttrs(a.attrs).has('v-for'))
+}
+/** the hand row the message names: the tag and how it repeats */
+const handRowName = (n: TplNode): string =>
+  parseAttrs(n.attrs).has('v-for') ? `<${n.tag} v-for>` : `<${n.tag} role="treeitem"> under a <template v-for>`
+
 /** L35: the branch an element takes in a v-if chain */
 function branchOf(n: TplNode): 'if' | 'else-if' | 'else' | null {
   const a = parseAttrs(n.attrs)
@@ -1552,12 +1570,16 @@ export const ANATOMY_SCANS: Record<AnatomyLawId, AnatomyLaw> = {
 
   /** L30: list rows are TorListRow. The STRUCTURAL arm reads only the
    *  files a view's entry names (`rows`): a native tr, li, a or
-   *  RouterLink carrying `v-for`, whose nearest list container is a
-   *  tbody, ul, ol or a list/tree/treegrid/table role, with no
-   *  TorListRow between, is a hand row root. The same element anywhere
-   *  else in the reach is a combobox option, a tab, a chip or a sub-nav
-   *  item and passes. The CSS arm stays reach-wide: no file outside ui/
-   *  redeclares `--tor-row-height` or declares `.tor-row-on`. */
+   *  RouterLink carrying `v-for`, OR a tree row (the same tags with
+   * `role="treeitem"`, repeated by an ancestor `<template v-for>`;
+   *  openspec unify-defects-runs-anatomy, design 3 row L30), whose
+   *  nearest list container is a tbody, ul, ol or a list/tree/treegrid/
+   *  table role, with no TorListRow between, is a hand row root. The
+   *  same element anywhere else in the reach is a combobox option, a
+   *  tab, a chip or a sub-nav item and passes; so does a note or an
+   *  auxiliary item under a repeating template (none is a tree row).
+   *  The CSS arm stays reach-wide: no file outside ui/ redeclares
+   *  `--tor-row-height` or declares `.tor-row-on`. */
   L30: (files, reach) => {
     const out: Violation[] = []
     for (const view of reach.views) {
@@ -1566,11 +1588,11 @@ export const ANATOMY_SCANS: Record<AnatomyLawId, AnatomyLaw> = {
         const root = templateTree(rows, files.get(rows)!)
         if (!root) continue
         walkTree(root, (n) => {
-          if (!ROW_KEYS.has(n.key) || !parseAttrs(n.attrs).has('v-for')) return
+          if (!isHandRowRoot(n)) return
           for (let a = n.parent; a && a.parent; a = a.parent) {
             if (a.key === LIST_ROW) return
             if (!isListContainer(a)) continue
-            out.push({ file: rows, line: n.line, text: `L30: a hand row root (<${n.tag} v-for>) in ${rows}, a rows file of ${view.path} (rows are TorListRow)` })
+            out.push({ file: rows, line: n.line, text: `L30: a hand row root (${handRowName(n)}) in ${rows}, a rows file of ${view.path} (rows are TorListRow)` })
             return
           }
         })

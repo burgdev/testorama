@@ -266,7 +266,7 @@ describe('the 36px list rows (V3-A R5, the TreeNodeRow anatomy)', () => {
     expect(routerReplace).toHaveBeenCalled()
     const sortCall = routerReplace.mock.calls.at(-1)![0] as { query: Record<string, string> }
     expect(sortCall.query.sort).toBe('occurrences:desc')
-    expect(w.find('[data-testid="registry-sort"]').attributes('aria-label')).toBe('Sort: Occurrences')
+    expect(w.find('[data-testid="registry-sort"]').attributes('aria-label')).toBe('Sort: Occurrences, descending')
     // clicking the SAME key flips the direction (settle the exit fade
     // before the reopen)
     await settle()
@@ -355,7 +355,7 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     await w.find('[data-testid="ov-queue"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="status-queue"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-testid="defect-lane-empty"]').text()).toContain('No suggested rows match')
+    expect(w.find('[data-testid="defect-lane-empty"] .state-title').text()).toBe('No defects match this filter') // D20: one title for every filtered miss
     w.unmount()
   })
 
@@ -378,13 +378,13 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     w.unmount()
   })
 
-  it('honesty: the overview counts what it RENDERS, the table names its first page', async () => {
-    // 9 fetched, 8 rendered, 57 on the server: the old caption counted
-    // the fetched page (9) and claimed "the table lists them all"
-    const nine = Array.from({ length: 9 }, (_, i) =>
+  it('honesty: the overview counts what it RENDERS; the registry lists them all (the first-page note retired, openspec unify-defects-runs-anatomy D18)', async () => {
+    // 57 on the server: the old caption counted the fetched page (9) and
+    // claimed "the table lists them all"
+    const all = Array.from({ length: 57 }, (_, i) =>
       defect(`g${i + 1}`, `grief ${i + 1}`, 'new', { lastOccurrenceAt: now - i * 1000 }),
     )
-    mockApi({ open: nine, openTotal: 57 })
+    mockApi({ open: all, openTotal: 57 })
     const w = await mountDefects()
     expect(w.find('[data-testid="ov-open"]').text()).toContain('57')
     // the pane renders 8 of them — the caption counts those 8
@@ -393,8 +393,13 @@ describe('the OVERVIEW pane (the owner ruling: overview, not the full table)', (
     expect(ovNote.exists()).toBe(true)
     expect(ovNote.text()).toBe('showing the 8 most recent of 57 open defects.')
     expect(w.find('[data-testid="defects-overview"]').text()).not.toContain('lists them all')
-    // the table's own note names the FIRST PAGE (it never lists all)
-    expect(w.find('[data-testid="registry-page-note"]').text()).toContain('open: first 9 of 57')
+    // the registry walks its pages and lists every one of the 57: no
+    // "showing the first page" note on the Defects page any more (the
+    // report's Defects tab, which passes no `walked`, keeps it)
+    const listed = w.findAll('[data-testid="registry-list"] > [data-row-id]').map((r) => r.attributes('data-row-id'))
+    for (let i = 1; i <= 57; i++) expect(listed).toContain(`g${i}`)
+    expect(w.find('[data-testid="registry-page-note"]').exists()).toBe(false)
+    expect(w.find('[data-testid="registry-walk-note"]').exists()).toBe(false)
     w.unmount()
   })
 

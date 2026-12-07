@@ -217,7 +217,7 @@ async function selectDefect(wrapper: Awaited<ReturnType<typeof mountDetail>>, id
   await wrapper.setProps({ defectId: id } as never)
 }
 
-async function mountDetail(defectId = 'd1') {
+async function mountDetail(defectId = 'd1', extra: Record<string, unknown> = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const wrapper = mount(DefectView, {
@@ -229,6 +229,7 @@ async function mountDetail(defectId = 'd1') {
       pagerText: '1 / 1',
       pagerIndex: 0,
       rowCount: 1,
+      ...extra,
     },
     global: {
       plugins: [pinia],
@@ -919,5 +920,135 @@ describe('the Runs tab (A7: grouped by run, graceful without runTotal)', () => {
     // the last page: Load more retires
     expect(wrapper.find('[data-testid="runs-load-more"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+})
+
+describe('the tabs on a phone: THE TABS LAW, a More menu (unify-defects-runs-anatomy Q4, P10\'s tab clause)', () => {
+  const ALL = ['overview', 'testruns', 'testcases', 'links', 'signature', 'activity']
+
+  /** below 1024: the compact query matches (useViewport reads matchMedia) */
+  function stubPhone() {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('max-width: 640px') && !q.includes('min-width'),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }))
+  }
+  /** a 360px row of 100px tabs and a 90px More trigger: two tabs fit */
+  function stubLayout() {
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('dtabs-row') ? 360 : 0
+    })
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tab') return 100
+      if (this.classList.contains('tabs-more')) return 90
+      return 0
+    })
+    return () => {
+      cw.mockRestore()
+      ow.mockRestore()
+    }
+  }
+
+  it('fitTabs: every tab fitting needs no reserve; else the leading tabs that fit beside the More trigger, at least one', async () => {
+    const { fitTabs } = await import('@/composables/useTabOverflow')
+    expect(fitTabs([100, 100, 100], 304, 2, 90)).toBe(3)
+    expect(fitTabs([100, 100, 100, 100, 100, 100], 360, 2, 96)).toBe(2)
+    expect(fitTabs([300, 100], 200, 2, 96)).toBe(1)
+  })
+
+  it('below 1024 the tabs that fit render in TABS order, the rest are items of ONE More menu; every tab is reachable and the trigger reads the active tab\'s label', async () => {
+    stubPhone()
+    const restore = stubLayout()
+    try {
+      const wrapper = await mountDetail()
+      await flushPromises()
+      const strip = wrapper.findAll('[role="tablist"] [role="tab"]').map((t) => t.attributes('data-testid')!.replace('detail-tab-', ''))
+      expect(strip).toEqual(['overview', 'testruns'])
+      // the trigger is a SIBLING of the tablist (a tablist owns tabs only)
+      const trigger = wrapper.find('[data-testid="detail-tabs-more"]')
+      expect(trigger.exists()).toBe(true)
+      expect(trigger.element.closest('[role="tablist"]')).toBeNull()
+      expect(trigger.text()).toContain('More')
+      await trigger.trigger('click')
+      await flushPromises()
+      const items = [...document.querySelectorAll<HTMLElement>('[data-testid^="detail-tab-more-"]')]
+      const inMenu = items.map((b) => b.getAttribute('data-testid')!.replace('detail-tab-more-', ''))
+      expect(inMenu).toEqual(['testcases', 'links', 'signature', 'activity'])
+      expect(items.every((b) => b.getAttribute('role') === 'menuitemradio')).toBe(true)
+      // every tab in TABS is reachable: in the strip, or an item of the menu
+      expect([...strip, ...inMenu].sort()).toEqual([...ALL].sort())
+      // an item carries its tab's label and count, and activates it
+      const cases = items.find((b) => b.getAttribute('data-testid') === 'detail-tab-more-testcases')!
+      expect(cases.textContent).toContain('Test cases')
+      expect(cases.querySelector('.preact-island')).not.toBeNull() // the tab's Counter, as in the strip
+      routerReplace.mockClear()
+      items.find((b) => b.getAttribute('data-testid') === 'detail-tab-more-signature')!.click()
+      await flushPromises()
+      expect(routerReplace).toHaveBeenCalledWith({ query: { tab: 'signature' } })
+      expect(wrapper.find('[data-testid="detail-tab-panel-signature"]').exists()).toBe(true)
+      // the active tab sits in the menu: the trigger reads its label
+      const t2 = wrapper.find('[data-testid="detail-tabs-more"]')
+      expect(t2.text()).toContain('Signature')
+      expect(t2.classes()).toContain('is-active')
+      // the strip keeps one tab stop
+      expect(wrapper.findAll('[role="tab"][tabindex="0"]')).toHaveLength(1)
+      wrapper.unmount()
+    } finally {
+      restore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('F4 (the code review\u2019s fix round): in the More menu a disabled item EXPOSES its reason, aria-describedby naming an sr-only span inside the item, as the strip\u2019s tab does', async () => {
+    stubPhone()
+    const restore = stubLayout()
+    try {
+      // a SUGGESTION: Links is disabled ("Links attach to defects. Confirm
+      // first.") and, below 1024, it rides the More menu
+      const wrapper = await mountDetail(undefined as never, {
+        defectId: undefined,
+        suggestion: {
+          id: 'sug-1', projectId: 'p1', kind: 'fingerprint', caseId: 'case-1', resultId: 'r-1', category: 'assert', state: 'open',
+          sampleStatus: 'failed', sampleMessage: 'expected 200, got 500', occurrences: 1,
+        } as never,
+      })
+      await wrapper.find('[data-testid="detail-tabs-more"]').trigger('click')
+      await flushPromises()
+      const items = [...document.querySelectorAll<HTMLElement>('[data-testid^="detail-tab-more-"]')]
+      const disabled = items.filter((b) => b.hasAttribute('disabled'))
+      expect(disabled.map((b) => b.getAttribute('data-testid'))).toContain('detail-tab-more-links')
+      for (const b of disabled) {
+        const id = b.getAttribute('aria-describedby')
+        expect(id).toMatch(/^tab-reason-/)
+        const reason = b.querySelector<HTMLElement>(`[id="${id}"]`)
+        expect(reason, 'the reason lives inside the item, screen-reader only').not.toBeNull()
+        expect(reason!.classList.contains('sr-only')).toBe(true)
+        expect(reason!.textContent!.trim().length).toBeGreaterThan(0)
+        // a tab is in exactly one of the two: the id is unique in the document
+        expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1)
+      }
+      wrapper.unmount()
+    } finally {
+      restore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('from 1024 every tab renders in the strip and no More menu exists', async () => {
+    const restore = stubLayout()
+    try {
+      const wrapper = await mountDetail()
+      await flushPromises()
+      const strip = wrapper.findAll('[role="tablist"] [role="tab"]').map((t) => t.attributes('data-testid')!.replace('detail-tab-', ''))
+      expect(strip).toEqual(ALL)
+      expect(wrapper.find('[data-testid="detail-tabs-more"]').exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      restore()
+    }
   })
 })

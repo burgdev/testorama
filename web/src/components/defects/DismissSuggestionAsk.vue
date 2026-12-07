@@ -78,7 +78,7 @@ const consequence = computed(() => {
   if (untilMs.value) {
     return `The ${props.suggestion.occurrences} failure${props.suggestion.occurrences === 1 ? '' : 's'} stay unassigned. New failures of "${shape}" stay quiet and the suggestion resurfaces on its own after ${shortDate(untilMs.value)}.`
   }
-  return `The ${props.suggestion.occurrences} failure${props.suggestion.occurrences === 1 ? '' : 's'} stay unassigned. New failures of "${shape}" stay quiet (never a new suggestion); reopen it any time from the registry's Dismissed filter.`
+  return `The ${props.suggestion.occurrences} failure${props.suggestion.occurrences === 1 ? '' : 's'} stay unassigned. New failures of "${shape}" stay quiet (never a new suggestion); reopen it any time from the Dismissed filter in Defects.`
 })
 
 /** tomorrow's ISO date: the date floor (a resurface date in the past

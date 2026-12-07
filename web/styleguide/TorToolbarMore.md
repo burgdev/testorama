@@ -27,3 +27,6 @@ Primary actions (they stay inline); navigation menus (the nav's own).
 
 - Toggle items carry their state as the check glyph — never color
   alone.
+- On a coarse pointer the trigger stands 44 wide (its `.tor-hit` band
+  is already 44 high) and keeps its height, so the head's row does not
+  grow.

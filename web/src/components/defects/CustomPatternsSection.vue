@@ -103,6 +103,7 @@ import { useAuthStore } from '@/stores/auth'
 import { canTriageDefects } from '@/lib/collab'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import { useViewport } from '@/lib/viewport'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorListRow from '@/components/ui/TorListRow.vue'
@@ -209,6 +210,23 @@ const proposalGroups = computed(() => groupProposals(rows.value))
  *  patterns apart from the proposals (guard 0 at the count itself: a
  *  proposal matches nothing, so it is no pattern; only proposals: the
  *  count names them and says so) */
+/** M17 (unify-defects-runs-anatomy): at the compact tier the
+ *  disclosure reads the chevron, the name and a COUNT BADGE; the byline
+ *  moves inside the opened body. The badge reads the proposals' count
+ *  when any wait, in words ("2 plugin proposals": P2-5's law, collapsed
+ *  the count is the only sign they wait), else the patterns' count */
+const { compact } = useViewport()
+const badge = computed(() => {
+  const p = proposals.value.length
+  if (p) return `${p} plugin proposal${p === 1 ? '' : 's'}`
+  return String(humanRows.value.filter((r) => r.lifecycle !== 'revoked').length)
+})
+const badgeLabel = computed(() => {
+  if (proposals.value.length) return badge.value
+  const n = Number(badge.value)
+  return `${n} pattern${n === 1 ? '' : 's'}`
+})
+
 const byline = computed(() => {
   // LIVE rows only (the UI review of record, round 5, B): a revoked
   // rule is a tombstone that matches nothing, so it is no pattern: after
@@ -698,7 +716,7 @@ function pairWords(row: CustomPattern): string {
   >
     <button
       type="button"
-      class="cps-toggle tor-ring-inset"
+      class="cps-toggle tor-ring-inset tor-hit"
       :aria-expanded="open"
       data-testid="custom-patterns-toggle"
       @click="open = !open"
@@ -712,13 +730,30 @@ function pairWords(row: CustomPattern): string {
         :size="12"
       /></span>
       <span class="cps-title">Custom patterns</span>
-      <span class="cps-byline tor-nums">{{ byline }}</span>
+      <span
+        v-if="!compact"
+        class="cps-byline tor-nums"
+      >{{ byline }}</span>
+      <span
+        v-else
+        class="cps-badge tor-nums"
+        data-testid="custom-patterns-badge"
+        :aria-label="badgeLabel"
+      >{{ badge }}</span>
     </button>
 
     <div
       v-if="open"
       class="cps-body"
     >
+      <!-- M17: at the compact tier the byline reads inside the body -->
+      <p
+        v-if="compact"
+        class="cps-note cps-byline-in tor-nums"
+        data-testid="custom-patterns-byline"
+      >
+        {{ byline }}
+      </p>
       <p
         v-if="loading && !primed"
         class="cps-note"
@@ -1216,7 +1251,9 @@ function pairWords(row: CustomPattern): string {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
-  padding: 6px 10px;
+  /* M3: the control height at every tier (+ the coarse-pointer hit) */
+  min-height: var(--tor-control-h);
+  padding: 0 10px;
   border: 0;
   background: none;
   color: var(--color-text-secondary);
@@ -1225,6 +1262,15 @@ function pairWords(row: CustomPattern): string {
   cursor: pointer;
   text-align: left;
   min-width: 0;
+}
+/* P6: a full-width disclosure row is a ROW target (base.css's coarse
+ * floor: 44px rows are the mobile menu rhythm), so on a coarse pointer
+ * its own box is the 44px band: no pseudo reaching into the chip strip
+ * above or the first row below */
+@media (pointer: coarse) {
+  .cps-toggle {
+    min-height: 44px;
+  }
 }
 .cps-toggle:hover {
   color: var(--color-text-primary);
@@ -1247,6 +1293,16 @@ function pairWords(row: CustomPattern): string {
   font-size: var(--tor-text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cps-badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--tor-radius-pill);
+  background: var(--color-control-bg);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
   white-space: nowrap;
 }
 .cps-body {

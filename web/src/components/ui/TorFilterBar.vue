@@ -84,6 +84,16 @@ onBeforeUnmount(() => mo?.disconnect())
   gap: var(--tor-space-2);
   min-width: 0;
 }
+/* THE COARSE GAP (openspec unify-defects-runs-anatomy, M3): on a coarse
+ * pointer a row's .tor-hit controls draw 44px bands over 32px boxes,
+ * reaching 6px past each edge, and a touch strip owns that reach as
+ * padding; at --tor-space-2 two rows' bands would overlap, so the rows
+ * sit --tor-space-3 apart there. Fine pointers keep --tor-space-2 */
+@media (pointer: coarse) {
+  .tor-filter-bar {
+    gap: var(--tor-space-3);
+  }
+}
 /* THE SEARCH ROW: the control height at the filter gap (the one-height
  * law: the bar is exactly --tor-control-h) */
 .tor-filter-bar-search {

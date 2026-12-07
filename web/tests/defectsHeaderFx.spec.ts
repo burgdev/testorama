@@ -361,6 +361,30 @@ describe('M5: the lifecycle track', () => {
     expect(TrackRaw).not.toContain('ltrack-exit-stem')
   })
 
+  it('below 1024 the track wraps one state a line, words whole, the exit on its own line, no connector (unify-defects-runs-anatomy M13)', () => {
+    const at = TrackRaw.indexOf('@media (max-width: 1023px)')
+    expect(at).toBeGreaterThan(-1)
+    // the media block: from its opening brace to its matching close
+    let depth = 0
+    let end = TrackRaw.indexOf('{', at)
+    for (let i = end; i < TrackRaw.length; i++) {
+      if (TrackRaw[i] === '{') depth++
+      else if (TrackRaw[i] === '}' && --depth === 0) {
+        end = i
+        break
+      }
+    }
+    const block = TrackRaw.slice(at, end)
+    expect(rule(block, '.ltrack-row {')).toContain('flex-direction: column')
+    expect(rule(block, '.ltrack-line {')).toContain('display: none')
+    expect(rule(block, '.ltrack-node {')).toContain('max-width: none')
+    const word = rule(block, '.ltrack-word {')
+    expect(word).toContain('text-overflow: clip')
+    expect(word).toContain('overflow: visible')
+    // from 1024 the track is the one row: the base rule keeps its row
+    expect(rule(TrackRaw, '.ltrack-row {')).not.toContain('column')
+  })
+
   it('mounts the whole exit words, and nothing interactive', async () => {
     const w = mount(DefectLifecycleTrack, { props: { state: 'known' } })
     const exit = w.find('[data-node="invalid"]')

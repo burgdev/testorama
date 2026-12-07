@@ -11,8 +11,13 @@
  *                   the pane's OWN right bar drops (the sheet header
  *                   owns the chrome) and no detail stacks below the
  *                   list
- *   overview        with NOTHING selected the stacked OVERVIEW stays
- *                   (the compact posture only replaces the DETAIL)
+ *   overview        RETIRED PIN (openspec unify-defects-runs-anatomy,
+ *                   M8): "with NOTHING selected the stacked OVERVIEW
+ *                   stays below the list" is replaced by "with NOTHING
+ *                   selected the Overview is a verb and its sheet":
+ *                   the Overview never stacks under the list, the pane
+ *                   head carries the verb, and it opens the Overview in
+ *                   a sheet over the list (the URL unchanged)
  *   hardware-back   Back pops the pushed URL → the sheet closes AND
  *                   the list scroll position survives (the registry
  *                   never unmounts — the sheet is an overlay)
@@ -151,13 +156,114 @@ afterEach(() => {
 })
 
 describe('the compact posture: the registry is the page, the detail is the sheet', () => {
-  it('with NOTHING selected the stacked OVERVIEW stays below the list and no sheet exists', async () => {
+  it('with NOTHING selected the Overview is a VERB and its sheet: nothing stacks under the list, no sheet exists until the verb is tapped (M8)', async () => {
+    stubTiers(true, false)
+    const { w, router } = await boot(DEFECTS)
+    expect(w.find('[data-testid="defect-list"]').exists()).toBe(true)
+    // the page column holds the list alone: no right pane, no Overview block
+    expect(w.find('[data-testid="defect-right"]').exists()).toBe(false)
+    expect(w.find('[data-testid="defect-detail-scroll"]').exists()).toBe(false)
+    expect(sheet()).toBeNull()
+    // the pane head carries the Overview verb (the Workspace's form)
+    const verb = w.find('.tor-pane-header-nav [data-testid="registry-overview-btn"]')
+    expect(verb.exists()).toBe(true)
+    expect(verb.text()).toBe('Overview')
+    await verb.trigger('click')
+    await settle()
+    // it opens the Overview in a sheet over the list, holding the
+    // Overview's own heading; the URL is unchanged (a view-state layer)
+    const dialog = document.querySelector<HTMLElement>('[data-testid="defects-overview-sheet"]')
+    expect(dialog).toBeTruthy()
+    expect(dialog?.getAttribute('aria-label')).toBe('Defects overview')
+    expect(dialog?.textContent).toContain('Overview')
+    expect(dialog?.querySelector('[data-testid="ov-show-table"]')).toBeNull() // no table below 1024
+    expect(router.currentRoute.value.fullPath).toBe(DEFECTS)
+    // "‹ Defects" closes it
+    dialog?.querySelector<HTMLElement>('[data-testid="detail-sheet-back"]')?.click()
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="defects-overview-sheet"]')).toBeNull())
+    expect(router.currentRoute.value.fullPath).toBe(DEFECTS)
+    w.unmount()
+  })
+
+  it('the sheet\'s bar and header at 390 (M11): no title in the bar, "Defects" once above the tabs, no crumb, and Change state + Compare ride the one more menu', async () => {
     stubTiers(true, false)
     const { w } = await boot(DEFECTS)
-    expect(w.find('[data-testid="defect-list"]').exists()).toBe(true)
-    expect(w.find('[data-testid="defect-right"]').exists()).toBe(true)
-    expect(w.find('[data-testid="defect-detail-scroll"]').exists()).toBe(true)
-    expect(sheet()).toBeNull()
+    await openFirstDefect(w)
+    const dialog = sheet()!
+    // the bar carries no title: the detail's own h2 is the one title
+    expect(dialog.querySelector('.tor-sheet-title')).toBeNull()
+    expect(dialog.querySelector('[data-testid="detail-sheet-back"]')!.textContent!.trim()).toBe('Defects')
+    // the crumb does not render in the sheet
+    expect(dialog.querySelector('.dhead-crumb')).toBeNull()
+    expect(dialog.querySelector('[data-testid="crumb-defects"]')).toBeNull()
+    // "Defects" reads ONCE above the tabs
+    const tabs = dialog.querySelector('[role="tablist"]')!
+    const above: string[] = []
+    const walk = (node: Element): void => {
+      if (node === tabs) return
+      for (const c of node.childNodes) {
+        if (c.nodeType === 3 && c.textContent!.trim() === 'Defects') above.push(c.textContent!.trim())
+        else if (c instanceof Element) walk(c)
+      }
+    }
+    walk(dialog)
+    expect(above).toHaveLength(1)
+    // the action row: the primary verb and the one more menu (no wide
+    // Change state popover, no Compare split)
+    const actions = dialog.querySelector('.dactions')!
+    expect(actions.querySelector('details.state-menu')).toBeNull()
+    expect(actions.querySelector('.compare-split')).toBeNull()
+    expect(actions.querySelectorAll(':scope > *').length).toBeLessThanOrEqual(2)
+    // the more menu carries Change state (a sub-toggle of the allowed
+    // moves) and Compare
+    const more = dialog.querySelector<HTMLDetailsElement>('details[data-testid="defect-more-menu"]')!
+    more.querySelector('summary')!.click()
+    await settle()
+    const stateToggle = more.querySelector<HTMLElement>('[data-testid="change-state-menu"]')
+    expect(stateToggle).not.toBeNull()
+    expect(stateToggle!.tagName).toBe('BUTTON')
+    stateToggle!.click()
+    await settle()
+    const moves = [...more.querySelectorAll<HTMLElement>('.sub-item[data-testid^="action-"]')]
+    expect(moves.length).toBeGreaterThan(0)
+    expect(moves.some((m) => m.getAttribute('data-testid') === 'action-verified')).toBe(true) // d1 is known: Verify is a move
+    const compare = more.querySelector<HTMLElement>('[data-testid="action-compare"]')
+    expect(compare).not.toBeNull()
+    expect(compare!.getAttribute('href')).toContain('/compare')
+    expect(compare!.textContent).toContain('Compare')
+    // the title reads once, in the header
+    expect(dialog.querySelector('h2.dtitle-main')!.textContent).toContain('login 500s on firefox')
+    // a move fires the same intent as the wide popover's: Verify from
+    // known is a T2 move, so its strip arms with its consequence
+    moves.find((m) => m.getAttribute('data-testid') === 'action-verified')!.click()
+    await settle()
+    expect(dialog.querySelector('[data-testid="verify-skip-strip"]')).not.toBeNull()
+    w.unmount()
+  })
+
+  it('in the Overview sheet a number sets its chip and closes the sheet; a latest row opens that defect\'s own sheet (M8)', async () => {
+    stubTiers(true, false)
+    const { w, router } = await boot(DEFECTS)
+    await w.find('[data-testid="registry-overview-btn"]').trigger('click')
+    await settle()
+    const dialog = () => document.querySelector<HTMLElement>('[data-testid="defects-overview-sheet"]')
+    expect(dialog()).toBeTruthy()
+    // the open number: the chip is set, the sheet closes, the URL gains ?status=
+    dialog()!.querySelector<HTMLElement>('[data-testid="ov-open"]')!.click()
+    await settle()
+    expect(w.find('[data-testid="status-open"]').attributes('aria-pressed')).toBe('true')
+    await vi.waitFor(() => expect(dialog()).toBeNull()) // the sheet's exit
+    expect(router.currentRoute.value.query.status).toBe('open')
+    // a latest row opens the defect's own sheet in the Overview's place
+    await w.find('[data-testid="registry-overview-btn"]').trigger('click')
+    await settle()
+    const latest = dialog()!.querySelector<HTMLElement>('[data-testid^="ov-defect-"]')
+    expect(latest).toBeTruthy()
+    latest!.click()
+    await settle()
+    expect(router.currentRoute.value.name).toBe('defect-detail')
+    await vi.waitFor(() => expect(sheet()?.querySelector('[data-testid="defect-view"]')).toBeTruthy())
+    expect(document.querySelectorAll('[data-testid="defects-overview-sheet"]').length).toBeLessThan(2)
     w.unmount()
   })
 
@@ -181,13 +287,12 @@ describe('the compact posture: the registry is the page, the detail is the sheet
     expect(dialog?.querySelector('[data-testid="defect-view"]')).toBeTruthy()
     expect(dialog?.querySelector('[data-testid="defect-view"]')?.getAttribute('data-kind')).toBe('defect')
     expect(dialog?.querySelector('.rp-rightbar')).toBeNull()
-    // the pane below stays the OVERVIEW (an overlay, not a swap: the
-    // page column's layout is identical open and closed — that is
-    // what keeps the list scroll alive, §2.3); the detail never
-    // renders twice
-    expect(w.find('[data-testid="defect-right"]').exists()).toBe(true)
-    expect(w.find('[data-testid="defect-right"] [data-testid="defect-view"]').exists()).toBe(false)
-    expect(w.find('[data-testid="defect-right"] [data-testid="defect-detail-scroll"]').exists()).toBe(true)
+    // the page column under the overlay holds the list alone (an
+    // overlay, not a swap: its layout is identical open and closed —
+    // that is what keeps the list scroll alive, §2.3); the detail never
+    // renders twice, and nothing stacks under the list (M8)
+    expect(w.find('[data-testid="defect-right"]').exists()).toBe(false)
+    expect(w.find('[data-testid="defect-detail-scroll"]').exists()).toBe(false)
     // the registry (the page under the overlay) never unmounted
     expect(w.find('[data-testid="registry-list"]').exists()).toBe(true)
     w.unmount()
@@ -286,15 +391,16 @@ describe('the tier law (§2.1: compact ≤640 · narrow 641–1023 · wide ≥10
     Element.prototype.scrollIntoView = vi.fn()
     stubTiers(false, true)
     const { w, router } = await boot(DEFECTS)
-    expect(w.find('[data-testid="defect-right"]').exists()).toBe(true)
+    // M8: the page column holds the list alone at the narrow tier too
+    expect(w.find('[data-testid="defect-right"]').exists()).toBe(false)
     await openFirstDefect(w)
     expect(router.currentRoute.value.params.defectId).toBe('d1')
     // the sheet is the detail (an overlay over the list)...
     expect(sheet()).toBeTruthy()
     expect(closed()).toBe(false)
-    // ...and the stacked pane never renders it: the overview pane
-    // stays the page column's second block, with no detail inside
-    expect(w.find('[data-testid="defect-right"] [data-testid="defect-view"]').exists()).toBe(false)
+    // ...and nothing stacks under the list: no pane, no Overview block
+    expect(w.find('[data-testid="defect-right"]').exists()).toBe(false)
+    expect(w.find('[data-testid="defect-detail-scroll"]').exists()).toBe(false)
     // the m10 scroll-into-view of a stacked detail is RETIRED
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
     w.unmount()
@@ -324,12 +430,12 @@ describe('the tier law (§2.1: compact ≤640 · narrow 641–1023 · wide ≥10
     await vi.waitFor(() => expect(closed()).toBe(true))
     expect(w.find('[data-testid="defect-right"] [data-testid="defect-view"]').exists()).toBe(true)
     // desktop → phone: the sheet takes the selection back, the pane
-    // returns to the stacked overview
+    // folds (the page column holds the list alone: M8)
     tiers.compact.fire(true)
     await settle()
     expect(sheet()?.querySelector('[data-testid="defect-view"]')).toBeTruthy()
-    expect(w.find('[data-testid="defect-right"] [data-testid="defect-view"]').exists()).toBe(false)
-    expect(w.find('[data-testid="defect-right"] [data-testid="defect-detail-scroll"]').exists()).toBe(true)
+    expect(w.find('[data-testid="defect-right"]').exists()).toBe(false)
+    expect(w.find('[data-testid="defect-detail-scroll"]').exists()).toBe(false)
     w.unmount()
   })
 

@@ -17,6 +17,18 @@
  * or actions, and a live dot at level 2 sits in the title row (the one
  * row stays one).
  *
+ * BELOW 1024, ONE WRAPPING ROW at level 1 (openspec
+ * unify-defects-runs-anatomy, Q3): the h1 first, then the top row's
+ * parts at its right in their order (the back link, `nav`, the live
+ * dot, `actions`); the top row, as one cluster, wraps under the title
+ * right-aligned when it does not fit beside it (as TorPageHeader's
+ * actions do), and the count line renders under that row, spanning its
+ * width. The separate top row renders from 1024 up only. The DOM is one
+ * for both tiers (the rule is CSS: the wrappers turn to `display:
+ * contents` and their children order themselves), so the report, Cases,
+ * Defects and the three compare views move together through this one
+ * rule. Level 2 is unchanged.
+ *
  * THE COUNT LINE: the count through pluralize, then the `meta` facts
  * through TorMetaLine ("4 defects · 2 open · 2 suggested", design 5;
  * the contract's rows read "the h1 with its count and meta", so `meta`
@@ -269,6 +281,68 @@ const inlineLive = computed(() => Boolean(props.live && props.level === 2 && !ha
     min-height: 40px;
     padding: 2px var(--tor-space-1);
     gap: var(--tor-space-1);
+  }
+}
+/* BELOW 1024, ONE WRAPPING ROW at level 1 (openspec
+ * unify-defects-runs-anatomy, Q3): the header is a wrapping flex row;
+ * the two wrappers turn to display: contents so the h1, the top row and
+ * the count line are its items. The h1 leads (order 0) and may shrink
+ * (it clamps at two lines); the top row follows as ONE cluster at the
+ * right (order 1, margin-left auto) and wraps under the title
+ * right-aligned when it does not fit (its own parts wrap inside it the
+ * same way); the count line is last and spans the row (order 2, basis
+ * 100%). After the compact block on purpose, one class heavier, so it
+ * holds at 640 and below too; the inset postures keep their letter on
+ * the header itself (the wrappers carry no box to pad any more) */
+@media (max-width: 1023px) {
+  .tor-pane-header:not(.tor-pane-header-l2) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--tor-space-2);
+    row-gap: var(--tor-space-1);
+    padding: var(--tor-space-1) var(--tor-space-3) var(--tor-space-2);
+  }
+  .tor-pane-header:not(.tor-pane-header-l2) .tor-pane-header-titlerow,
+  .tor-pane-header:not(.tor-pane-header-l2) .tor-pane-header-text {
+    display: contents;
+  }
+  .tor-pane-header:not(.tor-pane-header-l2) .tor-pane-header-title {
+    order: 0;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+  }
+  .tor-pane-header:not(.tor-pane-header-l2) .tor-pane-header-top {
+    order: 1;
+    margin-left: auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .tor-pane-header:not(.tor-pane-header-l2) .tor-pane-header-count {
+    order: 2;
+    flex: 0 0 100%;
+    margin: 0;
+  }
+  .tor-pane-header.tor-pane-header-inset-edge:not(.tor-pane-header-l2) {
+    padding-inline: 0;
+  }
+  .tor-pane-header.tor-pane-header-inset-none:not(.tor-pane-header-l2) {
+    padding: 0;
+  }
+}
+
+/* unify-defects-runs-anatomy, P6: on a coarse pointer the one row's
+ * .tor-hit controls draw 44px bands, 6px past a 32px control (8px past a
+ * 28px verb, which the row centres 2px lower); at the 4px top padding the
+ * shell's top bar above the pane covers the band's top, so below 1024 the
+ * row takes 6px there. Fine pointers keep 4px */
+@media (max-width: 1023px) and (pointer: coarse) {
+  .tor-pane-header:not(.tor-pane-header-l2):not(.tor-pane-header-inset-none) {
+    padding-top: var(--tor-space-1-5);
   }
 }
 /* THE INSET (`inset`): `pane` is the masters' 4/12/8 above; `edge` drops

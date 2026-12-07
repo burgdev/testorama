@@ -5,7 +5,10 @@
  * closes), plus the bottom placement (the compact menu sheet) as a
  * view-state sheet (Back closes it through the layer stack), plus the
  * DIRTY GUARD (the ds follow-up of 2026-11-26: the TorDialog contract
- * ported — every close path asks before it discards unsaved input).
+ * ported — every close path asks before it discards unsaved input), plus
+ * a sheet WITHOUT a title (openspec unify-defects-runs-anatomy, M11: the
+ * bar carries the back and the actions only; the payload's heading is
+ * the one title).
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -23,6 +26,17 @@ const popOpen = ref(false)
 const items = ['ci-nightly#1', 'live-run-44', 'api/login']
 const title = computed(() => sel.selected.value || 'Overview')
 const stepTarget = computed(() => items[(items.indexOf(sel.selected.value) + 1) % items.length] ?? '')
+
+/** M11: the untitled sheet, a view-state layer opened from the URL */
+const untitledOpen = computed(() => route.query['sg-untitled'] === '1')
+function openUntitled(): void {
+  void router.replace({ query: { ...route.query, 'sg-untitled': '1' } })
+}
+function closeUntitled(): void {
+  const q = { ...route.query }
+  delete q['sg-untitled']
+  void router.replace({ query: q })
+}
 
 const bottomOpen = computed(() => route.query['sg-bottom'] === '1')
 function openBottom(): void {
@@ -93,6 +107,19 @@ function noteDirty(): boolean {
       <span class="hint">the BottomBar "more" pattern — a view-state layer, Esc closes</span>
     </div>
 
+    <h3>A sheet without a title</h3>
+    <div class="pane">
+      <button
+        type="button"
+        class="tor-btn ghost small"
+        data-testid="sg-sheet-untitled-open"
+        @click="openUntitled()"
+      >
+        Open the untitled sheet
+      </button>
+      <span class="hint">no title given: "‹ Defects" and the actions only; the heading inside is the one title</span>
+    </div>
+
     <h3>The dirty guard</h3>
     <div class="pane">
       <button
@@ -156,6 +183,21 @@ function noteDirty(): boolean {
             </p>
           </TorPopover>
         </div>
+      </div>
+    </TorSheet>
+
+    <!-- M11 (openspec unify-defects-runs-anatomy): a sheet WITHOUT a title:
+         the bar carries the back and the actions only; the payload's own
+         heading is the one title -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line -->
+    <TorSheet url-key="sg-untitled" view-state :open="untitledOpen" back-name="Defects" label="Defect overview" data-testid="sg-sheet-untitled" @close="closeUntitled()">
+      <div class="sheet-demo">
+        <h2 class="sg-sheet-heading">
+          Overview
+        </h2>
+        <p class="hint">
+          No title was given: the bar reads "‹ Defects" alone, and the heading above is the sheet's one title.
+        </p>
       </div>
     </TorSheet>
 
@@ -238,6 +280,11 @@ function noteDirty(): boolean {
 }
 .sheet-demo.bottom {
   padding-bottom: calc(var(--tor-space-3) + env(safe-area-inset-bottom));
+}
+.sg-sheet-heading {
+  margin: 0 0 var(--tor-space-2);
+  font-size: var(--tor-text-md);
+  font-weight: 600;
 }
 .sheet-field {
   display: flex;

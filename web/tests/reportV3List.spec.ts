@@ -614,7 +614,7 @@ describe('fix-web-followups 5 — the Defects tab says what is true of THIS test
     expectDefectsEmptyCopy(w, 'No defects in this test run', 'None of its failures is linked to a defect.')
   })
 
-  it('a search with no hit still reads "No matching rows": the host copy never reaches the filtered branches', { timeout: 15000 }, async () => {
+  it('a search with no hit reads the lane\'s "No defects match this filter" (openspec unify-defects-runs-anatomy, D20): the host copy never reaches the filtered branches', { timeout: 15000 }, async () => {
     mockOpts = { defectsEmpty: true }
     const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
     onTestFinished(() => w.unmount()) // the test's own teardown (quarantine-web-red-set task 3)
@@ -627,8 +627,9 @@ describe('fix-web-followups 5 — the Defects tab says what is true of THIS test
     await flushPromises()
     const state = w.find('[data-testid="pane-panel-defects"] [data-testid="defect-lane-empty"]')
     expect(state.exists()).toBe(true)
-    expect(state.find('.state-title').text()).toBe('No matching rows')
-    expect(state.find('.state-hint').text()).toBe('No rows match the search.')
+    expect(state.find('.state-title').text()).toBe('No defects match this filter')
+    expect(state.find('.state-hint').exists()).toBe(false)
+    expect(state.find('[data-testid="registry-clear-filters"]').text()).toBe('Clear the filters')
     expect(w.find('[data-testid="pane-panel-defects"]').text()).not.toContain('No defects in this test run')
   })
 })

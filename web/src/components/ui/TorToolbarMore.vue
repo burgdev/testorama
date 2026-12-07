@@ -127,6 +127,18 @@ function fire(it: TorToolbarMoreItem) {
   color: var(--color-text-secondary);
   cursor: pointer;
 }
+/* THE FLOOR (unify-defects-runs-anatomy's fix round, the master's ruling:
+ * the 44px touch floor is a law for every registry control, the one menu
+ * trigger's width with it): the hit pseudo is as wide as the control, and
+ * a 26px icon button is 26 wide on a phone; on a coarse pointer the
+ * trigger stands 44 WIDE (its .tor-hit band is already 44 high): the box
+ * keeps its height, so the head's row does not grow (the List master's
+ * own benefits with it) */
+@media (pointer: coarse) {
+  .tmore-btn {
+    min-width: 44px;
+  }
+}
 .tmore-btn:hover,
 .tmore-btn:focus-visible {
   background: var(--color-control-bg-hover);

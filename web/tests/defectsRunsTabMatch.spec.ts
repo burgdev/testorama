@@ -244,7 +244,10 @@ describe('the row label anatomy (owner item 2 + fix-ui-polish item 2)', () => {
     const row = byTid(w, 'runs-row-res_b1latest0000000000000000')
     expect(row.text()).not.toMatch(/\bfailed\b/)
     // the word rides the status icon's title + aria-label
-    const icon = row.find('.r-main .r-status')
+    // openspec unify-defects-runs-anatomy (D25): the icon rides the
+    // row's STATUS slot on the TorListRow (beside the disclosure gutter),
+    // no longer inside the result link; its title/aria carry the word
+    const icon = row.find('.r-status')
     expect(icon.attributes('title')).toBe('Failed')
     expect(icon.attributes('aria-label')).toBe('Failed')
     expect(icon.attributes('role')).toBe('img')

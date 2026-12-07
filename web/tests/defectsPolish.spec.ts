@@ -235,12 +235,13 @@ describe('M10: rows teach their kind (the suffix chip + the separated aria name)
     w.unmount()
   })
 
-  it('the kind chip reads the licensed auxiliary 11px step (the sweep license)', () => {
+  it("the kind chip reads the content floor (unify-defects-runs-anatomy, Q1: the registry carries no parity scale, so the sweep's 11px license has nothing left to license)", () => {
     const css = src('components/defects/RegistryRow.vue')
     const i = css.indexOf('.kind {')
     expect(i).toBeGreaterThan(-1)
     const block = css.slice(i, css.indexOf('}', i))
-    expect(block).toContain('var(--tor-text-2xs)')
+    expect(block).toContain('var(--tor-text-min)')
+    expect(block).not.toContain('var(--tor-text-2xs)')
   })
 
   it("the treeitem's accessible name separates its parts (it read 'SuggestedFailed: ... 9x')", async () => {
@@ -373,20 +374,27 @@ describe('m4/m5/m6: the registry controls', () => {
     const body = css.slice(q, css.indexOf('}', css.indexOf('.chipbtn.total .chip-word', q)))
     expect(body).toContain('.chipbtn.total .chip-word')
     expect(body).toContain('display: none')
-    // the button's accessible name never depended on the word
+    // the button's accessible name never depended on the word: it is
+    // bound to the count and carries the VISIBLE text ("Total 10": the
+    // word and the badge, as "Open 2" reads beside it), so it holds with
+    // the word dropped and passes the label-in-name law (openspec
+    // unify-defects-runs-anatomy: the finding left the a11y known list)
     const tmpl = css.slice(css.indexOf('<template>'))
-    expect(tmpl).toContain('aria-label="Total (every row)"')
+    expect(tmpl).toContain(':aria-label="`Total ${totalCount}`"')
   })
 
   it('m6: the sort trigger always shows its label (never icon-only at wide viewports)', async () => {
     const w = await mountDefects()
     const btn = w.find('[data-testid="registry-sort"]')
     expect(btn.text()).toContain('Sort: Updated')
-    expect(btn.attributes('aria-label')).toBe('Sort: Updated')
-    expect(btn.find('.sort-ico').exists()).toBe(true) // the direction cue stays visible
+    // D8 (unify-defects-runs-anatomy): the List's grammar — the name
+    // carries the direction in words, the arrow is the eye's cue
+    expect(btn.attributes('aria-label')).toBe('Sort: Updated, descending')
+    expect(btn.find('.sortctl-dir').exists()).toBe(true) // the direction cue stays visible
     const css = src('components/defects/RegistryLane.vue')
     // the collapse rule is gone: the label never display:nones
     expect(css).not.toContain('.sortbtn .sort-text')
+    expect(css).not.toContain('.sortbtn {') // the link-style trigger retired (D8)
     w.unmount()
   })
 })
@@ -520,22 +528,22 @@ describe('m11: selection stays neutral (a green label on a failed row reads pass
 //    P1-6 and the P2s): source laws jsdom cannot see ────────────────────
 
 describe('the fix round: the bar\\u2019s promise and the two P2 geometry pins', () => {
-  it('P1-6: the placeholder leads with the promise, its tokens are field forms the bar accepts (source law)', () => {
+  it('P1-6 (amended by unify-defects-runs-anatomy, D7): the placeholder is the Cases form, ONE short line that keeps the promise; the full label keeps the whole promise (source law)', () => {
     const tmpl = src('components/defects/RegistryLane.vue').split('<template>')[1]!
-    const at = tmpl.indexOf('placeholder="Search defects:')
+    const at = tmpl.indexOf('placeholder="Search:')
     const line = tmpl.slice(at, tmpl.indexOf('\n', at))
-    expect(line).toBe(
-      'placeholder="Search defects: words (titles, messages, test cases), status==known, category==product"',
-    )
-    // the promise leads: the words and what they match sit before any
-    // token example (a 368px pane and 390 truncate what follows); no
-    // `field:value` form the hook would map to a title term, no value
-    // outside the closed vocabularies
+    // the old line was clipped at 1440 and at 390; the Cases-form line with
+    // two token examples (360px) was cut at 390, at 360 and in the 1440
+    // split (the UI review's P1): one line that FITS keeps the promise
+    expect(line).toBe('placeholder="Search: words, status==open"')
     const text = line.slice('placeholder="'.length, -1)
-    expect(text.startsWith('Search defects: words (titles, messages, test cases), ')).toBe(true)
-    expect(text.indexOf('words (titles, messages, test cases)')).toBeLessThan(text.indexOf('status==known'))
+    // the words lead (they match titles, messages and test cases: the
+    // label says so); no `field:value` form the hook would map to a
+    // title term; the two token examples are field forms the bar accepts
+    expect(text.startsWith('Search: words, ')).toBe(true)
     expect(line).not.toMatch(/\w+:\w/)
-    expect(line).not.toContain('status==open')
+    expect(text).toContain('status==open')
+    // the second token example lives in the whole promise, the label
     // the full label keeps the whole promise
     expect(tmpl).toContain('label="Search defects (words match titles, messages and test cases; tokens match the defect fields)"')
   })

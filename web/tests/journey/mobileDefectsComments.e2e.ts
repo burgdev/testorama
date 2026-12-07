@@ -6,7 +6,10 @@
  * Both pages reproduce at 390×844 (the screenshots' width) against
  * the seeded journey server:
  *
- *   DEFECTS  the stacked column OWNS the scroll (the landed flex-shrink
+ *   DEFECTS  [RETIRED by unify-defects-runs-anatomy M8: the stacked
+ *            column, the seam and the overview-under-nav clauses; the
+ *            Overview is a verb that opens a sheet below 1024, and the
+ *            same truths are read inside it] the stacked column OWNS the scroll (the landed flex-shrink
  *            squeezed the lane into an inner 198px pane — the hard
  *            seam that clipped the open-defect row in half where the
  *            Overview starts); no row crosses the overview's top edge;
@@ -68,7 +71,12 @@ async function assertScrollGate(page: Page, where: string) {
 const ROOT_MARK = 'journey mobile gate: the nesting root'
 const REPLY_MARK = 'journey mobile gate: the nested reply'
 
-test('the defects page at 390: the column scrolls, no clipped seam, the tab affordance paints, the overview clears the nav', async ({ browser }) => {
+test('the defects page at 390: the Overview is a verb that opens a sheet, never a stack; inside the sheet the tab affordance paints, the separators ride with their facts, the plot carries value labels and clears the scroll', async ({ browser }) => {
+  // RETIRED BY NAME (openspec unify-defects-runs-anatomy, M8): this journey's
+  // stacked-column, seam and overview-under-nav clauses pinned the right
+  // pane stacked under the list in the page's scroll. The Overview is a verb
+  // now: below 1024 no right pane renders, and the verb opens the Overview
+  // in a sheet over the list. The same truths are read INSIDE that sheet.
   const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
   const context = await browser.newContext({
     baseURL,
@@ -101,39 +109,21 @@ test('the defects page at 390: the column scrolls, no clipped seam, the tab affo
   await page.waitForSelector('[data-testid="registry-chips"]')
   await page.waitForTimeout(900) // the feeds + the timeline settle
 
-  // ── THE SEAM LAW: the lane released into the page column (the
-  //    landed inner pane clipped a row mid-height at the overview's
-  //    top edge — the page's core data hidden behind a scroll nobody
-  //    could find)
-  const lane = await page.evaluate(() => ({
+  // ── M8: THE OVERVIEW IS A VERB. No right pane and no Overview block in
+  //    the page's scroll at 390; the lane rows render in the page flow (no
+  //    inner pane: the old seam is gone with the stack)
+  const posture = await page.evaluate(() => ({
     laneOverflowY: getComputedStyle(document.querySelector('.lane-scroll')!).overflowY,
     paneOverflow: getComputedStyle(document.querySelector('.def-body .lane')!).overflow,
+    right: !!document.querySelector('.def-right'),
+    stacked: !!document.querySelector('[data-testid="defect-detail-scroll"]'),
+    verb: !!document.querySelector('[data-testid="registry-overview-btn"]'),
   }))
-  expect(lane.laneOverflowY, 'the lane rows render in the page flow (no inner pane)').toBe('visible')
-  expect(lane.paneOverflow).toBe('visible')
-
-  // the page column scrolls (list above, overview below — one scroll)
-  const column = await page.evaluate(() => {
-    const d = document.querySelector('.defects') as HTMLElement
-    return { sh: d.scrollHeight, ch: d.clientHeight, oy: getComputedStyle(d).overflowY }
-  })
-  expect(column.oy).toBe('auto')
-  expect(column.sh, 'the stacked column overflows and owns the scroll').toBeGreaterThan(column.ch)
-
-  // no treeitem is cut at the overview seam: every visible row's
-  // bottom stops at or above the overview pane's top edge
-  const seam = await page.evaluate(() => {
-    const rightTop = document.querySelector('.def-right')!.getBoundingClientRect().top
-    const rows = [...document.querySelectorAll('[role="treeitem"]')]
-      .map((r) => r.getBoundingClientRect())
-      .filter((r) => r.height > 0)
-    return {
-      rows: rows.length,
-      cut: rows.filter((r) => r.bottom > rightTop + 1).length,
-    }
-  })
-  expect(seam.rows, 'the registry rows render').toBeGreaterThan(0)
-  expect(seam.cut, 'no row is clipped mid-height where the Overview starts').toBe(0)
+  expect(posture.right, 'no right pane below 1024').toBe(false)
+  expect(posture.stacked, 'the Overview never stacks under the list').toBe(false)
+  expect(posture.verb, 'the pane head carries the Overview verb').toBe(true)
+  expect(posture.laneOverflowY, 'the lane rows render in the page flow (no inner pane)').toBe('visible')
+  expect(posture.paneOverflow).toBe('visible')
 
   // ── THE TAB AFFORDANCE: the chip row overflows and the fade paints
   //    the RIGHT edge — the edge that holds the cut-off Dismissed
@@ -149,38 +139,51 @@ test('the defects page at 390: the column scrolls, no clipped seam, the tab affo
   expect(chips.overflowX).toBe('auto')
   expect(chips.mask, "the fade points 'to left' so the RIGHT edge dissolves").toContain('to left')
 
+  // ── THE OVERVIEW SHEET: the verb opens it over the list, the URL unchanged
+  const url = page.url()
+  await page.getByTestId('registry-overview-btn').tap()
+  await page.waitForSelector('[data-testid="defects-overview-sheet"]')
+  await page.waitForTimeout(500) // the sheet's enter motion
+
   // ── THE SEPARATOR: every dot rides inside its fact's wrapper — a
-  //    wrapped line can never end on an orphan '·'
+  //    wrapped line can never end on an orphan '·' (read in the sheet)
   const seps = await page.evaluate(
     () =>
-      [...document.querySelectorAll('.ov-facts .fsep')].every(
-        (s) => s.parentElement!.classList.contains('factwrap') &&
-          !!s.parentElement!.querySelector('.fact'),
+      [...document.querySelectorAll('[data-testid="defects-overview-sheet"] .ov-facts .fsep')].every(
+        (s) => s.parentElement!.classList.contains('factwrap') && !!s.parentElement!.querySelector('.fact'),
       ),
   )
   expect(seps, 'the overview facts separators ride with their facts').toBe(true)
 
   // ── THE PLOT LABELS: the seeded defect's occurrences read without
-  //    a hover (values on the bars)
-  await page.evaluate(() => {
-    ;(document.querySelector('.defects') as HTMLElement).scrollTo({ top: 1e9 })
-  })
-  await page.waitForTimeout(200)
-  const labels = await page.locator('[data-testid="defect-bar-value"]').count()
+  //    a hover (values on the bars), inside the sheet
+  const labels = await page.locator('[data-testid="defects-overview-sheet"] [data-testid="defect-bar-value"]').count()
   expect(labels, 'the occurrences plot carries value labels').toBeGreaterThan(0)
 
-  // ── NO UNDER-NAV: fully scrolled, the overview's tail clears the
-  //    bottom bar (the landed 320px floor + clip made the tail vanish
-  //    exactly at the bar's edge)
+  // ── NO CLIPPED TAIL: the sheet's scroller rolled to its end, the
+  //    Overview's tail is inside the scrollport (nothing hides under the
+  //    sheet's own edge or the bottom nav)
   const clear = await page.evaluate(() => {
-    const barTop = document.querySelector('[data-testid="bottom-bar"]')!.getBoundingClientRect().top
-    const ov = document.querySelector('[data-testid="defects-overview"]')!.getBoundingClientRect()
-    return { barTop: Math.round(barTop), ovBottom: Math.round(ov.bottom) }
+    const overview = document.querySelector('[data-testid="defects-overview"]') as HTMLElement
+    let scroller: HTMLElement | null = null
+    for (let a = overview.parentElement; a; a = a.parentElement) {
+      const cs = getComputedStyle(a)
+      if (/auto|scroll/.test(cs.overflowY) && a.scrollHeight > a.clientHeight + 1) {
+        scroller = a
+        break
+      }
+    }
+    if (scroller) scroller.scrollTo({ top: 1e9 })
+    const port = (scroller ?? overview.parentElement!)!.getBoundingClientRect()
+    const ov = overview.getBoundingClientRect()
+    return { scrolled: !!scroller, ovBottom: Math.round(ov.bottom), portBottom: Math.round(port.bottom) }
   })
-  expect(clear.ovBottom, 'the overview fully clears the bottom nav').toBeLessThanOrEqual(clear.barTop + 1)
+  await page.waitForTimeout(300)
+  expect(clear.ovBottom, 'the overview fully clears the sheet scrollport').toBeLessThanOrEqual(clear.portBottom + 1)
+  expect(page.url(), 'the sheet is a view-state layer: the URL never moved').toBe(url)
 
-  await assertScrollGate(page, 'defects')
-  expect(failures, 'defects at 390: zero failed fetches').toEqual([])
+  await assertScrollGate(page, 'defects overview sheet')
+  expect(failures, 'defects overview sheet at 390: zero failed fetches').toEqual([])
   await context.close()
 })
 

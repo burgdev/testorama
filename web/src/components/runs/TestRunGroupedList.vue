@@ -428,8 +428,12 @@ function indentNarrow(node: GroupNode): Record<string, string> {
           v-for="node in flattenTree([root])"
           :key="node.key"
         >
-          <tr
+          <!-- R3 (unify-defects-runs-anatomy, P13): the group head is a
+               TorListRow as="tr" (L30's letter), never a hand tr; the host's
+               cells ride the default slot -->
+          <TorListRow
             v-if="visible(node)"
+            as="tr"
             class="ghead"
             :class="{ band: node.depth === 0, leaf: !!node.leaf }"
             :data-level="node.depth + 1"
@@ -489,7 +493,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
             >
               {{ headerRate(node) }}
             </td>
-          </tr>
+          </TorListRow>
           <!-- the LEAF's runs (open under latest mode or once expanded),
                the first EXPAND_PAGE rows, then "Show n more" -->
           <template v-if="node.leaf && leafOpen(node)">

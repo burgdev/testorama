@@ -31,7 +31,10 @@
  *   glyph word).
  *
  *   TABLE (A1): the full-width sortable table's row, unchanged anatomy
- *   (every column, header sorting, the row verbs kept).
+ *      (every column, header sorting, the row verbs kept) on the
+ *      primitive (openspec unify-defects-runs-anatomy, D19: L30's
+ *      letter): `TorListRow as="tr"` with the host's own cells in its
+ *      default slot (the ten columns exceed the six named slots).
  *
  * R13 (fix-defect-list-ux, the owner's ask 2): the selected row wears
  * the ONE shared list-activation style .tor-row-on (base.css — the
@@ -79,6 +82,10 @@ const props = defineProps<{
   showStateIcon?: boolean
   /** R5: the tree indentation level (0 = root; 1 = under a group) */
   depth?: number
+  /** SELECTION MODE (openspec unify-defects-runs-anatomy, Q5): a tap on
+   *  the row toggles its selection and never opens it (selectable rows);
+   *  a mute has no bulk verb, so its row does nothing */
+  selecting?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -266,12 +273,19 @@ defineExpose({
 </script>
 
 <template>
-  <!-- TABLE anatomy: every column, sortable via the header (A1). The
-       selected row wears the ONE shared list-activation style (the
-       test-selection law) with the row's own status accent -->
-  <tr
+  <!-- TABLE anatomy: every column, sortable via the header (A1), on the
+       primitive: TorListRow as="tr" (L30's letter; the hand tr retired,
+       openspec unify-defects-runs-anatomy D19), its default slot the
+       host's own cells. The selected row wears the ONE shared
+       list-activation style (the test-selection law) through the
+       primitive's `selected`, with the row's own status accent -->
+  <TorListRow
     v-if="mode === 'table'"
-    :class="{ on: current, 'tor-row-on': current, cursor }"
+    key="table"
+    as="tr"
+    class="reg-tr"
+    :class="{ on: current, cursor }"
+    :selected="current"
     :style="{ '--tor-row-accent': accentVar }"
     :data-row-id="row.id"
     :data-defect="row.defect ? row.id : undefined"
@@ -350,7 +364,7 @@ defineExpose({
         {{ primaryVerb }}
       </button>
     </td>
-  </tr>
+  </TorListRow>
 
   <!-- LIST anatomy (R5) on TorListRow (add-ui-page-anatomy task 2.B,
        D5; design 2): the primitive's two-line form, the tall variant
@@ -374,11 +388,13 @@ defineExpose({
        ride the primitive's root (the attribute fallthrough). -->
   <TorListRow
     v-else
+    key="list"
     class="reg-row"
     :class="{
       on: current,
       cursor,
       flat: (depth ?? 0) === 0,
+      child: (depth ?? 0) > 0,
       pick: (depth ?? 0) === 0 && selectable,
       bulkon: (depth ?? 0) === 0 && !!anySelected,
     }"
@@ -386,7 +402,7 @@ defineExpose({
     variant="tall"
     :lines="ROW_LINES"
     :style="{
-      paddingLeft: `${(depth ?? 0) * 30 + 8}px`,
+      '--tor-reg-depth': depth ?? 0,
       '--tor-row-accent': accentVar,
     }"
     role="treeitem"
@@ -449,12 +465,25 @@ defineExpose({
       >{{ kindChip }}</span>
     </template>
     <!-- LINE 1's facts (state · occurrences · last-seen · cases ·
-         category), the flexible member: it ellipsizes whole facts -->
+         category). M7 (unify-defects-runs-anatomy, the reference's
+         RunListRow rule: a minimum, then the wrap): the first two facts
+         are the group's unbreakable minimum; when line 1 cannot hold
+         them beside the status, id and kind chips, the WHOLE group
+         (with the sparkline) drops to its own line at the trailing
+         edge; the facts past the minimum wrap whole, never truncated -->
     <template #meta>
       <span class="facts tor-nums">
+        <span class="facts-min">
+          <span
+            v-for="(f, fi) in facts.slice(0, 2)"
+            :key="fi"
+            class="fact"
+            :class="f.drop ? `f-${f.drop}` : undefined"
+          >{{ f.text }}</span>
+        </span>
         <span
-          v-for="(f, fi) in facts"
-          :key="fi"
+          v-for="(f, fi) in facts.slice(2)"
+          :key="fi + 2"
           class="fact"
           :class="f.drop ? `f-${f.drop}` : undefined"
         >{{ f.text }}</span>
@@ -497,7 +526,7 @@ defineExpose({
         :title="titleAttr"
         :aria-label="rowAria"
         aria-keyshortcuts="Enter"
-        @click.stop="emit('open', row)"
+        @click.stop="selecting ? (selectable ? emit('toggle', row, !selected) : undefined) : emit('open', row)"
         @focus="emit('set-cursor', row.id)"
       />
     </template>
@@ -526,6 +555,15 @@ defineExpose({
 /* the j/k cursor: a quiet focus-adjacent mark (never a selection) */
 .reg tbody tr.cursor td {
   box-shadow: inset 0 0 0 1px var(--color-focus-ring);
+}
+/* the table row IS the primitive (D19): no rule of the host sets its
+ * height (L30's CSS arm: --tor-row-height is TorListRow's); the cells
+ * carry the row's padding */
+.reg-tr td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: middle;
+  white-space: nowrap;
 }
 .reg .dopen {
   display: flex;
@@ -606,6 +644,22 @@ defineExpose({
   user-select: none;
   outline: none;
 }
+/* THE TREE INDENT (R5): a child row (under a group) indents 30px per
+ * level over the row's inset, through a custom property the rule below
+ * reads (an inline padding could not answer a media query). D17
+ * (openspec unify-defects-runs-anatomy): at the COMPACT tier (640 and
+ * below) a child row's indent is 0 — the group row above says the
+ * group, and the 38px indent ate the title's width (M6); the narrow and
+ * wide tiers keep it. The primitive's class rides the selector so the
+ * rule outranks the primitive's compact padding by specificity */
+.tor-list-row.reg-row.child {
+  padding-left: calc(var(--tor-space-2) + var(--tor-reg-depth) * 30px);
+}
+@media (max-width: 640px) {
+  .tor-list-row.reg-row.child {
+    padding-left: var(--tor-space-2);
+  }
+}
 /* the facts and the title lift on hover and on the selected band */
 .reg-row:hover .fact,
 .reg-row.on .fact {
@@ -619,40 +673,72 @@ defineExpose({
   outline: 1px solid var(--color-focus-ring);
   outline-offset: -1px;
 }
-/* the facts: the flexible member of line 1, ellipsizing whole facts */
+/* M7 (unify-defects-runs-anatomy; the reference's RunListRow rule: a
+ * minimum, then the wrap): line 1 wraps WHOLE parts. The facts group
+ * is sized from its minimum (the first two facts, unbreakable) up to
+ * its whole width, dropping whole trailing facts it has no room for:
+ * when even the minimum cannot sit beside the status, id and kind
+ * chips, the group drops to its own line under line 1 (a third line
+ * is fine; a truncated fact is not). It rides the trailing edge with
+ * the sparkline (one cluster), on line 1 and on its own line */
+.reg-row :deep(.tor-list-row-line:has(> .tor-list-row-meta)) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
 .reg-row :deep(.tor-list-row-meta) {
   flex: 1 1 auto;
-  min-width: 0;
+  width: min-content;
+  min-width: min-content;
+  max-width: max-content;
+  margin-left: auto;
+  overflow: visible;
+}
+.reg-row :deep(.tor-list-row-counts) {
+  margin-left: 0;
 }
 /* THE BADGE CHIP (the owner's ask 1: "The ID is not a badge"): the
- * kind chip's own hairline anatomy at the licensed 2xs step (ids and
- * auxiliary chips), mono, nowrap — the chip can never break across
- * lines (the old raw-text id wrapped as "DFC-" / "77MWW3P"); the
- * full id rides the title attribute (the display law's twin) */
+ * kind chip's own hairline anatomy, mono, nowrap — the chip can never
+ * break across lines (the old raw-text id wrapped as "DFC-" /
+ * "77MWW3P"); the full id rides the title attribute (the display
+ * law's twin). THE SIZE IS THE FLOOR (unify-defects-runs-anatomy, Q1,
+ * M2): the registry carries no parity scale, so the id and kind chips
+ * read --tor-text-min, 12px at every tier */
 .idc {
   flex: none;
   padding: 0 5px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
   color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 1.4;
   white-space: nowrap;
 }
+/* ONE LINE of whole facts: the facts past the room the line leaves wrap
+ * onto a second line the box clips (max-height one line), so a fact
+ * leaves WHOLE, never ellipsized; the full set rides the row's tooltip.
+ * The group's own minimum is its first two facts (.facts-min) */
 .facts {
-  display: block;
-  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: min-content;
+  max-height: 1.3em;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);
   line-height: 1.3;
 }
+/* the minimum: the first two facts, one unbreakable run */
+.facts-min {
+  display: inline-flex;
+  flex: none;
+}
 .fact {
   display: inline;
 }
-.fact + .fact::before {
+.fact + .fact::before,
+.facts-min + .fact::before {
   content: '·';
   margin: 0 5px;
   color: var(--color-text-muted);
@@ -709,9 +795,17 @@ defineExpose({
  * reserving 22px plus its gap, so titles start at the 8px indent.
  * left matches the depth-0 inline padding (8px), where the icon slot
  * begins; grouped rows keep the reserved slot above */
+/* P0-1 (the UI review): the overlay's box is LINE 1's icon slot, never
+ * the whole row. The status part is its containing block (a flat row's
+ * line 1 begins at the 8px indent, where the icon slot begins), so the
+ * checkbox lands on the state icon it covers; centred on the ROW it
+ * landed on line 2, the title ("☐sertionError" on a phone) */
+.reg-row.flat :deep(.tor-list-row-status) {
+  position: relative;
+}
 .reg-row.flat .mark {
   position: absolute;
-  left: 8px;
+  left: 0;
   top: 0;
   width: 20px;
   height: 100%;
@@ -777,8 +871,14 @@ defineExpose({
  * from inside the title slot: its containing block is the row, the
  * primitive's positioned root). The box paints nothing; the global
  * focus ring draws around the row through tor-ring-inset. The
- * checkbox overlay (z-index 1) stays its own control above it */
-.dopen {
+ * checkbox overlay (z-index 1) stays its own control above it.
+ * SCOPED TO THE LIST ROW (openspec unify-defects-runs-anatomy, M9):
+ * unscoped, the rule caught the TABLE row's title button too, whose
+ * containing block is the page section, so every title piled at the
+ * page's top-left and the Title column read blank at every tier. The
+ * table row carries no .reg-row: its .dopen is a plain in-cell button
+ * (the .reg rules above) */
+.reg-row .dopen {
   position: absolute;
   inset: 0;
   border: 0;
@@ -787,23 +887,23 @@ defineExpose({
   font: inherit;
   cursor: pointer;
 }
-/* the M10 kind suffix chip: an AUXILIARY mark at the licensed 11px
- * step (the sweep's own license: ids and auxiliary chips), a quiet
- * hairline chip so a suggestion reads as its kind at a glance */
+/* the M10 kind suffix chip: an AUXILIARY mark at the content floor
+ * (the registry reads the app scale, Q1: no 11px step licenses it), a
+ * quiet hairline chip so a suggestion reads as its kind at a glance */
 .kind {
   flex: none;
   padding: 0 5px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
   color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
   line-height: 1.4;
   white-space: nowrap;
 }
 .ovr {
   flex: none;
   color: var(--color-intent-primary-text);
-  font-size: var(--tor-text-2xs);
+  font-size: var(--tor-text-min);
 }
 /* the fallback chip: the same placement laws the override chip
    follows (beside it in reading order), the muted intent — it is a
@@ -856,9 +956,9 @@ defineExpose({
   .reg-row :deep(.tor-list-row-line) {
     flex-wrap: nowrap;
   }
-  .facts {
-    font-size: var(--tor-text-2xs);
-  }
+  /* NO size step here (unify-defects-runs-anatomy, M2, P5): the facts
+   * read --tor-text-min at every tier; the compact rule that dropped
+   * .facts to the 11px step is gone */
   .reg-row :deep(.tor-list-row-title) {
     white-space: normal;
   }

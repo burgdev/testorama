@@ -20,6 +20,19 @@
  *             added here with a reason).
  *   m8      — no em-dashes in visible copy (period or colon).
  *
+ * THE REGISTRY'S SCALE (openspec unify-defects-runs-anatomy, Q1, the
+ * FX-4 scenario "the registry reads the app scale at every tier"): the
+ * registry's root (DefectsView.vue) carries NO .tor-type-v1 — the class
+ * was a copy of the report's head, not one of DESIGN.md's four parity
+ * roots — so the registry reads the app scale, where --tor-text-2xs
+ * equals --tor-text-min and the 11px step has nothing left to license.
+ * ITS per-use ledger reduces to the floor: no content rule under
+ * --tor-text-min — the registry's three files hold no --tor-text-2xs use
+ * and no raw size under 12px (REGISTRY below). The DETAIL's files (the
+ * tabs, the header, the compare surface) keep the per-use ledger: they
+ * are the registry's copies of the report's chrome, and their 2xs step
+ * reads 12 under the registry's root by the scale itself.
+ *
  * jsdom cannot lay out, so these are source scans over the SFC bytes
  * (the defectsFrameV3 / defectsHeaderFx precedent); the visual walk
  * at 1440/1180/980 belongs to the lane evidence.
@@ -56,6 +69,14 @@ function zoneFiles(): string[] {
 }
 
 const rel = (f: string) => f.slice(SRC.length + 1)
+
+/** THE REGISTRY's three files (Q1): the per-use ledger does not govern
+ *  them; the floor does (no --tor-text-2xs use, no raw size under 12) */
+const REGISTRY: readonly string[] = [
+  'views/DefectsView.vue',
+  'components/defects/RegistryLane.vue',
+  'components/defects/RegistryRow.vue',
+]
 
 /** strip comments (HTML + CSS block + JS line) so copy scans only see
  * code: text nodes, attribute values, selectors, declarations. */
@@ -167,17 +188,9 @@ const LEDGER: Record<string, [number, number]> = {
   'components/defects/overview/DefectsOverview.vue': [0, 0],
   'components/defects/PatternEditor.vue': [1, 0],
   'components/defects/pattern/ServerPreview.vue': [1, 0],
-  // NEVER-TOUCH file (FX-3 frame): carets aux + FX-3's own min badges;
-  // the M6 .reg th exception rides the uppercase gate below.
-  // fix-defect-list-ux ask 3: +2 min (the group-by rail's buttons +
-  // its label — controls are content). fix-audit-cluster-1 S-C6: the
-  // never-visible group-by dropdown fallback died with its .rl-group-caret
-  // aux glyph — aux 2→1
-  'components/defects/RegistryLane.vue': [0, 4],
-  // fix-defect-list-ux asks 1+2: +2 aux (.idc became the badge chip at
-  // the licensed 2xs id step; the compact tier's .facts steps down),
-  // +1 content (the facts line itself reads min)
-  'components/defects/RegistryRow.vue': [4, 2],
+  // RegistryLane + RegistryRow LEFT the per-use ledger (openspec
+  // unify-defects-runs-anatomy, Q1): the registry reads the app scale,
+  // and its law is the floor (REGISTRY above: no 2xs use at all)
   'components/defects/tabs/ActivityTab.vue': [2, 0],
   'components/defects/tabs/CasesTab.vue': [0, 1],
   // add-defect-typed-links: LinksTab replaces IssuesTab — 2 aux (the
@@ -251,9 +264,10 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
     )
   })
 
-  it('M7: the classification ledger matches every zone file exactly', () => {
+  it('M7: the classification ledger matches every zone file exactly (the registry\'s three files are the floor\'s, Q1)', () => {
     const drift: string[] = []
     for (const f of zoneFiles()) {
+      if (REGISTRY.includes(rel(f))) continue // the floor governs them (the test below)
       const text = readFileSync(f, 'utf8')
       const aux = (text.match(/var\(--tor-text-2xs\)/g) ?? []).length
       const content = (text.match(/var\(--tor-text-min\)/g) ?? []).length
@@ -278,6 +292,36 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
       if (!zoneFiles().some((f) => rel(f) === key)) drift.push(`${key}: ledger entry but no such file`)
     }
     expect(drift.join('\n')).toBe('')
+  })
+
+  it('the registry reads the app scale at every tier (unify-defects-runs-anatomy, Q1; P5\'s static clause)', () => {
+    // the root carries no parity scale: md reads 16, the chips 12
+    const view = readFileSync(join(SRC, 'views/DefectsView.vue'), 'utf8')
+    expect(view).not.toMatch(/class="[^"]*tor-type-v1/)
+    // no stylesheet of the zone renders under 12px at any tier: no raw
+    // size under the floor, no sub-floor token
+    for (const f of zoneFiles()) {
+      const code = stripComments(readFileSync(f, 'utf8'))
+      const raw = [...code.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => Number(m[1]))
+      expect(raw.filter((px) => px < 12), rel(f)).toEqual([])
+      expect(code, rel(f)).not.toContain('--tor-text-3xs')
+    }
+    // the registry's three files: the 11px step is gone from them (the
+    // floor is the only license; the compact rule on .facts is retired)
+    for (const r of REGISTRY) {
+      const code = stripComments(readFileSync(join(SRC, r), 'utf8'))
+      expect((code.match(/var\(--tor-text-2xs\)/g) ?? []).length, r).toBe(0)
+    }
+    // P5's static clause: no rule whose selector names .facts steps it
+    // to 2xs (the compact rule `@media (max-width: 640px) { .facts {
+    // font-size: var(--tor-text-2xs) } }` is retired; the regex reads
+    // nested blocks too, so a rule inside a media wall is seen)
+    const row = stripComments(readFileSync(join(SRC, 'components/defects/RegistryRow.vue'), 'utf8'))
+    const factsRules = [...row.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => m[1]!.split(/[\s,]+/).includes('.facts'))
+      .map((m) => m[2])
+    expect(factsRules.length).toBeGreaterThan(0)
+    for (const body of factsRules) expect(body).not.toContain('var(--tor-text-2xs)')
   })
 
   it('M7: the sweep-named content uses read the floor token (spot asserts)', () => {

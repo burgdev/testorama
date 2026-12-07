@@ -76,6 +76,12 @@ const props = defineProps<{
   mergedInto?: { id: string; title: string } | null
   /** the `r` key's counter: each bump focuses the rename input */
   renameHint: number
+  /** IN THE SHEET (below 1024; openspec unify-defects-runs-anatomy,
+   *  M11): the bar's "‹ Defects" is the ONE parent name, so the crumb
+   *  ("Defects / <state>") does not render, and Change state and Compare
+   *  ride the header's one more menu, so the action row is one line at
+   *  390 and at 360. At wide the crumb and the two wide forms stand */
+  sheet?: boolean
   /** the more menu's tracker picker feed (Create issue); [] = none */
   trackerNames: string[]
   /** the compare target picker's open state (the split caret's
@@ -433,6 +439,8 @@ const stateMenuEl = ref<HTMLDetailsElement | null>(null)
 const moreEl = ref<HTMLDetailsElement | null>(null)
 /** the Create-issue inline submenu inside the more menu */
 const issueSub = ref(false)
+/** M11: the sheet's Change state sub-toggle (the more menu's moves list) */
+const stateSub = ref(false)
 /** the path popover's roving focus: the menuitem list */
 const stateItemsEl = ref<HTMLElement | null>(null)
 
@@ -474,8 +482,16 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 </script>
 
 <template>
-  <header class="dhead">
-    <div class="dhead-toprow">
+  <header
+    class="dhead"
+    :class="{ 'in-sheet': sheet }"
+  >
+    <!-- M11: in the sheet the crumb row does not render (the bar's
+         "‹ Defects" is the one parent name, the pill's the state) -->
+    <div
+      v-if="!sheet"
+      class="dhead-toprow"
+    >
       <nav
         class="dhead-crumb"
         aria-label="Breadcrumb"
@@ -484,7 +500,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
           type="button"
           class="crumb-back"
           data-testid="crumb-defects"
-          title="Back to the registry (Esc)"
+          title="Back to Defects (Esc)"
           @click="emit('close')"
         >
           Defects
@@ -694,9 +710,10 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
         </span>
 
         <!-- the path popover: the lifecycle track + the allowed moves,
-             each with its consequence (§3.4) -->
+             each with its consequence (§3.4). M11: not in the sheet (the
+             moves ride the more menu there) -->
         <details
-          v-if="menuTransitions.length"
+          v-if="menuTransitions.length && !sheet"
           ref="stateMenuEl"
           class="dmenu state-menu"
           data-testid="change-state-menu"
@@ -760,7 +777,11 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
              links the defect's own compare surface, the caret opens the
              compare TARGET picker (Shift+C's surface, now visibly
              entered from the action row too) -->
-        <span class="compare-split">
+        <!-- M11: in the sheet Compare rides the more menu -->
+        <span
+          v-if="!sheet"
+          class="compare-split"
+        >
           <router-link
             class="btn ghost compare-link"
             :to="{ name: 'defect-compare', params: { ...projectParams(project), defectId: defect.id } }"
@@ -791,7 +812,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
           class="dmenu"
           data-testid="defect-more-menu"
           @focusout="onMenuFocusout(moreEl)"
-          @toggle="!($event.target as HTMLDetailsElement).open && (issueSub = false)"
+          @toggle="!($event.target as HTMLDetailsElement).open && ((issueSub = false), (stateSub = false))"
         >
           <summary
             class="btn ghost more-btn"
@@ -806,6 +827,47 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
             class="dmenu-list"
             @click="closeMenus"
           >
+            <!-- M11 (in the sheet): Change state as a sub-toggle listing
+                 the allowed moves, each firing `intent` as the wide
+                 popover's move does; Compare as the compare link -->
+            <template v-if="sheet && kind === 'defect'">
+              <button
+                v-if="menuTransitions.length"
+                class="btn ghost menu-item sub-toggle"
+                type="button"
+                data-testid="change-state-menu"
+                :aria-expanded="stateSub"
+                @click.stop="stateSub = !stateSub"
+              >
+                Change state <span
+                  class="caret"
+                  aria-hidden="true"
+                ><TorIcon
+                  name="chevron-right"
+                  :size="12"
+                /></span>
+              </button>
+              <template v-if="stateSub">
+                <button
+                  v-for="s in menuTransitions"
+                  :key="s"
+                  class="btn ghost menu-item sub-item"
+                  type="button"
+                  role="menuitem"
+                  :data-testid="`action-${s}`"
+                  :data-t2="menuTier(s) === 't2'"
+                  @click="emit('intent', s)"
+                >
+                  {{ verbFor(defect.state, s) }}
+                </button>
+              </template>
+              <router-link
+                class="btn ghost menu-item"
+                :to="{ name: 'defect-compare', params: { ...projectParams(project), defectId: defect.id } }"
+                data-testid="action-compare"
+                title="Compare occurrences across runs"
+              >Compare</router-link>
+            </template>
             <button
               class="btn ghost menu-item"
               type="button"
@@ -1261,6 +1323,29 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
  * 280px minimum pane (the FX review must) */
 .dmenu.state-menu {
   position: static;
+}
+/* P0-2 (the UI review): in the SHEET the header's one more menu is the
+ * home of Change state and Compare (M11), and its list must not hang off
+ * the viewport's left edge: anchored to its own 28px summary it spanned
+ * x-40 to 140 at 390, 360 and 820. There the menu is static too, so the
+ * action row is the anchor and the list opens from the row's left edge */
+.dhead.in-sheet details.dmenu {
+  position: static;
+}
+.dhead.in-sheet .dmenu-list {
+  right: auto;
+  left: 0;
+}
+/* THE FLOOR (the master's ruling of the fix round: the 44px touch floor
+ * is a law for every registry control): on a coarse pointer the header's
+ * verbs and its menu's items are 44 high, their own box the target */
+@media (pointer: coarse) {
+  .dhead .btn {
+    min-height: 44px;
+  }
+  .dhead .more-btn {
+    min-width: 44px;
+  }
 }
 .menu-btn {
   list-style: none;

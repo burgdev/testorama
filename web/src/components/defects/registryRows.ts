@@ -60,6 +60,16 @@ export type RegistryChip = 'open' | 'closed' | 'queue' | 'dismissed' | 'muted'
 /** canonical URL order for ?status= */
 export const REGISTRY_CHIPS: readonly RegistryChip[] = ['open', 'closed', 'queue', 'dismissed', 'muted']
 
+/** the lanes' words in the head's own grammar ("2 open · 1 suggested":
+ *  the count line's and the group rows') */
+export const CHIP_WORDS: Record<RegistryChip, string> = {
+  open: 'open',
+  closed: 'closed',
+  queue: 'suggested',
+  dismissed: 'dismissed',
+  muted: 'muted',
+}
+
 export const CHIP_LABELS: Record<RegistryChip, string> = {
   open: 'Open',
   closed: 'Closed',
@@ -104,6 +114,19 @@ export function defectBucket(state: string): 'open' | 'closed' {
   return CLOSED_DEFECT_STATES.includes(state) ? 'closed' : 'open'
 }
 
+/** THE ROW'S LANE (openspec unify-defects-runs-anatomy, D15): the one
+ *  chip that alone selects the row — the registry's lanes are the chips
+ *  (open and closed by the defect's state bucket; a live suggestion is
+ *  the Suggested lane, a dismissed one the Dismissed lane; a mute is
+ *  the Muted lane). The group rows' breakdown reads it ("2 open · 1
+ *  suggested"), and it IS the OR unit below: one truth for the badges,
+ *  the disabled law, the filtered list and the group meta */
+export function rowLane(row: UnifiedRow): RegistryChip {
+  if (row.kind === 'mute') return 'muted'
+  if (row.kind === 'queue') return row.suggestion!.state === 'dismissed' ? 'dismissed' : 'queue'
+  return defectBucket(row.defect!.state)
+}
+
 /** ONE chip ALONE (the OR unit, owner round 3 item 6 — the same
  *  predicate countForChip answers its whole-set count with): open and
  *  closed select their state-bucket DEFECT rows; queue and muted scope
@@ -111,22 +134,7 @@ export function defectBucket(state: string): 'open' | 'closed' {
  *  narrowing of the retired AND-composition is gone: a URL list ORs,
  *  it never narrows a kind by a state) */
 function matchesChipAlone(row: UnifiedRow, chip: RegistryChip): boolean {
-  switch (chip) {
-    case 'open':
-      return row.kind === 'defect' && defectBucket(row.defect!.state) === 'open'
-    case 'closed':
-      return row.kind === 'defect' && defectBucket(row.defect!.state) === 'closed'
-    case 'queue':
-      return row.kind === 'queue' && row.suggestion!.state !== 'dismissed'
-    case 'dismissed':
-      return row.kind === 'queue' && row.suggestion!.state === 'dismissed'
-    case 'muted':
-      return row.kind === 'mute'
-    default:
-      // unreachable while RegistryChip stays closed (TS pins the
-      // four values); an unknown chip can never select rows
-      return false
-  }
+  return rowLane(row) === chip
 }
 
 /** the honest match law (see the module doc): the set ORs — a row

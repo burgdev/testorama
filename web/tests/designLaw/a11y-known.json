@@ -4,12 +4,6 @@
   "key-defects-dark": [
     {
       "id": "label-content-name-mismatch",
-      "selector": "button[aria-label=\"Total (every row)\"]",
-      "owner": "S4",
-      "reason": "the registry's total toggle: visible text not contained in the aria-label (components/defects/ \u2014 S4's zone)"
-    },
-    {
-      "id": "label-content-name-mismatch",
       "selector": "li[data-row-id",
       "owner": "S4",
       "reason": "the registry's suggestion rows: visible text not contained in the row's accessible name (components/defects/ \u2014 S4's zone)"

@@ -444,6 +444,14 @@ view was; below 1024 it SHALL open the Overview in a
 accessible label "Defects overview", no second title: the Overview's own
 heading is the title) and SHALL leave the URL unchanged. The Overview
 SHALL NOT render stacked under the list in the same scroll at any tier.
+The pins that held the stack RETIRE BY NAME (the fix round, the code
+review's F2): `mobileDefectsLayout.spec.ts`'s "the defects page stacks at
+the narrow tier", `defectsCompactSheet.spec.ts`'s "with NOTHING selected
+the stacked OVERVIEW stays below the list", and the journey
+`mobileDefectsComments.e2e.ts`'s stacked-column, seam and
+overview-under-nav clauses; its replacement reads the same truths inside
+the sheet (the tab affordance, the separators, the plot's value labels,
+the tail clearing the scrollport).
 Inside the sheet a number SHALL set the chip it counts and close the
 sheet, a latest-defect row SHALL open that defect's sheet, and the
 "Show the table" verb SHALL NOT render below 1024.
@@ -472,7 +480,11 @@ then walk every source (the queue, the dismissed suggestions, the open
 defects, the closed defects, the mutes) whose `page.total` exceeds the
 rows it fetched, on the list endpoints' `offset`, one request per source
 in flight, under a token per load: a newer load (a search, a filter, a
-refresh, an unmount) SHALL drop the older walk's pages. A load whose
+refresh, an unmount) SHALL drop the older walk's pages. A live frame that
+fires while a load is in flight (its first pages or its walk) SHALL take
+no token (the fix round, the code review's F1): that load SHALL land as
+if no frame came, and the true-up SHALL run once after its landing, on the
+first pages only. A load whose
 inputs did not change (a refresh, a mutation's settle) SHALL hold the
 rendered rows until the walk settles and swap once; the live true-up
 SHALL fetch the first pages only and merge them through the new-items
@@ -503,6 +515,15 @@ note while its host passes `pageTotals` and no `walked` prop.
 
 - **THEN** the older walk's late pages are dropped, the list shows only
   the search's rows, and the count line reads the search's totals
+
+#### Scenario: a live frame during the walk
+
+- **WHEN** a `defect.created` frame fires while a page of the walk is in
+  flight, or while the very first pages are still loading
+
+- **THEN** every page still lands, the count line stops reading
+  "loading", and the true-up's first-page fetch runs once, after the
+  landing, with no offset request beyond the walk's own
 
 ### Requirement: The Group by control rides the quick slot and the URL
 
@@ -557,8 +578,10 @@ and the keyboard help SHALL ride that menu below 1024. The count line
 SHALL keep its breakdown and SHALL add "in N groups" under grouping. The
 sort trigger SHALL take the Test runs list's grammar (one control, "Sort:
 <key>", the direction arrow, a menu of keys and the direction pair). The
-filter placeholder SHALL read "Search defects: words, status==open,
-category==product" while its accessible label keeps the whole promise.
+filter placeholder SHALL read "Search: words, status==open" (one line
+that fits the field at 360, at 390 and in the 1440 split: the longer
+Cases-form line was cut there; the fix round, the UI review's P1) while
+its accessible label keeps the whole promise.
 
 #### Scenario: the head beside the reference
 
@@ -636,8 +659,14 @@ never leaves its cell.
 Every registry control SHALL read the control height and SHALL meet
 the 44px hit area on a coarse pointer: the status chips, the sort and
 Group by triggers, Category, Override, zen, help, the refresh, the
-select-all box, the bulk bar's buttons, the Overview's fact buttons
-and the Custom patterns toggle. A touch strip SHALL NOT clip its
+select-all box, the bulk bar's buttons, the Overview's fact buttons,
+the Custom patterns toggle and the group rows' toggle; the one menu's
+trigger SHALL stand 44 wide with its height kept (the head's row and the
+first row's budget hold); and below 1024 the detail sheet's own
+controls SHALL meet the same floor: the bar's back and pager verbs, the
+header's primary verb with its menu trigger and items, and a
+suggestion's triage verbs (the fix round, the master's ruling). A touch
+strip SHALL NOT clip its
 chips' hit areas. The registry row's facts SHALL keep a minimum of its
 first two facts and SHALL move whole to their own right-aligned line
 when they cannot fit beside the id and kind chips, never truncating; the

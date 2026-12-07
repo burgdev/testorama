@@ -909,6 +909,53 @@ describe('CustomPatternsSection (the plugin proposals group)', () => {
     document.body.innerHTML = ''
   })
 
+  it('at the compact tier the disclosure reads the chevron, the name and a count badge; the byline moves inside the opened body (unify-defects-runs-anatomy M17)', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('max-width: 640px') && !q.includes('min-width'),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }))
+    try {
+      // proposals wait: the badge reads their count in words (P2-5)
+      const w = await mountSection([row(), proposal(), second()])
+      const toggle = w.find('[data-testid="custom-patterns-toggle"]')
+      expect(toggle.classes()).toContain('tor-hit')
+      expect(toggle.find('.cps-byline').exists()).toBe(false)
+      expect(toggle.find('[data-testid="custom-patterns-badge"]').text()).toBe('2 plugin proposals')
+      expect(toggle.text()).toContain('Custom patterns')
+      // the byline reads inside the opened body
+      if (toggle.attributes('aria-expanded') !== 'true') await toggle.trigger('click')
+      await flushPromises()
+      expect(w.find('[data-testid="custom-patterns-byline"]').text()).toBe('1 pattern · 2 plugin proposals · they match before generated signatures')
+      w.unmount()
+      document.body.innerHTML = ''
+      // no proposal waits: the badge reads the patterns' count
+      const p = await mountSection([row(), row({ id: 'pat_02REF' })])
+      const badge = p.find('[data-testid="custom-patterns-badge"]')
+      expect(badge.text()).toBe('2')
+      expect(badge.attributes('aria-label')).toBe('2 patterns')
+      p.unmount()
+      document.body.innerHTML = ''
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('from 1024 the toggle keeps its byline and renders no badge; it reads the control height (M3)', async () => {
+    const w = await mountSection([row(), proposal()])
+    const toggle = w.find('[data-testid="custom-patterns-toggle"]')
+    expect(toggle.find('.cps-byline').exists()).toBe(true)
+    expect(toggle.find('[data-testid="custom-patterns-badge"]').exists()).toBe(false)
+    const raw = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'defects', 'CustomPatternsSection.vue'), 'utf8')
+    const at = raw.indexOf('.cps-toggle {')
+    expect(raw.slice(at, raw.indexOf('}', at))).toContain('min-height: var(--tor-control-h)')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
   it('the group\u2019s note states the guards in words (a proposal matches nothing; the fence; the audit row)', async () => {
     const w = await mountSection([proposal()])
     const note = w.find('[data-testid="plugin-proposals-note"]').text()

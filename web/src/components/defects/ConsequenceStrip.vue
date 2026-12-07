@@ -175,6 +175,14 @@ function onKeydown(e: KeyboardEvent) {
   cursor: pointer;
   white-space: nowrap;
 }
+/* THE FLOOR (the master's ruling of the fix round: the 44px touch floor is
+ * a law for every registry control): on a coarse pointer the strip's
+ * verbs are 44 high, their own box the target */
+@media (pointer: coarse) {
+  .btn {
+    min-height: 44px;
+  }
+}
 .btn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);

@@ -6,8 +6,9 @@
  *   - R1 the pane owns the header (rp-head grammar: crumb row, title
  *     block, ONE count line); the canvas h1 + 3-line subtitle are GONE
  *     (the explainer lives in the empty state + the ? sheet)
- *   - R2 flush panes (the report grid, no cards) + R4 .tor-type-v1 on
- *     the defects root (the report's type scale)
+ *   - R2 flush panes (the report grid, no cards); R4's .tor-type-v1 on
+ *     the defects root RETIRED (openspec unify-defects-runs-anatomy, Q1:
+ *     the registry reads the app scale)
  *   - R3 the px split model (the device pref `split.defects`; the legacy
  *     key `tor.defects.listWidth` is swept once at import,
  *     `prefs.ts:235`, and read by no product code)
@@ -225,16 +226,37 @@ async function mountDefects() {
   return wrapper
 }
 
-/** R7 + fix-defect-list-ux (the owner's ask 3: "The group by should
- *  be buttons if enough space"): the Group by control is the BUTTON
- *  RAIL (RegistryLane.vue:1434 to :1457, `registry-group-rail`, one
- *  `registry-group-<value>` button per option, aria-pressed on the
- *  active one). The audit's first fix cluster retired the dropdown
- *  fallback and its `registry-group-by` trigger (21f196f4, S-C6): there
- *  is nothing to open first, the option IS the control */
+/** R7 / D9 (openspec unify-defects-runs-anatomy): the Group by control
+ *  is ONE trigger in the filter bar's quick slot (`registry-group`,
+ *  reading "Group by: <value>") opening a menu whose items are
+ *  `registry-group-<value>` (menuitemradio). The menu teleports to
+ *  body: its items live in the document, outside the wrapper tree */
 async function pickGroup(w: Awaited<ReturnType<typeof mountDefects>>, value: string) {
-  await w.find(`[data-testid="registry-group-${value}"]`).trigger('click')
+  await w.find('[data-testid="registry-group"]').trigger('click')
   await flushPromises()
+  const item = document.querySelector(`[data-testid="registry-group-${value}"]`)
+  if (!(item instanceof HTMLElement)) throw new Error(`group item ${value} not open`)
+  item.click()
+  await flushPromises()
+  // the panel rides its 120ms exit fade (TorPopover's closeNow): a
+  // trigger click inside it is the engine's cancelled-exit retake, a
+  // path a host-driven close (the pick) leaves inconsistent — so a
+  // second pick waits the fade out
+  await new Promise((r) => setTimeout(r, 180))
+  await flushPromises()
+}
+
+/** D15: the group rows as "<label>: <count>" (the TorListRow group
+ *  row's title and meta slots) */
+function groupTexts(w: Awaited<ReturnType<typeof mountDefects>>): string[] {
+  return w
+    .findAll('[data-testid="registry-list"] > li[data-group]')
+    .map((g) => `${g.find('.ghead-label').text()}: ${g.find('.ghead-count').text()}`)
+}
+/** the query of the LAST router.replace (the URL the picks write) */
+function replacedQuery(): Record<string, string> {
+  const call = routerReplace.mock.calls.at(-1)?.[0] as { query?: Record<string, string> } | undefined
+  return call?.query ?? {}
 }
 
 /** jsdom: vue-test-utils cannot ASSIGN clientX onto its synthesized
@@ -315,7 +337,7 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
     w.unmount()
   })
 
-  it('a filtered MISS is never titled like an empty registry: "No matching rows" under a search, a filter, a category or the override toggle (P1-3)', async () => {
+  it('a filtered MISS is never titled like an empty registry: "No defects match this filter" with "Clear the filters" under a search, a filter, a category or the override toggle (P1-3; D20, openspec unify-defects-runs-anatomy)', async () => {
     mockApi({ open: [], closed: [], queue: [], mutes: [] })
     for (const query of [
       { q: 'card' },
@@ -327,8 +349,11 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
       const w = await mountDefects()
       const state = w.find('[data-testid="defect-lane-empty"]')
       expect(state.exists(), JSON.stringify(query)).toBe(true)
-      expect(state.find('.state-title').text(), JSON.stringify(query)).toBe('No matching rows')
-      expect(state.find('.state-hint').text()).toMatch(/^No rows match the (search|filter|filters)\.$/)
+      // one noun: the reference's title for every filtered miss (the old
+      // "No matching rows" / "No rows match <via>." retired)
+      expect(state.find('.state-title').text(), JSON.stringify(query)).toBe('No defects match this filter')
+      expect(state.find('.state-hint').exists(), JSON.stringify(query)).toBe(false)
+      expect(state.find('[data-testid="registry-clear-filters"]').text()).toBe('Clear the filters')
       w.unmount()
     }
     routeQuery.value = {}
@@ -384,7 +409,7 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
       // key registry
       const sheet = document.querySelector<HTMLElement>('[data-testid="keyboard-help"]')
       expect(sheet).not.toBeNull()
-      expect(sheet!.textContent).toContain('One registry: defects, triage suggestions and mutes')
+      expect(sheet!.textContent).toContain('One list: defects, triage suggestions and mutes') // D24: one noun
       // the c key documents itself (the generated rows are the
       // registered bindings' own labels)
       expect(sheet!.textContent).toContain('confirm the suggestion under the cursor')
@@ -396,12 +421,12 @@ describe('R1: the left pane head (the canvas h1 is gone)', () => {
   })
 })
 
-// ── R2 + R4: flush panes on the report grid, the report type scale ──────────
+// ── R2 + R4: flush panes on the report grid; the registry reads the app scale ──
 
-describe('R2/R4: flush panes + .tor-type-v1 (CSS-pinned: jsdom cannot lay out)', () => {
-  it('the root carries the report type scale and the report grid columns', async () => {
+describe('R2/R4: flush panes; no parity scale on the root (CSS-pinned: jsdom cannot lay out)', () => {
+  it('the root carries NO .tor-type-v1 (openspec unify-defects-runs-anatomy, Q1: the registry reads the app scale, md 16, the chips 12)', async () => {
     const w = await mountDefects()
-    expect(w.find('[data-testid="defect-list"]').classes()).toContain('tor-type-v1')
+    expect(w.find('[data-testid="defect-list"]').classes()).not.toContain('tor-type-v1')
     w.unmount()
   })
 
@@ -608,20 +633,23 @@ describe('R6: the report filter order (search → quick row → chips)', () => {
 // ── R7: Group by ─────────────────────────────────────────────────────────────
 
 describe('R7: Group by (default flat, one control per dimension)', () => {
-  it('the default is FLAT with the chips (the advisor Q3 ruling); the control reads None', async () => {
+  it('the default is FLAT with the chips (the advisor Q3 ruling); the control reads "Group by: None" and its menu marks None', async () => {
     const w = await mountDefects()
-    // the control is the rail (RegistryLane.vue:1434): the group names
-    // itself, and exactly ONE button is pressed, None (the rail stays
-    // the mode selector in flat mode too, :1427)
-    const rail = w.find('[data-testid="registry-group-rail"]')
-    expect(rail.attributes('aria-label')).toBe('Group the registry by')
-    const pressed = ['none', 'status', 'category', 'case'].filter(
-      (v) => rail.find(`[data-testid="registry-group-${v}"]`).attributes('aria-pressed') === 'true',
+    // D9: the control is ONE trigger in the quick slot (the rail and
+    // its session key are retired); the menu marks exactly one key
+    expect(w.find('[data-testid="registry-group-rail"]').exists()).toBe(false)
+    const ctl = w.find('[data-testid="registry-group"]')
+    expect(ctl.exists()).toBe(true)
+    expect(ctl.text()).toBe('Group by: None')
+    await ctl.trigger('click')
+    await flushPromises()
+    const checked = ['none', 'status', 'category', 'case'].filter(
+      (v) => document.querySelector(`[data-testid="registry-group-${v}"]`)?.getAttribute('aria-checked') === 'true',
     )
-    expect(pressed).toEqual(['none'])
+    expect(checked).toEqual(['none'])
     expect(w.find('[data-testid="registry-chips"]').exists()).toBe(true)
     // flat: every row is a root leaf, no group headers
-    expect(w.findAll('[data-testid="registry-list"] .group').length).toBe(0)
+    expect(w.findAll('[data-testid="registry-list"] > li[data-group]').length).toBe(0)
     w.unmount()
   })
 
@@ -631,18 +659,19 @@ describe('R7: Group by (default flat, one control per dimension)', () => {
     // one control per dimension: the chips are gone
     expect(w.find('[data-testid="registry-chips"]').exists()).toBe(false)
     // the lifecycle groups in order, with their counts
-    const groups = w.findAll('[data-testid="registry-list"] > li.group')
-    expect(groups.map((g) => g.text())).toEqual([
-      'Suggested(4)',
-      'New(1)',
-      'Open(1)',
-      'Verifying(1)',
-      'Closed(2)',
-      'Muted(2)',
+    const groups = w.findAll('[data-testid="registry-list"] > li[data-group]')
+    // one lane per status group: the pluralized count alone (D15)
+    expect(groups.map((g) => `${g.find('.ghead-label').text()}: ${g.find('.ghead-count').text()}`)).toEqual([
+      'Suggested: 4 defects',
+      'New: 1 defect',
+      'Open: 1 defect',
+      'Verifying: 1 defect',
+      'Closed: 2 defects',
+      'Muted: 2 defects',
     ])
     // expanded by default: Suggested + Open; the rest collapsed (the
     // state lives on the TREEITEM li — MUST 4 — not the button)
-    const groupItem = (key: string) => w.find(`li.group[data-group="${key}"]`)
+    const groupItem = (key: string) => w.find(`li[data-group="${key}"]`)
     expect(groupItem('suggested').attributes('aria-expanded')).toBe('true')
     expect(groupItem('open').attributes('aria-expanded')).toBe('true')
     expect(groupItem('verifying').attributes('aria-expanded')).toBe('false')
@@ -652,16 +681,21 @@ describe('R7: Group by (default flat, one control per dimension)', () => {
     // collapsing works
     await w.find('[data-testid="registry-group-row-suggested"]').trigger('click')
     expect(groupItem('suggested').attributes('aria-expanded')).toBe('false')
-    // the choice is remembered per project (the report's session law)
-    expect(sessionStorage.getItem('tor.defects.groupBy:p1')).toBe('status')
+    // the choice is the URL's (D9): ?group_by=status, replace-written;
+    // no session key holds it any more
+    expect(replacedQuery().group_by).toBe('status')
+    expect(sessionStorage.getItem('tor.defects.groupBy:p1')).toBeNull()
     w.unmount()
   })
 
   it('Category grouping: label-sorted groups; mutes are ROOT leaves, never "Unknown"', async () => {
     const w = await mountDefects()
     await pickGroup(w, 'category')
-    const groups = w.findAll('[data-testid="registry-list"] > li.group')
-    expect(groups.map((g) => g.text())).toEqual(['Assert(6)', 'Infra(1)', 'Product(2)'])
+    // D15: a category group MIXES lanes, so the count carries the lane
+    // breakdown in the head's own grammar
+    const groups = groupTexts(w)
+    expect(groups.map((t) => t.split(' · ')[0])).toEqual(['Assert: 6 defects', 'Infra: 1 defect', 'Product: 2 defects'])
+    expect(groups[0]!.split(' · ').slice(1)).toEqual(['2 open', '3 closed', '1 suggested'])
     // the mutes carry no category: flat leaves after the groups
     expect(w.find('[data-mute="mu-driven"]').exists()).toBe(true)
     // the parity law: no synthesized "Unknown" node anywhere
@@ -675,10 +709,10 @@ describe('R7: Group by (default flat, one control per dimension)', () => {
     // case-1 holds both the plain suggestion and the driven mute — the
     // label is the FIRST member's honest name (an id, when no row
     // carries a display name: never a guess)
-    const groupTexts = w.findAll('[data-testid="registry-list"] > li.group').map((g) => g.text())
-    expect(groupTexts).toContain('case-1(2)')
-    expect(groupTexts).toContain('case-9(1)')
-    expect(groupTexts).toContain('Flaky search(1)')
+    const texts = groupTexts(w)
+    expect(texts.some((t) => t.startsWith('case-1: 2 defects · 1 suggested · 1 muted'))).toBe(true)
+    expect(texts).toContain('case-9: 1 defect')
+    expect(texts).toContain('Flaky search: 1 defect')
     // every defect is a root leaf (defect list rows carry no case ids)
     for (const id of ['d-new', 'd-known', 'd-fixed', 'd-verified', 'd-invalid']) {
       expect(w.find(`[data-defect="${id}"]`).exists()).toBe(true)
@@ -687,12 +721,14 @@ describe('R7: Group by (default flat, one control per dimension)', () => {
     w.unmount()
   })
 
-  it('back to None restores the chips and the flat list', async () => {
+  it('back to None restores the chips and the flat list, and drops the key from the URL', async () => {
     const w = await mountDefects()
     await pickGroup(w, 'status')
     await pickGroup(w, 'none')
+    expect(replacedQuery().group_by).toBeUndefined()
+    expect(w.find('[data-testid="registry-group"]').text()).toBe('Group by: None')
     expect(w.find('[data-testid="registry-chips"]').exists()).toBe(true)
-    expect(w.findAll('[data-testid="registry-list"] > li.group').length).toBe(0)
+    expect(w.findAll('[data-testid="registry-list"] > li[data-group]').length).toBe(0)
     expect(w.findAll('[data-testid="registry-list"] [data-glyph]').length).toBe(11)
     w.unmount()
   })
@@ -747,10 +783,13 @@ describe("R5/R13: the two-line row anatomy (fix-defect-list-ux: the owner's asks
     expect(compactAt).toBeGreaterThan(0)
     expect(css.slice(0, compactAt)).not.toContain('-webkit-line-clamp')
     expect(css.slice(compactAt)).toContain('-webkit-line-clamp: 2')
-    // the facts are line 1's flexible element (min-width: 0) through
-    // the host's :deep on the primitive's meta part: nothing else
-    // claims a minimum width
-    expect(css).toMatch(/\.reg-row :deep\(\.tor-list-row-meta\) \{[^}]*flex: 1 1 auto;\n {2}min-width: 0;/s)
+    // the facts are line 1's flexible element through the host's :deep
+    // on the primitive's meta part; M7 (unify-defects-runs-anatomy, the
+    // reference's minimum-then-wrap) gives it ONE minimum, its first two
+    // facts (min-content of the unbreakable .facts-min), and line 1 wraps
+    // whole parts: nothing else claims a minimum width
+    expect(css).toMatch(/\.reg-row :deep\(\.tor-list-row-meta\) \{[^}]*flex: 1 1 auto;\n {2}width: min-content;\n {2}min-width: min-content;/s)
+    expect(css).toMatch(/\.reg-row :deep\(\.tor-list-row-line:has\(> \.tor-list-row-meta\)\) \{[^}]*flex-wrap: wrap;/s)
     expect(css).not.toContain('min-width: 40px')
     // the selected row wears the ONE shared list-activation class
     // through the primitive's `selected` prop (the owner's ask 2: the
@@ -959,13 +998,12 @@ describe('R7 fix round: an active chip never goes invisible under Status groupin
     expect(note.exists()).toBe(true)
     expect(note.text()).toContain('Filtered: open.')
     // the filtering is real: only the New + Open groups' rows remain
-    expect(w.findAll('[data-testid="registry-list"] > li.group').map((g) => g.text()))
-      .toEqual(['New(1)', 'Open(1)'])
+    expect(groupTexts(w)).toEqual(['New: 1 defect', 'Open: 1 defect'])
     // Clear is the visible way out: the note goes, every group returns
     await w.find('[data-testid="registry-filter-clear"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="registry-filter-note"]').exists()).toBe(false)
-    expect(w.findAll('[data-testid="registry-list"] > li.group').length).toBe(6)
+    expect(w.findAll('[data-testid="registry-list"] > li[data-group]').length).toBe(6)
     const call = routerReplace.mock.calls.at(-1)![0] as { query: Record<string, string> }
     expect(call.query.status).toBeUndefined()
     w.unmount()
@@ -973,9 +1011,8 @@ describe('R7 fix round: an active chip never goes invisible under Status groupin
 
   it('a ?status= deep link into a Status-grouped session shows the note on arrival', async () => {
     // the deep-link case clearing-on-entry can never cover: the URL
-    // carries the filter AND the session carries the grouping
-    routeQuery.value = { status: 'open' }
-    sessionStorage.setItem('tor.defects.groupBy:p1', 'status')
+    // carries the filter AND the URL carries the grouping (D9)
+    routeQuery.value = { status: 'open', group_by: 'status' }
     const w = await mountDefects()
     const note = w.find('[data-testid="registry-filter-note"]')
     expect(note.exists()).toBe(true)
@@ -1007,7 +1044,7 @@ describe('R7 fix round: the tree ARIA structure (MUST 4)', () => {
     await pickGroup(w, 'status')
     // the GROUP treeitem: aria-level 1 and aria-expanded ON THE li —
     // never on the inner button (the activation target only)
-    const group = w.find('li.group[data-group="suggested"]')
+    const group = w.find('li[data-group="suggested"]')
     expect(group.attributes('role')).toBe('treeitem')
     expect(group.attributes('aria-level')).toBe('1')
     expect(group.attributes('aria-expanded')).toBe('true')
@@ -1016,7 +1053,7 @@ describe('R7 fix round: the tree ARIA structure (MUST 4)', () => {
     // a row UNDER a group renders at level 2 (depth 1)
     expect(w.find('[data-suggestion="sug-plain"]').attributes('aria-level')).toBe('2')
     // a collapsed group exposes aria-expanded="false" (not absence)
-    expect(w.find('li.group[data-group="verifying"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('li[data-group="verifying"]').attributes('aria-expanded')).toBe('false')
     w.unmount()
   })
 
@@ -1049,7 +1086,7 @@ describe('the review leftovers: j/k roving focus (verified BROKEN, now fixed)', 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }))
     await nextTick()
     await nextTick()
-    const verifying = w.find('li.group[data-group="verifying"]')
+    const verifying = w.find('li[data-group="verifying"]')
     expect(verifying.attributes('aria-expanded')).toBe('true')
     expect(document.activeElement).toBe(w.find('[data-defect="d-fixed"] .dopen').element)
     w.unmount()
@@ -1066,7 +1103,7 @@ describe('the review leftovers: j/k roving focus (verified BROKEN, now fixed)', 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k' }))
     await nextTick()
     expect(document.activeElement).toBe(w.find('[data-defect="d-known"] .dopen').element)
-    expect(w.find('li.group[data-group="open"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('li[data-group="open"]').attributes('aria-expanded')).toBe('true')
     w.unmount()
   })
 })
@@ -1109,25 +1146,25 @@ describe('the review leftovers: a stale quick filter keeps a visible way out', (
 
 describe('the cheap minors (folded)', () => {
   it('groups landing AFTER mount follow the default-expansion law (the reload path)', async () => {
-    // the session remembers Status grouping; the feeds land after
-    // mount — the Suggested + Open defaults must still apply
-    sessionStorage.setItem('tor.defects.groupBy:p1', 'status')
+    // the URL names Status grouping; the feeds land after mount —
+    // the Suggested + Open defaults must still apply
+    routeQuery.value = { group_by: 'status' }
     const w = await mountDefects()
     await flushPromises()
     await nextTick()
-    expect(w.find('li.group[data-group="suggested"]').attributes('aria-expanded')).toBe('true')
-    expect(w.find('li.group[data-group="open"]').attributes('aria-expanded')).toBe('true')
-    expect(w.find('li.group[data-group="verifying"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('li[data-group="suggested"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('li[data-group="open"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('li[data-group="verifying"]').attributes('aria-expanded')).toBe('false')
     w.unmount()
   })
 
   it('a user collapse survives a data reload; a group returning stays collapsed', async () => {
-    sessionStorage.setItem('tor.defects.groupBy:p1', 'status')
+    routeQuery.value = { group_by: 'status' }
     const w = await mountDefects()
     await flushPromises()
     // collapse Suggested by hand
     await w.find('[data-testid="registry-group-row-suggested"]').trigger('click')
-    expect(w.find('li.group[data-group="suggested"]').attributes('aria-expanded')).toBe('false')
+    expect(w.find('li[data-group="suggested"]').attributes('aria-expanded')).toBe('false')
     // a search fires a reload; 'expected' keeps the two fingerprint
     // suggestions (the Suggested group returns with 2 rows)
     vi.useFakeTimers()
@@ -1138,9 +1175,9 @@ describe('the cheap minors (folded)', () => {
     await flushPromises()
     vi.useRealTimers()
     await nextTick()
-    const suggested = w.find('li.group[data-group="suggested"]')
+    const suggested = w.find('li[data-group="suggested"]')
     expect(suggested.exists()).toBe(true)
-    expect(suggested.text()).toContain('(2)')
+    expect(suggested.find('.ghead-count').text()).toBe('2 defects')
     expect(suggested.attributes('aria-expanded')).toBe('false') // held
     w.unmount()
   })

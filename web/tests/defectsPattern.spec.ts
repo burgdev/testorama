@@ -606,7 +606,7 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
     expect(err.text()).toContain('An active pattern with this exact pair already exists')
     // the display id, never the raw ULID, never the old frame
     expect(err.text()).toContain('CPT-TESTOTH')
-    expect(err.text()).toContain('registry\u2019s Custom patterns section')
+    expect(err.text()).toContain('Custom patterns section of Defects') // D24: one noun (openspec unify-defects-runs-anatomy)
     expect(err.text()).not.toContain('cpt_01TESTTESTTESTTESTOTH')
     expect(err.text()).not.toContain('Server check failed')
     wrapper.unmount()

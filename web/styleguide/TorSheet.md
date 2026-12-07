@@ -22,7 +22,7 @@ dialog for exactly this contract — the sheet carries it too, since
 | Prop | Type | Default | Meaning |
 |---|---|---|---|
 | `open` | `boolean` | required | the URL-derived show — the host owns it (controlled) |
-| `title` | `string` | required | the header's title (the selected thing's name) |
+| `title` | `string` | none | the header's title (the selected thing's name); withheld, the bar carries the back and the actions only, the actions keeping their place at the right (`label` still names the dialog): a payload with its own heading (the defect sheet's h2) never says its title twice |
 | `label` | `string` | `'Details'` | the dialog's accessible name |
 | `backLabel` | `string` | `'Back'` | the back affordance's label |
 | `placement` | `'right' \| 'bottom'` | `'right'` | the master-detail posture / the menu sheet |
@@ -32,6 +32,23 @@ dialog for exactly this contract — the sheet carries it too, since
 | `height` | `string` | `'auto'` | the bottom placement's height |
 | `dirty` | `() => boolean` | — | declare unsaved input — the §7.3 guard (the `TorDialog` contract); read LIVE (the host may swap or drop it while the sheet is open) |
 | `dirtyLabel` | `string` | `'Discard changes?'` | the ask's wording — NAME what is lost (`'Discard the unsaved note?'`); the default is the fallback |
+
+## A sheet without a title
+
+`title` is the host's to give (openspec unify-defects-runs-anatomy, so
+the defect sheet never says its title twice). Given, the bar reads
+`‹ Back · title · actions` as today. Withheld, no `.tor-sheet-title`
+renders: the bar carries the back ("‹ Defects") and the slotted actions
+only, the actions keeping their place at the bar's right, and the
+dialog's accessible name is still the `label`. Give the payload its own
+heading (an `h2` at the content floor or above) when you withhold the
+title: a sheet always has exactly one.
+
+## The floor on a touch screen
+
+On a coarse pointer the bar's back and the close wear `.tor-hit` (a
+44px band), and the bottom placement's close stands 44 wide; the back
+is as wide as its words.
 
 Emits `close` (every close path — Back, Esc, the backdrop, the
 `← Back` button; a dirty sheet asks first instead), `discard` (the

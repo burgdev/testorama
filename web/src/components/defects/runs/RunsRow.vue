@@ -91,6 +91,7 @@ export function hasRowDisclosure(r: RunsRowData): boolean {
 
 <script setup lang="ts">
 import { PreactIsland } from '@/lib/preactIsland'
+import type { TorListRowSlot } from '@/components/ui/TorListRow.vue'
 import { TreeItemIcon } from '@allurereport/web-components/core'
 import { humanDuration, runNameTail} from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
@@ -98,6 +99,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 
 import { shortId } from '@/lib/entityId'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorListRow from '@/components/ui/TorListRow.vue'
 import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import CompareButton from '@/components/report/compare/CompareButton.vue'
 
@@ -155,6 +157,19 @@ function matchTitle(state: RunsRowData['matchState']): string {
   }
 }
 
+/** THE ROW'S RECIPE (openspec unify-defects-runs-anatomy, D25): the row
+ *  is a TorListRow whose one line reads, in visual order: the compare
+ *  verb LEADING the row (the actions slot: M6's first cell, before the
+ *  status), the 26px disclosure gutter and the shape-coded status icon
+ *  (the status slot), the result link with the name and the match badge
+ *  beside it (the title slot), the run and branch facts (the meta slot,
+ *  under By test name) and the retry toggle with the duration (the
+ *  counts slot). The id slot stays EMPTY: the res_ id lives in the
+ *  expanded panel, never at list level (fix-ui-polish item 2). The
+ *  treeitem's marks ride the primitive's root through the attribute
+ *  fallthrough */
+const ROW_LINES: readonly (readonly TorListRowSlot[])[] = [['actions', 'status', 'title', 'meta', 'counts']]
+
 /** the row's disclosure/aria label (the run context under By test name,
  *  the case's full name under By test run) */
 function rowLabel(r: RunsRowData): string {
@@ -183,8 +198,15 @@ function statusWord(r: RunsRowData): string {
          tree's keys (Enter follows the result link); the expanded
          panel's content below keeps its natural tab stops (it is
          disclosure content, not tree structure) -->
-    <div
+    <!-- D25 (openspec unify-defects-runs-anatomy): the row strip IS a
+         TorListRow (L30's letter; the hand div.r-row retired) whose root
+         carries the treeitem's marks; its one line reads through the
+         primitive's slots in ROW_LINES' order. The controls are SIBLINGS
+         of the result link (the M8 nesting law: each slot is its own
+         part) -->
+    <TorListRow
       class="r-row tor-ring-inset"
+      :lines="ROW_LINES"
       role="treeitem"
       :aria-expanded="hasRowDisclosure(row) ? expanded : undefined"
       :aria-level="2"
@@ -199,68 +221,65 @@ function statusWord(r: RunsRowData): string {
            cannot be built keeps its reason on the muted glyph. The
            'vs' text is gone. The cell ALWAYS renders (fixed column,
            every row's cluster starts at the same x — the gutter law). -->
-      <span class="r-cmpcell">
-        <CompareButton
-          v-if="row.vs"
-          :to="row.vs"
-          label="Compare with this occurrence"
+      <template #actions>
+        <span class="r-cmpcell">
+          <CompareButton
+            v-if="row.vs"
+            :to="row.vs"
+            label="Compare with this occurrence"
+            tabindex="-1"
+            :data-testid="`runs-compare-${row.resultId}`"
+          />
+          <CompareButton
+            v-else-if="row.baseline"
+            base
+            :data-testid="`runs-compare-base-${row.resultId}`"
+          />
+          <CompareButton
+            v-else-if="row.showVs"
+            :unavailable="row.vsReason"
+            :data-testid="`runs-compare-dead-${row.resultId}`"
+          />
+        </span>
+      </template>
+      <template #status>
+        <!-- opus 2.2: the 26px chevron gutter ALWAYS renders — a spacer
+             when the row has nothing to disclose, so every row's cluster
+             starts at the same x -->
+        <button
+          v-if="hasRowDisclosure(row)"
+          class="r-expand tor-ring-inset"
+          type="button"
           tabindex="-1"
-          :data-testid="`runs-compare-${row.resultId}`"
-        />
-        <CompareButton
-          v-else-if="row.baseline"
-          base
-          :data-testid="`runs-compare-base-${row.resultId}`"
-        />
-        <CompareButton
-          v-else-if="row.showVs"
-          :unavailable="row.vsReason"
-          :data-testid="`runs-compare-dead-${row.resultId}`"
-        />
-      </span>
-      <!-- opus 2.2: the 26px chevron gutter ALWAYS renders — a spacer
-           when the row has nothing to disclose, so every row's cluster
-           starts at the same x -->
-      <button
-        v-if="hasRowDisclosure(row)"
-        class="r-expand tor-ring-inset"
-        type="button"
-        tabindex="-1"
-        :aria-expanded="expanded"
-        :aria-controls="`runs-row-doc-${row.resultId}`"
-        :data-testid="`runs-expand-${row.resultId}`"
-        :title="
-          expanded
-            ? `Hide ${rowLabel(row)}'s attempts and failure`
-            : `Show ${rowLabel(row)}'s attempts and failure`
-        "
-        :aria-label="
-          expanded
-            ? `Hide the attempts and failure of ${rowLabel(row)}`
-            : `Show the attempts and failure of ${rowLabel(row)}`
-        "
-        @click="emit('toggle')"
-      >
+          :aria-expanded="expanded"
+          :aria-controls="`runs-row-doc-${row.resultId}`"
+          :data-testid="`runs-expand-${row.resultId}`"
+          :title="
+            expanded
+              ? `Hide ${rowLabel(row)}'s attempts and failure`
+              : `Show ${rowLabel(row)}'s attempts and failure`
+          "
+          :aria-label="
+            expanded
+              ? `Hide the attempts and failure of ${rowLabel(row)}`
+              : `Show the attempts and failure of ${rowLabel(row)}`
+          "
+          @click="emit('toggle')"
+        >
+          <span
+            class="r-caret"
+            :class="{ open: expanded }"
+            aria-hidden="true"
+          ><TorIcon
+            name="chevron-down"
+            :size="12"
+          /></span>
+        </button>
         <span
-          class="r-caret"
-          :class="{ open: expanded }"
+          v-else
+          class="r-expand r-gutsp tor-ring-inset"
           aria-hidden="true"
-        ><TorIcon
-          name="chevron-down"
-          :size="12"
-        /></span>
-      </button>
-      <span
-        v-else
-        class="r-expand r-gutsp tor-ring-inset"
-        aria-hidden="true"
-      />
-      <router-link
-        class="r-main tor-ring-inset"
-        tabindex="-1"
-        :to="resultReportPath(project, row.testrunId, row.resultId, projectParams(project).spaceId)"
-        :title="`open ${primaryLabel(row)} (${row.resultId}) in its run report`"
-      >
+        />
         <!-- fix-ui-polish item 1: the status icon is SHAPE-coded; the
              word rides the wrapper's title/aria-label (status never
              color-alone), no visible word in the row -->
@@ -273,107 +292,122 @@ function statusWord(r: RunsRowData): string {
           :comp="TreeItemIcon"
           :island-props="{ status: row.status || 'unknown' }"
         /></span>
-        <!-- the context label: under By test run the test's FULL NAME
-             (owner item 2, the res_ id rides the expanded panel);
-             under By test name the case IS the group — the row's label
-             becomes its RUN identity (mono short id + tail), with the
-             BRANCH chip leading the run's chips (item 4). opus 2.5:
-             names read text-primary; teal + underline only on hover -->
-        <template v-if="groupBy === 'tests'">
+      </template>
+      <template #title>
+        <router-link
+          class="r-main tor-ring-inset"
+          tabindex="-1"
+          :to="resultReportPath(project, row.testrunId, row.resultId, projectParams(project).spaceId)"
+          :title="`open ${primaryLabel(row)} (${row.resultId}) in its run report`"
+        >
+          <!-- the context label: under By test run the test's FULL NAME
+               (owner item 2, the res_ id rides the expanded panel);
+               under By test name the case IS the group — the row's label
+               becomes its RUN identity (mono short id + tail). opus 2.5:
+               names read text-primary; teal + underline only on hover -->
+          <template v-if="groupBy === 'tests'">
+            <span
+              class="r-runctx tor-mono"
+              :title="row.testrunId"
+            >{{ shortId('run', row.testrunId) }}</span>
+            <span
+              class="r-case"
+              :title="row.runTitle"
+            >{{ runNameTail(row.runTitle) ?? row.runTitle }}</span>
+          </template>
           <span
-            class="r-runctx tor-mono"
-            :title="row.testrunId"
-          >{{ shortId('run', row.testrunId) }}</span>
-          <span
+            v-else
             class="r-case"
-            :title="row.runTitle"
-          >{{ runNameTail(row.runTitle) ?? row.runTitle }}</span>
+          >{{ primaryLabel(row) }}</span>
           <span
-            v-if="row.branch"
-            class="r-branch"
-            :title="`branch ${row.branch}`"
-          >{{ row.branch }}</span>
-        </template>
+            v-if="row.messageFirstLine"
+            class="r-msg tor-mono"
+            :title="row.messageFirstLine"
+          >{{ row.messageFirstLine }}</span>
+          <span
+            v-if="row.bodyDiffers"
+            class="r-changed"
+            title="This failure's body differs from the subject's first occurrence"
+          >changed</span>
+          <!-- fix-ui-polish item 3: 'attached' is the confirm's own
+               feedback — the ACCENT family, never the amber diff mark -->
+          <span
+            v-if="attached"
+            class="r-attached"
+            data-testid="runs-row-attached"
+            title="Just attached by the confirm you ran"
+          >attached</span>
+          <!-- the fixed right cluster, part 1: the NON-interactive marks
+               stay inside the anchor (the whole row navigates); the
+               interactive tail (retry button, vs link) renders at row
+               level as SIBLINGS — the M8 nesting law holds -->
+          <span
+            v-if="subjectKind === 'mute' && row.matchState === 'matched'"
+            class="r-match muted"
+            :data-testid="`runs-match-${row.resultId}`"
+            title="This failure is muted: recorded, but it does not fail the verdict"
+          ><TorIcon
+            name="bell-off"
+            :size="12"
+          />muted</span>
+          <!-- FIX-ROUND RULING (opus review P1-1, DESIGN §2e): the match
+               mark is a TARGET (the failure hit the signature); `dot` was
+               the defect-open SOURCE leaking (glyphLaw 8 pins by source) -->
+          <span
+            v-else
+            class="r-match"
+            :class="row.matchState"
+            :data-testid="`runs-match-${row.resultId}`"
+            :title="matchTitle(row.matchState)"
+          ><TorIcon
+            v-if="row.matchState !== 'ran'"
+            :name="row.matchState === 'matched' ? 'target' : row.matchState === 'skipped' ? 'minus-bare' : 'check'"
+            :size="12"
+          />{{ row.matchState === 'matched' ? 'match' : row.matchState === 'ran' ? 'no match' : row.matchState === 'skipped' ? 'skipped' : 'passed' }}</span>
+        </router-link>
+      </template>
+      <!-- D25: the run and branch facts (under By test name: the BRANCH
+           chip leads the run's CHOSEN property chips, owner round 3 item 8;
+           under By test run the name alone is the title) -->
+      <template
+        v-if="groupBy === 'tests'"
+        #meta
+      >
         <span
-          v-else
-          class="r-case"
-        >{{ primaryLabel(row) }}</span>
-        <!-- owner round 3, item 8 under the tests grouping: the row's
-             run's CHOSEN property chips (the history row grammar),
-             AFTER the branch chip (item 4) -->
+          v-if="row.branch"
+          class="r-branch"
+          :title="`branch ${row.branch}`"
+        >{{ row.branch }}</span>
         <span
-          v-for="[k, v] in groupBy === 'tests' ? row.rowProps : []"
+          v-for="[k, v] in row.rowProps"
           :key="`p-${k}`"
           class="r-prop"
           :title="`${k} = ${v}`"
         >{{ k }}={{ v }}</span>
-        <span
-          v-if="row.messageFirstLine"
-          class="r-msg tor-mono"
-          :title="row.messageFirstLine"
-        >{{ row.messageFirstLine }}</span>
-        <span
-          v-if="row.bodyDiffers"
-          class="r-changed"
-          title="This failure's body differs from the subject's first occurrence"
-        >changed</span>
-        <!-- fix-ui-polish item 3: 'attached' is the confirm's own
-             feedback — the ACCENT family, never the amber diff mark -->
-        <span
-          v-if="attached"
-          class="r-attached"
-          data-testid="runs-row-attached"
-          title="Just attached by the confirm you ran"
-        >attached</span>
-        <!-- the fixed right cluster, part 1: the NON-interactive marks
-             stay inside the anchor (the whole row navigates); the
-             interactive tail (retry button, vs link) renders at row
-             level as SIBLINGS — the M8 nesting law holds -->
-        <span
-          v-if="subjectKind === 'mute' && row.matchState === 'matched'"
-          class="r-match muted"
-          :data-testid="`runs-match-${row.resultId}`"
-          title="This failure is muted: recorded, but it does not fail the verdict"
-        ><TorIcon
-          name="bell-off"
-          :size="12"
-        />muted</span>
-        <!-- FIX-ROUND RULING (opus review P1-1, DESIGN §2e): the match
-             mark is a TARGET (the failure hit the signature); `dot` was
-             the defect-open SOURCE leaking (glyphLaw 8 pins by source) -->
-        <span
-          v-else
-          class="r-match"
-          :class="row.matchState"
-          :data-testid="`runs-match-${row.resultId}`"
-          :title="matchTitle(row.matchState)"
-        ><TorIcon
-          v-if="row.matchState !== 'ran'"
-          :name="row.matchState === 'matched' ? 'target' : row.matchState === 'skipped' ? 'minus-bare' : 'check'"
-          :size="12"
-        />{{ row.matchState === 'matched' ? 'match' : row.matchState === 'ran' ? 'no match' : row.matchState === 'skipped' ? 'skipped' : 'passed' }}</span>
-      </router-link>
-      <!-- opus 2.1, the cluster's interactive tail: SIBLINGS of the row
-           anchor (never nested links), fixed order [retry][duration
-           7ch][vs slot] so every row scans one vertical line -->
-      <button
-        v-if="row.retries > 0"
-        class="r-retrycount"
-        type="button"
-        tabindex="-1"
-        :aria-expanded="expanded"
-        :aria-controls="`runs-row-doc-${row.resultId}`"
-        :data-testid="`runs-retry-${row.resultId}`"
-        :title="`${row.retries + 1} attempts in this run: ${row.retries} retried before the latest. Show every attempt.`"
-        @click="emit('toggle')"
-      >
-        <TorIcon
-          name="refresh"
-          :size="12"
-        />{{ row.retries }}
-      </button>
-      <span class="r-dur tor-nums">{{ humanDuration(row.durationMs) }}</span>
-    </div>
+      </template>
+      <template #counts>
+        <!-- opus 2.1, the cluster's interactive tail: SIBLINGS of the row
+             anchor (never nested links), fixed order [retry][duration
+             7ch][vs slot] so every row scans one vertical line -->
+        <button
+          v-if="row.retries > 0"
+          class="r-retrycount"
+          type="button"
+          tabindex="-1"
+          :aria-expanded="expanded"
+          :aria-controls="`runs-row-doc-${row.resultId}`"
+          :data-testid="`runs-retry-${row.resultId}`"
+          :title="`${row.retries + 1} attempts in this run: ${row.retries} retried before the latest. Show every attempt.`"
+          @click="emit('toggle')"
+        >
+          <TorIcon
+            name="refresh"
+            :size="12"
+          />{{ row.retries }}
+        </button>
+        <span class="r-dur tor-nums">{{ humanDuration(row.durationMs) }}</span>
+      </template>
+    </TorListRow>
     <!-- the row's collapsible: the result id (fix-ui-polish item 2:
          the res_ id lives HERE, never at list level), the attempt list
          (when retried) + the failure through the report's ONE error
@@ -396,41 +430,49 @@ function statusWord(r: RunsRowData): string {
         :data-testid="`runs-attempts-${row.resultId}`"
         :aria-label="`Attempts of ${primaryLabel(row)} in this run`"
       >
-        <li
+        <!-- D25: nor is a row's disclosure list exempt by the law's
+             letter: each attempt is a TorListRow (as="li") inside the
+             ul, its link the whole row (the test id stays on the list) -->
+        <TorListRow
           v-for="a in row.attempts"
           :key="a.resultId"
+          as="li"
+          class="r-attrow"
+          :lines="[['title']]"
         >
-          <router-link
-            class="r-attempt tor-ring-inset"
-            :to="resultReportPath(project, row.testrunId, a.resultId, projectParams(project).spaceId)"
-            :title="`open attempt ${a.attemptNo} (${a.resultId}) in its run report`"
-          >
-            <PreactIsland
-              class="r-status"
-              :comp="TreeItemIcon"
-              :island-props="{ status: a.status || 'unknown' }"
-            />
-            <span class="r-att-no tor-nums">attempt {{ a.attemptNo }}</span>
-            <span
-              v-if="a.resultId === row.resultId"
-              class="r-att-latest"
-            >latest</span>
-            <span
-              class="r-match sm"
-              :class="a.matched ? 'matched' : 'ran'"
-              :title="
-                a.matched
-                  ? 'This subject matched this attempt'
-                  : 'This subject did not match this attempt'
-              "
-            >{{ a.matched ? 'match' : 'no match' }}</span>
-            <span class="r-dur tor-nums">{{ humanDuration(a.durationMs) }}</span>
-            <span
-              class="r-rid tor-mono"
-              :title="a.resultId"
-            >{{ ridShort(a.resultId) }}</span>
-          </router-link>
-        </li>
+          <template #title>
+            <router-link
+              class="r-attempt tor-ring-inset"
+              :to="resultReportPath(project, row.testrunId, a.resultId, projectParams(project).spaceId)"
+              :title="`open attempt ${a.attemptNo} (${a.resultId}) in its run report`"
+            >
+              <PreactIsland
+                class="r-status"
+                :comp="TreeItemIcon"
+                :island-props="{ status: a.status || 'unknown' }"
+              />
+              <span class="r-att-no tor-nums">attempt {{ a.attemptNo }}</span>
+              <span
+                v-if="a.resultId === row.resultId"
+                class="r-att-latest"
+              >latest</span>
+              <span
+                class="r-match sm"
+                :class="a.matched ? 'matched' : 'ran'"
+                :title="
+                  a.matched
+                    ? 'This subject matched this attempt'
+                    : 'This subject did not match this attempt'
+                "
+              >{{ a.matched ? 'match' : 'no match' }}</span>
+              <span class="r-dur tor-nums">{{ humanDuration(a.durationMs) }}</span>
+              <span
+                class="r-rid tor-mono"
+                :title="a.resultId"
+              >{{ ridShort(a.resultId) }}</span>
+            </router-link>
+          </template>
+        </TorListRow>
       </ul>
       <p
         v-if="doc === 'loading'"
@@ -458,16 +500,31 @@ function statusWord(r: RunsRowData): string {
 .r-rowwrap {
   min-width: 0;
 }
-/* opus 2.3: the border sits on the ROW itself, never its children */
-.r-row {
-  display: flex;
-  align-items: stretch;
+/* opus 2.3: the border sits on the ROW itself, never its children. D25:
+ * the row IS a TorListRow (the primitive owns the box: a flex column of
+ * lines, its inset and its one-line height); the host paints its parts
+ * only. The primitive's class rides the selectors that must outrank it */
+.tor-list-row.r-row {
   min-width: 0;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-primary);
 }
-.r-row:hover {
+.tor-list-row.r-row:hover {
   background: var(--color-control-bg-hover);
+}
+/* the title takes the rest of the line; the facts may shrink (they
+ * ellipsize whole chips, never pushing the cluster off the row) */
+.r-row :deep(.tor-list-row-title) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.r-row :deep(.tor-list-row-meta) {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-2);
 }
 .r-expand {
   flex: none;
@@ -505,7 +562,8 @@ function statusWord(r: RunsRowData): string {
   }
 }
 .r-main {
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -711,6 +769,10 @@ function statusWord(r: RunsRowData): string {
 .r-main .r-match {
   margin-left: auto;
 }
+/* the retry + duration read as one tail (the primitive's counts part) */
+.r-row :deep(.tor-list-row-counts) {
+  gap: var(--tor-space-2);
+}
 .r-match.sm {
   width: auto;
   height: 16px;
@@ -719,7 +781,8 @@ function statusWord(r: RunsRowData): string {
 }
 /* the row's collapsible: the attempt list + the failure block */
 .r-doc {
-  padding: var(--tor-space-2) var(--tor-space-2) var(--tor-space-2) 26px;
+  /* the 26px gutter + the row's 8px inset: the panel starts under the cluster */
+  padding: var(--tor-space-2) var(--tor-space-2) var(--tor-space-2) 34px;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-primary);
 }
@@ -730,7 +793,15 @@ function statusWord(r: RunsRowData): string {
   padding: 0;
   list-style: none;
 }
+.r-attrow {
+  padding-left: 0;
+  padding-right: 0;
+}
+.r-attrow :deep(.tor-list-row-title) {
+  display: flex;
+}
 .r-attempt {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);

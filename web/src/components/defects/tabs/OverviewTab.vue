@@ -286,6 +286,10 @@ async function saveOverride() {
 /** oldest → newest, left → right; the API answers newest first */
 const stripTicks = computed(() => [...(props.timeline ?? [])].reverse())
 const stripMax = computed(() => Math.max(1, ...stripTicks.value.map((t) => t.occurrences)))
+/** M14 (unify-defects-runs-anatomy): a strip whose every tick is zero
+ *  draws no tick (a row of 3px stubs says nothing the head's "0 with
+ *  this defect" does not); a strip with a hit keeps every tick */
+const stripHasHit = computed(() => stripTicks.value.some((t) => t.occurrences > 0))
 
 /** FX-2 (the sweep's M3): the head states BOTH numbers it draws, so
  *  the strip can never read as "11 occurrences" — the feed is runs,
@@ -439,7 +443,7 @@ const mutesSummary = computed(() => {
         loading the run timeline…
       </p>
       <div
-        v-else-if="stripTicks.length"
+        v-else-if="stripHasHit"
         class="ov-strip"
         role="img"
         :aria-label="stripHead"
@@ -456,7 +460,7 @@ const mutesSummary = computed(() => {
         /></span>
       </div>
       <p
-        v-else
+        v-else-if="!stripTicks.length"
         class="ov-note"
       >
         No recent runs exercised this defect's cases.

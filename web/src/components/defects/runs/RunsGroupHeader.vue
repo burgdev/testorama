@@ -23,13 +23,15 @@
  * shadow-overlay + radius 8), takes focus on open, and returns it to
  * its trigger on close.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
 import { relTime, runNameTail} from '@/lib/format'
 
 import { useSpaceNav } from '@/lib/spaceNav'
+import type { TorListRowSlot } from '@/components/ui/TorListRow.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorListRow from '@/components/ui/TorListRow.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import { shortId } from '@/lib/entityId'
 
@@ -86,6 +88,22 @@ function onBandClick(e: MouseEvent) {
 function groupTail(): string {
   return runNameTail(props.group.runTitle) ?? props.group.runTitle ?? ''
 }
+
+/** THE BAND'S RECIPE (openspec unify-defects-runs-anatomy, D25): the
+ *  band is a TorListRow (as="li"; L30's letter, the hand div.r-head
+ *  retired) whose root is the tree's LEVEL-1 treeitem (the marks ride
+ *  the primitive's root through the attribute fallthrough). Line 1:
+ *  the disclosure toggle with the run link and its title tail BESIDE
+ *  it in the title slot (the M8 contract: the toggle holds only its
+ *  chevron), the branch in the meta slot, the group's count and its
+ *  time in the counts slot; line 2 the properties line (the actions
+ *  slot: never part of the treeitem's name) */
+const HEAD_LINES: readonly (readonly TorListRowSlot[])[] = [['title', 'meta', 'counts'], ['actions']]
+/** the recipe as rendered: line 2 exists only while a properties line
+ *  rides it (no empty line under a case band or a run without props) */
+const headLines = computed<readonly (readonly TorListRowSlot[])[]>(() =>
+  props.group.kind === 'run' && props.group.lineProps.length ? HEAD_LINES : HEAD_LINES.slice(0, 1),
+)
 </script>
 
 <template>
@@ -95,9 +113,11 @@ function groupTail(): string {
        tree's LEVEL-1 treeitem (the surface owns the key walk); the
        disclosure button keeps its own aria pair (the pinned M8
        contract) and joins the band's single stop at tabindex -1 -->
-  <div
+  <TorListRow
     class="r-head tor-ring-inset"
     :class="{ open: expanded }"
+    as="li"
+    :lines="headLines"
     role="treeitem"
     :aria-expanded="expanded"
     :aria-level="1"
@@ -105,7 +125,7 @@ function groupTail(): string {
     :data-tree-key="group.key"
     @click="onBandClick"
   >
-    <div class="r-headrow">
+    <template #title>
       <button
         class="r-gtoggle tor-ring-inset"
         type="button"
@@ -156,18 +176,23 @@ function groupTail(): string {
           class="r-title"
           :title="group.runTitle"
         >{{ groupTail() }}</span>
-        <span
-          v-if="group.branch"
-          class="r-branch"
-          :title="`branch ${group.branch}`"
-        >{{ group.branch }}</span>
       </template>
       <span
         v-else
         class="r-case-name"
         :title="group.label"
       >{{ group.label }}</span>
-      <span class="r-fill" />
+    </template>
+    <template
+      v-if="group.kind === 'run' && group.branch"
+      #meta
+    >
+      <span
+        class="r-branch"
+        :title="`branch ${group.branch}`"
+      >{{ group.branch }}</span>
+    </template>
+    <template #counts>
       <!-- opus 1.6: the tree-group count anatomy — a Counter island in
            the failed tone + a muted tabular 'of N'; the full sentence
            rides title + aria-label (never tooltip-only values) -->
@@ -187,88 +212,111 @@ function groupTail(): string {
         class="r-when"
         :title="String(group.lastAt)"
       >{{ relTime(group.lastAt) }}</span>
-    </div>
+    </template>
     <!-- opus 1.2: line 2 — the run's properties (the history view's
          chosen subset first, the ad-hoc keys after; branch rides its
          own chip above, never duplicated), the FULL set one popover
          away. The line stays visible when the group's rows are
          collapsed: it is header metadata, not row content -->
-    <div
+    <template
       v-if="group.kind === 'run' && group.lineProps.length"
-      class="r-propline"
-      :data-testid="`runs-props-${group.key}`"
+      #actions
     >
-      <span
-        v-for="[k, v] in group.lineProps"
-        :key="k"
-        class="r-prop"
-        :title="`${k} = ${v}`"
-      >{{ k }}={{ v }}</span>
-      <!-- opus 5.2 → S4: the full-set popover rides TorPopover (the ONE
+      <div
+        class="r-propline"
+        :data-testid="`runs-props-${group.key}`"
+      >
+        <span
+          v-for="[k, v] in group.lineProps"
+          :key="k"
+          class="r-prop"
+          :title="`${k} = ${v}`"
+        >{{ k }}={{ v }}</span>
+        <!-- opus 5.2 → S4: the full-set popover rides TorPopover (the ONE
            engine): focus in on open, back to the trigger on close, Esc
            through the layer stack, outside-pointerdown, siblings
            replace; the Labels grid grammar stays this band's own -->
-      <TorPopover
-        v-if="group.hiddenProps.length"
-        v-model:open="propsOpen"
-        kind="dialog"
-        :label="`Properties of test run ${group.runTitle || group.key}`"
-      >
-        <template #trigger="{ props: tp }">
-          <button
-            v-bind="tp"
-            type="button"
-            class="r-props-more"
-            tabindex="-1"
-            :data-testid="`runs-props-more-${group.key}`"
-            :title="`Show every property of run ${group.key}`"
-          >
-            +{{ group.hiddenProps.length }}
-          </button>
-        </template>
-        <dl
-          class="r-propop-grid"
-          :data-testid="`runs-propop-${group.key}`"
+        <TorPopover
+          v-if="group.hiddenProps.length"
+          v-model:open="propsOpen"
+          kind="dialog"
+          :label="`Properties of test run ${group.runTitle || group.key}`"
         >
-          <template
-            v-for="[k, v] in group.allProps"
-            :key="k"
-          >
-            <dt class="tor-mono">
-              {{ k }}
-            </dt>
-            <dd>{{ v }}</dd>
+          <template #trigger="{ props: tp }">
+            <button
+              v-bind="tp"
+              type="button"
+              class="r-props-more"
+              tabindex="-1"
+              :data-testid="`runs-props-more-${group.key}`"
+              :title="`Show every property of run ${group.key}`"
+            >
+              +{{ group.hiddenProps.length }}
+            </button>
           </template>
-        </dl>
-      </TorPopover>
-    </div>
-  </div>
+          <dl
+            class="r-propop-grid"
+            :data-testid="`runs-propop-${group.key}`"
+          >
+            <template
+              v-for="[k, v] in group.allProps"
+              :key="k"
+            >
+              <dt class="tor-mono">
+                {{ k }}
+              </dt>
+              <dd>{{ v }}</dd>
+            </template>
+          </dl>
+        </TorPopover>
+      </div>
+    </template>
+  </TorListRow>
 </template>
 
 <style scoped>
-/* ══ opus 1.1: the RAISED band — sticky while its rows scroll */
-.r-head {
+/* ══ opus 1.1: the RAISED band — sticky while its rows scroll. D25: the
+ * band IS a TorListRow (the primitive owns the box); the primitive's
+ * class rides the selectors that must outrank it */
+.tor-list-row.r-head {
   position: sticky;
   top: 0;
   z-index: 5;
   min-width: 0;
+  gap: 0;
   background: var(--color-bg-raised);
   border-bottom: 1px solid var(--color-border-default);
   cursor: pointer;
-}
-.r-headrow {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  width: 100%;
-  height: 36px;
-  padding: 0 var(--tor-space-1);
   color: var(--color-text-primary);
-  font-size: var(--tor-text-sm);
   font-weight: 600;
 }
-.r-head:hover {
+.tor-list-row.r-head:hover {
   background: var(--color-control-bg-hover);
+}
+/* line 1: the toggle, the run link and its tail share the title slot
+ * (one row: the M8 contract's sibling law) */
+.r-head :deep(.tor-list-row-title) {
+  display: flex;
+  align-items: stretch;
+  gap: var(--tor-space-2);
+  min-height: 36px;
+  overflow: visible;
+}
+.r-head :deep(.tor-list-row-meta),
+.r-head :deep(.tor-list-row-counts) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+}
+/* line 2: the properties line spans the row (the actions slot, left out
+ * of the treeitem's name) */
+.r-head :deep(.tor-list-row-actions) {
+  margin-left: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.r-fill {
+  display: none;
 }
 /* the disclosure button: the band's chevron, its own tab stop */
 .r-gtoggle {
@@ -278,6 +326,7 @@ function groupTail(): string {
   justify-content: center;
   align-self: stretch;
   width: 26px;
+  margin-left: calc(var(--tor-space-2) * -1);
   border: 0;
   background: none;
   color: var(--color-text-muted);
@@ -314,6 +363,7 @@ function groupTail(): string {
   text-decoration: underline;
 }
 .r-title {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -364,6 +414,7 @@ function groupTail(): string {
 }
 /* the case-group label under By test name */
 .r-case-name {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

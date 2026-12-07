@@ -67,7 +67,7 @@ watch(
          the explainer the canvas subtitle used to carry (R1 removed it
          from the page): one quiet intro, same copy, no em dash -->
     <p class="khelp-intro">
-      One registry: defects, triage suggestions and mutes, filtered by status.
+      One list: defects, triage suggestions and mutes, filtered by status.
       Confirm suggestions, move defects through their states, demute cases:
       every action states its consequence first.
     </p>

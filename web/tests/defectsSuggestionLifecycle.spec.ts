@@ -134,7 +134,7 @@ describe('DismissSuggestionAsk (the dismiss ask)', () => {
     const copy = w.find('[data-testid="dismiss-ask-consequence"]').text()
     expect(copy).toContain('The 3 failures stay unassigned')
     expect(copy).toContain('stay quiet')
-    expect(copy).toContain('reopen it any time from the registry\'s Dismissed filter')
+    expect(copy).toContain('reopen it any time from the Dismissed filter in Defects')
     await evidence('dismiss-ask-future', w.html())
   })
 

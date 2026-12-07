@@ -35,6 +35,7 @@ import {
   type DefectTimelines,
 } from '@/components/defects/overview/defectOverview'
 import { relTime } from '@/lib/format'
+import { useViewport } from '@/lib/viewport'
 import type { SignatureDefect } from '@/components/defects/signature'
 
 const props = defineProps<{
@@ -58,6 +59,8 @@ const emit = defineEmits<{
   table: []
   run: [testrunId: string]
 }>()
+/** the viewport tier: the "Show the table" verb is the wide tiers' */
+const { wide } = useViewport()
 
 const latest = computed(() => latestDefects(props.rows, 8, props.lifecycle))
 const oldest = computed(() => oldestOpenDefect(props.openRows))
@@ -140,7 +143,7 @@ const virgin = computed(
     >
       <button
         type="button"
-        class="fact"
+        class="fact tor-hit"
         data-testid="ov-open"
         @click="emit('filter', 'open'); emit('table')"
       >
@@ -158,7 +161,7 @@ const virgin = computed(
         >·</span>
         <button
           type="button"
-          class="fact"
+          class="fact tor-hit"
           data-testid="ov-closed"
           @click="emit('filter', 'closed'); emit('table')"
         >
@@ -172,7 +175,7 @@ const virgin = computed(
         >·</span>
         <button
           type="button"
-          class="fact"
+          class="fact tor-hit"
           data-testid="ov-queue"
           @click="emit('filter', 'queue'); emit('table')"
         >
@@ -186,7 +189,7 @@ const virgin = computed(
         >·</span>
         <button
           type="button"
-          class="fact"
+          class="fact tor-hit"
           data-testid="ov-mutes"
           @click="emit('filter', 'muted'); emit('table')"
         >
@@ -200,7 +203,7 @@ const virgin = computed(
         >·</span>
         <button
           type="button"
-          class="fact"
+          class="fact tor-hit"
           data-testid="ov-oldest"
           :disabled="!oldest"
           :title="oldest ? `Open ${oldest.title}, open since ${relTime(oldest.createdAt)}` : 'No open defects'"
@@ -242,7 +245,11 @@ const virgin = computed(
         :title="lifecycle === 'open' ? 'Latest open defects' : 'Recently closed defects'"
       >
         <template #aside>
+          <!-- D19 (openspec unify-defects-runs-anatomy): the table is
+               offered from 1024 up only; below it the registry's body is
+               the two-line list and the verb hides -->
           <button
+            v-if="wide"
             type="button"
             class="ov-table"
             data-testid="ov-show-table"
@@ -359,23 +366,33 @@ const virgin = computed(
 .ov-facts {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   row-gap: 4px;
   column-gap: 2px;
 }
+/* M3: wrapped fact lines sit far enough apart that two 44px bands over
+ * 32px buttons never overlap */
+@media (pointer: coarse) {
+  .ov-facts {
+    row-gap: var(--tor-space-3);
+  }
+}
 .factwrap {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   column-gap: 2px;
   max-width: 100%;
 }
 .fact {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   border: 0;
   background: none;
-  padding: 0;
+  /* M3 (unify-defects-runs-anatomy): the control height, the label
+   * centred in it (.tor-hit lifts the coarse-pointer hit) */
+  min-height: var(--tor-control-h);
+  padding: 0 2px;
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
@@ -418,6 +435,12 @@ const virgin = computed(
 }
 
 .ov-table {
+  display: inline-flex;
+  align-items: center;
+  /* the fine-pointer floor (STYLEGUIDE "A11y floors": 24px): a bare text
+   * verb's line box is 21px; the inline item's height token holds the
+   * floor without moving the row (openspec unify-defects-runs-anatomy) */
+  min-height: var(--tor-filter-token-h);
   border: 0;
   background: none;
   padding: 0;
