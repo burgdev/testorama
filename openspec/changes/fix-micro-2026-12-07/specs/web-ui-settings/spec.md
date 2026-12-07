@@ -4,10 +4,10 @@
 
 ### Requirement: The tokens section says it needs sign-in
 
-Under auth mode none the preferences' tokens section (`/preferences/tokens`)
-SHALL render a one-line note saying that changing the appearance needs a
-signed-in session, in the page's own voice, and SHALL NOT change the
-section's controls.
+The preferences' tokens section (`/preferences/tokens`) SHALL render a
+one-line note under auth mode none saying that changing the appearance
+needs a signed-in session, in the page's own voice, and SHALL NOT change
+the section's controls.
 
 #### Scenario: The tokens section under auth none
 

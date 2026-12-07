@@ -10722,7 +10722,7 @@ the traceback viewer's buttons to C3. THE ZONES: UDL-P (`TorPaneHeader`,
 (`TorGroupLevels`, `TorGroupByPicker`: borrowed from C2 first), UDL-C
 (CasesView's groupsel site), UDL-N (the docs, the zone map, the
 baselines). THE LANE'S FLAG, RIGHTED BY THE MASTER: the TYPOS GATE read 8
-over the recorded 2: six the master's own words ("criticals" as a noun in
+over the recorded 2: six the master's own words ("critical failures" as a noun in
 the C3 brief, its spec and the ledger; the finding-id prefix CPY quoted in
 the ledger): fixed (`critical axe failures`; the prefix registered in
 `_typos.toml` as the repo's other local names): the gate 2 at the
