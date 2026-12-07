@@ -12697,3 +12697,43 @@ ONE review (GLM-5.4: the routine tier; its own clone; the cells on a
 fresh seed on 8872; the smallest mask set ruled); then the landing. THREE
 LANES: C1's two pre-reviews, the micro's review. In flight (four): C1,
 C2, fix-label-leaf-expansion, the micro.
+
+## C1's code pre-review (routine tier): FIX-FIRST on three HIGH; the fix round opened (19:07 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` code pre-review (GLM-5.4: the routine tier, an
+early catch; sonnet is the gate at 20:10; the record
+`_work/briefs/code-review-unify-defects-runs-look.prereview-glm54.md`;
+its own clone at 8cf648d7): FIX-FIRST: 3 HIGH, 1 MEDIUM, 4 LOW, 2 INFO,
+4 verbatim-trivial folds. F1 (HIGH): `DefectHeader.vue`'s FACTS LINE IS
+BROKEN AT EVERY TIER for any defect with a timeline (live-probed, a
+Range per line): the status-dots strip is a block-level flex INSIDE an
+inline fact (its own full-width line; the next line starts with the
+separator); the hidden id chip keeps its separator (the first line starts
+with one at 641 and up); the 520 px hide rule is DEAD (scoped CSS: the
+host's scope attribute lands on the primitive's inner span, which
+carries the child's): FX-1 regressed and P16 false; THE LANE'S OWN JOURNEY
+PINS MISSED IT; the reviewer verified a fix by a scratch build
+(restored). F2 (HIGH): the lead-in's retry law CONTRADICTS the
+Overview's head and the Test runs badge on one screen for retried runs
+(\"none with this defect\" over \"1 with this defect\", the badge 1): P13's
+badge clause false; the fixture's hit tick is not a wire shape. F3
+(HIGH): task 0.2 undone: no `UDL-` zone blocks; `just check-design-zones`
+RED (`useWheelSideways.ts` orphaned). F4 (MEDIUM): sixteen baselines
+refreshed with NO diff images (P18's own rule); \"TorPaneHeader
+unchanged\" false (all four changed size); `runs` and `projects-overview`
+moved by seed-data drift and C3's badges, not the break law: the
+reviewer produced the sixteen diffs for the gate. LOW: two tautological
+pins (P3's `A||B||C`; the journey's \"Sort on screen\"); the wheel
+swallowed at the release target's own end; the empty-branch verb without
+`.tor-hit`; the `.facts-id` equal-specificity fragility. RULED: the
+nested pick button's band MEASURES 44 at HEAD (probe plus the floors
+journey): NO primitive defect this round (the lane's residual was a
+probe artifact: its stale comment a fold; the `:deep` reach a follow-up
+for the primitive's owner); P10's \"both ways\" a verbatim re-word. GATES
+RE-RUN: the web build clean; seventeen spec files 500 of 500; the three
+journeys on 8896 38 of 38; six mutants each red, restored; the
+vocabulary gate ok; `internal/` untouched; live probes of the report's
+Defects tab and the compact control hold. THE FIX ROUND opened with C1's
+own lane (one round for both pre-reviews: the UI pre-review's findings
+to be steered in). THREE LANES: C1's fix round, C1's UI pre-review, the
+micro's review.
