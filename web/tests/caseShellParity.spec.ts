@@ -111,6 +111,32 @@ function routeApi(match: RegExp, payload: unknown) {
   })
 }
 
+/** the Case health ring's accessible sentence: the ring is role=img
+ *  inside the overview pane and its aria-label is the caller's
+ *  `summary` (CaseOverview's `donutAria`) */
+function ringSentence(w: ReturnType<typeof mount>): string {
+  const ring = w.find('[data-testid="case-overview-pane"] .donut-wrap[role="img"]')
+  expect(ring.exists(), 'the Case health ring inside the overview pane').toBe(true)
+  return ring.attributes('aria-label') ?? ''
+}
+
+/** the counts the sentence names, by status: a status the sentence does
+ *  not name is ABSENT (P7's pins read that absence — never a 0) */
+const SENTENCE_STATUSES = ['passed', 'failed', 'broken', 'skipped', 'unknown'] as const
+function namedCounts(sentence: string): Partial<Record<(typeof SENTENCE_STATUSES)[number], number>> {
+  const out: Partial<Record<(typeof SENTENCE_STATUSES)[number], number>> = {}
+  for (const m of sentence.matchAll(/(\d+) (passed|failed|broken|skipped|unknown)/g)) out[m[2] as (typeof SENTENCE_STATUSES)[number]] = Number(m[1])
+  return out
+}
+
+/** the sentence after its head ("N% of the loaded … cases currently
+ *  passing: "): the counts list alone, where the unknown clause rides */
+function sentenceTail(sentence: string): string {
+  const head = 'currently passing: '
+  const at = sentence.indexOf(head)
+  return at < 0 ? sentence : sentence.slice(at + head.length)
+}
+
 /** the filter param of the most recent /testcases fetch (children also
  *  call other endpoints; assert on OUR surface's call) */
 function fetchedFilter(): string | undefined {
@@ -283,6 +309,64 @@ describe('overview when nothing selected (the owner\'s ask)', () => {
     expect(pager.exists()).toBe(true)
     expect(pager.text()).toContain('1 / 2')
     w2.unmount()
+  })
+
+  // P7 (fix-donut-tie-order design 3; the spec's ADDED requirement, "The
+  // ring's accessible sentence names every painted count"): the Case
+  // health ring paints the unknown slice (`:unknown` reaches it), so its
+  // sentence names the unknown count beside the four, and the counts it
+  // names sum to the window. opus's A-2: the landed sentence named four
+  // of the five painted (21 of 42 on the demo). A case with no known
+  // status is the window's unknown (CaseOverview's `counts` census).
+  it('P7: the ring\'s sentence names the unknown count beside the four, and the named counts sum to the window (k > 0)', async () => {
+    // k = 2 unknown of 6
+    routeApi(
+      /\/testcases$/,
+      envelope([
+        caseItem('c1', 'login'),
+        caseItem('c2', 'logout', { currentStatus: 'failed' }),
+        caseItem('c3', 'checkout', { currentStatus: 'broken' }),
+        caseItem('c4', 'refund', { currentStatus: 'skipped' }),
+        // never ran, or a status outside the census: no currentStatus
+        caseItem('c5', 'fresh case', { currentStatus: undefined }),
+        caseItem('c6', 'another fresh case', { currentStatus: undefined }),
+      ]),
+    )
+    const w = mount(CasesView)
+    await flushPromises()
+    // three readings in ONE comparison, so a red names every line the
+    // mutant moves: the `k unknown` clause at the sentence's tail, the
+    // count it names, and the sum over the five statuses (a dropped clause
+    // reads N − k)
+    const sentence = ringSentence(w)
+    const named = namedCounts(sentence)
+    const sum = SENTENCE_STATUSES.reduce((s, status) => s + (named[status] ?? 0), 0)
+    expect(
+      { tail: sentenceTail(sentence), unknown: named.unknown, sum },
+      'the sentence names the unknown count beside the four, and the named counts sum to the window',
+    ).toEqual({ tail: '1 passed, 1 failed, 1 broken, 1 skipped, 2 unknown', unknown: 2, sum: 6 })
+    w.unmount()
+  })
+
+  it('P7: a window with no unknown cases carries no unknown clause (the landed four-count sentence, verbatim)', async () => {
+    routeApi(
+      /\/testcases$/,
+      envelope([
+        caseItem('c1', 'login'),
+        caseItem('c2', 'logout', { currentStatus: 'failed' }),
+        caseItem('c3', 'checkout', { currentStatus: 'skipped' }),
+      ]),
+    )
+    const w = mount(CasesView)
+    await flushPromises()
+    // anchored at the tail: an appended `0 unknown` clause reds the tail AND
+    // the named map in one diff
+    const sentence = ringSentence(w)
+    expect({ tail: sentenceTail(sentence), named: namedCounts(sentence) }, 'the four counts, and nothing after them').toEqual({
+      tail: '1 passed, 1 failed, 0 broken, 1 skipped',
+      named: { passed: 1, failed: 1, broken: 0, skipped: 1 },
+    })
+    w.unmount()
   })
 
   it('the failing rows select into the split (one click from the overview)', async () => {

@@ -15,7 +15,13 @@
  * rounded ends (cornerRadius 2) are ALLURE'S OWN — the owner's "small
  * separation, radius" describes the oracle ring exactly (parity, not
  * a deviation). Slices sort SMALLEST FIRST from 12 o'clock clockwise
- * (the small failure slices sit together where the eye starts).
+ * (the small failure slices sit together where the eye starts), and
+ * among EQUAL counts in `statusesList` order (failed, broken, passed,
+ * skipped, unknown: the oracle's raw order — @allurereport/core-api's
+ * constants.js exports it, the vendored bundle carries it as `bA` and
+ * its ring builds its data over `bA.filter(...)`; d3's sort is stable,
+ * so the raw list IS the tie-break. fix-donut-tie-order: parity is the
+ * default, AGENTS.md rule 6; donutParity.spec.ts P6 reads both lists).
  * The slices are drawn about (50, 50), the viewBox's centre (one inner group).
  *
  * Why not ECharts/import the package (ruling 2c): the package's index
@@ -84,10 +90,13 @@ const ringPie = pie<{ status: string; count: number }>()
 type Slice = { key: string; path: string; fill: string }
 
 const parts = computed(() => {
+  // the RAW order is the oracle's `statusesList` (failed, broken, passed,
+  // skipped, unknown): d3's sortValues is stable, so among equal counts
+  // the slices keep this order from 12 o'clock (the head doc's tie law)
   const raw = [
-    { status: 'passed', count: props.passed },
     { status: 'failed', count: props.failed },
     { status: 'broken', count: props.broken },
+    { status: 'passed', count: props.passed },
     { status: 'skipped', count: props.skipped },
     { status: 'unknown', count: props.unknown },
   ]

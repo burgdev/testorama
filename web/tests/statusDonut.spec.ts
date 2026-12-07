@@ -11,11 +11,20 @@
  *       space, so a translate there would move the mask with the ring
  *       and reveal one quadrant only: the trap of design 2);
  *   P2  the paths carry d3-shape's own strings for the mix, computed
- *       HERE over this file's literal `parts` order (the stable sort's
- *       tie-break rides it), each filled with its status token, and the
+ *       HERE over this file's literal raw order, which is the oracle's
+ *       `statusesList` (failed, broken, passed, skipped, unknown —
+ *       fix-donut-tie-order: parity is the default; the stable sort's
+ *       tie-break rides the raw order, and the vendored ring builds its
+ *       data over that same list, which donutParity.spec.ts P6 reads
+ *       from the bundle), each filled with its status token, and the
  *       tiling is read back from the `d`: clockwise from 12 o'clock,
  *       every separation equal, the spans plus the separations closing
  *       the full circle;
+ *   P5  the crossing tie (passed 3, failed 3, broken 1; fix-donut-tie-order
+ *       design 3): broken's, failed's and passed's strings are the
+ *       oracle's, literal, and clockwise from 12 o'clock the order is
+ *       broken, failed, passed — the row sits in P2's table too, so the
+ *       strings line and the order line cover it;
  *   P3  the numeric line of the mask at rest: the sweep's dash array is
  *       at least its circle's circumference (the rest rule and the
  *       reduced-motion instant are the two source pins in
@@ -59,6 +68,13 @@ const MIXES: Mix[] = [
   { passed: 1, failed: 1, broken: 0, skipped: 1, note: 'a zero between two non-zero' },
   { passed: 1, failed: 1, broken: 0, skipped: 1, unknown: 2, note: 'unknown riding' },
   { passed: 0, failed: 0, broken: 0, skipped: 0, note: 'no results' },
+  // P5 (fix-donut-tie-order): the crossing tie — passed and failed equal,
+  // broken alone the smallest; the shape of the testrun the evidence pair
+  // shot. Under the retired passed-first raw order ours read broken,
+  // passed, failed; the oracle reads broken, failed, passed (the three
+  // tied rows above disagree likewise). Appended last: the indices below
+  // (MIXES[2], MIXES[7]) hold.
+  { passed: 3, failed: 3, broken: 1, skipped: 0, note: 'the crossing tie: passed and failed equal, broken first' },
 ]
 const WITH_RESULTS = MIXES.filter((m) => m.passed + m.failed + m.broken + m.skipped + (m.unknown ?? 0) > 0)
 
@@ -69,6 +85,23 @@ const ORACLE_PREFIXES: Record<string, string> = {
   broken: 'M0.96,-47.909',
   passed: 'M25.708,40.438',
   skipped: 'M29.62,-37.667',
+}
+
+/** P5's crossing tie (fix-donut-tie-order, design 3): the three slices'
+ *  strings as the oracle's own ring draws this mix (measured with the
+ *  oracle's four numbers over `statusesList`; broken 0° → 52.41°, failed
+ *  52.41° → 206.21°, passed 206.21° → 360°), literal to the first arc */
+const CROSSING_TIE = MIXES[8]
+const CROSSING_TIE_ORACLE: [status: string, prefix: string][] = [
+  ['broken', 'M0.96,-47.909A2,2,0,0,1,3.084,-49.905'],
+  ['failed', 'M38.549,-28.463A2,2,0,0,1,41.426,-27.998'],
+  ['passed', 'M-22.018,42.56A2,2,0,0,1,-24.804,43.414'],
+]
+
+/** a `d` prefix as an anchored matcher (the commas and the minus signs
+ *  are literal; the decimal points must not turn wild) */
+function startsWith(prefix: string): RegExp {
+  return new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
 }
 
 function mountRing(mix: Mix): VueWrapper {
@@ -134,13 +167,18 @@ function translateUpToSvg(el: Element, svg: Element): [number, number] {
 }
 
 /** the expected slices of a mix: d3-shape with the geometry's four numbers
- *  over this file's own literal `parts` order (the component's raw order,
- *  restated: passed leads, unknown rides only on a count) */
+ *  over this file's own literal raw order — the oracle's `statusesList`
+ *  (failed, broken, passed, skipped, unknown: fix-donut-tie-order; the
+ *  component's `parts` order, restated; unknown rides only on a count).
+ *  The stable sort keeps this order among equal counts, so the tied rows
+ *  pin the ORACLE's strings: a component in any other raw order reds the
+ *  strings line and the order line here, and donutParity.spec.ts P6 reads
+ *  the order from the bundle, so the pair cannot both drift */
 function expectedSlices(mix: Mix): { status: string; path: string; startAngle: number }[] {
   const parts = [
-    { status: 'passed', count: mix.passed },
     { status: 'failed', count: mix.failed },
     { status: 'broken', count: mix.broken },
+    { status: 'passed', count: mix.passed },
     { status: 'skipped', count: mix.skipped },
     { status: 'unknown', count: mix.unknown ?? 0 },
   ].filter((d) => d.count > 0)
@@ -301,8 +339,20 @@ describe('P2: the ring tiles the full circle for every verdict mix', () => {
   it('the demo run\'s four strings are the oracle\'s, to the measured prefixes', () => {
     const paths = slicePaths(svgOf(mountRing(MIXES[0])))
     for (const [status, prefix] of Object.entries(ORACLE_PREFIXES)) {
-      expect(paths.find((p) => p.status === status)?.d, `the ${status} slice`).toMatch(new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
+      expect(paths.find((p) => p.status === status)?.d, `the ${status} slice`).toMatch(startsWith(prefix))
     }
+  })
+
+  it('P5, the crossing tie: broken\'s, failed\'s and passed\'s strings are the oracle\'s, literal; clockwise from 12 o\'clock: broken, failed, passed', () => {
+    const paths = slicePaths(svgOf(mountRing(CROSSING_TIE)))
+    // one reading per status, so a red names the slice that took another's
+    // position (the retired passed-first raw order hands failed the LAST
+    // span and passed the middle one: the two strings swap)
+    expect(paths.map((p) => p.status).sort(), 'the crossing tie paints exactly three slices').toEqual(['broken', 'failed', 'passed'])
+    for (const [status, prefix] of CROSSING_TIE_ORACLE) {
+      expect(paths.find((p) => p.status === status)?.d, `the ${status} slice's d, the oracle's`).toMatch(startsWith(prefix))
+    }
+    expect(tiling(paths).clockwise, 'the slices clockwise from 12 o\'clock').toEqual(['broken', 'failed', 'passed'])
   })
 
   it.each(WITH_RESULTS)('$note: clockwise from 12 o\'clock, every separation equal, the circle closed', (mix) => {

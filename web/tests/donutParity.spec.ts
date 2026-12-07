@@ -6,6 +6,15 @@
  * re-vendoring that drifts the geometry fails HERE first), plus the
  * center figure's floor rule (formatPassShare) and the compact
  * numerals' truncate law (compactCount).
+ *
+ * fix-donut-tie-order design 3, P6: the ring's RAW order is read here
+ * too — the oracle's `statusesList` out of the bundle (`bA`, the
+ * core-api constants export, and the ring's `bA.filter(...).map(...)`),
+ * ours out of the `status:` entries of `parts` — because d3's sort is
+ * stable and equal counts keep the raw order. statusDonut.spec.ts's P2
+ * computes its strings over its OWN literal: reorder that literal with
+ * the component and P2 stays green; THIS pin reads the bundle, so the
+ * pair cannot both drift.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -41,6 +50,44 @@ describe('our port uses the same four numbers (the conformance law)', () => {
   })
   it('paints the theme chart-fill tokens (the designer\'s recommendation)', () => {
     expect(donutSrc).toContain('--color-status-${d.data.status}-chart-fill')
+  })
+})
+
+/** the oracle's `statusesList`, read from the bundle: webpack's export
+ *  getter binds the minified export name to the module's local
+ *  (`bA:function(){return r}`), and that local is the array literal the
+ *  module declares (`const r=["failed",...]`). Bound through the getter,
+ *  never by the literal alone: the bundle spells the five statuses three
+ *  times, and only this one is the export the ring reads. */
+function oracleStatusesList(): string[] {
+  const local = /bA:function\(\)\{return (\w+)\}/.exec(bundle)?.[1]
+  expect(local, 'the bundle binds its statusesList export (bA) to a local').toBeDefined()
+  const literal = new RegExp(`const ${local}=\\[([^\\]]+)\\]`).exec(bundle)?.[1]
+  expect(literal, `the bundle declares the statusesList local (const ${local}=[...])`).toBeDefined()
+  return (literal ?? '').split(',').map((s) => s.replaceAll('"', ''))
+}
+
+/** the ring's data construction in the bundle: over `bA`, by `filter`
+ *  (the truthy count) then `map` (status + count) — the minifier's
+ *  parameter names are read, not assumed */
+const ORACLE_RING_DATA = /\.bA\.filter\(\((\w+)=>!!(\w+)\?\.\[\1\]\)\)\.map\(\((\w+)=>\(\{status:\3,count:\2\[\3\]\}\)\)\)/
+
+/** the `status:` entries of our `parts` raw list, in source order (the
+ *  list d3's stable sort keeps among equal counts) */
+function ourRawOrder(): string[] {
+  const body = /const parts = computed\(\(\) => \{([\s\S]*?)\n\}\)/.exec(donutSrc)?.[1]
+  expect(body, 'StatusDonut.vue declares `parts` as a computed').toBeDefined()
+  return [...(body ?? '').matchAll(/\{\s*status:\s*'([a-z]+)',\s*count:\s*props\.\w+\s*\}/g)].map((m) => m[1])
+}
+
+describe('the raw order is the oracle\'s statusesList (fix-donut-tie-order design 3, P6)', () => {
+  it('the bundle: bA is the five statuses in statusesList order, and the ring builds its data over bA by filter, then map', () => {
+    expect(oracleStatusesList(), 'statusesList, the oracle\'s order').toEqual(['failed', 'broken', 'passed', 'skipped', 'unknown'])
+    expect(bundle, 'the ring\'s data over bA: filter, then map').toMatch(ORACLE_RING_DATA)
+  })
+  it('ours: the parts raw list\'s status entries read in that order (the stable sort keeps it among equal counts)', () => {
+    const ours = ourRawOrder()
+    expect(ours, 'the parts raw list, by status, in source order').toEqual(oracleStatusesList())
   })
 })
 

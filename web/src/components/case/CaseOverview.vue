@@ -99,12 +99,15 @@ const headMeta = computed<MetaLineItem[]>(() => [
 ])
 
 /** the donut's accessible sentence — the FILTERED qualifier rides it
- *  when the window is a subset (A5) */
+ *  when the window is a subset (A5), and it names every count the ring
+ *  paints: the unknown clause rides it when the window carries cases of
+ *  unknown status (fix-donut-tie-order, the spec's ADDED requirement; a
+ *  window without them keeps the landed four-count sentence) */
 const donutAria = computed(() => {
   const n = props.cases.length
   const window = props.filtered ? ' of the loaded matching cases' : ' of the loaded cases'
   return n
-    ? `${passRate.value ?? 0}%${window} currently passing: ${counts.value.passed} passed, ${counts.value.failed} failed, ${counts.value.broken} broken, ${counts.value.skipped} skipped`
+    ? `${passRate.value ?? 0}%${window} currently passing: ${counts.value.passed} passed, ${counts.value.failed} failed, ${counts.value.broken} broken, ${counts.value.skipped} skipped${counts.value.unknown ? `, ${counts.value.unknown} unknown` : ''}`
     : 'no cases loaded'
 })
 
