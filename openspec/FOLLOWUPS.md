@@ -10445,3 +10445,37 @@ styleguide's own frame lacks the app pages' bottom padding). F6
 (recorded): the tie-order's task 3.1 archived unticked: closed by opus's
 reading (no red visual cell the change's). THREE LANES (the full UI
 review and the re-confirmation's successor on opus; the sonnet review).
+
+## The owed sonnet review of item 14: APPROVED-WITH-FOLDS, no code defect (05:28 by the box clock, 2026-12-07)
+
+THE SONNET LANE da7c9a86 (the tier the law calls for on product code; the
+record `_work/briefs/code-review-fix-micro-item14-sonnet.round1.md`; a
+scratch extract of HEAD, two workers, no whole suite): APPROVED-WITH-
+FOLDS: 0 code defects; no fix round. WHAT HELD, RE-DERIVED: the five
+helpers and four consts pure, closing over nothing (`zeroCounts` a
+factory); the templates reach them through the module imports
+(`compileScript`: setup bindings in `__returned__`; the `export ... from`
+lines make no local binding); NONE of the 21 modules imports a `.vue`:
+no SFC-to-module cycle; every consumer import `import type` or inline
+`type` (`verbatimModuleSyntax` on both projects); vue-tsc 0 on both
+projects, a plain tsc 2 errors none of the named-export class; THE
+BUNDLE: `vite build` on the base and on HEAD 211 chunks each with the
+SAME NAMES, the static dependencies of four chunks identical, size
+deltas 1 to 262 bytes: no module landed in a chunk it did not belong to;
+the law spec 96 passed; twelve focused spec files 236 passed. MUTANTS:
+three red (`wholeWordCut` always cutting: 1; `hasRowDisclosure` ignoring
+failure rows: 2; `MAX_FILES` 5 to 6: 1); ONE SURVIVOR, pre-existing:
+`isFailureRow` with its `unknown` branch dropped passes all nine spec
+files naming RunsRow or RunsSurface (139): nothing pins the `unknown`
+status or the `failed` default for an empty status; the function moved
+verbatim: no regression. F1 (verbatim-trivial): two comment lines'
+double space in TestRunTable.vue: FOLDED by the master (both reviewers'
+patch). QUEUED: `fix-sfc-named-imports-rule` (drop the 21 compatibility
+re-exports, which have no importers, so vue-tsc itself rejects a named
+import from those components; a law leg and the STYLEGUIDE line: ITS OWN
+CHANGE, not a micro: both reviewers concur) and a unit spec on
+`runsRow.model` (`isFailureRow` over failed, broken, unknown, empty and
+passed; `hasRowDisclosure` over retries 0 and 1 with a passed and a
+failed status: the next micro's). ITEM 14 NOW CONFIRMED BY THREE REVIEWS
+(the fallback's, opus's, sonnet's); the process violation stands
+recorded as the master's.
