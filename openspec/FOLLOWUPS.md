@@ -11470,3 +11470,32 @@ P11b 2 of 9; P14 1 of 51), each restored; eleven axe cells and the coarse
 cell green on its own server (8892). ONE FIX ROUND for this review and the
 UI review's verdict (A10), on the fallback profile: THE FIX ROUND WAITS
 for the UI review (running).
+
+## The no-value spec: FIX-FIRST on one logic defect (13:54 by the box clock, 2026-12-07)
+
+`add-no-value-groups` R1 (GLM 5.3-flash: FALLBACK VERDICT, opus re-confirms
+at 15:10; the record `_work/briefs/spec-review-add-no-value-groups.round1.md`):
+FIX-FIRST: ONE LOGIC DEFECT, two verbatim-trivial folds, fifteen
+verification lines green. F1: L10, P10, task 3.2 and the dashboards band
+scenario reserve the no-value band AT THE CUT in the chart builders, but
+the only band cut lives SERVER-SIDE in `runGroupBuckets` (`internal/query/
+dashboards.go`: the bands map and the flat break), and D6 zones that file
+untouched; since D2 and D3 make the no-value band arrive LAST, at the
+limit it is cut FIRST: the ruling's own \"would re-create the defect\"
+violated on over-limit widgets (the demo's largest group is the no-value
+one); the sums law also unscoped against the LANDED cut law (b4a617ca:
+bands beyond the limit cut whole). THE FIX: reserve the slot in
+`runGroupBuckets` (limit minus one valued bands plus the whole no-value
+band last, leveled and flat), move the hunk into NVG-Q's zone, scope the
+sums law, add the pin with its mutant. VF1: L6 cites C2's unlanded
+`groupValueStatus` as today's mechanism; VF2: \"lands before C2 OPENS\"
+stale. VERIFIED GREEN: the LEFT JOIN plus COALESCE composing with
+e4f1ab36's cteNames (column levels untouched, the counting law whole);
+the (key empty, key isnull) grammar as a top-level OR (`=isnull=` alone
+would miss the empty-carrying runs); the sorting last at every level;
+the label-head no-link gap forced and recorded; the parity ruling with its
+why; the MODIFIED block whole; thirteen pins killable; the ZONE ORDER
+SOUND (the two shared files are the landed improve-dashboards': NVG edits
+the current tree first, C2's unstarted waves rebase). THE FIX ROUND on
+flash now; round 2 follows; opus re-confirms before implementation.
+THREE LANES.
