@@ -9903,3 +9903,35 @@ refresh (the visual reading opus's at the re-confirmation); the
 sentence's head (the percent and the A5 qualifier) pinned by no test
 (pre-existing: queued); "0 skipped" beside an omitted zero unknown is by
 ruling. THE LANDING waits for the UI verdict (A10).
+
+## The parity's re-check R2: every finding held; FIX-FIRST on three small items (01:40 by the box clock, 2026-12-07)
+
+`unify-defects-runs-anatomy` re-check R2 (fallback, GLM; the record
+`_work/briefs/recheck-unify-defects-runs-anatomy.round2.md`): FIX-FIRST,
+MICRO: none a logic defect in the round's code. TWENTY-THREE ROWS: 15
+HELD (F1 to F6, P0-1, P0-2, P1, the floors, zone R's R1, R3, R4, P13;
+T1 to T3 applied), 6 ruled (the facts' ellipsis declination ACCEPTED; the
+three primitives LAWFUL and minimal, coarse-only; `keyViews.vis.ts`'s
+title-sort edit LAWFUL with a zone line; the Defects and Test runs pairs
+NOT valid on a fresh seed; the board pair the master's), P1-R the owner's.
+PROVEN LIVE by the re-checker on a read-only copy of the owner's DB: a
+real `defect.created` frame mid-walk at 390 and 1440, the walk landing
+whole, the true-up running once, a second frame landing; P0-1 zero
+crossings over 13 rows, three widths, two themes, three selection states;
+P0-2 every menu item hittable at three widths; the placeholder 183 px;
+54 floor controls at 44; the first row at y298; the zone's 62 files 1068
+passed; the five journeys 14 passed; fourteen mutants red; an F1 scratch
+8 green and 5 red on the mutant. THE FIX LIST: N1 (a gate): the token
+lint exits 1 on this change's own `--tor-reg-depth`, defined in neither
+tokens file (nobody ran the lint in either round): a neutral default in
+tokens.css with a zone line; N2 (verbatim-trivial): the web's one ESLint
+error, an escaped apostrophe in a journey title; N3 (MEDIUM): the four
+refreshed key-view cells were captured on a USED seed (after the
+journeys): on the recipe's fresh seed they read red (defects 25493 and
+25258 px, runs 1313 and 1319) and the serial suite stops there (11 cells
+not run): re-capture on the fresh seed. SIX A8 folds with exact text.
+DISCLOSURES: the re-checker's mis-extracted list ran the whole web unit
+suite for ten seconds before it was killed (no result read); the lane's
+mutants.py and journey-mut.sh still expect the trigger's removed
+min-height (corrected for the run). THE FIX ROUND 2 opened on the same
+implementer (A7). THREE LANES.
