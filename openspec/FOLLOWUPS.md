@@ -10402,3 +10402,46 @@ name; the owner's four open questions; the routed follow-ups
 (`speed-badge-driven-read-sqlite`, the merge copy and the API document
 against the pin, `fix-summary-sheet-wide-pin`, the sentence head's pin,
 the shim's remaining plain-tsc classes).
+
+## Opus re-confirmed the day's later verdicts; one process claim refuted and owned (05:20 by the box clock, 2026-12-07)
+
+THE OPUS LANE 3575454c (the record
+`_work/briefs/reconfirmation-2026-12-07-late-opus.md`): (A)
+fix-dashboards-band-row: code R1 CONFIRMED (the lint error real; the
+exact fix with its proofs; one mutant added: `activeGrouping` back at
+`modelValue` reds 3), UI R1 CONFIRMED, its icon-table fold landed; (B)
+fix-donut-tie-order: code R1 and UI R1 CONFIRMED (the vendored bundle
+holds exactly one `statusesList` array and builds its ring from it; the
+passed-first mutant reds 10); the archive-order ruling CONFIRMED (the
+main spec keeps the micro's two clauses and the tie wording); (C) the
+micro: item 11 CONFIRMED BY EYE (the TorEntityId image grows from 1317 to
+1341 px from the eighth id, as diagnosed), item 12 CONFIRMED, item 13
+CONFIRMED (the props type back to `object`: TS 2353 returns at 51 while
+vue-tsc still passes), ITEM 14: THE CODE CONFIRMED (56 spec files, 995
+tests on HEAD; the compatibility re-exports work; nothing imports them),
+THE SCOPE REFUTED UNDER A13. F1 (MEDIUM, PROCESS), THE MASTER'S VIOLATION
+OWNED: item 14 was a 75-file product-code refactor, not a comment, doc,
+citation or config fix: the master's brief said "each named export moves"
+on a class it misjudged as a handful; the LANE widened it on its own call
+instead of returning to the master; its spec text first appeared in its
+LANDING commit, so nothing was reviewed before implementation; and it got
+GLM's review where product code calls for sonnet's. THE PIPELINE LAW's
+letter: "skipping a review step is a violation, not an optimization."
+NOT REVERTED (the code is sound by two reviews); REMEDIED: the sonnet-tier
+code review OPENED NOW; the lane skills take the rule at the next micro (a
+lane that finds its item four times the brief RETURNS to the master; a
+product-code refactor is never a micro item). F2 (a follow-up change,
+queued: `fix-sfc-named-imports-rule`): remove the dead re-exports so
+vue-tsc itself rejects named imports from those components, and pin the
+rule as a design-law test. F3 (verbatim-trivial, the next micro's): two
+comment lines of the master's landing fold in TestRunTable.vue carry a
+double space. F4 (MEDIUM, a gate): the full web suite had never run on a
+tree WITH item 14 (the 301-file run was on 7b7d9102, before 8252aa48): the
+FOURTH run started now on the tree with it (its reading names the tree).
+F5 (for the full UI review, STEERED): the four new TorEntityIdCard
+baselines at 390 lock in id tails cut off by the 117 px column; the fixed
+bottom bar appears over the section in every 390 styleguide image (the
+styleguide's own frame lacks the app pages' bottom padding). F6
+(recorded): the tie-order's task 3.1 archived unticked: closed by opus's
+reading (no red visual cell the change's). THREE LANES (the full UI
+review and the re-confirmation's successor on opus; the sonnet review).
