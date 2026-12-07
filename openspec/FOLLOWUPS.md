@@ -12941,3 +12941,39 @@ list only; F6 the board-level typed dimension unlisted. THE FIX ROUND
 with the same lane (a spec-only edit in the worktree; the master lands
 it); then the opus gate. SIX LANES (the cap): C1's fix round, C2, the
 milestone fix round, the three Claude re-confirmations.
+
+## The label-leaf spec APPROVED at the opus gate; its implementation opened on sonnet (20:25 by the clock, 2026-12-07)
+
+`fix-label-leaf-expansion` R2 at the gate (opus; the record
+`_work/briefs/spec-review-fix-label-leaf-expansion.round2-opus.md`):
+APPROVED-WITH-FOLDS, NO NEW LOGIC DEFECT (no third round). SOUND AGAINST
+THE CODE: the membership reads exactly the rows the grouping does (the
+leaf's count matches the header's, `?top` excepted); the quoted and the
+bare spellings reach the server as the same field; the precedence
+registry-first matches the grouping's order; the ordering refusal is
+today's property refusal; the virtual-project items BLOCKED with the
+owner's words verbatim; P1 to P8 killable as written; SAVED FILTERS: no
+seed or migration carries `=isnull=` or another refused label spelling
+(the live demo database checked by the master: `saved_filters`,
+`filter_groups`, `filter_favorites` all ZERO rows: nothing can start
+failing). THE FOLDS (the master's, `aea7a4b0`): F1 (medium) P9's wire
+strings lacked the parentheses `noValuePredicate` emits: the hyphenated
+form `('env.build-os'=='','env.build-os'=isnull=true)`, the unhyphenated
+`(env=='',env=isnull=true)` (the routing the master had added: caught at
+the gate); F2 the second call site carried into every text that still
+said one (the proposal, the shell delta (the archived text), the
+design's untouched list and section 7); F3 `quoteKey`'s grammar mirrored
+exactly (a leading dot or star accepted, a leading digit refused); F4
+the zones and history current (the no-value change landed: its files
+free; the milestone change filed, disjoint: either landing order: the
+master wrote the real shas, ecb97408 and edd7e017, for the record's
+wrong one); F5 the prefix BLOCKED item widened to a hidden or draft kind
+reached by URL, the two comments to be made true (the zone row and task
+2.2b widened to the head comment). N1 (a nit for the code review): a
+distinct alias for the probe's `test_results`. THE IMPLEMENTATION opened
+on sonnet (a fresh clone `~/.tmp-ci/ll-impl`; LL-Q and LL-L by symbol;
+nine pins with their mutants; the Go table on both engines; no visual
+run: the design rules no visible change). SIX LANES (the cap): C1's fix
+round, C2, the milestone fix round, the three Claude re-confirmations
+minus the finished one plus this. In flight (four): C1, C2,
+fix-label-leaf-expansion, fix-group-by-milestone-500.
