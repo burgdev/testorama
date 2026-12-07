@@ -56,12 +56,12 @@ implementer's (A4).
 
 ## 4. The landing (the master's)
 
-- [ ] 4.1 The spec review (opus, round 1; round 2 APPROVED or APPROVED-WITH-FOLDS, A5),
+- [x] 4.1 The spec review (opus, round 1; round 2 APPROVED or APPROVED-WITH-FOLDS, A5), (DONE: rounds at the routine tier then APPROVED-WITH-FOLDS at the opus gate, 95a63bef.)
       then the lane; the code review (sonnet: product code) on the lane's tree; a fix
       round answers a fix-first. No UI review: no web file changes.
-- [ ] 4.2 Lands in any order against fix-label-leaf-expansion (no shared file, design 5);
+- [x] 4.2 Lands in any order against fix-label-leaf-expansion (no shared file, design 5); (DONE: landed at baa3b091 before fix-label-leaf-expansion, no shared file.)
       the committed-tree check in the quiet window runs both engines.
-- [ ] 4.3 The ledger line in `openspec/FOLLOWUPS.md` (A12: ten lines that link the
+- [x] 4.3 The ledger line in `openspec/FOLLOWUPS.md` (A12: ten lines that link the (DONE: the ledger entries of 2026-12-07.)
       records) carries the deferral verbatim (design 7), BLOCKED on the owner's ruling;
       never dropped.
-- [ ] 4.4 Archive the change.
+- [x] 4.4 Archive the change. (DONE: archived at this landing; the committed-tree check on a fresh clone: the pin table on both engines, the Group, Dash, WidgetData and NoValue families, dev build, just lint 0.)
