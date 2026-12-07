@@ -13538,3 +13538,51 @@ THE REVIEWS at the reset (sonnet code, opus UI and the spec's
 re-confirmation). FIVE LANES: C2, C1's final code and UI reviews, the
 label-leaf takeover, the fix-forward's implementation. In flight (four):
 C1, C2, fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
+
+## The label-leaf fix round complete (the takeover); its pre-review opened (21:49 by the clock, 2026-12-07)
+
+`fix-label-leaf-expansion` FIX ROUND, the takeover (flash): WHAT THE DEAD
+LANE HAD (`f24b1903`): the probe rewritten row-independent
+(`compileLabelSetCmp`), `fieldDef.scope` (`fields.go`) stamped by
+`testRunFieldResolver` (`milestones.go`: `resultFieldResolver` wraps it:
+the results and history filters inherit), the empty literal as
+`IN ('')` OR `NOT IN (any)`, N1's comment, the two tests. WHAT IT LACKED:
+the mutants never run (both proofs unproven); N2 unaddressed; the
+design's section 7 still \"unpinned\", the pins table without the two new
+rows, L2 still describing the dead per-value-probe shape; the worktree's
+tasks.md on an UNTICKED base (landing it would have un-ticked fifteen
+boxes); the gates never run: `dev lint` RED on the new helpers' unchecked
+`rows.Err` (rowserrcheck x2). THE TAKEOVER'S COMMITS (`ll-impl`, tip
+`e762ace8`): `a0c648b0` a MERGE of the mainline at dbc32574 (no overlap
+with the lane's files: an unusual shape for this repo: the pre-review
+reads its diff), `e762ace8` the helpers' `rows.Err` checked. THE NEW SQL
+FORM: `l.id IN (SELECT tr.testrun_id FROM label_values lv JOIN
+result_labels rl ON rl.label_id = lv.id JOIN test_results tr ON tr.rid =
+rl.result_rid WHERE lv.project_id IN (<the scope's project ids>) AND
+lv.kind = ? AND tr.is_latest = 1 AND tr.hidden = 0 AND lv.value IN (?, ...))`,
+args `[scope ids..., kind, values...]`; the empty literal
+`l.id IN (... AND lv.value = '')` OR `l.id NOT IN (...)` (NULL-safe:
+`testrun_id` NOT NULL); `!=` and `=out=` negate the whole. THE
+ONCE-PROOF (P10, `TestLabelLeafEvaluatedOnce`): each engine's own plan
+over the results-filter shape (SQLite an uncorrelated `LIST SUBQUERY`,
+never `CORRELATED`; Postgres no per-row `(SubPlan n)`; over five
+operators); ITS MUTANT (re-correlated): RED ON BOTH ENGINES (SQLite
+printed `CORRELATED LIST SUBQUERY`; Postgres per-row `SubPlan 1` and
+`2`), restored green. THE LEAK PIN (P11): `llb`'s run never answers
+under scope `lla` with no outer project predicate; ITS MUTANT (the scope
+dropped): red at exactly that leg (`got [a e h y] want [a e h]`), the
+results legs staying green. THE BOUND FIXTURES REPLACED by the plan proof
+(design section 4: the plan is each engine's own statement of
+evaluated-once). GATES: `LabelLeaf` ok on BOTH engines (58.8 s; P1 to
+P5b, P7, P10, P11); the neighbours ok; the web specs 54 and 3; vue-tsc
+clean; the token lint OK; the vocabulary gate OK; typos at the recorded
+count; `dev lint` red then 0; valid. THE SPEC RE-WORDED and LANDED by the
+master (`1aa6ce31`: D2, L2, L3, L6, section 7, the P10 and P11 rows; all
+tasks ticked). OPENED: the fix round's pre-review on GLM-5.4 (a fresh
+context: the injection surface again, the scope stamping on every
+resolver path incl. an EMPTY scope (an empty `IN ()` is a syntax error on
+Postgres: guarded?), SQLite's plan start, the indexes, the proof's
+brittleness, the leak pin's honesty, the merge commit's diff; three
+mutants). THE TIERS at 01:10: sonnet's code re-check and OPUS's SECURITY
+re-check. FIVE LANES: C2, C1's final code and UI reviews, the
+fix-forward's implementation, this.
