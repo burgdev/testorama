@@ -11,9 +11,12 @@ test ids. The head SHALL sit last among its level's siblings. On a PROPERTY leve
 head SHALL carry a keyboard-reachable link, beside the expand toggle, that narrows the
 list with `(key=='',key=isnull=true)` (the empty compare OR the key-absent compare; the
 `=isnull=` spelling is the B3-02 ruling's); a LABEL level's head SHALL carry no link (a
-label kind is not filter-addressable on testruns) and neither SHALL a valued head. The
-leaf fetch of an expanded no value group SHALL use the same predicate, so the header's
-count SHALL equal the runs a viewer sees on expanding it. Status SHALL never be conveyed
+label kind is not filter-addressable on testruns) and neither SHALL a valued head. On a
+PROPERTY level the leaf fetch of an expanded no value group SHALL use the same predicate,
+so the header's count SHALL equal the runs a viewer sees on expanding it; this holds for
+numeric-typed keys too (the empty compare answers on every property kind). A LABEL
+level's leaf expansion is out of scope (a pre-existing gap, deferred). An empty or NULL
+builtin column value (`external_ref`) SHALL render the same way: "no value", muted, last. Status SHALL never be conveyed
 by colour alone: the head is muted text that names itself.
 
 #### Scenario: The head reads "no value" and is muted
@@ -36,7 +39,7 @@ by colour alone: the head is muted text that names itself.
 
 #### Scenario: The expansion reconciles with the header
 
-- **WHEN** the no value group's head reads 31 and is expanded
+- **WHEN** the `PLATFORM` no value group's head reads 31 and is expanded
 - **THEN** the leaf fetch answers exactly 31 rows (the same OR predicate), page for page
 
 #### Scenario: A label level's head has no link
@@ -44,3 +47,14 @@ by colour alone: the head is muted text that names itself.
 - **WHEN** the list groups by `label.env` and the no value head renders
 - **THEN** the head renders muted and last with the expand toggle alone, and no link
   renders on any valued head either
+
+#### Scenario: A numeric property's no value group expands
+
+- **WHEN** the list groups by `build_order` and the no value head is expanded or its link
+  activated
+- **THEN** the rows shown are exactly the group's testruns, with no error
+
+#### Scenario: The empty run ref reads as no value
+
+- **WHEN** the list groups by `external_ref` and some testruns carry none
+- **THEN** their head reads "no value" in the muted text token and sits last

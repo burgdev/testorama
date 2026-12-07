@@ -9,19 +9,28 @@ never commit; the master lands by strict pathspec and re-checks the committed tr
 - [ ] 1.1 `runGroupsCore` (`internal/query/service.go`): each CTE-making level's join
       becomes a LEFT JOIN and its `gv<i>` selection coalesces NULL to `''` (D2); the
       column levels and the join loop untouched.
-- [ ] 1.2 The order term (D3): valueless after valued, per level, ahead of today's
-      count-and-key terms; the same answer on SQLite and Postgres.
+- [ ] 1.2 The order term (D3): the no value group last among its siblings under the
+      same parent only; the valued groups keep today's order (a parent ranked by its
+      largest leaf); the flag NULL-safe (`external_ref`); the same answer on SQLite and
+      Postgres (P16, P18).
+- [ ] 1.2a The derived route (D8, L11): `runGroupsCore` declares a derived key's CTE
+      over `testrun_derived` (P19).
+- [ ] 1.2b The empty compare (D7): `compileNumericPropCmp` and `compileTypedPropCmp`
+      (`internal/query/compile.go`) answer `key==''` with the empty-text compare on the
+      key's own table; non-empty literals and ordering unchanged (P17).
 - [ ] 1.3 `runGroupBuckets` (`internal/query/dashboards.go`, by symbol only): the
       band-limit reservation (L10, D6) — the leveled path keeps limit-1 valued bands by
       today's order plus the whole no value band last; the flat path reserves the same
       at the bucket cut (P15).
-- [ ] 1.4 The pins P1 to P8, and P15 (the over-limit reservation), in
+- [ ] 1.4 The pins P1 to P8, P15 to P17 (API legs), P18 (API leg), P19 and P20, in
       `internal/query/no_value_groups_test.go` (new), one table over the fixture, both
       engines through the package's testcontainers harness (skipping loudly without
       docker), reusing the fix-grouped-cte-join table plus the `PLATFORM=''` run.
 - [ ] 1.5 The risky mutants run and logged on the shared caches (A9): the inner join
       restored (P1), the COALESCE dropped (P2), the order term dropped (P6), the
-      reservation dropped (P15).
+      reservation dropped (P15), every level's flag leading the ORDER BY (P16), the
+      numeric lane parsing `''` (P17), the NULL-unsafe flag (P18), the derived CTE on
+      `testrun_properties` (P19).
 - [ ] 1.6 `dev test NoValue internal/query` focused green; the existing grouping pins
       (`grouped_cte_join_test.go`, `TestGroupByLabelKind`, the dashboards and
       grouping-presets suites) still green.
@@ -34,9 +43,11 @@ never commit; the master lands by strict pathspec and re-checks the committed tr
 - [ ] 2.2 The head's link (L9): on a PROPERTY level's no value head, a real button beside
       the toggle applying `(key=='',key=isnull=true)` to the list's filter; no link on
       label or valued heads; keyboard reachable.
-- [ ] 2.3 `leafFilter` (`web/src/views/TestRunsView.vue`): a no-value level's leaf
-      predicate is the same OR, joined with the other levels' compares (P13, P14).
-- [ ] 2.4 The list pins in `web/tests/testRunsGroupedLevels.spec.ts` (P12 to P14).
+- [ ] 2.3 `leafFilter` (`web/src/views/TestRunsView.vue`): a PROPERTY no-value level's
+      leaf predicate is the same OR, joined with the other levels' compares (P13, P14);
+      label levels untouched (the deferred leaf gap, never side-fixed).
+- [ ] 2.4 The list pins in `web/tests/testRunsGroupedLevels.spec.ts` (P12 to P14, the
+      list legs of P17 and P18).
 
 ## 3. NVG-B: the board's widgets
 

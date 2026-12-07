@@ -40,8 +40,17 @@ owner's words". This change IS that ruling.
 - **Ruling 2 — the counting law moves only the valueless.** The laws for valued runs are
   unchanged: a column level counts every run; a property level the runs carrying it; a
   label level the runs whose latest results carry a value. What changes: the runs WITHOUT
-  a value no longer vanish; they sit in the level's no value group, so every grouping's
-  group counts now sum to the filtered set's total (the totals' honesty).
+  a value no longer vanish; they sit in the level's no value group. Every testrun of the
+  filtered set sits in at least one group at each level; a testrun counts once per
+  distinct value it carries there (today's multi-value law), and one carrying none sits
+  in the no value group; where each testrun carries at most one value and no `top` is
+  asked, the groups sum to the filtered set's total (the totals' honesty). The
+  multi-value cases stay today's: a label kind with several values on a run's latest
+  results, a property key stored under several sources, the list's `?top`.
+- **Order — last under the same parent.** The no value group sorts after its valued
+  siblings under the same parent only; valued groups keep today's order (a parent ranked
+  by its largest leaf), so a deeper level's no value flag never reorders the bands nor
+  changes which bands the board's limit keeps.
 - **Ruling 3 — the column levels never gain the group.** `verdict`, `lifecycle`,
   `external_ref` and every other builtin column keep today's behaviour; every run carries
   a verdict. Where a column's value is empty today (`external_ref`), the existing empty
@@ -50,9 +59,19 @@ owner's words". This change IS that ruling.
   the click-through the query language already speaks: `(key=='',key=isnull=true)` (the OR
   of the empty compare and the key-absent `=isnull=`, the B3-02 ruling's spelling). The
   leaf fetch of an expanded no value group uses the same predicate, so the header's count
-  reconciles with the rows shown (the grouped list tells whole truths). Label levels carry
-  no link: a label kind is not filter-addressable on testruns (the filter picker's law);
-  the limitation is recorded, not worked around.
+  reconciles with the rows shown (the grouped list tells whole truths) on PROPERTY
+  levels. Label levels carry no link: a label kind is not filter-addressable on testruns
+  (the filter picker's law). Their leaf expansion is a pre-existing gap, deferred (see
+  Deferred).
+- **Ruling 5 — the empty compare on every property kind.** `key==''` compiles to the
+  empty-text compare for every property kind, the numeric-typed keys included
+  (`build_order`, confirmed int and float keys, derived date keys), which answer 400
+  today; so the head's link and the leaf fetch work on every property level. A compiler
+  change, inside this change's engine zone; non-empty typed compares are unchanged.
+- **Ruling 6 — derived keys group through their own rows.** A derived property key
+  (`<parent>.<group>`, its values in `testrun_derived`) groups through `testrun_derived`.
+  Today it answers nothing; with the no value group alone it would answer one group
+  holding every run, which the head's link would contradict.
 - **No wire shape change.** No migration, no new column, no new endpoint or parameter, no
   OpenAPI document change, no server-ops or storage capability change: the reserved key is
   the empty string on the existing `value`/`parts` fields.
@@ -64,7 +83,8 @@ owner's words". This change IS that ruling.
   "The no value group on the Test runs list"), `web-ui-dashboards` (ADDED "The no value
   bucket on the board"). No `server-ops`, no `storage` delta: no migration, no column, no
   config (stated per the change law).
-- **Code** (by symbol): `runGroupsCore`, `nodeLabel`, `leafFilter`, `runGroupBuckets`,
+- **Code** (by symbol): `runGroupsCore`, `runGroupBuckets`, `compileNumericPropCmp`,
+  `compileTypedPropCmp`, `nodeLabel`, `leafFilter`,
   the chart builders' label steps in `web/src/lib/dashboardCharts.ts`; their specs.
 - **Parity note (hard rule 6)**: Allure's tree has no such group — the vendored report
   never faces the question (it has no cross-run property grouping; its tree is per-test).
@@ -72,3 +92,18 @@ owner's words". This change IS that ruling.
   the design, not silent drift.
 - **Review tiers**: spec review opus (before any implementation), code review sonnet, UI
   review opus (the UI is affected).
+
+## Deferred
+
+- **BLOCKED — the label leaf gap.** The master's words, verbatim: "pre-existing
+  (expansion returns 0 rows for every label leaf today), a follow-up change of its own,
+  never side-fixed". `leafFilter` sends `label.<kind>==value` through the testrun filter,
+  where `testRunFieldResolver` resolves `label.<kind>` to a plain run property, so an
+  expanded label leaf (valued or no value) answers 0 rows. This change renders the label
+  no value group, muted, last and with its true count, and carries no link on it; the
+  expansion waits for a change of its own that makes label kinds filter-addressable on
+  testruns.
+
+  The owner's words it defers, verbatim: "Fix the gaps and do all the final changes
+  needed ..". This gap comes back to the owner BLOCKED: a change of its own
+  (`fix-label-leaf-expansion`), queued in `openspec/FOLLOWUPS.md`, never dropped.

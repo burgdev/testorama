@@ -48,9 +48,17 @@ join a visible "no value" group at that level, on both grouping surfaces (the te
 list and the widget batch's buckets). A missing value and a stored empty value SHALL be
 ONE group. The group's value on the wire SHALL be the reserved key, the empty string, on
 the existing fields (`Group` values, bucket `parts`); no sentinel string, no new field, no
-migration. The group SHALL sort after every valued group among its level's siblings,
-however many testruns it holds. The counting law for valued runs SHALL be unchanged, and
-every grouping's group counts SHALL sum to the filtered set's total. A builtin column
+migration. The group SHALL sort after every valued group among its siblings under the
+same parent, however many testruns it holds; the valued groups SHALL keep today's order
+at every level (a parent ranked by its largest leaf, no value leaves included), so a
+deeper level's no value group SHALL NOT reorder its ancestors. The order SHALL read a NULL
+group value as empty, so the result is the same on SQLite and Postgres. The counting law
+for valued runs SHALL be unchanged. Every testrun of the filtered set SHALL sit in at
+least one group at each level; a testrun counts once per distinct value it carries there
+(today's multi-value law), and one carrying none sits in the no value group; where each
+testrun carries at most one value and no `top` is asked, the groups SHALL sum to the
+filtered set's total. A derived property key SHALL group through its derived values
+(`testrun_derived`), so its runs carrying a value sit in their valued groups. A builtin column
 level (`verdict`, `lifecycle`, `external_ref`, …) SHALL NOT gain the group through this
 requirement; where a column value is empty the existing empty group keeps its runs and
 gains only the same presentation law (last). The label level's no value group SHALL hold
@@ -86,8 +94,56 @@ the runs whose latest results carry no value of the kind.
 - **THEN** no "no value" group answers (every testrun carries both), and the counts sum
   to the filtered set's total
 
+#### Scenario: A deeper no value group never reorders the bands
+
+- **WHEN** testruns are grouped by `PLATFORM,env.os`, where `linux` holds 10 testruns
+  none of which carries `env.os`, `mac` holds 2 testruns carrying it, and some testruns
+  carry no `PLATFORM`
+- **THEN** `linux` ranks before `mac` at level 1, `linux`'s no value group is its last
+  child, and the level-1 no value group is last
+
+#### Scenario: A multi-valued run keeps today's law
+
+- **WHEN** one testrun's latest results carry two values of the label kind `env` and
+  another testrun carries none, grouped by `label.env`
+- **THEN** the first testrun counts once in each of its two valued groups and not in the
+  no value group, and the second sits in the no value group alone
+
+#### Scenario: A NULL column value sorts last on both engines
+
+- **WHEN** testruns without an `external_ref` are grouped by `external_ref`, on SQLite and
+  on Postgres
+- **THEN** their group is the last group on both engines
+
+#### Scenario: A derived key groups by its derived values
+
+- **WHEN** testruns carry `version` values under a semver parent and are grouped by the
+  derived key `version.major`
+- **THEN** each testrun carrying a derived value sits in its valued group, and only the
+  testruns without one sit in the no value group
+
 #### Scenario: The widget buckets carry the same group
 
 - **WHEN** a runs counts-bar widget asks the same `groupBy` through the widget batch
 - **THEN** the buckets equal the list's groups in number and counts, the "no value"
   bucket included
+
+### Requirement: The empty compare on every property kind
+
+A testrun filter comparing a property key to the empty literal (`key==''`) SHALL compile
+to the empty-text compare on the key's own rows (the run properties, or the derived values
+for a derived key) for EVERY property kind: an untyped key, a registry numeric field
+(`build_order`), a confirmed int, float, date, enum, text, commit or semver key, and a
+derived key. It SHALL answer the testruns carrying the key with an empty stored value and
+SHALL NOT answer 400. Every non-empty literal and every ordering operator SHALL keep
+today's typed behaviour.
+
+#### Scenario: A numeric field's empty compare answers
+
+- **WHEN** the testruns are filtered by `(build_order=='',build_order=isnull=true)`
+- **THEN** the answer is the testruns whose `build.order` is empty or absent, with no 400
+
+#### Scenario: A non-empty numeric compare stays numeric
+
+- **WHEN** the testruns are filtered by `build_order==7`
+- **THEN** a testrun carrying `build.order` = `7.0` matches, as today

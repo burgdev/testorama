@@ -50,7 +50,11 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   the KEY stays raw, the LABEL is human).
 - **L4 — Last.** The no value group sorts after every valued group among its level's
   siblings, however many runs it holds, at every depth, on both surfaces (the list's tree
-  walk and the board's bands follow the engine's order).
+  walk and the board's bands follow the engine's order). Each level's no value group sorts
+  after its valued siblings UNDER THE SAME PARENT only; the valued groups keep today's
+  order at every level (first appearance by size, a parent ranked by its largest leaf, no
+  value leaves included). A deeper level's no value flag never moves a parent: a band
+  whose runs all lack the level-2 value ranks by its size like any other band.
 - **L5 — Muted.** Wherever the group's label prints — the list's head at the wide cell
   and the compact row, the chart's axis label, legend entry, tooltip and table-form key —
   it reads "no value" (the lowercase the list already prints) in the muted text token
@@ -64,22 +68,42 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   muted text.
 - **L7 — The counting law, restated.** Valued runs: unchanged (a column level every run;
   a property level the runs carrying it; a label level the runs whose latest results
-  carry a value). Valueless runs: the level's no value group. Consequently every
-  grouping's group counts sum to the filtered set's total — the totals' honesty is the
-  point of the ruling. The same unordered levels answer the same counts in either order
-  (order invariance is unchanged).
+  carry a value). Valueless runs: the level's no value group. Every testrun of the
+  filtered set sits in at least one group at each level; a testrun counts once per
+  distinct value it carries there (today's multi-value law), and one carrying none sits
+  in the no value group; where each testrun carries at most one value and no `top` is
+  asked, the groups sum to the filtered set's total. The exceptions are today's laws,
+  unchanged: a label kind with several values on a run's latest results, a property key
+  stored under several sources (`testrun_properties` is keyed by testrun, key and
+  source), and the list's `?top` (it caps each group's counted runs). The totals' honesty
+  is the point of the ruling. The same unordered levels answer the same counts in either
+  order (order invariance is unchanged).
 - **L8 — Column levels never gain the group.** A column level's behaviour is unchanged.
   Where a column value is empty today (`external_ref`), the existing empty group keeps
   its runs and gains only the presentation law (L4, L5): one presentation rule
-  everywhere, no new mechanism.
+  everywhere, no new mechanism. The order flag reads a NULL column value as empty (D3),
+  so a NULL `external_ref` sorts last on both engines.
 - **L9 — The head's link.** On the Test runs list, the no value head of a PROPERTY level
   carries the click-through filter `(key=='',key=isnull=true)` (the OR the parser speaks;
   `=isnull=` compiles key-absent per the B3-02 ruling, the empty compare the EXISTS-with-
-  value path): the narrowed list shows exactly the group's runs. The leaf fetch of an
-  expanded no value leaf uses the same predicate, so the header's count equals the rows a
-  viewer sees (the grouped list tells whole truths). A LABEL level's head carries no
-  link: a label kind is not filter-addressable on testruns (the filter picker's law) —
-  the limitation is recorded here, not worked around.
+  value path, on every property kind per D7): the narrowed list shows exactly the group's
+  runs. On a PROPERTY level the leaf fetch of an expanded no value leaf uses the same
+  predicate, so the header's count equals the rows a viewer sees (the grouped list tells
+  whole truths). A LABEL level's head carries no link: a label kind is not
+  filter-addressable on testruns (`testRunFieldResolver` resolves `label.<kind>` to a
+  plain run property, so `label.<kind>=isnull=true` would match every run). The label
+  LEAF GAP is pre-existing and deferred (proposal, Deferred): a label level's leaves,
+  valued and no value alike, expand to 0 rows today, because `leafFilter` sends
+  `label.<kind>==value` through that same property path.
+- **L11 — Derived keys group through their own rows.** A derived property key (a
+  `property_keys` row with a parent, its values in `testrun_derived`) groups through
+  `testrun_derived`, not `testrun_properties`. Today the grouping CTE reads
+  `testrun_properties` for every property key, so a derived level answers nothing (the
+  inner join); under the no value group alone it would answer ONE no value group holding
+  every run, a misroute dressed as honesty, and the head's link (which reads
+  `testrun_derived` through the typed resolver) would disagree with its count. The group
+  picker already offers derived keys (the build and executor registry groups list them),
+  so the routing is the precondition of L1 on those levels.
 - **L10 — The board's bucket.** The widget surfaces carry the same group: one bucket with
   the reserved key, rendered "no value", muted, as the LAST band; its counters sum over
   its runs. The band limit is met SERVER-SIDE, in `runGroupBuckets`' cut (the leveled
@@ -87,9 +111,11 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   last, the valued bands taking the remaining slots — the band arrives last (D3), so
   without the reservation it is the FIRST band cut, re-creating the defect the ruling
   removes; beyond the limit the landed cut law (`b4a617ca`) still holds for the valued
-  bands. When the bands fit the limit, the buckets' testrun counts, no value bucket
-  included, sum to the widget's run window total; over the limit the cut law governs the
-  sum and the no value band is still kept whole and last.
+  bands. When the bands fit the limit and each testrun carries at most one value at
+  every level (L7), the buckets' testrun counts, no value bucket included, sum to the
+  widget's run window total; over the limit the cut law governs the sum and the no value
+  band is still kept whole and last. "By today's order" is L4's: the valued bands rank
+  by their largest leaf, never by a deeper level's no value flag.
 
 ## 3. Decisions
 
@@ -105,13 +131,31 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   `''`, so without it the answer carries two indistinguishable "no value" groups (the
   mutant in P2). The join loop, the CTE names and the guard (the added key costs at most
   one distinct key per level) are untouched.
-- **D3 — The order term.** The aggregate's ORDER BY leads with one no-value flag per
-  level (valueless after valued), then today's count-and-key terms. The mechanics are the
-  implementer's; the behaviour is L4.
+- **D3 — The order term, scoped to the parent.** The level-1 no value flag leads the
+  aggregate's ORDER BY; each deeper level's flag orders only among the siblings of one
+  parent, after the parent's own rank (its largest leaf), never ahead of it. Leading the
+  ORDER BY with every level's flag is rejected: it ranks a band by its children's
+  valuedness, so a 10-run band whose runs all lack the level-2 value would sort after a
+  2-run band and be the one cut at the board's limit (P16). The flag is NULL-safe
+  (`COALESCE(gv<i>, '') = ''`): a nullable column (`external_ref`) carries NULL, and
+  SQLite and Postgres sort NULL at opposite ends. One portable form is a hierarchical
+  order (the flag, the parent's largest leaf by a window `MAX(testRuns) OVER (PARTITION
+  BY` the ancestors' values`)`, the value, per level); the mechanics are the
+  implementer's, inside `runGroupsCore`; the behaviour is L4.
 - **D4 — The OR spelling for the link and the leaf.** `(key=='',key=isnull=true)` is the
   exact membership of L2. `=isnull=` alone would miss the empty-carrying runs; `==''`
-  alone would miss the key-absent runs. The parser's top-level OR, the property compare
-  and `propKeyAbsentCmp` all exist; no compiler change.
+  alone would miss the key-absent runs. The parser's top-level OR, the plain property
+  compare (`compilePropertyCmp`) and `propKeyAbsentCmp` exist; the typed lanes need D7.
+- **D7 — The empty compare on every property kind (a compiler change).** `key==''`
+  compiles to the string-lane empty compare (EXISTS … `value = ''` on the key's own
+  table: `testrun_properties`, or `testrun_derived` for a derived key) for EVERY property
+  kind. Today the numeric lanes parse the literal first: `compileNumericPropCmp`
+  (kPropNum, `build_order`) and `compileTypedPropCmp`'s int, float and derived date
+  branches answer 400 "not a number" (or "not a date") on `''`, so the no value head's
+  link and its leaf fetch would 400 on those levels. The empty literal is the "no value"
+  spelling, not a number; the ordering operators and every non-empty literal keep
+  today's typed behaviour. A stored empty value has no numeric projection (`num_value`
+  is NULL), so only the text lane can answer it.
 - **D5 — The muted token, not a new colour.** `--color-text-muted` for text; the muted
   neutral for chart marks. No new token, no status-palette entry, no categorical hue: the
   group is the absence of a value, and it must never read as a status.
@@ -122,6 +166,15 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   path reserves the same at the bucket cut. The builders' label steps (`web/src/lib/
   dashboardCharts.ts`) keep the label/muted rendering only: the reserved key to "no
   value", the muted neutral mark.
+- **D8 — The derived route (L11).** `runGroupsCore` resolves a property level against
+  the project's `property_keys` (a row with a parent is derived) and declares that
+  level's CTE over `testrun_derived` (key, value), the same shape as the
+  `testrun_properties` CTE; every other level is untouched. The why: the picker offers
+  derived keys today and their grouping answers nothing; with the no value group alone
+  the misroute would show as "every run has no value", and L9's link would disagree with
+  its count. Hiding derived keys from the picker is rejected: the picker
+  (`groupDims.ts`) is C2 DB2-G's and C1 UDL-F's zone, and a typed URL would still reach
+  the misroute.
 
 ## 4. Pins, and the mutants that must red them
 
@@ -142,11 +195,16 @@ results each) extended with a run carrying `PLATFORM=''`.
 | P8 | API, the deeper level: `PLATFORM,verdict,env.os` where one `PLATFORM` run lacks `env.os`: that run sits in the no value group under its `PLATFORM`; valued counts unchanged | the old inner-join behaviour at level 2 |
 | P9 | Widgets, the same group: a runs counts-bar under the same `groupBy` carries the no value bucket, its counters equal | a widget path that filters the empty key out |
 | P10 | Widgets, last band whole: at the band limit with a no value band present, the no value band renders last and whole; the valued bands take the remaining slots | the reservation dropped (the band cut by the limit); the band sorted into the middle |
-| P11 | Widgets, the sums under the limit: when the bands fit the limit, the buckets' testrun counts (no value included) equal the window's run count (the board's summary figure); over the limit the landed cut law governs the sum, the no value band kept whole and last | any group dropped from the sum |
+| P11 | Widgets, the sums under the limit: when the bands fit the limit and each run carries one value per level, the buckets' testrun counts (no value included) equal the window's run count (the board's summary figure); over the limit the landed cut law governs the sum, the no value band kept whole and last | any group dropped from the sum |
 | P12 | List, the head: the no value head reads "no value" in the muted token at the wide cell and the compact row; `data-group` and the test ids stay the raw key | the muted token dropped (text-primary); the label renamed; the key humanized |
 | P13 | List, the link: clicking the no value head of a property level narrows the list to exactly the group's runs (the OR predicate in the URL); a label level's head carries no link; the valued heads are unchanged (no link today) | the `=isnull=`-only spelling (loses the empty-carrying runs); a link on label or valued heads |
-| P14 | List, the expansion reconciles: expanding the no value leaf shows the header's count of rows (the leaf fetch's OR predicate) | the leaf fetch's plain `==''` (misses the key-absent runs) |
+| P14 | List, the expansion reconciles on a PROPERTY level: expanding the no value leaf shows the header's count of rows (the leaf fetch's OR predicate); label levels are out of scope (the deferred leaf gap, L9) | the leaf fetch's plain `==''` (misses the key-absent runs) |
 | P15 | Widgets, the reservation at the server's cut: a grouped widget whose level answers more valued bands than the limit keeps its no value band whole and last, the valued bands taking the remaining slots — the keep lives in `runGroupBuckets` (the leveled `bands` map and the flat break), not in a builder | the reservation dropped: the no value band, arriving last (D3), is the first band cut |
+| P16 | API and widgets, the parent's rank: `PLATFORM,env.os` with linux (10 runs, none carrying `env.os`) and mac (2 runs, valued) and a no value band: linux ranks before mac at level 1, its no value leaf last under it, and at limit 2 the kept bands are linux and the no value band | every level's flag leading the ORDER BY: mac ranks first and the 10-run linux band is cut |
+| P17 | API and list, the typed empty compare: grouped by `build_order` (kPropNum) and by a confirmed int key, the no value link `(k=='',k=isnull=true)` and the leaf fetch answer exactly the group's runs, a stored `''` included; `build_order==7` still compares numerically | the numeric lane parsing `''` first: the 400 comes back |
+| P18 | API and list, the nullable column: an `external_ref` grouping with NULL-ref runs answers their group last on SQLite and Postgres, the head muted and reading "no value" | the NULL-unsafe flag (`gv = ''`): the NULL group sorts first on SQLite |
+| P19 | API, the derived route: grouped by a derived key (`version.major` under a semver parent), the runs carrying a derived value sit in their valued groups and only the runs without one in the no value group | the CTE reading `testrun_properties` for the derived key: one no value group holding every run |
+| P20 | API, the multi-value law kept: a run whose latest results carry two `env` label values counts once in each valued group and never in the no value group; a run with none sits in the no value group alone | a no value test that also catches valued runs (the multi-valued run counted three times), or a dedup that moves it to one group |
 
 ## 5. Zones (disjoint; one owner per file)
 
@@ -159,7 +217,7 @@ landing order C4, C3, C1, C2 is folded there).
 
 | Zone | Files | Against the in-flight |
 |---|---|---|
-| NVG-Q (the engine) | `internal/query/service.go` (`runGroupsCore` only), `internal/query/dashboards.go` (`runGroupBuckets` only), `internal/query/no_value_groups_test.go` (new), `api/openapi-v1.json` checked untouched | `service.go`: none, the Go tree is named "untouched" by C1 (UDL-N, UDL-D, UDL-F, UDL-C), C2 and C3 alike. `dashboards.go` is the landed improve-dashboards' file (its cut law `b4a617ca`), not C2's unstarted wave: NVG lands first in the ruled order and C2 rebases (its design 9 records the habit) |
+| NVG-Q (the engine) | `internal/query/service.go` (`runGroupsCore` only), `internal/query/dashboards.go` (`runGroupBuckets` only), `internal/query/compile.go` (`compileNumericPropCmp` and `compileTypedPropCmp` only, D7), `internal/query/no_value_groups_test.go` (new), `api/openapi-v1.json` checked untouched | `service.go` and `compile.go`: none, the Go tree is named "untouched" by C1 (UDL-N, UDL-D, UDL-F, UDL-C), C2 and C3 alike. `dashboards.go` is the landed improve-dashboards' file (its cut law `b4a617ca`), not C2's unstarted wave: NVG lands first in the ruled order and C2 rebases (its design 9 records the habit) |
 | NVG-L (the list) | `web/src/components/runs/TestRunGroupedList.vue` (the muted class, the link), `web/src/views/TestRunsView.vue` (`leafFilter`'s no-value OR), `web/tests/testRunsGroupedLevels.spec.ts` | C2's DB2-G names `TestRunGroupedList.vue` and `testRunsGroupedLevels.spec.ts` (with `groupDims.ts`, `TorGroupByPicker.vue`, `TorGroupLevels.vue`): NVG-L lands first; C2 rebases and its `groupValueStatus` anatomy (R6.4) wraps NVG-L's label law. C1's UDL-F owns `components/filter/**` and is left whole: the picker gains NOTHING here (a dimension picker lists dimensions, not values). C3's zones (the popover, the report, milestones, settings, nav) are disjoint |
 | NVG-B (the board) | `web/src/lib/dashboardCharts.ts` (the label steps, the muted mark), `web/tests/dashboardGrouping.spec.ts`, `web/tests/dashboardChartLabels.spec.ts` | C2's DB2-C names `dashboardCharts.ts` (the scheme-keyed fills, R3/Q5) and `WidgetRenderer.vue`/`DashboardRuntime.vue`: NVG-B lands first and touches only the label steps and the muted neutral; C2 rebases. No `WidgetRenderer.vue` or `DashboardRuntime.vue` edit is planned; if one proves needed it waits for C2's tree |
 | NVG-D (docs) | the DESIGN.md "Grouping in levels" bullet and the STYLEGUIDE's grouped-list heading passage, by named block | C2's DB2-D owns other named passages of the same files; one owner per passage, NVG-D's blocks land first |
@@ -220,10 +278,13 @@ deltas; no vendored file is touched.
 - [Postgres and SQLite agree] → LEFT JOIN and COALESCE are portable SQL (hard
   rule 4); P1 and P9 run on both engines through the package's testcontainers harness,
   skipping loudly without docker.
-- [The label-level link gap] → recorded (L9): a label kind is not filter-addressable on
-  testruns today; the group still renders and expands (the leaf fetch needs no filter
-  grammar for its own rows: it reuses the grouping's join path). A future change may add
-  the label predicate; not here.
+- [The label-level link and leaf gap] → recorded (L9) and deferred (proposal,
+  Deferred, BLOCKED): a label kind is not filter-addressable on testruns, and the leaf
+  fetch goes through the filter grammar (`leafFilter`), so a label level's leaves expand
+  to 0 rows today, valued and no value alike. The group still renders, muted and last,
+  with its true count; the expansion's gap is pre-existing and never side-fixed here.
+- [The typed empty compare] → D7 widens `==''` on the numeric and date lanes only for
+  the empty literal; P17 keeps a non-empty numeric compare typed.
 
 ## 10. Not in this change
 
@@ -231,4 +292,6 @@ The results-tree `group_by` (a different engine; untouched). The facets. The exp
 surfaces (they read the same wire and keep today's values verbatim). The group-by picker
 and the presets (a dimension picker lists dimensions, not values). A "no value" filter
 preset in the query builder. The report wave's donut and trend fills (improve-dashboards-
-2's deferred items). Label-kind filter addressability (the L9 gap, named above).
+2's deferred items). Label-kind filter addressability and the label leaf expansion (the
+L9 gap, deferred BLOCKED in the proposal). Hiding derived keys from the group picker
+(rejected in D8; the picker is not this change's zone).

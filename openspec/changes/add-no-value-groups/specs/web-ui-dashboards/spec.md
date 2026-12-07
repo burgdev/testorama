@@ -11,7 +11,9 @@ entry, the tooltip, the table form's key cell), in the muted text token. The buc
 be the LAST band of the axis and its mark SHALL take the muted neutral, with its label
 always present: membership is never colour alone. Under the band limit the no value band
 SHALL be kept whole and last, the valued bands taking the remaining slots (the keep
-lives in the widget batch's band cut, server-side). When the bands fit the limit, the
+lives in the widget batch's band cut, server-side); the valued bands SHALL rank by
+today's order (a band by its largest leaf), never by a deeper level's no value group.
+When the bands fit the limit and each run carries at most one value at every level, the
 buckets' testrun counts, the no value bucket included, SHALL sum to the widget window's
 run count (the board's summary figure); over the limit the landed cut law holds (the
 valued bands beyond the limit are cut whole) and the no value band SHALL still be kept
@@ -31,8 +33,8 @@ whole and last. A widget whose window holds no valueless run SHALL render unchan
 
 #### Scenario: The buckets reconcile with the window
 
-- **WHEN** the same widget's buckets are summed, the no value bucket included, and the
-  level's bands fit the limit
+- **WHEN** the same widget's buckets are summed, the no value bucket included, the
+  level's bands fit the limit, and each run carries one value at the level
 - **THEN** the sum equals the window's run count, the figure the board's summary states
 
 #### Scenario: Over the limit, the cut law holds
@@ -46,3 +48,9 @@ whole and last. A widget whose window holds no valueless run SHALL render unchan
 
 - **WHEN** every run of a widget's window carries the grouped property
 - **THEN** the widget renders as today, no no value band present
+
+#### Scenario: The kept bands are the largest
+
+- **WHEN** a two-level grouping answers a 10-run band whose runs all lack the level-2
+  value, a 2-run valued band and a no value band, under a limit of 2
+- **THEN** the kept bands are the 10-run band and the no value band, last
