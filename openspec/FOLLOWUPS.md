@@ -14023,3 +14023,55 @@ tap) now covers the whole 44 x 44 box: the floor's price: THE MASTER'S
 FOLD onto D1's line (the design kept at 150 lines; the opus UI review to
 shoot AFTER a tap, not only at rest). FOUR LANES: C1's fix round 2, C2's
 fix round, the label-leaf spot check, the fix-forward's UI pre-review.
+
+## LANDED AND ARCHIVED: fix-label-leaf-expansion (23:41 by the clock, 2026-12-07)
+
+THE FIFTH LANDING OF THE EVENING. `fix-label-leaf-expansion`: THE SPOT
+CHECK of fix round 2 (GLM-5.4: the routine tier; the record
+`_work/briefs/recheck-fix-label-leaf-expansion.fixround2-glm54.md`):
+SOUND on all five items: the fence's correctness (`test_results.testrun_id`
+NOT NULL (`00001_core.sql:323`, never relaxed); `NOT (x NOT IN S)` and
+`x IN S` identical three-valued truth tables in every cell even without
+the constraint; all eight operator forms re-derived by hand; the
+argument order right on every path); THE PLAN EVIDENCE re-run on PG
+17.11: all ten cells (five forms, two shapes) a `hashed SubPlan`, twenty
+SubPlan nodes all `loops=1`, no `Semi Join`, no per-row `(SubPlan n)`;
+SQLite every probe a statement-level `LIST SUBQUERY`; the tokens stable
+across PG 15.20, 17.11 and 18.7; the lane's before-and-after logs honest;
+THE HARNESS RUNS PG 17 (`postgres:17-alpine` pinned; PG 15.20 the lane's
+scratch leg); A9: the baseline green on both engines, 0 skips; three
+mutants red exactly as claimed and restored; the neighbours green; lint
+0; the spec at ca81bc5f true to the code. VT1: the tasks' fix-round-2
+section (FOLDED). LANDED `cd52e10a` by STRICT PATHSPEC (the lane's six
+commits' eight code files: `internal/query/{compile.go, fields.go,
+milestones.go, label_leaf_test.go}`, `web/src/lib/{rsql.ts,
+groupLevelKind.ts}`, `web/src/views/TestRunsView.vue`,
+`web/tests/labelLeafExpansion.spec.ts`; no drift on the branch since the
+lane's base; no conflict markers) ON THE ROUTINE TIER'S TWO GREEN
+PRE-REVIEWS OF THE FINAL CODE (the owner's ruling: the fallback is lawful
+for reviews; the tiers re-confirm at 01:10: sonnet's code re-check and
+opus's SECURITY re-check of the final form). THE COMMITTED-TREE CHECK on
+a fresh clone of cd52e10a: vue-tsc clean on the app AND the test project;
+154 web tests green (the leaf's spec, the grouped levels, the result
+grouping, the design-system law); THE GO TABLE `LabelLeaf` ok on BOTH
+ENGINES (41.6 s; 0 skips: P1 to P5b, P7, P10, P11); the NoValue,
+GroupedCTE, ParseOrder and Rsql families ok; `just lint` 0 issues; the
+vocabulary gate 0; typos at the recorded count. ARCHIVED `2fb673ff` as
+`2026-12-07-fix-label-leaf-expansion` (\"Label kinds are
+filter-addressable on testruns\" in api-query and \"A label leaf expands
+to its rows\" in web-ui-shell: two requirements added; 32 of 32 specs
+valid); the demo rebuilt on 8670. WHAT THE OWNER GETS: a label group's
+rows expand (they answered 0 rows before); `label.<kind>` filters work
+with every operator on testruns, on the list, the results and the
+history; a hyphenated property or label key's link and leaf work (the
+key quoted on the wire); the query evaluated once per statement on both
+engines (never per row); the scope bound to the request's projects (a
+cross-project label never answers). OWED AT 01:10: sonnet's code
+re-check and opus's security re-check of the landed form (a FIX-FIRST
+becomes a fix-forward). In flight (three): C1, C2, the fix-forward (each
+with a running lane). A14: the freed slot goes to a NEW change (no
+in-flight step is idle): the bundled accessibility leftovers
+(`fix-a11y-leftovers`: the shell's two unnamed navs; the group toggles'
+`aria-controls` pointing at ids no element carries; the percent
+tooltip's raw floats; the P16 coarse cell's computed-size probe), its
+spec drafted on GLM-5.4.
