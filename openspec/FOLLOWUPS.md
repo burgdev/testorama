@@ -12816,3 +12816,30 @@ re-takes the key views: its own change, never a micro item:
 `fix-journey-seed-stamp-margin`). C1 STEERED: rebase onto the micro and
 re-take the two Defects cells once more WITH the masks. In flight
 (three): C1, C2, fix-label-leaf-expansion. ONE LANE (C1's fix round).
+
+## C2 resumed in the freed lane; the milestone-500 spec opened (19:52 by the clock, 2026-12-07)
+
+A14: the micro's landing freed one slot; C1's next step runs (its fix
+round); the label-leaf spec's next step is the opus gate at 20:10
+(blocked by the window); C2's NEXT STEP IS NOT BLOCKED any more by
+zones: the filter files are C1's loan to C2, C3's borrowed blocks and the
+no-value change's files have LANDED; only its docs wave shares DESIGN.md
+and the STYLEGUIDE with C1's unlanded branch (disjoint passages: a merge
+at the second landing). MASTER'S RULING: C2 PROCEEDS NOW. `improve-dashboards-2`
+(a fresh flash lane; the clone `~/.tmp-ci/idb2-clone`, branch
+`idb2-c2-impl`: four commits over an OLD base 1b73f1ec: groupValueStatus,
+the owner's word folded, DB2-C the scheme-keyed palette, DB2-G
+sentence-case names; twenty-six tasks open): STEP 1 the rebase onto the
+tip (four landings since its base: conflicts expected in the charts,
+the widget renderer, the grouped list, the tabs, the grid editor, the
+palette and the two docs: keep both intents; the C3 status-contrast pin
+patch agreed; the C1 sentence-case patch kept aside for the master at
+C2's landing); STEP 2 the remaining waves: 1.4 to 1.6, 2.1 to 2.4, 3.1 to
+3.3, 4.1 to 4.3, the docs 5.1 to 5.3, the board's baselines 6.1 on a
+private port 8873, the evidence 6.2. THE FOURTH SLOT: the spec of
+`fix-group-by-milestone-500` (the pre-existing 500, the no-value code
+review's R6) drafted on GLM-5.4: the cause by reading, the smallest
+change (a correct grouping or an honest refusal, never a 500), the zones
+against the label-leaf change and C2. In flight (four): C1, C2,
+fix-label-leaf-expansion, fix-group-by-milestone-500. THREE LANES: C1's
+fix round, C2, the milestone spec.
