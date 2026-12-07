@@ -11516,3 +11516,26 @@ gains `internal/query/dashboards.go` (`runGroupBuckets` only): the landed
 improve-dashboards' file, not C2's unstarted wave; NVG-B rendering-only.
 OPENED: round 2 (a spot check on flash); OPUS RE-CONFIRMS before the
 implementation (A5). THREE LANES.
+
+## The no-value spec approved on its fallback rounds (14:06 by the clock, 2026-12-07)
+
+`add-no-value-groups` R2 (GLM 5.3-flash: FALLBACK VERDICT; the record
+`_work/briefs/spec-review-add-no-value-groups.round2.md`): APPROVED-WITH-
+FOLDS: F1 HELD (the reservation in `runGroupBuckets` everywhere at once:
+L10, D6, NVG-Q's zone, task 1.3, P10's mutant, the scoped P11, the new
+P15 and the delta's SHALL; implementable in BOTH paths against the real
+code: the leveled bands map and the flat break both iterate the
+materialized groups in engine arrival order, so \"limit minus one valued
+bands by today's order plus the whole no-value band last\" is expressible
+at exactly those two sites: the reserved key exempt from the cap, a
+pre-scan of the in-memory slice knowing whether a no-value band is
+present; the sums scoping matches the landed cut law: limit minus one plus
+whole is the limit, none cut; per-surface: the list's delta keeps the
+unscoped sums); P15 killable as written; VF1 and VF2 verbatim; VF3 (a
+scenario's arithmetic: two level-1 bands sum to four; the claim is the
+PLATFORM band's groups summing to its 3) FOLDED by the master. THE SPEC
+STANDS APPROVED on the fallback; OPUS RE-CONFIRMS before the
+implementation (A5: the spec's tier); the implementation then on the
+available profile. THREE CHANGES' SPECS now approved (C1, C3, C2 and
+add-no-value-groups: four). THREE LANES: C1's implementation, C3's UI
+review (its fix round waits for it).
