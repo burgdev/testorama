@@ -13496,3 +13496,45 @@ the fix-forward spec's round 2, C1's final code review, the label-leaf
 takeover, C1's final UI review); the reset at 01:10, the wake
 `claude-resume-0113` at 01:13. In flight (four): C1, C2,
 fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
+
+## The fix-forward spec approved on its fallback round; its implementation opened (21:42 by the clock, 2026-12-07)
+
+`fix-no-value-groups-floor-and-legend` R2 (GLM-5.4: THE FALLBACK for the
+opus tier; the record
+`_work/briefs/spec-review-fix-no-value-groups-floor-and-legend.round2.md`;
+opus re-confirms at 01:10): APPROVED-WITH-FOLDS: 7 of 8 SOUND, 1
+verbatim-trivial fold, NO NEW LOGIC DEFECT. VERIFIED AGAINST THE LIBRARY'S
+OWN SOURCE (ECharts 6.1.0 under `web/node_modules/echarts/`): N1 the
+marker dot IS already muted (`TooltipView._showAxisTooltip` colours it
+from `getDataParams`: `model/mixin/dataFormat.js`; the per-item visual
+`dataStyleTask` fills from each item's `itemStyle`: `visual/style.js`;
+`getTooltipMarker` in richText a 10 x 10 `backgroundColor` dot, no text
+fill); N3 `ordered.slice(b.from, b.to)` is exactly a band's buckets
+(`bucketLeaves` fills `ordered` and each band's range in one loop: the
+landed filter mis-summed a parts-less bucket into the reserved band:
+P4's new leg reds on both sums under the mutant); N4 TRUE in 6.1.0
+(`LegendView.js` turns an entry named `''` into a newline Group and
+returns before any item is drawn; `ScrollableLegendView.js` the only
+`newlineDisabled = true`; the `''` NAME otherwise safe through the
+engine: `SeriesData.getName`, `LegendVisualProvider`, `dataFilter`, the
+native `Map` dedupe); N6 the widened probe sound (44 at the floor, 26
+under the mutant) with ONE GAP IN THE TAPS' ANCHOR: a tap \"1px inside the
+toggle's top edge\" read off the CONTROL'S RECT lands inside the 26 px box
+under the mutant (the taps would not red): the taps sit at the edges of
+the CENTRED 44 x 44 square (the delta's law); N2/D7 honest and complete
+(no delta promises the merge away); the zones verified in C2's clone
+(`d726dfee` rewrites only `pieLegend`'s return line among NVF-B symbols;
+`644f1962` duplicates the comment above the block; nothing on the test
+files or the skills: the two one-spot conflicts stand); A4 (150 lines,
+symbols, both deltas byte-exact plus additions, P1 to P5 killable). TWO
+LANE NOTES: `hitBox` must be COPIED into the visual cell, never imported
+from a journey module; the P1 \"land on the head row\" clause is true of
+the link's tap only. THE FOLD (the master's, `8a771225`): R2-1 the tasks'
+3.1 taps anchored on the centred square (grep-verified; the design kept
+at 150 lines). OPENED: the implementation on flash (a fresh clone
+`~/.tmp-ci/nvf-impl`; NVF-L, NVF-B, NVF-T by symbol; five pins with their
+mutants; the proof once; the coarse cells on 8874; NVF-S already landed).
+THE REVIEWS at the reset (sonnet code, opus UI and the spec's
+re-confirmation). FIVE LANES: C2, C1's final code and UI reviews, the
+label-leaf takeover, the fix-forward's implementation. In flight (four):
+C1, C2, fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
