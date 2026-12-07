@@ -12530,3 +12530,46 @@ helper, the test appended), DESIGN.md and STYLEGUIDE.md (both changes'
 hunks)); the two folds (L1's D9, F4's pin); every gate on the rebased
 tree; then the master lands by cherry-picking the rebased commits. TWO
 LANES: C1, the no-value landing preparation.
+
+## LANDED AND ARCHIVED: add-no-value-groups (18:25 by the clock, 2026-12-07)
+
+THE SEVENTEENTH CHANGE'S CODE IN TWO DAYS, THE SECOND OF THE EVENING.
+`add-no-value-groups`: LANDED `ecb97408` (the lane's TEN REBASED COMMITS
+cherry-picked over fe775b43: nineteen files, 1082 insertions; NO
+CONFLICT MARKERS in the tree; the shared `coarseFloor.vis.ts` verified to
+be C3's landed file plus one import and the appended no-value cell;
+DESIGN.md and the STYLEGUIDE auto-merged, both changes' passages
+present); ARCHIVED `edd7e017` as `2026-12-07-add-no-value-groups` (FOUR
+REQUIREMENTS ADDED: \"The no value group\" and \"The empty compare on every
+property kind\" in api-query, \"The no value bucket on the board\", \"The
+no value group on the Test runs list\"; the counting law MODIFIED;
+`openspec validate --all --strict`: 32 of 32); the demo rebuilt on 8670;
+both lanes archived. THE LANDING PREPARATION (the fix lane): the rebase
+onto fe775b43 with ONE conflict (the add/add cell file: the two helpers
+byte-identical; C3's file kept whole, the no-value test appended) and two
+auto-merges; ONE INCIDENT reported and repaired (a mis-anchored edit
+committed conflict markers in `f85e321d`: amended to `0e22136a`,
+verified marker-free); the folds L1 (D9: the stacked model keys its cells
+by the printed label) and F4 (the stale `resultGrouping` pin to the OR
+form) grep-verified; the ports freed. THE COMMITTED-TREE CHECK on a fresh
+clone of ecb97408: vue-tsc clean on the app AND the test project; the
+token lint OK; 211 unit tests across seven files (the charts, the grouped
+levels, the result grouping, the nav badge, the three law specs) green;
+the Go table ok on both engines; NINE VISUAL CELLS on a private port 8898
+(both coarse-floor cells incl. the no-value head's 44 x 44; the nav badge
+cell; the Test runs and Defects views and the six key pages' axe sweep in
+both themes): all pass. WHAT THE OWNER GETS: testruns and defects without
+a value for the grouped dimension sit in a visible \"no value\" group with
+a true count, LAST, muted, never in a status colour, on the Test runs
+list (with a link that narrows to exactly those runs and leaves that
+expand to their rows on property levels) and on every dashboard widget
+form (the band kept whole at the limit, the table cell muted, the pie
+slice, the axis, the legend, the tooltip); the empty compare works on
+every property kind; a numeric column level grouped by URL no longer
+risks a Postgres error. OWED AT 20:10 (the fallback verdicts): sonnet on
+the code review's two rounds, OPUS ON THE LANDED COMMIT'S TREE for the UI
+review (task 5.3's own letter). In flight (three): C1, C2,
+fix-label-leaf-expansion (its spec awaits the opus gate). QUEUED: the
+label-leaf change's implementation after its gate; `fix-group-by-
+milestone-500`; `fix-grouped-leaf-rows-keyboard`; the micro (M-a, M-b,
+M-c). ONE LANE (C1, rebasing onto this landing before its final reviews).
