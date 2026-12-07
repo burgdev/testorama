@@ -10196,3 +10196,37 @@ entity's glyph nowhere on it (BEFORE wore exactly it; `name="charts"` at
 zero sites). THE CODE REVIEW's one lint item (a regex's two literal
 spaces) goes to the same implementer as the one fix round (A10); the
 master's committed-tree check re-runs its three proofs. ONE LANE RUNNING.
+
+## LANDED: fix-dashboards-band-row (03:27 by the box clock, 2026-12-07)
+
+THE CODE (one commit as the bot: the lane's tree at 084e982e by strict
+pathspec, eleven files; DESIGN.md, STYLEGUIDE.md and TorGroupLevels.vue
+by THREE-WAY MERGES with the landed parity, no conflict; the UI review's
+icon-table row): A-1 the grouping band row sits under the leaf labels
+(`bandAxisBlock`'s offset from the leaf labels' extent: 20 flat, 101 at
+45 degrees, 128 at 90; the grid's containment pays the row: the plot
+shorter by exactly the row; the band rules unmoved); A-2 the add picker's
+"No grouping" row clears every level (`write([])`, the empty grammar;
+`setGroupBy`'s law on both kinds of board: an empty `?group_by=` with
+Reset shown on a board that declares a grouping); the picker's rows read
+one active value; G the chart-form switch wears the REGISTERED
+`chart-form` (Lucide's ChartNoAxesCombined, in TorIcon.vue's LUCIDE map:
+never the dashboards entity's glyph), the glyph law green again. THE TWO
+REVIEWS (fallback; the records
+`_work/briefs/{code,ui}-review-fix-dashboards-band-row.round1.md`): code
+FIX-FIRST on one lint error in a test's regex (fixed in one round: three
+proofs, plus the lane's fourth: the patched pattern captures the same
+block); UI APPROVED (every check on the reviewer's own two builds: the
+row at every rotation, the rules, both boards' URL law, the keyboard, the
+glyph by eye and by the accessibility tree). THE COMMITTED-TREE CHECK:
+nine spec files 324 passed with the GLYPH LAW GREEN (the standing red of
+the dashboards' landing closed); the whole web's eslint 0; web lint 0;
+`just lint` 0; the token lint green; the zone check green (431 files); the
+vocabulary gate 0. ARCHIVED `2026-12-07-fix-dashboards-band-row`. OWED:
+opus's re-confirmation of the two fallback reviews (G a logic change) at
+its next window. TWELVE CHANGES' CODE LANDED IN THESE TWO DAYS. In flight
+(two): fix-micro-2026-12-06 (item 11 and its archive), fix-donut-tie-order
+(its archive after the micro's). THE LENS's one line (the shim's
+named-export class on `useRegistryBulk.ts`): the structural fix (the six
+named exports out of `.vue` files into `.ts` modules) goes to a lane as
+the micro's item 14.

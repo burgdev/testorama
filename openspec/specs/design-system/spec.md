@@ -1465,7 +1465,7 @@ line.
 
 ### Requirement: Grouping levels are one primitive
 
-Every surface that groups test runs by a dimension (the board's filter bar and the Test runs list) SHALL render its grouping through ONE `TorGroupLevels` primitive placed in its `TorFilterBar` quick slot: the "Group by" label, one chip per level (at most three) joined by a muted `›`, an add-level button (at three levels it opens the gallery and the star alone, no dimension), and a remove button beside every chip's pick button as its sibling (never nested). Each chip SHALL re-pick its own level through `TorGroupByPicker`. A chip's picker SHALL list dimensions only (its "No grouping" row removes the level); the add-level picker alone SHALL carry the gallery and the star, and a gallery pick SHALL replace the whole level list. The chips SHALL wear the filter geometry (`--tor-filter-token-h` 24, radius 6) and the starred quick chips `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under a coarse pointer the pick, remove and add-level buttons SHALL wear the shared `.tor-hit` extension (the 44px coarse hit floor). The URL state SHALL stay `?group_by=` with the levels comma-joined in order. At zero levels the control SHALL read "Group by: None" in the anatomy's copy law, its accessible name alike.
+Every surface that groups test runs by a dimension (the board's filter bar and the Test runs list) SHALL render its grouping through ONE `TorGroupLevels` primitive placed in its `TorFilterBar` quick slot: the "Group by" label, one chip per level (at most three) joined by a muted `›`, an add-level button (at three levels it opens the gallery and the star alone, no dimension), and a remove button beside every chip's pick button as its sibling (never nested). Each chip SHALL re-pick its own level through `TorGroupByPicker`. A chip's picker SHALL list dimensions only (its "No grouping" row removes the level); the add-level picker alone SHALL carry the gallery and the star, and a gallery pick SHALL replace the whole level list. The add-level picker's "No grouping" row SHALL clear every level (the control reads "Group by: None"), and the picked state of its rows SHALL read the active grouping: the none row picked at zero levels alone, a gallery row picked when its grouping equals the whole level list. The chips SHALL wear the filter geometry (`--tor-filter-token-h` 24, radius 6) and the starred quick chips `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under a coarse pointer the pick, remove and add-level buttons SHALL wear the shared `.tor-hit` extension (the 44px coarse hit floor). The URL state SHALL stay `?group_by=` with the levels comma-joined in order. At zero levels the control SHALL read "Group by: None" in the anatomy's copy law, its accessible name alike.
 
 #### Scenario: Adding a second level
 
@@ -1497,9 +1497,19 @@ Every surface that groups test runs by a dimension (the board's filter bar and t
 - **WHEN** the viewer presses the remove button of the only level's chip on the Test runs list
 - **THEN** the control reads "Group by: None" (the anatomy's copy law) and the URL carries no `group_by`
 
+#### Scenario: The add picker's "No grouping" clears every level
+
+- **WHEN** the grouping is `verdict › PLATFORM` and the viewer opens the add-level picker and picks "No grouping, One flat list, no groups"
+- **THEN** the control emits no levels, the chips read "Group by: None", and the URL carries no `group_by` (or an empty one where the surface's write law says so)
+
+#### Scenario: The add picker's rows read the active grouping
+
+- **WHEN** the grouping is `verdict › PLATFORM` and the viewer opens the add-level picker
+- **THEN** "No grouping" does not read picked, and a Favorites or Recent row whose grouping is `verdict,PLATFORM` does; at zero levels "No grouping" reads picked
+
 ### Requirement: The chart form switch pattern
 
-Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `charts` glyph and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). The trigger and the `...` menu SHALL share one reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024 (no hover on touch). Under a coarse pointer the trigger and the `...` menu button SHALL wear `.tor-hit`. No new icon SHALL be registered for a chart form. A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.
+Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `chart-form` glyph (Lucide's combined chart: a chart's kinds; owned by no entity and by no widget type) and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). The trigger and the `...` menu SHALL share one reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024 (no hover on touch). Under a coarse pointer the trigger and the `...` menu button SHALL wear `.tor-hit`. The trigger's glyph SHALL be the registered `chart-form`: a NAME registered for an installed Lucide glyph under the icon laws (Allure has no chart-form concept, so Lucide carries it; imported in `TorIcon.vue` alone, the one path) (a package glyph registered by name: never a custom icon, never an entity's and never a widget type's mark), worn by every form alike (never a glyph per form). A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.
 
 #### Scenario: Switching by keyboard alone
 
@@ -1520,6 +1530,11 @@ Every chart widget whose family offers more than one form SHALL carry a form tri
 
 - **WHEN** a viewer's stored form for a widget differs from the board document's
 - **THEN** the widget's header carries the mark "your view: <form>" without any hover
+
+#### Scenario: The trigger wears no entity's glyph
+
+- **WHEN** the form trigger renders
+- **THEN** its icon resolves in the registry and is none of the entity glyphs (`ENTITY_GLYPH`'s values), and the glyph law's no-drift pin reports no offender
 
 ### Requirement: Status is never color-alone in any chart form
 
