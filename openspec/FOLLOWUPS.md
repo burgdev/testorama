@@ -13008,3 +13008,33 @@ enumerated against all 23 field entries; P3's contract proven; the
 zones against the label-leaf change). SIX LANES (the cap): C1's fix
 round, C2, the label-leaf implementation (sonnet), the no-value opus UI
 review, the C3 sonnet re-check, the milestone opus gate.
+
+## The milestone-500 spec APPROVED at the opus gate; its implementation opened (20:31 by the clock, 2026-12-07)
+
+`fix-group-by-milestone-500` R2 at the gate (opus; the record
+`_work/briefs/spec-review-fix-group-by-milestone-500.round2-opus.md`):
+APPROVED-WITH-FOLDS, NO LOGIC DEFECTS: seven items SOUND, two
+verbatim-trivial folds. VERIFIED AGAINST THE CODE: THE ALLOW-LIST
+enumerated over all 23 entries and 9 kinds of `testRunFields` (18 column
+fields admitted; the two build aliases never reach the guard; the three
+milestone fields refused; kinds not yet in the registry, including the
+label-leaf change's new `kLabelSet`, refused by default; the guard after
+the label and property paths); P3 today's contract (a 5xx fails the
+batch, a 4xx stays on its own widget: an existing test pins it; one
+guard also covers the grouped trend and pie widgets); P4's counts match
+the shared fixture; `@current` resolves; THE ZONES disjoint from LL-Q
+and DB2-G in either order; the BLOCKED feature and the risks with the
+owner's words verbatim; the design 148 lines, code by symbol, the
+forbidden word 0. THE FOLDS (the master's, `95a63bef`): R2-F1 (a CRASH
+HAZARD both earlier rounds missed): the kBool leg WRITES the package map
+`testRunFields`, which every filter compile reads while the package runs
+`t.Parallel` tests: a parallel leg would stop Go with a fatal
+\"concurrent map read and map write\": the pin is a top-level test that
+neither it nor its subtests mark `t.Parallel`; R2-F2 the proposal's
+mutant list current (kBool, the prefix and first-key-only guards).
+THE IMPLEMENTATION opened on sonnet (a fresh clone `~/.tmp-ci/m500-impl`:
+`runGroupsCore`'s else-branch and one new test file; seven pins; both
+engines). SIX LANES (the cap): C1's fix round, C2, the label-leaf
+implementation, the no-value opus UI review, the C3 sonnet re-check, the
+milestone implementation. In flight (four): C1, C2,
+fix-label-leaf-expansion, fix-group-by-milestone-500.
