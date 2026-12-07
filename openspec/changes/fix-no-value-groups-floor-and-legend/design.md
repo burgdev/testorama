@@ -46,7 +46,7 @@ P16).
   turning `.tor-list-row-title`'s clip off (it fights the primitive's ellipsis contract
   and leaves the hit to paint order: "a later sibling wins the overlap"). The
   consequence is named: the compact head's first line is 44px under a coarse pointer
-  and the wide cell's head row grows to host the button; fine pointers do not move.
+  and the wide cell's head row grows to host the button; fine pointers do not move; both controls' hover paint (the touch feedback after a tap, sticky on touch) covers the 44 by 44 box, not the control's compact height.
 - **D2, the NVG cell measures; `hitOf` stays for the P16 cell (queued:
   `fix-coarse-floor-probe-taps`).** For BOTH controls and one valued head's toggle: the
   `hitBox` sweep of `ds-runs-floors.e2e.ts` (from the centre, 1px each way while the
