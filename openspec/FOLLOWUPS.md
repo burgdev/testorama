@@ -11624,3 +11624,30 @@ spec-wording note); the select-all unchecked from zero selected. REMAINING
 (after C3 lands): 3.3 CasesView, 4.2 to 4.4 the report's tab, 5.1 the docs,
 5.2(b) the capture; the reviews at their tiers at 15:10. OPENED (A10): the
 code review and the UI review on flash (FALLBACK VERDICTS). THREE LANES.
+
+## C1's code review (fallback): GREEN (15:01 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` code review R1 (GLM 5.3-flash: FALLBACK VERDICT,
+sonnet re-confirms at 15:10; the record
+`_work/briefs/code-review-unify-defects-runs-look.round1.md`): GREEN
+(lands): 4 findings, none fix-first. VERIFIED BY SYMBOL: the P0's ONE
+mechanism on both rows (the separated rule plus the same space-1 inset
+plus the open-header parity); `TorPaneHeader`'s xl at level 1 only; the
+count line without the breakdown; the three one-line rows with the
+fade-only-while-scrollable ruling honoured in CSS and logic; Sort first and
+select-all into the Select bar below 1024; the wheel's guardrails and
+release; the host vocabulary and ceiling (no registry, preset or Recent
+read; the compact None chip kept); the tree and URL grammar (never
+\"Unknown\"); the reversed break law and the rich items; the deltas faithful
+(17 blocks, 67 scenarios); the vocabulary gate 0. F1 (LOW,
+VERBATIM-TRIVIAL, the master's fold at landing): design section 11's pin P6
+still names `.lane-scroll` as the wide-tier release target: the lane's
+recorded decision 2 is the truth (the controls and the scroller are
+siblings; no scrollable ancestor at the wide tiers) and the journey pins
+it. F2 to F4 recorded, no code change. GATES RE-RUN: ten spec files 242 of
+242 (superseding a mid-wave log's 31 reds); six mutants red and restored
+(the wheel's release survives vitest but REDS the journey: exactly the
+390 release test: the pin holds at the landing gate); the journey 27 of 27
+on a private port. THE UI REVIEW runs; C1's waves 3 to 5 (CasesView, the
+report's Defects tab, the docs, the capture) follow C3's landing; then the
+fix round if any, and the landing. TWO LANES.
