@@ -10479,3 +10479,59 @@ passed; `hasRowDisclosure` over retries 0 and 1 with a passed and a
 failed status: the next micro's). ITEM 14 NOW CONFIRMED BY THREE REVIEWS
 (the fallback's, opus's, sonnet's); the process violation stands
 recorded as the master's.
+
+## THE FULL UI REVIEW (opus) and the web check's fourth run (05:30 by the box clock, 2026-12-07)
+
+THE WEB CHECK, FOURTH RUN (`52f63b04`, the tree WITH the micro's item 14:
+opus's F4 closed): 301 spec files passed, 4502 tests passed, one skip by
+design, no Errors line, exit 0 (05:17 to 05:26).
+THE FULL UI REVIEW (opus lane 3f140d03; the record
+`_work/briefs/full-ui-review-2026-12-07.md`, 538 lines; 47 surfaces at
+1440, 820 and 390 in both themes: 282 screens, each through axe, plus the
+click-through flows on a private copy of the demo; the shared demo only
+loaded): THE OWNER'S ASK of 2026-12-06, \"Do a full ui review afterwards. I
+still see many issues.\", ANSWERED. FORTY-FIVE FINDINGS: P0 one, P1
+sixteen, P2 twenty-three, P3 five; six seeded notes withdrawn with
+receipts (they no longer reproduce). THE P0 (DEF-1): THE DEFECTS LIST's
+rows have no boundary: each title sits as close to the next row's `SUG-`
+id as to its own, at every width and in the report's Defects tab: the
+main reason Defects reads badly on a phone. THE FIRST WAVE (A14's cap),
+four proposed changes with their findings, zones and tiers: C1
+`unify-defects-runs-look` (DEF-1 to DEF-9, RPT-2, RPT-4: the row rhythm,
+one Group by control on every page, the heading sizes, the filter chrome
+from five rows to two, the sheet's touch targets, the custom-patterns
+empty state without a create button, the meta line; tiers opus, sonnet,
+opus), C2 `improve-dashboards-2` (DSH-1 to DSH-10, GRP-1, the deferred 11
+and 12: the zen board's double header, the tab strip at 390, "More 1",
+the hidden chart-form switch, the stacked colours, raw field names in
+grouping labels, the KPI number format, the widget and manage pages), C3
+`fix-a11y-floors-and-popovers` (the More popover ignoring Escape and
+skipped by Tab; the report tree row staying selected; three critical axe
+failures: unnamed buttons on Milestones, an unlabelled file input in
+Settings, the builder grid's roles; touch targets under 44 outside
+Defects; the nav badge's contrast), C4 `fix-styleguide-390-frame` (the
+styleguide's 200 px rail never collapses: every 390 baseline captures a
+117 px column: the 390 visual check tests nothing real, P1; the bottom
+bar over each section, P2; every 390 styleguide baseline re-taken once).
+INTO THE DAILY MICRO (`fix-micro-2026-12-07`, at the first freed slot):
+CPY-1 (the sentence "flagged for the settings-backend lane" shown to
+users in Settings), LOG-1, STO-1's hyphen, CMP-2's copy, items 44 and 45.
+LATER WAVES: RPT-3, RPT-5, RPT-7, SHELL-1, PRJ-1, PRJ-2, CMP-1, NF-1,
+STO-1's layout. WHAT IS SOUND: no sideways overflow in 282 cells; axe
+clean on 39 of 47 surfaces and in every 390 and 820 cell outside the four
+named sites; text under 12 px only where licensed; the keyboard on Test
+runs and the report tree; the chart-form menu and its morph; the builder's
+settings; the report at 1440 against awesome; the defect sheet at 390
+(the owner's mobile complaint is the LIST); Cases, Milestones, Preferences
+and Settings at every width; the bottom nav; the compact heads; the dark
+theme. NINE QUESTIONS FOR THE OWNER (the record's section), each with
+opus's recommendation; THE MASTER CONCURS on all nine: Q1 (a) Defects
+keeps the split Workspace with the List's heading and chrome; Q2 one
+multi-level Group by on Defects and Cases; Q3 the chart-form switch
+always shown on desktop; Q4 the More count is the hidden count, or none;
+Q5 re-open the chart-status palette for the stacked fills; Q6 TV mode
+drops the tab strip; Q7 the neighbour prefix per band with the outlier
+guard; Q8 opus's third option for Sort at 390; Q9 the projects overview
+in the second wave. CARRIED AS PENDING THE OWNER'S WORD in the four specs.
+A GAP NAMED: no grouping-speed number (the timing script failed): the
+brief claims none. THE FOUR SPEC LANES opened on opus now.
