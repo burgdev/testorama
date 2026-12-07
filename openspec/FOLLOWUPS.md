@@ -10950,3 +10950,32 @@ baselines, a fresh capture reproduces 6 byte for byte; 12 from Nov 22 do
 not (sub-threshold drift: for the reviews to rule). OPENED (A10): the
 code review and the UI review, both fallback (sonnet owed at 10:00). The
 implementer parked. FIVE LANES.
+
+## C1's spec: APPROVED-WITH-FOLDS on round 2 (07:48 by the box clock, 2026-12-07)
+
+`unify-defects-runs-look` R2 (fallback, GLM; the record
+`_work/briefs/spec-review-unify-defects-runs-look.round2.md`): APPROVED-
+WITH-FOLDS: 19 of 20 HELD (F1, F2, F3, F5 to F8; F4 (a) to (f); N1 to
+N12; the deltas faithful, FX-1 and FX-4 under MODIFIED; the 18 pins
+killable); NOT: F4 (g)'s fact (its logic holds): \"C2 has no change dir\"
+was false, `improve-dashboards-2` having had its spec since `572a1d50`:
+the loan and the order stand. F8 CONFIRMED in the code: the rule is
+`TestRunGroupedList.vue`'s (`.ghead-li.open + .tor-list-row` with no
+border-top); `RunListRow.vue` passes `separated` and the id-first lines.
+SIX FOLDS with exact text: W1 (A NEW LOGIC GAP, named under A5: the dots
+as a rich item, kept hidden by the 520 px container query, left their
+item span between two separators: \"Open: 30x\" with a doubled mid-dot in
+every 390 detail shot, and no pin saw it): RULED: the separator rides
+INSIDE the item it follows; the host hides the dots' item span; P15 gains
+the case and its mutant; the design-system and defects deltas gain the
+scenario (wave 4 waits for it, wave 1 does not); W2 the base's \"The UI
+copy of the anatomy\" block carried under MODIFIED with one span changed
+(the count line no longer reads the breakdown); W3 the gap's measure named
+(the em boxes: line pitch less font size) and the recorded consequence
+(the header's facts read the primitive's 14 px, up from 13); W4 F2's
+overturn line disambiguated; W5 the C2 fact in design 10 and the tasks
+preamble; W6 the proposal's \"one rule\". After the folds (the record's
+simulation): design 400 lines, 17 blocks (8 MODIFIED, 9 ADDED), 67
+scenarios. OPENED: a FOLD ROUND (fallback GLM: the six are anchored prose,
+a lane's). WAVE 1 (THE P0) UNBLOCKED: the implementation opens on the
+fold round's commit. FIVE LANES.
