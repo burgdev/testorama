@@ -84,6 +84,11 @@ their first line and live under `$HOME/.tmp-ci/` with the prefix `idb2-`.
       (the palette word for a verdict level's value, null otherwise). A
       five-line pure function: it lands BEFORE task 1.5 runs (the master's
       dispatch order). ORACLE: pin 22's unit half.
+- [ ] 2.4 `web/src/components/runs/TestRunGroupedList.vue`: a verdict level's
+      group head prints the status anatomy at both sites (the wide `.gid`
+      cell and the compact row): `groupValueStatus(props.levels[node.depth],
+      node.value)` to `TorStatusLabel`, `nodeLabel` keeping the word;
+      `web/tests/testRunsGroupedLevels.spec.ts` (new). ORACLE: pin 29.
 
 ## 3. Wave 2: zen, TV and the strip (zone DB2-Z)
 
@@ -109,9 +114,9 @@ their first line and live under `$HOME/.tmp-ci/` with the prefix `idb2-`.
       once (the bar's; the card's title yields on the solo surface through
       `DashboardRuntime`'s `solo`), the "‹ <board name>" link to
       `?focus=<wid>` when the page is the top document. ORACLE: pin 26.
-- [ ] 4.2 `web/src/views/DashboardsManage.vue` and `DashboardsLanding.vue`:
-      no column cap; the template chips wear the `plus` glyph. ORACLE: pin
-      27.
+- [ ] 4.2 `DashboardsManage.vue`: the root's cap goes, the empty picker takes
+      the frame; `DashboardsLanding.vue` and `DashboardTemplatePicker.vue`: the
+      `plus` glyph (the landing's `.empty` cap stays). ORACLE: pin 27.
 - [ ] 4.3 `web/src/components/dashboards/DashboardGridEditor.vue`: the
       preview cells render no title row. ORACLE: pin 28.
 
@@ -121,9 +126,11 @@ their first line and live under `$HOME/.tmp-ci/` with the prefix `idb2-`.
       count, one entry per board, the active chip at 390; zen and TV: the
       tabs only, the pill's reserve, TV without the strip; the form trigger
       visible at rest; the marks row; the label law's outlier guard; the
-      KPI line); Color semantics: the chart-status paragraph of 2026-11-22
-      replaced by the scheme-keyed record and its four laws, with the
-      owner's word and date. ORACLE: `dev docs`.
+      KPI line); Color semantics: a NEW chart-status paragraph (the ruling
+      of 2026-11-22 lived in code alone): the scheme-keyed record and its
+      four laws, with the owner's word and date; the dashboards bullet
+      "status hues stay the chart status palette" reads "the scheme's chart
+      status palette". ORACLE: `dev docs`.
 - [ ] 5.2 `web/STYLEGUIDE.md`: the chart form switch and the grouping
       levels patterns (the trigger at rest, the picker under its trigger,
       sentence-case names); `web/styleguide/TorZenPill.md`: the
@@ -152,6 +159,5 @@ their first line and live under `$HOME/.tmp-ci/` with the prefix `idb2-`.
 - [ ] 6.4 THE LANDING: the master lands by strict pathspec, re-checks the
       committed tree in the quiet window (`dev check`, the whole suites
       once, `dev lint` once), archives the change; the Deferred items
-      return BLOCKED with the owner's words (the Test runs group row, the
-      report wave). ORACLE: the ledger entry; `dev check` green on the
-      committed tree.
+      return BLOCKED with the owner's words (the report wave). ORACLE: the
+      ledger entry; `dev check` green on the committed tree.

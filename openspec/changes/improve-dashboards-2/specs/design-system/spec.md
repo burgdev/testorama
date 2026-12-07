@@ -49,7 +49,7 @@ Every surface that groups test runs by a dimension (the board's filter bar and t
 
 #### Scenario: Adding a second level
 - **WHEN** the viewer presses the add-level button and picks `env.os` while the grouping is `verdict`
-- **THEN** the chips read `verdict › env.os`, the URL carries `group_by=verdict,env.os`, and every grouped surface re-buckets
+- **THEN** the chips read `Verdict › env.os`, the URL carries `group_by=verdict,env.os`, and every grouped surface re-buckets
 
 #### Scenario: A repeated dimension moves
 - **WHEN** the viewer adds `verdict` as a level while `verdict` is already level 1
@@ -57,7 +57,7 @@ Every surface that groups test runs by a dimension (the board's filter bar and t
 
 #### Scenario: A chip re-picks its own level
 - **WHEN** the viewer picks `lifecycle` on the chip of level 1 while the grouping is `verdict › env.os`
-- **THEN** the chips read `lifecycle › env.os`: the slot is replaced and the count unchanged, at one, two and three levels alike; a dimension already at another level moves instead
+- **THEN** the chips read `Lifecycle › env.os`: the slot is replaced and the count unchanged, at one, two and three levels alike; a dimension already at another level moves instead
 
 #### Scenario: The fourth level is not offered
 - **WHEN** three levels are set
@@ -65,11 +65,19 @@ Every surface that groups test runs by a dimension (the board's filter bar and t
 
 #### Scenario: The levels reorder by keyboard
 - **WHEN** the grouping is `verdict,env.os`, focus sits on the second chip and the viewer presses Alt+Left
-- **THEN** the chips read `env.os › verdict` and the URL carries `group_by=env.os,verdict`
+- **THEN** the chips read `env.os › Verdict` and the URL carries `group_by=env.os,verdict`
 
 #### Scenario: Clearing in one click
 - **WHEN** the viewer presses the remove button of the only level's chip on the Test runs list
 - **THEN** the control reads "Group by: None" (the anatomy's copy law) and the URL carries no `group_by`
+
+#### Scenario: The add picker's "No grouping" clears every level
+- **WHEN** the grouping is `verdict › PLATFORM` and the viewer opens the add-level picker and picks "No grouping, One flat list, no groups"
+- **THEN** the control emits no levels, the chips read "Group by: None", and the URL carries no `group_by` (or an empty one where the surface's write law says so)
+
+#### Scenario: The add picker's rows read the active grouping
+- **WHEN** the grouping is `verdict › PLATFORM` and the viewer opens the add-level picker
+- **THEN** "No grouping" does not read picked, and a Favorites or Recent row whose grouping is `verdict,PLATFORM` does; at zero levels "No grouping" reads picked
 
 #### Scenario: A dimension reads its name
 - **WHEN** the grouping is `verdict` on the Test runs list and the viewer opens a chip's picker

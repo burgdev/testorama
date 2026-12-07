@@ -71,8 +71,8 @@ seen on a shot and measured where a number applies:
    table's key carried by its parent levels.
 7. **Tiles and pages** (design 7): the KPI's count and moment in the house
    grammar; the single-widget page names its widget once and, visited
-   top-level, offers its way back; Manage and the landing span the page with
-   the `plus` glyph; the builder's tile is named once.
+   top-level, offers its way back; Manage spans the page, the template chips of
+   both pages wearing the `plus` glyph; the builder's tile is named once.
 
 No server change, no migration, no new preference: every change is in the
 web client's rendering, one constant map's shape, and the docs.
@@ -82,13 +82,15 @@ web client's rendering, one constant map's shape, and the docs.
 - Web: `web/src/components/dashboards/{DashboardTabs,BoardBareHeader,DashboardRuntime,WidgetRenderer,DashboardGridEditor,BoardWidgetView}.vue`,
   `web/src/views/{DashboardBoardView,DashboardsShell,DashboardsManage,DashboardsLanding}.vue`,
   `web/src/components/filter/{TorGroupByPicker,TorGroupLevels}.vue`,
+  `web/src/components/runs/TestRunGroupedList.vue`,
   `web/src/lib/{dashboardCharts,groupDims,chartForms}.ts`;
   BORROWED by the zone map (design 9): `web/src/styles/statusPalette.ts`
   and `web/tests/statusContrast.spec.ts` (the chart-status map and its
   gate), `web/src/components/ui/TorZenPill.vue` (the pill publishes its box).
 - Their specs under `web/tests/` (`dashboardTabs`, `dashboardChartForms`,
   `dashboardChartLabels`, `dashboardCharts`, `groupDims`, `torGroupLevels`,
-  `boardWidgetView`, `dashboardsListsAnatomy`, `statusContrast`, the board's
+  `testRunsGroupedLevels`, `boardWidgetView`, `dashboardsListsAnatomy`,
+  `statusContrast`, the board's
   visual baselines re-taken once).
 - Docs: `DESIGN.md` (the dashboards section: the More law, zen and TV, the
   KPI line, the label law; Color semantics: the chart fills), `web/STYLEGUIDE.md`
@@ -98,16 +100,14 @@ web client's rendering, one constant map's shape, and the docs.
 - Specs: `web-ui-dashboards`, `design-system`. No delta in `web-ui-shell`:
   its zen text ("filters and tabs reachable") holds, and `tv` is the board's
   own state.
-- Not touched: `components/runs/**` (the Test runs group row, PAR-R's), the
-  report (its donut and trend: a later wave), `STATUS_PALETTE`, brand.css.
+- Not touched: the report (its donut and trend: a later wave),
+  `STATUS_PALETTE`, brand.css.
 
 ## Deferred, BLOCKED with the owner's words
 
 "Better/faster grouping": the Test runs list's group row (GRP-1's third
-bullet: a raw lowercase value in bold mono with no status dot) is
-`components/runs/**`, outside this change's zones. This change ships the
-helper (`groupValueStatus`, design 6); the row's one-line adoption is its
-owner's lane and returns here BLOCKED until then.
+bullet) is TAKEN (the master's ruling of 2026-12-07); `groupValueStatus`
+ships with it.
 
 "Do a full ui review afterwards. I still see many issues.": the report's
 trend labels (DSH-9's second instance) and the report's donut (failed
