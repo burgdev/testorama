@@ -11750,3 +11750,35 @@ and the empty `external_ref` group's pin; N6 a derived key groups every
 run into no-value: rule the picker. THE FIX ROUND with the same opus lane
 (a spec-only edit in the worktree, uncommitted; the master lands it);
 round 3 re-checks only those spots (opus: a logic change). FOUR LANES.
+
+## The no-value spec's round-3 fix landed; round 3 opened (15:24 by the clock, 2026-12-07)
+
+`add-no-value-groups` fix round (opus, the same lane as its
+re-confirmation): `53b0b386` (six files; the design 297 lines): N1 the
+sort rule (\"last\" among siblings under the same parent only; the level-1
+flag leads the ORDER BY, each deeper level's flag within its parent, a
+parent ranked by its largest leaf; the \"every level's flag first\" form
+rejected with the reason); N2 D7: `key==''` the empty-text compare for
+every property kind (`compile.go`'s `compileNumericPropCmp` and
+`compileTypedPropCmp` join NVG-Q: no open change claims the file; the \"no
+compiler change\" claim corrected); N3 the counting law restated with its
+three exceptions (labels with several values per run; keys under several
+sources; `?top`); N4 the leaf rule and P14 scoped to property levels; the
+LABEL LEAF GAP in the Deferred block as BLOCKED (a follow-up change of
+its own: `fix-label-leaf-expansion`, queued below) with the master's words
+and, by the master's fold, THE OWNER'S WORDS VERBATIM (\"Fix the gaps and
+do all the final changes needed ..\"); N5 the flag NULL-safe
+(`COALESCE(gv,'') = ''`), `external_ref` scenarios in two deltas; N6
+MASTER'S RULING: the FIX kept over BLOCKED (the picker offers derived
+keys through the build and executor groups: without it every run lands in
+no-value while the head's link contradicts the count; the work inside
+NVG-Q: D8, a derived key's CTE over `testrun_derived` in `runGroupsCore`).
+FIVE NEW PINS with their mutants: P16 (the 10-run band kept at limit 2),
+P17 (`build_order`'s link and leaf fetch answer; `build_order==7` stays
+numeric), P18 (`external_ref` last on SQLite and Postgres, muted), P19
+(`version.major` valued runs in valued groups), P20 (the multi-value law:
+a run with two `env` label values counts once in each, never in
+no-value). QUEUED (a change of its own, after the wave):
+`fix-label-leaf-expansion` (label kinds filter-addressable on testruns).
+ROUND 3 opened (opus: a spot re-check of the fix against the code). FOUR
+LANES.
