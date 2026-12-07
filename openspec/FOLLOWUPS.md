@@ -13248,3 +13248,66 @@ SECURITY PASS on the new query builder (a reading review: injection,
 the kind's path, scoping, the DoS shape, the web's quoting, the
 refusals); then the landing. FIVE LANES: C1's fix round, C2, the
 fix-forward spec, the no-value sonnet review, the security pass.
+
+## C1's fix round done; its final reviews opened; the fix-forward spec landed; the no-value code review green (21:12 by the clock, 2026-12-07)
+
+`add-no-value-groups` CODE REVIEW on the landed tree (sonnet; the record
+`_work/briefs/code-review-add-no-value-groups.landed-sonnet.md`): GREEN,
+no P0 or P1: the Go table and the web specs (130 and the law specs) green
+(the Postgres leg ran); FOUR MUTANTS red and restored (the reservation
+dropped; every flag leading; the empty compare disabled in the numeric
+and typed lanes; the label match back in `countsModel`); the lane logs
+agree; `internal/server` and `api/` untouched. S1 (minor, contrived):
+`leveledPieOption` matches bands by the PRINTED label (a literal \"no
+value\" value beside the reserved band double-counts the inner ring): THE
+FIX-FORWARD's F7 scope (identity by the raw key). N1 the muted column
+(the documented ruling); N2 D9's \"valued first, band last\" per parent
+only (unproven, contrived); N3 DESIGN.md's passage lacks D9 (a doc nit:
+a micro item, M-f); N4 for the milestone lane (landed: its hunk adjacent,
+no conflict). EVERY OWED RE-CONFIRMATION OF THE CLOSED WINDOW'S FALLBACK
+VERDICTS IS NOW IN: one real defect found (the touch targets: the
+fix-forward), the rest confirmed.
+`fix-no-value-groups-floor-and-legend` SPEC LANDED `b99f9a1a` (drafted on
+GLM-5.4; the design 136 lines; with the two lane skills' lesson lines:
+\"A HIT AREA IS MEASURED, NEVER READ OFF A STYLE\": `elementFromPoint`
+taps at the edges; a clipping ancestor eats the inset the computed style
+still reports). THE MASTER'S RULING on the draft's question: the counts
+bar's axis-tooltip MARKER dot takes the muted neutral (the dot style the
+vendored ECharts 6.1.0 offers there: in scope, P3's bar leg with its
+mutant); only the heading's TEXT colour is BLOCKED (the library's model:
+`_showAxisTooltip` builds from a series' option at most). THE ZONES:
+NVF-L (the coarse block), NVF-B (the legend, the tooltip, the raw-key
+identity), NVF-T (the coarse cell's probe, the unit specs), NVF-S (the
+skills); lands FIRST if C2 has not (two one-spot conflicts foreseen).
+OPENED: its round 1 at the opus gate.
+`unify-defects-runs-look` FIX ROUND (the same lane, flash): TEN COMMITS on
+`udl-c1` (rebased onto b68657ce: the micro included), tip `8a0c85d0`:
+`1110ba52` THE FACTS LINE (the strip inline-flex, never its own line;
+the id chip hidden as its FACT SPAN with the separator travelling; the
+520 px rule alive (the scoped selector had compiled against the host's
+scope attribute); the lead-in's law = the Overview head's (`occurrences
+> 0`: the badge's count; the dot's hue keeps the retry law); the fixture
+a wire shape); `b9a33c68` the five `UDL-` zone blocks (`just
+check-design-zones` green: 454 files, 35 buckets); `1f4bbb72` the
+baselines' record corrected (TorPaneHeader's four changed size; the
+projects overview = seed drift and C3's badges) with the sixteen pairs;
+`a16a6116` the two tautological pins made to bite; `3cbd8ed8` the wheel
+released at the target's own end; `45dbc2ba` `.tor-hit` on both create
+verbs; `36314083` the x at 44 x 44; `277cb452` the verbatim folds and F9
+(THE REBASE HAD SILENTLY DROPPED THE STYLEGUIDE ROWS: re-applied);
+`b3c18bdf` the two Defects cells re-taken once WITH the micro's masks;
+`8a0c85d0` the F-R2 pin reads the group's own visible count. PINS AND
+REDS: F1's journey pin (a Range per line on a defect with a timeline at
+1440, 820, 390: no line starts on a separator, the dots inline, gone
+under 520) green; the block-level mutant red through a built server;
+F2's pin green (the retried tick reads \"1 with this defect\"); the x's
+pin green, `.tor-hit` removed red; F6's pin green at 390 (the wide-tier
+variant cannot bite: measured and recorded). OPENED (A10, in parallel
+on `8a0c85d0`): THE FINAL code review (sonnet: the whole change by
+symbol, six mutants, the three journeys, the `:deep` reach into
+TorMetaLine ruled against the design-system laws) and THE FINAL UI
+review (opus: its own build on 8803; the registry, the fixed detail, the
+report's tab, Cases, at four widths in both themes). FIVE LANES: C2, the
+label-leaf security pass, the fix-forward's opus gate, C1's two final
+reviews. In flight (four): C1, C2, fix-label-leaf-expansion,
+fix-no-value-groups-floor-and-legend.
