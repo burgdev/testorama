@@ -12672,3 +12672,28 @@ then ONE GLM review and the landing. A NOTE: the lane's `read` tool
 returned a wording of the record's F1 that the file's bytes do not
 contain (three raw reads agree by md5): the applied text is the bytes'.
 THREE LANES: the micro, C1's two pre-reviews.
+
+## The micro's spec landed; its one review opened (19:06 by the clock, 2026-12-07)
+
+`fix-micro-2026-12-08`: SPEC LANDED `3f2d3a6d` (222 lines; valid; the
+vocabulary gate 0; typos at the recorded count). THE CODE on `micro`
+(three commits over 777989db; the clone clean): `99328fcc` M-a; 
+`45454d02` M-b; `6bef6fbc` M-c: the two masks in `keyViews.vis.ts` (8
+lines added, 2 removed) and the two Defects images re-taken with them.
+THE FRESH-SEED PROOF (seed three): `just journey-clean`, the recipe's
+server on 8871, the two cells with NO update flag: 2 passed, nothing
+written; eye-read: twenty pink boxes a theme (the live dot and the build
+stamp HEAD already carried, nine id chips, nine seen stamps), 0 px
+outside the boxes. THE RATIOS (Playwright's comparator at threshold 0;
+the strict budget 0.001 = 1,296 px): before, the shared masks alone on
+HEAD's images: 1887 and 1856 (seed 1), 1818 and 1789 (seed 2), 1878 and
+1826 (seed 3): OVER the budget on every fresh seed; masks alone on
+HEAD's images: 22,569 and 22,622; AFTER, the masks plus the pair re-taken
+once: 0 and 0 on all three seeds. THE DELTA's first line: \"The defects
+view's two masks SHALL ride as additions to the shared masks\" (the base
+requirement's class; the source named; the measured before; the pink-box
+law and the one refresh; three measured scenarios). OPENED: the micro's
+ONE review (GLM-5.4: the routine tier; its own clone; the cells on a
+fresh seed on 8872; the smallest mask set ruled); then the landing. THREE
+LANES: C1's two pre-reviews, the micro's review. In flight (four): C1,
+C2, fix-label-leaf-expansion, the micro.
