@@ -69,10 +69,12 @@ test.describe.serial('the six key views', () => {
   // timing moves two rows between two seeds (the same titles, another
   // order: unify-defects-runs-anatomy's fix round read 2366 pixels of
   // difference between two fresh seeds with no code change). The title
-  // sort is a seed constant. Two seed stamps remain on every row and are
+  // sort is a seed constant. Two stamps remain on every row and are
   // masked (fix-micro-2026-12-08, the a11y review's R2-F3): the id chip
-  // (`.idc`: the ULID tail a seed mints) and the "seen …" fact (the
-  // suggestion's lastSeenAt rides the seed's clock, not the frozen one)
+  // (`.idc`: the ULID tail a seed mints; it differs on every reseed) and
+  // the "seen …" fact (lastSeenAt is the server's clock at triage, so
+  // the stamp's minute turns on the seed's own timing: "2m ago" on every
+  // seed measured, by about half a second, and "1m ago" in that review)
   view('defects', () => '/projects/demo/defects?sort=title:asc', 'defect-list', [
     '.reg-row .idc',
     '.reg-row .fact:has-text("seen")',

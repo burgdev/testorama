@@ -4,9 +4,10 @@
 
 ## Why
 
-THE OWNER'S STANDING RULING A13 (2026-12-03): comment, doc, citation and
-config fixes queue into one daily micro-change: one spec as a list, one
-lane, one review, one landing. Three items were queued on 2026-12-07 by
+THE OWNER'S STANDING RULING A13 (2026-12-03): "A daily micro-change:
+comment, doc, citation and config fixes queue into one
+`fix-micro-<date>` change: one spec-as-list, one lane, one GLM review,
+one landing." Three items were queued on 2026-12-07 by
 two records and routed here by the ledger: the opus re-confirmation of
 fix-styleguide-390-frame (`_work/briefs/recheck-fix-styleguide-390-frame.round2b-opus.md`,
 findings F1 and F2) and the UI review of fix-a11y-floors-and-popovers,
@@ -32,9 +33,10 @@ STOPS and RETURNS to the master, named (the lane-worker's law); two did
    `openspec/changes/archive/2026-12-07-fix-styleguide-390-frame/design.md`,
    the D4 table, the row P2's mutant cell, still says that at desktop
    "TorSection, TorDetailHeader, TorListRow and TorPaneHeader red in both
-   themes" when the fit step is dropped; the measurement (the same
-   record, check 3) says all thirteen sections red, because the desktop
-   overflow is the rail column's. The cell's parenthetical becomes, word
+   themes" when the fit step is dropped; the measurement (round 1's code
+   review, F2, `_work/briefs/code-review-fix-styleguide-390-frame.round1.md`,
+   which the same record's F1 restates) says all thirteen sections red,
+   because the desktop overflow is the rail column's. The cell's parenthetical becomes, word
    for word as the record gives it: "(every section taller than the pane
    reds; TorDetailHeader and TorListRow do so in both themes; at desktop
    all 13 sections red in both themes — the overflow is the 1320px rail
@@ -106,8 +108,9 @@ TorNewItemsPill and TorZenPill 2 each, thirteen more with one; the
 section notes mostly) and the app's own templates 16 (a count by a
 grep over `<template>` blocks, comments removed). A sweep touches
 dozens of files and their baselines and opens as its own change, never
-a micro item. The runs baselines' restore-and-red note belongs to the
-master's quiet window (the same record's words).
+a micro item (queued in the ledger as `fix-em-dash-sweep`). The runs
+baselines' restore-and-red note in the report is the master's
+quiet-window concern, not a UI defect (R2-F3's words).
 
 ## Impact
 

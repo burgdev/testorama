@@ -39,11 +39,11 @@ whole web suite (the master's committed-tree check runs it).
 
 ## 2. The review and the landing
 
-- [ ] 2.1 THE ONE REVIEW (A13: GLM's routine tier): the list and the
+- [x] 2.1 THE ONE REVIEW (A13: GLM's routine tier): the list and the (DONE: GLM-5.4, GREEN with seven verbatim-trivial folds, applied by the master at the landing.)
       implementation together, by mutation on the oracles (M-a's grep,
       M-b's four pairs, M-c's two cells with the masks dropped); its
-      record `_work/briefs/code-review-fix-micro-2026-12-08.round1.md`.
-- [ ] 2.2 THE MASTER LANDS by strict pathspec (the change's directory,
+      record `_work/briefs/review-fix-micro-2026-12-08.round1.md`.
+- [x] 2.2 THE MASTER LANDS by strict pathspec (the change's directory, (DONE: three commits cherry-picked and the folds named in the landing commit.)
       the archived design, the section, the four PNGs, the visual spec,
       the two defects PNGs), then re-checks the committed tree: the LAW
       specs by file, the token lint, `dev lint`, the visual cells on a
