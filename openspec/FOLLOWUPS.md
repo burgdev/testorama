@@ -12402,3 +12402,41 @@ every P4 case; `=isnull=` sent by no surface for a label; the zones
 disjoint from C1, C2 and the no-value change apart from `fields.go`. THE
 FIX ROUND with the same lane (a spec-only edit in the worktree,
 uncommitted; the master lands it); round 2 at the opus tier. FOUR LANES.
+
+## The label-leaf spec's fix round landed; the no-value link's key ruled in (17:37 by the clock, 2026-12-07)
+
+`fix-label-leaf-expansion` fix round (the same GLM-5.4 lane): LANDED (a
+spec-only commit over 9c1c0880; the design 248 lines; valid). ALL
+FOURTEEN APPLIED: F1, F2, F7 the fixtures that make the pins killable (a
+run carrying `linux` only on a hidden latest result; the MIXED CARRIER
+holding a stored empty beside a valued label, with the new mutant `NOT
+EXISTS (a value <> '')` missing it: P2; hidden and draft kinds carrying
+label values); F3 L4 corrected (the ordering refusal is TODAY'S, from
+`resolveTestRun`'s property refusal; the unkillable API mutant replaced
+by a direct `parseOrder` unit pin with a stub resolver: P5b); F4
+`fields.go` joins LL-Q by symbol (the `fieldKind` block: `kLabelSet`);
+F5 the empty literal inside `=in=` and `=out=` lists RULED (per-value
+probes ORed with the union; `=out=` negates the whole; two mutants); F6
+the ordering operators and `~=` refusals, the in/out scenario and the
+draft kind in the delta; F8 SAVED FILTERS RULED, never silent (label
+conditions live on read; a saved `=isnull=` on a label a 400 on read;
+`ValidateFilter` named static and project-less; a transition shim
+rejected; a successor: per-project validation at create and update); F9
+the requirement scoped to a REAL project; label levels on a virtual
+project BLOCKED (the registry is the virtual id's; the CTE bound to an
+empty store) with the owner's words verbatim; F10 THE WEB QUOTES THE KEY
+(`quoteKey` in `rsql.ts` beside `quoteValue`; `leafFilter` quotes every
+level's key; widening the parser's grammar rejected; \"zero web code\"
+corrected everywhere; P7 the API's quoted key, P8 the wire byte for
+byte); F11 BLOCKED against the no-value change's zone (the web's prefix
+classification of a property named `label.<x>`); F12 a RULING with its
+why (a label's `==''` is the whole group; a property's the stored empty
+alone); VF1 and VF2 verbatim. THE MASTER'S ROUTING: the no-value link's
+bare key (a hyphenated PROPERTY key's leaf and link a parser 400 today)
+is RULED IN to this change, not deferred: `noValuePredicate`
+(`groupLevelKind.ts`) quotes its key on both sides of its OR (one
+function serves the leaf fetch and the head's link): the second call
+site, task 2.2b, PIN P9 with its mutant, a shell scenario; the zone row
+LL-L gains `noValuePredicate` only (the no-value change owns the file
+until it lands). THE GATE: opus at 20:10 in a fresh context (round 2).
+THREE LANES: C1, the two no-value re-checks.
