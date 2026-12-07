@@ -130,11 +130,12 @@ pair with `value = ''`).
   new `fieldKind` constant `kLabelSet` takes its place in `fields.go`'s `fieldKind`
   block, where every kind is declared and documented (LL-Q, by symbol). Its def carries
   the kind in `prop` and the scope's project ids in `scope` (the resolver already
-  receives them), and `compileLabelSetCmp` (compile.go) builds the probe: `l.id IN
-  (SELECT tr.testrun_id FROM label_values lv JOIN result_labels rl ON rl.label_id =
-  lv.id JOIN test_results tr ON tr.rid = rl.result_rid WHERE lv.project_id IN (<scope
-  ids>) AND lv.kind = ? AND tr.is_latest = 1 AND tr.hidden = 0 AND lv.value IN (?,
-  ...))`, args `[scope ids..., kind, values...]`; the empty literal adds the two-half
+  receives them), and `compileLabelSetCmp` (compile.go) builds the probe: `(NOT (l.id
+  NOT IN (SELECT tr.testrun_id FROM label_values lv JOIN result_labels rl ON
+  rl.label_id = lv.id JOIN test_results tr ON tr.rid = rl.result_rid WHERE
+  lv.project_id IN (<scope ids>) AND lv.kind = ? AND tr.is_latest = 1 AND
+  tr.hidden = 0 AND lv.value IN (?, ...))))` (the fence, below), args `[scope ids...,
+  kind, values...]`; the empty literal adds the two-half
   union of L3 (`l.id IN (... AND lv.value = '')` OR `l.id NOT IN (...)` over the same
   join, no value predicate); negation wraps the whole probe in NOT. WHY NOT A
   CORRELATED EXISTS (the security review's S1 and S2): the subquery names no outer
@@ -149,9 +150,20 @@ pair with `value = ''`).
   EXISTS under OR is re-run per row), and it is NULL-safe here: `testrun_id` is NOT
   NULL. The project scope is the bound `lv.project_id IN (...)` of the request's
   project ids: on a virtual scope the members' ids (the truthful binding, L1); no
-  outer-row scoping remains. The proof is the engine's plan
-  (`TestLabelLeafEvaluatedOnce`: an uncorrelated LIST SUBQUERY on SQLite, no
-  `(SubPlan n)` on Postgres) and a leak pin over every run (the scope dropped reds it).
+  outer-row scoping remains. THE FENCE (fix round 2, F1 — a ruling beside this
+  WHY-NOT): the valued part is emitted as `(NOT (l.id NOT IN (...)))`, never a bare
+  `l.id IN (...)`, because Postgres pulls a top-level `IN` subquery up into a SEMI
+  JOIN (`pull_up_sublinks_qual_recurse`) and re-runs it per outer row on either
+  surface — per result row on the results shape, per run on the list — never a
+  SubPlan, so the once-proof below could not see it (the commonest spelling was
+  left to the planner); a SubLink under NOT, an ALL (`NOT IN`) and anything under
+  OR it leaves alone, a hashed SubPlan — the same planner law the `!=` form rides.
+  The fence is NULL-safe (`testrun_id` is NOT NULL: `NOT (x NOT IN S)` is `x IN S`),
+  a `hashed SubPlan` on Postgres and a `LIST SUBQUERY` on SQLite, the rows
+  identical. The proof is the engine's plan
+  (`TestLabelLeafEvaluatedOnce`: an uncorrelated LIST SUBQUERY on SQLite; on
+  Postgres every probe a `hashed SubPlan`, never a `Semi Join`) over the list and
+  the results shapes, and a leak pin over every run (the scope dropped reds it).
   N3 (noted): a registry read error makes `labelGroupKind` answer false, so the key
   falls back to the property path: the old behaviour, never wider access. N1: the
   `parseOrder` kLabelSet row is a forward-safe guard that cannot be reached over HTTP.
@@ -209,16 +221,21 @@ kind's key on B; the second project: no `env` kind, a dotted run property
 there (the leak pin's donor).
 
 The fix round (the security review's S1 and S2) adds P10 and P11 and rules the cost
-fixtures away: the once-proof is the ENGINE'S PLAN read on each surface's shape —
+fixtures away: the once-proof is the ENGINE'S PLAN read on both shapes, the list's
+(`label.<kind>` over `testruns l`) and the results filter's (`testrun.label.<kind>`
+over the `l` join) —
 SQLite's `EXPLAIN QUERY PLAN` prints an uncorrelated `LIST SUBQUERY` exactly when the
 probe names no outer row (a correlated probe prints `CORRELATED`), Postgres's `EXPLAIN`
-plans the uncorrelated set away from the per-row loop (a re-run prints `(SubPlan n)`);
+plans every probe as a `hashed SubPlan`, never a `Semi Join` (a re-run prints
+`(SubPlan n)`; a bare top-level `IN` is pulled up into a semi join and re-run per
+outer row on either surface, which the valued form's fence forecloses: D2, fix round
+2's F1);
 the plan is each engine's own statement of evaluated-once, so the
 many-results-on-one-run-within-a-bound fixtures are REPLACED by it (a time bound
 measures the same property indirectly and flakily). The API
 pins run on SQLite and Postgres through the harness; the web pins in a new vitest file.
 Each mutant is named with the pin that reds it; the risky ones run on the shared caches,
-logged (A9); the fix round's two mutants ran on both engines and their reds are logged
+logged (A9); the fix round's three mutants ran on both engines and their reds are logged
 in the lane's record.
 
 | # | The pin | Red (the mutant, the pin that reds it) |
@@ -234,7 +251,7 @@ in the lane's record.
 | P7 | API, the quoted key: `'label.build-number'==canary` answers A through the labels store; the bare `label.build-number==canary` is a parser 400 (the grammar's law, base-green) | the property path kept for a kind outside the grammar (0 rows: P7); the bare spelling accepted (a grammar widened against D5: P7) |
 | P8 | List, the quoted key: grouped by `label.build-number`, the `canary` leaf's fetch sends `'label.build-number'==canary` and shows the leaf's testruns; a `label.env` leaf's fetch still sends the bare `label.env==linux`, byte for byte | the key emitted bare (a 400 at the wire; the mocked API asserts the exact filter: P8); `quoteKey` quoting every key (the byte-for-byte leg: P8) |
 | P9 | List, the no value link on a hyphenated property key: grouped by `env.build-os`, the no value head's link and the no value leaf's fetch send `('env.build-os'=='','env.build-os'=isnull=true)` and answer exactly the group's testruns; an unhyphenated key's wire is byte for byte today's (`(env=='',env=isnull=true)`) | the predicate's key emitted bare (a 400 at the wire: P9) |
-| P10 | API, THE ONCE-PROOF (the fix round, S1/S2): on the results-filter shape (`testrun.label.env` over the `l` join) the probe is evaluated ONCE per statement on each engine: SQLite plans one uncorrelated `LIST SUBQUERY` (never `CORRELATED`), Postgres no per-row `(SubPlan n)` — over the empty literal, a value, `!=`, `=in=` and `=out=` (`TestLabelLeafEvaluatedOnce`, both engines) | the row-dependent form back (`lv.project_id = l.project_id` re-correlated: SQLite prints `CORRELATED`, Postgres a per-row `SubPlan`: P10); verified red on both engines |
+| P10 | API, THE ONCE-PROOF (the fix round, S1/S2): on the list and the results shapes (`label.env` over `testruns l`; `testrun.label.env` over the `l` join) the probe is evaluated ONCE per statement on each engine: SQLite plans one uncorrelated `LIST SUBQUERY` (never `CORRELATED`), Postgres every probe a `hashed SubPlan`, never a `Semi Join` nor a per-row `(SubPlan n)` — over the empty literal, a value, `!=`, `=in=` and `=out=` (`TestLabelLeafEvaluatedOnce`, both engines) | the row-dependent form back (`lv.project_id = l.project_id` re-correlated: SQLite prints `CORRELATED`, Postgres a per-row `SubPlan`, all five forms on both shapes: P10); the fence dropped, the bare `IN` back (Postgres a `Semi Join` at the valued form on both shapes: P10); verified red on both engines (the fence mutant on Postgres) |
 | P11 | API, THE LEAK PIN (the fix round, S1/S2): the scope bound from the request's project ids: over EVERY run (`FROM testruns l`, no outer project predicate) a run of the second project carrying the same kind and value answers nothing; the results filters carry the same membership (`TestLabelLeafResultsAndScope`, both engines) | the scope dropped from the subquery (the second project's run answers: P11); verified red on both engines |
 
 ## 5. Zones (disjoint; one owner per file)
@@ -254,7 +271,7 @@ landing order.
 
 | Zone | Files | Notes |
 |---|---|---|
-| LL-Q (the engine) | `internal/query/milestones.go` (`testRunFieldResolver` only), `internal/query/compile.go` (`compileCmp`'s dispatch, the new `compileLabelSetCmp`, `parseOrder`'s refusal row; never NVG-Q's two functions), `internal/query/fields.go` (the `fieldKind` const block only: `kLabelSet`), `internal/query/label_leaf_test.go` (new) | `service.go` untouched: `labelGroupKind` reused as-is |
+| LL-Q (the engine) | `internal/query/milestones.go` (`testRunFieldResolver` only), `internal/query/compile.go` (`compileCmp`'s dispatch, the new `compileLabelSetCmp`, `parseOrder`'s refusal row; never NVG-Q's two functions), `internal/query/fields.go` (the `fieldKind` const block: `kLabelSet`; and `fieldDef.scope`, the fix round's bound: D2), `internal/query/label_leaf_test.go` (new) | `service.go` untouched: `labelGroupKind` reused as-is |
 | LL-L (the list) | `web/src/lib/rsql.ts` (`quoteKey`, new, beside `quoteValue`), `web/src/views/TestRunsView.vue` (`leafFilter` only: the key quoted; NVG-L's until it lands), `web/src/lib/groupLevelKind.ts` (`noValuePredicate` and the file's head comment: its key quoted, and the comment's "a label kind is not [filter-addressable] (`label.<kind>=isnull=true` would match every run)" corrected: addressable now, `=isnull=` refuses 400, label heads still carry no link (Deferred); NVG-L's until it lands), `web/tests/labelLeafExpansion.spec.ts` (new) | `TestRunGroupedList.vue` untouched (NVG-L's) |
 
 One owner at a time (AGENTS.md rule 3). Untouched by name: `service.go`,
@@ -282,8 +299,9 @@ UDL-F's zone; the operator feed for a typed `label.<kind>` key is static today a
 advertises the ordering operators that refuse here, the suggestion lists' follow-up).
 `testrun.label.<kind>` on the results and history filters and a widget's filter inherit
 the lane through `resultFieldResolver`'s `l` join and `compileTestRunWhere`: pinned now
-by the fix round (P10's once-proof and P11's membership-and-scope pin run the results
-shape; the history resolver wraps `resultFieldResolver`, and the widget filter rides
-the same resolver with the scope's ids). Ordering by label values and `=isnull=` on
-label fields (L4). Any change
-to the grouping engine, the wire shape, the grammar or the storage (none needed).
+by the fix round (P10's once-proof runs the list and the results shapes; P11's
+membership-and-scope pin runs the results shape; the history resolver wraps
+`resultFieldResolver`, and the widget filter rides the same resolver with the
+scope's ids). Ordering by label values and `=isnull=` on label fields (L4). Any
+change to the grouping engine, the wire shape, the grammar or the storage (none
+needed).
