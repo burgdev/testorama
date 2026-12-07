@@ -13156,3 +13156,40 @@ add-no-value-groups ON THE LANDED TREE (a fresh context; the Go table on
 both engines; four mutants; the fix-forward's known findings excluded).
 SIX LANES (the cap): C1's fix round, C2, the label-leaf implementation,
 the milestone code review, the fix-forward spec, this review.
+
+## The label-leaf fix implemented; its code review opened (20:56 by the clock, 2026-12-07)
+
+`fix-label-leaf-expansion` implementation (sonnet; the clone
+`~/.tmp-ci/ll-impl`, branch `ll-impl`): `3fd3ca38` LL-Q (`testRunFieldResolver`
+routes a `label.<kind>` key through `labelGroupKind` first, with a
+per-closure memo (`milestones.go`); `kLabelSet` in the `fieldKind` block
+(`fields.go`); `compileCmp`'s dispatch and the new `compileLabelSetCmp`
+(`compile.go`: the alias `tr` (N1 honoured), kind and values the only
+bound args, the empty literal the union); `parseOrder`'s refusal row;
+`label_leaf_test.go`); `20a152f1` (the test's assertion helpers rebound
+per subtest: they had closed over the outer `t`); `d9ae4a47` LL-L
+(`quoteKey` in `rsql.ts` with the exact grammar; `leafFilter`'s key
+quoted and its comment true; `noValuePredicate` quoting its key on both
+sides of the OR and `groupLevelKind.ts`'s head comment corrected;
+`labelLeafExpansion.spec.ts`, nine tests); all tasks ticked. THE PINS:
+NINE, each red on its mutants on BOTH engines (docker available: no
+skip): eleven Go mutants (`propfallback`, `nolatest`, `nohidden`,
+`inalone`, `antijoinalone`, `neempty`, `notdropped`, `overlayfirst`,
+`routeall`, `guarddropped`, `isnullaccepted`) and five web mutants (the
+label predicate dropped; the empty value's predicate dropped; the key
+emitted bare; `quoteKey` quoting every key; the predicate's key bare),
+logged under `~/.tmp-ci/ll-logs/`. NOT RUN (task 1.6 omits them though
+the design's P3 row names them): `=out=` negating each value apart; the
+probe ORed into the rest; the empty literal in a list read as `IN ('')`:
+THE CODE REVIEW RUNS THEM. GATES: `LabelLeaf` green on both engines; the
+neighbouring Go families green; the web specs (9, 24, 21, the law specs
+19, 100 and 1 skipped, 4) green; vue-tsc clean; the token lint OK; the
+vocabulary gate OK; valid; `just lint` 0 once. NOTES: a cold-start
+timeout flake in `testRunsGroupedLevels.spec.ts` (green on rerun:
+outside the zone); that file's test description \"the deferred leaf gap\"
+is now stale (a micro item: M-e); no visible UI change (the design's
+ruling: no UI review). OPENED: the code review at the sonnet tier (a
+fresh context; the three unrun mutants; the memo's correctness; the
+injection surface flagged for the opus security pass if anything).
+SIX LANES (the cap): C1's fix round, C2, the milestone code review, the
+fix-forward spec, the no-value sonnet review, this.
