@@ -12888,3 +12888,24 @@ other non-column kind enumerated; the batch's one-widget-400 contract
 proven or the pin re-worded; the error code's registration). In flight
 (four): C1, C2, fix-label-leaf-expansion, fix-group-by-milestone-500.
 THREE LANES: C1's fix round, C2, the milestone pre-review.
+
+## Claude's window reopened: the batch re-confirmation begins (20:13 by the clock, 2026-12-07)
+
+The one-shot wake at 20:13. OPENED NOW (the six-lane cap): OPUS on the
+LANDED commit of add-no-value-groups for the UI review (task 5.3's own
+letter: its own build on a private port 8802; every form, the label head
+without a link, the BLOCKED leaf gap not advertised); OPUS at the gate on
+the label-leaf spec (round 2 at its tier in a fresh context: the
+membership against the label CTE, the grammar, the precedence, the saved
+filters' read, the web's key quoting, the zones against the milestone
+change); SONNET on C3's round 3 (the fallback spot check of the second
+fix round: the space node, the uncapped gate, two mutants through a real
+rebuild, the runs baselines). QUEUED behind the running lanes: SONNET's
+re-confirmation of the no-value CODE review on the landed tree; OPUS at
+the gate on the milestone-500 spec (its GLM-5.4 pre-review running); C1's
+final sonnet code and opus UI reviews (its fix round running); C2's
+reviews after its waves (running on the fallback). RUNNING (three, the
+fallback and the routine tier): C1's fix round, C2's rebase and waves,
+the milestone pre-review. SIX LANES NOW. In flight (four): C1, C2,
+fix-label-leaf-expansion, fix-group-by-milestone-500. THREE LANDINGS
+stand on the demo (C3, add-no-value-groups, the micro).
