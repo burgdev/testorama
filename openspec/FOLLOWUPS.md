@@ -11321,3 +11321,36 @@ added), C4's CODE RE-CHECK (the routine tier). THE TIERS WAIT: the
 sonnet implementations (C1's resume, C2's remaining waves), the sonnet
 code reviews and the opus UI reviews (C3's, C1's, C2's, C4's UI
 re-check). THREE LANES on flash; the 15:13 wake resumes the rest.
+
+## LANDED: fix-styleguide-390-frame (13:07 by the box clock, 2026-12-07)
+
+THE FOURTEENTH CODE LANDING: `055db05f` (the lane's tree at fe422ba5 by
+strict pathspec: forty files), archived `2026-12-07-fix-styleguide-390-frame`
+(one design-system requirement with eight scenarios). WHAT LANDED: at the
+compact tier the styleguide's section rail is a ONE-ROW TOP STRIP (36
+buttons, sideways-scrolling, the active section kept in view on a deep
+link, after a click and NOW ON KEYBOARD FOCUS: the fix round's `focusin`
+reveal, P5: 0 of 36 Tab stops hidden, 11 before; its mutant red); every
+section is a real page's content width (366 px at 390, 117 before); the
+styleguide's own head fits the compact tier (93 px, 107 before: the fix
+round's fold); the capture recipe fits each section at both tiers with six
+pins before every shot; thirty-four baselines re-taken once and read by
+eye. THE REVIEWS: the code review (sonnet: GREEN), the UI review (opus:
+FIX-FIRST on the keyboard focus, fixed), the code re-check of the fix
+round (the fallback profile: APPROVED: the lane rebuilt the server binary
+for its mutant after a first vacuous pass); THE OPUS UI RE-CONFIRMATION OF
+THE FIX ROUND is owed at 15:10 (the reviewer's stated condition, the probe
+at 0 of 36 with nothing else moved, is met by two readings). THE
+COMMITTED-TREE CHECK: the token lint green; the spec files 167 passed, one
+skip by design; web lint 0; `just lint` 0; the four styleguide cells green
+on a fresh seed at a private port (8897: the micro's lane held the shared
+8891); the vocabulary gate 0. THE MASTER'S TWO SLIPS, caught by its own
+gates: the first pathspec took only the fix round's five files, not the
+implementation's first commit with the images (the old 117 px baselines
+answered); and the first visual run served a binary embedding a stale web
+bundle (the Go build rebuilt, the web not): both corrected before the
+commit. C4 LEADS THE WAVE'S ORDER: a slot is free; in flight (three): C3,
+C1, C2, plus the micro (its implementation DONE in its clone: fbeeed04:
+thirty-five files, 46 tests green, lint 0; its one review opens now on the
+model with quota). ARCHIVED: C4's implementer (its change landed), C3's
+verifier, the micro's implementer.
