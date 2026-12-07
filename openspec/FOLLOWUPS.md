@@ -10979,3 +10979,25 @@ simulation): design 400 lines, 17 blocks (8 MODIFIED, 9 ADDED), 67
 scenarios. OPENED: a FOLD ROUND (fallback GLM: the six are anchored prose,
 a lane's). WAVE 1 (THE P0) UNBLOCKED: the implementation opens on the
 fold round's commit. FIVE LANES.
+
+## C1's spec approved and folded; its implementation opened (07:58 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` fold round (fallback GLM lane 4722b8bd over the
+landed spec): `6df3db0d`, landed by cherry-pick: R2's six folds applied
+verbatim (every OLD exactly once before and zero after; W2 spliced
+mechanically from the base: byte-identical outside the one span); the
+record's twelve greps all match; 17 delta blocks (8 MODIFIED, 9 ADDED),
+67 scenarios; design 400 lines. THREE OBSERVATIONS for opus's
+re-confirmation (none blocks): the record's parenthetical line
+annotations miscount four folds (the verbatim text applied); W2 carries
+the base's two historical StorageView citations (pre-existing base text);
+the clone sat five ledger commits behind. C1's SPEC STANDS APPROVED (a
+fallback verdict; opus re-confirms at 10:00). OPENED: the implementation
+(fallback GLM; sonnet's code review and opus's UI review owed at 10:00):
+WAVES 1 and 2 now (the registry: the P0 row rhythm on every row and group
+row, the head's size, the bar's three rows and Sort first, the Group by
+control with its host vocabulary and ceiling, the mobile items);
+WAVES 3 and 4 (the report's Defects tab's Select mode, Cases' site) WAIT
+for C3's landing (C3 owns `TestRunReportView.vue` and `CasesView.vue`
+until it lands: the ruled order). FIVE LANES; four changes implementing
+or reviewing.
