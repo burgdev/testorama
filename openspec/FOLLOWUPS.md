@@ -13311,3 +13311,44 @@ report's tab, Cases, at four widths in both themes). FIVE LANES: C2, the
 label-leaf security pass, the fix-forward's opus gate, C1's two final
 reviews. In flight (four): C1, C2, fix-label-leaf-expansion,
 fix-no-value-groups-floor-and-legend.
+
+## The label-leaf security pass (opus): FIX-FIRST on two cost findings; the fix round opened (21:14 by the clock, 2026-12-07)
+
+`fix-label-leaf-expansion` SECURITY REVIEW (opus: rule 2's security tier; a
+reading review, nothing built or run; the record
+`_work/briefs/security-review-fix-label-leaf-expansion-opus.md`):
+FIX-FIRST: 0 high or critical, 2 medium (both in the probe's COST, not
+its leakage), 3 nits. SOUND (five of six): INJECTION (the kind and every
+value reach the SQL only as bound arguments; the operator checked
+against an allow-list; the placeholder count and argument order match on
+every path; an empty value list cannot occur: the parser refuses
+`=in=()`); THE KIND'S PATH (never a table or column name: the CTE names
+from the loop index, the table name one of two constants); SCOPING (the
+probe filters rows the list already scoped; each result tied to its run
+and each label to the run's own project; a virtual project's members'
+labels show only on runs that member exposes); THE WEB (a key left bare
+only if it fits the server's field-name rule; the escaping exactly what
+the server's quoted-string reader undoes); THE REFUSALS (400 `bad-filter`
+and `bad-order`; no stack trace, no 500). THE FINDINGS: S1 (medium,
+plausible, the plan unverified): this repo's SQLite never runs ANALYZE:
+without planner statistics the testruns-list probe may start from
+`label_values`, each run walking every result in the project carrying
+that value or kind (runs x results): any reader can trigger it with
+`label.env==''`; S2 (medium, confirmed by reading): on the results and
+history filters (`testrun.label.<kind>`) the probe answers the same for
+every row but is RE-RUN PER RESULT ROW (Postgres cannot avoid it under
+`OR` or `NOT`): O(N squared) on a non-matching run, where the filter cost
+O(1) per row before the change. THE FIX (closes both): the probe as
+`l.id IN (SELECT ...)` over a subquery INDEPENDENT OF THE ROW, limited to
+the scope's project ids (the resolver's `ids`): the grouping's own
+membership, evaluated once by each engine. THE NITS: N1 a comment that
+`parseOrder`'s `kLabelSet` row is unreachable over HTTP; N2 the registry
+read once per distinct `label.*` name (once per request would do); N3 a
+registry read error falls back to the property path (the old behaviour,
+never wider access). THE FIX ROUND sent to the same implementer (sonnet,
+A7): the row-independent form; a ONCE-PROOF with its mutant (the
+row-dependent form back); a cross-project leak pin; P1 to P5b green on
+both engines; the design's D2 re-worded in the worktree (uncommitted:
+the master lands it); then the opus security re-check (round 2) and the
+landing. FIVE LANES: C2, the fix-forward's opus gate, C1's two final
+reviews, the label-leaf fix round.
