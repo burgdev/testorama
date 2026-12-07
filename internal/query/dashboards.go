@@ -1381,18 +1381,42 @@ func (s *Service) runGroupBuckets(ctx context.Context, org, project string, q Wi
 	}
 	data := &CountsBarData{Source: WidgetSourceRuns, GroupBy: q.GroupBy, Buckets: []CountBucket{}}
 	leveled := len(keys) >= 2
-	bands := map[string]bool{} // the level-1 values kept, in first-appearance order
+	// The no value band (add-no-value-groups L10): the engine answers it
+	// LAST (D3), so without a reservation the limit cuts it first. One
+	// slot is reserved: the valued bands take limit-1 (by today's order),
+	// the whole no value band follows.
+	hasNoValue := false
+	for _, g := range res.Groups {
+		if g.Group[strings.TrimSpace(keys[0])] == "" {
+			hasNoValue = true
+			break
+		}
+	}
+	valuedCap := limit
+	if hasNoValue {
+		valuedCap = limit - 1
+	}
+	bands := map[string]bool{} // the valued level-1 values kept, in first-appearance order
+	valued := 0                // the flat path's kept valued buckets
 	for _, g := range res.Groups {
 		parts := make([]string, 0, len(keys))
 		for _, k := range keys {
 			parts = append(parts, g.Group[strings.TrimSpace(k)])
 		}
-		if leveled {
-			if !bands[parts[0]] {
-				if len(bands) >= limit {
-					continue // a band beyond the limit: cut whole
+		noValue := parts[0] == ""
+		if !noValue {
+			if leveled {
+				if !bands[parts[0]] {
+					if len(bands) >= valuedCap {
+						continue // a band beyond the limit: cut whole
+					}
+					bands[parts[0]] = true
 				}
-				bands[parts[0]] = true
+			} else {
+				if valued >= valuedCap {
+					continue // the no value bucket still follows
+				}
+				valued++
 			}
 		}
 		b := CountBucket{
@@ -1402,9 +1426,6 @@ func (s *Service) runGroupBuckets(ctx context.Context, org, project string, q Wi
 			b.Parts = parts
 		}
 		data.Buckets = append(data.Buckets, b)
-		if !leveled && len(data.Buckets) >= limit {
-			break
-		}
 	}
 	return data, nil
 }

@@ -114,19 +114,16 @@ func seedCteJoinFixture(t *testing.T, s *Service) {
 func cteJoinGroupKey(vals []string) string { return strings.Join(vals, " · ") }
 
 // cteJoinOracle: the groups the levels' laws name — a testrun joins the
-// group of its values when EVERY level has one (an inner join per CTE
-// level; a column level always has one), counted once per group.
+// group of its values; at a property or label level without a value it
+// joins the no value group, the reserved key "" (add-no-value-groups: the
+// ruling replaced the inner-join law this oracle once pinned), so every
+// grouping sums to all four testruns.
 func cteJoinOracle(keys []string) map[string]int64 {
 	want := map[string]int64{}
-next:
 	for _, r := range cteJoinRuns {
 		vals := make([]string, 0, len(keys))
 		for _, k := range keys {
-			v := r.value(k)
-			if v == "" {
-				continue next
-			}
-			vals = append(vals, v)
+			vals = append(vals, r.value(k))
 		}
 		want[cteJoinGroupKey(vals)]++
 	}
@@ -134,9 +131,8 @@ next:
 }
 
 // cteJoinCase: one ordered grouping and the testruns its groups sum to
-// under today's laws (a property level the testruns carrying it; a label
-// level the testruns whose latest results carry a value; a column-only
-// order every testrun). refused records the base's 500 — documentation;
+// under the laws (the no value group keeps the valueless: every order
+// sums to all four testruns). refused records the base's 500 — documentation;
 // every row must answer under the fix.
 type cteJoinCase struct {
 	keys    string
@@ -146,28 +142,28 @@ type cteJoinCase struct {
 
 var cteJoinCases = []cteJoinCase{
 	// the review's six refusals, and their reverses (which answered)
-	{"verdict,PLATFORM", true, 3},
-	{"PLATFORM,verdict", false, 3},
-	{"verdict,env.os", true, 2},
-	{"env.os,verdict", false, 2},
-	{"lifecycle,PLATFORM", true, 3},
-	{"PLATFORM,lifecycle", false, 3},
-	{"external_ref,PLATFORM", true, 3},
-	{"PLATFORM,external_ref", false, 3},
-	{"verdict,RUN_INDEX", true, 3},
-	{"RUN_INDEX,verdict", false, 3},
-	{"external_ref,build.name", true, 3},
-	{"build.name,external_ref", false, 3},
+	{"verdict,PLATFORM", true, 4},
+	{"PLATFORM,verdict", false, 4},
+	{"verdict,env.os", true, 4},
+	{"env.os,verdict", false, 4},
+	{"lifecycle,PLATFORM", true, 4},
+	{"PLATFORM,lifecycle", false, 4},
+	{"external_ref,PLATFORM", true, 4},
+	{"PLATFORM,external_ref", false, 4},
+	{"verdict,RUN_INDEX", true, 4},
+	{"RUN_INDEX,verdict", false, 4},
+	{"external_ref,build.name", true, 4},
+	{"build.name,external_ref", false, 4},
 	// the two column-only orders (no CTE at all)
 	{"verdict,lifecycle", false, 4},
 	{"lifecycle,external_ref", false, 4},
 	// the label dimension after a column (its CTE is g1), and before
-	{"verdict,label.env", true, 2},
-	{"label.env,verdict", false, 2},
+	{"verdict,label.env", true, 4},
+	{"label.env,verdict", false, 4},
 	// three levels with a column first and in the middle: the CTEs are
 	// g1/g2 and g0/g2 — the base joined g0/g1
-	{"PLATFORM,verdict,env.os", true, 2},
-	{"verdict,PLATFORM,env.os", true, 2},
+	{"PLATFORM,verdict,env.os", true, 4},
+	{"verdict,PLATFORM,env.os", true, 4},
 }
 
 // checkCteJoinCases runs every case through both surfaces.

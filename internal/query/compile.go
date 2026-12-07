@@ -246,6 +246,10 @@ func compileTypedPropCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 		return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
 	}
 	v := cmp.values[0]
+	if emptyCompare(cmp) {
+		// key=='' on every property kind answers the stored empty value (D7).
+		return def.typedPropStringCmp(cmp, "")
+	}
 	orderOp := cmp.op == OpGt || cmp.op == OpGe || cmp.op == OpLt || cmp.op == OpLe
 	switch def.propType {
 	case "commit":
@@ -291,6 +295,12 @@ func compileTypedPropCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 	default: // text, enum
 		return def.typedPropStringCmp(cmp, v)
 	}
+}
+
+// emptyCompare reports the empty-literal equality (== or != against the
+// empty string) the no value group's link speaks (add-no-value-groups D7).
+func emptyCompare(cmp *cmpNode) bool {
+	return (cmp.op == OpEq || cmp.op == OpNe) && len(cmp.values) == 1 && cmp.values[0] == ""
 }
 
 // typedPropStringCmp is the string-lane comparison for kPropTyped
@@ -785,6 +795,12 @@ func compileNumericPropCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 	case OpEq, OpNe, OpIn, OpOut, OpGt, OpGe, OpLt, OpLe:
 	default:
 		return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q for field %q", cmp.op, cmp.field)
+	}
+	if emptyCompare(cmp) {
+		// The empty literal is the "no value" spelling, not a number (D7): a
+		// stored empty value has no numeric projection, only the text lane
+		// answers it.
+		return def.typedPropStringCmp(cmp, "")
 	}
 	nums := make([]float64, 0, len(cmp.values))
 	for _, v := range cmp.values {

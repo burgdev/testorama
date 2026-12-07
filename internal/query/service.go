@@ -551,7 +551,10 @@ func (s *Service) runGroupsCore(ctx context.Context, org, project, where string,
 					WHERE lv.project_id = ? AND lv.kind = ? AND r.is_latest = 1 AND r.hidden = 0)`, i))
 			cteNames = append(cteNames, fmt.Sprintf("g%d", i))
 			cteArgs = append(cteArgs, project, kind)
-			sels = append(sels, fmt.Sprintf("g%d.value AS gv%d", i, i))
+			// the no value group (D2): the LEFT JOIN keeps the run without a
+			// value and the COALESCE reads its NULL as the reserved key ''
+			// (one group with a stored empty value, never two).
+			sels = append(sels, fmt.Sprintf("COALESCE(g%d.value, '') AS gv%d", i, i))
 			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
 			continue
 		}
@@ -562,11 +565,16 @@ func (s *Service) runGroupsCore(ctx context.Context, org, project, where string,
 			if ok {
 				propKey = def.prop
 			}
+			// a derived key (<parent>.<group>) reads its own rows (D8).
+			table := "testrun_properties"
+			if s.isDerivedPropKey(ctx, project, propKey) {
+				table = "testrun_derived"
+			}
 			ctes = append(ctes, fmt.Sprintf(
-				"g%d AS (SELECT DISTINCT testrun_id, value FROM testrun_properties WHERE key = ?)", i))
+				"g%d AS (SELECT DISTINCT testrun_id, value FROM %s WHERE key = ?)", i, table))
 			cteNames = append(cteNames, fmt.Sprintf("g%d", i))
 			cteArgs = append(cteArgs, propKey)
-			sels = append(sels, fmt.Sprintf("g%d.value AS gv%d", i, i))
+			sels = append(sels, fmt.Sprintf("COALESCE(g%d.value, '') AS gv%d", i, i))
 			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
 		} else {
 			sels = append(sels, def.expr+" AS gv"+strconv.Itoa(i))
@@ -577,7 +585,7 @@ func (s *Service) runGroupsCore(ctx context.Context, org, project, where string,
 	gsel := strings.Join(sels, ", ")
 	base := "SELECT l.*, " + gsel + " FROM testruns l"
 	for _, name := range cteNames {
-		base += fmt.Sprintf(" JOIN %s ON %s.testrun_id = l.id", name, name)
+		base += fmt.Sprintf(" LEFT JOIN %s ON %s.testrun_id = l.id", name, name)
 	}
 	base += " WHERE " + where
 	cteSQL := strings.Join(ctes, ", ")
@@ -612,10 +620,10 @@ agg AS (SELECT %s, COUNT(*) AS testRuns,
 	SUM(cnt_known_fails) kf, SUM(cnt_new_fails) nf,
 	AVG(CASE WHEN cnt_total > 0 THEN CAST(cnt_passed AS DOUBLE PRECISION) / cnt_total END) sr
 	FROM ranked%s GROUP BY %s)
-SELECT %s, testRuns, p, f, b, s, u, t, fl, kf, nf, COALESCE(sr, 0) FROM agg ORDER BY testRuns DESC, %s`,
+SELECT %s, testRuns, p, f, b, s, u, t, fl, kf, nf, COALESCE(sr, 0) FROM agg ORDER BY %s`,
 		strings.Join(groupByCols, ", "), strings.Join(groupByCols, ", "),
 		rankedFilter, strings.Join(groupByCols, ", "),
-		strings.Join(groupByCols, ", "), strings.Join(groupByCols, ", "))
+		strings.Join(groupByCols, ", "), groupOrderClause(groupByCols))
 
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(mainSQL), mainArgs...)
 	if err != nil {
@@ -646,6 +654,40 @@ SELECT %s, testRuns, p, f, b, s, u, t, fl, kf, nf, COALESCE(sr, 0) FROM agg ORDE
 		return nil, s.internalQ(err)
 	}
 	return res, nil
+}
+
+// groupOrderClause is the hierarchical order of the grouping answer (D3):
+// per level, the no value flag (the NULL-safe, cast empty test: a
+// nullable column such as external_ref carries NULL, which SQLite and
+// Postgres sort at opposite ends), then the parent's rank (its largest
+// leaf, a window over the ancestors' values; the last level ranks by its
+// own count), then the value. A level's flag orders only among the
+// siblings of one parent, after the parent's own rank, so a deeper
+// level's no value group never reorders its ancestors.
+func groupOrderClause(cols []string) string {
+	terms := make([]string, 0, len(cols)*3)
+	for i, c := range cols {
+		terms = append(terms, fmt.Sprintf("CASE WHEN COALESCE(CAST(%s AS TEXT), '') = '' THEN 1 ELSE 0 END", c))
+		if i < len(cols)-1 {
+			terms = append(terms, fmt.Sprintf("MAX(testRuns) OVER (PARTITION BY %s) DESC", strings.Join(cols[:i+1], ", ")))
+		} else {
+			terms = append(terms, "testRuns DESC")
+		}
+		terms = append(terms, c)
+	}
+	return strings.Join(terms, ", ")
+}
+
+// isDerivedPropKey reports whether the project registers key as a
+// derived group (a property_keys row with a parent): its values live in
+// testrun_derived (D8). A lookup failure answers false (the property
+// path, today's behaviour).
+func (s *Service) isDerivedPropKey(ctx context.Context, project, key string) bool {
+	var n int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM property_keys WHERE project_id = ? AND key = ? AND parent_key <> ''`),
+		project, key).Scan(&n)
+	return err == nil && n > 0
 }
 
 // testRunGroups serves the runs list's group_by (+top N) through the
