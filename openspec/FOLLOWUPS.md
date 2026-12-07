@@ -10362,3 +10362,23 @@ battery's ok re-read on the final tree by the reading of record's recipe,
 the web bundle built in the extract; its reading at a one-shot wake. THEN
 THE FULL UI REVIEW (the owner's ask of 2026-12-06) and opus's
 re-confirmations of the day's later fallback verdicts.
+
+## THE SERVER BATTERY GREEN on the final tree: the oracle of fix-server-red-set-2 met (05:08 by the box clock, 2026-12-07)
+
+THE QUIET RE-READ (`~/.tmp-ci/t1-ok2-logs/`: the reading of record's
+recipe, a `git archive` extract of `b85edc59`, the race slot held, the
+web bundle built into the extract: "web bundle embedded"; the load at the
+start 1.4, no build or vitest beside it; 04:53 to 04:59): FOUR SHARDS
+`ok` (284.9 s, 329.1 s, 264.2 s and 270.3 s against the 1200 s bound: the
+margins +915, +870, +935 and +929 s; every shard inside the 4 to 12 min
+projection; none over the 960 s line; no cut); RECIPE-EXIT 0 after 406 s;
+NO FAIL; NO SKIP AT ALL (the CSP extras test ran with the bundle embedded:
+the counter's law whole); no data race; the dbtemplate roots one per
+shard; zero fresh boots. THE LOAD SERIES' maximum 16.0 is the battery's
+own four shards at six each. THE NINE LOAD-CLASS REDS of the first
+(loaded) reading are retired as such: none appears here. THE ORACLE MET:
+the server battery prints ok on the committed tree; the program that
+opened with seventeen FAILs is closed. OWED NOW: THE FULL UI REVIEW (the
+owner's ask of 2026-12-06) and opus's re-confirmations of the day's later
+fallback verdicts (the band-row's two reviews, the micro's items 12 to
+14, the tie-order's two). BOTH OPENED at this beat.
