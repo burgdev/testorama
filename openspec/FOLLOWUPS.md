@@ -11937,3 +11937,33 @@ uncapped pair in the gate with its mutant; N1 both lanes forced; R2-F2
 the tooltip's words-only form; F1 the two runs cells on a clean re-seed.
 Then: round 3 as a sonnet spot check of the fix round's diff (the opus
 reviewer's condition), the landing, the archive. THREE LANES.
+
+## C1's fix round done; one follow-up before its owed tiers (15:49 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` fix round (the same lane, flash): `49f088ee`
+(F-R2 and F-R1) and `23a7c087` (the code review's F4: the fresh-project
+requirement named in the host case); F2's mid-wave log carries a
+SUPERSEDED marker; waves 3 to 5 untouched. F-R2: the treeitem's name
+carries its count (a visually-hidden copy inside the labelled title part);
+THE HONEST NOTE: the live violation DID NOT REPRODUCE at HEAD (axe 4.14.1
+clean on every state the lane could form: the whole document, 1440 and
+390 touch, two groupings; the reviewer's `#reg-g-new` never renders on the
+demo seed: Suggested 10, New 0); the fix lands as the stricter form, the
+non-reproduction recorded in the commit. F-R1 BY THE MASTER'S RULING:
+`useWheelSideways(el, release?)`: at the strip's end the wheel's delta
+forwards to the host's target, only while the target can scroll (at 390
+the lane's scroller has no height to scroll: falls through to the
+pointer's container as today), clamped, never animated; the lane passes
+its scroller; THE CODE REVIEW'S F1 DESIGN PATCH DROPPED (the spec's P6
+true at every tier as written). PINS: F-R2's (the name contains the
+count; mutant red 1 of 33); F-R1's (journey, the wide tier: after the
+strip's end a further wheel grows the scroller's scrollTop with the page
+holding; mutant through a built server red on exactly that assertion;
+restored 27 of 27). GATES: vue-tsc clean; the spec files by file all
+green (315 tests); the journey 27 of 27 on 8895; the token lint OK;
+`dev lint` 0 once. THE MASTER'S FOLLOW-UP sent: the name as landed reads
+\"Suggested10 defects 10 defects\" (the count TWICE: the hidden copy and
+the visible meta part; the title glued to the count): ONE source, a
+separator, the pin exactly once with two mutants; a second group seeded
+so the reviewer's `#reg-g-new` exists. THEN the owed tiers: sonnet for
+the code, opus for the UI. THREE LANES.
