@@ -514,6 +514,16 @@ func (s *Service) labelGroupKind(ctx context.Context, org, project, key string) 
 	return "", false
 }
 
+// groupableColumnKind: the built-in kinds runGroupsCore may group by
+// (an allow-list: the field's expr is its value).
+func groupableColumnKind(k fieldKind) bool {
+	switch k {
+	case kString, kNumber, kDateMs, kBool, kVocab:
+		return true
+	}
+	return false
+}
+
 // runGroupsCore is the ONE grouping engine the runs list and the widget
 // surfaces share (fix-dashboards-grouping): per-key CTEs (builtin column
 // | run property | LABEL join), the 10k-cardinality guard, the aggregate
@@ -577,6 +587,17 @@ func (s *Service) runGroupsCore(ctx context.Context, org, project, where string,
 			sels = append(sels, fmt.Sprintf("COALESCE(g%d.value, '') AS gv%d", i, i))
 			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
 		} else {
+			// fix-group-by-milestone-500: an ALLOW-LIST of column kinds
+			// (the kinds whose expr IS the field's value). The milestone
+			// family (kMilestone, kSet, kIsNull) filters but is no column:
+			// refused here, before any CTE or query is built; an unknown
+			// future kind is refused the same way.
+			if !groupableColumnKind(def.kind) {
+				return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
+					Message: fmt.Sprintf("cannot group testruns by %q: it filters but is not a groupable column", k),
+					Guidance: "group by a column field, a run property key or a label.<kind>; " +
+						"filter with milestone==<name> or milestone.isnull==true"}
+			}
 			sels = append(sels, def.expr+" AS gv"+strconv.Itoa(i))
 			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
 		}
