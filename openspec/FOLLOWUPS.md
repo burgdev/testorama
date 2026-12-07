@@ -14205,3 +14205,41 @@ stale). THE FOURTH SLOT: `fix-horizontal-bars-tooltip` (the functional
 gap O-N1: a chart form without a tooltip): its spec drafted on GLM-5.4;
 lands after C2 and beside the a11y bundle. FOUR LANES: C1's re-check,
 C2's fix round, the a11y spec's pre-review, the tooltip spec.
+
+## The a11y bundle's spec pre-review (routine tier): FIX-FIRST on eight, two traps; the fix round opened (00:30 by the clock, 2026-12-07)
+
+`fix-a11y-leftovers` PRE-REVIEW (GLM-5.4: the routine tier, an early catch;
+opus is the gate at 01:10; the record
+`_work/briefs/spec-review-fix-a11y-leftovers.prereview-glm54.md`):
+FIX-FIRST: 8 findings (2 major, 4 minor, 2 trivial; 7 with exact
+replacement text). THE TWO THAT BREAK WHEN BUILT: F1 (major, item 2):
+`node.key` is raw dimension values joined with a unit separator: a value
+like \"release 1.0\" puts a SPACE inside `grows-<key>-<run id>`;
+`aria-controls` is a space-split list (axe 4.14.1's `tokenList`): an
+expanded toggle would list two unresolvable ids and `aria-valid-attr-value`
+(CRITICAL) would fire where today's dangling id is tolerated: THE PLANNED
+FIX WOULD HAVE MADE IT WORSE; the fix: the reserved key verbatim, every
+other key `encodeURIComponent`ed, a space-bearing two-level scenario and a
+fourth mutant. F2 (major, item 4): by the CSS (`.rp-sbtn` 26 px,
+`.rp-statusrow` with a negative block margin, the later `.rp-arrange`
+sibling's bands) the honest sweep WILL read the report head's status chips
+about 26 to 30 tall: A REAL SHORTFALL in `TestRunReportView.vue` owned by
+neither open change; the spec's own rule would make its fix \"its own
+change\": the bundle would land with its visual gate red. SOUND: J (the
+grammar, both regexes, the dot's test id and the mutants against the
+landed code); N (all 14 `<nav>` surveyed; both `Breadcrumbs` mounts
+bare-only; a latent pair noted: two \"Field groups\" navs in separate
+popovers); P (the ECharts receipt and the raw-quotient claim). MINOR AND
+TRIVIAL: F6 the Allure citation unverified (the vendored oracle has no
+percent-form trend); F7 the scroll centred before the sweep or a sticky
+band reads false-short; F5 the zone rows stale (the fix-forward landed
+mid-review); F3 the MODIFIED floor block dropping \"byte-identical\" and
+the Defects-baseline exception; F4 the journey requirement framed on the
+test file; F8 P12's archived sentence names `aria-controls` (the archive
+is closed). THE MASTER'S RULINGS: F2's order: THE SCRATCH PROBE FIRST
+(the numbers), then: a shortfall of a few lines in a file no in-flight
+change owns after C1 lands RIDES IN THE BUNDLE as item 6 with its own pin
+and mutant (the cell re-cut only onto a tree where it is green); larger:
+its own change first. THE FIX ROUND with the same lane (a spec-only edit
+in the worktree). FOUR LANES: C1's re-check, C2's fix round, the tooltip
+spec, this.
