@@ -37,16 +37,16 @@ never commit; the master lands by strict pathspec and re-checks the committed tr
 
 ## 2. NVG-L: the Test runs list
 
-- [ ] 2.1 `TestRunGroupedList.vue`: the no value head renders "no value" (the existing
+- [x] 2.1 `TestRunGroupedList.vue`: the no value head renders "no value" (the existing
       `nodeLabel` law) in the muted text token at the wide cell and the compact row; the
       raw key stays on `data-group`, `aria-controls` and the test ids (L3, L5, P12).
-- [ ] 2.2 The head's link (L9): on a PROPERTY level's no value head, a real button beside
+- [x] 2.2 The head's link (L9): on a PROPERTY level's no value head, a real button beside
       the toggle applying `(key=='',key=isnull=true)` to the list's filter; no link on
       label or valued heads; keyboard reachable.
-- [ ] 2.3 `leafFilter` (`web/src/views/TestRunsView.vue`): a PROPERTY no-value level's
+- [x] 2.3 `leafFilter` (`web/src/views/TestRunsView.vue`): a PROPERTY no-value level's
       leaf predicate is the same OR, joined with the other levels' compares (P13, P14);
       label levels untouched (the deferred leaf gap, never side-fixed).
-- [ ] 2.4 The list pins in `web/tests/testRunsGroupedLevels.spec.ts` (P12 to P14, the
+- [x] 2.4 The list pins in `web/tests/testRunsGroupedLevels.spec.ts` (P12 to P14, the
       list legs of P17 and P18).
 
 ## 3. NVG-B: the board's widgets

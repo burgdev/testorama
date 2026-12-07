@@ -593,7 +593,7 @@ const finalOption = computed(() => {
                 <td
                   v-for="(cell, ci) in r.cells"
                   :key="ci"
-                  :class="{ keep: table?.columns[ci]?.keep, 'tor-nums': ci > 0 }"
+                  :class="{ keep: table?.columns[ci]?.keep, 'tor-nums': ci > 0, novalue: r.mutedCells?.includes(ci) }"
                   :title="ci === 0 ? r.cellTitle : undefined"
                 >
                   <a
@@ -855,6 +855,11 @@ const finalOption = computed(() => {
   padding: 2px var(--tor-space-3);
   text-align: right;
   white-space: nowrap;
+}
+/* the no value group's key cell: muted text that reads "no value" (never
+   colour alone) */
+.wtable td.novalue {
+  color: var(--color-text-muted);
 }
 .wtable th:first-child,
 .wtable td:first-child {

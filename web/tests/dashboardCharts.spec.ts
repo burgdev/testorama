@@ -322,4 +322,19 @@ describe('the no value bucket (the reserved key is the empty string)', () => {
     expect(table.rows[0]!.mutedCells).toBeUndefined()
     expect(table.rows[1]!.mutedCells).toEqual([0])
   })
+
+  it('the mounted table form flags the no value key cell muted (the class), the valued cell not', () => {
+    const w = mount(WidgetRenderer, {
+      props: {
+        widget: { id: 'w1', type: 'counts-bar', title: 'By platform', gridPos: { x: 0, y: 0, w: 6, h: 4 }, query: { source: 'runs' }, display: { form: 'table' } } as unknown as Widget,
+        result: { ref: 'w1', type: 'counts-bar', data: flat } as unknown as WidgetDataResult,
+      },
+      global: { stubs: { teleport: true } },
+    })
+    const cells = w.findAll('.wtable tbody tr').map((r) => r.find('td'))
+    expect(cells.map((c) => c.text())).toEqual(['linux', 'no value'])
+    expect(cells[0]!.classes()).not.toContain('novalue')
+    expect(cells[1]!.classes()).toContain('novalue')
+    w.unmount()
+  })
 })

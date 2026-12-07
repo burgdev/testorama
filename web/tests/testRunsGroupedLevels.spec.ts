@@ -432,4 +432,63 @@ describe('the no value group — the reserved key, last at every level', () => {
     expect(tree[0]!.children.map((n) => n.value)).toEqual(['passed', ''])
     expect(tree[0]!.testruns).toBe(7)
   })
+
+  // ── NVG-L: the head's muted mark, its link on property levels, the leaf fetch ──
+  const ONLY = '(PLATFORM==\'\',PLATFORM=isnull=true)'
+
+  it('P12 the no value head wears the muted mark, a valued head does not (wide and compact)', async () => {
+    world({ PLATFORM: platform }, () => 4)
+    const w = await mountReal({ group_by: 'PLATFORM' })
+    const vals = w.findAll('.ghead[data-level="1"] .gval')
+    expect(vals.map((v) => v.classes().includes('novalue'))).toEqual([false, false, true])
+    w.unmount()
+  })
+
+  it('P13 a property level\'s no value head carries the link; applying it narrows the filter to the OR', async () => {
+    world({ PLATFORM: platform }, () => 4)
+    const w = await mountReal({ group_by: 'PLATFORM' })
+    expect(w.findAll('.gnarrow')).toHaveLength(1) // the valued heads carry none
+    await byTestid(w, 'group-narrow-')!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.filter).toBe(ONLY)
+    w.unmount()
+  })
+
+  it('P13 a label level\'s head carries no link, and the column level\'s neither', async () => {
+    world({ 'label.env': [{ group: { 'label.env': 'prod' }, testruns: 1, counters: counts(1, 0), successRatio: 1 }, { group: { 'label.env': '' }, testruns: 2, counters: counts(2, 0), successRatio: 1 }], external_ref: [{ group: { external_ref: '' }, testruns: 2, counters: counts(2, 0), successRatio: 1 }] }, () => 2)
+    for (const gb of ['label.env', 'external_ref']) {
+      const w = await mountReal({ group_by: gb })
+      expect(w.findAll('.gnarrow')).toHaveLength(0)
+      expect(w.find('.gval.novalue').exists()).toBe(true) // still muted and last
+      w.unmount()
+    }
+  })
+
+  it('P14 expanding a property no value group fetches the OR predicate (the header\'s 4)', async () => {
+    const requests = world({ PLATFORM: platform }, () => 4)
+    const w = await mountReal({ group_by: 'PLATFORM' })
+    await byTestid(w, 'group-toggle-')!.trigger('click')
+    await flushPromises()
+    expect(rowRequests(requests).at(-1)?.params.filter).toBe(ONLY)
+    w.unmount()
+  })
+
+  it('P14 the OR joins the other levels\' compares under the AND', async () => {
+    const requests = world({ 'verdict,PLATFORM': [{ group: { verdict: 'passed', PLATFORM: '' }, testruns: 3, counters: counts(3, 0), successRatio: 1 }] }, () => 3)
+    const w = await mountReal({ group_by: 'verdict,PLATFORM' })
+    await byTestid(w, 'group-toggle-passed')!.trigger('click')
+    await byTestid(w, `group-toggle-passed${SEP}`)!.trigger('click')
+    await flushPromises()
+    expect(rowRequests(requests).at(-1)?.params.filter).toBe(`verdict==passed;${ONLY}`)
+    w.unmount()
+  })
+
+  it('P14 a label level\'s leaf fetch stays today\'s (the deferred leaf gap, never side-fixed)', async () => {
+    const requests = world({ 'label.env': [{ group: { 'label.env': '' }, testruns: 2, counters: counts(2, 0), successRatio: 1 }] }, () => 2)
+    const w = await mountReal({ group_by: 'label.env' })
+    await byTestid(w, 'group-toggle-')!.trigger('click')
+    await flushPromises()
+    expect(rowRequests(requests).at(-1)?.params.filter).toBe("label.env==''")
+    w.unmount()
+  })
 })

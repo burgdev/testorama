@@ -64,6 +64,7 @@ import type { TestRunItem } from '@/api/types'
 import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
 
 import { groupRatePct, groupSummary } from '@/lib/groupDims'
+import { groupLevelKind } from '@/lib/groupLevelKind'
 import type { DurationWindow } from '@/lib/runStability'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
@@ -109,6 +110,7 @@ const emit = defineEmits<{
   retry: [node: GroupNode]
   more: [node: GroupNode]
   prefetch: [node: GroupNode]
+  narrow: [node: GroupNode]
   open: [id: string]
 }>()
 
@@ -205,6 +207,16 @@ function duration(l: TestRunItem): string {
 function nodeLabel(node: GroupNode): string {
   if (!node.value) return 'no value'
   return props.levels[node.depth] === 'verdict' ? statusLabel(node.value) : node.value
+}
+/** the no value group (the reserved key, the empty string): its head reads
+ *  muted, wherever the level is a column or a property or a label */
+function isNoValue(node: GroupNode): boolean {
+  return !node.value
+}
+/** the link beside the toggle: PROPERTY levels only (a label kind is not
+ *  filter-addressable on testruns — the deferred label leaf gap) */
+function canNarrow(node: GroupNode): boolean {
+  return isNoValue(node) && groupLevelKind(props.levels[node.depth] ?? '') === 'property'
 }
 function nodeLabelCut(node: GroupNode): string {
   return wholeWordCut(nodeLabel(node), LABEL_MAX)
@@ -382,8 +394,17 @@ function indentNarrow(node: GroupNode): Record<string, string> {
             >
               <span
                 class="gval tor-mono"
+                :class="{ novalue: isNoValue(node) }"
                 :title="nodeLabel(node)"
               >{{ nodeLabelCut(node) }}</span>
+              <button
+                v-if="canNarrow(node)"
+                class="gnarrow"
+                type="button"
+                :data-testid="`group-narrow-${node.key}`"
+                :aria-label="`Filter the list to the runs with no ${props.levels[node.depth]}`"
+                @click.stop="emit('narrow', node)"
+              >filter</button>
               <span class="gcount tor-nums">{{ runCount(node.testruns) }}</span>
               <span
                 v-if="node.leaf && latest"
@@ -604,8 +625,17 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               </button>
               <span
                 class="gval tor-mono"
+                :class="{ novalue: isNoValue(node) }"
                 :title="nodeLabel(node)"
               >{{ nodeLabelCut(node) }}</span>
+              <button
+                v-if="canNarrow(node)"
+                class="gnarrow"
+                type="button"
+                :data-testid="`group-narrow-${node.key}`"
+                :aria-label="`Filter the list to the runs with no ${props.levels[node.depth]}`"
+                @click.stop="emit('narrow', node)"
+              >filter</button>
               <span
                 v-if="node.leaf && latest"
                 class="gscope"
@@ -847,6 +877,27 @@ td {
   color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* the no value group: muted text that names itself (status and
+   membership are never colour alone) */
+.gval.novalue,
+.ghead-li .gval.novalue {
+  color: var(--color-text-muted);
+}
+.gnarrow {
+  margin-left: var(--tor-space-2);
+  padding: 0 var(--tor-space-1);
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.gnarrow:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
 }
 .gcount {
   margin-left: var(--tor-space-2);

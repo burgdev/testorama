@@ -22,6 +22,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, downloadUrl, storedKey } from '@/api/client'
 import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
 import { quoteValue } from '@/lib/rsql'
+import { groupLevelKind, noValuePredicate } from '@/lib/groupLevelKind'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { relTime } from '@/lib/format'
 import { copyText } from '@/lib/clipboard'
@@ -403,7 +404,13 @@ let prefetchInFlight = false
  *  (kind==value per level, joined AND) beside the active filter — the
  *  parens keep the active filter's top-level OR chains intact */
 function leafFilter(leaf: TestRunGroup): string {
-  const preds = groupKeys.value.map((k) => `${k}==${quoteValue(leaf.group[k] ?? '')}`)
+  // the no value group of a PROPERTY level is the OR of the empty and the
+  // key-absent compare (add-no-value-groups D4); a label level keeps today's
+  // compare (the deferred label leaf gap), a column level its plain one
+  const preds = groupKeys.value.map((k) => {
+    const v = leaf.group[k] ?? ''
+    return v === '' && groupLevelKind(k) === 'property' ? noValuePredicate(k) : `${k}==${quoteValue(v)}`
+  })
   const joined = preds.join(';')
   if (!filter.value) return joined
   // the active filter's top-level OR chains keep their grouping: a
@@ -452,6 +459,15 @@ async function fetchGroupRows(node: GroupNode, latest: boolean, append = false) 
   } finally {
     if (mySeq === groupRowsSeq) groupLoading.value = { ...groupLoading.value, [key]: false }
   }
+}
+
+/** the no value head's link: narrow the list to the group's runs (one
+ *  replace, like every filter refinement) */
+function narrowToNoValue(node: GroupNode) {
+  const key = groupKeys.value[node.depth]
+  if (!key) return
+  const pred = noValuePredicate(key)
+  patchQuery({ filter: filter.value ? `(${filter.value});${pred}` : pred })
 }
 
 function toggleGroup(node: GroupNode) {
@@ -1363,6 +1379,7 @@ onBeforeUnmount(() => loadSeq++)
       :median-window="groupedMedian ?? undefined"
       :total="total"
       @toggle="toggleGroup"
+      @narrow="narrowToNoValue"
       @retry="(node: GroupNode) => fetchGroupRows(node, latestPerGroup && !expandedGroups.has(node.key))"
       @more="showMore"
       @prefetch="prefetchGroup"
