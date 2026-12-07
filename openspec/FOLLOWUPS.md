@@ -10015,3 +10015,31 @@ mutant re-run red; the journey script corrected, not re-run). GATES: the
 zone 62 files 1068 passed; the five journeys 14 passed; `dev lint` 0; the
 docs build green; the vocabulary gate 0. OPENED: the re-check R3
 (fallback): N1 to N3 and the folds only. THREE LANES.
+
+## The lens's root cause closed on the committed tree (the micro's item 13) (02:08 by the box clock, 2026-12-07)
+
+THE CODE (one commit as the bot: the lane's tree at c2db91bc by strict
+pathspec: `web/src/shims-vue.d.ts`'s one type line with a comment naming
+why; the micro's proposal item 13 and task 5.4; with the micro's two
+stale doc lines and its No-other-delta fold): the `*.vue` module shim
+types a component's props as `Record<string, unknown>` (both candidates
+measured: `any` read 73 to 9 but reddened eslint's no-explicit-any on the
+shim, no longer one line). THE THREE PROOFS, RE-RUN BY THE MASTER ON THE
+COMMITTED TREE `1f46ae4d`: the real gate unchanged (`vue-tsc -b` and the
+vitest project: zero errors each); a plain `tsc` over the spec project:
+73 errors in 15 files to 11 in 4, TS 2353 from FIFTY in nine spec files
+to ZERO (this spec's twelve to zero); the shim's eslint clean; THE LENS
+on the worktree's own file: 0 findings (twelve before). A supporting
+mutant observed, not cited: a bogus props type brings TS 2353 back to 50
+under the plain server while vue-tsc stays at zero on both projects: it
+never reads the shim. LANDED on the lane's three proofs re-run by the
+master: the micro's ONE REVIEW predates items 12 and 13 (a comment fold,
+this type line): recorded as such; opus's re-confirmation of the micro
+covers them at its next window. THE ELEVEN PLAIN-TSC ERRORS THAT REMAIN
+(listed, not fixed: the shim's next items, the next micro's): an SFC's
+NAMED exports invisible to the default-only shim (TS2614 six, TS7006
+three that follow from it); a prop read indexed (TS2571 one); a typed
+props object refused by the index signature (TS2322 one). THE MICRO's
+ARCHIVE still waits for item 11 (the styleguide baselines: after the
+band-row and the parity land). TEN CHANGES' CODE LANDED; the micro's
+thirteen items done but item 11.
