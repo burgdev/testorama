@@ -13960,3 +13960,34 @@ round (A10); the reviewer's server on 8876 stopped by the master (its
 build is the pre-fix tip; the tiers build their own at 01:10). FIVE
 LANES: C1's fix round 2, C2's fix round, the fix-forward's two
 pre-reviews, the label-leaf spot check.
+
+## Beat (23:07 by the clock, 2026-12-07): four landed since the 17:07 beat; five lanes on the fallback and the routine tier; Claude closed until 01:10
+
+SINCE THE 17:07 BEAT: FOUR LANDINGS, all archived and live on the demo:
+fix-a11y-floors-and-popovers (2b5bb950, c324e881), add-no-value-groups
+(ecb97408, edd7e017), fix-micro-2026-12-08 (794ec82b, ea015793),
+fix-group-by-milestone-500 (baa3b091, c0bda757). TEN CHANGES ARCHIVED
+under 2026-12-07. THE BATCH RE-CONFIRMATIONS of the first closed window
+are all in (C3's round 3: CONFIRMED; the no-value code review: GREEN; the
+no-value UI review on the landed commit: FIX-FIRST on the touch targets:
+the fix-forward). A SECOND USAGE LIMIT closed Claude at 21:2x until 01:10
+(the wake `claude-resume-0113` at 01:13): every lane on the fallback or
+the routine tier. RUNNING (five): C1's fix round 2 (the broken pin, the
+44 px boxes, the seam, the two UI P2s), C2's fix round (the zen strip's
+reserve for the pill, pin 11's journey half, the five surviving mutants,
+the picker clipping at 390, the two 44-wide triggers, the manage sheets,
+the capture script's leak), the label-leaf spot check (after fix round 2:
+the plan proven on both engines), the fix-forward's code and UI
+pre-reviews (nine mutants red). THE BOX: load 8.5 and falling, the demo
+200, the inhibitor held; the tree clean and pushed. OWED AT 01:10: the
+batch re-confirmation of this window's fallback verdicts on their tiers
+(C1's final code review at sonnet and UI at opus; C2's; the fix-forward's
+spec, code and UI; the label-leaf security re-check at opus and code at
+sonnet), then the landings in order: C2, the fix-forward, C1, the
+label-leaf. QUEUED (not dropped): fix-coarse-floor-probe-taps,
+fix-shell-unnamed-navs, fix-group-toggle-aria-controls,
+fix-percent-tooltip-rounding, fix-journey-seed-stamp-margin,
+fix-em-dash-sweep, the micro items M-e (a stale test description), M-f
+(DESIGN.md's D9), M-g (the golangci G701 warning), the primitive's
+per-item `hidden` hook, the whole-suite and cold-lint quiet-window check,
+`dev docs build`.
