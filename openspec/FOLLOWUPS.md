@@ -11562,3 +11562,34 @@ pushed; load 4.7 and falling; the demo 200; the inhibitor held. AT 15:10
 C1's and C2's remaining implementations on sonnet, the reviews at their
 tiers, then the landings in the ruled order (C3, C1, C2), the no-value
 implementation, and the second wave's drafting as slots free.
+
+## C3's UI review (fallback): APPROVED; one fix round for both reviews (14:08 by the clock, 2026-12-07)
+
+`fix-a11y-floors-and-popovers` UI review R1 (GLM 5.3-flash: FALLBACK
+VERDICT, opus re-confirms at 15:10; the record
+`_work/briefs/ui-review-fix-a11y-floors-and-popovers.round1.md`; its own
+build of 3a47cc74 on a private port 8791): APPROVED, no P0, no P1, five
+P2 notes. TWENTY-ONE CHECKS PASS: the board's More menu by keyboard (every
+edge: Tab in, Tab out, Shift+Tab, Escape, a neighbour's closing); the
+chart-form menu; the grouping picker at the desktop and the compact tier;
+the report's popovers with the listbox exemption; the dialog kind; the
+migrated popovers on `.tor-pop` with no aria-modal anywhere; the new
+dashboard's nested select; THE TREE'S SELECTION CLEARED ON EVERY CLOSE PATH
+(Close selection, Overview, an empty hash, Back with Forward
+re-selecting, the sheet's Back and Escape at 390); axe clean at
+Milestones, Settings General (both scopes) and the builder in both themes
+at 1440 and 820; THE 44 px COARSE FLOOR at 390 on every design-5 control
+and the traceback viewer's buttons; real taps on the extensions; THE NAV
+BADGE AT 99+ AND 99+: the label \"Defects\" whole (56 = 56, no ellipsis),
+ONE stadium, two numbers in the lanes' colours (open red first, suggested
+violet), ZERO glyphs, the 1 px divider, the name and title with the
+words, an opaque ground in both themes, contrast 5.40 and 5.17 light and
+8.47 and 10.53 dark: AA in both; the glance at thirty cells clean. ITS
+FINDINGS (P2): F1 the side-nav axe cell's raw run carries the
+`label-content-name-mismatch` (the code review's R1: the real fix rides
+THIS round, not a later wave); F2 the divider sub-pixel at 1x; three more
+notes in the record. THE FIX ROUND (fallback flash) OPENED: R1 the
+capped forms into the link's name and the cell widened to every serious or
+critical rule; R2 the truncation measure; R3 the zone map; the inherited
+6.3 (the two Defects baselines re-taken once and read by eye) and 2.6 (the
+23-host audit's artifact); F2 within its section. TWO LANES.
