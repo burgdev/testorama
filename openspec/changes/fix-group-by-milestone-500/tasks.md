@@ -7,24 +7,29 @@ implementer's (A4).
 
 ## 1. The guard (M500-Q: `runGroupsCore` alone)
 
-- [ ] 1.1 In `runGroupsCore` (`internal/query/service.go`), the builtin branch admits
-      the COLUMN kinds only (`kString`, `kNumber`, `kDateMs`, `kBool`, `kVocab`); a
-      built-in of any other kind returns at once, inside the key loop, 400
-      `bad-group-by` naming the key, with a guidance line naming what groups (a column
-      field, a run property key, a `label.<kind>`) and what filters
-      (`milestone==<name>`, `milestone.isnull==true`). The kind test may be a small
-      predicate beside the function (design D1, D3). No other function of `service.go`;
-      `fields.go`, `compile.go`, `milestones.go` and `dashboards.go` untouched.
-- [ ] 1.2 The property and label paths byte-for-byte: `labelGroupKind`, the CTE names,
-      the LEFT JOINs, the coalesces and `groupOrderClause` unchanged (design D4).
+- [ ] 1.1 In `runGroupsCore` (`internal/query/service.go`), the builtin branch (the
+      `else` after `builtin := ok && def.kind != kProp && def.kind != kPropNum`; never
+      before the property split, so the aliases `build_name` and `build_order` keep
+      their `def.prop` path) admits the COLUMN kinds only (`kString`, `kNumber`,
+      `kDateMs`, `kBool`, `kVocab`); a built-in of any other kind returns at once,
+      inside the key loop, 400 `bad-group-by` naming the whole key (`%q`), with a
+      guidance line naming what groups (a column field, a run property key, a
+      `label.<kind>`) and what filters (`milestone==<name>`, `milestone.isnull==true`).
+      The kind test may be a small predicate beside the function (design D1, D3). No
+      other function of `service.go`; `fields.go`, `compile.go`, `milestones.go` and
+      `dashboards.go` untouched.
+- [ ] 1.2 The property, alias and label paths byte-for-byte: `labelGroupKind`, the
+      aliases' `def.prop` read, the CTE names, the LEFT JOINs, the coalesces and
+      `groupOrderClause` unchanged (design D4).
 
 ## 2. The pins (both surfaces, both engines)
 
 - [ ] 2.1 `internal/query/group_by_refusal_test.go` (new): the fixture of design 4 (the
-      fix-grouped-cte-join shape: four testruns of six results each; plus a `milestones`
-      row `v1.0`, one testrun assigned to it, a run property `milestone.note` on one
-      testrun) and the pins P1 to P7 through `ListTestRuns` and `WidgetData` (a runs
-      counts-bar), the scenarios of the `api-query` delta one to one.
+      fix-grouped-cte-join shape: four testruns of six results each; plus an open
+      `milestones` row `v1.0`, kind milestone, one testrun assigned to it, a run property
+      `milestone.note` on one testrun, `build.order` on the three that carry
+      `build.name`) and the pins P1 to P7 through `ListTestRuns` and `WidgetData` (a
+      runs counts-bar), the scenarios of the `api-query` delta one to one.
 - [ ] 2.2 The Postgres twin on `bootBadgePG` (the package's testcontainers harness; the
       loud skip when docker is absent).
 - [ ] 2.3 `dev test GroupByRefusal internal/query` green; the landed grouping pins green:
@@ -33,9 +38,12 @@ implementer's (A4).
 - [ ] 2.4 The mutants red (design 4), run on the shared caches and logged under
       `$TMPDIR/<lane>-logs/`: the guard dropped (the base: P1 and P3 answer 500 again);
       the `expr == ""` guard (P2's `milestone.isnull` leg answers raw ids); an over-wide
-      guard (P4); the prefix guard `HasPrefix(k, "milestone")` (P5); a first-key-only
-      guard (P2's position rows). Revert each. P6 and P7 are base-green and must stay
-      green under the fix.
+      guard (P4's column rows); the list without kNumber (P4: `total`), without kDateMs
+      (P4: `created`) and without kBool (P4: the synthetic entry); the guard hoisted
+      above the property split (P4: `build_name`, `build_order`); the prefix guard
+      `HasPrefix(k, "milestone")` (P5); a first-key-only guard (P2's position rows);
+      the refusal written into the dispatch's `kSet` arm (P6: `milestone.status==open`).
+      Revert each. P6 and P7 are base-green and must stay green under the fix.
 
 ## 3. The gates
 

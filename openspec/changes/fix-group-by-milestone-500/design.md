@@ -16,7 +16,7 @@ does ONE of three things per key:
 |---|---|---|
 | a registry label kind | `labelGroupKind` | a CTE over the labels join, LEFT JOINed, coalesced |
 | a "builtin" | `ok && def.kind != kProp && def.kind != kPropNum` on `testRunFields[k]` | `def.expr + " AS gv<i>"`, no CTE |
-| anything else | | a CTE over `testrun_properties` (or `testrun_derived`) |
+| anything else: a bare property key, or a property ALIAS (`build_name`, `build_order`: registry entries of `kProp` / `kPropNum`, grouped under `def.prop`) | | a CTE over `testrun_properties` (or `testrun_derived`) |
 
 The registry (`internal/query/fields.go`, `testRunFields`) holds three fields that are
 built-ins but not columns, the milestone family: `milestone` (`kMilestone`, NO `expr`; its
@@ -49,21 +49,28 @@ change to the filters, the resolver, the dispatch, the registry or the wire shap
 
 ## 3. Decisions
 
-- **D1: refuse by KIND, fail-closed.** The builtin branch is for the COLUMN kinds only
-  (`kString`, `kNumber`, `kDateMs`, `kBool`, `kVocab`: the kinds whose `expr` is the
-  field's value). A built-in of any other kind returns 400 `bad-group-by` from inside the
-  key loop, before any CTE or query is built. An unknown future kind is refused the same
-  way: it can never be interpolated. The kind test may be a small predicate beside
-  `runGroupsCore`; the property and label paths are untouched.
+- **D1: an ALLOW-LIST of kinds, fail-closed, inside the builtin else-branch.** The
+  branch (`builtin := ok && def.kind != kProp && def.kind != kPropNum`: a registry entry
+  that is not a property alias) admits the COLUMN kinds only (`kString`, `kNumber`,
+  `kDateMs`, `kBool`, `kVocab`: the kinds whose `expr` is the field's value) and returns
+  400 `bad-group-by` for every other kind, from inside the key loop, before any CTE or
+  query is built. The property aliases (`build_name`, `build_order`: `kProp`, `kPropNum`)
+  never enter the branch: they keep `def.prop` and group as their property today and
+  after. An unknown future kind is refused the same way: it can never be interpolated.
+  The kind test may be a small predicate beside `runGroupsCore`; the property, alias and
+  label paths are untouched.
 - **D2: the family is three, not one.** `milestone` and `milestone.status` 500 today;
   `milestone.isnull` answers raw ids under a boolean's name. One law for one registry
   family: refusing two and leaving the third's mis-answer needs a why that does not
   exist. Its change from 200 to 400 touches no offered surface, no test and no document.
 - **D3: the grammar's own message.** Code `bad-group-by` (that of a fourth key and an
-  empty key), the key named, and a guidance line naming what groups (a column field, a run
-  property key, a `label.<kind>`) and what filters (`milestone==<name>`,
-  `milestone.isnull==true`). The wording is the implementer's (A4); the pins read the
-  status, the code and the key.
+  empty key), the key named as a whole (`%q`, as the standing filter errors spell a
+  field: `milestone` is a substring of `milestone.status`), and a guidance line naming
+  what groups (a column field, a run property key, a `label.<kind>`) and what filters
+  (`milestone==<name>`, `milestone.isnull==true`). The guidance rides the list's answer
+  alone: the widget's `error` is `{code, message}` (`WidgetDataResult`) and the web
+  renders its message, so the message itself carries the key. The wording is the
+  implementer's (A4); the pins read the status, the code and the whole key.
 - **D4: one guard serves both surfaces.** `WidgetData` already turns a 4xx into the
   widget's `error`; nothing changes in `dashboards.go`.
 - **D5: rejected.** (a) Grouping by the raw `l.milestone_id`: a 200 of unreadable ids
@@ -77,24 +84,29 @@ change to the filters, the resolver, the dispatch, the registry or the wire shap
   carries an `expr`. (e) Validating at the preset and board save sites: copies of the
   engine's law for a key no picker offers. (f) A name match on `milestone`: `milestone.note`
   is a lawful run property (P5). (g) A web-side drop of the key: the API would keep the
-  500 for every other caller (the master's law: never side-fixed).
+  500 for every other caller (the master's law: never side-fixed). (h) The guard hoisted
+  above the property split (`ok && !column(def.kind)`): it refuses the aliases `build_name`
+  and `build_order`, lawful levels, `build_name` the widget config panel's offered build
+  dimension (`WidgetConfigPanel.vue`, `REGISTRY_KEYS`).
 
 ## 4. Pins, and the mutants that must red them
 
 Behaviour first; the mechanics are the implementer's (A4). The fixture reuses the
-fix-grouped-cte-join shape (four testruns of six results each: `verdict`, `external_ref`,
-`PLATFORM`, `env.os`, the label `env`) plus one `milestones` row (`v1.0`) with one testrun
-assigned, and a run property `milestone.note` on one testrun. Both surfaces, both engines
-(`newDashTestService`; `bootBadgePG`, the loud skip without docker).
+fix-grouped-cte-join shape (`seedCteJoinFixture`: four testruns of six results each:
+`verdict`, `external_ref`, `PLATFORM`, `env.os`, the label `env`, `build.name` on three)
+plus one open `milestones` row (`v1.0`, kind milestone) with one testrun assigned, a run
+property `milestone.note` on one testrun, and `build.order` (`7`, `8`, `7`) on the three.
+Both surfaces, both engines (`newDashTestService`; `bootBadgePG`, the loud skip without
+docker).
 
 | # | The pin | Red |
 |---|---|---|
 | P1 | `group_by=milestone` on the list, and a runs counts-bar under `groupBy=milestone` in the batch, answer 400 `bad-group-by` naming `milestone`, never 500 | the guard dropped (the base): 500 on both |
 | P2 | `milestone.status` and `milestone.isnull`, and `verdict,milestone` and `milestone,verdict`, answer the same 400 naming the key | the `expr == ""` guard: `milestone.isnull` answers 200 with raw ids; a first-key-only guard: the position rows |
 | P3 | A batch of two runs counts-bars, under `verdict` and under `milestone`, answers 200: buckets for the first, `error.code` `bad-group-by` for the second | the guard dropped: the batch is the 500 and the `verdict` widget's data is lost |
-| P4 | `verdict`, `lifecycle` and `external_ref` answer the groups and counts they answered before (`TestGroupedCTEJoin`, `TestNoValueGroups` stay green) | an over-wide guard, or a column kind missing from the list: the rows answer 400 |
+| P4 | Every admitted kind with a built-in, and the aliases: `verdict` (failed 2, passed 2) and `lifecycle` (finished 4: kVocab); `external_ref` (four of one: kString); `created` (four of one: kDateMs); `total` (one of four: kNumber); `build_name` (`b1` 2, `b2` 1, no value 1) and `build_order` (`7` 2, `8` 1, no value 1) group as their property; a kBool built-in groups too (the registry has none: the test registers a synthetic entry and removes it by defer) | the list without kNumber (`total` 400) or without kDateMs (`created` 400); the list without kBool (the synthetic entry 400); the guard hoisted above the property split (`build_name`, `build_order` 400); an over-wide guard (the column rows 400) |
 | P5 | Grouped by `milestone.note`, the carrier sits under its value and the rest in the no value group | the prefix guard (`HasPrefix(k, "milestone")`): 400 |
-| P6 | `filter=milestone.isnull==true` with `group_by=verdict` answers only the unassigned testruns' groups; `filter=milestone==v1.0` with `group_by=lifecycle`, and ungrouped, answers only the assigned testrun | the refusal written into the resolver or the dispatch (LL-Q's lines): 400 |
+| P6 | `filter=milestone.isnull==true` with `group_by=verdict` answers only the unassigned testruns' groups; `filter=milestone==v1.0` with `group_by=lifecycle` and ungrouped, `filter=milestone==@current` with `group_by=verdict`, and `filter=milestone.status==open` with `group_by=lifecycle` answer only the assigned testrun; `filter=milestone.status==released` with `group_by=lifecycle` answers 200 with no groups | the refusal written into the resolver or the dispatch (LL-Q's lines; each arm: `compileMilestoneCmp` for `milestone`, `compileIsNullCmp` for `milestone.isnull`, `compileSetCmp` for `milestone.status`): 400 |
 | P7 | Base-green: `verdict,lifecycle,external_ref,id` is the 400 "at most 3"; `verdict,,lifecycle` the 400 "empty group_by key" | a merge of the checks that loses one |
 
 ## 5. Zones and the landing order
@@ -117,6 +129,10 @@ assigned, and a run property `milestone.note` on one testrun. Both surfaces, bot
 - [A typed URL renders the list's error state] → it did so already, with a correlation id;
   now the message and the guidance name the key and the alternative. The `data: null` law
   (web-ui-shell) is another path, untouched.
+- [A typed board URL (`?group_by=milestone`)] → the board's dimension rides every groupable
+  runs widget (`DashboardRuntime.vue`): before, the whole board read "Widget data refused";
+  now each such widget carries the refusal's message and the kpi keeps its data (Ruling 3).
+  The real dimension is section 7.
 - [`milestone.isnull` as a group level: 200 to 400] → D2; one line of the guard (D5 d)
   restores it if the owner rules otherwise.
 - [Postgres skips in a docker-less lane] → the loud skip; the quiet-window committed-tree

@@ -25,37 +25,51 @@ both engines. The same line takes `milestone.status` (`kSet`, no `expr`) to
 the same 500, and `milestone.isnull` (`kIsNull`, `expr: l.milestone_id`) to a
 200 that answers one group per raw milestone id under a boolean's name.
 
-NO SURFACE OFFERS THE KEY. The group-by picker's model (`web/src/lib/
-groupDims.ts`: `BUILTIN_RUN_DIMS` and `REGISTRY_GROUPS`) lists `verdict`,
-`lifecycle`, `external_ref`, the build, executor and env registry fields and
-the label kinds; the filter contexts' milestone group is not among them, and
-the board's dimension picker reads the same model. The key is reached by a
-typed URL, a saved grouping preset, a hand-written board or widget `groupBy`
-(each validated for length and a leading underscore only), or the API.
+NO DIMENSION, TEMPLATE OR DOCUMENT OFFERS THE KEY. The group-by picker's
+model (`web/src/lib/groupDims.ts`: `BUILTIN_RUN_DIMS` and `REGISTRY_GROUPS`)
+lists `verdict`, `lifecycle`, `external_ref`, the build, executor and env
+registry fields and the label kinds; the widget config panel's own list
+(`web/src/components/dashboards/WidgetConfigPanel.vue`: `REGISTRY_KEYS`) lists
+`verdict`, `lifecycle`, `build_name`, `external_ref` and `group`; the filter
+contexts' milestone group is in neither, the board's dimension picker reads
+the first model, and no built-in template or seeded board carries the family.
+Two paths ECHO a key rather than offer it: the picker's Recent section and its
+star record whatever grouping became active, a typed URL included. The key is
+reached by a typed URL (and, after one, its Recent row or star), a saved
+grouping preset, a hand-written board or widget `groupBy` (the widget
+validator checks length and a leading underscore; the preset validator those,
+the key count and control characters), or the API.
 
 ## What Changes
 
-- **Ruling 1: the grammar states its groupable set once.** A group level is a
-  built-in COLUMN (a string, number, date, boolean or vocabulary column), a
-  registry label kind (`label.<kind>`), or a run property key. A built-in of
-  any other kind is a FILTER-ONLY field and is refused: 400 `bad-group-by`
-  (the engine's own code, that of a fourth key or an empty key), the key
-  named in the message, in every level position, before any grouping query.
-  Today the family is `milestone`, `milestone.status` and `milestone.isnull`.
+- **Ruling 1: the grammar states its groupable set once, as an ALLOW-LIST.** A
+  group level is a built-in COLUMN (a string, number, date, boolean or
+  vocabulary column), a registry label kind (`label.<kind>`), or a run
+  property key: a bare key or one of the two registry property aliases
+  (`build_name`, `build_order`), which group as `build.name` and
+  `build.order` today and after. A built-in of any other kind is a
+  FILTER-ONLY field and is refused: 400 `bad-group-by` (the engine's own
+  code, that of a fourth key or an empty key), the key named in the message,
+  in every level position, before any grouping query. Today the family is
+  `milestone`, `milestone.status` and `milestone.isnull`; a kind added to the
+  registry later is refused until the list admits it.
 - **Ruling 2: the refusal is the group level's alone.** The three fields
   FILTER as before (`milestone==<name>`, `milestone==@current`,
   `milestone.status==open`, `milestone.isnull==true`), in the same request as
-  a grouping. Every other level answers as before: a column, a property (a
-  key that merely starts with `milestone` is a property and groups as one), a
-  label kind.
+  a grouping. Every other level answers as before: a column, a property
+  alias, a property (a key that merely starts with `milestone` is a property
+  and groups as one), a label kind.
 - **Ruling 3: both surfaces, both engines, pinned with their mutants**
   (design 4). In the widget batch the refusal is that widget's OWN error
   (`error.code` `bad-group-by`); the other widgets keep their data, where the
   500 blanked them all.
-- **Not breaking for any offered surface:** no picker, preset template or
-  document offered the key, so nothing is removed. A typed URL now renders
-  the list's error state with the refusal's message and guidance, as the
-  grammar's standing refusals already do.
+- **Not breaking for any offered surface:** no picker dimension, preset
+  template or document offered the key, so nothing is removed; a Recent row
+  or a star that echoed a typed key stays and now answers the refusal. A
+  typed URL now renders the list's error state with the refusal's message
+  and guidance, as the grammar's standing refusals already do; a typed board
+  dimension (`?group_by=milestone`) gives every groupable runs widget its
+  own refusal message where the 500 blanked the board (design 6).
 
 **Deferred, comes back BLOCKED with the reason, never dropped:** "group
 testruns by milestone" as a REAL dimension (one group per assigned milestone
@@ -83,15 +97,19 @@ owner's word; design 7 records the shape it takes.
 
 ## Impact
 
-- **Code:** `internal/query/service.go`, `runGroupsCore` alone: a guard of a
-  few lines in the builtin branch (the kind test may sit in a small predicate
-  beside it). No other function, no migration, no new endpoint, parameter or
-  wire field; `fields.go`, `compile.go` and `milestones.go` untouched.
+- **Code:** `internal/query/service.go`, `runGroupsCore` alone: an allow-list
+  of the five column kinds in the builtin branch's `else` (the kind test may
+  sit in a small predicate beside it); the property aliases `build_name` and
+  `build_order` never enter that branch. No other function, no migration, no
+  new endpoint, parameter or wire field; `fields.go`, `compile.go` and
+  `milestones.go` untouched.
 - **Tests:** a new `internal/query/group_by_refusal_test.go`: both surfaces
   (`ListTestRuns`, `WidgetData`), both engines (`newDashTestService`,
-  `bootBadgePG`: the loud skip without docker), the mutants of design 4. No
-  test pins the grammar's standing refusals today; the new file carries two
-  base-green rows for them beside its own.
+  `bootBadgePG`: the loud skip without docker), the mutants of design 4: the
+  list without kNumber or kDateMs, the guard hoisted above the property
+  split, the kSet filter arm refused. No test pins the grammar's standing
+  refusals today; the new file carries two base-green rows for them beside
+  its own.
 - **Zones:** M500-Q (`service.go`'s `runGroupsCore` and the new test file) is
   disjoint from `fix-label-leaf-expansion` (LL-Q: `testRunFieldResolver`, the
   dispatch, the `fieldKind` block, `label_leaf_test.go`; it names `service.go`
