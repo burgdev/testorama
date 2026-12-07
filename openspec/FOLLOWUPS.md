@@ -13038,3 +13038,56 @@ engines). SIX LANES (the cap): C1's fix round, C2, the label-leaf
 implementation, the no-value opus UI review, the C3 sonnet re-check, the
 milestone implementation. In flight (four): C1, C2,
 fix-label-leaf-expansion, fix-group-by-milestone-500.
+
+## The opus UI review of the landed no-value commit: FIX-FIRST on one P1 (a fix-forward) (20:42 by the clock, 2026-12-07)
+
+`add-no-value-groups` UI review ON THE LANDED COMMIT (opus; task 5.3's
+letter; the record
+`_work/briefs/ui-review-add-no-value-groups.landed-opus.md`; its own
+build of the tip on a private port 8802): FIX-FIRST, and since the change
+has landed, A FIX-FORWARD. THE PASSES (in both themes at 1440 and 390):
+the head last, muted (596463 light, a2afae dark), its true count of 30,
+the same row chrome; the link a real button named \"Filter the list to the
+runs with no PLATFORM\": the URL gains the empty-or-null filter, \"30
+matching test runs: in 1 group\"; the expanded leaf 10 rows then \"Show 20
+more\": 30, matching the header; the keyboard (Tab to the toggle then the
+link, the focus ring, Enter on each; every leaf row's run link in the Tab
+order); a label level's head muted, last, NO link (the BLOCKED leaf gap
+not advertised); two levels (the level-2 no-value group last and muted
+under its parent); THE BOARD in every form (bar, two-level bar,
+horizontal bars, pie, two-level pie, ring, table: the band whole, last, a
+muted mark; the table's key cell muted); the axis labels; the
+status-stacked widgets keeping their hues; AT THE BAND LIMIT (3): the
+no-value band kept whole and last and windows cut, flat, two-level and
+status trend alike; a real value literally reading \"no value\" unmuted
+with no link; the board at 390; status never colour alone; axe (the list
+0 violations in four views; the board only the pre-existing
+`scrollable-region-focusable` on narrow table tiles); the glance; the
+label-leaf gap not advertised. F5 (P1): AT 390 WITH TOUCH THE TOGGLE AND
+THE LINK REACH ONLY 44 x 26: the parent `.tor-list-row-title` is 26 px
+tall and clips the 44 px `.tor-hit::before` (it sets `overflow: hidden`);
+BOTH FALLBACK ROUNDS' \"44 x 44\" READ THE PSEUDO-ELEMENT'S COMPUTED HEIGHT,
+NOT THE REAL HIT AREA; the fix: `min-height: 44px` on `.ghead-toggle` and
+`.gnarrow` in the component's coarse block, measured with
+`elementFromPoint`. F6 (P2): `pieLegend` and the canvas tooltips do not
+mute the \"no value\" TEXT (the spec lists the legend and the tooltip among
+the muted places). F7 (P2, an edge): the pie legend merges entries by
+name, so a literal \"no value\" value and the reserved group share one
+entry (the reserved grey slice loses its entry; toggling hides both).
+WITHDRAWN: round 1's F3 (the leaf rows ARE reachable by keyboard through
+each row's run link): `fix-grouped-leaf-rows-keyboard` leaves the queue.
+PRE-EXISTING, NOT THIS CHANGE'S (queued): the group toggles'
+`aria-controls` point at ids no element carries (since b4a617ca:
+`fix-group-toggle-aria-controls`); the percent form's tooltip prints raw
+floats (\"9.166666666666666\": `fix-percent-tooltip-rounding`). THE
+SMALLEST FIX-FORWARD per opus: `fix-no-value-groups-floor-and-legend`
+(`TestRunGroupedList.vue`'s coarse block; `dashboardCharts.ts`'s legend
+and tooltip styling keyed by the raw key; tests for each); C2's zones
+name both files: the two coordinate (C2 rebases at the earlier landing).
+THE MASTER'S PLAN: the fix-forward's spec drafted NOW (a landed P1 does
+not wait for the window); it OPENS formally when a slot frees under A14
+(four in flight: C1, C2, the label-leaf and the milestone
+implementations, all small and near their ends); it lands BEFORE C2 where
+possible. A LESSON for every lane skill: a hit area is measured with
+`elementFromPoint` taps at the edges, never a pseudo-element's computed
+height.
