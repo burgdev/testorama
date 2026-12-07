@@ -9878,3 +9878,28 @@ note for the full review); the CHANGELOG line the master's (the lane
 suggests one); the zone map's orphan (`useGroupingRecent.ts`) named again.
 OPENED (A10): the code review and the UI review, both fallback. The
 implementer parked. FOUR LANES.
+
+## The tie-order code review: GREEN (01:22 by the box clock, 2026-12-07)
+
+`fix-donut-tie-order` code review R1 (fallback, GLM; the record
+`_work/briefs/code-review-fix-donut-tie-order.round1.md`): GREEN (lands):
+0 blocking, 1 LOW verbatim-trivial (a comment: the master's A8 fold at
+the landing), 5 INFO notes. THE GROUND: `parts` reads `statusesList` with
+the stable sort untouched; P6's anchor verified in the served bundle
+(one contentful `const r=[...]` in 1.45 MB, the list itself; `bA` bound
+to it once; the core-api citation exact at 3.22.1); `donutAria` carries
+opus's conditional clause verbatim; P2's literal moved with nothing
+weakened (M2 proves the demo pins still bite, M1 that no demo string
+moved); the MODIFIED and ADDED requirements match the code; no archive
+path in the diff; the TITLE RULED CHANGELOG-READY as it stands. GATES
+RE-RUN on the clone: the three spec files 94 of 94; M1 ten red, M2 ten
+red, M3 one red at k greater than 0, M4 one red at k = 0, each restored
+to the fixed checksums; the neighbours (the type floor, the case master
+detail) 10 passed. NOTES (F2, for the ledger): the committed P7's
+red-first is M3 (the 1-1 log shows an earlier shape of that pin); task
+3.3 ticked with `dev check` deferred to the committed-tree check; 3.1
+unticked with four pre-existing reds identical on tip and aligned, no
+refresh (the visual reading opus's at the re-confirmation); the
+sentence's head (the percent and the A5 qualifier) pinned by no test
+(pre-existing: queued); "0 skipped" beside an omitted zero unknown is by
+ruling. THE LANDING waits for the UI verdict (A10).
