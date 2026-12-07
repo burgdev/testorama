@@ -10652,3 +10652,31 @@ shell spec's "Modal containment" still says a popover inside a modal
 renders in that layer's container, contradicting the primitive's amended
 M3a and its chapter. OPENED: the spec review (fallback; opus's
 re-confirmation owed at 10:00). FOUR LANES.
+
+## C4's spec approved and folded; its implementation opened (06:04 by the box clock, 2026-12-07)
+
+`fix-styleguide-390-frame` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-fix-styleguide-390-frame.round1.md`): APPROVED-
+WITH-FOLDS, 0 fix-first: THE RULINGS HELD AGAINST THE TREE (the bar is the
+shell grid's own row: `v-if=\"compact\"`, `grid-area: bottombar`, no fixed
+position anywhere; `.content` the one scroll pane with the 12 px compact
+gutter: 366 at 390; today's 117 = 366 minus 200 minus 48 minus 1; the
+strip over More or select: More is a store-bound dashboards control
+answering a question a fixed 36-item list never asks); THE MASTER'S EIGHT
+CONFIRMED (Playwright scrolls the section top to the pane top, so the cut
+sits at exactly the pane's height: 852 px at desktop, about 744 at 390,
+read off the pixels; the fixtures confirm what each image loses: History's
+second row, the passed link row, the wrapping title's end, the Compare
+card's bottom edge; the other 18 are 705 px or less and whole). FORTY-
+SEVEN exact replacements: M1 the eight ruled in (34 images, the fit at
+both tiers: 35 replacements), M2 the STYLEGUIDE line (the master's A8
+fold at the landing); the reviewer's seven: R1 (HIGH: the `sg-frame`
+flag's 1 px rule survives D3 at 640 and below: every image 365: the pins
+would pass it, the eye-read law stops the re-take: folded), R2 (the
+desktop fit's pins), R3 (task 2.4's \"focused file\" unrunnable: `dev
+visual` takes only update: the runnable oracle), R4 to R7 (the re-scroll
+after the font swap; a sibling lane's landed change as a lawful
+difference; the head at 390 recorded; the strip's inline padding). FOLDED
+by the master, 47 of 47 (`d915da43`, `f92736e3`; the last a deletion).
+OPENED: the implementation (fallback GLM: routine code; UI sonnet owed).
+FOUR LANES. THE WAVE'S LANDING ORDER: C4 first.
