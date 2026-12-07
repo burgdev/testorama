@@ -10862,3 +10862,15 @@ the compact sheet keeps every board (the active board's only Unpin at
 390); F7 the KPI with no run (a dangling \"Latest run: \"). OPENED: a
 FOLD ROUND (fallback GLM: fifteen anchored edits across five files are a
 lane's, not a hand's); the implementation opens on its commit. FOUR LANES.
+
+## Beat (07:07 by the box clock, 2026-12-07): the first wave's specs through their reviews
+
+SINCE THE LAST BEAT: C1's and C2's specs landed (`4bbfdd61`, `572a1d50`);
+C3's spec approved and folded (`9bdb6c58`: 48 items); C1's spec FIX-FIRST
+(eight logic items: its fix round running); C2's spec approved with folds
+(its fold round running); the typos gate righted (`c49da9f1`: six of the
+master's words). RUNNING (four, GLM): C4's and C3's implementations, C1's
+fix round, C2's fold round. In flight (four): the first wave. The tree
+clean and pushed; load 1.9; the demo 200; the inhibitor held. OWED: opus
+at 10:00 (the re-confirmations; the sonnet and opus tiers of the
+implementations); the daily micro at the first freed slot.
