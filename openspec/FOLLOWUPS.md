@@ -11411,3 +11411,32 @@ implementation: A5 keeps the spec's quality at the opus tier). OWED AT
 C1's implementation review, opus's of C3's UI review, C4's fix round, the
 micro's, and the spec of add-no-value-groups; then the rest of the
 program as slots free.
+
+## The no-value groups' spec landed; its review opened (13:48 by the box clock, 2026-12-07)
+
+`add-no-value-groups` (the fallback profile 5.3-flash; the owner's
+\"yes\" and opus's words carried verbatim): landed by cherry-pick `417f01ce`
+(design 223 lines; 14 pins; three deltas: api-query (MODIFIED the counting
+law, ADDED the group), web-ui-dashboards, web-ui-shell; no migration, no
+column, no wire shape change: the reserved key rides the existing value
+and parts fields). THE DESIGN: `runGroupsCore`'s INNER JOIN makes
+valueless runs vanish (31 of the demo's 43 miss every PLATFORM grouping):
+a LEFT JOIN plus COALESCE at the CTE levels only, column levels
+untouched; the reserved key the empty string (a missing and a stored-empty
+value one group; a sentinel string rejected: collision, leak); the group
+LAST among its siblings at every level on both surfaces; the board's band
+kept whole under the band limit so the buckets' sums equal the window's
+runs (the totals' honesty is the ruling's point); muted everywhere
+(`--color-text-muted`), the label always present, no status anatomy (the
+verdict level never yields the group); the no value head's link and its
+leaf fetch speak the exact membership (key empty, key isnull true):
+`=isnull=` alone would miss the empty-carrying runs; label levels carry no
+link (a label kind is not filter-addressable on testruns: the gap
+recorded). THE ZONES: NVG-Q (`service.go` and a new test: disjoint from
+all three in-flight), NVG-L (`TestRunGroupedList.vue`, `TestRunsView.vue`,
+`testRunsGroupedLevels.spec.ts`: C2's DB2-G files; C1's filter files
+untouched), NVG-B (`dashboardCharts.ts` and two specs: C2's DB2-C),
+NVG-D (two doc blocks); NVG lands FIRST in the ruled order and C2 rebases.
+FOUR CHANGES IN FLIGHT (the cap): C3, C1, C2, add-no-value-groups. THE
+REVIEW on flash now (FALLBACK VERDICT); OPUS RE-CONFIRMS before any
+implementation (A5: the spec's quality at the opus tier). FOUR LANES.
