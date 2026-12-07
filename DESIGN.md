@@ -524,8 +524,10 @@ next write — nothing ever needs a DELETE to self-heal.
   and a stored empty value alike) is never dropped; it joins ONE group on
   the reserved key, the empty string, that reads "no value" in
   `--color-text-muted`, sorts LAST under its parent (a parent still ranks
-  by its largest leaf), and whose chart mark is the muted neutral, never a
-  scheme-keyed fill or a status hue; the label is always present, so
+  by its largest leaf), and whose own mark (a flat bar's point, a pie
+  slice, a ring band) is the muted neutral, never a scheme-keyed fill; a
+  stacked-status form keeps its status hues and carries the group
+  through the muted label; the label is always present, so
   membership is never colour alone. Builtin column levels never gain it
   (an empty `external_ref` only takes the same last-and-muted look).
   Allure's tree has no such group (it is per-test), so the muted last

@@ -8,7 +8,9 @@ A grouped widget SHALL carry the no value bucket for the runs of its window with
 value at a property or label level: one bucket on the reserved key (the empty string in
 `parts`), rendered "no value" wherever a level value prints (the axis label, the legend
 entry, the tooltip, the table form's key cell), in the muted text token. The bucket SHALL
-be the LAST band of the axis and its mark SHALL take the muted neutral, with its label
+be the LAST band of the axis and its own mark SHALL take the muted neutral
+(a stacked-status form keeps the status hues and carries the group through
+the muted label), with its label
 always present: membership is never colour alone. Under the band limit the no value band
 SHALL be kept whole and last, the valued bands taking the remaining slots (the keep
 lives in the widget batch's band cut, server-side); the valued bands SHALL rank by

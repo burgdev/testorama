@@ -1358,17 +1358,22 @@ func runWindowLimit(w WidgetWindow) int {
 // one per group value, every counter summed over the group's runs —
 // through the same runGroupsCore the runs list speaks (builtin columns,
 // run properties, and the label.<kind> labels join all resolve here).
-// Ordered by testRuns DESC (the counts-bar law), truncated to limit.
+// Ordered by the engine's hierarchical order (groupOrderClause: the no
+// value flag, the parent's largest leaf, the value), truncated to limit
+// with one slot reserved for the no value band when one is present
+// (add-no-value-groups L10): the first limit−1 distinct valued level-1
+// values (first appearance = largest leaf) are kept with EVERY leaf they
+// hold, the whole no value band follows last.
 //
 // LEVELS (improve-dashboards design 1): under two or more keys every
 // bucket carries `parts` (one value per level; the joined `key` stays)
 // and THE LIMIT COUNTS LEVEL-1 BANDS, each carried whole: the groups
 // arrive by size, so a band's leaves may sit apart in that order — the
-// first `limit` distinct level-1 values (first appearance = largest
-// leaf) are kept with EVERY leaf they hold, and a band beyond the limit
-// is cut whole, never partially (a cut band would read as a false
-// composition). The count stays bounded: the window's runs, one leaf
-// each.
+// first `limit−1` distinct valued level-1 values (first appearance =
+// largest leaf) are kept with EVERY leaf they hold, and a band beyond
+// the limit is cut whole, never partially (a cut band would read as a
+// false composition). The count stays bounded: the window's runs, one
+// leaf each.
 func (s *Service) runGroupBuckets(ctx context.Context, org, project string, q WidgetQuery, limit int) (*CountsBarData, *ingest.APIError) {
 	where, args, aerr := s.widgetWhere(ctx, org, project, q)
 	if aerr != nil {
