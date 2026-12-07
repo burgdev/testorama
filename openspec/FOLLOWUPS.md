@@ -13397,3 +13397,38 @@ head's); N3 and N4 pinned with mutants; N5 marked done; N7 queued with
 the owner's words. THE FIX ROUND with the same opus lane (a spec-only
 edit in the worktree; the master lands it); round 2 in a fresh context.
 FIVE LANES: C2, C1's two final reviews, the label-leaf fix round, this.
+
+## The fix-forward spec's fix round landed; round 2 opened (21:21 by the clock, 2026-12-07)
+
+`fix-no-value-groups-floor-and-legend` fix round (the same opus lane; a
+spec-only edit, LANDED by the master): ALL NINE APPLIED; the design at
+exactly 150 lines; valid; the vocabulary gate 0; typos at the recorded
+count; both MODIFIED blocks byte-exact against the main specs plus the
+additions (N8's parenthesis by design). N1: D5 now says the marker dot
+is ALREADY the muted neutral (ECharts colours it from the bar's fill,
+which `leafColors` and `countsModel`'s `bandColors` mute: no code): pinned
+by the existing mark pins and checked in the opus UI re-check's pixels;
+only the heading's text colour BLOCKED; the dashboards delta gains \"Its
+marker dot, the mark's own fill, reads the muted neutral\"; N2: THE
+DIFFERENCE RECORDED in a new D7 (the pie and the ring keyed by the raw
+key; the stacked counts bars keep their label-keyed merge: the dashboards
+delta says so); N3 the inner slice sums `ordered.slice(b.from, b.to)` (a
+bucket without `parts` never falls into the reserved band; `bandOf`
+retires; P4 gains a leg); N4 the pie legend stays `type: 'scroll'` (a
+regular legend turns an entry named `''` into a line break): P2 asserts
+it, with its mutant; N5 tasks 4.1 and 4.2 marked done (landed with the
+spec at b99f9a1a: the implementer does not add the lesson twice); N6 P1
+WIDENED to one valued head's toggle (the selector
+`[data-group]:not([data-group=""]) [data-testid^="group-toggle-"]`); N7
+the queued entry carried in the proposal's Deferred with the owner's
+words; N8 and N9 the wording. QUEUED (the master's ledger entry, the
+lane's text): `fix-coarse-floor-probe-taps`: the P16 coarse cell of
+`coarseFloor.vis.ts` still reads a pseudo-element's computed height
+(`hitOf`): re-measure it, and the other `.tor-hit` controls under an
+`overflow: hidden` ancestor, by `hitBox` and edge taps. The owner's
+words, verbatim: \"Fix the gaps and do all the final changes needed ..\".
+A NOTE: the lane believed the ledger carried a foreign uncommitted edit:
+it was the label-leaf fix round's design edits in the worktree (that
+lane's instruction); the ledger was clean. OPENED: round 2 at the opus
+tier in a fresh context. FIVE LANES: C2, C1's two final reviews, the
+label-leaf fix round, this gate.
