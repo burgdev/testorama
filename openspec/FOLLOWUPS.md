@@ -11904,3 +11904,36 @@ R2-F1 and its gate, APPROVED; round 3 a sonnet spot check. A CLONE
 COLLISION noted: the code reviewer's mutants changed the shared clone
 while the UI reviewer worked (restored after each): THE FIX ROUND WAITS
 for the code review's verdict (A10: one round answers both). THREE LANES.
+
+## C3's code review R2 (sonnet): GREEN; the second fix round opened for both reviews (15:48 by the clock, 2026-12-07)
+
+`fix-a11y-floors-and-popovers` code review R2 (sonnet, a fresh-context
+review of the WHOLE change at 272b40a9; the record
+`_work/briefs/code-review-fix-a11y-floors-and-popovers.round2.md`):
+GREEN: 0 code defects, 1 MEDIUM process finding, 2 LOW notes. GATES
+RE-RUN: seven unit files at two workers: 276 passed, 1 skipped, 0
+failed (the nav badge, the bottom bar, the status contrast, the popover
+engine, the tree's roving focus, both design-system-law specs); FOUR
+MUTANTS red and restored (the old name: seven tests with axe's mismatch
+in the lane's log; the glyph chip through a real rebuild on 8894: the nav
+cell reds on the truncation measure; a 43 px floor: the coarse cell reds
+\"54 x 43, needs 44 tall\"; the tree kept on an empty hash: 3 of 11); the
+clone clean, the port 8894 stopped; `internal/` untouched; the vocabulary
+gate 0 in the diff. THE MASTER'S QUESTIONS RULED: the name form right for
+a screen reader (the visible text whole and contiguous in the name:
+WCAG 2.5.3; \"99 plus 99 plus\" before the words is a little redundant:
+accepted, N2); the cell's forcing SOUND (the intercept fakes only the API
+counts; the cap, the badge, the name and axe run on the real bundle; two
+anti-vacuous assertions); R2's pin protects the owner's report as
+written; THE CAVEATS RULED: the Defects baselines carriable (they pass
+under the ratchet on any fresh seed); the runs baselines NOT carriable
+(this change's own chip plus the seed drift: 3672 px): F1 (MEDIUM,
+process): BEFORE LANDING re-take only the runs cells on a clean re-seed,
+read by eye, allow only the chip and the \"live\" to \"timeout\" drift. N1
+(LOW, optional): the \"Test runs\" leg of the truncation pin may be
+vacuous. THE SECOND FIX ROUND sent to the same implementer (one round for
+both reviews, A10): R2-F1 the space between the numbers and the
+uncapped pair in the gate with its mutant; N1 both lanes forced; R2-F2
+the tooltip's words-only form; F1 the two runs cells on a clean re-seed.
+Then: round 3 as a sonnet spot check of the fix round's diff (the opus
+reviewer's condition), the landing, the archive. THREE LANES.
