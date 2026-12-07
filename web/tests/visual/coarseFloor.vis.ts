@@ -23,7 +23,7 @@
  * server; the surfaces are the review's (the full UI review of
  * 2026-12-07, A11Y-2 and DEF-5's viewer half).
  */
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Browser, type Page } from '@playwright/test'
 import { BASE, ensureMobileBoard, frozenNow, prepareView } from './helpers'
 
 const VW = 390
@@ -232,4 +232,59 @@ test.describe.serial('the coarse floor at 390 with touch (fix-a11y-floors-and-po
     expect(failures, `the 44px coarse floor (390, touch):\n${failures.join('\n')}`).toEqual([])
     await context.close()
   })
+})
+
+/**
+ * THE NVG CELL — the runs list slice (add-no-value-groups, the
+ * UI review's F2 fix round): 390 with touch on, so `(pointer: coarse)`
+ * matches — the grouped no-value head's two tap targets (the disclosure
+ * toggle, the narrow link) measure a hit area of 44 by 44. The controls
+ * keep their compact visuals: the width comes from the surface's own
+ * coarse rule (`min-width: 44px`), the height from `.tor-hit`'s inset —
+ * removing `.tor-hit` from a control drops its measurement below the
+ * floor and reds this cell.
+ *
+ * PROVENANCE (the landing's fold): fix-a11y-floors-and-popovers owns
+ * this file on the landed tree with its own table of surfaces; this
+ * branch predates that landing, so the NVG cell rides here under the
+ * same name and the same probe (`hit.mjs`'s rule, copied verbatim from
+ * that cell). The landing folds both describes into one file.
+ *
+ * Runs in the visual tier (`just visual`) against the seeded journey
+ * server; read-only on the shared seed.
+ */
+
+/** the head row of the no value group: its key is the reserved empty
+ *  string on `data-group` (P12's raw-key law), in both tiers' templates */
+const head = (sel: string): string => `[data-group=""] ${sel}`
+
+async function phone(browser: Browser): Promise<Page> {
+  const context = await browser.newContext({ baseURL: BASE, viewport: { width: VW, height: VH }, hasTouch: true, isMobile: true })
+  return context.newPage()
+}
+
+test('add-no-value-groups (F2): at 390 on a touch screen the grouped no-value head\'s toggle and narrow link measure 44 by 44', async ({ browser }) => {
+  const page = await phone(browser)
+  // the journey seed's run properties (deploy.region) live on two runs
+  // only — everything else joins the reserved key, a PROPERTY level, so
+  // the head carries the narrow link (P13's law)
+  await page.goto(`${BASE}/projects/demo/testruns?group_by=deploy.region`)
+  const narrow = page.locator(head('[data-testid^="group-narrow-"]')).first()
+  await expect(narrow, 'the no-value head renders its narrow link').toBeVisible()
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the cell\'s context is a coarse pointer').toBe(true)
+
+  const failures: string[] = []
+  for (const sel of ['[data-testid^="group-narrow-"]', '[data-testid^="group-toggle-"]']) {
+    const loc = page.locator(head(sel)).first()
+    if ((await loc.count()) === 0) {
+      failures.push(`Runs list no-value head: ${sel} renders not at all`)
+      continue
+    }
+    const hit = await loc.evaluate(hitOf)
+    if (hit.w < 44 || hit.h < 44) {
+      failures.push(`Runs list no-value head: ${sel} measures ${Math.round(hit.w)}×${Math.round(hit.h)}, needs 44×44`)
+    }
+  }
+  expect(failures, `the 44px coarse floor on the no-value head's controls (390, touch):\n${failures.join('\n')}`).toEqual([])
+  await page.context().close()
 })

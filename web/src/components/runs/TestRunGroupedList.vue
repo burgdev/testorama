@@ -374,7 +374,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
           >
             <td class="gexp">
               <button
-                class="ghead-toggle"
+                class="ghead-toggle tor-hit"
                 type="button"
                 :aria-expanded="isOpen(node)"
                 :aria-controls="`grows-${node.key}`"
@@ -399,7 +399,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               >{{ nodeLabelCut(node) }}</span>
               <button
                 v-if="canNarrow(node)"
-                class="gnarrow"
+                class="gnarrow tor-hit"
                 type="button"
                 :data-testid="`group-narrow-${node.key}`"
                 :aria-label="`Filter the list to the runs with no ${props.levels[node.depth]}`"
@@ -612,7 +612,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
           >
             <template #title>
               <button
-                class="ghead-toggle"
+                class="ghead-toggle tor-hit"
                 type="button"
                 :aria-expanded="isOpen(node)"
                 :aria-controls="`grows-${node.key}`"
@@ -632,7 +632,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               >{{ nodeLabelCut(node) }}</span>
               <button
                 v-if="canNarrow(node)"
-                class="gnarrow"
+                class="gnarrow tor-hit"
                 type="button"
                 :data-testid="`group-narrow-${node.key}`"
                 :aria-label="`Filter the list to the runs with no ${props.levels[node.depth]}`"
@@ -902,6 +902,17 @@ td {
 .gnarrow:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* THE COARSE FLOOR (base.css's law; the UI review's F2, add-no-value-
+   groups): the head's two tap targets keep their compact visuals and
+   reach 44 by 44 — the width here under the surface's own coarse rule,
+   the height through .tor-hit's inset (the Defects registry's twin,
+   RegistryLane's group row) */
+@media (pointer: coarse) {
+  .ghead-toggle,
+  .gnarrow {
+    min-width: 44px;
+  }
 }
 .gcount {
   margin-left: var(--tor-space-2);
