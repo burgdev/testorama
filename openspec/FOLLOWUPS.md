@@ -12236,3 +12236,41 @@ M-d `countsModel`'s label match); `fix-group-by-milestone-500`;
 (pre-existing: `fix-grouped-leaf-rows-keyboard`). C1's and C2's deltas on
 the five touched specs re-cut onto the new main specs at their archives.
 TWO LANES.
+
+## C1's follow-up landed in its clone; C1 on waves 3 to 5 over C3; the freed slot to the label-leaf spec (17:00 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` follow-up (the same lane, flash): `ab9a27e9`:
+the group treeitem's name reads \"Suggested 10 defects\" (ONE source: the
+visible meta part in the labelledby set; the hidden copy and its rule
+retired; the parts joined by the accessible name's separator), verified
+against Chrome's real accessibility tree; the seeded New group reads
+\"New 1 defect\". PINS: vitest (the name equals title, space, count;
+exactly once; no copy in the title part) and the journey (the computed
+names, a never-doubled sweep); MUTANTS: the count removed from the name
+(red); the hidden copy beside the meta part (red on the exactly-once
+assertion). THE SEED: `seed-journey.sh` now seeds one state-new defect
+(idempotent through the list's own search): the reviewer's `#reg-g-new`
+exists. GATES: the spec files by file green (268 tests); the journey 28
+of 28 on 8895; vue-tsc clean; the token lint OK; `dev lint` 0 once. THE
+LANE'S RECORDED RESIDUAL (for the UI review at its tier): the nested pick
+button's effective hit band reads 33 to 43 against 44 depending on the
+seam (the standard `.tor-hit` utility and the lane's token alignment
+improved it from 24; the probe's up-walk loses pixels to the shared
+seams): UDL-F's, with opus's eyes; not absorbed as a probe hack; the
+floors P7's wide-tier half updated to the owner's fade law (the 360 px
+pane overflows since the strips went one-line). THE MASTER'S RULING ON
+C1's TIERS: the fallback reviews of waves 1 and 2 stand as early
+catches; the FINAL code review (sonnet) and UI review (opus) run on the
+complete change after waves 3 to 5. C1 CONTINUES: rebase `udl-c1` onto
+C3's landing (2e98a427: the popover engine and the floors are law in the
+shared files), then 3.3 `CasesView`, 4.2 to 4.4 the report's Defects tab,
+5.1 the docs, 5.2(b) the capture. A14: C3's landing freed ONE slot; the
+in-flight changes' next steps are running (C1, the no-value fix round)
+or blocked by the zone order (C2 waits for C1): THE SLOT GOES TO THE
+LABEL-LEAF SPEC (`fix-label-leaf-expansion`: a label kind made
+filter-addressable on testruns for the leaf fetch; drafted on flash; its
+review a fallback verdict, opus re-confirms at 20:10; lands after
+add-no-value-groups). In flight (four): C1, C2, add-no-value-groups,
+fix-label-leaf-expansion. THE NO-VALUE FIX ROUND steered: the code
+review's R3 (the label match in `countsModel`) rides this round on its
+own change's code instead of a micro. THREE LANES.
