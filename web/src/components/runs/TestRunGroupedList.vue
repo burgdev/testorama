@@ -404,7 +404,9 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 :data-testid="`group-narrow-${node.key}`"
                 :aria-label="`Filter the list to the runs with no ${props.levels[node.depth]}`"
                 @click.stop="emit('narrow', node)"
-              >filter</button>
+              >
+                filter
+              </button>
               <span class="gcount tor-nums">{{ runCount(node.testruns) }}</span>
               <span
                 v-if="node.leaf && latest"
@@ -635,7 +637,9 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 :data-testid="`group-narrow-${node.key}`"
                 :aria-label="`Filter the list to the runs with no ${props.levels[node.depth]}`"
                 @click.stop="emit('narrow', node)"
-              >filter</button>
+              >
+                filter
+              </button>
               <span
                 v-if="node.leaf && latest"
                 class="gscope"
