@@ -163,8 +163,7 @@ at `--tor-text-md`/600 on both levels: level 1 renders the page h1,
 level 2 an h2 of the same size, never larger. It SHALL take props
 `title`, `level`, `count`, `back` (`{ label, to }`, a `RouterLink`
 reading "‹ label") and `live` (the one `TorLiveDot`), a slot `nav` and
-a slot `actions` holding at most one `TorToolbarMore`. At level 1 it
-SHALL render TWO rows, the master's form: the top row (`back` and `nav`
+a slot `actions` holding at most one `TorToolbarMore`. From 1024 up at level 1 it SHALL render TWO rows, the master's form: the top row (`back` and `nav`
 at the left, a spacer, the `TorLiveDot` and `actions` at the right)
 and the title row beneath (the h1 with its count); an empty `nav`
 SHALL render nothing, so a pane with no back link and no verb leads
@@ -174,9 +173,19 @@ head for the `TorFilterBar`'s `quick` slot at every tier (reading
 "Group by: Flat" or "Group by: By package"), and its "Show hidden"
 toggle SHALL stay on the top row in `actions` (at the wide tiers
 beside the live dot; the one item of the top row's `TorToolbarMore` at
-the compact tier). Defects SHALL adopt the two rows (task 2.B): its
-live dot, expand and more controls on the top row, which leads with
-nothing, and the h1 with its count on the title row. The Settings
+the compact tier). Defects' top row SHALL carry its live dot, its refresh verb, zen, the
+keyboard help and the one `TorToolbarMore`, and SHALL lead with its
+Overview and Select verbs in `nav` (openspec unify-defects-runs-anatomy);
+the h1 with its count stays on the title row. Below 1024 a level-1 header SHALL render ONE wrapping row instead
+(openspec unify-defects-runs-anatomy, Q3, PENDING THE OWNER'S WORD):
+the h1 first, then the top row's parts at its right in their order
+(`back`, `nav`, the live dot, `actions`); a part that does not fit
+wraps under the title right-aligned, as `TorPageHeader`'s actions do;
+the count line renders under that row and spans its width; the
+separate top row renders from 1024 up only. Level 2 is unchanged, and
+the report, Cases, Defects and the three compare views move together
+through this one rule.
+The Settings
 family's topic headings SHALL use level 2 (an h2 above the `TorSection`
 sub-sections).
 The header SHALL take `meta` (the rows' text and task 2.B read count and meta) and its `level` SHALL be required (a pane header has no natural level); at level 2 a set live dot SHALL sit in the title row, one row staying one (ruled at the first landing).
@@ -188,8 +197,8 @@ The header SHALL take `meta` (the rows' text and task 2.B read count and meta) a
 - **THEN** each h1 sits at the same y under a top row holding the live
   dot and the controls; Cases' Group by control reads in its
   `TorFilterBar`'s `quick` slot and its "Show hidden" toggle on the
-  top row; Defects' top row leads with nothing and its count sits with
-  the h1
+  top row; Defects' top row leads with its Overview and Select verbs and its
+  count sits with the h1
 
 #### Scenario: The back slot
 
@@ -210,6 +219,15 @@ The header SHALL take `meta` (the rows' text and task 2.B read count and meta) a
 - **WHEN** Preferences renders its Appearance topic after lane F
 - **THEN** the topic's heading is a level-2 `TorPaneHeader` (an h2 at
   md/600) above its `TorSection` row groups
+
+#### Scenario: One row below 1024
+
+- **WHEN** Defects, Cases, the report and the three compare views render
+  their level-1 headers at 390
+- **THEN** each header is one wrapping row: the h1 with the top row's
+  verbs and controls at its right (wrapping under the title when they
+  do not fit) and the count line under it spanning the row; no separate
+  icon-only row renders above the title
 
 ### Requirement: TorDetailHeader
 
@@ -244,6 +262,9 @@ a 32px row (`--tor-control-h`) with `--tor-filter-gap`, then the
 SHALL render no row. Below 1024 the rows SHALL wrap per the filter
 geometry.
 The bar SHALL take `label`, the `role="search"` landmark's name, and in development SHALL echo L29 by counting the filter roots in its search slot and warning naming the law (ruled at the first landing).
+Under a coarse pointer the gap between the rows SHALL read
+`--tor-space-3` (12px), so two neighbouring rows' 44px hit bands over
+32px controls do not overlap (openspec unify-defects-runs-anatomy, M3).
 
 #### Scenario: The report's order
 
@@ -255,6 +276,13 @@ The bar SHALL take `label`, the `role="search"` landmark's name, and in developm
 
 - **WHEN** a List renders a `TorFilterBar` with no `status` slot
 - **THEN** no counts row renders and the body follows the search row
+
+#### Scenario: Two hit bands on a touch screen
+
+- **WHEN** the bar renders its `quick` and `status` rows with `.tor-hit`
+  controls under a coarse pointer
+- **THEN** the rows sit 12px apart and no row's control has its hit
+  band covered by the next row's
 
 ### Requirement: TorListRow
 
@@ -636,7 +664,12 @@ A `TorFilterBar` in the reach of a migrated view SHALL hold at most one
 
 List rows in the reach of a migrated view SHALL be `TorListRow` (any
 `as`). A hand row root is the violation, structurally: a native `<tr>`,
-`<li>`, `<a>` or `<RouterLink>` carrying `v-for`, in one of the row
+`<li>`, `<a>` or `<RouterLink>` carrying `v-for`, or a TREE ROW repeated
+by an ancestor `<template v-for>` (a native row tag that carries
+`role="treeitem"`, the arm openspec
+unify-defects-runs-anatomy adds, so a group row under a template is
+read; a plain note or auxiliary item under the same template passes:
+none is a tree row), in one of the row
 files the view's `MIGRATED_VIEWS` entry names (`rows`), whose nearest
 list container is a `tbody`, `ul`, `ol` or an element with `role=list`,
 `tree`, `treegrid` or `table`, not inside a `TorListRow` (today's hand
@@ -644,15 +677,21 @@ rows share no class: `crow`, `member`, `pcard`, bare `row`, a classless
 `<tr v-for>`). The structural arm SHALL read only those files, never
 the whole reach: the same element in the reach is also a combobox
 option, a tab, a palette tile, a chip, a form row or a sub-nav item
-(about seventy non-row sites in the zones to migrate). The nine row
-files SHALL be the ones the entries name: `TestRunTable.vue` and
+(about seventy non-row sites in the zones to migrate). The row files SHALL be the ones the
+entries name: `TestRunTable.vue` and
 `runs/TestRunGroupedList.vue` (Test runs), `MilestonesTable.vue`
-(Milestones), `RegistryLane.vue` (Defects), and the view files
+(Milestones), `RegistryLane.vue`, `RegistryRow.vue`,
+`runs/RunsRow.vue` and `runs/RunsGroupHeader.vue` (Defects: the group
+rows, the table rows and the detail's Test runs tab, named by openspec
+unify-defects-runs-anatomy), and the view files
 `CasesView.vue`, `DashboardView.vue`, `DashboardsManage.vue`,
 `StorageView.vue` and `SpaceView.vue`; the thirteen native row tags in
 them today (the group rows and the nested case rows among them) are
 the design's inventory, each under a named task (design 3, row L30). A `<thead>`'s `<tr>` and the
-virtual window's spacer `<tbody>`s are not rows. No file outside
+virtual window's spacer `<tbody>`s are not rows. Nor are a row's
+disclosure lists exempt by the law's letter: `runs/RunsRow.vue`'s
+attempts render `TorListRow as="li"` inside `ul.r-attempts`, their
+test id kept. No file outside
 `ui/` in the reach SHALL redeclare `--tor-row-height` or
 declare `.tor-row-on` (the CSS arm stays reach-wide).
 `report/TreeNodeRow.vue` is the exempt parity oracle (a kept file).
@@ -684,6 +723,16 @@ declare `.tor-row-on` (the CSS arm stays reach-wide).
 - **WHEN** the report is listed and `report/TreeNodeRow.vue` renders its
   tree rows
 - **THEN** L30 does not flag it (the file is kept, with its reason)
+
+#### Scenario: A group row under a template fails red
+
+- **WHEN** a scratch copy of a rows file repeats a hand
+  `<li class="group" role="treeitem">` through a `<template v-for>` inside
+  a `role="tree"` list
+- **THEN** L30 fails naming the file, while the same `<li>` under a
+  `<template v-for>` outside a list container (a menu's items) passes,
+  and a note `<li>` carrying no `role="treeitem"` under a template
+  inside the list passes
 
 ### Requirement: Law L31, a TorDetailHeader passes its entity id
 
@@ -1485,4 +1534,22 @@ Line, step and area forms SHALL pair every status series with a distinct symbol 
 
 - **WHEN** a verdict trend renders as Table
 - **THEN** its status columns are headed by the status words and the table scrolls inside the widget body, never the page
+
+### Requirement: TorSheet's title is the host's to give
+
+`ui/TorSheet.vue`'s `title` SHALL be optional: given, it renders the
+bar's title as today; withheld, no `.tor-sheet-title` renders and the
+bar carries the back and the actions slot only, the actions keeping
+their place at the bar's right (the title's spacer becomes
+`margin-left: auto` on `.tor-sheet-actions`), the `label` prop naming
+the dialog (openspec unify-defects-runs-anatomy, so the defect sheet
+never says its title twice).
+
+#### Scenario: A sheet without a title
+
+- **WHEN** a host renders `TorSheet` with `back-name="Defects"`, a
+  `label` and no `title`
+- **THEN** the bar reads "‹ Defects" and the slotted actions, no title
+  text renders in the bar, and the dialog's accessible name is the
+  label
 

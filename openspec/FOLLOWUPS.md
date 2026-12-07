@@ -10074,3 +10074,52 @@ vocabulary gate, the token lint, quarantine and typos OK. EVIDENCE:
 `~/.tmp-ci/band-row-logs/` (INDEX.md). OPENED (A10): the code review and
 the UI review, both fallback; opus's re-confirmation owed. The implementer
 parked. THREE LANES. THE LENS CHECK CLEAN on its own since the shim's fix.
+
+## LANDED: unify-defects-runs-anatomy (02:30 by the box clock, 2026-12-07)
+
+THE OWNER'S WORDS, verbatim: "Also make sure defect view and test run look
+similiar." and "Defect view is not good on mobile." ANSWERED: one commit
+as the bot (the lane's tree at 8b12baa7 by strict pathspec: seventy-four
+files, forty-one commits over d91ed596; TorGroupLevels.vue by a THREE-WAY
+MERGE with the landed micro (the only shared file: no conflict, the
+micro's comma intact); the zone map's line for the dashboards'
+`useGroupingRecent.ts` beside `useDashboardDraft.ts` (the orphan the zone
+check named: the master's A8 fold); the re-check's VT-R3-1). WHAT LANDED:
+THE DESKTOP PARITY (the "Show as table" bug fixed and the table rebuilt on
+TorListRow; L30's ancestor arm; Q1 the registry on the List's type scale;
+the URL Group by control reading "Group by: None"; the sort grammar and
+the manual refresh with D18's law (a refresh never collapses a walked
+registry); TorListRow group rows with pluralized counts; the walk over
+offset (38 to 904 rows); one noun ("Defects", never "registry"); the Test
+runs tab rows in the defect detail) and THE MOBILE WAVE (the one-row head
+in zone P moving all three Workspaces; the Overview VERB opening a sheet,
+never a stack; the visible Select verb for the bulk verbs; the sheet's bar
+without crumb or title and one action line; the tabs' More menu; the type
+floor: nothing under 12 px (16 runs to 0 at 390, 11 to 0 at 1440); the
+touch floor on every registry control at 44 px incl. the sheet's verbs and
+the menu trigger; the first row within its budget at y298; no truncated
+label; the search placeholder whole), THE TEST RUNS SIDE (zone R: an
+unknown group key renders the ungrouped list and leaves the URL; the wide
+group head a TorListRow; the header controls' hit areas; P13), the fix
+rounds (the live frame mid-walk no longer strands the registry; the
+checkbox no longer over the titles; the header menu from the action row's
+left edge), the token default, and the four key-view baselines re-captured
+on the recipe's fresh seed (runs and defects, both themes). MEASURED: the
+Defects view beside the Test runs view at 1440, 820, 390 and 360 in both
+themes (`~/.tmp-ci/udra-shots/`). THE THREE REVIEWS AND TWO RE-CHECKS:
+code R1 (FIX-FIRST: 2 high), UI R1 (FIX-FIRST: two P0s), the re-checks R2
+(FIX-FIRST on three small items) and R3 (APPROVED), all fallback (GLM);
+opus confirmed the spec's two rounds and both R1s by reading. THE
+COMMITTED-TREE CHECK: the zone's spec files 293 passed with ONE RED:
+glyphLaw 2 on the dashboards' trigger, the band-row fix's (under review);
+the zone check green (431 files all zoned); the token lint green; the
+whole web's eslint 0; web lint 0; `just lint` 0; the vocabulary gate 0.
+ARCHIVED `2026-12-07-unify-defects-runs-anatomy`. OWED ON THE COMPOSED
+TREE: the board key-view pair's one refresh (stale against the landed
+dashboards by 67900 px on the base too); opus's UI re-confirmation of the
+fallback verdicts at its next window. STILL THE OWNER'S: P1-R (Sort one
+swipe in at 390: opus's third option), Q6 the heading size, the "no
+value" groups, the form switch always visible. ELEVEN CHANGES' CODE
+LANDED IN THESE TWO DAYS. In flight (three): fix-dashboards-band-row (in
+its reviews), fix-micro-2026-12-06 (item 11, then its archive),
+fix-donut-tie-order (its archive after the micro's).
