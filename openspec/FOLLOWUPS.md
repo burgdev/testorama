@@ -12274,3 +12274,24 @@ add-no-value-groups). In flight (four): C1, C2, add-no-value-groups,
 fix-label-leaf-expansion. THE NO-VALUE FIX ROUND steered: the code
 review's R3 (the label match in `countsModel`) rides this round on its
 own change's code instead of a micro. THREE LANES.
+
+## Beat (17:07 by the clock, 2026-12-07): C3 landed this hour; three lanes on the fallback
+
+SINCE THE LAST BEAT (16:07): C3 `fix-a11y-floors-and-popovers` LANDED
+(`2b5bb950`, `2e98a427`), ARCHIVED (`c324e881`), the demo rebuilt; the
+"no value" spec approved at the opus tier after two more rounds, its
+implementation done in the clone and under its fix round; Claude's
+five-hour window CLOSED at about 16:40 (the reset 20:10, the wake
+`claude-resume-2013` at 20:13): every lane that fell passed to the
+fallback. RUNNING (three, all GLM 5.3-flash): C1 (REBASED onto C3's
+landing: verified an ancestor of its HEAD; wave 3.3 Cases committed
+`58a823f7`; waves 4 and 5 next), the no-value fix round (F1 the two-level
+mark muted, F2 the 44 px hit areas, R1 to R4, R3 steered in), the
+label-leaf spec (drafting in the worktree: the one untracked folder, by
+design). In flight (four): C1, C2, add-no-value-groups,
+fix-label-leaf-expansion. THE BOX: load 6 and falling, the demo 200, the
+inhibitor held; the tree clean but for the drafting spec; pushed. OWED AT
+20:10: sonnet on C3's round 3; opus on the no-value UI review and the
+label-leaf spec; C1's final sonnet code and opus UI reviews; C2's waves
+on sonnet after C1 lands; GLM-5.4's window at 17:07 (open now for the
+routine tier).
