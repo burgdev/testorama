@@ -10830,3 +10830,35 @@ carried as the fifth ruling pending the owner's word; F4 the zones as the
 record says with the ruled order (C3 first and owning its two shared
 files; C1 the lender of the filter files to C2). OPENED: the fix round
 (fallback GLM). FOUR LANES.
+
+## C2's spec: APPROVED-WITH-FOLDS on its fallback review (07:01 by the box clock, 2026-12-07)
+
+`improve-dashboards-2` R1 (fallback, GLM; the record
+`_work/briefs/spec-review-improve-dashboards-2.round1.md`): APPROVED-WITH-
+FOLDS, 0 fix-first: 15 items (3 HIGH, 4 MEDIUM, 4 LOW, 4 trivial), each
+with exact text; opus re-confirms F1, F2, F3. HELD AGAINST THE TREE: zen
+as a same-route flag (the strip stays by S6b; the pill fixed top-right and
+bottom-right at 640 and below; the 44 px TV inset); the strip's counts and
+the double-listed pinned board; the shared opacity reveal; the KPI
+container precedent; legends at 8; the picker's placement and key-first
+row; the landing's cap is `.empty`; the widget page's two titles; Manage's
+cap; the text \"+\" in two files; 8 MODIFIED headers matching by name and 5
+ADDED pre-existing 0; all 28 pins killable. THE PALETTE, RECOMPUTED (WCAG
+relative luminance, CIE L*): EVERY NUMBER OF DESIGN 4 REPRODUCES: failed
+6.45:1 on the light card and 9.73:1 dark; failed against broken 2.72:1 and
+28.6 L* light, 2.66:1 and 29.9 dark; failed the most contrasted fill in
+both; the dark minimum 3.58; the four light hexes equal to 2026-11-22;
+today's defects (1.41:1 and 11 L*; dark passed 12.77) and the report's
+1.20:1 reproduce too. THE THREE HIGH: F1 the Grouping-levels delta DROPPED
+two base scenarios and collides with C1's MODIFIED block (C1 lands first):
+restored verbatim plus the rebase sentence; F2 R7.3 over-reached (the
+landing's 920 px is the empty state's frame: three across, a recorded
+ruling; its header has no action; Manage's empty picker would widen too):
+narrowed to Manage's root with the picker frame kept; F3 the Test runs
+group row (the master's ruling) written into the zone, R6.4, a scenario,
+pin 29, task 2.4 and the proposal's Deferred. MEDIUM: F4 the zone map
+states the landing order; F5 `DashboardTemplatePicker.vue` joins DB2-V; F6
+the compact sheet keeps every board (the active board's only Unpin at
+390); F7 the KPI with no run (a dangling \"Latest run: \"). OPENED: a
+FOLD ROUND (fallback GLM: fifteen anchored edits across five files are a
+lane's, not a hand's); the implementation opens on its commit. FOUR LANES.
