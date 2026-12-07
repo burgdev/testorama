@@ -11303,3 +11303,21 @@ read-sqlite`; THE UI REVIEW'S SECOND WAVE (RPT-3, RPT-5, RPT-7; SHELL-1 the
 sidebar's truncation; PRJ-1, PRJ-2 the projects overview, Q9; CMP-1; NF-1
 the raw 404 on unknown paths; STO-1's layout), grouped into changes by zone
 at its drafting. The 15:13 wake carries this program.
+
+## A SECOND GLM MODEL HAS QUOTA: the routine work resumes now (12:25 by the box clock, 2026-12-07)
+
+THE OWNER'S WORDS, verbatim: "Why can you not run it? Make sure to finish
+everything in the next few hours .." THE WHY: the lanes run on two
+providers, GLM (the 5.4 model: reset 17:07) and Claude (reset 15:10), each
+with a five-hour usage limit per account; the day's wave used both. THE
+AVENUE: the pi agent type's second profile, `pi/zai/glm-5.3-flash` (the
+config's "use when starting a new task" profile), answers a probe with
+quota of its own. THE MASTER'S RULING: the ROUTINE work runs on it NOW,
+the tiers kept for 15:10: the micro `fix-micro-2026-12-07`'s
+implementation (doc lines, copy, a fixture, the baselines: routine; its
+one review at GLM's tier), C3's VERIFY-AND-REPORT (its eight committed
+waves against the spec: the report the dead sonnet lane owed; no feature
+added), C4's CODE RE-CHECK (the routine tier). THE TIERS WAIT: the
+sonnet implementations (C1's resume, C2's remaining waves), the sonnet
+code reviews and the opus UI reviews (C3's, C1's, C2's, C4's UI
+re-check). THREE LANES on flash; the 15:13 wake resumes the rest.
