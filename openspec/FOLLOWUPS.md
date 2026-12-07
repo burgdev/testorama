@@ -11440,3 +11440,33 @@ NVG-D (two doc blocks); NVG lands FIRST in the ruled order and C2 rebases.
 FOUR CHANGES IN FLIGHT (the cap): C3, C1, C2, add-no-value-groups. THE
 REVIEW on flash now (FALLBACK VERDICT); OPUS RE-CONFIRMS before any
 implementation (A5: the spec's quality at the opus tier). FOUR LANES.
+
+## C3's code review (fallback): FIX-FIRST, three findings (13:51 by the box clock, 2026-12-07)
+
+`fix-a11y-floors-and-popovers` code review R1 (GLM 5.3-flash: FALLBACK
+VERDICT, sonnet re-confirms at 15:10; the record
+`_work/briefs/code-review-fix-a11y-floors-and-popovers.round1.md`):
+FIX-FIRST. THE CODE IS STRONG: the Tab contract, L38, the selection's
+projection, the three axe fixes, the floors incl. R8 and the badge match
+spec and ruling; THE OWNER'S BADGE RULING CARRIED EXACTLY (one stadium, two
+numbers, no glyph, open first, a 1 px divider, the title, the words in
+the link's name). THE FINDINGS: R1 (MEDIUM): the side-nav axe cell gates
+only colour contrast while a LIVE SERIOUS `label-content-name-mismatch`
+sits ungated on the Defects nav item (the accessible name carries the
+words and the numbers, the badge shows \"3 / 12\" and \"99+\" when capped:
+the visible text must be part of the name): the fix puts the capped forms
+into the name (\"99+ open, 99+ suggested\") and gates the cell on every
+serious or critical rule, or amends the delta first: not both loose. R2
+(MEDIUM): the \"label never truncated\" scenario is a SHALL with no pin:
+one measure in the nav cell (scrollWidth at most clientWidth). R3 (LOW):
+design 7's zone map stale (`BottomBar.vue` in no row; `App.vue` \"crumb
+only\" though the badge mounts rode wave 5); the verifier's \"every touched
+file sits in the zone map\" was false: the master folds at landing.
+INHERITED (honestly unticked): task 2.6's 23-host focus-leave audit
+without an artifact; task 6.3's badge baselines stale (the chip's 605 px
+region passes under the 0.001 ratchet): re-take once, read by eye. GATES
+RE-RUN: 388 passed over eleven files; four mutants red (P1 7 of 36; P8 6;
+P11b 2 of 9; P14 1 of 51), each restored; eleven axe cells and the coarse
+cell green on its own server (8892). ONE FIX ROUND for this review and the
+UI review's verdict (A10), on the fallback profile: THE FIX ROUND WAITS
+for the UI review (running).
