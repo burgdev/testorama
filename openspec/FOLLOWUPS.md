@@ -11697,3 +11697,20 @@ the fallback verdicts (sonnet: C3's code review, C1; opus: C3's UI review,
 C1's UI review, the no-value spec, C4's fix round, the micro, C4's UI
 fallback), then C1's waves 3 to 5 and C2's remaining waves on sonnet once
 C3 lands. IN FLIGHT (four): C3, C1, C2, add-no-value-groups.
+
+## Claude's window open: the batch re-confirmation begins (15:13 by the clock, 2026-12-07)
+
+The one-shot wake at 15:13. ALREADY DONE ON THE FALLBACK (the wake's
+program is stale on four lines): C4 and the micro LANDED and archived; C3
+verified, reviewed and in its fix round; C1's waves 1 and 2 implemented
+and reviewed, in its fix round. OPENED NOW (opus, bypassPermissions): the
+re-confirmation of the no-value spec's approval (a fresh read against the
+code: F1's fix at the opus tier, the grammar, the sums law, the zones
+against C2 and C1, what the fallback rounds missed) and the re-check of
+C4 on the LANDED tree (the reviewer's condition: the probe at 0 of 36
+with nothing else moved; the fix round by symbol; the twelve re-taken
+styleguide baselines pair by pair). WAITING for the two running fix
+rounds (C3's and C1's, on flash): the sonnet tier of their code reviews,
+the opus tier of their UI reviews (as round 2 with the fix round's diff),
+then C3's landing, C1's waves 3 to 5 and C2's remaining waves on sonnet.
+FOUR LANES.
