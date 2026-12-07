@@ -328,7 +328,9 @@ describe('result grouping v2 (collapsible headers + expand fetch)', () => {
     const expand = apiMock.mock.calls
       .filter((c) => String(c[0]).endsWith('/testruns') && !(c[1] as { params?: { group_by?: string } })?.params?.group_by)
       .at(-1)!
-    expect((expand[1] as { params?: { filter?: string } }).params?.filter).toBe("branch==''")
+    // the no value leaf fetch queries the reserved key's membership OR-form
+    // (a missing and a stored empty are ONE group — add-no-value-groups D2)
+    expect((expand[1] as { params?: { filter?: string } }).params?.filter).toBe("(branch=='',branch=isnull=true)")
     wrapper.unmount()
   })
 })

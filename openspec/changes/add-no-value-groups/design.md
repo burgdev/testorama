@@ -177,6 +177,7 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   its count. Hiding derived keys from the picker is rejected: the picker
   (`groupDims.ts`) is C2 DB2-G's and C1 UDL-F's zone, and a typed URL would still reach
   the misroute.
+- **D9 — The stacked model keys its cells by the printed label (the fix round's ruling).** `countsModel`'s two-level branch builds its category×series matrix from the printed labels (`cells`), so a genuine user value literally reading "no value" and the reserved band share one category there; the flat path stays bucket-keyed and never merges. The muted determination reads the RAW first-appearance key in the engine's order (`raw1`/`raw2`: valued first, the band last), so the shared column renders unmuted and the reserved runs fold into its counts — muting the merged column would wrongly mute the genuine group, and two same-labelled columns would be tellable apart by colour alone. The scenario is pinned in `web/tests/dashboardCharts.spec.ts` ("a valued group whose value is literally \"no value\" stays unmuted", flat and stacked legs).
 
 ## 4. Pins, and the mutants that must red them
 

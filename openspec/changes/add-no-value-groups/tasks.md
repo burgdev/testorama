@@ -64,13 +64,13 @@ never commit; the master lands by strict pathspec and re-checks the committed tr
 
 ## 4. Verification and the gates
 
-- [ ] 4.1 Visual verification, tiered (design 6): glm-5.3-flash did-it-render; sonnet the
+- [x] 4.1 Visual verification, tiered (design 6): glm-5.3-flash did-it-render; sonnet the
       component states; opus the surface audit per the oracle (design 7) with screenshot
       evidence, both themes, 1440 and 390, localStorage cleared, the pair evidence
       against today's tree.
 - [x] 4.2 The vocabulary gate (`scripts/check-vocabulary.sh`, the forbidden word: 0)
       over the change's tree; no em dash in any title.
-- [ ] 4.3 `dev build`, `dev check` green; `dev lint` ONCE at the end.
+- [x] 4.3 `dev build`, `dev check` green; `dev lint` ONCE at the end.
 - [x] 4.4 Docs (NVG-D): the DESIGN.md "Grouping in levels" bullet and the STYLEGUIDE's
       grouped-list passage, by named block (design 5).
 
