@@ -10874,3 +10874,27 @@ fix round, C2's fold round. In flight (four): the first wave. The tree
 clean and pushed; load 1.9; the demo 200; the inhibitor held. OWED: opus
 at 10:00 (the re-confirmations; the sonnet and opus tiers of the
 implementations); the daily micro at the first freed slot.
+
+## C1's fix round landed; its round 2 opened (07:15 by the box clock, 2026-12-07)
+
+`unify-defects-runs-look` fix round (fallback GLM lane 9db820d6 over the
+landed spec): `e4492d7d`, landed by cherry-pick: ALL EIGHT LOGIC ITEMS and
+twelve folds applied; design 399 lines; 16 delta blocks (FX-1 and FX-4
+added under MODIFIED), 64 scenarios. BY THE MASTER'S RULINGS: F1 the
+report's Defects tab passes the Select mode (the same verb and bar as the
+page's), so the select-all's rule holds on every host; F2 THE OWNER'S
+WORDS CARRIED VERBATIM AS THE DEFAULT (a strip fades only while it can
+scroll: the touch tiers, or a strip that overflows) and \"fades at every
+tier\" is the FIFTH RULING PENDING THE OWNER'S WORD, with its overturn
+branch; F4 the zones (`torPageHeader.spec.ts` to UDL-P;
+`auditFixCluster3.spec.ts` to UDL-C with its two Cases cases retired;
+`useWheelSideways.ts` named; UDL-C widened to Cases' whole reach; C3
+lands first and owns `TestRunReportView.vue` and `CasesView.vue`; C1 the
+lender of `components/filter/**` to C2). BY THE RECORD: F3 FX-4 carried
+under MODIFIED (its h1 the List master's size); F5 ONE mechanism for the
+row's air on both rows (the host rule: `TorListRow` carries the air in
+`hang` alone, which wants a line-1 title); F6 the gap ruled a measured
+one (at least 4 px); F7 the house grammar (\"Last N runs, H with this
+defect\"; a no-pass dot counts in N, never in H); F8 the reference's
+parity adopted (an open group's first row wears no hairline). OPENED:
+round 2 (fallback; a spot check; opus at 10:00). FOUR LANES.
