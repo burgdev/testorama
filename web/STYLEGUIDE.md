@@ -40,7 +40,7 @@ status word is the lowercase palette word outside the two named parity
 sites (L36). L37 (fix-micro-2026-12-05) sits inside the ratchet loop with L1 to L25,
 corpus-wide: a filled `tor-btn primary` never pairs with
 `.tor-ring-inset` (the inset ring is the ring colour inside a fill of
-the same colour; the global halo is a filled verb's ring). L38 (fix-a11y-floors-and-popovers) sits in the same loop: a `<NPopover` tag in a `.vue` file outside `components/ui/` is a violation, one per tag (one popover engine, so `ui/TorPopover`'s keyboard contract reaches every popover); its known lists are empty, with no waiver.
+the same colour; the global halo is a filled verb's ring). L38 (fix-a11y-floors-and-popovers) sits in the same loop: an `NPopover` tag in a `.vue` file outside `components/ui/` is a violation, one per tag (one popover engine, so `ui/TorPopover`'s keyboard contract reaches every popover); its known lists are empty, with no waiver.
 
 ## The tier model (one direction of dependency)
 
