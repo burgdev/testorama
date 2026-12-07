@@ -1,0 +1,65 @@
+# Tasks: add-no-value-groups
+
+The gates go through the devtool (`dev test <Focus> <pkg>` focused, `dev build`, `dev
+check` the lane gate, `dev lint` ONCE at the end; THE BOX, 2026-12-03). Implementers
+never commit; the master lands by strict pathspec and re-checks the committed tree.
+
+## 1. NVG-Q: the engine (first; both surfaces follow from it)
+
+- [ ] 1.1 `runGroupsCore` (`internal/query/service.go`): each CTE-making level's join
+      becomes a LEFT JOIN and its `gv<i>` selection coalesces NULL to `''` (D2); the
+      column levels and the join loop untouched.
+- [ ] 1.2 The order term (D3): valueless after valued, per level, ahead of today's
+      count-and-key terms; the same answer on SQLite and Postgres.
+- [ ] 1.3 The pins P1 to P8 in `internal/query/no_value_groups_test.go` (new), one table
+      over the fixture, both engines through the package's testcontainers harness
+      (skipping loudly without docker), reusing the fix-grouped-cte-join table plus the
+      `PLATFORM=''` run.
+- [ ] 1.4 The risky mutants run and logged on the shared caches (A9): the inner join
+      restored (P1), the COALESCE dropped (P2), the order term dropped (P6).
+- [ ] 1.5 `dev test NoValue internal/query` focused green; the existing grouping pins
+      (`grouped_cte_join_test.go`, `TestGroupByLabelKind`, the dashboards and
+      grouping-presets suites) still green.
+
+## 2. NVG-L: the Test runs list
+
+- [ ] 2.1 `TestRunGroupedList.vue`: the no value head renders "no value" (the existing
+      `nodeLabel` law) in the muted text token at the wide cell and the compact row; the
+      raw key stays on `data-group`, `aria-controls` and the test ids (L3, L5, P12).
+- [ ] 2.2 The head's link (L9): on a PROPERTY level's no value head, a real button beside
+      the toggle applying `(key=='',key=isnull=true)` to the list's filter; no link on
+      label or valued heads; keyboard reachable.
+- [ ] 2.3 `leafFilter` (`web/src/views/TestRunsView.vue`): a no-value level's leaf
+      predicate is the same OR, joined with the other levels' compares (P13, P14).
+- [ ] 2.4 The list pins in `web/tests/testRunsGroupedLevels.spec.ts` (P12 to P14).
+
+## 3. NVG-B: the board's widgets
+
+- [ ] 3.1 The label steps (`web/src/lib/dashboardCharts.ts`): every level-value print
+      (axis label, legend entry, tooltip, the table form's key) maps the reserved key to
+      "no value"; the mark takes the muted neutral; the label always prints (never colour
+      alone) (L5, L10).
+- [ ] 3.2 The band keep (L10): the no value band renders last and whole under the band
+      limit; the valued bands take the remaining slots (P10).
+- [ ] 3.3 The bucket pins in `web/tests/dashboardGrouping.spec.ts` and
+      `web/tests/dashboardChartLabels.spec.ts` (P9 to P11).
+
+## 4. Verification and the gates
+
+- [ ] 4.1 Visual verification, tiered (design 6): glm-5.3-flash did-it-render; sonnet the
+      component states; opus the surface audit per the oracle (design 7) with screenshot
+      evidence, both themes, 1440 and 390, localStorage cleared, the pair evidence
+      against today's tree.
+- [ ] 4.2 The vocabulary gate (`scripts/check-vocabulary.sh`, the forbidden word: 0)
+      over the change's tree; no em dash in any title.
+- [ ] 4.3 `dev build`, `dev check` green; `dev lint` ONCE at the end.
+- [ ] 4.4 Docs (NVG-D): the DESIGN.md "Grouping in levels" bullet and the STYLEGUIDE's
+      grouped-list passage, by named block (design 5).
+
+## 5. Reviews and the landing
+
+- [ ] 5.1 Spec review: opus (done before implementation; this change's gate).
+- [ ] 5.2 Code review: sonnet, after the check, fresh context.
+- [ ] 5.3 UI review: opus, on the landed commit's tree (rule 2).
+- [ ] 5.4 The master lands by strict pathspec (NVG-Q, then NVG-L, then NVG-B, then
+      NVG-D), re-checks the committed tree, and archives when the change lands.
