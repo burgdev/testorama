@@ -11196,3 +11196,19 @@ empty (no evidence: the fix round runs lint once more). THE FIX ROUND to
 the same implementer (3f2073b0): P1-1 the `focusin` scroll with the D1
 sentence and the 0-of-36 probe; P1-2 the header's three rules with a short
 amendment; the two folds; lint. FOUR LANES.
+
+## Claude's window closed again (10:59 by the box clock, 2026-12-07; resets 15:10; GLM at 17:07)
+
+THE FIVE-HOUR LIMIT took C1's implementation (10:59: two commits kept in
+`~/.tmp-ci/udl-c1`, 6c6aa5ab "Give every defect row and group row its
+boundary" among them, twenty-two files of wave 2 uncommitted) and C3's
+(11:0x: EIGHT COMMITS KEPT in `~/.tmp-ci/a11y-clone`, the clone CLEAN at
+eeacc5f8 "Make P16's cell tap the report chip's upper band": the waves
+through the floors and the nav badge appear complete; ITS REPORT NEVER
+CAME: the resume lane verifies and reports). STILL RUNNING (until its
+next step): C4's fix round (3f2073b0: sg390-clone at 59d5a350, clean: the
+round had not committed yet). PARKED: C2's implementer (its first wave
+committed: four commits, clean). NO PROVIDER can run a lane until 15:10:
+a one-shot wake then resumes each on Claude (sonnet: the law's tiers),
+RESUME-DON'T-RESTART; the owed reviews follow the reports. In flight
+(four): C4, C3, C1, C2.
