@@ -9,6 +9,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import TorPopover from '@/components/ui/TorPopover.vue'
+import TorDialog from '@/components/ui/TorDialog.vue'
+import TorFullscreen from '@/components/ui/TorFullscreen.vue'
+import TorSheet from '@/components/ui/TorSheet.vue'
 import { ensureShellOutlets, layerOf, openLayers, popLayer } from '@/components/ui/layers'
 
 beforeEach(() => {
@@ -574,5 +577,340 @@ describe('TorPopover — the merged-listener warning (fix-web-followups 6, dev b
     mountDoubled({ disabled: true })
     await settle()
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+// ── fix-a11y-floors-and-popovers, design 1: THE TAB CONTRACT (R1 to R3;
+// the clauses K1 to K7). A pinned popover is its trigger's next sibling
+// for Tab and Shift+Tab: the pins P1 to P6, each with the mutant it
+// reds named (design 8). Real focus moves (the elements are attached to
+// the document), a real keydown dispatched on the focused element.
+// ──────────────────────────────────────────────────────────────────────
+describe('TorPopover — THE TAB CONTRACT (fix-a11y-floors-and-popovers, design 1: K1 to K7)', () => {
+  const TWO = '<button type="button" data-testid="p1">one</button><button type="button" data-testid="p2">two</button>'
+
+  /** the contract's fixture: a control BEFORE the trigger, the trigger,
+   *  a control AFTER it, and a panel of tabbable controls (two by
+   *  default). `own` binds the host's own keydown on the trigger (the
+   *  MilestoneRowMenu shape); `after: false` removes the control after
+   *  the trigger (the trigger is then its layer's last tabbable) */
+  function mountContract(opts: { kind?: 'dialog' | 'menu' | 'listbox'; content?: string; after?: boolean; own?: string } = {}) {
+    const { kind = 'dialog', content = TWO, after = true, own = '' } = opts
+    return mount(
+      {
+        components: { TorPopover },
+        template: `
+          <div>
+            <button type="button" data-testid="before">before</button>
+            <TorPopover v-model:open="open" label="Test popover" kind="${kind}">
+              <template #trigger="{ props }"><button v-bind="props" type="button" data-testid="pop-trigger" ${own}>trigger</button></template>
+              <div data-testid="pop-content">${content}</div>
+            </TorPopover>
+            <button v-if="${after}" type="button" data-testid="after">after</button>
+          </div>`,
+        data: () => ({ open: false }),
+        methods: { own() { /* the host's own keydown, beside the slot props */ } },
+      },
+      { attachTo: document.getElementById('app')! },
+    )
+  }
+  type Host = ReturnType<typeof mountContract>
+  const el = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!
+  const panelOf = (host: Host): HTMLElement => document.getElementById(host.get('[data-testid="pop-trigger"]').attributes('aria-controls')!)!
+  /** a real keydown on the element (bubbles, cancelable): what the
+   *  browser hands the panel and the trigger */
+  function key(target: HTMLElement, k: string, shift = false): KeyboardEvent {
+    const e = new KeyboardEvent('keydown', { key: k, shiftKey: shift, bubbles: true, cancelable: true })
+    target.dispatchEvent(e)
+    return e
+  }
+  /** open by click: the pin moves focus into the panel (K2) */
+  async function openByClick(host: Host): Promise<HTMLElement> {
+    await host.get('[data-testid="pop-trigger"]').trigger('click')
+    await settle()
+    const panel = panelOf(host)
+    expect(document.activeElement, 'K2: opening pinned moves focus into the panel').toBe(panel)
+    return panel
+  }
+
+  // ── P1, K3: Tab out of the end ────────────────────────────────────────
+  it('P1 (K3): Tab from the last control closes the popover and lands on the next tabbable after the trigger, never past the app', async () => {
+    const host = mountContract()
+    await openByClick(host)
+    el('p2').focus()
+    const e = key(el('p2'), 'Tab')
+    expect(e.defaultPrevented, 'the panel owns this Tab').toBe(true)
+    expect(document.activeElement).toBe(el('after'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+    expect(pop(host).emitted('update:open')?.at(-1)).toEqual([false])
+  })
+
+  it("P1 (K3): the trigger its layer's last tabbable, Tab out returns to the trigger", async () => {
+    const host = mountContract({ after: false })
+    await openByClick(host)
+    el('p2').focus()
+    key(el('p2'), 'Tab')
+    expect(document.activeElement).toBe(el('pop-trigger'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+  })
+
+  it('P1 (K3): a panel holding no tabbable: Tab from the panel itself leaves for the trigger\'s next tabbable', async () => {
+    const host = mountContract({ content: '<p>just text</p>' })
+    const panel = await openByClick(host)
+    key(panel, 'Tab')
+    expect(document.activeElement).toBe(el('after'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+  })
+
+  it('P1 (K3): Tab from a non-tabbable child (a roving menu\'s item) leaves the menu (the ARIA menu pattern)', async () => {
+    const host = mountContract({ kind: 'menu', content: '<button type="button" tabindex="-1" data-testid="m1" class="menu-item">Rename</button><button type="button" tabindex="-1" data-testid="m2" class="menu-item">Merge</button>' })
+    await openByClick(host)
+    el('m2').focus()
+    key(el('m2'), 'Tab')
+    expect(document.activeElement).toBe(el('after'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+  })
+
+  it('P1: Tab between two panel controls stays inside (the browser\'s own walk is not intercepted); Tab from the panel itself enters its first control', async () => {
+    const host = mountContract()
+    const panel = await openByClick(host)
+    expect(key(panel, 'Tab').defaultPrevented).toBe(false)
+    el('p1').focus()
+    expect(key(el('p1'), 'Tab').defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(el('p1'))
+    expect(openLayers()).toHaveLength(1)
+  })
+
+  // ── P2, K4: Shift+Tab out of the start ────────────────────────────────
+  it('P2 (K4): Shift+Tab from the first control closes and returns to the trigger', async () => {
+    const host = mountContract()
+    await openByClick(host)
+    el('p1').focus()
+    expect(key(el('p1'), 'Tab', true).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(el('pop-trigger'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+  })
+
+  it('P2 (K4): Shift+Tab from a panel holding none returns to the trigger', async () => {
+    const host = mountContract({ content: '<p>just text</p>' })
+    const panel = await openByClick(host)
+    key(panel, 'Tab', true)
+    expect(document.activeElement).toBe(el('pop-trigger'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+  })
+
+  it('P2: Shift+Tab from the second control stays inside (not intercepted)', async () => {
+    const host = mountContract()
+    await openByClick(host)
+    el('p2').focus()
+    expect(key(el('p2'), 'Tab', true).defaultPrevented).toBe(false)
+    expect(openLayers()).toHaveLength(1)
+  })
+
+  // ── P3, K5: Tab from the trigger ───────────────────────────────────────
+  it('P3 (K5): Tab from the trigger of an open dialog enters the panel\'s first control; Shift+Tab from the trigger is never intercepted', async () => {
+    const host = mountContract()
+    await openByClick(host)
+    el('pop-trigger').focus() // a refocused trigger (a host that opened it by v-model)
+    expect(key(el('pop-trigger'), 'Tab').defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(el('p1'))
+    el('pop-trigger').focus()
+    const back = key(el('pop-trigger'), 'Tab', true)
+    expect(back.defaultPrevented).toBe(false)
+  })
+
+  it('P3 (K5): a menu enters too (its one tabbable, else the panel); a listbox\'s Tab is left to the field', async () => {
+    const menu = mountContract({ kind: 'menu', content: '<p>nothing tabbable</p>' })
+    const menuPanel = await openByClick(menu)
+    el('pop-trigger').focus()
+    key(el('pop-trigger'), 'Tab')
+    expect(document.activeElement).toBe(menuPanel)
+    for (const l of [...openLayers()].reverse()) l.close()
+    await settle(150)
+    // the menu's host leaves the document: `el('pop-trigger')` below must
+    // name the LISTBOX's trigger, never the menu's (a closed one, which
+    // never intercepts: the leg would pass vacuously)
+    menu.unmount()
+
+    const list = mountContract({ kind: 'listbox' })
+    await openByClick(list)
+    expect(document.querySelectorAll('[data-testid="pop-trigger"]'), 'one trigger in the document: the listbox\'s').toHaveLength(1)
+    el('pop-trigger').focus()
+    expect(key(el('pop-trigger'), 'Tab').defaultPrevented).toBe(false) // the browser's own Tab runs
+    expect(document.activeElement).toBe(el('pop-trigger')) // jsdom walks nowhere; the point is: not intercepted
+    list.unmount()
+  })
+
+  it('P3: a CLOSED popover\'s trigger never intercepts Tab', () => {
+    mountContract()
+    el('pop-trigger').focus()
+    expect(key(el('pop-trigger'), 'Tab').defaultPrevented).toBe(false)
+  })
+
+  // ── P4, K6: focus leaving closes; a child and nothing keep it ─────────
+  it('P4 (K6): focus moved from the panel to an outside control closes the popover and stays there', async () => {
+    const host = mountContract()
+    await openByClick(host)
+    el('p1').focus()
+    el('after').focus()
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+    expect(document.activeElement, 'the focus return clause never steals it back').toBe(el('after'))
+  })
+
+  it("P4 (K6): focus moved from a listbox's trigger elsewhere closes the list", async () => {
+    const host = mountContract({ kind: 'listbox' })
+    await openByClick(host)
+    el('pop-trigger').focus() // a picker's field keeps focus while its list is open
+    expect(openLayers()).toHaveLength(1)
+    el('before').focus()
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+    expect(document.activeElement).toBe(el('before'))
+  })
+
+  it('P4 (K6): focus moved into a NESTED popover\'s panel keeps both open; Tab out of the child lands after ITS trigger, inside the parent', async () => {
+    const host = mount(
+      {
+        components: { TorPopover },
+        template: `
+          <div>
+            <button type="button" data-testid="before">before</button>
+            <TorPopover v-model:open="outer" label="Outer">
+              <template #trigger="{ props }"><button v-bind="props" type="button" data-testid="to">outer</button></template>
+              <div data-testid="co">
+                <button type="button" data-testid="co-before">an outer control</button>
+                <TorPopover v-model:open="inner" label="Inner">
+                  <template #trigger="{ props }"><button v-bind="props" type="button" data-testid="ti">inner</button></template>
+                  <button type="button" data-testid="ci-btn">an inner control</button>
+                </TorPopover>
+                <button type="button" data-testid="co-after">the control after the inner trigger</button>
+              </div>
+            </TorPopover>
+            <button type="button" data-testid="after">after</button>
+          </div>`,
+        data: () => ({ outer: false, inner: false }),
+      },
+      { attachTo: document.getElementById('app')! },
+    )
+    await host.get('[data-testid="to"]').trigger('click')
+    await settle()
+    expect(openLayers()).toHaveLength(1)
+    ;(document.querySelector('[data-testid="ti"]') as HTMLElement).click()
+    await settle()
+    expect(openLayers()).toHaveLength(2) // the inner pin moved focus into the child's panel: not a leave for the parent
+    el('ci-btn').focus() // a control of the CHILD panel: still not a leave
+    expect(openLayers()).toHaveLength(2)
+    // K3 out of the child (its one control is its last): closes the child alone,
+    // lands on the first tabbable after the child's trigger, inside the parent's panel
+    expect(key(el('ci-btn'), 'Tab').defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(el('co-after'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(1)
+    expect(openLayers()[0]!.id).toBe(host.get('[data-testid="to"]').attributes('aria-controls'))
+  })
+
+  it("P4 (K6): focus moved inside this layer's container but outside the panel (Naive renders a nested select's menu in the popover body) keeps it open", async () => {
+    const host = mountContract()
+    await openByClick(host)
+    // the shape Naive's useAdjustedTo produces inside a popover body: the menu teleports INTO the popover body element, outside .tor-pop
+    const menu = document.createElement('div')
+    menu.dataset.testid = 'naive-menu'
+    const opt = document.createElement('div')
+    opt.tabIndex = 0
+    opt.dataset.testid = 'naive-option'
+    menu.append(opt)
+    openLayers()[0]!.root.append(menu)
+    el('naive-option').focus()
+    await settle()
+    expect(openLayers()).toHaveLength(1)
+    expect(document.activeElement).toBe(el('naive-option'))
+  })
+
+  it('P4 (K6): focus moving to NOTHING keeps it open (a blur to body, the window losing focus)', async () => {
+    const host = mountContract()
+    await openByClick(host)
+    el('p1').focus()
+    el('p1').blur()
+    await settle(150)
+    expect(openLayers()).toHaveLength(1)
+  })
+
+  it('P4: a hover PREVIEW is outside the contract (the preview focus law)', async () => {
+    vi.useFakeTimers()
+    try {
+      const host = mountPop({ props: { trigger: 'hover-click' } })
+      await host.get('[data-testid="pop-trigger"]').trigger('pointerenter', { pointerType: 'mouse' })
+      await vi.advanceTimersByTimeAsync(310)
+      expect(openLayers()).toHaveLength(1) // the preview, not pinned
+      const trig = host.get('[data-testid="pop-trigger"]').element as HTMLButtonElement
+      trig.focus()
+      const panelId = trig.getAttribute('aria-controls')!
+      expect(document.activeElement, 'a preview takes no focus').not.toBe(document.getElementById(panelId))
+      expect(key(trig, 'Tab').defaultPrevented, 'K5 is the pinned popover\'s').toBe(false)
+      trig.dispatchEvent(new FocusEvent('focusout', { relatedTarget: document.body }))
+      await vi.advanceTimersByTimeAsync(150)
+      expect(openLayers(), 'K6 is the pinned popover\'s').toHaveLength(1)
+      for (const l of [...openLayers()].reverse()) l.close()
+      await vi.advanceTimersByTimeAsync(150)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // ── P5: a host's own keydown on the trigger composes ──────────────────
+  it('P5: a host trigger with its own @keydown (the MilestoneRowMenu shape) keeps K5, and the dev probe stays silent', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const host = mountContract({ own: '@keydown="own"' })
+      await settle()
+      expect(warn, 'no merged-listener warning: the Tab handler rides the element, never the slot props').not.toHaveBeenCalled()
+      await openByClick(host)
+      el('pop-trigger').focus()
+      expect(key(el('pop-trigger'), 'Tab').defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(el('p1'))
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  // ── P6, K7: aria-modal belongs to the modal engines only ──────────────
+  it('P6 (K7): no popover panel carries aria-modal; the dialog element of TorDialog, TorFullscreen and TorSheet each carries aria-modal="true"', async () => {
+    const host = mountContract()
+    const panel = await openByClick(host)
+    expect(panel.getAttribute('role')).toBe('dialog')
+    expect(panel.hasAttribute('aria-modal')).toBe(false)
+
+    const dlg = mount(TorDialog, { props: { open: true, title: 'A dialog' }, slots: { default: 'x' }, attachTo: document.getElementById('app')! })
+    await settle()
+    const dialogEl = document.querySelector('[data-testid="tor-dialog"]')!
+    expect(dialogEl.getAttribute('role')).toBe('dialog')
+    expect(dialogEl.getAttribute('aria-modal')).toBe('true')
+    dlg.unmount()
+
+    const fs = mount(TorFullscreen, { props: { open: true, title: 'Artifact' }, slots: { default: '<div>chart</div>' }, attachTo: document.getElementById('app')! })
+    await settle()
+    const fsEl = document.querySelector('[data-testid="tor-fullscreen"]')!
+    expect(fsEl.getAttribute('role')).toBe('dialog')
+    expect(fsEl.getAttribute('aria-modal')).toBe('true')
+    fs.unmount()
+
+    const sheet = mount(
+      { components: { TorSheet }, data: () => ({ open: true }), template: '<div><TorSheet :open="open" back-name="Back" label="The sheet" title="Details"><p class="payload">The payload</p></TorSheet></div>' },
+      { attachTo: document.getElementById('app')! },
+    )
+    await settle()
+    const sheetDialog = document.querySelector('.tor-sheet-bar')!.closest('[role="dialog"]')!
+    expect(sheetDialog.getAttribute('aria-modal')).toBe('true')
+    expect(sheetDialog.getAttribute('aria-label')).toBe('The sheet')
+    sheet.unmount()
+    await settle(150)
   })
 })

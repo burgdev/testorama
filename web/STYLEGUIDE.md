@@ -40,7 +40,7 @@ status word is the lowercase palette word outside the two named parity
 sites (L36). L37 (fix-micro-2026-12-05) sits inside the ratchet loop with L1 to L25,
 corpus-wide: a filled `tor-btn primary` never pairs with
 `.tor-ring-inset` (the inset ring is the ring colour inside a fill of
-the same colour; the global halo is a filled verb's ring).
+the same colour; the global halo is a filled verb's ring). L38 (fix-a11y-floors-and-popovers) sits in the same loop: a `<NPopover` tag in a `.vue` file outside `components/ui/` is a violation, one per tag (one popover engine, so `ui/TorPopover`'s keyboard contract reaches every popover); its known lists are empty, with no waiver.
 
 ## The tier model (one direction of dependency)
 
@@ -305,7 +305,7 @@ section for the living FLIP / expand / reveal demos.
   a control (it is as wide as the control), a trigger narrower than 44
   stands 44 WIDE on a coarse pointer with its height kept: the
   toolbar's ⋯ trigger, the sheet's close, the grouping add trigger and
-  Test runs' refresh (unify-defects-runs-anatomy's fix round). Every
+  Test runs' refresh (unify-defects-runs-anatomy's fix round). Since fix-a11y-floors-and-popovers that is every icon-only square trigger's rule (no visible text: its hit area stands 44 wide as well as 44 tall); a text control keeps its own width. Every
   hover affordance has a tap and a keyboard equivalent.
 - Focus ring everywhere: the global 1px/2px outline (candidate D);
   rows and tabs inside scrollers use `.tor-ring-inset` (L14 — no
@@ -344,7 +344,7 @@ pre-existing, bounded exception). Every popover renders in its OWN
 layer container (M3a amended) — a popover nested in a dialog is the
 dialog's child, but its panel never teleports into the dialog's
 container; a dirty layer survives `closeTransient()` (never silently
-discarded), and Back asks a dirty layer first, exactly like Forward.
+discarded), and Back asks a dirty layer first, exactly like Forward. Tab treats a pinned popover as the trigger's next sibling (fix-a11y-floors-and-popovers): Tab from the trigger enters the panel, Tab past the panel's last control continues after the trigger, Shift+Tab from its first control returns to the trigger, and focus leaving the popover closes it.
 
 **Esc in a text field (the filter law, narrowed 2026-11-26).** The
 stack's ONE exception holds only for a text entry that opted in with

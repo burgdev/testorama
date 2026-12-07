@@ -61,11 +61,20 @@
  *        static class attribute (the inset ring is the ring colour
  *        painted inside the border box, and the primary fill is that
  *        same token: the focused verb showed nothing at all)
+ *
+ * L38 is the one popover engine (openspec fix-a11y-floors-and-
+ * popovers, design 2; R4). It sits IN the ratchet loop beside L1 to
+ * L25 and L37, corpus-wide, its known lists empty by construction (the
+ * six raw sites moved onto the engine in the same change):
+ *   L38  ONE POPOVER ENGINE — no `<NPopover` (or `<n-popover`) tag in
+ *        a `.vue` file under `web/src` outside `components/ui/`
+ *        (`ui/TorPopover` owns the popover keyboard contract K1 to K7;
+ *        `NDropdown` is outside the law)
  */
 export type LawId =
   | 'L1' | 'L2' | 'L3' | 'L4' | 'L5' | 'L6' | 'L7' | 'L8' | 'L9' | 'L10'
   | 'L11' | 'L12' | 'L13' | 'L14' | 'L15' | 'L16' | 'L17' | 'L18' | 'L19' | 'L20'
-  | 'L21' | 'L22' | 'L23' | 'L24' | 'L25' | 'L37'
+  | 'L21' | 'L22' | 'L23' | 'L24' | 'L25' | 'L37' | 'L38'
 
 export const LAW_IDS: LawId[] = [
   'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10',
@@ -73,6 +82,7 @@ export const LAW_IDS: LawId[] = [
   'L21', 'L22', 'L23', 'L24', 'L25',
   // L26 to L36 are the anatomy's (ANATOMY_LAW_IDS below, beside this loop)
   'L37',
+  'L38',
 ]
 
 /** the page anatomy's laws (add-ui-page-anatomy, design 0's table: the

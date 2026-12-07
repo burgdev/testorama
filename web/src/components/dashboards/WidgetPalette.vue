@@ -5,11 +5,17 @@
  * label, hint), never an identical card grid (the impeccable law).
  * Selecting a type emits `add`; the grid editor owns placement
  * (first-fit), selection, config-open, scroll-into-view, and the pulse.
+ *
+ * THE ENGINE IS TorPopover (law L38, fix-a11y-floors-and-popovers): the
+ * palette is a `dialog` whose list is the inner listbox; the popover
+ * keyboard contract (Escape returns to the trigger, Tab in from the
+ * trigger and out past the last option, focus leaving closes) reaches it
+ * through the primitive. The panel's surface is `.tor-pop`'s.
  */
-import { NPopover } from 'naive-ui'
 import { ref } from 'vue'
 import { WIDGET_TYPES } from '@/lib/dashboardCharts'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 import type { WidgetType } from '@/api/types'
 
 const emit = defineEmits<{ add: [type: WidgetType] }>()
@@ -33,19 +39,18 @@ function pick(type: WidgetType) {
 </script>
 
 <template>
-  <NPopover
-    v-model:show="open"
-    trigger="click"
+  <TorPopover
+    v-model:open="open"
+    kind="dialog"
+    label="Add a widget"
     placement="bottom-start"
-    :show-arrow="false"
   >
-    <template #trigger>
+    <template #trigger="{ props }">
       <button
+        v-bind="props"
         class="pal-trigger"
         type="button"
         data-testid="add-widget"
-        aria-haspopup="true"
-        :aria-expanded="open"
       >
         <TorIcon
           name="plus"
@@ -84,7 +89,7 @@ function pick(type: WidgetType) {
         </button>
       </li>
     </ul>
-  </NPopover>
+  </TorPopover>
 </template>
 
 <style scoped>

@@ -15,14 +15,27 @@
  * is not the page's primary path: the landing's "or" line under the
  * template picker and the compact More sheet's footer. The typed "+" is
  * the TorIcon `plus`.
+ *
+ * THE ENGINE IS TorPopover (law L38, fix-a11y-floors-and-popovers), in
+ * `manual` mode: the trigger's own `@click="open"` resets the form and
+ * opens (a v-model open, so the pin moves focus into the panel); Escape,
+ * Tab in and out, and focus leaving are the primitive's contract. The
+ * nested start-from `NSelect` renders its menu INSIDE the popover's
+ * body (Naive's `useAdjustedTo` injects the popover body as the
+ * teleport target), so a pick there is neither an outside pointerdown
+ * nor a focus leave: the form stays open (design 2's nested portals).
+ * The panel's surface is `.tor-pop`'s; the mobile panel law (audit S-C4,
+ * 92vw at the ≤640 tier) rides the form's own width, the panel's padding
+ * and border counted in.
  */
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { NPopover, NRadioGroup, NRadioButton, NSelect } from 'naive-ui'
+import { NRadioGroup, NRadioButton, NSelect } from 'naive-ui'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { useSpaceNav } from '@/lib/spaceNav'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 import type { Dashboard, DashboardTemplate } from '@/api/types'
 
 const props = withDefaults(defineProps<{
@@ -96,15 +109,16 @@ defineExpose({ open, create, newForm, canMaintain, show })
 </script>
 
 <template>
-  <NPopover
-    v-model:show="show"
-    trigger="click"
+  <TorPopover
+    v-model:open="show"
+    trigger="manual"
+    kind="dialog"
+    label="New dashboard"
     placement="bottom-end"
-    :show-arrow="false"
-    class="new-dash-pop"
   >
-    <template #trigger>
+    <template #trigger="{ props: tp }">
       <button
+        v-bind="tp"
         :class="['tor-btn', props.variant === 'primary' ? 'primary' : 'ghost']"
         type="button"
         data-testid="new-dashboard"
@@ -191,38 +205,35 @@ defineExpose({ open, create, newForm, canMaintain, show })
         </button>
       </div>
     </form>
-  </NPopover>
+  </TorPopover>
 </template>
 
-<style>
-/* UNSCOPED: NPopover portals to body (the slice A pattern) */
+<style scoped>
+/* TorPopover owns the surface (the .tor-pop padding, border and
+ * shadow): the form is the CONTENT and carries no padding of its own
+ * (the slice A panel's 12px was the raw Naive popover's inner box) */
 .new-pop {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
-  width: 300px;
-  padding: var(--tor-space-3);
+  /* audit S-C4 (fix-audit-cluster-1): the mobile panel law — this FORM
+   * popover measured 84vw on a 390 viewport (300px content + the raw
+   * popover's 14px padding). At the ≤640 tier the panel spans 92vw
+   * (≥90vw, the audit's measured class); the desktop tier keeps the
+   * 300px density. The panel's box is .tor-pop's: its 12px padding
+   * either side and its 1px border either side are counted in, so the
+   * PANEL is the 92vw. */
+  width: min(300px, calc(92vw - 26px));
 }
-/* audit S-C4 (fix-audit-cluster-1): the mobile panel law — this FORM
- * popover measured 84vw on a 390 viewport (300px content + Naive's
- * 14px popover padding). At the ≤640 tier the panel spans 92vw
- * (≥90vw, the audit's measured class); the desktop tier keeps the
- * 300px density. The class rides the NPopover panel (it portals to
- * body — UNSCOPED like the rest of this block); .new-pop follows the
- * box minus the popover's own padding. */
-@media (max-width: 640px) {
-  .n-popover.new-dash-pop {
-    width: 92vw;
-    box-sizing: border-box;
-  }
-  .n-popover.new-dash-pop .new-pop {
-    width: auto;
-  }
-}
+</style>
+
+<style>
 /* the start-from select's menu (S-C4, same ruling): content-sized —
  * the 240px floor + the 90vw ceiling on max-width (a width property
  * loses to the menu's intrinsic sizing); a ≥90vw menu inside the
- * 92vw form popover would clip. */
+ * 92vw form popover would clip. UNSCOPED: the menu renders in the
+ * popover's body (Naive's own teleport target inside TorPopover),
+ * outside this form's subtree */
 .tor-ndstart-menu {
   min-width: 240px;
   max-width: 90vw;

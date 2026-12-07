@@ -38,11 +38,23 @@
  * (Off / 30s / 1m / 5m / On run finish — the choice rides ?refresh= so
  * a cadence is shareable; the doc's auto-refresh default is the
  * fallback) and the ⛶ fullscreen button (→ ?nav=0, filters preserved).
+ *
+ * THE MORE POPOVER'S ENGINE is TorPopover (law L38,
+ * fix-a11y-floors-and-popovers): a `dialog` named "More dashboards",
+ * the trigger's visible "More N" and the testids unchanged. Through the
+ * primitive it answers the keyboard as every popover does (Escape
+ * returns to the trigger, Tab in from the trigger and out past the
+ * footer, a widget's ⋯ trigger taking focus closes it: one popover at a
+ * time). The panel's surface is `.tor-pop`'s; the browser's own inset
+ * (its 8px padding) is kept through the house grammar (TorToolbarMore:
+ * a negative margin eats the panel's padding). The compact tier's More
+ * is the SHEET, not this popover, and does not change.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NDropdown, NPopover } from 'naive-ui'
+import { NDropdown } from 'naive-ui'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 import TorSheet from '@/components/ui/TorSheet.vue'
 import DashboardNewPopover from './DashboardNewPopover.vue'
 import { copyText } from '@/lib/clipboard'
@@ -737,7 +749,7 @@ defineExpose({
       </nav>
       <button
         ref="sheetBtn"
-        class="more-trigger"
+        class="more-trigger tor-hit"
         type="button"
         data-testid="dashboard-more-trigger"
         :aria-expanded="sheetOpen"
@@ -886,18 +898,18 @@ defineExpose({
           />
         </button>
 
-        <NPopover
-          v-model:show="moreShow"
-          trigger="click"
+        <TorPopover
+          v-model:open="moreShow"
+          kind="dialog"
+          label="More dashboards"
           placement="bottom-end"
-          :show-arrow="false"
         >
-          <template #trigger>
+          <template #trigger="{ props }">
             <button
-              class="more-trigger"
+              v-bind="props"
+              class="more-trigger tor-hit"
               type="button"
               data-testid="dashboard-more-trigger"
-              :aria-expanded="moreShow"
             >
               More
               <TorIcon
@@ -908,7 +920,7 @@ defineExpose({
             </button>
           </template>
           <div
-            class="more-menu"
+            class="more-menu more-pop"
             data-testid="dashboard-more"
           >
             <input
@@ -1010,7 +1022,7 @@ defineExpose({
               </router-link>
             </footer>
           </div>
-        </NPopover>
+        </TorPopover>
 
         <button
           v-if="viewing && activeBoard"
@@ -1541,7 +1553,9 @@ a[role='tab'][aria-selected='true']::after {
 </style>
 
 <style>
-/* the More popover content — UNSCOPED: NPopover portals to body */
+/* the More popover content — UNSCOPED: the panel renders in TorPopover's
+ * body-level layer container (the compact sheet's content is NDrawer's
+ * portal) */
 
 /* ── COMPACT (R4): the toolbar's More SHEET — UNSCOPED for the same
  * reason (NDrawer portals its panel to body). The shell's More-sheet
@@ -1627,6 +1641,17 @@ a[role='tab'][aria-selected='true']::after {
   padding-top: var(--tor-space-2);
 }
 
+/* the popover's browser (the compact sheet reuses the grammar below
+ * WITHOUT the negative margin: the sheet owns its own padding) */
+.more-pop {
+  /* TorPopover owns the surface (.tor-pop, 12px padding): the house
+   * grammar — a negative margin eats the panel's padding so the
+   * browser's own 8px inset reads as before (TorToolbarMore's rows).
+   * The browser's 320px box plus the eaten 24px: the panel stands 346
+   * (the raw Naive popover stood 348) */
+  width: 344px;
+  margin: calc(var(--tor-space-3) * -1);
+}
 .more-menu {
   display: flex;
   flex-direction: column;

@@ -10,6 +10,13 @@
  * Every import failure (bad shape, wrong plane, wrong schema_version)
  * surfaces the server's message — the API refuses unknown shapes and we
  * refuse to guess.
+ *
+ * THE FILE INPUT IS NAMED AND LEAVES THE TAB ORDER
+ * (fix-a11y-floors-and-popovers, A11Y-1 / P12): "Import <plane> settings
+ * file", `tabindex="-1"`. The visible "Import…" button stays the one
+ * keyboard and pointer path to the picker (a keyboard user meets one
+ * stop, not two); an unlabelled `input[type=file]` was axe's `label`,
+ * critical, on every Settings General cell of the review.
  */
 import { ref } from 'vue'
 import { api } from '@/api/client'
@@ -179,6 +186,8 @@ function cancel() {
           ref="fileInput"
           class="tor-sr"
           type="file"
+          :aria-label="`Import ${planeLabel} settings file`"
+          tabindex="-1"
           accept="application/json,.json"
           @change="onFile"
         >

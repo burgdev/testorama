@@ -172,3 +172,128 @@ describe('tree roving tabindex (audit #10)', () => {
     expect(tree.find('.trow').attributes('aria-level')).toBe('1')
   })
 })
+
+// ── fix-a11y-floors-and-popovers, design 3 + design 8: THE SELECTION SEAM
+// (P11, RPT-1). The tree's selection follows the VIEW's selected result
+// id through one prop: an id naming a loaded leaf selects that row (no
+// emit back — the view already holds it), an empty, unresolved or
+// unloaded id clears the three (the row's aria-selected and fill, the
+// ancestor tint). Before the seam "Close selection" left the row
+// aria-selected="true" with its fill (the review's N1).
+// ──────────────────────────────────────────────────────────────────────
+describe('the selection seam (fix-a11y-floors-and-popovers, P11): the tree follows the view\'s selected result id', () => {
+  const tick = async () => {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+  /** mount, expand Web (its three leaves load), click the leaf `login` (r1) */
+  async function mountAndClick() {
+    stubTree()
+    const w = await mountTree()
+    await w.find('[data-testid="tree-node-Web"]').trigger('click')
+    await tick()
+    await w.find('[data-testid="tree-node-login"]').trigger('click')
+    await flushPromises()
+    return w
+  }
+  const selectedRows = () =>
+    [...document.querySelectorAll<HTMLElement>('.tree-rows .trow')].filter((r) => r.getAttribute('aria-selected') === 'true').map((r) => r.dataset.treeKey)
+  const filledRows = () => [...document.querySelectorAll<HTMLElement>('.tree-rows .trow.tor-row-on')].map((r) => r.dataset.treeKey)
+  const ancestorRows = () => [...document.querySelectorAll<HTMLElement>('.tree-rows .trow.has-selected')].map((r) => r.dataset.treeKey)
+  /** the SELECT emits that name a RESULT leaf (the boot's own
+   *  `select(null)` emits and a group row's own click-emit are counted
+   *  apart: the seam speaks for the leaf selections) */
+  const nodeEmits = (w: Awaited<ReturnType<typeof mountTree>>) =>
+    (w.emitted('select') ?? []).filter(([n]) => (n as { type?: string } | null)?.type === 'result')
+
+  it('P11: the view\'s empty id (Close selection, the Overview verb, a hash with no result id) clears the row, its fill and the ancestor tint, emitting nothing', async () => {
+    const w = await mountAndClick()
+    expect(selectedRows()).toEqual(['r:r1'])
+    expect(filledRows()).toEqual(['r:r1'])
+    expect(ancestorRows()).toEqual(['g:Web'])
+    expect(nodeEmits(w)).toHaveLength(1) // the leaf click's own
+    // the view's id arrives after the click (selectResult wrote it): no change, no second emit
+    await w.setProps({ selectedResultId: 'r1' })
+    await flushPromises()
+    expect(selectedRows()).toEqual(['r:r1'])
+    expect(nodeEmits(w)).toHaveLength(1)
+    // Close selection: the view holds no result
+    await w.setProps({ selectedResultId: '' })
+    await flushPromises()
+    expect(selectedRows()).toEqual([])
+    expect(filledRows()).toEqual([])
+    expect(ancestorRows()).toEqual([])
+    expect(nodeEmits(w), 'the seam never emits').toHaveLength(1)
+  })
+
+  it('P11: an id no loaded leaf carries (prev/next away, a missing id, a hand-made link) leaves the tree unselected; one onto a LOADED leaf (Forward, prev/next, a search hit) selects that row alone', async () => {
+    const w = await mountAndClick()
+    await w.setProps({ selectedResultId: 'r-not-in-this-run' })
+    await flushPromises()
+    expect(selectedRows()).toEqual([])
+    expect(ancestorRows()).toEqual([])
+    // prev/next onto a loaded leaf: Forward's return to the selection, a search hit
+    await w.setProps({ selectedResultId: 'r2' })
+    await flushPromises()
+    expect(selectedRows()).toEqual(['r:r2'])
+    expect(filledRows()).toEqual(['r:r2'])
+    expect(ancestorRows()).toEqual(['g:Web'])
+    expect(nodeEmits(w), 'no emit back to the view (it already holds the id)').toHaveLength(1)
+    await w.setProps({ selectedResultId: 'r3' })
+    await flushPromises()
+    expect(selectedRows()).toEqual(['r:r3'])
+  })
+
+  it('P11: a later click selects as before (the click\'s emit, the row, its ancestors)', async () => {
+    const w = await mountAndClick()
+    await w.setProps({ selectedResultId: '' }) // Close selection
+    await flushPromises()
+    expect(selectedRows()).toEqual([])
+    await w.find('[data-testid="tree-node-signup"]').trigger('click')
+    await flushPromises()
+    expect(selectedRows()).toEqual(['r:r3'])
+    expect(ancestorRows()).toEqual(['g:Web'])
+    expect(nodeEmits(w)).toHaveLength(2)
+    const last = nodeEmits(w)[1]![0] as { type: string; result?: { id: string } }
+    expect(last.type).toBe('result')
+    expect(last.result?.id).toBe('r3')
+  })
+
+  it('P11: a level landing re-projects — an id whose level is not loaded selects nothing, and lights its row when the level lands', async () => {
+    stubTree()
+    const w = await mountTree() // two collapsed root groups: no leaf loaded
+    await w.setProps({ selectedResultId: 'r1' })
+    await flushPromises()
+    expect(selectedRows(), 'no loaded leaf carries it').toEqual([])
+    await w.find('[data-testid="tree-node-Web"]').trigger('click') // the level lands
+    await tick()
+    expect(selectedRows()).toEqual(['r:r1'])
+    expect(ancestorRows()).toEqual(['g:Web'])
+    expect(nodeEmits(w), 'the landing emits nothing').toHaveLength(0)
+    // the plain load (a filter move) clears through the same seam, then the landing re-projects
+    await w.setProps({ filter: 'status==failed' })
+    await tick()
+    expect(selectedRows()).toEqual(['r:r1'])
+    await w.setProps({ selectedResultId: '' })
+    await flushPromises()
+    expect(selectedRows()).toEqual([])
+  })
+
+  it('P11: UNBOUND (the compare view) the tree keeps its click-only selection; a group row click-selected under a view holding no result keeps its own highlight through a landing', async () => {
+    stubTree()
+    const w = await mountTree()
+    await w.find('[data-testid="tree-node-Web"]').trigger('click') // the group click: selected-path highlight + expansion
+    await tick()
+    expect(document.querySelector('[data-testid="tree-node-Web"]')!.getAttribute('aria-selected')).toBe('true')
+    expect(w.emitted('select')!.filter(([n]) => (n as { type?: string } | null)?.type === 'group')).toHaveLength(1)
+    // the same click under a bound view holding no result: the landing (the group's level lands after the click) keeps the group highlight
+    const w2 = await mountTree()
+    await w2.setProps({ selectedResultId: '' })
+    await flushPromises()
+    await w2.find('[data-testid="tree-node-Web"]').trigger('click')
+    await tick()
+    expect(document.querySelector('[data-testid="tree-node-Web"]')!.getAttribute('aria-selected')).toBe('true')
+    expect(w2.emitted('select')!.filter(([n]) => (n as { type?: string } | null)?.type === 'group')).toHaveLength(1)
+  })
+})

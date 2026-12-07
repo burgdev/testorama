@@ -68,7 +68,7 @@ async function copyError() {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId('copy'), style: 'ghost', size: 's', iconSize: 's', title: 'Copy error', 'aria-label': 'Copy error message and trace', onClick: copyError }"
+            :island-props="{ icon: torAllureId('copy'), style: 'ghost', size: 's', iconSize: 's', className: 'tor-hit tbv-hit', title: 'Copy error', 'aria-label': 'Copy error message and trace', onClick: copyError }"
           />
         </span>
         <span
@@ -78,7 +78,7 @@ async function copyError() {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: () => errTraceRef?.download() }"
+            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', className: 'tor-hit tbv-hit', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: () => errTraceRef?.download() }"
           />
         </span>
         <span
@@ -88,7 +88,7 @@ async function copyError() {
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => errTraceRef?.openFullscreen() }"
+            :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', className: 'tor-hit tbv-hit', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => errTraceRef?.openFullscreen() }"
           />
         </span>
       </span>
@@ -173,6 +173,21 @@ async function copyError() {
 }
 .err-head-actions :deep(.preact-island) {
   display: inline-flex;
+}
+/* THE COARSE FLOOR (fix-a11y-floors-and-popovers, design 5, R7 + R8): the
+ * block title's three parity IconButtons (copy, download, fullscreen)
+ * keep their 24px visual; the hit extension is the package's OWN
+ * <button>'s (the className rides the island props — TracebackView's
+ * rule): 44 tall through .tor-hit, 44 wide through the inset reaching
+ * 10px past each side. The actions part by 20px under the coarse rule
+ * so the bands touch and never overlap. */
+@media (pointer: coarse) {
+  .err-head-actions {
+    gap: 20px;
+  }
+  .err-head-actions :deep(.tbv-hit)::before {
+    inset: -10px;
+  }
 }
 .err-title {
   font-size: var(--tor-text-sm);

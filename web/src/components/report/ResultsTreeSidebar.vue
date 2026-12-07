@@ -133,6 +133,15 @@ const props = defineProps<{
   /** plain-block mode: the sidebar renders in document flow (no own
    *  height, no inner scroll) — the report's left column scrolls. */
   flow?: boolean
+  /** THE SELECTION SEAM (fix-a11y-floors-and-popovers, design 3, RPT-1):
+   *  the VIEW's selected result id. Bound, the tree's selection follows
+   *  it: an id naming a leaf in a LOADED level selects that row (through
+   *  the one writer, without its emits — the view already holds the id);
+   *  an empty string, an unresolved id or one no loaded leaf carries
+   *  clears the tree's selection. '' = the view holds no selection;
+   *  ABSENT (undefined) = unbound, the compare view's click-only
+   *  selection. */
+  selectedResultId?: string
   /* THE COMPACT HEAD FOLD (fix-mobile-report-regressions task 3 — E1's
    * ⋯-drill fold REVERTED per the owner: "The order and groupby menu
    * should move down next to the filter"): at the compact tier (≤640) the
@@ -269,8 +278,10 @@ const scopeKey = computed(() => treeScopeKey(props.project, props.testrunId, eff
 const expanded = computed(() => treeState.setFor(scopeKey.value))
 const selectedPath = ref('')
 /** the selected RESULT's id (leaf-precise selection — leaves share the
- *  level's path, see TreeNodeRow's selectedResultId) */
-const selectedResultId = ref<string | undefined>(undefined)
+ *  level's path, see TreeNodeRow's selectedResultId). The tree's own
+ *  state: written by `applySelection` alone (a click through `select`,
+ *  the view's id through `projectSelection`) */
+const selResultId = ref<string | undefined>(undefined)
 /** LEAF-ONLY SELECTION (ux-overhaul P1-5): the selected leaf's ANCESTOR
  *  group paths — those rows get the muted .has-selected treatment,
  *  never the selection band (a test click used to outline its parent
@@ -291,7 +302,7 @@ function onTreeFocusin(e: FocusEvent) {
 }
 
 const selectedTreeKey = computed(() =>
-  selectedResultId.value ? `r:${selectedResultId.value}` : selectedPath.value || '',
+  selResultId.value ? `r:${selResultId.value}` : selectedPath.value || '',
 )
 
 const rovingKey = computed(() => {
@@ -616,6 +627,10 @@ function setLevel(node: string, res: TreeResult, limit: number, parentNode?: Tre
     parentOf.delete(g)
   }
   for (const id of merged.prunedLeaves) leafParentOf.delete(id)
+  // every level landing re-projects the view's selection (design 3): a
+  // result whose level just loaded lights its row; one the pruned level
+  // carried leaves the tree unselected
+  projectSelection(props.selectedResultId, true)
 }
 
 /** drop a pruned group's cached subtree: its level, its descendants'
@@ -757,7 +772,7 @@ async function load(opts: { keepSelection?: boolean } = {}) {
   const firstLoad = keepOpen.length === 0 && root.value.length === 0
   loading.value = true
   error.value = ''
-  const keepId = opts.keepSelection ? selectedResultId.value : undefined
+  const keepId = opts.keepSelection ? selResultId.value : undefined
   try {
     const res = await fetchLevel('', TREE_PAGE)
     if (mySeq !== seq) return
@@ -771,19 +786,18 @@ async function load(opts: { keepSelection?: boolean } = {}) {
       parentOf.clear()
       leafParentOf.clear()
       capOf.clear()
+      // the reloaded rows carry fresh keys: a tracked key from the
+      // previous tree state would strand the tab stop. The selection
+      // clears through the seam (design 3) BEFORE the new rows land: every
+      // landing re-projects the view's id, so a selected result the
+      // reloaded levels hold lights its row again
+      activeTreeKey.value = ''
+      clearTreeSelection()
     }
     setLevel('', res, TREE_PAGE)
     // the run's result total (post-filter): TreeStatusBar's scale
     // denominator — every group's bar is proportional to THIS
     runTotal.value = res.results
-    if (!opts.keepSelection) {
-      // the reloaded rows carry fresh keys: a tracked key from the
-      // previous tree state would strand the tab stop
-      activeTreeKey.value = ''
-      selectedPath.value = ''
-      selectedResultId.value = undefined
-      selectedAncestors.value = new Set()
-    }
     if (firstLoad) {
       const mode = props.initialExpansion ?? 'auto-single'
       if (mode === 'auto-single') {
@@ -822,7 +836,7 @@ async function load(opts: { keepSelection?: boolean } = {}) {
       retainLoadedState()
       // a live wave must not yank the reader's row: the selection kept
       // its id — rebuild the ancestor chain against the merged links
-      if (keepId && selectedResultId.value === keepId) {
+      if (keepId && selResultId.value === keepId) {
         selectedAncestors.value = ancestorChainOf(keepId)
       }
     }
@@ -1146,12 +1160,14 @@ function leafOrderOf(node: TreeNode, siblings: TreeNode[]): number | undefined {
  *  (add-grouping-settings parity law), so the root renders verbatim. */
 const rootNodes = computed<TreeNode[]>(() => root.value)
 
-function select(node: TreeNode) {
-  // LEAF-ONLY SELECTION (P1-5): a leaf pick marks ONLY the leaf — its
-  // level path (shared with the parent group) is deliberately NOT
-  // written to selectedPath, or the group row would select too. The
-  // ancestors carry a muted .has-selected treatment instead.
-  selectedResultId.value = node.type === 'result' ? node.result?.id : undefined
+/** THE ONE WRITER of the tree's selection (design 3: the selected
+ *  result id, the selected path and the ancestor set change together).
+ *  LEAF-ONLY SELECTION (P1-5): a leaf pick marks ONLY the leaf — its
+ *  level path (shared with the parent group) is deliberately NOT
+ *  written to selectedPath, or the group row would select too. The
+ *  ancestors carry a muted .has-selected treatment instead. */
+function applySelection(node: TreeNode) {
+  selResultId.value = node.type === 'result' ? node.result?.id : undefined
   selectedPath.value = node.type === 'group' ? node.path : ''
   if (node.type === 'result') {
     // the FULL ancestor chain (fix-round item 4): start at the leaf's
@@ -1168,6 +1184,58 @@ function select(node: TreeNode) {
   } else {
     selectedAncestors.value = new Set()
   }
+}
+
+/** the tree's selection state, cleared together (the plain load's reset
+ *  and the view's empty id both land here: one seam) */
+function clearTreeSelection(): void {
+  selectedPath.value = ''
+  selResultId.value = undefined
+  selectedAncestors.value = new Set()
+}
+
+/** the leaf a result id names in a LOADED level (the root and every
+ *  cached child level); undefined when no loaded leaf carries it */
+function findLoadedResult(id: string): TreeNode | undefined {
+  const levels: TreeNode[][] = [root.value, ...childrenOf.values()]
+  for (const level of levels) {
+    for (const n of level) if (n.type === 'result' && n.result?.id === id) return n
+  }
+  return undefined
+}
+
+/** THE PROJECTION (fix-a11y-floors-and-popovers, design 3, RPT-1): the
+ *  tree's selection follows the VIEW's selected result id through the
+ *  one prop. An id naming a loaded leaf is selected through the one
+ *  writer WITHOUT `select`'s emits (the view already holds it: a second
+ *  write would push a duplicate history entry); an empty, unresolved or
+ *  unloaded id clears the three — so every close path that leaves the
+ *  report with no selected result (Close selection, the Overview verb,
+ *  the sheet's Back, Escape or backdrop, the honest Back, a hash with
+ *  no result id, a run change) clears the row with its detail, and a
+ *  selection arrived at from outside the tree (Forward, prev/next, a
+ *  search hit, a defect's test row) lights its row when the loaded
+ *  levels hold it. Unbound (the compare view), the tree keeps its
+ *  click-only selection. `landing` (a level just landed): an id no
+ *  loaded leaf carries drops a RESULT selection only — a group row the
+ *  reader click-selected under a view that holds no result keeps its
+ *  own highlight, as before the seam */
+function projectSelection(id: string | undefined, landing = false): void {
+  if (id === undefined) return // unbound: click-only
+  if (selResultId.value === id) return // already the tree's (or both empty)
+  const node = id ? findLoadedResult(id) : undefined
+  if (node) {
+    applySelection(node)
+    return
+  }
+  if (landing && !selResultId.value) return
+  clearTreeSelection()
+}
+
+watch(() => props.selectedResultId, (id) => projectSelection(id))
+
+function select(node: TreeNode) {
+  applySelection(node)
   // a result leaf also announces its enclosing group (select-parent):
   // only leafParentOf knows the true context (leaf paths are shared
   // with the parent group); root-level leaves fall back to the
@@ -1182,7 +1250,7 @@ function select(node: TreeNode) {
         path: '',
         counters: { total: 0, passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0 },
         expandable: true,
-      }) satisfies TreeNode
+      } satisfies TreeNode)
     emit('select-parent', parent)
   }
   emit('select', node)
@@ -1407,7 +1475,7 @@ function select(node: TreeNode) {
           :cap-of="capOf"
           :expanded="expanded"
           :selected-path="selectedPath"
-          :selected-result-id="selectedResultId"
+          :selected-result-id="selResultId"
           :has-selected-paths="selectedAncestors"
           :order="leafOrderOf(n, rootNodes)"
           :run-total="runTotal"

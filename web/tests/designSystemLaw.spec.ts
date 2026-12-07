@@ -280,7 +280,7 @@ describe('the S7 closeout — the ratchets are empty and stay empty', () => {
   })
 })
 
-describe('the design-system law ratchet (L1–L25 and L37, §4.3)', () => {
+describe('the design-system law ratchet (L1–L25, L37 and L38, §4.3)', () => {
   for (const law of LAW_IDS) {
     it(`${law}: the known lists are exactly the violators (shrink-only)`, () => {
       const actual = violationsOf(law, corpus, LAW_CTX)
@@ -322,6 +322,16 @@ describe('the design-system law ratchet (L1–L25 and L37, §4.3)', () => {
   it('the corpus is non-empty and the laws all ran', () => {
     expect(corpus.size).toBeGreaterThan(300)
     for (const law of LAW_IDS) expect(() => runLaw(law, corpus, true, LAW_CTX)).not.toThrow()
+  })
+
+  it('L38 (fix-a11y-floors-and-popovers, P7): the corpus reads ZERO, TorPopover.vue is the one file under web/src with an <NPopover tag, and its known lists and waivers are empty', () => {
+    expect(runLaw('L38', corpus, false, LAW_CTX)).toEqual([]) // the RAW scan: no waiver to hide behind either
+    const withTag = [...corpus].filter(([, content]) => /<(?:NPopover|n-popover)\b/.test(content)).map(([f]) => f)
+    expect(withTag).toEqual(['web/src/components/ui/TorPopover.vue'])
+    for (const slice of KNOWN_SLICES) {
+      expect(known.get(slice)?.L38 ?? [], `${slice}.json carries no L38 list entry`).toEqual([])
+      expect(known.get(slice)?.waivers?.L38 ?? 0, `${slice}.json carries no L38 waiver`).toBe(0)
+    }
   })
 })
 
@@ -426,9 +436,9 @@ describe('the anatomy laws, scoped to the migrated views (L26 to L36)', () => {
   const anatomyFiles: Files = new Map([...corpus].filter(([path]) => reach.inReach(path)))
   const ANATOMY_CTX: LawContext = { anatomy: { views: MIGRATED_VIEWS, inReachOf: reach.inReachOf } }
 
-  it('the registries: ANATOMY_LAW_IDS is L26 to L36, LAW_IDS is L1 to L25 and L37 (the filled primary\'s ring, numbered after the anatomy took L26 to L36), and the two never meet', () => {
+  it('the registries: ANATOMY_LAW_IDS is L26 to L36, LAW_IDS is L1 to L25, L37 (the filled primary\'s ring) and L38 (the one popover engine), both numbered after the anatomy took L26 to L36, and the two never meet', () => {
     expect(ANATOMY_LAW_IDS).toEqual(['L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36'])
-    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37'])
+    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37', 'L38'])
   })
 
   it('the reach is whole: every listed view has a zones.md block, and every rows file exists and sits in its view\'s reach', () => {

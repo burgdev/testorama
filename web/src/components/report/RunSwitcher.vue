@@ -76,7 +76,6 @@ const open = ref(false)
 const loading = ref(false)
 const error = ref('')
 const rows = ref<SwitchRun[]>([])
-const rootEl = ref<HTMLElement | null>(null)
 /** the list's full count (the envelope's page block; the pager's
  * "N of M" line) */
 const runsTotal = ref(0)
@@ -229,25 +228,12 @@ function close() {
   open.value = false
 }
 
-/** focus leaving the popover (Tab past the footer buttons) closes it —
- * THE S6 FIX ROUND's restore (the opus review's item 4: the old
- * engine's relay was retired with the TorPopover migration and the
- * path was silently lost). Kept as a component-scoped `@focusout` on
- * the panel — never a document listener (L4's one outside-click
- * engine stays TorPopover's) — and never when focus lands INSIDE the
- * panel, on the TRIGGER (its own click owns the toggle), or on a null
- * relatedTarget (a click in flight — the mousedown blur — which the
- * pointerdown engine owns; closing here would kill the pick). The
- * engine-level adoption (TorPopover owning focus containment) is the
- * hand-back note to the layers lane. */
-function onPopFocusout(e: FocusEvent) {
-  if (!open.value) return
-  const to = e.relatedTarget as Node | null
-  if (!to) return
-  if (popEl.value?.contains(to)) return
-  if (to instanceof Node && rootEl.value?.contains(to)) return
-  close()
-}
+// FOCUS LEAVING the popover closes it — the ENGINE's since
+// fix-a11y-floors-and-popovers (TorPopover's K6: a focus move from the
+// panel or the trigger to an element outside it closes the popover;
+// the move's target is read, a null target never closes). The S6 fix
+// round's component-scoped `@focusout` relay (the opus review's item 4)
+// is retired with it: one owner, L4's one outside engine.
 
 function pick(r: SwitchRun) {
   close()
@@ -324,10 +310,10 @@ function retry() {
   void loadPage()
 }
 
-// (S6) outside-pointerdown close, Esc and the focus RETURN are the
-// layer stack's through TorPopover (L4/L15's one engine); the one
-// relay TorPopover does not own — focus LEAVING the panel closing it
-// — is the component's own @focusout above (the fix round's restore)
+// (S6) outside-pointerdown close, Esc, the focus RETURN and the
+// focus-leave close (Tab out of the panel lands after the trigger) are
+// TorPopover's (L4/L15's one engine; the Tab contract,
+// fix-a11y-floors-and-popovers)
 
 // the project can change under a mounted switcher (C4's page scope):
 // the cached rows belong to the old project — drop and reload on open
@@ -360,10 +346,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
 </script>
 
 <template>
-  <span
-    ref="rootEl"
-    class="rs"
-  >
+  <span class="rs">
     <TorPopover
       v-model:open="open"
       kind="listbox"
@@ -375,7 +358,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
         <button
           v-bind="tp"
           type="button"
-          class="rs-trigger"
+          class="rs-trigger tor-hit"
           data-testid="run-switcher"
           :aria-label="`${triggerLabel}: ${currentRow ? runTitle(currentRow) : current}`"
           :title="triggerLabel"
@@ -402,7 +385,6 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
         ref="popEl"
         class="rs-pop"
         data-testid="run-switcher-pop"
-        @focusout="onPopFocusout"
       >
         <div class="rs-search">
           <TorIcon

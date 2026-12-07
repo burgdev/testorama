@@ -154,7 +154,7 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
   // lane glyph rides in the chip; the link's aria carries the words)
   'src/components/nav/NavBadge.vue': {
     '.nav-badge-dot.defect-open': 'the defect-open lane dot: the fill names the open-defect lane (the owner ruling; corner + aria beside)',
-    '.nav-badge-chip.defect-open': 'the defect-open lane chip: the tinted pair names the open-defect lane (the owner ruling; the lane glyph rides inside)',
+    '.nav-badge-num.defect-open': 'the defect-open lane number: the tinted pair names the open-defect lane (the owner ruling; its order and the divider beside, the link aria in words)',
   },
   'src/components/entity/DefectStatusGlyph.vue': {
     '.glyph.failed': "the defect state's lane glyph and word (New AND Open ride the failed tone — §2a: one lane, one red)",

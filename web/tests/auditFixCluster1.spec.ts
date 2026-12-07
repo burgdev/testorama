@@ -47,8 +47,12 @@ describe('S-C4 — the panel width laws (the two grammars of the width-law rulin
 
   it('the new-dashboard popover: the ≥90vw form-panel law at the ≤640 tier, 300px density above it', () => {
     const css = src('src/components/dashboards/DashboardNewPopover.vue')
-    expect(css).toMatch(/@media \(max-width:\s*640px\)\s*{[^}]*\.n-popover\.new-dash-pop\s*{[^}]*width:\s*92vw/s)
-    expect(css).toMatch(/width:\s*300px/)
+    // fix-a11y-floors-and-popovers: the popover rides TorPopover, whose .tor-pop
+    // is the panel's box (12px padding + 1px border a side); the law rides the
+    // form's own width — the PANEL is the 92vw below 640 (92vw - 26px of content),
+    // the 300px density above it (the raw Naive popover's 92vw rule is gone)
+    expect(css).toMatch(/\.new-pop\s*{[^}]*width:\s*min\(300px,\s*calc\(92vw - 26px\)\)/s)
+    expect(css).not.toMatch(/\.n-popover\.new-dash-pop/)
   })
 
   it('the start-from select menu: content-sized (floor 240, ceiling 90vw), consistent-menu-width off', () => {

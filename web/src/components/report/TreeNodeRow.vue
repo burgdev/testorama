@@ -668,4 +668,17 @@ function leafOrder(child: TreeNode): number | undefined {
     margin-left: 4px;
   }
 }
+/* THE COARSE FLOOR (fix-a11y-floors-and-popovers, design 5, R6): a row IS
+ * the target. Stacked rows cannot borrow height from their neighbours
+ * through a hit pseudo (a later sibling wins the overlap), so the row's
+ * own box stands 44 tall on a coarse pointer — a deliberate delta from
+ * the vendored report's 30px mobile row (the touch floor is a law,
+ * STYLEGUIDE "A11y floors"; parity is the default), under the tree's own
+ * rule, never the global floor's family list. Fine pointers keep today's
+ * density. */
+@media (pointer: coarse) {
+  .trow {
+    min-height: 44px;
+  }
+}
 </style>

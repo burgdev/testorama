@@ -214,7 +214,7 @@ const label = computed(() =>
         <button
           v-bind="tp"
           type="button"
-          class="mst-trigger"
+          class="mst-trigger tor-hit"
           :title="milestone
             ? `milestone ${milestone.name} (assignment source: ${milestone.source})`
             : milestone === null

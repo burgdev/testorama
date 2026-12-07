@@ -194,7 +194,7 @@ async function commitCreate() {
              the page flow under the tabs, never inside the toolbar -->
         <button
           type="button"
-          class="tor-btn ghost small"
+          class="tor-btn ghost small tor-hit"
           :aria-expanded="rederiveOpen"
           :aria-controls="rederiveOpen ? 'rederive-body' : undefined"
           data-testid="rederive-toggle"
@@ -210,7 +210,7 @@ async function commitCreate() {
              aria-pressed button whose label stays put -->
         <button
           type="button"
-          class="tor-btn ghost small archived-toggle"
+          class="tor-btn ghost small archived-toggle tor-hit"
           :aria-pressed="showArchived"
           data-testid="milestones-show-archived"
           @click="showArchived = !showArchived"
@@ -219,7 +219,7 @@ async function commitCreate() {
         </button>
         <button
           type="button"
-          class="tor-btn primary small"
+          class="tor-btn primary small tor-hit"
           data-testid="milestone-create-toggle"
           @click="creating ? (creating = false) : openCreate()"
         >

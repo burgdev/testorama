@@ -1,0 +1,235 @@
+/**
+ * THE COARSE-FLOOR CELL (fix-a11y-floors-and-popovers, design 5 + design 8
+ * P16; R6 to R8): 390 with touch on, so `(pointer: coarse)` matches —
+ * every control of design 5's table measures a hit area of at least 44px
+ * tall (44 wide too where R8 names it: an icon-only square trigger) by
+ * `hit.mjs`'s rule (the review's probe, ported: the control's box together
+ * with its `::before`/`::after` inset, read from the computed styles), and
+ * a REAL tap on the extended area of one control per surface activates it
+ * — the measure cannot see a clip (a scroller's overflow, a wrapper), the
+ * tap can.
+ *
+ * | Surface | Controls | The tap |
+ * |---|---|---|
+ * | Milestones | Re-derive, Show archived, New milestone (the .tor-hit band) | Show archived's band toggles it |
+ * | Cases | every status chip | Failed's band toggles it |
+ * | Board | More and Filter | Filter's band opens the ad hoc popover |
+ * | Shell crumb | the root link at the compact tier (icon-only: 44 wide too) | measured |
+ * | Report head | Zen and Report menu (icon-only), the milestone control, the run switcher, every status chip | Report menu's band opens it; Failed's band toggles |
+ * | Report tree | every row: the row's own box (R6) | measured |
+ * | Traceback viewer | copy/download/fullscreen/syntax (the package's own button draws the extension, R7: 44×44), Wrap; the error block's three | a tap BESIDE the block's download button downloads; the button still paints 24×24 |
+ *
+ * Runs in the visual tier (`just visual`) against the seeded journey
+ * server; the surfaces are the review's (the full UI review of
+ * 2026-12-07, A11Y-2 and DEF-5's viewer half).
+ */
+import { test, expect, type Page } from '@playwright/test'
+import { BASE, ensureMobileBoard, frozenNow, prepareView } from './helpers'
+
+const VW = 390
+const VH = 844
+
+/** `hit.mjs`'s rule, verbatim in intent: the box, then every absolutely
+ *  positioned pseudo with content widens it by its inset. SELF-CONTAINED:
+ *  it travels into the page through evaluate() */
+function hitOf(e: Element): { w: number; h: number; box: { x: number; y: number; width: number; height: number; bottom: number; top: number } } {
+  const rc = e.getBoundingClientRect()
+  let w = rc.width
+  let h = rc.height
+  for (const ps of ['::before', '::after']) {
+    const s = getComputedStyle(e, ps)
+    if (s.content && s.content !== 'none' && s.position === 'absolute') {
+      const pw = parseFloat(s.width) || 0
+      const ph = parseFloat(s.height) || 0
+      const it = parseFloat(s.top)
+      const il = parseFloat(s.left)
+      const ib = parseFloat(s.bottom)
+      const ir = parseFloat(s.right)
+      const ew = Number.isNaN(il) || Number.isNaN(ir) ? pw : rc.width - il - ir
+      const eh = Number.isNaN(it) || Number.isNaN(ib) ? ph : rc.height - it - ib
+      w = Math.max(w, ew)
+      h = Math.max(h, eh)
+    }
+  }
+  return { w, h, box: { x: rc.x, y: rc.y, width: rc.width, height: rc.height, bottom: rc.bottom, top: rc.top } }
+}
+
+const measure = (page: Page, sel: string) => page.locator(sel).first().evaluate(hitOf)
+
+interface Control {
+  sel: string
+  /** icon-only (no visible text): 44 wide as well (R8) */
+  iconOnly?: boolean
+  /** every match must clear the floor (a chip row); off-screen matches of a long list are not this cell's */
+  all?: boolean
+}
+
+/** every control measures, the failures name the control */
+async function floorOf(page: Page, surface: string, controls: Control[]): Promise<string[]> {
+  const failures: string[] = []
+  for (const c of controls) {
+    const loc = page.locator(c.sel)
+    if ((await loc.count()) === 0) {
+      failures.push(`${surface}: ${c.sel} renders not at all`)
+      continue
+    }
+    for (const t of c.all ? await loc.all() : [loc.first()]) {
+      const hit = await t.evaluate(hitOf)
+      if (!(hit.box.width > 0 && hit.box.height > 0 && hit.box.bottom > 0 && hit.box.top < VH)) continue // off-screen rows of a long list are not this cell's
+      const label = ((await t.getAttribute('aria-label')) || (await t.textContent()) || c.sel).trim().replace(/\s+/g, ' ').slice(0, 40)
+      const got = `${Math.round(hit.w)}×${Math.round(hit.h)}`
+      if (hit.h < 44 || (c.iconOnly && hit.w < 44)) {
+        failures.push(`${surface}: "${label}" (${c.sel}) measures ${got}, needs ${c.iconOnly ? '44×44' : '44 tall'}`)
+      }
+    }
+  }
+  return failures
+}
+
+/** the point just OUTSIDE the painted box, inside the hit area: `below`
+ *  the box's bottom edge (the .tor-hit band), `right` of its right edge
+ *  (the viewer buttons' sideways reach); the topmost element there must
+ *  be the control itself (its pseudo is its own) — a wrapper or a
+ *  neighbour taking the point is the failure the measure cannot see */
+async function tapPoint(page: Page, sel: string, where: 'above' | 'below' | 'right'): Promise<{ x: number; y: number }> {
+  const hit = await measure(page, sel)
+  const reach = where === 'right' ? (hit.w - hit.box.width) / 2 : (hit.h - hit.box.height) / 2
+  expect(reach, `${sel}: the hit area extends ${where} the box`).toBeGreaterThanOrEqual(4)
+  const x = where === 'right' ? hit.box.x + hit.box.width + Math.min(6, reach - 1) : hit.box.x + hit.box.width / 2
+  const y = where === 'below' ? hit.box.y + hit.box.height + Math.min(5, reach - 1) : where === 'above' ? hit.box.y - Math.min(5, reach - 1) : hit.box.y + hit.box.height / 2
+  const top = await page.evaluate(
+    ({ x, y, sel }) => {
+      const e = document.elementFromPoint(x, y)
+      return e ? { isControl: !!e.closest(sel), tag: e.tagName, cls: String((e as HTMLElement).className).slice(0, 60) } : null
+    },
+    { x, y, sel },
+  )
+  expect(top, `${sel}: something is at the tap point`).not.toBeNull()
+  expect(top!.isControl, `${sel}: the topmost element at the extended area is the control (found ${top!.tag}.${top!.cls})`).toBe(true)
+  return { x, y }
+}
+
+const toggleBand = async (page: Page, sel: string, where: 'above' | 'below' = 'below'): Promise<void> => {
+  const before = await page.locator(sel).first().getAttribute('aria-pressed')
+  const p = await tapPoint(page, sel, where)
+  await page.touchscreen.tap(p.x, p.y)
+  await expect(page.locator(sel).first(), `${sel}: the band's tap toggled it`).not.toHaveAttribute('aria-pressed', before!)
+}
+
+test.describe.serial('the coarse floor at 390 with touch (fix-a11y-floors-and-popovers, P16)', () => {
+  test('every control of design 5\'s table measures a hit area of at least 44 (44 wide where icon-only), and a tap on one extended area per surface activates it', async ({ browser }) => {
+    const now = await frozenNow()
+    const list = await fetch(`${BASE}/api/v1/projects/demo/testruns?limit=100&show=hidden`)
+    const body = (await list.json()) as { data?: { id: string; externalRef?: string }[] }
+    const run = body.data?.find((r) => r.externalRef === 'ci-nightly#1')
+    expect(run, 'ci-nightly#1 seeded').toBeTruthy()
+    const board = await ensureMobileBoard()
+    // the journey's v3 anatomy run: ONE failed result with a 40-line trace
+    // (the detail's error block and the traceback viewer carry their verbs)
+    const v3 = body.data?.find((r) => r.externalRef === 'journey-v3#1')
+    expect(v3, 'journey-v3#1 seeded').toBeTruthy()
+    const failedRes = await fetch(`${BASE}/api/v1/projects/demo/testruns/${v3!.id}/results?filter=status==failed&limit=20`)
+    const failedBody = (await failedRes.json()) as { data?: { id: string; name?: string }[] }
+    expect(failedBody.data?.length, 'journey-v3#1 carries a failed result').toBeGreaterThan(0)
+    const failed = failedBody.data![0]!.id
+    const v3Report = `/projects/demo/testruns/${v3!.id}/report`
+    const report = `/projects/demo/testruns/${run!.id}/report`
+
+    const context = await browser.newContext({ baseURL: BASE, viewport: { width: VW, height: VH }, hasTouch: true, isMobile: true })
+    const page = await context.newPage()
+    await page.goto(`${BASE}/projects`)
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the cell\'s context is a coarse pointer').toBe(true)
+
+    const failures: string[] = []
+
+    // ── Milestones: the header's three actions ──────────────────────────
+    await prepareView(page, 'light', '/projects/demo/milestones', 'milestones-table', now)
+    failures.push(...(await floorOf(page, 'Milestones', [
+      { sel: '[data-testid="rederive-toggle"]' },
+      { sel: '[data-testid="milestones-show-archived"]' },
+      { sel: '[data-testid="milestone-create-toggle"]' },
+    ])))
+    await toggleBand(page, '[data-testid="milestones-show-archived"]')
+
+    // ── Cases: the status chips (the scroller owns the reach) ───────────
+    await prepareView(page, 'light', '/projects/demo/testcases', 'cases-list', now)
+    failures.push(...(await floorOf(page, 'Cases status chips', [{ sel: '[data-testid^="case-status-"]', all: true }])))
+    await toggleBand(page, '[data-testid="case-status-failed"]')
+
+    // ── the board: More and Filter ──────────────────────────────────────
+    await prepareView(page, 'light', `/spaces/general/projects/mobile/dashboards/${board}`, 'board-filter-bar', now)
+    failures.push(...(await floorOf(page, 'Board', [
+      { sel: '[data-testid="dashboard-more-trigger"]' },
+      { sel: '[data-testid="filter-adhoc-trigger"]' },
+    ])))
+    {
+      const p = await tapPoint(page, '[data-testid="filter-adhoc-trigger"]', 'below')
+      await page.touchscreen.tap(p.x, p.y)
+      await expect(page.getByTestId('filter-adhoc-builder'), 'the Filter band\'s tap opened the ad hoc popover').toBeVisible()
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(250)
+    }
+
+    // ── the shell crumb's root at the compact tier (icon-only) ──────────
+    failures.push(...(await floorOf(page, 'Shell crumb', [{ sel: '.crumb.root', iconOnly: true }])))
+
+    // ── the report: the head, the run switcher, the status chips, the tree ──
+    await prepareView(page, 'light', report, 'testrun-report', now)
+    failures.push(...(await floorOf(page, 'Report head', [
+      { sel: '[data-testid="report-zen"]', iconOnly: true },
+      { sel: '[data-testid="report-menu"]', iconOnly: true },
+      { sel: '[data-testid="milestone-trigger"]' },
+      { sel: '[data-testid="run-switcher"]' },
+      { sel: '[data-testid^="status-"]', all: true },
+    ])))
+    {
+      // the tree: the row's OWN box is the target (R6), every on-screen row
+      const rows = page.locator('.tree-rows .trow')
+      expect(await rows.count(), 'the tree renders rows').toBeGreaterThan(0)
+      for (const r of await rows.all()) {
+        const { h, box } = await r.evaluate(hitOf)
+        if (box.bottom > 0 && box.top < VH && h < 44) {
+          failures.push(`Report tree: a row measures ${Math.round(h)} tall, needs 44 (the row box itself, R6)`)
+          break
+        }
+      }
+      // the Report menu's band below its box opens it
+      const p = await tapPoint(page, '[data-testid="report-menu"]', 'below')
+      await page.touchscreen.tap(p.x, p.y)
+      await expect(page.getByTestId('report-menu'), 'the Report menu band\'s tap opened it').toHaveAttribute('aria-expanded', 'true')
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(250)
+      // the chip's UPPER band: the toolbar's Arrange button sits right
+      // under the chips and its own hit band reaches up over the chips'
+      // lower one (the later sibling wins that overlap, by design)
+      await toggleBand(page, '[data-testid="status-failed"]', 'above')
+    }
+
+    // ── the traceback viewer: a failed result's detail ──────────────────
+    await prepareView(page, 'light', `${v3Report}#${failed}`, 'testrun-report', now)
+    await expect(page.getByTestId('composed-error-block'), 'the failed result carries an error block with a trace').toBeVisible({ timeout: 15_000 })
+    failures.push(...(await floorOf(page, 'Traceback viewer', [
+      { sel: '.tbv-strip-actions .tbv-hit', iconOnly: true, all: true },
+      { sel: 'button.tgl[data-testid$="-wrap"]' },
+      { sel: '[data-testid="err-download"] .tbv-hit', iconOnly: true },
+      { sel: '[data-testid="err-fullscreen"] .tbv-hit', iconOnly: true },
+    ])))
+    {
+      // R7: a tap BESIDE the block's download button (its own sideways
+      // reach) downloads — on the island's wrapper it would miss
+      // measured BEFORE the tap: the vendored button's pressed state scales it a hair
+      const painted = await page.locator('[data-testid="err-download"] .tbv-hit').first().evaluate((e) => {
+        const r = e.getBoundingClientRect()
+        return `${Math.round(r.width)}×${Math.round(r.height)}`
+      })
+      expect(painted, 'the vendored button keeps its 24px visual').toBe('24×24')
+      const p = await tapPoint(page, '[data-testid="err-download"] .tbv-hit', 'right')
+      const download = page.waitForEvent('download', { timeout: 10_000 })
+      await page.touchscreen.tap(p.x, p.y)
+      await download
+    }
+
+    expect(failures, `the 44px coarse floor (390, touch):\n${failures.join('\n')}`).toEqual([])
+    await context.close()
+  })
+})

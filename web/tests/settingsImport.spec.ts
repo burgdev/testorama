@@ -153,6 +153,24 @@ describe('ExportImportCard', () => {
     expect(w.emitted('imported')).toHaveLength(1)
   })
 
+  it('P12 (fix-a11y-floors-and-popovers, design 4): the file input is NAMED "Import <plane> settings file" at every mount and LEAVES the Tab order; the Import… button stays the one path to the picker', async () => {
+    for (const planeLabel of ['Project', 'My preferences', 'Global']) {
+      const w = mount(ExportImportCard, {
+        props: { exportPath: '/e', importPath: '/i', fileBase: 'demo', planeLabel },
+        attachTo: document.body,
+      })
+      const input = w.find('input[type="file"]')
+      expect(input.attributes('aria-label'), planeLabel).toBe(`Import ${planeLabel} settings file`)
+      expect(input.attributes('tabindex'), 'not a Tab stop: one stop for the keyboard, the button').toBe('-1')
+      // the visible button opens the picker (the input's click)
+      const click = vi.spyOn(input.element as HTMLInputElement, 'click').mockImplementation(() => {})
+      await w.find('[data-testid="settings-import"]').trigger('click')
+      expect(click).toHaveBeenCalledTimes(1)
+      click.mockRestore()
+      w.unmount()
+    }
+  })
+
   it('refuses invalid JSON before any POST', async () => {
     const w = mount(ExportImportCard, {
       props: { exportPath: '/e', importPath: '/i', fileBase: 'demo', planeLabel: 'Project' },

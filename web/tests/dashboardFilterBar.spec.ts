@@ -306,3 +306,73 @@ describe('changed events (the runtime composition trigger)', () => {
     w.unmount()
   })
 })
+
+// ── fix-a11y-floors-and-popovers, design 2 + design 8: the bar's three
+// popovers ride TorPopover (law L38) — P9's first half (a variable's
+// values load when its popover opens) and the engine's contract through
+// the migrated sites (one of the bar's popovers at a time, Escape back to
+// the trigger). Real focus moves: the elements are attached.
+// ──────────────────────────────────────────────────────────────────────
+describe('the bar\'s popovers ride TorPopover (fix-a11y-floors-and-popovers, P9 + the contract)', () => {
+  const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms))
+
+  it('P9: a variable\'s popover is a dialog named "Values for <variable>"; its values LOAD WHEN IT OPENS (lazy, once) and a pick applies', async () => {
+    const facets = vi.fn(async (_url: string) => ({ data: { values: [{ value: 'im910', count: 8 }, { value: 'px5', count: 3 }] } }))
+    apiMock.mockImplementation((url: string) => (url.includes('/facets') ? facets(url) : Promise.resolve({ data: {} })))
+    const w = mountBar(DOC_WITH_FILTERS)
+    await flushPromises()
+    expect(facets, 'closed: no facets fetch').not.toHaveBeenCalled()
+    const chip = w.find('[data-testid="filter-var-label.platform"]')
+    expect(chip.attributes('aria-haspopup')).toBe('dialog')
+    expect(chip.attributes('aria-expanded')).toBe('false')
+    await chip.trigger('click')
+    await flushPromises()
+    expect(facets, 'the open loads the values').toHaveBeenCalledTimes(1)
+    expect(String(facets.mock.calls[0]![0])).toContain('facet=label.platform')
+    const panel = document.getElementById(chip.attributes('aria-controls')!)!
+    expect(panel.getAttribute('role')).toBe('dialog')
+    expect(panel.getAttribute('aria-label')).toBe('Values for Platform')
+    expect(panel.textContent).toContain('im910')
+    expect(panel.textContent).toContain('px5')
+    // a pick applies as before (?v.<key>=)
+    // px5 beside the document's default (im910, multi): the pick adds to the selection
+    ;(panel.querySelectorAll('input[type="checkbox"]')[1] as HTMLElement).click()
+    await flushPromises()
+    expect(replaceMock).toHaveBeenLastCalledWith(expect.objectContaining({ query: expect.objectContaining({ 'v.label.platform': 'im910,px5' }) }))
+    // close by the trigger: the bar's one open name clears (a re-open loads nothing new: cached)
+    await chip.trigger('click')
+    await settle(170)
+    expect(chip.attributes('aria-expanded')).toBe('false')
+    expect(document.getElementById(panel.id)).toBeNull()
+    w.unmount()
+  })
+
+  it('the engine\'s contract through the sites: one of the bar\'s popovers at a time (the ad hoc filter replaces the variable\'s), Escape returns focus to the trigger', async () => {
+    apiMock.mockImplementation((url: string) => (url.includes('/facets') ? Promise.resolve({ data: { values: [{ value: 'im910', count: 8 }] } }) : Promise.resolve({ data: {} })))
+    const w = mountBar(DOC_WITH_FILTERS)
+    await flushPromises()
+    const chip = w.find('[data-testid="filter-var-label.platform"]')
+    await chip.trigger('click')
+    await flushPromises()
+    expect(chip.attributes('aria-expanded')).toBe('true')
+    const adhoc = w.find('[data-testid="filter-adhoc-trigger"]')
+    ;(adhoc.element as HTMLElement).focus()
+    await adhoc.trigger('click')
+    await settle(170)
+    expect(chip.attributes('aria-expanded'), 'the variable\'s popover closed (siblings replace)').toBe('false')
+    expect(document.querySelector('[data-testid="filter-adhoc-builder"]'), 'the ad hoc popover is open').not.toBeNull()
+    expect(document.querySelector('[data-testid="filter-adhoc-builder"]')!.closest('.tor-pop')!.getAttribute('aria-label')).toBe('Add a filter')
+    expect(document.querySelector('[data-testid="filter-adhoc-builder"]')!.closest('[data-tor-layer]'), 'on the layer stack').not.toBeNull()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle(170)
+    expect(document.querySelector('[data-testid="filter-adhoc-builder"]')).toBeNull()
+    expect(document.activeElement, 'focus returned to the ad hoc trigger').toBe(adhoc.element)
+    // the time range is the engine's too
+    const time = w.find('[data-testid="filter-time-trigger"]')
+    expect(time.attributes('aria-haspopup')).toBe('dialog')
+    await time.trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="filter-time-7d"]')!.closest('.tor-pop')!.getAttribute('aria-label')).toBe('Time range')
+    w.unmount()
+  })
+})

@@ -808,3 +808,101 @@ describe('the compact More trigger\u2019s name holds its visible text (fix-dashb
     routeState.name = 'board'
   })
 })
+
+// ── fix-a11y-floors-and-popovers, design 2 + design 8: the More popover
+// rides TorPopover (law L38), so the popover keyboard contract reaches it:
+// P8. Before the move the popover was a raw Naive one outside the layer
+// stack — Escape did nothing, Tab skipped its content and a widget's ⋯
+// left two popovers open (the review's F2 and F8). Real focus moves: the
+// elements are attached to the document.
+// ──────────────────────────────────────────────────────────────────────
+describe('the More popover answers the keyboard (fix-a11y-floors-and-popovers, P8: the engine\'s contract through the migrated site)', () => {
+  const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms))
+  const $ = (sel: string) => document.querySelector<HTMLElement>(sel)!
+  function key(target: HTMLElement, k: string, shift = false): KeyboardEvent {
+    const e = new KeyboardEvent('keydown', { key: k, shiftKey: shift, bubbles: true, cancelable: true })
+    target.dispatchEvent(e)
+    return e
+  }
+  /** open by KEYBOARD: the trigger focused, its click — what Enter and
+   *  Space dispatch on a native button (jsdom fires no click for them) */
+  async function openByKeyboard(w: Awaited<ReturnType<typeof mountTabs>>) {
+    const trig = $('[data-testid="dashboard-more-trigger"]')
+    trig.focus()
+    expect(trig.getAttribute('aria-haspopup')).toBe('dialog')
+    trig.click()
+    await settle()
+    const panel = document.getElementById(trig.getAttribute('aria-controls')!)!
+    expect(panel, 'the panel the trigger controls').not.toBeNull()
+    const total = (w.vm as unknown as { everyRow: unknown[] }).everyRow.length
+    expect(w.find('[data-testid="dashboard-more-trigger"]').text()).toMatch(new RegExp(`More\\s*${total}\\b`)) // the visible "More N" is unchanged
+    return { trig, panel }
+  }
+
+  it('P8: opened by Enter it takes focus; Escape closes it and focus returns to the trigger', async () => {
+    const w = await mountTabs()
+    const { trig, panel } = await openByKeyboard(w)
+    expect(panel.getAttribute('role')).toBe('dialog')
+    expect(panel.getAttribute('aria-label')).toBe('More dashboards')
+    expect(panel.closest('[data-tor-layer]'), 'on the LAYER STACK (the one Escape owner reaches it)').not.toBeNull()
+    expect(document.activeElement).toBe(panel) // K2: focus moved in
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle(170)
+    expect(document.querySelector('[data-testid="dashboard-more"]'), 'closed').toBeNull()
+    expect(document.activeElement, 'focus returned to the trigger').toBe(trig)
+    expect(trig.getAttribute('aria-expanded')).toBe('false')
+    w.unmount()
+  })
+
+  it('P8: Tab from the trigger enters the panel; Tab from the panel\'s last control (Manage dashboards) closes it and lands on the NEXT CONTROL AFTER THE TRIGGER (Edit), never past the app', async () => {
+    const w = await mountTabs()
+    const { trig, panel } = await openByKeyboard(w)
+    trig.focus() // a refocused trigger
+    expect(key(trig, 'Tab').defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe($('[data-testid="more-search"]')) // the panel's first control
+    const manage = $('[data-testid="more-manage"]')
+    expect(panel.contains(manage)).toBe(true)
+    manage.focus()
+    expect(key(manage, 'Tab').defaultPrevented, 'the panel owns this Tab').toBe(true)
+    const edit = $('[data-testid="dashboard-edit"]')
+    expect(edit, 'the control after the trigger in the right cluster').not.toBeNull()
+    expect(document.activeElement).toBe(edit)
+    await settle(170)
+    expect(document.querySelector('[data-testid="dashboard-more"]')).toBeNull()
+    expect(trig.getAttribute('aria-expanded')).toBe('false')
+    w.unmount()
+  })
+
+  it('P8: Shift+Tab from the panel\'s first control returns to the trigger', async () => {
+    const w = await mountTabs()
+    const { trig } = await openByKeyboard(w)
+    const search = $('[data-testid="more-search"]')
+    search.focus()
+    expect(key(search, 'Tab', true).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(trig)
+    await settle(170)
+    expect(document.querySelector('[data-testid="dashboard-more"]')).toBeNull()
+    w.unmount()
+  })
+
+  it('P8: a widget\'s ⋯ trigger taking focus closes it (one popover at a time), focus staying on that menu\'s trigger; a pin toggle INSIDE keeps it open', async () => {
+    const w = await mountTabs()
+    const { trig } = await openByKeyboard(w)
+    const pin = $('[data-testid="more-pin-p2"]')
+    pin.focus()
+    await settle()
+    expect(document.querySelector('[data-testid="dashboard-more"]'), 'inside: still open').not.toBeNull()
+    // the board's widget ⋯ trigger: a control outside the strip, focused by the keyboard
+    const widgetMenu = document.createElement('button')
+    widgetMenu.type = 'button'
+    widgetMenu.dataset.testid = 'widget-menu'
+    document.body.append(widgetMenu)
+    widgetMenu.focus()
+    await settle(170)
+    expect(document.querySelector('[data-testid="dashboard-more"]'), 'closed: one popover at a time').toBeNull()
+    expect(document.activeElement, 'focus stays where it went').toBe(widgetMenu)
+    expect(trig.getAttribute('aria-expanded')).toBe('false')
+    widgetMenu.remove()
+    w.unmount()
+  })
+})

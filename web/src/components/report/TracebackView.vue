@@ -272,7 +272,7 @@ defineExpose({ download, openFullscreen })
         <!-- item 3: the wrap toggle — aria-pressed carries the state, the
              pressed look tints the control (label + title say which) -->
         <button
-          class="ghost tgl"
+          class="ghost tgl tor-hit"
           type="button"
           :aria-pressed="wrap"
           :title="wrap ? 'Line wrap on: click to unwrap' : 'Line wrap off: click to wrap long lines'"
@@ -290,7 +290,7 @@ defineExpose({ download, openFullscreen })
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId('code-square'), style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: highlight ? 'Syntax highlight on: click for plain text' : 'Plain text: click for syntax highlight', 'aria-label': highlight ? 'Toggle syntax highlighting, currently on' : 'Toggle syntax highlighting, currently off', onClick: () => (highlight = !highlight) }"
+            :island-props="{ icon: torAllureId('code-square'), style: 'ghost', size: 's', iconSize: 's', className: 'tor-hit tbv-hit', isActive: highlight, title: highlight ? 'Syntax highlight on: click for plain text' : 'Plain text: click for syntax highlight', 'aria-label': highlight ? 'Toggle syntax highlighting, currently on' : 'Toggle syntax highlighting, currently off', onClick: () => (highlight = !highlight) }"
           />
         </span>
         <span
@@ -299,7 +299,7 @@ defineExpose({ download, openFullscreen })
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
+            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', className: 'tor-hit tbv-hit', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
           />
         </span>
         <span
@@ -308,7 +308,7 @@ defineExpose({ download, openFullscreen })
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => openFullscreen() }"
+            :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', className: 'tor-hit tbv-hit', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => openFullscreen() }"
           />
         </span>
       </span>
@@ -358,7 +358,7 @@ defineExpose({ download, openFullscreen })
       <template #actions>
         <PreactIsland
           :comp="IconButton"
-          :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
+          :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', className: 'tor-hit tbv-hit', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
         />
       </template>
       <div
@@ -479,6 +479,26 @@ defineExpose({ download, openFullscreen })
   align-items: center;
   gap: 4px;
   flex: none;
+}
+/* THE COARSE FLOOR (fix-a11y-floors-and-popovers, design 5, R7 + R8): the
+ * parity IconButtons (syntax, download, fullscreen) keep their 24px
+ * visual; the hit extension is drawn by the package's OWN <button> — the
+ * className rides the island props, so the ::before is the button's hit
+ * box (a pseudo on the island's wrapper span would take the tap away
+ * from the button). .tor-hit's band is 44 tall and as wide as the
+ * control; icon-only square triggers stand 44 WIDE too (R8), so this
+ * rule's inset reaches 10px past each side of the 24px box. The strip's
+ * actions part by the same 20px under the coarse rule, so neighbours'
+ * bands touch and never overlap (a later sibling would otherwise win
+ * the overlap). Wrap, a text control, wears the plain .tor-hit. Fine
+ * pointers get nothing. */
+@media (pointer: coarse) {
+  .tbv-strip-actions {
+    gap: 20px;
+  }
+  .tbv-strip-actions :deep(.tbv-hit)::before {
+    inset: -10px;
+  }
 }
 .ghost {
   height: 24px;

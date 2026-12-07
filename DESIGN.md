@@ -30,8 +30,7 @@ model, which `ui/` primitive to reach for, one chapter per primitive, the
 patterns and the enforced laws (ids, popovers, copy, motion, breakpoints,
 focus, layers) — lives in **`web/STYLEGUIDE.md`** (normative, next to the
 code it governs) with the living `/_styleguide` route. The laws are gated by
-`web/tests/designSystemLaw.spec.ts` (L1–L25, and L37, the filled
-primary's ring): the ratchet lists are EMPTY
+`web/tests/designSystemLaw.spec.ts` (L1–L25, L37, the filled primary's ring, and L38, the one popover engine): the ratchet lists are EMPTY
 and stay empty (S7); a new violation fails with no list to land on. The
 page anatomy's laws, L26 to L36 (the "Page anatomy" section below), are
 gated by the same spec over the migrated views alone, each landing with

@@ -106,6 +106,47 @@ function onDocPointerdown(event: PointerEvent): void {
  *  - Menu/listbox arrow roving is NOT here (§3.6): pickers keep their
  *    own roving; they adopt this component's open/close/outside/Esc
  *    core.
+ *  - THE TAB CONTRACT (fix-a11y-floors-and-popovers, design 1 — R1: a
+ *    popover sits right after its trigger in the Tab order; R2: focus
+ *    leaving closes it; R3: `aria-modal` only where modal). Seven
+ *    clauses, every kind, while a popover is PINNED (a hover preview
+ *    keeps the preview focus law above and is outside the contract):
+ *      K1  ESCAPE closes the topmost layer and returns focus to the
+ *          trigger, through the layer stack's one capture-phase
+ *          listener (`layers.ts` `onEsc`). No local Escape handler (L15).
+ *      K2  OPENING PINNED (click, Enter, Space, the slot's `pin`) moves
+ *          focus into the panel.
+ *      K3  TAB OUT OF THE END: Tab from the panel's last tabbable
+ *          control (or from a panel holding none, or from a non-tabbable
+ *          child — a roving menu's item) closes the popover and lands on
+ *          the first tabbable element after the trigger in document
+ *          order, inside the trigger's own layer (the app outside every
+ *          layer when the trigger sits in none), skipping inert and
+ *          hidden elements. None found: the trigger.
+ *      K4  SHIFT+TAB OUT OF THE START closes and returns focus to the
+ *          trigger.
+ *      K5  TAB FROM THE TRIGGER of an open `dialog` or `menu` enters the
+ *          panel (its first tabbable control, else the panel); a
+ *          `listbox` is exempt — a picker's field keeps focus while its
+ *          list is open, and Tab there is the field's own. Shift+Tab from
+ *          the trigger is never intercepted.
+ *      K6  FOCUS LEAVING: a focus move from the panel OR the trigger to
+ *          an element that is neither the trigger, nor the panel, nor
+ *          this layer's container (Naive's nested select menus render in
+ *          it), nor a descendant layer's container closes the popover
+ *          and focus stays where it went. Focus moving to nothing (a
+ *          removed node, the window losing focus) does not close it.
+ *          The move's TARGET is read (`focusout` + `relatedTarget`),
+ *          never a timer.
+ *      K7  `aria-modal` only where modal: a popover panel never carries
+ *          it (TorDialog, TorSheet and TorFullscreen's dialogs do).
+ *    The handlers ride the two elements the popover owns — K3/K4/K6 on
+ *    the panel element, K5/K6 on the trigger element through
+ *    `addEventListener` while pinned — never a window or document
+ *    keydown listener (L15), and never through the trigger slot props: a
+ *    host may bind its own `@keydown` on the trigger
+ *    (`MilestoneRowMenu.vue` does, for ArrowUp and ArrowDown) and a
+ *    slot-prop handler would merge with it (`probeTrigger`).
  */
 import { Comment, computed, Fragment, nextTick, onBeforeUnmount, ref, useId, useSlots, watch, type VNode } from 'vue'
 import { NPopover, type PopoverPlacement } from 'naive-ui'
@@ -115,6 +156,30 @@ import {
   pushLayer,
   retakeLayer,
 } from '@/components/ui/layers'
+
+/** ── THE TAB CONTRACT's readers (fix-a11y-floors-and-popovers, design 1) ──
+ * The tabbable candidates inside a root, in document order. */
+const TABBABLE_SELECTOR = 'a[href], button, input, select, textarea, [tabindex], audio[controls], video[controls], summary'
+
+/** does this candidate take focus? Not `tabindex="-1"`, not disabled
+ *  (a control inside a disabled fieldset included), not inert, not
+ *  `[hidden]`, not inside a `display: none` ancestor, not hidden by
+ *  `visibility`, and painted — the rect check only where a layout engine
+ *  exists (jsdom has none: every rect is empty there). */
+function isTabbable(el: HTMLElement): boolean {
+  if (el.getAttribute('tabindex') === '-1') return false
+  if (el.matches(':disabled') || el.closest('[inert], [hidden]')) return false
+  if (el instanceof HTMLInputElement && el.type === 'hidden') return false
+  for (let a: HTMLElement | null = el; a; a = a.parentElement) {
+    if (a.style.display === 'none' || (a === el && a.style.visibility === 'hidden')) return false
+  }
+  if (document.documentElement.clientWidth > 0 && el.getClientRects().length === 0) return false
+  return true
+}
+
+function tabbablesIn(root: ParentNode): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter(isTabbable)
+}
 
 /** hover preview timings (§3.4/§6.2): 300ms in, 150ms out */
 const HOVER_IN_MS = 300
@@ -226,6 +291,7 @@ function pinOpen(): void {
   clearTimeout(hoverInTimer)
   clearTimeout(hoverOutTimer)
   registerOpener(layer)
+  armTrigger()
   void nextTick(() => panelEl.value?.focus())
 }
 
@@ -272,7 +338,10 @@ function openNow(focusPanel: boolean): void {
     layer = entry
     retakeLayer(entry)
     pinned.value = focusPanel
-    if (focusPanel) registerOpener(entry)
+    if (focusPanel) {
+      registerOpener(entry)
+      armTrigger()
+    }
     registerOutside()
     watchViewport()
     if (focusPanel) void nextTick(() => panelEl.value?.focus())
@@ -302,6 +371,7 @@ function openNow(focusPanel: boolean): void {
   registerOutside()
   watchViewport()
   if (focusPanel) {
+    armTrigger()
     void nextTick(() => panelEl.value?.focus())
   }
 }
@@ -315,6 +385,7 @@ function closeNow(): void {
   const entry = layer
   if (!entry) return
   layer = null
+  disarmTrigger()
   clearTimeout(hoverInTimer)
   clearTimeout(hoverOutTimer)
   pinned.value = false
@@ -465,6 +536,7 @@ onBeforeUnmount(() => {
   clearTimeout(hoverInTimer)
   clearTimeout(hoverOutTimer)
   clearTimeout(exitTimer)
+  disarmTrigger()
   if (layer) {
     const entry = layer
     layer = null
@@ -490,6 +562,127 @@ onBeforeUnmount(() => {
 
 function onPanelPointerleave(): void {
   if (props.trigger === 'hover-click' && props.open && !pinned.value) scheduleHoverClose()
+}
+
+// ── THE TAB CONTRACT (fix-a11y-floors-and-popovers, design 1; the
+// clauses K3 to K6 — see the header). The handlers ride the panel
+// element (below, in the template) and the trigger element (armed
+// through addEventListener while the popover is PINNED) ──────────────
+
+/** pinned, open and not mid-exit: the only state the contract speaks in */
+function isPinned(): boolean {
+  return pinned.value && layer !== null && !closing.value
+}
+
+function armTrigger(el: HTMLElement | null = triggerEl.value): void {
+  el?.addEventListener('keydown', onTriggerKeydown)
+  el?.addEventListener('focusout', onTriggerFocusout)
+}
+
+function disarmTrigger(el: HTMLElement | null = triggerEl.value): void {
+  el?.removeEventListener('keydown', onTriggerKeydown)
+  el?.removeEventListener('focusout', onTriggerFocusout)
+}
+
+// a trigger element REPLACED under an open popover (a re-keyed host
+// node) takes the listeners along
+watch(triggerEl, (el, prev) => {
+  if (prev === el || !isPinned()) return
+  disarmTrigger(prev)
+  armTrigger(el)
+})
+
+/** the panel's first tabbable control, else the panel itself */
+function focusPanelStart(): void {
+  const panel = panelEl.value
+  if (!panel) return
+  ;(tabbablesIn(panel)[0] ?? panel).focus()
+}
+
+/** K5: Tab from the trigger of a pinned `dialog` or `menu` enters the
+ *  panel. A `listbox` is exempt (a picker's field keeps focus while its
+ *  list is open); Shift+Tab is never intercepted (the browser walks back
+ *  over the page, and the trigger's focusout closes the popover). */
+function onTriggerKeydown(e: KeyboardEvent): void {
+  if (e.key !== 'Tab' || e.shiftKey || e.defaultPrevented || !isPinned()) return
+  if (props.kind === 'listbox') return
+  e.preventDefault()
+  focusPanelStart()
+}
+
+function onTriggerFocusout(e: FocusEvent): void {
+  onFocusLeave(e)
+}
+
+/** K6: the focus move's TARGET is read, never a timer. Focus moving to
+ *  nothing (a removed node, the window losing focus) has no
+ *  relatedTarget and closes nothing. The trigger, the panel, this
+ *  layer's own container (Naive renders a nested select's menu there,
+ *  in the popover body) and every DESCENDANT layer's container (a
+ *  dialog opened from the panel — the walk `onDocPointerdown` uses) are
+ *  not a leave. */
+function onFocusLeave(e: FocusEvent): void {
+  if (!isPinned()) return
+  const to = e.relatedTarget
+  if (!(to instanceof Element) || to === triggerEl.value) return
+  if (panelEl.value?.contains(to)) return
+  const own = layer
+  if (!own) return
+  if (own.root.contains(to)) return
+  let anc: LayerHandle | null = layerOf(to)
+  while (anc) {
+    if (anc === own) return
+    anc = anc.parent
+  }
+  closeNow()
+}
+
+/** K3: the first tabbable element after the trigger in document order,
+ *  outside the trigger's own subtree, inside the trigger's own layer
+ *  (the app outside every layer when the trigger sits in none); none:
+ *  null (the caller lands on the trigger) */
+function tabbableAfterTrigger(): HTMLElement | null {
+  const trig = triggerEl.value
+  const own = layer
+  if (!trig || !own) return null
+  const parent = own.parent
+  const scope: HTMLElement = parent ? parent.root : document.body
+  const candidates = tabbablesIn(scope).filter((el) => !(parent === null && el.closest('[data-tor-layer]')))
+  for (const el of candidates) {
+    if (trig.contains(el)) continue
+    if (trig.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) return el
+  }
+  return null
+}
+
+/** K3 and K4 on the panel element. Focus sits on a tabbable control of
+ *  the panel (the browser walks on INSIDE it until the last one), on
+ *  the panel itself (Tab enters its first control when it holds one;
+ *  Shift+Tab returns to the trigger), or on a non-tabbable child — a
+ *  roving menu's item — (Tab and Shift+Tab leave: the ARIA menu
+ *  pattern). Leaving closes the popover and moves focus BEFORE the
+ *  exit fade ends, so the stack's focus-return clause (it fires only
+ *  when the popped layer still held focus) never overrides the landing. */
+function onPanelKeydown(e: KeyboardEvent): void {
+  if (e.key !== 'Tab' || e.defaultPrevented || !isPinned()) return
+  const panel = panelEl.value
+  if (!panel) return
+  const list = tabbablesIn(panel)
+  const target = e.target instanceof HTMLElement ? e.target : null
+  const at = target ? list.indexOf(target) : -1
+  if (e.shiftKey) {
+    if (at > 0) return
+    e.preventDefault()
+    closeNow()
+    triggerEl.value?.focus()
+    return
+  }
+  if (at === -1 && target === panel && list.length > 0) return
+  if (at !== -1 && at < list.length - 1) return
+  e.preventDefault()
+  const next = tabbableAfterTrigger()
+  closeNow()
+  ;(next ?? triggerEl.value)?.focus()
 }
 
 const panelStyle = computed(() => (props.width ? { width: `min(${props.width}px, calc(100vw - 16px))` } : undefined))
@@ -523,6 +716,8 @@ const panelStyle = computed(() => (props.width ? { width: `min(${props.width}px,
       :aria-label="label"
       tabindex="-1"
       :style="panelStyle"
+      @keydown="onPanelKeydown"
+      @focusout="onFocusLeave"
       @pointerenter="cancelHoverClose()"
       @pointerleave="onPanelPointerleave()"
     >

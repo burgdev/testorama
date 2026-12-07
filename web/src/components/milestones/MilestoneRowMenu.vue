@@ -13,6 +13,11 @@
  * Focus return (fix-round MUST 3): the armed strips unmount their
  * triggers, so a cancel dropped focus on <body>; the host calls
  * focusTrigger() after the strip unmounts.
+ *
+ * THE TRIGGER IS NAMED (fix-a11y-floors-and-popovers, A11Y-1 / P13):
+ * "Actions for <milestone name>" — the dashboards' own pattern ("Actions
+ * for <board>"). An icon-only button without a name was axe's
+ * `button-name`, critical, on every Milestones cell of the review.
  */
 import { nextTick, ref, watch } from 'vue'
 import type { MilestoneItem } from '@/api/types'
@@ -123,6 +128,7 @@ defineExpose({ focusTrigger })
           ref="triggerEl"
           type="button"
           class="menu-trigger"
+          :aria-label="`Actions for ${milestone.name}`"
           :data-testid="`milestone-menu-${milestone.name}`"
           @keydown.down.prevent="openFrom('first')"
           @keydown.up.prevent="openFrom('last')"

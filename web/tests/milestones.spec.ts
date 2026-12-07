@@ -1264,3 +1264,30 @@ describe('MilestoneRowMenu: TorPopover is the ONE surface', () => {
     w.unmount()
   })
 })
+
+// ── fix-a11y-floors-and-popovers, design 4 + design 8: A11Y-1's first
+// critical — the row menu's icon-only trigger carried no name (axe
+// `button-name`, 6 of 6 Milestones cells in the review). P13.
+// ──────────────────────────────────────────────────────────────────────
+describe('the row menu\'s trigger is named (fix-a11y-floors-and-popovers, P13)', () => {
+  it('P13: every row menu trigger is announced "Actions for <milestone name>", in both tiers; the name is the trigger\'s alone (the panel keeps "Milestone actions")', async () => {
+    for (const tier of ['wide', 'narrow'] as const) {
+      stubTier(tier)
+      stubApi({})
+      const w = mount(MilestonesTable, {
+        attachTo: document.body,
+        props: { project: 'demo', milestones: [milestone(), milestone({ id: 'mst_2', name: 'Sprint 43' })] },
+        global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+      })
+      await flushPromises()
+      const a = w.find('[data-testid="milestone-menu-1.4.0"]')
+      const b = w.find('[data-testid="milestone-menu-Sprint 43"]')
+      expect(a.attributes('aria-label'), tier).toBe('Actions for 1.4.0')
+      expect(b.attributes('aria-label'), tier).toBe('Actions for Sprint 43')
+      expect(a.attributes('aria-haspopup')).toBe('menu')
+      expect(a.text().trim(), 'icon-only: the name is not visible text').toBe('')
+      w.unmount()
+      await new Promise((r) => setTimeout(r, 140))
+    }
+  })
+})

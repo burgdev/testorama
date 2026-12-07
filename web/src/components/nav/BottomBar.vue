@@ -102,7 +102,7 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
       :class="t.active ? 'active' : undefined"
       :aria-current="t.active ? 'page' : undefined"
       :aria-label="t.aria"
-      :title="t.aria"
+      :title="t.title"
     >
       <span class="bar-icon">
         <TorIcon
@@ -175,7 +175,7 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
               :class="t.active ? 'active' : undefined"
               :aria-current="t.active ? 'page' : undefined"
               :aria-label="t.aria"
-              :title="t.aria"
+              :title="t.title"
               @click="moreOpen = false"
             >
               <span class="bar-icon">
@@ -184,11 +184,11 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
                   :size="20"
                 />
               </span>
-              <span class="more-label">{{ t.label }}</span>
-              <NavBadge
-                v-for="(b, i) in t.badges ?? []"
-                :key="`${b.level}-${i}`"
+              <span class="more-label">{{ t.label }}</span>{{ ' ' }}<NavBadge
+                v-for="b in (t.badges ?? []).slice(0, 1)"
+                :key="b.level"
                 :badge="b"
+                :peer="(t.badges ?? [])[1]"
               />
             </router-link>
           </li>

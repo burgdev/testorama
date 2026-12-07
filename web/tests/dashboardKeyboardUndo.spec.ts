@@ -83,12 +83,27 @@ const key = (el: Element, k: string, opts: KeyboardEventInit = {}) =>
   el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...opts }))
 
 describe('the keyboard contract (§3.3, the a11y law)', () => {
-  it('Tab reaches a widget (tabindex=0, role=gridcell, aria geometry)', () => {
+  it('P10 (fix-a11y-floors-and-popovers, design 4 R5): Tab reaches a widget — a NAMED GROUP (role=group, aria-roledescription=widget) whose name holds the title and the geometry; the selected item ALONE carries aria-current; no gridcell, no aria-selected', async () => {
     const { w } = mountEditor()
     const item = w.find('[data-testid="grid-item-kpi1"]')
     expect(item.attributes('tabindex')).toBe('0')
-    expect(item.attributes('role')).toBe('gridcell')
-    expect(item.attributes('aria-label')).toContain('column 1, row 1, size 4 × 2')
+    // a `gridcell` without a `grid` and a `row` was a false structure (axe
+    // aria-required-parent, critical): the item is a named widget group
+    expect(item.attributes('role')).toBe('group')
+    expect(item.attributes('aria-roledescription')).toBe('widget')
+    expect(item.attributes('aria-label')).toBe('Pass rate, column 1, row 1, size 4 × 2')
+    expect(item.attributes('aria-selected')).toBeUndefined()
+    expect(w.find('[role="gridcell"]').exists()).toBe(false)
+    // nothing selected at mount: no aria-current anywhere
+    expect(w.findAll('[aria-current]').length).toBe(0)
+    // select it (the config verb selects): aria-current="true" on that item alone
+    await w.find('[data-testid="builder-config-kpi1"]').trigger('click')
+    expect(item.attributes('aria-current')).toBe('true')
+    expect(w.findAll('[aria-current="true"]').length).toBe(1)
+    // Escape deselects: the attribute leaves
+    key(item.element, 'Escape')
+    await flushPromises()
+    expect(item.attributes('aria-current')).toBeUndefined()
     w.unmount()
   })
 

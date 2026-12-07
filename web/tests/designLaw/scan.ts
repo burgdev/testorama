@@ -1037,6 +1037,33 @@ export const LAW_SCANS: Record<LawId, Law> = {
     }
     return out
   },
+
+  /** L38 — ONE POPOVER ENGINE (fix-a11y-floors-and-popovers, design 2;
+   *  R4): a `<NPopover` (or `<n-popover`) tag in a `.vue` file under
+   *  `web/src` OUTSIDE `components/ui/` is a violation, one per tag,
+   *  named by file and line. `ui/TorPopover` owns the popover keyboard
+   *  contract (K1 to K7) and every popover in the app renders through
+   *  it; a raw Naive popover sits outside the layer stack (no Escape,
+   *  no Tab contract, two popovers at once). `NDropdown` is NOT in this
+   *  law (Naive's dropdown carries its own menu keyboard); the engine
+   *  itself — `TorPopover.vue`, the one file with an `<NPopover` tag —
+   *  sits inside `components/ui/` and passes. Known lists empty, no
+   *  waiver (a law, not an entry). Comments are blanked (L25's reader):
+   *  a commented-out popover is not a tag. */
+  L38: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (!src(file) || !isVue(file) || file.startsWith('web/src/components/ui/')) continue
+      const raw = content.split('\n')
+      const view = blankComments(file, content)
+      const lines = view.split('\n')
+      lines.forEach((text, i) => {
+        if (!/<(?:NPopover|n-popover)\b/.test(text)) return
+        if (!lineIsWaived(raw, i, 'L38')) out.push({ file, line: i + 1, text: `${raw[i]!.trim()} — a raw Naive popover outside ui/ (one popover engine: ui/TorPopover)` })
+      })
+    }
+    return out
+  },
 }
 
 // ── the page anatomy's laws (L26 to L36; add-ui-page-anatomy, design 3) ──
@@ -1961,7 +1988,7 @@ export function closeoutGaps(
   }
 }
 
-/** every law id, in order: the ratchet's (L1 to L25 and L37) and,
+/** every law id, in order: the ratchet's (L1 to L25, L37 and L38) and,
  *  beside them, the page anatomy's (L26 to L36, never inside the
  *  ratchet loop) */
 export { ANATOMY_LAW_IDS, LAW_IDS } from './laws'

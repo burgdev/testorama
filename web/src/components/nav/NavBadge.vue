@@ -1,3 +1,15 @@
+<script lang="ts">
+/** the chip's SHOWN text (fix round, R1): the cap the chip renders,
+ *  shared with App.vue's navAriaLabel so the link's name carries exactly
+ *  what the badge shows — one capping rule, two readers. (fix round, F2:
+ *  the divider's law lives on the defect-badge rule below.) */
+export function badgeText(b: { count: number; level: string }): string {
+  const pct = b.level === 'warning' || b.level === 'error'
+  if (b.count > 99) return pct ? '99%+' : '99+'
+  return pct ? `${b.count}%` : String(b.count)
+}
+</script>
+
 <script setup lang="ts">
 /**
  * NavBadge (openspec add-ux-overhaul, lane G6 + fix-defect-icon-system
@@ -14,10 +26,19 @@
  *    fill with the tone's -TEXT token, which measures >= 3:1 on the
  *    canvas in both themes where -bg measured 2.83:1 in dark).
  *  — EXPANDED: the count beside the label. The new-items chips stay
- *    compact control-radius counts; the two defect levels wear the
- *    COUNT-BADGE grammar (§2a.1): a stadium with the lane glyph at 12px
- *    + the count — the glyph keeps status from being color-only, so
- *    the two chips read apart without hue.
+ *    compact control-radius counts; the defect lanes are ONE stadium
+ *    badge (fix-a11y-floors-and-popovers, the owner's steer of
+ *    2026-12-07: "the title Defects is cutoff when I have 99+ ... just
+ *    two numbers with different colors"): the OPEN count first, a thin
+ *    divider (a gap in the badge's own ground), the SUGGESTED count
+ *    second, each in its lane's tinted pair, NO glyph. The order and the
+ *    divider are the non-colour cue ("status never colour alone"): the
+ *    first number is open, the second suggested; the link's accessible
+ *    name and the badge's title say it in words. A lane alone is one
+ *    number in the same stadium. The link's name also carries the badge's
+ *    SHOWN forms right behind the label (fix round, R1: the row's visible
+ *    text must be part of its accessible name, WCAG 2.5.3 — App.vue
+ *    renders "Defects 99+ 99+: 150 open defects, 1211 suggestions").
  *
  * Color law (DESIGN.md): intent tokens carry UI meaning — NEVER status
  * hues, EXCEPT the two defect levels, which carry the defect view's
@@ -30,33 +51,25 @@
  * inside the link); the chips carry a title for mouse users.
  */
 import { computed } from 'vue'
-import TorIcon from '@/components/ui/TorIcon.vue'
-import { DEFECT_STATE_GLYPH } from '@/lib/glyphs'
 import type { NavBadge } from '@/stores/navBadges'
 
 const props = defineProps<{
   badge: NavBadge
+  /** the SECOND defect lane when both are live (the shell mounts the
+   *  first lane's badge with its peer: one stadium, two numbers) */
+  peer?: NavBadge
   /** the mini rail renders the dot form */
   mini?: boolean
 }>()
 
-/** the lane glyph per defect level (§2c): Open = the defect-open
- *  circle, Suggestions = the dashed suggestion ring — through the one
- *  glyph table, never a literal icon name here */
-const LANE_GLYPH: Partial<Record<NavBadge['level'], string>> = {
-  'defect-open': DEFECT_STATE_GLYPH.known.icon,
-  'defect-suggested': DEFECT_STATE_GLYPH.queue.icon,
-}
+/** the chip's shown text — badgeText above (one capping rule, the
+ *  link's name reads the same forms) */
+const textOf = badgeText
 
-/** the chip caps at two glyphs (4 digits would crowd the row); the
- * storage percentages keep their % through the cap (Opus I3) */
-const text = computed(() => {
-  const pct = props.badge.level === 'warning' || props.badge.level === 'error'
-  if (props.badge.count > 99) return pct ? '99%+' : '99+'
-  return pct ? `${props.badge.count}%` : String(props.badge.count)
-})
-
-const glyph = computed(() => LANE_GLYPH[props.badge.level])
+/** a defect lane renders as the ONE stadium: the badge, then its peer */
+const isDefect = computed(() => props.badge.level === 'defect-open' || props.badge.level === 'defect-suggested')
+const lanes = computed(() => (props.peer ? [props.badge, props.peer] : [props.badge]))
+const title = computed(() => lanes.value.map((b) => b.aria).join(', '))
 </script>
 
 <template>
@@ -70,20 +83,36 @@ const glyph = computed(() => LANE_GLYPH[props.badge.level])
     data-testid="nav-badge-dot"
   />
   <span
+    v-else-if="isDefect"
+    class="nav-badge-chip defect-badge"
+    :title="title"
+    aria-hidden="true"
+    data-testid="nav-badge-chip"
+  >
+    <!-- THE INTER-NUMBER SPACE (fix round 2, R2-F1): one whitespace text
+         node between the two numbers, or axe reads the row as "Defects
+         312" at 3/12 (the digits glue: the v-for's spans are adjacent in
+         the DOM) and the mismatch survives every UNCAPPED two-lane pair —
+         only 99+/99+ splits its own tokens on the plus signs. A
+         whitespace-only flex item does not render: no geometry moves
+         (the review measured the chip at the same px before/after). -->
+    <template
+      v-for="(b, i) in lanes"
+      :key="b.level"
+    >{{ i > 0 ? ' ' : '' }}<span
+      class="nav-badge-num"
+      :class="b.level"
+      :data-testid="`nav-badge-${b.level}`"
+    >{{ textOf(b) }}</span></template>
+  </span>
+  <span
     v-else
     class="nav-badge-chip"
     :class="badge.level"
     :title="badge.aria"
     aria-hidden="true"
     data-testid="nav-badge-chip"
-  >
-    <TorIcon
-      v-if="glyph"
-      class="nav-badge-glyph"
-      :name="glyph"
-      :size="12"
-    />{{ text }}
-  </span>
+  >{{ textOf(badge) }}</span>
 </template>
 
 <style scoped>
@@ -155,30 +184,55 @@ const glyph = computed(() => LANE_GLYPH[props.badge.level])
   background: var(--color-intent-danger-bg-subtle);
   color: var(--color-intent-danger-text);
 }
-/* the defect lanes: the COUNT-BADGE grammar (§2a.1/§2c) — a stadium
- * (the defect view's own badge shape; the shape keeps "new since your
- * visit" teal control-radius chips apart from "state of the world"
- * status-tone stadiums) holding the lane glyph at 12px + 2px gap + the
- * count. The tinted pairs measure 5.40/5.18 light, 8.45/10.47 dark
- * (probe), AA both themes. */
-.nav-badge-chip.defect-open,
-.nav-badge-chip.defect-suggested {
+/* THE DEFECT BADGE (fix-a11y-floors-and-popovers; the owner's steer of
+ * 2026-12-07): ONE stadium holding two numbers, open then suggested, in
+ * the defect view's own lane colours (the owner's 2026-11-22 ruling), no
+ * glyph. Each number sits on its lane's tint; the divider is the 1px gap
+ * between them, the badge's own opaque ground showing through. Order and
+ * divider are the non-colour cue; the link's name and the title carry the
+ * words. The row never truncates its label for the badge (the badge is
+ * about 56px at 99+ and 99+, where the two glyph chips took about 88).
+ *
+ * THE DIVIDER (F2 fix round): the two numbers part by 2px of the badge's
+ * own ground — max(1px, calc(var(--tor-space-1) / 2)) — because ONE css
+ * pixel straddles two device pixels whenever the row's fractional text
+ * widths land the gap off-grid: at deviceScaleFactor 1 the seam read as
+ * two pills abutting (the UI review's F2 pixel scan found no pure ground
+ * pixel). Any 2px run contains a whole device pixel, so the ground always
+ * renders at least one full device pixel at 1x (a clean 4-device-px line
+ * at 2x); still the thin divider the ruling names — max() keeps the 1px
+ * floor should the space scale ever shrink.
+ *
+ * THE BADGE PAINTS ITS OWN GROUND (R9 / SHELL-2): each lane's fill is an
+ * 8%-16% TINT (the status -bg-subtle token, alpha), so the rail row under
+ * it used to show through; on the ACTIVE band (a 16% teal mix) the light
+ * pair read 4.45 (open) and 4.32 (suggested), under the 4.5 floor. The
+ * stadium lays the canvas token (opaque) under the tints (background-
+ * image layers over the ground's background-color), so the fill is the
+ * tint-over-canvas pair on EVERY surface: the rail's rest, hover and
+ * active row, the bottom bar's More sheet. Measured pairs (the contrast
+ * gate's own math, statusContrast.spec.ts): light 5.40 (open) / 5.18
+ * (suggested), dark 8.45 / 10.47, AA in both themes. The status TEXT
+ * tokens are Allure's dialect and stay unstepped. */
+.nav-badge-chip.defect-badge {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 0 6px;
+  align-items: stretch;
+  gap: max(1px, calc(var(--tor-space-1) / 2));
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
   border-radius: var(--tor-radius-pill);
+  background-color: var(--color-bg-canvas);
 }
-.nav-badge-chip.defect-open {
-  background: var(--color-status-failed-bg-subtle);
+.nav-badge-num {
+  padding: 0 6px;
+}
+.nav-badge-num.defect-open {
+  background-image: linear-gradient(var(--color-status-failed-bg-subtle), var(--color-status-failed-bg-subtle));
   color: var(--color-status-failed-text);
 }
-.nav-badge-chip.defect-suggested {
-  background: var(--color-status-unknown-bg-subtle);
+.nav-badge-num.defect-suggested {
+  background-image: linear-gradient(var(--color-status-unknown-bg-subtle), var(--color-status-unknown-bg-subtle));
   color: var(--color-status-unknown-text);
-}
-.nav-badge-glyph {
-  flex: none;
 }
 </style>

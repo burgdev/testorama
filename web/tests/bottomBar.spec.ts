@@ -139,7 +139,9 @@ describe('the bottom tab bar (D1: the compact primary nav)', () => {
     // aria-label carries the full meaning
     expect(bar.findAll('[data-testid="nav-badge-dot"]').length).toBe(1)
     const runs = bar.findAll('a.bar-tab').find((t) => t.text().includes('Test runs'))
-    expect(runs?.attributes('aria-label')).toBe('Test runs, 3 new test runs')
+    expect(runs?.attributes('aria-label')).toBe('Test runs 3: 3 new test runs')
+    // the hover tooltip stays words-only (fix round 2, R2-F2)
+    expect(runs?.attributes('title')).toBe('Test runs, 3 new test runs')
     w.unmount()
   })
 

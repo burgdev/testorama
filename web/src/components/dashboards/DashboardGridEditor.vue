@@ -358,7 +358,7 @@ const colW = computed(() => (wrapWidth.value > 0 ? (wrapWidth.value - (GRID_COLS
  *  overflow). Below EDIT_BAR_MIN there is no honest title left: the
  *  bar drops the title AND the grip (drag starts from the whole
  *  bar — drag-allow-from=".edit-bar" — so nothing is lost) and
- *  centers the actions; the gridcell's aria-label keeps the
+ *  centers the actions; the item group's aria-label keeps the
  *  identity for assistive tech. */
 const EDIT_BAR_MIN = 180
 function itemPixelWidth(item: { w: number }): number {
@@ -473,12 +473,13 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
           :min-w="minFor(draft.widgets.find(w => w.id === item.i)!.type).w"
           :min-h="minFor(draft.widgets.find(w => w.id === item.i)!.type).h"
           :class="{ selected: item.i === selectedId, pulse: item.i === pulseId }"
-          :aria-selected="item.i === selectedId ? 'true' : 'false'"
           drag-allow-from=".edit-bar"
           :resize-option="RESIZE_EDGES"
           tabindex="0"
-          role="gridcell"
-          :aria-label="`${draft.widgets.find(w => w.id === item.i)?.title || item.i} widget, column ${item.x + 1}, row ${item.y + 1}, size ${item.w} × ${item.h}`"
+          role="group"
+          aria-roledescription="widget"
+          :aria-current="item.i === selectedId ? 'true' : undefined"
+          :aria-label="`${draft.widgets.find(w => w.id === item.i)?.title || item.i}, column ${item.x + 1}, row ${item.y + 1}, size ${item.w} × ${item.h}`"
           :data-testid="`grid-item-${item.i}`"
           @click="clickSelect(item.i)"
           @keydown="onKeydown($event, item.i)"
@@ -698,7 +699,7 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
   cursor: grabbing;
 }
 /* the narrow-tile edit bar (finding 10): no honest title fits —
- * actions centered, identity rides the gridcell's aria-label */
+ * actions centered, identity rides the item group's aria-label */
 :deep(.vgl-item .edit-bar.narrow) {
   justify-content: center;
 }

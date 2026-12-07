@@ -1173,7 +1173,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             >
               <button
                 type="button"
-                class="rp-sbtn rp-sbtn-total"
+                class="rp-sbtn rp-sbtn-total tor-hit"
                 :class="{ on: !statusSet.size }"
                 :aria-pressed="!statusSet.size"
                 :title="`${(serverCounts?.total ?? total).toLocaleString()} test cases in this match set${anyFilterActive ? ' (under the active filters)' : ''}`"
@@ -1189,7 +1189,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                 v-for="s in STATUS_BUTTONS"
                 :key="s.key"
                 type="button"
-                class="rp-sbtn"
+                class="rp-sbtn tor-hit"
                 :class="[s.key, { on: statusSet.has(s.key) }]"
                 :aria-pressed="statusSet.has(s.key)"
                 :disabled="!statusCounts[s.key]"
@@ -2339,6 +2339,19 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
       linear-gradient(to left, transparent 0, #fff 20px);
     mask-composite: intersect;
     -webkit-mask-composite: source-in;
+  }
+}
+/* THE COARSE FLOOR (fix-a11y-floors-and-popovers, design 5): the status
+ * chips (.rp-sbtn, 26px) wear the shared .tor-hit inset (base.css: a 44px
+ * band on a coarse pointer, no visual height), and the row — a sideways
+ * SCROLLER (TorStatusCounts' overflow-x) that clips its children's
+ * inset — owns the 9px reach as padding under the coarse rule, cancelled
+ * by a negative margin (the quick strip's own technique above; the
+ * report's status row carries the same rule). No layout change. */
+@media (pointer: coarse) {
+  .rp-statusrow {
+    padding-block: 9px;
+    margin-block: -9px;
   }
 }
 </style>

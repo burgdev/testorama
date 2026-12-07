@@ -530,6 +530,35 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     expect(runLaw('L37', waived).map((h) => h.file)).toEqual(['web/src/fixture/short.vue'])
   })
 
+  it('L38: one popover engine — a <NPopover or <n-popover tag in a .vue file under web/src outside components/ui/ flags, one per tag, by file and line (a raw popover under components/dashboards/ named; the same tag under components/ui/ clean; a .ts file, a commented-out tag and a <NPopoverBody-shaped name pass)', () => {
+    const files = new Map<string, string>([
+      ['web/src/components/dashboards/Board.vue', [
+        '<template>',
+        '  <NPopover',
+        '    v-model:show="open"',
+        '    trigger="click"',
+        '  >',
+        '    <n-popover :show="other" />',
+        '  </NPopover>',
+        '  <!-- <NPopover trigger="hover" /> a commented-out popover is not a tag -->',
+        '  <NPopoverBodyLike />',
+        '</template>',
+      ].join('\n')],
+      ['web/src/components/ui/TorPopover.vue', '<template>\n  <NPopover :show="open" raw />\n</template>'],
+      ['web/src/lib/popovers.ts', "export const tag = '<NPopover'"],
+    ])
+    const hits = runLaw('L38', files)
+    expect(hits.map((h) => `${h.file}:${h.line}`)).toEqual([
+      'web/src/components/dashboards/Board.vue:2',
+      'web/src/components/dashboards/Board.vue:6',
+    ])
+    expect(hits[0]!.text).toContain('<NPopover')
+    expect(hits[0]!.text).toContain('one popover engine')
+    expect(runLaw('L38', files).filter((h) => h.file !== 'web/src/components/dashboards/Board.vue')).toEqual([])
+    // the closing tag and a longer component name never match
+    expect(runLaw('L38', pair('<template>\n  <div>\n    <NPopover />\n  </div>\n</NPopover>\n</template>', '<template>\n  <NPopoverBody />\n</template>')).length).toBe(1)
+  })
+
   it('THE WAIVER: a reasoned inline marker counts, never lists; a short reason does not count', () => {
     const files = new Map<string, string>([
       // same-line waiver with a real reason (>=12 chars after the colon)
@@ -593,9 +622,9 @@ describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed 
     runLaw(law, files, true, ctx).map((h) => `${h.file}:${h.line} ${h.text}`)
   const both = (inView: string, inZone: string): Files => new Map([[VIEW, sfc(inView)], [ZONE, sfc(inZone)]])
 
-  it('the registries: ANATOMY_LAW_IDS is L26 to L36 beside a LAW_IDS that is L1 to L25 and L37 (the filled primary\'s ring sits in the ratchet loop, numbered after the anatomy), and every anatomy id has a scan', () => {
+  it('the registries: ANATOMY_LAW_IDS is L26 to L36 beside a LAW_IDS that is L1 to L25, L37 (the filled primary\'s ring) and L38 (the one popover engine) — both in the ratchet loop, numbered after the anatomy — and every anatomy id has a scan', () => {
     expect(ANATOMY_LAW_IDS).toEqual(['L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36'])
-    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37'])
+    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37', 'L38'])
     expect(LAW_IDS.filter((l) => ANATOMY_LAW_IDS.includes(l as AnatomyLawId))).toEqual([])
     for (const law of ANATOMY_LAW_IDS) {
       expect(() => runLaw(law, new Map(), true, anatomyOf([])), law).not.toThrow()

@@ -579,13 +579,16 @@ describe('the review round — scope ownership under change', () => {
     w.unmount()
 
     // focusout: focus moves from the filter input to an element OUTSIDE
-    // (the S6 fix round RESTORED the relay — a component-scoped
-    // @focusout on the panel, never a document listener)
+    // (the ENGINE owns it since fix-a11y-floors-and-popovers — TorPopover's
+    // K6 on the panel element, never a document listener; the component's
+    // own relay is retired). The close rides the engine's 120ms exit fade
+    // before the content unmounts, like every stack close
     const outside = document.createElement('button')
     document.body.appendChild(outside)
     const w2 = await mountSwitcher()
     const input = bodyFind('[data-testid="run-switcher-filter"]')!
     await input.trigger('focusout', { relatedTarget: outside })
+    await fadeSettled()
     expect(bodyHas('[data-testid="run-switcher-pop"]')).toBe(false)
     // focus landing on the TRIGGER does not double-close (its click owns the toggle)
     const w3 = await mountSwitcher()

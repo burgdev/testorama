@@ -3416,7 +3416,7 @@ const durationText = computed(() => {
               <button
                 v-if="shellPresent && zen.capable"
                 type="button"
-                class="rp-iconbtn"
+                class="rp-iconbtn tor-hit"
                 data-testid="report-zen"
                 :class="{ on: zenOn }"
                 :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
@@ -3446,7 +3446,7 @@ const durationText = computed(() => {
                   <button
                     v-bind="tp"
                     type="button"
-                    class="rp-iconbtn"
+                    class="rp-iconbtn tor-hit"
                     data-testid="report-menu"
                     aria-label="Report menu"
                     title="More actions"
@@ -4111,6 +4111,7 @@ const durationText = computed(() => {
               :offer-flat="true"
               :fold-head-compact="true"
               :order="orderKey"
+              :selected-result-id="selected?.id ?? ''"
               flow
               @select="(node: TreeNode | null) => {
                 if (node?.type === 'result' && node.result) selectResult(node.result)
@@ -5222,6 +5223,18 @@ const durationText = computed(() => {
   .rp-head-nav,
   .rp-head-actions {
     gap: var(--tor-space-1);
+  }
+}
+/** THE COARSE FLOOR (fix-a11y-floors-and-popovers, design 5): the
+ *  shared `.tor-hit` inset (base.css) gives a compact control a 44px
+ *  tall hit area on a coarse pointer without a pixel of visual height.
+ *  The head's two icon-only verbs (Zen, the Report
+ *  menu) stand 44 WIDE as well (R8: the hit pseudo is as wide as the
+ *  control, and a 30px icon button is 30 wide on a phone — TorToolbarMore's
+ *  rule); their visual box keeps its height. */
+@media (pointer: coarse) {
+  .rp-head-actions .rp-iconbtn {
+    min-width: 44px;
   }
 }
 /* fix-link-mode-default: the executor's self-hosted report chip —
@@ -6453,6 +6466,25 @@ const durationText = computed(() => {
     -webkit-mask-composite: source-in;
   }
 }
+
+/** THE COARSE FLOOR (fix-a11y-floors-and-popovers, design 5): the
+ *  shared `.tor-hit` inset (base.css) gives a compact control a 44px
+ *  tall hit area on a coarse pointer without a pixel of visual height.
+ *  The
+ *  status chips (.rp-sbtn, 26px) wear .tor-hit, but the row is a
+ *  sideways SCROLLER (TorStatusCounts' overflow-x), and a scroller clips
+ *  its children's inset at its padding box: the row owns the 9px reach
+ *  as padding under the coarse rule, cancelled by a negative margin (the
+ *  quick strip's own technique — no layout change; Cases' row carries
+ *  the same rule). The scroller keeps its mask fades; the chips keep
+ *  their box. */
+@media (pointer: coarse) {
+  .rp-statusrow {
+    padding-block: 9px;
+    margin-block: -9px;
+  }
+}
+
 /* [V3-0 follow-up] the .rp-sbtn/.rp-badge family (the status filter
  * chips + their filled count badges, every variant) moved VERBATIM
  * into ../styles/detail-chrome.css (the shared list-pane chrome). */

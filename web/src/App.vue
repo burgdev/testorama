@@ -22,6 +22,7 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import IdentityCluster from '@/components/nav/IdentityCluster.vue'
 import ToastStack from '@/components/ToastStack.vue'
 import NavBadge from '@/components/nav/NavBadge.vue'
+import { badgeText } from '@/components/nav/NavBadge.vue'
 import NavInfoItem from '@/components/nav/NavInfoItem.vue'
 import SpaceGlyph from '@/components/nav/SpaceGlyph.vue'
 import BottomBar from '@/components/nav/BottomBar.vue'
@@ -496,6 +497,7 @@ function toBottomTab(item: (typeof NAV_ITEMS)[number]): BottomTab {
     href: navTarget(item),
     active: isNavActive(item),
     aria: navAriaLabel(item),
+    title: navTitle(item),
     badges: badges.badgesFor(item.name),
   }
 }
@@ -508,14 +510,41 @@ const bottomMoreTabs = computed<BottomTab[]>(() => [
   ...tailNavItems.value,
 ].map(toBottomTab))
 
-/** the accessible name of one nav item: label + every badge's
- *  meaning — the DOT (mini) and the count chips (expanded) are
- *  aria-hidden, so the LINK carries the full sense. ONE form at every
- *  count (fix round, the opus review P2-3): comma-joined always —
- *  "Test runs, 3 new test runs"; the defect rail joins BOTH lanes:
- *  "Defects, 1 open defect, 1211 suggestions" — fix-defect-icon-system
- *  §2c) */
+/** the accessible name of one nav item: label + every badge's shown
+ *  form, then every badge's meaning — the DOT (mini) and the chips
+ *  (expanded) are aria-hidden, so the LINK carries the full sense. ONE
+ *  form at every count (fix round, the opus review P2-3); the defect
+ *  rail joins BOTH lanes.
+ *
+ *  THE SHOWN FORMS RIDE RIGHT BEHIND THE LABEL (fix round, R1 — the
+ *  live serious `label-content-name-mismatch` on the Defects item,
+ *  WCAG 2.5.3): axe reads the row's visible text — the label and the
+ *  chip's digits, glued by the DOM into e.g. "Defects99+99+" — and
+ *  requires those words INSIDE the accessible name, contiguously. The
+ *  old words-only name ("Defects, 150 open defects, 1211 suggestions")
+ *  splits them (tokens defects/99/99 vs defects/150/open/…), and no
+ *  words-only form can ever contain the glued token, so the row also
+ *  renders ONE plain space between the label and the badge cluster (a
+ *  whitespace-only flex item never renders; see the template). The name
+ *  is therefore: label, then the shown (capped) numbers, then the
+ *  counts in words — "Defects 99+ 99+: 150 open defects, 1211
+ *  suggestions" — which contains the visible text exactly and keeps
+ *  the full meaning. The badge's shown text is badgeText (NavBadge.vue):
+ *  ONE capping rule, two readers. */
 function navAriaLabel(item: { name: string; label: string }): string {
+  const list = badges.badgesFor(item.name)
+  if (list.length === 0) return item.label
+  const shown = list.map((b) => badgeText(b)).join(' ')
+  const words = list.map((b) => b.aria).join(', ')
+  return `${item.label} ${shown}: ${words}`
+}
+
+/** the link's HOVER TOOLTIP (fix round 2, R2-F2): the WORDS ONLY — a
+ *  mouse user hovering the label already sees the numbers on screen;
+ *  repeating the shown forms (the screen-reader string) is noise there.
+ *  The accessible name keeps them (2.5.3 needs the visible text inside
+ *  it); the tooltip is for humans. */
+function navTitle(item: { name: string; label: string }): string {
   const list = badges.badgesFor(item.name)
   if (list.length === 0) return item.label
   return `${item.label}, ${list.map((b) => b.aria).join(', ')}`
@@ -934,7 +963,7 @@ async function onUserMenu(key: string | number) {
               :class="isNavActive(item) ? 'active' : undefined"
               :aria-current="isNavActive(item) ? 'page' : undefined"
               :aria-label="navAriaLabel(item)"
-              :title="navAriaLabel(item)"
+              :title="navTitle(item)"
             >
               <span class="nav-icon">
                 <TorIcon
@@ -952,18 +981,28 @@ async function onUserMenu(key: string | number) {
                   mini
                 />
               </span>
-              <span class="nav-label">{{ item.label }}</span>
+              <span class="nav-label">{{ item.label }}</span>{{ ' ' }}<!-- THE
+                   VISIBLE-TEXT SPACE (fix round, R1): the interpolation
+                   above is one plain space text node between the label
+                   and the chips, so the row's visible text tokenizes
+                   "Defects 99 99" instead of the glued "Defects99+99+"
+                   axe could never match against any name; a
+                   whitespace-only flex item renders nothing, so no
+                   geometry moves -->
               <!-- the chips at the LABEL'S side (G6: count beside the
                    label, following it in the left-reading flow; the
-                   defect rail's two stadiums share a 4px-gap cluster) -->
+                   defect rail's two lanes are one stadium badge) -->
               <span
                 v-if="!railMini && badges.badgesFor(item.name).length"
                 class="nav-badges"
               >
+                <!-- ONE badge per item: the Defects item's two lanes
+                     are one stadium (the first lane + its peer) -->
                 <NavBadge
-                  v-for="(b, i) in badges.badgesFor(item.name)"
-                  :key="`${b.level}-${i}`"
+                  v-for="b in badges.badgesFor(item.name).slice(0, 1)"
+                  :key="b.level"
                   :badge="b"
+                  :peer="badges.badgesFor(item.name)[1]"
                 />
               </span>
             </router-link>
@@ -988,7 +1027,7 @@ async function onUserMenu(key: string | number) {
               :class="isNavActive(item) ? 'active' : undefined"
               :aria-current="isNavActive(item) ? 'page' : undefined"
               :aria-label="navAriaLabel(item)"
-              :title="navAriaLabel(item)"
+              :title="navTitle(item)"
             >
               <span class="nav-icon">
                 <TorIcon
@@ -1002,15 +1041,17 @@ async function onUserMenu(key: string | number) {
                   mini
                 />
               </span>
-              <span class="nav-label">{{ item.label }}</span>
-              <span
+              <span class="nav-label">{{ item.label }}</span>{{ ' ' }}<span
                 v-if="!railMini && badges.badgesFor(item.name).length"
                 class="nav-badges"
               >
+                <!-- ONE badge per item: the Defects item's two lanes
+                     are one stadium (the first lane + its peer) -->
                 <NavBadge
-                  v-for="(b, i) in badges.badgesFor(item.name)"
-                  :key="`${b.level}-${i}`"
+                  v-for="b in badges.badgesFor(item.name).slice(0, 1)"
+                  :key="b.level"
                   :badge="b"
+                  :peer="badges.badgesFor(item.name)[1]"
                 />
               </span>
             </router-link>
@@ -1030,7 +1071,7 @@ async function onUserMenu(key: string | number) {
           aria-label="Breadcrumb"
         >
           <router-link
-            class="crumb root"
+            class="crumb root tor-hit"
             to="/projects"
             title="All projects"
             :aria-label="compact ? 'All projects' : undefined"
@@ -1659,6 +1700,18 @@ async function onUserMenu(key: string | number) {
 .crumb.root:hover {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
+}
+/** THE COARSE FLOOR (fix-a11y-floors-and-popovers, design 5): the
+ *  shared `.tor-hit` inset (base.css) gives a compact control a 44px
+ *  tall hit area on a coarse pointer without a pixel of visual height.
+ *  At the compact tier the root folds to its icon (30×20) and, icon-only,
+ *  stands 44 WIDE as well on a coarse pointer (R8); with its label it
+ *  keeps its own width. */
+@media (pointer: coarse) and (max-width: 640px) {
+  .crumb.root {
+    min-width: 44px;
+    justify-content: center;
+  }
 }
 .crumb-sep {
   color: var(--color-text-muted);

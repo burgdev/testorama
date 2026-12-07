@@ -42,10 +42,19 @@
  * The bar collapses to a single + Filter control when the board
  * declares nothing and nothing ad-hoc is applied (§4.1). In edit mode
  * (editable) the ad-hoc popover offers Pin to dashboard.
+ *
+ * THE THREE POPOVERS RIDE TorPopover (law L38,
+ * fix-a11y-floors-and-popovers): a variable's values (a dialog named
+ * "Values for <variable>", its values loading when it opens), the ad hoc
+ * filter ("Add a filter") and the time range ("Time range"). Through the
+ * primitive each answers the keyboard as every popover does (Escape
+ * returns to the trigger, Tab in and out, focus leaving closes) and the
+ * siblings-replace rule holds for the keyboard too (one of the bar's
+ * popovers at a time: `openVar` names the one open variable). The
+ * panels' surface is `.tor-pop`'s.
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NPopover } from 'naive-ui'
 import { api } from '@/api/client'
 import { usePref } from '@/stores/prefs'
 import { chartFormKey, clearBoardForms, storedChartForm, viewMark } from '@/lib/chartForms'
@@ -61,6 +70,7 @@ import { fromRsqlChains, isChip, toRsqlChains, tokenToRsql } from '@/lib/rsql'
 import type { DashboardDoc, FacetValue } from '@/api/types'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorFilterBar from '@/components/ui/TorFilterBar.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
@@ -178,6 +188,13 @@ const pinnedChips = computed<PinnedChip[]>(() => {
 // ── quick filters (§4.1): dropdown chips fed by the facets query ───────
 
 const openVar = ref<string | null>(null)
+/** the variable popover's v-model (one per var; the bar holds one open):
+ *  opening names the variable and loads its values (the facets query),
+ *  closing clears the name */
+function setVarOpen(key: string, open: boolean) {
+  openVar.value = open ? key : null
+  if (open) void loadVarValues(key)
+}
 const varValues = ref<Record<string, FacetValue[]>>({})
 const varLoading = ref<Record<string, boolean>>({})
 const varError = ref<Record<string, string>>({})
@@ -363,16 +380,18 @@ const timeSummary = computed(() => {
         </span>
 
         <!-- quick-filter dropdown chips (≤ 6, values from the facets query) -->
-        <NPopover
+        <TorPopover
           v-for="v in vars"
           :key="v.key"
-          trigger="click"
+          :open="openVar === v.key"
+          kind="dialog"
+          :label="`Values for ${varLabel(v)}`"
           placement="bottom-start"
-          :show-arrow="false"
-          @update:show="(open: boolean) => { if (open) { openVar = v.key; loadVarValues(v.key) } }"
+          @update:open="(open: boolean) => setVarOpen(v.key, open)"
         >
-          <template #trigger>
+          <template #trigger="{ props }">
             <button
+              v-bind="props"
               class="chip qvar"
               :class="{ active: (selection.vars[v.key] ?? []).length > 0 }"
               type="button"
@@ -464,7 +483,7 @@ const timeSummary = computed(() => {
               </li>
             </ul>
           </div>
-        </NPopover>
+        </TorPopover>
 
         <!-- quick favorite chips (fix-filter-unification §4.1): inside the
          row, behind a hairline divider, BEFORE + Filter — one filter row
@@ -488,15 +507,16 @@ const timeSummary = computed(() => {
         </template>
 
         <!-- + Filter: the ad-hoc TorFilter popover (block layout, ?filter=) -->
-        <NPopover
-          v-model:show="adhocOpen"
-          trigger="click"
+        <TorPopover
+          v-model:open="adhocOpen"
+          kind="dialog"
+          label="Add a filter"
           placement="bottom-start"
-          :show-arrow="false"
         >
-          <template #trigger>
+          <template #trigger="{ props }">
             <button
-              class="chip add"
+              v-bind="props"
+              class="chip add tor-hit"
               type="button"
               :class="{ active: !!selection.adhoc }"
               data-testid="filter-adhoc-trigger"
@@ -542,21 +562,22 @@ const timeSummary = computed(() => {
               </button>
             </div>
           </div>
-        </NPopover>
+        </TorPopover>
 
         <span class="spacer" />
 
         <!-- the time-range picker (dashboard-wide, ?from/&to) — hidden in
          the collapsed state (§4.1: nothing declared = only + Filter) -->
-        <NPopover
+        <TorPopover
           v-if="hasContent"
-          v-model:show="timeOpen"
-          trigger="click"
+          v-model:open="timeOpen"
+          kind="dialog"
+          label="Time range"
           placement="bottom-end"
-          :show-arrow="false"
         >
-          <template #trigger>
+          <template #trigger="{ props }">
             <button
+              v-bind="props"
               class="chip time"
               :class="{ active: !!timeSummary }"
               type="button"
@@ -594,7 +615,7 @@ const timeSummary = computed(() => {
               >
             </div>
           </div>
-        </NPopover>
+        </TorPopover>
 
         <!-- Reset: only when the viewer deviated from the board's defaults -->
         <button

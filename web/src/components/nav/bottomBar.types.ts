@@ -21,8 +21,11 @@ export interface BottomTab {
   /** the resolved href (App.vue navTarget: project + space segments) */
   href: string
   active: boolean
-  /** the accessible name incl. the badge's meaning (navAriaLabel) */
+  /** the accessible name incl. the badge's shown forms (navAriaLabel) */
   aria: string
+  /** the hover tooltip: the WORDS ONLY (navTitle; fix round 2, R2-F2 —
+   *  the shown forms are already on screen, the tooltip is for humans) */
+  title: string
   /** 0..2 badges (fix-defect-icon-system §2c: the defect tab carries
    *  BOTH lane dots — open top-right, suggestions bottom-right) */
   badges?: NavBadgeModel[]

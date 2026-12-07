@@ -261,7 +261,7 @@ ground and holds the floor, no pin; the comment names the measured pairs.
 | `views/TestRunReportView.vue` (the selection clear, the head's controls, the status chips), `components/report/{ResultsTreeSidebar,TreeNodeRow,RunSwitcher,TracebackView,ResultErrorBlock}.vue` | this change |
 | `views/MilestonesView.vue`, `components/milestones/{MilestoneRowMenu,MilestoneCombobox}.vue` | this change |
 | `components/settings/ExportImportCard.vue` | this change |
-| `components/nav/NavBadge.vue`, `App.vue` (the crumb's root link only), `tests/statusContrast.spec.ts` | this change |
+| `components/nav/NavBadge.vue`, `components/nav/BottomBar.vue` (the badge mounts), `App.vue` (the crumb's root link and the badge mounts), `tests/statusContrast.spec.ts`, `tests/badgesAndNav.spec.ts` and `tests/bottomBar.spec.ts` (the badge pins) | this change (the fix round amended the row: the wave-5 badge mounts live in `BottomBar.vue` and `App.vue` too, and the name's pins ride the change) |
 | `components/dashboards/{DashboardTabs,DashboardFilterBar,WidgetPalette,DashboardNewPopover,DashboardGridEditor}.vue` | C3's BLOCKS, borrowed from C2 (`improve-dashboards-2`) and OWNED by C3 until it lands: the six popover blocks (the engine swap), the item's role attributes, the More and Filter triggers' hit areas; nothing else |
 | `views/CasesView.vue` | C3's BLOCK, borrowed from C1 (`unify-defects-runs-look`) and OWNED by C3 until it lands: the `.rp-sbtn` chips' coarse rule only |
 | `tests/visual/a11y.vis.ts`, one new coarse-floor cell, the sites' focused specs | this change |

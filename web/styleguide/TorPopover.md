@@ -10,6 +10,10 @@ hand-rolled popovers and `DefectTooltip`'s engine as the zones migrate.
 Any click-outside surface: entity cards, menus, pickers, info
 popovers. The entity card (S3) rides it.
 
+Never a raw Naive `NPopover` in a `.vue` file outside
+`components/ui/` (law L38): the primitive's keyboard contract reaches
+every popover through the one engine.
+
 ## When NOT to use it
 
 Dialogs with forms (`TorDialog`, S-N), URL-backed sheets
@@ -28,9 +32,10 @@ on Allure-owned report surfaces (the embedded viewer owns its own).
 | `width` | `number` | — | fixed panel width, clamped `min(W, 100vw - 16px)` (cards pass 340) |
 | `disabled` | `boolean` | `false` | the trigger does nothing |
 
-The trigger slot receives `{ props, open }` — `v-bind="props"` wires
-the identity, `aria-expanded`/`aria-haspopup`/`aria-controls` AND the
-mode's own event handlers. The default slot is the panel content.
+The trigger slot receives `{ props, open, pin }` — `v-bind="props"`
+wires the identity, `aria-expanded`/`aria-haspopup`/`aria-controls` AND
+the mode's own event handlers (`pin` pins and focuses from any open
+state). The default slot is the panel content.
 
 ## The contract (what the wrapper owns)
 
@@ -60,6 +65,31 @@ mode's own event handlers. The default slot is the panel content.
   changes reposition (the soft keyboard never closes your picker).
 - Menu/listbox arrow roving is NOT here — pickers keep their own
   roving and adopt only the open/close/outside/Esc core.
+
+## The keyboard contract
+
+Every popover is `ui/TorPopover` (law L38: no raw `NPopover` outside
+`components/ui/`), so every popover answers the keyboard one way. A
+pinned popover behaves, for Tab and Shift+Tab, as its trigger's next
+sibling (fix-a11y-floors-and-popovers, design 1):
+
+| | Clause | What happens |
+|---|---|---|
+| K1 | Escape | Closes the topmost layer and returns focus to the trigger, through the layer stack's one capture-phase listener. Never a local Escape handler (L15). |
+| K2 | Opening pinned (click, Enter, Space, the slot's `pin`) | Focus moves into the panel. |
+| K3 | Tab out of the end | Tab from the panel's last tabbable control (or a panel holding none, or a roving menu's item) closes the popover and lands on the first tabbable element after the trigger, inside the trigger's own layer; none found: the trigger. |
+| K4 | Shift+Tab out of the start | From the panel's first tabbable control, or from the panel, closes it and returns focus to the trigger. |
+| K5 | Tab from the trigger | While a `dialog` or `menu` is pinned open and its trigger holds focus, Tab enters the panel (its first tabbable control, else the panel). A `listbox` is exempt: a picker's field keeps focus while its list is open. Shift+Tab from the trigger is never intercepted. |
+| K6 | Focus leaving | Focus moving from the panel or the trigger to an element that is neither the trigger, nor the panel, nor this layer's container, nor a descendant layer's closes the popover, and focus stays where it went. Focus moving to nothing does not close it. |
+| K7 | `aria-modal` | A popover panel never carries it: a popover is non-modal. `TorDialog`, `TorFullscreen` and `TorSheet` carry `aria-modal="true"` on their dialog element. |
+
+Menus with a roving tabindex compose: Tab leaves the menu (the ARIA
+menu pattern). Nested popovers compose: Tab out of a child lands after
+the child's trigger, inside the parent's panel. A hover preview is
+outside the contract (it takes and gives no focus). A host that binds
+its own `@keydown` on the trigger (arrows, Enter) composes with K5: the
+engine's handlers ride the trigger and panel elements, never the slot
+props.
 
 ## Do / don't
 

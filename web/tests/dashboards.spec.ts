@@ -354,6 +354,84 @@ describe('DashboardsManage — the full list (the old DashboardsView, now the ma
   })
 })
 
+// ── fix-a11y-floors-and-popovers, design 2 + design 8: New dashboard's
+// popover rides TorPopover (law L38) — P9's second half. Its start-from
+// NSelect renders the option menu OUTSIDE the form (Naive's own
+// teleport): inside TorPopover that teleport lands in the popover's
+// BODY — the popover's layer container — so a pick there is neither an
+// outside pointerdown nor a focus leave, and the form stays open.
+// ──────────────────────────────────────────────────────────────────────
+describe('New dashboard\'s popover rides TorPopover (fix-a11y-floors-and-popovers, P9: the nested select)', () => {
+  // the select's virtual list calls scrollTo when its menu mounts
+  // (asynchronously), which jsdom lacks
+  const proto = Element.prototype as { scrollTo?: unknown }
+  let hadScrollTo: unknown
+  beforeEach(() => {
+    hadScrollTo = proto.scrollTo
+    proto.scrollTo = () => {}
+  })
+  afterEach(() => {
+    if (hadScrollTo) proto.scrollTo = hadScrollTo
+    else delete proto.scrollTo
+  })
+  /** click the start-from selection and let the menu render */
+  async function openSelect(form: HTMLElement) {
+    const sel = form.querySelector<HTMLElement>('.n-base-selection')!
+    expect(sel).not.toBeNull()
+    sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    sel.click()
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+
+  it('P9: an option chosen in the nested start-from select leaves the popover OPEN and applies; the menu sits in the popover\'s layer container', async () => {
+    const auth = useAuthStore()
+    auth.$patch({
+      status: 'user',
+      profile: {
+        user: { id: 'u1', login: 'maint', display_name: 'Maint', is_admin: false },
+        projects: [{ project: 'demo', roles: ['maintainer'], scopes: ['read:*', 'project-settings:write'], bypasses_standing_filters: true }],
+      } as never,
+    })
+    apiMock.mockImplementation((p: string) => {
+      if (p.endsWith('/dashboards/templates'))
+        return Promise.resolve({ data: [{ key: 'nightly', name: 'Nightly', doc: { version: 1, name: 'Nightly', widgets: [] } }] })
+      return Promise.resolve({ data: [] })
+    })
+    const w = mount(DashboardsManage, { attachTo: document.body })
+    await flushPromises()
+    const trig = w.find('[data-testid="new-dashboard"]')
+    await trig.trigger('click')
+    await flushPromises()
+    const form = document.body.querySelector<HTMLElement>('[data-testid="new-dashboard-popover"]')!
+    expect(form).not.toBeNull()
+    const panel = form.closest<HTMLElement>('.tor-pop')!
+    expect(panel.getAttribute('role')).toBe('dialog')
+    expect(panel.getAttribute('aria-label')).toBe('New dashboard')
+    expect(trig.attributes('aria-expanded')).toBe('true')
+    // open the start-from select (Naive: a click on its selection)
+    await openSelect(form)
+    const opt = [...document.querySelectorAll<HTMLElement>('.n-base-select-option')].find((o) => o.textContent?.includes('Template: Nightly'))
+    expect(opt, 'the select\'s menu rendered its options').toBeTruthy()
+    // OUTSIDE the form element (Naive's teleport), INSIDE the popover's layer container
+    expect(form.contains(opt!)).toBe(false)
+    expect(panel.contains(opt!)).toBe(false)
+    expect(opt!.closest('[data-tor-layer]')).toBe(panel.closest('[data-tor-layer]'))
+    // the pick: a pointerdown on the menu, then the click — the popover must not read it as outside
+    opt!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    opt!.click()
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 170))
+    const popVm = w.findComponent(DashboardNewPopover).vm as unknown as { newForm: { start: string }; show: boolean }
+    expect(popVm.newForm.start, 'the choice applied').toBe('tpl:nightly')
+    expect(popVm.show, 'the popover stayed open').toBe(true)
+    expect(document.body.querySelector('[data-testid="new-dashboard-popover"]'), 'the form is still in the DOM').not.toBeNull()
+    expect(trig.attributes('aria-expanded')).toBe('true')
+    w.unmount()
+  })
+})
+
 // run-6 (widgetrenderer-stored-option-echarts-tooltip-html-injection):
 // the stored raw widget.option is author-controlled (project-settings:
 // write) and renders for EVERY viewer of a shared dashboard — it rides

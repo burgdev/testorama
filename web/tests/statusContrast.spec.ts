@@ -60,6 +60,9 @@ const detailChrome = readFileSync(join(webDir, 'src', 'styles', 'detail-chrome.c
 // TorStatusCount carries the filled capsule (CounterBar is the thin
 // wrapper); the ink gate follows the law
 const torStatusCount = readFileSync(join(webDir, 'src', 'components', 'ui', 'TorStatusCount.vue'), 'utf8')
+// the nav badge's defect-lane chips (fix-a11y-floors-and-popovers, R9):
+// the gate reads the badge rule for its opaque canvas ground
+const navBadge = readFileSync(join(webDir, 'src', 'components', 'nav', 'NavBadge.vue'), 'utf8')
 const runOverview = readFileSync(
   join(webDir, 'src', 'components', 'report', 'RunOverviewView.vue'),
   'utf8',
@@ -415,13 +418,51 @@ describe('the defect-lane nav badges (§2c): the ruled pairs clear AA, both them
     }
   })
 
-  it('the chips on the ACTIVE rail band (dark AA; light PINNED at its measured values — the master flag)', () => {
-    // --color-nav-item-bg-active is a teal/spring color-mix over the
-    // canvas — unmeasurable as written. Premultiplied interpolation
-    // with transparent yields the SAME color at reduced alpha, so the
-    // computed equivalent is the mix's own color at its own % over the
-    // canvas (verified: this math reproduces the change's probe on the
-    // real tokens — dark 6.96/8.31 here vs 6.95/8.40 measured).
+  it('P14 (fix-a11y-floors-and-popovers, R9 / SHELL-2): each lane chip paints its OWN opaque ground — the canvas token — under its tint; the gate reads the chip rule, then measures both lanes\' text over the tint-on-canvas pair, both themes, at or above 4.5, with no pin under that floor', () => {
+    // THE CHIP RULE (NavBadge.vue): the shared lane block lays the ground,
+    // each lane block lays its tint as a background-image layer over it
+    const blockOf = (selectorRe: RegExp): string => {
+      const m = new RegExp(`${selectorRe.source}\\s*\\{([^{}]*)\\}`).exec(navBadge)
+      return m?.[1] ?? ''
+    }
+    const shared = blockOf(/\.nav-badge-chip\.defect-badge/)
+    expect(shared, 'the defect badge lays the opaque canvas ground (background-color)').toMatch(/background-color:\s*var\(--color-bg-canvas\)/)
+    expect(shared, 'the ground is the only background of the badge: no number repaints it').not.toMatch(/(?<!-)background\s*:/)
+    const LANES = [
+      ['defect-open', 'failed'],
+      ['defect-suggested', 'unknown'],
+    ] as const
+    for (const [lane, tone] of LANES) {
+      // the lane's OWN number block
+      const body = blockOf(new RegExp(`\\.nav-badge-num\\.${lane}`))
+      expect(body, `${lane}: the tint rides a background-image layer over the ground`).toMatch(
+        new RegExp(`background-image:\\s*linear-gradient\\(var\\(--color-status-${tone}-bg-subtle\\), \\s*var\\(--color-status-${tone}-bg-subtle\\)\\)`),
+      )
+      expect(body, `${lane}: the number sets no background of its own (the ground shows through)`).not.toMatch(/(?<!-)background\s*:/)
+      expect(body, `${lane}: the status text token is unstepped (Allure's dialect)`).toMatch(new RegExp(`color:\\s*var\\(--color-status-${tone}-text\\)`))
+    }
+    // THE MEASURE: ink over the tint composited on the canvas, both lanes,
+    // both themes — the pair the chip now shows on EVERY surface
+    for (const theme of ['light', 'dark'] as const) {
+      const canvas = resolve('--color-bg-canvas', theme)
+      for (const [lane, tone] of LANES) {
+        const ink = resolve(`--color-status-${tone}-text`, theme)
+        const fill = resolve(`--color-status-${tone}-bg-subtle`, theme)
+        const ratio = measurePair(ink, fill, canvas)
+        expect(ratio, `${theme}/${lane} on its own ground — unmeasurable (B2R2-01)`).not.toBeNull()
+        expect(ratio!, `${theme}/${lane} chip pair on its own ground`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    // WHY THE GROUND: the same ink over the tint composited straight on
+    // the ACTIVE RAIL BAND (today's chip before the change — its ground
+    // gone) is the pair that measured under the light floor (4.45 / 4.32
+    // by this math; the retired pins read 4.47 / 4.33). The band is a
+    // color-mix over the canvas, written as a mix with transparent:
+    // premultiplied interpolation yields the SAME color at reduced
+    // alpha, so the computed equivalent is the mix's color at its own %
+    // over the canvas. With the ground, the chip's fill no longer
+    // depends on the band at all: the pair measured over the band equals
+    // the pair measured over the canvas, to the digit.
     const bandOf = (theme: Theme): string | null => {
       const raw = resolve('--color-nav-item-bg-active', theme)
       const mix = raw.match(/var\((--[a-zA-Z0-9-]+)\)\s+([\d.]+)%/)
@@ -433,36 +474,25 @@ describe('the defect-lane nav badges (§2c): the ruled pairs clear AA, both them
       if (!band) return null
       return `rgb(${band.map((v) => Math.round(v)).join(', ')})`
     }
-    // LIGHT ON THE BAND, PINNED EXACTLY (the one gap the ruling's probe
-    // did not measure — it measured dark only): the chips read 4.47
-    // (open) / 4.34 (suggested) on the light active band, a hair under
-    // the 4.5 content floor. The status TEXT tokens are the Allure
-    // dialect's own (shared, never stepped for chrome), so the fix is a
-    // master ruling, not a silent token change: an opaque chip fill, a
-    // lighter band mix, or a conscious trade recorded in the change's
-    // DESIGN. The pin keeps the fact testable; loosen it and AA drifts
-    // silently. (Dark clears with margin: 6.96 / 8.31.)
-    const LIGHT_BAND_PINS: Record<string, number> = { 'defect-open': 4.47, 'defect-suggested': 4.33 }
     for (const theme of ['light', 'dark'] as const) {
       const band = bandOf(theme)
       expect(band, `${theme}: the band equivalent computed (the mix % parsed from the token)`).toBeTruthy()
-      for (const [lane, tone] of [
-        ['defect-open', 'failed'],
-        ['defect-suggested', 'unknown'],
-      ] as const) {
+      const canvas = resolve('--color-bg-canvas', theme)
+      for (const [lane, tone] of LANES) {
         const ink = resolve(`--color-status-${tone}-text`, theme)
         const fill = resolve(`--color-status-${tone}-bg-subtle`, theme)
-        const ratio = measurePair(ink, fill, band!)
-        expect(ratio, `${theme}/${lane} on the active band — unmeasurable`).not.toBeNull()
-        if (theme === 'light') {
-          expect(ratio!, `${theme}/${lane} pinned (drift = re-measure and re-pin, never delete)`).toBeCloseTo(
-            LIGHT_BAND_PINS[lane]!,
-            1,
-          )
-          expect(ratio!).toBeGreaterThan(4) // the graphical floor holds even here
-        } else {
-          expect(ratio!, `${theme}/${lane} chip on the active band`).toBeGreaterThanOrEqual(4.5)
-        }
+        const grounded = composite(parseCssColor(fill)!, parseCssColor(canvas)!) // the chip's own ground under the tint
+        expect(grounded, `${theme}/${lane}: the grounded fill is opaque`).not.toBeNull()
+        expect(grounded![3]).toBe(1)
+        const onCanvas = measurePair(ink, `rgb(${grounded!.slice(0, 3).join(', ')})`, canvas)
+        const onBand = measurePair(ink, `rgb(${grounded!.slice(0, 3).join(', ')})`, band!)
+        expect(onCanvas).not.toBeNull()
+        expect(onBand, `${theme}/${lane}: with the ground the band changes nothing`).toBe(onCanvas)
+        // and the ground is what the light band needed: WITHOUT it the
+        // light pair sat under the floor (the retired pins: 4.47 / 4.33)
+        const bare = measurePair(ink, fill, band!)
+        expect(bare).not.toBeNull()
+        if (theme === 'light') expect(bare!, `${theme}/${lane} bare on the band — the fact the ground fixes`).toBeLessThan(4.5)
       }
     }
   })
