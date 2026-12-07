@@ -11223,3 +11223,35 @@ C1, C2. The tree clean and pushed; load 1.9 and falling; the demo 200;
 the inhibitor held. NOTHING CAN RUN until Claude's window resets at
 15:10 (a one-shot wake at 15:13 resumes C1, C3 and C4's round on
 sonnet); GLM's at 17:07.
+
+## C4's fix round in its clone; its re-check waits for the window (11:31 by the clock, 2026-12-07)
+
+`fix-styleguide-390-frame` fix round (the same implementer 3f2073b0, one
+round for both reviews): `fe422ba5` over 59d5a350 (StyleguideView.vue,
+styleguide.vis.ts, the change's design, proposal and design-system delta).
+THE PROBE (the UI reviewer's own, against the lane's server): BEFORE 11 of
+36 Tab stops partly hidden; AFTER 0 of 36, with and without reduced
+motion; ITS RED: the `focusin` reveal dropped: P5 red naming the stops
+(11 of 36). THE PIN P5: a Tab walk onto every rail button (the count from
+the DOM, the order asserted against the testids), each focused button
+whole inside the strip within 1 px, once per 390 pass before its first
+shot. THE HEAD AT 390 (P1-2): before 107 px (the eyebrow on two lines, the
+note in a 41 px column over five lines, every toggle's label broken inside
+its pill); after 93 px (the eyebrow and the note one line each, three
+whole labels right-aligned): three rules in the compact block. THE FOLDS:
+F1 `COMPACT_MAX` from `@/lib/viewport` (the house shape kept: the guard,
+`revealInStrip`, both callers); F2 the header sentence. THE SPEC IN THE
+CLONE: D1's focus sentence, the Non-Goal lifted, D7 (the head: its basis,
+rules and pin), D4's P5 and P6 (the lane's own addition, so the head's
+scenario has an acceptance: each toggle's label on one line, the note on
+its own line: ITS RED: the head's rules deleted: 2 of 3 labels break):
+THE MASTER KEEPS P6; two scenarios (\"A keyboard-focused button is seen
+whole\", \"The head fits the compact tier\"); the proposal's items. GATES:
+`dev visual` after journey-clean on its own server: the four styleguide
+cells green with P1 to P6, no snapshot written, the 26 390 byte-identical
+to the re-take; 23 passed and the pre-existing perf probe red; the spec
+files 5, 97 and 47 green; the ds-nav journeys 13 of 13; `dev lint` 0; web
+lint 0. THE MASTER'S FOLD AT LANDING: D4's P2 mutant cell. OWED at 15:10:
+the combined re-check (sonnet code, opus UI: the reviewer's condition for
+APPROVAL was the probe at 0 of 36 with nothing else moved), then the
+LANDING (C4 leads the wave's order). FOUR CHANGES IN FLIGHT.
