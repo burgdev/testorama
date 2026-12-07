@@ -13741,3 +13741,52 @@ the floors journey's `hitBox` read the x at 39 and the pick at 42 where
 this review's edge taps read 44: the 44 px box (R2) settles both. FIVE
 LANES: C1's fix round 2, the label-leaf pre-review, the fix-forward's
 implementation, C2's two pre-reviews.
+
+## The label-leaf fix round's pre-review: FIX-FIRST on one medium, a false pass on Postgres (22:22 by the clock, 2026-12-07)
+
+`fix-label-leaf-expansion` FIX ROUND 1 PRE-REVIEW (GLM-5.4: the routine
+tier, an early catch; the record
+`_work/briefs/review-fix-label-leaf-expansion.fixround-glm54.md`; its own
+clone at e762ace8): FIX-FIRST: 1 MEDIUM, 0 high, 0 critical, 2
+verbatim-trivial folds, 5 notes. F1 (MEDIUM): THE ONCE-PROOF IS A FALSE
+PASS ON POSTGRES FOR THE BARE `IN`: Postgres pulls a top-level
+`l.id IN (SELECT ...)` up into a SEMI JOIN (never a `SubPlan`), so P10's
+Postgres assertion cannot match it; in the fixture's own plan
+(`EXPLAIN (ANALYZE)`, PG 17 and 15.20 alike): THE RESULTS SHAPE
+`testrun.label.env==linux` is a `Nested Loop Semi Join` whose inner is
+PARAMETERIZED ON THE OUTER ROW (`test_results tr ... loops=12`, `Index
+Cond: (testrun_id = r.testrun_id)`): PER RESULT ROW: the security review's
+S2 STILL PRESENT; the list shape a semi join with an unparameterized
+inner re-run per run (`label_values lv ... loops=8`): S1; only the four
+OR and NOT forms are a `hashed SubPlan` with `loops=1`. The re-correlated
+mutant reds the Postgres leg on 4 of 5 forms: `==linux` STAYS GREEN (the
+blind spot the mutant itself showed). THE FIX (verified on both engines
+by the reviewer): fence the valued part as `(NOT (l.id NOT IN (<sub>)))`
+(NULL-safe by D2's own argument: the planner law the `!=` form already
+rides): Postgres a `hashed SubPlan`, no semi join; SQLite a `LIST
+SUBQUERY`, uncorrelated; the rows identical; then the Postgres proof
+refuses `Semi Join` and requires `hashed SubPlan` over BOTH shapes. SOUND:
+the injection surface (constants plus counted placeholders; the scope
+ids, the kind and the values all bound; the argument order verified; a
+`(NULL)` guard for the empty scope); the scope (all three callers pass
+`sc.projectIDs()`; the saved-filter read rides `compileTestRunWhere` per
+request; empty only on a zero-member virtual read where `projectWhere`
+is `1 = 0`: the guard EXECUTED on both engines); S1 on SQLite closed by
+plan (a `LIST SUBQUERY` at statement level driving `label_values
+(project_id, kind, value)`; every join indexed both ends: NO missing
+index; the omitted `tr.project_id = lv.project_id` redundant by the 00043
+triggers and both ingest writers); the merge `a0c648b0` PURE (`--cc`
+empty; byte-identical to a clean re-merge); the leak pin honest, biting
+for the right reason; the zones exact; `internal/server` untouched. VT1
+the `kLabelSet` comment's stale \"are EXISTS\"; VT2 the design's section 5
+`fields.go` cell omits `fieldDef.scope`. GATES RE-RUN: `LabelLeaf` ok on
+both engines (0 skips); three mutants red and restored (the
+re-correlated: P10 both engines; the scope dropped: P11 at exactly the
+leak leg; `rows.Err` unchecked: lint red on exactly the two lines). N3
+(a micro item: M-g): golangci-lint 2.15.0 warns on the config's `G701`
+rule and exits 2 with 0 issues under `FAIL_ON_WARNINGS=1`: pre-existing.
+FIX ROUND 2 opened on GLM-5.4 (a fresh lane: the fence form; the Postgres
+proof over both shapes; the fence's mutant; the folds in the worktree's
+design); then the tiers at 01:10 (sonnet's code re-check and OPUS's
+SECURITY re-check). FIVE LANES: C1's fix round 2, the fix-forward's
+implementation, C2's two pre-reviews, this.
