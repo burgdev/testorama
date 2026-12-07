@@ -187,7 +187,7 @@ sidebar, called beside the view's own, or the selected result id passed
 as a prop the sidebar watches. `select` stays the one writer of a
 selection.
 
-## 4. The three axe criticals (A11Y-1)
+## 4. The three critical axe failures (A11Y-1)
 
 - **Milestones**: `MilestoneRowMenu.vue`'s trigger (the ⋯ icon button)
   gets the name "Actions for <milestone name>", the dashboards' own

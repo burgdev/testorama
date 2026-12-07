@@ -33,7 +33,7 @@ floors broken app-wide:
   `TestRunReportView.vue`'s `clearSelection` clears the detail and the
   hash; the tree's selection state is `ResultsTreeSidebar.vue`'s own
   (written by its `select`), and nothing tells it.
-- **A11Y-1**, three axe criticals: the Milestones row menu's trigger has
+- **A11Y-1**, three critical axe failures: the Milestones row menu's trigger has
   no name (`#tor-pop-v-2-t`, `#tor-pop-v-4-t`: button-name, 6 of 6
   cells); Settings › General's import file input has no label
   (`input[type="file"]`: label, 12 cells: the project scope's six and the
@@ -68,7 +68,7 @@ floors broken app-wide:
    path of the report (Close selection, Back, the sheet's Back, the
    Overview verb, a hash with no result id) clears the tree's selection
    state with the detail.
-4. **The three axe criticals are fixed at their sites**: a name on the
+4. **The three critical axe failures are fixed at their sites**: a name on the
    Milestones row menu's trigger, a name and one Tab stop for the import
    file input, a true role for the builder's items.
 5. **The 44 px coarse floor** at every A11Y-2 site and on the traceback

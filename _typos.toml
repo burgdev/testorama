@@ -71,6 +71,8 @@ extend-ignore-re = [
 [default.extend-identifiers]
 # The TorMarkdownEditor's class block (tme, tme-bar, tme-mode-btn).
 tme = "tme"
+# The full UI review's finding-id prefixes (CPY-1 is its copy finding).
+CPY = "CPY"
 # Local names of this repo's Go and TypeScript: the series (ser), the usage
 # error (ue), the anchor (anc), the header cells (ths), the AsyncLocalStorage
 # (als), the metric org (morg), the link's ok (lok), the trace regexp (tre),

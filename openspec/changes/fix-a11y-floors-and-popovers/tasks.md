@@ -63,7 +63,7 @@
       no row is `aria-selected="true"` or wears the selected fill, no
       group row `.has-selected`; a later select selects.
 
-## 4. The three axe criticals (design 4)
+## 4. The three critical axe failures (design 4)
 
 - [ ] 4.1 `MilestoneRowMenu.vue`: the trigger is named "Actions for
       <milestone name>" (P13).

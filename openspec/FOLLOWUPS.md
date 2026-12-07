@@ -10629,7 +10629,7 @@ popover never carries `aria-modal`; (2) LAW L38, ONE POPOVER ENGINE: no
 migrate, so the law lands with an empty known list; (3)
 `ResultsTreeSidebar.vue` owns the tree's selection: every close path of
 the report clears it (Close selection, Back, the sheet, Overview, a hash
-with no result id); (4) the three axe criticals fixed at their sites; the
+with no result id); (4) the three critical axe failures fixed at their sites; the
 44 px coarse floor reaches every A11Y-2 site and the traceback viewer's
 buttons; (5) the nav badge chip paints its own opaque ground (the active
 band no longer shows through: SHELL-2 was pinned in statusContrast.spec
