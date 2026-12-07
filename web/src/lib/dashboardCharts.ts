@@ -606,6 +606,10 @@ interface PlotSeries {
 
 /** a level-1 band over the leaf indexes [from, to) of the category axis */
 interface PlotBand {
+  /** the band's RAW level-1 value: the identity every pie surface keys
+   *  by (the inner slice's name, the legend entry, the tooltip's
+   *  fallback) — the label prints through valueLabel */
+  key: string
   label: string
   from: number
   to: number
@@ -901,12 +905,26 @@ function renderPlot(
  *  tile budget drops it in Auto (the tooltip then names every slice), a
  *  forced 'show' wins. The block is BOUNDED to one row: `type: 'scroll'`
  *  (the metric chart's precedent), so a pie of many slices pages its
- *  legend instead of wrapping it up across the rings. The two-ring donut
- *  lists its BANDS alone (level 1: the categorical hues the inner ring
- *  wears and every leaf shades); a leaf is named by the tooltip, under its
- *  band. */
+ *  legend instead of wrapping it up across the rings. A regular legend
+ *  reads a plain `''` entry as a LINE BREAK (only ScrollableLegendView
+ *  disables that) — with slices keyed by the raw key the reserved `''`
+ *  entry makes 'scroll' load-bearing, not a preference. Entries come in
+ *  as RAW keys (the slice identity, never a printed label): the
+ *  formatter prints each through valueLabel, and the reserved entry
+ *  carries its own textStyle — the muted token (the swatch already
+ *  mutes). The two-ring donut lists its BANDS' raw keys alone (level 1:
+ *  the categorical hues the inner ring wears and every leaf shades); a
+ *  leaf is named by the tooltip, under its band. */
 function pieLegend(names: string[]): Record<string, unknown> {
-  return { bottom: 0, type: 'scroll', icon: 'circle', itemWidth: 8, itemHeight: 8, data: names.map((name) => ({ name })) }
+  return {
+    bottom: 0,
+    type: 'scroll',
+    icon: 'circle',
+    itemWidth: 8,
+    itemHeight: 8,
+    formatter: (name: string) => valueLabel(name),
+    data: names.map((name) => (name === NO_VALUE_KEY ? { name, textStyle: { color: noValueColor() } } : { name })),
+  }
 }
 
 /** the pie's tooltip: a slice names its WHOLE path, its count and its share
@@ -916,7 +934,10 @@ function pieLegend(names: string[]): Record<string, unknown> {
  *  `pluralize`) and the share carries the tables' one decimal. The default
  *  item tooltip headed every slice with the series id. richText and
  *  confined, the metricCharts hardening: the names are DATA (run refs, env
- *  values) and canvas text is no HTML sink. `unit` is the SINGULAR noun. */
+ *  values) and canvas text is no HTML sink. `unit` is the SINGULAR noun.
+ *  The fallback heading prints through valueLabel: slices are named by
+ *  their RAW key, and the reserved key is the empty string — its heading
+ *  must read "no value", never print nothing. */
 function pieTooltip(unit: string): Record<string, unknown> {
   return {
     trigger: 'item',
@@ -924,7 +945,7 @@ function pieTooltip(unit: string): Record<string, unknown> {
     confine: true,
     formatter: (p: { name?: string; value?: number | number[]; percent?: number; data?: { band?: string; leaf?: string } }) => {
       const d = p.data
-      const path = d?.band && d.leaf ? `${d.band} › ${d.leaf}` : (p.name ?? '')
+      const path = d?.band && d.leaf ? `${d.band} › ${d.leaf}` : valueLabel(p.name ?? '')
       const value = Array.isArray(p.value) ? (p.value[0] ?? 0) : (p.value ?? 0)
       const share = typeof p.percent === 'number' ? ` · ${Math.round(p.percent * 10) / 10}%` : ''
       return `${path}\n${pluralize(value, unit)}${share}`
@@ -933,9 +954,14 @@ function pieTooltip(unit: string): Record<string, unknown> {
 }
 
 /** the pie form: one slice per item, its own color, a stable series id
- *  (the family's stack name) so the donut morphs into the bars */
+ *  (the family's stack name) so the donut morphs into the bars. Slices
+ *  are named by their RAW key; the reserved slice carries its own
+ *  tooltip model — the item's option layers over the chart's and keeps
+ *  the chart's formatter and renderMode, so the slice's WHOLE tooltip
+ *  reads in the muted token (heading and count), the label law for
+ *  every print of "no value". */
 function pieOption(
-  slices: { name: string; value: number; color: string }[],
+  slices: { name: string; value: number; color: string; noValue?: boolean }[],
   opts: { cursor: 'pointer' | 'default'; id: string; unit: string },
   ctx: ChartContext = {},
 ): BuiltOption {
@@ -956,7 +982,12 @@ function pieOption(
         label: { show: false },
         emphasis: { scale: true, scaleSize: 4 },
         blur: { itemStyle: { opacity: 0.55 } },
-        data: slices.map((s) => ({ name: s.name, value: s.value, itemStyle: { color: s.color } })),
+        data: slices.map((s) => ({
+          name: s.name,
+          value: s.value,
+          itemStyle: { color: s.color },
+          ...(s.noValue ? { tooltip: { textStyle: { color: noValueColor() } } } : {}),
+        })),
       } as BuiltSeries,
     ],
   }
@@ -967,7 +998,11 @@ function pieOption(
  *  server answers by size, so a band's leaves may sit apart in that
  *  order) and the leaf label joins the deeper levels; a flat answer is
  *  its own category. The leaf labels obey the neighbour law within
- *  their band (R4.2). */
+ *  their band (R4.2). Each band carries its RAW level-1 key beside the
+ *  label: the key is the identity the pie builders name slices and
+ *  legend entries by, and [from, to) are bucketLeaves' OWN grouping, so
+ *  the inner ring sums over that range — a bucket without `parts` stays
+ *  in the band its key split into, never dropped into the reserved one. */
 function bucketLeaves(buckets: CountBucket[]): { cats: string[]; bands: PlotBand[] | null; ordered: CountBucket[]; muted: boolean[] } {
   const leveled = buckets.some((b) => Array.isArray(b.parts) && b.parts.length >= 2)
   if (!leveled) {
@@ -989,7 +1024,7 @@ function bucketLeaves(buckets: CountBucket[]): { cats: string[]; bands: PlotBand
       cats.push(p.slice(1).map(valueLabel).join(' · '))
       muted.push(p[p.length - 1] === NO_VALUE_KEY)
     })
-    if (cats.length > from) bands.push({ label: valueLabel(band), from, to: cats.length, ...(band === NO_VALUE_KEY ? { noValue: true } : {}) })
+    if (cats.length > from) bands.push({ key: band, label: valueLabel(band), from, to: cats.length, ...(band === NO_VALUE_KEY ? { noValue: true } : {}) })
   }
   return { cats, bands, ordered, muted }
 }
@@ -1145,32 +1180,44 @@ function leveledPieOption(
   const { bands, ordered } = bucketLeaves(buckets)
   if (!bands) {
     return pieOption(
-      buckets.map((b, i) => ({ name: valueLabel(b.key), value: valueOf(b), color: b.key === NO_VALUE_KEY ? noValueColor() : pal[i % pal.length]! })),
+      buckets.map((b, i) => ({
+        name: b.key,
+        value: valueOf(b),
+        color: b.key === NO_VALUE_KEY ? noValueColor() : pal[i % pal.length]!,
+        noValue: b.key === NO_VALUE_KEY,
+      })),
       opts,
       ctx,
     )
   }
-  const bandOf = new Map<string, number>(bands.map((b, i) => [b.label, i]))
   const seen = new Map<number, number>()
-  const outer = ordered.map((b) => {
+  const outer = ordered.map((b, i) => {
     const p = b.parts && b.parts.length >= 2 ? b.parts : b.key.split(' · ')
-    const bi = bandOf.get(valueLabel(p[0] ?? '')) ?? 0
+    // the leaf's band index: the band whose range holds the leaf's own
+    // index in `ordered` (bucketLeaves' grouping) — never a label lookup,
+    // which two "no value"s would collide
+    const found = bands.findIndex((band) => i >= band.from && i < band.to)
+    const bi = found < 0 ? 0 : found
     const n = seen.get(bi) ?? 0
     seen.set(bi, n + 1)
     // a leaf carries its band and its own label beside its name: the
-    // tooltip names the path (the legend lists the bands alone)
+    // tooltip names the path (the legend lists the bands alone). The NAME
+    // is the raw path (the identity); the reserved key anywhere on it
+    // mutes the leaf's tooltip
     return {
-      name: p.map(valueLabel).join(' · '),
+      name: b.key,
       value: valueOf(b),
       band: valueLabel(p[0] ?? ''),
       leaf: p.slice(1).map(valueLabel).join(' · '),
       itemStyle: { color: p[0] === NO_VALUE_KEY ? noValueColor() : pal[bi % pal.length]!, opacity: RING_SHADES[n % RING_SHADES.length]! },
+      ...(p.includes(NO_VALUE_KEY) ? { tooltip: { textStyle: { color: noValueColor() } } } : {}),
     }
   })
   const inner = bands.map((b, i) => ({
-    name: b.label,
-    value: ordered.filter((x) => valueLabel(x.parts?.[0] ?? '') === b.label).reduce((a, x) => a + valueOf(x), 0),
+    name: b.key,
+    value: ordered.slice(b.from, b.to).reduce((a, x) => a + valueOf(x), 0),
     itemStyle: { color: b.noValue ? noValueColor() : pal[i % pal.length]! },
+    ...(b.noValue ? { tooltip: { textStyle: { color: noValueColor() } } } : {}),
   }))
   const ring = (radius: [string, string], data: unknown[], id: string): BuiltSeries =>
     ({
@@ -1190,7 +1237,7 @@ function leveledPieOption(
   return {
     ...ANIM(),
     tooltip: pieTooltip(opts.unit),
-    legend: legendBlock(pieLegend(bands.map((b) => b.label)), ctx.display?.legend, tileBudget(ctx)),
+    legend: legendBlock(pieLegend(bands.map((b) => b.key)), ctx.display?.legend, tileBudget(ctx)),
     series: [ring(['52%', '74%'], outer, opts.id), ring(['32%', '48%'], inner, `${opts.id}:bands`)],
   }
 }

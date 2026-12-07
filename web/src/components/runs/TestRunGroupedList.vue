@@ -903,15 +903,21 @@ td {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-/* THE COARSE FLOOR (base.css's law; the UI review's F2, add-no-value-
-   groups): the head's two tap targets keep their compact visuals and
-   reach 44 by 44 — the width here under the surface's own coarse rule,
-   the height through .tor-hit's inset (the Defects registry's twin,
-   RegistryLane's group row) */
+/* THE COARSE FLOOR (base.css's law; the UI review's F2 and F5,
+   add-no-value-groups and its fix-forward): the head's two tap targets
+   keep their compact visuals and reach 44 by 44 under THIS surface's
+   own coarse rule — width and height BOTH (the height is this
+   min-height, because the compact head sits in TorListRow's title part
+   whose overflow: hidden clips .tor-hit's 44px inset down to 26px: the
+   inset cannot be trusted here). base.css's own sentence for this
+   path: "A surface with roomy standalone buttons opts into min-height:
+   44px under its OWN coarse rule" (the Defects registry's twin,
+   RegistryLane's group row). */
 @media (pointer: coarse) {
   .ghead-toggle,
   .gnarrow {
     min-width: 44px;
+    min-height: 44px;
   }
 }
 .gcount {

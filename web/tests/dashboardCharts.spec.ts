@@ -366,9 +366,77 @@ describe('the no value bucket (the reserved key is the empty string)', () => {
 
   it('the pie legend and slice read "no value" in the muted neutral', () => {
     const opt = groupedPieOption(flat) as unknown as { legend: { data: { name: string }[] }; series: { data: { name: string; itemStyle: { color: string } }[] }[] }
-    expect(opt.legend.data.map((d) => d.name)).toEqual(['linux', 'no value'])
+    expect(opt.legend.data.map((d) => d.name), 'the legend entries keyed by the RAW key').toEqual(['linux', ''])
+    expect(opt.series[0]!.data.map((d) => d.name), 'the slices keyed by the RAW key').toEqual(['linux', ''])
     expect(opt.series[0]!.data[1]!.itemStyle.color).toBe(MUTED)
     expect(opt.series[0]!.data[0]!.itemStyle.color).not.toBe(MUTED)
+  })
+
+  it('the grouped pie\'s legend is a scroll legend keyed by the raw key, the reserved entry\'s text muted (P2)', () => {
+    const opt = groupedPieOption(flat) as unknown as { legend: { type: string; formatter?: (n: string) => string; data: { name: string; textStyle?: { color: string } }[] } }
+    expect(opt.legend.type, 'scroll: a plain legend reads the reserved \'\' entry as a line break').toBe('scroll')
+    expect(opt.legend.data.map((d) => d.name)).toEqual(['linux', ''])
+    expect(opt.legend.data[1]!.textStyle?.color, 'the reserved entry\'s text in the muted token').toBe(MUTED)
+    expect(opt.legend.data[0]!.textStyle, 'the valued entry keeps the legend\'s own text colour').toBeUndefined()
+    expect(opt.legend.formatter?.(''), 'the reserved entry prints "no value"').toBe('no value')
+    expect(opt.legend.formatter?.('linux')).toBe('linux')
+  })
+
+  it('a slice whose path carries the reserved key reads its whole tooltip in the muted token (P3)', () => {
+    const buckets = [
+      { key: 'linux · x', parts: ['linux', 'x'], testRuns: 4 },
+      { key: 'linux · ', parts: ['linux', ''], testRuns: 2 },
+      { key: ' · ', parts: ['', ''], testRuns: 1 },
+    ]
+    type Item = { name: string; tooltip?: { textStyle: { color: string } } }
+    const opt = groupedPieOption({ source: 'testRuns', groupBy: 'PLATFORM,env.os', buckets } as never) as unknown as { tooltip: { formatter: (p: { name?: string }) => string }; series: { data: Item[] }[] }
+    const [outer, inner] = opt.series
+    expect(opt.tooltip.formatter({ name: '' }).startsWith('no value'), 'the formatter\'s fallback heads "no value" for the name \'\'').toBe(true)
+    const flatOpt = groupedPieOption(flat) as unknown as { series: { data: Item[] }[] }
+    expect(flatOpt.series[0]!.data[1]!.tooltip?.textStyle.color, 'the flat reserved slice muted').toBe(MUTED)
+    expect(flatOpt.series[0]!.data[0]!.tooltip, 'the valued slice keeps the chart tooltip').toBeUndefined()
+    expect(inner!.data[1]!.tooltip?.textStyle.color, 'the reserved band\'s inner slice muted').toBe(MUTED)
+    expect(inner!.data[0]!.tooltip, 'the valued band\'s inner slice not muted').toBeUndefined()
+    expect(outer!.data[2]!.tooltip?.textStyle.color, 'a leaf OF the reserved band muted').toBe(MUTED)
+    expect(outer!.data[1]!.tooltip?.textStyle.color, 'a leaf whose deeper level is reserved muted').toBe(MUTED)
+    expect(outer!.data[0]!.tooltip, 'a valued leaf not muted').toBeUndefined()
+  })
+
+  it('the identity is the RAW key end to end: a literal "no value" beside the reserved group stays two slices (P4)', () => {
+    const mixed = { source: 'testRuns', groupBy: 'PLATFORM', buckets: [{ key: 'alpha', testRuns: 3 }, { key: 'no value', testRuns: 2 }, { key: '', testRuns: 7 }] } as never
+    const opt = groupedPieOption(mixed) as unknown as { legend: { data: { name: string; textStyle?: { color: string } }[]; formatter?: (n: string) => string }; series: { data: { name: string; value: number }[] }[] }
+    expect(opt.series[0]!.data.map((d) => d.name), 'three distinct slice names, never merged by label').toEqual(['alpha', 'no value', ''])
+    expect(opt.series[0]!.data.map((d) => d.value)).toEqual([3, 2, 7])
+    expect(opt.legend.data.map((d) => d.name), 'three legend entries').toEqual(['alpha', 'no value', ''])
+    expect(opt.legend.formatter?.('no value'), 'the literal prints as-is').toBe('no value')
+    expect(opt.legend.formatter?.(''), 'the reserved prints "no value"').toBe('no value')
+    expect(opt.legend.data[1]!.textStyle, 'only the reserved entry muted').toBeUndefined()
+    expect(opt.legend.data[2]!.textStyle?.color).toBe(MUTED)
+  })
+
+  it('the ring sums each band over its own raw grouping: a literal band beside the reserved band, two inner slices (P4)', () => {
+    const buckets = [
+      { key: 'no value · x', parts: ['no value', 'x'], testRuns: 2 },
+      { key: ' · y', parts: ['', 'y'], testRuns: 7 },
+    ]
+    const opt = groupedPieOption({ source: 'testRuns', groupBy: 'PLATFORM,env.os', buckets } as never) as unknown as { legend: { data: { name: string }[] }; series: { data: { name: string; value: number }[] }[] }
+    const [outer, inner] = opt.series
+    expect(inner!.data.map((d) => d.name), 'the inner slices keyed by the raw band key, never merged by label').toEqual(['no value', ''])
+    expect(inner!.data.map((d) => d.value), 'each band sums its own buckets (2 and 7, not 9 and 9)').toEqual([2, 7])
+    expect(outer!.data.map((d) => d.name), 'the leaves named by the raw path').toEqual(['no value · x', ' · y'])
+    expect(opt.legend.data.map((d) => d.name)).toEqual(['no value', ''])
+  })
+
+  it('a bucket without parts sums into the band its key split gives, the reserved band\'s sum unchanged (P4)', () => {
+    const buckets = [
+      { key: 'linux · x', parts: ['linux', 'x'], testRuns: 4 },
+      { key: '', parts: ['', ''], testRuns: 1 },
+      { key: 'win · z', testRuns: 7 },
+    ]
+    const opt = groupedPieOption({ source: 'testRuns', groupBy: 'PLATFORM,env.os', buckets } as never) as unknown as { series: { data: { name: string; value: number }[] }[] }
+    const inner = opt.series[1]!
+    expect(inner.data.map((d) => d.name)).toEqual(['linux', '', 'win'])
+    expect(inner.data.map((d) => d.value), 'the parts-less bucket lands in win (7), the reserved band\'s sum unchanged').toEqual([4, 1, 7])
   })
 
   it('the table form prints the key cell "no value" and flags it muted', () => {

@@ -235,20 +235,33 @@ test.describe.serial('the coarse floor at 390 with touch (fix-a11y-floors-and-po
 })
 
 /**
- * THE NVG CELL — the runs list slice (add-no-value-groups, the
- * UI review's F2 fix round): 390 with touch on, so `(pointer: coarse)`
- * matches — the grouped no-value head's two tap targets (the disclosure
- * toggle, the narrow link) measure a hit area of 44 by 44. The controls
- * keep their compact visuals: the width comes from the surface's own
- * coarse rule (`min-width: 44px`), the height from `.tor-hit`'s inset —
- * removing `.tor-hit` from a control drops its measurement below the
- * floor and reds this cell.
+ * THE NVG CELL — the runs list slice (add-no-value-groups' F2, re-cut
+ * whole by the fix-forward fix-no-value-groups-floor-and-legend's D2):
+ * 390 with touch on, so `(pointer: coarse)` matches — the grouped heads'
+ * tap targets MEASURE their hit areas the only honest way, where a tap
+ * lands: the `hitBox` sweep walks out from each control's centre while
+ * `elementFromPoint` still resolves inside it, at least 44 by 44 — for
+ * BOTH controls of the no value head (the disclosure toggle, the narrow
+ * link) AND one VALUED head's toggle, the same coarse block serving
+ * every head. A computed size fools no measure here: the compact head
+ * sits in TorListRow's title part whose overflow: hidden clips
+ * `.tor-hit`'s 44px inset down to 26px while the computed inset still
+ * reads 44 (the landed change's F5 defect, the lesson line in
+ * lane-worker). The floor lives in the controls' OWN boxes (the
+ * surface's coarse rule sets min-width AND min-height), so the walk
+ * reads the box. Two REAL taps close the cell: 1px inside the TOP edge
+ * of the toggle's centred 44 by 44 square flips `aria-expanded`, 1px
+ * inside the BOTTOM edge of the link's centred square puts the OR
+ * predicate in the URL — the square centred on the control's centre
+ * whatever its own box, so under the P1 mutant (the min-height removed)
+ * the taps land off the control and red the cell.
  *
  * PROVENANCE (the landing's fold): fix-a11y-floors-and-popovers owns
  * this file on the landed tree with its own table of surfaces; this
  * branch predates that landing, so the NVG cell rides here under the
- * same name and the same probe (`hit.mjs`'s rule, copied verbatim from
- * that cell). The landing folds both describes into one file.
+ * same name. The landing folds both describes into one file. That
+ * cell's own `hitOf` reading (the pseudo's computed inset) is ITS
+ * queued re-cut (fix-coarse-floor-probe-taps), untouched here.
  *
  * Runs in the visual tier (`just visual`) against the seeded journey
  * server; read-only on the shared seed.
@@ -263,7 +276,48 @@ async function phone(browser: Browser): Promise<Page> {
   return context.newPage()
 }
 
-test('add-no-value-groups (F2): at 390 on a touch screen the grouped no-value head\'s toggle and narrow link measure 44 by 44', async ({ browser }) => {
+/** the floors journey's hitBox sweep, COPIED verbatim from
+ *  web/tests/journey/ds-runs-floors.e2e.ts (never imported from a
+ *  journey module): from the control's centre, 1px each way while
+ *  elementFromPoint stays inside the control. The hit area is where a
+ *  tap lands, never a pseudo-element's computed size — a clipping
+ *  ancestor clips the hit and leaves the computed style unchanged. */
+async function hitBox(page: Page, sel: string): Promise<{ w: number; h: number; sel: string }> {
+  return page.evaluate((s) => {
+    const el = document.querySelector<HTMLElement>(s)
+    if (!el) return { w: -1, h: -1, sel: s }
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const r = el.getBoundingClientRect()
+    const cx = Math.round(r.left + r.width / 2)
+    const cy = Math.round(r.top + r.height / 2)
+    const inside = (x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y)
+      return !!hit && (hit === el || el.contains(hit))
+    }
+    const walk = (dx: number, dy: number) => {
+      let n = 0
+      while (n < 80 && inside(cx + dx * (n + 1), cy + dy * (n + 1))) n++
+      return n
+    }
+    if (!inside(cx, cy)) return { w: 0, h: 0, sel: s }
+    return { w: walk(-1, 0) + walk(1, 0) + 1, h: walk(0, -1) + walk(0, 1) + 1, sel: s }
+  }, sel)
+}
+
+/** the control's centre in viewport coordinates, read AFTER the
+ *  scrollIntoView: the anchor of its centred 44 by 44 square, whatever
+ *  its own box measures */
+async function centreOf(page: Page, sel: string): Promise<{ x: number; y: number }> {
+  return page.evaluate((s) => {
+    const el = document.querySelector<HTMLElement>(s)
+    if (!el) throw new Error(`${s} renders not at all`)
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const r = el.getBoundingClientRect()
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
+  }, sel)
+}
+
+test('add-no-value-groups (F5, the fix-forward): at 390 on a touch screen the grouped heads\' controls measure 44 by 44 by the hitBox sweep, and taps at the edges of their centred squares activate them', async ({ browser }) => {
   const page = await phone(browser)
   // the journey seed's run properties (deploy.region) live on two runs
   // only — everything else joins the reserved key, a PROPERTY level, so
@@ -274,17 +328,42 @@ test('add-no-value-groups (F2): at 390 on a touch screen the grouped no-value he
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the cell\'s context is a coarse pointer').toBe(true)
 
   const failures: string[] = []
-  for (const sel of ['[data-testid^="group-narrow-"]', '[data-testid^="group-toggle-"]']) {
-    const loc = page.locator(head(sel)).first()
-    if ((await loc.count()) === 0) {
-      failures.push(`Runs list no-value head: ${sel} renders not at all`)
-      continue
-    }
-    const hit = await loc.evaluate(hitOf)
-    if (hit.w < 44 || hit.h < 44) {
-      failures.push(`Runs list no-value head: ${sel} measures ${Math.round(hit.w)}×${Math.round(hit.h)}, needs 44×44`)
+  // BOTH controls of the no value head, and one VALUED head's toggle:
+  // the same coarse block serves every head (the finding's surface was
+  // the no value head; the valued heads' toggles wear the same rule)
+  const controls: { sel: string; name: string }[] = [
+    { sel: head('[data-testid^="group-narrow-"]'), name: 'the no-value head\'s narrow link' },
+    { sel: head('[data-testid^="group-toggle-"]'), name: 'the no-value head\'s toggle' },
+    { sel: '[data-group]:not([data-group=""]) [data-testid^="group-toggle-"]', name: "a valued head's toggle" },
+  ]
+  for (const c of controls) {
+    const box = await hitBox(page, c.sel)
+    if (box.w < 44 || box.h < 44) {
+      failures.push(`Runs list: ${c.name} (${c.sel}) walks ${box.w}×${box.h} from the centre, needs 44×44`)
     }
   }
-  expect(failures, `the 44px coarse floor on the no-value head's controls (390, touch):\n${failures.join('\n')}`).toEqual([])
+  expect(failures, `the 44px coarse floor on the grouped heads' controls (390, touch):\n${failures.join('\n')}`).toEqual([])
+
+  // a REAL tap 1px inside the top edge of the toggle's CENTRED 44 by 44
+  // square expands the group: under the P1 mutant (min-height removed)
+  // the point sits above the 26px control, off it, and nothing flips
+  {
+    const toggle = head('[data-testid^="group-toggle-"]')
+    const { x, y } = await centreOf(page, toggle)
+    const before = await page.locator(toggle).first().getAttribute('aria-expanded')
+    await page.touchscreen.tap(x, y - 21) // the centred square's top edge, 1px inside
+    await expect(page.locator(toggle).first(), 'the top-edge tap of the toggle\'s centred square expanded the group').not.toHaveAttribute('aria-expanded', before!)
+  }
+
+  // a REAL tap 1px inside the bottom edge of the link's centred square
+  // narrows the list: the OR predicate lands in the URL. Read the
+  // centre AFTER the toggle's tap (the expansion may reflow the page)
+  {
+    const link = head('[data-testid^="group-narrow-"]')
+    const { x, y } = await centreOf(page, link)
+    await page.touchscreen.tap(x, y + 21) // the centred square's bottom edge, 1px inside
+    const url = decodeURIComponent(page.url())
+    expect(url, 'the bottom-edge tap of the link\'s centred square narrowed the list (the OR predicate in the URL)').toContain('(deploy.region==\'\',deploy.region=isnull=true)')
+  }
   await page.context().close()
 })
