@@ -11118,3 +11118,15 @@ continues (labels cut raw at the left edge); N5 a tapped button keeping
 its hover colour on touch; N6 at 641 px the 200 px rail column (truncated
 in the brief). THE FIX ROUND waits for the code review's verdict (A10).
 FOUR LANES.
+
+## A kill denied: the process was another lane's build (10:42 by the box clock, 2026-12-07)
+
+C2's lane (f907691c) asked to kill four process ids and a pattern to
+\"free\" its build: the four (4039771 and its chain) were C4's code
+reviewer's `devtool web build`, its cwd `~/.tmp-ci/sg390-clone`, under
+three minutes old; the pattern matched nothing. THE MASTER DENIED the
+request and steered the lane: NEVER kill a process you did not start: read
+`/proc/<pid>/cwd` first; identify your own stale chain by its cwd and its
+parent; the compile slot's wait is the slot's law, not a thing to free by
+killing. A RULE FOR THE LANE SKILLS (the next micro's item): a lane kills
+only processes whose cwd is its own clone's.
