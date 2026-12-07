@@ -11782,3 +11782,39 @@ no-value). QUEUED (a change of its own, after the wave):
 `fix-label-leaf-expansion` (label kinds filter-addressable on testruns).
 ROUND 3 opened (opus: a spot re-check of the fix against the code). FOUR
 LANES.
+
+## C3's fix round done; its two owed tiers opened (15:25 by the clock, 2026-12-07)
+
+`fix-a11y-floors-and-popovers` fix round (GLM 5.3-flash, a fresh lane):
+`272b40a9` on `lane-fix-a11y-floors-and-popovers` (nine commits over
+4cab1ee8; the clone clean). R1 FIXED: axe joins a row's child text nodes
+with no separator, so a glued \"Defects99+99+\" could never sit in any
+name: `App.vue` renders a plain space text node between the label and the
+chips (nothing visible; the same line in `BottomBar.vue`'s More sheet) and
+`navAriaLabel` reads \"Defects 99+ 99+: 150 open defects, 1211
+suggestions\" (`badgeText` exported once from `NavBadge.vue`: THE MASTER'S
+LITERAL STRING FAILED AXE'S RULE, the lane's form passes: the spec's
+scenarios amended); the nav cell now gates EVERY serious or critical rule
+and FORCES the capped scenario with two anti-vacuous assertions (the raw
+seed cannot fire the rule at any name). R2 PINNED: `scrollWidth` at most
+`clientWidth` on \"Defects\" and \"Test runs\" at 99+ and 99+; the two named
+mutants are NO-OPS (measured: `overflow: hidden` zeroes the flex minimum;
+the literal two-chip form fits); the red-ing mutant is the OWNER-REPORTED
+GLYPH CHIP (56 against 35: red). R3 the zone map (the nav row:
+`BottomBar.vue` plus App.vue's badge mounts; the report's 3.5 corrected).
+F2 the divider `max(1px, calc(var(--tor-space-1) / 2))`: two pure canvas
+columns at DPR 1. Task 2.6: the audit walked TWENTY-EIGHT hosts (the
+design said 23: the drift named), zero cases where K6 closes against the
+host's intent. Task 6.3: the two Defects baselines RE-TAKEN ONCE on 8894
+and read by eye; the runs baselines changed too (glyph staleness plus
+SEED DRIFT: the seeded live runs timed out) and were RESTORED: THE QUIET
+WINDOW WILL RED ON THEM until re-taken on a clean re-seeded scratch. The
+lane's proposed follow-up: an id-chip mask in `keyViews.vis.ts`. MUTANTS
+through a real rebuild (a source-only mutant never touches the served
+dist: the lane's first R1 attempt was void that way): the old name red,
+the glyph chip red; both green restored. GATES: 74 unit pins green; the
+nav cell and both Defects baselines 3 of 3; vue-tsc clean; `dev lint` 0.
+OPENED (A10): the code review R2 at the sonnet tier (a fresh-context
+review of the WHOLE change) and the UI review R2 at the opus tier (a spot
+re-check of the fix round's diff, the announcement's quality ruled). FIVE
+LANES.
