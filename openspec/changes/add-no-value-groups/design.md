@@ -137,7 +137,9 @@ Both surfaces share the engine: `testRunGroups` (the Test runs list) and `runGro
   ORDER BY with every level's flag is rejected: it ranks a band by its children's
   valuedness, so a 10-run band whose runs all lack the level-2 value would sort after a
   2-run band and be the one cut at the board's limit (P16). The flag is NULL-safe
-  (`COALESCE(gv<i>, '') = ''`): a nullable column (`external_ref`) carries NULL, and
+  (`COALESCE(CAST(gv<i> AS TEXT), '') = ''`; the cast keeps a numeric column level such
+  as `passed`, reachable by URL, from erroring on Postgres): a nullable column
+  (`external_ref`) carries NULL, and
   SQLite and Postgres sort NULL at opposite ends. One portable form is a hierarchical
   order (the flag, the parent's largest leaf by a window `MAX(testRuns) OVER (PARTITION
   BY` the ancestors' values`)`, the value, per level); the mechanics are the
@@ -189,7 +191,7 @@ results each) extended with a run carrying `PLATFORM=''`.
 | P2 | API, one group: a run with `PLATFORM=''` and a run without the key land in ONE group | the COALESCE dropped: NULL and `''` answer as two groups |
 | P3 | API, the label level: runs whose latest results carry no value of the kind sit in the no value group; a run carrying the kind only on a non-latest result joins it too | the label CTE's `is_latest` probe dropped |
 | P4 | API, valued runs unchanged: the landed sums pin's counts hold (3 `PLATFORM`, 2 `env.os`, 2 `label.env` under their values) | any law that moves a valued run |
-| P5 | API, columns untouched: `verdict` and `lifecycle` answer no no value group and the same sums as today | a LEFT JOIN or coalesce added to a column level |
+| P5 | API, columns untouched: `verdict` and `lifecycle` answer no no value group and the same sums as today; a numeric column level (`passed`) answers as today on Postgres | a LEFT JOIN or coalesce added to a column level; the uncast flag (`COALESCE(gv, '')` on a bigint level: Postgres errors) |
 | P6 | API, last: the no value group is the answer's last group at its level in every order asked, at any count | the order term dropped (it sorts by count among the rest) |
 | P7 | API, order invariance: `PLATFORM,verdict` and `verdict,PLATFORM` answer the same counts, no value rows included | an order-dependent coalesce or filter |
 | P8 | API, the deeper level: `PLATFORM,verdict,env.os` where one `PLATFORM` run lacks `env.os`: that run sits in the no value group under its `PLATFORM`; valued counts unchanged | the old inner-join behaviour at level 2 |
