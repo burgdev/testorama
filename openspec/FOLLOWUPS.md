@@ -12639,3 +12639,36 @@ pre-review on flash (its own build on a private port 8897; the registry,
 the detail, the report's tab, Cases; the nested pick button's band
 measured). THREE LANES: the micro, the two C1 pre-reviews. In flight
 (four): C1, C2, fix-label-leaf-expansion, the micro.
+
+## The micro implemented; three returns ruled (19:00 by the clock, 2026-12-07)
+
+`fix-micro-2026-12-08` (GLM-5.4: the routine tier; the clone
+`~/.tmp-ci/micro-clone`, branch `micro` over 777989db; the spec written
+in the worktree, uncommitted). M-a `99328fcc`: the archived D4 table's P2
+mutant cell byte-identical to the record's F1 (script-compared; the old
+clause gone). M-b `45454d02`: the two captions and, RULED IN, a THIRD em
+dash (the section's own note \"One action per id: never two.\"): punctuation
+only; the four TorEntityId images re-taken once on 8871 and read by eye
+at 3x (each differs from HEAD exactly in the note's and the two
+captions' bands: 1958, 1941, 1542 and 1526 px; sizes unchanged); twelve
+out-of-brief 390 images the update run rewrote (8 to 62 px drift)
+restored to their committed bytes. THE LANE'S COUNT: the styleguide's
+section templates still carry 34 em dashes in 20 files and the app 16: a
+sweep is its own change (queued: `fix-em-dash-sweep`). M-c RETURNED with
+a MEASUREMENT: masks alone CANNOT pass: Playwright paints a mask into
+the CAPTURE only, so the committed image keeps the chip text under the
+pink box: masks plus the old images 22,569 px (twelve times redder); the
+committed cells are ALREADY over the strict budget on a fresh seed
+(1887 px: 0.00146 against 0.001); masks plus ONE re-take with them: 0
+and 0 on two seeds. THE MASTER'S RULINGS: (1) M-c ruled in as measured:
+the two masks plus ONE re-take of the two Defects cells; C1, which
+re-took the same cells without masks, re-takes them once more after the
+micro lands; (2) the delta RULED KEPT (openspec 1.2.0 rejects a
+delta-less change: every archived micro carried one; it is the base
+spec's own class: the shared build-stamp masks requirement); (3) the
+third em dash ruled in scope. THE LANE applies the package now (patch
+plus the two PNGs, a fresh-seed verification, the ratios in the list);
+then ONE GLM review and the landing. A NOTE: the lane's `read` tool
+returned a wording of the record's F1 that the file's bytes do not
+contain (three raw reads agree by md5): the applied text is the bytes'.
+THREE LANES: the micro, C1's two pre-reviews.
