@@ -9990,3 +9990,28 @@ clean). ARCHIVED: the tie-order's implementer and UI reviewer. In flight
 fix-micro-2026-12-06 (items 11, 13), fix-donut-tie-order (pending its
 archive). The tree clean and pushed; load 6.3; the demo 200 on the tie
 order.
+
+## The parity's fix round 2 in; the re-check R3 opened (01:57 by the box clock, 2026-12-07)
+
+`unify-defects-runs-anatomy` fix round 2 (the same implementer
+3b6f7d6d): `8b12baa7`, 41 commits over d91ed596 (not rebased onto the
+latest tip, by the brief: 24 commits moved; the only shared file
+TorGroupLevels.vue, a throwaway merge auto-merges with no conflict).
+N1: `--tor-reg-depth: 0` in tokens.css beside `--tor-tree-indent` with
+the PAR-D zone line: the MISSING line gone (the branch's lint still red on
+the BASE's own comment line, which the tip fixed in 7884e948; the tree
+merged with the tip reads token-lint OK, 120 var() refs and 14 quoted).
+N2: the test title's escape; `eslint . --quiet` over the whole web 0.
+N3: the four key-view cells RE-CAPTURED on the recipe's fresh seed
+(journey-clean, a fresh serve, no journey before the capture): each first
+compared against its committed baseline (runs 1313 and 1319 px, defects
+25600 and 25340) then refreshed alone: exactly four PNGs changed; the
+whole suite on that seed 17 passed, 4 failed, none the change's (the
+board pair the master's, the perf probe, two foreign styleguide cells).
+THE SIX FOLDS with the record's texts (the delta spec's enumeration, the
+STYLEGUIDE's 44 px bullet, TorToolbarMore's contract, TorSheet's chapter,
+DESIGN's add trigger). The mutant scripts corrected (the FLOORS unit
+mutant re-run red; the journey script corrected, not re-run). GATES: the
+zone 62 files 1068 passed; the five journeys 14 passed; `dev lint` 0; the
+docs build green; the vocabulary gate 0. OPENED: the re-check R3
+(fallback): N1 to N3 and the folds only. THREE LANES.
