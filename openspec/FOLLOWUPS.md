@@ -11874,3 +11874,33 @@ glyph mutant through a real rebuild in its own clone on its private port
 brief). FOUR LANES: C1's fix round (flash), C3's code review R2 (sonnet),
 C3's UI review R2 (opus), the no-value implementation (sonnet). In flight
 (four): C3, C1, C2, add-no-value-groups.
+
+## C3's UI review R2 (opus): FIX-FIRST on one P1; the round waits for the code review (15:42 by the clock, 2026-12-07)
+
+`fix-a11y-floors-and-popovers` UI review R2 (opus; the record
+`_work/briefs/ui-review-fix-a11y-floors-and-popovers.round2.md`; its own
+build of 272b40a9 on a private port 8798): FIX-FIRST. PASSES: the badge
+at 99+ and 99+ (one stadium, open red first, suggested violet, no glyphs);
+the divider 2 px of pure background at DPR 1 in both themes (round 1's F2
+closed); the label whole (56 = 56); the announcement \"Defects 99+ 99+: 150
+open defects, 1211 suggestions\" RULED acceptable (any nicer wording fails
+axe's rule again; it starts with \"Defects\", what voice users say); axe
+clean on the side nav at 99+ and 99+; the stadium's fit at 3 and 12; the
+two Defects baselines as intended; round 1's nineteen checks without
+regression (five spot-checked); the glance at thirty cells. THE P1
+(R2-F1): THE NAME REPAIR WORKS ONLY WHEN BOTH COUNTS SHOW 99+: the two
+numbers render with no space between them, so axe reads the row as
+\"Defects 22\" against the name \"Defects 2 2..\" and fails it at 3 and 12,
+2 and 2, 12 and 3, 99 and 99 and on the raw demo: THE GATE TESTED ONLY THE
+ONE PAIR THE PLUS SIGNS HAPPEN TO SPLIT. THE FIX: one space between the
+two numbers (a `v-for` template; the record has the text), no change to
+the badge's size (confirmed by the reviewer at every pair); the gate
+scans an uncapped pair; its mutant: the space deleted (red). R2-F2 (P2):
+the link's hover tooltip shows the screen-reader string: keep the
+words-only form. R2-F3 (P2, THE MICRO QUEUE: item M-c): the defects view
+in `keyViews.vis.ts` needs masks for the id chips and the \"seen\" stamp
+(the strict diff 0.0029 against 0.001). THE REVIEWER'S CONDITION: with
+R2-F1 and its gate, APPROVED; round 3 a sonnet spot check. A CLONE
+COLLISION noted: the code reviewer's mutants changed the shared clone
+while the UI reviewer worked (restored after each): THE FIX ROUND WAITS
+for the code review's verdict (A10: one round answers both). THREE LANES.
