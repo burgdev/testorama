@@ -13683,3 +13683,61 @@ THREE journeys 39 of 39 twice on fresh seeds; the UI pre-review's
 findings to be steered in. SIX LANES (the cap): C1's fix round 2 and UI
 pre-review, the label-leaf pre-review, the fix-forward's implementation,
 C2's two pre-reviews.
+
+## C1's final UI review (fallback): APPROVED; two P2s steered into fix round 2 (22:21 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` FINAL UI REVIEW (GLM 5.3-flash: THE FALLBACK for
+the opus UI tier; the record
+`_work/briefs/ui-review-unify-defects-runs-look.final-flash.md`; its own
+build of 8a0c85d0 on 8803; both themes at 1440, 820, 390 and 360;
+computed and probed): FALLBACK VERDICT: APPROVED (opus re-confirms at
+01:10): NO P0 OR P1 OPEN; the pre-review's F-P1, F-P2 and F-P3 VERIFIED
+CLOSED on this tree. THE PASSES: THE P0 BOUNDARY on every row and group
+row (fifteen cells: the separated class, a 1 px subtle border, a 4 px
+inset; the first row and an open group's first child 0 px; on the
+report's tab too); the head (h1 24 px and 600 everywhere; the cluster in
+the h1's band; \"4 defects: in 2 groups\", never a lane breakdown); the
+strips' fades only while scrollable (`data-scroll` on the measured
+overflow: present at 1440, 390 and 360, none at 820; one line
+everywhere); Sort first (Sort, Group by, Category, Override; Sort at x 8
+on the phone; the bulk-all in the Select bar below 1024); the multi-level
+Group by (the picker lists Status, Category and Test case plus \"No
+grouping\" only; the add gone at three levels; the URL grammar survives;
+Alt with arrows reorders; THE X'S EFFECTIVE BAND 44 x 44 BY
+EXTERNAL-GRID `elementFromPoint` TAPS: F-P3 closed); the group row's name
+\"Suggested 2 defects\" exactly once; THE DETAIL'S FIXED FACTS LINE (the
+dots INLINE on line one; no line starts with a separator; both hides by
+the MEASURED container (520 and 640); the lead-in equal to the Overview
+head and the Test runs badge for the retried-run defect; the ULID chip
+law; the floors at least 44 (rename 44 x 44; the facts links 45 tall by
+the inline-adjacent clause; Show changes, the run links and the create
+verbs 45); the section's air; the empty branch's verb live on a huge
+example); THE REPORT'S DEFECTS TAB (no \"Defects\" heading; the count line;
+hairline rows; Sort at x 20 at 390; the Select verb and bar below 1024 or
+coarse); CASES (None and Package, \"No grouping\" alone, no add at the
+ceiling); the wheel (sideways at both tiers; the horizontal wheel
+untouched; the release to the scroller under the pointer proven at 390:
+0 to 265 at the strip's end; never swallowed at the list's end; the
+wide-tier release target not demonstrable on the fixture: carried); the
+keyboard contract in full (the commit returns focus, Esc focus-back, Alt
+with left and right); AXE (only the two PRE-EXISTING classes: the row's
+name mismatch, git-verified pre-change; the shell's unnamed navs at the
+base); status never colour alone (words everywhere; the dots shaped and
+titled); THE GLANCE (Defects beside Test runs reads one family: 24 beside
+24; the sixteen pairs show only ruled changes; the magenta block
+pre-existing on both sides); design 11's sheets at the three tiers. THE
+TWO P2s: F1 Cases' compact Group by keeps the \"Add a grouping level\"
+WORD on a phone (144 px wide) while the registry drops it (design 5 N10):
+spec-conformant but one family by the owner's \"look similar\": STEERED
+INTO FIX ROUND 2 (the measured `compact` passed to Cases' control; a pin
+with its mutant); F2 the chip replace-picker's commit drops focus to body
+after a two-arrow re-pick (the add path returns it): STEERED IN (the
+focus returned to the re-picked chip's pick button; a pin with its
+mutant). NOTES: N1 the shell's two unnamed navs (`landmark-unique`):
+pre-existing at the change's base: QUEUED (`fix-shell-unnamed-navs`, a
+later a11y pass); N2 the wide-tier wheel release target carried; N3 one
+transient axe cell ruled a probe race. A MEASURE NOTE for the fix round:
+the floors journey's `hitBox` read the x at 39 and the pick at 42 where
+this review's edge taps read 44: the 44 px box (R2) settles both. FIVE
+LANES: C1's fix round 2, the label-leaf pre-review, the fix-forward's
+implementation, C2's two pre-reviews.
