@@ -10165,3 +10165,34 @@ shim's next item for the next micro. OWED: the band-row landing, then the
 micro's item 11 and the board pair on the final tree, the two archives,
 the quiet window's battery ok re-read and the web check's third run, then
 THE FULL UI REVIEW.
+
+## The band-row UI review: APPROVED; one fix round for the code review's lint item (03:22 by the box clock, 2026-12-07)
+
+`fix-dashboards-band-row` UI review R1 (fallback for opus, GLM; the record
+`_work/briefs/ui-review-fix-dashboards-band-row.round1.md`; the tip on
+:8702 and the fix on :8701, served chunks byte-identical, a read-only DB
+copy each; :8670 never written): APPROVED, no P0, no P1; eight P2 notes
+ride along, none the change's defect (one an A8 fold candidate with its
+text). EVERY CHECK PASS: A-1 the band axis offset 0 to 20, the plot
+shorter by EXACTLY the row (268 to 248 at 1440; 244 to 224 at 390), the
+leaf and band rows 8 px apart, overlaps 1 to 0 (oriented boxes); at 45
+degrees offset 101 with a gap of 14.7 (the cap's surplus 6.7) and at 90
+offset 128 with a gap of 12: overlaps 3 to 0 and 1 to 0; the band RULES
+unmoved (x 428.5 and 795.5 on both builds; 160.5 and 258.5 at 390); the
+descenders end inside the canvas; the horizontal form identical; 100 percent
+stacked takes the fix; the quality stack's six bands 16 to 0. A-2: a board
+declaring no grouping (the key dropped, "Group by: None", Reset hides); a
+board DECLARING one (made by Duplicate, Edit, settings): "No grouping"
+writes an EMPTY `?group_by=` and Reset SHOWS, Reset restores the declared
+grouping and hides; one active value on the none row and the gallery rows;
+the picker by keyboard (Enter, arrows on aria-selected, Escape; at three
+levels no "No grouping" row and the note); the other hosts (the Test runs
+list, the builder's settings saved without groupBy). G: the registered
+`chart-form` is Lucide's ChartNoAxesCombined (class and all six paths of
+0.552.0; 14 by 14; 1.5 px drawn), read by eye at 2x (five separate bars
+under the line) and at 1x ("a chart with a trend, not noise"); the AX
+tree: a button named "Chart form: Stacked bars", hasPopup menu; the
+entity's glyph nowhere on it (BEFORE wore exactly it; `name="charts"` at
+zero sites). THE CODE REVIEW's one lint item (a regex's two literal
+spaces) goes to the same implementer as the one fix round (A10); the
+master's committed-tree check re-runs its three proofs. ONE LANE RUNNING.
