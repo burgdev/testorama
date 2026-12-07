@@ -13586,3 +13586,47 @@ brittleness, the leak pin's honesty, the merge commit's diff; three
 mutants). THE TIERS at 01:10: sonnet's code re-check and OPUS's SECURITY
 re-check. FIVE LANES: C2, C1's final code and UI reviews, the
 fix-forward's implementation, this.
+
+## C2 complete in its clone; its two pre-reviews opened (22:07 by the clock, 2026-12-07)
+
+`improve-dashboards-2` (the fresh flash lane; the clone `~/.tmp-ci/idb2-clone`,
+branch `idb2-c2-impl`): STEP 1 THE REBASE of its four commits onto
+00bb2ef2, every conflict resolved keeping BOTH intents:
+`dashboardCharts.ts` (four hunks: `groupedTrendOption` and
+`groupedQualityOption` take both `muted` and `scheme`/`statusColor`;
+`WidgetTableRow` keeps both `mutedCells` and `statuses`/`cellSub`;
+`keyTitle` takes the incoming `cellSub` with the landed `.map(valueLabel)`
+restored: the no-value cell's title reads \"no value\"; a doubled closing
+brace from the resolution fixed and folded); `TestRunGroupedList.vue`
+(three hunks: both imports, both helpers, the CSS with `:not(.novalue)`
+guards so the no-value muting wins the specificity ties);
+`testRunsGroupedLevels.spec.ts` (the no-value block kept whole; pin 29
+appended; the selector updated to `.gval:not(.gval-status):not(.novalue)`;
+a muted pin added); `DashboardTabs.vue`, `DashboardGridEditor.vue`,
+`statusPalette.ts`, DESIGN.md and the STYLEGUIDE auto-merged. THE C3
+status-contrast pin patch applied and named (`add2cae5`); THE C1
+sentence-case patch KEPT ASIDE for the master at the landing. STEP 2 THE
+WAVES: `52a1bec6` 2.2 the picker's rows (name, key, kind;
+`placement=\"bottom-start\"`; `torGroupByPicker.spec.ts`); `129e66a4` 3.1
+to 3.3 (the More count = the hidden count or none at every tier, one
+entry per board; zen's tablist only, the strip gone under `zen=1&tv=1`;
+`BoardBareHeader` without Exit, the name yielding, the pill reserve);
+`8cd1385a` 4.1 to 4.3 (the widget page's one title and the way-back link
+carrying the filter params; Manage's 920 cap gone; the builder's previews
+without a title row); `08f1f44b` the docs (DESIGN.md's More law, zen and
+TV, the form trigger, the marks row, the outlier guard, the KPI line, the
+scheme-keyed paragraph with the owner's word; the STYLEGUIDE's patterns;
+`TorZenPill.md`, `TorFilterBar.md`; the docs guide: `dev docs build`
+green; an MDX tag fixed); `49cfde15` the visuals (the stale pre-rebase
+`web/dist` rebuilt: the first run's five of six reds were the stale
+build) and the evidence; `d9ea4725`, `5557f84b` folds. THE MASTER'S
+RULING on the order: C2 is ready first and LANDS BEFORE the no-value
+fix-forward (whose spec allows either order: it rebases onto C2's two
+one-spot conflicts). OPENED (A10): the code pre-review on GLM-5.4 (the
+rebase resolutions function by function, six mutants, the journeys on
+8875) and the UI pre-review on flash (its own build on 8876: the shell,
+the form switch, the palette, the picker, the widget page, the glance).
+THE TIERS at 01:10 (sonnet code, opus UI). SIX LANES (the cap): C1's
+final code and UI reviews, the label-leaf pre-review, the fix-forward's
+implementation, C2's two pre-reviews. In flight (four): C1, C2,
+fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
