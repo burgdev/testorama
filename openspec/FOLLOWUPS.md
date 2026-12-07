@@ -11818,3 +11818,45 @@ OPENED (A10): the code review R2 at the sonnet tier (a fresh-context
 review of the WHOLE change) and the UI review R2 at the opus tier (a spot
 re-check of the fix round's diff, the announcement's quality ruled). FIVE
 LANES.
+
+## The no-value spec APPROVED at the opus tier; C4's landed tree GREEN at opus (15:27 by the clock, 2026-12-07)
+
+`add-no-value-groups` R3 (opus; the record
+`_work/briefs/spec-review-add-no-value-groups.round3.md`): APPROVED-WITH-
+FOLDS: all six of round 3's fixes CONFIRMED against the code (N1 the
+hierarchical ORDER BY fits `runGroupsCore` with every valued rank and
+tie-break kept; the tree, the leaves and the bands map follow first
+appearance: no client change; N2 the guard local to the two compile
+functions ahead of the number parsing; N3 the law matches
+`runGroupsCore`; N4 scoped, the Deferred block verbatim; N5 the flag
+correct for text columns on both engines; N6 a derived key recognised as
+`typedPropDefs` does it, one extra read and a CTE over `testrun_derived`,
+no engine change; the zones one owner per file: `dashboardCharts.ts`
+shared only with C2's unstarted DB2-C). ONE NEW LOGIC DEFECT (R3-1, named
+as such), closed by the master's fold: the flag `COALESCE(gv<i>, '') = ''`
+on a NUMERIC COLUMN LEVEL reachable by URL (`group_by=passed`) errors on
+Postgres (\"invalid input syntax\": a 500 where today it works; SQLite does
+not error, so P18 could not catch it): D3 now `COALESCE(CAST(gv<i> AS
+TEXT), '') = ''`; P5's pin and red cells extended (grep: the new spelling
+once, the old zero; the design 299 lines). THE SPEC STANDS APPROVED AT
+ITS TIER: TWENTY PINS. THE IMPLEMENTATION opened on sonnet.
+`fix-styleguide-390-frame` (C4), the opus re-check of the fallback round 2
+ON THE LANDED TREE (the record
+`_work/briefs/recheck-fix-styleguide-390-frame.round2b-opus.md`; its own
+build of 59f28bf2 on a private port 8797): GREEN: 0 of 36 hidden after
+`focusin` in four runs (both themes, with and without reduced motion)
+with the strip one row, the section 366 px and the head 93 px unmoved (the
+probe can fail: with `focusin` blocked it finds the lane's eleven stops);
+the fix round landed byte for byte (the guard at COMPACT_MAX or narrower,
+one template listener on the nav, no document-level listener to leak);
+the micro's EIGHTEEN styleguide images (not twelve: twelve drifting
+desktop, two id cards, four at 390) differ from their predecessors only in
+the ruled region (eight anti-aliasing noise; ten explained: the resting
+check glyph gone, the navigating row and the link chip rendering, the
+id-card notes' em dashes replaced); the glance at 390 in both themes; the
+44 px tap areas whole. TWO P2 ITEMS QUEUED FOR THE NEXT MICRO: M-a the
+archived spec's D4 table P2 mutant cell still claims four sections fail
+at desktop when the fit step is dropped (in fact all thirteen: GLM's
+replacement text in the record); M-b two captions in the styleguide's
+`TorEntityId.vue` carry em dashes (pre-existing; reword and re-take the
+four TorEntityId images).
