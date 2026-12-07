@@ -12614,3 +12614,28 @@ routine tier): M-a the archived D4 cell, M-b the two em-dash captions
 with their four images, M-c the id-chip and seen-stamp masks (C3's UI
 review R2-F3). In flight (four): C1, C2, fix-label-leaf-expansion, the
 micro. TWO LANES.
+
+## C1 rebased onto both landings; its two pre-reviews opened (18:34 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` second rebase (the same lane, flash): `udl-c1`
+at `8cf648d7` on edd7e017 (the archived add-no-value-groups): ONE
+conflict, where predicted (`web/STYLEGUIDE.md`: the no-value lane's bullet
+and the lane's host-vocabulary passage on one line): resolved keeping
+BOTH intents (the grouping bullet with the host-vocabulary passage, then
+the no-value bullet verbatim); DESIGN.md auto-merged (the no-value
+passage and C1's three rulings verified present); no other conflicts; the
+resolution folded into the replayed 5.1 commit (`be5da89e`). GATES on the
+rebased tree, once: vue-tsc clean; SIXTEEN spec files by file all green
+(the law specs, the grouped levels, the charts, the result grouping, the
+Defects families, the report, the Cases shell, the primitives); the
+journey 28 of 28 on 8895 (a fresh web-then-binary build and re-seed);
+the token lint OK; `dev lint` 0 once; the visual suites (key views,
+styleguide, coarse floor) 18 of 18: the re-taken baselines re-compare
+unchanged and the no-value list head shows in none of them (the runs key
+view is flat): NO cell re-taken. OPENED (early catches before the 20:10
+tiers, each in a clone of its own): the code pre-review on GLM-5.4 (the
+routine tier; six mutants; the lane's two returns to rule) and the UI
+pre-review on flash (its own build on a private port 8897; the registry,
+the detail, the report's tab, Cases; the nested pick button's band
+measured). THREE LANES: the micro, the two C1 pre-reviews. In flight
+(four): C1, C2, fix-label-leaf-expansion, the micro.
