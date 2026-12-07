@@ -12124,3 +12124,19 @@ then the owed tiers and the landings). STILL ON CLAUDE: the no-value code
 review (sonnet), mid-work (the Go table and its mutants). THE LANES:
 C1's follow-up (flash), C3's round 3 (flash), the no-value UI review
 (flash), the no-value code review (Claude). FOUR LANES.
+
+## The no-value code review fell to the limit too; re-sent on the fallback in a clone of its own (16:14 by the clock, 2026-12-07)
+
+`add-no-value-groups` code review (sonnet) ERRORED on the five-hour
+limit AT ITS FIRST MUTANT: no verdict exists. THE CLONE CHECKED AT ONCE
+(the parallel UI reviewer builds from it): CLEAN at `228cee1b` (the
+reviewer had restored its mutant before dying): the UI reviewer's build
+is sound. RE-SENT on GLM 5.3-flash FROM THE START (a FALLBACK VERDICT;
+sonnet re-confirms at 20:10) IN A CLONE OF ITS OWN
+(`~/.tmp-ci/nvg-code-review`, branch `review` at 228cee1b): THE LESSON
+from the a11y clone's collision applied: two reviewers never share one
+working tree while one of them mutates it. ALL THREE CLAUDE LANES OF THE
+NO-VALUE CHANGE AND C3's ROUND 3 ARE NOW ON THE FALLBACK; the reset is
+20:10, the wake `claude-resume-2013` at 20:13. FOUR LANES: C1's
+follow-up, C3's round 3, the no-value code review, the no-value UI review
+(all flash).
