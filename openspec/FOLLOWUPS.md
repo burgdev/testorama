@@ -10680,3 +10680,15 @@ difference; the head at 390 recorded; the strip's inline padding). FOLDED
 by the master, 47 of 47 (`d915da43`, `f92736e3`; the last a deletion).
 OPENED: the implementation (fallback GLM: routine code; UI sonnet owed).
 FOUR LANES. THE WAVE'S LANDING ORDER: C4 first.
+
+## Beat (06:07 by the box clock, 2026-12-07): the first wave on the fallback profile
+
+SINCE THE LAST BEAT: C3's spec landed (`e6f61e89`) and C4's spec approved
+and folded (47 of 47: `d915da43`, `f92736e3`); C4's implementation opened.
+RUNNING (four, GLM): C4's implementation (3f2073b0), C3's spec review
+(978f47ff), C1's and C2's drafters (7cba491b, b3871794). In flight (four):
+the first wave. The tree clean and pushed; load 1.1; the demo 200; the
+inhibitor held. OWED: opus at 10:00 (the re-confirmations of the wave's
+fallback verdicts; the opus-tier spec reviews of C1 to C3); the daily
+micro `fix-micro-2026-12-07` at the first freed slot; the two routed
+follow-ups (`fix-sfc-named-imports-rule`, the `runsRow.model` unit spec).
