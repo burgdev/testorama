@@ -9975,3 +9975,18 @@ tooling) defeated by one type; a one-line fix of the micro's class
 the shim): QUEUED as the micro's item 13 with item 14 (the zone map's
 orphan line) and item 11 (the styleguide baselines), then the micro's
 archive.
+
+## Beat (01:49 by the box clock, 2026-12-07): ten landed; the lens's root cause dispatched
+
+SINCE THE LAST BEAT: fix-donut-tie-order's CODE landed (`6940715c`; its
+archive after the micro's): TEN changes' code landed in these two days.
+RUNNING (four, GLM): the parity's fix round 2 (the token default, the
+apostrophe, the four baselines on a fresh seed), the band-row
+implementation, and THE MICRO'S ITEM 13 (the Vue shim's props type: the
+lens's twelve lines' root cause, with a three-proof requirement: vue-tsc
+unchanged, a plain tsc's 2353 count from many to zero, the lens's probe
+clean). ARCHIVED: the tie-order's implementer and UI reviewer. In flight
+(four): unify-defects-runs-anatomy, fix-dashboards-band-row,
+fix-micro-2026-12-06 (items 11, 13), fix-donut-tie-order (pending its
+archive). The tree clean and pushed; load 6.3; the demo 200 on the tie
+order.
