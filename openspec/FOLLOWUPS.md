@@ -14336,3 +14336,45 @@ exit codes read; the strip's reserve by a mutant build; the picker's
 shift on both hosts; the triggers by edge taps; the rebase resolutions;
 the baselines' pairs). THE TIERS at 01:10 (sonnet code, opus UI). FOUR
 LANES: C1's folds, C2's re-check, the a11y fix round, the tooltip spec.
+
+## A CORRECTION: the horizontal-bars tooltip exists; O-N1 was a probe artifact (00:44 by the clock, 2026-12-07)
+
+THE CORRECTION to this evening's ledger entry \"fix-no-value-groups-
+floor-and-legend landed\" (its observation O-N1: \"the horizontal-bars form
+shows no tooltip at all\"): THE GAP DOES NOT EXIST. `fix-horizontal-bars-tooltip`'s
+drafter (GLM-5.4) found the cause IN THE PROBES, not the product:
+`renderPlot` (`dashboardCharts.ts`, about line 894) builds ONE `tooltip`
+for every cartesian form with no `horizontal` branch; the transposition
+touches only the axis blocks; the vendored ECharts 6.1.0 is form-agnostic
+on that path (`modelHelper.collectAxesInfo`, `Grid.getTooltipAxes('auto')`,
+`Cartesian2D.getBaseAxis()` picking the first ordinal-scale axis whatever
+its dimension); the existing M1 pin already asserts the horizontal counts
+bar's tooltip is axis, richText and confined. THE TOOLTIP REPRODUCED
+TWICE: the option shape alone under the tor theme (it paints at every
+point); the pre-review's own build and DB on a private port with the
+fifth card SCROLLED INTO VIEW: \"no value / (dot) 5 test runs\" with the
+MUTED dot and \"us / (dot) 1 test run\" with the categorical dot, both
+themes, plus the shadow band (`~/.tmp-ci/hbt-probe/shot-real-w5-light-hover.png`,
+`shot-real-w5-dark-hover-us.png`): D5 holds for horizontal bars. THE
+EARLIER PROBES NEVER HOVERED: `w5try2.mjs`, `w5landed.mjs` and
+`probe2b-board.mjs`'s `walkHover` read the fifth card's `boundingBox()`
+(top 1215 px in a 900 px viewport) and never scrolled: `page.mouse.move`
+landed outside the viewport and `elementFromPoint` returned null; the
+control card (y 279) was in view, so it worked. THE CHANGE BECAME A PIN,
+NOT A FIX: spec LANDED `b6011191` (312 lines in all; the design 107):
+an ADDED requirement (the Horizontal bars form carries the tooltip its
+vertical bar form carries; a pointer on a horizontal bar paints it; a
+ruling recorded: Allure has no such chart); NO product hunk; P1 a unit
+pin (every cartesian builder: both forms' tooltips field-equal; the
+counts plot's formatter output equal); P2 a NEW visual cell
+(`dashboardsTooltip.vis.ts`: a scratch board grouped by verdict, both
+themes, three guards (scrolled in, the box inside the viewport,
+`elementFromPoint` resolving to the canvas), a rest-versus-hover canvas
+diff); two mutants; a lesson for `lane-ui-reviewer`'s method (scroll the
+target into the viewport before hovering: the exact text in task 3.1).
+THE ZONES: HBT-U `dashboardChartForms.spec.ts` (C2 edits it; the a11y
+bundle appends to it), HBT-V the new cell, HBT-L the skill: lands after
+C2, beside the a11y bundle. OPENED: its pre-review on GLM-5.4, with THE
+VEHICLE QUESTION first (keep as a small change, or fold its two pins
+into the a11y bundle and drop the change: the reviewer rules with its
+reason). FOUR LANES: C1's folds, C2's re-check, the a11y fix round, this.
