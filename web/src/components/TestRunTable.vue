@@ -37,7 +37,7 @@
  * run's smart tags through runs/RunTriage.vue (new fails / flaky from
  * the run counters, the duration-deviation chip against the median of
  * the finished runs in view); the pure helpers live in @/lib/runStability
-  * (re-exported below for compatibility only; no importer is left).
+ * (re-exported below for compatibility only; no importer is left).
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -808,7 +808,7 @@ defineExpose({ scrollEl: bodyEl })
  * STABILITY TAG HELPERS (add-analytics-foundations §4) moved to
  * @/lib/runStability (fix-honest-verdicts: pure helpers in a real TS
  * module so every language tool resolves them — the SFC-only exports
-  * were invisible to tsserver). The SFC re-exports the SAME names for
+ * were invisible to tsserver). The SFC re-exports the SAME names for
  * compatibility only (fix-micro-2026-12-06 item 14: every importer,
  * TestRunsView's grouped rows included, reads the lib directly).
  */
