@@ -12092,3 +12092,21 @@ on the fresh seed under the ratchet); vue-tsc clean; the token lint green;
 `dev lint` 0 once; `openspec validate --strict` valid. ROUND 3 opened
 (sonnet: a spot check of the fix round's diff with two mutants through a
 real rebuild); then THE LANDING. FOUR LANES.
+
+## A USAGE LIMIT: Claude's five-hour window closed (16:12 by the clock, 2026-12-07)
+
+C3's round 3 (sonnet) ERRORED at its start: \"You've hit your 5-hour
+limit: resets 8:10pm (Europe/Zurich)\": THE RESET IS 20:10. BY THE OWNER'S
+RULING (\"Why wait for claude, can u not use fallback?\") THE WORK PASSES
+TO THE FALLBACK PROFILE NOW: the spot check re-sent on GLM 5.3-flash (a
+FALLBACK VERDICT; sonnet re-confirms it at the reset, after the landing if
+it lands first). STILL RUNNING ON CLAUDE at this writing: the no-value
+change's code review (sonnet) and UI review (opus), mid-work in the clone
+(their next model call may fail: then they pass to flash the same way);
+the no-value implementer (sonnet) parked with its change under review.
+THE FALLBACK MODEL HAS ITS OWN QUOTA (GLM-5.4's window reopens 17:07).
+THE LANES: C1's follow-up (flash), C3's round 3 (flash), the no-value
+reviews (Claude). OWED AT 20:10: the batch re-confirmation of every
+fallback verdict taken in the window (C3's round 3; the no-value reviews
+if they fall to flash), C1's owed tiers (sonnet code, opus UI), C2's
+remaining waves (sonnet).
