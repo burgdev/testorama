@@ -10382,3 +10382,23 @@ opened with seventeen FAILs is closed. OWED NOW: THE FULL UI REVIEW (the
 owner's ask of 2026-12-06) and opus's re-confirmations of the day's later
 fallback verdicts (the band-row's two reviews, the micro's items 12 to
 14, the tie-order's two). BOTH OPENED at this beat.
+
+## Beat (05:09 by the box clock, 2026-12-07): the board clear; the full UI review and the re-confirmations open
+
+SINCE THE LAST BEAT: the micro's item 14 LANDED (`8252aa48`) and the two
+last archives (the micro `f0c450bd`, the tie-order `fb4a5781`): THE BOARD
+CLEAR, thirteen changes' code landed and archived in two days; THE SERVER
+BATTERY GREEN on the final tree (`e8d4b64a`); the composed tree's one
+visual refresh (`80951eca`); the web gate green (`44304638`). RUNNING
+(two, opus; the window open): THE FULL UI REVIEW (the owner's ask of
+2026-12-06: the whole app at 1440, 820 and 390 in both themes against the
+design laws, the seeded notes verified and ranked, at most four proposed
+changes for a first wave) and opus's re-confirmation of the day's later
+fallback verdicts (the band-row's two reviews, the tie-order's two, the
+micro's items 11 to 14 incl. item 14's scope). In flight: ZERO changes.
+The tree clean and pushed; load 0.5 before the lanes; the demo 200; the
+inhibitor held. OWED: the review's findings become the next changes by
+name; the owner's four open questions; the routed follow-ups
+(`speed-badge-driven-read-sqlite`, the merge copy and the API document
+against the pin, `fix-summary-sheet-wide-pin`, the sentence head's pin,
+the shim's remaining plain-tsc classes).
