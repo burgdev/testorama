@@ -12737,3 +12737,42 @@ Defects tab and the compact control hold. THE FIX ROUND opened with C1's
 own lane (one round for both pre-reviews: the UI pre-review's findings
 to be steered in). THREE LANES: C1's fix round, C1's UI pre-review, the
 micro's review.
+
+## C1's UI pre-review (fallback): FIX-FIRST on the same two P1s, from the screen (19:07 by the clock, 2026-12-07)
+
+`unify-defects-runs-look` UI pre-review (GLM 5.3-flash: an early catch;
+opus is the gate at 20:10; the record
+`_work/briefs/ui-review-unify-defects-runs-look.prereview-flash.md`; its
+own clone and build of 8cf648d7 on a private port 8897; sixty-nine
+shots): FIX-FIRST on TWO P1s, ONE FILE, ONE LAW (design section 7: a
+host that hides an item hides its SPAN, taking its separator): F-P1 the
+dots' under-520 hide rule compiles with the header's scope id onto a
+TorMetaLine-INTERNAL span and matches nothing: at 390 a stray dot on its
+own line; F-P2 at the wide tier the hidden id chip leaves its separator:
+the header's first line reads \"· (status) New · ..\": the code
+pre-review's F1 CONFIRMED from the screen. THE PASSES (everything the
+owner named holds): the boundary computed on every row and group row at
+four tiers in both themes and on the report's tab (1 px subtle, the first
+row and an open group's child 0, the block padding 4, the air 9); the
+head (h1 24 px and 600; one row at 390; the count line); the fades only
+while scrollable (a live resize: the fade appears at overflow, goes when
+it fits, returns); Sort first at 390 and 360 (x 8); three grouping levels
+by click and keyboard (aria-levels 1 to 4; each chip re-picking; the add
+button only under the ceiling); the group row's name \"Suggested 2
+defects\" (once); the facts line as meta items with no bars; the lead-in;
+the id chip `DFC-M06DMQ4` with the full id in its title (334 px, at least
+300 at 390: DEF-9's tier split); the 44 px floors at 390 touch (the
+rename, the facts links, Show changes, the run links: a 46 px band); the
+section's air; the empty branch's verb (by source and P11); THE REPORT'S
+DEFECTS TAB (no heading, the Select verb and bar, hairlines, Sort at 390,
+consistent with Cases); CASES (one \"Group by: None\", the ceiling at one
+level, the compact None chip, axe clean); the wheel (the 390 release
+proven: the page 0 to 117; never traps); the keyboard on every new
+control; the glance (the projects cards' fact lines: one family, nothing
+else moved); THE LANE'S NESTED PICK RESIDUAL MEASURED: 46 at 390 and 32
+at 1440 (cannot be missed). RIDING: F-P3 (P2: the grouping x's coarse tap
+44 tall but about 22 wide); F-P4 RULED an axe false positive on the group
+treeitems (the landed name correct). STEERED into the running fix round
+(F1 with the UI evidence; F-P3 with `.tor-hit` and a pin; F-P4 recorded).
+The reviewer's server on 8897 stays for opus's re-verification at 20:10.
+TWO LANES: C1's fix round, the micro's review.
