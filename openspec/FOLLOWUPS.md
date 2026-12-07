@@ -12366,3 +12366,39 @@ type); the token lint OK; lint once at the end. OPENED: the code
 re-check R2 (in its own clone) and the UI re-check R2 (its own build on
 8801), both fallback verdicts. FOUR LANES: C1, the label-leaf
 pre-review, the two no-value re-checks.
+
+## The label-leaf spec's pre-review (routine tier): FIX-FIRST on fourteen; the fix round opened (17:23 by the clock, 2026-12-07)
+
+`fix-label-leaf-expansion` pre-review (GLM-5.4: the routine tier, an early
+catch; opus is the gate at 20:10; the record
+`_work/briefs/spec-review-fix-label-leaf-expansion.prereview-glm54.md`):
+FIX-FIRST: 14 findings (5 MEDIUM, 4 LOW-MEDIUM, 3 LOW, 2 verbatim-trivial
+folds), 3 notes. THE CHOICE STANDS in every finding (the dotted form, the
+existing operators, `compileLabelSetCmp`, the `==''` union, registry-first
+precedence). WHAT BITES: F1, F2 and F7 pins that cannot red the mutants
+they name (no hidden-latest carrier; no mixed carrier of an empty and a
+valued label: `NOT EXISTS(value <> '')` survives while the leaf
+under-counts; hidden and draft legs without label values); F3 AGAINST THE
+CODE: all five `parseOrder` callers pass static resolvers, so
+`order=label.env:asc` already answers 400 through `resolveTestRun`'s
+property refusal: the label def never reaches `parseOrder`, the \"branch
+dropped\" mutant is unkillable, L4's mechanism claim false; F4 the zone:
+the new `fieldKind` constant lives in `fields.go`, named untouched; F5
+and F6 the delta's lag (the empty literal inside `=in=` and `=out=`
+lists, the ordering operators and `~=`, the in/out scenario and the draft
+kind); F8 SAVED FILTERS: label conditions go live per request while
+`ValidateFilter` stays static (a saved `=isnull=` on a label goes from
+every-run to 400); F9 virtual scopes (the grouping's CTE binds the
+virtual id; the filter is self-scoped: no reconciliation there); F10
+HYPHENATED REGISTRY KINDS (legal and groupable: the leaf a parser 400
+since `leafFilter` emits the key unquoted: THE \"ZERO WEB CODE\" CLAIM
+DOES NOT HOLD); F11 the web's prefix-based `groupLevelKind` against the
+server's registry for a property named `label.<x>`; F12 the `==''`
+asymmetry (the union on labels, the stored-empty alone on properties)
+unrecorded. SOUND: the membership exactly the CTE's (and `==''` exactly
+the reserved-key group); the parser delivers the key whole; `!=` and
+`=out=` honest; AND composes; the precedence matches `runGroupsCore` for
+every P4 case; `=isnull=` sent by no surface for a label; the zones
+disjoint from C1, C2 and the no-value change apart from `fields.go`. THE
+FIX ROUND with the same lane (a spec-only edit in the worktree,
+uncommitted; the master lands it); round 2 at the opus tier. FOUR LANES.
