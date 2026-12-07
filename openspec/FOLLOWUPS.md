@@ -11967,3 +11967,38 @@ the visible meta part; the title glued to the count): ONE source, a
 separator, the pin exactly once with two mutants; a second group seeded
 so the reviewer's `#reg-g-new` exists. THEN the owed tiers: sonnet for
 the code, opus for the UI. THREE LANES.
+
+## The no-value implementation: the server and chart zones done; three returns ruled (15:54 by the clock, 2026-12-07)
+
+`add-no-value-groups` implementation (sonnet) on `nvg-impl` (over
+55380163): `2a839d47` (NVG-Q: tasks 1.1 to 1.4), `867db570` (NVG-B: 3.1
+to 3.3), `85e22db5` (the ticks). NVG-Q: `runGroupsCore` LEFT JOINs each
+CTE level and coalesces the value to the empty text; the HIERARCHICAL
+ORDER (the new `groupOrderClause`: a NULL-safe flag, the parent's largest
+leaf, the value, per level); a derived key's CTE over `testrun_derived`
+(`isDerivedPropKey`); `==''` and `!=''` compile to the text lane for every
+property kind (`emptyCompare` in both compilers); `runGroupBuckets`
+reserves one slot for the no-value band on both paths; ONE TABLE over
+seven fixture projects on SQLite AND Postgres (docker worked). NVG-B:
+\"no value\" on the axis, band, leaf, legend, pie slice and tooltip; the
+marks in the muted text; the label muted; the cartesian stacked-status
+builders recolour nothing. MUTANTS ALL RED on both engines unless noted
+(`~/.tmp-ci/tmp/nvg-logs/`): the inner join restored (fourteen pins red);
+the COALESCE dropped; the order term dropped; the reservation dropped
+(P10, P15, P16); every flag leading (P16); the numeric lane parsing the
+empty text (P17); the NULL-unsafe flag (P18 both engines, P5 on Postgres);
+the derived CTE on the wrong table (P19); the latest probe dropped (P3,
+P20); the uncast flag (P5 on Postgres only, as the design says); two web
+mutants (the label mapping, the muted mark). GATES: the focused Go table
+ok; vue-tsc clean; the token lint OK; the law specs 120 passed, 1 skipped;
+the vocabulary gate and `openspec validate --strict` pass; `just lint` 0
+once. THE LANE'S RETURNS (the brief's zone list named two of the spec's
+four zones) RULED BY THE MASTER: (1) NVG-L IS THE CHANGE'S (the spec's
+zone map; no open change claims the files): the list head's muted style,
+its link, the leaf fetch on property levels (P12 to P14, the list legs of
+P17 and P18); the label leaf gap stays BLOCKED; (2) `WidgetRenderer.vue`
+joins NVG-B for the muted key cell; (3) `grouped_cte_join_test.go` joins
+NVG-Q by ruling (its oracle pinned the inner-join law this change
+replaces); (4) task 4.1's visual verification on a private port 8899 and
+(5) task 4.4's docs follow in the same lane. THE CONTINUATION sent. THREE
+LANES.
