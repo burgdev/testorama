@@ -9935,3 +9935,43 @@ suite for ten seconds before it was killed (no result read); the lane's
 mutants.py and journey-mut.sh still expect the trigger's removed
 min-height (corrected for the run). THE FIX ROUND 2 opened on the same
 implementer (A7). THREE LANES.
+
+## LANDED: fix-donut-tie-order (the code; its archive follows the micro's) (01:46 by the box clock, 2026-12-07)
+
+THE CODE (one commit as the bot: the lane's tree at d896cf2d by strict
+pathspec, with the code review's comment fold): among equal counts the
+Run totals ring orders failed and broken before passed, as the vendored
+Awesome ring does (`parts` in `statusesList` order, the stable sort
+untouched); the tie-break drift of the port `f9738d79` RETIRED AS
+ALIGNED (parity is the default, hard rule 6: no ruling was needed); the
+Case health ring's sentence names every painted count including unknown
+(opus's conditional clause: no "0 unknown" where none is drawn). THE TWO
+REVIEWS (fallback; the records
+`_work/briefs/{code,ui}-review-fix-donut-tie-order.round1.md`): code GREEN
+(P6's anchor verified in the served bundle; four of four mutants red;
+nothing weakened; the title changelog-ready); UI APPROVED (the crossing
+tie 3/3/1: ours Awesome's slice for slice at 1440 and 390 in both themes,
+the order and the `d` strings equal; the demo's own cells unchanged to
+the pixel against the pre-change build; the sentence read through the
+accessibility tree; the reveal and reduced motion unchanged). THE
+COMMITTED-TREE CHECK: the three spec files with the glyph law 112 passed
+and ONE RED: glyphLaw 2 on the dashboards' trigger (`charts`), the
+band-row fix's third item, not this change's; web lint 0; the token lint
+green; `just lint` 0; the vocabulary gate 0. THE ARCHIVE WAITS for the
+micro's (the ruled order: the micro's MODIFIED block of the same
+requirement first, this delta folded onto the main spec as it stands
+then). OWED: opus's re-confirmation of the two reviews; task 3.1's visual
+reading at that re-confirmation (four pre-existing reds identical on the
+tip, no refresh). FOR THE LEDGER (the reviews' notes): the sentence's
+head (the percent and the A5 qualifier) pinned by no test (pre-existing);
+the vendored report boots scrolled 75 px at 390 (its ring under the top
+bar: a parity note for the full review). TEN CHANGES' CODE LANDED IN
+THESE TWO DAYS. THE LENS'S ROOT CAUSE, FOUND: the project's `*.vue` shim
+(`web/src/shims-vue.d.ts`) types every component's props as `object`, so
+a plain TypeScript server rejects every prop on every mounted component
+in every spec (TS 2353): the shim's own stated purpose (classic TS
+tooling) defeated by one type; a one-line fix of the micro's class
+(`Record<string, any>`: vue-tsc resolves SFCs natively and never reads
+the shim): QUEUED as the micro's item 13 with item 14 (the zone map's
+orphan line) and item 11 (the styleguide baselines), then the micro's
+archive.
