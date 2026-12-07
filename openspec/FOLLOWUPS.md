@@ -10043,3 +10043,34 @@ props object refused by the index signature (TS2322 one). THE MICRO's
 ARCHIVE still waits for item 11 (the styleguide baselines: after the
 band-row and the parity land). TEN CHANGES' CODE LANDED; the micro's
 thirteen items done but item 11.
+
+## The band-row fix implemented; code and UI reviews opened in parallel (02:21 by the box clock, 2026-12-07)
+
+`fix-dashboards-band-row` implementation (fallback GLM lane ddc4db23):
+branch `lane/fix-dashboards-band-row` in `~/.tmp-ci/fix-dashboards-band-row`,
+four commits over 90d8d0da (HEAD `58276f3a`; they `git am` cleanly onto the
+tip 0110861d, checked in a scratch clone). A-1 `8a964736`: `bandAxisBlock`
+takes `offset = leafLabelExtent(leaf)` read from the leaf block
+`categoryAxisBlock` builds (20 flat, 101 at 45 degrees, 128 at 90: the
+resolved rotation); the horizontal form untouched; a comment-only
+correction rode along (a markLine does not draw the rules: the splitLine
+does). A-2 `78092e3a`: `onAdd`'s 'none' writes the empty grammar and
+`setGroupBy`'s law does the rest; the picker's ONE active value for the
+none row and the four gallery rows (dimension rows keep `modelValue`). G
+`4398056d`: `'chart-form': ChartNoAxesCombined` in TorIcon.vue's LUCIDE
+map with its import (L24), the trigger's name and its three comments,
+DESIGN.md and STYLEGUIDE.md. THE PINS red on the tip and green on the fix:
+the axis 3 to 7 of 7; the levels 5 to 29 of 29; the grouping 2 to 26 of
+26; the form switch 3 to 25 of 25; GLAW 2 (naming `charts`) to 19 of 19;
+the registry 79 of 79. TWELVE MUTANTS red where design 4 says (the offset,
+the margin, the containment, the flat measure, the 90-at-45, the none
+branch, the picked state twice, `charts` back, `pie`, unregistered, the
+LUCIDE entry removed). A FINDING OF READING (recorded): in ECharts 6.1.0
+`containLabel: false` alone does not drop the containment
+(`outerBoundsContain: 'all'` default): the third mutant needs
+`outerBoundsMode: 'none'`. GATES: the web build green on tip and fix; the
+eight-file slice 320 passed, one skip by design; `dev lint` 0 once; the
+vocabulary gate, the token lint, quarantine and typos OK. EVIDENCE:
+`~/.tmp-ci/band-row-logs/` (INDEX.md). OPENED (A10): the code review and
+the UI review, both fallback; opus's re-confirmation owed. The implementer
+parked. THREE LANES. THE LENS CHECK CLEAN on its own since the shim's fix.
