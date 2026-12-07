@@ -10285,3 +10285,36 @@ pushed; load 0.4; the demo 200; the inhibitor held. STARTED: the full web
 check's THIRD run on the committed tree in the background (its reading at
 a one-shot wake 04:37). OWED: item 14's review, the two archives, the
 quiet window's battery ok re-read, THE FULL UI REVIEW.
+
+## The micro's item 14 implemented whole; its code review opened (04:16 by the box clock, 2026-12-07)
+
+`fix-micro-2026-12-06` item 14 (fallback GLM lane f69fb6ad): branch
+`lane/fix-micro-2026-12-06-item14` in `~/.tmp-ci/micro14-named`, HEAD
+`828881ad` over ee055943: 75 files (21 new modules, 51 modified web files,
+3 spec files). THE SCOPE DECISION (the lane's, recorded): the class was
+FOUR TIMES the brief's handful: 34 named exports in 22 SFCs and 52
+consumer sites importing a name from a `.vue` file (49 of them SFC to
+SFC, where no plain-TS reader exists): taken WHOLE, each SFC with its
+consumers an independent cluster. THE RULE, in the spec: each SFC keeps
+its default export alone; named exports live in one sibling module
+(`<name>.types.ts` or `<name>.model.ts`; in `ui/` imported through
+`@/components/ui/`: L5 flagged relative imports); the SFC re-exports the
+names for compatibility (droppable by a later micro once the gate has
+held); declaration lines verbatim from the base (297 lines across 21
+modules). THE SITES: `useRegistryBulk.ts` imports `MuteCaseRow` from
+`defects/muteDefectCases.types`, its inline ignore deleted (the lens's
+one line's cause); the five names in `testRunsGroupedLevels.spec.ts` from
+`runs/testRunGroupedList.model`; `TorListRowSlot` in `torListRow.spec.ts`
+from `ui/torListRow.types`; 18 more SFCs' exports moved (the consts of
+TorMarkdownEditor, the helpers of RunsRow). LEFT WITH THE WHY:
+`torAllureId` and `TorIconSize` in TorIcon.vue (the registry read: L24's
+one icon path; the registry spec pins TorIconSize's declaration in the
+SFC) and their five consumers; two plain-tsc errors not of this class
+(item 13's remainder). THE PROOFS: vue-tsc `-b` and the vitest project 0
+on both sides; a plain tsc 11 errors in 4 files to 2 in 2 (TS 2614 six
+to zero, TS 7006 three to zero); the app project's plain tsc 1 to 0;
+`eslint . --quiet` 0; the 146 spec files naming a touched SFC 2300 passed;
+`vite build` 0; the lens on the 24 touched `.ts` files 0; the supporting
+mutant red. OPENED: its code review (fallback GLM: the micro's one review
+predates it). ONE LANE. After its approval: the micro's archive, then
+the tie-order's.
