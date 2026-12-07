@@ -13991,3 +13991,35 @@ fix-em-dash-sweep, the micro items M-e (a stale test description), M-f
 (DESIGN.md's D9), M-g (the golangci G701 warning), the primitive's
 per-item `hidden` hook, the whole-suite and cold-lint quiet-window check,
 `dev docs build`.
+
+## The no-value fix-forward's code pre-review (routine tier): GREEN (23:22 by the clock, 2026-12-07)
+
+`fix-no-value-groups-floor-and-legend` CODE PRE-REVIEW (GLM-5.4: the
+routine tier; sonnet gates at 01:10; the record
+`_work/briefs/code-review-fix-no-value-groups-floor-and-legend.prereview-glm54.md`;
+its own clone at 3f9774e3): GREEN (lands): 0 fix-first, 1 INFO
+(verbatim-trivial), 3 observations. VERIFIED BY SYMBOL: the coarse block
+(one hunk; `min-height` beside the untouched `min-width`; it beats the
+toggle's fixed height; both of the comment's citations true); the
+raw-key identity (`PlotBand.key` is `bucketLeaves`' own raw grouping and
+its ranges partition `ordered` completely; the inner sum over the range
+fixes the parts-less bucket's fall; the receipts hold in the vendored
+6.1.0; `countsModel` (D7) and `verdictPieOption` without a hunk; ELEVEN
+BEFORE-AND-AFTER FIXTURES building identical option objects (flat, two
+rings, three levels, a literal \"no value\" value, the results source,
+bars, the verdict pie), the legend's identity formatter the only
+addition; the morph pairs by id, never by name: no unpairing); the cell
+(`hitBox` byte-identical to the journey's and imported from nowhere; the
+taps on the centred squares; the P16 cell untouched). GATES RE-RUN: the
+build clean twice; six spec files green (34, 38, 100 and 1 skipped, 19,
+4, 24); THE COARSE CELLS on 8877: the tip 2 passed, THE P1 MUTANT 1
+FAILED through a real rebuild (all three heads 44 x 26; the P16 cell
+green), restored 2 passed; with the walk softened on the mutant the
+top-edge tap RAN and the toggle STAYED closed (observed, not inferred);
+four further mutants red and restored; the vocabulary gate 0; `internal/`
+untouched; DESIGN.md and the STYLEGUIDE untouched by design; the zones
+exact. F1 (INFO): both controls' hover paint (sticky on touch after a
+tap) now covers the whole 44 x 44 box: the floor's price: THE MASTER'S
+FOLD onto D1's line (the design kept at 150 lines; the opus UI review to
+shoot AFTER a tap, not only at rest). FOUR LANES: C1's fix round 2, C2's
+fix round, the label-leaf spot check, the fix-forward's UI pre-review.
