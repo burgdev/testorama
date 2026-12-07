@@ -10340,3 +10340,25 @@ both fixed and landed. STILL OWED: the server battery's quiet ok re-read
 (a lane runs: after item 14's review and the two archives), THE FULL UI
 REVIEW, opus's re-confirmations of the day's later fallback verdicts (the
 band-row's two, the micro's items 12 to 14, the tie-order's two).
+
+## THE BOARD CLEAR: thirteen changes' code landed and archived in two days (04:51 by the box clock, 2026-12-07)
+
+THE LAST TWO ARCHIVES: fix-micro-2026-12-06 (`f0c450bd`: fourteen items
+paid: its three requirement folds into the main specs) and
+fix-donut-tie-order (its MODIFIED block RE-CUT onto the main spec as it
+stood after the micro's archive, the ruled order: the micro's region
+clause and the mask scenario's AND line kept, the tie sentence and its
+crossing-tie scenario added: the main spec's ring requirement now carries
+all three; the ADDED sentence requirement). OPENSPEC CHANGES OPEN: ZERO.
+LANES: ZERO. THE TWO DAYS' COUNT: THIRTEEN changes' code landed (triage
+follow-ups, web follow-ups, server reds, stage toggle, donut ring,
+grouped CTE, tab strip, the micro, dashboards, tie order, parity, band
+row, the micro's item 13 and item 14), twelve archived, the thirteenth
+(the micro) archived with them; the web gate GREEN on the committed tree
+(301 files, 4502 tests); the lens's two tooling classes closed at their
+root (the shim's props type; the named exports in modules). THE QUIET
+WINDOW, taken now (no lane runs; load read at the start): the server
+battery's ok re-read on the final tree by the reading of record's recipe,
+the web bundle built in the extract; its reading at a one-shot wake. THEN
+THE FULL UI REVIEW (the owner's ask of 2026-12-06) and opus's
+re-confirmations of the day's later fallback verdicts.
