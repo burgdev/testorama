@@ -2107,7 +2107,11 @@ func (s *Service) milestoneTokensOf(ctx context.Context, org, project string, n 
 // testRunFieldResolver is the per-request testRun resolver: built-ins
 // first (milestone fields carrying the resolved tokens), then the
 // confirmed typed-dimension overlay, then the property fallback — the
-// pre-registry behavior, byte-for-byte, for unregistered keys.
+// pre-registry behavior, byte-for-byte, for unregistered keys. A
+// `label.<kind>` key naming a CHARTABLE registry kind (the grouping's own
+// question, labelGroupKind) resolves to the label lane FIRST
+// (fix-label-leaf-expansion L1); every other label.* key keeps the
+// property path (L5).
 func (s *Service) testRunFieldResolver(ctx context.Context, org, project string, ids []string, ast node) (resolver, *ingest.APIError) {
 	var typed map[string]fieldDef
 	var tokens map[string]string
@@ -2119,12 +2123,26 @@ func (s *Service) testRunFieldResolver(ctx context.Context, org, project string,
 		typed = t
 		tokens = s.milestoneTokensOf(ctx, org, project, ast)
 	}
+	labelKinds := map[string]string{} // per-closure memo of labelGroupKind
+	labelKindOf := func(name string) string {
+		if k, seen := labelKinds[name]; seen {
+			return k
+		}
+		k, _ := s.labelGroupKind(ctx, org, project, name)
+		labelKinds[name] = k
+		return k
+	}
 	return func(name string) (fieldDef, bool) {
 		if d, ok := testRunFields[name]; ok {
 			if d.kind == kMilestone {
 				d.tokens = tokens
 			}
 			return d, true
+		}
+		if ast != nil && strings.HasPrefix(name, "label.") {
+			if kind := labelKindOf(name); kind != "" {
+				return fieldDef{prop: kind, kind: kLabelSet, scope: ids}, true
+			}
 		}
 		if d, ok := typed[name]; ok {
 			return d, true

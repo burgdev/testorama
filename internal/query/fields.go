@@ -67,6 +67,14 @@ const (
 	// are literal under the filter (escaped), where ?q= reads them as
 	// wildcards. ~= only, one term, never orderable.
 	kText
+	// kLabelSet (fix-label-leaf-expansion): membership of a CHARTABLE label
+	// kind (def.prop carries the kind) over the run's latest, non-hidden
+	// results' labels — the grouping CTE's membership. ==/=in= are `l.id IN (a
+	// row-independent, scope-bound subquery)`, the valued part fenced as
+	// NOT (l.id NOT IN (...)) (compileLabelSetCmp); !=/=out= the complement,
+	// the empty literal the no-value union; ordering, ~= and =isnull= refuse.
+	// Never orderable.
+	kLabelSet
 )
 
 var statusVocab = []string{"passed", "failed", "broken", "skipped", "unknown"}
@@ -162,6 +170,9 @@ type fieldDef struct {
 	// derived marks a kPropTyped field whose values live in
 	// testrun_derived rows (parent.group) instead of testrun_properties.
 	derived bool
+	// scope carries the request's project ids for kLabelSet (the
+	// row-independent probe's bound: fix-label-leaf-expansion S1/S2).
+	scope []string
 	// kFTS (add-message-search): the dictionary table (messages |
 	// traces), the results-side hash column, and the engine lane — the
 	// service resolver stamps dialect on the def copy it returns.

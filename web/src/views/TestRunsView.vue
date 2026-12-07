@@ -21,7 +21,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, downloadUrl, storedKey } from '@/api/client'
 import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
-import { quoteValue } from '@/lib/rsql'
+import { quoteKey, quoteValue } from '@/lib/rsql'
 import { groupLevelKind, noValuePredicate } from '@/lib/groupLevelKind'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { relTime } from '@/lib/format'
@@ -405,11 +405,13 @@ let prefetchInFlight = false
  *  parens keep the active filter's top-level OR chains intact */
 function leafFilter(leaf: TestRunGroup): string {
   // the no value group of a PROPERTY level is the OR of the empty and the
-  // key-absent compare (add-no-value-groups D4); a label level keeps today's
-  // compare (the deferred label leaf gap), a column level its plain one
+  // key-absent compare (add-no-value-groups D4); a label level and a column
+  // level speak the plain compare (a label's empty literal is its whole no
+  // value group server-side), the key quoted when outside the field grammar
+  // (fix-label-leaf-expansion D5)
   const preds = groupKeys.value.map((k) => {
     const v = leaf.group[k] ?? ''
-    return v === '' && groupLevelKind(k) === 'property' ? noValuePredicate(k) : `${k}==${quoteValue(v)}`
+    return v === '' && groupLevelKind(k) === 'property' ? noValuePredicate(k) : `${quoteKey(k)}==${quoteValue(v)}`
   })
   const joined = preds.join(';')
   if (!filter.value) return joined

@@ -78,6 +78,16 @@ export function quoteValue(v: string): string {
   return `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 }
 
+/** Quote a FIELD key for the wire (fix-label-leaf-expansion D5): bare when it
+ *  fits the server's field-name grammar (`validFieldName`: a letter, `_`, `.`
+ *  or `*` first, never a digit; letters, digits, `_`, `.`, `*` after), single-
+ *  quoted otherwise (a quoted field skips the name check) with quoteValue's
+ *  escape. `label.env` stays bare; `label.build-number` becomes quoted. */
+export function quoteKey(k: string): string {
+  if (/^[A-Za-z_.*][A-Za-z0-9_.*]*$/.test(k)) return k
+  return `'${k.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+}
+
 /** Serialize tokens to an RSQL expression (AND).
  *
  * Deprecated for builder flows that need connectors: use

@@ -142,6 +142,8 @@ func compileCmp(cmp *cmpNode, resolve resolver) (string, []any, error) {
 				"field %q takes one search term (value lists are not supported)", cmp.field)
 		}
 		return compileSubCmp(cmp, def)
+	case kLabelSet:
+		return compileLabelSetCmp(cmp, def)
 	}
 	if len(cmp.values) > 1 && cmp.op != OpIn && cmp.op != OpOut {
 		return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
@@ -385,6 +387,84 @@ func compileSetCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 			args = append(args, v)
 		}
 	}
+	if negate {
+		probe = "NOT " + probe
+	}
+	return probe, args, nil
+}
+
+// compileLabelSetCmp builds the kLabelSet predicate (fix-label-leaf-expansion):
+// label membership over the grouping CTE's rows (latest, non-hidden results,
+// the kind in def.prop). The probe is ROW-INDEPENDENT (the security review's
+// S1 and S2): its subqueries (`SELECT tr.testrun_id ...`) name no outer row
+// and bind the scope's project ids, so each engine evaluates them ONCE
+// (SQLite materializes an uncorrelated IN list; Postgres hashes the SubPlan),
+// where a correlated EXISTS re-ran per run (SQLite, no ANALYZE) and per
+// result row on the results and history filters (Postgres under OR/NOT).
+// The valued part is FENCED, `(NOT (l.id NOT IN (...)))`, never a bare
+// `l.id IN (...)` (fix round 2, F1): Postgres pulls a top-level IN subquery
+// up into a SEMI JOIN (prepjointree.c, pull_up_sublinks_qual_recurse), which
+// runs per outer row on both surfaces (per result row on the results shape,
+// per run on the list) and is never a SubPlan, so the once-proof could not
+// see it; a SubLink under NOT, an ALL (NOT IN) and anything under OR it leaves
+// alone — a hashed SubPlan, the planner law the `!=` form already rides. The
+// fence is NULL-safe (testrun_id is NOT NULL): NOT (x NOT IN S) is x IN S.
+// Non-empty values are one fenced IN over the value list (a run answers once:
+// IN tests membership, never joins); the EMPTY literal is the no-value union
+// (`IN (a stored empty value)` OR `NOT IN (any value of the kind)`: both
+// halves under OR, never pulled up, hashed/materialized once), also inside
+// lists; != / =out= wrap the whole in NOT. Ordering operators, ~= and
+// =isnull= refuse. The probe's test_results alias is `tr`, never `r` (an
+// enclosing result query owns `r`).
+func compileLabelSetCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	negate := cmp.op == OpNe || cmp.op == OpOut
+	if !negate && cmp.op != OpEq && cmp.op != OpIn {
+		return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q for label field %q (want ==, !=, =in= or =out=; the empty value '' is the no value spelling)", cmp.op, cmp.field)
+	}
+	if len(cmp.values) > 1 && cmp.op != OpIn && cmp.op != OpOut {
+		return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
+	}
+	scopeSQL := "(NULL)" // no scope: nothing is a member
+	if len(def.scope) > 0 {
+		scopeSQL = "(" + placeholders(len(def.scope)) + ")"
+	}
+	sub := func(tail string) string {
+		return "SELECT tr.testrun_id FROM label_values lv JOIN result_labels rl ON rl.label_id = lv.id JOIN test_results tr ON tr.rid = rl.result_rid WHERE lv.project_id IN " +
+			scopeSQL + " AND lv.kind = ? AND tr.is_latest = 1 AND tr.hidden = 0" + tail
+	}
+	// scoped appends one subquery's bound args: the scope ids, then the kind.
+	scoped := func(args []any) []any {
+		for _, id := range def.scope {
+			args = append(args, id)
+		}
+		return append(args, def.prop)
+	}
+	var vals []any
+	wantEmpty := false
+	for _, v := range cmp.values {
+		if v == "" {
+			wantEmpty = true
+		} else {
+			vals = append(vals, v)
+		}
+	}
+	var parts []string
+	var args []any
+	if len(vals) > 0 {
+		// The fence (NOT (l.id NOT IN (...)), not a bare IN): Postgres converts a
+		// top-level IN into a semi join run per outer row; under NOT it stays a
+		// hashed SubPlan evaluated once. NULL-safe: testrun_id is NOT NULL.
+		parts = append(parts, "(NOT (l.id NOT IN ("+sub(" AND lv.value IN ("+placeholders(len(vals))+")")+")))")
+		args = append(scoped(args), vals...)
+	}
+	if wantEmpty {
+		parts = append(parts,
+			"l.id IN ("+sub(" AND lv.value = ''")+")",
+			"l.id NOT IN ("+sub("")+")")
+		args = scoped(args)
+		args = scoped(args)
+	}
+	probe := "(" + strings.Join(parts, " OR ") + ")"
 	if negate {
 		probe = "NOT " + probe
 	}
@@ -950,7 +1030,11 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("ordering by property %q is not supported yet; order by a built-in field", field)}
 		}
-		if def.kind == kSet || def.kind == kSub || def.kind == kFTS || def.kind == kText {
+		// kLabelSet is a forward-safe guard only: no HTTP path hands parseOrder
+		// the per-request resolver (every caller passes a static one, and
+		// ListTestRuns the property refusal above), so it cannot be reached
+		// over HTTP; P5b pins it directly with a stub resolver.
+		if def.kind == kSet || def.kind == kSub || def.kind == kFTS || def.kind == kText || def.kind == kLabelSet {
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("ordering by %q is not supported (it is a set/substring/full-text filter, not a column)", field)}
 		}

@@ -114,3 +114,21 @@ committed tree. This change lands AFTER `add-no-value-groups` (NVG-L owns
       (3 files, 54 tests); `vue-tsc -b` clean; the token lint OK; `just lint` once at
       the end; `check-vocabulary.sh` OK (3096 files, no stray L-word);
       `openspec validate fix-label-leaf-expansion --strict` over the finished text.
+
+## 5. The fix round 2 (the routine pre-review's F1: the fence)
+
+- [x] 5.1 The valued part FENCED (`1bcbaefe`): `compileLabelSetCmp` emits it as
+      `(NOT (l.id NOT IN (SELECT tr.testrun_id … AND lv.value IN (?, …))))`, never a
+      bare `l.id IN (…)`: Postgres pulls a top-level `IN` up into a semi join run per
+      outer row; under NOT it stays a hashed SubPlan. NULL-safe (`testrun_id` NOT
+      NULL). The `kLabelSet` comment (`fields.go`) names the fenced form.
+- [x] 5.2 P10 over BOTH shapes (`TestLabelLeafEvaluatedOnce`: the list's shape through
+      `compileTestRunWhere`, the results filter's through `resultFieldResolver`), all
+      five forms: Postgres refuses `Semi Join`, refuses a per-row `(SubPlan n)` and
+      requires `hashed SubPlan`; SQLite's `LIST SUBQUERY` proof unchanged.
+- [x] 5.3 The mutants, each restored: the fence dropped reds P10 on Postgres at
+      exactly the list and the results `==linux` legs (SQLite green); the
+      re-correlated form reds all ten legs on both engines; the scope dropped reds
+      P11's leak leg on both engines. The gates: `dev test LabelLeaf
+      ./internal/query` green on both engines; the neighbours green once; `just lint`
+      once (logged, A9).
