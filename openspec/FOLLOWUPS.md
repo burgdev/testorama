@@ -11860,3 +11860,17 @@ at desktop when the fit step is dropped (in fact all thirteen: GLM's
 replacement text in the record); M-b two captions in the styleguide's
 `TorEntityId.vue` carry em dashes (pre-existing; reword and re-take the
 four TorEntityId images).
+
+## The no-value implementation opened on sonnet; one permission granted (15:28 by the clock, 2026-12-07)
+
+`add-no-value-groups` IMPLEMENTATION (sonnet, product code): a fresh lane
+on the clone `~/.tmp-ci/nvg-spec-clone`, branch `nvg-impl` at `55380163`;
+the zones NVG-Q (`runGroupsCore`, `runGroupBuckets`, `compile.go`'s two
+functions, a new test file) and NVG-B (`dashboardCharts.ts`, the two web
+suites); twenty pins with their mutants; the label leaf gap BLOCKED and
+untouched. PERMISSION (A1, bypass until the plugin): the C3 code review's
+glyph mutant through a real rebuild in its own clone on its private port
+8894, the file restored after: granted (a routine verification within the
+brief). FOUR LANES: C1's fix round (flash), C3's code review R2 (sonnet),
+C3's UI review R2 (opus), the no-value implementation (sonnet). In flight
+(four): C3, C1, C2, add-no-value-groups.
