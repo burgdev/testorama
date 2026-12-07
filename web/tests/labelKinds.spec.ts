@@ -71,6 +71,17 @@ async function mountRegistry() {
 }
 
 describe('LabelKindRegistry', () => {
+  it('the note says what to do — no lane jargon in the UI copy (CPY-1, fix-micro-2026-12-07)', async () => {
+    const w = await mountRegistry()
+    const hint = w.find('.hint')
+    expect(hint.exists()).toBe(true)
+    // the note keeps its first sentence
+    expect(hint.text()).toContain('The property registry')
+    // and carries no "lane" word: internal process never ships in copy
+    expect(hint.text()).not.toContain('lane')
+    w.unmount()
+  })
+
   it('renders the registry sorted by position with status chips per state', async () => {
     const w = await mountRegistry()
     const rows = w.findAll('tbody tr')

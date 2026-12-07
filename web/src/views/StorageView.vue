@@ -26,7 +26,7 @@ import { computed, onMounted, ref } from 'vue'
 import { fetchUsage, refreshUsage, type UsageProjectCard, type UsageTrendPoint, type UsageView } from '@/api/usage'
 import { ApiError } from '@/api/client'
 import { errorText, failText } from '@/lib/errorText'
-import { humanBytes } from '@/lib/format'
+import { humanBytes, EMPTY_VALUE } from '@/lib/format'
 import { useViewport } from '@/lib/viewport'
 import MetricSparkline from '@/components/MetricSparkline.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
@@ -203,7 +203,7 @@ onMounted(load)
         </div>
         <div class="stat">
           <span class="tor-eyebrow">Pinned</span>
-          <span class="tor-nums stat-value">{{ humanBytes(view.pinned_blob_bytes) }}</span>
+          <span class="tor-nums stat-value">{{ view.pinned_blob_bytes > 0 ? humanBytes(view.pinned_blob_bytes) : EMPTY_VALUE }}</span>
           <span class="stat-note">pin-protected, counts toward quota</span>
         </div>
         <div class="stat">

@@ -157,6 +157,23 @@ describe('LoginView — the login door', () => {
     expect(w.text()).toContain('Continue as anonymous')
   })
 
+  it('auth=none via /me: ONE instruction, no sessions probe, no stray space (LOG-1, fix-micro-2026-12-07)', async () => {
+    apiMock.mockImplementation((p: string) => {
+      if (p === '/api/v1/me') return Promise.resolve(ANON)
+      return Promise.reject(new Error(`unexpected probe ${p}`))
+    })
+    const w = await mountLogin()
+    expect(w.text()).toContain('Login is not active on this server')
+    expect(w.find('[data-testid="login-handle"]').exists()).toBe(false)
+    // ONE instruction: the restart how-to appears exactly once (the
+    // server-guidance hint is gone)
+    expect((w.text().match(/single-admin/g) ?? []).length).toBe(1)
+    // no stray space before the colon
+    expect(w.find('.unavailable').text()).not.toMatch(/\s:/)
+    // the sessions probe never fires under auth none (the console 503's source)
+    expect(apiMock.mock.calls.some(([u]) => String(u).includes('/auth/sessions'))).toBe(false)
+  })
+
   it('plane active (probe 401) renders the form; a failed login shows the honest message', async () => {
     apiMock.mockImplementation((p: string) => {
       if (p === '/api/v1/me') return Promise.reject(Object.assign(new Error('login required'), { status: 401 }))

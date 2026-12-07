@@ -29,11 +29,17 @@ Never edit app code.
 Read the lane's logged gates; run focused tests and the mutants of the
 items you judge risky, on the shared build and lint caches; whole
 suites and the cold-cache lint run once, at the master's quiet-window
-committed-tree check (A9). Mark a review item VERBATIM-TRIVIAL (a
-comment, a doc line, a citation, a message string; no logic, no
-assertion) with its exact patch: the master applies it at landing and
-names it in the commit, with no fix round (A8). Record under 10 lines
-that link the logs (A12).
+committed-tree check (A9). THE WEB GATES AT EVERY LANDING: for a
+landing that touches `web/`, the token lint (`bash scripts/token-lint.sh`)
+and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
+`reportTypeFloor.spec.ts`) belong to the committed-tree check's read
+gates, never only the change's own slice. Evidence: 2026-12-06, the
+token lint red on a comment for three hours after the dashboards'
+landing; the glyph law red after it until the band-row fix. Mark a
+review item VERBATIM-TRIVIAL (a comment, a doc line, a citation, a
+message string; no logic, no assertion) with its exact patch: the
+master applies it at landing and names it in the commit, with no fix
+round (A8). Record under 10 lines that link the logs (A12).
 
 ## The lens check
 
@@ -41,4 +47,12 @@ The same law as the lanes': a pi-lens line is not a finding (typos on
 domain words, a single-file typecheck, a fallback cascade); your verdict
 stands on the code, the mutants and the lane's logs. Never edit app code
 to retire one; mark it by exact identity (`lens_diagnostic_mark`) if it
-re-emits in your clone.
+re-emits in your clone. THE LENS'S STALE CLASSES: a finding on a file
+the change did not touch, flagged before an edit that closed its cause,
+is read by a live probe (`lens_diagnostics`, `source=lsp`, path-scoped)
+and, if the server still publishes on a line whose import now reads a
+`.ts` module, retired by exact identity (`lens_diagnostic_mark`); a
+plain TypeScript server cannot see a Vue component's named exports, so
+TS 2614 on a `.vue` import is advisory (since the micro's item 14 no
+`.ts` reader of a `.vue` named export remains under `web/src`).
+Evidence: 2026-12-07, twelve lines on a spec file chased for an hour.

@@ -10,7 +10,11 @@ import TorEntityId from '@/components/ui/TorEntityId.vue'
 import type { EntityKind } from '@/lib/entityId'
 import { FIXTURE_DEFECT_STATES, FIXTURE_FOREIGN_IDS, FIXTURE_IDS, FIXTURE_RUN_VERDICTS } from '../fixtures'
 
-const linkTo = ref({ name: 'testruns' })
+/** the example's link target: a RESOLVED route (the params the route
+ *  names), so the section's rows render instead of throwing "Missing
+ *  required param spaceId" at mount (full UI review N1, the micro's
+ *  item 14) */
+const linkTo = ref({ name: 'testruns', params: { spaceId: 'general', project: 'demo' } })
 const kinds = Object.entries(FIXTURE_IDS) as [EntityKind, string][]
 </script>
 

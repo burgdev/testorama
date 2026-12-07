@@ -25,8 +25,8 @@ const runId: string = FIXTURE_IDS.run
     <h2>TorEntityId card mode</h2>
     <p class="sec-note">
       One action contains the others: the card holds the copy and the open link. Hover previews (300ms in, 150ms out) on a mouse
-      pointer only — per event, never a media query — and a click pins. In this styleguide the card renders through
-      <code>fixtureCardRegistry</code> — the real cards on fixture data; the app provides the bare registry at its root.
+      pointer only, per event and never a media query, and a click pins. In this styleguide the card renders through
+      <code>fixtureCardRegistry</code>, the real cards on fixture data; the app provides the bare registry at its root.
     </p>
 
     <h3>The five card kinds (chip + glyph)</h3>

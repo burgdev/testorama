@@ -47,14 +47,11 @@ const login = ref('')
 const password = ref('')
 const sessionName = ref('')
 const busy = ref(false)
-/** the honest unavailable state (auth=none) */
-const unavailable = ref('')
+/** the login plane is absent (auth=none): the graceful state */
+const planeActive = ref(true)
 const error = ref('')
 /** ux-overhaul F1: the server's what-to-do sentence, when it sent one */
 const errorGuidance = ref('')
-
-/** probe on mount: sessions answers 401 (plane active) vs 503 (none) */
-const planeActive = ref(true)
 
 /** the OIDC door: present only when the server has an issuer configured */
 const oidcConfigured = ref(false)
@@ -129,6 +126,14 @@ onMounted(async () => {
     finish()
     return
   }
+  if (auth.status === 'anonymous') {
+    // /me already answered kind=anonymous: the login plane is OFF (auth
+    // mode none). The sessions probe below would only add a console 503
+    // on load (full UI review LOG-1) — its guidance is the paragraph's
+    // own instruction restated, so the probe fires for nobody here.
+    planeActive.value = false
+    return
+  }
   try {
     const { api } = await import('@/api/client')
     await api('/api/v1/auth/sessions')
@@ -137,7 +142,6 @@ onMounted(async () => {
     const e = err as { status?: number; code?: string; message: string; guidance?: string }
     if (e.status === 503 || e.code === 'login-unavailable') {
       planeActive.value = false
-      unavailable.value = e.guidance || e.message
     } else {
       planeActive.value = true // 401 = the door exists, sign in
     }
@@ -200,18 +204,12 @@ async function submit() {
       </div>
       <h1>Sign in</h1>
 
-      <template v-if="unavailable">
+      <template v-if="!planeActive">
         <p class="unavailable">
-          Login is not active on this server (auth mode <code class="tor-mono">none</code>
-          : every visitor is the anonymous admin). To use accounts, restart
+          Login is not active on this server (auth mode <code class="tor-mono">none</code>:
+          every visitor is the anonymous admin). To use accounts, restart
           the server with <code class="tor-mono">auth.mode keys</code> (or
           single-admin).
-        </p>
-        <p
-          v-if="unavailable !== ''"
-          class="unavailable-detail"
-        >
-          {{ unavailable }}
         </p>
         <router-link
           class="ghost"
@@ -451,11 +449,6 @@ h1 {
 }
 .unavailable code {
   font-size: var(--tor-text-xs);
-}
-.unavailable-detail {
-  margin: 0;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
 }
 .hint {
   margin: 4px 0 0;

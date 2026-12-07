@@ -988,6 +988,44 @@ describe('C4 review round — concurrency, staleness, honesty', () => {
     w.unmount()
   })
 
+  it('the compare copy is sentence case (CMP-2, fix-micro-2026-12-07): Showing N of M pairs, Load more, Load more pages', async () => {
+    // the footer's more-row: the showing line and the button
+    behavior.page2 = []
+    const { w } = await mountView()
+    const row = w.find('[data-testid="cmp-list-more-row"]')
+    expect(row.exists()).toBe(true)
+    expect(row.text()).toMatch(/Showing \d+ of \d+ pairs/)
+    expect(w.find('[data-testid="cmp-list-more"]').text()).toContain('Load more')
+    w.unmount()
+    // the selection-miss continuation (a deep link past the loaded
+    // pages): the same sentence case
+    const walkDelta = { newlyFailing: 1, fixed: 0, stillFailing: 0, contentChanged: 0, unchanged: 0, added: 0, removed: 0 }
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | (string | number)[] | undefined> }) => {
+      const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
+      for (const [k, v] of Object.entries(opts?.params ?? {})) {
+        if (v !== undefined) eff.searchParams.set(k, String(v))
+      }
+      const u = eff.toString()
+      if (u.includes('/compare')) {
+        const next = `/api/v1/projects/${PROJECT}/testruns/${CUR}/compare?cursor=c2&base=${BASE}`
+        if (eff.searchParams.get('cursor')) {
+          return envelope({ data: [], delta: walkDelta, page: { limit: 200, total: 1 }, links: { next } })
+        }
+        return envelope({ data: [PAGE1[0]!], delta: walkDelta, page: { limit: 200, total: 1 }, links: { next } })
+      }
+      if (u.includes('/document')) return docOf((u.match(/\/results\/([^/]+)\/document/) ?? [])[1] ?? '')
+      if (u.includes('/results')) return { data: CUR_NAMES, page: { total: CUR_NAMES.length } }
+      if (/\/testruns(\?|$)/.test(u.replace('http://x', ''))) return { data: [mkRun(CUR, 'Nightly #142'), mkRun(BASE, 'Nightly #141')], page: { total: 2 } }
+      return { data: mkRun(CUR, 'Nightly #142') }
+    })
+    const miss = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#case-deep`)
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    expect(miss.w.find('[data-testid="cmp-selection-load-more"]').exists()).toBe(true)
+    expect(miss.w.find('[data-testid="cmp-selection-load-more"]').text()).toContain('Load more pages')
+    miss.w.unmount()
+  })
+
   it('a deep link OUTSIDE the active filter lands visible: the strip switches to All, the group expands, the pager binds', async () => {
     const { w } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#case-uc1`)
     await flushPromises()

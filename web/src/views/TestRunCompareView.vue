@@ -1110,7 +1110,7 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
               :disabled="loadingMore"
               @click="loadMore(); resolveKey(selectedKey.slice('missing:'.length))"
             >
-              {{ loadingMore ? 'loading…' : 'load more pages' }}
+              {{ loadingMore ? 'loading…' : 'Load more pages' }}
             </button>
           </template>
           <p v-else>

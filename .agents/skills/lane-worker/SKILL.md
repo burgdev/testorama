@@ -11,6 +11,17 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
 - **Zone law**: touch ONLY your brief's zone (the change's zone map or
   the design system's zones.md). Shared files are named hand-overs;
   flag anything outside, never edit it silently.
+- **AN ITEM THAT OUTGROWS ITS BRIEF RETURNS**: an item that grows
+  several times its brief's size, or turns from a comment, doc or
+  config fix into product code, STOPS at the point of noticing and
+  reports the count to the master; never widen your scope on your own
+  call. Evidence: 2026-12-07, the micro's item 14 (a handful became 75
+  files inside a micro item).
+- **A PRODUCT REFACTOR IS NEVER A MICRO ITEM**: A13's class is
+  comment, doc, citation and config; a refactor opens as its own
+  change with a spec reviewed before implementation and the code
+  review at its tier — flag it to the master, never absorb it into a
+  micro. Evidence: the same (the micro's item 14).
 - **Never commit.** The master lands with pathspecs. You are PARKED,
   not archived, until your change lands: expect your own fix round
   (A7). Test mechanics (setups, legs) are yours: the spec states what a
@@ -40,9 +51,23 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   whole-package runs (triage, ops,
   query, the server) are the master's quiet-window job, never yours
   beyond the touched families.
+- **A LANE KILLS ONLY ITS OWN**: kill only processes whose
+  `/proc/<pid>/cwd` lies under your own clone; the compile slot's wait
+  is the slot's law, never a thing to free by killing; never a
+  `pkill` by pattern outside your own clone, never a pid whose working
+  directory you have not read. Evidence: 2026-12-07, a kill request
+  denied: the pids were another lane's build.
 - **FAST checks during work** (the owner's ruling): build/vue-tsc,
   focused tests, zone lint. Full suites run ONCE, post-final-review,
   on the committed tree (the master's catchup) — never mid-work.
+- **THE WEB GATES AT EVERY LANDING**: a landing that touches `web/`
+  runs `bash scripts/token-lint.sh` and the LAW specs by file
+  (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
+  `reportTypeFloor.spec.ts`) in its committed-tree check, never only
+  the change's own slice — name your web surfaces in the handoff so
+  the master's check reads them. Evidence: 2026-12-06, the token lint
+  red on a comment for three hours after the dashboards' landing; the
+  glyph law red after it until the band-row fix.
 - **Continuation on death**: provider deaths (502s, caps) are normal;
   the master revives or replaces you; your WIP lives in the tree.
 - **The lens check is not a gate**: pi-lens's end-of-turn lines (typos
@@ -50,7 +75,16 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   cascade) are advisory: verify against the compiler, `dev build`, your
   tests; mark a false positive by exact identity (`lens_diagnostic_mark`)
   if it re-emits; never edit a file to silence the tool; name anything
-  odd in your record.
+  odd in your record. THE LENS'S STALE CLASSES: a finding on a file
+  the change did not touch, flagged before an edit that closed its
+  cause, is read by a live probe (`lens_diagnostics`, `source=lsp`,
+  path-scoped) and, if the server still publishes on a line whose
+  import now reads a `.ts` module, retired by exact identity
+  (`lens_diagnostic_mark`); a plain TypeScript server cannot see a Vue
+  component's named exports, so TS 2614 on a `.vue` import is advisory
+  (since the micro's item 14 no `.ts` reader of a `.vue` named export
+  remains under `web/src`). Evidence: 2026-12-07, twelve lines on a
+  spec file chased for an hour.
 
 ## The handoff report (the master lands from it)
 

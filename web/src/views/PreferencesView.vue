@@ -79,8 +79,16 @@ const groups = computed(() => [
 ])
 
 const section = computed(() => String(route.params.section ?? 'appearance'))
+/** auth none (the anonymous everyone-admin): an account section is
+ *  unreachable from the rail, but a deep link (/preferences/tokens)
+ *  must not silently swap to Appearance — the named section renders
+ *  with the sign-in note (full UI review item 45, the micro's item
+ *  12). Any other auth mode keeps the redirect. */
+const authNone = computed(() => auth.status === 'anonymous')
 const current = computed(
-  () => visibleSections.value.find((s) => s.key === section.value) ?? visibleSections.value[0],
+  () => visibleSections.value.find((s) => s.key === section.value)
+    ?? (authNone.value ? SECTIONS.find((s) => s.key === section.value) : undefined)
+    ?? visibleSections.value[0],
 )
 
 // an unknown or signed-out-account section lands on the first visible
@@ -142,6 +150,13 @@ function isActive(key: string): boolean {
           />
           <p class="topic-desc">
             {{ current.desc }}
+          </p>
+          <p
+            v-if="authNone && current.account"
+            class="topic-note"
+            data-testid="prefs-signin-note"
+          >
+            Sign in to use this section.
           </p>
         </template>
         <p
@@ -231,6 +246,13 @@ function isActive(key: string): boolean {
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
   max-width: 65ch;
+}
+/* the auth-none note on an account section (item 45): the desc's own
+ * family, one line quieter */
+.topic-note {
+  margin: var(--tor-space-1) 0 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
 }
 .sync-line {
   margin: var(--tor-space-3) 0 var(--tor-space-5);

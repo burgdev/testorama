@@ -41,15 +41,28 @@ testorama-design.
 6. **Catchup — the master's own verification** (the table):
    server-affecting (Go/migrations) → the full battery on a git
    archive/clone of HEAD; web-only → the web gates (vue-tsc, vitest,
-   the law suites) on the clone; a coupled train → both. Long
-   batteries may dispatch a worker lane to run them (the master
-   reads the tails); findings route back through the pipeline
-   (worker + code-reviewer), never side-fixed.
+   the law suites) on the clone; a coupled train → both.
+   THE WEB GATES AT EVERY LANDING: a landing that touches `web/` runs
+   `bash scripts/token-lint.sh` and the LAW specs by file
+   (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
+   `reportTypeFloor.spec.ts`) in its committed-tree check, never only
+   the change's own slice. Evidence: 2026-12-06, the token lint red on
+   a comment for three hours after the dashboards' landing; the glyph
+   law red after it until the band-row fix. Long batteries may
+   dispatch a worker lane to run them (the master reads the tails);
+   findings route back through the pipeline (worker + code-reviewer),
+   never side-fixed.
 7. **Archive** — THE MASTER DOES ALL OF IT: `git mv` the change to
    openspec/changes/archive/ (openspec-archive-change), tick the
    tasks, remove the agent from the roster, rebuild the demo after
    server-affecting landings (fresh dist + HEAD binary, UI-verified
    by title; stop-then-swap, never cp over a running binary).
+   THE ARCHIVE STAGES THE REMOVAL: an archive stages with `git add -A
+   openspec/changes/<name> openspec/changes/archive
+   openspec/specs`, the change's directory removal included; the
+   check: `ls openspec/changes | grep -v archive` names it no more.
+   Evidence: 2026-12-06, a change stood twice on the branch for
+   fifteen minutes.
 
 ## The board rhythm
 
@@ -69,7 +82,18 @@ testorama-design.
   a train (A15). THE BOX: every lane caps its compiles
   (`GOFLAGS=-p=4 GOMAXPROCS=4`), lints once at the end, and the heavy
   whole-package runs and the battery are the master's quiet-window job
-  (step 6).
+  (step 6). A PRODUCT REFACTOR IS NEVER A MICRO ITEM: A13's class is
+  comment, doc, citation and config — a refactor opens as its own
+  change with a spec reviewed before implementation and the code
+  review at its tier; route it there, never into the daily micro.
+  Evidence: 2026-12-07, the micro's item 14 (a handful became 75
+  files inside a micro item). A LANE KILLS ONLY ITS OWN — and the
+  master enforces it at every kill request: a lane kills only
+  processes whose `/proc/<pid>/cwd` lies under its own clone; the
+  compile slot's wait is the slot's law, never a thing to free by
+  killing; never a `pkill` by pattern outside its own clone, never a
+  pid whose working directory it has not read. Evidence: 2026-12-07,
+  a kill request denied: the pids were another lane's build.
 - **Continuation pattern** on agent death (resume the tree WIP);
   **double-dispatch guard** (check the roster after create
   timeouts); **landing trains** for coupled changes; strict pathspec

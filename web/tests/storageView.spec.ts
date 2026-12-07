@@ -106,6 +106,18 @@ describe('StorageView', () => {
     w.unmount()
   })
 
+  it('the pinned stat with an absent value wears EMPTY_VALUE, never a bare hyphen (STO-1, fix-micro-2026-12-07)', async () => {
+    const { EMPTY_VALUE } = await import('@/lib/format')
+    apiMock.mockResolvedValue({ data: view({ pinned_blob_bytes: 0 }) })
+    const w = mount(StorageView)
+    await flushPromises()
+    const stat = w.findAll('.stat').find((s) => s.find('.tor-eyebrow').text() === 'Pinned')!
+    expect(stat.exists()).toBe(true)
+    // the absent-value glyph law (@/lib/format): the em dash, not '-'
+    expect(stat.find('.stat-value').text()).toBe(EMPTY_VALUE)
+    w.unmount()
+  })
+
   it('renders per-project rows: estimate labels, override markers, sparkline only with points', async () => {
     apiMock.mockResolvedValue({ data: view() })
     const w = mount(StorageView)

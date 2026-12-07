@@ -237,10 +237,7 @@ async function onDrop(i: number) {
           Drafts were discovered in recent results: confirm the ones that stay.
           <strong>Case label</strong> promotes a kind's values from the case's latest result
           to the case's label chips (severity, epic, feature, story, owner default on);
-          everything else stays result-level. Per-kind <strong>value patterns</strong>
-          (hiding matching values from pickers, collapsing to pattern entries in suggest)
-          land when the kind-registry API carries a <code class="tor-mono">valuePattern</code>
-          field: flagged for the settings-backend lane.
+          everything else stays result-level.
         </p>
       </div>
       <button

@@ -278,7 +278,7 @@ function select(p: ComparePairW) {
         data-testid="cmp-list-more-row"
       >
         <span class="clist-more-info">
-          <span class="tor-nums">showing {{ pairs.length }} of {{ total }} pairs</span>
+          <span class="tor-nums">Showing {{ pairs.length }} of {{ total }} pairs</span>
           <span
             v-if="moreError"
             class="clist-more-err"
@@ -293,7 +293,7 @@ function select(p: ComparePairW) {
           data-testid="cmp-list-more"
           @click="emit('more')"
         >
-          {{ loadingMore ? 'loading…' : moreError ? 'retry' : 'load more' }}
+          {{ loadingMore ? 'loading…' : moreError ? 'retry' : 'Load more' }}
         </button>
       </div>
       <p
