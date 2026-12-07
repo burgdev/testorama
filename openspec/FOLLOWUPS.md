@@ -10553,3 +10553,40 @@ THE TIERS: spec opus (the drafting lanes' peers review), code sonnet for
 C1 to C3 and GLM for C4, UI opus with a sonnet re-check for C1 and C3,
 opus for C2, sonnet for C4. OWED to the owner: the nine questions (opus's
 recommendations carried; overturn any by a word).
+
+## C4's spec landed; its review opened (05:37 by the box clock, 2026-12-07)
+
+`fix-styleguide-390-frame` (opus drafter ac7503f9; landed by cherry-pick):
+THE RULINGS: (1) the styleguide's rail becomes a ONE-ROW TOP STRIP at 640
+and below (sideways-scrolling, the active section kept in view, the same
+buttons, testids and `?s=` writer: the flags journey still works; the
+More pattern is built for dashboards: search, pin, reorder, which a fixed
+list in a dev harness does not need); (2) at 640 and below the section is
+as wide as a real page's content: 366 px at a 390 viewport (`.sg-main`
+drops its own side padding: the shell's 12 px gutter is the page gutter;
+with it 318 px, a width no page has); (3) THE BOTTOM BAR IS FIXED IN THE
+CAPTURE RECIPE, not with padding: THE BRIEF'S FIX CONTRADICTED ON
+EVIDENCE (the bar is the shell grid's own row, not a fixed overlay, and
+`.content` is the scroll pane that already has the compact padding; the
+bar shows because a tall section runs past the pane's bottom: the element
+shot captures the bar row and blank pixels, checked by eye in the
+TorEntityIdCard 390 baseline; bottom padding on `.sg-main` would leave the
+image unchanged: the 390 pass sets the viewport height to fit each
+section). FOUR PINS, checked before every 390 shot (13 sections, two
+themes), each with its mutant: the section equals the pane's content
+width (breaks at 117 or 318); the pane does not overflow and the section
+ends above the bar (breaks without the fit step); all strip buttons share
+one top; the active button lies inside the strip. The 26 desktop
+baselines byte-identical as the standing guard. THE RE-TAKE: 26 images,
+every `styleguide-*-390-*` (all 117 px wide today), by the lane (its
+zone): `dev visual update` once, the 26 kept, any other changed image
+restored and listed; one eye-read line per image (366 px wide, whole, no
+bar, the card's five ids complete); a change the new frame does not
+explain stops that image and goes to the master. NO design-system law
+changes; the delta adds one design-system requirement with six scenarios.
+FOUND OUTSIDE THE ZONE: eight DESKTOP baselines clipped the same way
+(TorSection cut at about 850 px by eye; TorDetailHeader, TorListRow and
+TorPaneHeader likely by height): THE MASTER'S RULING: the same fit fixes
+them: FOLDED INTO C4 by its review or fix round (the zone grows by those
+eight images); `web/STYLEGUIDE.md`'s one line is the master's A8 fold at
+the landing. OPENED: the spec review (opus; short).
