@@ -10535,3 +10535,21 @@ guard; Q8 opus's third option for Sort at 390; Q9 the projects overview
 in the second wave. CARRIED AS PENDING THE OWNER'S WORD in the four specs.
 A GAP NAMED: no grouping-speed number (the timing script failed): the
 brief claims none. THE FOUR SPEC LANES opened on opus now.
+
+## The first wave's four spec lanes opened on opus (05:31 by the box clock, 2026-12-07)
+
+FROM THE FULL UI REVIEW: C1 `unify-defects-runs-look` (d90e863f: the P0
+row rhythm first; Q1 (a), Q2 and Q8 carried as pending the owner's word),
+C2 `improve-dashboards-2` (256c65b6: DSH-1 to DSH-10, GRP-1, the deferred
+11 and 12; Q3 to Q7 carried), C3 `fix-a11y-floors-and-popovers`
+(9a1948ec: the popover primitive's keyboard contract as a law leg; the
+report tree's selection; three critical axe failures; the touch floors
+and the nav badge), C4 `fix-styleguide-390-frame` (ac7503f9: the rail
+collapses at the compact tier; the main area's bottom padding; every 390
+styleguide baseline re-taken once and read by eye). FOUR CHANGES IN
+FLIGHT (A14's cap); four lanes (the owner's cap of six). The daily micro
+`fix-micro-2026-12-07` (the copy items) waits for the first freed slot.
+THE TIERS: spec opus (the drafting lanes' peers review), code sonnet for
+C1 to C3 and GLM for C4, UI opus with a sonnet re-check for C1 and C3,
+opus for C2, sonnet for C4. OWED to the owner: the nine questions (opus's
+recommendations carried; overturn any by a word).
