@@ -26,7 +26,7 @@ const kinds = Object.entries(FIXTURE_IDS) as [EntityKind, string][]
     <h2>TorEntityId</h2>
     <p class="sec-note">
       One component for every id a reader sees: prefix muted, the 7-char tail in ink, the full id in <code>title</code>. One action
-      per id — never two.
+      per id, never two.
     </p>
 
     <h3>Text, action none</h3>
@@ -87,7 +87,7 @@ const kinds = Object.entries(FIXTURE_IDS) as [EntityKind, string][]
       />
     </div>
 
-    <h3>Inside a navigating row (action none — the row navigates)</h3>
+    <h3>Inside a navigating row (action none: the row navigates)</h3>
     <RouterLink
       :to="linkTo"
       class="row-link"
@@ -99,7 +99,7 @@ const kinds = Object.entries(FIXTURE_IDS) as [EntityKind, string][]
       />
     </RouterLink>
 
-    <h3>Passthrough (foreign ids — never a fake badge)</h3>
+    <h3>Passthrough (foreign ids, never a fake badge)</h3>
     <div class="row">
       <TorEntityId
         v-for="id in FIXTURE_FOREIGN_IDS"
