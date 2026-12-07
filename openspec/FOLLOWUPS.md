@@ -9821,3 +9821,30 @@ exported by the pinned lucide-vue-next 0.552.0; `chart-form` in neither
 ENTITY_GLYPH's nor TYPE_ICON's values. OPENED: round 2 on OPUS (A6: G is
 a logic change): the spot re-check of F1 to F7 and G, the path choice
 re-confirmed.
+
+## The band-row spec approved on opus's round 2; its implementation opened (01:12 by the box clock, 2026-12-07)
+
+`fix-dashboards-band-row` R2 (opus lane 340af428; the record
+`_work/briefs/spec-review-fix-dashboards-band-row.round2.md`): APPROVED-
+WITH-FOLDS: three items approved (A-1, A-2, G); round 1's seven folds
+verified; G RE-CONFIRMED under A6: registering a Lucide package glyph by
+name is lawful (Allure 3.22.1's chart icons are two, the bar square that
+is the Dashboards entity's and the timeline: neither means "chart form",
+so "Lucide carries the rest" applies); it goes in `TorIcon.vue` alone
+(the One path law L24: `glyphs.ts` imports no icon package by its own
+header; the master's brief named the wrong file and the lane corrected
+it); the registry test parses the new line and stays green;
+`ChartNoAxesCombined` the right glyph (bars and a trend line together:
+"a chart's kinds"; `ChartLine` would repeat round 1's mistake); the risk
+at 14 px real but handled (bars about 2.3 px apart: read on the UI pair).
+THREE FOLDS (F8 the requirement's sentence names both laws; F9 the glyph's
+description: five bars and a trend line; F10 the zone's import line and
+TorIcon.vue's old zone owner), folded by the master `f77f556a`; eight of
+eight pins killable; four MODIFIED blocks faithful; no zone overlap; the
+design 321 lines. OPENED: the implementation (fallback GLM). THE LENS,
+SETTLED WITH EVIDENCE: `vue-tsc -p tsconfig.vitest.json --noEmit` on the
+landed tree (rc 0, 0 errors) lists `dashboardChartFormSwitch.spec.ts`
+among its files: the project's Vue-aware checker covers that exact file;
+the lens's plain TypeScript server misreads the component's props: the
+twelve lines are false positives, marked by identity under both capture
+wordings. THREE LANES.
