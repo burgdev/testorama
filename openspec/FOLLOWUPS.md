@@ -13432,3 +13432,18 @@ it was the label-leaf fix round's design edits in the worktree (that
 lane's instruction); the ledger was clean. OPENED: round 2 at the opus
 tier in a fresh context. FIVE LANES: C2, C1's two final reviews, the
 label-leaf fix round, this gate.
+
+## The fix-forward spec's round 2 opened; C1's final code review probing two red legs (21:22 by the clock, 2026-12-07)
+
+`fix-no-value-groups-floor-and-legend` R2 at the opus gate OPENED in a
+fresh context on `96cb71de` (the whole spec against the code: the fix,
+the widened probe, the inner-slice ranges, the legend's scrolling pin,
+the recorded difference's honesty, the zones against C2, the five pins).
+`unify-defects-runs-look` FINAL CODE REVIEW (sonnet, running): ITS BUILD
+SHOWS TWO JOURNEY LEGS RED (the facts-line dots at 1440; the 44 px hit
+boxes at 390) where the lane's build was green: the reviewer is checking
+whether they reproduce in isolation and whether its build is the cause
+(a scratch probe on its own server on 8896: granted); the verdict waits
+on that. FIVE LANES: C2, C1's final code and UI reviews, the label-leaf
+fix round, the fix-forward's round 2. In flight (four): C1, C2,
+fix-label-leaf-expansion, fix-no-value-groups-floor-and-legend.
