@@ -1093,8 +1093,9 @@ neighbours. A mix with exactly one non-zero status SHALL paint one
 seam-less full ring. A mix with no results SHALL paint the neutral empty
 ring and no slice. The reveal mask SHALL be complete at rest (its sweep
 dash no shorter than the sweep circle's circumference, its rest offset
-zero), and under `prefers-reduced-motion: reduce` the ring SHALL land
-complete on the first frame after mount.
+zero) and its region SHALL be the whole svg box in user units wherever
+the ring is drawn; and under `prefers-reduced-motion: reduce` the ring
+SHALL land complete on the first frame after mount.
 
 #### Scenario: The 6 / 2 / 1 / 1 run paints four slices about the centre
 
@@ -1131,6 +1132,10 @@ complete on the first frame after mount.
 - **THEN** the sweep's dash array is at least the sweep circle's
   circumference and its dash offset is zero, so the mask hides no part
   of the ring; removing the mask changes no painted pixel
+- **AND** the mask's units are `userSpaceOnUse` and its region spans the
+  whole svg box: x and y at the box's origin, its width and height the
+  box's side, so a region cut in any direction would hide that part of
+  the ring
 
 #### Scenario: Reduced motion lands complete on the first frame
 

@@ -1161,7 +1161,7 @@ The defect registry's bulk bar SHALL offer one Merge verb for a multi-selection
 of two or more defects in open or fixed states: the triager picks the survivor
 (one of the selected), and each other selected defect merges into it through
 the atomic merge flow (pattern broadened or its honest reason stated, source
-voided, occurrences re-enter and attach to the survivor, optional retire),
+voided, its occurrences pinned to the survivor, optional retire),
 landing every occurrence in the survivor. The verb SHALL state its consequence
 before it fires (the strip copy names the survivor and that the non-survivors
 stop matching). A selection of medium-confidence message-tier suggestions
@@ -1449,9 +1449,11 @@ triage API, without modals: popovers and inline confirm strips only.
   no fingerprint rewrite) with copy stating exactly that; a
   merge-two-defects action SHALL compose the override API (broaden the
   target's pattern to cover the source's shape, then void the source's
-  pattern so its occurrences re-link and its abandoned fingerprint stays
-  unclaimed per the no-resurrection rule), with the composition stated
-  in the confirm copy.
+  pattern: its occurrences pin to the target outright, whatever the
+  broadening's reason, and never re-enter matching; its abandoned
+  fingerprint stays unclaimed per the no-resurrection rule, and its
+  shape is claimed for the target in the fingerprint registry), with
+  the composition stated in the confirm copy.
 - **match_source visibility**: overridden defects SHALL carry a marker in
   the registry and the detail pane, with the popover explaining
   precedence: overrides match first, computed fingerprints after; the
@@ -1468,7 +1470,7 @@ triage API, without modals: popovers and inline confirm strips only.
 
 #### Scenario: Merge two defects composes the override API
 - **WHEN** a maintainer merges defect A into target B
-- **THEN** B's pattern is broadened to cover A's shape first, then A's pattern is voided so its occurrences re-match (attaching to B where the broadened pattern claims them) and A's abandoned fingerprint stays unclaimed
+- **THEN** B's pattern is broadened to cover A's shape first, then A's pattern is voided and A's occurrences pin to B outright, whatever the broadening's reason, and A's abandoned fingerprint stays unclaimed
 - **AND** the queue's message-tier merge reuses the suggestion confirm endpoint and never rewrites the fingerprint
 
 ### Requirement: Manual secondary defect links
@@ -2241,4 +2243,25 @@ else the patterns' count, its byline moving inside the opened body.
   44px in both directions, no text run inside the list renders under
   12px, and no row's facts are truncated (a suggestion row's facts take
   their own line when the chips leave no room)
+
+### Requirement: The suggestion lifecycle holds
+
+Suggestions SHALL stay one live row per fingerprint (dismissed rows
+bump silently instead of re-minting), carry editable state (title,
+draft pattern, note, pin), ask on dismiss (this-run vs future-ignore),
+and merges SHALL claim the merged shapes for the future through the
+fingerprint registry so no stray suggestion can re-mint.
+
+#### Scenario: Merge then rerun
+
+- **WHEN** two defects merge and a later run fails with the source's
+  shape
+- **THEN** the failure attaches to the merged defect through the
+  registry claim and no new suggestion appears
+
+#### Scenario: The dismiss ask
+
+- **WHEN** the reader dismisses a suggestion
+- **THEN** the dialog offers this-run hide versus future-ignore (with
+  an optional until-date), and the chosen row keeps its identity
 
