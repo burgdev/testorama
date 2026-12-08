@@ -15424,3 +15424,45 @@ by-hand unit gate; the journeys; a clean seed before any cell; COMMIT
 EARLY AND OFTEN; never an install through the symlink); it lands AFTER
 C2 and rebases there. FOUR LANES: the a11y code pre-review, C2's two
 pre-reviews, this.
+
+## The a11y bundle's code pre-review (routine tier): GREEN; a pre-existing red returned (04:47 by the clock, 2026-12-08)
+
+`fix-a11y-leftovers` CODE PRE-REVIEW (GLM-5.4: THE FALLBACK for the sonnet
+tier; the record
+`_work/briefs/code-review-fix-a11y-leftovers.prereview-glm54.md`; its own
+clone at 47fc7258): GREEN: 0 critical, 0 high, 0 medium; 1 low; 1
+verbatim-trivial; 4 observations; 1 pre-existing red returned. VT-1 (a
+doc fold for the master at the landing): `tasks.md` section 3's heading
+ends with a stray fold fragment. NIT-1 (low, no fix round on its own):
+`testRunsGroupedLevels.spec.ts` asserts the test's own literals (it can
+never fail; the DOM truth is `expectTokens`, which M1 reds: a micro item,
+M-k). OBSERVATIONS: the skill bullet was committed by the lane though task
+9.1 says the master lands it on the owner's yes (the landing pathspec
+decides: the master rules at the landing); P's counts branch unreachable
+from the product (`resolveForm` clamps to the counts family's menu: the
+UI pre-review's O-2); latest-per-group's newest row under a collapsed
+toggle (pre-existing, inside the spec's letter). GATES RE-RUN (exit
+codes read; logs under `~/.tmp-ci/a11l-code-logs/`): `testRunsGroupedLevels`
+31, `dashboardChartForms` 48, `torGroupLevels` 35, `dashboardCharts` 34;
+the law specs 100 and 1 skipped, 19, 4; twelve neighbours all exit 0; the
+vocabulary gate 0; the token lint 0; valid; eslint on the ten changed web
+files 0. SIX MUTANTS, each restored: a raw key in an id (2 failed: six
+tokens where three ids belong); the isOpen guard dropped (2: collapsed
+with rows cached); the percent flag dropped (1: \"9.167 test runs\");
+`horizontal ? undefined` (9: P7's eight legs and M1); THE SWEEP PROVEN
+SERVERLESS with the real `sweepOf`: a clipped control reads 44, then 26,
+then 44 once restored while the old `hitOf` reads 48 throughout and the
+21 px-up tap misses (the lane's logged reds agree: P4 \"Expected 1,
+received 0\"; P6 the chips 54 x 33 and 47 x 42, the milestone 161 x 34);
+the lane's BEFORE and AFTER sheets measured by pixel: +12 at the title
+block, +23 from the cluster down, nothing else moves. ALSO VERIFIED: the
+sweep cell's byte-exact reconstruction; the NVG cell byte-identical; the
+thirty ticks the only tasks change; fourteen files, all zoned;
+`internal/` untouched; no side-fixes. A PRE-EXISTING RED RETURNED (not
+this change's): `web/tests/intentTokenMigration.spec.ts` EXIT 1
+(`TorMetaLine.vue` lines 113 and 114 `[.sg-pill]`: from C1's landing
+7952ba49: identical at e8c03204 by archive proof): QUEUED as
+`fix-tor-meta-line-intent-token` (a tiny fix-forward of C1). THE BUNDLE'S
+STANDING: code GREEN and UI APPROVED on the fallback: IT LANDS AFTER C2
+(whose two final pre-reviews are running). THREE LANES: C2's two
+pre-reviews, the grouping-control fix-forward's implementation.
