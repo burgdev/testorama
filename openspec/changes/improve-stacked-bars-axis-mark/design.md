@@ -61,8 +61,9 @@ dot whose color is the scheme's `--color-status-<word>-text` (unstable
 `--tor-status-unstable-text`), and `no-results` the house's HOLLOW RING, `base.css`'s
 `.tor-status-dot.no-results` (`background: transparent; border: 1.5px solid
 var(--color-text-muted)`: the Test runs table, the card, `RunSwitcher`); any other status word
-the vocabulary carries wears its solid dot, as the class does. In DOM the table and the compact
-second line already print it through the house's class. On canvas the builders read the live
+the vocabulary carries wears its solid dot, as the class does. In DOM the table's cells already
+print it through the house's class, the compact second line gaining it (design 5). On canvas the
+builders read the live
 token the house's way, `chartVar(token, fallback)` — `noValueColor` reads the muted token so,
 and the muted label color so — so the dot on canvas equals the dot in the tree and the table in
 both themes by construction for every status word, `no-results` included: the ring's stroke is
@@ -119,8 +120,9 @@ the token is read first; the mirror's repair is the micro-change's (design 12).
 The mark routes exactly as a fill does (`pathStatus`): by the value at the verdict level among
 the label's own parts, wherever that level sits, and the LEVEL KEY decides — the same words under
 a level that is not the verdict level are categorical data and wear nothing. A label of ONE
-level's value (a counts bar's level-1 word, a band word, a leaf of one deeper level, a legend
-entry, a table cell) wears the dot before the word. A JOINED label (a leaf's deeper levels joined
+level's value (a counts bar's level-1 word, a band word, a leaf of one deeper level, a table
+cell) wears the dot before the word; a legend entry's swatch is its mark (design 6). A JOINED
+label (a leaf's deeper levels joined
 ` · `, the compact table's second line joined ` › `) wears ONE dot, beside the verdict's OWN
 part: "b1 · ● failed", never "● b1 · failed" (the dot before "b1" would read as the build's).
 Where the neighbour law strips the verdict's own part from a leaf's PRINTED label, the dot LEADS
@@ -235,9 +237,10 @@ and their column words): design 12. (g) `no-results` in unknown's hue on canvas,
 | AXM (the mark) | `web/src/lib/dashboardCharts.ts`, `web/src/components/dashboards/{WidgetRenderer.vue,tvScale.ts}`; their specs `web/tests/{dashboardCharts,dashboardChartForms,dashboardGroupedAxisRender,dashboardPieLegend}.spec.ts`; the `board` cells of `web/tests/visual/keyViews.vis.ts` re-taken once |
 | AXM-D (docs) | `DESIGN.md`, `web/STYLEGUIDE.md`, `docs-site/docs/guides/dashboards.md` |
 
-ORDER (the spec pre-review's F9): `web/STYLEGUIDE.md` is the in-flight
+ORDER (the spec pre-review's F9): `web/STYLEGUIDE.md` was the in-flight
 `fix-grouping-control-and-defect-head`'s too (its "A11y floors" and "The grouping levels"
-passages); AXM-D's hunk is cut on the text that lane lands, AXM landing after it.
+passages; landed at `4b03b24d`, the order met); AXM-D's hunk is cut on the text that lane
+landed, AXM landing after it.
 
 BORROWED, one comment sentence and no value: `web/src/styles/statusPalette.ts` (its header's
 "never STATUS_PALETTE"). Untouched by name: every `components/ui/` primitive (the table prints
@@ -325,7 +328,8 @@ horizontal bars; `lifecycle,verdict,build` and `lifecycle,build,verdict` (the ma
 part), and a band of two passed leaves with long shared build refs (the mark leads the stripped
 label); the two-ring donut with the verdict first; the compact table at 390 under `verdict,build`
 and `verdict,lifecycle`, one build without a value under two verdicts (the muted key, the dotted
-second line); a run with no lifecycle under `lifecycle,verdict` (the muted leaves); a tile dense
+second line); a run with no lifecycle and a run with no verdict under `lifecycle,verdict` (the
+muted band word over its dotted leaf; the muted leaf); a tile dense
 enough to turn the labels 45 and 90 degrees; the TV board at the 1.25 scale; 390 flat. Pass when:
 every verdict label shows the house's mark (a dot beside "failed" in the failed red reads at a
 glance, beside "passed" in the passed green; `no-results` the hollow muted ring on the axis and
