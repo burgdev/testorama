@@ -16316,3 +16316,78 @@ CHANGE'S STANDING: code APPROVED-WITH-FOLDS applied; its UI re-check on
 flash running on 93b06c14 (comment-only differences since); it lands
 after C2. TWO LANES: C2's fix round 4 takeover, the grouping-control UI
 re-check.
+
+## C2's fix round 4 complete by the takeover: two of the dead lane's fixes were incomplete; the reviewer's probes green (08:46 by the clock, 2026-12-08)
+
+`improve-dashboards-2` FIX ROUND 4 (GLM-5.4; the clone `~/.tmp-ci/idb2-clone`):
+TEN COMMITS over 6c0c0ed1, tip `d5d43e3b` (the dead sonnet lane's five, then
+the takeover's five); the tree clean; the port 8834 stopped. WHAT THE FIVE
+HELD AND LACKED: `7f68eb9b` O3-B (`leafColors(..., groupBy, scheme)` routes
+every flat bar through `levelHue` from `countsModel` and from the pie's
+horizontal-bars branch; the banded series too): THE BANDED PATH WAS ROUTED
+BUT UNPINNED (its `levelHue` dropped stayed green through 38 tests);
+`1e08d9f1` F-OP-4 (`menuW` reserved in the first fit): nothing lacking;
+`02884554` F-OP-2 (`tor-hit` on `.bw-back`, the coarse-floor row): THE FIX
+DID NOT DELIVER THE FLOOR: `.bw-title` (36 px, `overflow: hidden`) clipped
+the band to 35 px and the cell's own tap landed on the header: THE CELL
+WAS RED AT THE DEAD LANE'S TIP and had never been run; `3d7ea06c` F-OP-3
+(the rendered-tab count in the watch with `flush: 'post'`): alone it left
+the tab 4 px short (the first scroll clamps before the right cluster
+narrows the strip); `c105a2cc` the scroller's ResizeObserver (the half
+that lands the tab). THE TAKEOVER's COMMITS: `4a822b5f` the banded O3-B
+pin per scheme; `f8e17da6` the F-OP-3 unit pin (the watch's half where no
+observer exists); `22fc1e6d` F-OP-2 COMPLETED (`.bw-title:has(.bw-back) {
+height: 45px }` at coarse: 44 plus the 1 px border under border-box, the
+`.tor-ask` precedent; a framed page keeps 36; the cell's row now SWEEPS the
+band beside the style read and the real tap); `c292d622` the capture
+script and its allowlist line in `scripts/check-vocabulary.sh` (a shared
+file outside the zone: the master's pathspec); `d5d43e3b` the spec (design
+2, 4 and 7; pins 34 to 37; the delta's pie requirement RE-TITLED \"A
+verdict-grouped chart wears the status law\" with four scenarios; task
+6.2a). THE MUTANTS (each restored; the journey and visual ones through
+real rebuilds): the routing dropped in `countsModel` (red 2) and in the
+pie's branch (red); the banded series' `levelHue` dropped (red) and its
+leaf's banded branch neutralized (red); the reserve removed (red); the
+coarse-floor cell red at the dead lane's tip and 2 of 2 at the final; the
+class removed (red); the bar's growth removed (red); the observer dropped
+(red on the journey at 900); the count removed (green in the browser: red
+1 under the unit pin). THE REVIEWER'S OWN PROBES reproduced VERBATIM
+BEFORE (the takeover's own build of 6c0c0ed1: the reviewer's logs
+matched) and GREEN AFTER: O3-B the counts bar's Bars and Horizontal bars
+in both themes: zero status pixels and ramp-green 61,220 and 55,365 before
+against FAILED 38,476 AND 34,774 px in its status colour and RAMP-GREEN 0
+after (the grouped pie's horizontal bars the same); F-OP-2 the coarse tap
+extent 117.5 x 24.5 before against 117.5 x 44 after (the fine pointer's
+24.5 kept); F-OP-3 at 900 the tab's right edge 769 beyond 644 before
+against 158 to 611 after (700: 769 beyond 444 against 358 to 411; a reload
+and an in-app entry alike); F-OP-4 at 1150 the trigger's right 880 beyond
+875 against 793 inside (1440: 947 inside 1165). THE SHEETS (seventeen,
+read by eye): the Quality template's verdict widget in Bars and Horizontal
+bars at 1440 in both themes: failed red or salmon, passed green,
+no-results lavender, never the categorical green; the solo page at 390:
+the coarse bar visibly taller with the link centred, the fine 36; the
+direct loads at 900, 820 and 700: the active tab whole and underlined with
+its trigger after it. THE GATES (exit codes): the hand build 0; THE
+JOURNEYS (the sixteen plus F1, F4 and F-OP-3) 19 passed on a clean scratch
+with the served bundle equal to the dist; the coarse-floor cell 2 passed;
+vue-tsc 0; the spec files each 0 (`torGroupLevels` 35, `dashboardCharts`
+40, `dashboardTabs` 44, `boardWidgetView` 11, the law specs); the token
+lint; `check-design-zones` (455 files, 41 buckets); the vocabulary gate
+(39 allowlisted); valid (the design 335 lines); `dev lint` 0. THE
+TAKEOVER's RETURNS: the spec edits (the reviewer's fix texts as scenarios
+and pins) ride the landing (the master's ruling; the opus spec tier
+re-confirms at the reset; the re-title renames a requirement at archive);
+the allowlist line rides the pathspec; A NOTE not fixed (a side-fix): a
+direct load's scroll is two-phase (the first scroll clamps 4 px short for
+about 20 ms until the observer's re-scroll: instant under reduced motion,
+a glide otherwise: the end state right: 72 of 72 traced): QUEUED as polish;
+one fresh-seed pass died midway once (cause unknown: discarded and
+re-seeded); one incident: a mutant cycle's `git checkout` wiped the then
+uncommitted CSS fix (re-applied identically and committed before the next
+cycle: THE LESSON holds: commit before every mutant cycle). OPENED (A10,
+on the models that are up): the code spot check of the ten commits
+(GLM-5.4: the routing for flat and banded bars; the title bar's
+border-box arithmetic; the two-phase scroll; four mutants) and the UI spot
+check ON THE REVIEWER'S OWN PROBES (flash: the same fixtures; the three
+P1s green; the glance). THREE LANES: the grouping-control UI re-check,
+these two.
