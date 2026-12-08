@@ -14981,7 +14981,7 @@ fix-forwards as their gates pass).
 ## Beat ($(date +%H:%M) by the clock, 2026-12-08): the fallback provider timed out on all four lanes; every lane re-sent (03:09)
 
 SINCE THE LAST BEAT (02:07): NO LANDING. BETWEEN 02:1x AND 03:0x ALL FOUR
-LANES ERRODED ON THE PROVIDER, not on a quota: C2's takeover (flash): a
+LANES ERRORED ON THE PROVIDER, not on a quota: C2's takeover (flash): a
 connection error; the a11y takeover (flash), the hash-by-runs code review
 (GLM-5.4) and the grouping-control spec (GLM-5.4): \"Request timed out\";
 z.ai's site answered (301): an overload or an API outage of the moment.
