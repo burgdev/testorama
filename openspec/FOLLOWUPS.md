@@ -15936,3 +15936,46 @@ the strip-reserve and form-switch mutants, the other thirteen journeys,
 running (with the master's steer O3-B: a verdict-level BAR painting
 failed green: a fix-first item if its tree still does). THREE LANES: C2's
 opus UI, the grouping-control's sonnet code and opus UI.
+
+## The grouping-control fix-forward's code review at the sonnet tier: FIX-FIRST on one logic defect; the fix round opened (06:46 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` CODE REVIEW at the sonnet tier (the
+record `_work/briefs/code-review-fix-grouping-control-and-defect-head.round1.md`;
+its own clone at 8c322d71; its journeys on the private port 8802): FIX-FIRST:
+one HIGH (a logic defect), one MEDIUM, one LOW. C1 (HIGH, the spec gate's
+R3-2 confirmed in the code): the read-back in `onWheel`
+(`Math.abs(node.scrollLeft - before) <= 1`) treats a 1 px step as unmoved:
+on a free strip a 1 px step moves the strip AND the container (IT SCROLLS
+TWICE); `Math.abs` also lets a snap that rounds the write the wrong way
+count as moved; THE FIX: `moved = (scrollLeft - before) * (toEnd ? 1 :
+-1)` and `moved < 0.5` takes the at-end branch; the pins: the
+`defectsLook.spec.ts` source pin re-worded (it matches the old string),
+1 px steps in P6 and the composable's unit pin, the 1 px mutant. C2
+(MEDIUM): the fallback's stated reason (a released wheel absorbed over a
+snap strip at a coarse pointer) is NOT pinned: the reviewer's mutant M4
+removed the container fallback and the coarse journey leg P6(b) stayed
+green (only the two fine legs redded): make (b) red on that mutant or
+soften the comment's \"measured\" claim to what the pins prove. C3 (LOW,
+verbatim-trivial): the STYLEGUIDE cites a `base.css` \"carve-out\" that
+does not exist. THE RULINGS ON THE IMPLEMENTER'S FLAGS: the F2 fallback
+SOUND AND ACCEPTED (it prevents only when it writes to something that can
+move the wheel's way, else releases: no double-scroll, no trap; not
+minimal: an instant jump rather than smooth scrolling, at every pointer
+and not the touch tier alone: scoping it to strips with a snap optional,
+not widened); F7's weight of 100000 accepted (the comment carries the
+measure; the Range-based pin fixes the earlier false green); P5's builder
+leg at 820 touch accepted. GATES RE-RUN: 127 unit tests in the five files
+at two workers, exit 0; the law specs and the token lint 0; THE JOURNEYS
+58 passed on 8802 with the dist-against-served identity OK; SIX MUTANTS
+each restored with the tree clean (the coarse block emptied: 6 failed; the
+band rule dropped: the registry's quick-row pin red; a snap media
+reverted: 2 fine legs; the fallback removed: 2 fine legs, (b) green (C2);
+the arming unconditional: the sentinel pin; the old lead-in: 3 specs);
+NOT RUN: the 1 px tolerance mutant (it needs C1's pin first); eslint on
+the changed files 0 errors, 7 warnings; `dev lint` left to the
+committed-tree check. `tests/torGroupByPicker.spec.ts` absent here (C2's
+file). THE FIX ROUND opened on sonnet (C1 to C3; C2's pin-or-soften
+choice by measuring; the 1 px mutant through a real rebuild; the journeys
+on a new private port 8824; COMMIT EARLY AND OFTEN); the opus UI review of
+the same tree runs in parallel and will be steered in (A10). THREE LANES:
+C2's opus UI, the grouping-control's opus UI, this.
