@@ -15661,3 +15661,34 @@ SERVER on 8895 (the `udl-c1` clone): to stop at the landing
 preparation. THE REVIEWS: at Claude's tiers with the 06:20 program (the
 code at sonnet with the F2 decision to rule; the UI at opus); the
 landing after C2's. ONE LANE: C2's fix round 3.
+
+## Claude's window reopened: the tier work begins (06:24 by the clock, 2026-12-08)
+
+The one-shot wake \`claude-resume-0623\` fired. WHAT STOOD READY FOR THE TIERS:
+the a11y bundle's implementation (both fallback pre-reviews green), the
+grouping-control fix-forward (its spec approved on two fallback rounds;
+its implementation fresh: no review yet), and the landed hash-by-runs
+code (its fallback GREEN). NOT READY: C2 (its fix round 3 still running
+on the routine model: its tier reviews follow its round and re-check).
+OPENED NOW (five on Claude, \`bypassPermissions\`): (a) sonnet: the a11y
+bundle's CODE review (a spot check over the fallback's GREEN and a fresh
+read by symbol; four mutants); (b) opus: the a11y bundle's UI review (its
+own build by hand on 8801; the report head by edge taps; the toggles'
+rows; the tooltip; the glance on a clean seed); (c) opus: the
+grouping-control SPEC's gate (round 3 in a fresh context: the registry
+truly unmoved; the snap's scoping; the implementer's F2 finding: Chromium
+absorbs a released wheel over a snapping strip: does the spec's letter
+cover the scroll-chain fallback?); (d) sonnet: the grouping-control
+implementation's CODE review (six mutants through real rebuilds; TWO
+RULINGS: the F2 fallback to the scroll chain under the pointer, and F7's
+weight of 100000 with a Range-measured pin); (e) opus: the
+grouping-control implementation's UI review (the Defects page unmoved:
+its row 44 before and after; the wheel with a mouse at 640 and 390 and
+with touch; the focus after the x and the ceiling add; the lead-in and
+the head agreeing; \"No grouping\" whole at 390). QUEUED ON CLAUDE: the
+hash-by-runs landed code's sonnet re-confirmation (a spot check: the
+seventh lane when one frees); C2's code and UI reviews after its round 3
+and re-check. THE LANDING ORDER: C2 (when its round and reviews pass),
+then the a11y bundle (it rebases onto C2), then the grouping-control
+fix-forward (after its three reviews). SIX LANES (the cap): C2's fix
+round 3 (GLM-5.4) and the five above.
