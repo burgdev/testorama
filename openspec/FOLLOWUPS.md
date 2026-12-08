@@ -17138,3 +17138,29 @@ SINCE THE LAST BEAT (12:07): ONE LANDING, C2 (`327c2136`, archived
 after its two spot checks and its committed-tree check), the
 grouping-control fix-forward (after its rebase and a spot check of its
 resolutions). NO USAGE LIMIT in this window. Open changes: two.
+
+## The owner's word: "Do as suggested" and "Clean up not used subagents"; 24 finished lanes archived; the axis-mark spec opened (13:13 by the clock, 2026-12-08)
+
+THE OWNER's WORD (2026-12-08, verbatim): \"Do as suggested ..\" and
+\"Clean up not used subagents ..\". CLEANUP: the listing held 24 FINISHED
+lanes of this worktree from 2026 to 12-03 to 2026-12-08 that had never
+been archived (today's lanes were archived as they finished; these were
+older): ALL 24 ARCHIVED (0 failed): every one on work that is landed or
+committed in its clone (among them the grouping-control fix round's
+implementer `53417f4f` and the H1 round's `2456542c`: their commits sit
+in `~/.tmp-ci/gcd-impl`). LEFT RUNNING (three): the a11y bundle's two
+spot checks and the grouping-control's rebase. NOT MINE, untouched: three
+idle and one errored agent in another project's worktrees (3bzgf72a).
+THE OWNER DECIDED the chart question: DO AS SUGGESTED. THE CHANGE
+`improve-stacked-bars-axis-mark` (the pipeline law: spec first, reviewed
+at opus, then sonnet code, sonnet code review and opus UI review, the
+landing with its committed-tree check): KEEP the pieces in the ramp (D-2
+stands); THE VERDICT LEVEL's LABEL WEARS ITS STATUS MARK (the dot in the
+scheme-keyed status hue beside the value, as the tree and the table do)
+in every form that labels a verdict level: the stacked bars' axis labels,
+the counts bar's horizontal band labels, the compact table's key cell, the
+pie's and donut's legend entries; the no-value group's mark stays muted;
+no other colour changes. OPENED: the SPEC lane (GLM-5.4, its own clone;
+a new ADDED requirement; a brief of 200 words or fewer (A12), which the
+master's briefs of this day had exceeded: corrected from here). THREE
+LANES RUNNING; THREE CHANGES IN FLIGHT (A14: four at most).
