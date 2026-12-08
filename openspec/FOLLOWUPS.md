@@ -17302,3 +17302,31 @@ change: one owner for `dashboardCharts.ts`), O2 `fix-live-label-contrast`
 (`.rp-live` at 2.08:1 in light). RUNNING (two): the second rebase, the
 axis-mark spec lane. TEN changes landed this wave; two in flight and one
 in spec (A14: four at most).
+
+## The axis-mark spec landed and sent to opus (13:44 by the clock, 2026-12-08)
+
+THE SPEC of `improve-stacked-bars-axis-mark` (GLM-5.4, its own clone; a
+brief of 200 words or fewer): LANDED by pathspec at `d93bcdd5`: five
+files, 488 lines: the proposal (96), the design (254: under A4's cap), the
+tasks (60; 34 open), ONE ADDED REQUIREMENT with nine scenarios and no
+MODIFIED block, \"A verdict level's label wears its status mark\": its first
+line \"Where a chart form prints a `verdict` level's own value as a label,
+the label SHALL wear that value's status mark beside the word.\"; valid
+strict; the vocabulary gate 0; typos 2 of 2 (both pre-existing). THREE
+READINGS PUT TO THE OPUS REVIEW, each with its alternatives closed in the
+design: AX2 THE DOT's HUE: the status TEXT token (`TorStatusLabel`'s dot:
+`--color-status-<word>-text` through `chartVar`), NOT the chart fill:
+measured on the light card five of six fills sit under 2.4:1 as a dot
+(passed 8ef2a0 at 1.28:1) where every text hue clears 5.6:1; the named
+consequence: a legend's swatch stays its slice's FILL, so on light one
+verdict shows the fill in a donut's legend and the text hue as an axis
+dot; AX1 THE REACH: every form that labels a verdict level (the nested
+axis's band words and leaf labels, the flat counts bar by verdict; two of
+the master's four sites hold today and are pinned rather than built); AX5
+THE COMPACT SECOND LINE: the muted line R6.5 names, plus the dot only (the
+house `.tor-status-dot`, as `RunSwitcher.vue` wears it). One note for the
+polish queue: under a verdict first a unique compact key carries no second
+line (R6.5's standing law). OPENED: THE OPUS SPEC REVIEW, round 1. RUNNING
+(two): that review, the grouping-control's second rebase. IN FLIGHT: the
+grouping-control fix-forward and the axis-mark change (in spec); the a11y
+bundle landed (its check running).
