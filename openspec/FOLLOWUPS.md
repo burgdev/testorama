@@ -15886,3 +15886,53 @@ proposal). THE BUNDLE'S STANDING: code GREEN at the sonnet tier with its
 folds applied; UI APPROVED at the opus tier: IT IS GREEN AT BOTH TIERS
 and lands right after C2. FOUR LANES: C2's sonnet code and opus UI
 reviews, the grouping-control's sonnet code and opus UI reviews.
+
+## C2's code review at the sonnet tier: GREEN (06:44 by the clock, 2026-12-08)
+
+`improve-dashboards-2` CODE REVIEW at the sonnet tier (the record
+`_work/briefs/code-review-improve-dashboards-2.sonnet.md`; its own clone at
+6c0c0ed1, the web built by hand, no install; its journeys on a private
+port 8814 after its assigned 8804 was found held): GREEN: one LOW,
+non-blocking; two INFO. S1 (LOW, test coverage): the popover's
+PLACED-FRAME GUARD (`follower && !follower.hasAttribute('v-placement')` in
+`TorPopover.vue`'s `measureShift`) has NO UNIT PIN (jsdom has no
+follower: removing the guard leaves all 48 pins green; only the journey's
+first-frame sampler covers it); THE SIGNAL ITSELF SOUND: the primitive is
+vueuc 0.4.66 (not floating-ui): its `Follower.syncPosition` sets
+`v-placement` and the transform in one synchronous block, so a read in
+the next animation frame sees both; a zero box still retries for up to
+500 ms; inline hosts with no follower skip the guard (the fix direction,
+optional: a unit pin mounting a `.v-binder-follower-content` ancestor
+without the attribute: a micro item, M-l). S2 (INFO): the port collision
+(the master's sweep found its root and stopped eleven stale servers). S3
+(INFO): the master's call on three lowercased chip lines (the clone's
+main spec already reads them lowercase: F2's fold reproduces it).
+VERIFIED: F1 the active tab's budget and the second pass (the journey's
+24 cells at 1024, 1150 and 1280 plus the in-app pick: clip 0 everywhere;
+the More count equal to the hidden count); F2 ITS OWN SIMULATED ARCHIVE
+on a scratch copy, deleted after (design-system 163 to 175 scenarios,
+web-ui-dashboards 102 to 121: C1's three scenarios, the a11y bundle's
+\"holds its visible text\" and C2's three new ones all present); F3 the
+journeys read right 382 on the FIRST PAINTED FRAME on both hosts, the
+exit fade still shifted (opacity 0.77 on the runs list, 0.105 on the
+board bar); F4 and F6 (the tool-less headers keep their 8 px; the zen
+journeys clean up in `finally`); `internal/` and the baseline PNGs
+untouched by the round. GATES RE-RUN (exit codes): the spec files
+(`dashboardTabs` 42, `TorPopover` 48, `dashboardChartFormSwitch` 31,
+`statusPaletteContrast` 11, the law specs 100 and 1 skipped, 19, 4;
+`torGroupLevels` 35): all exit 0; the vocabulary gate and the token lint
+0; the journeys (`dashboards`, `ds-shell-zen`, `ds-runs-filter`) 14
+passed on a fresh hand build (the served bundle equal to the dist). THE
+MUTANTS at unit level: four red (the active tab's budget removed; the
+shift reset at unmount removed; the reset on close restored; the
+`.wtitle.tools` scope removed); `levelHue` dropped red in
+`dashboardCharts.spec`; the placed-frame guard survives (S1). NOT RUN by
+the tier (A9: the master's committed-tree check and the quiet window):
+the real-rebuild mutants (the lane's own journey mutants stand: the
+active tab 11 of 24 under the mutant with the record's exact numbers; the
+translate dropped at 470 and 474; `levelHue` dropped in both schemes),
+the strip-reserve and form-switch mutants, the other thirteen journeys,
+`dev lint`. C2's STANDING: code GREEN at sonnet; its UI review at opus
+running (with the master's steer O3-B: a verdict-level BAR painting
+failed green: a fix-first item if its tree still does). THREE LANES: C2's
+opus UI, the grouping-control's sonnet code and opus UI.
