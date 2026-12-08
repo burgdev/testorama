@@ -16617,3 +16617,48 @@ REOPENS AT 11:20 (the wake `claude-resume-1123` at 11:23): the tier
 re-confirmations of the night's and morning's fallback verdicts, then the
 landings in order (C2 after round 6 and its re-check; the a11y bundle;
 the grouping-control fix-forward).
+
+## C2's fix round 6 complete; the code spot check of rounds 5 and 6 opened (11:13 by the clock, 2026-12-08)
+
+`improve-dashboards-2` FIX ROUND 6 (GLM-5.4; the clone `~/.tmp-ci/idb2-clone`):
+THREE COMMITS over f788691c, tip `d9cfa922`, the tracked tree clean.
+`cf3e373f` THE FIX AND THE PINS: ONE LAW, `pathNoValue(values)`: the
+reserved key in the path's OWN part at any level, beside `pathStatus` and
+`pathHue`, applied at EVERY site that muted by a joined label: the series
+mute in `countsModel` (was the joined deeper parts); the leaf mute in
+`leafColors` (was the joined full key); `leveledPieOption`'s outer leaf
+(was the band alone; now the whole path and SOLID: the muted token is one
+colour, D5; the flat branch and the tooltip the same test);
+`bucketLeaves`' leaf LABEL (was its last part alone; now its deeper parts);
+already by own value and left alone: the level-1 band's column, the inner
+ring, the legend, the table's wide cells. THE PINS (four new tests, per
+scheme, the verdict as the no-value level FIRST, MIDDLE and LAST: the no
+value band, series and leaf muted in 596463, LAST in the engine's order,
+across the stacked bars, the counts bar's horizontal bars, the leaf path,
+the trend's and quality stack's labels, the two-ring donut in both
+builders and the flat pie; plus a non-verdict middle level and a genuine
+\"no value\" value unmuted); RED AT THE TIP BEFORE THE FIX (4); EIGHT
+MUTANTS red and restored (the joined-label test back in `countsModel`: 6,
+the \" . b1\" series; the joined key in `leafColors`: 4; the last part in
+`bucketLeaves`: 4; the band key in the donut: 5; a muted leaf shaded: 4;
+the joined label in `pathNoValue`: 7; the printed label: 3; round 5's
+grey: 4). THE SHEETS (14 before and 14 after, both themes, read by eye; on
+the seed's mixed dimension `label.suite`: nine runs without, seven with):
+BEFORE the middle and last orders carried 0 px of the muted token with the
+nine no-suite runs inside the status hues (bars, hbars, donut, leaves);
+AFTER 24,168, 21,840, 17,097 and 9,465 px muted with the labelled runs
+keeping failed's red and passed's green; the first order's band column
+already muted (7,026) but its pie leaves in the verdict hue (52 to 6,071);
+the two-level donut's failed-and-empty leaf unmuted too (0 to 17,150); the
+trend keeps its status marks. A CONSEQUENCE NAMED IN DESIGN 4: the demo's
+every run lacks `build`, so `lifecycle,verdict,build` now reads MUTED
+WHOLE (44,187 px, zero status): the law as stated. THE GATES (exit codes):
+vue-tsc 0; TWENTY-EIGHT spec files 0 each; the token lint 0; the nineteen
+journeys 19 passed on 8864 on a clean seed with the identity match; the
+coarse floor 2 passed; `check-design-zones` (455); the vocabulary gate (41
+allowlisted); valid; `dev lint` 0. THE SPEC SENTENCE in \"A verdict-grouped
+chart wears the status law\" (the no-value law at any depth). OPENED: THE
+CODE SPOT CHECK of rounds 5 and 6 on GLM-5.4 (the three path functions for
+every order and the awkward cases; every form routed; grep for any site
+left on a joined label; the lanes' rulings D-1 to D-3 and the named
+consequence; six mutants; the nineteen journeys). ONE LANE.
