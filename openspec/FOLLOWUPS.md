@@ -18137,3 +18137,44 @@ hosts at 390 and 360 touch in both themes, sampled across the open's
 first 300 ms; no flicker; a page scroll under the panel; close and reopen;
 keyboard; the glance; axe; port 8892). RUNNING (two). IN FLIGHT (one): the
 phone fix.
+
+## The phone fix's code review at sonnet: APPROVED-WITH-FOLDS; the departure ruled correct; the design fold applied (17:56 by the clock, 2026-12-08)
+
+CODE REVIEW of `fix-popover-wrapper-overhang` (sonnet, at ce8ca242;
+`_work/briefs/code-review-fix-popover-wrapper-overhang.sonnet.md`):
+APPROVED-WITH-FOLDS: 0 fix-first; 2 nits; 1 fold. THE DEPARTURE RULED
+correct, minimal, safe: THE PARK: the translate to -10000 px and the read
+run in the same synchronous callback, so no paint falls between them and
+the card never paints parked or unshifted; the offset added back, rounded
+to a hundredth; THE OBSERVER: the `MutationObserver` on `v-placement`
+disconnects on firing, on a re-measure and on unmount; the frame loop
+stays as the fallback and a double read is harmless; THE RESET and
+reduced motion: the wrapper-held reset is load-bearing, the shift
+survives the exit fade, and a static translate leaves reduced motion
+unaffected. THE GATES: the unit spec 48 of 48; the three law specs 0
+(`glyphLaw` 19, `designSystemLaw` 100 and one skip, `reportTypeFloor` 4);
+the token lint 0; lint 0; `internal/` untouched; THE JOURNEYS on 8891 on
+a clean seed: 57 of 57 across the four files (the P4 cells at 390 and 360
+and the P5 scroll leg). FOUR MUTANTS red, each restored: the `transform`
+write (4 unit tests); the reset dropped (1: the P3 exit-fade pin); the
+shift on the card only (4); the observer dropped (the unit stays green in
+jsdom: the frame fallback covers it; THE JOURNEYS RED on the P4 cells:
+the board 470 at 390 and 440 at 360, Cases 514): the observer is pinned
+at the journey tier only. NITS: N1 the park has no unit pin (the journeys
+exercise it; jsdom lays nothing out); N2 with no wrapper element the code
+computes a shift and drops it silently (unreachable under vueuc,
+harmless). THE FOLD (A8, verbatim): two design paragraphs (THE READ IS
+PARKED; THE READ RUNS AT THE PLACEMENT'S MICROTASK) replacing the read
+sentence of \"THE WRITE MOVES; THE READ STAYS\": APPLIED by the master by
+span at `9479e1c4` (the design 253 lines; valid strict); its SPEC
+sentence (for C2's \"A shifted card paints in place\": \"The read never lays
+the placed wrapper out at its unshifted place: the page's width never
+exceeds the viewport in any frame with the panel open, the first placed
+frame included\"): THE MASTER's RULING: the law it states is ALREADY the
+change's own scenario in the L38 block (\"in every frame with a width the
+document equals the viewport's width\": a frame sampler from the click),
+and two opus spec rounds ruled C2's requirement unmodified: no second
+MODIFIED block is opened; the opus UI review (RUNNING) was asked for the
+exact spec text if the behaviour differs from the spec's words: its words
+decide. THE REVIEWER ARCHIVED. OWED: the opus UI review; then the
+landing. RUNNING (one). IN FLIGHT (one): the phone fix.
