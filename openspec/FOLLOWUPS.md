@@ -17793,3 +17793,38 @@ identical). THE REVIEWER ARCHIVED. THE CHANGE's CODE IS CONFIRMED AT ITS
 TIER ON THE LANDED TREE; owed: its landed UI and spec at opus (RUNNING).
 RUNNING (three): the axis-mark code review (sonnet) and UI review (opus);
 the grouping-control's landed UI and spec re-confirmation (opus).
+
+## The axis-mark code review at sonnet: APPROVED-WITH-FOLDS; one test gap for the fix round (16:38 by the clock, 2026-12-08)
+
+CODE REVIEW (sonnet, `_work/briefs/code-review-improve-stacked-bars-axis-mark.sonnet.md`):
+APPROVED-WITH-FOLDS: 0 fix-first; ONE FINDING (F1, a test gap, no code
+change); two VERBATIM doc notes; FOUR RULINGS SOUND. THE GATES: the four
+pin files pass (61, 63, 12 and 8); the 37-file slice 703 passed and the
+one known pre-existing red (`intentTokenMigration`); the law specs and the
+token lint green; lint 0; `internal/` untouched; no server or cell run
+(the review rests on the code, the specs and the mutants). MUTANTS: FIVE
+OF SIX RED (the mark always at offset 0; the mute check removed from
+`labelStatus`; `interval: 0` removed (four pins red); `tvScale` scaling
+outside `rich`; the ring given a `backgroundColor`); M6 SURVIVED (removing
+`quiet ? null :` in `keySub` changed nothing): the gap F1 names. F1
+(MEDIUM, TEST GAP; PIN 5): \"a reserved key among the second line's own
+levels mutes the line whole\" (design 4: \"no value > failed\" under
+`build,verdict,platform`) is not pinned: the only reserved-part row
+(`['darwin', '', 'b1']`) has the reserved value AT the verdict level, which
+`pathNoValue` already nulls, so the `quiet` branch never decides; THE FIX
+(test only): in the pin-5 `three` fixture add a row whose reserved part is
+a NON-verdict level beside a verdict part and a repeating key (groupBy
+`build,verdict,platform`, parts `['', 'failed', 'p1']`, the same `p1` on
+another row), expecting `cellSub === 'no value > failed'` with no
+`cellSubParts`; then M6 must red. THE RULINGS: `interval: 0` SOUND (only
+on a marked axis whose interval was 'auto'; the compact first-and-last
+tier untouched; the thinning greedy: accepted); the long prefix SOUND as
+built; `tvScale` SOUND (only width and height under a `rich` key);
+`richSafe` SOUND (unmarked axes keep their formatters). THE NOTES: N1
+(design 7: the exception beside a joined leaf's long prefix, appended
+where the rule is stated) APPLIED by the master by span at the spec commit
+above; N2 (the dates print \"08-01\" and \"09-01\") COVERED by the opus
+confirmation's fold C. THE REVIEWER ARCHIVED. THE FIX ROUND for F1 WAITS for
+the opus UI verdict (A10: one round answers both). RUNNING (two): the
+axis-mark UI review (opus); the grouping-control's landed UI and spec
+re-confirmation (opus).
