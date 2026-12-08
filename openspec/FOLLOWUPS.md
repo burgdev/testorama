@@ -19173,3 +19173,26 @@ breaks; name a distinct private port in every brief of a beat; a lane
 kills only a process whose working directory is its own; nothing under
 bare /tmp; state a wake's timezone (the CLI's wakes without one run an
 hour late).
+
+## The late wake's program done; the queue continues: three specs opened (22:23 by the clock, 2026-12-08)
+
+THE WAKE `claude-resume-2123` (made through the CLI without a timezone)
+FIRED AT 22:23, AN HOUR LATE: its cron was read as UTC: the lesson confirmed
+and standing (state a wake's timezone; the MCP gateway's create takes one).
+ITS PROGRAM, ALREADY DONE: (1) the phone fix archived (`6b7b98ad`) and on
+the demo; (2) every fallback verdict since 17:55 confirmed at its tier
+(the evening's two changes: spec, code and UI); (3) the queue. THE QUEUE
+CONTINUES with Claude's window open (three spec lanes on GLM-5.4, each
+for review at opus): `fix-seed-scripts-private-tmp` (the seed scripts'
+fixed, machine-wide /tmp response files: two lanes seeding at once can
+read each other's ids: each run gets its own private temporary directory;
+every fixed /tmp path in the scripts, the journeys, the justfile and
+scripts/ audited; a pin running two seeds concurrently); `fix-live-label-
+contrast` (the report's \"live now\" label at 2.08:1 in the light theme:
+through the design tokens to 4.5:1 or better in both themes, with a
+contrast pin); `fix-counts-bar-raw-key` (C2's F-OP-5: `countsModel` keys
+by the printed label, merging a genuine \"no value\" value with the true
+no-value group: keyed by the raw values; the chart-status law's recorded
+carve-out removed). IN FLIGHT (three, in spec). RUNNING (three). Open
+changes: three. The board otherwise clear: seventeen landed and archived;
+the demo serving all of them.
