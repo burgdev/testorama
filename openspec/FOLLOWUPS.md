@@ -16684,3 +16684,28 @@ levels): the law applied honestly; the legend and the tooltip still name
 each series: the UI tier's eye at the reset (the master's reading: the
 honest state, since every run IS no-value for that level; a muted tile
 with named series is the law, not a loss).
+
+## Claude's window reopened: the tier re-confirmations begin (11:24 by the clock, 2026-12-08)
+
+The one-shot wake \`claude-resume-1123\` fired. WHAT STANDS READY FOR THE TIERS:
+the grouping-control fix-forward (its two fallback re-checks: the code on
+GLM-5.4 APPROVED-WITH-FOLDS, applied; the UI on flash APPROVED) and C2's UI
+side (the fallback's run of the opus reviewer's own probes: APPROVED: the
+reviewer's condition met). NOT READY: C2's code side (the routine tier's
+spot check of rounds 5 and 6 RUNNING: its sonnet re-confirmation follows
+that verdict); the a11y bundle (GREEN at both tiers already: no fallback
+verdict to re-confirm: it lands after C2). OPENED NOW (three on Claude,
+\`bypassPermissions\`): sonnet: the grouping-control fix-forward's CODE
+re-confirmation (a spot check of the fix round's diff at \`2088e74e\`: the
+read-back and the direction fix for every wheel case; the D1 amendment's
+mechanism; G1's paint; K1's truth; four mutants); opus: its UI
+re-confirmation on its own build (the amended D1 by measure and by eye:
+the Defects chip filling a 44 row with the strip's controls centred; G1;
+the wheel in the wheel's direction); opus: C2's UI CONFIRMATION on its
+own probes at \`d9cfa922\` (the three P1s and round 5's and 6's laws: the
+middle verdict case no longer grey; the no-value mute at any depth). FOUR
+LANES: those three and the running GLM-5.4 spot check. THE LANDING ORDER
+when the tiers report: C2 (after its code re-check at the tier and its
+last small round: the compact table's parent line), the a11y bundle (a
+lane rebases it onto C2, then the landing), the grouping-control
+fix-forward (a lane rebases it onto C2, then the landing).
