@@ -15529,3 +15529,53 @@ OWED AT 06:20: the tier re-confirmations of the night's fallback verdicts
 (C2's code and UI; the a11y bundle's code and UI; the grouping-control
 spec at opus), then the landings in order: C2, the a11y bundle, the
 grouping-control fix-forward after its implementation and reviews.
+
+## C2's final code pre-review (routine tier): FIX-FIRST on two HIGH, one a regression; fix round 3 opened (05:16 by the clock, 2026-12-08)
+
+`improve-dashboards-2` FINAL CODE PRE-REVIEW (GLM-5.4: THE FALLBACK for
+the sonnet tier; the record
+`_work/briefs/code-review-improve-dashboards-2.final-glm54.md`; its own
+clone at 97adf392 on the private port 8893, built by hand; its evidence
+under `~/.tmp-ci/idb2-review2-logs/`): FIX-FIRST: 7 findings (2 HIGH, 1
+MEDIUM, 1 MEDIUM-LOW, 3 LOW), 4 informational attributed, five folds with
+exact text. F1 (HIGH, A REGRESSION FROM FIX ROUND 2's I2):
+`DashboardTabs.vue`'s `recomputeOverflow`/`visibleRows`: THE ALWAYS-KEPT
+ACTIVE TAB (appended beyond the prefix) IS UNBUDGETED; I2's single reserve
+grows the prefix to the scroller's edge, so the active tab is CLIPPED with
+its trigger whenever it is the first board behind More: AN A/B ON ONE
+FIXTURE: THE TIP 11 OF 24 CELLS CLIPPED (short names at 1024: 120 px;
+the trigger reads \"More\" with no count), THE BASE 4 OF 24. F2 (HIGH, A
+FOLD WITH EXACT TEXT): the design-system delta's \"Grouping levels are one
+primitive\" was NOT REBASED ONTO C1's ARCHIVED BLOCK: a simulated
+`openspec archive` DROPS C1's `groups`/`maxLevels` law and its three
+scenarios: the code kept both intents, the spec did not (exactly the trap
+the grouping-control spec's S3 fold named for ITS landing). F3 (MEDIUM):
+N1's card PAINTS 200 ms AT ITS UNSHIFTED PLACE (474 and 470, past 390)
+then snaps; on the picker's own Esc the translate drops at the fade's
+START (21 to 24 exit frames back at the un-shifted place); both journey
+pins wait 300 ms and miss it. F4 (MEDIUM-LOW): I3's `padding-top: 0`
+hits tool-less headers too (the TV title 1 px from the card's top; solo
+marks 5 px). F5 and F7 (LOW folds: a dropped R3 scenario; O3 unrecorded
+in the design, the tasks and DESIGN.md; two stale citations). F6 (LOW):
+the two older `ds-shell-zen` journeys clean up outside `finally` (a red
+leaked a board and redded the next run: seen live). GATES RE-RUN: the web
+build by hand exit 0; the served dist equal to the built (sha e84c58cd);
+the sixteen journeys 16 of 16 on a clean scratch AND 16 of 16 on the
+restored build; THIRTY-TWO SPEC FILES, 702 TESTS, 32 x exit 0
+(`torGroupLevels` 35; the three law specs green); `check-design-zones`
+455 files, 41 buckets, the waves green; the vocabulary gate OK; the token
+lint OK; valid; NINE MUTANTS all red where claimed and restored (the
+translate dropped: 470 and 474; the strip's reserve removed: the 1280
+pin; `levelHue` dropped: failed green in both schemes; the form hidden at
+desktop: the unit pin (no journey bites: noted); TV keeping the strip;
+the outlier guard dropped: pins 17 and 18); the baseline pairs ruled
+changes only; `internal/` untouched. FIX ROUND 3 OPENED on GLM-5.4 (the
+same clone; the active tab budgeted with a measured pin at 1024, 1150 and
+1280; the delta block re-cut from the record's appendix and verified by a
+simulated archive on a scratch copy; the card's first painted frame inside
+the viewport and its translate kept through the exit fade; the padding
+rule scoped to headers with tools; the two journeys' `finally`; the
+folds; every gate with its exit code; COMMIT EARLY AND OFTEN). THE
+LANDING ORDER UNCHANGED: C2, then the a11y bundle, then the
+grouping-control fix-forward. TWO LANES: this, the grouping-control
+implementation.
