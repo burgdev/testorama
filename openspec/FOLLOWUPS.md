@@ -18239,3 +18239,23 @@ P-3 above; the F7 law read first: the note's ellipsis may be the designed
 yield). FIFTEEN changes landed this wave (fourteen live on the demo; the
 phone fix at its check). RUNNING (two spec lanes) and the master's check.
 IN FLIGHT (two, in spec).
+
+## Beat (18:07 by the clock, 2026-12-08): three landings since the last beat, two archived and live, the third at its check; two fallback spec lanes; Claude closed until 21:20
+
+THE ROSTER: RUNNING (two, GLM-5.4): the spec lanes of
+`fix-chart-hover-after-form-switch` and `fix-group-by-picker-a11y`; none
+finished since the last entry; two unarchived in all, both running; nothing
+to archive. THE BOX: load 5.0 (the master's check and the lanes), the demo
+200 serving the dist's own bundle (fourteen landings live), the inhibitor
+held; the tree clean and pushed; one scratch server (8685: the phone fix's
+committed-tree check, its journeys leg running, no leg failed so far).
+SINCE THE LAST BEAT (16:07): THREE LANDINGS: the grouping-control
+fix-forward (`4b03b24d`, archived `5098881d`, live), the axis mark
+(`8bca1688`, archived `39b79a24`, live), the phone fix (`bbdbd226`: at
+its committed-tree check since 18:00; its wake at 18:37 archives it and
+rebuilds the demo). IN FLIGHT (two, in spec on the fallback): the hover
+fix, the picker's a11y items. A USAGE LIMIT stands: CLAUDE's five-hour
+limit hit at about 17:55; THE RESET TIME 21:20; the one-shot wake
+`claude-resume-2123` opens the re-confirmations and continues the queue
+with the tiers back. Open changes: one (the phone fix, landed, awaiting
+its archive) and two in spec. FIFTEEN changes landed this wave.
