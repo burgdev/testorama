@@ -166,7 +166,7 @@ their first line and live under `$HOME/.tmp-ci/` with the prefix `idb2-`.
       (sonnet; product code) and the UI review (opus); one fix round answers
       both (A7: the same implementer). ORACLE: two verdicts; the fix round
       closed.
-- [ ] 6.4 THE LANDING: the master lands by strict pathspec, re-checks the
+- [x] 6.4 THE LANDING: the master lands by strict pathspec, re-checks the
       committed tree in the quiet window (`dev check`, the whole suites
       once, `dev lint` once), archives the change; the Deferred items
       return BLOCKED with the owner's words (the report wave). ORACLE: the
