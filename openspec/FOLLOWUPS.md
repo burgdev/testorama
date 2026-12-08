@@ -19838,3 +19838,46 @@ THE REVIEWER ARCHIVED. OWED for the live label fix: its code review
 (one dark token); the picker's body inset change; the rest as ledgered.
 RUNNING (four): the live label's code review; the counts bar's two
 reviews; the seed scripts' implementation.
+
+## The counts bar raw-key fix's UI review at the fallback: APPROVED (00:25 by the clock, 2026-12-09)
+
+UI REVIEW of `fix-counts-bar-raw-key` (flash, PRE-REVIEW, at 651132df;
+`_work/briefs/ui-review-fix-counts-bar-raw-key.prereview-flash.md`; its
+own clone and hand build, a clean seed in a private namespace, port 8903
+with the identity check and exe-checked stops): APPROVED, no P0 or P1.
+(1) TWO COLUMNS AND TWO SERIES, flat and banded, both themes: the first
+order (OCR at DPR 2): eight x labels, positions 7 AND 8 both reading \"no
+value\": the red one-unit genuine and the muted nine-run reserved (the
+tooltip sums 2, 4, 1 and 2); the muted column one run wide at the right,
+5,897 px (the finding had measured 0); the middle order's stack read: the
+muted 19, 40 and 83 px at the stack top with the genuine red 18 px (1)
+directly below the 83 px (4); the muted restored to 24,166 px (broken:
+7,864); flat: positions 7 and 8 green-one unmuted against muted-nine
+rightmost; exact muted hexes; the grey 999 at 0 everywhere. (2) BARS AND
+HORIZONTAL BARS: every leg in both forms and both themes; the horizontal
+bars' muted at the bottom (last), mirroring the tallies. (3) THE LEGEND:
+two entries printing \"no value\" (the one-part keys): THE TOGGLES: the
+genuine's click drops the slate series 5,605 to 0 with the muted
+untouched; the reserved's click drops the muted 57,347 to 0 while the
+slate rescales; each restoring; both themes; the two-part legend: the
+red-swatch genuine beside the muted-swatch reserved. (3-ruling) THE
+RESERVED LEGEND TEXT keeping the legend's own colour: ACCEPTABLE (the
+landed deltas rule it: told by its swatch; the pie's text-muting scoped
+to the pie; light and dark vision agree; the dark pixel check: the text
+cores identical b8c2c1 after both swatches). (4) THE TOOLTIP: the
+reserved heading \"no value\" in both themes with its series lines through
+the helper; the genuine's own tooltip heading \"no value\" with one run;
+the middle order showing BOTH \"no value . failed: 1 test run\" (the red
+marker) and \"4 test runs\" (the grey marker). (5) THREE LEVELS with the
+verdict in the middle: no regression of the chart-status law (the bars in
+status hues only: failed 12,601 px, the ramp 0, the grey 0; the donut's
+inner ring keeping the ramp). (6) THE SIX BOARD CELLS, the clean-seed
+glance at 1440 and 390, and axe 0 serious or critical. ONE P2 RIDE-ALONG
+(F-UI-1): at half-tile width the three-level scroll legend pages and the
+reserved entry clips to \"no va...\" at the page break (its swatch visible;
+the paging completes it): the scroll legend is the spec's own shape, not
+drift: for the ledger's polish queue. A DILIGENCE NOTE: a legend-hover
+downplay pollutes toggle reads: park the pointer before measuring. THE
+REVIEWER ARCHIVED. OWED for the counts bar fix: its code review (GLM-5.4,
+RUNNING). RUNNING (three): that review; the live label's code review;
+the seed scripts' implementation.
