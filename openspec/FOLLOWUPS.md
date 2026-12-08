@@ -15760,7 +15760,7 @@ F1's in-app half: ONE MORE PASS when the count that appears widens the
 trigger (FOUND BY THE LANE'S OWN JOURNEY: the active tab 6 px past the
 scroller after a pick from the popover: no row-height change wakes the
 observer there). `8148015e` the fix-3 evidence capture (13 sheets);
-`6c0c0ed1` its `chromium.launch` allowlisted by the `bfca6b77` precedent.
+`6c0c0ed1` the capture's browser-start call allowlisted by the `bfca6b77` precedent.
 THE LANE'S GATES: vue-tsc 0; the spec files with exit codes; the
 journeys on a clean scratch; `check-design-zones`; the vocabulary gate;
 valid; `dev lint` 0; the port 8873 released.
