@@ -15846,3 +15846,43 @@ lane's assigned port. FIVE LANES on Claude: C2's sonnet code review (on
 8814) and opus UI review (on 8806), the a11y bundle's opus UI, the
 grouping-control's sonnet code (on 8802) and opus UI (on 8804 and 8805)
 reviews.
+
+## The a11y bundle's UI review at the opus tier: APPROVED; the bundle green at both tiers (06:42 by the clock, 2026-12-08)
+
+`fix-a11y-leftovers` UI REVIEW at the opus tier (the record
+`_work/briefs/ui-review-fix-a11y-leftovers.opus.md`; its own build of tip
+47fc7258 on the private port 8801, a clean seed; hit areas measured only
+with `elementFromPoint` sweeps and edge taps; the served bundle equal to
+its dist by md5 at the start and the end; the server stopped explicitly):
+APPROVED: ALL EIGHT CHECKS PASS, NO FINDINGS. (R) THE REPORT HEAD AT 390
+TOUCH: all five status chips sweep 44 to 45 tall (33 and 42 before); the
+milestone control 45 tall and A TAP AT ITS TOP EDGE (11 px above its box)
+OPENS IT; the failed chip toggles from both edge taps; nothing else in
+the head short; the scrolled state still folds the head (the title block
+0 px); fine pointers unchanged (the 1440 head 144.5 px, the 820 head
+95.5 px: no coarse rule active). (T) THE GROUP TOGGLES' `aria-controls`:
+an open leaf lists its row ids, each resolving to a visible row (table
+rows at 1440, list items at 390); THE SPACE VALUE \"release 1.0\" ENCODED
+AS %20 and the level separator as %1F; the empty \"no value\" key reads
+`grows--<id>` (10 ids for the 10 rendered rows); band heads and closed
+heads carry none; NO DANGLING OR DUPLICATE IDS. (N) \"Breadcrumb\" and
+\"Defect location\" on the detail route and on the report's Defects tab;
+axe `landmark-unique` clean at 1440, 820 and 390 in both themes. (P) the
+verdict trend and the grouped trend read shares (33.3%, 20.8%, 4.2%,
+100%): no raw float, no count noun. (H) the horizontal-bars tooltip
+paints in both themes (\"2 test runs\", \"18 test runs\"; the no-value
+group's dot muted). (J) the nav journey 13 of 13 on the clean seed. The
+glance 27 of 27. The chip's hover fill under its translucent 1 px border
+at coarse: by eye, the border readable, nothing bleeding past it. THREE
+OBSERVATIONS OUTSIDE THE CHANGE: O-1 the counts chart type offers no
+100 per cent stacked form in its menu (the percent tooltip line
+reachable today only through a hand-written board: the unit pin guards
+it); O-2 (PRE-EXISTING) A COUNTS BAR OF RUNS BY VERDICT PAINTS EVERY
+VERDICT THE SAME GREEN, FAILED INCLUDED (the BAR COUNTERPART OF THE DONUT
+BUG C2's O3 fixed: STEERED into C2's running opus UI review as O3-B: a
+fix-first item if its tree still paints a verdict-level bar green); O-3 a
+percent trend's tooltip lists the zero segments (already deferred in the
+proposal). THE BUNDLE'S STANDING: code GREEN at the sonnet tier with its
+folds applied; UI APPROVED at the opus tier: IT IS GREEN AT BOTH TIERS
+and lands right after C2. FOUR LANES: C2's sonnet code and opus UI
+reviews, the grouping-control's sonnet code and opus UI reviews.
