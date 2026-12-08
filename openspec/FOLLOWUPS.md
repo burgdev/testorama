@@ -18178,3 +18178,64 @@ MODIFIED block is opened; the opus UI review (RUNNING) was asked for the
 exact spec text if the behaviour differs from the spec's words: its words
 decide. THE REVIEWER ARCHIVED. OWED: the opus UI review; then the
 landing. RUNNING (one). IN FLIGHT (one): the phone fix.
+
+## The phone fix GREEN at both tiers and LANDED at bbdbd226; Claude's window closed again until 21:20; two specs opened on the fallback (18:01 by the clock, 2026-12-08)
+
+THE UI REVIEW of `fix-popover-wrapper-overhang` (opus, at ce8ca242): its
+lane ERRORED on its final message (Claude's five-hour limit) but ITS
+RECORD IS COMPLETE
+(`_work/briefs/ui-review-fix-popover-wrapper-overhang.opus.md`, 117 lines):
+APPROVED-WITH-FOLDS. THE FIX HOLDS ON EVERY HOST, TIER AND THEME: in every
+sampled frame of every open, reopen, keyboard open, close and scroll the
+page width equals the viewport width and the tab bar keeps its rest box
+([0, 791, 390, 844] at 390; [0, 687, 360, 740] at 360; frames where it
+moved more than 0.5 px: 0); the card paints only at the 8 px gutter and
+never at the trigger's edge; ACROSS 32 CELLS AND ABOUT 14,000 FRAMES,
+NOTHING FAILED: the first 300 ms (the first placed frame already at [8,
+382], at opacity 0: shifted before any visible frame); no flicker; the
+wrapper carries the shift and the card none; every option row whole; a
+page scroll under the open panel (vueuc re-synced the wrapper); close and
+reopen; keyboard (Enter opens, focus to the search, Esc closes and
+returns the focus); the controls at 820 touch and 1440 (no shift needed,
+none written); the glance on a clean seed in both themes; axe scoped to
+the panel: only pre-existing items in the picker's markup. ONE FOLD
+(verbatim): design 2's mechanism sentence: APPLIED at `3935c92d` (the
+opus sentence restored into its paragraph; the sonnet paragraphs kept
+after it as the mechanism in detail; the design 260 lines); the spec
+needs no change (its words match the behaviour: the master's ruling on the
+sonnet sentence stands). PRE-EXISTING, NOT THIS CHANGE, QUEUED as
+`fix-group-by-picker-a11y`: P-1 (P2): the \"No grouping\" tile's subtitle
+reads \"One flat lis...\" at 390 and 360 (`.tgp-type`, an ellipsis); P-2
+(P1 for a11y): the dark theme's `.tgp-type` on that tile's hover or
+selected background at 3.67:1 (`#a2afae` on `#465050`, 12 px) against 4.5;
+P-3 (P2): `li.tgp-sec[role=group]` gives `aria-allowed-role`; the option
+`li`s hold focusable buttons (`nested-interactive`). THE CHANGE GREEN AT
+BOTH TIERS. LANDED: `bbdbd226` \"Fix the popover's wrapper overhang on
+phones: the shift lands on the follower wrapper, the page stays the
+viewport's width\": NINE files (`TorPopover.vue`, `web/styleguide/TorPopover.md`,
+`tests/ui/TorPopover.spec.ts`, `tests/journey/helpers.ts`, four journey
+files, the tasks: 332 insertions, 70 deletions) by strict pathspec from
+the TRUE base cc6d7cc2 (read in the worktree: the branch's eight files
+since, NO overlap, no deletions or renames); THE TASK TICKS: the lane's
+15 and the master's 7 (5.3 and 5.8 \"by hand\"; 5.6; 5.7 the screenshots the
+opus review took; 6.1 the reviews; 6.2 THE MODIFIED BLOCK RE-VERIFIED
+against the main spec as the landing finds it: 20 of 20 lines in order;
+6.3 THIS LEDGER LINE: the finding of the landed re-confirmation (the
+popover wrapper's overhang) is CLOSED by this change's commit; the polish
+micro (A13) unaffected); 6.4 at the archive; the pre-commit gates: the
+vocabulary 0, typos OK, valid strict, the token lint 0, vue-tsc 0, the
+zones 455. THE COMMITTED-TREE CHECK RUNNING since 18:00
+(`landing-check.sh ppw bbdbd226 8685`); the one-shot wake
+`landing-ppw-check` at 18:37. THE IMPLEMENTER ARCHIVED (its change
+landed). A USAGE LIMIT, LEDGERED: CLAUDE's five-hour limit hit AGAIN at
+about 17:55 (the second time today); THE RESET TIME 21:20. NOTHING IS OWED
+TO A TIER (the opus record was complete; the code review sat at sonnet).
+THE WORK CONTINUES ON THE FALLBACK: OPENED TWO SPEC LANES (GLM-5.4):
+`fix-chart-hover-after-form-switch` (C2's O1: the hover state survives the
+form switch; the fix: reset the chart's hover state when the form changes
+and a visual cell for a hover after a switch; the home: the form switch's
+requirement in web-ui-dashboards) and `fix-group-by-picker-a11y` (P-1 to
+P-3 above; the F7 law read first: the note's ellipsis may be the designed
+yield). FIFTEEN changes landed this wave (fourteen live on the demo; the
+phone fix at its check). RUNNING (two spec lanes) and the master's check.
+IN FLIGHT (two, in spec).
