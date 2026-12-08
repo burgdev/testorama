@@ -76,7 +76,9 @@ re-shot finding cells (rule 8).
   triple kept; bars and horizontal bars; both themes; the legend's two entries
   and the tooltip's heading reading "no value" on the reserved column. The
   mutant: the printed key back. The existing stacked legs that pin the MERGE
-  (`xAxis.data` of two columns for three buckets) are rewritten to the truth.
+  (`xAxis.data` of two columns for three buckets) are rewritten to the truth,
+  as are nine more standing legs that read a stacked series' name as its
+  printed label (design 3).
 - **The two carve-outs are removed** from the main specs (design 6): each
   MODIFIED block is the current main text byte-exact at `e040ccaf` plus the
   cut and one scenario.

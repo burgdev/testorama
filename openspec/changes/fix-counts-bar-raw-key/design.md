@@ -81,10 +81,17 @@ Read as three keys and one print:
 - **The series' identity is the raw deeper path.** A string no two different
   paths share (the parts joined by `\u0000`, the record's own key, RULED:
   reversible — the helper of the print bullet two below splits the key back into its parts
-  to print each —, shared by no two paths, no value carrying the separator, and
-  a ONE-PART path keyed as the part itself, so the standing pins that read a
-  one-level series' name stay green as they are); `parts2` beside it as
+  to print each —, shared by no two paths a levelled answer carries (a bucket with no part past level 1 has the empty deeper path, the reserved one-part key: the change's one deferred edge), no value carrying the separator, and
+  a ONE-PART path keyed as the part itself, so the standing pin that reads a
+  one-level series' name as its bare value (axis-mark pin 1's `['new',
+  'live']`) stays green as it is); `parts2` beside it as
   today. Two series `['no value', 'failed']` and `['', 'failed']` are two.
+  Nine more standing legs than section 5 and the tasks count read a stacked
+  series' name as its printed label and are rewritten: fix round 5's F-SPOT-1
+  and level-KEY legs and fix round 6's R-1 and own-part legs (each in both
+  themes; a multi-part name, read through a test-local print with their
+  tables byte-identical) and axis-mark pin 4 (the reserved one-part name,
+  rewritten to the raw key).
 - **The cells are keyed by the raw column key and the raw series key.** The
   counts stay 1 and 9, 1 and 4.
 - **The print is `valueLabel` per part, joined by the house's ` · `**, through
@@ -156,7 +163,10 @@ One pin in `web/tests/dashboardCharts.spec.ts`, beside the R3 pin whose
 comment and stacked legs today ASSERT the merge ("The stacked model keys its
 cells by the printed label, so a genuine 'no value' and the reserved band
 share one category there"; `xAxis.data` of `['no value', 'linux']` for three
-buckets): those legs are rewritten to the truth and the new legs join them.
+buckets): those legs are rewritten to the truth — with axis-mark pin 1's
+  legend leg, pin 4's reserved name and the nine legs of C2's fix rounds 5 and
+  6 that read a stacked series' name as its printed label (design 3) — and the
+  new legs join them.
 Four legs, each in both themes (`light`, `dark`), the scheme's
 `CATEGORICAL_PALETTE` entries and the muted neutral read as the sibling pins
 read them:
