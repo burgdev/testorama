@@ -16266,3 +16266,53 @@ until 11:20 (the wake `claude-resume-1123` at 11:23). THE LANDING ORDER
 when the lanes report: C2 (after its re-check on the reviewer's own
 probes), the a11y bundle (green at both tiers), the grouping-control
 fix-forward (after its two re-checks and the C2 rebase).
+
+## The grouping-control fix-forward's code re-check (fallback): APPROVED-WITH-FOLDS; all fourteen folds applied (08:19 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` CODE RE-CHECK R2 (GLM-5.4: THE
+FALLBACK for the sonnet tier; the record
+`_work/briefs/code-review-fix-grouping-control-and-defect-head.round2.md`;
+its clone at 93b06c14 on the private port 8857, released): APPROVED-WITH-
+FOLDS: SEVEN ITEMS SOUND IN LOGIC, 0 logic findings; FOURTEEN
+VERBATIM-TRIVIAL FOLDS (each old text verified byte-exact and unique; no
+pin holds any replaced sentence). THE MUTANTS: SIX RUN, ALL RED on their
+pins, each restored (the signed form back: the direction unit pin; the
+tolerance at 1: two unit pins and two journey legs through a real
+rebuild; the chip's floor removed: 7; the paint trim removed: 3; the band
+rule dropped: 1; THE FALLBACK ALONE REMOVED: THE COARSE LEG's FIRST STEP
+RED with the fine legs green); two of the re-checker's own runs void (its
+runner's bugs), named. THE GATES: the unit slice 127; the law specs; the
+token lint; the vocabulary gate; THE JOURNEYS 58 passed with the identity
+check; `dev lint` 0 once. THE ONE FINDING OF SUBSTANCE (K1): the fix
+round's softened comment said the wheel absorption \"IS NOT PINNED\": on
+this tree IT IS: the re-checker measured the mechanism on the clean build
+with the handler suppressed: at a coarse pointer THE FIRST WHEEL OVER THE
+STRIP AFTER THE PAGE LOADS is absorbed natively, the snap on or off
+alike; every later wheel, and a fine pointer's first, scroll the
+container: so the fallback-removed mutant reds the coarse journey's first
+step and the pin gap round 1 named was already closed: only the words
+needed the fold. THE FOLDS APPLIED BY THE MASTER (A8): THE SPEC (eight,
+LANDED `82823468`): the D1 amendment carried into every sentence it had
+left behind (the requirement's band SHALL; the scenario's \"chip at 32\";
+the proposal's F1 bullet; task 4.2's registry clause); the two mutant
+cells the amendment made false (the band rule dropped now reads the
+registry's add 44 with its row still 44: the strip's padding is gone at
+coarse; the chip's floor removed reads its row 32); the direction leg's
+wording (a wheel up at the START lowers the target, a wheel down at the
+END raises it); the fallback's P6 mutant (the coarse leg's first step
+moves nothing: round 2: 1 failed, the fine legs green); the absorption
+clause re-measured (Chromium 156, Playwright 1.64.1: the FIRST wheel);
+the ticks-at-landing note (the lane's tasks copy is ticked on stale text:
+THE LANDING TAKES THE SPEC TIP's TEXT WITH THOSE TICKS SET). THE CODE
+AND DOC (six, on the lane's branch `gcd-impl`, `2088e74e`, as the bot):
+K1 the composable's header (the first wheel IS pinned: the coarse
+journey's first step reds without the fallback); K2 to K4 three stale
+comments in `TorGroupLevels.vue` (the script header, the `band` prop's
+doc, the coarse block's lead-in: the chip takes the floor, filling the
+band; the add alone keeps the host's height); K5 the `--tor-control-h`
+rule's comment in `RegistryLane.vue`; K6 the STYLEGUIDE's band-exception
+sentence. vue-tsc clean; the two touched spec files 34 green. THE
+CHANGE'S STANDING: code APPROVED-WITH-FOLDS applied; its UI re-check on
+flash running on 93b06c14 (comment-only differences since); it lands
+after C2. TWO LANES: C2's fix round 4 takeover, the grouping-control UI
+re-check.
