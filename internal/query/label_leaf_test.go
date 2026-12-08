@@ -333,7 +333,7 @@ func llRunsOver(t *testing.T, s *Service, q string, args []any) []string {
 // is fenced as NOT (l.id NOT IN (...)) (fix round 2, F1). Mutants, each red on
 // both engines: the probe made row-dependent again (`AND lv.project_id =
 // l.project_id`: SQLite CORRELATED, Postgres a per-row SubPlan); the fence
-// dropped, the bare IN back (Postgres a Semi Join at the valued form).
+// dropped, the bare IN back (Postgres a join at the valued form).
 func TestLabelLeafEvaluatedOnce(t *testing.T) {
 	check := func(t *testing.T, s *Service) {
 		seedLLAll(t, s)
@@ -371,7 +371,84 @@ func TestLabelLeafEvaluatedOnce(t *testing.T) {
 		}
 	}
 	t.Run("sqlite", func(t *testing.T) { check(t, newDashTestService(t)) })
-	t.Run("postgres", func(t *testing.T) { check(t, bootBadgePG(t)) })
+	t.Run("postgres", func(t *testing.T) {
+		check(t, bootBadgePG(t))
+	})
+	// P1 seeds only its own big project: the planner sizes the probe as the
+	// rows per distinct label, so the small landed seed must not dilute it.
+	t.Run("postgres hashed by testruns", func(t *testing.T) { checkLabelLeafHashByRuns(t, bootBadgePG(t)) })
+}
+
+// llPlanWorkMem is llPlan on Postgres inside a transaction with the given
+// work_mem set LOCAL, so hash_mem (2 x work_mem) is the statement's budget.
+func llPlanWorkMem(t *testing.T, s *Service, workMem, q string, args []any) string {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := s.db.Read.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL work_mem = '"+workMem+"'"); err != nil {
+		t.Fatalf("set work_mem: %v", err)
+	}
+	rows, err := tx.QueryContext(ctx, s.db.Rebind("EXPLAIN "+q), args...)
+	if err != nil {
+		t.Fatalf("explain: %v", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, line)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("plan rows: %v", err)
+	}
+	return strings.Join(out, "\n")
+}
+
+// P1 (fix-label-leaf-hash-by-runs), Postgres: with work_mem 64kB (hash_mem
+// 128 kB) and about 5k (result, env) pairs (the budget holds about 4k rows of this
+// width) over a handful of testruns, the
+// list's shape still plans every probe a hashed SubPlan: the probe is sized by
+// testruns (DISTINCT), not by results. Mutant: DISTINCT dropped reds `list
+// label.env==linux` and `list label.env==` the empty value (a plain SubPlan over a
+// Materialize).
+func checkLabelLeafHashByRuns(t *testing.T, s *Service) {
+	kinds := []model.LabelKind{{Kind: "env", Status: model.LabelKindConfirmed}}
+	var runs []llRun
+	for i := 0; i < 4; i++ {
+		var rs []llRes
+		for j := 0; j < 1300; j++ {
+			rs = append(rs, llRes{latest: true, env: []string{"linux"}})
+		}
+		runs = append(runs, llRun{id: fmt.Sprintf("big%d", i), verdict: "passed", results: rs})
+	}
+	seedLL(t, s, "llbig", kinds, runs)
+	for _, tbl := range []string{"label_values", "result_labels", "test_results", "testruns"} {
+		if _, err := s.db.Write.ExecContext(context.Background(), "ANALYZE "+tbl); err != nil {
+			t.Fatalf("analyze %s: %v", tbl, err)
+		}
+	}
+	perrow := regexp.MustCompile(`\(SubPlan \d+\)|alternatives:`)
+	for _, op := range []string{"==''", "==linux", "!=linux", "=in=(linux,'')", "=out=(linux,'')"} {
+		f := "label.env" + op
+		q, a := llListSQL(t, s, "llbig", f)
+		plan := llPlanWorkMem(t, s, "64kB", q, a)
+		what := "list " + f
+		switch {
+		case strings.Contains(plan, "Semi Join"):
+			t.Errorf("%s: pulled up into a semi join:\n%s", what, plan)
+		case perrow.MatchString(plan):
+			t.Errorf("%s: the probe is not hashed at hash_mem 128 kB (sized by results?):\n%s", what, plan)
+		case !strings.Contains(plan, "hashed SubPlan"):
+			t.Errorf("%s: no hashed SubPlan over the probe:\n%s", what, plan)
+		}
+	}
 }
 
 // The results and history filters carry the label lane too (`testrun.label.*`

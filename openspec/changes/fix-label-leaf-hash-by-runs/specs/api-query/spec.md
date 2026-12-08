@@ -112,10 +112,10 @@ rescanned for every run of the list (its count: runs x results).
 
 #### Scenario: The probe is sized by runs, not by results
 
-- **WHEN** a project on Postgres carries many more labelled results than runs (about 3,000
+- **WHEN** a project on Postgres carries many more labelled results than runs (about 5,000
   latest results carrying `env` over a handful of testruns) and its testruns list is filtered by
-  `label.env==linux`, `label.env==''`, `label.env!=linux`, `label.env=in=(mac,'')` or
-  `label.env=out=(mac,'')` with the planner's hash budget held small (`work_mem` of `64kB`)
+  `label.env==linux`, `label.env==''`, `label.env!=linux`, `label.env=in=(linux,'')` or
+  `label.env=out=(linux,'')` with the planner's hash budget held small (`work_mem` of `64kB`)
 - **THEN** every label probe is still evaluated once per statement (the plan shows a hashed
   SubPlan over the runs and never a plain SubPlan over the results, never a semi join), the
   answers are the ones the scenarios above rule, and the results and history filters answer

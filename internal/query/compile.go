@@ -403,7 +403,8 @@ func compileSetCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 // result row on the results and history filters (Postgres under OR/NOT).
 // The valued part is FENCED, `(NOT (l.id NOT IN (...)))`, never a bare
 // `l.id IN (...)` (fix round 2, F1): Postgres pulls a top-level IN subquery
-// up into a SEMI JOIN (prepjointree.c, pull_up_sublinks_qual_recurse), which
+// up into a JOIN (prepjointree.c, pull_up_sublinks_qual_recurse; a semi join,
+// reduced to a plain one by the DISTINCT inner), which
 // runs per outer row on both surfaces (per result row on the results shape,
 // per run on the list) and is never a SubPlan, so the once-proof could not
 // see it; a SubLink under NOT, an ALL (NOT IN) and anything under OR it leaves
@@ -416,6 +417,18 @@ func compileSetCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 // lists; != / =out= wrap the whole in NOT. Ordering operators, ~= and
 // =isnull= refuse. The probe's test_results alias is `tr`, never `r` (an
 // enclosing result query owns `r`).
+//
+// The probe is SELECT DISTINCT (fix-label-leaf-hash-by-runs): Postgres hashes
+// an ANY/ALL SubPlan only while its row estimate fits hash_mem (about 150k
+// rows at this width, work_mem 4 MB x hash_mem_multiplier 2). Without
+// DISTINCT the estimate is one row per labelled (latest result, label) pair,
+// so a project near 150k latest results crossed the line and every probe
+// became a plain SubPlan over a Materialize, rescanned per outer testrun.
+// DISTINCT sizes the set by testruns; the set's membership is unchanged.
+// It moves the gate, it does not remove it: past about 150k testruns in the
+// planner's estimate of the probe (the runs its join can touch in scope, not
+// only the labelled ones) the probe un-hashes again, and no query deadline
+// backs it yet (fix-query-deadline, deferred).
 func compileLabelSetCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 	negate := cmp.op == OpNe || cmp.op == OpOut
 	if !negate && cmp.op != OpEq && cmp.op != OpIn {
@@ -429,7 +442,7 @@ func compileLabelSetCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 		scopeSQL = "(" + placeholders(len(def.scope)) + ")"
 	}
 	sub := func(tail string) string {
-		return "SELECT tr.testrun_id FROM label_values lv JOIN result_labels rl ON rl.label_id = lv.id JOIN test_results tr ON tr.rid = rl.result_rid WHERE lv.project_id IN " +
+		return "SELECT DISTINCT tr.testrun_id FROM label_values lv JOIN result_labels rl ON rl.label_id = lv.id JOIN test_results tr ON tr.rid = rl.result_rid WHERE lv.project_id IN " +
 			scopeSQL + " AND lv.kind = ? AND tr.is_latest = 1 AND tr.hidden = 0" + tail
 	}
 	// scoped appends one subquery's bound args: the scope ids, then the kind.

@@ -38,7 +38,7 @@ which is the only data on which the landed pin is green.
   after), the fence (`(NOT (l.id NOT IN (...)))`), the empty-literal union, the argument
   order and SQLite's plan (it already materializes a distinct list).
 - **One pin.** `TestLabelLeafEvaluatedOnce` on Postgres: `SET LOCAL work_mem = '64kB'` for
-  the probed statement (`hash_mem` 128 kB) and a fixture of about 3k labelled results over
+  the probed statement (`hash_mem` 128 kB) and a fixture of about 5k labelled results over
   a handful of runs; the landed assertion kept (every probe a `hashed SubPlan`, never a
   per-row `(SubPlan n)`, never a `Semi Join`). RED with `DISTINCT` dropped at `list
   label.env==linux` and `list label.env==''`; green with it. The rows are identical with
