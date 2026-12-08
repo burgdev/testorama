@@ -15046,3 +15046,69 @@ primitive's true path; the write-then-read logic for every wheel case;
 FOUR LANES: C2's takeover, the a11y takeover, the hash-by-runs code
 review, this. In flight (four, the cap): C2, fix-a11y-leftovers,
 fix-label-leaf-hash-by-runs, fix-grouping-control-and-defect-head.
+
+## LANDED AND ARCHIVED: fix-label-leaf-hash-by-runs; a shared node_modules incident repaired (03:49 by the clock, 2026-12-08)
+
+THE EIGHTH LANDING (the second after midnight). `fix-label-leaf-hash-by-runs`:
+THE CODE REVIEW (GLM-5.4: THE FALLBACK for the sonnet tier; the record
+`_work/briefs/code-review-fix-label-leaf-hash-by-runs.round1.md`):
+GREEN, no fix round: 0 findings in the code; 4 verbatim-trivial folds; the
+departure RULED SOUND BY ITS OWN SCRATCH PROBE (at `work_mem` 64 kB
+without `DISTINCT`: N 3000 hashes, N 4096 hashes, N 4097 DOES NOT: the
+budget holds exactly 4,096 rows x 32 B = 131,072 B; 5,200 is over by 27
+per cent; the `DISTINCT` side a `HashAggregate (rows=4)`: 128 B; the
+record's 3k a vacuous pin; the lane's 5.2k and its fresh database right:
+under `seedLLAll` `ndistinct(rl.label_id) = 4` divides the estimate to
+about 377). GATES RE-RUN: `LabelLeaf` ok on both engines, zero skips
+(`postgres_hashed_by_testruns` PASS on a real `postgres:17-alpine`
+testcontainer created and terminated per subtest); THREE MUTANTS red and
+restored (the `DISTINCT` dropped: all five forms, every probe a
+`Materialize (rows=5200 width=5)` under `(SubPlan n)`, every landed leg
+green under it: the P2 both-ways proof; the fence dropped: the landed
+Postgres leg and the new leg at `==linux` only; the scope dropped: P11's
+leak leg on both engines); the neighbours green; lint 0; the vocabulary
+gate OK; `SET LOCAL` dying with its transaction (LIFO defers: `rows.Close`
+then `Rollback`; Read a separate pool). LANDED `b89ed52b` by STRICT
+PATHSPEC (the lane's commit ca79342b: `compile.go`'s `sub` closure
+`SELECT DISTINCT tr.testrun_id`, the pin `checkLabelLeafHashByRuns`
+(`llPlanWorkMem`: `SET LOCAL work_mem = '64kB'` inside a transaction; 4
+runs x 1300 results; the five forms), the tasks) WITH THE MASTER'S FOLDS
+(A8): F1 the spec's \"about 3k\" to \"about 5k\" in four places and the new
+scenario's `mac` forms to `linux` (the archived scenario's `mac` kept);
+F2 the four-line note after the `DISTINCT` line (the gate MOVES: past
+about 150k testruns in the planner's estimate it un-hashes again; no
+query deadline backs it yet: `fix-query-deadline`, deferred); F3 A
+DISCOVERY: the \"curly quote\" is GOFMT'S OWN DOING: Go's formatter rewrites
+`''` as a typographic quote inside a DOC comment (Go 1.19 and later): the
+literal fold could never hold: the example REWORDED (\"`list label.env==`
+the empty value\"); F4 the comments' join wording (under `DISTINCT` the
+bare-IN pull-up is a plain join, reduced by the distinct inner: the pins
+still red it through \"no hashed SubPlan\"). THE COMMITTED-TREE CHECK on
+a fresh clone of b89ed52b: `LabelLeaf` ok on both engines (50.2 s, 0
+skips); NoValue, GroupedCTE and ParseOrder ok; `dev build` ok; `just
+lint` 0 issues; the vocabulary gate 0; typos at the recorded count.
+ARCHIVED `bbaecad2` as `2026-12-08-fix-label-leaf-hash-by-runs` (one
+requirement modified; 32 of 32 specs valid). WHAT THE OWNER GETS: the
+label probe is sized by runs, not by results: on a mid-sized Postgres
+deployment the Test runs list filtered by a label no longer degrades
+quadratically. SONNET re-confirms at the 06:20 reset. AN INCIDENT AT THE
+DEMO REBUILD: `just _demo-rebuild` FAILED at the recipe's
+`pnpm install --frozen-lockfile` (\"Aborted removal of modules directory
+due to no TTY\"): THE WORKTREE'S SHARED `web/node_modules/.modules.yaml`
+HAD BEEN REWRITTEN AT 03:17 to `virtualStoreDir:
+../../../../../../.tmp-ci/a11l-impl/web/node_modules/.pnpm`: A LANE RAN AN
+INSTALL THROUGH ITS SYMLINK (the a11y clone: every lane's `web/node_modules`
+is a symlink into the worktree, shared with every other lane); the files
+were intact, only pnpm's bookkeeping pointed elsewhere, so the worktree's
+own install wanted to purge (which would have broken every running lane's
+build). THE MASTER'S REPAIR: the canonical form read from every real
+`node_modules` on the box (`virtualStoreDir: .pnpm`), the one line
+restored by sed (the old file kept under /tmp), the demo rebuilt clean
+(`demo: server ready`). THE LESSON (a lane-skill line at the next micro):
+a lane NEVER runs `pnpm install`, the devtool's or just's web build
+(their first step IS the install) in a clone whose `web/node_modules` is
+a symlink: the web is built by the recipe's three steps by hand; the
+master's repair is the one line. BOTH TAKEOVER LANES STEERED. In flight
+(three): C2, fix-a11y-leftovers, fix-grouping-control-and-defect-head.
+THREE LANES: C2's takeover, the a11y takeover, the grouping spec's
+pre-review.
