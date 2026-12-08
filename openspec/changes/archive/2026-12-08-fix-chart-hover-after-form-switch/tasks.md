@@ -40,4 +40,4 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 - [x] 6.1 The reviews at design 8's tiers; the spec review rules design 3's departure first (the brief's reset against the motion block); the owner's ruling on the second guard stands RECORDED (design 8: taken in this change — both paths cured, no visible morph dropped under reduced motion); a fix round answers a fix-first; the code and UI reviews in parallel (A10). (on the fallback while Claude was closed; opus and sonnet re-confirm at the 21:20 reset)
 - [x] 6.2 The MODIFIED blocks re-verified byte-exact against the main spec as the landing finds it (cut at `bbdbd226`; the additions: the four scenarios in web-ui-dashboards, the one paragraph and the two scenarios in design-system, nothing else).
 - [x] 6.3 The ledger line (A12): O1 of the spot check closed by this change's commit.
-- [ ] 6.4 Archive the change.
+- [x] 6.4 Archive the change.
