@@ -16487,3 +16487,45 @@ template does this). C2's STANDING: code GREEN at the sonnet tier (at
 6c0c0ed1); fix round 4's code spot check on GLM-5.4 RUNNING; UI: the
 opus review's condition met on the fallback. ONE LANE: C2's code spot
 check.
+
+## C2's code spot check (routine tier): FIX-FIRST on one P1, a regression; fix round 5 opened (09:24 by the clock, 2026-12-08)
+
+`improve-dashboards-2` CODE SPOT CHECK of fix round 4 (GLM-5.4: THE
+FALLBACK for the sonnet tier; the record
+`_work/briefs/code-spotcheck-improve-dashboards-2.round4.md`; its clone at
+d5d43e3b on the private port 8864, released): FIX-FIRST: 5 of 6 items
+SOUND; 2 findings (1 P1, 1 P2); 3 notes. SOUND: the 45 and 44 border-box
+arithmetic measured (the bar 45, the band 44, a tap below navigating
+back; the fine 36 and 24.5; a framed page 36); the two-phase scroll traced
+at 900, 820 and 700 with reduced motion or not (the end inside 6 of 6);
+the first fit (42 cells, 0 bad); the gates and mutants as claimed; the
+re-title in an ADDED block (nothing renames at archive). F-SPOT-1 (P1, A
+REGRESSION OF `7f68eb9b`): `dashboardCharts.ts` near line 1429: A
+THREE-LEVEL GROUPING WITH THE VERDICT IN THE MIDDLE
+(`lifecycle,verdict,build`) PAINTS EVERY STACKED SERIES THE HARD-CODED
+GREY 999: the series' colour is looked up by the JOINED LABEL (\"failed:
+no value\"), which is no palette key (the categorical ramp at 6c0c0ed1):
+unit-proven tip against base and browser-proven (50,457 px of 999999,
+zero status hues, both themes); the fix direction verified by the
+checker's own scratch edit (40 chart tests still green) and a pin to add:
+route by the level's OWN value, never by a joined label. F-SPOT-2 (P2):
+`leveledPieOption`: THE TWO-RING DONUT's level-2 \"failed\" leaf is STILL
+THE BRAND GREEN (43,125 px) while the same tile's bars are red: the
+re-titled requirement's sentence over-claims (the cross-form
+disagreement new; the code and the sentence predate the round). NOTES:
+the two-phase scroll under 20 ms with reduced motion; the observer's one
+extra scroll on a cadence-label width change; two stale doc comments.
+EIGHT MUTANTS red and restored (six unit: the routing dropped flat (2)
+and banded (2); the pie's branch (4); the leaf's banded branch (2); the
+reserve removed (1); the count removed (1); two through real rebuilds
+with the identity match: the observer dropped (the journey at 900); the
+bar's growth removed (the coarse floor)); the tor-hit one read from the
+lane's log. GATES (exit codes): the hand build 0 three times including
+the final restored tree; eight spec files 0 each; the journeys 19 of 19
+on 8864; the coarse floor 2 of 2 and again 2 of 2 and 8 of 8 on the final
+restored build; the token lint, the design zones, the vocabulary, valid:
+all 0; `internal/` and `cmd/` untouched; no side-fixes. FIX ROUND 5
+OPENED on GLM-5.4 (the series' colour by its level's own value in every
+form; the two-ring donut's inner and outer slices by the same law; pins
+for the verdict first, in the middle and last; a non-verdict level still
+the ramp; the spec's sentence made true). ONE LANE.
