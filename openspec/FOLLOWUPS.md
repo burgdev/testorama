@@ -14779,3 +14779,59 @@ opus tier (does `DISTINCT` close L1; the bound; the pin's proof and its
 dependence on statistics; no new exposure; the backstop recorded). SIX
 LANES (the cap): C2's fix round 2, C1's opus, the a11y implementation,
 the refocus spec, these two.
+
+## C1's UI re-confirmation at the opus tier: FIX-FIRST as a fix-forward on two P1s; the owner's surfaces hold (01:54 by the clock, 2026-12-08)
+
+`unify-defects-runs-look` UI RE-CONFIRMATION on the landed tree (opus; the record
+`_work/briefs/ui-reconfirmation-unify-defects-runs-look-landed-opus.md`; its
+own build of e3388a61 on a private port 8887; 97 shots under
+`~/.tmp-ci/c1-opus-rv/shots/`): FIX-FIRST, which on a landed change
+becomes a fix-forward. THE OWNER'S SURFACES HOLD: the registry reads as
+part of the Test runs family; the defect view on a phone is clean; ALL SIX
+KEY VIEWS MATCH THE COMMITTED BASELINES WITH 0 DIFFERING PIXELS on a clean
+seed (the master's eight re-taken images). THE PASSES: the boundary on
+every row and group row (sixteen cells, computed); the head (24 px and
+600; one row at 1440, 820 and 390); the strips' fades only while
+scrollable; Sort first; three Group by levels by click and keyboard with
+the x and the pick 44 x 44 by edge taps at 390 and 360; the group row's
+name (\"Suggested 2 defects\"); the facts line (the dots inline, no line
+starting with a separator, the id chip hiding at 520); the lead-in equal
+to the Overview head on the retried run; the id chip by the ULID law; the
+44 px floors by edge taps (rename, facts links, Show changes, run links,
+create verbs); the section's spacing; the empty-state verb live; the
+report's Defects tab; Cases' phone word and re-pick focus (the two
+earlier P2s CONFIRMED CLOSED); the wheel's release at 1440 (now proven on
+`examples-huge`: the old wide-tier note closed); the keyboard on every
+new control; axe on all four surfaces at every tier (32 cells: no new
+violation type); status never colour alone; design 11's sheets. THE TWO
+P1s BY MEASUREMENT: F1 ON A PHONE THE SHARED GROUPING CONTROL SITS UNDER
+THE 44 px TOUCH FLOOR: Cases' x about 21 x 36, its pick 60 x 36, its add
+44 x 37: THE 44 px BOX RULE WAS WRITTEN ONLY INTO THE REGISTRY'S OWN CSS
+(`RegistryLane.vue`), NOT INTO THE SHARED `TorGroupLevels`: the Test runs
+x has the same gap (pre-existing); F2 AT 640 px OR LESS WITH A MOUSE OR
+TRACKPAD THE STRIP TRAPS THE WHEEL: scroll-snap rounds each scroll step
+back so the strip never reaches its end: every wheel swallowed: the list
+under the pointer cannot scroll: the composable's own \"the page never
+traps\" rule broken. THE P2s: F3 focus drops to body after removing a
+level with the x and after an add that reaches the level limit (Cases'
+only add at every tier); F4 the facts lead-in and the Overview head
+DISAGREE on screen (with no hits \"none with this defect\" against \"0 with
+this defect\"; past ten runs the lead-in counts its ten dots and the
+Overview its thirty runs); F5 grouped rows start line one on 46 px of
+blank space; F6 the 360 head order (the count under the verbs); F7 the
+picker cuts \"No grouping\" to \"N...\" at 390. THE MASTER'S RULING: THE
+FIX-FORWARD IS THE CHANGE ALREADY IN SPEC (`fix-refocus-chip-arm`: the
+sonnet nit N1 lives in the same primitive): its spec lane STEERED to
+WIDEN and RENAME it `fix-grouping-control-and-defect-head`: F1 (the rule
+into `TorGroupLevels.vue`, the registry's copy dropped; edge taps on all
+three hosts), F2 (a write that does not move the strip releases the
+wheel; a journey at 640 and 390 with a fine pointer), F3 (the focus
+re-homed after the x and after a limit-reaching add), N1 (the arming on
+change only), F4 (one law for the lead-in and the head; both branches
+pinned), F5 to F7 ruled in as polish if each is a few lines (the lane
+says which). C1's STANDING: code CONFIRMED at sonnet; UI at opus FIX-FIRST
+into this fix-forward. SIX LANES (the cap): C2's fix round 2, the a11y
+implementation, the hash-by-runs code and security reviews, the widened
+fix-forward spec. In flight (four, the cap): C2, fix-a11y-leftovers,
+fix-label-leaf-hash-by-runs, fix-grouping-control-and-defect-head (the
+renamed refocus spec).
