@@ -16446,3 +16446,44 @@ round-1 radius-corner note unchanged. THE CHANGE'S STANDING: code
 APPROVED-WITH-FOLDS applied; UI APPROVED: GREEN AT BOTH TIERS on the
 fallback: IT LANDS AFTER C2 (its rebase: the picker's spec file and the
 dashboards journey). TWO LANES: C2's two spot checks.
+
+## C2's UI spot check on the opus reviewer's own probes: APPROVED (09:13 by the clock, 2026-12-08)
+
+`improve-dashboards-2` UI SPOT CHECK of fix round 4 (GLM 5.3-flash: THE
+FALLBACK for the opus UI tier, opus re-confirms at the reset; the record
+`_work/briefs/ui-spotcheck-improve-dashboards-2.round4.md`; its own
+hand-built tree at d5d43e3b on the private port 8865, the identity match,
+a clean seed, the server stopped): APPROVED: THE OPUS REVIEWER'S CONDITION
+MET: the three P1s GREEN on the SAME probes. O3-B flat in both themes:
+failed 38,476 px in b50f21 light and ffaca5 dark with passed and unknown
+in their status hues (the takeover's readings verbatim; the categorical
+green 0 in all eight cells); O3-B GROUPED (the banded path) in Bars and
+Horizontal bars: failed 38,476 and 34,774 px (the status sums conserve the
+before-fix green exactly: 61,220 and 55,365: every ramp-green pixel is now
+a status colour); ON THE SHIPPED QUALITY TEMPLATE: failed 32,184 and
+28,978 px in its status hue in both themes and forms, the sheets read by
+eye: failed red or salmon, never green; the grouped verdict pie's
+horizontal bars (34,774 px: 55,365 green before); the trend grouped by
+verdict in stacked, horizontal and 100 per cent forms; A NON-VERDICT
+GROUPED BAR STILL THE RAMP (lifecycle in Bars, Horizontal bars and Donut:
+the ramp's green; status hues 0). F-OP-2: the back link's tap extent
+117.5 x 44; the bar 45 (44 plus the 1 px border); the link centred; nine
+of nine edge taps of the centred square; A REAL TAP AT THE BAND'S BOTTOM
+EDGE NAVIGATES BACK; the fine pointer's bar 36. F-OP-3: the direct loads
+at 900 (528 to 611 inside 644), 820 and 700 (328 to 411 inside 444) at
+150 ms and 600 ms; a reload and an in-app entry alike; REDUCED MOTION
+INSTANT and inside at 150 ms on every width. F-OP-4: 49 cells, 0 fail
+(the two before-failing cells whole: Releases at 780 inside 875; the
+seventh board at 947 inside 1165; the trigger's edge hit lands on the
+menu). THE GLANCE on the clean seed 33 of 33 (the key views 16, the
+coarse floor 2 including the new back-link row, the styleguide 4, the
+a11y gate 11). AXE: 0 serious or critical on the shell, the tile and the
+widget page (the picker's two carried P2s unchanged). NO NEW FINDINGS;
+two notes: the direct-load glide (motion on settles within about 430 ms,
+progressive, never stuck: named for a ruling as the takeover did) and a
+pre-existing probe-fixture observation (a verdict pie with no grouping
+paints one failed-hued slice: identical in the before logs; no shipped
+template does this). C2's STANDING: code GREEN at the sonnet tier (at
+6c0c0ed1); fix round 4's code spot check on GLM-5.4 RUNNING; UI: the
+opus review's condition met on the fallback. ONE LANE: C2's code spot
+check.
