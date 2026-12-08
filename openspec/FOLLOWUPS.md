@@ -15979,3 +15979,47 @@ choice by measuring; the 1 px mutant through a real rebuild; the journeys
 on a new private port 8824; COMMIT EARLY AND OFTEN); the opus UI review of
 the same tree runs in parallel and will be steered in (A10). THREE LANES:
 C2's opus UI, the grouping-control's opus UI, this.
+
+## The grouping-control fix-forward's UI review at the opus tier: APPROVED; two P2s steered into the fix round (06:48 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` UI REVIEW at the opus tier (the
+record `_work/briefs/ui-review-fix-grouping-control-and-defect-head.round1.md`;
+its own clone at 8c322d71, the web built by hand, the served bundle equal
+to the built one, a clean seed for every visual cell; its assigned 8803
+was held by the stale server the master reaped at 06:5x: it used 8805 and
+8804, both stopped): APPROVED: NO P0 OR P1; EVERY CHECK PASSES in both
+themes at every tier. THE PASSES: F1 (every edge tap hits at 390 and 360
+in both themes: Cases, Test runs and the board's filter bar: the x 44 x
+44, the pick 57 to 60 x 44, the chip 44 tall; the builder at 820 touch);
+THE DEFECTS PAGE UNMOVED (its quick row 44: the landed-tree number; its
+chip 32 with the buttons' 6 px overhang; the desktop chips unchanged at
+24 and 32); F2 WITH A MOUSE OR TRACKPAD AT 640 AND 390 (no snap at these
+tiers; 100 px and 4 px steps move the strip by their own pixels to its
+end, then the list; NEVER TRAPPED); F2 AT THE TOUCH TIER WITH A WHEEL
+(the snap still works: a 4 px step snaps back and the list moves; 100 px
+steps reach the end, then the list); the Test runs strip (none: its bar
+wraps: a wheel over its control scrolls the page); F3 BY KEYBOARD at
+every tier (the focus lands on the chip that slid into the slot, else the
+one before, else the add: never body; the registry's third level on
+`registry-group-2`; Cases' only add on `cases-grouping-0`); N1 (after an
+in-app route change the focus stays on the search field or Sort: the same
+as without a re-pick); F4 (the lead-in and the Overview head match at 0,
+1, 2 and 30 runs: \"Last 30 runs, 30 with this defect\", ten dots); F7
+(\"No grouping\" whole on every host at 390 and 360: the note and the key
+clip first); the glance (Defects and Cases at 0 px in both themes; Test
+runs differing only in two rows reading \"timeout\" for \"live\": the
+seeded live runs aged out on the server, rows this change does not
+touch). THREE P2s: G1 (NEW with this change) the 44 px pick and x boxes
+exactly as tall as the chip's outer edge: their hover and focus fill
+paints OVER THE CHIP'S 1 px BORDER: fix: the buttons fill the chip
+instead of overflowing it, then re-measure; G2 (THE LANDED LOOK) on the
+Defects page the x's divider line pokes 6 px above and below the 32 px
+chip; on hover a 44 px fill sticks out past the chip, and on touch that
+hover stays after the tap: fix: keep the 44 px boxes but paint the line
+and the fill at the chip's own height; G3 the 1 px tolerance (the code
+review's C1: in the round). A NOTE: the Test runs and board PICKERS run
+past the right edge at 390 and 360 (PRE-EXISTING: the placement C2's
+shift-into-view fixes: re-check after C2's landing). STEERED into the
+running fix round: G1 and G2 (paint-only: the hit areas must not shrink;
+P5 stays green; shots read by eye). TWO LANES: C2's opus UI review, the
+grouping-control fix round.
