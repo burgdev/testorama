@@ -17771,3 +17771,25 @@ SHALL, and a list's bullets stay bullets; validate before the commit.
 THE REVIEWER ARCHIVED. RUNNING (four): the axis-mark code review (sonnet)
 and UI review (opus); the grouping-control's landed code re-confirmation
 (sonnet) and landed UI and spec re-confirmation (opus).
+
+## The grouping-control fix-forward's landed code CONFIRMED at the sonnet tier (16:36 by the clock, 2026-12-08)
+
+LANDED CODE RE-CONFIRMATION (sonnet,
+`_work/briefs/code-reconfirmation-fix-grouping-control-and-defect-head-landed-sonnet.md`):
+CONFIRMED, 0 fix-first, 0 verbatim, 0 findings. THE FIDELITY: the landed
+web tree at 4b03b24d is BYTE-IDENTICAL to the fallback's SOUND tip
+73e37969 (an empty diff); the landing touches exactly the 18 files;
+`dashboards.e2e.ts` has 0 removed lines; nothing of C2's or the a11y
+landing's reverted. THE INTERPLAY, read in the code: `TorGroupByPicker.vue`
+(F7's `.tgp-type, .tgp-key` rule overrides C2's `.tgp-key { flex: none }`),
+`DefectHeader.vue` (the a11y crumb nav and this change's `leadIn` in
+separate regions), `dashboards.e2e.ts` (C2's legs first, then this
+change's). A9: the nine spec files by file 0 (`torGroupLevels` 40,
+`defectsHeaderFx` 29, `defectsFactsFx` 13, `defectsLook` 34,
+`torGroupByPicker` 5, `runsFilterBar` 11, `designSystemLaw` 100 and one
+skip, `glyphLaw` 19, `reportTypeFloor` 4); the token lint 0; lint 0 once;
+the fallback's 69 journey tests and two red mutants stand (the tree is
+identical). THE REVIEWER ARCHIVED. THE CHANGE's CODE IS CONFIRMED AT ITS
+TIER ON THE LANDED TREE; owed: its landed UI and spec at opus (RUNNING).
+RUNNING (three): the axis-mark code review (sonnet) and UI review (opus);
+the grouping-control's landed UI and spec re-confirmation (opus).
