@@ -80,7 +80,7 @@ Read as three keys and one print:
   genuine column where its first bucket stands, the reserved column last.
 - **The series' identity is the raw deeper path.** A string no two different
   paths share (the parts joined by `\u0000`, the record's own key, RULED:
-  reversible — the helper of the next bullet splits the key back into its parts
+  reversible — the helper of the print bullet two below splits the key back into its parts
   to print each —, shared by no two paths, no value carrying the separator, and
   a ONE-PART path keyed as the part itself, so the standing pins that read a
   one-level series' name stay green as they are); `parts2` beside it as
@@ -232,8 +232,7 @@ never from an older copy; each changes ONE sentence and adds ONE scenario.
 ## 7. Zones, the order, the gates
 
 - **Z1** `web/src/lib/dashboardCharts.ts`: `countsModel` (the three keys, the
-  print helper); `renderPlot` (the COUNTS plot's bars legend: `data` and
-  `formatter` — F2's text); `plotTooltip` (the series line's print); the
+  print helper); `renderPlot` (the COUNTS plot's bars legend: `data` and `formatter` — design 4's "The cost"); `plotTooltip` (the series line's print); the
   `PlotSeries` doc (the name is the raw key, printed by the readers).
   `bucketLeaves`, `leveledPieOption`, `pieLegend`, `seriesId`, `legendBlock`,
   `mutedLeafColor` and `categoryAxisBlock` untouched.
