@@ -40,9 +40,9 @@ to 3; laid before the spec review, since it moves the ruled fix):
   switch was probed and leaves the invalid fill, as do `notMerge` and a
   series replace (the morph carries the style into the new elements). WHAT
   CURES: the chart's state transitions instant under reduced motion, from
-  the one motion block every chart mount already spreads (`chartAnim()`)
-  — the bar then keeps its own hex fill on its element and the morph has
-  nothing to carry.
+  the one motion block every mount of the house builders already spreads
+  (`chartAnim()`) — the bar then keeps its own hex fill on its element
+  and the morph has nothing to carry.
 - **The trigger is wider, and a second path needs no hover (the spec
   pre-review's F1 and F2, probed on the real builder).** The universal
   transition runs on EVERY update of a series that carries the flag — a
