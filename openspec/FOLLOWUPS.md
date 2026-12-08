@@ -14876,3 +14876,28 @@ code review at the sonnet tier (running: its ruling on the departure with
 fold text; the mutants re-run); then the landing with the folds. FOUR
 LANES: C2's fix round 2, the a11y implementation, the hash-by-runs code
 review, the grouping-control fix-forward's spec.
+
+## A THIRD USAGE LIMIT: Claude's window closed at 02:00 until 06:20 (02:01 by the clock, 2026-12-08)
+
+The a11y bundle's IMPLEMENTATION (sonnet) ERRORED (\"You've hit your
+5-hour limit: resets 6:20am (Europe/Zurich)\"): THE RESET IS 06:20; the
+one-shot wake `claude-resume-0623` set for 06:23. The window had run
+01:10 to 02:00: in it the tiers CONFIRMED the fix-forward (spec, UI,
+code), C1's code, the label-leaf code; FOUND the label-leaf's L1 (the
+hash-by-runs fix-forward: now SOUND at opus) and C1's two P1s (the
+grouping-control fix-forward); approved the a11y bundle's spec at its
+gate. THE DEAD LANE'S STATE (`~/.tmp-ci/a11l-impl`): SEVEN COMMITS over
+the spec's landing (A11L-N, T, P, R, D, J, H's unit leg) and TWO
+UNCOMMITTED FILES (`TestRunReportView.vue`; `coarseFloor.vis.ts`: item F
+in progress): its end gates never run; its port 8890 free. BY THE
+OWNER'S RULING THE WORK PASSES TO THE FALLBACK NOW: a fresh flash lane
+takes the implementation over (verify the seven commits against their
+sections with the mutants re-run; decide the two files; finish F, H's
+visual cell and the skill line; every gate with its exit code; a clean
+seed before the cells). STILL ON CLAUDE at this writing: C2's fix round
+2 (sonnet) and the hash-by-runs code review (sonnet): they fall, they
+pass to flash the same way. OWED AT 06:20: the batch re-confirmation of
+this window's fallback verdicts (the a11y implementation; C2's round and
+the hash-by-runs review if they fall), then C2's tiers, the
+grouping-control fix-forward's gate and reviews, the a11y bundle's
+reviews, the landings.
