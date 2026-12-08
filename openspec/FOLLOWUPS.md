@@ -16881,3 +16881,19 @@ from here an implementer's lane stays parked until its change lands (the
 cap counts running lanes only): parked: the grouping-control round
 (\`2456542c\`), C2's last round (\`1d148bae\`) until their landings. RUNNING
 (two): C2's last small round (sonnet), the H1 re-check (sonnet).
+
+## Beat (12:07 by the clock, 2026-12-08): no landing since 11:07; two sonnet lanes running; C2's last round committed
+
+THE ROSTER: RUNNING (two, sonnet): C2's last small round (its fix COMMITTED
+at `40e85aa4` after the A/B: the compact table's parent line; rebuilding on
+the fixed tree, clean seed, identity check, then the journeys) and the
+grouping-control ring re-check (H1); PARKED (one): the grouping-control fix
+round (`2456542c`), archived at its landing (A7). THE BOX: load 1.3 (3.0
+and 3.4 over fifteen and five minutes: the builds), the demo 200, the
+inhibitor held, the tree clean and pushed; one scratch server (8864, C2's
+round). IN FLIGHT (three): C2 (UI APPROVED at opus; this round, then the
+sonnet re-confirmation of rounds 4 to 6, then the landing), the a11y bundle
+(green at both tiers; lands after C2), the grouping-control fix-forward
+(code CONFIRMED at sonnet; the H1 re-check running; lands after the
+bundle). NO USAGE LIMIT in this window. EIGHT changes landed and live on
+the demo.
