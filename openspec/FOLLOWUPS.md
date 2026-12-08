@@ -18831,3 +18831,42 @@ gallery and nav rows' 32 px boxes at touch, the sibling
 `TorFilterPicker.vue`. THE REVIEWER ARCHIVED. OWED for the picker change:
 its code review (GLM-5.4, RUNNING); for the hover fix: its UI review
 (flash, RUNNING). RUNNING (two).
+
+## The picker a11y change's code review at the fallback: FIX-FIRST on one gate; the product code sound (21:02 by the clock, 2026-12-08)
+
+CODE REVIEW of `fix-group-by-picker-a11y` (GLM-5.4, PRE-REVIEW, at
+957152d9;
+`_work/briefs/code-review-fix-group-by-picker-a11y.prereview-glm54.md`):
+FIX-FIRST: 0 critical, high or medium; ONE LOW (logic in a gate: not an A8
+fold); 0 verbatim; 4 observations, none this change's defect. THE PRODUCT
+CODE (Z1) SOUND: the fix exactly as designed (the fill rules, the dim
+rule, the picked pair, the roles; the floor arriving by the role through
+`base.css` alone; nothing else moved; every other reader selects by the
+field testid or the picked class); the pins killable (the unit file 10
+passed; the mutants by the reviewer's own hand: `role=option` on a `li`
+3 failed; the note's `li` bare 1 failed; the two CSS mutants, which the
+reviewer may not run as journeys, killed in a no-server Chromium harness
+on the real compiled style: 46 and 4 reads drift; each of the five new
+rules dies alone when dropped); A9 by file (`glyphLaw` 19,
+`designSystemLaw` 100 and one skip, `reportTypeFloor` 4; lint 0 once;
+eslint, vue-tsc and typos clean by hand); the four spec-silent decisions
+ruled sound (the theme's single-writer mirror; the radius 6 against the
+corners 8; no accessible-name library resolvable; the head's id now dead:
+the micro queue); the styleguide sentence verbatim; `internal/` 0 files;
+no side-fixes; the ticks honest. THE FINDING F1: `scanPanel` in
+`ds-runs-narrow.e2e.ts` (about 540): axe 4.14.1 emits
+`expectedContrastRatio` as the STRING \"4.5:1\"; `Number(...)` is NaN, so
+every measured incomplete node is filed UNVERIFIED, logged, green: the
+\"measured under its need reds the cell\" guard can NEVER fire (proven in
+the engine: the fill rules dropped puts the nav count `incomplete` at
+3.67 with \"4.5:1\" and the journey's own snippet says UNVERIFIED); no
+designed mutant survives (the count is also token-read), but this journey
+is the picker's only axe gate. THE FIX (the reviewer's, one line):
+`Number(String(d?.expectedContrastRatio).replace(/:1$/, ''))`, with one
+logged proof (the fill-rules mutant's scan listing the measured red and
+the journey failing on it). THE LANE's HANDOFF CLAIM corrected with it.
+OBSERVATIONS FOR THE QUEUE: `aria-selected` tracks the cursor rather than
+the pick (pre-existing, moved verbatim); the head's unreferenced id. THE
+REVIEWER ARCHIVED. SENT BACK TO THE SAME IMPLEMENTER (A7) as FIX ROUND 1:
+RUNNING. OWED: the hover fix's UI review (flash, RUNNING); then both
+landings (a train). RUNNING (two).
