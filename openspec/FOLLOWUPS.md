@@ -15340,3 +15340,44 @@ R9 C2's tip moved (the order stands); R10 `runsFilterBar.spec.ts` in the
 zone; R11 five hosts in P5. OPENED: round 2 on GLM-5.4 (THE FALLBACK for
 the opus tier; a fresh context; opus gates at 06:20). SIX LANES (the
 cap): the a11y bundle's two pre-reviews, C2's two pre-reviews, this.
+
+## The a11y bundle's UI pre-review (fallback): APPROVED (04:37 by the clock, 2026-12-08)
+
+`fix-a11y-leftovers` UI PRE-REVIEW (GLM 5.3-flash: THE FALLBACK for the
+opus UI tier; the record
+`_work/briefs/ui-review-fix-a11y-leftovers.prereview-flash.md`; its own
+clone at 47fc7258, the web and the binary built by hand, a `sqlite3
+.backup` copy of the demo DB, the private port 8892 only, both server
+generations stopped explicitly with served-bundle byte checks; the
+evidence under `~/.tmp-ci/a11l-ui/_work/uirev-a11l/`): APPROVED, NO
+FINDINGS OPEN. THE EIGHT CHECKS PASS: (R) THE REPORT HEAD AT 390 TOUCH
+BY EDGE TAPS: the five chips 47 x 44, the milestone control 118 x 45 and
+ITS TOP-EDGE TAP OPENS IT, the zen and menu buttons 44 x 45, the run
+switcher 133 x 45, the back and Overview verbs 45 tall, in both themes;
+the lane's BEFORE and AFTER pair read (the gap, the milestone row apart,
+the head about 23 px taller); nothing else clipped (the P16 cell's
+34-control sweep green); fine pointers untouched (the 1440 head 145 px,
+the 820 head 96 px, the coarse media provably inactive, the 1440
+baselines byte-identical). (T) `aria-controls` on two levels: closed
+heads none; an expanded BAND head none; a leaf with a space in its value
+(`release 1.0`) lists `grows-linux%1Frelease%201.0-run_...` (the space
+encoded, one token, resolving to its row); the no-value leaf lists its
+four rows; collapsing drops the attribute. (N) the landmarks named apart
+(\"Breadcrumb\" and \"Defect location\"; the page's navs Primary,
+Breadcrumb, Defect location; axe `landmark-unique` over the whole page: 0
+violations). (P) THE PERCENT TOOLTIP: a trend in a 100 per cent stacked
+source reads 23.8%, 9.5%, 61.9%, 4.8%, 0%: no raw quotient, no count
+noun; the axis keeps its percent sign. (H) the horizontal-bars tooltip:
+the new cell green on the clean seed (three guards, the exact canvas
+diff, both themes); a live hover paints \"no value\" with the MUTED dot
+and \"7 test runs\" in both themes. (J) the nav journey 13 of 13 on the
+clean seed: both badge legs on the landed grammar, the compact dot kept.
+The glance: 27 passed on the clean journey seed (the key views' twelve
+cells against the committed baselines, the a11y gate's twelve, the two
+coarse cells, the hover cell). The skill's lesson line read verbatim. TWO
+INFO OBSERVATIONS: the gate's seed-binding (a later re-run against a
+demo-copy server failed one fixture lookup that lives only on the journey
+seed: an environment artifact); the counts family never offers percent
+live by the forms-table ruling (P3 pins the builder deliberately). THE
+BUNDLE'S STANDING: UI APPROVED on the fallback; the code pre-review on
+the routine tier running; it lands AFTER C2. FIVE LANES.
