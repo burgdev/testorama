@@ -18687,3 +18687,68 @@ reduced motion and at the default motion: the three paths; the hover
 emphasis instant under reduced motion; the cells; the glance; axe; port
 8896). RUNNING (three): those two, the picker a11y change's
 implementation.
+
+## The picker a11y change IMPLEMENTED on the fallback; a seed-script hazard found and queued; its two reviews opened (20:39 by the clock, 2026-12-08)
+
+THE IMPLEMENTATION of `fix-group-by-picker-a11y` (GLM-5.4; the clone
+`~/.tmp-ci/tgp-impl`, branch `tgp-impl`): FIVE COMMITS over 3ebc886c, tip
+`957152d9`, as the bot, the tree clean; it merges cleanly onto the current
+head (no zone file moved upstream): `da3c0e45` the unit pin P4 (red on
+HEAD); `1be2e683` the journey pins P1 to P3 (red on HEAD); `c5911b50` Z1
+THE PICKER's FIX; `5a85d091` the styleguide sentence and 18 tasks ticked;
+`957152d9` task 5.9 ticked. FIVE FILES (`TorGroupByPicker.vue`,
+`ds-runs-narrow.e2e.ts`, `torGroupByPicker.spec.ts`, `web/STYLEGUIDE.md`,
+the tasks). THE PINS, RED THEN GREEN: P4 (4 failed on HEAD, then 10 of
+10); P1 (390, 360, 1440: 8 failed on HEAD: its own measures pass there, as
+designed; red only on the option's shape; then 8 passed); P2 (the dark
+fail cells: the note at rgb(162,175,174) where rgb(184,194,193) is due;
+axe `color-contrast` one to five per dark cell; the light cells at rest);
+P3 (the three role rules, Tab and Enter, the box and the hit:
+`aria-allowed-role` one, `nested-interactive` four,
+`aria-required-children` one with `listitem`; the option 32 px at touch;
+the bottom-edge tap tapping nothing). MEASURED: at 390 touch the option
+44 px (`min-height: 44px`) and the list's box 210, the same as HEAD; at
+1440 the option 32 px and the note whole. THE SCANS: 89 rules at every
+impact level with no filter: every scan `gated []` and `other []`. THE
+MUTANTS, each red and restored: the note's `flex: none` back (\"N...\"
+back); its overflow dropped (the row's scroll box 234 against 188 and
+158); the fill rules dropped (3 failed; contrast in 8 scans); the dim
+rule dropped; the picked pair dropped (the picked gallery's name at
+rgb(39,202,133) on the hover fill); the group head's role back; the option
+back on a `li` (nested-interactive in 18 scans; the 32 px box back); the
+note's `li` bare (`aria-required-children`, critical, with `listitem`);
+their unit twins (2, 3 and 1 failed). THE GATES BY HAND: the unit slice
+10 passed; the journeys on a clean seed 15 passed (7 landed legs including
+F7 plus the 8 pins); the build 0; valid strict; the vocabulary 0; typos 2
+of 2; 32 screenshots (390 touch and 1440, both themes, the four states);
+the token lint 0; the LAW specs 0 (L21's lists empty); lint 0. 8893 free.
+A CHECK BY THE MASTER: the lane's table names \"5.3 dev build\": THE SHARED
+`.modules.yaml` IS UNTOUCHED (its mtime still 03:46) and the tree clean:
+no install ran through the link. RETURNED, NOT SIDE-FIXED: `dev check`
+not run and not ticked (it reaches an install and the whole-suite runs);
+the pre-existing red `intentTokenMigration`. A HAZARD FOUND, QUEUED AS
+`fix-seed-scripts-private-tmp`: THE SEED SCRIPTS WRITE TO BARE /tmp
+(`demo-seed.sh` and `seed-journey.sh` use `/tmp/seed-resp.json` and
+`/tmp/journey-resp.json`, shared machine-wide): two lanes seeding at once
+can read each other's ids (the lane ran its seeds over a private tmpfs
+with `unshare -Urm`; the real files changed at 20:26 from another lane
+while its seeds ran at 19:37 and 20:32): THE LIKELY CAUSE of the seed
+drift the key-views cell has shown all day. TWO NOTES FOR THE UI TIER:
+axe files the one-digit nav count under `incomplete` at 3.67:1 (a
+violations-only gate passes it: the lane's scan reds any measured ratio
+under its need); four `unverified` nodes stay green (the active registry
+row's clipped key at 390: axe cannot determine the background; its pair
+is the name's at 7.08:1). THE LANE's DECISIONS WHERE THE SPEC WAS SILENT:
+the theme key set with colorScheme emulated (the app is the single writer
+of that key); the hit sweep's corners read 8 px in and the edges 1 px in;
+the unit pin's \"space-joined\" by parts (jsdom computes no accessible
+name; the join itself pinned by Playwright's role name and Chromium's
+tree); the section head's `p` keeps its id, now unreferenced. UNTOUCHED,
+AS THE PROPOSAL DEFERS IT: `TorFilterPicker.vue` has the same three
+findings; the gallery and nav rows keep 32 px boxes at touch. THE LANE
+PARKED until its change lands. OPENED, IN PARALLEL ON 957152d9 (A10; the
+fallback, PRE-REVIEW; the tiers at 21:20): GLM-5.4: the CODE REVIEW (the
+fix by symbol; four mutants; the spec-silent decisions ruled); flash: the
+UI REVIEW (both themes at 390, 360 touch and 1440; the scoped axe scan at
+every impact level reading `incomplete`; the roles; the 44 px options; F7;
+port 8897). RUNNING (four): those two, the hover fix's two reviews.
