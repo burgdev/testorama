@@ -16052,3 +16052,53 @@ phone; the amendment keeps the row unmoved and makes the chips alike. THE
 FIX ROUND STEERED (it supersedes its G2 paint instruction: G2 closed by
 the amendment unless a measure shows a remaining spill; G1 stands). TWO
 LANES: C2's opus UI review, the grouping-control fix round.
+
+## C2's UI review at the opus tier: FIX-FIRST on three P1s; fix round 4 opened (07:01 by the clock, 2026-12-08)
+
+`improve-dashboards-2` UI REVIEW at the opus tier (the record
+`_work/briefs/ui-review-improve-dashboards-2.opus.md`; its own build and
+server on the private port 8806 (8805 was held by another reviewer's
+server, left alone), the served bundle equal to its dist, the visual
+cells on the clean seed the committed baselines use, the server stopped):
+FIX-FIRST at 6c0c0ed1: FIX ROUND 3's OWN ITEMS ALL MEASURE GREEN; three
+P1s remain; THE REVIEWER'S CONDITION: once the three measure green on the
+same probes, APPROVED without another full pass. THE PASSES: the active
+tab at the wide widths (1440, 1280, 1150, 1024; seven boards; short and
+long names: whole, the More count equal to the hidden count in every
+cell); picking from More (39 picks from 1440 down to 700); the chips at
+390 with touch (14 cells: the active chip first and the keyboard stop);
+THE POPOVER'S FIRST PAINTED FRAME AND EXIT FADE on BOTH hosts and themes,
+normal and 4x slowed CPU: CONFIRMED ON CHROME'S ACTUAL PAINTED FRAMES
+(every frame keeps the 8 px gutter; nothing flashes past the edge; the
+last fade frame still shifted); F4 (the tool-less headers at the same
+offsets; tiles with tools 44 x 44, nine of nine edge taps); the donut
+grouped by verdict (failed in its status colour; the lifecycle donut on
+the categorical palette); the trend grouped by verdict (failed b50f21 and
+ffaca5); the 44 px targets; zen with seven boards, TV and its fade,
+DSH-2, the form switch, the palette (the reviewer's own measure: 2.72:1
+and 28.6 L* light, 2.66:1 and 29.9 dark: failed the highest-contrast fill
+on its card), the widget page, Manage, the builder, More; the keyboard and
+axe; the glance and pixel suite on the clean seed 33 of 33. THE THREE P1s:
+O3-B (THE MASTER'S STEER, CONFIRMED) THE COUNTS BAR's MODEL AND THE
+VERDICT PIE'S HORIZONTAL-BARS BRANCH NEVER GO THROUGH `levelHue`: bars
+and horizontal bars paint every verdict green, failed included (light
+1fa96c, dark 27ca85: zero status-colour pixels): WHY IT MATTERS: THE
+SHIPPED QUALITY TEMPLATE HAS THIS WIDGET: every new Quality board shows a
+green \"failed\" bar beside a red \"new fails\"; F-OP-2 the back link
+`.bw-back` in `BoardWidgetView.vue` (NEW in this change) 117.5 x 24.5
+under touch (3 of 9 edge taps): F-OP-3 (pre-existing but in this change's
+`DashboardTabs.vue`: identical at the merge-base 838f4fe5) the
+scroll-into-view watcher NEVER FIRES on a mount where the board is
+already set: on a direct load at 900, 820 and 700 THE ACTIVE TAB IS
+SCROLLED FULLY OUT OF VIEW (in-app picks do scroll it into view). THE P2:
+F-OP-4 when the active board is the last tab before More its trigger is
+not budgeted (5 px past the strip at 1150, 1 px at 1440). CARRIED from
+round 2 unchanged: F-R2-1 and F-R2-2 (pre-existing axe notes); F-R2-3 the
+master's verbatim fold for the landing. FIX ROUND 4 OPENED on sonnet (the
+bar and horizontal-bar colours through `levelHue` in both places with a
+pin per theme and a Quality-board sheet in both themes; the back link's
+`tor-hit` and its row in the coarse-floor suite; the rendered tab count in
+the watcher with `flush: 'post'` and a journey pin at 900 on a direct
+load; the trigger's width reserved in the first fit; the reviewer's own
+probes re-run on the same fixtures; a new private port 8834; COMMIT EARLY
+AND OFTEN). TWO LANES: the grouping-control fix round, this.
