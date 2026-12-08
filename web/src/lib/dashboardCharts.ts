@@ -752,8 +752,38 @@ const NO_VALUE_LABEL = 'no value'
 const valueLabel = (v: string): string => (v === NO_VALUE_KEY ? NO_VALUE_LABEL : v)
 const noValueColor = (): string => chartVar('--color-text-muted', '#596463')
 
+/** THE SERIES' RAW KEY (fix-counts-bar-raw-key design 3): a stacked counts
+ *  bar's series is the deeper levels' path, and its IDENTITY — the key its
+ *  cells are summed under and the name the engine binds its id, its legend
+ *  entry, the legend's toggle and the tooltip's line by — is the path's RAW
+ *  values joined by NUL. WHY RAW: the model once keyed its columns, series
+ *  and cells by the PRINTED label, and the reserved key and a genuine user
+ *  value literally reading "no value" print alike: one column of 10 for
+ *  1 + 9, one series of 5 for 1 + 4, the reserved runs unmuted (F-OP-5). WHY
+ *  THIS SHAPE: the key must split back into its parts for the print, so it
+ *  is reversible (no value carries a NUL — the house's own label separator
+ *  ` · ` is a value's ordinary text), two paths never share it, and a
+ *  ONE-PART path is keyed as the part itself (the standing pins read a
+ *  one-level series' name as the bare value). */
+const SERIES_KEY = '\u0000'
+const seriesKey = (parts: readonly string[]): string => parts.join(SERIES_KEY)
+
+/** THE SERIES' PRINT: the raw key split back into its parts, each printed
+ *  through valueLabel (the reserved key reads "no value"), joined by the
+ *  house's ` · ` — the ONE reader of a counts plot's series name (the
+ *  legend's formatter and the tooltip's line share it): a reader meets the
+ *  printed label alone, never the key. A one-part key prints as its part. */
+const seriesLabel = (key: string): string => key.split(SERIES_KEY).map(valueLabel).join(' · ')
+
 /** one plotted series of the generic model */
 interface PlotSeries {
+  /** the series' name AS THE ENGINE READS IT: the status word, the stack's
+   *  word or the metric group for the other families; a COUNTS plot's
+   *  deeper path as its RAW key (`seriesKey`, fix-counts-bar-raw-key) — the
+   *  identity its `id` (seriesId), its legend entry, the legend's toggle and
+   *  the tooltip's line bind by, so two series printing the same label stay
+   *  two series. A reader meets the PRINTED label alone: the legend's
+   *  formatter and the tooltip's line print the name through seriesLabel */
   name: string
   color: string
   values: number[]
@@ -1017,7 +1047,9 @@ function shareText(v: number): string {
  *  axis tooltip listed the zero segments too, unconfined, past the tile.
  *  UNDER `percent` the values are the shares (renderPlot normalises them):
  *  a line prints the share ("9.2%"), never the quotient as a count
- *  ("9.167 test runs"). */
+ *  ("9.167 test runs"). The series' name prints through seriesLabel since
+ *  fix-counts-bar-raw-key: a counts plot's series are named by their RAW
+ *  key (design 4), and the reader meets the printed label alone. */
 function plotTooltip(unit: string, percent = false): Record<string, unknown> {
   type P = { axisValueLabel?: string; seriesName?: string; value?: number | number[]; marker?: string }
   const value = (p: P): number => (Array.isArray(p.value) ? (p.value[0] ?? 0) : (p.value ?? 0))
@@ -1033,7 +1065,7 @@ function plotTooltip(unit: string, percent = false): Record<string, unknown> {
         .filter((p) => value(p) !== 0)
         .map((p) => {
           const text = percent ? shareText(value(p)) : pluralize(value(p), unit)
-          return list.length > 1 ? `${p.marker ?? ''}${p.seriesName ?? ''}: ${text}` : `${p.marker ?? ''}${text}`
+          return list.length > 1 ? `${p.marker ?? ''}${seriesLabel(p.seriesName ?? '')}: ${text}` : `${p.marker ?? ''}${text}`
         })
       return [list[0]?.axisValueLabel ?? '', ...lines].join('\n')
     },
@@ -1117,14 +1149,31 @@ function renderPlot(
   // never color-alone, legend included); a single-series plot wears no
   // natural legend (the counts bar never had one — its one hue names
   // nothing); a forced display.legend='show' still wins. A COUNTS plot's
-  // block is one scroll row (its bound, above)
+  // block is one scroll row (its bound, above) that NAMES ITS DATA
+  // (fix-counts-bar-raw-key design 4): a counts plot's series are named by
+  // their RAW key, and the vendored legend drops a duplicate NAME and
+  // toggles by name — two series printing one label stay two entries, each
+  // bound to its own series' colour, only under two raw names; the block
+  // carries `data` of those names (an empty-named series reaches the legend
+  // through data alone) and a formatter printing each through seriesLabel
+  // (pieLegend's shape; scroll alone carries an empty-named entry — a plain
+  // legend reads it as a line break). The other families' blocks are
+  // untouched: their names are status words and metric names. At ONE series
+  // there is no natural block, and legendBlock's forced 'show' would answer
+  // its bare fallback (no data, no formatter: the key would print unsplit,
+  // an empty name would draw no entry) — so the forced block of a counts
+  // plot is composed HERE, the same shape; legendBlock itself stays as it is
   const bound = opts.measure ? { type: 'scroll' } : {}
+  const names = m.series.map((s) => s.name)
+  const print = opts.measure ? { formatter: (name: string) => seriesLabel(name) } : {}
+  const counted = opts.measure ? { data: names, ...print } : {}
   const natural =
     m.series.length < 2
       ? undefined
       : lineForm
-        ? { top: 0, ...bound, itemWidth: LEGEND_MARK, itemHeight: LEGEND_MARK, data: m.series.map((s, i) => ({ name: s.name, icon: LINE_SYMBOLS[i % LINE_SYMBOLS.length] })) }
-        : { top: 0, ...bound, icon: 'circle', itemWidth: LEGEND_MARK, itemHeight: LEGEND_MARK }
+        ? { top: 0, ...bound, itemWidth: LEGEND_MARK, itemHeight: LEGEND_MARK, data: m.series.map((s, i) => ({ name: s.name, icon: LINE_SYMBOLS[i % LINE_SYMBOLS.length] })), ...print }
+        : { top: 0, ...bound, icon: 'circle', itemWidth: LEGEND_MARK, itemHeight: LEGEND_MARK, ...counted }
+  const legend = opts.measure && !natural && ctx.display?.legend === 'show' ? { top: 0, ...bound, icon: 'circle', itemWidth: LEGEND_MARK, itemHeight: LEGEND_MARK, ...counted } : natural
   return {
     ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
@@ -1140,7 +1189,7 @@ function renderPlot(
           axisPointer: { type: (lineForm ? 'line' : 'shadow') as 'line' | 'shadow' },
           ...(percent ? { valueFormatter: (v: unknown) => (typeof v === 'number' ? shareText(v) : String(v ?? '')) } : {}),
         },
-    legend: legendBlock(natural, ctx.display?.legend, budget),
+    legend: legendBlock(legend, ctx.display?.legend, budget),
     xAxis,
     yAxis,
     series,
@@ -1719,7 +1768,16 @@ function leafColors(ordered: CountBucket[], color: string, groupBy?: string, sch
  *  labels are level 1's own values (the flat answer's keys, or the RAW
  *  level-1 values under levels), so each wears the house's dot when the
  *  grouping's FIRST key is the verdict level and the value is a status
- *  word — the no value band's label never (the mute first) */
+ *  word — the no value band's label never (the mute first)
+ *  THE IDENTITY IS RAW (fix-counts-bar-raw-key design 3): a column is its
+ *  raw level-1 value, a series its raw deeper path (seriesKey) and a cell
+ *  the two, so the reserved key and a genuine value literally reading "no
+ *  value" are two columns, two series and two cells (F-OP-5: the printed
+ *  label merged them, their counts summed, the reserved runs unmuted); the
+ *  printed labels ride beside as the display alone — the axis data and the
+ *  leaf labels, duplicates kept (two columns may print alike: the ordinal
+ *  scale takes the axis data as given) — and the engine's order is kept
+ *  (the reserved group last, as the server orders it). */
 function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
   const valueKey = data.source === 'results' ? 'results' : 'testRuns'
   const buckets = data.buckets ?? []
@@ -1730,42 +1788,43 @@ function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
     const color = categorical(ctx)[0]!
     return { cats, leafLabels: labels, marks, muted, series: [{ name: valueKey === 'results' ? 'results' : 'test runs', color, values: ordered.map((b) => b[valueKey] ?? 0), colors: leafColors(ordered, color, data.groupBy, schemeOf(ctx)) }], bands: null, stack: '' }
   }
-  // level 1 = the category, the deeper levels = the series; the RAW
-  // level-1 values ride beside the labelled ones (first appearance each),
-  // and the series' own level values (the deeper parts, one per level)
-  // beside their joined names: the status law and the mute route by those,
-  // never the name
+  // level 1 = the category, the deeper levels = the series. THE KEYS ARE
+  // RAW: `level1` the raw level-1 values (first appearance each) with their
+  // printed labels beside (`printed`: the axis data and the leaf labels,
+  // duplicates kept), and each series' raw deeper path (`names`, the
+  // series' engine name) with its own level values beside (`parts2`): the
+  // status law and the mute route by those parts, never the name
   const pal = categorical(ctx)
   const seriesLevels = (data.groupBy ?? '').split(',').map((k) => k.trim()).slice(1)
   const level1: string[] = []
-  const raw1: string[] = []
+  const printed: string[] = []
   const names: string[] = []
   const parts2: string[][] = []
   const cells = new Map<string, number>()
   for (const b of ordered) {
     const p = b.parts ?? b.key.split(' · ')
     const rawC = p[0]!
-    const c = valueLabel(rawC)
-    const s = p.slice(1).map(valueLabel).join(' · ')
-    if (!level1.includes(c)) {
-      level1.push(c)
-      raw1.push(rawC)
+    if (!level1.includes(rawC)) {
+      level1.push(rawC)
+      printed.push(valueLabel(rawC))
     }
+    const own = p.slice(1)
+    const s = seriesKey(own)
     if (!names.includes(s)) {
       names.push(s)
-      parts2.push(p.slice(1))
+      parts2.push(own)
     }
-    const k = `${c}\u0000${s}`
+    const k = `${rawC}\u0000${s}`
     cells.set(k, (cells.get(k) ?? 0) + (b[valueKey] ?? 0))
   }
   // the no-value detection reads the RAW reserved key, never the printed
   // label (R3): a genuine user value "no value" stays unmuted, in the
   // engine's order
-  const bandMuted = raw1.map((r) => pathNoValue([r]))
+  const bandMuted = level1.map((r) => pathNoValue([r]))
   const bandColors = bandMuted.some(Boolean) ? bandMuted.map((m) => (m ? noValueColor() : undefined)) : undefined
-  const { labels, marks } = leafLabels(level1, null, raw1.map((r) => leafStatus(levels.slice(0, 1), [r])))
+  const { labels, marks } = leafLabels(printed, null, level1.map((r) => leafStatus(levels.slice(0, 1), [r])))
   return {
-    cats: level1,
+    cats: printed,
     leafLabels: labels,
     marks,
     muted: bandMuted,

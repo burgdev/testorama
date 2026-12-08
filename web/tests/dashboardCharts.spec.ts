@@ -340,40 +340,58 @@ describe('the no value bucket (the reserved key is the empty string)', () => {
     }
   })
 
-  it('a valued group whose value is literally "no value" stays unmuted, in engine order — the raw key decides, never the label', () => {
+  it('a valued group whose value is literally "no value" stays unmuted, in engine order — the raw key decides, never the label', async () => {
+    const { CATEGORICAL_PALETTE, CHART_STATUS_PALETTE } = await import('@/styles/statusPalette')
+    const ramp = CATEGORICAL_PALETTE.light // the default scheme of a context without one
+    const status = CHART_STATUS_PALETTE.light
     // R3's pin (its mutant: the label match back — red). The engine
     // orders the reserved band last; the genuine "no value" value keeps
     // its arrival position FIRST and renders unmuted. The flat path is
     // bucket-keyed: three categories, the clean triple. The stacked
-    // model keys its cells by the printed label, so a genuine "no
-    // value" and the reserved band share one category there — its
-    // detection still reads the raw first-appearance key
+    // path keys its columns, series and cells by the RAW values since
+    // fix-counts-bar-raw-key (F-OP-5: its P1 to P4, the last block of
+    // this file): a genuine "no value" and the reserved band are two
+    // columns and two series there, each in its own mark and its own
+    // count — the detection reads the raw value, never the label
     const flatOpt = countsBarOption({ source: 'testRuns', buckets: [{ key: 'no value', testRuns: 5 }, { key: 'linux', testRuns: 4 }, { key: '', testRuns: 6 }] } as never) as unknown as { xAxis: Axis; series: { data: { itemStyle?: { color?: string } }[] }[] }
     expect(flatOpt.xAxis.data, 'engine order kept, never forced last').toEqual(['no value', 'linux', 'no value'])
     expect(flatOpt.xAxis.axisLabel.color?.('no value', 0), 'the genuine value unmuted').not.toBe(MUTED)
     expect(flatOpt.xAxis.axisLabel.color?.('no value', 2), 'the reserved key muted').toBe(MUTED)
     expect(flatOpt.series[0]!.data[0]!.itemStyle?.color, 'the genuine mark keeps its colour').not.toBe(MUTED)
     expect(flatOpt.series[0]!.data[2]!.itemStyle?.color, 'the reserved mark mutes').toBe(MUTED)
-    // the R3 site itself: the stacked branch
+    // the R3 site itself: the stacked branch — THREE columns for three
+    // buckets (before fix-counts-bar-raw-key: two, the genuine "no value"
+    // and the reserved band merged by their printed label, their counts
+    // summed): the genuine first and unmuted, the reserved last and muted
     const stacked = [
       { key: 'no value · passed', parts: ['no value', 'passed'], testRuns: 2, counts: { passed: 2, total: 2 } },
       { key: 'linux · passed', parts: ['linux', 'passed'], testRuns: 4, counts: { passed: 4, total: 4 } },
       { key: ' · passed', parts: ['', 'passed'], testRuns: 3, counts: { passed: 3, total: 3 } },
     ]
-    const opt = countsBarOption({ source: 'testRuns', groupBy: 'PLATFORM,verdict', buckets: stacked } as never) as unknown as { xAxis: Axis; series: { color: string; data: unknown[] }[] }
-    expect(opt.xAxis.data, 'engine order kept, never forced last').toEqual(['no value', 'linux'])
+    const opt = countsBarOption({ source: 'testRuns', groupBy: 'PLATFORM,verdict', buckets: stacked } as never) as unknown as { xAxis: Axis; series: { itemStyle?: { color?: string }; data: unknown[] }[] }
+    expect(opt.xAxis.data, 'engine order kept, never forced last: three columns, the two "no value"s apart').toEqual(['no value', 'linux', 'no value'])
+    expect(opt.xAxis.axisLabel.color?.('no value', 0), 'the genuine label unmuted').not.toBe(MUTED)
+    expect(opt.xAxis.axisLabel.color?.('no value', 2), 'the reserved label muted').toBe(MUTED)
     const cell = (v: unknown): { itemStyle?: { color?: string } } => (typeof v === 'number' ? {} : (v as { itemStyle?: { color?: string } }))
-    expect(cell(opt.series[0]!.data[0]).itemStyle?.color, 'the genuine mark keeps its colour').not.toBe(MUTED)
-    expect(opt.series[0]!.color, 'the series keeps its scheme colour').not.toBe(MUTED)
-    // the level-2 series name: the literal "no value" leaf (first
-    // arrival) keeps the hue the merged series carries
+    const val = (v: unknown): number => (typeof v === 'number' ? v : ((v as { value: number })?.value ?? 0))
+    expect(cell(opt.series[0]!.data[0]).itemStyle?.color, 'the genuine mark keeps its colour (the cell carries none of its own: the series\' hue paints it)').toBeUndefined()
+    expect(cell(opt.series[0]!.data[2]).itemStyle?.color, 'the reserved mark mutes').toBe(MUTED)
+    // the series' fill lives at itemStyle.color (a built series carries no `color`: these two reads were vacuous before this rewrite)
+    expect(opt.series[0]!.itemStyle?.color, 'the series keeps its scheme colour: passed\'s status entry under PLATFORM,verdict').toBe(status.passed)
+    expect(opt.series[0]!.data.map(val), 'the cells apart: 2, 4 and 3, never one of 5 (the passed series alone: 2 + 3 genuine and reserved, the linux cell between)').toEqual([2, 4, 3])
+    // the level-2 series: the literal "no value" leaf and the reserved
+    // leaf are TWO series, keyed by their RAW one-part paths (before the
+    // change: one merged series named "no value", in the hue the literal
+    // leaf carries)
     const deep = [
       { key: 'linux · no value', parts: ['linux', 'no value'], testRuns: 2, counts: { passed: 2, total: 2 } },
       { key: 'linux · ', parts: ['linux', ''], testRuns: 3, counts: { passed: 3, total: 3 } },
     ]
-    const two = countsBarOption({ source: 'testRuns', groupBy: 'PLATFORM,env.os', buckets: deep } as never) as unknown as { series: { name: string; color: string }[] }
-    expect(two.series.map((s) => s.name)).toEqual(['no value'])
-    expect(two.series[0]!.color, 'the literal leaf keeps its hue').not.toBe(MUTED)
+    const two = countsBarOption({ source: 'testRuns', groupBy: 'PLATFORM,env.os', buckets: deep } as never) as unknown as { series: { name: string; itemStyle?: { color?: string }; data: unknown[] }[] }
+    expect(two.series.map((s) => s.name), 'two series, keyed by the RAW one-part paths').toEqual(['no value', ''])
+    expect(two.series[0]!.itemStyle?.color, 'the literal leaf keeps its hue (the ramp\'s first entry: env is no verdict level)').toBe(ramp[0])
+    expect(two.series[1]!.itemStyle?.color, 'the reserved leaf mutes').toBe(MUTED)
+    expect(two.series.map((s) => val(s.data[0])), 'the cells apart: 2 and 3, never one of 5').toEqual([2, 3])
   })
 
   it('the pie legend and slice read "no value" in the muted neutral', () => {
@@ -561,6 +579,13 @@ describe('O3-B: the counts bar and the horizontal bars grouped by VERDICT paint 
   }
 })
 
+/** a stacked counts plot's series name is its RAW key since fix-counts-bar-raw-key
+ *  (the deeper levels' values joined by NUL; a one-part path is the part
+ *  itself): the pins below read its PRINT — the legend's own (valueLabel per
+ *  part, the house's ` · `) — so their tables keep naming a series as a reader
+ *  meets it; the hue and the mute they pin are untouched by that change */
+const seriesPrint = (name: string): string => name.split('\u0000').map((v) => (v === '' ? 'no value' : v)).join(' · ')
+
 describe('Fix round 5 (the spot check\u2019s F-SPOT-1 and F-SPOT-2): a mark routes through the status law by the value AT the verdict level, wherever that level sits among its own \u2014 never by the levels\u2019 joined label (three levels painted every series the fallback grey)', () => {
   // one table of test runs read under three groupings of three levels: the
   // verdict FIRST, in the MIDDLE and LAST
@@ -589,8 +614,8 @@ describe('Fix round 5 (the spot check\u2019s F-SPOT-1 and F-SPOT-2): a mark rout
   const dataOf = (groupBy: string): never => ({ source: 'testRuns', groupBy, buckets: bucketsOf(groupBy) }) as never
   type Marked = { name?: string; itemStyle?: { color?: unknown; opacity?: unknown } }
   type Option = { series: (Marked & { data?: unknown[] })[] }
-  /** each series' [name, colour] */
-  const seriesHues = (opt: unknown): [string, unknown][] => (opt as Option).series.map((s) => [s.name ?? '', s.itemStyle?.color])
+  /** each series' [name, colour] — a counts plot's series named by its print */
+  const seriesHues = (opt: unknown): [string, unknown][] => (opt as Option).series.map((s) => [seriesPrint(s.name ?? ''), s.itemStyle?.color])
   /** a plotted item that carries a style (a bare number is a point with none) */
   const markOf = (d: unknown): Marked | undefined => (typeof d === 'object' && d ? (d as Marked) : undefined)
   /** the rings: each slice's [name, colour, opacity] */
@@ -797,8 +822,8 @@ describe('Fix round 6 (the previous lane\u2019s R-1): the no value group\u2019s 
     const a = (opt as Opt)[horizontal ? 'yAxis' : 'xAxis'] as Axis | [Axis, Axis]
     return Array.isArray(a) ? [a[0]!, a[1]] : [a as Axis, undefined]
   }
-  /** each series' [name, colour] */
-  const seriesHues = (opt: unknown): [string, unknown][] => (opt as Opt).series.map((s) => [s.name ?? '', s.itemStyle?.color ?? s.color])
+  /** each series' [name, colour] — a counts plot's series named by its print */
+  const seriesHues = (opt: unknown): [string, unknown][] => (opt as Opt).series.map((s) => [seriesPrint(s.name ?? ''), s.itemStyle?.color ?? s.color])
   /** a plotted item's own colour (a bare number or an uncoloured item: undefined = the series') */
   const cellColor = (d: unknown): unknown => (typeof d === 'object' && d ? ((d as Marked).itemStyle?.color ?? undefined) : undefined)
   /** a single-series plot's per-point fills (the point's own colour, else the series') */
@@ -1198,10 +1223,15 @@ describe('A verdict level\u2019s label wears its status mark (improve-stacked-ba
         // THE PIECES KEEP THE RAMP: the lifecycle series in the categorical hues; the blocks' own colours are the chart's
         expect((opt as Opt).series.map((s) => s.itemStyle?.color), `${what}: the series keep the ramp`).toEqual([ramp[0], ramp[1]])
         expect((opt as Opt).series.map((s) => s.name)).toEqual(['new', 'live'])
-        // the legend: the same block as before (one scroll row of 12px circles, no data of its own)
+        // the legend: the same block as before (one scroll row of 12px circles),
+        // naming its data since fix-counts-bar-raw-key: the series' RAW names
+        // (one-part keys here, the bare values — the block was rewritten by
+        // that change: it asserted no data of its own when the names were the
+        // printed labels), each printed by its formatter
         expect((opt as Opt).legend).toMatchObject({ type: 'scroll', icon: 'circle' })
-        const legend = (opt as Opt).legend
-        expect(legend && 'data' in legend, `${what}: the legend names no data of its own`).toBe(false)
+        const legend = (opt as Opt).legend as { data?: ({ name: string } | string)[]; formatter?: (name: string) => string }
+        expect(legend.data?.map((d) => (typeof d === 'string' ? d : d.name)), `${what}: the legend's data is the series' raw names`).toEqual(['new', 'live'])
+        expect(legend.data?.map((d) => legend.formatter?.(typeof d === 'string' ? d : d.name)), `${what}: the formatter prints each name`).toEqual(['new', 'live'])
         // the word's own colour function is absent (no muted leaf on this axis)
         expect(leaf.axisLabel && 'color' in leaf.axisLabel).toBe(false)
       }
@@ -1457,8 +1487,9 @@ describe('A verdict level\u2019s label wears its status mark (improve-stacked-ba
     expect(leaf.data).toEqual(['failed', 'passed', 'unstable', 'no-results'])
     expect(printed(leaf)).toEqual(MARKED_WORDS)
     const series = (opt as Opt).series
-    const noValue = series.findIndex((s) => s.name === 'no value')
-    expect(noValue).toBeGreaterThanOrEqual(0)
+    // the verdictless lifecycle is the reserved one-part key: the series' name is that raw key (fix-counts-bar-raw-key; before it, its print "no value")
+    const noValue = series.findIndex((s) => s.name === '')
+    expect(noValue, 'the no value series is there').toBeGreaterThanOrEqual(0)
     expect(series[noValue]!.itemStyle?.color, 'the no value series mutes in the muted neutral').toBe(MUTED)
     // the verdictless band ('' at level 1) is "no value": muted, no mark, last
     const verdictless: CountsBarData = { ...VERDICT_FIRST, buckets: [...VERDICT_FIRST.buckets, { key: ' · new', parts: ['', 'new'], testRuns: 5 }] }
@@ -1544,4 +1575,237 @@ describe('A verdict level\u2019s label wears its status mark (improve-stacked-ba
     scaleFontSizes(same, 1)
     expect(JSON.stringify(same, (_k, v) => (typeof v === 'function' ? '[fn]' : v))).toBe(before)
   })
+})
+
+describe('fix-counts-bar-raw-key: the counts bar keys its columns, series and cells by the RAW values — a value literally reading "no value" and the reserved group are two columns and two series (F-OP-5\'s pin: P1 to P4)', () => {
+  // THE DEFECT (improve-dashboards-2's opus UI review, F-OP-5): countsModel
+  // keyed the stacked counts bar's level-1 columns, its deeper-level series
+  // and its cells by the PRINTED label, and the reserved key (the empty
+  // string) and a genuine user value literally reading "no value" print
+  // alike: one column of 10 (1 + 9), one series of 5 (1 + 4), the reserved
+  // runs unmuted in the genuine value's hue.
+  // THE FIX (the change's design 3 and 4): the identity is RAW — a column its
+  // raw level-1 value, a series its raw deeper path (the parts joined by NUL;
+  // a one-part path keyed as the part itself), a cell the two — and every
+  // print a reader meets is the printed label: the axis data, the legend's
+  // formatter, the tooltip's lines. THE SERIES' ENGINE NAME IS THE RAW KEY:
+  // the vendored legend drops a duplicate NAME and toggles by name, so two
+  // series printing alike stay two entries only under two raw names (design
+  // 4, fact one); the axis DATA stays printed — the tooltip's heading is the
+  // scale's datum, and a raw empty datum would blank it (fact two).
+  // THE MUTANTS (design 5, each red here and each restored by the lane): the
+  // printed key back at the column key — P1 red, P4's heading green; at the
+  // series key — P2 red; a raw axis data — P4's heading red and P1's columns
+  // red (the printed labels would still read: the defect hiding from the
+  // axis); a printed series name with a raw id (the record's half) — P4's
+  // legend red (ONE entry), P2's ids green; the bare fallback back at the
+  // forced legend — P4's forced legend red; the tree before the fix — P1, P2
+  // and P4 red (P4's heading leg alone green: the heading never broke), P3
+  // green.
+  const MUTED = '#596463' // the muted neutral (the mock's chartVar answers the fallback)
+  const SECONDARY = '#46514f'
+  /** the raw key's separator: the deeper levels' values joined by it (`seriesKey` in the builder) */
+  const NUL = '\u0000'
+  type Counts = NonNullable<CountsBarData['buckets'][number]['counts']>
+  const counts = (passed: number, failed: number): Counts => ({ passed, failed, broken: 0, skipped: 0, unknown: 0, total: passed + failed, flaky: 0 })
+  /** P1, first order — the finding's own numbers: the platform reading "no value" at level 1 (one failed run) beside the reserved group (nine), the verdict the series */
+  const FIRST: CountsBarData = {
+    source: 'runs',
+    groupBy: 'PLATFORM,verdict',
+    buckets: [
+      { key: 'no value · failed', parts: ['no value', 'failed'], testRuns: 1, counts: counts(0, 1) },
+      { key: 'linux · passed', parts: ['linux', 'passed'], testRuns: 4, counts: counts(4, 0) },
+      { key: ' · failed', parts: ['', 'failed'], testRuns: 9, counts: counts(0, 9) },
+    ],
+  }
+  /** P2, middle order — the finding's own numbers: the env reading "no value" at level 2 (one run) beside the reserved group (four), under the one lifecycle band */
+  const MIDDLE: CountsBarData = {
+    source: 'runs',
+    groupBy: 'lifecycle,env',
+    buckets: [
+      { key: 'new · no value', parts: ['new', 'no value'], testRuns: 1, counts: counts(0, 1) },
+      { key: 'new · ', parts: ['new', ''], testRuns: 4, counts: counts(0, 4) },
+    ],
+  }
+  /** P3, the flat triple — R3's leg (the no value bucket block above), kept whole there, run under each theme here */
+  const FLAT_TRIPLE: CountsBarData = { source: 'runs', groupBy: 'PLATFORM', buckets: [{ key: 'no value', testRuns: 5 }, { key: 'linux', testRuns: 4 }, { key: '', testRuns: 6 }] }
+  /** P4's legend leg, the finding's own middle order at three levels: the suite reading "no value" at level 2 (one failed run) beside the reserved group (four), the verdict the series' last part (the series are the DEEPER path: two same-printing series need the reserved key below level 1) */
+  const SUITE_MIDDLE: CountsBarData = {
+    source: 'runs',
+    groupBy: 'lifecycle,label.suite,verdict',
+    buckets: [
+      { key: 'new · no value · failed', parts: ['new', 'no value', 'failed'], testRuns: 1, counts: counts(0, 1) },
+      { key: 'new ·  · failed', parts: ['new', '', 'failed'], testRuns: 4, counts: counts(0, 4) },
+    ],
+  }
+  /** P4's heading leg, on the finding's own grouping (`label.suite` at level 1, the verdict the series): the reserved column beside a VALUED one — the print's leg alone (a genuine "no value" beside it is P1's own case: the printed key restored at the column key would merge the two and redden this leg for that reason, where design 5 keeps it green) */
+  const HEADING: CountsBarData = {
+    source: 'runs',
+    groupBy: 'label.suite,verdict',
+    buckets: [
+      { key: 'linux · failed', parts: ['linux', 'failed'], testRuns: 4, counts: counts(0, 4) },
+      { key: ' · failed', parts: ['', 'failed'], testRuns: 9, counts: counts(0, 9) },
+    ],
+  }
+  /** P4's forced-legend leg: ONE deeper path under three levels (at one series renderPlot has no natural block) */
+  const ONE_PATH: CountsBarData = { source: 'runs', groupBy: 'lifecycle,env,owner', buckets: [{ key: 'new · prod · alice', parts: ['new', 'prod', 'alice'], testRuns: 3 }] }
+
+  // ── the readers: a cartesian counts option, as the pins read it ──
+  type Cell = { value: number; itemStyle?: { color?: string } }
+  type Series = { id?: string; name?: string; itemStyle?: { color?: unknown }; data?: unknown[] }
+  type Legend = { type?: string; data?: ({ name: string } | string)[]; formatter?: (name: string) => string }
+  type Axis = { data?: string[]; axisLabel?: { color?: (v: unknown, i: number) => string } }
+  type Opt = { xAxis?: unknown; yAxis?: unknown; series: Series[]; legend?: Legend; tooltip?: { formatter?: (p: unknown) => string } }
+  /** the builders answer the loose record: the pins' typed view */
+  const of = (o: unknown) => o as Opt
+  const FORMS = ['bars', 'horizontal-bars'] as const
+  /** the category axis, whichever side it sits on (the counts bar nests no band axis: the plain leaf axis) */
+  const axisOf = (o: Opt, form: (typeof FORMS)[number]): Axis => (o[form === 'horizontal-bars' ? 'yAxis' : 'xAxis']) as Axis
+  const value = (d: unknown): number => (typeof d === 'number' ? d : ((d as Cell | undefined)?.value ?? 0))
+  /** a cell's own colour, else its series' (what the bar paints) */
+  const painted = (s: Series, x: number): unknown => (typeof s.data?.[x] === 'object' && s.data?.[x] ? (s.data[x] as Cell).itemStyle?.color : undefined) ?? s.itemStyle?.color
+  const legendNames = (l: Legend | undefined): string[] => (l?.data ?? []).map((d) => (typeof d === 'string' ? d : d.name))
+  const printed = (l: Legend | undefined): string[] => legendNames(l).map((n) => l?.formatter?.(n) ?? '')
+
+  for (const scheme of ['light', 'dark'] as const) {
+    const tall = { scheme, heightPx: 400 } // above the tile budget: the natural legend renders
+
+    it(`P1, first order — three columns printing ['no value', 'linux', 'no value'] and the cells 1 and 9, never one column of 10 (${scheme}; bars and horizontal bars)`, () => {
+      for (const form of FORMS) {
+        const o = of(countsBarOption(FIRST, { ...tall, form }))
+        const what = `${scheme} ${form}`
+        expect(axisOf(o, form).data, `${what}: the columns print, duplicates kept, the genuine first and the reserved last`).toEqual(['no value', 'linux', 'no value'])
+        const failed = o.series.find((s) => s.name === 'failed')
+        const passed = o.series.find((s) => s.name === 'passed')
+        expect(failed?.data?.map(value), `${what}: the failed series' cells, 1 and 9 apart`).toEqual([1, 0, 9])
+        expect(passed?.data?.map(value), `${what}: the passed series' cells`).toEqual([0, 4, 0])
+      }
+    })
+
+    it(`P1, first order — the genuine column's mark in the verdict's status hue and its label unmuted (${scheme}; bars and horizontal bars)`, async () => {
+      const { CHART_STATUS_PALETTE } = await import('@/styles/statusPalette')
+      const pal = CHART_STATUS_PALETTE[scheme]
+      for (const form of FORMS) {
+        const o = of(countsBarOption(FIRST, { ...tall, form }))
+        const what = `${scheme} ${form}`
+        expect(axisOf(o, form).axisLabel?.color?.('no value', 0), `${what}: the genuine column's label unmuted`).toBe(SECONDARY)
+        expect(painted(o.series.find((s) => s.name === 'failed')!, 0), `${what}: the genuine failed mark in failed's hue`).toBe(pal.failed)
+        expect(painted(o.series.find((s) => s.name === 'passed')!, 0), `${what}: the passed series over the genuine column in passed's hue`).toBe(pal.passed)
+      }
+      // the scheme is an input: the two schemes' hues differ (dark never reads light)
+      expect(CHART_STATUS_PALETTE.light.failed).not.toBe(CHART_STATUS_PALETTE.dark.failed)
+    })
+
+    it(`P1, first order — the reserved column's mark the muted neutral and its label muted (${scheme}; bars and horizontal bars)`, () => {
+      for (const form of FORMS) {
+        const o = of(countsBarOption(FIRST, { ...tall, form }))
+        const what = `${scheme} ${form}`
+        expect(axisOf(o, form).axisLabel?.color?.('no value', 2), `${what}: the reserved column's label muted`).toBe(MUTED)
+        for (const s of o.series) expect(painted(s, 2), `${what}: ${s.name} over the reserved column`).toBe(MUTED)
+      }
+    })
+
+    it(`P2, middle order — two series printing the same label: the genuine in its ramp hue, the reserved the muted neutral; the values 1 and 4, never one series of 5 (${scheme}; bars and horizontal bars)`, async () => {
+      const { CATEGORICAL_PALETTE } = await import('@/styles/statusPalette')
+      const ramp = CATEGORICAL_PALETTE[scheme]
+      for (const form of FORMS) {
+        const o = of(countsBarOption(MIDDLE, { ...tall, form }))
+        const what = `${scheme} ${form}`
+        expect(o.series.map((s) => s.name), `${what}: two series, keyed by the RAW one-part paths`).toEqual(['no value', ''])
+        expect(o.series.map((s) => o.legend?.formatter?.(s.name ?? '')), `${what}: both printing the same label`).toEqual(['no value', 'no value'])
+        expect(o.series.map((s) => s.itemStyle?.color), `${what}: the genuine in the ramp's first hue, the reserved muted`).toEqual([ramp[0], MUTED])
+        expect(o.series.map((s) => s.data?.map(value)), `${what}: the cells apart`).toEqual([[1], [4]])
+      }
+    })
+
+    it(`P2, middle order — two distinct ids (${scheme}; bars and horizontal bars)`, () => {
+      for (const form of FORMS) {
+        const o = of(countsBarOption(MIDDLE, { ...tall, form }))
+        expect(o.series.map((s) => s.id), `${scheme} ${form}: each series' id is its raw key's`).toEqual(['s:no value', 's:'])
+      }
+    })
+
+    it(`P2, middle order — two legend entries, both printing "no value", the reserved entry's swatch the muted neutral (${scheme}; bars and horizontal bars)`, () => {
+      for (const form of FORMS) {
+        const o = of(countsBarOption(MIDDLE, { ...tall, form }))
+        const what = `${scheme} ${form}`
+        expect(legendNames(o.legend), `${what}: the data is the two raw keys`).toEqual(['no value', ''])
+        expect(printed(o.legend), `${what}: both print "no value"`).toEqual(['no value', 'no value'])
+        expect(o.series.find((s) => s.name === '')?.itemStyle?.color, `${what}: the reserved entry's series colour is its swatch`).toBe(MUTED)
+        expect(o.legend?.type, `${what}: a scroll legend (a plain one reads the reserved '' as a line break)`).toBe('scroll')
+      }
+    })
+
+    it(`P3, the flat triple — three categories, the genuine unmuted at its index, the reserved muted at its (${scheme}; R3's leg, kept whole)`, () => {
+      const o = of(countsBarOption(FLAT_TRIPLE, { scheme }))
+      const axis = axisOf(o, 'bars')
+      expect(axis.data, 'engine order kept, never forced last').toEqual(['no value', 'linux', 'no value'])
+      expect(axis.axisLabel?.color?.('no value', 0), 'the genuine value unmuted').not.toBe(MUTED)
+      expect(axis.axisLabel?.color?.('no value', 2), 'the reserved key muted').toBe(MUTED)
+      expect(painted(o.series[0]!, 0), 'the genuine mark keeps its colour').not.toBe(MUTED)
+      expect(painted(o.series[0]!, 2), 'the reserved mark mutes').toBe(MUTED)
+    })
+
+    it(`P4, three levels — the legend: its data the two raw deeper paths, its formatter printing both "no value · failed", the reserved entry's series the muted neutral (${scheme}; bars and horizontal bars)`, async () => {
+      const { CHART_STATUS_PALETTE } = await import('@/styles/statusPalette')
+      const pal = CHART_STATUS_PALETTE[scheme]
+      const genuine = ['no value', 'failed'].join(NUL)
+      const reserved = ['', 'failed'].join(NUL)
+      for (const form of FORMS) {
+        const o = of(countsBarOption(SUITE_MIDDLE, { ...tall, form }))
+        const what = `${scheme} ${form}`
+        expect(legendNames(o.legend), `${what}: the data is the two raw deeper paths`).toEqual([genuine, reserved])
+        expect(printed(o.legend), `${what}: both print the same label`).toEqual(['no value · failed', 'no value · failed'])
+        expect(o.series.map((s) => s.itemStyle?.color), `${what}: the genuine series in the verdict's hue, the reserved muted`).toEqual([pal.failed, MUTED])
+        expect(legendNames(o.legend), `${what}: each entry names its series (the engine binds an entry by name)`).toEqual(o.series.map((s) => s.name))
+      }
+    })
+
+    it(`P4, three levels — AS THE ENGINE DRAWS IT: two legend texts, both "no value · failed" (${scheme})`, () => {
+      // design 4, fact one: the vendored legend removes a duplicate NAME, so two
+      // series printing one label are ONE entry whatever their ids — the pin
+      // above reads the option; this reads the canvas through the SSR harness
+      // (the axis-mark pins', defined above). Before the fix the two merged
+      // into ONE series, and a single-series plot wears no legend: nothing drawn
+      const d = draw(countsBarOption(SUITE_MIDDLE, tall), 480, 240)
+      const texts = d.drawn.filter((e) => e.type === 'tspan' && e.text).map((e) => e.text)
+      expect(texts.filter((t) => t === 'no value · failed'), `${scheme}: two entries, each printing the label`).toHaveLength(2)
+    })
+
+    it(`P4, three levels — the tooltip's lines print the raw names through the same print (${scheme}; bars and horizontal bars)`, () => {
+      for (const form of FORMS) {
+        const o = of(countsBarOption(SUITE_MIDDLE, { ...tall, form }))
+        const what = `${scheme} ${form}`
+        // the axis trigger's params as the engine builds them: the raw series names
+        const params = o.series.map((s, i) => ({ seriesName: s.name, value: value(s.data?.[0]), marker: `{m${i}|}`, axisValueLabel: 'new' }))
+        expect(o.tooltip?.formatter?.(params), `${what}: two lines, each naming its series in print`).toBe('new\n{m0|}no value · failed: 1 test run\n{m1|}no value · failed: 4 test runs')
+      }
+    })
+
+    it(`P4, first order — the heading: the axis data reads "no value" at the reserved column, never the raw key, and the tooltip heads with that datum (${scheme}; bars and horizontal bars)`, () => {
+      for (const form of FORMS) {
+        const o = of(countsBarOption(HEADING, { ...tall, form }))
+        const what = `${scheme} ${form}`
+        const axis = axisOf(o, form)
+        expect(axis.data, `${what}: the columns print, the reserved last`).toEqual(['linux', 'no value'])
+        expect(axis.data?.[1], `${what}: the reserved column's datum prints`).toBe('no value')
+        expect(axis.data, `${what}: no raw key on the axis (design 4, fact two: the tooltip's heading is the scale's own datum)`).not.toContain('')
+        // the axis trigger as the engine builds it: the heading is the datum at the ordinal
+        const datum = axis.data?.[1]
+        const params = o.series.map((s, i) => ({ seriesName: s.name, value: value(s.data?.[1]), marker: `{m${i}|}`, axisValueLabel: datum }))
+        expect(o.tooltip?.formatter?.(params), `${what}: the heading reads "no value"`).toMatch(/^no value\n/)
+      }
+    })
+
+    it(`P4 — the forced legend at one series is the counts block renderPlot composes: its data the raw name, its formatter printing "prod · alice"; the flat counts bar's forced legend prints "test runs" (${scheme})`, () => {
+      const o = of(countsBarOption(ONE_PATH, { scheme, display: { legend: 'show' } }))
+      expect(legendNames(o.legend), `${scheme}: the data is the series' raw key`).toEqual([['prod', 'alice'].join(NUL)])
+      expect(printed(o.legend), `${scheme}: printed, never the key`).toEqual(['prod · alice'])
+      expect(o.legend?.type, `${scheme}: a scroll legend, the pie's shape (a plain one reads a raw '' as a line break)`).toBe('scroll')
+      expect(legendNames(o.legend), `${scheme}: the entry names its series`).toEqual(o.series.map((s) => s.name))
+      // the flat counts bar's forced legend, as today
+      const flat = of(countsBarOption({ source: 'runs', groupBy: 'PLATFORM', buckets: [{ key: 'linux', testRuns: 5 }] }, { scheme, display: { legend: 'show' } }))
+      expect(printed(flat.legend), `${scheme}: the flat counts bar's forced legend prints "test runs"`).toEqual(['test runs'])
+    })
+  }
 })
