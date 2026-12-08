@@ -14977,3 +14977,29 @@ the label-leaf fix-forward, the grouping-control fix-forward. OWED AT
 and the a11y bundle's reviews, the two fix-forwards' remaining gates, then
 the four landings in order (C2; the a11y bundle after it; the two
 fix-forwards as their gates pass).
+
+## Beat ($(date +%H:%M) by the clock, 2026-12-08): the fallback provider timed out on all four lanes; every lane re-sent (03:09)
+
+SINCE THE LAST BEAT (02:07): NO LANDING. BETWEEN 02:1x AND 03:0x ALL FOUR
+LANES ERRODED ON THE PROVIDER, not on a quota: C2's takeover (flash): a
+connection error; the a11y takeover (flash), the hash-by-runs code review
+(GLM-5.4) and the grouping-control spec (GLM-5.4): \"Request timed out\";
+z.ai's site answered (301): an overload or an API outage of the moment.
+THE BOX: load 0.1 (idle), the demo 200, the inhibitor held; the tree
+clean but the spec in draft (renamed to
+`fix-grouping-control-and-defect-head`: valid, 329 lines: its proposal
+still the narrow one: the widening not begun); pushed. WHAT THE DEAD
+LANES LEFT: C2's clone THIRTEEN uncommitted files (the popover prop, its
+unit pin, the chapter, the zone row, the spec's ruling, I3's trigger, O3's
+donut fix with its spec, two journeys, the capture script: the takeover
+had progressed from ten); the a11y clone THREE uncommitted (the skill
+line; the P16 cell's probe in progress; the tooltip cell created;
+`TestRunReportView.vue` reverted to HEAD by the takeover); the dead a11y
+lane's server on 8890 (cwd its clone) stopped by the master. THE FOUR
+ARCHIVED AND RE-SENT on the same profiles (the provider may have
+recovered: if they time out again the work waits for Claude's window at
+06:20, the wake `claude-resume-0623` set): each lane told to COMMIT
+EARLY AND OFTEN (a finished finding or section is a commit: a lane that
+dies must leave its work committed). FOUR LANES. In flight (four, the
+cap): C2, fix-a11y-leftovers, fix-label-leaf-hash-by-runs,
+fix-grouping-control-and-defect-head.
