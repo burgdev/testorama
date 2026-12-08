@@ -17675,3 +17675,63 @@ USAGE LIMIT stands until 16:20 (Claude's five-hour limit, hit at 13:45);
 THE RESET TIME 16:20: the one-shot wake `claude-resume-1623` opens the
 batch re-confirmation of every fallback verdict at its tier. Open
 changes: one. THIRTEEN changes landed this wave.
+
+## The axis-mark implementation handed off; Claude's window open: five tier lanes opened (the change's two reviews, its spec confirmation, two landed re-confirmations) (16:29 by the clock, 2026-12-08)
+
+THE IMPLEMENTATION of `improve-stacked-bars-axis-mark` (GLM-5.4; the clone
+`~/.tmp-ci/axm-impl`, branch `axm-impl`): EIGHT COMMITS over 5098881d, tip
+`79951034`, as the bot, the tree clean; ELEVEN FILES (DESIGN.md, the
+dashboards guide, the STYLEGUIDE, `WidgetRenderer.vue`, `tvScale.ts`,
+`dashboardCharts.ts`, `statusPalette.ts`, four spec files). TASK 1.0 THE
+PROBE, FIRST (`934e77e1`): the installed zrender 6.1.0 DRAWS THE RING (a
+rich style with `borderWidth` 1.5, `borderColor` and NO `backgroundColor`:
+fill none, stroke 596463, line width 1.5; the control with
+`backgroundColor: 'transparent'` draws line width 3; the solid dot fill
+b50f21, no stroke): NOT BLOCKED. THE BUILDERS (`fa23b8f0`), the pins 1 to
+9 in four commits, the docs and the pins' types. THE PINS: 144 tests across
+the four pin files green; TWENTY-SIX MUTANTS, every one red and restored
+(the mark dropped banded and flat; the hue through `statusColor`; the
+scheme ignored; the ring solid in unknown's hue; the ring with a fill key;
+the band and leaf branches dropped; the mark pinned to the start; the word
+deciding; the mute before the status test; a second mark added; the
+swatch re-hued; a plain dot in the formatter; the block widened by the
+mark; `richSafe` dropped; the word cut past the footprint; the TV walk at
+fontSize and scaling the width). THE GATES (exit codes): 5.1 the slice of
+37 files: 703 passed and ONE PRE-EXISTING RED (`intentTokenMigration`:
+`TorMetaLine.vue` 113 and 114 `.sg-pill`: A/B proven on the base: the
+queued `fix-tor-meta-line-intent-token`); vue-tsc, vite, the build and the
+Go build 0; the token lint 0; the LAW specs 123 passed and one skip;
+openspec strict 0; the vocabulary 0; typos 2 of 2; the zones 0; the sheets
+60 afters beside the owner's 8 befores (read by eye: the dot or the ring
+on the axis, the pieces in the ramp, the swatches unchanged; the Quality
+tile in four forms, at 390 and in TV; the stripped band; the compact
+table at 390); the six `board*` cells compared green and re-taken
+BYTE-IDENTICAL; `just lint` 0 (the web lint's one error the pre-existing
+`TorPopover.vue` ParentNode: the queued micro). THE IMPLEMENTER's DECISIONS
+AND RETURNS (not side-fixed; the tiers rule): (3) the engine measures a
+label's markup as plain text (`interval: 'auto'` read the mark as a 160 px
+word and hid every other verdict label on the shipped tile): a MARKED AXIS
+TAKES `interval: 0`, recorded in `categoryAxisBlock` and pin 7; (4) a
+joined leaf whose prefix alone fills the cap: zrender cuts token by token
+from the left, so the prefix eats the cap and the mark is cleared WITH the
+verdict part (design 7's \"the mark stays\" holds for a leading mark); (5)
+a doc nit: the design's \"8-01\" and \"9-01\" print \"08-01\" and \"09-01\"
+(the pins expect the real output); (6) at a 100 to 120 px body the engine's
+own `fixMinMaxLabelShow` hides the last label (the same on the stripped
+option), pinned \"as many as the stripped option draws\"; (7) the API gives
+every run a lifecycle: the no-lifecycle band is pin 4's, not a sheet. The
+lane left its tasks unticked: the master sets the ticks at the landing.
+8885 free. THE LANE PARKED until its change lands (A7). CLAUDE's WINDOW
+OPEN at 16:20: the wake `claude-resume-1623` deleted (its program opened
+here). OPENED (five, `bypassPermissions`): sonnet: the CODE REVIEW of
+79951034 (the decisions 3 to 6 to rule; A9; six mutants; port 8886); opus:
+the UI REVIEW of 79951034 (the axis at two and three levels, the band
+words, the leaves, the compact table, the legends; NARROW tiles with every
+tick shown; the long-prefix truncation; TV; port 8887); opus: the SPEC
+CONFIRMATION (the fallback gate's two rounds and the master's folds; the
+implementer's findings 3 to 6 ruled with exact text); sonnet: the LANDED
+CODE re-confirmation of the grouping-control fix-forward (the fallback's
+spot check against the landed tree); opus: the LANDED UI and SPEC
+re-confirmation of the grouping-control (the flash record's six checks on
+the landed tree; the master's re-cut block; port 8889). FIVE LANES
+RUNNING, one parked. IN FLIGHT (one): the axis-mark change.
