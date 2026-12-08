@@ -19696,3 +19696,80 @@ the tooltip; the chart-status law at three levels; the cells; the glance;
 axe). RUNNING (four, all GLM): those two; the live label's
 implementation; the seed scripts' implementation. IN FLIGHT (three, all
 in implementation or review).
+
+## The live label fix IMPLEMENTED on the fallback; its two reviews opened; two queue items found (00:00 by the clock, 2026-12-08)
+
+THE IMPLEMENTATION of `fix-live-label-contrast` (GLM-5.4; the clone
+`~/.tmp-ci/live-impl`, branch `live-impl`): SEVEN COMMITS over 4b49b0d2,
+tip `fcb46beb`, as the bot, the tree clean: `2ece035e` the pins P1 and P2
+red on the tip by measurement; `63ceaa44` THE THREE DECLARATIONS (the
+head's `.rp-live`, the switcher's `.rs-live`, the card's `.livetag` on
+`--color-intent-primary-text`) with each rule's comment; `c56b8086` the
+`report-live` key view and its two baselines; `a46620dd` the known list's
+card-pill entry deleted with its cause; `d7a86f7e` two needless escapes
+dropped from pin titles; `a963c601` tasks 5.1 and 5.2; `fcb46beb` the pin
+header's measured size. NINE FILES (the three views, `statusContrast.spec.ts`,
+`keyViews.vis.ts`, its two new baselines, `a11y-known.json`, the tasks).
+RED ON THE TIP: 6 failed and 54 passed (P1 by measurement: light 2.09,
+2.10 and 2.00 with dark 7.45, 6.76 and 8.21 green in the same message;
+P2 (a) red on the three rules; P2 (b) red on the three color
+declarations); GREEN after: 60 passed. THE SIX PAIRS (the gate's math):
+the head on the raised background: light 2.09 to 8.28, dark 7.45; the
+switcher on the overlay: 2.10 to 8.32, dark 6.76; the card on the primary
+background: 2.00 to 7.91, dark 8.21. THE MUTANTS, each restored
+(checksums identical): each site's token back (4 red by measurement);
+a literal (4 red); a surface to color-mix (3 red: unmeasurable); a new
+rule (1 red: P2 b); two extras (a surface moved to a clearing pair
+stays green; one under AA reds). THE PAIRS AND THE CELL: before and after
+on the same live testrun, both themes, 1440 and 390: before rgb(39,202,133)
+on every word; after light rgb(3,86,92), dark rgb(39,202,133); all eight
+dark pairs pixel-equal; the light differences confined to the words'
+boxes; the heights identical; the visual suite on clean seeds: pass one
+36 passed (only the two new cells, for want of a baseline, and the perf
+probe red), pass three on a second seed 38 passed; no committed baseline
+moved; the a11y gate 12 of 12. THE GATES: vue-tsc, vite and the Go build
+0; the touched families 51 spec files by file: 49 green and 2 red
+PRE-EXISTING (proved on the tip 4b49b0d2 in a detached worktree:
+`intentTokenMigration` and `mobileReportCompact`: `.rl-quick` lacks
+`scroll-snap-type`: NEW since the popover fix's landing: QUEUED as
+`fix-rl-quick-snap-spec`); the token lint, the vocabulary, the quarantine,
+the layout, the skill links, typos, valid strict all 0; the whole-web
+eslint 1 (the pre-existing ParentNode: M-h); lint 0 (the first attempt
+refused by golangci-lint's parallel lock while another lane linted).
+RETURNED, NOT SIDE-FIXED: (1) TASK 3.3's ORACLE NOT MET, BY MEASUREMENT:
+with the head's word back on the pulse colour built into the binary the
+`report-live (light)` cell STAYS GREEN (18 of 18): the comparator sees 83
+px = 0.0064 per cent, fifteen times under the suite's 0.1 per cent (1,296
+px); the seed noise on the fix is 44 px (the meta mask box's edge), so a
+per-cell threshold would sit at half the noise: THE CELL CANNOT SEE THE
+DEFECT: the law rests on P1's measurement: for the reviews to rule a
+correcting fold; (2) ERRATUM: the two siblings compute at 13 px (the xs
+size at the root), only the head's word at 12: no effect on the ruling;
+(3) ON A LIVE REPORT the opened switcher's only live row is the ACTIVE
+row (its scope the current ref, the cursor parked on the current run):
+THE PAIR A USER SEES FIRST IS THE ROUTED ONE (6.52 light; 3.91 dark); the
+plain-overlay pair shows only with the scope widened: relevant to the
+routing's priority: for the reviews; (4) the two pre-existing spec reds
+(above); (5) the perf probe red 3 of 3 on the fix AND on the tip's
+declarations (A/B): the ledger's load class; the governor reads powersave
+(A3: the owner's); (6) the eslint error (M-h); (7) A NEW QUEUE ITEM: AT
+390 THE RUN SWITCHER's POPOVER OPENS PAST THE LEFT EDGE (the live word at
+x = minus 24): pre-existing geometry of the popover family:
+`fix-run-switcher-popover-390`; (8) task 2.4 unticked (`dev check`'s heavy
+legs: the quiet window's). THE LANE's DECISIONS WHERE THE SPEC WAS SILENT:
+the walk's chain puts tokens.css first (no name overlap with brand.css,
+measured); rules read from style blocks with comments blanked;
+`liveRunId` throws a named error on a stale seed; the pairs server alone
+carried a 24-hour heartbeat timeout so one live testrun survived the
+binary swap; the seeds in a private mount namespace. TWO SLIPS OF THE
+LANE, neither in a commit (a mutant runner truncating a view in the
+working tree: restored, checksums verified; the perf A/B's trap restoring
+from the wrong directory: restored by hand): noted. 8899 free. THE LANE
+PARKED until its change lands. OPENED, IN PARALLEL ON fcb46beb (A10; the
+fallback, PRE-REVIEW; the tiers at 02:20): GLM-5.4: the CODE REVIEW (the
+eight returns ruled; four mutants); flash: the UI REVIEW (port 8904: the
+three sites in both themes at 1440 and 390; what a user sees first on a
+live report; the new baselines; the glance; axe; the 390 popover's left
+edge recorded for the queue). RUNNING (five, all GLM): those two; the
+counts bar's two reviews; the seed scripts' implementation. IN FLIGHT
+(three).
