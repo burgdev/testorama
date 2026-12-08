@@ -1,0 +1,190 @@
+# design-system Specification (delta)
+
+## MODIFIED Requirements
+
+### Requirement: Grouping levels are one primitive
+
+Every surface that groups its rows by a dimension SHALL render its
+grouping through ONE `TorGroupLevels` primitive placed in its
+`TorFilterBar` quick slot (the board's filter bar, the Test runs list,
+the Defects registry and the Cases list): the "Group by" label, one chip per level
+(at most three, or the surface's ceiling) joined by a muted `›`, an
+add-level button (at three levels it opens the gallery and the star
+alone, no dimension), and a remove button beside every chip's pick
+button as its sibling (never nested). Each chip SHALL re-pick its own
+level through `TorGroupByPicker`, whose row SHALL keep its name whole
+where the row is narrow (its note and key yield before the name). A
+chip's picker SHALL list dimensions
+only (its "No grouping" row removes the level); the add-level picker
+alone SHALL carry the gallery and the star, and a gallery pick SHALL
+replace the whole level list. The add-level picker's "No grouping" row
+SHALL clear every level (the control reads "Group by: None"), and the
+picked state of its rows SHALL read the active grouping: the none row
+picked at zero levels alone, a gallery row picked when its grouping
+equals the whole level list. The chips SHALL wear the filter geometry
+(`--tor-filter-token-h` 24, radius 6) and the starred quick chips
+`--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and
+Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under
+a coarse pointer the pick, remove and add-level buttons SHALL wear the
+shared `.tor-hit` extension and stand in boxes of at least 44 by 44 px
+on EVERY host, by the primitive's own rule (never a host's copy): the
+44px coarse floor. The URL state
+SHALL stay `?group_by=` with the levels comma-joined in order, or the
+surface's own law where it has one. At zero levels the control SHALL
+read "Group by: None" in the anatomy's copy law, its accessible name
+alike. A surface whose dimensions are not run dimensions SHALL pass
+them as the primitive's `groups` (a `PickerGroup[]`) and MAY pass its
+ceiling as `maxLevels` (openspec unify-defects-runs-look, Q2, RULED by the owner's word of 2026-12-07); on a host vocabulary the control SHALL read no run
+registry: its pickers SHALL list the host's dimensions and "No grouping"
+alone (no Favorites, Recent or Templates), the add button SHALL render
+only under the ceiling, no grouping preset SHALL be fetched and no
+Recent value SHALL be written. Under `compact` on a host vocabulary
+the control SHALL keep its None chip and drop the add button's word
+alone (the Defects pane at 360px reads "Group by: None" with its add
+glyph at zero levels); Test runs' and the dashboards' compact form is
+unchanged (openspec unify-defects-runs-look).
+A chip's re-pick SHALL return the focus to the re-picked chip's pick
+button once the levels change (after its "No grouping" row removes the
+level, to the chip before it or else the add-level button). The remove
+button SHALL return the focus the same way: to the chip now at the
+removed slot, else the chip before it, else the add-level button. An add
+that reaches a host vocabulary's ceiling (its add button leaves) SHALL
+return the focus to the new chip's pick button. The control SHALL arm each
+return only when the write changes the levels, and SHALL disarm it once
+it fires.
+
+#### Scenario: Adding a second level
+
+- **WHEN** the viewer presses the add-level button and picks `env.os`
+  while the grouping is `verdict`
+
+- **THEN** the chips read `verdict › env.os`, the URL carries
+  `group_by=verdict,env.os`, and every grouped surface re-buckets
+
+#### Scenario: A repeated dimension moves
+
+- **WHEN** the viewer adds `verdict` as a level while `verdict` is
+  already level 1
+
+- **THEN** `verdict` moves to the new position and appears once
+
+#### Scenario: A chip re-picks its own level
+
+- **WHEN** the viewer picks `lifecycle` on the chip of level 1 while
+  the grouping is `verdict › env.os`
+
+- **THEN** the chips read `lifecycle › env.os`: the slot is replaced
+  and the count unchanged, at one, two and three levels alike; a
+  dimension already at another level moves instead
+
+#### Scenario: The fourth level is not offered
+
+- **WHEN** three levels are set on the Test runs list
+
+- **THEN** the add-level button, labelled "Grouping gallery", opens the
+  gallery and the star with no dimension row, and the three-level list
+  can be starred
+
+#### Scenario: The levels reorder by keyboard
+
+- **WHEN** the grouping is `verdict,env.os`, focus sits on the second
+  chip and the viewer presses Alt+Left
+
+- **THEN** the chips read `env.os › verdict` and the URL carries
+  `group_by=env.os,verdict`
+
+#### Scenario: Clearing in one click
+
+- **WHEN** the viewer presses the remove button of the only level's
+  chip on the Test runs list
+
+- **THEN** the control reads "Group by: None" (the anatomy's copy law)
+  and the URL carries no `group_by`
+
+#### Scenario: The add picker's "No grouping" clears every level
+
+- **WHEN** the grouping is `verdict › PLATFORM` and the viewer opens the
+  add-level picker and picks "No grouping, One flat list, no groups"
+
+- **THEN** the control emits no levels, the chips read "Group by:
+  None", and the URL carries no `group_by` (or an empty one where the
+  surface's write law says so)
+
+#### Scenario: The add picker's rows read the active grouping
+
+- **WHEN** the grouping is `verdict › PLATFORM` and the viewer opens
+  the add-level picker
+
+- **THEN** "No grouping" does not read picked, and a Favorites or Recent
+  row whose grouping is `verdict,PLATFORM` does; at zero levels "No
+  grouping" reads picked
+
+#### Scenario: A host vocabulary
+
+- **WHEN** Defects passes Status, Category and Test case as `groups`
+  and the viewer opens its add picker
+
+- **THEN** the picker lists the three dimensions and "No grouping"
+  alone, no Favorites, Recent or Templates section renders, and no
+  preset request or Recent write happens
+
+#### Scenario: A surface's ceiling
+
+- **WHEN** Cases passes Package as `groups` with `maxLevels` of one
+
+- **THEN** the control reads "Group by: None" flat and "Group by:
+  Package" in the tree, and no add button renders at one level
+
+#### Scenario: The compact tier on a host vocabulary
+
+- **WHEN** Defects renders its Group by control under `compact` at
+  zero levels
+
+- **THEN** it reads "Group by: None" with its add glyph and no add
+  word, and at one level the level's chip with its remove button
+
+#### Scenario: A re-pick of the same level arms no focus return
+
+- **WHEN** the viewer picks `verdict` on the chip of level 1 while
+  the grouping is `verdict`, moves the focus to another control, and the
+  host then changes the grouping to `lifecycle › env.os` without the
+  control (a Back navigation)
+
+- **THEN** the focus stays on that other control: no chip and no
+  add-level button takes it, where a re-pick that changes the levels
+  still returns it to the re-picked chip's pick button
+
+#### Scenario: The 44 px floor on every host
+
+- **WHEN** Cases renders flat at 390 with touch, and the viewer taps
+  the edges of a centred 44 px square on its add button, then (after
+  the add) on its chip's pick and remove buttons; Test runs under one
+  level and the registry under one level alike
+
+- **THEN** every tap lands on that control: each measures 44 by 44 on
+  all three hosts, where the primitive's coarse block emptied reds all
+  three (the registry's copy is gone)
+
+#### Scenario: The remove button returns the focus
+
+- **WHEN** the viewer presses the remove button of level 1 while the
+  grouping is `verdict › env.os`
+
+- **THEN** the focus lands on the pick button of the chip now at level
+  1 (`env.os`); at one level, on the add-level button; never on the
+  body
+
+#### Scenario: An add at a host's ceiling returns the focus
+
+- **WHEN** Cases reads "Group by: None" and the viewer picks Package
+  from the add picker (the registry's third level alike)
+
+- **THEN** the focus lands on the new chip's pick button, the add
+  button being gone; never on the body
+
+#### Scenario: The narrow picker keeps the row's name
+
+- **WHEN** the add-level picker opens at 390 on Test runs
+
+- **THEN** "No grouping" reads whole and its note yields (clipped with
+  an ellipsis), never "N…"
