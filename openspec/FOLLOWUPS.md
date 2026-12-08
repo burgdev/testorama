@@ -17184,3 +17184,38 @@ the floors 8 of 8; the served page the dist's; TWO MUTANTS red and restored
 THE LANE ARCHIVED (its verdict ledgered). OWED for the bundle: the opus UI
 spot check (RUNNING); then the landing. RUNNING: that lane, the
 grouping-control's rebase, the axis-mark spec lane.
+
+## The grouping-control fix-forward rebased onto C2's archive: tip be120e3d; it waits for the bundle's landing (13:22 by the clock, 2026-12-08)
+
+THE REBASE (GLM-5.4; the clone `~/.tmp-ci/gcd-impl`): onto 6104e0b2 (C2's
+archive): the rebased tip `be120e3d`, THIRTEEN commits, each with a
+numstat identical to its original (`16-commit-pairing.txt`), as the bot;
+the pre-rebase tip c0af4219 in the reflog and `PRE_REBASE_TIP.txt`. THREE
+CONFLICTS, all by the rule (records under `~/.tmp-ci/gcd-rebase-logs/`
+with the marked hunk, the three sides and the diffs against both):
+(1) `tests/journey/dashboards.e2e.ts`, append on append: C2's landed
+file WHOLE (633 lines) then this change's block VERBATIM (124 lines): 757
+lines, no markers, no duplicate names, C2's import only; the journey ran
+10 of 10 (C2's 8, this change's 2); (2) the change's `tasks.md`: the
+worktree's side (byte-identical): the commit ticked only that file and
+became empty: DROPPED: ITS 22 TICKS ARE NOT CARRIED: THE LANDING SETS THEM;
+(3) the change's `design.md` and `spec.md`: the worktree's side (the H1
+sentence already there by the master's fold 29d26db3): DROPPED as empty.
+AUTO-MERGED without markers: `web/STYLEGUIDE.md` (both passages),
+`tests/torGroupLevels.spec.ts` (C2's re-cased assertions and this change's
+describes), `TorGroupByPicker.vue` (C2's `isRegistryGroup`,
+`bottom-start` and `shift-into-view`; this change's F7 rules last in the
+style block); no resurrection of C2's change directory (the archive in
+place). THE GATES on be120e3d: the hand build 0, vue-tsc 0, the spec files
+by file 0 (`defectsFactsFx` 13, `defectsHeaderFx` 29, `defectsLook` 34,
+`torGroupLevels` 40, `torGroupByPicker` 5, `runsFilterBar` 11,
+`designSystemLaw` 100 and one skip, ...), the journeys on 8846 on a clean
+seed with the identity match (`ds-defects-floors` 14: the H1 ring pin's
+fourteen), the token lint 0, lint 0; 18 files against 6104e0b2 (1,338
+insertions, 100 deletions: web only, numerically the original change's
+web diff); 8846 free. THE MASTER's ORDER: the a11y bundle and this change
+SHARE TWO FILES (`DefectHeader.vue`, `web/STYLEGUIDE.md`): a second
+rebase follows the bundle's landing, and the tier spot checks of this
+change's rebased tip (sonnet code, opus UI: the resolutions and the
+interplay) run ONCE, after that rebase. THE LANE ARCHIVED. RUNNING (two):
+the bundle's opus UI spot check, the axis-mark spec lane.
