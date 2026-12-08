@@ -1,4 +1,4 @@
-# Fix the chart's fills after a hover and a form switch: reduced motion reaches the chart's hover states
+# Fix the chart's fills after a hover and a form switch: under reduced motion the hover states are instant and the morph is off
 
 ## Why
 
@@ -42,12 +42,24 @@ to 3; laid before the spec review, since it moves the ruled fix):
   CURES: the chart's state transitions instant under reduced motion, from
   the one motion block every chart mount already spreads (`chartAnim()`)
   — the bar then keeps its own hex fill on its element and the morph has
-  nothing to carry. The alternative (no universal transition into the
-  entered form) cures too and is set aside: it drops the designed morph.
+  nothing to carry.
+- **The trigger is wider, and a second path needs no hover (the spec
+  pre-review's F1 and F2, probed on the real builder).** The universal
+  transition runs on EVERY update of a series that carries the flag — a
+  form switch, and a data update that reaches the same element (an
+  interval refresh, `boardRefresh.ts`). And with no hover at all, a datum
+  whose fill CHANGES on an update — a series appearing or moving in an
+  index-keyed ramp (`countsModel`'s `pal[i % pal.length]`) — goes through
+  the same zero-span colour track and writes the same unparseable fill;
+  the state entry does not reach it. THE SECOND GUARD, the owner's ruling
+  at the fix round: the house builders set no `universalTransition` at a
+  zero update duration — it cures both paths and drops no visible morph
+  under reduced motion (the morph there is already instant; design 4).
 
 This is the fix-forward on C2 (`improve-dashboards-2`, archived
 `2026-12-08-improve-dashboards-2`): one entry in the shared motion block,
-the pin the gates lacked, one visual cell, one doc line.
+one guard at the builder's four sites, the pins the gates lacked, one
+visual cell, one doc line.
 
 ## What Changes
 
@@ -58,21 +70,32 @@ the pin the gates lacked, one visual cell, one doc line.
   already are. Every mount of the house builders already spreads the block
   (the dashboards' `ANIM`, `metricCharts`, `RunOverviewView`, `MetricPlot`);
   at the default motion nothing changes (design 4).
+- **No morph at a zero update duration.** The four sites in
+  `lib/dashboardCharts.ts` that set `universalTransition` on a series
+  (`renderPlot`, the two pie builders, `metricLineOption`) set it from the
+  same motion probe (`MOTION.update > 0`): false under reduced motion,
+  true at the default motion. The engine then forms no transition batch
+  and never calls the unguarded `animateElementStyles`: a data update with
+  an index-keyed hue shift keeps every fill valid with no hover at all,
+  and the hover's path is cured a second time (design 4).
 - **The defect has its pin.** A unit pin mounts the vendored ECharts in
-  its server-side mode with a verdict counts bar's two forms from
-  `countsBarOption`, highlights a datum, downplays it and switches as a
-  form switch lands (by a plain merge; the defect holds under every merge
-  plan, design 2), under reduced motion: the datum's element keeps its own
-  hue as its fill. The block itself is pinned in `chartAnim()` (design 5).
+  its server-side mode with a verdict counts bar's forms from
+  `countsBarOption`, under reduced motion, in three cases: a hover, then a
+  switch as a form switch lands it (by a plain merge; the defect holds
+  under every merge plan, design 2); a hover, then a data update; and a
+  hue shift with no hover — every element read keeps a fill that parses
+  and equals its hue. The block and the builders' flag are pinned too
+  (design 5).
 - **The visual cell.** `dashboardsHoverAfterSwitch.vis.ts`, beside
   `dashboardsTooltip.vis.ts`: the finding's sequence on a board, both
   themes, under reduced motion (the suite's `prepareView` already emulates
   it), each row's fill counted by its scheme's entry (design 6).
 - **One doc line.** `DESIGN.md`'s "Motion and status" bullet: the chart's
-  hover states are instant under reduced motion too (design 7).
-- **No token, wire, grammar, migration, host-markup or builder change.**
-  `renderPlot`, `SERIES_EMPHASIS` and `WidgetRenderer.vue` are untouched.
-  Not breaking.
+  hover states are instant under reduced motion too, and the form switch's
+  morph does not run there (design 7).
+- **No token, wire, grammar, migration or host-markup change.** The
+  builders change at the one flag's four sites and nowhere else;
+  `SERIES_EMPHASIS` and `WidgetRenderer.vue` are untouched. Not breaking.
 
 ## Capabilities
 
@@ -84,44 +107,53 @@ the pin the gates lacked, one visual cell, one doc line.
 
 - `web-ui-dashboards`: MODIFIED requirement "Every chart widget offers its
   family's forms" (the main spec's block at `bbdbd226` byte-exact plus
-  three scenarios: "A hover after a switch" — the widget paints as one
-  created in the picked form paints, in either theme, under reduced motion
-  and at the default motion; the unit pin on the engine itself, with the
-  mutant that reds it; the visual cell, red on the tree before this
-  change). MODIFIED, not ADDED: the switch's own requirement is the home
-  (the master's ruling).
+  four scenarios: "A hover after a switch" — after a switch or a data
+  update, the widget paints as one created in the picked form paints, in
+  either theme, under reduced motion and at the default motion; the unit
+  pin on the engine itself, with the mutant that reds it; the visual cell,
+  red on the tree before this change; a data update under reduced motion
+  with an index-keyed hue shift keeps every fill valid, with no hover).
+  MODIFIED, not ADDED: the switch's own requirement is the home (the
+  master's ruling).
 - `design-system`: MODIFIED requirement "The chart form switch pattern"
   (the main spec's block at `bbdbd226` byte-exact plus one paragraph and
-  one scenario: THE SWITCH PAINTS AS A BORN FORM — no trace of an earlier
-  hover in the widget's marks, and under reduced motion the chart's state
-  transitions instant through `chartAnim()`).
+  two scenarios: THE SWITCH PAINTS AS A BORN FORM, AND SO DOES AN UPDATE —
+  no trace of an earlier hover in the widget's marks, and under reduced
+  motion the chart's state transitions instant through `chartAnim()` and
+  the house builders set no `universalTransition`).
 
 ## Impact
 
-- **Code (by symbol; four zones, design 7):** Z1 `web/src/lib/echartsCore.ts`
+- **Code (by symbol; five zones, design 7):** Z1 `web/src/lib/echartsCore.ts`
   (`chartAnim`, its return type and doc comment); Z2 `web/tests/` (the unit
   pins: `chartHoverAfterSwitch.spec.ts`, new, beside
   `dashboardCharts.spec.ts`); Z3 `web/tests/visual/dashboardsHoverAfterSwitch.vis.ts`
   (new; the suite registers a file by its presence);
-  Z4 `DESIGN.md` (the one bullet). `dashboardCharts.ts`,
-  `WidgetRenderer.vue`, `web/STYLEGUIDE.md`, the tokens and the journeys
-  untouched.
-- **Pins and mutants (design 5):** three pins; the mutants named per pin
-  (the zero state animation dropped from the block, its duration left to
-  the engine, the pin's switch planned as a plain merge).
+  Z4 `DESIGN.md` (the one bullet); Z5 `web/src/lib/dashboardCharts.ts`
+  (the four `universalTransition` sites). `WidgetRenderer.vue`,
+  `web/STYLEGUIDE.md`, the tokens and the journeys untouched.
+- **Pins and mutants (design 5, tasks 3.4):** four pins; the mutants named
+  per pin (the zero state animation dropped from the block, or left
+  outside the reduced-motion branch — P1 red; the builders' guard dropped,
+  the literal `true` back — P4 red and P2's hue-shift case red; both
+  dropped, the tree before the fix — P2 and P3 red; the cell green after).
 - **A behaviour change outside the dashboards, named (design 4):** under
   reduced motion every chart's hover emphasis (the dashboards, the report's
   ring and trend, the metric surfaces) is instant instead of the engine's
-  300 ms. It is the design table's "Reduced motion: instant", which the
-  state transitions escaped.
+  300 ms, and the dashboards' morph does not run. It is the reduced-motion
+  law (add-design-system design 6.4, "The ECharts `MOTION` zeroes"),
+  which the state transitions escaped.
 - **Docs:** `DESIGN.md` rides the change (design 7).
-- **The order:** none. No in-flight change touches Z1 to Z4
-  (`fix-popover-wrapper-overhang` owns `TorPopover.vue`, its styleguide row
-  and its journeys; read at `bbdbd226`).
+- **The order:** none. No in-flight change touches Z1 to Z5 (read at the
+  fix round: `fix-group-by-picker-a11y` owns `TorGroupByPicker.vue`,
+  `TorFilterPicker.vue` and its journeys; `fix-popover-wrapper-overhang`
+  landed at `bbdbd226`).
 
 ## Deferred
 
-(None. The lane's probe scripts under `~/.tmp-ci/hfs-probe/` are the
-lane's own, not in the tree; the unit pin is the reproduction the repo
-keeps. A second guard — no universal transition at a zero update duration —
-is the owner's call and is not in this change (design 8).)
+(None. The lane's probe scripts under `~/.tmp-ci/hfs-probe/` and the spec
+pre-review's under `~/.tmp-ci/spec-review-hfs/` are the lanes' own, not in
+the tree; the unit pin is the reproduction the repo keeps. The second
+guard — no universal transition at a zero update duration — was the
+owner's call at the spec pre-review and is TAKEN in this change, design 4
+and design 8.)
