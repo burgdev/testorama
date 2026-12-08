@@ -15692,3 +15692,34 @@ and re-check. THE LANDING ORDER: C2 (when its round and reviews pass),
 then the a11y bundle (it rebases onto C2), then the grouping-control
 fix-forward (after its three reviews). SIX LANES (the cap): C2's fix
 round 3 (GLM-5.4) and the five above.
+
+## The a11y bundle's code review at the sonnet tier: GREEN (06:27 by the clock, 2026-12-08)
+
+`fix-a11y-leftovers` CODE REVIEW at the sonnet tier (the record
+`_work/briefs/code-review-fix-a11y-leftovers.sonnet.md`; its own clone at
+47fc7258): GREEN: no fix-first; two lows and one verbatim-trivial fold.
+THE CODE READ: no defects: `aria-controls` for id collisions and the
+guards on both tiers; `sweepOf` and the rounding; the border-box
+arithmetic and `.rp-scrolled` still folding the head; N, D, J and the
+skill line. GATES RE-RUN: `testRunsGroupedLevels.spec.ts` 31 passed, exit
+0; `dashboardChartForms.spec.ts` 48 passed, exit 0; the token lint OK; the
+vocabulary grep 0; `internal/` untouched; the diff the fourteen files plus
+the ledger commit; thirty ticks, no open items. THREE MUTANTS red and
+restored: the raw key in `rowDomId` (2 failed); the percent
+`valueFormatter` dropped (1); `horizontal ? undefined` on the tooltip
+(9); the two visual-cell mutants (`hitOf` restored, the Arrange room
+removed) not run (no visual run: checked by reading; the fallback
+record's mutants the only evidence). THE FINDINGS: S1 (low) the
+whitespace assertion near line 316 checks ids the test builds itself and
+can never fail: REMOVE (`expectTokens` already pins the tokens: the
+fallback's NIT-1 ruled); S2 (low, LATENT) the coarse cell's tree loop can
+report a false \"sweeps 0 tall\": the centring scroll of one row can move a
+later row off-screen and `sweepOf` returns 0: `if (!sw.onScreen) continue`
+before the height test (the cell not red today); S3 the stray fragment in
+`tasks.md` section 3's heading (the fallback's VT-1). A SHORT FALLBACK
+ROUND opened to apply the three before the landing (two test lines and a
+heading: then the two spec files, the coarse cell on a clean seed, the
+raw-key mutant once). THE BUNDLE'S STANDING: code GREEN at sonnet; UI at
+opus running; it lands after C2. SIX LANES (the cap): C2's fix round 3,
+the bundle's three folds, the bundle's opus UI, the grouping-control
+spec's gate, its sonnet code and opus UI reviews.
