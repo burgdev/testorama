@@ -328,9 +328,10 @@ next reader must know the binding is load-bearing).
   `#31bd58`), a floor the implementer sets from a clean run (the rows are
   thousands of pixels at the suite's scale factor): at rest and away both
   counts clear their floors; under the hover `passed`'s does (the hovered
-  row lifts and is not counted). ON THE DEFECT the `passed` count is zero
-  (the row paints in `failed`'s fill or the axis text's); the floor never
-  loosens to pass (the coarse-floor cell's law).
+  row is tinted by the axis pointer's shadow band and is not counted). ON
+  THE DEFECT the `passed` count is zero (the row paints in `failed`'s fill
+  or the axis text's); the floor never loosens to pass (the coarse-floor
+  cell's law).
 - **The evidence** (hard rule 8): the three reads' counts per theme, with
   the finding's shots beside them, in the handoff for the UI review.
 
