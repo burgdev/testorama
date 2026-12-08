@@ -16216,3 +16216,36 @@ the opus tier (the amended D1 by measure and by eye on its own build: the
 Defects chip 44 filling a 44 row, its strip's controls aligned; the wheel
 in the wheel's direction at 640 and 390; the glance). THREE LANES: C2's
 fix round 4, these two.
+
+## A FOURTH USAGE LIMIT: Claude's window closed at 07:1x until 11:20; every open item on the fallback (07:21 by the clock, 2026-12-08)
+
+CLAUDE'S WINDOW (06:20 to about 07:15) CLOSED ON ITS LIMIT (\"resets
+11:20am\"): the wake \`claude-resume-1123\` set for 11:23. WHAT THE WINDOW
+EARNED: C2's code GREEN at the sonnet tier and its UI review at the opus
+tier (FIX-FIRST on three P1s: the verdict-level BAR painting failed green
+(the shipped Quality template's widget), the widget page's back link
+under the touch floor, the active tab out of view on a direct load); the
+a11y bundle's code GREEN at sonnet and its UI APPROVED at opus (the
+bundle GREEN AT BOTH TIERS); the grouping-control spec's gate PASSED at
+opus (four folds, one a new logic defect in the wheel tolerance); its
+code review at sonnet (FIX-FIRST: fixed) and its UI review at opus
+(APPROVED with three P2s and THE NOTE that amended the master's D1
+ruling); the fix rounds run on sonnet. WHAT FELL ON THE LIMIT: the
+grouping-control CODE RE-CHECK (sonnet) and UI RE-CHECK (opus), both
+before their verdict (their servers on 8857 and 8844 stopped by the
+master); C2's FIX ROUND 4 (sonnet): ITS FIVE COMMITS STAND on
+\`idb2-c2-impl\` (tip \`c105a2cc\`: \`7f68eb9b\` O3-B the counts bar and the
+horizontal bars through the status law; \`1e08d9f1\` F-OP-4 the active
+tab's more menu budgeted; \`02884554\` F-OP-2 the back link at the 44 px
+floor; \`3d7ea06c\` and \`c105a2cc\` F-OP-3 the active tab scrolled into view
+on a direct load and re-scrolled when the scroller's box settles; only an
+untracked scratch folder left; its server on 8834 stopped). BY THE OWNER'S
+RULING THE WORK PASSES TO THE FALLBACK NOW: C2's fix round 4 takeover on
+GLM-5.4 (verify the five commits against the four findings; every pin and
+mutant, the journey ones through real rebuilds; the reviewer's own probes
+re-run on the same fixtures; the sheets; the gates with exit codes); the
+grouping-control code re-check on GLM-5.4 and its UI re-check on flash
+(the amended D1 by measure and by eye; the wheel in the wheel's
+direction). THREE LANES. In flight (three): C2, fix-a11y-leftovers,
+fix-grouping-control-and-defect-head. THE LANDING ORDER: C2 (after its
+re-check), the a11y bundle, the grouping-control fix-forward.
