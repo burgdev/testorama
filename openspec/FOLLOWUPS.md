@@ -19561,3 +19561,49 @@ renderPlot, P1 to P4 red then green, the mutants, the three standing pins
 rewritten). RUNNING (three, all GLM-5.4): that lane; the seed scripts
 spec's round 2; the live label's implementation. IN FLIGHT (three: two in
 implementation, one in spec).
+
+## The seed scripts spec APPROVED-WITH-FOLDS at the fallback gate; its six folds with a lane (23:22 by the clock, 2026-12-08)
+
+SPEC PRE-REVIEW of `fix-seed-scripts-private-tmp`, round 2 (GLM-5.4,
+PRE-REVIEW;
+`_work/briefs/spec-review-fix-seed-scripts-private-tmp.round2-glm54.md`):
+APPROVED-WITH-FOLDS: round 1's F1, F2, F3 and T1 to T6 CLOSED; the
+master's two patches CLOSED; 0 open; NO NEW LOGIC DEFECT (the rulings: one
+run directory, one EXIT trap, the group kill; the requirement's four exit
+paths; the four legs and their mutants all stand): no third round. SIX
+FOLDS, each with exact grep-verified text, four of F3's class (a false
+runtime or interface fact in a reason or a named shape; none moves a
+ruling, an oracle or a mutant): N1: `seed-journey.sh` READS NO DEMO_BASE
+(it takes its base as its ARGUMENT from the justfile's call site, else
+TOR_JOURNEY_BASE, else 127.0.0.1:8891: a lane's journey server; a pin
+setting only DEMO_BASE would seed whatever listens there): design 5's
+vehicle and L3 row and task 4.1 name the argument (three spans); the
+triage repair is run by no leg (it needs the built DEMO_BIN): read as
+text alone under L4; N2: the journey seed's FIRST results upload is not
+post_results' curl -sf but the multipart curl -s of charts#1 and html#2
+(status checked: a 500 says FAILED and the seed runs on): post_results
+first serves hide#1's upload, where curl -sf dies under set -e: the L3
+shape named truly; N3: scenario 1's THEN said \"the TMPDIR they share\"
+while its WHEN never stated it: the delta lagged F1's ruling (the WHEN
+now states ONE shared TMPDIR: every lane's, under the justfile's one
+export); N4a: PROBED on this box (bash 5.1.16): bash IGNORES SIGQUIT
+outright (design 2 had listed it among the signals the trap runs on: a
+group QUIT ends the run as a failed command, exit 131, through the curl
+that died of it); N4b: an untrapped INT to the shell alone is DEFERRED to
+the child's end too: F3's \"at once ... a trapped signal only\" is true of
+TERM and HUP only (both re-probed exactly as F3 states: the trap in 10
+ms, the child orphaned); N5: the Deferred bullet's \"first 22 lines
+precede the shebang\" off by one and a count where GUARD_DIR would do
+(A4); N6: task 2.1 looser than design 2 on placement, where L3's
+closed-port leg leans on the directory preceding the health check. THE
+GATES at HEAD: valid strict; the L-word 0; the design 241 lines (about
+251 after the folds). A PROBE NOTE: the session shell enters with
+SIGQUIT ignored, which voided two attempts; the valid probe used python3
+as a non-shell parent. THE MASTER's RULING: the six folds run over a
+dozen spans, several multi-line: rather than mistype them by hand, A LANE
+applies them mechanically from the record with its grep proofs (a FOLD
+ROUND, not a fix round); the master lands by pathspec and verifies that
+nothing but the fold spans changed. THE REVIEWER ARCHIVED. OPENED: THE
+FOLD ROUND (GLM-5.4). RUNNING (three, all GLM-5.4): that lane; the live
+label's implementation; the counts bar's implementation. IN FLIGHT
+(three).
