@@ -17448,3 +17448,43 @@ word alone causes), testable at the margin. OPENED: THE SPEC's FIX ROUND 1
 (GLM-5.4, its own clone): every finding per the record's text with the
 rulings above. THE REVIEWER ARCHIVED. RUNNING (three): that round, the
 grouping-control's two spot checks.
+
+## The grouping-control fix-forward's rebased tip APPROVED at the UI tier on the fallback (14:20 by the clock, 2026-12-08)
+
+UI SPOT CHECK of the rebased tip 73e37969 (flash, PRE-REVIEW; opus
+re-confirms at 16:20;
+`_work/briefs/ui-spotcheck-fix-grouping-control-and-defect-head-rebased-flash.md`;
+own clone, hand-built, clean seed, port 8884, the served bundle the
+dist's): APPROVED, no findings. THE REGISTRY HOST: at coarse the chip 100
+x 44 filling its row (390, 360, 820), the pick 54 x 44 and the x 44 x 44
+with overhang 0, edge taps landing on the buttons; at fine the chip 32 in
+a 44 row; THE KEYBOARD RING inset and whole in every cell and theme (no
+outline; the inset layer; at coarse the ring's edges equal the strip's:
+168 of 168 and 212 of 212 at 390); THE WHEEL (fine at 1440: 100, 4 and 1
+px steps move the strip by their own pixels, the end hands the lane's
+scroller, wheel up returns; coarse at 390: the rounded-back steps move
+the container, never nothing; the notch moves the strip; the window never
+moves). THE DASHBOARDS' TWO HOSTS with C2's picker popover: the board's
+popover below the trigger at every cell (480 wide at bottom-start at 1440
+and 820; clamped to 374 and 344 and shifted to left 8 at 390 and 360),
+inside the viewport; the builder's below and inside (right-aligned where
+bottom-start would overflow); the 44 floors on both (the board's chip 98 x
+44, pick 52 x 44, x 44 x 44, add 153 x 44; the builder's after minting:
+chip 103 x 44, pick 57 x 44, x 44 x 44); F7: the row's name whole in
+every cell (scrollWidth equals clientWidth; the note clips as designed).
+TEST RUNS AND CASES unchanged (chips 44, the add unmounted at Cases'
+ceiling; NO inset class: the outer ring paints under keyboard focus).
+THE DEFECT HEADER beside the bundle's crumb: the nav labelled \"Defect
+location\" reading \"Defects / Open\"; the facts line \"Last 1 run, 1 with
+this defect\" beside the pill; the Overview head matches (one law); at 390
+the lead-in in the sheet, the crumb row rightly absent (M11). The glance:
+24 shots with the theme asserted per shot, no horizontal scroll, no
+rendering slip. axe: Test runs, Cases and the board clean; Defects only
+the recorded pre-existing X-a and one landed target-size. A PROBE NOTE
+(the reviewer's own, withdrawn evidence): its first theme injection was
+wrong (a mirror key only: the account-synced preference boots from the
+owner bucket) and let some \"dark\" cells paint light; it discarded that
+evidence and re-shot every cell with the owner-bucket init: a LESSON for
+the lane-ui-reviewer skill (the polish queue). OWED: the code spot check
+(GLM-5.4, RUNNING); then the landing. THE REVIEWER ARCHIVED. RUNNING
+(two): that check, the axis-mark spec's fix round.
