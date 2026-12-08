@@ -15003,3 +15003,46 @@ EARLY AND OFTEN (a finished finding or section is a commit: a lane that
 dies must leave its work committed). FOUR LANES. In flight (four, the
 cap): C2, fix-a11y-leftovers, fix-label-leaf-hash-by-runs,
 fix-grouping-control-and-defect-head.
+
+## The grouping-control fix-forward's spec landed; its pre-review opened (03:31 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` (the widened refocus spec; GLM-5.4;
+598 lines; the design 80; two deltas: design-system and web-ui-defects;
+eight pins): SPEC LANDED `f1779a3a`. THE FIX-FORWARD of the landed
+unify-defects-runs-look, carried from the opus UI re-confirmation and the
+sonnet nit: (F1, P1) THE TOUCH FLOOR: the fix round's 44 px box rule
+lives in `RegistryLane.vue`'s scoped style only and `TorGroupLevels`'s
+coarse block gives the add `min-width` alone: on Cases the shared band
+measures 36 tall: THE FIX: the rule moves verbatim into the primitive's
+coarse block, the add gains `min-height: 44px`, the registry's copy is
+dropped; RULING D1: on a coarse pointer the floor is the BOX (Cases' and
+Test runs' chip row stands 44 where it stood 24; the registry moves
+nothing); P5 edge walks at 390 touch on all three hosts. (F2, P1) THE
+WHEEL TRAP: `.rl-quick` takes scroll-snap under coarse or 640 px; the
+composable decides \"at its end\" from `scrollLeft` BEFORE the write and
+prevents BEFORE writing; the snap rounds the write back (115 of 129; 4 px
+steps to 0): every wheel swallowed: THE FIX: write first, read back: an
+unmoved strip IS at its end and takes the at-end branch (`forward`);
+`preventDefault` only after a move; D2 the snap kept (a step the snap
+rounds back goes to the list at 640 px or less on a fine pointer); P6 a
+journey at 640 and 390 on a FINE pointer. (F3, P2) the focus: `remove`
+and `onAdd` never re-home; at a host ceiling the add unmounts and the
+picker returns focus to a dead node: `refocusChip` after the x (the chip
+now at the slot, else the one before, else add) and after a limit-reaching
+add (the new last index); P3 and P4. (N1, P3) the arming only on a
+changed write; P1. (F4, P2) the head: one pure `timelineHead(ticks)` both
+the lead-in and the Overview head read from (the record's alternative not
+taken: D5); P7 (two pins re-worded; the thirty-run pin). (F7, P2) the
+picker cuts \"No grouping\" at 390 (`.tgp-name` basis 0 against
+`.tgp-type`): the note and key yield before the name; P8. F5 (grouped
+rows' 46 px of blank: the `.mark` slot keeps 22 px without the empty
+icon) and F6 (the 360 head order) NOT IN: visual rulings or new row
+states: carried verbatim under Deferred to a polish change. THE ZONES: the
+primitive and the picker, the composable, `RegistryLane.vue`, the head,
+the journeys; AFTER C2 (its DB2-G names the picker). OPENED: its
+pre-review on GLM-5.4 (an early catch before the opus gate at 06:20: the
+primitive's true path; the write-then-read logic for every wheel case;
+`refocusChip`'s contract; `timelineHead`'s wording; the deltas; the pins).
+FOUR LANES: C2's takeover, the a11y takeover, the hash-by-runs code
+review, this. In flight (four, the cap): C2, fix-a11y-leftovers,
+fix-label-leaf-hash-by-runs, fix-grouping-control-and-defect-head.
