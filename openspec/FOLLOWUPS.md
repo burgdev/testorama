@@ -19496,3 +19496,31 @@ current; T6 the red run recorded. THE REVIEWER ARCHIVED. OPENED: THE SEED
 SPEC's FIX ROUND 1 (GLM-5.4). RUNNING (three, all GLM-5.4): the counts
 bar spec's round 2; the seed spec's fix round; the live label's
 implementation. IN FLIGHT (three).
+
+## The seed scripts spec's fix round landed; the pre-review's round 2 opened (23:06 by the clock, 2026-12-08)
+
+THE SEED SCRIPTS SPEC's FIX ROUND 1 (GLM-5.4; `357086de`; LANDED by
+pathspec at `94141978`): four files under the change (46 insertions, 25
+deletions); the design 241 lines; valid strict; the vocabulary 0; typos
+2 of 2. ALL NINE APPLIED by the record's text, each grep-verified: F1 (the
+vehicle, the L1 row, THE RECORD, tasks 4.3 and 4.7, scenario 1's THEN):
+ONE TMPDIR per L1 pair, \"none is empty\", the removal clause, the
+23:06MPDIR/resp.json mutant and its log line; F2 (the L3 row, task 4.5,
+scenario 2's WHEN): a set -e shape per script (a DEMO_DB without
+testruns; a 500 on post_results) and the WHEN naming all three shapes;
+F3 (design 2 THE TRAP): the probed fact (an untrapped TERM taken AT ONCE,
+the child orphaned; the deferral for a TRAPPED signal only), the group
+kill kept; T1 the bounds' margin law (test-strategy); T2 L4 rides no skip
+and walk-nothing is a red; T3 the header comment names the finding
+without the literal; T4 Deferred: THE JUSTFILE's SEVEN FIXED 23:06MPDIR NAMES
+(all verified in the justfile; `rm -rf \"$logdir\"` at the top of `just
+security`); T5 \"no change open\" made current (two open at a62b6323); T6
+the red run recorded in the change (task 6.2). The record's test-strategy
+citations all resolve; every stale span gone. THE LANE's TWO LEFTOVERS,
+outside the record: PATCHED by the master (verbatim): task 6.3's
+Deferred list gains the justfile item (without it the landing's ledger
+line would drop T4); task 4.1's per-run wording replaced (one TMPDIR for
+the two runs of an L1 pair). THE LANE ARCHIVED. OPENED: THE FALLBACK
+PRE-REVIEW, ROUND 2 (A5). RUNNING (three, all GLM-5.4): that review; the
+counts bar spec's round 2; the live label's implementation. IN FLIGHT
+(three).
