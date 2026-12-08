@@ -59,7 +59,8 @@ categorical ramp's first hue
   reserved key, banded — the level first (a column each) and in the middle (a series each), in
   bars and in horizontal bars — and flat at one level (a bar each), in either theme
 - **THEN** the genuine column, series and bar keep their own mark in their scheme hue, unmuted,
-  their label unmuted; the reserved column, series and bar are the muted neutral with the muted
-  label; the two stand apart in the engine's order, never merged into one mark, and no genuine
+  their label unmuted; the reserved column, series and bar are the muted neutral, their label
+  muted wherever a label mutes (a series' legend entry is told by its swatch); the two stand
+  apart in the engine's order, never merged into one mark, and no genuine
   mark takes the muted neutral and no reserved mark takes a hue
 

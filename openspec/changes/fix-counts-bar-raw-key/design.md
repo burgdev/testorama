@@ -165,11 +165,13 @@ read them:
   1, `linux · passed` 4, reserved ` · failed` 9): three columns printing
   `['no value', 'linux', 'no value']`; the genuine column's mark in its hue
   and its label unmuted; the reserved column's mark the muted neutral and its
-  label muted; the cell values 1 and 9.
+  label muted; the cell values 1 and 9; in `horizontal-bars` the same three.
 - **P2, middle order** (`lifecycle,env`; the genuine `new · no value` 1 beside
   the reserved `new · ` 4, the finding's own numbers): two series printing the
   same label; the genuine's colour its ramp hue, the reserved's the muted
-  neutral; their values 1 and 4; two DISTINCT `id`s; in `horizontal-bars` the
+  neutral; their values 1 and 4; two DISTINCT `id`s; two legend entries (the
+  `data` the two one-part keys `no value` and `''`, both printing "no value";
+  the reserved entry's swatch the muted neutral); in `horizontal-bars` the
   same two.
 - **P3, the flat triple** (one level: genuine 5, `linux` 4, reserved 6): three
   categories, the genuine unmuted at its index and the reserved muted at its —
@@ -191,7 +193,7 @@ read them:
 
 THE MUTANTS (logged, A9): the printed key back at the column key — P1 red
 (one column of 10, unmuted), P4's heading leg green; the printed key back at
-the series key — P2 red (one series of 5, red); a raw axis data — P4's heading
+the series key — P2 red (one series of 5, unmuted in the ramp hue); a raw axis data — P4's heading
 leg red (the heading empty) and P1's `xAxis.data` leg red (the printed labels
 would still read through `leafLabels` — the defect hiding from the axis); a
 printed series name with a raw `id` (the record's half) — P4's legend leg red
@@ -269,8 +271,8 @@ never from an older copy; each changes ONE sentence and adds ONE scenario.
   recorded carve-out that STANDS: an axis-triggered rich text tooltip takes
   one text colour, BLOCKED on the charting library); a value containing the
   house's ` · ` separator (the buckets' joined `key` already carries that
-  class; the raw key of section 3 is the implementer's to make collision-free,
-  and the print is per part); `openspec/FOLLOWUPS.md` (the master's ledger).
+  class; the raw key of section 3 is ruled collision-free (no value carries its
+  separator), and the print is per part); `openspec/FOLLOWUPS.md` (the master's ledger).
 - **Tiers (hard rule 2):** the spec review at opus, two rounds at most (A5);
   the code review at GLM by mutation (A9), a routine fix; the opus UI review on
   the re-shot cells (rule 8); a fix round answers a fix-first (A7); the code
