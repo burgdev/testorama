@@ -19249,3 +19249,40 @@ the night at its tier, the archives and demo verified, the queue continued
 with the tiers back. THE HOURLY BEAT continues through the night. RUNNING
 (three, all GLM-5.4): the counts bar spec's pre-review; the two spec
 lanes. IN FLIGHT (three, in spec).
+
+## The live label contrast spec written; its token ruled; the change widened by the two sibling live words (22:36 by the clock, 2026-12-08)
+
+THE SPEC of `fix-live-label-contrast` (GLM-5.4, its own clone `~/.tmp-ci/live-spec`,
+commit `a12ce69e` on e040ccaf): the proposal (110), the design (215), the
+tasks (85), ONE REQUIREMENT ADDED in web-ui-reports (48 lines: no
+web-ui-reports requirement speaks of the sub row's words; the anatomy
+requirement in design-system stays true verbatim: the proposal records
+the why); its first line: \"The report head's \"live now\" label SHALL paint
+its word with `--color-intent-primary-text`\"; valid strict; the
+vocabulary 0; typos 2 of 2. THE TOKEN, NOT one of the brief's two
+candidates, and RULED by the master: `--color-intent-primary-text`: ON THE
+HEAD's RAISED BACKGROUND LIGHT 8.28:1 (teal-700 03565c) AND DARK 7.45:1
+(spring-500 27ca85): THE REPOSITORY HAS ALREADY RULED THIS WORD TWICE
+(`fix-status-contrast` minor 1: the toolbar's \"Auto\" live toggle: the ON
+word reads the intent-primary text token, the pulsing spring DOT stays;
+the runs table's `.lifecycle.live` in `RunTriage.vue`: the live WORD rides
+the accent text pair, the pulse colour never paints the word, pinned in
+`listsScrollTables.spec.ts`); `.rp-live` is the last live word the pulse
+colour paints; the dark hex is today's hex (dark does not move); the view
+already speaks the token. THE CANDIDATES MEASURED AND RECORDED (design 2):
+a status text token out by DESIGN.md's own sentence (live is not a
+status); secondary lawful at 8.08 and 8.70 but a second grammar for one
+word and grey in dark for no AA need; muted not barred by L21 (no fill at
+rest) at 6.01 and 7.01 but the step of the \"closed\" word beside it; the
+spring ramp's darkest step 2.97 in light. THE MASTER's SECOND RULING: THE
+CHANGE WIDENED by the two sibling live words the lane found
+(`RunSwitcher.vue`'s `.rs-live` and `TestRunCard.vue`'s `.livetag`: the same
+pulse colour at 12 px; the latter the known list's reported-not-gated
+entry): the same one-token ruling, one change: SENT BACK TO THE SAME LANE
+(A7) to generalize the requirement, its scenarios, the design's zones, the
+tasks and P1's walk over all three sites (the pulse DOT unchanged
+everywhere). OUT OF SCOPE, NOTED: the dot itself stays spring at 2.09:1 in
+light (aria-hidden; the word carries the state: not a 1.4.11 pair). THE
+MEASURE SCRIPT: `~/.tmp-ci/live-spec-measure.mjs`. RUNNING (three, all
+GLM-5.4): that follow-up; the counts bar spec's pre-review; the seed
+scripts' spec lane. IN FLIGHT (three, in spec).
