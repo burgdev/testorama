@@ -14518,3 +14518,50 @@ OPUS: the fix-forward's UI and SPEC re-confirmation on the landed tree;
 (e) sonnet: C1's CODE re-confirmation on the landed tree; (f) OPUS: C1's
 UI re-confirmation on the landed tree. OWED AFTER: the fix-forward's code
 at sonnet; the a11y bundle's opus gate; C2's tiers after its round.
+
+## The opus security re-check of the landed label-leaf: FIX-FIRST as a fix-forward on one HIGH (01:25 by the clock, 2026-12-08)
+
+`fix-label-leaf-expansion` SECURITY RE-CHECK at the tier (opus; the record
+`_work/briefs/security-recheck-fix-label-leaf-expansion-landed-opus.md`;
+its one allowed `EXPLAIN (ANALYZE)` on a throwaway `postgres:17-alpine`
+17.11 seeded with 2k runs x 200 results; the scratch seed and plan in
+`/tmp/llsec/`): FIX-FIRST, as a fix-forward: 1 HIGH, 0 critical, 0
+medium, 3 notes; five of six items confirmed. L1 (HIGH, MISSED BY ALL
+THREE EARLIER ROUNDS): THE LANDED ONCE-PROOF HOLDS ONLY ON SMALL DATA:
+Postgres hashes the probe once only while its ESTIMATE of the subquery
+fits `hash_mem` (8 MB by default); the landed subquery returns ONE ROW
+PER LABELLED RESULT, not per run: a project with about 150k or more
+labelled results crosses the line; the probe then becomes a plain
+`(SubPlan 1)` over a 200k-row `Materialize`: THE RESULTS SURFACE STAYS
+LINEAR (`loops=1`: S2 stays closed) but THE RUNS LIST's `COUNT(*)`
+RESCANS that set for every run: S1's QUADRATIC COST IS BACK ON POSTGRES
+(about 4 x 10^8 comparisons at the seed); the history filter the same
+per-run shape; NO BACKSTOP (no `statement_timeout` or query deadline
+found); the app's own UI triggers it (expanding a label leaf on a
+mid-sized Postgres deployment); SQLite unaffected. THE SMALLEST
+FIX-FORWARD: `SELECT DISTINCT tr.testrun_id` in `compileLabelSetCmp`'s
+`sub` closure (one word: the planner sizes the set by runs instead of
+results; the semantics, the fence and the argument order unchanged);
+THE TEST: in `TestLabelLeafEvaluatedOnce` on Postgres `SET LOCAL
+work_mem = '64kB'` for the probed statement and a fixture of about 3k
+labelled results: RED with `DISTINCT` dropped, green with it. THE LIMIT
+TO RECORD: past about 150k DISTINCT labelled runs in scope it would
+un-hash again; the missing backstop is a follow-up of its own
+(`fix-query-deadline`). CONFIRMED: the fence and the empty-literal union;
+the uncorrelated scoped subquery; the scope stamped at routing and
+inherited by the results and history filters; every token bound; the
+`(NULL)` guard for an empty scope; `quoteKey`; all three callers passing
+`sc.projectIDs()`; standing filters and virtual predicates compiling
+through the static resolver with their meaning unchanged; saved filters
+through the same scoped paths; the double negation correct
+(`testrun_id` NOT NULL: Postgres folds it, SQLite plans one list
+subquery). A note: the lane's `plan-after.log` was not under
+`~/.tmp-ci/ll-logs/`: the tier judged item 4 from its own run. OPENED:
+the fix-forward `fix-label-leaf-hash-by-runs` (its spec distilled
+VERBATIM from the opus record by a GLM-5.4 lane: the record is the
+spec's review at the security tier; the implementation then on sonnet;
+the code review at sonnet and the security re-check at opus before the
+landing). In flight (three): C2, fix-a11y-leftovers,
+fix-label-leaf-hash-by-runs. SIX LANES (the cap): C2's fix round 2, the
+label-leaf code re-check, the fix-forward's opus, C1's two
+re-confirmations, this spec.
