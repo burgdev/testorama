@@ -17330,3 +17330,35 @@ line (R6.5's standing law). OPENED: THE OPUS SPEC REVIEW, round 1. RUNNING
 (two): that review, the grouping-control's second rebase. IN FLIGHT: the
 grouping-control fix-forward and the axis-mark change (in spec); the a11y
 bundle landed (its check running).
+
+## The a11y bundle ARCHIVED and live on the demo; Claude's window closed at 13:45 (resets 16:20): the fallback takes the work (13:48 by the clock, 2026-12-08)
+
+THE A11Y BUNDLE's COMMITTED-TREE CHECK (848ecb14, 13:28 to 13:44): GREEN:
+the hand build 0, vue-tsc 0, the Go binary and the plugin 0; the cells
+FIRST on a clean seed with the identity match: a11y, coarseFloor, keyViews
+and dashboardsTooltip 31 passed; a FRESH seed for the journeys: 137 passed,
+4 failed: EXACTLY THE FOUR REMAINING KNOWN PRE-EXISTING REDS
+(`audit-cells` x3, `ds-runs-grid` x1): THE NAV PAIR IS FIXED (gone from
+the list); 46 spec files by file 0 each; the token lint, the vocabulary,
+the zones, valid strict, the devtool's lint 0; 8682 free. ARCHIVED (the
+simulation first: + 5, ~ 1, no renames; 31 specs valid): `a8fbbb03`
+\"Archive fix-a11y-leftovers (2026-12-08)\"; no open task; pushed. THE DEMO
+REBUILT BY HAND (no install): 200 on 0.0.0.0:8670 (http://home:8670),
+serving the dist's own bundle (`index-CtvBBCY4.js`: C2 and the bundle
+both live), the shared `.modules.yaml` intact, the tree clean. The wake
+`landing-a11l-check` deleted (its work done at this beat). ELEVEN
+CHANGES LANDED THIS WAVE. A USAGE LIMIT, LEDGERED (the heartbeat's point
+5): CLAUDE's FIVE-HOUR LIMIT HIT at 13:45 (the opus spec review of the
+axis-mark change errored before it began: \"resets 4:20pm (Europe/Zurich)\");
+THE RESET TIME: 16:20. THE WORK PASSES TO THE FALLBACK PROFILE (the
+owner's standing word: the fallback is lawful for implementations and
+reviews alike; nothing waits): (1) the axis-mark SPEC's pre-review on
+GLM-5.4 (OPENED; PRE-REVIEW; opus re-confirms at 16:20); (2) the
+grouping-control fix-forward's two spot checks after its second rebase:
+GLM-5.4 for the code, flash for the UI (PRE-REVIEW; sonnet and opus
+re-confirm at 16:20); (3) the axis-mark IMPLEMENTATION on GLM-5.4 once its
+spec passes the pre-review (product code: sonnet re-confirms). THE
+ONE-SHOT WAKE `claude-resume-1623` at 16:23: the batch re-confirmation of
+every fallback verdict taken in the closed window, then the landings in
+order. RUNNING: the grouping-control's second rebase (GLM-5.4), the
+axis-mark spec pre-review (GLM-5.4).
