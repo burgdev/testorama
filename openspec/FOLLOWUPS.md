@@ -14418,3 +14418,56 @@ record); F8 P12's archived sentence noted. THE PINS NOW KILLABLE: P1
 P6 (new). OPENED: round 2 on GLM-5.4 (THE FALLBACK for the opus tier; a
 fresh context; opus re-confirms at 01:10). FOUR LANES: C1's folds, C2's
 re-check, the tooltip pin's pre-review, this.
+
+## LANDED AND ARCHIVED: unify-defects-runs-look (01:18 by the clock, 2026-12-08)
+
+THE SEVENTH LANDING (the first after midnight). `unify-defects-runs-look`: THE
+LAST FOLDS (`1e65038c` A and B: the house `scrollIntoView` stub at the
+leak's site; the pin's strings; `6a18b1e1` C: `refocusChip` records the
+index and lands the focus after the levels change; the honest test
+proven red under the old primitive with `expected <body>` and green under
+the new: the focus on `cases-grouping-add`); `torGroupLevels.spec.ts` 35
+of 35, EXIT 0; the four journeys 42 of 42; twenty spec files with their
+exit codes read; lint 0. LANDED `7952ba49` by STRICT PATHSPEC: the lane's
+thirty-seven commits over b68657ce, SIXTY-EIGHT PATHS, no overlap with
+any landing since the base, no markers (the design system's zone map
+gains the UDL blocks; sixteen baselines) ON the routine tier's
+APPROVED-WITH-FOLDS and the fallback UI APPROVAL (sonnet and opus
+re-confirm at the reset). THE COMMITTED-TREE CHECK on a fresh clone: both
+type checks; `just check-design-zones` green (454 files, 35 buckets); the
+token lint OK; TWENTY SPEC FILES each EXIT 0 with no unhandled error; a
+raw whole-web ESLint's one error (`TorPopover.vue`'s `ParentNode` type
+under `no-undef`) pre-existing from C3's landing, not this change's, the
+repo's own lint gate green on it (a micro item: M-h); the four journeys
+44 of 44 on a fresh seed; `just lint` 0; the vocabulary gate 0; typos at
+the recorded count. A LESSON IN IMAGES: THE LANE'S EIGHT KEY-VIEW IMAGES
+WERE CAPTURED AFTER ITS JOURNEYS ON ONE SERVER: they carried the
+journeys' data (a fixture project \"audit-pills\" on the projects overview;
+journey-made defects: seven open and nine closed where a clean seed has
+one open and ten suggested; the sidebar badge's numbers; two rows' triage
+chips on the Test runs view: 3334 exactly differing pixels each). THE
+MASTER RE-TOOK ALL EIGHT ON CLEAN SEEDS by the recipe on a private port,
+each read by eye (`03549eda` the projects overview, `6a8b9756` the Test
+runs view, `fc26a623` the Defects and Cases views), and the whole visual
+set then passed EIGHTEEN OF EIGHTEEN on another clean seed (the master's
+own first run had made the same mistake: journeys before the cells on one
+server). THE LAW FOR EVERY LANE AND LANDING: a visual cell is captured on
+a CLEAN seed, journeys never before it on the same server; a re-taken
+image is compared against a clean-seed capture, not only re-compared
+against itself. ARCHIVED `f526240c` as `2026-12-08-unify-defects-runs-look`
+(nine requirements added, eight modified, in design-system and
+web-ui-defects; the archive's warnings: the Why over 1000 characters and
+more than ten deltas: the change's size; 32 of 32 specs valid); the demo
+rebuilt on 8670. WHAT THE OWNER GETS (\"Also make sure defect view and
+test run look similiar.\" \"Defect view is not good on mobile.\"): every
+Defects row and group row wears the List's boundary; the head at the
+List's size with one row on a phone; the bar as one-line strips with Sort
+first; one multi-level Group by on Defects and Cases (the x and the pick
+at 44 px on a phone; the group row announced \"Suggested 2 defects\"); the
+defect page's facts line as meta items with the status dots inline and
+the id chip by the ULID law; the report's Defects tab in Select mode
+without a second heading; the projects overview's cards riding the break
+law. In flight (two): C2, fix-a11y-leftovers (its fold round done: the
+tooltip pin folded in as item 7: the tooltip change dropped at the
+landing of that fold). CLAUDE'S WINDOW OPEN at 01:10: the batch
+re-confirmation begins.
