@@ -115,5 +115,6 @@ the end. Symbols, not line numbers (A4); the test mechanics are the implementer'
       a11y gate's runs page on the committed build); the CHANGELOG line, the
       FOLLOWUPS entry retired, the ledger line written.
 - [ ] 6.3 Route design 7 to the queue: the switcher's active row in dark (3.91:1,
-      the R0-d class, a brand.css decision); the card-view baseline, the master's
+      the R0-d class, a brand.css decision; the candidate measure rides the entry:
+spring-400 reads 4.61:1 on that composite by the gate's math); the card-view baseline, the master's
       option.

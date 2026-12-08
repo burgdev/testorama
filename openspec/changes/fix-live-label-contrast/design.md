@@ -294,8 +294,10 @@ absent from the diff); `dev typos`; `openspec validate fix-live-label-contrast
   spring-400 gives 5.14 there"), a brand.css question, not a view's: either a
   spring-400 step for an accent word on an active control row in dark (the
   `--color-nav-item-text-active` precedent), or the owner's recorded acceptance.
-  Light needs no step (6.52 after). Not this change's: one token per word is the
-  ruling, and a dark-only rule on a transient row is a second decision.
+  Light needs no step (6.52 after). The candidate measures: spring-400 reads 4.61:1 on
+  that composite by the gate's math (the spec pre-review's probe, the same sRGB composite).
+  Not this change's: one token per word is the ruling, and a dark-only rule on a transient
+  row is a second decision.
 - **A card-view baseline** (section 5): the master's option, not ruled.
 - **The runs table's live word on a hovered row** (`RunTriage.vue`, on the token
   since lane A1): not measured here; the row hover is the table's own surface law.

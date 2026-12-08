@@ -16,11 +16,15 @@ literal, and no style block under `web/src` SHALL name the pulse token as its
 `color` property (the backgrounds and shadows of the dots and the pulse ring keep
 it). Measured with the contrast gate's math on each word's own surface token (the
 `.rp-head` rule's background, the popover panel's, the card's), every word-on-surface
-pair SHALL measure at least 4.5:1 in BOTH themes (measured on the tip before this
-change: the head 8.28:1 light and 7.45:1 dark, the switcher 8.32 and 6.76, the card
+pair SHALL measure at least 4.5:1 in BOTH themes (measured after this change by the gate's
+math on the bound hexes: the head 8.28:1 light and 7.45:1 dark, the switcher 8.32 and 6.76, the card
 7.91 and 8.21). The dots SHALL keep the pulse colour, their size and their
 reduced-motion law; each word's size, weight and copy, the head's height, the card's
-box and the popover's row SHALL NOT change. The sub row's anatomy stays the design
+box and the popover's row SHALL NOT change. The switcher's option row under the pointer or the
+keyboard cursor (`.rs-opt.active`, a control-hover fill composited over the panel) is outside
+these pairs: its word reads 3.91:1 in the dark theme before and after this change alike
+(6.52:1 in light after it), recorded in the design and routed as the R0-d class, a brand.css
+decision. The sub row's anatomy stays the design
 system's ("The report head carries the run id on its sub row at an unchanged
 height"): this requirement adds the words' ink, not their place.
 
@@ -64,8 +68,9 @@ height"): this requirement adds the words' ink, not their place.
   word with the pulse token
 - **THEN** the contrast gate's live-word walk fails: that site's light pair by
   measurement under 4.5:1, a literal by finding no token to resolve, a moved
-  surface on the new pair; and its source law fails on the pulse token wherever it
-  paints a word
+  surface measured on its new pair (red when that pair is under 4.5:1 or unmeasurable:
+  the pin follows the surface, never a hard-coded one); and its source law fails on the
+  pulse token wherever it paints a word
 
 #### Scenario: The cell on a live testrun
 
