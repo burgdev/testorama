@@ -17362,3 +17362,37 @@ ONE-SHOT WAKE `claude-resume-1623` at 16:23: the batch re-confirmation of
 every fallback verdict taken in the closed window, then the landings in
 order. RUNNING: the grouping-control's second rebase (GLM-5.4), the
 axis-mark spec pre-review (GLM-5.4).
+
+## The grouping-control fix-forward rebased twice: tip 73e37969; its two fallback spot checks opened (13:52 by the clock, 2026-12-08)
+
+THE SECOND REBASE (GLM-5.4; the clone `~/.tmp-ci/gcd-impl`): onto the a11y
+landing 848ecb14: the rebased tip `73e37969`, THIRTEEN commits, linear, as
+the bot; NO CONFLICT (the rebase stopped zero times). The hard rule PROVED
+four ways on the two shared files: the range-diff (11 patches
+byte-identical; the two STYLEGUIDE commits differ only in trailing
+context); a three-way `git merge-file` of the two sides byte-identical to
+the result; all five landed lines in `web/STYLEGUIDE.md` and all four in
+`DefectHeader.vue` present and kept (the one line the landing removed, the
+old Breadcrumb aria-label, gone); every line of this change identical
+before and after; the same 18 files (1,338 insertions, 100 deletions).
+THE GATES on 73e37969: vue-tsc 0; the spec files by file 0
+(`defectsFactsFx` 13, `defectsHeaderFx` 29, `defectsLook` 34,
+`torGroupLevels` 40, `torGroupByPicker` 5, `runsFilterBar` 11,
+`designSystemLaw` 100 and one skip, `glyphLaw` 19, `reportTypeFloor` 4);
+the journeys on 8846 on a clean seed with the identity match
+(`ds-defects-floors` 14: the H1 ring pin; `ds-defects-look` 31,
+`ds-cases-grouping` 5, `ds-runs-floors` 2, `ds-runs-narrow` 7,
+`dashboards` 10); the token lint 0; lint 0; 8846 free; the tree clean.
+The lane's own account: three of its CHECK SCRIPTS were wrong on first
+run and superseded in place (none a repo finding); the backup ref
+`refs/gcd-rebase2-backup/be120e3d`. THE LANE ARCHIVED. THE MASTER's
+RULING APPLIED: the first rebase made a resolution (the journeys file), so
+the tiers spot-check the rebased tip: ON THE FALLBACK (Claude closed until
+16:20), PRE-REVIEW: GLM-5.4: the CODE spot check of 73e37969 (fidelity, the
+interplay in `TorGroupByPicker.vue` with C2's popover placement, the spec
+files, the six journey files on 8883, two mutants); flash: the UI spot
+check of the interplay on its own build on 8884 (every host; the
+dashboards' two hosts with C2's picker popover; the defect header beside
+the bundle's crumb; the glance; axe). Sonnet and opus re-confirm at 16:20.
+RUNNING (three): those two, the axis-mark spec pre-review. IN FLIGHT (two):
+the grouping-control fix-forward, the axis-mark change.
