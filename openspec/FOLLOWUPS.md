@@ -15599,3 +15599,65 @@ C2; the grouping-control spec at opus), then the landings in order: C2,
 the a11y bundle, the grouping-control fix-forward after its reviews. In
 flight (three): C2, fix-a11y-leftovers,
 fix-grouping-control-and-defect-head.
+
+## The grouping-control fix-forward implemented; its reviews go to Claude's tiers at the wake (06:19 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` IMPLEMENTATION (GLM-5.4; the clone
+`~/.tmp-ci/gcd-impl`, branch `gcd-impl`): SEVEN COMMITS, tip `8c322d71`,
+the tree clean: `a230aa68` F1 the touch floor in the shared control;
+`a1f2021a` F2 the wheel; `c3039a80` N1 the arming law; `69d802cd` F3 the
+focus return; `b281ada1` F4 one head law; `b8be9a6a` F7 the picker's row
+keeps its name; `8c322d71` the tasks ticked (five left: the reviews and
+the landing). EVERY PIN GREEN WITH ITS RED LOGGED (`~/.tmp-ci/gcd-logs/`;
+the shots under `~/.tmp-ci/gcd-shots/`): F1 the primitive's coarse block
+in the ruled order, the `band` prop and its rule at (0,3,0), the
+registry's R2 copy dropped and `band` passed, the STYLEGUIDE's two lines
+amended: P5 on FIVE hosts (14 passed); REDS: the block emptied (6 failed
+on every host: the Cases add 30 x 37, the Test runs x 20 wide, the board
+chip 24, the registry pick 42), the band rule dropped and `band` not
+passed (THE REGISTRY'S ROW READS 56). F2 the snap scoped to coarse;
+`onWheel` writes, reads back, forwards on no move, prevents only after a
+move: P6 green (the whole look journey 31); REDS: each snap media
+reverted (its strip reads `x` at the fine tier), the landed shape
+(\"nothing moves\"), the release removed (all five wheel legs). N1 and
+F3: `write` answers `changed`; `refocusChip(i, changed)` arms on it;
+`remove` and the ceiling add call it; the fold-C pin untouched and green;
+REDS: the arming unconditional (the sentinel loses the focus to a chip),
+`remove` without refocus, `onAdd` without the ceiling call (body). F4
+`timelineHead(ticks)` with both readers: P7 green (42); RED: \"none\"
+back, \"Last 10 runs, 10\" against \"30, 30\", the equality pin splits. F7
+two rules at the picker's style end: P8 green; RED: scroll 76 against
+client 22 (\"N...\"). THE SHOTS (the final build, both themes, 390 and
+360): Cases (the tree and the flat view), Test runs and the board bar:
+the chip 44 tall, the x centred, the add a 44 square; THE REGISTRY
+UNMOVED (its chip 32 beside Sort, its row 44); the builder at 820: 44
+with its word; the board at 360 wraps its add to a second line (the
+control's standing wrap law); the picker at 390: \"No grouping\" whole,
+the note clipped behind it. THE GATES (exit codes): vue-tsc 0; the unit
+slice 127 passed; the law specs 123; the token lint OK; `check-design-
+zones` 454 zoned; the vocabulary gate OK; typos at the recorded count;
+valid; `dev build` 0; `dev lint` 0 once; THE JOURNEYS 58 passed on a
+clean private scratch with the served identity checked each cycle. THE
+LANE'S RETURNS: (1) AN F2 DECISION, flagged for the sonnet review: over
+a snap strip at a coarse pointer CHROMIUM ABSORBS a wheel left to the
+browser (with or without a write in that event: probed six ways): P6(b)
+\"never nothing\" cannot hold on a bare release: `forward` falls back to
+the strip's scroll chain (the container under the pointer) by the
+wheel's pixels: the requirement's own words (\"passed on or forwarded:
+the scroll container under the pointer\"): about twenty lines in Z2;
+(2) F7's weight: at the design's \"far above\" weight of 100 the name lost
+half a pixel at 390 and painted \"No groupi...\" while `scrollWidth <=
+clientWidth` read true: the weight is 100000 and the pin measures the
+name's box against its text (a Range), not the integers alone; (3) P5's
+builder leg at 820 touch, not 390: the builder does not exist at 640 or
+less (the board view's edit gate lands a phone on the view); (4) its
+assigned port 8895 was held by a dead lane's live server (`udl-c1`): it
+used 8899; (5) THE C2 ORDER: `tests/torGroupByPicker.spec.ts` is absent
+here (C2's file: re-run at the rebase); `dashboards.e2e.ts` will conflict
+textually at its end (both append: keep C2's legs, then this change's);
+the other shared files sit clear; (6) task 5.2 (`dev check`, the heavy
+lane gate) left to the master's committed-tree check. A DEAD LANE'S
+SERVER on 8895 (the `udl-c1` clone): to stop at the landing
+preparation. THE REVIEWS: at Claude's tiers with the 06:20 program (the
+code at sonnet with the F2 decision to rule; the UI at opus); the
+landing after C2's. ONE LANE: C2's fix round 3.
