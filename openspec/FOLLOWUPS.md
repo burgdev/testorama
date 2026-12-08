@@ -17605,3 +17605,42 @@ THE PRE-REVIEW's ROUND 2 (GLM-5.4, PRE-REVIEW; A5: APPROVED or
 APPROVED-WITH-FOLDS with exact replacement text; a further round only on
 a NEW logic defect named as such). RUNNING (two): that round, the
 grouping-control's committed-tree check (since 14:30; its wake at 14:58).
+
+## The grouping-control fix-forward ARCHIVED and live on the demo; the axis-mark spec passes the fallback gate; its implementation opened (15:00 by the clock, 2026-12-08)
+
+THE GROUPING-CONTROL's COMMITTED-TREE CHECK (4b03b24d, 14:30 to 14:45):
+GREEN: the hand build 0, vue-tsc 0, the Go binary and the plugin 0; the
+cells FIRST on a clean seed with the identity match: keyViews, coarseFloor,
+a11y and dashboardsTooltip 31 passed (no key-view baseline moved); a FRESH
+seed for the journeys: 153 passed, 4 failed: EXACTLY THE FOUR KNOWN
+PRE-EXISTING REDS (`audit-cells` x3, `ds-runs-grid` x1); 50 spec files by
+file 0 each; the token lint, the vocabulary, the zones, valid strict, the
+devtool's lint 0; 8683 free. ARCHIVED (simulated again first: ~ 3
+modified, no renames; 30 specs valid; the main spec carries both C2's
+sentence-case law and this change's focus law and inset ring): `5098881d`
+\"Archive fix-grouping-control-and-defect-head (2026-12-08): three
+requirements modified\", task 6.4 ticked, no open task; pushed. THE DEMO
+REBUILT BY HAND (no install): 200 on 0.0.0.0:8670 (http://home:8670),
+serving the dist's own bundle (today's three landings live), the shared
+`.modules.yaml` intact, the tree clean; the wake `landing-gcd-check`
+deleted (its work done before it fired). THIRTEEN CHANGES LANDED THIS
+WAVE. THE AXIS-MARK SPEC: the pre-review's ROUND 2 (GLM-5.4, PRE-REVIEW;
+`_work/briefs/spec-review-improve-stacked-bars-axis-mark.round2-glm54.md`):
+APPROVED-WITH-FOLDS: round 1's twelve findings CLOSED (each verified
+against the text and the real engine); 0 logic defects; FIVE FOLDS with
+exact text: N1 scenario 5's WHEN gains the three-level leg (two
+replacements), N2 to N4 design coherences (design 2's tense, design 3's
+legend entry, design 11's oracle), N5 design 9's order met; the reviewer
+RAN THE RING PROBE itself on the installed echarts 6.1.0 (SVG: no
+`backgroundColor` gives fill none and a 1.5 px stroke; \"transparent\" a
+doubled 3 px stroke). THE FOLDS APPLIED by the master at `0e2b47f1`, each
+grep-verified (1 over whitespace-joined words); valid strict; the design
+353 lines (A4). THE SPEC PASSES THE FALLBACK GATE (opus re-confirms at
+16:20). OPENED: THE IMPLEMENTATION (GLM-5.4, the fallback for sonnet; its
+own clone, port 8885; task 1.0 THE PROBE first: BLOCKED with output if
+the ring cannot be drawn; commit early; the pins with their reds; the
+gates by hand). RUNNING (one): that lane. IN FLIGHT (one): the
+axis-mark change. OWED AT 16:20: the tiers' re-confirmation of the
+fallback verdicts (the grouping-control's two spot checks, the axis-mark
+spec's two rounds, the master's re-cut block) and, after it reports, the
+axis-mark code.
