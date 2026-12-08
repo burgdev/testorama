@@ -41,4 +41,4 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 - [x] 6.1 The reviews at design 8's tiers; a fix round answers a fix-first.
 - [x] 6.2 The MODIFIED block re-verified byte-exact against the main spec as the landing finds it (cut at `f331af12`; the additions are the one paragraph and the one scenario, nothing else).
 - [x] 6.3 The ledger line (A12): O-1 of the landed re-confirmation closed by this change's commit; the polish micro (A13) unaffected.
-- [ ] 6.4 Archive the change.
+- [x] 6.4 Archive the change.
