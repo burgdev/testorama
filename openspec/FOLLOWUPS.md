@@ -15510,3 +15510,22 @@ tiers build their own). C2's STANDING: UI APPROVED on the fallback; the
 code pre-review on the routine tier running; then THE LANDING (with
 F-R2-3's sentence), and the a11y bundle right after it. TWO LANES: C2's
 code pre-review, the grouping-control implementation.
+
+## Beat (05:09 by the clock, 2026-12-08): no landing since the last beat; two lanes; Claude reopens at 06:20
+
+SINCE THE LAST BEAT (04:07): NO LANDING. The three in-flight changes all
+stand one gate from landing: C2 (its UI APPROVED on the fallback; its code
+pre-review on the routine tier running); the a11y bundle (code GREEN and
+UI APPROVED on the fallback: it lands right after C2); the
+grouping-control fix-forward (its spec approved on its fallback round and
+landed with four folds; its implementation running: six files in
+progress, not yet committed). RUNNING (two, both GLM-5.4): C2's code
+pre-review; the grouping-control implementation. THE BOX: load 2.7, the
+demo 200, the inhibitor held; the tree clean and pushed; the shared
+`node_modules` bookkeeping holding at its repaired value. THE WAKE for
+Claude's window (`claude-resume-0623`, 06:23) stands as created. In
+flight (three): C2, fix-a11y-leftovers, fix-grouping-control-and-defect-head.
+OWED AT 06:20: the tier re-confirmations of the night's fallback verdicts
+(C2's code and UI; the a11y bundle's code and UI; the grouping-control
+spec at opus), then the landings in order: C2, the a11y bundle, the
+grouping-control fix-forward after its implementation and reviews.
