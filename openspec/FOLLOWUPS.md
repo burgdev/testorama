@@ -18595,3 +18595,37 @@ as the row buttons; the options 44 px at coarse through the role's floor
 and 32 at fine; every pin red then green; the mutants; the gates by
 hand). RUNNING (two): that lane, the hover fix's spec round 2. IN FLIGHT
 (two). FIFTEEN changes landed and live.
+
+## The hover fix's spec APPROVED-WITH-FOLDS at the fallback gate; the fold applied; its implementation opened (19:28 by the clock, 2026-12-08)
+
+SPEC PRE-REVIEW of `fix-chart-hover-after-form-switch`, round 2 (GLM-5.4,
+PRE-REVIEW;
+`_work/briefs/spec-review-fix-chart-hover-after-form-switch.round2-glm54.md`):
+APPROVED-WITH-FOLDS: round 1's seven findings CLOSED (7 of 7; F2 closed as
+ruled: the second guard taken); 0 new logic defects; ONE new LOW VERBATIM
+fold. WHAT THE REVIEWER VERIFIED: the ruling applied faithfully and
+consistently across all five files (the unit pin's THEN adapting to \"the
+mutant that drops both guards\" a correct consequence); THE SECOND GUARD's
+MECHANISM SOUND AT SOURCE (`findTransitionSeriesBatches` gates every batch
+on `isUniversalTransitionEnabled()` and `isAnimationEnabled()`; with the
+flag false `transitionBetween` and `animateElementStyles` never run: the
+sole unguarded reader of `getOldStyle`; exactly four
+`universalTransition: true` sites, in the four builders the design names);
+CONFIRMED ON THE ENGINE (a plain-Node SSR probe, six runs): the entry
+alone leaves the hue-shift path red (rgba(0,0,0,NaN)); the flag false
+cures it; the guard ALONE cures the hover path even with the rgba carrier
+present: each guard alone keeps its own path green; the blocks byte-exact
+(the word-level check reproducing the master's 420 and 321 added, 0
+removed, pure prefix additions); THE DESIGN 382 LINES (18 under the cap:
+at risk only from a future fold over 18 lines); six scenarios each with a
+pin and a named mutant; valid strict; the L-word 0. THE FOLD N1 (F5's
+false phrase surviving once in the proposal's Why: \"every chart mount\";
+`AttachmentChip.vue` mounts VChart twice with no `chartAnim()\"): APPLIED
+by the master by span at `97b99cb7` (the record's grep: \"every chart
+mount\" 0). THE SPEC PASSES THE FALLBACK GATE (two rounds, A5; opus at
+21:20). THE REVIEWER ARCHIVED. OPENED: THE IMPLEMENTATION (GLM-5.4, the
+fallback for sonnet; its own clone, port 8894: the two guards; the unit
+pin on the engine itself (three cases), the flag pin, the visual cell
+under reduced motion; every pin red on the tree with both guards absent;
+the mutants). RUNNING (two fallback lanes): that lane, the picker a11y
+change's implementation. IN FLIGHT (two). FIFTEEN changes landed and live.
