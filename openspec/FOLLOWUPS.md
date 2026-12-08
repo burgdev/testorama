@@ -17124,3 +17124,17 @@ THREE LANES. IN FLIGHT (two): the a11y bundle (lands after its two spot
 checks), the grouping-control fix-forward (lands after its rebase and a
 spot check of its resolutions, then a second short rebase onto the
 bundle's landing if hunks meet).
+
+## Beat (13:07 by the clock, 2026-12-08): C2 landed, archived and live since the last beat; three lanes running
+
+THE ROSTER: RUNNING (three): the a11y bundle's two tier spot checks on its
+rebased tip (sonnet code on 8881, opus UI on 8882) and the
+grouping-control's rebase onto C2's archive (GLM-5.4, port 8846); none
+finished since the last entry; nothing to archive. THE BOX: load 3.3 (the
+lanes' builds), the demo 200 serving the dist's own bundle, the inhibitor
+held; the tree clean and pushed; no scratch server up at this instant.
+SINCE THE LAST BEAT (12:07): ONE LANDING, C2 (`327c2136`, archived
+`6104e0b2`, live on the demo). IN FLIGHT (two): the a11y bundle (lands
+after its two spot checks and its committed-tree check), the
+grouping-control fix-forward (after its rebase and a spot check of its
+resolutions). NO USAGE LIMIT in this window. Open changes: two.
