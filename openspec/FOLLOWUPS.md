@@ -18459,3 +18459,39 @@ its mechanism, scenario and pin added. THE REVIEWER ARCHIVED. OPENED: THE
 SPEC's FIX ROUND 1 (GLM-5.4: all seven folds by the record's text plus
 the second guard). RUNNING (two): that round, the picker a11y spec's fix
 round. IN FLIGHT (two, in spec). FIFTEEN changes landed and live.
+
+## The picker a11y spec's fix round applied; one reach question measured and ruled (19:06 by the clock, 2026-12-08)
+
+SPEC FIX ROUND 1 of `fix-group-by-picker-a11y` (GLM-5.4; the clone
+`~/.tmp-ci/tgp-fix1`, commit `57ca4687` on 33a4f724): the change's four
+files; the design 306 lines; valid strict; the vocabulary 0; typos 2 of 2;
+the MODIFIED block `cmp` 0 against the main spec outside its three spans.
+PER FINDING: R1 (F1): the accessible name space-joined, never a comma (the
+scenario, design 1, P1, task 2.1); R2 (F2): applied for the PAINT, returned
+for the REACH (below); R3 (F3): the dimmed nav row's label steps on its
+hover fill; R4 (F3): the picked gallery row takes the field row's picked
+pair (that cell also named in the UI review's cells and task 5.7); R5
+(F3): the hover rule scoped to the not-active row, \"a grouping set\" in the
+WHEN, the active and dimmed rows as cells; R6 (F5): the measured geometry,
+the 360 yield stated as \"One ...\", the designed yield standing, O1 in the
+Deferred with its measure, the body not widened; R7 (F6): the list items
+presentational (and the same double negative kept out of task 1.2's
+template-comment law); R8 (F7): axe-core 4.14.1 as installed and
+`listitem` beside `aria-required-children`; R9 (F8): the archive at
+6b7b98ad. R2's REACH, MEASURED on a replica at 390 touch (the real
+`base.css` and the picker's real style): the paint half holds (the rows
+stay 32 px; the return must outrank the floor's `:is()` group: a named
+hazard); THE REACH HALF DOES NOT: with `.tor-hit` on 32 px rows at the
+list's 1 px gap no row reaches 44 (28 under the sticky head, 33 first and
+interior, 38 last): the later sibling's inset takes each interior row's own
+bottom 5 px, so a tap there lands on the NEXT row (`base.css`'s own \"DOM
+order wins the overlap\"). THE MASTER's RULING (of the lane's three ways):
+THE FIRST: the options PAINT 44 PX AT A COARSE POINTER through the role's
+floor (`base.css`'s own list-row class for a row that is a control) and
+stay 32 px at a fine pointer: one law, the house's own rule, no gap
+technique; the latent floor gap (a 32 px target at touch against the
+design-system law of 44 by 44) closes with it. SENT BACK TO THE SAME LANE
+(A7) as a second commit: the reach as the role's floor, the scenario's
+THEN (44 tall at touch, 32 at fine; every tap on a row lands on that
+row), the proposal's Why and Deferred, tasks 1.2 and 2.3. RUNNING (two):
+that follow-up, the hover fix's spec fix round.
