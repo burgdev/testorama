@@ -14949,3 +14949,31 @@ implementation, the hash-by-runs code review), then C2's code and UI
 reviews, the a11y bundle's reviews, the grouping-control fix-forward's
 gate and reviews, and the landings: C2, the a11y bundle, the two
 fix-forwards, the grouping-control fix-forward.
+
+## Beat (02:07 by the clock, 2026-12-08): two landed since the last beat; every lane on the fallback; Claude closed until 06:20
+
+SINCE THE LAST BEAT (23:07): TWO LANDINGS, both archived and live on the
+demo: fix-no-value-groups-floor-and-legend (934afd62, f2eb827b: the
+phone touch floor on the \"no value\" group's controls, the muted legend
+text, the raw-key identity) and unify-defects-runs-look (7952ba49 with
+three image corrections, f526240c: the Defects registry in the Test runs
+family, the facts line, the report's Defects tab). THIRTEEN CHANGES
+ARCHIVED under 2026-12-07 and 2026-12-08. CLAUDE'S THIRD WINDOW (01:10 to
+02:00) CLOSED ON ITS LIMIT: in it the tiers confirmed the fix-forward
+(spec, UI, code) and C1's code, found the label-leaf's L1 (now SOUND at
+opus after its fix-forward) and C1's two P1s (the grouping-control
+fix-forward), and approved the a11y bundle's spec; the wake
+`claude-resume-0623` set. RUNNING (four, none on Claude): C2's fix-round
+takeover (flash; the popover card's prop, the green-failed donut, the
+trigger's touch height; ten files to decide), the a11y bundle's
+implementation takeover (flash; seven sections committed; the touch-floor
+probe, the tooltip cell and the gates left), the hash-by-runs code review
+(GLM-5.4; the security tier already SOUND), the grouping-control
+fix-forward's spec (GLM-5.4: the renamed refocus spec). THE BOX: load 3.1
+and falling, the demo 200, the inhibitor held; the tree clean but for the
+spec in draft; pushed. In flight (four, the cap): C2, the a11y bundle,
+the label-leaf fix-forward, the grouping-control fix-forward. OWED AT
+06:20: the tier re-confirmations of this window's fallback verdicts, C2's
+and the a11y bundle's reviews, the two fix-forwards' remaining gates, then
+the four landings in order (C2; the a11y bundle after it; the two
+fix-forwards as their gates pass).
