@@ -70,8 +70,9 @@ R1 to R12, all applied), verbatim where they decide:
   44px`), so on a coarse pointer the chip, the add and their row stand 44 px
   tall where they stood 24 on Cases, Test runs and the dashboards (design
   D1). A host whose row already gives the 44 px band passes `band` (the
-  registry's strip): its chip and add keep the lane's height, and the registry
-  moves nothing (its quick row measures 44 before and after).
+  registry's strip): there the chip takes the floor too, filling the row's
+  band, and only its add keeps the lane's height; the registry moves nothing
+  (its quick row measures 44 before and after).
   `RegistryLane.vue`'s R2 copy is dropped (its control-height rule and
   `::before` bands stay: the lane's grammar, not the floor).
 - **F2: a write that does not move the strip is the strip's end; the snap a
