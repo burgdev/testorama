@@ -19231,3 +19231,21 @@ THE LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW, round 1 (told to rule
 the question against the vendored echarts 6.1.0 source). RUNNING (three):
 that review; the seed scripts' spec lane; the live label contrast's spec
 lane. IN FLIGHT (three, in spec).
+
+## A USAGE LIMIT (the fourth closure today): Claude's window closed at about 22:35, resets 02:20; the fallback takes the spec review (22:34 by the clock, 2026-12-08)
+
+A USAGE LIMIT, LEDGERED: CLAUDE's FIVE-HOUR LIMIT hit AGAIN at about
+22:35, some seventy-five minutes after the 21:20 reset (the evening's
+re-confirmation lanes and the counts bar spec review consumed the window);
+THE RESET TIME 02:20 (Europe/Zurich). THE OPUS SPEC REVIEW of
+`fix-counts-bar-raw-key` ERRORED at once; ARCHIVED. THE WORK PASSES TO THE
+FALLBACK PROFILE (the owner's standing word): the spec's PRE-REVIEW on
+GLM-5.4 OPENED (told to rule the design's question against the vendored
+echarts source); the other two spec lanes (the seed scripts' private tmp;
+the live label's contrast) RUNNING on GLM-5.4 as before. THE ONE-SHOT WAKE
+`claude-resume-0227` at 02:27 EUROPE/ZURICH through the MCP gateway (its
+timezone stated): the batch re-confirmation of every fallback verdict of
+the night at its tier, the archives and demo verified, the queue continued
+with the tiers back. THE HOURLY BEAT continues through the night. RUNNING
+(three, all GLM-5.4): the counts bar spec's pre-review; the two spec
+lanes. IN FLIGHT (three, in spec).
