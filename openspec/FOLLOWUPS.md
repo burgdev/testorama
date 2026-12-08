@@ -19773,3 +19773,24 @@ live report; the new baselines; the glance; axe; the 390 popover's left
 edge recorded for the queue). RUNNING (five, all GLM): those two; the
 counts bar's two reviews; the seed scripts' implementation. IN FLIGHT
 (three).
+
+## Beat (00:07 by the clock, 2026-12-09): no landing since the last beat; four reviews and one implementation running; two implementers parked; Claude closed until 02:20
+
+THE ROSTER: RUNNING (five, all GLM): the four fallback reviews of the
+counts bar fix (code and UI, the UI's server on 8903) and of the live
+label fix (code and UI), and the seed scripts' implementation (its clone
+at `b183c73e`: Z1 to Z3, the fix: three commits in, its tree clean);
+PARKED (two): the counts bar's and the live label's implementers, until
+their changes land (A7); none finished since the last entry; seven
+unarchived in all; nothing to archive. THE BOX: load 2.6, the demo 200
+serving the dist's own bundle (seventeen landings live), the inhibitor
+held; the tree clean and pushed; the shared `.modules.yaml` untouched
+(its mtime still 03:46 of 2026-12-08); one scratch server. SINCE THE LAST
+BEAT (22:07): NO LANDING; three changes moved from spec through the
+fallback gate into implementation and two of them into review (the
+ledger's entries since). IN FLIGHT (three): fix-counts-bar-raw-key (in
+review), fix-live-label-contrast (in review), fix-seed-scripts-private-tmp
+(in implementation). A USAGE LIMIT stands: CLAUDE's five-hour limit hit at
+about 22:35; THE RESET TIME 02:20: the one-shot wake `claude-resume-0227`
+(Europe/Zurich) opens the re-confirmations. Open changes: three.
+SEVENTEEN changes landed and archived in the wave of 2026-12-08.
