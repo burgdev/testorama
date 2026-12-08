@@ -14565,3 +14565,34 @@ landing). In flight (three): C2, fix-a11y-leftovers,
 fix-label-leaf-hash-by-runs. SIX LANES (the cap): C2's fix round 2, the
 label-leaf code re-check, the fix-forward's opus, C1's two
 re-confirmations, this spec.
+
+## The label-leaf code re-check at the sonnet tier: CONFIRMED (01:28 by the clock, 2026-12-08)
+
+`fix-label-leaf-expansion` CODE RE-CHECK on the landed tree (sonnet; the
+record `_work/briefs/code-recheck-fix-label-leaf-expansion-landed-sonnet.md`):
+CONFIRMED: no fix-first, two nits. `compileLabelSetCmp`: the membership
+exactly the grouping CTE's (latest, non-hidden results of the kind, a run
+counted once); the fenced valued form, the empty-literal union, the
+`!=` and `=out=` wrapping and the refusals as specified; the argument
+order matching the placeholders on every path. The resolver: registry-first
+with the non-chartable fallback; one memo per closure; the scope stamped
+on `fieldDef.scope`; an empty scope compiled to `(NULL)`; `parseOrder`
+refusing the new kind. The web: `quoteKey`'s regex matching
+`validFieldName`; all five wire forms pinned byte for byte. A9: `LabelLeaf`
+green with both engines' subtests run; THREE MUTANTS red and restored (the
+fence dropped: the once-proof's Postgres leg; the scope dropped: three
+tests; `quoteKey` quoting every key: sixteen web tests); the web baseline
+33 of 33; the neighbours green; lint 0. THE NITS (the daily micro: M-e and
+M-i): P14's title at `testRunsGroupedLevels.spec.ts:486` still says
+\"stays today's (the deferred leaf gap)\" (its assertion is the fixed wire);
+the comment at `TestRunGroupedList.vue:217` says \"the deferred label leaf
+gap\" where `groupLevelKind.ts` now says \"no-value link\". The cold-start
+flake did not recur. THE LABEL-LEAF's STANDING: the code CONFIRMED at its
+tier; the SECURITY tier's fix-forward (`fix-label-leaf-hash-by-runs`: the
+DISTINCT by runs) in its spec; the opus security re-check follows its
+implementation. OPENED in the freed slot: the no-value fix-forward's CODE
+re-confirmation at the sonnet tier on the landed tree (the spec files with
+exit codes; the two coarse cells on a clean seed; three mutants through
+real rebuilds). SIX LANES (the cap): C2's fix round 2, C1's two
+re-confirmations, the fix-forward's opus and sonnet, the hash-by-runs
+spec. In flight (three): C2, fix-a11y-leftovers, fix-label-leaf-hash-by-runs.
