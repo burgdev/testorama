@@ -17661,3 +17661,17 @@ running). A USAGE LIMIT stands: CLAUDE's five-hour limit hit at 13:45, THE
 RESET TIME 16:20; the work is on the fallback profile; the one-shot wake
 `claude-resume-1623` re-confirms every fallback verdict at its tier. Open
 changes: one. THIRTEEN changes landed this wave.
+
+## Beat (16:07 by the clock, 2026-12-08): no landing since the last beat; the axis-mark implementation at eight commits; Claude's reset at 16:20
+
+THE ROSTER: RUNNING (one): the axis-mark IMPLEMENTATION (GLM-5.4): EIGHT
+COMMITS of its own, tip `79951034` (the types for the pins; vue-tsc green),
+its tree clean, its scratch server on 8885 (the journeys and cells phase);
+one unarchived in all; nothing finished since the last entry; nothing to
+archive. THE BOX: load 2.1 (the lane's build), the demo 200 serving the
+dist's own bundle, the inhibitor held; the tree clean and pushed. SINCE THE
+LAST BEAT (15:07): NO LANDING. IN FLIGHT (one): the axis-mark change. A
+USAGE LIMIT stands until 16:20 (Claude's five-hour limit, hit at 13:45);
+THE RESET TIME 16:20: the one-shot wake `claude-resume-1623` opens the
+batch re-confirmation of every fallback verdict at its tier. Open
+changes: one. THIRTEEN changes landed this wave.
