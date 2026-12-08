@@ -18936,3 +18936,47 @@ IMPLEMENTER ARCHIVED (its change landed); the UI reviewer archived.
 SIXTEEN changes landed this wave (fifteen live; this one at its check).
 OWED: the picker a11y change's fix round (RUNNING) and landing; the tiers'
 re-confirmations at 21:20 (the wake `claude-resume-2123`).
+
+## The picker a11y change's fix round proven; the change GREEN at both spots and LANDED at 9be32d48; P-1 to P-3 closed (21:17 by the clock, 2026-12-08)
+
+THE FIX ROUND 1 of `fix-group-by-picker-a11y` (the same lane, A7): `190b1d6d`
+on tgp-impl: ONE FILE (`ds-runs-narrow.e2e.ts`), the reviewer's line
+verbatim in `scanPanel` (the need read from axe's \"4.5:1\" with its unit
+stripped; the cause confirmed in axe 4.14.1's source: the incomplete branch
+emits `expectedContrastRatio: expected + ':1'`). THE PROOF (a clean seed,
+the fill-rules mutant): the two dark nav cells list \"measured 3.67 under
+4.5 color-contrast (axe incomplete...)\" in `gated`: the journey FAILS on
+that read (3 failed, exit 1). THE GREEN (a clean seed): 15 passed; no scan
+carries a measured-under entry; the four unverified nodes as before (the
+clipped key at ratio 0); vue-tsc and eslint 0. THE LANE's EARLIER HANDOFF
+CLAIM (\"my scan reds any measured ratio under its need\") WITHDRAWN as
+untrue at the time: the nav count had been pinned by the token read alone
+(no designed mutant had survived); the guard is there as of 190b1d6d,
+proven. 8893 free. THE CHANGE GREEN AT BOTH SPOTS ON THE FALLBACK (the
+tiers re-confirm at 21:20). LANDED: `9be32d48` \"Fix the group-by picker's
+quiet text, roles and phone rows: the secondary tier on every fill, the
+options as the row buttons, 44 px at touch\": FIVE files (`TorGroupByPicker.vue`,
+the journey, the unit pin, `web/STYLEGUIDE.md`, the tasks; 751 insertions,
+37 deletions) by strict pathspec from the TRUE base 3ebc886c (read in the
+worktree: the branch's nine files since, NO overlap, no deletions or
+renames); THE TASK TICKS: the lane's and the master's (5.3 by hand; 6.1 on
+the fallback, the tiers to re-confirm; 6.2 THE MODIFIED BLOCK RE-VERIFIED
+against the main spec as the landing finds it: 747 words added, the two
+punctuations of its intended extensions, nothing lost; 6.3 THIS LINE: the
+opus UI review's P-1 (the clipped note: the designed yield, now pinned at
+its boundary), P-2 (the dark quiet text: now the secondary tier, 4.56) and
+P-3 (the roles: one listbox, the options the row buttons) are CLOSED by
+this change's commit, and the sibling `TorFilterPicker.vue` is carried
+verbatim with this change's shape for its own change; 6.4 at the archive);
+the pre-commit gates: the vocabulary 0, typos OK, valid strict, the token
+lint 0, vue-tsc 0, the unit pin file 10 of 10, the zones 455. THE
+COMMITTED-TREE CHECK QUEUED behind the hover fix's (which started 21:12 on
+8686 and is in its journeys leg): `landing-check.sh tgp 9be32d48 8687` (a
+waiter starts it the moment the first prints DONE); the one-shot wake
+`landing-tgp-check` at 22:09 reads BOTH summaries, archives both and
+rebuilds the demo ONCE. THE IMPLEMENTER ARCHIVED (its change landed).
+SEVENTEEN changes landed this wave (fifteen live; two at their checks).
+RUNNING: none (the two checks are the master's own background jobs). OWED:
+the tiers' re-confirmations at 21:20 (the wake `claude-resume-2123`: the
+hover fix's spec, code and UI; the picker change's spec, code and UI, its
+fix round included).
