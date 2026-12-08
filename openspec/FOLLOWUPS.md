@@ -14931,3 +14931,21 @@ codes; a clean seed before the cells. THE HASH-BY-RUNS CODE REVIEW
 (sonnet) still running at this writing: it falls, it passes to the
 routine tier the same way. FOUR LANES: C2's takeover, the a11y takeover,
 the hash-by-runs code review, the grouping-control fix-forward's spec.
+
+## The last Claude lane fell: every lane on the fallback (02:05 by the clock, 2026-12-08)
+
+The hash-by-runs CODE REVIEW (sonnet) ERRORED on the five-hour limit:
+re-sent on GLM-5.4 (THE FALLBACK for the sonnet tier; a PRE-REVIEW
+verdict; sonnet re-confirms at 06:20) with the same brief (the departure
+ruled with fold text; the `SET LOCAL` scope and the fresh database read;
+the mutants re-run; the opus security re-check's SOUND verdict and its
+three landing patches as the baseline). EVERY CLAUDE LANE OF THE WINDOW
+01:10 TO 02:00 IS NOW ON THE FALLBACK OR DONE. FOUR LANES: C2's takeover
+(flash), the a11y takeover (flash), the hash-by-runs code review
+(GLM-5.4), the grouping-control fix-forward's spec (GLM-5.4). OWED AT
+06:20 (the wake `claude-resume-0623` at 06:23): the batch re-confirmation
+of this window's fallback verdicts on their tiers (C2's round, the a11y
+implementation, the hash-by-runs code review), then C2's code and UI
+reviews, the a11y bundle's reviews, the grouping-control fix-forward's
+gate and reviews, and the landings: C2, the a11y bundle, the two
+fix-forwards, the grouping-control fix-forward.
