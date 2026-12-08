@@ -117,25 +117,51 @@ export const MOTION: ChartMotion = {
   },
 }
 
+/** the block `chartAnim()` returns: the MOTION table as an ECharts option
+ *  spread (S1b), and under reduced motion alone the state animation
+ *  (fix-chart-hover-after-form-switch design 4, guard 1). */
+export interface ChartAnim {
+  /** first draw: left to right over 600ms (0 under reduced motion) */
+  readonly animationDuration: number
+  /** data updates morph over 200ms (0 under reduced motion) */
+  readonly animationDurationUpdate: number
+  readonly animationEasing: ChartMotion['easing']
+  readonly animationEasingUpdate: ChartMotion['easing']
+  /** PRESENT UNDER REDUCED MOTION ALONE: the chart's STATE transitions —
+   *  the emphasis a hover gives a mark, and its release — at duration 0.
+   *  zrender applies a state as a TRANSITION at the engine's own
+   *  `stateAnimation` (300ms by default), a key this block never named, so
+   *  the hover states kept animating under reduced motion while the draw
+   *  and the update were zeroed — the one motion the §6.4 law escaped.
+   *  WHY IT IS A FIX AND NOT ONLY THE LAW: the transition rewrites the
+   *  mark's fill in the engine's `rgba(...)` string form, and a morph at a
+   *  zero update duration that starts from a fill unlike the datum's own
+   *  `#hex` writes a fill the canvas cannot parse (`rgba(0,0,0,NaN)`),
+   *  which it then paints in the colour before it (design 2). Instant, the
+   *  emphasis is applied on a copy of the datum's style and the release
+   *  restores it: the morph's string compare finds the two fills alike.
+   *  Absent at the default motion — the engine's 300ms stays. */
+  readonly stateAnimation?: { readonly duration: 0 }
+}
+
 /** the MOTION table as an ECharts option SPREAD — the one mapping
  * every chart mount and option builder shares (S1b fix round,
  * review finding 4: ANIM() lived only in dashboardCharts, so the
  * report donut/trend and the metric surfaces kept ECharts' default
  * 1000ms and animated under reduced motion, breaking §6.4). Spread
  * it at option level: `...chartAnim()`; evaluated per build, so the
- * reduced-motion getters apply at each render. */
-export function chartAnim(): {
-  animationDuration: number
-  animationDurationUpdate: number
-  animationEasing: ChartMotion['easing']
-  animationEasingUpdate: ChartMotion['easing']
-} {
-  return {
+ * reduced-motion getters apply at each render. Under reduced motion
+ * the hover states are instant too (`ChartAnim.stateAnimation`). */
+export function chartAnim(): ChartAnim {
+  const block: ChartAnim = {
     animationDuration: MOTION.draw,
     animationDurationUpdate: MOTION.update,
     animationEasing: MOTION.easing,
     animationEasingUpdate: MOTION.easing,
   }
+  // the same probe the getters read, once per build: under reduced
+  // motion the state transitions join the draw and the update at zero
+  return reducedMotion() ? { ...block, stateAnimation: { duration: 0 } } : block
 }
 
 /** THE CHART LANGUAGE (§5.1.3: thin, exact, quiet grid) — the numeric

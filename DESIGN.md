@@ -573,7 +573,9 @@ next write — nothing ever needs a DELETE to self-heal.
   default, whatever the viewer stored. The URL carries no form.
 * **Motion and status.** Bars, lines, area, steps, 100% and the donut
   morph (`UniversalTransition`, stable series ids) at the chart update
-  duration (200ms; 0 under reduced motion); Table crossfades at
+  duration (200ms; 0 under reduced motion); under reduced motion the
+  chart's hover states (the engine's `stateAnimation`) are instant too
+  and the form switch's morph does not run; Table crossfades at
   `--tor-motion-fast`. The line forms give every series a distinct
   symbol (`triangle, diamond, circle, rect, pin`), always shown; status
   hues stay the scheme's chart status palette and non-status series the

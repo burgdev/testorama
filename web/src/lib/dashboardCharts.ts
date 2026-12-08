@@ -39,7 +39,7 @@
  * right, beside the leaf labels, with no offset.
  */
 import { api } from '@/api/client'
-import { CHART_LANGUAGE, SERIES_EMPHASIS, chartAnim, chartVar } from '@/lib/echartsCore'
+import { CHART_LANGUAGE, MOTION, SERIES_EMPHASIS, chartAnim, chartVar } from '@/lib/echartsCore'
 import { shortId } from '@/lib/entityId'
 import { EMPTY_VALUE, absTime, relTime, runNameTail } from '@/lib/format'
 import { isBucketData } from '@/lib/chartForms'
@@ -141,6 +141,23 @@ export function tileBudget(ctx: ChartContext): boolean {
  *  chartAnim are module surfaces like REGISTERED/CHART_TEXT_STYLE;
  *  the visual suite pins the rendered pixels.) */
 const ANIM = chartAnim
+
+/** THE MORPH'S FLAG (fix-chart-hover-after-form-switch design 4, guard 2):
+ *  the universal transition runs only at a NON-ZERO update duration —
+ *  read per build, as ANIM() is. WHY: under reduced motion `MOTION.update`
+ *  is 0 and the morph's `animateFrom` is one keyframe at time 0, already
+ *  instant, so switching it off there drops no visible morph; and the
+ *  path it opens is the defect's — `installUniversalTransition` admits an
+ *  updated series into a transition batch only when the flag is set, and
+ *  the batch's `animateElementStyles` (the one caller of `animateFrom({
+ *  style: oldStyle })`) has no zero-duration guard: a one-keyframe colour
+ *  track that starts from a fill unlike the datum's — one a hover's state
+ *  transition rewrote in the engine's `rgba(...)` string form, or one an
+ *  index-keyed hue shift replaced on an update — writes `rgba(0,0,0,NaN)`,
+ *  a fill the canvas cannot parse, which it then paints in the colour
+ *  before it. At the default motion (200ms) the flag stays true and the
+ *  morph is the ruled one (improve-dashboards design 3). */
+const MORPH = (): boolean => MOTION.update > 0
 
 /** THE STACK TOP RADIUS (§5.1.3, S1b fix round — review finding 5):
  *  the 2px radius belongs to the BAR — the whole stacked column's
@@ -1058,7 +1075,14 @@ function renderPlot(
   const r = CHART_LANGUAGE.barTopRadius
   const radius = horizontal ? [0, r, r, 0] : [r, r, 0, 0]
   const series: BuiltSeries[] = m.series.map((s, i) => {
-    const base = { id: seriesId(s.name), name: s.name, cursor: cursor as 'pointer' | 'default', universalTransition: true, ...SERIES_EMPHASIS }
+    const base = {
+      id: seriesId(s.name),
+      name: s.name,
+      cursor: cursor as 'pointer' | 'default',
+      // the morph only at a non-zero update duration (MORPH, above)
+      universalTransition: MORPH(),
+      ...SERIES_EMPHASIS,
+    }
     const tail = {}
     if (lineForm) {
       return {
@@ -1199,7 +1223,8 @@ function pieOption(
         name: opts.id,
         type: 'pie',
         cursor: opts.cursor,
-        universalTransition: true,
+        // the morph only at a non-zero update duration (MORPH, above)
+        universalTransition: MORPH(),
         radius: ['45%', '72%'],
         center: ['50%', '44%'],
         itemStyle: { borderColor: 'transparent', borderWidth: 1 },
@@ -1607,7 +1632,8 @@ function leveledPieOption(
       name: id,
       type: 'pie',
       cursor: opts.cursor,
-      universalTransition: true,
+      // the morph only at a non-zero update duration (MORPH, above)
+      universalTransition: MORPH(),
       radius,
       center: ['50%', '44%'],
       itemStyle: { borderColor: 'transparent', borderWidth: 1 },
@@ -1802,7 +1828,8 @@ export function metricLineOption(
       stack: form === 'area' ? 'metric-area' : undefined,
       areaStyle: form === 'area' ? { opacity: CHART_LANGUAGE.areaFillOpacity } : undefined,
       cursor: 'default' as const,
-      universalTransition: true,
+      // the morph only at a non-zero update duration (MORPH, above)
+      universalTransition: MORPH(),
       ...SERIES_EMPHASIS,
       data: (s.points ?? []).map((p) => [p.capturedAt, p.value]),
     })),
