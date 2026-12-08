@@ -19393,3 +19393,45 @@ vocabulary clean; typos 2 of 2. THE REVIEWER ARCHIVED. OPENED: THE SPEC's
 FIX ROUND 1 (GLM-5.4: every finding by the record's exact text). RUNNING
 (three, all GLM-5.4): that round; the seed scripts' spec pre-review; the
 live label's spec pre-review. IN FLIGHT (three, in spec).
+
+## The live label spec APPROVED-WITH-FOLDS at the fallback gate; the folds applied; its implementation opened (22:54 by the clock, 2026-12-08)
+
+SPEC PRE-REVIEW of `fix-live-label-contrast`, round 1 (GLM-5.4, PRE-REVIEW;
+`_work/briefs/spec-review-fix-live-label-contrast.prereview-glm54.md`):
+APPROVED-WITH-FOLDS: 10 items approved; 0 findings; 4 VERBATIM folds;
+0 fix-first. THE ROUTING QUESTION RULED: routing is right; the change
+must NOT fix the switcher's active row in dark (` .rs-opt.active`: 3.91
+before and after by the probe; light 1.65 to 6.53): the master's one-token
+ruling stands; the repository's only precedent for the class (R0-d) is a
+brand.css re-step, and no file under web/src reads spring-400 today, so a
+view-local override would be the first; spring-400 measures 4.61:1 on
+that composite (the routed entry carries it). VERIFIED AT THE TREE (a
+probe replicating the gate's math on the bound hexes): every number in
+design 1 and 2 reproduced exactly (2.09, 8.28, 7.45; 2.10, 8.32, 6.76;
+2.00, 7.91, 8.21; the secondary, muted and spring-600 candidates too);
+both precedents real (`RunTriage.vue`'s `.lifecycle.live` pinned by
+`ruleHas`; the toolbar's Auto minor 1); the three surface chains paint
+nothing else; `--tor-live-pulse` lives only in tokens.css (which defines
+no colour token: P1's walk-local chain safe); seven reads, three color and
+four background or shadow; the seed, `frozenNow()`, the shared masks, the
+eight to nine views, the known-list entry and the staleness loop's skip,
+the zones, the validator's first line, zero L-word hits, 301 design lines,
+no line-number citation: all confirmed. THE FOUR FOLDS, applied by the
+master by span at `a32bdf29` (every grep met; the design 303 lines): T1
+the delta's parenthetical named the after pairs as the tip's (now
+\"measured after this change by the gate's math on the bound hexes\"); T2
+scenario 5's over-claimed red (now \"a moved surface measured on its new
+pair: red when under 4.5:1 or unmeasurable: the pin follows the surface,
+never a hard-coded one\"); T3 the delta's carve-out for the active row
+(3.91:1 in dark before and after alike; 6.52:1 in light after; routed as
+the R0-d class); T4 the routed entry carries the candidate's measure
+(spring-400 at 4.61:1 on that composite). NOTES FOR THE CODE REVIEW: P2
+(b) against comments spelling the old declaration; the `report-live`
+cell's TorLiveDot word under reduced motion. THE SPEC PASSES THE FALLBACK
+GATE (opus at 02:20). THE REVIEWER ARCHIVED. OPENED: THE IMPLEMENTATION
+(GLM-5.4, the fallback for sonnet; its own clone, port 8899: the three
+sites, the pulse token leaving the color property corpus-wide, P1's walk
+red before and green after, the gate, the `report-live` cell, the known
+list's entry deleted, the mutants). RUNNING (three, all GLM-5.4): that
+lane; the seed scripts' spec pre-review; the counts bar spec's fix round.
+IN FLIGHT (three).
