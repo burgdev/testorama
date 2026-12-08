@@ -17488,3 +17488,67 @@ evidence and re-shot every cell with the owner-bucket init: a LESSON for
 the lane-ui-reviewer skill (the polish queue). OWED: the code spot check
 (GLM-5.4, RUNNING); then the landing. THE REVIEWER ARCHIVED. RUNNING
 (two): that check, the axis-mark spec's fix round.
+
+## The grouping-control fix-forward LANDED at 4b03b24d; its committed-tree check running; task 6.3's verbatim carriage (14:30 by the clock, 2026-12-08)
+
+THE CODE SPOT CHECK of the rebased tip 73e37969 (GLM-5.4, PRE-REVIEW;
+`_work/briefs/code-spotcheck-fix-grouping-control-and-defect-head-rebased-glm54.md`):
+SOUND, 0 fix-first, 0 verbatim: the change's own lines byte-identical
+through both rebases (18 of 18); byte-identical to a clean three-way merge
+in 17 of 18 (the eighteenth the journeys file: C2's whole file then this
+change's block, by rule); 435 landed lines kept in the five shared files,
+0 missing, 25 removed, 0 back; F7's `.tgp-key` rule MEASURED winning over
+C2's `flex: none` in Chromium over four sections and 27 rows at 390, 360
+touch and 640 fine (names clipped 0, rows overflowing 0, past the viewport
+0; the card inside the viewport by C2's shift); nine spec files 0 (255
+passed); six journey files on 8883 on a clean seed: 69 passed; TWO MUTANTS
+red with real rebuilds (the inset-ring binding dropped: the floors 6
+failed; an F7 rule dropped: `ds-runs-narrow` 1 failed); lint 0; vue-tsc 0
+over four builds. O-1 (P3, a polish for the queue): on a tight registry row
+both decorations clip (the key to a real ellipsis, the kind \"text\" to
+\"t...\" at 390): the ruling's own yield. THE CHANGE GREEN ON THE REBASED
+TIP AT BOTH SPOTS (the fallback; the tiers re-confirm at 16:20). LANDED:
+`4b03b24d` \"Land fix-grouping-control-and-defect-head: the touch floor on
+every host, the wheel released, the focus re-homed, one head law\": 21
+files (1,401 insertions, 138 deletions) by strict pathspec from the TRUE
+base 848ecb14 (read in the worktree: 18 lane files, 16 branch files since,
+NO overlap, no deletions or renames). THE MASTER's LANDING WORK, per the
+change's own tasks: 6.2 THE RE-CUT: the MODIFIED block of \"Grouping levels
+are one primitive\" had been changed by BOTH C2's archive (the sentence-case
+law, the picker's placement, three scenarios) and this change (cut from the
+older text): archiving as-is would have REVERTED C2's version; re-cut by a
+three-way merge (base: the main spec when this change's spec was written;
+ours: the delta; theirs: the main spec now) with two conflicts resolved by
+hand by the rule (C2's paragraphs and scenarios FIRST, this change's focus-
+return paragraph and five scenarios after); PROVEN by the archive
+simulation: the main spec after = C2's text plus this change's edits only
+(74 lines added, 2 replaced: this change's own two), C2's sentence-case law,
+placement and scenarios present, this change's focus return, inset ring
+and scenarios present; valid strict; the other two MODIFIED blocks
+untouched by both landings. THE TWENTY-TWO TICKS the first rebase dropped,
+SET BY ID from the dropped commit's record (22 of 22); the ticks 5.2, 6.1,
+6.2 and 6.3 (6.4 at the archive). 6.3's CARRIAGE, VERBATIM: F5
+(`RegistryRow.vue`): dropping the `v-else` empty `.sicon` is one line, but
+the `.mark` slot that \"ALWAYS holds its space under a GROUP\" (22 px)
+stays, and the record's second shape (the overlay rule over grouped rows) is
+a new row state plus a visual ruling on the grouped rows' line 1 at every
+tier. Queues into the polish change. F6 (the registry head at 360): the
+wrapped form's order is the page anatomy's (a `TorPageHeader` ruling at a
+new breakpoint) or a verb into the menu (a behaviour). Queues into the
+polish change. N2 (the record's count note; the master's A8 fold, not this
+change's file): the archived `tasks.md` of `unify-defects-runs-look` reads
+\"the four journeys 44 of 44\" in its 6.3; the record counts 42 (cases 3,
+floors 7, look 28, sheet 4), all passing. VERBATIM-TRIVIAL: \"44 of 44\"
+should read \"42 of 42\": APPLIED in the landing commit. A STYLEGUIDE LINE,
+NOT TAKEN HERE: a clause on the focus return in `web/STYLEGUIDE.md`'s \"The
+grouping levels\" passage, a doc line inside C2's DB2-D hunk; the file rides
+this change for the floor's lines alone, and the focus line QUEUES INTO THE
+MICRO-CHANGE (A13). THE COMMITTED-TREE CHECK RUNNING since 14:30
+(`landing-check.sh gcd 4b03b24d 8683`: the build, vue-tsc, FOUR cells
+first on a clean seed, a fresh seed for the journey gate at one worker, 50
+spec files, the static gates, lint); the one-shot wake
+`landing-gcd-check` at 14:58. OWED AT 16:20: the sonnet and opus
+re-confirmation of the rebased tip's two fallback verdicts, and the opus
+tier's eye on the re-cut block (the master's landing fold). TWELVE changes
+landed this wave; IN FLIGHT (one): the axis-mark change (its spec's fix
+round RUNNING on GLM-5.4).
