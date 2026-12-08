@@ -19121,3 +19121,55 @@ modified\", task 6.4 ticked, no open task; pushed. SIXTEEN changes live
 or archived; the picker change (9be32d48) at its check (in its journeys
 leg; its archive and the ONE demo rebuild follow: the safety wake at
 21:52 or the 22:07 beat). RUNNING: none (the master's check only).
+
+## Beat (22:10 by the clock, 2026-12-08): the wave CLOSED: the last change archived, the demo rebuilt, no open change, no lane
+
+THE PICKER CHANGE's COMMITTED-TREE CHECK (9be32d48, about 21:20 to 21:56):
+GREEN: the cells 31 passed; a fresh seed for the journeys: 168 passed
+(EIGHT more than before: its own pins), 4 failed: the four known
+pre-existing reds; 49 spec files by file 0 each; the token lint, the
+vocabulary, the zones, valid strict, lint 0. ARCHIVED (simulated first: ~ 1
+requirement, no renames; 29 specs valid): `74994004` \"Archive
+fix-group-by-picker-a11y (2026-12-08): one requirement modified\", task 6.4
+ticked, no open task; pushed. OPEN CHANGES: NONE. THE DEMO REBUILT BY HAND
+(no install): 200 on 0.0.0.0:8670 (http://home:8670), serving the dist's
+own bundle (`index-6DNygDrz.js`): ALL SEVENTEEN of today's landings live;
+the shared `.modules.yaml` intact (untouched since 03:46); the tree clean.
+THE ROSTER: no lane running, none unarchived; the master's checks done;
+no scratch server up. THE BOX: load 1.2, the inhibitor held, the tree
+clean and pushed. CLAUDE's window open since 21:20; every fallback verdict
+of the day confirmed at its tier. THE WAVE OF 2026-12-08, CLOSED: seventeen
+changes landed and archived, every one green at its tiers (opus for specs,
+UI and security; sonnet for product code; the fallback standing in during
+Claude's three closures and re-confirmed each time): C2 (the dashboards'
+second wave), the a11y bundle, the grouping-control fix-forward, the
+axis mark (the owner's \"do as suggested\"), the phone popover fix, the
+hover-after-switch fix, the picker's a11y items, and the ten before them.
+THE OWNER's WORDS of the day, each done: \"Do all thd follow-ups\", the full
+UI review and its waves, \"Improve dashboards\", \"make sure defect view and
+test run look similar\", \"Defect view is not good on mobile\", the setup
+and teardown collapse, the nav badge report, \"Do as suggested\", \"Clean up
+not used subagents\" (24 archived), \"Why wait for claude\" (the fallback
+all day). THE QUEUE FOR THE NEXT SESSION (each in the ledger): the seed
+scripts' fixed /tmp response files (`fix-seed-scripts-private-tmp`: two
+lanes seeding at once can read each other's ids: the likely cause of the
+visual cells' seed drift); the picker's body inset (24 px narrower than
+its card) and its gallery and nav rows' 32 px boxes at touch, with the
+sibling `TorFilterPicker.vue`'s same three findings (one change);
+`fix-live-label-contrast` (the report's \"live now\" label at 2.08:1 in
+light); `fix-counts-bar-raw-key`; `fix-journey-preexisting-reds` (the
+four: audit-cells x3, ds-runs-grid x1); `fix-registry-row-name-mismatch`;
+`fix-tor-meta-line-intent-token`; the polish items (the mark costing a
+word its last letters; the greedy label drop order; the reduced-to-default
+motion toggle keeping state duration 0 until a rebuild; the grouped rows'
+46 px blank; the 360 head order; the two-phase scroll glide; the same-hue
+hairline; the donut legend bands; `aria-selected` tracking the cursor; the
+head's unreferenced id); the micro items (M-e, M-f, M-h, M-i, M-l; the
+touch-floor aside's wording; the styleguide line on the focus return; the
+ParentNode no-undef). LESSONS OF THE DAY, IN THE LEDGER: read a landing's
+base in the worktree, never from a clone's copy of the branch name; cut
+folds by span, never by paragraph; a fold's new text keeps its line
+breaks; name a distinct private port in every brief of a beat; a lane
+kills only a process whose working directory is its own; nothing under
+bare /tmp; state a wake's timezone (the CLI's wakes without one run an
+hour late).
