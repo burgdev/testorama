@@ -16992,3 +16992,31 @@ numbers, D-1 to D-3 recorded with their why; the design 382 lines (A4).
 C2's SPEC: GREEN at its tier with the fold. RUNNING (two): C2's code
 re-confirmation (sonnet), the grouping-control H1 code confirmation
 (sonnet).
+
+## C2's landing prepared: the true base, no overlap, the three task ticks (12:31 by the clock, 2026-12-08)
+
+THE GROUPING-CONTROL H1 CODE CONFIRMATION (sonnet,
+`_work/briefs/code-confirmation-fix-grouping-control-h1-sonnet.md`):
+CONFIRMED, 0 fix-first, 0 findings: only the registry passes `band` (the
+other four hosts default false: no inset class); `.tor-ring-inset:focus-
+visible` sets no outline and draws one inset box-shadow (one ring, none at
+rest; the forced-colors branch intact); the re-indent proven comment-only
+(`git diff -w` empty); the six pin tests press Shift before focus and
+assert `:focus-visible`; the one 250 ms wait is a menu fade; the unit files
+stay green with both bindings dropped (the journey is the only pin); the
+gates 0. ONE OPTIONAL NIT F1 (a unit pin for the binding): DEFERRED VERBATIM
+to the polish change (a test has assertions: not an A8 fold; new code after
+the reviews). THE CHANGE IS GREEN AT EVERY TIER. C2's LANDING PREPARED: a
+slip caught before it bit: the base was first read INSIDE THE LANE's CLONE,
+whose copy of the branch name is stale (1b73f1ec): that comparison swept a
+dozen landings the lane already contains and printed a false overlap of
+hundreds of files; RECOMPUTED against the TRUE base (the newest branch
+commit that is an ancestor of the lane's tip): 838f4fe5; the lane: 67
+commits, 69 files, 0 under `internal/`, no ledger file; the branch since:
+80 commits, 20 files; THE OVERLAP IS EMPTY; no deletions or renames. The
+lane's `tasks.md` carries three open tasks (0.1 the opus spec review, 6.3
+the reviews, 6.4 the landing); F-R2-3 is in the design (the report trend's
+`verdictTrendOption`); the allowlist line rides in the lane's commits. THE
+LANDING waits on the sonnet code re-confirmation (RUNNING). RULE ADDED TO
+THE MASTER's METHOD: read the base in the WORKTREE (where the branch moves),
+never from a clone's copy of the branch name.
