@@ -14633,3 +14633,47 @@ clone `~/.tmp-ci/llh-impl`; both engines; the landed mutants re-run).
 SIX LANES (the cap): C2's fix round 2, C1's two re-confirmations, the
 fix-forward's two re-confirmations, this. In flight (three): C2,
 fix-a11y-leftovers, fix-label-leaf-hash-by-runs.
+
+## The no-value fix-forward CONFIRMED at the opus tier (spec and landed UI); four observations (01:35 by the clock, 2026-12-08)
+
+`fix-no-value-groups-floor-and-legend` RE-CONFIRMATION at the opus tiers
+(the record
+`_work/briefs/reconfirmation-fix-no-value-groups-floor-and-legend-landed-opus.md`;
+its own build of a fresh clone at e3388a61 on a private port 8885
+against a copy of the demo DB with the literal \"no value\" data seeded
+into the copy only; the glance on a separate CLEAN seed; no journeys; its
+server stopped): THE SPEC CONFIRMED (7 of 7: R2-1's taps anchored on the
+centred 44 by 44 square, exactly one pixel inside its edges; round 1's
+five items and the four folds present in the archived text); THE LANDED
+UI APPROVED, 0 findings: F5 (at 390 with touch, both themes: the no-value
+head's toggle and link and a valued head's toggle each 44 x 44 by
+`elementFromPoint`; taps at all four edges land; the real taps expand the
+group and narrow the list; at 1440 with a mouse nothing moved: rows
+40 px, the toggle 26 x 26); F5's cost accepted in D1 (the heads at 390
+grow from about 50 px to 66 to 68 px; after a tap the stuck hover paints
+the full 44 x 44 square); F6 (the reserved entry's legend text and pie
+tooltips in the muted colour in both themes while valued entries keep
+their own; the counts bar's marker dot exactly the muted colour; its
+tooltip heading unmuted as the spec records it blocked); F7 (the flat pie
+and the ring show two separate entries; toggling either hides only its
+own slice; the two-ring pie gives each band its own inner slice and
+count: 2 and 7; the stacked bars merge them into 9 as D7 records); a pie
+with no reserved group unchanged; the glance on the clean seed: Test
+runs, Dashboards, Test cases and Defects at 1440 and 390 in both themes,
+0 console errors across 20 views. THE FIX-FORWARD'S STANDING: spec
+CONFIRMED at opus, UI APPROVED at opus, code GREEN at the routine tier:
+its sonnet re-confirmation running. FOUR OBSERVATIONS: O1 the stuck hover
+square after a tap (the smallest removal `@media (hover: hover)`: a
+design-system question: QUEUED `fix-touch-hover-stick`); O2 AN OLDER BUG:
+at 390 the valued heads' pass percentage is cut off (\"84\" without the
+\"%\"): QUEUED `fix-compact-pass-percent-clip`; O3 AN OLDER BUG WORTH
+ACTING ON: A DONUT GROUPED BY VERDICT PAINTS \"failed\" IN THE SCHEME'S
+GREEN: STEERED into C2's running fix round 2 (its palette commit
+d726dfee changes the status colours: reproduce, find the cause, fix in
+DB2-C with a pin per scheme and a sheet, or return it precisely); O4 the
+two-ring pie's legend toggles only the band ring (the design before this
+change; conformant). OPENED in the freed slot: the a11y bundle's spec at
+THE OPUS GATE (seven items after the fallback's round 2 and its fold).
+SIX LANES (the cap): C2's fix round 2 (with O3), C1's two
+re-confirmations, the fix-forward's sonnet, the hash-by-runs
+implementation, this gate.
