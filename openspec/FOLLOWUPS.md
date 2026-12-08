@@ -18752,3 +18752,44 @@ fix by symbol; four mutants; the spec-silent decisions ruled); flash: the
 UI REVIEW (both themes at 390, 360 touch and 1440; the scoped axe scan at
 every impact level reading `incomplete`; the roles; the 44 px options; F7;
 port 8897). RUNNING (four): those two, the hover fix's two reviews.
+
+## The hover fix's code review at the fallback: APPROVED-WITH-FOLDS, no fix round (20:52 by the clock, 2026-12-08)
+
+CODE REVIEW of `fix-chart-hover-after-form-switch` (GLM-5.4, PRE-REVIEW,
+at 691bd74a; `_work/briefs/code-review-fix-chart-hover-after-form-switch.prereview-glm54.md`):
+APPROVED-WITH-FOLDS: 0 critical, high, medium or low; ONE VERBATIM-TRIVIAL
+fold (F1); one optional VERBATIM on the spec's text (VT-2); three
+observations, none a defect; the pre-existing red returned. WHAT STOOD
+BEHIND IT: THE GUARDS exactly as designed and nowhere else (`stateAnimation`
+at the one place in `chartAnim()`; `universalTransition` from the morph
+flag at exactly the four sites, the literal true nowhere; no other mount
+or builder changed at the default motion); the engine's receipts read in
+the vendored 6.1.0. RE-RUN WITH EXIT CODES READ: the unit pin 7 of 7; the
+chart family by file 47 files and 826 tests; vue-tsc 0; eslint on the four
+web files 0; the token lint, the three LAW specs (19; 4; 100 and one skip),
+the vocabulary, the spelling count, valid strict all 0; lint 0 once; the
+visual suite listed (37 tests in 7 files). FIVE MUTANTS BY THE REVIEWER's
+OWN HAND, each restored: the entry dropped (P1 red); the entry outside the
+branch (P1 red at the default motion); the flag back to true (P4 and P2's
+third case red on rgba(0,0,0,NaN)); both dropped (5 red: the lane's
+red-first count); and the flag back at ONE site each (P4 red NAMING its
+site: four sites). THE TWO SPEC-SILENT DETAILS: both SOUND (the wide-run
+window measures the rows' fills as the scenario says; the hovered row's
+exemption is the spec's own letter, its reason measured: the shadow band
+tints it). F1 (a comment and a message string in the unit pin): the header
+said `ssr: true` is load-bearing because `isAnimationEnabled` is false in
+vitest's jsdom (MEASURED FALSE there: zrender's `env.node` is false in this
+suite's jsdom): it is load-bearing for the MOUNT (a null host throws
+\"Initialize failed: invalid dom\" without it, so the pin would fail on
+every tree); the hazard is real in the plain node window the design names:
+the exact patch (the reviewer's, proven lint- and test-clean) SAVED for the
+landing (`/home/tobias/.tmp-ci/master/hfs-F1-fold.patch`: applied after the
+pathspec checkout and named in the commit). VT-2 (design 6's \"the hovered
+row lifts\": a tint in fact): APPLIED by the master by span at `acd7bf55`
+(the design 383 lines). OBS-1 (for the owner's ear; no change owed): after
+a mid-session toggle from reduced to default motion, a merge-mode update
+keeps `stateAnimation.duration` at 0 until a rebuild: inherent in P1's
+\"no key at the default motion\", benign in direction: QUEUED as a note for
+the polish change. THE REVIEWER ARCHIVED. OWED for the hover fix: its UI
+review (flash, RUNNING); then the landing with F1. RUNNING (three): that
+review, the picker a11y change's two reviews.
