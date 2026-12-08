@@ -14978,7 +14978,7 @@ and the a11y bundle's reviews, the two fix-forwards' remaining gates, then
 the four landings in order (C2; the a11y bundle after it; the two
 fix-forwards as their gates pass).
 
-## Beat ($(date +%H:%M) by the clock, 2026-12-08): the fallback provider timed out on all four lanes; every lane re-sent (03:09)
+## Beat (03:09 by the clock, 2026-12-08): the fallback provider timed out on all four lanes; every lane re-sent (03:09)
 
 SINCE THE LAST BEAT (02:07): NO LANDING. BETWEEN 02:1x AND 03:0x ALL FOUR
 LANES ERRORED ON THE PROVIDER, not on a quota: C2's takeover (flash): a
