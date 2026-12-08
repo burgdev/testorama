@@ -16807,3 +16807,37 @@ the routine tier's spot check of rounds 5 and 6 RUNNING, then its sonnet
 re-confirmation, then the last small round (the compact table's parent
 line), then the landing. THREE LANES: C2's spot check (GLM-5.4), the
 grouping-control fix round (sonnet).
+
+## C2's routine-tier spot check of rounds 5 and 6: FIX-FIRST, small; the spec fold applied; the last small round opened (11:47 by the clock, 2026-12-08)
+
+CODE SPOT CHECK of rounds 5 and 6 on GLM-5.4 (PRE-REVIEW;
+\`_work/briefs/code-spotcheck-improve-dashboards-2.rounds5-6.md\`): FIX-FIRST,
+SMALL. SOUND: \`pathStatus\`, \`pathHue\` and \`pathNoValue\` right for the
+verdict (or the reserved key) first, middle and last, for BOTH a verdict
+and a reserved key (the mute wins in every form), for a genuine value
+reading \"no value\" (unmuted, in its hue) and for a repeated level key (the
+server emits one value per key); every form routes through the helpers (the
+only raw key comparisons left read single-level values: the pie legend's
+band keys, the table's per-level cells); D-1's numbers re-derived exactly
+(failed at 0.66 is cb5e6a: 1.55:1 and 13.2 L* against 2.5:1 and 25); D-2
+the requirement's own text; D-3's F6 still kills two mutants; round 6's
+named consequence confirmed on the served build (16 of 16 demo runs carry
+a reserved \`build\`: the law, its cost named in design 4); SIX OF SIX
+MUTANTS killed; 0 side-fixes; \`internal/\` 0 files; the gates: 20 spec
+files 0 each (the charts 50 and 49), the nineteen journeys 19 passed, the
+token lint, the zones, the vocabulary, valid, \`dev lint\` 0. F-SPOT-3 (P3,
+VERBATIM): the round-6 sentence over-claimed the counts plot's legend and
+tooltip (no per-entry text style; one rich text; the landed no-value
+bucket law's recorded carve-out): THE PATCH APPLIED by the master at
+\`5a5af6e0\` (validated strict): the claim narrowed and the carve-out
+named. F-SPOT-4 (P3): the compact table's parent line (the round-6 lane's
+first return): one token (the value label before the join) and one pin:
+OPENED as C2's LAST SMALL ROUND on sonnet. INCIDENT, THE MASTER's OWN: two
+briefs named the SAME port (8874: the grouping-control re-confirmer and
+this spot check); the spot check found it taken at 11:28, left the other
+lane's server untouched and ran on a verified-free 8877: RULE: a beat's
+briefs each name a DISTINCT private port (8864 C2's round; 8844 the
+grouping-control round; 8878 the next reviewer). TWO LANES: C2's last
+small round (sonnet), the grouping-control fix round (sonnet). NEXT for C2:
+the sonnet re-confirmation of rounds 4 to 6 and this fix (one spot check),
+then the landing.
