@@ -16,8 +16,10 @@ The scripts this binds — `web/scripts/demo-seed.sh`,
 requests in the same order, the same lines said, the same exit codes.
 
 #### Scenario: Two seeds run at once
-- **WHEN** two runs of one seed script run at once, each against its
-  own fresh server, and each create is answered to both runs together
+- **WHEN** two runs of one seed script run at once under ONE shared
+  `TMPDIR` (every lane's, under the justfile's one `export TMPDIR`),
+  each against its own fresh server, and each create is answered to
+  both runs together
 - **THEN** each run ends with exit 0, and the ids it read from its
   response capture are its own server's: every testrun id a run
   addresses on its server is one that server minted, none is empty, no

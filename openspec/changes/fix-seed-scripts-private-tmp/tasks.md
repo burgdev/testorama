@@ -10,7 +10,7 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 
 ## 2. Z2: the journey seed (`web/tests/journey/seed-journey.sh`)
 
-- [ ] 2.1 The run directory (design 2): after the `BASE` resolution and BEFORE `scale_seed` can run (`--scale` dispatches first), the same three lines with the template `journey-seed.XXXXXX`, and the comment.
+- [ ] 2.1 The run directory (design 2): right after the variable block — before the health check, so L3's closed port meets an armed trap — and BEFORE `scale_seed` can run (`--scale` dispatches first), the same three lines with the template `journey-seed.XXXXXX`, and the comment.
 - [ ] 2.2 By symbol (design 3): `create_testrun` captures into `$SEED_TMP/resp.json`; `scale_seed`'s list is `mktemp "$SEED_TMP/missing.XXXXXX"`; the charts, html, hide, v3, v3l3, v3h, xss#1 and xss#2 blocks make their upload directory under the run directory (`mktemp -d "$SEED_TMP/fixture.XXXXXX"`) and keep their `rm -rf`; the multipart curls, the settings PUT and the defect POST capture into `$SEED_TMP/resp.json`.
 - [ ] 2.3 Nothing else: the refs, the bodies, the say lines, the `--scale` contract and the exit codes untouched. No `/tmp/` literal remains.
 
@@ -20,7 +20,7 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 
 ## 4. Z4: the pin (`cmd/devtool/seed_scratch_test.go`)
 
-- [ ] 4.1 The vehicle (design 5): the three scripts run DIRECTLY through `bash`, each with a `t.TempDir()` as its `TMPDIR` (ONE for the two runs of an L1 pair, task 4.3), a scratch SQLite file as `DEMO_DB` (the `testruns` table the repair step updates), a scratch working directory (no `.demo`), `DEMO_BASE` on the stub; skips naming a missing `bash`, `curl` or `python3`. Bounds generous against a loaded box, never a timing assertion of their own, and each carrying its margin comment — the quiet time it is a multiple of and what it proves (`test-strategy`, "Every timing bound states its margin and what it proves"). The tests are named for the focus 5.1 runs (the suggested `TestSeedScratch...`).
+- [ ] 4.1 The vehicle (design 5): the two seeds run DIRECTLY through `bash` (the triage repair is read as text, L4), each with a `t.TempDir()` as its `TMPDIR` (ONE for the two runs of an L1 pair, task 4.3), a scratch SQLite file as `DEMO_DB` (the `testruns` table the repair step updates), a scratch working directory (no `.demo`), `DEMO_BASE` on the stub for the demo seed and the stub's URL as the journey seed's argument (it reads no `DEMO_BASE`); skips naming a missing `bash`, `curl` or `python3`. Bounds generous against a loaded box, never a timing assertion of their own, and each carrying its margin comment — the quiet time it is a multiple of and what it proves (`test-strategy`, "Every timing bound states its margin and what it proves"). The tests are named for the focus 5.1 runs (the suggested `TestSeedScratch...`).
 - [ ] 4.2 The stub: two `httptest` servers with a tag each; the create mints `run-<tag>-<n>` and records it; every path naming an id is recorded as addressed; the remaining routes answer what the seeds read; multipart bodies drained.
 - [ ] 4.3 L1: two runs of each seed at once against the two servers with ONE `TMPDIR` for the pair, each create answered to both together (the rendezvous per create index, bounded); the assertions of design 5's table.
 - [ ] 4.4 L2: one run of each seed, a results upload held by the stub, TERM to the process group; the run ends within a bound; no `demo-seed.*` / `journey-seed.*` directory remains under its `TMPDIR`.

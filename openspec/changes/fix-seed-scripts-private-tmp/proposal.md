@@ -165,13 +165,14 @@ current main spec moves.
   every lane's `$HOME/.tmp-ci`; outside the brief's audited trees (the
   journey recipes). Some sit behind a machine-wide slot or lock already;
   each to be ruled when taken. Named for the ledger, not fixed here.
-- **`demo-seed.sh`'s guard sits above its shebang.** The file's first 22
-  lines (the owner-data guard, landed `cb63b51d`, 2026-11-20) precede
-  `#!/usr/bin/env bash`: executed directly the file has no shebang on its
-  first line, and every caller runs it through `bash web/scripts/...`
-  (the justfile's three sites), which is why nothing broke. Not this
-  change's ("no behaviour change otherwise"): a micro item (A13) that
-  moves the guard below `set -euo pipefail`, or rules it deliberate.
+- **`demo-seed.sh`'s guard sits above its shebang.** The owner-data guard
+  (its comment and the `GUARD_DIR` block, landed `cb63b51d`, 2026-11-20)
+  precedes `#!/usr/bin/env bash`: executed directly the file has no shebang
+  on its first line, and every caller runs it through `bash
+  web/scripts/...` (the justfile's three sites), which is why nothing
+  broke. Not this change's ("no behaviour change otherwise"): a micro item
+  (A13) that moves the guard below `set -euo pipefail`, or rules it
+  deliberate.
 - **`create_testrun` in `demo-seed.sh` hands the id over through a file**
   (`/tmp/seed-id`, after this change the run directory's `id`) where
   `seed-journey.sh`'s echoes it. A refactor of the function's contract,

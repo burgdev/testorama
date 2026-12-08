@@ -76,17 +76,22 @@ origin, the `stress-run.XXXXXX` precedent.
 THE TRAP. `trap ... EXIT` is the one trap: bash runs the EXIT trap on a
 normal end, on the exit `set -e` takes after a failed command, on an
 explicit `exit N` (from a function included: `scale_seed`'s exits), and
-before it dies of an untrapped fatal signal (INT, TERM, HUP, QUIT:
-bash's `termsig_handler` runs the exit trap, then re-raises the signal).
+before it dies of an untrapped fatal signal (INT, TERM, HUP: bash's
+`termsig_handler` runs the exit trap, then re-raises the signal; QUIT is
+not one of them — bash IGNORES SIGQUIT in every mode, and a QUIT to the
+group ends the run as a failed command instead, through the curl that
+died of it; both probed, 5.1.16).
 SIGKILL excepted: nothing can trap it, and the named template is what
 a swept directory then says. Traps are reset in subshells, so the
 command substitutions `post` and the uploads run in never remove the
-directory early; the top-level shell removes it once. A signal that
-arrives while a foreground child (a curl, or the subshell a command
+directory early; the top-level shell removes it once. A TERM or a HUP
+that arrives while a foreground child (a curl, or the subshell a command
 substitution runs it in) runs is taken AT ONCE: the exit trap runs, the
-shell dies, and the child is ORPHANED (bash 5.1.16 probed; the deferral
-to the child's end holds for a TRAPPED signal only, `stress-run.sh`'s
-shape). An orphan's write lands nowhere — its file is unlinked or its
+shell dies, and the child is ORPHANED (bash 5.1.16 probed). An INT is
+DEFERRED to that child's end, trapped or not: the shell acts only if the
+child died of it (a terminal's Ctrl-C reaches the group, so the curl
+does; `stress-run.sh`'s TRAPPED shape defers the same way). An orphan's
+write lands nowhere — its file is unlinked or its
 directory gone — but the orphan is the hazard: the pin sends TERM to
 the process GROUP (section 5), which ends the curl with the shell.
 
@@ -164,15 +169,19 @@ THE VEHICLE. One Go test in `cmd/devtool` (Z4, `seed_scratch_test.go`),
 the house pattern: `compile_slot_test.go` and `web_workers_test.go` run
 their shell scripts DIRECTLY, never through just (the justfile exports
 TMPDIR, and the real `~/.tmp-ci` belongs to real lanes). The pin runs
-each script through `bash` with a `t.TempDir()` as its `TMPDIR`: ONE for
+each seed through `bash` with a `t.TempDir()` as its `TMPDIR`: ONE for
 the two runs of an L1 pair — the production shape, every lane's
 `$HOME/.tmp-ci` under the justfile's one `export TMPDIR` — so that a
 fixed name under `$TMPDIR` collides under the test as it does on the
-box; one per run in L2 and L3, so "nothing remains" is exact. A
-scratch SQLite file as `DEMO_DB` (the repair step's `UPDATE testruns`
+box; one per run in L2 and L3, so "nothing remains" is exact (the
+triage repair is read as text alone, L4: it runs the built `DEMO_BIN`).
+A scratch SQLite file as `DEMO_DB` (the repair step's `UPDATE testruns`
 needs the table), the working directory another temp dir (no `.demo`
-exists: the guard passes), and two stub servers (`net/http/httptest`).
-Without `bash`, `curl` or `python3` it skips, naming the missing one.
+exists: the guard passes), and two stub servers (`net/http/httptest`):
+the demo seed's `DEMO_BASE` on one, the journey seed's base as its
+ARGUMENT — it reads no `DEMO_BASE`, and its default (`TOR_JOURNEY_BASE`,
+else `http://127.0.0.1:8891`) is a lane's journey server, never left to
+it. Without `bash`, `curl` or `python3` it skips, naming the missing one.
 Bounds are generous against a loaded box and never a timing assertion
 of their own: the facts are the servers' records and the directories.
 
@@ -199,7 +208,7 @@ shared at all.
 |-----|------|-------------------------|
 | L1 | two runs of each seed at once, distinct servers, ONE `TMPDIR` for the pair, every create answered to both together: each run exits 0; every testrun id a server is addressed with is one it minted, and none is empty; no id is addressed on both servers; the journey seed's `seeded (<id>)` lines name only its own server's ids; no `demo-seed.*` / `journey-seed.*` directory remains under the pair's `TMPDIR` (the normal end's removal) | the fixed capture name back (`/tmp/seed-resp.json`, `/tmp/journey-resp.json`), or a fixed name under `$TMPDIR` (`$TMPDIR/resp.json`: the justfile's lanes share one, and L4's `/tmp/` literal cannot see it): a foreign or empty id on a server's record, or a seed's early exit on a foreign or mixed file (the milestone block's read meets the other lane's upload body) |
 | L2 | a run sent TERM to its process group while a results upload is held by the stub: the run ends within a bound and no `<script-name>.*` directory remains under its `TMPDIR` | the EXIT trap dropped: the directory stays, named |
-| L3 | a run against an unreachable server (`DEMO_BASE` on a closed port: the health check's explicit `exit 1`), and a run dead on a failed command under `set -e` (`demo-seed.sh`: a `DEMO_DB` without the `testruns` table, the repair step's python; `seed-journey.sh`: a 500 on the first results upload, `post_results`' `curl -sf`): each exits non-zero, no directory remains | a fallible step placed between the `mktemp` and the trap, or the trap dropped: the directory stays, named |
+| L3 | a run against an unreachable server (the demo seed's `DEMO_BASE`, the journey seed's base argument, on a closed port: the health check's explicit `exit 1`), and a run dead on a failed command under `set -e` (`demo-seed.sh`: a `DEMO_DB` without the `testruns` table, the repair step's python; `seed-journey.sh`: a 500 on `journey-hide#1`'s results upload — the first through `post_results` and its `curl -sf`; the two multipart uploads before it check their status and say FAILED, they do not die): each exits non-zero, no directory remains | a fallible step placed between the `mktemp` and the trap, or the trap dropped: the directory stays, named |
 | L4 | the three scripts read as text: no line contains `/tmp/` | a `/tmp/` literal written back: the line is named |
 
 L1's oracle is the brief's "each response file holds only its own
