@@ -16529,3 +16529,18 @@ OPENED on GLM-5.4 (the series' colour by its level's own value in every
 form; the two-ring donut's inner and outer slices by the same law; pins
 for the verdict first, in the middle and last; a non-verdict level still
 the ramp; the spec's sentence made true). ONE LANE.
+
+## Beat (10:08 by the clock, 2026-12-08): no landing since the last beat; C2's fix round 5 near its end; Claude closed until 11:20
+
+SINCE THE LAST BEAT (09:08): NO LANDING. RUNNING (one, GLM-5.4): C2's fix
+round 5 (the verdict level's colour by its own value in every form; the
+two-ring donut's inner leaf; its clone's HEAD `e25c0037`: four commits
+over d5d43e3b, the evidence capture the last: COMMITTING EARLY; nothing
+uncommitted). THE BOX: load 1.0, the demo 200, the inhibitor held; the
+tree clean and pushed; the servers: the demo and its watchers only. In
+flight (three): C2, fix-a11y-leftovers,
+fix-grouping-control-and-defect-head (the last two GREEN AT BOTH TIERS on
+the fallback, waiting on C2's landing). CLAUDE CLOSED until 11:20 (the
+wake `claude-resume-1123` at 11:23). THE LANDING ORDER when round 5 and
+its re-check pass: C2, the a11y bundle (its rebase onto C2), the
+grouping-control fix-forward (its rebase onto C2).
