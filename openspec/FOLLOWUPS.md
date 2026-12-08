@@ -18887,3 +18887,52 @@ test gate (the fix round running). IN FLIGHT (two). A USAGE LIMIT stands
 until 21:20 (Claude's five-hour limit, hit at about 17:55); THE RESET TIME
 21:20: the one-shot wake `claude-resume-2123` opens the re-confirmations.
 FIFTEEN changes landed this wave, all live.
+
+## The hover fix GREEN at both spots and LANDED at 816d5fb5; O1 of the spot check closed (21:12 by the clock, 2026-12-08)
+
+THE UI REVIEW of `fix-chart-hover-after-form-switch` (flash, PRE-REVIEW, at
+691bd74a; `_work/briefs/ui-review-fix-chart-hover-after-form-switch.prereview-flash.md`;
+its own clone and build, port 8896, a clean seed; 28 shots and
+`measures.json` in `~/.tmp-ci/hfs-ui-rev/`): APPROVED, no P0, P1 or P2
+against the change. BOTH THEMES AND BOTH MOTIONS: (1) hover, switch to
+Horizontal bars, hover again: at rest failed 89206 px and passed 62328;
+under the hover on failed: passed 60435 (the row away from the pointer);
+away: both restored; slate in the bars 0 at every read; (2) hover, leave,
+a data update (a run-finish event and refetch, proven in-page): failed
+89206 and passed 71314 after it, slate 0; (3) an index-keyed hue shift (a
+group appearing) with no hover: genuine moves (alice 2f989c to c99f00, bob
+c99f00 to 8764e0 in dark reduced motion; alike in the other pairs), every
+segment in its exact NEW ramp hue; (4) the emphasis instant under reduced
+motion (the canvas: one changing frame, a spread of 0 ms over 63
+samples) and the default motion unchanged (the unit pins 7 of 7 on the
+reviewer's clone); (5) the visual suite 36 of 37: the new cell green; the
+one red the perf probe (a 4x-throttle 60 fps probe) failing identically on
+the BASE tree run the same minute (pre-existing box contention); the
+glance clean in both themes; axe 0 serious or critical. TWO NOTES OUTSIDE
+THE DIFF: the perf probe's environmental red (a base-tree A/B receipt in
+the record); the no-value series occupying ramp slot 0 in two-level boards
+(C2's existing behaviour, for the design queue). THE CHANGE GREEN AT BOTH
+SPOTS ON THE FALLBACK (the tiers re-confirm at 21:20). LANDED:
+`816d5fb5` \"Fix the chart's fills after a hover and a form switch: the
+hover emphasis instant under reduced motion, no universal transition
+there\": SIX files (`dashboardCharts.ts`, `echartsCore.ts`, the unit pin,
+the visual cell, DESIGN.md, the tasks; 957 insertions, 35 deletions) by
+strict pathspec from the TRUE base fa4b7d2b (read in the worktree: the
+branch's two files since, NO overlap, no deletions or renames); THE
+MASTER's FOLDS, named in the commit: the pin's header comment and message
+(the code review's F1, applied after the checkout; the pin file 7 of 7
+with it) and the design's tinted-row phrase (VT-2, at `acd7bf55`). THE
+TASK TICKS: the lane's and the master's (5.2 and 5.3 by hand; 6.1 on the
+fallback, the tiers to re-confirm; 6.2 THE MODIFIED BLOCKS RE-VERIFIED
+against the main spec as the landing finds it: 420 and 321 words added,
+nothing lost; 6.3 THIS LINE: O1 of the 2026-12-08 spot check (the chart's
+fills after a hover and a form switch) is CLOSED by this change's commit;
+6.4 at the archive); the pre-commit gates: the vocabulary 0, typos OK,
+valid strict, the token lint 0, vue-tsc 0, the zones 455. THE
+COMMITTED-TREE CHECK RUNNING since 21:12 (`landing-check.sh hfs 816d5fb5
+8686`: FIVE cells including the new one, 48 spec files, the journeys, the
+static gates, lint); the one-shot wake `landing-hfs-check` at 21:44. THE
+IMPLEMENTER ARCHIVED (its change landed); the UI reviewer archived.
+SIXTEEN changes landed this wave (fifteen live; this one at its check).
+OWED: the picker a11y change's fix round (RUNNING) and landing; the tiers'
+re-confirmations at 21:20 (the wake `claude-resume-2123`).
