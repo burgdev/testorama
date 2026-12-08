@@ -18331,3 +18331,39 @@ wave, all live on the demo. OPEN: `fix-group-by-picker-a11y` (in spec: the
 fallback pre-review RUNNING); the hover fix's spec lane RUNNING (no
 directory yet). CLAUDE CLOSED UNTIL 21:20 (the wake `claude-resume-2123`).
 RUNNING (two).
+
+## The hover fix's spec landed and sent to the fallback pre-review (18:45 by the clock, 2026-12-08)
+
+THE SPEC of `fix-chart-hover-after-form-switch` (GLM-5.4, its own clone):
+LANDED by pathspec at `1f3ca353`: six files (the proposal, the design
+280 lines, the tasks, two spec deltas); valid strict; the vocabulary 0;
+typos 2 of 2, none in the change. TWO MODIFIED BLOCKS, cut byte-exact from
+bbdbd226: web-ui-dashboards \"Every chart widget offers its family's forms\"
+(plus three scenarios: a hover after a switch; the unit pin on the engine
+itself; the visual cell) and design-system \"The chart form switch pattern\"
+(plus one paragraph and one scenario); THE MASTER's WORD-LEVEL CHECK: pure
+additions (305 and 198 words added; nothing lost or replaced). THE SPEC
+LANE's DIAGNOSIS, which differs from the finding's wording (the brief's fix
+does not cure): re-measured O1's shots and REPRODUCED in plain Node on the
+vendored echarts 6.1.0 (server-side): WIDER, AND NO RECOVERY ON LEAVE:
+after a hover and a switch the hovered bar's fill is INVALID: the canvas
+paints whatever was painted before (`passed` in `failed`'s b50f21 at rest
+and with the pointer away; the axis text's 46514f under a hover): only a
+reload cures; BOUND TO REDUCED MOTION (every O1 shot ran under it): a
+hover's state transition rewrites the fill as an rgba string; the switch's
+universal transition string-compares it with the datum's hex, starts a
+zero-duration animator (update duration 0) and writes rgba(0,0,0,NaN); at
+the default motion clean in three timings; A `downplay` RESET CHANGES
+NOTHING (the hover flag is already at rest at the switch), nor `notMerge`
+or a series replace (vue-echarts' planner already lands `notMerge` for
+this switch: the morph carries the style across the rebuild); THE CURE:
+`stateAnimation: { duration: 0 }` in the shared `chartAnim()` under reduced
+motion (verified on the pointer, short-hover and keyboard paths); THE
+SIDE EFFECT, NAMED: every chart's hover emphasis becomes instant under
+reduced motion, the design table's \"Reduced motion: instant\", which the
+state transitions had escaped. The visual suite already emulates reduced
+motion, so the new cell sees the defect. THE LANE ARCHIVED. OPENED: THE
+FALLBACK PRE-REVIEW, round 1 (PRE-REVIEW; opus at 21:20), told to
+reproduce the diagnosis from the vendored source. RUNNING (two): that
+review, the picker a11y spec's pre-review. IN FLIGHT (two, in spec).
+FIFTEEN changes landed and live.
