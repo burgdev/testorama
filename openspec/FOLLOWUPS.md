@@ -19881,3 +19881,61 @@ downplay pollutes toggle reads: park the pointer before measuring. THE
 REVIEWER ARCHIVED. OWED for the counts bar fix: its code review (GLM-5.4,
 RUNNING). RUNNING (three): that review; the live label's code review;
 the seed scripts' implementation.
+
+## The counts bar raw-key fix GREEN at both fallback spots and LANDED at 7052956d (00:29 by the clock, 2026-12-09)
+
+THE CODE REVIEW of `fix-counts-bar-raw-key` (GLM-5.4, PRE-REVIEW, at
+651132df; `_work/briefs/code-review-fix-counts-bar-raw-key.prereview-glm54.md`,
+349 lines): APPROVED-WITH-FOLDS, no fix-first: 0 high, medium or low; 3
+INFO; 2 observations; 1 deferred; 6 folds. THE SEVEN RETURNS RULED: (1)
+THE NINE LEGS SOUND; the spec's count short by nine: the base's spec file
+on the fixed source reds ELEVEN standing legs (R3, pin 1, pin 4, F-SPOT-1
+twice, level-KEY twice, R-1 twice, own-part twice): the spec names three
+(pin 1's series-name leg does stay green); each rewrite FAITHFUL (the
+tables byte-identical, only the seriesHues readers changed; pin 4's
+equality test stronger than the old selector); design 3's \"standing pins
+stay green\" false for pin 4: folds V1 to V5. (2) The two R3 assertions
+SOUND (proven vacuous on the base's module: a built series has no color;
+the genuine cell no own colour; now `itemStyle.color` against explicit
+hues). (3) The legend text SOUND (the spec's ruling: told by its swatch;
+as drawn by SSR and in the lane's cell: two same-text entries, the
+swatches the hue against 596463): OBS-1 for the opus UI review. (4) The
+eslint error pre-existing (the blob identical at base, tip and the landed
+upstream; `_web-test` ends in the whole-web lint: the landing will red on
+it regardless: a `fix-micro`). (5) `dev check` BY HAND GREEN (17 family
+spec files, 456 passed and one standing skip; vue-tsc 0; vite 0; eight
+script gates 0; eslint on the zone 0; the devtool's lint refused by the
+parallel golangci lock the live-code lane held: its directive guard green;
+the golangci leg on the lane's log: the change carries no Go file). (6)
+The extra mechanics SOUND and killable (the engine-drawn leg reds under
+the printed-name mutant with \"got 1\"; the tooltip-lines leg under the
+series-key and split mutants). (7) THE EDGE DEFERRED, NOT A DEFECT:
+reproduced (on the new source a short bucket and the reserved path share
+one series, 3 and 4 as 7, unmuted when it leads; on the base two, one
+blank-named) and UNREACHABLE (`runGroupBuckets` builds the parts with one
+value per level and `WidgetRenderer` passes the answer through): its
+ledger wording in the record; fold V6 qualifies \"shared by no two paths\".
+THE REVIEWER's OWN MUTANTS (the brief's four, two extra and the pre-fix
+tree): all red as designed, each restored; 85 green at the tip. THE SIX
+FOLDS, applied by the master by span: V1, V2, V3, V5 and V6 at `54b0797a`
+(the nine standing legs counted in the design and the proposal; the one
+green leg named; the key's contract qualified: shared by no two paths a
+levelled answer carries); V4 on the lane's ticked task list after the
+checkout; ONE EVIDENT SLIP CORRECTED AND NAMED: V5's text said \"ten more\"
+where the record's own verdict, the design and the tasks count NINE: the
+fold reads nine. LANDED: `7052956d` \"Fix the counts bar's raw key: a
+genuine \"no value\" value and the reserved group are two columns and two
+series\": THREE files (`web/src/lib/dashboardCharts.ts`, its spec file, the
+tasks: 398 insertions, 75 deletions) by strict pathspec from the TRUE base
+521c69a6 (read in the worktree: the branch's seven files since, NO
+overlap, no deletions or renames); the pre-commit gates: valid strict,
+the vocabulary 0, typos OK, the token lint 0, vue-tsc 0, THE CHART SPEC 85
+of 85, the zones 455. THE COMMITTED-TREE CHECK RUNNING since 00:29
+(`landing-check.sh crk 7052956d 8688`: five cells, 48 spec files, the
+journeys, the static gates, lint); the one-shot wake `landing-crk-check`
+at 01:06 EUROPE/ZURICH (the MCP gateway, its timezone stated). THE
+IMPLEMENTER ARCHIVED (its change landed); the two reviewers archived.
+EIGHTEEN changes landed in the wave (seventeen archived and live; this
+one at its check). RUNNING (three, all GLM): the live label's code review;
+the seed scripts' implementation; (the master's check). IN FLIGHT (three:
+one landed at its check, two in review or implementation).
