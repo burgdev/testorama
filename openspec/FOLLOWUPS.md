@@ -15155,3 +15155,27 @@ release stays for the coarse tier; R12 thus resolved; R4 the STYLEGUIDE
 line joins the change. THE FIX ROUND with the same lane (a spec-only
 edit in the worktree); round 2 at the opus gate at 06:20. THREE LANES:
 C2's takeover, the a11y takeover, this.
+
+## Beat (04:07 by the clock, 2026-12-08): one landed since the last beat; the takeovers committing early; Claude closed until 06:20
+
+SINCE THE LAST BEAT (03:07): ONE LANDING, archived and live on the demo:
+fix-label-leaf-hash-by-runs (b89ed52b, bbaecad2: the label probe sized by
+runs: no quadratic label filter on a mid-sized Postgres deployment), with
+the shared node_modules incident found and repaired at its demo rebuild
+(the bookkeeping line restored to `.pnpm`: holding at this beat). EIGHT
+changes archived under 2026-12-08 and 2026-12-07 together: the day's
+count. RUNNING (three, none on Claude: it reopens at 06:20, the wake
+`claude-resume-0623` at 06:23): C2's fix-round takeover (flash:
+COMMITTING EARLY as told: its clone's HEAD `97adf392` (the verdict-donut
+sheet on a personal quality template), ONE file uncommitted); the a11y
+implementation takeover (flash: HEAD `3fef4f28` (the UI reviewer's
+method gains the hover lesson), TWO uncommitted; its server on its
+private port 8890); the grouping-control fix-forward's spec fix round
+(GLM-5.4). THE BOX: load 5 (the lanes' builds), the demo 200, the
+inhibitor held; the tree clean and pushed. In flight (three): C2,
+fix-a11y-leftovers, fix-grouping-control-and-defect-head. OWED AT 06:20:
+the tier re-confirmations of this night's fallback verdicts (C2's round,
+the a11y implementation, the hash-by-runs code), then C2's code and UI
+reviews, the a11y bundle's reviews, the grouping-control spec's opus
+gate and its implementation, the landings in order (C2; the a11y bundle
+after it; the grouping-control fix-forward after its gate).
