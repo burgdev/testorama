@@ -18259,3 +18259,50 @@ limit hit at about 17:55; THE RESET TIME 21:20; the one-shot wake
 `claude-resume-2123` opens the re-confirmations and continues the queue
 with the tiers back. Open changes: one (the phone fix, landed, awaiting
 its archive) and two in spec. FIFTEEN changes landed this wave.
+
+## The picker's a11y spec landed and sent to the fallback pre-review (18:21 by the clock, 2026-12-08)
+
+THE SPEC of `fix-group-by-picker-a11y` (GLM-5.4, its own clone): LANDED by
+pathspec at `89fcc8d7`: five files, 708 lines (the proposal 146; the
+design 236; the tasks 45; the spec delta 279: ONE MODIFIED block, \"Grouping
+levels are one primitive\", cut byte-exact from the main spec at bbdbd226
+and diff-verified identical before editing); valid strict; the vocabulary
+0; typos 2 of 2, none in the change. THE DELTA: three hunks: one body
+sentence extended, the scenario \"The narrow picker keeps the row's name\"
+extended, two scenarios added (\"A filled row's quiet text reads the
+secondary tier\"; \"The listbox's options are the row buttons\"). THE
+MASTER's WORD-LEVEL CHECK of the block against the main spec: 520 words
+added; TWO landed words changed, both the intended extensions'
+punctuation (the yield sentence's close; the scenario's WHEN): nothing
+lost (the line-level check had under-read: a re-wrapped paragraph). THE
+RULINGS: P-1 (the clipped \"No grouping\" subtitle at 390 and 360): THE
+DESIGNED YIELD (F7's D6: the name whole, the note yields; the two shapes
+that would make the note whole refused as law changes in F7: the 32 px row
+and the picker's nav column of 152, both DESIGN.md \"Filter geometry\"; at
+390 the list 214 wide, the name 76 and the note 122 sharing 170: the note
+keeps about 94 px; the clip is paint alone: the DOM text and the option's
+accessible name keep the whole words): NOT A DEFECT; the finding earns a
+PIN of the yield's boundary (360 beside 390; the row button's and the
+list's scroll boxes equal their client boxes; the accessible name \"No
+grouping, One flat list, no groups\"; the note whole at 1440; the mutants:
+`flex: none` back on the note, its `overflow: hidden` dropped). P-2 (the
+dark quiet text at 3.67:1): REPRODUCED EXACTLY (the dark active fill
+composites to 465050; muted 3.68; secondary 4.57: a margin of 0.07 over
+AA, so the pin is the real axe scan, not a token pair); RULED: the quiet
+text a STEP across all three row kinds' fills (the field row's note, key
+prefix and draft tag; the gallery row's key and template tag; the nav
+row's count), not `.tgp-type` alone. P-3 (the roles): RULED: one listbox
+whose options ARE the row buttons (`button[role=option]`, each focusable,
+named by its content, carrying its `aria-selected`, its row id and the
+inset ring, holding no focusable child; the `li`s and section heads
+presentational), checked against the axe engine's source (`li` may take
+presentation or none, never group; `button` may take option); A LATENT
+FOURTH FINDING the review never met: the bare `li` of the \"No matching
+field.\" note is an implicit listitem under a listbox, which
+`aria-required-children` (critical) reds when a search matches nothing:
+it reads as no option. DEFERRED (in the proposal's words): the sibling
+`TorFilterPicker.vue` wears the identical markup and the same dark pair;
+L21's grammar cannot see these fills (conditional fills excluded;
+`picked` arrives via `:class`). THE LANE ARCHIVED. OPENED: THE FALLBACK
+PRE-REVIEW, round 1 (PRE-REVIEW; opus at 21:20). RUNNING (two): that
+review, the hover fix's spec lane. The phone fix's check: RUNNING.
