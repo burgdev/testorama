@@ -18559,3 +18559,39 @@ check: 420 and 321 words added, nothing lost). THE LANE ARCHIVED. OPENED:
 THE FALLBACK PRE-REVIEW, ROUND 2 (A5), told to weigh the design's line
 count against the cap. RUNNING (two): that review, the picker a11y spec's
 round 2. IN FLIGHT (two, in spec). FIFTEEN changes landed and live.
+
+## The picker a11y spec APPROVED-WITH-FOLDS at the fallback gate; the folds applied; its implementation opened (19:25 by the clock, 2026-12-08)
+
+SPEC PRE-REVIEW of `fix-group-by-picker-a11y`, round 2 (GLM-5.4,
+PRE-REVIEW; `_work/briefs/spec-review-fix-group-by-picker-a11y.round2-glm54.md`):
+APPROVED-WITH-FOLDS: R1 to R9 CLOSED (9 of 9); 0 new logic defects (no
+third round); FIVE new P3 VERBATIM folds. WHAT HELD: the change directory
+byte-identical at cee92301 and HEAD; the MODIFIED block three hunks and
+nothing else (`cmp` 0 outside them; the word-diff equal to the master's:
+732 added, two re-spelled); valid strict; the L-word 0; no line number;
+the design 286 lines; THE THREE RULINGS applied faithfully and
+consistently: R4 (\"the field row's picked pair\": the real CSS pair is
+exactly that); R6 (the measured geometry and the 360 \"One ...\" yield, the
+body fix queued in Deferred: every figure recomputed from the tokens and
+the row's CSS); R2 ruled the first way in every place, RE-MEASURED in
+headless Chromium on the real style block: at 390 touch the ruled button
+paints 44 and fills its 44 item, the list's pitch and scroll height
+unchanged; a tap at item plus 40 and plus 43 lands on that row's button,
+where today it hits the bare `li`; fine pointers 32 and 32. THE FIVE FOLDS
+(applied by the master by span at `0a6f94d5`, every grep met): T1
+\"base.css's own list-row FAMILY\" (the sheet has no such class; three
+sites); T2 the proposal's two pin summaries brought level with design 4
+(the 44-at-touch pin; the mutants' list); T3 the third scenario's WHEN
+gains the cells its THEN reads (390 with touch; the box at 1440); T4 the
+nav's rows named beside the gallery's in design 3 and a Deferred bullet
+(\"the gallery's and the nav's rows keep 32 px boxes at touch\": measured
+32 and 32 beside the options' 44: QUEUED with the body-inset fix for the
+picker's next change: not this change's); T5 P2's mutant names the
+at-open cell. THE SPEC PASSES THE FALLBACK GATE (two rounds, A5; opus at
+21:20). THE REVIEWER ARCHIVED. OPENED: THE IMPLEMENTATION (GLM-5.4, the
+fallback for sonnet; its own clone, port 8893: the quiet text a step on
+every row kind's fill with a real scoped axe scan; the listbox's options
+as the row buttons; the options 44 px at coarse through the role's floor
+and 32 at fine; every pin red then green; the mutants; the gates by
+hand). RUNNING (two): that lane, the hover fix's spec round 2. IN FLIGHT
+(two). FIFTEEN changes landed and live.
