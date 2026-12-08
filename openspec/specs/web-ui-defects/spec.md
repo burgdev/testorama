@@ -2431,9 +2431,37 @@ its select-all box at its start. On a fine pointer an overflowing
 strip SHALL take a vertical wheel as its sideways scroll while it can
 still scroll that way, and at its end SHALL pass the wheel to the
 scroll container under the pointer (the lane's scroller at the wide
-tiers, the page on a phone); it SHALL NOT act where the strip cannot
+tiers, the page on a phone); a write that does not move the strip (at
+the touch tier a snap container rounds the step back) IS that end, and
+the wheel SHALL be passed on or forwarded, never swallowed, and a
+forwarded wheel SHALL move its target in the wheel's own direction (a
+wheel up moves it up); on a fine
+pointer the strip SHALL scroll free at every width (no snap: a wheel
+step moves it by its own pixels); it SHALL NOT
+act where the strip cannot
 scroll that way, touch a horizontal wheel, or add smooth scrolling,
 and a focused control's scroll into view SHALL stay the browser's.
+
+#### Scenario: a fine pointer at 640px or less
+
+- **WHEN** the registry renders at 640 or 390 on a fine pointer and the
+  viewer wheels down over an overflowing strip in 100px notches and in
+  4px trackpad steps, then on past the strip's end
+
+- **THEN** the strip scrolls free (no snap at a fine pointer): each
+  step moves it by its own pixels, a 4px step 4px, until its end, where
+  every later wheel moves the lane's scroller or the container under
+  the pointer: no wheel leaves everything still while anything under
+  the pointer can scroll
+
+#### Scenario: a touch tier with a wheel
+
+- **WHEN** the registry renders at 390 on a coarse pointer and a mouse
+  wheels over an overflowing strip in a step its snap rounds back (4px
+  at the strip's start, a notch from the last item's start)
+
+- **THEN** that wheel moves the container under the pointer and none is
+  swallowed: the strip never traps a wheel at any tier
 
 #### Scenario: the 360px pane at 1440
 
@@ -2504,13 +2532,17 @@ open the create editor as the populated section's does.
 ### Requirement: The defect header's history strip is labelled
 
 The defect header's hit/miss dots SHALL follow a visible lead-in fact
-stated off the same timeline in the house's grammar, the Overview
-timeline's own head: "Last N runs, H with this defect" (H the hit dots,
-N the dots rendered, ten or fewer) and, at H of zero, "Last N runs,
-none with this defect". A dot is one run that exercised the defect's
-cases, so the lead-in SHALL NOT call N the project's last test runs,
-and a run whose linked case failed without matching the defect (a
-nopass dot) SHALL count in N and never in H. The dots' grammar SHALL
+equal to the Overview timeline's own head, stated off the same timeline
+feed in the house's grammar: "Last N runs, H with this defect" (N the
+feed's runs, H the runs that carry this defect: the two numbers the
+Overview head and the Test runs badge read). The lead-in and the
+Overview head SHALL read the same words: at H of zero, "Last N runs, 0
+with this defect"; past ten runs, the feed's count ("Last 30 runs, H
+with this defect"), never the ten dots. A dot is one run that exercised
+the defect's cases (the last ten), so the lead-in SHALL NOT call N the
+project's last test runs, and a run whose linked case failed without
+matching the defect (a nopass dot) SHALL count in N and never in H. The
+dots' grammar SHALL
 stay FX-2's (filled, filled, hollow; no connecting line; each link
 named after its run and outcome), so the strip's tally is in words and
 no reader needs a dot's hue for it.
@@ -2526,8 +2558,18 @@ no reader needs a dot's hue for it.
 
 - **WHEN** a defect's timeline renders three dots and none is a hit
 
-- **THEN** the lead-in reads "Last 3 runs, none with this defect" and
-  three dots follow
+- **THEN** the lead-in reads "Last 3 runs, 0 with this defect", the
+  same words as the Overview head, and three dots follow
+
+#### Scenario: thirty runs
+
+- **WHEN** a defect's timeline feed holds thirty runs, every one
+  carrying the defect
+
+- **THEN** the lead-in reads "Last 30 runs, 30 with this defect", the
+  same words as the Overview head, and ten dots follow (the last ten;
+  the dot law unchanged), where the old lead-in (its ten-dot window,
+  its "none" branch) reds this and the clean stretch above
 
 #### Scenario: a run without a matching failure
 

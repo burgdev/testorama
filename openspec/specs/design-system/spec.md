@@ -1515,7 +1515,9 @@ the Defects registry and the Cases list): the "Group by" label, one chip per lev
 add-level button (at three levels it opens the gallery and the star
 alone, no dimension), and a remove button beside every chip's pick
 button as its sibling (never nested). Each chip SHALL re-pick its own
-level through `TorGroupByPicker`. A chip's picker SHALL list dimensions
+level through `TorGroupByPicker`, whose row SHALL keep its name whole
+where the row is narrow (its note and key yield before the name). A
+chip's picker SHALL list dimensions
 only (its "No grouping" row removes the level); the add-level picker
 alone SHALL carry the gallery and the star, and a gallery pick SHALL
 replace the whole level list. The add-level picker's "No grouping" row
@@ -1527,7 +1529,17 @@ equals the whole level list. The chips SHALL wear the filter geometry
 `--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and
 Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under
 a coarse pointer the pick, remove and add-level buttons SHALL wear the
-shared `.tor-hit` extension (the 44px coarse hit floor). The URL state
+shared `.tor-hit` extension and stand in boxes of at least 44 by 44 px
+on EVERY host, by the primitive's own rule (never a host's copy): the
+44px coarse floor (on a `band` host, one whose row already gives a 44 px band, the chip takes the floor too by filling that band; only the add-level button's box keeps the host's height and its `.tor-hit` band gives the 44 by 44 reach). The chip's own box SHALL take the floor with them on
+every host whose row gives no band, so nothing a chip contains paints
+outside it; a host whose row already gives a 44 px band round a
+control-height line SHALL pass `band`, and there the chip SHALL fill
+that band (the floor) while only the add-level button keeps the host's
+height (its `.tor-hit` band gives the 44 by 44 reach; the pick and
+remove boxes add none), so the host's row keeps its own; on a band host the pick and
+remove buttons SHALL carry the inset ring (`.tor-ring-inset`), their
+keyboard ring drawn inside the strip that clips (law L14). The URL state
 SHALL stay `?group_by=` with the levels comma-joined in order, or the
 surface's own law where it has one. At zero levels the control SHALL
 read "Group by: None" in the anatomy's copy law, its accessible name
@@ -1555,6 +1567,15 @@ and a viewport too narrow for the panel, the panel SHALL shift left
 until its right edge sits inside the viewport with an 8px gutter (the
 flipped twin's geometry; every row reads whole) — never over the side
 navigation.
+A chip's re-pick SHALL return the focus to the re-picked chip's pick
+button once the levels change (after its "No grouping" row removes the
+level, to the chip before it or else the add-level button). The remove
+button SHALL return the focus the same way: to the chip now at the
+removed slot, else the chip before it, else the add-level button. An add
+that reaches a host vocabulary's ceiling (its add button leaves) SHALL
+return the focus to the new chip's pick button. The control SHALL arm each
+return only when the write changes the levels, and SHALL disarm it once
+it fires.
 
 #### Scenario: Adding a second level
 
@@ -1657,6 +1678,57 @@ navigation.
 #### Scenario: The panel stays inside a narrow viewport
 - **WHEN** a 390px viewport opens the picker from a right-hand trigger (the Test runs list's chips or the board bar)
 - **THEN** the panel's box lies wholly inside the viewport, its right edge at most 8px from the viewport's edge, and every row reads whole
+
+#### Scenario: A re-pick of the same level arms no focus return
+
+- **WHEN** the viewer picks `verdict` on the chip of level 1 while
+  the grouping is `verdict`, moves the focus to another control, and the
+  host then changes the grouping to `lifecycle › env.os` without the
+  control (a Back navigation)
+
+- **THEN** the focus stays on that other control: no chip and no
+  add-level button takes it, where a re-pick that changes the levels
+  still returns it to the re-picked chip's pick button
+
+#### Scenario: The 44 px floor on every host
+
+- **WHEN** Cases renders flat at 390 with touch, and the viewer taps
+  the edges of a centred 44 px square on its add button, then (after
+  the add) on its chip's pick and remove buttons; Test runs, a board's
+  filter bar and the board's settings row under one level, and the
+  registry under one level, alike
+
+- **THEN** every tap lands on that control: each measures 44 by 44 on
+  every host, the chip stands 44 tall on every host (the registry's
+  filling its row), and the registry's quick row still measures 44 px
+  tall, where the primitive's coarse block emptied reds every host,
+  the band rule dropped reads the registry's add 44 (its row still
+  44: the strip's padding is gone at coarse), the chip's floor removed
+  reads its row 32 (the registry's copy is gone)
+
+#### Scenario: The remove button returns the focus
+
+- **WHEN** the viewer presses the remove button of level 1 while the
+  grouping is `verdict › env.os`
+
+- **THEN** the focus lands on the pick button of the chip now at level
+  1 (`env.os`); at one level, on the add-level button; never on the
+  body
+
+#### Scenario: An add at a host's ceiling returns the focus
+
+- **WHEN** Cases reads "Group by: None" and the viewer picks Package
+  from the add picker (the registry's third level alike)
+
+- **THEN** the focus lands on the new chip's pick button, the add
+  button being gone; never on the body
+
+#### Scenario: The narrow picker keeps the row's name
+
+- **WHEN** the add-level picker opens at 390 on Test runs
+
+- **THEN** "No grouping" reads whole and its note yields (clipped with
+  an ellipsis), never "N…"
 
 ### Requirement: The chart form switch pattern
 Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `chart-form` glyph (Lucide's combined chart: a chart's kinds; owned by no entity and by no widget type) and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). THE FORM TRIGGER SHALL BE VISIBLE AT REST AT EVERY TIER (no hover or focus reveal) and SHALL carry a `title` equal to its label, so a pointer hover names it as a screen reader does; the `...` menu alone keeps the reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024 (no hover on touch). Under a coarse pointer the trigger and the `...` menu button SHALL wear `.tor-hit`, and the header that carries them SHALL yield its own top padding to the 44px box (the box takes the row from the card's edge and the title centres on it); a header that carries no tools (the TV board's, the single-widget surface's) SHALL keep its 8px. The trigger's glyph SHALL be the registered `chart-form`: a NAME registered for an installed Lucide glyph under the icon laws (Allure has no chart-form concept, so Lucide carries it; imported in `TorIcon.vue` alone, the one path) (a package glyph registered by name: never a custom icon, never an entity's and never a widget type's mark), worn by every form alike (never a glyph per form). A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.
