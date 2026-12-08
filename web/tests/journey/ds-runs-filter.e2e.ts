@@ -13,7 +13,7 @@
  * The seeded demo project carries failed and passed runs; no API
  * writes, so the journeys that mutate state never race this one.
  */
-import { test, expect, appReady, samplePopoverFrames } from './helpers'
+import { test, expect, appReady, samplePopoverFrames, assertPickerKeepsPageInside } from './helpers'
 import type { Page } from '@playwright/test'
 
 const PROJECT = 'demo'
@@ -134,4 +134,72 @@ test('the grouping picker stays inside a 390 viewport (improve-dashboards-2 R6.3
   console.log(`F3 runs-list exit: ${closing.length} closing frames, the last at t=${last.t} right=${last.right} translate=${last.translate} opacity=${last.opacity}`)
   await expect(panel).toHaveCount(0)
   clean('the grouping picker stayed inside 390 on the runs list, from its first frame to its last')
+})
+
+// ── fix-popover-wrapper-overhang, P4 + P5: the Test runs chip picker, and under a page scroll ──
+test('the Test runs chip picker at 390 on a touch screen: the page stays 390 wide and the tab bar stays put (fix-popover-wrapper-overhang P4)', async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'no-preference',
+  })
+  const page = await context.newPage()
+  await page.goto(`/projects/${PROJECT}/testruns?group_by=verdict`)
+  await appReady(page)
+  await assertPickerKeepsPageInside(page, 'group-by-0', 'runs chip @390')
+  await context.close()
+})
+
+test('P5: with the picker open at 390 a page scroll keeps the wrapper inside and the page 390 wide (vueuc rewrites a `transform` shift at every scroll sync)', async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'no-preference',
+  })
+  const page = await context.newPage()
+  await page.goto(`/projects/${PROJECT}/testruns?group_by=verdict`)
+  await appReady(page)
+  // the seed lists a few runs: the page is padded so the trigger's scroller
+  // (`main.content`) scrolls under the open panel (asserted below)
+  await page.evaluate(() => {
+    const spacer = document.createElement('div')
+    spacer.style.cssText = 'height: 2000px'
+    document.querySelector('.testruns')!.appendChild(spacer)
+  })
+  await page.getByTestId('group-by-0').click()
+  await expect(page.locator('.tor-pop').first()).toBeVisible()
+  await page.waitForTimeout(500)
+  const read = () => page.evaluate(() => {
+    const w = document.querySelector('.tor-pop')!.closest('.v-binder-follower-content')!.getBoundingClientRect()
+    return { left: w.left, right: w.right, top: w.top, docWidth: document.documentElement.scrollWidth }
+  })
+  // the trigger's scroller: the nearest ancestor that scrolls (or the page)
+  const scroller = await page.evaluate(() => {
+    let el: HTMLElement | null = document.querySelector<HTMLElement>('[data-testid="group-by-0"]')
+    while (el && !(el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement
+    const t = (el ?? document.scrollingElement) as HTMLElement
+    return { scrollable: t.scrollHeight > t.clientHeight + 20, page: !el }
+  })
+  expect(scroller.scrollable, 'the trigger\'s scroller can scroll (the seed has enough runs)').toBe(true)
+  const before = await read()
+  expect(before.docWidth).toBeLessThanOrEqual(390)
+  const moved = await page.evaluate(() => {
+    let el: HTMLElement | null = document.querySelector<HTMLElement>('[data-testid="group-by-0"]')
+    while (el && !(el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement
+    const t = (el ?? document.scrollingElement) as HTMLElement
+    const from = t.scrollTop
+    t.scrollTop = from + 60
+    return t.scrollTop - from
+  })
+  expect(moved, 'the trigger\'s scroller moved').toBeGreaterThan(0)
+  await page.waitForTimeout(400)
+  const after = await read()
+  expect(after.left, 'the wrapper stays inside at its left').toBeGreaterThanOrEqual(-0.5)
+  expect(after.right, `the wrapper stays inside at its right (${after.right})`).toBeLessThanOrEqual(390.5)
+  expect(after.docWidth, 'the page stays 390 wide').toBeLessThanOrEqual(390)
+  await context.close()
 })

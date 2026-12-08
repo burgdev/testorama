@@ -43,7 +43,7 @@
  * gap is measured between lines, never between boxes.
  */
 import { expect, type Page } from '@playwright/test'
-import { test, appReady } from './helpers'
+import { test, appReady, assertPickerKeepsPageInside } from './helpers'
 
 const TIERS = [
   { name: '1440', width: 1440, height: 900, touch: false },
@@ -630,5 +630,20 @@ test('F2 (b): at 390 on a COARSE pointer a mouse wheel over the snap strip never
   expect(endNotch.after.left).toBe(notch.after.left)
   expect(movedOn(endNotch.before, endNotch.after), 'the notch at the end moves what sits under the pointer').toBe(true)
   expect(endNotch.after.y, 'the window never moves (the shell\'s own container scrolls)').toBe(start.y)
+  await context.close()
+})
+
+// ── fix-popover-wrapper-overhang, P4: the registry's add picker's wrapper shifts, the page stays inside ──
+test('the registry add picker at 390 on a touch screen: the page stays 390 wide and the tab bar stays put (fix-popover-wrapper-overhang P4)', async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'no-preference',
+  })
+  const page = await context.newPage()
+  await open(page)
+  await assertPickerKeepsPageInside(page, 'registry-group-add', 'registry add @390')
   await context.close()
 })

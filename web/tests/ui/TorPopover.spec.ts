@@ -915,17 +915,24 @@ describe('TorPopover — THE TAB CONTRACT (fix-a11y-floors-and-popovers, design 
   })
 })
 
-// ── shiftIntoView (improve-dashboards-2 R6.3, fix round 2): the CARD
-// shifts itself into the viewport — the host passes the prop, never
-// reaches for the card by class. The measure reads the real box one
-// frame after the mount (a zero box retries), so these pins stub the
-// card's rect to a placed 390 viewport. The journeys pin the card's
-// box on the two real hosts; the mutant (the translate dropped) reds
-// the first pin.
-describe('TorPopover — shiftIntoView, the card shifts itself (improve-dashboards-2 R6.3, fix round 2)', () => {
+// ── shiftIntoView (improve-dashboards-2 R6.3, fix round 2; fix-popover-
+// wrapper-overhang): the WRAPPER (vueuc's `.v-binder-follower-content`)
+// takes the shift and the card rides it — the host passes the prop,
+// never reaches for the card by class. The measure reads the CARD's box
+// one frame after the mount (a zero box retries), so these pins stub
+// the card's rect to a placed 390 viewport and read the wrapper's
+// `translate`; the card's own reads ''. The journeys pin the page's
+// width on the real hosts.
+describe('TorPopover — shiftIntoView, the wrapper shifts and the card rides it (fix-popover-wrapper-overhang)', () => {
+  const wrapperOf = (card: HTMLElement): HTMLElement => card.closest<HTMLElement>('.v-binder-follower-content')!
   const rafTick = () => new Promise((r) => requestAnimationFrame(() => r(null)))
   function stubBox(card: HTMLElement, left: number, right: number): void {
-    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({ left, right, top: 0, bottom: 40, width: right - left, height: 40, x: left, y: 0 } as DOMRect)
+    // the stub is the card's UN-shifted box: a real box moves with the
+    // wrapper's translate (the read parks the wrapper), so the stub does too
+    vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
+      const t = parseFloat(wrapperOf(card).style.translate) || 0
+      return { left: left + t, right: right + t, top: 0, bottom: 40, width: right - left, height: 40, x: left + t, y: 0 } as DOMRect
+    })
   }
   async function openCard(props: Record<string, unknown>): Promise<{ host: ReturnType<typeof mountPop>; card: HTMLElement }> {
     const host = mountPop({ props })
@@ -942,7 +949,8 @@ describe('TorPopover — shiftIntoView, the card shifts itself (improve-dashboar
     stubBox(card, 100, 474) // the re-check N1's runs-list card: 84px past 390
     await rafTick()
     await rafTick()
-    expect(card.style.translate, 'the card shifted to its 8px gutter: 474 - (390 - 8) = 92 left, the right edge at 382').toBe('-92px 0')
+    expect(wrapperOf(card).style.translate, 'the wrapper shifted to its 8px gutter: 474 - (390 - 8) = 92 left, the right edge at 382').toBe('-92px 0')
+    expect(card.style.translate, 'the card carries none of its own').toBe('')
     host.unmount()
   })
 
@@ -952,7 +960,8 @@ describe('TorPopover — shiftIntoView, the card shifts itself (improve-dashboar
     stubBox(card, 100, 474)
     await rafTick()
     await rafTick()
-    expect(card.style.translate, 'no translate without the prop').toBe('')
+    expect(wrapperOf(card).style.translate, 'no translate without the prop').toBe('')
+    expect(card.style.translate).toBe('')
     host.unmount()
   })
 
@@ -962,7 +971,8 @@ describe('TorPopover — shiftIntoView, the card shifts itself (improve-dashboar
     stubBox(card, -20, 354) // right already inside; the left edge hangs out
     await rafTick()
     await rafTick()
-    expect(card.style.translate, 'the left edge lifted to the gutter: 8 - (-20) = 28 right').toBe('28px 0')
+    expect(wrapperOf(card).style.translate, 'the left edge lifted to the gutter: 8 - (-20) = 28 right').toBe('28px 0')
+    expect(card.style.translate, 'the card carries none of its own').toBe('')
     host.unmount()
   })
 
@@ -974,34 +984,38 @@ describe('TorPopover — shiftIntoView, the card shifts itself (improve-dashboar
     vi.spyOn(card, 'offsetWidth', 'get').mockReturnValue(374)
     await rafTick()
     await rafTick()
-    expect(card.style.translate, 'the layout right edge 474 - (390 - 8) = 92 left (the scaled rect alone would read 89)').toBe('-92px 0')
+    expect(wrapperOf(card).style.translate, 'the layout right edge 474 - (390 - 8) = 92 left (the scaled rect alone would read 89)').toBe('-92px 0')
+    expect(card.style.translate, 'the card carries none of its own').toBe('')
     host.unmount()
   })
 
-  it('fix round 3 (the final review’s F3): the shift is KEPT through the exit fade — a host closing through v-model (the picker’s own Esc) fades the card where it stands, and the shift drops only at the unmount', async () => {
+  it('fix round 3 (the final review’s F3): the wrapper’s shift is KEPT through the exit fade — a host closing through v-model fades the card where it stands, and the shift drops only at the unmount (the reset on the persisting wrapper)', async () => {
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
     const host = mountPop({ props: { shiftIntoView: true } })
     await host.find('[data-testid="pop-trigger"]').trigger('click')
     await settle()
     const card = document.querySelector<HTMLElement>('.tor-pop')!
     expect(card, 'the card mounts with the open').toBeTruthy()
+    const wrapper = wrapperOf(card) // held: the card's closest() is gone after the unmount
     stubBox(card, 100, 474)
     await rafTick()
     await rafTick()
-    expect(card.style.translate).toBe('-92px 0')
+    expect(wrapper.style.translate).toBe('-92px 0')
     // the host’s own close (v-model open → false, before the primitive’s fade): the exit starts
     ;(host.vm as unknown as { open: boolean }).open = false
     await settle(30) // mid-fade (the 120ms exit)
     const fading = document.querySelector<HTMLElement>('.tor-pop.tor-pop-closing')
     expect(fading, 'the card is still mounted, fading').not.toBeNull()
-    expect(fading!.style.translate, 'the card fades where it stands: the shift kept through the exit (never back past the edge)').toBe('-92px 0')
+    expect(wrapperOf(fading!).style.translate, 'the closing wrapper keeps the shift through the exit').toBe('-92px 0')
+    expect(fading!.style.translate).toBe('')
     await settle(150) // past the fade
     expect(document.querySelector('.tor-pop'), 'the card is gone').toBeNull()
-    // the unmount reset the shift: the next open’s card starts un-shifted, then measures its own
+    expect(wrapper.style.translate, 'the persisting wrapper is cleared at the unmount').toBe('')
+    // the next open’s wrapper starts un-shifted, then measures its own
     await host.find('[data-testid="pop-trigger"]').trigger('click')
     await settle()
     const again = document.querySelector<HTMLElement>('.tor-pop')!
-    expect(again.style.translate, 'no stale shift on a fresh card').toBe('')
+    expect(wrapperOf(again).style.translate, 'no stale shift on a fresh open').toBe('')
     for (const l of [...openLayers()]) l.close()
     await settle(150)
     host.unmount()

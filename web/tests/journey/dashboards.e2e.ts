@@ -18,7 +18,7 @@
  * a previously failed gate run accumulates copies, and the empty-state
  * landing assumes none.
  */
-import { test, expect, appReady, samplePopoverFrames } from './helpers'
+import { test, expect, appReady, samplePopoverFrames, assertPickerKeepsPageInside } from './helpers'
 import type { Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
@@ -755,3 +755,28 @@ test('F1 (fix-grouping-control-and-defect-head): the builder\\u2019s settings ro
     await unseedBoards(base, /^Last test runs/)
   }
 })
+
+// ── fix-popover-wrapper-overhang, P4: the wrapper shifts, the page stays inside ──
+for (const [w, h] of [[390, 844], [360, 800]] as const) {
+  test(`the board bar's chip picker at ${w} on a touch screen: the page stays ${w} wide and the tab bar stays put (fix-popover-wrapper-overhang P4)`, async ({ browser, baseURL }) => {
+    const base = baseURL!
+    await unseedBoards(base, /^Last test runs/)
+    const board = await seedBoard(base, 'last-test-runs')
+    const context = await browser.newContext({
+      baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+      viewport: { width: w, height: h },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: 'no-preference',
+    })
+    const page = await context.newPage()
+    try {
+      await page.goto(`/projects/demo/dashboards/${board.id}?group_by=verdict`)
+      await appReady(page)
+      await assertPickerKeepsPageInside(page, 'board-group-by-0', `board bar @${w}`)
+    } finally {
+      await context.close()
+      await unseedBoards(base, /^Last test runs/)
+    }
+  })
+}

@@ -201,15 +201,17 @@ const props = withDefaults(
      *  for content-sized menus */
     width?: number
     disabled?: boolean
-    /** THE CARD SHIFTS ITSELF INTO THE VIEWPORT (improve-dashboards-2
-     *  R6.3, fix round 2): Naive's follower flips a panel vertically
-     *  alone, so a fixed-width card whose trigger sits near a side edge
-     *  runs past it at a narrow viewport. With this prop the card reads
-     *  its own box once placed and takes an inline `translate` that
-     *  brings both edges inside the viewport with the house's 8px
-     *  gutter (the right edge first, then the left when the card is
-     *  wider than the room). Hosts pass the prop, never reach for the
-     *  card element. */
+    /** THE PANEL SHIFTS ITSELF INTO THE VIEWPORT (improve-dashboards-2
+     *  R6.3, fix round 2; fix-popover-wrapper-overhang): Naive's
+     *  follower flips a panel vertically alone, so a fixed-width card
+     *  whose trigger sits near a side edge runs past it at a narrow
+     *  viewport. With this prop the card's box is read once placed and
+     *  the shift lands as an inline `translate` on the follower's
+     *  WRAPPER (`.v-binder-follower-content`; the card rides it, so the
+     *  page never widens past the viewport), bringing both edges inside
+     *  the house's 8px gutter (the right edge first, then the left when
+     *  the card is wider than the room). Hosts pass the prop, never
+     *  reach for the card or the wrapper. */
     shiftIntoView?: boolean
   }>(),
   { trigger: 'click', placement: 'bottom-start', kind: 'dialog', disabled: false, width: undefined, shiftIntoView: false },
@@ -695,10 +697,31 @@ function onPanelKeydown(e: KeyboardEvent): void {
   ;(next ?? triggerEl.value)?.focus()
 }
 
-// ── shiftIntoView: the card's own measured nudge ────────────────────
+// ── shiftIntoView: the wrapper's measured nudge ─────────────────────
+// The shift is written on the follower's WRAPPER, never the card: the
+// document's scrollable overflow takes the wrapper's post-transform box,
+// so a card-only shift left the wrapper at the trigger's edge and the
+// page wider than the screen. `translate` (the individual property),
+// never `transform`: vueuc rewrites the wrapper's `transform` at every
+// placement. The wrapper OUTLIVES the card (vueuc keeps it mounted
+// once shown), so the card's unmount clears the held wrapper's translate.
 const SHIFT_GUTTER = 8
-const cardShift = ref(0)
+// the read's PARKING offset: the placed wrapper sits at the trigger's
+// edge, and ANY layout with it there (the read's own forced layout
+// included) widens the document, and on a phone the layout viewport
+// grows with it and shrinks back only ~200ms later. The wrapper is
+// parked far left (negative overflow never scrolls) before the box is
+// read, and the offset is added back to the read: the read stays the
+// UN-shifted place, the page never sees the unshifted wrapper
+const SHIFT_PARK = 10000
 let shiftFrame = 0
+let shiftWrapper: HTMLElement | null = null
+let shiftObserver: MutationObserver | null = null
+
+function clearShift(): void {
+  if (shiftWrapper) shiftWrapper.style.translate = ''
+  shiftWrapper = null
+}
 
 function measureShift(): void {
   const el = panelEl.value
@@ -714,25 +737,59 @@ function measureShift(): void {
   const started = performance.now()
   const read = (): void => {
     if (panelEl.value !== el) return
-    const box = el.getBoundingClientRect()
-    const follower = el.closest('.v-binder-follower-content')
-    if (!box.width || (follower && !follower.hasAttribute('v-placement'))) {
+    const follower = el.closest<HTMLElement>('.v-binder-follower-content')
+    const placed = !follower || follower.hasAttribute('v-placement')
+    // parked for the read (see SHIFT_PARK): a re-measure never derives
+    // from a box a shift moved either
+    if (follower && placed) follower.style.translate = `-${SHIFT_PARK}px 0`
+    const parked = follower && placed ? SHIFT_PARK : 0
+    const raw = el.getBoundingClientRect()
+    if (!raw.width || !placed) {
+      if (follower) follower.style.translate = ''
       if (performance.now() - started < 500) shiftFrame = requestAnimationFrame(read)
       return
     }
+    // (to a hundredth: adding the offset back must not leave float dust
+    // for the ceil below to read as a pixel)
+    const back = (x: number): number => Math.round((x + parked) * 100) / 100
+    const box = { left: back(raw.left), right: back(raw.right), width: raw.width }
     // the enter keyframes scale the card about its centre (0.98 for its
     // first frames): the rect reads the SCALED box, so the layout box's
     // edges come back from the element's own width (jsdom lays nothing
     // out: offsetWidth reads 0 there and the stubbed rect is trusted)
     const inset = ((el.offsetWidth || box.width) - box.width) / 2
     const room = document.documentElement.clientWidth || window.innerWidth
-    cardShift.value = 0
+    let shift = 0
     const over = box.right + inset - (room - SHIFT_GUTTER)
-    if (over > 0) cardShift.value = -Math.ceil(over)
-    const left = box.left - inset + cardShift.value
+    if (over > 0) shift = -Math.ceil(over)
+    const left = box.left - inset + shift
     // a half-pixel of tolerance: the corrected edges carry the scale's
     // rounding, and an 8.00 gutter must not read as 7.99 and gain a pixel
-    if (left < SHIFT_GUTTER - 0.5) cardShift.value += Math.ceil(SHIFT_GUTTER - left)
+    if (left < SHIFT_GUTTER - 0.5) shift += Math.ceil(SHIFT_GUTTER - left)
+    if (follower) {
+      shiftWrapper = follower
+      follower.style.translate = shift ? `${shift}px 0` : ''
+    }
+  }
+  // the placement lands in a task of vueuc's own and a layout can follow
+  // it before the next frame: the wrapper's `v-placement` attribute is
+  // watched (a microtask, ahead of any layout) and the read runs there;
+  // the frame loop stays as the fallback
+  shiftObserver?.disconnect()
+  shiftObserver = null
+  const wrapper = el.closest<HTMLElement>('.v-binder-follower-content')
+  if (wrapper && typeof MutationObserver !== 'undefined') {
+    if (wrapper.hasAttribute('v-placement')) {
+      read()
+    } else {
+      shiftObserver = new MutationObserver(() => {
+        if (!wrapper.hasAttribute('v-placement')) return
+        shiftObserver?.disconnect()
+        shiftObserver = null
+        read()
+      })
+      shiftObserver.observe(wrapper, { attributes: true, attributeFilter: ['v-placement'] })
+    }
   }
   shiftFrame = requestAnimationFrame(read)
 }
@@ -742,10 +799,10 @@ function measureShift(): void {
 // the panel UNMOUNTS: a close keeps it through the exit fade, so the
 // card fades where it stands — never back past the edge it was shifted
 // in from (the final review's F3: the open flip dropped it at the fade's
-// start) — and the unmount alone resets it
+// start) — and the unmount alone resets it, on the wrapper held
 watch(panelEl, (el) => {
   if (el && props.open) measureShift()
-  else if (!el) cardShift.value = 0
+  else if (!el) clearShift()
 })
 watch(
   () => props.open,
@@ -754,15 +811,14 @@ watch(
   },
 )
 onBeforeUnmount(() => {
+  shiftObserver?.disconnect()
   if (shiftFrame && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(shiftFrame)
 })
 
-// `translate` (the individual property), never `transform`: the card's
-// enter keyframes animate `transform`, and the two compose
+// the card carries the width alone: the shift rides the wrapper
 const panelStyle = computed(() => {
   const style: Record<string, string> = {}
   if (props.width) style.width = `min(${props.width}px, calc(100vw - 16px))`
-  if (cardShift.value) style.translate = `${cardShift.value}px 0`
   return Object.keys(style).length ? style : undefined
 })
 </script>

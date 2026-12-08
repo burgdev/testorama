@@ -15,7 +15,7 @@
  * buttons (the floor is the primitive's, on every host).
  */
 import { expect, type Page } from '@playwright/test'
-import { test, appReady } from './helpers'
+import { test, appReady, assertPickerKeepsPageInside } from './helpers'
 
 const TIERS = [
   ['1440', { width: 1440, height: 900 }, false],
@@ -166,6 +166,24 @@ for (const [name, vp] of [['390', { width: 390, height: 844 }], ['360', { width:
       expect(p.top, `${label}: the fill starts inside the chip's border (${p.top} vs ${p.innerTop})`).toBeGreaterThanOrEqual(p.innerTop - 0.5)
       expect(p.bottom, `${label}: the fill ends inside the chip's border (${p.bottom} vs ${p.innerBottom})`).toBeLessThanOrEqual(p.innerBottom + 0.5)
     }
+    await context.close()
+  })
+}
+
+// ── fix-popover-wrapper-overhang, P4: the add picker's wrapper shifts, the page stays inside ──
+for (const [name, vp] of [['390', { width: 390, height: 844 }], ['360', { width: 360, height: 800 }]] as const) {
+  test(`the cases add picker at ${name} on a touch screen: the page stays ${name} wide and the tab bar stays put (fix-popover-wrapper-overhang P4)`, async ({ browser }) => {
+    const context = await browser.newContext({
+      baseURL: BASE(),
+      viewport: { width: vp.width, height: vp.height },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: 'no-preference',
+    })
+    const page = await context.newPage()
+    await page.goto('/projects/demo/testcases')
+    await appReady(page)
+    await assertPickerKeepsPageInside(page, 'cases-grouping-add', `cases add @${name}`)
     await context.close()
   })
 }

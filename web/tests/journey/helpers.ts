@@ -152,7 +152,18 @@ export type PopoverFrame = {
   left?: number
   right?: number
   width?: number
+  /** the WRAPPER's inline translate (`.tor-pop`'s `.v-binder-follower-content`
+   *  ancestor, where the shift lives: fix-popover-wrapper-overhang) */
   translate?: string
+  /** the card's own inline translate (the card rides the wrapper: '') */
+  cardTranslate?: string
+  /** the wrapper's box */
+  wLeft?: number
+  wRight?: number
+  /** `document.documentElement.scrollWidth` / `clientWidth`, read in the
+   *  same callback as the box (a frame that widens the page cannot hide) */
+  docWidth?: number
+  vw?: number
   opacity?: number
   closing?: boolean
 }
@@ -169,9 +180,17 @@ export async function samplePopoverFrames(page: Page, ms = 1500): Promise<() => 
           const el = document.querySelector<HTMLElement>('.tor-pop')
           if (el) {
             const r = el.getBoundingClientRect()
-            w.__torPopFrames.push({ t: now, left: r.left, right: r.right, width: r.width, translate: el.style.translate, opacity: Number(getComputedStyle(el).opacity), closing: el.classList.contains('tor-pop-closing') })
+            const wrap = el.closest<HTMLElement>('.v-binder-follower-content')
+            const wr = wrap?.getBoundingClientRect()
+            w.__torPopFrames.push({
+              t: now, left: r.left, right: r.right, width: r.width,
+              translate: wrap?.style.translate ?? '', cardTranslate: el.style.translate,
+              wLeft: wr?.left, wRight: wr?.right,
+              docWidth: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth,
+              opacity: Number(getComputedStyle(el).opacity), closing: el.classList.contains('tor-pop-closing'),
+            })
           } else {
-            w.__torPopFrames.push({ t: now, gone: true })
+            w.__torPopFrames.push({ t: now, gone: true, docWidth: document.documentElement.scrollWidth })
           }
           if (performance.now() - w.__torPopT0 < duration) tick()
           else w.__torPopFrames.push({ t: now, end: true })
@@ -181,4 +200,51 @@ export async function samplePopoverFrames(page: Page, ms = 1500): Promise<() => 
     tick()
   }, ms)
   return () => page.evaluate(() => (window as unknown as { __torPopFrames: PopoverFrame[] }).__torPopFrames)
+}
+
+/** THE PAGE STAYS INSIDE ITS VIEWPORT WITH A GROUP-BY PICKER OPEN
+ *  (fix-popover-wrapper-overhang, design 6's P4): open the picker at
+ *  `trigger` (by testid), sample every frame from before the open to the
+ *  end of its exit fade, and assert in each one that the document is no
+ *  wider than the CONTEXT's viewport (`page.viewportSize().width`, never
+ *  `innerWidth`: that grows with the page on a phone), the wrapper's box
+ *  and the card's inside it lie inside the viewport, the wrapper carries
+ *  the shift and the card none, and the tab bar's box equals its rest box. */
+export async function assertPickerKeepsPageInside(page: Page, trigger: string, label: string): Promise<void> {
+  const vw = page.viewportSize()!.width
+  const barBox = () => page.evaluate(() => {
+    const b = document.querySelector('.shell-bottombar')?.getBoundingClientRect()
+    return b ? { left: b.left, top: b.top, width: b.width, height: b.height } : null
+  })
+  const rest = await barBox()
+  expect(rest, `${label}: the tab bar is on the page`).toBeTruthy()
+  const frames = await samplePopoverFrames(page, 2600)
+  await page.getByTestId(trigger).click()
+  await expect(page.locator('.tor-pop').first()).toBeVisible()
+  await page.waitForTimeout(700)
+  const during = await barBox()
+  for (const k of ['left', 'top', 'width', 'height'] as const) {
+    expect(Math.abs(during![k] - rest![k]), `${label}: the tab bar's ${k} equals its rest box (${rest![k]} vs ${during![k]})`).toBeLessThanOrEqual(0.5)
+  }
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  await expect(page.locator('.tor-pop')).toHaveCount(0)
+  const all = (await frames()).filter((f) => !f.end)
+  const placed = all.filter((f) => !f.gone && (f.width ?? 0) > 0)
+  expect(placed.length, `${label}: the card rendered`).toBeGreaterThan(0)
+  const sawClosing = all.some((f) => f.closing)
+  expect(sawClosing, `${label}: the exit fade was sampled`).toBe(true)
+  for (const f of all) {
+    expect(f.docWidth, `${label}: t=${f.t}ms the document is ${f.docWidth} wide in a ${vw} viewport`).toBeLessThanOrEqual(vw)
+  }
+  for (const f of placed) {
+    const at = `${label}: t=${f.t}ms${f.closing ? ' (closing)' : ''}`
+    expect(f.translate, `${at}: the wrapper carries the shift`).not.toBe('')
+    expect(f.cardTranslate, `${at}: the card carries none`).toBe('')
+    expect(f.wLeft!, `${at}: the wrapper's left inside`).toBeGreaterThanOrEqual(-0.5)
+    expect(f.wRight!, `${at}: the wrapper's right (${f.wRight}) inside ${vw}`).toBeLessThanOrEqual(vw + 0.5)
+    expect(f.left!, `${at}: the card's left inside the wrapper`).toBeGreaterThanOrEqual(f.wLeft! - 0.5)
+    expect(f.right!, `${at}: the card's right inside the wrapper`).toBeLessThanOrEqual(f.wRight! + 0.5)
+  }
+  console.log(`${label}: ${placed.length} placed frames; max docWidth ${Math.max(...all.map((f) => f.docWidth ?? 0))} in ${vw}; bar ${JSON.stringify(rest)} -> ${JSON.stringify(during)}`)
 }
