@@ -16709,3 +16709,52 @@ when the tiers report: C2 (after its code re-check at the tier and its
 last small round: the compact table's parent line), the a11y bundle (a
 lane rebases it onto C2, then the landing), the grouping-control
 fix-forward (a lane rebases it onto C2, then the landing).
+
+## The grouping-control fix-forward: sonnet code CONFIRMED; opus UI FIX-FIRST on H1 (the ring clipped) (11:44 by the clock, 2026-12-08)
+
+CODE RE-CONFIRMATION at the sonnet tier
+(\`_work/briefs/code-reconfirmation-fix-grouping-control-and-defect-head-sonnet.md\`):
+CONFIRMED. The read-back measured in the wheel's direction and under half
+a pixel the strip's end, the sign applied once for both \`toEnd\` values;
+THE D1 AMENDMENT's mechanism (only the add loses its floor; the chip 44;
+the \`.rl-quick\` block padding zeroed inside the coarse query; the floors
+journey's row 44, chip 44, add 32; the strip's other controls keep their
+44 x 44 reach); G1's paint trim with the hit boxes still 44 x 44; K1
+PROVEN (with the fallback removed the coarse journey's first step fails
+\"never nothing\": the fallback stays). A9: the four spec files 0
+(\`defectsLook\` 34, \`designSystemLaw\` 100, \`glyphLaw\` 19,
+\`reportTypeFloor\` 4); the three defect journeys 31, 8 and 5 on 8874 with
+the identity match; the token lint OK; FOUR MUTANTS red and restored (the
+1 px tolerance: the spec and the look journey; the signed form: the unit
+spec only; the chip's floor removed: the floors and cases journeys; the
+paint trim removed: the floors and cases journeys); N1 verbatim (the
+folds' comment indent on five lines): APPLIED at \`1f9edc34\` on the lane's
+branch (vue-tsc 0, eslint 0); one pre-existing note (\`TorPopover.vue\`'s
+\`ParentNode\` no-undef under the raw \`pnpm run lint\`: not the devtool's
+lint, the queued micro item). UI RE-CONFIRMATION at the opus tier
+(\`_work/briefs/ui-reconfirmation-fix-grouping-control-and-defect-head-opus.md\`):
+FIX-FIRST on ONE NEW P1, H1, INTRODUCED BY THE D1 AMENDMENT: the zeroed
+strip padding was the room for the FOCUS RING (the strip's comment in
+\`RegistryLane.vue\`: \"the focus ring past it too\"): the pick and the x stand
+44 tall inside a 44 strip that clips, so their KEYBOARD RING loses its top
+and bottom edges (3 px each) at 390, 360 and 820 touch in both themes
+(Test runs and Cases draw it whole): keyboard users on a touch device; law
+L14 (rings inside a scroller go INSET). THE FIX (the reviewer's exact): in
+\`TorGroupLevels.vue\` the pick and the x take \`:class=\"{ 'tor-ring-inset':
+band }\"\`; NOT the padding back (it would paint over the next row's band);
+THE PIN: a keyboard focus at a coarse pointer on the Defects host whose
+ring sits inside the strip; red when the binding is dropped. Every other
+check PASS on the reviewer's own build: the amended D1 by measure (chip
+100 x 44 filling a 44 row; the pick 54 x 44 and the x 44 x 44 with overhang
+0; the Sort, Category and Override controls centred with 44-tall hit
+areas; the five chips alike at a touch pointer); G1 (the border rows exact
+at rest and on hover, every host); THE WHEEL at 640 and 390 (a 1 px step the
+strip only; to the end then the list; up is up; nothing trapped at the
+top); the glance (24 shots) and axe (nothing from this change; the
+suggestion rows' label mismatch is round 2's pre-existing X-a). H2 = the
+same indent nit (already applied). THE REVIEWER's CONDITION: \"once the H1
+binding lands with its pin, re-checking the ring at 390 touch is all it
+needs for APPROVED, and that can run on sonnet.\" OPENED: THE FIX ROUND on
+sonnet (the binding, the pin with its red and the mutant's red, the gates;
+a spec sentence and the design line). THREE LANES: that round, C2's code
+spot check (GLM-5.4) and C2's opus UI confirmation.
