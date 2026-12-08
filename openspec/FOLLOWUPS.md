@@ -18042,3 +18042,34 @@ letter, all inside the change and each reversible. OPENED: THE OPUS ROUND 2
 (the spot check of the three items and the S2 deviation; A5: APPROVED or
 APPROVED-WITH-FOLDS). RUNNING (two): that review, the axis-mark's
 committed-tree check. IN FLIGHT (one): the phone fix (in spec).
+
+## The phone fix's spec APPROVED at opus; its implementation opened at sonnet (17:22 by the clock, 2026-12-08)
+
+SPEC REVIEW of `fix-popover-wrapper-overhang`, round 2 (opus, the spot
+check of the fix round;
+`_work/briefs/spec-review-fix-popover-wrapper-overhang.round2-opus.md`):
+APPROVED: S1, S2 and T1 CLOSED (the round-1 text word for word in the
+delta, design 2 (both spans), design 6's P3 (the pin and its mutant), task
+1.2, task 2.1 and design 7); 0 open; NO NEW FINDINGS. THE RUNTIME CLAIM
+HOLDS IN THE SOURCE: vueuc's `LazyTeleport` renders through
+`useFalseUntilTruthy(show)`, so once shown it stays mounted, and
+`Follower.js` always renders `.v-binder-follower-content` inside it;
+naive-ui's `PopoverBody` returns null content when hidden, so only the card
+unmounts; `layers.ts` removes the layer root on close while the wrapper
+itself persists; the five extra folds agree. S2: THE DEVIATION IS RIGHT:
+the builder's settings panel renders only on the `board-edit` route;
+`DashboardBoardView`'s immediate watch sends `/edit` back to `board`
+whenever the viewport is compact (`COMPACT_MAX = 640`: the owner's ruling
+D4, \"Hidden\"): that row can never open at 390 or 360, and round 1's \"no
+touch gate found\" was wrong. T1 word for word. THE MODIFIED block: a diff
+against the main spec shows only the added paragraph and scenario. The
+design 238 lines; valid strict; the vocabulary gate 0. THE SPEC IS GREEN
+AT ITS TIER (two rounds, A5). THE REVIEWER ARCHIVED. OPENED: THE
+IMPLEMENTATION at the sonnet tier (product code: a design-system
+primitive; its own clone, port 8890; the shift on the follower wrapper as
+a `translate`; the load-bearing reset; the pins with their reds and the
+mutants of design 6; THE TEST: with a picker open at 390 the page stays 390
+wide and the tab bar stays at the bottom, on every host that carries
+`shiftIntoView` at the phone tiers). RUNNING (two): that lane (sonnet),
+the axis-mark's committed-tree check (the master's; its wake at 17:49).
+IN FLIGHT (one): the phone fix.
