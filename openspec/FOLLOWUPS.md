@@ -20093,3 +20093,25 @@ web surface: no UI review; the spec at opus at 02:20): the trap's paths,
 the scripts' behaviour otherwise unchanged, the pin killable, six mutants,
 the decisions, the lint's fix round. RUNNING (one GLM lane; the master's
 two checks). IN FLIGHT (three: two at their checks, one in review).
+
+## The counts bar raw-key fix ARCHIVED at 059b3eb1 (00:52 by the clock, 2026-12-09)
+
+THE COUNTS BAR FIX's COMMITTED-TREE CHECK (7052956d, 00:29 to 00:49):
+GREEN: the hand build 0, vue-tsc 0, the Go binary 0; the cells FIRST on a
+clean seed with the identity match: keyViews, coarseFloor, a11y,
+dashboardsTooltip and dashboardsHoverAfterSwitch 32 passed (the hover cell
+reading failed 89206 and passed 44436 at rest, passed 44436 under the
+hover, both restored away); a FRESH seed for the journeys: 168 passed, 4
+failed: EXACTLY THE FOUR KNOWN PRE-EXISTING REDS; 48 spec files by file 0
+each; the token lint, the vocabulary, the zones, valid strict, lint 0;
+8688 free. ARCHIVED at the wake's own time (the master read the summary as
+soon as it printed DONE): simulated first (~ 2 requirements, no renames;
+31 specs valid), then for real: `059b3eb1` \"Archive fix-counts-bar-raw-key
+(2026-12-09): two requirements modified\" (openspec dates the archive
+folder 2026-12-08: its clock is UTC, an hour behind the box's); no open
+task; pushed; the wake `landing-crk-check` deleted (its work done). OPEN
+CHANGES: two (fix-live-label-contrast, at its check since 00:40, its wake
+at 01:18; fix-seed-scripts-private-tmp, in its code review). EIGHTEEN
+changes archived in the wave; the demo serves seventeen of them (the
+counts bar's and the live label's archives await ONE rebuild by hand when
+the seed scripts' landing is through, or the hourly beat's).
