@@ -16897,3 +16897,35 @@ sonnet re-confirmation of rounds 4 to 6, then the landing), the a11y bundle
 (code CONFIRMED at sonnet; the H1 re-check running; lands after the
 bundle). NO USAGE LIMIT in this window. EIGHT changes landed and live on
 the demo.
+
+## C2's last small round complete; the sonnet re-confirmation of rounds 4 to 6 opened (12:17 by the clock, 2026-12-08)
+
+C2's LAST SMALL ROUND (sonnet; the clone \`~/.tmp-ci/idb2-clone\`): ONE COMMIT
+\`40e85aa4\` over 5a5af6e0, as the bot. THE FIX: \`bucketTable\`'s \`keySub\`
+(\`dashboardCharts.ts\`, 1778) now \`.map(valueLabel)\` before the join: the
+parent line under a reserved parent level matches its row's title. THE PIN
+(23b in \`dashboardChartForms.spec.ts\`, beside R6.5's): buckets \"new >
+(reserved) > b1\" and \"old > x > b1\": the sub lines \"new > no value\" and
+\"old > x\", the title \"new > no value > b1\"; RED BEFORE THE FIX (expected
+\"new > no value\", received \"new > \": 1 failed, 49 passed); GREEN AFTER.
+THE GATES (exit codes): the three chart spec files by file 0
+(\`dashboardChartForms\` 50, \`dashboardCharts\` 50, \`dashboardChartLabels\`
+30); vue-tsc 0; the token lint 0; valid strict; \`dev lint\` 0 once. THE
+JOURNEYS on 8864 (clean seed, hand-built, the exe and identity checks): 135
+passed and 6 failed: THE SAME SIX on the rebuilt unfixed tip on a fresh
+seed (\`journeys-tip-AB.log\`): PRE-EXISTING, outside this change
+(\`audit-cells\` x3 (the 390 switcher menu, the new-dashboard popover, the
+coarse floor), \`ds-runs-grid\` x1 (P1-B), \`nav\` x2 (G6 badges, the 390
+bottom bar)); \`dashboards.e2e.ts\`, which holds the compact table, passed
+every run; the seventh of round 6 (\`pluginRules:198\`) is in a file this
+run did not include. 8864 free; the clone clean. OPENED: THE SONNET
+RE-CONFIRMATION of rounds 4 to 6 and this fix (one spot check of the whole
+diff from 6c0c0ed1 by a fresh reviewer on its own clone and the private
+port 8879: the three path functions, every form routed including the
+table's parent line, round 4's parts with an eye on the clipped-ring class,
+six mutants, the nineteen gate journeys, the spec's text, the allowlist
+lines). THE LANE STAYS PARKED until C2 lands (\`1d148bae\`); the next
+permission prompt of a pattern kill was denied twice (the second time with
+the exact guarded line): a lane kills only a process whose working
+directory is its own clone. TWO LANES: the C2 re-confirmation (sonnet), the
+grouping-control ring re-check (sonnet).
