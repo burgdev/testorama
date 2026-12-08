@@ -16406,3 +16406,43 @@ fix-grouping-control-and-defect-head. CLAUDE CLOSED until 11:20 (the wake
 C2 (after its two spot checks), the a11y bundle (green at both tiers),
 the grouping-control fix-forward (after its UI re-check and the C2
 rebase).
+
+## The grouping-control fix-forward's UI re-check (fallback): APPROVED; the change green at both tiers (09:09 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` UI RE-CHECK R2 (GLM 5.3-flash: THE
+FALLBACK for the opus UI tier; the record
+`_work/briefs/ui-review-fix-grouping-control-and-defect-head.round2.md`;
+its own build of 93b06c14 by hand, the served bundle's identity verified;
+a clean seed on 8844 and a demo-DB copy on 8845, both stopped): APPROVED:
+EVERY CHECK PASSES in both themes at every named tier; no P0, no P1; round
+1's APPROVED holds with G1, G2, G3 and the wheel direction all verified
+closed. THE AMENDED D1 MEASURED: THE DEFECTS CHIP 100 x 44 FILLING ITS
+ROW (the row 44: its padding and margin 0 at coarse); the pick and the x
+inside with an overhang of 0 and 0; the x's seam rows inside only, the
+border rows exact; THE SORT, CATEGORY AND OVERRIDE CONTROLS CENTRED
+(distance from the row centre 0) with 44-tall hit boxes in every cell; the
+add 44 x 44; the Test runs, Cases and board chips 44. G1: the border-row
+dumps exact at rest AND on hover; the fill starts inside (the padding-box
+clip); by eye at 6x. G2: by construction (the chip 44 equals the row;
+at a fine pointer the chip 32 with the buttons 1 px inside; the snap
+none; the row 44). THE WHEEL: at 640 and 390 on a fine pointer a 1 px step
+moves the strip only (five times over); 4 px steps to the end, then the
+list; a 100 px step to the list, A WHEEL UP MOVING THE LIST UP to 0; the
+release when nothing can move; at the touch tier a rounded-back 4 px step
+forwards the container 4. FOCUS: 24 of 24 cells at four tiers (the
+slid-in chip, the one before, the add; the registry's third level and
+Cases' only add land the new chip; the add gone at the ceiling). THE
+LEAD-IN AND THE HEAD AGREE 36 of 36 (zero, one, two, ten and thirty
+runs: \"Last 30 runs, 30 with this defect\", the badge 30, ten dots).
+\"NO GROUPING\" WHOLE 16 of 16 (four hosts at 390 and 360 in both themes:
+the name's box equal to its text; the note clipped). The glance on the
+clean seed (24 shots): no slip. AXE: Cases 0 violations; THE REGISTRY ONE
+PRE-EXISTING: `label-content-name-mismatch` x9 on the suggestion rows
+(`RegistryLane.vue` byte-identical with the landed tree: outside this
+change's zones: X-a, P2, QUEUED as `fix-registry-row-name-mismatch`: the
+group rows carry their count; the suggestion rows do not carry their
+visible text); X-b two axe-incomplete cells noted for manual review; the
+round-1 radius-corner note unchanged. THE CHANGE'S STANDING: code
+APPROVED-WITH-FOLDS applied; UI APPROVED: GREEN AT BOTH TIERS on the
+fallback: IT LANDS AFTER C2 (its rebase: the picker's spec file and the
+dashboards journey). TWO LANES: C2's two spot checks.
