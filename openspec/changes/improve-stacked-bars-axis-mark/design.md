@@ -128,8 +128,8 @@ part: "b1 · ● failed", never "● b1 · failed" (the dot before "b1" would re
 Where the neighbour law strips the verdict's own part from a leaf's PRINTED label, the dot LEADS
 the printed label: the label stands for its path as a band word stands for its band's; the word
 is still read from the leaf's own parts, never by a search of the printed text. (A band whose
-leaves read "build-2026-12-08-01 · passed" and "build-2026-12-09-01 · passed" prints "8-01" and
-"9-01": `neighbourLabels` → `stripPrefix` cuts a prefix over 12 at its last `-` and drops the
+leaves read "build-2026-12-08-01 · passed" and "build-2026-12-09-01 · passed" prints "08-01" and
+"09-01": `neighbourLabels` → `stripPrefix` cuts a prefix over 12 at its last `-` and drops the
 shared suffix " · passed".) Red: a placement by text search.
 
 ## 4. AX4: the mute wins
@@ -199,14 +199,26 @@ and the reserved entry stays muted in swatch and text.
   label's tokens and their boxes, and ECharts' `hideOverlap` (`labelLayoutHelper`) intersects
   those rects, so at the wide tiers a label whose word left less than the mark's width of
   clearance to a shown neighbour may now yield to it, as it would to a longer word
-  (`axisLabelRotation` does not know the mark, so the margin is not guarded upstream); at the
-  compact tier nothing changes (a label cut to its slot keeps a slot-wide rect, a short one stays
-  inside it). zrender walks the tokens in order and clears a token of an explicit width whole
+  (`axisLabelRotation` does not know the mark, so the margin is not guarded upstream); at
+  the compact tier a label cut to its slot keeps a slot-wide rect, a short one
+  stays inside it. THE INTERVAL: ECharts' `interval: 'auto'`
+  (`calculateCategoryInterval`) measures the formatter's output as plain text,
+  so the mark's markup would read as a long word and thin the axis; a marked
+  axis takes `interval: 0` and leaves the thinning to `hideOverlap` over the
+  drawn rects — greedy where `'auto'` kept a uniform stride, the engine's
+  `fixMinMaxLabelShow` skipped as under any `interval: 0` — while the compact
+  first-and-last tier (`interval` n−1) and every unmarked axis stand. zrender walks the tokens in order and clears a token of an explicit width whole
   before it cuts the next one: a slot narrower than the mark loses the mark; a slot that holds
   the mark and not the word keeps the mark and cuts the word — never more of the word than the
   slot itself cuts. Through the builder the first case never fires (the compact slot's floor is
-  16px, `categoryAxisLabel`): the user-visible rule is that the word is cut by the mark's
-  footprint and the mark stays.
+  16px, `categoryAxisLabel`): for a LEADING mark the user-visible rule is that
+  the word is cut by the mark's footprint and the mark stays. A mark BESIDE a
+  later part (a joined leaf, design 3) rides the same walk: where the parts
+  before it fill the slot ("build-2026-12-08-01 · passed" at 120, unstripped),
+  the engine clears the mark WITH the verdict's part it stands beside, a part
+  the slot already cut before this change; the label then names no verdict and
+  the tooltip carries it. The mark is never moved to the front to survive
+  (AX3).
 - THE BAND ROW keeps its law: `leafLabelExtent` reads the leaf block as built (its `rotate` and
   its `width`), so the band words stay clear of the leaves at every rotation tier; the block
   keeps its width, so the number holds too. A rotated label turns as one block: the dot leads
@@ -269,7 +281,7 @@ fails it.
    leaf does; under `lifecycle,verdict` the leaves do and no band does; under
    `lifecycle,verdict,build` and `lifecycle,build,verdict` every leaf carries ONE mark, at the
    verdict's part (the first and the second); in a band of two passed leaves whose builds share a
-   long prefix (printed "8-01" and "9-01") the mark LEADS the printed label, once. Red: the band
+   long prefix (printed "08-01" and "09-01") the mark LEADS the printed label, once. Red: the band
    branch dropped; the leaf branch dropped; the joined text consulted (the three-level leaves
    carry none); the mark pinned to the label's start (the last order reds); a placement by text
    search (the stripped band loses its mark, or lands it wrong).

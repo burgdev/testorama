@@ -48,9 +48,12 @@ alone, so a verdict part there keeps its dot even when the key's own value is th
 (as the wide table's verdict cell wears it beside a muted cell), and a reserved part among those
 levels prints "no value" with none. THE MARK SHALL MOVE NOTHING ELSE: it rides inside its label's
 slot (a word loses at most the mark's width of its budget; the overlap law reads the DRAWN label,
-so at the wide tiers a label whose word left less than the mark's width of clearance to a shown
-neighbour may now yield to it, as it would to a longer word — at the compact tier nothing
-changes), a label keeps its tier's rotation and the compact chart-axis law, the band row keeps
+a marked axis offers every label to it (`interval: 0`: the engine's `'auto'`
+estimate measures a label's markup as plain text), so where an unmarked axis
+sampled at a stride the marked one keeps the labels its drawn rects leave room
+for, and at the wide tiers a label whose word left less than the mark's width
+of clearance to a shown neighbour may now yield to it, as it would to a longer
+word; the compact tier's first-and-last law and every unmarked axis stand), a label keeps its tier's rotation and the compact chart-axis law, the band row keeps
 its law (its offset is the leaf labels' drawn extent as built), the mark scales with its label
 under the TV scale, and a form that labels no verdict level (a run trend, a metric line, the
 single-run verdict pie's status axis, a level that is not the verdict) renders as today.
@@ -65,7 +68,7 @@ single-run verdict pie's status axis, a level that is not the verdict) renders a
 
 #### Scenario: The nested axis at any depth
 - **WHEN** a grouped trend, a grouped quality stack or a grouped pie's horizontal bars group by `verdict,lifecycle`, by `lifecycle,verdict`, by `lifecycle,verdict,build` and by `lifecycle,build,verdict`, in either orientation and theme
-- **THEN** the band words wear the dot in the first grouping and the leaf labels in the second, in the last two every leaf label wears ONE dot beside the verdict's own part (under `lifecycle,build,verdict` the label "b1 · failed" wears it before "failed", never before "b1"); where the neighbour law strips the verdict's own part from a leaf's printed label (a band of the leaves "build-2026-12-08-01 · passed" and "build-2026-12-09-01 · passed", printed "8-01" and "9-01") the dot LEADS the printed label, the word still read from the leaf's own parts, never by a search of the printed text; and the status series, the band rules and the band row's offset law change in nothing
+- **THEN** the band words wear the dot in the first grouping and the leaf labels in the second, in the last two every leaf label wears ONE dot beside the verdict's own part (under `lifecycle,build,verdict` the label "b1 · failed" wears it before "failed", never before "b1"); where the neighbour law strips the verdict's own part from a leaf's printed label (a band of the leaves "build-2026-12-08-01 · passed" and "build-2026-12-09-01 · passed", printed "08-01" and "09-01") the dot LEADS the printed label, the word still read from the leaf's own parts, never by a search of the printed text; and the status series, the band rules and the band row's offset law change in nothing
 
 #### Scenario: The level key decides
 - **WHEN** a level that is not the verdict level answers values reading "failed" and "passed" (a registry field, a label kind)

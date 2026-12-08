@@ -27,7 +27,7 @@ follows the archived `improve-dashboards-2`; no other order.
 
 ## 3. The pins (design 10) and the mutants
 
-- [ ] 3.1 Pins 1 to 4 in `web/tests/dashboardCharts.spec.ts`: a new describe at the file's end, by option data and index; pin 1's `no-results` ring case runs first (task 1.0), pin 2 carries the stripped band (the mark leading "8-01"), pin 4 the carve-out as the builders paint it (the pie's leaves muted, the trend's and the quality stack's stacks in their hues).
+- [ ] 3.1 Pins 1 to 4 in `web/tests/dashboardCharts.spec.ts`: a new describe at the file's end, by option data and index; pin 1's `no-results` ring case runs first (task 1.0), pin 2 carries the stripped band (the mark leading "08-01"), pin 4 the carve-out as the builders paint it (the pie's leaves muted, the trend's and the quality stack's stacks in their hues).
 - [ ] 3.2 Pin 5 in `web/tests/dashboardChartForms.spec.ts`, beside pins 22 and 23 (the model and the mounted renderer), the valueless build's two rows included.
 - [ ] 3.3 Pin 7 in `web/tests/dashboardGroupedAxisRender.spec.ts`: the counts bar joins the grouped render in the SSR harness, at the flat, 45, 90 and compact widths, the brace leaf (`ci{1}`) among them.
 - [ ] 3.4 Pin 6 in `web/tests/dashboardPieLegend.spec.ts`, as the engine draws it.
