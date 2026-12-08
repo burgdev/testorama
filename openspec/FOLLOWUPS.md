@@ -17552,3 +17552,38 @@ re-confirmation of the rebased tip's two fallback verdicts, and the opus
 tier's eye on the re-cut block (the master's landing fold). TWELVE changes
 landed this wave; IN FLIGHT (one): the axis-mark change (its spec's fix
 round RUNNING on GLM-5.4).
+
+## The axis-mark spec's fix round 1 done; one false clause returned to the same lane (14:35 by the clock, 2026-12-08)
+
+SPEC FIX ROUND 1 of `improve-stacked-bars-axis-mark` (GLM-5.4, its own
+clone `~/.tmp-ci/axm-fix1`, commit `c286a1a8`): every finding applied with
+the master's rulings; the design 346 lines (A4); valid strict; the
+vocabulary 0; typos 2 of 2, none in the change; the requirement's first
+line unchanged. F1 (THE RING ON CANVAS): THE MARK is the house's four:
+`passed`, `failed` and `unstable` a solid dot in the text hue; `no-results`
+the HOLLOW RING of `.tor-status-dot.no-results` (no fill, a 1.5 px stroke in
+`--color-text-muted`); the landed \"a no-results mark rides the unknown hue\"
+named the law of the FILLS (bar, slice, legend swatch); ONE ENGINE FACT
+(verified in the installed zrender 6.1.0, `graphic/Text.js`): \"a border and
+a transparent fill\" would draw a 3 px ring (`_renderBackground` doubles
+the line width when the box has a fill, and transparent counts): the spec
+says NO `backgroundColor` key; task 1.0 is THE PROBE, before any other
+task, BLOCKED with its output rather than a silent split. F2: the landed
+carve-out's own words in scenario 5. F3: the engine's true law (the
+overlap law reads the DRAWN label; a label with less than the mark's width
+of clearance may yield at the wide tiers; nothing changes at the compact
+tier). F4 to F9 and VF1 to VF3 applied (the dot LEADS the printed label
+where the neighbour law stripped the verdict's part; the key's own value
+and its second line are two labels; `richSafe` pinned; the TV scale pin;
+the styleguide edit ordered after the grouping-control's landing). THE
+LANE's FLAGS, RULED: F2's parenthetical (the carve-out's words: accepted);
+the legend's swatch for no-results stays its FILL (the pieces keep their
+colours: accepted); N6 aligned to the engine's true rule; a second mutant
+on pin 9. ONE FALSE CLAUSE FOUND BY THE LANE (scenario 5's first clause:
+under `lifecycle,verdict` a run without a lifecycle forms the BAND \"no
+value\" with the leaf \"failed\", which wears its dot; the joined leaf
+\"no value . failed\" arises under `lifecycle,build,verdict` without a
+build): RETURNED TO THE SAME LANE (A7) with its own exact fold and pin 4's
+three-level fixture: RUNNING. THEN: the spec lands by pathspec and the
+pre-review's ROUND 2 opens (A5). RUNNING: that follow-up. The
+grouping-control's committed-tree check: RUNNING since 14:30.
