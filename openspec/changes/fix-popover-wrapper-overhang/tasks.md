@@ -5,17 +5,17 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 ## 1. Z1: the engine (`TorPopover.vue`)
 
 - [ ] 1.1 `measureShift`: the write lands on THE WRAPPER — the panel's `.v-binder-follower-content` ancestor, the element the `v-placement` wait already reads — as the individual `translate` property (`<shift>px 0`), in the frame callback that read the placed box, the wrapper's `translate` cleared before the box is read (the UN-shifted place: design 2); `panelStyle` carries the width alone (no `translate` on the card); never `transform` (vueuc rewrites it at every placement: design 2). The read, the scale correction and the arithmetic stay as they are.
-- [ ] 1.2 The `shiftIntoView` prop's doc comment and the section comment above `measureShift` read the wrapper's law (the wrapper shifts, the card rides it, the page never widens); the reset watcher on `panelEl` stays, the ref it clears kept or dropped as the write needs (design 2).
+- [ ] 1.2 The `shiftIntoView` prop's doc comment and the section comment above `measureShift` read the wrapper's law (the wrapper shifts, the card rides it, the page never widens); the reset watcher on `panelEl` stays, its unmount branch clearing the held wrapper's translate (the wrapper outlives the card: design 2).
 - [ ] 1.3 Nothing else: the tab contract, the resize rule, the outside listener, the hover preview and `layers.ts` untouched; no host edited (`TorGroupByPicker.vue`, `TorGroupLevels.vue`, the dashboards' two hosts, `RegistryLane.vue`, `CasesView.vue`, `TestRunsView.vue`).
 
 ## 2. Z2: the styleguide line
 
-- [ ] 2.1 `web/styleguide/TorPopover.md`, the `shiftIntoView` row: the WRAPPER takes the `translate` (the follower's content element, the one vueuc positions by `transform`; the card rides it and carries none of its own), read on the first placed frame before it paints, kept through the exit fade, dropped at the unmount; with the panel open the page never grows wider than its viewport (design 7).
+- [ ] 2.1 `web/styleguide/TorPopover.md`, the `shiftIntoView` row: the WRAPPER takes the `translate` (the follower's content element, the one vueuc positions by `transform`; the card rides it and carries none of its own), read on the first placed frame before it paints, kept through the exit fade, cleared from the wrapper when the card unmounts; with the panel open the page never grows wider than its viewport (design 7).
 
 ## 3. Z3: the unit pins
 
 - [ ] 3.1 P1 to P3 (design 6) in `tests/ui/TorPopover.spec.ts`, the `shiftIntoView` describe re-titled (the wrapper shifts, the card rides it): every `translate` assertion moves to the wrapper's (`card.closest('.v-binder-follower-content')`) and the card's own reads `''` beside it; the fade pin reads the closing wrapper; the stubbed rects stay on the CARD (`stubBox`: the read is the card's, the write the wrapper's).
-- [ ] 3.2 The mutants, logged (A9): the landed shape (the shift on the card), the shift on both, the translate dropped, the reset moved to the close; each restored, green.
+- [ ] 3.2 The mutants, logged (A9): the landed shape (the shift on the card), the shift on both, the translate dropped, the reset moved to the close, the reset dropped; each restored, green.
 
 ## 4. Z4: the journeys
 

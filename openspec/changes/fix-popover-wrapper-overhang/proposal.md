@@ -71,13 +71,16 @@ the engine, the pin the gates lacked, one doc line.
   since the document's width follows it; where a panel carries
   `shiftIntoView` the shift `measureShift` reads lands on the wrapper, as
   `translate` and never `transform`, in the frame the first placed box is
-  read, the panel carrying none of its own, dropping when the wrapper
-  unmounts with the panel; with a panel open the page SHALL NOT grow wider
-  than its viewport, `document.documentElement.scrollWidth` equal to the
-  viewport's width read from the context, never `window.innerWidth`; the
-  scenario "An open panel never widens the page" covers every host that
-  carries `shiftIntoView` — a chip's picker on the board's filter bar and
-  on the Test runs list, the add-level picker on the Cases list and on the
+  read, the panel carrying none of its own, the wrapper outliving the panel
+  (the follower keeps it mounted once shown) and the shift cleared from it
+  when the panel unmounts and only then; with a panel open the page SHALL
+  NOT grow wider than its viewport, `document.documentElement.scrollWidth`
+  equal to the viewport's width read from the context, never
+  `window.innerWidth`; the scenario "An open panel never widens the page"
+  covers every host that carries `shiftIntoView` at the phone tiers (the
+  board editor's settings row has none: the builder is hidden at 640 or
+  less, design 1) — a chip's picker on the board's filter bar and on the
+  Test runs list, the add-level picker on the Cases list and on the
   Defects registry — at 390, and at 360 on the board bar and Cases, with
   the document, the wrapper, the panel and `BottomBar` in every frame).
   MODIFIED, not ADDED: the engine's own requirement is the home (the
@@ -99,8 +102,8 @@ the engine, the pin the gates lacked, one doc line.
   untouched.
 - **Pins and mutants (design 6):** six pins; the mutants that red them
   named per pin (the landed shape, the shift on both, the translate
-  dropped, the reset moved to the close, the shift written as
-  `transform`, the helper's read left on the card).
+  dropped, the reset moved to the close, the reset dropped, the shift
+  written as `transform`, the helper's read left on the card).
 - **Docs:** `web/styleguide/TorPopover.md` rides the change (design 7).
 - **The order:** none. No in-flight change touches Z1 to Z4 (the axis-mark
   change names `web/src/lib/dashboardCharts.ts`, its chart specs and

@@ -28,6 +28,13 @@ button, so it rides the board's filter bar, the builder's settings row, the
 Test runs list, the Defects registry and the Cases list. No other host
 passes the prop (read over `web/src`).
 
+THE BUILDER'S ROW IS NO CELL. The builder's settings row has no panel in
+the scenario: the builder does not exist at the phone tiers
+(`DashboardBoardView`'s `/edit` entry gate lands a compact viewport, 640
+or less, on the view — the owner's ruling D4, "Hidden"), so its group-by
+never opens at 390 or 360; the four panels the scenario names are every
+one that can.
+
 THE WRAPPER. `NPopover` places its content through vueuc's `Follower`: a
 `.v-binder-follower-container` teleported to the layer's own container
 (`teleportTarget`; `layers.ts` appends it to `body` as a `position:
@@ -97,15 +104,17 @@ every painted frame inside, every closing frame shifted. The card rides
 the wrapper, so each holds by the wrapper's shift: the first placed frame
 carries it (the write is in the reading callback, before the paint), and
 through the exit fade the wrapper stays mounted (`:show="open || closing"`)
-with its shift, dropping when it unmounts with the panel (one teleport).
-The reset watcher on `panelEl` stays; the ref it clears is the
-implementer's to keep or drop, since the write is now imperative on an
-element the template does not own.
+with its shift. The wrapper OUTLIVES the panel: vueuc's LazyTeleport keeps
+it mounted once shown (vooks' useFalseUntilTruthy) and PopoverBody unmounts
+only the content, so the reset on the card's unmount clears the wrapper's
+translate explicitly, holding the wrapper element (the card's closest() is
+gone by then). The reset watcher on `panelEl` stays and is load-bearing:
+its unmount branch clears the held wrapper's translate.
 
 THE COUPLING, NAMED. `.v-binder-follower-content` is vueuc's class.
 `measureShift` already couples to it for `v-placement`; the coupling stays
-in that one function. No other file names the class: the journeys read the
-wrapper as `.tor-pop`'s ancestor.
+in that one function. No other source file names the class; the pins name it
+only to read the wrapper as `.tor-pop`'s ancestor.
 
 ## 3. Not taken (with the why)
 
@@ -130,7 +139,9 @@ wrapper as `.tor-pop`'s ancestor.
   it speaks of the card's box and frames, which the wrapper's shift
   preserves, and its journeys read `translate` through
   `samplePopoverFrames`, whose read moves to the wrapper (task 4.1) while
-  their assertions stay as written. RECORDED for the spec review: should it
+  their assertions stay as written; and its "the shift dropping only when
+  the panel unmounts" holds by the load-bearing `panelEl` reset (design 2),
+  the wrapper outliving the card. RECORDED for the spec review: should it
   want "the card carries the shift" to read "the wrapper's shift carries
   the card", that is a fold in that block, named as such.
 
@@ -175,7 +186,7 @@ THE QUEUE (the ledger).
 |---|---|---|---|
 | P1 | unit, `tests/ui/TorPopover.spec.ts`, the `shiftIntoView` describe | the WRAPPER's `translate` reads `-92px 0` for the card stubbed [100, 474] on a 390 room; `28px 0` for the left-edge case [-20, 354]; `-92px 0` under the 0.98 scale with `offsetWidth` 374; and the card's own `translate` reads `''` in each | the landed shape (the shift on the card): the wrapper reads `''`; the shift on both: the card reads `-92px 0` |
 | P2 | unit | without the prop neither the wrapper nor the card shifts | the translate dropped (the standing mutant) |
-| P3 | unit | the wrapper's shift is kept through the exit fade (the v-model close, the picker's own Esc path); a fresh open's wrapper reads `''` | the reset moved to the close (the shift dropped at the fade's start): the closing wrapper reads `''` |
+| P3 | unit | the wrapper's shift is kept through the exit fade (the v-model close, the picker's own Esc path); a fresh open's wrapper reads `''`; after the unmount the (persisting) wrapper reads `''` | the reset moved to the close (the shift dropped at the fade's start): the closing wrapper reads `''`; the reset dropped (the shift left on the wrapper): the wrapper reads the old shift after the unmount |
 | P4 | journey, 390 touch (the finding's four cells); 360 on the board bar and Cases | the spec's scenario: in every frame with a width `docWidth <= page.viewportSize().width`; the wrapper's box inside at the gutter with the card's box inside it; the wrapper's `translate` set and the card's `''`; every closing frame alike; `BottomBar`'s box equals its rest box (read before the open: its bottom edge at the viewport's bottom) | the landed shape: `docWidth` 470 (board), 474 (Test runs), 514 (Cases), 397 (registry) |
 | P5 | journey, Test runs at 390 (a page that scrolls) | with the panel open, a page scroll (the trigger's scroller moves): the wrapper stays inside and `docWidth` stays 390 | the shift written as `transform`: vueuc's scroll sync rewrites it; the wrapper back at its trigger's edge, `docWidth` 474 |
 | P6 | journey, the F3 legs of `dashboards.e2e.ts` and `ds-runs-filter.e2e.ts`, unedited | green through the helper's moved read | the helper's `translate` left on the card: both legs red on their first frame's `translate` |
@@ -186,7 +197,9 @@ reference is `page.viewportSize().width`, never `innerWidth`. (2) The
 unit's `stubBox` stays on the CARD: `measureShift` reads the card's box and
 writes the wrapper's. (3) The wrapper exists under jsdom (vueuc renders it
 through its `LazyTeleport`; the `v-placement` wait already depends on it);
-the pins read it as `card.closest('.v-binder-follower-content')`. (4)
+the pins read it as `card.closest('.v-binder-follower-content')`, and
+P3's after-unmount leg holds the wrapper's element before the close (the
+card's `closest()` is gone once it unmounts). (4)
 `isMobile: true` is the context whose LAYOUT viewport widens (`innerWidth`
 grows with the page); a `hasTouch`-only context still overflows
 `scrollWidth`: the pin reads `scrollWidth` in both, and the 390 cells run
@@ -207,10 +220,10 @@ wrapper follows it, as it should).
 the `translate` (the follower's content element, the one vueuc positions
 by `transform`; the card rides it and carries none of its own), read on
 the first placed frame before it paints, kept through the exit fade,
-dropped at the unmount; with the panel open the page never grows wider
-than its viewport. The prop's doc comment in `TorPopover.vue` says the
-same (code, Z1). `web/STYLEGUIDE.md` and `DESIGN.md` carry no line on the
-shift and are untouched.
+cleared from the wrapper when the card unmounts; with the panel open the
+page never grows wider than its viewport. The prop's doc comment in
+`TorPopover.vue` says the same (code, Z1). `web/STYLEGUIDE.md` and
+`DESIGN.md` carry no line on the shift and are untouched.
 
 ## 8. The review tiers
 

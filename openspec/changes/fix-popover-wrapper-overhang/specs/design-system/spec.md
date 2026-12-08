@@ -25,9 +25,11 @@ Where a panel carries `shiftIntoView`, the shift `measureShift` reads SHALL
 land on THE WRAPPER, as the individual `translate` property (never
 `transform`, which the follower rewrites at every placement), in the frame
 the first placed box is read, and the panel SHALL carry no translate of its
-own; the wrapper unmounts with the panel, so the shift drops only then
-(`A shifted card paints in place` times it and keeps it through the exit
-fade). With a panel open, the page SHALL NOT grow wider than its viewport:
+own; the wrapper outlives the panel (the follower keeps it mounted once
+shown), so the shift SHALL be cleared from the wrapper when the panel
+unmounts and only then (`A shifted card paints in place` times it and
+keeps it through the exit fade). With a panel open, the page SHALL NOT
+grow wider than its viewport:
 `document.documentElement.scrollWidth` SHALL equal the viewport's width on
 a page clean at rest, read from the context, never from `window.innerWidth`,
 which grows with the page.
@@ -49,10 +51,10 @@ which grows with the page.
 #### Scenario: An open panel never widens the page
 
 - **WHEN** a 390px viewport with a coarse pointer opens, from its
-  right-hand trigger, every panel that carries `shiftIntoView` in turn
-  (today `TorGroupByPicker`: a chip's picker on the board's filter bar and
-  on the Test runs list, the add-level picker on the Cases list and on the
-  Defects registry) and a frame sampler reads the document, the wrapper,
+  right-hand trigger, each of these panels that carry `shiftIntoView` in
+  turn (today `TorGroupByPicker`: a chip's picker on the board's filter bar
+  and on the Test runs list, the add-level picker on the Cases list and on
+  the Defects registry) and a frame sampler reads the document, the wrapper,
   the panel and `BottomBar` from before each open through the panel's own
   Esc, then alike at 360 on the board's filter bar and the Cases list
 
