@@ -15818,3 +15818,31 @@ STANDING: code GREEN at the sonnet tier with its folds applied; UI at the
 opus tier running; it lands right after C2. FIVE LANES: C2's two tier
 reviews, the grouping-control's sonnet code and opus UI reviews, the
 bundle's opus UI.
+
+## A SWEEP OF STALE SERVERS: eleven from dead lanes stopped; the port collisions' root (06:41 by the clock, 2026-12-08)
+
+THE FIND: C2's sonnet reviewer reported its assigned port 8804 \"held by
+someone else's demo server\" and moved to 8814. THE MAP: 8804 and 8805
+were held by the grouping-control OPUS UI reviewer, which had found ITS
+assigned 8803 held and moved onto the next two: 8805 was C2's OPUS UI
+reviewer's, which in turn moved to 8806. THE ROOT: 8803 was held by a
+server of the lane `udl-final-ui` started 2026-12-07 at 21:35 (the C1
+opus UI re-confirmation, archived at 01:5x): A DEAD LANE'S SERVER THE
+MASTER NEVER STOPPED. THE SWEEP (every `testorama serve` process by its
+working directory; the demo on 8670 and the running reviewers' servers
+kept): ELEVEN STALE SERVERS STOPPED, some running since 07:51 the day
+before: `udl-final-ui` (8803), `nvf-impl` (8874), `udl-uirev` (8743: two
+processes), `idb2-recheck` (8883), `reconf-c4/clone` (8797),
+`udl-ui-review` (8897: two), `a11y-clone` (8717 and 8691), `a11y-base`
+(8718), `udl-base` (18932: outside every assigned range): twelve
+processes with their wrapper shells. REMAINING: the demo (8670) and the
+five running reviewers' servers (8802, 8804, 8805, 8806, 8814). THE
+LESSON (a lane-skill line at the next micro, and THE BEAT'S OWN
+CHECKLIST from now): a lane that dies on a provider error or a usage
+limit does not stop its server; the master sweeps stale servers of dead
+lanes at every beat and before assigning ports; a reviewer assigned an
+occupied port reports it (as this one did) and never takes another
+lane's assigned port. FIVE LANES on Claude: C2's sonnet code review (on
+8814) and opus UI review (on 8806), the a11y bundle's opus UI, the
+grouping-control's sonnet code (on 8802) and opus UI (on 8804 and 8805)
+reviews.
