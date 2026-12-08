@@ -79,8 +79,11 @@ Read as three keys and one print:
   `leafStatus` already read it. The order is the engine's (`ordered`): the
   genuine column where its first bucket stands, the reserved column last.
 - **The series' identity is the raw deeper path.** A string no two different
-  paths share (the record's example joins the parts by `\u0000`; the
-  implementer's choice is checked in the code review); `parts2` beside it as
+  paths share (the parts joined by `\u0000`, the record's own key, RULED:
+  reversible — the helper of the next bullet splits the key back into its parts
+  to print each —, shared by no two paths, no value carrying the separator, and
+  a ONE-PART path keyed as the part itself, so the standing pins that read a
+  one-level series' name stay green as they are); `parts2` beside it as
   today. Two series `['no value', 'failed']` and `['', 'failed']` are two.
 - **The cells are keyed by the raw column key and the raw series key.** The
   counts stay 1 and 9, 1 and 4.
@@ -101,10 +104,13 @@ series' colour; and the legend's toggle selects by NAME (`legendFilter`), so
 the one entry hides BOTH marks. The record's "two legend entries with the same
 text need a tell: the reserved entry is already muted by `legendBlock`, so this
 is a check, not a change" cannot hold with a printed `name`: the check finds
-one entry, and that entry is the merge again, one layer up. (Read on the code
-too: `legendBlock` shows, hides or bounds the block; the counts bar's natural
-legend for the bars carries no `data` and no per-entry style — the muted tell
-the record names is the series' own colour in the swatch.)
+one entry, and that entry is the merge again, one layer up. (The axis-mark
+law's "the legend entries' names ... read the word alone" is the printed text's
+law — the pie's legend already keys its entries by the raw key, `pieLegend`;
+every printed text here is unchanged.) (Read on the code too: `legendBlock`
+shows, hides or bounds the block; the counts bar's natural legend for the bars
+carries no `data` and no per-entry style — the muted tell the record names is
+the series' own colour in the swatch.)
 
 **FACT TWO — the tooltip's heading is the scale's label, not the axis
 label's.** `TooltipView` builds `axisValueLabel` through
@@ -130,11 +136,14 @@ and the flat path's three categories are the standing proof. The alternative
 toggled together — is NOT taken; it is recorded here for the review to rule
 back if it disagrees.
 
-The cost: `renderPlot`'s bars legend gains a `data` of the series' raw names
-and a `formatter`; `plotTooltip` prints `p.seriesName` through the helper. The
-run trend's and the metric line's names are status words and metric names that
-never carry the reserved key: the print is a no-op for them, and the line
-forms' legend already lists `data` by name.
+The cost: the COUNTS plot's bars legend (`opts.measure`) gains a `data` of the
+series' raw names and a `formatter` — its natural block, and at one series the
+block `renderPlot` composes where `legendBlock`'s forced `show` would return
+the bare fallback (the pie's shape: `type: 'scroll'`, `data`, the `formatter`;
+`legendBlock` itself untouched, so a plain legend never reads the reserved `''`
+as a line break); `plotTooltip` prints `p.seriesName` through the helper. The
+run trend's and the metric line's legends are untouched: their names are status
+words and metric names.
 
 ## 5. The pins and their mutants
 
@@ -165,20 +174,30 @@ read them:
 - **P3, the flat triple** (one level: genuine 5, `linux` 4, reserved 6): three
   categories, the genuine unmuted at its index and the reserved muted at its —
   today's leg, kept whole as the regression guard.
-- **P4, the legend and the heading** (`label.suite,verdict`, the finding's own
-  grouping: the genuine `no value · failed` 1, the reserved ` · failed` 4): the
-  bars option's legend `data` carries the two raw names and its `formatter`
-  prints both "no value · failed"; the reserved entry's series colour is the
-  muted neutral; the tooltip `formatter`, fed an axis-trigger param on the
-  reserved column, heads with "no value".
+- **P4, the legend and the heading, on two groupings** (the series are the
+  DEEPER path, so two same-printing series need the reserved key below level
+  1). The legend leg, the finding's own middle order
+  `lifecycle,label.suite,verdict` (the genuine `['new', 'no value', 'failed']`
+  1, the reserved `['new', '', 'failed']` 4): the bars option's legend `data`
+  carries the two raw names, its `formatter` prints both "no value · failed",
+  the reserved entry's series colour the muted neutral. The heading leg,
+  `label.suite,verdict` (the reserved column): `xAxis.data` reads "no value"
+  there, never `''`, and the tooltip `formatter`, fed an axis-trigger param
+  whose `axisValueLabel` is that datum, heads with "no value". Under
+  `display: { legend: 'show' }` with ONE deeper path (`lifecycle,env,owner`,
+  the one bucket `['new', 'prod', 'alice']`) the forced legend's `data` is the
+  raw name and its `formatter` prints "prod · alice"; the flat counts bar's
+  forced legend prints "test runs" as today.
 
 THE MUTANTS (logged, A9): the printed key back at the column key — P1 red
 (one column of 10, unmuted), P4's heading leg green; the printed key back at
 the series key — P2 red (one series of 5, red); a raw axis data — P4's heading
-leg red (the heading empty) and P1's label legs red; a printed series name
-with a raw `id` (the record's half) — P4's legend leg red (one entry) and P2's
-`id` leg green; the tree before the fix — P1, P2 and P4 red, P3 green (the
-red-first run itself); each restored, green.
+leg red (the heading empty) and P1's `xAxis.data` leg red (the printed labels
+would still read through `leafLabels` — the defect hiding from the axis); a
+printed series name with a raw `id` (the record's half) — P4's legend leg red
+(one entry) and P2's `id` leg green; the bare fallback back — P4's forced
+legend leg red (the text `prod\u0000alice`); the tree before the fix — P1, P2
+and P4 red, P3 green (the red-first run itself); each restored, green.
 
 ## 6. The spec blocks
 
@@ -213,11 +232,11 @@ never from an older copy; each changes ONE sentence and adds ONE scenario.
 ## 7. Zones, the order, the gates
 
 - **Z1** `web/src/lib/dashboardCharts.ts`: `countsModel` (the three keys, the
-  print helper); `renderPlot` (the bars legend's `data` and `formatter`);
-  `plotTooltip` (the series line's print); the `PlotSeries` doc (the name is
-  the raw key, printed by the readers). `bucketLeaves`, `leveledPieOption`,
-  `pieLegend`, `seriesId`, `legendBlock`, `mutedLeafColor` and
-  `categoryAxisBlock` untouched.
+  print helper); `renderPlot` (the COUNTS plot's bars legend: `data` and
+  `formatter` — F2's text); `plotTooltip` (the series line's print); the
+  `PlotSeries` doc (the name is the raw key, printed by the readers).
+  `bucketLeaves`, `leveledPieOption`, `pieLegend`, `seriesId`, `legendBlock`,
+  `mutedLeafColor` and `categoryAxisBlock` untouched.
 - **Z2** `web/tests/dashboardCharts.spec.ts`: the R3 pin's stacked legs
   rewritten; the four legs above.
 - **The order is RED FIRST:** P1, P2 and P4 are written and run RED on the tree

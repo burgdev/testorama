@@ -118,7 +118,8 @@ re-shot finding cells (rule 8).
   order, the flat triple, the legend and the heading), both themes; the mutant
   (the printed key back at any of the three keys) reds the first and middle
   legs; a raw axis data reds the heading leg; a printed series name reds the
-  legend leg.
+  legend leg; the bare fallback at the forced one-series legend reds the
+  forced-legend leg.
 - **Behaviour outside the dashboards:** none. `renderPlot` is the dashboards'
   alone, and its other families' series names are status words or metric names
   that never carry the reserved key (the print is a no-op for them).
