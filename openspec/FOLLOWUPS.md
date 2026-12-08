@@ -17828,3 +17828,65 @@ confirmation's fold C. THE REVIEWER ARCHIVED. THE FIX ROUND for F1 WAITS for
 the opus UI verdict (A10: one round answers both). RUNNING (two): the
 axis-mark UI review (opus); the grouping-control's landed UI and spec
 re-confirmation (opus).
+
+## The grouping-control fix-forward APPROVED at opus on the landed tree; a SERIOUS C2 defect found (phones); the axis-mark UI review fix-first on one P1; its fix round opened (16:47 by the clock, 2026-12-08)
+
+LANDED UI AND SPEC RE-CONFIRMATION (opus, at the tip 8332f649, its product
+code byte-identical to the spot-checked 73e37969;
+`_work/briefs/ui-and-spec-reconfirmation-fix-grouping-control-and-defect-head-landed-opus.md`):
+APPROVED: all six checks hold (the registry chip 100 x 44 filling its row
+at 390, 360 and 820 with edge taps landing; the keyboard ring inset and
+whole on all four sides; the wheel at 1440 and at 390; the dashboards' two
+hosts with C2's picker clearing its trigger at every width; Test runs and
+Cases unchanged; the defect header beside the \"Defects / Open\" crumb; the
+glance 24 shots with the theme checked; axe only the two known items); THE
+LANDING RE-CUT: the archived block equals the main spec line for line;
+every line of C2's survives except two this change extended in place; C2's
+rules and three scenarios first; it reads as one requirement. ONE OPTIONAL
+WORDING for the micro (A13): a bracketed aside in the touch-floor sentence
+repeats the band-host rule the next two sentences state: its replacement
+\"(the band host's rule follows)\": QUEUED. THE CHANGE IS GREEN AT EVERY
+TIER ON THE LANDED TREE: CLOSED. A NEW PROBLEM, C2's CODE, SERIOUS ON
+PHONES (seen by the master's own eye,
+`~/.tmp-ci/gcd-opus-rv/shots/c2c-t390-cases-add-panned.png\): at 390 and
+360 on touch, opening a group-by picker from a right-hand button makes the
+PAGE WIDER THAN THE SCREEN: page widths at a 390 viewport: the board's
+chip picker 470, Test runs' chip picker 474, Cases' add picker 514, the
+registry's add picker 397; desktop fine; the bottom tab bar jumps to about
+y 620, a blank band below it, a ghost shadow box at the right edge. THE
+CAUSE: C2's nudge in `TorPopover.vue` (`measureShift`, the
+`shiftIntoView` prop) moves only the visible card; the WRAPPER stays at
+the trigger's left edge and overhangs the page. WHY THE FALLBACK PASSED IT:
+its in-viewport check read the screen width after the page was widened. THE
+FIX: move or clamp the WRAPPER, not just the card; THE TEST: with the
+picker open at 390 the page stays 390 wide (`documentElement.scrollWidth`
+equals the viewport width) and the tab bar stays at the bottom. LIVE ON THE
+DEMO the owner uses from the phone: FIRST IN THE QUEUE:
+`fix-popover-wrapper-overhang` (its spec lane OPENED: the popover
+primitive's requirement MODIFIED, cut from the current main spec text).
+THE AXIS-MARK UI REVIEW (opus,
+`_work/briefs/ui-review-improve-stacked-bars-axis-mark.opus.md`): FIX-FIRST
+on ONE P1, F1: on a TV wall every status dot is a 10 x 10 rounded square,
+the ring too: `tvScale.walk` scales the mark's width and height (8 to 10)
+but not its `borderRadius` (stays 4): fill ratio 0.87 against 0.79 at 1440
+(a circle 0.79); the fix: scale `borderRadius` under `rich` as width and
+height, extend pin 9, add the mutant \"the walk leaves borderRadius\"; it
+becomes APPROVED once F1 lands and a TV re-shot shows a round dot (the
+re-check on sonnet). EVERY OTHER CHECK PASS (the stacked bars at two and
+three levels; the text hue; the band words; the leaves; 100%; the compact
+table and the wide table; the legends with no second mark; non-verdict
+levels unmarked; narrow tiles: a six-column counts tile now shows 4 labels
+where the base showed 2; 820 and 390; the six board cells; the glance; axe 0
+on 8 pages; the theme checked on 88 of 88 shots). THE TRUNCATION QUESTION,
+SETTLED BY THE REVIEWER's OWN BASE BUILD on the same data: the band-word
+budget is the base's (it already printed \"no-res...\"); the cut on
+\"passed\" (now \"pass...\") is this change's, the 12 px mark costing the
+word its last letters: within the spec's law: F2 (P2) for the polish
+change; F3 (P2): the long prefix loses its verdict on the base too; F4
+(P2, observation): the greedy drop order drops \"no-results\" instead of
+\"no value\" on a seven-column trend. THE FIX ROUND OPENED IN THE
+IMPLEMENTER's OWN LANE (A7): both reviews in one (A10): the TV radius with
+pin 9 and its mutant and a TV re-shot; the pin-5 fixture row with M6 red.
+THE TWO REVIEWERS ARCHIVED. RUNNING (two): that fix round (GLM-5.4), the
+popover fix-forward's spec lane (GLM-5.4). IN FLIGHT (two): the axis-mark
+change (in its fix round), `fix-popover-wrapper-overhang` (in spec).
