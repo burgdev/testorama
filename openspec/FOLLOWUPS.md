@@ -18073,3 +18073,67 @@ wide and the tab bar stays at the bottom, on every host that carries
 `shiftIntoView` at the phone tiers). RUNNING (two): that lane (sonnet),
 the axis-mark's committed-tree check (the master's; its wake at 17:49).
 IN FLIGHT (one): the phone fix.
+
+## The axis-mark ARCHIVED and live on the demo; the phone fix IMPLEMENTED with a ruled departure; its two reviews opened (17:46 by the clock, 2026-12-08)
+
+THE AXIS-MARK's COMMITTED-TREE CHECK (8bca1688, 17:20 to 17:36): GREEN:
+the hand build 0, vue-tsc 0, the Go binary 0; the cells FIRST on a clean
+seed with the identity match: keyViews, coarseFloor, a11y and
+dashboardsTooltip 31 passed; a FRESH seed for the journeys: 153 passed, 4
+failed: EXACTLY THE FOUR KNOWN PRE-EXISTING REDS; 48 spec files by file 0
+each; the token lint, the vocabulary, the zones, valid strict, lint 0.
+ARCHIVED (simulated first: + 1 requirement, no renames; 30 specs valid):
+`39b79a24` \"Archive improve-stacked-bars-axis-mark (2026-12-08): one
+requirement added\", tasks 6.2 and 6.4 ticked, no open task; pushed. THE
+DEMO REBUILT BY HAND (no install): 200 on 0.0.0.0:8670 (http://home:8670),
+serving the dist's own bundle (`index-I9SB3YKH.js`: today's four landings
+live: C2, the a11y bundle, the grouping-control fix-forward, the axis
+mark), the shared `.modules.yaml` intact (its mtime still 03:46: no install
+ran all day), the tree clean; the wake `landing-axm-check` deleted (its
+work done before it fired). THE OWNER's \"Do as suggested\" IS DONE AND
+LIVE. FOURTEEN changes landed this wave. THE PHONE FIX's IMPLEMENTATION
+(sonnet; the clone `~/.tmp-ci/ppw-impl`, branch `ppw-impl`): EIGHT
+commits over cc6d7cc2, tip `ce8ca242`, as the bot, the tree clean; NINE
+files (`TorPopover.vue`, `web/styleguide/TorPopover.md`, `tests/ui/TorPopover.spec.ts`,
+`tests/journey/helpers.ts`, four journey files, the tasks: 15 of 23
+ticked). THE FIX WORKS: at 390 and 360 with a picker open the page stays
+at the viewport width and the tab bar at its rest box. A DEPARTURE FROM
+DESIGN 2, RETURNED FOR RULING (not side-fixed): with ONLY the translate on
+the wrapper the wrapper box was right ([8, 382]) but `scrollWidth` still
+read 514 for about 200 ms on the Cases cell and on every cell the finding
+names: vueuc places the wrapper at the trigger's edge, and the read's own
+forced layout (or one just before) runs with the wrapper unshifted; on
+`isMobile` the layout viewport grows and shrinks back about 200 ms late
+and the BottomBar lifts in that window; WHAT THE LANE ADDED IN Z1: the
+wrapper PARKED at `translate: -10000px 0` for the read (the offset added
+back, rounded to a hundredth) and the READ at a `MutationObserver`
+microtask on the wrapper's `v-placement` attribute (the frame loop as the
+fallback); the parking alone did not fix it: the observer turned the cells
+green; the unit `stubBox` now moves with the wrapper's translate (a real
+box would); commits `66efbe99` (the design as written) and `ee1b6590` (the
+park and the observer); the note in the tasks at 1.1. THE PINS: unit P1 to
+P3 (4 of the 5 shiftIntoView tests) RED then GREEN (`ppw-green2.log`: 48
+of 48); journey P4 on all six cells RED on the pre-fix build (the board
+470 and 440, Cases 514 and 484, Test runs 474, the registry on the wrapper
+check) and GREEN on a clean seed (`ppw-run/j-final.log`); P5 (a 2000 px
+spacer: the page scroll under the open panel) red then green; P6's two
+legs green. THE MUTANTS: the reset dropped (1 red), the shift on the card
+only (4), the shift on both (4), the `transform` write (P4 on two cells
+and P5). THE GATES BY HAND, STANDING IN FOR `dev build` AND `dev check`
+(tasks 5.1 to 5.3 ticked \"by hand\"): vue-tsc, vite, the embed and the Go
+build 0 on each rebuild; the unit file 48 of 48; the three law specs 0;
+the token lint 0; valid strict; the vocabulary 0; typos 2 of 2; lint 0.
+NOT DONE, SAID PLAINLY: task 5.7 (the UI-review screenshots: the opus
+review takes them); 5.3 and 5.8 unticked; 1.3 ticked though the departure
+adds an observer and a park. THE MASTER's STOP HELD: the lane had meant to
+run `dev build` and `dev check` (their first step installs through the
+shared link): told before its next command, it never ran them and never
+ran an install (the master checked `.modules.yaml` untouched and no pnpm
+process). 8890 free. THE LANE PARKED until its change lands. OPENED, IN
+PARALLEL ON ce8ca242 (A10): sonnet: the CODE REVIEW (the departure ruled:
+correct, minimal, safe; four mutants; the exact design and spec text for
+the built mechanism; port 8891); opus: the UI REVIEW (the finding's four
+hosts at 390 and 360 touch in both themes, sampled across the open's
+first 300 ms; no flicker; a page scroll under the panel; close and reopen;
+keyboard; the glance; axe; port 8892). RUNNING (two). IN FLIGHT (one): the
+phone fix.
