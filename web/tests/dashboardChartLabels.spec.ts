@@ -255,17 +255,22 @@ describe('the builders carry the context (§6.2/§6.4)', () => {
   })
 
   // row 71's old body expected the dark scheme to paint the status marks
-  // differently from the light one; THE CHART-STATUS RULING (the owner,
-  // 2026-11-22; lib/dashboardCharts.ts statusColor, styles/statusPalette.ts
-  // CHART_STATUS_PALETTE, pinned by statusContrast.spec.ts) says chart
-  // marks paint the DARK status entries in BOTH schemes: one fixed map,
-  // never scheme-keyed. Brought to the product's truth.
-  it('verdictTrendOption: the status palette is the chart-status ruling (scheme-invariant, the dark entries)', () => {
+  // differently from the light one, then the chart-status ruling of
+  // 2026-11-22 (one fixed map, the dark entries in both schemes) made
+  // them equal; IMPROVE-DASHBOARDS-2 design 4 re-opened that ruling: the
+  // fills are SCHEME-KEYED again, each map proven as marks on its own card
+  // (styles/statusPalette.ts; tests/statusPaletteContrast.spec.ts).
+  it('verdictTrendOption: the status fills are the scheme’s own map (light failed #b50f21, dark failed #ffaca5)', () => {
     const light = verdictTrendOption(points(2), { scheme: 'light' })
     const dark = verdictTrendOption(points(2), { scheme: 'dark' })
-    const failedOf = (opt: { series: { name?: string; itemStyle?: { color?: string } }[] }) => opt.series.find((s) => s.name === 'failed')?.itemStyle?.color
-    expect(failedOf(light as never)).toBe(failedOf(dark as never))
-    // and it is the palette's dark binding (CHART_STATUS_PALETTE), the same ink on both schemes
-    expect(failedOf(light as never)).toBe(CHART_STATUS_PALETTE.failed)
+    const colorOf = (opt: { series: { name?: string; itemStyle?: { color?: string } }[] }, status: string) => opt.series.find((s) => s.name === status)?.itemStyle?.color
+    expect(colorOf(light as never, 'failed')).toBe(CHART_STATUS_PALETTE.light.failed)
+    expect(colorOf(dark as never, 'failed')).toBe(CHART_STATUS_PALETTE.dark.failed)
+    expect(colorOf(light as never, 'failed')).not.toBe(colorOf(dark as never, 'failed'))
+    // the whole stack follows its scheme, status by status
+    for (const status of ['failed', 'broken', 'passed', 'skipped', 'unknown'] as const) {
+      expect(colorOf(light as never, status), `light ${status}`).toBe(CHART_STATUS_PALETTE.light[status])
+      expect(colorOf(dark as never, status), `dark ${status}`).toBe(CHART_STATUS_PALETTE.dark[status])
+    }
   })
 })

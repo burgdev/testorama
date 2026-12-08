@@ -34,6 +34,18 @@ Emits `exit` — the host (App.vue) wires it to `useZen().exit()`.
   `replace` with the flag dropped (an alias exit drops only the
   chrome-off part — `nav=0` — and keeps `full=1`/`tv=1`).
 
+## The hook a zen surface may reserve
+
+The pill's root carries `.tor-zen-pill` (improve-dashboards-2 R1.4):
+the hook a zen surface reads to keep the pill's corner free. The board's
+two zen rows (the tab strip's and the bare bar's) end with a trailing
+spacer whose min-width is the pill's box plus its right inset, read by
+`components/dashboards/zenPillReserve.ts` — a runtime `:style` binding,
+never a token; 0 at 640 and below (the pill sits bottom right there)
+and while no pill renders. A second zen surface needing the reserve
+moves the read INTO the pill (the extraction threshold), never copies
+it.
+
 ## Where zen exists
 
 `ZEN_ROUTES` (`lib/chromeFlags.ts`): the report, the defects surface,

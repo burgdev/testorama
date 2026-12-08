@@ -74,8 +74,9 @@ Selections live in the URL, so a filtered board is a shareable link.
 ## Switch a chart's form
 
 Every chart widget offers more than one shape. In view mode a small
-chart icon beside the widget's `...` menu opens the list of forms;
-pick one and the chart morphs into it. What is offered depends on the
+chart icon beside the widget's `...` menu — visible at rest, its
+tooltip naming itself — opens the list of forms; pick one and the
+chart morphs into it. What is offered depends on the
 widget: a verdict trend or quality stack can be stacked bars (the
 default), lines, a stacked area, steps, 100% stacked, horizontal bars
 or a table; under a board grouping the same widgets offer stacked
@@ -106,11 +107,26 @@ The choice lives in the URL (`?refresh=60`), so a cadence is a shareable
 link, and a finished run refreshes the board through the live event
 stream even between ticks. **Fullscreen** (`⛶`) is the board's zen
 mode (`?zen=1`): the app chrome strips away for a wall screen while
-the surface keeps its tab strip and slim header — old `?nav=0` board
-links keep working as the same mode, read in place (the address bar
-keeps the alias spelling); **TV/kiosk** mode (`&tv=1`) scales the
-board up 1.25×, hides interactive affordances, and auto-hides the
-header until the pointer moves. Esc leaves fullscreen.
+the surface keeps its tab strip (the tabs alone — the strip's tools
+step aside; the shell's "Exit zen" pill is the one exit) and slim
+header — old `?nav=0` board links keep working as the same mode, read
+in place (the address bar keeps the alias spelling); **TV/kiosk** mode
+(`&tv=1`) scales the board up 1.25×, drops the tab strip entirely
+(nobody switches boards on a wall), hides interactive affordances, and
+auto-hides the header — which names the board — until the pointer
+moves. Esc leaves fullscreen.
+
+## Tabs, More, and boards
+
+The tab strip is the quick access. Tabs that do not fit the strip
+collapse behind **More**, and its count is honest: it counts the
+boards you cannot see, not every board — with nothing hidden it reads
+"More" alone. The board you are on always has its tab in the strip: when
+it would fall behind More, the tabs before it give way so that it and its
+⋯ stay whole. Each board appears once in the list under it (a pinned
+board under Pinned, the rest under their scope). On a phone the board
+you are on always leads the strip, the rest follow as far as they fit,
+and the count names the rest.
 
 ## Focus and embed
 
@@ -121,6 +137,16 @@ refresh cadence and theme. Embeds work on the Testorama origin (an
 internal page, a plugin UI): the session cookie authenticates and
 every visibility rule applies. Cross-origin embeds (Confluence, wikis)
 are blocked by the content-security policy; API keys never ride URLs.
+The standalone widget page names its widget once and — opened
+top-level, not inside an iframe — offers the way back: a `‹` link
+naming the board that opens the board with this widget focused in
+place, your filters riding along.
+
+## Reading the numbers
+
+A KPI tile prints its count the way the house prints numbers
+("4,000"), and its as-of line reads "Latest run · 10h ago" — the
+relative form in the line, the exact stamp on hover.
 
 ## Metric history
 

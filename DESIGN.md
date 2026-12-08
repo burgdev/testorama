@@ -127,6 +127,26 @@ the same two values. **Charts:** categorical ramp 1–8 = `spring, teal, amber, 
 rose, sky, slate, lime` (brand-led, then complementary); heatmap low/mid/high =
 passed/amber/failed hues. **Syntax/ANSI + decorative 1–5:** inherit Allure values.
 
+**The chart-status fills are scheme-keyed** (improve-dashboards-2
+design 4; the owner's word of 2026-12-07 re-opened the 2026-11-22
+ruling that chart marks paint the dark entries in both schemes):
+`CHART_STATUS_PALETTE` is a `Record<Scheme, StatusPalette>`, each map
+tuned as marks and pinned in `web/tests/statusPaletteContrast.spec.ts`
+by four laws — L-A, failed against broken at least 2.5:1 and 25 L*
+apart in each scheme (lightness is the channel every colour-vision
+deficiency keeps; the salmon hue is the second); L-B, failed's contrast
+on its card is the highest of the five (the eye lands on failures
+first); L-C, every dark fill at least 3:1 on the dark card; L-D, the
+owner's 2026-11-22 light values kept by hex for broken, passed,
+skipped and unknown — only failed deepens, from the night pink to the
+dialect's own deep red. Light: failed `#b50f21`, broken `#e68a80`,
+passed `#8ef2a0`, skipped `#c3cbd4`, unknown `#efbcff`. Dark: failed
+`#ffaca5`, broken `#ad5b55`, passed `#31bd58`, skipped `#677281`,
+unknown `#b367d2`; `unstable` stays `#f59e0b` in both. The per-scheme
+`STATUS_PALETTE` (the AA text steps) stays the seam for TEXT consumers;
+the report's donut reads the CSS `-chart-fill` tokens (a later wave's
+seam).
+
 **Diff marks (`--tor-diff-*`, add-compare-structure):** "changed" is a DATA MARK, not a
 status — the compare surfaces' changed chips, one-sided tints and +/− glyphs read one
 golden-amber token set (light `#8a5a06` text / dark `#facc15`, with `-bg-subtle` and
@@ -444,12 +464,41 @@ glyph
   and always leads; personal boards carry a muted "me" person glyph.
 * Overflow: tabs beyond the measured strip width collapse into a More
   popover (searchable; sections Pinned/Project/Personal; name + widget
-  count + pin toggle per row; footer = + New dashboard + Manage). The
-  More trigger always exists and its count shows the TOTAL boards.
+  count + pin toggle per row; footer = + New dashboard + Manage). THE
+  MORE COUNT IS THE HIDDEN COUNT (improve-dashboards-2 R2.1, the
+  owner's word of 2026-12-07): wide it counts the boards behind the
+  measured prefix, the active tab counted as shown; narrow counts none
+  (every tab scrolls); at compact it counts the chips behind the
+  measured chip row. Zero hidden reads "More" with no count, the
+  accessible name following the visible text. ONE ENTRY PER BOARD
+  (R2.2): a pinned board files under Pinned alone; the Project and
+  Personal sections list the UNPINNED boards of each scope. AT 390 ON A
+  BOARD (R2.3, amends E2's strip half) the chip strip renders the
+  ACTIVE board's chip first (aria-selected, the roving stop, the
+  default board's home glyph kept), then the other tabs in strip order
+  as far as the row fits beside the More trigger; the rest are the
+  count; the h1 stays.
 * Context menu vocabulary (right-click or the ⋯ on the active tab):
   Set as my default · Set as project default (maintainers, project
   boards) · Unpin · Duplicate · Publish to project · Make a personal
   copy · Open fullscreen (disabled until slice D) · Copy link.
+
+**Zen and TV** (improve-dashboards-2 design 1; the owner's word Q6,
+2026-12-07): in zen (`?zen=1`, the shell's "Exit zen" pill the one
+exit — §7.6) the strip renders the TABLIST and nothing else: no cadence,
+no fullscreen, no Edit, no active-tab ⋯; the More trigger renders ONLY
+while tabs are hidden — it is the tablist's overflow, not a toolbar.
+The cadence's effect stays stated by the bar's live dot; changing it is
+one Esc away (a wall's URL carries its `refresh=`). The compact sheet
+in zen lists boards alone. ON A TV WALL (`zen=1&tv=1`) the shell
+renders no strip at all. The zen bar (`BoardBareHeader`) renders no
+Exit; where the strip names the active board (zen, not TV, at every
+tier) the bar's name yields; on a wall the bar names it. Each of the
+two rows reserves the pill's corner above 640: a trailing spacer whose
+min-width is the pill's box plus its right inset, read from the pill's
+root (`.tor-zen-pill`, the hook TorZenPill's chapter names) by
+`components/dashboards/zenPillReserve.ts` — a runtime `:style` binding,
+never a token; 0 at 640 and below and with no pill.
 
 **Resolution rules** (`stores/dashboards.ts`, verbatim law):
 
@@ -492,13 +541,23 @@ next write — nothing ever needs a DELETE to self-heal.
 * **The switch.** A 24px icon trigger beside the `...` menu (the
   registered `chart-form` glyph — Lucide's combined chart, a package
   glyph owned by no entity and no widget type, one glyph for every form
-  — and a chevron, label "Chart form: <form>"),
+  — and a chevron, label "Chart form: <form>", its `title` equal to its
+  label),
   wherever that menu shows — never the TV board, the single-widget
-  surface or the builder. From 1024 it shares the menu's hover and
-  focus-within reveal; below 1024 both are always visible. The menu is a
+  surface or the builder. THE FORM TRIGGER IS VISIBLE AT REST AT EVERY
+  TIER (improve-dashboards-2 R3.1, Q3): it shares no reveal; the `...`
+  menu keeps its own hover and focus-within reveal from 1024 and stays
+  always visible below it. The menu is a
   `TorPopover` (`kind="menu"`, roving focus, the current form checked);
   no icon per form. A widget whose form differs from its document's
   wears a muted "your view: <form>" mark.
+* **The marks take their own row by tile width** (improve-dashboards-2
+  R3.2, deferred 11 closed): a tile is a named container
+  (`container-name: widget-tile`); under 480 px of INLINE tile size the
+  title row's marks wrapper takes its own row under the title, its
+  marks whole; at 480 and up it is `display: contents` and the inline
+  shrink budget holds. A container query is not a media breakpoint (L8
+  is untouched).
 * **What persists where.** The AUTHOR's default is `widget.display.form`
   (Edit, the config panel's Form select). The VIEWER's switch is the
   account preference `chart_forms` (`projectMap`, keyed
@@ -517,7 +576,7 @@ next write — nothing ever needs a DELETE to self-heal.
   duration (200ms; 0 under reduced motion); Table crossfades at
   `--tor-motion-fast`. The line forms give every series a distinct
   symbol (`triangle, diamond, circle, rect, pin`), always shown; status
-  hues stay the chart status palette and non-status series the
+  hues stay the scheme's chart status palette and non-status series the
   categorical palette; the table prints the status word, never color
   alone. A pie's legend, and a grouped counts bar's, is one bounded row
   (a two-ring donut lists its bands; the tooltip names each leaf under
@@ -543,7 +602,10 @@ next write — nothing ever needs a DELETE to self-heal.
   the filters stay one row, the grouping is the quick row's tenant). The
   URL stays `?group_by=a,b,c`. Level 1 is the category axis; level 2
   splits a counts bar into stacked series and a grouped pie into an
-  outer ring (categorical hues); the status-stacked widgets take a
+  outer ring — categorical hues, save that a `verdict` level's values
+  are statuses and wear the scheme's chart-status law through
+  `groupValueStatus`, `no-results` the unknown hue (the improve-dashboards-2
+  ruling of 2026-12-08); the status-stacked widgets take a
   TWO-TIER category axis — a second category axis names each level-1
   band at its centre, the level-2 (and joined level-3) labels inside
   their band, the bands in level 1's order, a 1px
@@ -591,11 +653,23 @@ next write — nothing ever needs a DELETE to self-heal.
   cuts at word boundaries ("Synthetic scale fixture (4000 results), run
   1/10 (series daily)" reads "run 1/10"); a one-token prefix (run
   references, no space) cuts at its last `-`, `_`, `/` or `:` instead;
-  a cut that would empty a label keeps the titles. The full title rides the axis tooltip and
+  a cut that would empty a label keeps the titles. THE OUTLIER GUARD
+  (improve-dashboards-2 R5, Q7): when the whole set's common prefix is
+  12 characters or less, ONE unlike title may be set aside — the one
+  whose removal leaves the longest prefix on the rest, when that
+  exceeds 12 and the rest are two or more; it keeps its whole
+  title (truncated at the slot, whole in the tooltip) while the rest strip as today;
+  two outliers keep every title. A grouped axis runs it within each
+  level-1 band. The full title rides the axis tooltip and
   the run-link strip; an explicit author mode still wins.
-* **The KPI's as-of line** reads the house absolute time (`absTime`:
-  "Dec 03, 2026, 09:10 PM") with the relative form in its `title` —
-  never a bare `toLocaleString()`.
+* **The KPI's as-of line** reads the relative time in the house
+  grammar and names its scope — "Latest run · 10h ago" (every KPI
+  metric is the latest run's), the absolute time (`absTime`, "Dec 03,
+  2026, 09:10 PM") in its `title`; the count prints through
+  `toLocaleString()` ("4,000"). With no run behind the value the line
+  is empty and carries no title. (improve-dashboards-2 R7.1 reverses
+  improve-dashboards' R4.3 — five identical absolute stamps on one
+  board are noise, and the house grammar is the relative one.)
 
 ## Fonts
 

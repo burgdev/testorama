@@ -41,6 +41,15 @@
  * (design 4, R4.1): useViewport is read ONCE at setup — inside a
  * computed its mount hook never registered and `compact` stayed false
  * (at 390 the trend's labels rotated and clipped).
+ *
+ * IMPROVE-DASHBOARDS-2: the form trigger is VISIBLE AT REST at every
+ * tier and names itself in a `title` (R3.1); the header's marks sit in
+ * ONE wrapper that takes its own row under the title by the TILE's
+ * width — a container query on the card at 480 px, never a media
+ * breakpoint (R3.2); on the `solo` surface the card's title yields to
+ * the page's bar (R7.2); the table's verdict cells print through the
+ * status anatomy (R6.4) and the compact key names its parents on a
+ * second line (R6.5).
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -74,6 +83,7 @@ import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
 import { scaleFontSizes } from './tvScale'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -93,8 +103,16 @@ const props = withDefaults(
     /** the board grouping's level names, level 1 first (the table form's
      *  level columns read them) */
     levelLabels?: string[]
+    /** the single-widget surface (improve-dashboards-2 R7.2): the page's
+     *  title bar names the widget, so the card's own title yields (the
+     *  marks stay: nothing is silent, §4.2) */
+    solo?: boolean
+    /** the title row renders (default true). THE BUILDER (R7.4, DSH-10):
+     *  the edit bar is the tile's name and its verbs — the preview cell
+     *  renders no title row at all, marks included */
+    titleRow?: boolean
   }>(),
-  { interactive: false, scale: 1, runLinks: true },
+  { interactive: false, scale: 1, runLinks: true, solo: false, titleRow: true },
 )
 
 const emit = defineEmits<{
@@ -403,19 +421,28 @@ const finalOption = computed(() => {
     :data-testid="`widget-${widget.id}`"
   >
     <header
-      v-if="widget.title || marks.length || interactive"
+      v-if="titleRow && (solo ? marks.length : (widget.title || marks.length || interactive))"
       class="wtitle"
+      :class="{ tools: formTrigger || interactive }"
     >
+      <!-- THE SOLO SURFACE (improve-dashboards-2 R7.2): the page's title
+           bar names the widget; the card's own title yields -->
       <span
+        v-if="!solo"
         class="wtitle-text"
       >{{ widget.title }}</span>
       <!-- the header's marks (§4.2 "Ignores time range", the board's
-           "grouped by …", improve-dashboards' "your view: Lines") — muted,
-           never a status hue; visible so nothing is silent. At the wide
-           tiers they sit inline and yield (a shrink budget, an ellipsis);
-           at the compact tier they take their OWN ROW under the title (the
-           UI review's F8: two marks erased the title on a 364 px tile) -->
-      <template v-if="!compact">
+           "grouped by …", "your view: Lines") — muted, never a status hue;
+           visible so nothing is silent. ONE WRAPPER (improve-dashboards-2
+           R3.2): at 480 px of tile and up it is display: contents and the
+           marks sit inline, yielding (a shrink budget, an ellipsis); under
+           480 the tile's container query gives the wrapper its OWN ROW
+           under the title, the marks whole (the compact tier's grammar) -->
+      <span
+        v-if="marks.length"
+        class="wmarks"
+        data-testid="widget-marks"
+      >
         <span
           v-for="m in marks"
           :key="m"
@@ -423,12 +450,13 @@ const finalOption = computed(() => {
           :title="m"
           data-testid="widget-filter-mark"
         >{{ m }}</span>
-      </template>
+      </span>
       <!-- THE CHART FORM SWITCH (improve-dashboards design 3): beside the
            ⋯ menu, exactly where it shows. The chart-form glyph + a chevron;
            the popover is a menu of text rows, the current one checked;
-           roving focus. Reveals with the menu from 1024, always visible
-           below (no hover on touch). -->
+           roving focus. VISIBLE AT REST at every tier since
+           improve-dashboards-2 (R3.1), its `title` its label: a pointer
+           hover names it as a screen reader does. -->
       <span
         v-if="formTrigger || interactive"
         class="wtools"
@@ -448,6 +476,7 @@ const finalOption = computed(() => {
               type="button"
               class="wform tor-hit"
               :aria-label="`Chart form: ${formLabelNow}`"
+              :title="`Chart form: ${formLabelNow}`"
               :data-testid="`widget-form-${widget.id}`"
             >
               <TorIcon
@@ -515,23 +544,6 @@ const finalOption = computed(() => {
         </NDropdown>
       </span>
     </header>
-    <!-- the compact tier's mark row: under the title, the whole marks:
-         BETWEEN the header and the body (inside the body it sat under the
-         full-height chart and the table's inset layer, clipped by the
-         card: the fix round's re-check at 390) -->
-    <div
-      v-if="compact && marks.length"
-      class="wmarks"
-      data-testid="widget-marks"
-    >
-      <span
-        v-for="m in marks"
-        :key="m"
-        class="wmark"
-        :title="m"
-        data-testid="widget-filter-mark"
-      >{{ m }}</span>
-    </div>
     <div
       ref="bodyEl"
       class="wbody"
@@ -555,9 +567,11 @@ const finalOption = computed(() => {
         class="kpi"
       >
         <span class="kpi-value tor-nums">{{ kpi.text }}</span>
+        <!-- R7.1: the scope and the relative time; the absolute rides the
+             title. No run behind the value: an empty line, NO title -->
         <span
           class="kpi-sub"
-          :title="kpi.title"
+          :title="kpi.title || undefined"
         >{{ kpi.sub }}</span>
       </div>
       <!-- the chart ↔ table swap crossfades at --tor-motion-fast (design
@@ -602,9 +616,24 @@ const finalOption = computed(() => {
                     :title="r.cellTitle"
                     @click.prevent="openRun(r.testrunId!)"
                   >{{ cell }}</a>
+                  <!-- a verdict level's value prints through the status
+                       anatomy (improve-dashboards-2 R6.4): the dot and the
+                       word, never a bare value -->
+                  <TorStatusLabel
+                    v-else-if="r.statuses?.[ci]"
+                    :status="r.statuses[ci]!"
+                    :data-testid="`widget-table-status-${widget.id}`"
+                  />
                   <template v-else>
                     {{ cell }}
                   </template>
+                  <!-- the compact key's parent line (R6.5): the levels
+                       above a last-level value that repeats on other rows -->
+                  <span
+                    v-if="ci === 0 && r.cellSub"
+                    class="wcell-sub"
+                    data-testid="widget-table-key-parents"
+                  >{{ r.cellSub }}</span>
                 </td>
               </tr>
             </tbody>
@@ -662,6 +691,12 @@ const finalOption = computed(() => {
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
   overflow: hidden;
+  /* THE TILE IS A NAMED SIZE CONTAINER (improve-dashboards-2 R3.2; the
+   * KPI tile's precedent below): the header's marks take their own row by
+   * the TILE's inline width, a container query — never a media breakpoint
+   * (L8's two tier lines are untouched) */
+  container-type: inline-size;
+  container-name: widget-tile;
 }
 .wtitle {
   flex: none;
@@ -709,18 +744,12 @@ const finalOption = computed(() => {
 }
 /* the header's tools: the chart form trigger and the ⋯ menu, together
    at the end of the title row */
-/* the compact tier's mark row: the whole marks under the title, wrapped
-   at the widget's padding; the title keeps its line (the UI review's F8) */
+/* THE MARKS' WRAPPER (R3.2): at 480 px of tile and up it IS the title
+   row — display: contents, so each mark is a flex item of the header with
+   its shrink budget. The row by tile width sits at the bottom of this
+   block, in the tile's container query. */
 .wmarks {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-  padding: 4px 12px 0;
-}
-.wmarks .wmark {
-  flex: 0 0 auto;
-  overflow: visible;
+  display: contents;
 }
 .wtools {
   flex: none;
@@ -730,10 +759,12 @@ const finalOption = computed(() => {
   gap: 2px;
   margin-left: 8px;
 }
-/* the ⋯ menu and the chart form trigger share ONE reveal (improve-
-   dashboards design 3): hidden at rest, shown on hover and
-   focus-within from 1024 up; always visible below 1024 (no hover on
-   touch) — the one rule at the bottom of this block */
+/* the ⋯ menu's reveal (improve-dashboards design 3): hidden at rest,
+   shown on hover and focus-within from 1024 up; always visible below
+   1024 (no hover on touch) — the rule at the bottom of this block. THE
+   FORM TRIGGER SHARES THE BOX AND NOT THE REVEAL (improve-dashboards-2
+   R3.1): visible at rest at every tier, opacity 1 — the owner's own ask
+   was invisible on a board at rest from 1024 up (DSH-4). */
 .wmenu,
 .wform {
   display: inline-flex;
@@ -747,18 +778,17 @@ const finalOption = computed(() => {
   background: none;
   color: var(--color-text-muted);
   cursor: pointer;
-  opacity: 0;
   transition: opacity var(--tor-motion-fast) var(--tor-ease-out),
     background var(--tor-motion-fast) var(--tor-ease-out),
     color var(--tor-motion-fast) var(--tor-ease-out);
 }
+.wmenu {
+  opacity: 0;
+}
 /* always reachable: hover/focus-within reveals, keyboard focus keeps it */
 .widget:hover .wmenu,
 .widget:focus-within .wmenu,
-.wmenu:focus-visible,
-.widget:hover .wform,
-.widget:focus-within .wform,
-.wform:focus-visible {
+.wmenu:focus-visible {
   opacity: 1;
 }
 /* the form trigger wears TWO glyphs (the chart-form glyph and a chevron):
@@ -767,6 +797,7 @@ const finalOption = computed(() => {
   width: auto;
   min-width: 24px;
   padding: 0 3px;
+  opacity: 1;
 }
 .wmenu:hover,
 .wmenu:focus-visible,
@@ -776,9 +807,63 @@ const finalOption = computed(() => {
   color: var(--color-text-primary);
 }
 @media (max-width: 1023px) {
+  .wmenu {
+    opacity: 1;
+  }
+}
+/* THE STANDING FLOOR at coarse pointer (the UI review's F-3): an
+   icon-only square trigger narrower than 44 stands 44 WIDE as well as
+   44 tall (the STYLEGUIDE's a11y floors line; the grouping add
+   trigger's precedent). Both controls wear .tor-hit — its inset spans
+   the control's own width — so the BOX grows here and the hit follows:
+   the pair sits 2px apart in .wtools as flex siblings, side by side,
+   never overlapping. */
+@media (pointer: coarse) {
   .wmenu,
   .wform {
-    opacity: 1;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* the header's own 8px top padding clipped the control's upper inset
+     (the card's overflow hides it) and the body, the header's next
+     sibling, covered the lower: the 44px box takes the row's whole height
+     from the card's edge, the title centred on it (the re-check's I3:
+     the tap reached 32px, never 44). SCOPED to the headers that carry
+     the tools row (`.tools`, the condition `.wtools` renders by): a
+     tool-less header — the TV board's, the solo widget page's — has no
+     44px box to make room for and keeps its landed 8px (the final
+     review's F4: the TV title sat 1px from the card's top edge) */
+  .wtitle.tools {
+    padding-top: 0;
+    align-items: center;
+  }
+}
+/* THE MARKS' ROW BY TILE WIDTH (R3.2): under 480 px of tile the header is
+   a two-column grid — the title and the tools on the first line, the
+   marks' wrapper spanning both columns on the second — and the marks are
+   whole (they wrap, never ellipsize; the full text rides each title).
+   The row is the compact tier's grammar (the UI review's F8: two marks
+   erased the title on a 364 px tile), now keyed on the TILE's width, not
+   on the viewport: a six-column tile at 1440 measures 292 px (the
+   spec's scenario) and takes the row there too. */
+@container widget-tile (width < 480px) {
+  .wtitle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    row-gap: 4px;
+    align-items: center;
+  }
+  .wmarks {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+  .wmarks .wmark {
+    flex: 0 0 auto;
+    overflow: visible;
   }
 }
 /* the form menu's rows: text, one per form, the current one checked;
@@ -885,6 +970,13 @@ const finalOption = computed(() => {
 }
 .wtable a:hover {
   text-decoration: underline;
+}
+/* the compact key's parent line (improve-dashboards-2 R6.5): the levels
+   above a repeating last-level value, muted, on the key's second line */
+.wcell-sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
 }
 /* below 640 the table keeps three columns: the key, the total, the rate */
 @media (max-width: 640px) {

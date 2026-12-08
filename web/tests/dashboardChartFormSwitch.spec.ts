@@ -10,6 +10,14 @@
  * (fix-dashboards-band-row, ruling G) the trigger's glyph is the
  * registered `chart-form` — rendered, registered, no entity's and no
  * widget type's (P7).
+ *
+ * IMPROVE-DASHBOARDS-2 (design 10's numbering, through the mounted
+ * renderer and runtime): pin 1 (the form trigger visible at rest, its
+ * title its label), pin 25 (the marks' wrapper and the tile's container
+ * query at 480), pin 22's DOM half (the table's verdict cell wears the
+ * status anatomy), pin 23's DOM half (the compact key's parent line),
+ * pin 24's DOM half (the KPI line and its absent title with no run) and
+ * pin 26's unit half (the solo surface prints no card title).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -68,6 +76,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DashboardDoc, TrendPoint, Widget, WidgetDataResult } from '@/api/types'
 import { runLabels, widgetRunLinks } from '@/lib/dashboardCharts'
+import { absTime } from '@/lib/format'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { shortId } from '@/lib/entityId'
 
@@ -362,19 +371,24 @@ describe('the code review’s round 1 (F2, F3, F4, F7)', () => {
     expect(mark).toContain('text-overflow: ellipsis')
     expect(rule('.wtitle-text')).toMatch(/min-width:\s*\d+ch/) // the title's floor
     expect(rule('.wtools')).toContain('flex: none') // the tools never shrink nor clip away
-    // in the DOM: the marks sit before the tools, the tools end the header
+    // in the DOM: the marks sit in ONE wrapper (improve-dashboards-2 R3.2)
+    // between the title and the tools; the tools end the header
     const w = track(mount(WidgetRenderer, { props: { widget: WIDGET(), result: RESULT, mark: ['Ignores time range', 'grouped by PLATFORM › run ref', 'your view: Lines'], interactive: true, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
     const header = w.get('header.wtitle').element
     const kids = [...header.children]
+    expect(kids.map((k) => k.className)).toEqual(['wtitle-text', 'wmarks', 'wtools'])
     expect(kids.at(-1)?.classList.contains('wtools')).toBe(true)
-    expect(kids.filter((k) => k.classList.contains('wmark'))).toHaveLength(3)
-    expect(kids.findIndex((k) => k.classList.contains('wmark'))).toBeLessThan(kids.findIndex((k) => k.classList.contains('wtools')))
+    const marks = w.get('[data-testid="widget-marks"]').findAll('.wmark')
+    expect(marks.map((m) => m.text())).toEqual(['Ignores time range', 'grouped by PLATFORM › run ref', 'your view: Lines'])
+    expect(w.findAll('.wmark')).toHaveLength(3) // none outside the wrapper
+    // the full text rides each mark's title at every size
+    for (const m of marks) expect(m.attributes('title')).toBe(m.text())
     expect(kids.every((k) => k.textContent?.includes('Nightly') ? k.classList.contains('wtitle-text') : true)).toBe(true)
     w.unmount()
   })
 })
 
-describe('the UI review’s round 1 (F2, F8)', () => {
+describe('the UI review’s round 1 (F2; its F8 is improve-dashboards-2’s pin 25 now)', () => {
 
   it('F2 — a scaled render never mutates the shared label render: ten TV renders and a resize leave the rich styles at 12, and a normal board after Exit reads them whole', async () => {
     const multiDay: TrendPoint[] = Array.from({ length: 10 }, (_, i) => ({ testrunId: `r${i}`, title: `Synthetic scale fixture (4000 results), run ${i + 1}/10 (series daily)`, createdAt: new Date(2026, 10, 1 + i).getTime(), counts: { passed: 5, failed: 1, broken: 0, skipped: 0, unknown: 0, total: 6, flaky: 0 } }))
@@ -417,38 +431,47 @@ describe('the UI review’s round 1 (F2, F8)', () => {
     tv.unmount()
   })
 
-  it('F8 — at the compact tier the marks take their own row under the title (the title keeps its line); wide, they stay inline with their shrink budget', async () => {
-    const marks = ['grouped by PLATFORM', 'your view: Table']
-    window.matchMedia = ((query: string) => ({
-      matches: /max-width:\s*640px/.test(query),
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
-    const compact = track(mount(WidgetRenderer, { props: { widget: WIDGET({ title: 'Verdict trend' }), result: RESULT, mark: marks, interactive: true, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
-    await flushPromises() // the tier lands in the mount hook
-    expect(compact.find('header.wtitle .wtitle-text').text()).toBe('Verdict trend')
-    expect(compact.find('header.wtitle .wmark').exists()).toBe(false)
-    const row = compact.get('[data-testid="widget-marks"]')
-    expect(row.findAll('.wmark').map((m) => m.text())).toEqual(marks)
-    // the row sits BETWEEN the header and the body: inside the body it fell
-    // under the full-height chart and the table's inset layer, clipped by
-    // the card (the fix round's re-check on the 390 sheets)
-    expect(row.element.previousElementSibling?.tagName).toBe('HEADER')
-    expect(row.element.closest('.wbody')).toBeNull()
-    expect(compact.find('header.wtitle [data-testid="widget-form-t1"]').exists()).toBe(true) // the tools keep the title's line
-    expect(compact.find('header.wtitle .wmark').exists()).toBe(false) // and the marks are not in it
-    compact.unmount()
-    window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
-    const wide = track(mount(WidgetRenderer, { props: { widget: WIDGET({ title: 'Verdict trend' }), result: RESULT, mark: marks, project: 'demo' }, attachTo: document.body }))
-    await flushPromises()
-    expect(wide.find('[data-testid="widget-marks"]').exists()).toBe(false)
-    expect(wide.findAll('header.wtitle .wmark')).toHaveLength(2)
-    wide.unmount()
+  it('pin 25 (R3.2) — the marks’ wrapper takes its own row under the title BY THE TILE’S WIDTH: the tile is a named size container, the switch a container query at 480 (never a media breakpoint), the marks whole there', async () => {
+    const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'dashboards', 'WidgetRenderer.vue'), 'utf8')
+    const rule = (sel: string): string => new RegExp('\\n' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(src)?.[1] ?? ''
+    // the tile is the named size container (the KPI tile's precedent)
+    expect(rule('.widget')).toContain('container-type: inline-size')
+    expect(rule('.widget')).toContain('container-name: widget-tile')
+    // at 480 px of tile and up the wrapper IS the title row: display: contents, and the marks keep their shrink budget (F7)
+    expect(rule('.wmarks')).toContain('display: contents')
+    // under 480: the tile's container query gives the header a second row for the wrapper, and the marks are whole there — they wrap, never ellipsize
+    const at = src.indexOf('@container widget-tile (width < 480px)')
+    expect(at).toBeGreaterThan(0)
+    const block = src.slice(at, src.indexOf('\n}\n', at))
+    expect(block).toMatch(/\.wtitle\s*\{[^}]*display: grid;/) // the header: the title and the tools on line 1
+    expect(block).toMatch(/\.wmarks\s*\{[^}]*display: flex;[^}]*grid-row: 2;/) // the wrapper: its own row, line 2
+    expect(block).toMatch(/\.wmarks \.wmark\s*\{[^}]*flex: 0 0 auto;[^}]*overflow: visible;/) // the marks whole
+    // a container query, never a media breakpoint: no @media names 480 (L8's two tier lines are the only ones)
+    expect(src).not.toMatch(/@media[^{]*480/)
+    // in the DOM there is ONE branch at every tier: the marks in the wrapper inside the header, before the tools; no viewport switch
+    for (const compact of [false, true]) {
+      window.matchMedia = ((query: string) => ({
+        matches: compact && /max-width:\s*640px/.test(query),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia
+      const marks = ['grouped by PLATFORM', 'your view: Table']
+      const w = track(mount(WidgetRenderer, { props: { widget: WIDGET({ title: 'Verdict trend' }), result: RESULT, mark: marks, interactive: true, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
+      await flushPromises() // the tier lands in the mount hook
+      expect(w.find('header.wtitle .wtitle-text').text()).toBe('Verdict trend')
+      const row = w.get('header.wtitle [data-testid="widget-marks"]')
+      expect(row.findAll('.wmark').map((m) => m.text())).toEqual(marks)
+      expect(row.element.closest('.wbody')).toBeNull()
+      expect(w.find('header.wtitle [data-testid="widget-form-t1"]').exists()).toBe(true) // the tools keep the title's header
+      const kids = [...w.get('header.wtitle').element.children]
+      expect(kids.indexOf(row.element)).toBeLessThan(kids.findIndex((k) => k.classList.contains('wtools')))
+      w.unmount()
+    }
   })
 })
 
@@ -599,5 +622,153 @@ describe('the trigger wears the registered chart-form glyph (fix-dashboards-band
     const renderer = read('components/dashboards/WidgetRenderer.vue')
     expect(renderer).not.toMatch(/charts. (glyph|icon)/)
     expect(renderer.match(/chart-form/g)?.length ?? 0).toBeGreaterThanOrEqual(4) // the name, the three comments
+  })
+})
+
+describe('improve-dashboards-2: the renderer’s own pins (design 10)', () => {
+  const rendererSrc = (): string => readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'dashboards', 'WidgetRenderer.vue'), 'utf8')
+  /** every style rule of the SFC whose selector list names `sel`: [selector, body] (comments stripped first) */
+  const rulesNaming = (src: string, sel: string): [string, string][] =>
+    [...src.slice(src.indexOf('<style scoped>')).replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .map((m) => [m[1]!.trim(), m[2]!] as [string, string])
+      .filter(([selector]) => selector.split(',').some((s) => s.trim() === sel))
+  const counts = (passed: number, failed: number) => ({ passed, failed, broken: 0, skipped: 0, unknown: 0, total: passed + failed, flaky: 0 })
+
+  it('pin 1 (R3.1) — the form trigger is visible at rest: its rule reads opacity 1, no reveal selector names it, its title is its label; the ⋯ menu alone keeps the reveal', () => {
+    const w = track(mount(WidgetRenderer, { props: { widget: WIDGET(), result: RESULT, interactive: true, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
+    const trigger = w.get('[data-testid="widget-form-t1"]')
+    expect(trigger.attributes('title')).toBe('Chart form: Stacked bars')
+    expect(trigger.attributes('title')).toBe(trigger.attributes('aria-label'))
+    w.unmount()
+    const src = rendererSrc()
+    const form = rulesNaming(src, '.wform')
+    expect(form.length).toBe(2) // the shared box and the trigger's own rule
+    expect(form.filter(([, body]) => /opacity:\s*1/.test(body))).toHaveLength(1)
+    for (const [selector, body] of form) expect(body, selector).not.toMatch(/opacity:\s*0/)
+    // its hover and focus rules paint the background and the ink, never an opacity
+    for (const [selector, body] of rulesNaming(src, '.wform:hover').concat(rulesNaming(src, '.wform:focus-visible'))) {
+      expect(body, selector).not.toMatch(/opacity/)
+    }
+    // the reveal belongs to the ⋯ menu alone: hidden at rest, shown on hover and focus-within, always visible below 1024
+    expect(rulesNaming(src, '.wmenu').some(([, body]) => /opacity:\s*0/.test(body))).toBe(true)
+    expect(src).toMatch(/\.widget:hover \.wmenu,\n\.widget:focus-within \.wmenu,\n\.wmenu:focus-visible \{\s*opacity: 1;/)
+    expect(src).toMatch(/@media \(max-width: 1023px\) \{\s*\.wmenu \{\s*opacity: 1;/)
+  })
+
+  it('pin 24 (the DOM half) — the KPI line reads the scope and the relative time with the absolute in its title; the count through toLocaleString() under .tor-nums; with no run the line is empty and carries NO title attribute', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 11, 4, 7, 10, 53).getTime())
+      const createdAt = new Date(2026, 11, 3, 21, 10, 53).getTime()
+      const kpiWidget = WIDGET({ type: 'kpi', query: { source: 'runs', metric: 'total' } as Widget['query'] })
+      const withRun = track(mount(WidgetRenderer, { props: { widget: kpiWidget, result: { ref: 't1', type: 'kpi', data: { kpi: 'total', value: 4000, unit: 'count', testrunId: 'r', createdAt } } }, attachTo: document.body }))
+      expect(withRun.get('.kpi-value').text()).toBe((4000).toLocaleString())
+      if (Intl.NumberFormat().resolvedOptions().locale === 'en-US') expect(withRun.get('.kpi-value').text()).toBe('4,000')
+      expect(withRun.get('.kpi-value').classes()).toContain('tor-nums')
+      expect(withRun.get('.kpi-sub').text()).toBe('Latest run · 10h ago')
+      expect(withRun.get('.kpi-sub').attributes('title')).toBe(absTime(createdAt))
+      withRun.unmount()
+      const noRun = track(mount(WidgetRenderer, { props: { widget: kpiWidget, result: { ref: 't1', type: 'kpi', data: { kpi: 'total', value: 7, unit: 'count', testrunId: '', createdAt: 0 } } }, attachTo: document.body }))
+      const sub = noRun.get('.kpi-sub')
+      expect(sub.text()).toBe('')
+      expect(sub.element.hasAttribute('title')).toBe(false) // never title="" on an empty line
+      noRun.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('pin 22 (the DOM half) — the table’s verdict cell wears the status anatomy, the dot and the word; a lifecycle level’s cell is plain text', () => {
+    usePref('chart_forms').set({ demo: { 'b1/t1': 'table' } })
+    const verdict: WidgetDataResult = { ref: 't1', type: 'verdict-trend', data: { source: 'runs', groupBy: 'verdict', buckets: [{ key: 'failed', parts: undefined, testRuns: 3, counts: counts(0, 3) }, { key: 'passed', parts: undefined, testRuns: 5, counts: counts(5, 0) }] } }
+    const w = track(mount(WidgetRenderer, { props: { widget: WIDGET(), result: verdict, interactive: true, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
+    const cells = w.findAll('[data-testid="widget-table-t1"] tbody tr td:first-child')
+    expect(cells.map((c) => c.text())).toEqual(['failed', 'passed'])
+    const labels = w.findAll('[data-testid="widget-table-status-t1"]')
+    expect(labels.map((l) => l.classes())).toEqual([expect.arrayContaining(['tor-status-label', 'failed']), expect.arrayContaining(['tor-status-label', 'passed'])])
+    expect(labels.every((l) => l.find('.tor-status-dot').exists())).toBe(true) // the dot, in the status's own class
+    expect(labels[0]!.get('.tor-status-dot').classes()).toContain('failed')
+    expect(w.find('[data-testid="widget-table-t1"] .tor-mono').exists()).toBe(false) // never the mono key
+    w.unmount()
+    const lifecycle: WidgetDataResult = { ...verdict, data: { source: 'runs', groupBy: 'lifecycle', buckets: [{ key: 'live', parts: undefined, testRuns: 1, counts: counts(1, 0) }] } }
+    const plain = track(mount(WidgetRenderer, { props: { widget: WIDGET(), result: lifecycle, interactive: true, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
+    expect(plain.get('[data-testid="widget-table-t1"] tbody tr td:first-child').text()).toBe('live')
+    expect(plain.find('[data-testid="widget-table-t1"] .tor-status-label').exists()).toBe(false)
+    plain.unmount()
+  })
+
+  it('pin 23 (the DOM half) — on the compact table a repeating last-level key carries its parents on a second, muted line; a unique one none; the cell’s title keeps the path', async () => {
+    usePref('chart_forms').set({ demo: { 'b1/t1': 'table' } })
+    window.matchMedia = ((query: string) => ({
+      matches: /max-width:\s*640px/.test(query),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    const data = { source: 'runs' as const, groupBy: 'platform,verdict', buckets: [
+      { key: 'darwin · failed', parts: ['darwin', 'failed'], testRuns: 3, counts: counts(0, 3) },
+      { key: 'darwin · passed', parts: ['darwin', 'passed'], testRuns: 5, counts: counts(5, 0) },
+      { key: 'linux · failed', parts: ['linux', 'failed'], testRuns: 2, counts: counts(0, 2) },
+    ] }
+    const w = track(mount(WidgetRenderer, { props: { widget: WIDGET(), result: { ref: 't1', type: 'verdict-trend', data }, interactive: true, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
+    await flushPromises()
+    const cells = w.findAll('[data-testid="widget-table-t1"] tbody tr td:first-child')
+    expect(cells.map((c) => c.attributes('title'))).toEqual(['darwin › failed', 'darwin › passed', 'linux › failed'])
+    expect(w.findAll('[data-testid="widget-table-key-parents"]').map((e) => e.text())).toEqual(['darwin', 'linux'])
+    expect(cells[0]!.get('.wcell-sub').text()).toBe('darwin')
+    expect(cells[1]!.find('.wcell-sub').exists()).toBe(false)
+    // the key itself is the verdict: the status anatomy above the parent line
+    expect(cells[0]!.get('.tor-status-label').classes()).toContain('failed')
+    const src = rendererSrc()
+    expect(src).toMatch(/\n\.wcell-sub \{[^}]*display: block;[^}]*color: var\(--color-text-muted\);/)
+    w.unmount()
+    window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+  })
+
+  it('pin 26 (the unit half, R7.2) — on the solo surface the card’s title yields (the page’s bar names the widget) and the marks stay; the in-place focus surface keeps both', async () => {
+    const doc = DOC({ query: { source: 'runs', ignoreDashboardFilters: ['time'] } as Widget['query'] })
+    const solo = track(mount(DashboardRuntime, { props: { project: 'demo', doc, dashboardId: 'b1', solo: 't1' }, attachTo: document.body }))
+    await flushPromises()
+    expect(solo.find('[data-testid="widget-t1"] .wtitle-text').exists()).toBe(false)
+    expect(solo.findAll('[data-testid="widget-filter-mark"]').map((m) => m.text())).toEqual(['Ignores time range']) // nothing is silent (§4.2)
+    expect(solo.find('[data-testid="widget-t1"] .wtitle-text').exists()).toBe(false)
+    expect(solo.find('.focus-bar').exists()).toBe(false)
+    expect(solo.find('[data-testid="widget-form-t1"]').exists()).toBe(false)
+    solo.unmount()
+    // a solo widget without marks prints no header at all
+    const bare = track(mount(DashboardRuntime, { props: { project: 'demo', doc: DOC(), dashboardId: 'b1', solo: 't1' }, attachTo: document.body }))
+    await flushPromises()
+    expect(bare.find('[data-testid="widget-t1"] header.wtitle').exists()).toBe(false)
+    bare.unmount()
+    // the in-place focus surface keeps both: its bar's title and the card's own row (which carries the marks)
+    const focus = track(mount(DashboardRuntime, { props: { project: 'demo', doc, dashboardId: 'b1', focus: 't1' }, attachTo: document.body }))
+    await flushPromises()
+    expect(focus.find('.focus-bar .focus-title').text()).toBe('Trend')
+    expect(focus.get('[data-testid="widget-t1"] .wtitle-text').text()).toBe('Trend')
+    expect(focus.findAll('[data-testid="widget-filter-mark"]').map((m) => m.text())).toEqual(['Ignores time range'])
+    focus.unmount()
+  })
+
+  it('pin 31 (the final review’s F4) — the coarse-pointer header rule is SCOPED to the headers that carry the tools: `.wtitle.tools` alone gives up its 8px; a tool-less header (the TV board’s, the solo page’s) wears no `tools` and keeps its landed padding', () => {
+    // the class rides the tools' own condition (`.wtools` renders by it): a board in view mode carries it
+    const view = track(mount(WidgetRenderer, { props: { widget: WIDGET(), result: RESULT, interactive: true, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
+    expect(view.get('header.wtitle').classes()).toContain('tools')
+    expect(view.find('header.wtitle .wtools').exists()).toBe(true)
+    view.unmount()
+    // the wall (interactive false: the TV board, the builder's cell) carries neither
+    const wall = track(mount(WidgetRenderer, { props: { widget: WIDGET(), result: RESULT, interactive: false, project: 'demo', dashboardId: 'b1' }, attachTo: document.body }))
+    expect(wall.get('header.wtitle').classes()).not.toContain('tools')
+    expect(wall.find('header.wtitle .wtools').exists()).toBe(false)
+    wall.unmount()
+    // THE RULE: under a coarse pointer the padding yields on `.wtitle.tools` alone, never on the bare header
+    const src = rendererSrc()
+    const coarse = src.slice(src.indexOf('@media (pointer: coarse) {'), src.indexOf('@container widget-tile')).replace(/\/\*[^]*?\*\//g, '')
+    expect(coarse).toMatch(/\.wtitle\.tools \{[^}]*padding-top: 0;[^}]*align-items: center;/)
+    const bare = [...coarse.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1]!.trim(), m[2]!] as [string, string]).filter(([selector]) => selector.split(',').some((s) => s.trim() === '.wtitle'))
+    expect(bare.filter(([, body]) => /padding-top:\s*0/.test(body)), 'the bare header never loses its 8px (the mutant: the scope removed)').toHaveLength(0)
   })
 })

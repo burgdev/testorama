@@ -17,6 +17,7 @@
  * | Shell crumb | the root link at the compact tier (icon-only: 44 wide too) | measured |
  * | Report head | Zen and Report menu (icon-only), the milestone control, the run switcher, every status chip | Report menu's band opens it; Failed's band toggles |
  * | Report tree | every row: the row's own box (R6) | measured |
+ * | Solo widget page | the back link (`.bw-back`, R7.2): the band by the sweep too (a clipping bar is the F5 class) | a tap BELOW its box (the .tor-hit band) returns to the board with `focus=` |
  * | Traceback viewer | copy/download/fullscreen/syntax (the package's own button draws the extension, R7: 44×44), Wrap; the error block's three | a tap BESIDE the block's download button downloads; the button still paints 24×24 |
  *
  * Runs in the visual tier (`just visual`) against the seeded journey
@@ -227,6 +228,23 @@ test.describe.serial('the coarse floor at 390 with touch (fix-a11y-floors-and-po
       const download = page.waitForEvent('download', { timeout: 10_000 })
       await page.touchscreen.tap(p.x, p.y)
       await download
+    }
+
+    // ── the solo widget page's back link (improve-dashboards-2 F-OP-2) ──
+    {
+      const doc = (await fetch(`${BASE}/api/v1/projects/mobile/dashboards/${board}`).then((r) => r.json())) as { data?: { doc?: { widgets?: { id: string }[] } } }
+      const wid = doc.data?.doc?.widgets?.[0]?.id
+      expect(wid, 'the seeded board carries a widget').toBeTruthy()
+      await prepareView(page, 'light', `/spaces/general/projects/mobile/dashboards/${board}/widgets/${wid}`, 'board-widget-back', now)
+      failures.push(...(await floorOf(page, 'Solo widget page', [{ sel: '[data-testid="board-widget-back"]' }])))
+      // MEASURED, never read off a style (the lane law): the sweep sees the
+      // clip the computed inset hides — the title bar's overflow ate 9px of
+      // the band while hitOf read 44 (the F5 class)
+      const swept = await hitBox(page, '[data-testid="board-widget-back"]')
+      if (swept.h < 44) failures.push(`Solo widget page: the back link ([data-testid="board-widget-back"]) SWEEPS ${swept.h} tall, needs 44 tall (a clipping ancestor eats the inset)`)
+      const p = await tapPoint(page, '[data-testid="board-widget-back"]', 'below')
+      await page.touchscreen.tap(p.x, p.y)
+      await expect(page, 'the back link band\'s tap returned to the board').toHaveURL(/focus=/)
     }
 
     expect(failures, `the 44px coarse floor (390, touch):\n${failures.join('\n')}`).toEqual([])

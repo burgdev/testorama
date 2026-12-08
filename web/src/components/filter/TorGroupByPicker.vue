@@ -41,7 +41,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { loadFieldRegistries, type FieldRegistries, type FilterContext, type PickerField, type PickerGroup } from '@/lib/filterContexts'
-import { dimLabel, dimNote, groupDims, parseLevels, serializeLevels } from '@/lib/groupDims'
+import { dimLabel, dimNote, groupDims, parseLevels, REGISTRY_GROUPS, serializeLevels } from '@/lib/groupDims'
 import { useGroupingRecent } from '@/composables/useGroupingRecent'
 import {
   builtinGroupingTemplates,
@@ -357,6 +357,12 @@ function onSearchKeydown(e: KeyboardEvent) {
 }
 
 const label = computed(() => dimLabel(groups.value, props.modelValue))
+/** R6.2 (improve-dashboards-2): a row prints its key in mono ONLY for a
+ *  registry field — a property path a viewer may type (`env.os`); a
+ *  built-in reads its name alone ("Verdict", never "verdict verdict") */
+function isRegistryGroup(groupKey: string): boolean {
+  return REGISTRY_GROUPS.has(groupKey)
+}
 </script>
 
 <template>
@@ -364,8 +370,9 @@ const label = computed(() => dimLabel(groups.value, props.modelValue))
     v-model:open="open"
     kind="dialog"
     label="Pick a grouping field"
-    placement="bottom-end"
+    placement="bottom-start"
     :width="480"
+    shift-into-view
   >
     <template #trigger="{ props: tp, pin }">
       <!-- the level chips wear this picker under their own button (the
@@ -657,13 +664,16 @@ const label = computed(() => dimLabel(groups.value, props.modelValue))
                 @click="pick(row)"
                 @mousemove="activeIdx = flatRows.indexOf(row)"
               >
-                <span class="tgp-key tor-mono">
+                <span class="tgp-name">{{ row.field.name }}</span>
+                <span
+                  v-if="isRegistryGroup(row.group.key)"
+                  class="tgp-key tor-mono"
+                >
                   <span
                     v-if="row.field.prefix"
                     class="tgp-prefix"
                   >{{ row.field.prefix }}</span>{{ row.field.key.slice((row.field.prefix ?? '').length) }}
                 </span>
-                <span class="tgp-name">{{ row.field.name }}</span>
                 <span
                   v-if="row.field.draft"
                   class="tgp-tag"

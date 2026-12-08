@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { TestRunGroup } from '@/api/types'
-import { dimLabel, groupDims, groupRatePct, groupSummary, sumCounters } from '@/lib/groupDims'
+import { dimLabel, groupDims, groupRatePct, groupSummary, groupValueStatus, sumCounters } from '@/lib/groupDims'
 import type { FieldRegistries } from '@/lib/filterContexts'
 
 const prop = (key: string, type: string): FieldRegistries['propertyKeys'][number] => ({
@@ -83,6 +83,16 @@ describe('the groupable-dimension vocabulary', () => {
     expect(dimLabel(groups, 'an.unregistered.key')).toBe('an.unregistered.key')
     expect(dimLabel(groups, '')).toBe('')
   })
+
+  it('pin 19 (R6.1) — the built-ins read in sentence case: Verdict, Lifecycle, Run ref; a registry name stays its own', () => {
+    const groups = groupDims('testruns', registries)
+    expect(dimLabel(groups, 'verdict')).toBe('Verdict')
+    expect(dimLabel(groups, 'lifecycle')).toBe('Lifecycle')
+    expect(dimLabel(groups, 'external_ref')).toBe('Run ref')
+    const run = groups.find((g) => g.key === 'run')!
+    expect(run.fields.map((f) => f.name)).toEqual(['Verdict', 'Lifecycle', 'Run ref'])
+    expect(dimLabel(groups, 'label.serial')).toBe('Serial') // the registry's own name, untouched
+  })
 })
 
 describe('the reconciliation helpers', () => {
@@ -99,6 +109,22 @@ describe('the reconciliation helpers', () => {
     ])
     expect(sums).toEqual({ passed: 5, failed: 1, broken: 1, skipped: 0, unknown: 0, total: 7, flaky: 2 })
     expect(groupRatePct(sums)).toBe(71)
+  })
+})
+
+describe('a status-valued level answers its palette word (improve-dashboards-2 R6.4)', () => {
+  it("pin 22 — groupValueStatus('verdict', 'failed') is failed; a lifecycle, a registry field and an empty value are null", () => {
+    // a verdict level's value IS the palette word the status anatomy prints
+    for (const v of ['failed', 'unstable', 'passed', 'no-results']) expect(groupValueStatus('verdict', v)).toBe(v)
+    // every other level's value is plain text, whatever it looks like (a dot for lifecycle would lie)
+    expect(groupValueStatus('lifecycle', 'live')).toBeNull()
+    expect(groupValueStatus('lifecycle', 'failed')).toBeNull()
+    expect(groupValueStatus('env.os', 'linux')).toBeNull()
+    expect(groupValueStatus('external_ref', 'passed')).toBeNull()
+    // no level, or no value (the "no value" group): no status
+    expect(groupValueStatus(undefined, 'failed')).toBeNull()
+    expect(groupValueStatus('verdict', undefined)).toBeNull()
+    expect(groupValueStatus('verdict', '')).toBeNull()
   })
 })
 

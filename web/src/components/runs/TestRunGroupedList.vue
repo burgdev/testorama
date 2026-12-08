@@ -63,7 +63,7 @@ import { RouterLink } from 'vue-router'
 import type { TestRunItem } from '@/api/types'
 import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
 
-import { groupRatePct, groupSummary } from '@/lib/groupDims'
+import { groupRatePct, groupSummary, groupValueStatus } from '@/lib/groupDims'
 import { groupLevelKind } from '@/lib/groupLevelKind'
 import type { DurationWindow } from '@/lib/runStability'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -217,6 +217,12 @@ function isNoValue(node: GroupNode): boolean {
  *  filter-addressable on testruns — the deferred label leaf gap) */
 function canNarrow(node: GroupNode): boolean {
   return isNoValue(node) && groupLevelKind(props.levels[node.depth] ?? '') === 'property'
+}
+/** a verdict level's value prints through the status anatomy (the dot and
+ *  the lowercase word: improve-dashboards-2 R6.4, L36) — null for every
+ *  other level, which keeps its mono value */
+function valueStatus(node: GroupNode): string | null {
+  return groupValueStatus(props.levels[node.depth], node.value)
 }
 function nodeLabelCut(node: GroupNode): string {
   return wholeWordCut(nodeLabel(node), LABEL_MAX)
@@ -392,7 +398,14 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               class="gid"
               :style="indent(node)"
             >
+              <TorStatusLabel
+                v-if="valueStatus(node)"
+                class="gval gval-status"
+                :status="valueStatus(node)!"
+                :title="nodeLabel(node)"
+              />
               <span
+                v-else
                 class="gval tor-mono"
                 :class="{ novalue: isNoValue(node) }"
                 :title="nodeLabel(node)"
@@ -625,7 +638,14 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 />
                 <span class="tor-sr">{{ isOpen(node) ? 'Collapse' : 'Expand' }} {{ nodeLabel(node) }}</span>
               </button>
+              <TorStatusLabel
+                v-if="valueStatus(node)"
+                class="gval gval-status"
+                :status="valueStatus(node)!"
+                :title="nodeLabel(node)"
+              />
               <span
+                v-else
                 class="gval tor-mono"
                 :class="{ novalue: isNoValue(node) }"
                 :title="nodeLabel(node)"
@@ -878,9 +898,14 @@ td {
 }
 .gval {
   font-weight: 600;
-  color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* a plain value reads primary ink; the status anatomy (a verdict level)
+   keeps the label's own rule: the dot and the word wear the status hue.
+   The no value group stays muted: novalue never reads primary ink */
+.gval:not(.gval-status):not(.novalue) {
+  color: var(--color-text-primary);
 }
 /* the no value group: muted text that names itself (status and
    membership are never colour alone) */
@@ -1066,10 +1091,12 @@ td.num.ok {
 }
 .ghead-li .gval {
   font-weight: 600;
-  color: var(--color-text-primary);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.ghead-li .gval:not(.gval-status):not(.novalue) {
+  color: var(--color-text-primary);
 }
 .ghead-li .ghead-toggle {
   flex: none;

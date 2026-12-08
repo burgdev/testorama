@@ -201,8 +201,18 @@ const props = withDefaults(
      *  for content-sized menus */
     width?: number
     disabled?: boolean
+    /** THE CARD SHIFTS ITSELF INTO THE VIEWPORT (improve-dashboards-2
+     *  R6.3, fix round 2): Naive's follower flips a panel vertically
+     *  alone, so a fixed-width card whose trigger sits near a side edge
+     *  runs past it at a narrow viewport. With this prop the card reads
+     *  its own box once placed and takes an inline `translate` that
+     *  brings both edges inside the viewport with the house's 8px
+     *  gutter (the right edge first, then the left when the card is
+     *  wider than the room). Hosts pass the prop, never reach for the
+     *  card element. */
+    shiftIntoView?: boolean
   }>(),
-  { trigger: 'click', placement: 'bottom-start', kind: 'dialog', disabled: false, width: undefined },
+  { trigger: 'click', placement: 'bottom-start', kind: 'dialog', disabled: false, width: undefined, shiftIntoView: false },
 )
 
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
@@ -685,7 +695,76 @@ function onPanelKeydown(e: KeyboardEvent): void {
   ;(next ?? triggerEl.value)?.focus()
 }
 
-const panelStyle = computed(() => (props.width ? { width: `min(${props.width}px, calc(100vw - 16px))` } : undefined))
+// ── shiftIntoView: the card's own measured nudge ────────────────────
+const SHIFT_GUTTER = 8
+const cardShift = ref(0)
+let shiftFrame = 0
+
+function measureShift(): void {
+  const el = panelEl.value
+  if (!props.shiftIntoView || !el || typeof requestAnimationFrame === 'undefined') return
+  // the card mounts boxless and unplaced: the positioner (vueuc's
+  // follower) places it on the tick after the mount, so the read waits
+  // for a box WITH width inside a PLACED follower (a bound of ~0.5s
+  // covers a slow first placement) and reads on the FIRST such frame —
+  // in the frame's callback, before it paints: the card never paints at
+  // its un-shifted place (the final review's F3: the read used to wait
+  // for the enter animation to settle, and the card painted 200ms 84px
+  // past a 390 viewport, then snapped)
+  const started = performance.now()
+  const read = (): void => {
+    if (panelEl.value !== el) return
+    const box = el.getBoundingClientRect()
+    const follower = el.closest('.v-binder-follower-content')
+    if (!box.width || (follower && !follower.hasAttribute('v-placement'))) {
+      if (performance.now() - started < 500) shiftFrame = requestAnimationFrame(read)
+      return
+    }
+    // the enter keyframes scale the card about its centre (0.98 for its
+    // first frames): the rect reads the SCALED box, so the layout box's
+    // edges come back from the element's own width (jsdom lays nothing
+    // out: offsetWidth reads 0 there and the stubbed rect is trusted)
+    const inset = ((el.offsetWidth || box.width) - box.width) / 2
+    const room = document.documentElement.clientWidth || window.innerWidth
+    cardShift.value = 0
+    const over = box.right + inset - (room - SHIFT_GUTTER)
+    if (over > 0) cardShift.value = -Math.ceil(over)
+    const left = box.left - inset + cardShift.value
+    // a half-pixel of tolerance: the corrected edges carry the scale's
+    // rounding, and an 8.00 gutter must not read as 7.99 and gain a pixel
+    if (left < SHIFT_GUTTER - 0.5) cardShift.value += Math.ceil(SHIFT_GUTTER - left)
+  }
+  shiftFrame = requestAnimationFrame(read)
+}
+
+// the card binds one render AFTER open flips: the REF BINDING is the
+// reliable trigger. The shift lives from its first placed measure until
+// the panel UNMOUNTS: a close keeps it through the exit fade, so the
+// card fades where it stands — never back past the edge it was shifted
+// in from (the final review's F3: the open flip dropped it at the fade's
+// start) — and the unmount alone resets it
+watch(panelEl, (el) => {
+  if (el && props.open) measureShift()
+  else if (!el) cardShift.value = 0
+})
+watch(
+  () => props.open,
+  (on) => {
+    if (on) measureShift()
+  },
+)
+onBeforeUnmount(() => {
+  if (shiftFrame && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(shiftFrame)
+})
+
+// `translate` (the individual property), never `transform`: the card's
+// enter keyframes animate `transform`, and the two compose
+const panelStyle = computed(() => {
+  const style: Record<string, string> = {}
+  if (props.width) style.width = `min(${props.width}px, calc(100vw - 16px))`
+  if (cardShift.value) style.translate = `${cardShift.value}px 0`
+  return Object.keys(style).length ? style : undefined
+})
 </script>
 
 <template>

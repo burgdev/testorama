@@ -356,15 +356,6 @@ useBoardAutoRefresh({
   active: () => !editing.value && !!dashboard.value,
 })
 
-/** Exit the bare board (§5.1 → S6b §7.6): the zen exit — Back when
- *  the previous entry is this route without the chrome-off state,
- *  else replace with the flag dropped; the alias spelling (nav=0)
- *  drops only its chrome-off part, and tv stays (the surface's own
- *  state). Every filter (and focus) param rides along. */
-function exitBare() {
-  void zen.exit()
-}
-
 /** leave focus-in-place (§5.2): Esc clears the param (replace — no
  *  history spam); Back works too (View larger pushed the param) */
 function exitFocus() {
@@ -510,9 +501,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       data-testid="board-filter-bar"
     />
 
-    <!-- the BARE board header (§5.1): the slim 40px chrome — board name,
-         read-only filter chips, the updated stamp + live dot, Exit and
-         browser fullscreen. TV mode overlays + auto-hides inside it. -->
+    <!-- the BARE board header (§5.1): the slim 40px chrome — board name
+         (where the strip does not: zen shows the strip, R1.5), read-only
+         filter chips, the updated stamp + live dot and browser
+         fullscreen; NO Exit (the shell's pill is zen's one exit, R1.3).
+         TV mode overlays + auto-hides inside it. -->
     <BoardBareHeader
       v-if="dashboard && bare"
       :name="dashboard.doc?.name ?? dashboard.name"
@@ -521,7 +514,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       :updated-at="dashboard.updatedAt"
       :live="modeIsLive(refreshMode)"
       :tv="tv"
-      @exit="exitBare"
+      :show-name="tv"
     />
 
     <p

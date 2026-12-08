@@ -368,17 +368,21 @@ describe('DashboardTabs — the strip per tier', () => {
     w.unmount()
   })
 
-  it('COMPACT on a board route: the chips YIELD to the More switcher (E2: the name once); ⟳/⛶/Edit never render', async () => {
+  it('COMPACT on a board route: the ACTIVE chip leads beside the More switcher (E2\'s strip half amended by improve-dashboards-2 R2.3); ⟳/⛶/Edit never render', async () => {
     routeState.name = 'board'
     const w = await mountTabs({ c: makeMql(true), n: makeMql(false) }, { projectDefault: 'p1' })
     expect(w.find('.dtabs').exists()).toBe(false)
-    // E2's contract on the board route at compact: the chips YIELD (the
-    // name renders once — the header's); the More trigger is the
-    // switcher (its sheet carries every board, searchable); the chips'
-    // home is the manage route (the tier-flip test covers them there)
-    expect(w.find('.dchips').exists()).toBe(false)
+    // R2.3 (DSH-2, the owner's word, amends E2): on a board route at
+    // compact the ACTIVE board's chip LEADS (aria-selected, the roving
+    // stop) beside the More trigger; the rest are the hidden count
+    // (jsdom's no-layout fallback hides none here)
+    expect(w.find('.dchips').exists()).toBe(true)
+    const chips = w.findAll('[role="tab"]')
+    expect(chips.length).toBeGreaterThanOrEqual(1)
+    expect(chips[0].attributes('aria-selected')).toBe('true')
+    expect(chips[0].attributes('tabindex')).toBe('0')
     const more = w.find('[data-testid="dashboard-more-trigger"]')
-    expect(more.exists()).toBe(true) // the switcher trigger (the count badge on it)
+    expect(more.exists()).toBe(true) // the tools' door (its count the hidden chips, R2.1)
     // the toolbar collapsed: no ⟳, no ⛶, no Edit — D4's "Hidden"
     expect(w.find('[data-testid="board-refresh"]').exists()).toBe(false)
     expect(w.find('[data-testid="board-fullscreen"]').exists()).toBe(false)

@@ -1,11 +1,16 @@
 <script setup lang="ts">
 /**
- * BoardBareHeader (add-dashboard-refactoring §5.1, slice D): the slim
- * 40px header of the fullscreen board (`?nav=0`): the board name, the
+ * BoardBareHeader (add-dashboard-refactoring §5.1, slice D; zen per
+ * improve-dashboards-2 R1.3/R1.4/R1.5): the slim 40px header of the
+ * fullscreen board (`?zen=1`): the board name (WHERE THE STRIP DOES
+ * NOT — under zen the tab strip names the active board, the bar's name
+ * yields; on a TV wall, no strip, the bar names it: `show-name`), the
  * active filter summary as READ-ONLY chips (management sees what they
  * are looking at — the interactive filter bar stays on the normal
- * view), the "updated HH:MM" stamp with a live dot when auto-refresh is
- * on, and on the right Exit (back to nav on) and browser fullscreen.
+ * view), the "updated HH:MM" stamp with a live dot when auto-refresh
+ * is on, and on the right browser fullscreen. NO EXIT: the shell's
+ * "Exit zen" pill is zen's one exit (§7.6); the bar's end reserves the
+ * pill's corner above 640 (R1.4, the zenPillReserve read).
  *
  * TV mode (`&tv=1`): the header overlays the board (fixed, full width)
  * and AUTO-HIDES after 3s of no pointer movement — any pointermove
@@ -17,25 +22,34 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useBoardRefreshState } from './boardRefresh'
+import { useZenPillReserve } from './zenPillReserve'
 import type { DashboardDoc } from '@/api/types'
 import type { FilterSelection } from '@/lib/dashboardFilters'
 import { fromRsqlChains, isChip, tokenToRsql } from '@/lib/rsql'
 import TorIcon from '@/components/ui/TorIcon.vue'
 
-const props = defineProps<{
-  name: string
-  doc: DashboardDoc
-  selection: FilterSelection
-  /** the board row's updatedAt (the stamp's fallback before the first
-   *  completed data load) */
-  updatedAt: number
-  /** the live dot: auto-refresh (timer or run-finish) is active */
-  live: boolean
-  /** TV mode: fixed overlay + the 3s auto-hide */
-  tv: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    name: string
+    doc: DashboardDoc
+    selection: FilterSelection
+    /** the board row's updatedAt (the stamp's fallback before the first
+     *  completed data load) */
+    updatedAt: number
+    /** the live dot: auto-refresh (timer or run-finish) is active */
+    live: boolean
+    /** TV mode: fixed overlay + the 3s auto-hide */
+    tv: boolean
+    /** the strip names the active board when it shows one (zen, not
+     *  TV, at every tier): the bar's name yields (R1.5, the name once) */
+    showName?: boolean
+  }>(),
+  { showName: true },
+)
 
-const emit = defineEmits<{ exit: [] }>()
+/** the pill's corner (R1.4): the bar's end reserves the pill's box
+ *  plus its right inset, above 640; 0 with no pill */
+const pillReserve = useZenPillReserve()
 
 const { lastRefreshAt } = useBoardRefreshState()
 
@@ -130,7 +144,15 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
     :class="{ tv: props.tv, hidden: props.tv && hidden }"
     data-testid="board-bare-header"
   >
-    <span class="bname">{{ props.name }}</span>
+    <span
+      v-if="props.showName"
+      class="bname"
+    >{{ props.name }}</span>
+    <span
+      v-else
+      class="bname-gap"
+      aria-hidden="true"
+    />
 
     <!-- the filter summary: READ-ONLY chips (no controls in the dark) -->
     <span
@@ -164,19 +186,9 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
       {{ stamp }}
     </span>
 
-    <!-- right cluster: Exit + browser fullscreen -->
-    <button
-      class="bbtn"
-      type="button"
-      data-testid="board-bare-exit"
-      @click="emit('exit')"
-    >
-      <TorIcon
-        name="x"
-        :size="14"
-      />
-      Exit
-    </button>
+    <!-- right cluster: browser fullscreen (the bar renders NO Exit:
+         the shell's pill is zen's one exit, R1.3); the pill's corner
+         stays free above 640 (R1.4: the trailing reserve) -->
     <button
       class="bbtn icon"
       type="button"
@@ -191,6 +203,11 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
         :size="14"
       />
     </button>
+    <span
+      class="pill-reserve"
+      :style="{ minWidth: `${pillReserve}px` }"
+      aria-hidden="true"
+    />
   </header>
 </template>
 
@@ -305,6 +322,16 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
   flex: none;
   transition: background var(--tor-motion-fast) var(--tor-ease-out),
     color var(--tor-motion-fast) var(--tor-ease-out);
+}
+.bname-gap {
+  /* the name's slot when the strip names the board (R1.5): the row
+     keeps its height, the name yields */
+  flex: 0 1 0px;
+}
+.pill-reserve {
+  flex: none;
+  display: inline-block;
+  width: 0;
 }
 .bbtn:hover,
 .bbtn:focus-visible {

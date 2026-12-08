@@ -13,7 +13,7 @@
  * The seeded demo project carries failed and passed runs; no API
  * writes, so the journeys that mutate state never race this one.
  */
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, samplePopoverFrames } from './helpers'
 import type { Page } from '@playwright/test'
 
 const PROJECT = 'demo'
@@ -72,4 +72,66 @@ test('`/` focuses the page filter (the shell finds it by its testid, outside the
   await page.keyboard.press('/')
   await expect(page.locator('.testruns [data-testid="filter-input"]')).toBeFocused()
   clean('`/` focused the page filter')
+})
+
+test('the grouping picker stays inside a 390 viewport (improve-dashboards-2 R6.3; the UI review’s F-1): the panel shifts left at a right-hand trigger, every row whole — and (fix round 3, the final review’s F3) the shift binds BEFORE the card’s first paint and holds through the exit fade', async ({ page, clean }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/projects/${PROJECT}/testruns?group_by=verdict`)
+  await appReady(page)
+  // the level chip's own picker (TorGroupLevels: `group-by-0`), opened
+  // at the compact tier where the panel used to span x≈100…474
+  // THE FRAME SAMPLER starts BEFORE the open: the card's very first frame is
+  // caught (a settled read 300ms in saw nothing of the 200ms mispaint)
+  const frames = await samplePopoverFrames(page, 2500)
+  await page.getByTestId('group-by-0').click()
+  const panel = page.getByTestId('group-by-0-popover')
+  await expect(panel).toBeVisible()
+  await page.waitForTimeout(600)
+  const open = (await frames()).filter((f) => !f.gone && !f.end)
+  // THE FIRST FRAME WITH WIDTH carries the shift and lies inside the viewport:
+  // the primitive measures in the frame the card mounts, before that frame paints
+  const first = open.find((f) => (f.width ?? 0) > 0)
+  expect(first, 'the card rendered').toBeTruthy()
+  expect(first!.translate, `the shift binds before the first paint: the card's first frame (t=${first!.t}ms, opacity ${first!.opacity}) carries its translate`).not.toBe('')
+  expect(first!.right, `the first frame lies inside the viewport (right ${first!.right})`).toBeLessThanOrEqual(390.5)
+  // EVERY PAINTED FRAME lies inside, shifted: none at the un-shifted place (the 84px-past mispaint)
+  const painted = open.filter((f) => (f.opacity ?? 0) > 0)
+  expect(painted.length).toBeGreaterThan(0)
+  for (const f of painted) {
+    expect(f.right, `painted frame t=${f.t}ms (opacity ${f.opacity}): inside the viewport`).toBeLessThanOrEqual(390.5)
+    expect(f.translate, `painted frame t=${f.t}ms: shifted`).not.toBe('')
+  }
+  console.log(`F3 runs-list open: first frame t=${first!.t} right=${first!.right} translate=${first!.translate} opacity=${first!.opacity}; ${painted.length} painted frames, the first at t=${painted[0]!.t} right=${painted[0]!.right}`)
+  const card = panel.locator('xpath=ancestor::*[@role="dialog"][1]')
+  const read = await card.evaluate((c) => {
+    const r = (e: Element | null) => { const b = e?.getBoundingClientRect(); return b ? { left: b.left, right: b.right } : null }
+    return { card: r(c), search: r(c.querySelector('.tgp-search')), nav: r(c.querySelector('.tgp-nav')) }
+  })
+  // THE CARD (TorPopover's `.tor-pop`, not the slot content) lies wholly inside the viewport
+  // and the content sits inside the card (the fix round 2's N1: the content alone
+  // shifted, the card ran 84px past the edge and the field hung out of it)
+  expect(read.card!.left, 'the card starts inside the viewport').toBeGreaterThanOrEqual(-0.5)
+  expect(read.card!.right, 'the card ends inside the viewport').toBeLessThanOrEqual(390.5)
+  for (const k of ['search', 'nav'] as const) {
+    expect(read[k]!.left, `the ${k} starts inside the card`).toBeGreaterThanOrEqual(read.card!.left - 0.5)
+    expect(read[k]!.right, `the ${k} ends inside the card`).toBeLessThanOrEqual(read.card!.right + 0.5)
+  }
+  const rowRight = await panel.evaluate((el) => el.querySelector<HTMLElement>('.tgp-row')?.getBoundingClientRect().right ?? 0)
+  expect(rowRight, 'the sampled row reads whole').toBeLessThanOrEqual(390.5)
+  // THE EXIT: the picker's own Esc closes through v-model — the card fades WHERE IT
+  // STANDS: every closing frame keeps the shift and lies inside (the open flip used to
+  // drop the translate at the fade's start and the card jumped back past the edge)
+  const exitFrames = await samplePopoverFrames(page, 900)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  const closing = (await exitFrames()).filter((f) => f.closing)
+  expect(closing.length, 'the exit is the real fade (closing frames sampled)').toBeGreaterThan(0)
+  for (const f of closing) {
+    expect(f.translate, `closing frame t=${f.t}ms (opacity ${f.opacity}): the shift kept through the fade`).not.toBe('')
+    expect(f.right, `closing frame t=${f.t}ms: inside the viewport`).toBeLessThanOrEqual(390.5)
+  }
+  const last = closing[closing.length - 1]!
+  console.log(`F3 runs-list exit: ${closing.length} closing frames, the last at t=${last.t} right=${last.right} translate=${last.translate} opacity=${last.opacity}`)
+  await expect(panel).toHaveCount(0)
+  clean('the grouping picker stayed inside 390 on the runs list, from its first frame to its last')
 })

@@ -43,9 +43,10 @@ import { CHART_LANGUAGE, SERIES_EMPHASIS, chartAnim, chartVar } from '@/lib/echa
 import { shortId } from '@/lib/entityId'
 import { EMPTY_VALUE, absTime, relTime, runNameTail } from '@/lib/format'
 import { isBucketData } from '@/lib/chartForms'
+import { groupValueStatus } from '@/lib/groupDims'
 import { pluralize } from '@/lib/plural'
 
-import { CATEGORICAL_PALETTE, CHART_STATUS_PALETTE, type StatusPalette } from '@/styles/statusPalette'
+import { CATEGORICAL_PALETTE, CHART_STATUS_PALETTE, type Scheme, type StatusPalette } from '@/styles/statusPalette'
 import type {
   ChartForm,
   CountBucket,
@@ -185,15 +186,22 @@ function stackTopData(
   return out
 }
 
-/** THE CHART-STATUS RULING (the owner, 2026-11-22): chart marks paint
- *  the DARK status entries in BOTH schemes — CHART_STATUS_PALETTE is
- *  one fixed map, never scheme-keyed (the light STATUS_PALETTE entries
- *  are the AA text steps, tuned as ink not as marks; the dark entries
- *  hold as marks on light surfaces too). SAFETY: the map covers every
- *  status key the builders pass — the cast only widens the literal key
- *  union for lookups by status string. */
-function statusColor(status: string): string {
-  return CHART_STATUS_PALETTE[status as keyof StatusPalette] ?? '#999'
+/** THE CHART-STATUS FILLS (improve-dashboards-2 design 4; the ruling of
+ *  2026-11-22 re-opened): a status series paints its SCHEME's entry of
+ *  CHART_STATUS_PALETTE — the map is keyed by scheme, each tuned as a
+ *  mark on its own card (styles/statusPalette.ts: the four laws) — through
+ *  the scheme the chart renders in (`scheme`, the builders' ctx input, so
+ *  a theme flip recolors), else the active one (canvas cannot read CSS
+ *  vars). unstable stays the chart amber in both. SAFETY: the map covers
+ *  every status key the builders pass — the cast only widens the literal
+ *  key union for lookups by status string. */
+export function statusColor(status: string, scheme: Scheme = activeScheme()): string {
+  return CHART_STATUS_PALETTE[scheme][status as keyof StatusPalette] ?? '#999'
+}
+
+/** the scheme a builder paints in: its context's, else the active one */
+function schemeOf(ctx: ChartContext): Scheme {
+  return ctx.scheme ?? activeScheme()
 }
 
 // ── category axis labels: the 0/45/90 escalation (§6.4) ────────────────────
@@ -375,14 +383,25 @@ function richSafe(s: string): string {
   return s.replace(/[{}]/g, '')
 }
 
-/** LABELS TELL NEIGHBOURS APART (improve-dashboards R4.2): when the
- *  titles share a longest common prefix longer than 12 characters, a
- *  label is the text after it, a common suffix dropped too — both cuts
- *  at word boundaries: the prefix ends BEFORE its last whole word (so
- *  "…, run 1/10 (series daily)" keeps its noun and reads "run 1/10"),
- *  the suffix begins at a word start. A cut that would empty any label
- *  keeps the titles; a prefix that is one token (no word boundary to
- *  cut at) keeps them too — a cut mid-word is never made. */
+/** LABELS TELL NEIGHBOURS APART (improve-dashboards R4.2; THE OUTLIER
+ *  GUARD since improve-dashboards-2 design 5, Q7): when the titles share
+ *  a longest common prefix longer than 12 characters, a label is the
+ *  text after it, a common suffix dropped too — both cuts at word
+ *  boundaries: the prefix ends BEFORE its last whole word (so "…, run
+ *  1/10 (series daily)" keeps its noun and reads "run 1/10"), the suffix
+ *  begins at a word start. A cut that would empty any label keeps the
+ *  titles; a prefix that is one token (no word boundary to cut at)
+ *  keeps them too — a cut mid-word is never made.
+ *
+ *  THE GUARD: when the WHOLE set's common prefix is 12 characters or
+ *  less, ONE title may be set aside — the one whose removal leaves the
+ *  longest common prefix on the REST, when that exceeds 12 and the rest
+ *  are two or more; the rest strip as above and the set-aside title
+ *  keeps its whole title (truncated at the axis slot, whole in the
+ *  tooltip). Before the guard one unlike title emptied the prefix of
+ *  ten alike (DSH-9). Two unlike titles leave no single rest to strip:
+ *  every title stays. A rest that cannot strip (no boundary, or a cut
+ *  that would empty a label) keeps the titles too. */
 export const NEIGHBOUR_PREFIX_MIN = 12
 
 function commonPrefix(a: string, b: string): string {
@@ -399,6 +418,42 @@ function commonSuffix(a: string, b: string): string {
 
 export function neighbourLabels(titles: string[]): string[] {
   if (titles.length < 2 || titles.some((t) => !t)) return titles
+  if (wholePrefix(titles).length > NEIGHBOUR_PREFIX_MIN) return stripPrefix(titles)
+  // THE OUTLIER GUARD: the whole set shares 12 characters or less — one
+  // title may be the unlike one; the longest prefix the REST shares wins
+  let aside = -1
+  let restPrefix = ''
+  for (let i = 0; i < titles.length; i++) {
+    const rest = titles.filter((_, j) => j !== i)
+    if (rest.length < 2) continue
+    const p = wholePrefix(rest)
+    if (p.length > NEIGHBOUR_PREFIX_MIN && p.length > restPrefix.length) {
+      aside = i
+      restPrefix = p
+    }
+  }
+  if (aside === -1) return titles
+  const rest = titles.filter((_, j) => j !== aside)
+  const stripped = stripPrefix(rest)
+  if (stripped === rest) return titles // the rest could not strip: no label changes
+  const out = [...titles]
+  stripped.forEach((label, i) => {
+    out[i < aside ? i : i + 1] = label
+  })
+  return out // the set-aside title keeps its whole title
+}
+
+/** the longest common prefix of the whole set */
+function wholePrefix(titles: string[]): string {
+  let prefix = titles[0]!
+  for (const t of titles.slice(1)) prefix = commonPrefix(prefix, t)
+  return prefix
+}
+
+/** the neighbour law on a set whose common prefix exceeds the minimum:
+ *  the text after the prefix, a common suffix dropped, both at word
+ *  boundaries; the SAME array when no cut can be made */
+function stripPrefix(titles: string[]): string[] {
   let prefix = titles[0]!
   for (const t of titles.slice(1)) prefix = commonPrefix(prefix, t)
   if (prefix.length <= NEIGHBOUR_PREFIX_MIN) return titles // a short prefix keeps the title
@@ -555,6 +610,12 @@ function runLabelsUncached(
   return { data, display: data }
 }
 
+/** THE LEGEND'S MARK (improve-dashboards-2 R3.3; the icon ladder's 12):
+ *  every status legend's swatch is a 12px mark, `itemWidth` and
+ *  `itemHeight` both — never an 8px dot (the review measured about 5 px
+ *  drawn); the line forms keep their symbols in the same 12px box. */
+export const LEGEND_MARK = 12
+
 /** the legend block per the display mode (§3.4): hide drops it, show
  *  forces it, auto keeps the builder's natural choice — EXCEPT under
  *  the tile budget (fix-audit-cluster-3, finding 9): a ~200px tile
@@ -568,7 +629,7 @@ function legendBlock(
   budget = false,
 ): Record<string, unknown> | undefined {
   if (mode === 'hide') return undefined
-  if (mode === 'show') return natural ?? { top: 0, icon: 'circle', itemWidth: 8, itemHeight: 8 }
+  if (mode === 'show') return natural ?? { top: 0, icon: 'circle', itemWidth: LEGEND_MARK, itemHeight: LEGEND_MARK }
   if (budget) return undefined
   return natural
 }
@@ -886,8 +947,8 @@ function renderPlot(
     m.series.length < 2
       ? undefined
       : lineForm
-        ? { top: 0, ...bound, itemWidth: 12, itemHeight: 8, data: m.series.map((s, i) => ({ name: s.name, icon: LINE_SYMBOLS[i % LINE_SYMBOLS.length] })) }
-        : { top: 0, ...bound, icon: 'circle', itemWidth: 8, itemHeight: 8 }
+        ? { top: 0, ...bound, itemWidth: LEGEND_MARK, itemHeight: LEGEND_MARK, data: m.series.map((s, i) => ({ name: s.name, icon: LINE_SYMBOLS[i % LINE_SYMBOLS.length] })) }
+        : { top: 0, ...bound, icon: 'circle', itemWidth: LEGEND_MARK, itemHeight: LEGEND_MARK }
   return {
     ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
@@ -920,8 +981,8 @@ function pieLegend(names: string[]): Record<string, unknown> {
     bottom: 0,
     type: 'scroll',
     icon: 'circle',
-    itemWidth: 8,
-    itemHeight: 8,
+    itemWidth: LEGEND_MARK,
+    itemHeight: LEGEND_MARK,
     formatter: (name: string) => valueLabel(name),
     data: names.map((name) => (name === NO_VALUE_KEY ? { name, textStyle: { color: noValueColor() } } : { name })),
   }
@@ -1007,7 +1068,7 @@ function bucketLeaves(buckets: CountBucket[]): { cats: string[]; bands: PlotBand
   const leveled = buckets.some((b) => Array.isArray(b.parts) && b.parts.length >= 2)
   if (!leveled) {
     const cats = buckets.map((b) => valueLabel(b.key))
-    return { cats, bands: null, ordered: buckets, muted: buckets.map((b) => b.key === NO_VALUE_KEY) }
+    return { cats, bands: null, ordered: buckets, muted: buckets.map((b) => pathNoValue([b.key])) }
   }
   const parts = buckets.map((b) => (Array.isArray(b.parts) && b.parts.length >= 2 ? b.parts : b.key.split(' · ')))
   const order: string[] = []
@@ -1022,9 +1083,12 @@ function bucketLeaves(buckets: CountBucket[]): { cats: string[]; bands: PlotBand
       if (p[0] !== band) return
       ordered.push(buckets[i]!)
       cats.push(p.slice(1).map(valueLabel).join(' · '))
-      muted.push(p[p.length - 1] === NO_VALUE_KEY)
+      // the leaf label prints the DEEPER levels: it mutes when its own text
+      // prints "no value" at any of them (fix round 6: the last part alone
+      // left "no value · b1" unmuted); the band's own label mutes by its key
+      muted.push(pathNoValue(p.slice(1)))
     })
-    if (cats.length > from) bands.push({ key: band, label: valueLabel(band), from, to: cats.length, ...(band === NO_VALUE_KEY ? { noValue: true } : {}) })
+    if (cats.length > from) bands.push({ key: band, label: valueLabel(band), from, to: cats.length, ...(pathNoValue([band]) ? { noValue: true } : {}) })
   }
   return { cats, bands, ordered, muted }
 }
@@ -1050,11 +1114,12 @@ function leafLabels(cats: string[], bands: PlotBand[] | null): string[] {
  *  table keep the links (points and rows open the run). */
 export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {}) {
   const labels = runLabels(points, runLabelSelection(ctx.display))
+  const scheme = schemeOf(ctx)
   return renderPlot(
     {
       cats: labels.data,
       leafLabels: labels.display,
-      series: STACK_STATUSES.map((s) => ({ name: s, color: statusColor(s), values: points.map((p) => p.counts?.[s] ?? 0) })),
+      series: STACK_STATUSES.map((s) => ({ name: s, color: statusColor(s, scheme), values: points.map((p) => p.counts?.[s] ?? 0) })),
       bands: null,
       stack: 'verdicts',
     },
@@ -1064,21 +1129,27 @@ export function verdictTrendOption(points: TrendPoint[], ctx: ChartContext = {})
   )
 }
 
-const QUALITY_FIELDS = [
-  { key: 'knownFails', name: 'known fails', color: statusColor('skipped') },
-  { key: 'newFails', name: 'new fails', color: statusColor('failed') },
-  { key: 'flaky', name: 'flaky', color: statusColor('unstable') },
-] as const
+/** quality-stack's three columns and their fills, resolved in the scheme
+ *  the chart renders in: known fails wear skipped's fill, new fails
+ *  failed's, flaky the chart amber */
+function qualityFields(scheme: Scheme) {
+  return [
+    { key: 'knownFails', name: 'known fails', color: statusColor('skipped', scheme) },
+    { key: 'newFails', name: 'new fails', color: statusColor('failed', scheme) },
+    { key: 'flaky', name: 'flaky', color: statusColor('unstable', scheme) },
+  ] as const
+}
 
 /** quality-stack: known/new/flaky per run — a run-linked trend like
  *  verdict-trend (item 9): each x position is one run, clickable. */
 export function qualityStackOption(points: QualityPoint[], ctx: ChartContext = {}) {
   const labels = runLabels(points, runLabelSelection(ctx.display))
+  const scheme = schemeOf(ctx)
   return renderPlot(
     {
       cats: labels.data,
       leafLabels: labels.display,
-      series: QUALITY_FIELDS.map((f) => ({ name: f.name, color: f.color, values: points.map((p) => p[f.key] ?? 0) })),
+      series: qualityFields(scheme).map((f) => ({ name: f.name, color: f.color, values: points.map((p) => p[f.key] ?? 0) })),
       bands: null,
       stack: 'quality',
     },
@@ -1106,12 +1177,13 @@ export function isGroupedWidgetData(d: unknown): d is CountsBarData {
  *  their band. */
 export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) {
   const { cats, bands, ordered, muted } = bucketLeaves(data.buckets ?? [])
+  const scheme = schemeOf(ctx)
   return renderPlot(
     {
       cats,
       leafLabels: leafLabels(cats, bands),
       muted,
-      series: STACK_STATUSES.map((s) => ({ name: s, color: statusColor(s), values: ordered.map((b) => b.counts?.[s] ?? 0) })),
+      series: STACK_STATUSES.map((s) => ({ name: s, color: statusColor(s, scheme), values: ordered.map((b) => b.counts?.[s] ?? 0) })),
       bands,
       stack: 'verdicts',
     },
@@ -1125,12 +1197,13 @@ export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) 
  *  the same three-column stack, the group axis underneath. */
 export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}) {
   const { cats, bands, ordered, muted } = bucketLeaves(data.buckets ?? [])
+  const scheme = schemeOf(ctx)
   return renderPlot(
     {
       cats,
       leafLabels: leafLabels(cats, bands),
       muted,
-      series: QUALITY_FIELDS.map((f) => ({ name: f.name, color: f.color, values: ordered.map((b) => b.counts?.[f.key] ?? 0) })),
+      series: qualityFields(scheme).map((f) => ({ name: f.name, color: f.color, values: ordered.map((b) => b.counts?.[f.key] ?? 0) })),
       bands,
       stack: 'quality',
     },
@@ -1141,8 +1214,11 @@ export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}
 }
 
 /** grouped verdict-pie: one slice per group value, run counts — the
- *  pie of the same buckets a counts-bar would show. Group values are
- *  not statuses: CATEGORICAL hues (the color-semantics law — never a
+ *  pie of the same buckets a counts-bar would show. A `verdict` level's
+ *  values ARE statuses (the re-check's O3): its slices paint through
+ *  the scheme's chart-status law like the status stacks — failed never
+ *  the categorical green, `no-results` the unknown hue; every other
+ *  level keeps CATEGORICAL hues (the color-semantics law — never a
  *  status hue for non-status data). */
 export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
   const buckets = data.buckets ?? []
@@ -1151,13 +1227,63 @@ export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
   if (form === 'horizontal-bars') {
     const { cats, bands, ordered, muted } = bucketLeaves(buckets)
     return renderPlot(
-      { cats, leafLabels: leafLabels(cats, bands), muted, series: [{ name: 'test runs', color: pal[0]!, values: ordered.map((b) => b.testRuns ?? 0), colors: leafColors(ordered, pal[0]!) }], bands, stack: '' },
+      { cats, leafLabels: leafLabels(cats, bands), muted, series: [{ name: 'test runs', color: pal[0]!, values: ordered.map((b) => b.testRuns ?? 0), colors: leafColors(ordered, pal[0]!, data.groupBy, schemeOf(ctx)) }], bands, stack: '' },
       form,
       ctx,
       { links: false },
     )
   }
-  return leveledPieOption(buckets, (b) => b.testRuns ?? 0, ctx, { cursor: 'default', id: seriesId('test runs'), unit: 'test run' })
+  return leveledPieOption(buckets, (b) => b.testRuns ?? 0, ctx, { cursor: 'default', id: seriesId('test runs'), unit: 'test run', groupBy: data.groupBy })
+}
+
+/** O3 (the landed re-confirmation's older bug): a `verdict` LEVEL's
+ *  values ARE statuses (the palette words, groupValueStatus), so a pie
+ *  grouped by verdict paints them through the SCHEME'S status law
+ *  (statusColor), never the categorical ramp, whose first hue is the
+ *  brand green and landed "failed" on it whenever failed led the size
+ *  order. A word the palette does not carry (no-results) rides the
+ *  unknown hue; any other level keeps the categorical ramp. */
+function levelHue(levelKey: string | undefined, value: string, fallback: string, scheme: Scheme): string {
+  const status = groupValueStatus(levelKey, value)
+  if (!status) return fallback
+  return statusColor(status === 'no-results' ? 'unknown' : status, scheme)
+}
+
+/** THE LEVEL'S OWN VALUE (fix round 5, the spot check's F-SPOT-1 and
+ *  F-SPOT-2): a mark that stands for a PATH of level values (a deeper
+ *  level's series, a leaf, a ring's slice) routes through the status law
+ *  by the value AT the verdict level among the path's own levels, wherever
+ *  that level sits (first, middle or last), never by the levels' JOINED
+ *  label: the label is no palette entry, so under three levels every
+ *  series painted statusColor's fallback grey (the regression 7f68eb9b
+ *  carried). `levels` and `values` are parallel: the keys the values
+ *  belong to, one value per level. No verdict level among them, or no
+ *  value at it: null, and pathHue answers the categorical fallback. */
+const VERDICT_LEVEL = 'verdict'
+function pathStatus(levels: readonly string[], values: readonly string[]): string | null {
+  const at = levels.indexOf(VERDICT_LEVEL)
+  return at < 0 || at >= values.length ? null : groupValueStatus(VERDICT_LEVEL, values[at] ?? '')
+}
+function pathHue(levels: readonly string[], values: readonly string[], fallback: string, scheme: Scheme): string {
+  const status = pathStatus(levels, values)
+  return status ? levelHue(VERDICT_LEVEL, status, fallback, scheme) : fallback
+}
+
+/** THE NO VALUE GROUP'S OWN LEVEL (fix round 6, the previous lane's R-1:
+ *  the same regression class as F-SPOT-1): a mark or a label that stands
+ *  for a PATH of level values belongs to the no value group when the
+ *  reserved key sits in the path's OWN part at ANY level — the level the
+ *  runs carry no value at, first, middle or last — never when the levels'
+ *  JOINED label equals the reserved key. The joined test held at two
+ *  levels (`''` is its own label) and failed at three: a run with no
+ *  verdict (`verdict` is nullable) under `lifecycle,verdict,build` forms
+ *  the series `" · b1"`, no reserved key and no palette entry either, and
+ *  painted the ramp unmuted. `values` are the path's parts, one per level,
+ *  RAW (never the printed label: a genuine user value "no value" is a
+ *  value, R3) — the complement of pathStatus, which reads ONE named
+ *  level's own part; this asks whether ANY level's own part is the key. */
+function pathNoValue(values: readonly string[]): boolean {
+  return values.includes(NO_VALUE_KEY)
 }
 
 /** THE GROUPED PIE'S TWO RINGS (design 1: level 2 splits "a grouped pie
@@ -1165,26 +1291,35 @@ export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
  *  F6): the inner ring is level 1, one slice per band in its categorical
  *  hue; the outer ring the leaves (level 2, level 3 joined) in shades of
  *  their band's hue, so a leaf reads as its band's child, never as an
- *  unrelated color. A flat answer stays one ring, one slice per bucket.
- *  Both rings share the center; the outer keeps the family's series id
- *  (the morph partner of the bars). */
+ *  unrelated color. A slice that carries the verdict level (the band
+ *  when the verdict is level 1; the leaf when it sits deeper, fix round 5)
+ *  paints the scheme's status entry SOLID: the shades are the categorical
+ *  bands' own, and a shaded status hue lands on another status's (failed
+ *  at 0.66 measures 1.55:1 and 13 L* from broken on the light card, where
+ *  the palette's law L-A holds 2.5:1 and 25 L*). A flat answer stays one
+ *  ring, one slice per bucket. Both rings share the center; the outer
+ *  keeps the family's series id (the morph partner of the bars). */
 const RING_SHADES = [1, 0.66, 0.44, 0.3, 0.2] as const
 
 function leveledPieOption(
   buckets: CountBucket[],
   valueOf: (b: CountBucket) => number,
   ctx: ChartContext,
-  opts: { cursor: 'pointer' | 'default'; id: string; unit: string },
+  opts: { cursor: 'pointer' | 'default'; id: string; unit: string; groupBy?: string },
 ): BuiltOption {
   const pal = categorical(ctx)
+  const scheme = schemeOf(ctx)
+  // the grouping's level keys, level 1 first: every slice routes by the
+  // verdict level's own value among them (pathHue, fix round 5)
+  const levels = (opts.groupBy ?? '').split(',').map((k) => k.trim())
   const { bands, ordered } = bucketLeaves(buckets)
   if (!bands) {
     return pieOption(
       buckets.map((b, i) => ({
         name: b.key,
         value: valueOf(b),
-        color: b.key === NO_VALUE_KEY ? noValueColor() : pal[i % pal.length]!,
-        noValue: b.key === NO_VALUE_KEY,
+        color: pathNoValue([b.key]) ? noValueColor() : pathHue(levels, [b.key], pal[i % pal.length]!, scheme),
+        noValue: pathNoValue([b.key]),
       })),
       opts,
       ctx,
@@ -1202,21 +1337,29 @@ function leveledPieOption(
     seen.set(bi, n + 1)
     // a leaf carries its band and its own label beside its name: the
     // tooltip names the path (the legend lists the bands alone). The NAME
-    // is the raw path (the identity); the reserved key anywhere on it
-    // mutes the leaf's tooltip
+    // is the raw path (the identity); a leaf of the no value group (the
+    // reserved key in its own part at ANY level, fix round 6: the band's
+    // key alone left a no-verdict leaf in its band's shade) mutes its mark
+    // SOLID and its whole tooltip — the muted token is one colour (D5),
+    // never a shade of a band's hue. Its colour otherwise routes by the
+    // verdict level's own value wherever it sits in the path; a status
+    // entry paints SOLID, a categorical band's leaf in its shade (fix
+    // round 5)
+    const status = pathStatus(levels, p)
+    const quiet = pathNoValue(p)
     return {
       name: b.key,
       value: valueOf(b),
       band: valueLabel(p[0] ?? ''),
       leaf: p.slice(1).map(valueLabel).join(' · '),
-      itemStyle: { color: p[0] === NO_VALUE_KEY ? noValueColor() : pal[bi % pal.length]!, opacity: RING_SHADES[n % RING_SHADES.length]! },
-      ...(p.includes(NO_VALUE_KEY) ? { tooltip: { textStyle: { color: noValueColor() } } } : {}),
+      itemStyle: { color: quiet ? noValueColor() : pathHue(levels, p, pal[bi % pal.length]!, scheme), opacity: status || quiet ? 1 : RING_SHADES[n % RING_SHADES.length]! },
+      ...(quiet ? { tooltip: { textStyle: { color: noValueColor() } } } : {}),
     }
   })
   const inner = bands.map((b, i) => ({
     name: b.key,
     value: ordered.slice(b.from, b.to).reduce((a, x) => a + valueOf(x), 0),
-    itemStyle: { color: b.noValue ? noValueColor() : pal[i % pal.length]! },
+    itemStyle: { color: b.noValue ? noValueColor() : pathHue(levels, [b.key], pal[i % pal.length]!, scheme) },
     ...(b.noValue ? { tooltip: { textStyle: { color: noValueColor() } } } : {}),
   }))
   const ring = (radius: [string, string], data: unknown[], id: string): BuiltSeries =>
@@ -1247,65 +1390,90 @@ function leveledPieOption(
  *  (any segment opens it; the renderer maps single-link charts to
  *  link 0 regardless of dataIndex). Horizontal bars draw the same mix
  *  as one bar per status, each in its status hue. */
-export function verdictPieOption(run: LatestRun, _ctx: ChartContext = {}) {
+export function verdictPieOption(run: LatestRun, ctx: ChartContext = {}) {
   const c = run.counts ?? ({} as LatestRun['counts'])
-  const form = _ctx.form ?? 'donut'
+  const form = ctx.form ?? 'donut'
+  const scheme = schemeOf(ctx)
   if (form === 'horizontal-bars') {
     return renderPlot(
       {
         cats: [...STACK_STATUSES],
         leafLabels: [...STACK_STATUSES],
-        series: [{ name: 'results', color: statusColor('passed'), values: STACK_STATUSES.map((s) => c[s] ?? 0), colors: STACK_STATUSES.map((s) => statusColor(s)) }],
+        series: [{ name: 'results', color: statusColor('passed', scheme), values: STACK_STATUSES.map((s) => c[s] ?? 0), colors: STACK_STATUSES.map((s) => statusColor(s, scheme)) }],
         bands: null,
         stack: '',
       },
       form,
-      _ctx,
+      ctx,
       { links: false },
     )
   }
   return pieOption(
-    STACK_STATUSES.filter((s) => (c[s] ?? 0) > 0).map((s) => ({ name: s, value: c[s] ?? 0, color: statusColor(s) })),
+    STACK_STATUSES.filter((s) => (c[s] ?? 0) > 0).map((s) => ({ name: s, value: c[s] ?? 0, color: statusColor(s, scheme) })),
     { cursor: 'pointer', id: seriesId('verdicts'), unit: 'result' },
-    _ctx,
+    ctx,
   )
 }
 
 /** a flat series' per-point colours: the no value bucket's mark takes the
- *  muted neutral, every other point the series colour (D5) */
-function leafColors(ordered: CountBucket[], color: string): string[] | undefined {
-  if (!ordered.some((b) => b.key === NO_VALUE_KEY)) return undefined
-  return ordered.map((b) => (b.key === NO_VALUE_KEY ? noValueColor() : color))
+ *  muted neutral (D5) — a leaf of the no value group at any of its own
+ *  levels, by its own parts (fix round 6) — every other point the series
+ *  colour, or, where a verdict level's value sits on the point's path, the
+ *  scheme's status entry for it (O3-B; fix round 5: by the level's OWN
+ *  value, at any depth) */
+function leafColors(ordered: CountBucket[], color: string, groupBy?: string, scheme?: Scheme): string[] | undefined {
+  const levels = (groupBy ?? '').split(',').map((k) => k.trim())
+  const banded = ordered.some((b) => Array.isArray(b.parts) && b.parts.length >= 2)
+  // O3-B: a verdict level's values ARE statuses: each bar routes through
+  // pathHue (the scheme's status law, by the verdict level's OWN value at
+  // any depth of its path), every other level keeps `color`
+  const hueOf = (b: CountBucket): string => {
+    // the no value group at ANY level of the point's own path (fix round 6:
+    // the joined key alone left a no-verdict leaf in the series colour)
+    const path = banded ? (b.parts ?? b.key.split(' · ')) : [b.key]
+    if (pathNoValue(path)) return noValueColor()
+    if (!scheme) return color
+    return pathHue(levels, path, color, scheme)
+  }
+  const out = ordered.map(hueOf)
+  return out.some((c) => c !== color) ? out : undefined
 }
 
 /** the counts bar's model: flat, one series; under levels (parts) level
  *  1 is the category and level 2 (level 3 joined) the SERIES — stacked
- *  bars in categorical hues (design 1). The no value band's whole
- *  column takes the muted neutral at every level (add-no-value-groups:
- *  the mark law is unconditional — this builder stacks CATEGORICAL
- *  hues, so its band mutes; a stacked-STATUS form keeps its hues and
- *  carries the group through the muted label, R2's reading) */
+ *  bars in categorical hues (design 1); a series that carries the verdict
+ *  level among its own (the deeper ones) in its status hue (O3-B; fix
+ *  round 5: by the value AT that level, never by the joined name). The no
+ *  value band's whole column takes the muted neutral at every level, and
+ *  a series of the no value group at any of its own levels mutes too (fix
+ *  round 6: by its own parts, never the joined name;
+ *  add-no-value-groups: the mark law is unconditional — this builder
+ *  stacks CATEGORICAL hues, so its band mutes; a stacked-STATUS form keeps
+ *  its hues and carries the group through the muted label, R2's reading) */
 function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
   const valueKey = data.source === 'results' ? 'results' : 'testRuns'
   const buckets = data.buckets ?? []
   const { cats, bands, ordered, muted } = bucketLeaves(buckets)
   if (!bands) {
     const color = categorical(ctx)[0]!
-    return { cats, leafLabels: neighbourLabels(cats), muted, series: [{ name: valueKey === 'results' ? 'results' : 'test runs', color, values: ordered.map((b) => b[valueKey] ?? 0), colors: leafColors(ordered, color) }], bands: null, stack: '' }
+    return { cats, leafLabels: neighbourLabels(cats), muted, series: [{ name: valueKey === 'results' ? 'results' : 'test runs', color, values: ordered.map((b) => b[valueKey] ?? 0), colors: leafColors(ordered, color, data.groupBy, schemeOf(ctx)) }], bands: null, stack: '' }
   }
   // level 1 = the category, the deeper levels = the series; the RAW
-  // values ride beside the labelled ones (first appearance each)
+  // level-1 values ride beside the labelled ones (first appearance each),
+  // and the series' own level values (the deeper parts, one per level)
+  // beside their joined names: the status law and the mute route by those,
+  // never the name
   const pal = categorical(ctx)
+  const seriesLevels = (data.groupBy ?? '').split(',').map((k) => k.trim()).slice(1)
   const level1: string[] = []
   const raw1: string[] = []
   const names: string[] = []
-  const raw2: string[] = []
+  const parts2: string[][] = []
   const cells = new Map<string, number>()
   for (const b of ordered) {
     const p = b.parts ?? b.key.split(' · ')
     const rawC = p[0]!
     const c = valueLabel(rawC)
-    const rawS = p.slice(1).join(' · ')
     const s = p.slice(1).map(valueLabel).join(' · ')
     if (!level1.includes(c)) {
       level1.push(c)
@@ -1313,7 +1481,7 @@ function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
     }
     if (!names.includes(s)) {
       names.push(s)
-      raw2.push(rawS)
+      parts2.push(p.slice(1))
     }
     const k = `${c}\u0000${s}`
     cells.set(k, (cells.get(k) ?? 0) + (b[valueKey] ?? 0))
@@ -1321,13 +1489,13 @@ function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
   // the no-value detection reads the RAW reserved key, never the printed
   // label (R3): a genuine user value "no value" stays unmuted, in the
   // engine's order
-  const bandMuted = raw1.map((r) => r === NO_VALUE_KEY)
+  const bandMuted = raw1.map((r) => pathNoValue([r]))
   const bandColors = bandMuted.some(Boolean) ? bandMuted.map((m) => (m ? noValueColor() : undefined)) : undefined
   return {
     cats: level1,
     leafLabels: neighbourLabels(level1),
     muted: bandMuted,
-    series: names.map((s, i) => ({ name: s, color: raw2[i] === NO_VALUE_KEY ? noValueColor() : pal[i % pal.length]!, values: level1.map((c) => cells.get(`${c}\u0000${s}`) ?? 0), colors: bandColors })),
+    series: names.map((s, i) => ({ name: s, color: pathNoValue(parts2[i] ?? []) ? noValueColor() : pathHue(seriesLevels, parts2[i] ?? [], pal[i % pal.length]!, schemeOf(ctx)), values: level1.map((c) => cells.get(`${c}\u0000${s}`) ?? 0), colors: bandColors })),
     bands: null,
     stack: 'counts',
   }
@@ -1343,7 +1511,7 @@ export function countsBarOption(data: CountsBarData, ctx: ChartContext = {}) {
   if (form === 'donut') {
     const buckets = data.buckets ?? []
     const valueKey = data.source === 'results' ? 'results' : 'testRuns'
-    return leveledPieOption(buckets, (b) => b[valueKey] ?? 0, ctx, { cursor: 'default', id: seriesId(valueKey === 'results' ? 'results' : 'test runs'), unit: valueKey === 'results' ? 'result' : 'test run' })
+    return leveledPieOption(buckets, (b) => b[valueKey] ?? 0, ctx, { cursor: 'default', id: seriesId(valueKey === 'results' ? 'results' : 'test runs'), unit: valueKey === 'results' ? 'result' : 'test run', groupBy: data.groupBy })
   }
   // the bars of the same buckets take the pie's bound: one legend row and
   // the built, confined tooltip (the master's ruling on M1)
@@ -1400,7 +1568,7 @@ function activeScheme(): 'light' | 'dark' {
 
 /** the categorical palette of the context's (or the active) scheme */
 function categorical(ctx: ChartContext): string[] {
-  return CATEGORICAL_PALETTE[ctx.scheme ?? activeScheme()]
+  return CATEGORICAL_PALETTE[schemeOf(ctx)]
 }
 
 // ── the table form (design 3) ────────────────────────────────────────────
@@ -1417,11 +1585,22 @@ export interface WidgetTableColumn {
 export interface WidgetTableRow {
   cells: string[]
   testrunId?: string
-  /** the first cell's title (the run's full id — the ULID display law) */
+  /** the first cell's title (the run's full id — the ULID display law;
+   *  the compact key's whole path under levels) */
   cellTitle?: string
   /** the cells that print muted: the no value group's key cell
    *  (add-no-value-groups L5; the renderer reads it) */
   mutedCells?: number[]
+  /** per LEVEL cell (the leading cells, one per grouping level; the one
+   *  compact key): the palette word a `verdict` level's value prints
+   *  through — TorStatusLabel's dot and lowercase word, never a plain
+   *  value — null where the cell is text (improve-dashboards-2 R6.4).
+   *  Absent when no level is a verdict. */
+  statuses?: (string | null)[]
+  /** the first cell's second, muted line (improve-dashboards-2 R6.5): on
+   *  the compact table, the levels ABOVE a last-level value that appears
+   *  on more than one row, joined " › "; absent when the value is unique */
+  cellSub?: string
 }
 
 export interface WidgetTableModel {
@@ -1437,6 +1616,9 @@ const num = (v: number | undefined): string => String(v ?? 0)
  *  table the renderer prints (a <th scope> per header; status columns
  *  carry the status word, never color alone). One column per grouping
  *  level; below 640 the renderer keeps the key, the total and the rate.
+ *  A `verdict` level's cells print through the status anatomy (R6.4:
+ *  `statuses` on the row); the compact key of a repeating last-level
+ *  value names its parents on a second line (R6.5: `cellSub`).
  *  Null for a family without a table (the KPI) or a malformed answer. */
 export function widgetTable(type: Widget['type'], data: unknown, ctx: ChartContext = {}): WidgetTableModel | null {
   switch (type) {
@@ -1571,11 +1753,37 @@ function bucketTable(
     const cells = raw.flatMap((v, i) => (v === NO_VALUE_KEY ? [i] : []))
     return cells.length ? { mutedCells: cells } : {}
   }
-  /** the compact key cell's title: the row's whole path (no key at the
-   *  wide tiers: a row's title stays the caller's to set) */
-  const keyTitle = (b: CountBucket): { cellTitle?: string } => {
+  // THE STATUS-VALUED LEVEL (R6.4): a verdict level's cell carries its
+  // palette word for the renderer's status anatomy; every other level's
+  // is text. The compact key is the LAST level, so it answers the last key.
+  const levelStatus = (i: number, value: string | undefined): string | null => groupValueStatus(keys[i], value)
+  const statusesOf = (b: CountBucket): (string | null)[] | undefined => {
+    const parts = partsOf(b)
+    const out = compactKey ? [levelStatus(width - 1, parts[parts.length - 1])] : parts.map((v, i) => levelStatus(i, v))
+    return out.some((w) => w !== null) ? out : undefined
+  }
+  // THE COMPACT KEY'S PARENT LINE (R6.5, deferred 12): a last-level value
+  // on more than one row ("failed" under every platform) carries the
+  // levels above it, joined " › "; a unique one carries none
+  const lastCounts = new Map<string, number>()
+  if (compactKey) {
+    for (const b of buckets) {
+      const last = partsOf(b).at(-1) ?? b.key
+      lastCounts.set(last, (lastCounts.get(last) ?? 0) + 1)
+    }
+  }
+  const keySub = (b: CountBucket): { cellSub?: string } => {
+    if (!compactKey) return {}
+    const parts = partsOf(b)
+    return (lastCounts.get(parts.at(-1) ?? b.key) ?? 0) > 1 ? { cellSub: parts.slice(0, -1).map(valueLabel).join(' › ') } : {}
+  }
+  /** the key cell's extras: the compact key's whole path in its title
+   *  (no key at the wide tiers: a row's title stays the caller's to
+   *  set), its parent line when the value repeats, its status word when
+   *  the level is a verdict */
+  const keyTitle = (b: CountBucket): Pick<WidgetTableRow, 'cellTitle' | 'cellSub' | 'statuses'> => {
     const title = compactKey ? partsOf(b).map(valueLabel).join(' › ') : ''
-    return title ? { cellTitle: title } : {}
+    return { ...(title ? { cellTitle: title } : {}), ...keySub(b), ...(statusesOf(b) ? { statuses: statusesOf(b) } : {}) }
   }
   if (kind === 'verdict' || kind === 'quality') {
     // a grouped run trend / quality stack as a table: one row per
@@ -1667,14 +1875,21 @@ export function widgetRunLinks(type: Widget['type'], data: unknown): WidgetRunLi
   return [] // counts-bar buckets are aggregates; metric-line captures and kpis are not run-point charts
 }
 
-/** kpi: a big number tile (no chart) */
-/** kpi: a big number tile (no chart). THE AS-OF LINE (improve-dashboards
- *  R4.3): the house absolute time (absTime — "Dec 03, 2026, 09:10 PM",
- *  the STARTED column's grammar), the relative form in the line's
- *  title — never a bare toLocaleString(). */
+/** kpi: a big number tile (no chart). THE AS-OF LINE (improve-dashboards-2
+ *  R7.1, which reverses improve-dashboards R4.3 with its why): the scope
+ *  and the RELATIVE time in the copy law's grammar — "Latest run · 10h
+ *  ago" (every KPI metric is the latest run's; five identical absolute
+ *  stamps on one board were noise, and the relative form is the house
+ *  grammar) — never a bare toLocaleString(); the house absolute time
+ *  (absTime — "Dec 03, 2026, 09:10 PM", the STARTED column's grammar)
+ *  rides the line's title. With no run behind the value (createdAt 0)
+ *  the line is empty and carries no title. The count prints through
+ *  toLocaleString() ("4,000"); a ratio keeps one decimal and its percent
+ *  sign. */
 export function kpiDisplay(k: KpiValue): { text: string; sub: string; title: string } {
-  const text = k.unit === 'ratio' ? `${(k.value * 100).toFixed(1)}%` : String(Math.round(k.value))
-  return { text, sub: absTime(k.createdAt), title: relTime(k.createdAt) }
+  const text = k.unit === 'ratio' ? `${(k.value * 100).toFixed(1)}%` : Math.round(k.value).toLocaleString()
+  if (!k.createdAt) return { text, sub: '', title: '' }
+  return { text, sub: `Latest run · ${relTime(k.createdAt)}`, title: absTime(k.createdAt) }
 }
 
 export const WIDGET_TYPES: { type: Widget['type']; label: string; hint: string }[] = [

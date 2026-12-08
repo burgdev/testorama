@@ -547,9 +547,12 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
               </span>
             </div>
             <div class="edit-body">
+              <!-- R7.4 (DSH-10): the edit bar is the tile's name and its
+                   verbs — the preview renders no title row at all -->
               <WidgetRenderer
                 :widget="draft.widgets.find(w => w.id === item.i)!"
                 :result="results.get(item.i)"
+                :title-row="false"
               />
             </div>
           </div>

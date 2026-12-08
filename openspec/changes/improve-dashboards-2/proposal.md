@@ -1,8 +1,8 @@
 # Improve dashboards, second wave: one exit in zen, a truthful strip, the chart form in sight, told-apart fills
 
-FALLBACK (the GLM profile; Claude's window is closed until 10:00): opus
-re-confirms this spec. Every ruling marked PENDING carries opus's
-recommendation, concurred in by the master, and waits for the owner's word.
+APPROVED at the opus tier (drafted and pre-reviewed on the fallback
+profile; opus confirmed it). Every ruling marked RULED carries opus's
+recommendation, concurred in by the master; the owner's word of 2026-12-07 is "yes" on all of them.
 
 ## Why
 
@@ -48,22 +48,22 @@ seen on a shot and measured where a number applies:
    strip keeps its tabs and nothing else; the bar drops its own Exit (the
    shell's pill is the exit) and reserves the pill's corner; the board's name
    prints in one of the two rows, never both. TV mode drops the strip
-   (Q6, PENDING).
+   (Q6, RULED by the owner's word of 2026-12-07).
 2. **A truthful strip** (design 2). The More trigger counts the tabs it
-   hides, or nothing when it hides none (Q4, PENDING); every board appears
+   hides, or nothing when it hides none (Q4, RULED by the owner's word of 2026-12-07); every board appears
    once in the popover; at 390 on a board the active tab always renders and
-   the overflow starts after it (DSH-2, PENDING: it amends E2 of
+   the overflow starts after it (DSH-2, RULED by the owner's word of 2026-12-07: it amends E2 of
    fix-ux-escalations).
 3. **The chart form in sight** (design 3). The form trigger is visible at
-   rest at every tier (Q3, PENDING) and names itself on hover; the marks
+   rest at every tier (Q3, RULED by the owner's word of 2026-12-07) and names itself on hover; the marks
    take their own row by tile width (deferred 11); the legend swatch is a
    12px mark.
-4. **Fills the eye can tell apart** (design 4, Q5 PENDING). The chart-status
+4. **Fills the eye can tell apart** (design 4, Q5 RULED by the owner's word of 2026-12-07). The chart-status
    palette becomes scheme-keyed and is proven: failed and broken 2.5:1 and
    25 L* apart in each theme, failed the most contrasted fill on its card,
    every dark fill 3:1 on the dark card. Light keeps the owner's 2026-11-22
    values for four of five statuses.
-5. **Labels past one outlier** (design 5, Q7 PENDING): the neighbour prefix
+5. **Labels past one outlier** (design 5, Q7 RULED by the owner's word of 2026-12-07): the neighbour prefix
    is stripped per band, and one unlike title no longer empties it.
 6. **Grouping that reads** (design 6): dimension names in sentence case, a
    picker row that says a thing once and opens under its trigger, a
@@ -100,8 +100,14 @@ web client's rendering, one constant map's shape, and the docs.
 - Specs: `web-ui-dashboards`, `design-system`. No delta in `web-ui-shell`:
   its zen text ("filters and tabs reachable") holds, and `tv` is the board's
   own state.
-- Not touched: the report (its donut and trend: a later wave),
-  `STATUS_PALETTE`, brand.css.
+- Not touched: the report's donut, `STATUS_PALETTE`, brand.css. THE
+  REPORT'S RUN-OVERVIEW TREND IS REACHED, recorded: it renders through
+  the shared `verdictTrendOption` (`RunOverviewView` was this builder's
+  consumer before the change), so the scheme's fills (Q5) and the 12px
+  legend mark (R3.3) land there now — one scheme-keyed palette for
+  every chart-status surface, the owner's ruling of 2026-12-07; its
+  two `report-*` keyViews cells are re-taken with their three causes
+  named (task 6.1). No revert.
 
 ## Deferred, BLOCKED with the owner's words
 
@@ -112,4 +118,6 @@ ships with it.
 "Do a full ui review afterwards. I still see many issues.": the report's
 trend labels (DSH-9's second instance) and the report's donut (failed
 `#f43f3b` against broken `#c25450`, 1.20:1) are the later report wave's;
-this change's guard and palette reach the dashboards' charts only.
+this change's guard and palette reach the dashboards' charts, and the
+report's Run-overview trend through the shared builder (the Impact
+note above records it: the ruling, never silent drift).

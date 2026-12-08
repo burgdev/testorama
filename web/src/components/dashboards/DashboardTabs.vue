@@ -63,6 +63,8 @@ import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
+import { useZen } from '@/composables/useZen'
+import { useZenPillReserve } from './zenPillReserve'
 import { useScrollFades } from '@/composables/useScrollFades'
 import {
   effectiveRefreshMode,
@@ -91,6 +93,26 @@ const onBoard = computed(() => route.name === 'board' || route.name === 'board-e
  *  right cluster while in board-edit — no second Edit/refresh/fullscreen
  *  while already editing, ux-overhaul major 8's one-Edit law) */
 const viewing = computed(() => route.name === 'board')
+
+/** ZEN (improve-dashboards-2 R1.1): on a board in zen (not TV) this
+ *  strip renders the TABLIST and nothing else — no cadence, no
+ *  fullscreen, no Edit, no active-tab ⋯; the More trigger renders ONLY
+ *  while tabs are hidden (R2.1's count): it is the tablist's overflow.
+ *  The shell's pill is zen's one exit; a wall's URL carries its
+ *  `refresh=` (§8.9 amended, the owner's word Q6 folded). TV drops the
+ *  whole strip (R1.2, the shell's own gate). */
+const zen = useZen()
+const inZen = computed(() => zen.active.value)
+const inTv = computed(() => inZen.value && route.query.tv === '1')
+
+/** THE PILL'S CORNER (improve-dashboards-2 R1.4, the hook's SECOND
+ *  reader — the bar's is BoardBareHeader): EACH of the strip's two rows
+ *  (the wide/narrow `.dtabs`, the compact `.dchips-row`) reserves the
+ *  pill's box plus its right inset above 640 with a trailing spacer; 0
+ *  at 640 and below and with no pill. Without it the pill sits ON the
+ *  row's last control (the More trigger at wide, the last tab at
+ *  narrow: the code review's F1, DSH-1's return). */
+const pillReserve = useZenPillReserve(() => inZen.value)
 
 // ── THE MOBILE LAW (fable Block 0 §2.4, R4): the tiers own the strip ──
 //
@@ -135,7 +157,6 @@ function scrollActiveIntoView() {
     el.scrollTo({ left: Math.max(0, left - 8) })
   }
 }
-watch([activeId, compact, narrow], () => void nextTick(scrollActiveIntoView))
 
 // ── the compact More sheet (the shell's grammar, R2's BottomBar) ──────
 const sheetOpen = ref(false)
@@ -204,6 +225,11 @@ const stripEl = ref<HTMLElement | null>(null)
 const visibleCount = ref(Number.MAX_SAFE_INTEGER)
 const GAP = 4
 
+/** the active tab's ⋯ in the scroller's row (`.dtab-menu`: a 24px box
+ *  pulled 3px toward its tab) plus the scroller's gap before it: the
+ *  room it takes beyond the active tab, outside zen where it renders */
+const MENU_W = 24 - 3 + GAP
+
 function recomputeOverflow() {
   // the tier law (§2.4): the measured prefix exists ONLY at wide —
   // narrow scroll-fades every tab, compact chips scroll; nothing is
@@ -220,19 +246,66 @@ function recomputeOverflow() {
     return
   }
   const tabs = [...el.querySelectorAll<HTMLElement>('[role="tab"]')]
-  // the More trigger + the right cluster stay reserved
-  const reserved = (el.querySelector<HTMLElement>('.more-trigger')?.offsetWidth ?? 110)
-    + (el.querySelector<HTMLElement>('.right')?.offsetWidth ?? 90) + GAP * 2
+  // the More trigger + the right cluster + THE PILL'S RESERVE stay
+  // reserved (R1.4: in zen the trailing spacer renders and its width is
+  // taken here — the strip row's own clientWidth carries it)
+  // the More trigger rides INSIDE `.right`, so that width carries it once;
+  // a strip with no `.right` yet (nothing hidden: the trigger is not
+  // mounted either) reserves the two estimates
+  const right = el.querySelector<HTMLElement>('.right')
+  const moreInRight = right?.querySelector('.more-trigger') != null
+  const reserved = (moreInRight ? 0 : (el.querySelector<HTMLElement>('.more-trigger')?.offsetWidth ?? 110))
+    + (right?.offsetWidth ?? 90)
+    + (el.querySelector<HTMLElement>('.pill-reserve')?.offsetWidth ?? 0) + GAP * 2
   const avail = el.clientWidth - reserved
-  let acc = 0
-  let count = 0
-  for (const t of tabs) {
-    const w = t.offsetWidth + GAP
-    if (count > 0 && acc + w > avail) break
-    acc += w
-    count++
+  // THE ACTIVE TAB IS ALWAYS KEPT (visibleRows appends it beyond the prefix
+  // when its board lies behind More) and its ⋯ follows it: both are the
+  // scroller's flex items beyond the prefix, so the prefix counts against
+  // the room and, when the active board lies beyond that count, AGAIN with
+  // its tab and its ⋯ taken out first — the prefix yields until both are
+  // whole and the More count stays the hidden count (the final code
+  // review's F1: I2's single reserve grew the prefix to the scroller's
+  // edge and the appended tab hung past its overflow in 11 of 24 cells)
+  const ai = allRows.value.findIndex((r) => r.id === activeId.value)
+  const activeTab = onBoard.value && ai >= 0 ? tabs.find((t) => t.getAttribute('aria-selected') === 'true') : undefined
+  // strip order: at the MAX reset every tab renders in strip order and the
+  // tab at the active board's index is its own; between resets the rendered
+  // tabs are the prefix plus the active tab APPENDED, which is no prefix
+  // member (the count never absorbs it as the next board)
+  const prefix = activeTab && tabs.indexOf(activeTab) !== ai ? tabs.filter((t) => t !== activeTab) : tabs
+  const fit = (room: number): number => {
+    let acc = 0
+    let count = 0
+    for (const t of prefix) {
+      const w = t.offsetWidth + GAP
+      if (count > 0 && acc + w > room) break
+      acc += w
+      count++
+    }
+    return count
+  }
+  // F-OP-4: the active tab's ⋯ follows it wherever it sits, so the first
+  // fit reserves it too (the prefix's last member hung it past the strip)
+  const menuW = activeTab && !inZen.value ? MENU_W : 0
+  let count = fit(avail - menuW)
+  if (activeTab && ai >= count) {
+    count = fit(avail - activeTab.offsetWidth - GAP - menuW)
   }
   visibleCount.value = Math.max(1, count)
+  // THE TRIGGER'S OWN TEXT IS AN INPUT OF THIS MEASURE: a count that
+  // appears or grows widens the trigger, and the right cluster with it,
+  // AFTER the cluster was read — the prefix would hang past the scroller
+  // by that growth (an in-app pick from the popover: no row-height change
+  // wakes the observer there, and the active tab, the prefix's last, was
+  // the one clipped). One more pass when the cluster grew, inward alone
+  // (a smaller count can only keep or widen the text), so it settles
+  if (right) {
+    const measured = right.offsetWidth
+    void nextTick(() => {
+      if (!right.isConnected) return // the strip unmounted meanwhile
+      if (right.offsetWidth > measured && visibleCount.value > 1) recomputeOverflow()
+    })
+  }
 }
 
 let ro: ResizeObserver | null = null
@@ -262,6 +335,104 @@ watch([allRows, () => props.project], () => {
   visibleCount.value = Number.MAX_SAFE_INTEGER
   void nextTick(recomputeOverflow)
 })
+// the active board's change re-measures through the MAX reset (its tab
+// may be one the strip did not render, its width unknown until it does):
+// the appended tab and its ⋯ are new scroller items and the prefix
+// yields to them (the final review's F1; the RO never fired for it — the
+// strip's own width does not move). The zen flip moves the ⋯ (out in
+// zen, R1.1), the budget's other input, and rides the same reset
+watch([activeId, inZen], () => {
+  visibleCount.value = Number.MAX_SAFE_INTEGER
+  void nextTick(recomputeOverflow)
+})
+
+// ── THE COMPACT CHIP ROW'S MEASURE (R2.3, DSH-2): at compact ON A
+// BOARD the ACTIVE board's chip leads (aria-selected, the roving stop,
+// the default board's home glyph kept), then the other tabs in strip
+// order as far as the row fits beside the More trigger; the rest are
+// the count (R2.1). The measurement rides the wide tier's
+// recomputeOverflow shape, at the chip row. Off a board every chip
+// renders and scrolls (today's law, no measurement).
+const compactCount = ref(Number.MAX_SAFE_INTEGER)
+let chipRo: ResizeObserver | null = null
+
+function recomputeCompactOverflow() {
+  if (!compact.value || !onBoard.value) {
+    compactCount.value = Number.MAX_SAFE_INTEGER
+    return
+  }
+  const el = chipsEl.value
+  if (!el || typeof ResizeObserver === 'undefined') return
+  // no layout (jsdom / pre-paint): show everything, never clip
+  if (!el.clientWidth) {
+    compactCount.value = allRows.value.length
+    return
+  }
+  const chips = [...el.querySelectorAll<HTMLElement>('[role="tab"]')]
+  // the room beside the More trigger (and, in zen, the pill's spacer) is
+  // ALREADY this nav's clientWidth — trigger and spacer are the row's
+  // flex siblings, so the flex box carves their widths out of the nav;
+  // reserving them here too took the 40px fallback (the query finds
+  // nothing: the trigger is NOT inside the nav) a second time and two
+  // chips rendered where three fit (the review's F6). Only the row's
+  // internal gaps stay to budget.
+  const reserved = GAP * 2
+  const avail = el.clientWidth - reserved
+  let acc = 0
+  let count = 0
+  for (const t of chips) {
+    const w = t.offsetWidth + GAP
+    if (count > 0 && acc + w > avail) break
+    acc += w
+    count++
+  }
+  compactCount.value = Math.max(1, count)
+}
+
+watch(
+  chipsEl,
+  (node) => {
+    chipRo?.disconnect()
+    if (!node || typeof ResizeObserver === 'undefined') return
+    chipRo = new ResizeObserver(() => recomputeCompactOverflow())
+    chipRo.observe(node)
+    void nextTick(recomputeCompactOverflow)
+  },
+  { immediate: true },
+)
+watch([compact, onBoard, allRows], () => {
+  compactCount.value = Number.MAX_SAFE_INTEGER
+  void nextTick(recomputeCompactOverflow)
+})
+onBeforeUnmount(() => chipRo?.disconnect())
+
+/** the compact chip row's slots: the active chip FIRST on a board
+ *  (R2.3), then the others in strip order, truncated at the measured
+ *  count; off a board, every chip in strip order */
+const compactRows = computed<Row[]>(() => {
+  if (!onBoard.value) return allRows.value
+  const ai = allRows.value.findIndex((r) => r.id === activeId.value)
+  if (ai < 0) return allRows.value
+  const ordered = [allRows.value[ai]!, ...allRows.value.filter((_, i) => i !== ai)]
+  return ordered.slice(0, Math.min(compactCount.value, ordered.length))
+})
+const activeInCompact = computed(() => onBoard.value && compactRows.value.some((r) => r.id === activeId.value))
+
+// ── THE MORE COUNT IS THE HIDDEN COUNT (R2.1, Q4 RULED "yes"): wide —
+// the boards behind the measured prefix, the ACTIVE tab counted as
+// shown (it is appended to the prefix); narrow — every tab scrolls,
+// nothing hidden, NO count; compact — the chips behind the measured
+// chip row (the active chip leads on a board, R2.3). Zero hidden reads
+// "More" alone; the accessible name follows the visible text.
+const moreHidden = computed<number>(() => {
+  if (compact.value) {
+    if (!onBoard.value) return 0
+    return Math.max(0, allRows.value.length - compactRows.value.length)
+  }
+  if (narrow.value) return 0
+  return Math.max(0, allRows.value.length - visibleRows.value.length)
+})
+const moreText = computed(() => (moreHidden.value > 0 ? `More ${moreHidden.value}` : 'More'))
 
 /** the visible prefix; the ACTIVE tab is always kept in the strip */
 const visibleRows = computed(() => {
@@ -279,6 +450,26 @@ const visibleRows = computed(() => {
  *  R2; the tablist is `display: contents`, so the ⋯ and the tabs share
  *  the scroller's flex row) */
 const activeTabIndex = computed(() => visibleRows.value.findIndex((r) => r.id === activeId.value))
+// F-OP-3: a direct load mounts with the board already set and the tabs not
+// yet rendered, so the id never changes: the RENDERED TAB COUNT is a source
+// too, and `flush: 'post'` hands the first measure the laid-out tabs
+watch([activeId, compact, narrow, () => visibleRows.value.length], () => scrollActiveIntoView(), { flush: 'post' })
+// ...and the scroller's own box settles AFTER that first scroll on a load
+// (the right cluster mounts and narrows it by ~19px: the target clamped
+// to the old, shorter range and stopped short), so a resize of the
+// scroller keeps the active tab in view too — a no-op while it already is
+let scrollRo: ResizeObserver | null = null
+watch(
+  [listEl, chipsEl],
+  (nodes) => {
+    scrollRo?.disconnect()
+    if (typeof ResizeObserver === 'undefined') return
+    scrollRo = new ResizeObserver(() => scrollActiveIntoView())
+    for (const n of nodes) if (n) scrollRo.observe(n)
+  },
+  { immediate: true, flush: 'post' },
+)
+onBeforeUnmount(() => scrollRo?.disconnect())
 const activeTabRow = computed<Row | null>(() => (activeTabIndex.value >= 0 ? visibleRows.value[activeTabIndex.value] : null))
 const menuOrder = computed(() => 2 * activeTabIndex.value + 1)
 
@@ -543,9 +734,12 @@ function matches(r: Row): boolean {
 
 const moreSections = computed(() => {
   const rows = everyRow.value.filter(matches)
+  // ONE ENTRY PER BOARD (R2.2, Q4): a pinned board files under Pinned
+  // alone; the Project and Personal sections list the UNPINNED boards
+  // of each scope — a pinned personal board never lists twice
   const pinned = rows.filter((r) => r.pinned)
-  const project = rows.filter((r) => r.scope === 'project')
-  const personal = rows.filter((r) => r.scope === 'personal')
+  const project = rows.filter((r) => !r.pinned && r.scope === 'project')
+  const personal = rows.filter((r) => !r.pinned && r.scope === 'personal')
   const sections: { key: string; label: string; rows: Row[] }[] = [
     { key: 'pinned', label: 'Pinned', rows: pinned },
     { key: 'project', label: 'Project', rows: project },
@@ -684,6 +878,12 @@ defineExpose({
   openFullscreen,
   refreshMode,
   pickRefresh,
+  compactRows,
+  compactCount,
+  moreHidden,
+  moreText,
+  inZen,
+  inTv,
 })
 </script>
 
@@ -693,20 +893,23 @@ defineExpose({
          variant) + the ONE More trigger (the shell's grammar) — the
          34px underline strip and its right cluster never render at
          this tier (Edit included: D4, "Hidden" — the sheet carries
-         the honest note). E2 (fix-ux-escalations): ON A BOARD ROUTE
-         the chips yield too — the page's h1 names the board once and
-         the More trigger (its sheet carries every board, searchable)
-         IS the compact switcher, the overflow law's own limit: at
-         390 the measured strip fits ~1 chip and everything collapses
-         behind More. Other children (manage) keep their chips — no
-         h1 duplicates a board name there. -->
+         the honest note). ON A BOARD ROUTE the ACTIVE board's chip
+         leads and the others follow as far as the row fits beside
+         More (improve-dashboards-2 R2.3, amending E2's strip half);
+         other children (manage) keep their chips — no h1 duplicates a
+         board name there. -->
     <div
       v-if="compact"
       class="dchips-row"
-      :class="{ 'only-more': onBoard }"
+      :class="{ 'only-more': compact && onBoard && !compactRows.length }"
     >
+      <!-- R2.3 (DSH-2, the owner's word folded): ON A BOARD the chip strip
+           renders the ACTIVE board's chip first (aria-selected, the roving
+           stop, the default board's home glyph kept), then the others in
+           strip order as far as the row fits beside More; the rest are the
+           count. Off a board every chip renders and scrolls (E2's crumb
+           half stands; the h1 stays). -->
       <nav
-        v-if="!onBoard"
         ref="chipsEl"
         class="dchips"
         role="tablist"
@@ -715,7 +918,7 @@ defineExpose({
         :data-scroll="chipsFade"
       >
         <a
-          v-for="(t, i) in visibleRows"
+          v-for="(t, i) in compactRows"
           :key="t.id"
           :ref="collectAnchor"
           :href="tabHref(t.id)"
@@ -725,7 +928,7 @@ defineExpose({
           draggable="false"
           :aria-selected="t.id === activeId && onBoard ? 'true' : 'false'"
           :aria-label="tabAria(t)"
-          :tabindex="(onBoard && t.id === activeId) || (!activeInStrip && i === 0) ? 0 : -1"
+          :tabindex="(onBoard && t.id === activeId) || (!activeInCompact && i === 0) ? 0 : -1"
           :data-testid="`tab-${t.id}`"
           @click="onTabClick($event, t.id)"
           @keydown="onTabKeydown($event, t, i)"
@@ -747,23 +950,35 @@ defineExpose({
           />
         </a>
       </nav>
+      <!-- the More trigger: the tools' door off zen; in zen it is the
+           tablist's OVERFLOW and renders only while tabs are hidden
+           (R1.1), its count the hidden count (R2.1) -->
       <button
+        v-if="!inZen || moreHidden > 0"
         ref="sheetBtn"
         class="more-trigger tor-hit"
         type="button"
         data-testid="dashboard-more-trigger"
         :aria-expanded="sheetOpen"
         aria-haspopup="dialog"
-        :aria-label="sheetOpen ? `More ${everyRow.length}: close the dashboard tools` : `More ${everyRow.length}: open the dashboard tools (boards, auto-refresh, fullscreen)`"
+        :aria-label="sheetOpen ? `${moreText}: close the dashboard tools` : `${moreText}: open the dashboard tools (boards, auto-refresh, fullscreen)`"
         @click="sheetOpen = !sheetOpen"
       >
         <TorIcon
           name="more"
           :size="14"
         />
-        More
-        <span class="tor-nums">{{ everyRow.length }}</span>
+        {{ moreText }}
       </button>
+      <!-- the pill's corner (R1.4, the review's F1): the compact row
+           reserves it too, above 640 in zen; 0 at 640 and below (the
+           pill sits bottom right there) -->
+      <span
+        v-if="inZen"
+        class="pill-reserve"
+        :style="{ minWidth: `${pillReserve}px` }"
+        aria-hidden="true"
+      />
     </div>
 
     <!-- WIDE + NARROW: the strip (narrow: the strip scroll-fades, every
@@ -837,9 +1052,10 @@ defineExpose({
         </ul>
         <!-- the active tab's ⋯ (its context menu's trigger): OUTSIDE the
              tablist (a tablist owns tabs only), the tablist's next sibling,
-             placed right after its tab by `order` (view mode, as before) -->
+             placed right after its tab by `order` (view mode, as before).
+             ZEN reads: the ⋯ is management, out (R1.1). -->
         <button
-          v-if="activeTabRow && onBoard"
+          v-if="activeTabRow && onBoard && !inZen"
           class="dtab-menu"
           type="button"
           :style="{ order: menuOrder }"
@@ -854,12 +1070,17 @@ defineExpose({
         </button>
       </div>
 
-      <div class="right">
+      <div
+        v-if="!inZen || moreHidden > 0"
+        class="right"
+      >
         <!-- the ⟳ refresh control (§5.1): the choice rides ?refresh= so
              a cadence is a shareable link; the doc default is the
-             fallback (the label shows the EFFECTIVE mode) -->
+             fallback (the label shows the EFFECTIVE mode). ZEN reads:
+             the cadence is management, out — a wall's URL carries its
+             `refresh=`, one Esc away (R1.1). -->
         <NDropdown
-          v-if="viewing && activeBoard"
+          v-if="viewing && activeBoard && !inZen"
           trigger="click"
           placement="bottom-end"
           :options="REFRESH_CHOICES.map((c) => ({ key: c.value, label: c.label }))"
@@ -882,9 +1103,10 @@ defineExpose({
         </NDropdown>
 
         <!-- ⛶ fullscreen (§5.1): the standalone board (?nav=0), the
-             current filters riding along -->
+             current filters riding along. ZEN reads: out (R1.1; the
+             browser-level ⛶ stays on the bare bar). -->
         <button
-          v-if="viewing && activeBoard"
+          v-if="viewing && activeBoard && !inZen"
           class="ctl icon"
           type="button"
           aria-label="Open board fullscreen"
@@ -911,12 +1133,11 @@ defineExpose({
               type="button"
               data-testid="dashboard-more-trigger"
             >
-              More
+              {{ moreText }}
               <TorIcon
                 name="chevron-down"
                 :size="12"
               />
-              <span class="tor-nums">{{ everyRow.length }}</span>
             </button>
           </template>
           <div
@@ -1025,7 +1246,7 @@ defineExpose({
         </TorPopover>
 
         <button
-          v-if="viewing && activeBoard"
+          v-if="viewing && activeBoard && !inZen"
           class="primary"
           type="button"
           data-testid="dashboard-edit"
@@ -1035,6 +1256,17 @@ defineExpose({
           {{ editIsCopy ? 'Edit a copy' : 'Edit' }}
         </button>
       </div>
+
+      <!-- the pill's corner (R1.4, the review's F1): the strip row is
+           the SECOND row that reserves it (the bar's is BoardBareHeader);
+           last in the row, so the scroller stops short of it as a flex
+           sibling and no tab, trigger or verb sits under the pill -->
+      <span
+        v-if="inZen"
+        class="pill-reserve"
+        :style="{ minWidth: `${pillReserve}px` }"
+        aria-hidden="true"
+      />
     </div>
 
     <!-- the tab context menu: a popover, never a modal -->
@@ -1061,7 +1293,10 @@ defineExpose({
     <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: route-bound rides the tag line (the sheet closes through the navigation/stack, never a URL key of its own) -->
     <TorSheet v-if="compact" route-bound :open="sheetOpen" title="More" label="More dashboard tools" placement="bottom" view-state data-testid="dashboard-more-sheet" @close="sheetOpen = false">
       <div class="dsheet">
-        <template v-if="viewing && activeBoard">
+        <!-- ZEN reads (R1.1): the sheet lists boards alone — the cadence,
+             fullscreen and Edit rows stay out; changing the cadence is
+             one Esc away, the bar's live dot states the effect. -->
+        <template v-if="viewing && activeBoard && !inZen">
           <section
             class="dsheet-sec"
             aria-label="Auto-refresh"
@@ -1534,6 +1769,14 @@ a[role='tab'][aria-selected='true']::after {
 .more-trigger .tor-nums {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
+}
+/* the pill's corner (R1.4): a zero-width span that only the min-width
+ * binding sizes — flex: none so the scroller (flex: 1) stops short of
+ * the pill's box plus its right inset */
+.pill-reserve {
+  flex: none;
+  display: inline-block;
+  width: 0;
 }
 .primary {
   height: 28px;

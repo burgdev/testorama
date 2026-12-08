@@ -108,9 +108,9 @@ describe('pin 7 — the level grammar (lib/groupDims)', () => {
 })
 
 describe('the level chips (the delta’s scenarios)', () => {
-  it('ADDING A SECOND LEVEL: the chips read verdict › lifecycle, the control emits the URL grammar', async () => {
+  it('ADDING A SECOND LEVEL: the chips read Verdict › Lifecycle, the control emits the URL grammar', async () => {
     const w = await mountLevels('verdict')
-    expect(chips(w)).toEqual(['verdict'])
+    expect(chips(w)).toEqual(['Verdict'])
     expect(w.find('[aria-hidden="true"].tgl-sep').exists()).toBe(false)
     // the + picker appends
     await w.find('[data-testid="gl-add"]').trigger('click')
@@ -120,7 +120,7 @@ describe('the level chips (the delta’s scenarios)', () => {
     expect(emitted(w)).toBe('verdict,lifecycle')
     // the host writes the URL; the chips follow
     await w.setProps({ modelValue: 'verdict,lifecycle' })
-    expect(chips(w)).toEqual(['verdict', 'lifecycle'])
+    expect(chips(w)).toEqual(['Verdict', 'Lifecycle'])
     const sep = w.find('.tgl-sep')
     expect(sep.attributes('aria-hidden')).toBe('true')
     expect(sep.text()).toBe('›')
@@ -211,7 +211,7 @@ describe('the level chips (the delta’s scenarios)', () => {
   it('CLEARING IN ONE CLICK: the only level’s x empties the grammar; zero levels read "Group by: None" with no x (the anatomy’s copy law)', async () => {
     const w = await mountLevels('verdict')
     const x = w.find('[data-testid="gl-remove-0"]')
-    expect(x.attributes('aria-label')).toBe('Remove level verdict')
+    expect(x.attributes('aria-label')).toBe('Remove level Verdict')
     await x.trigger('click')
     expect(emitted(w)).toBe('')
     await w.setProps({ modelValue: '' })
@@ -236,7 +236,7 @@ describe('the level chips (the delta’s scenarios)', () => {
     expect(trigger.text()).toBe('Group by:None')
     expect(trigger.attributes('aria-label')).toBe('Group by: None')
     await picker.setProps({ modelValue: 'verdict' })
-    expect(trigger.attributes('aria-label')).toBe('Group by: verdict')
+    expect(trigger.attributes('aria-label')).toBe('Group by: Verdict')
     // the compact tier drops the filler; the name keeps the law
     await picker.setProps({ modelValue: '', compact: true })
     expect(trigger.text()).toBe('Group by:')
@@ -244,7 +244,7 @@ describe('the level chips (the delta’s scenarios)', () => {
     picker.unmount()
     // the level control: set, its name walks the levels
     const w = await mountLevels('verdict,external_ref')
-    expect(w.find('[data-testid="gl"]').attributes('aria-label')).toBe('Group by: verdict › run ref')
+    expect(w.find('[data-testid="gl"]').attributes('aria-label')).toBe('Group by: Verdict › Run ref')
     w.unmount()
   })
 
@@ -278,7 +278,7 @@ describe('the code review’s round 1 (F10, F11, F16)', () => {
   it('F11 — a repeated level in the URL renders ONE chip (its first occurrence)', async () => {
     expect(parseLevels('verdict,verdict,env.os,')).toEqual(['verdict', 'env.os'])
     const w = await mountLevels('verdict,verdict')
-    expect(chips(w)).toEqual(['verdict'])
+    expect(chips(w)).toEqual(['Verdict'])
     w.unmount()
   })
 
@@ -351,7 +351,7 @@ describe('the re-check’s round 2 (N1, N4)', () => {
     expect(emitted(w)).toBe('verdict,os,external_ref')
     // the host writes the URL; three chips follow, never four
     await w.setProps({ modelValue: 'verdict,os,external_ref' })
-    expect(chips(w)).toEqual(['verdict', 'os', 'run ref'])
+    expect(chips(w)).toEqual(['Verdict', 'os', 'Run ref'])
     expect(w.find('[data-testid="gl-add"]').attributes('aria-label')).toBe('Grouping gallery')
     w.unmount()
   })
@@ -393,13 +393,13 @@ describe('the UI review’s round 1 (F6): the chips stay readable at the compact
     const add = w.find('[data-testid="gl-add"]')
     expect(add.attributes('aria-label')).toBe('Add a grouping level')
     expect(add.find('.tgl-addword').exists()).toBe(false)
-    expect(chips(w)).toEqual(['verdict', 'run ref'])
+    expect(chips(w)).toEqual(['Verdict', 'Run ref'])
     w.unmount()
     // three levels: the door is the gallery's, its word dropped the same
     const three = await mountLevels('verdict,external_ref,build.name', { compact: true })
     expect(three.find('[data-testid="gl-add"]').attributes('aria-label')).toBe('Grouping gallery')
     expect(three.find('[data-testid="gl-add"] .tgl-addword').exists()).toBe(false)
-    expect(chips(three)).toEqual(['verdict', 'run ref', 'build.name']) // no registries in this harness: the key reads raw
+    expect(chips(three)).toEqual(['Verdict', 'Run ref', 'build.name']) // no registries in this harness: the key reads raw
     three.unmount()
     const w2 = w
     // the builder's narrow settings column: three whole chips, the row wraps rather than crush

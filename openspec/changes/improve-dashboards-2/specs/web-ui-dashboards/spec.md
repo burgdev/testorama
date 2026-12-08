@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Quick access is a tab strip
-The quick-access set SHALL render as tabs (router-driven anchors with real hrefs) under a `role=tablist` contract: `aria-selected` on the active board only, a roving tabindex, arrow keys moving focus and Enter opening; Alt+ArrowLeft/Right and pointer drag SHALL reorder and persist to the caller's tab list. The default board SHALL carry a muted home glyph and lead; personal boards SHALL carry a muted person glyph (a glyph, never a hue). The active tab SHALL use the nav-active text color, weight 600, and a 2px FULL underline in the intent color (never a side stripe). Tabs beyond the measured width SHALL collapse into a More popover (always present at the wide tier) with a search input, Pinned/Project/Personal sections (name, widget count, pin toggle), and a footer of + New dashboard and Manage dashboards. The More trigger's count SHALL be the number of tabs NOT rendered in the strip: zero or none renders no count and the trigger reads "More" alone; at the narrow tier, where every tab scrolls into view, it SHALL carry no count. Every board SHALL appear ONCE in the popover and in the compact sheet: a pinned board under Pinned alone, an unpinned board under its scope's section.
+The quick-access set SHALL render as tabs (router-driven anchors with real hrefs) under a `role=tablist` contract: `aria-selected` on the active board only, a roving tabindex, arrow keys moving focus and Enter opening; Alt+ArrowLeft/Right and pointer drag SHALL reorder and persist to the caller's tab list. The default board SHALL carry a muted home glyph and lead; personal boards SHALL carry a muted person glyph (a glyph, never a hue). The active tab SHALL use the nav-active text color, weight 600, and a 2px FULL underline in the intent color (never a side stripe). Tabs beyond the measured width SHALL collapse into a More popover (always present at the wide tier) with a search input, Pinned/Project/Personal sections (name, widget count, pin toggle), and a footer of + New dashboard and Manage dashboards. The More trigger's count SHALL be the number of tabs NOT rendered in the strip: zero or none renders no count and the trigger reads "More" alone; at the narrow tier, where every tab scrolls into view, it SHALL carry no count. The active board's tab SHALL always render in the strip: when its board lies behind the measured prefix, the prefix SHALL yield until the active tab and its ⋯ lie whole inside the scroller (both budgeted beside the More trigger's reserve), and the strip SHALL re-measure when the active board changes. Every board SHALL appear ONCE in the popover and in the compact sheet: a pinned board under Pinned alone, an unpinned board under its scope's section.
 
 The tablist SHALL own tabs and nothing else. At the wide and narrow tiers the strip row (the element the suites know as `dashboard-tabs`) SHALL carry no role; the tablist SHALL be a list element carrying the strip's name and the explicit `role=tablist` whose entries are presentational wrappers holding exactly one tab each; the scroller (the measured prefix's container, the narrow scroll-fade's scroller) SHALL NOT be a list element and SHALL NOT carry a role; the right cluster (refresh cadence, fullscreen, the More trigger, Edit) SHALL be a sibling of the scroller, outside the tablist. The active tab's ⋯ (its context menu's trigger) SHALL render outside the tablist, as the tablist's sibling, positioned after the active tab by the flex order (its box unchanged: 1 px after the active tab), so that every tab's nearest role ancestor is the tablist and no control but a tab lies under it. The active tab's underline SHALL span the tab alone (it ends at the tab's right edge; the ⋯ is a separate control). At the compact tier ON A BOARD ROUTE the chip strip SHALL render the active board's chip first (`aria-selected`, the roving tabindex's stop, its marks kept), then the other tabs in strip order as far as the row fits beside the More trigger, the rest behind More and counted; off a board route every chip renders and scrolls. The chip strip (a `role=tablist` whose children are tabs) and its More trigger (a sibling of the tablist) SHALL keep their shape. The compact More trigger's accessible name SHALL contain its visible text ("More", and the count when one renders) both closed and open. An axe scan of the strip SHALL report zero serious or critical violations at the wide, narrow and compact tiers on a board route.
 
@@ -27,6 +27,18 @@ The tablist SHALL own tabs and nothing else. At the wide and narrow tiers the st
 - **WHEN** a project has five boards and the wide strip fits three of them
 - **THEN** the trigger reads "More 2"; when every tab fits, or at the narrow tier, it reads "More" with no count, and its accessible name follows its visible text
 
+#### Scenario: The active tab behind More is budgeted
+- **WHEN** six boards render at 1024px, 1150px and 1280px with the active board the last in strip order or the one before it, with short names and again with long ones
+- **THEN** the active tab and its ⋯ lie whole inside the scroller at every width, the scroller clips nothing, and the trigger reads "More N" with N the boards not rendered (or "More" alone when every tab fits); a pick from the popover re-measures the strip for the new active tab
+
+#### Scenario: The ⋯ is budgeted wherever the active tab sits
+- **WHEN** the active board is the prefix's last member on a wide strip that fits it (seven short names at 1150px, seven long names at 1440px)
+- **THEN** the active tab and its ⋯ lie whole inside the scroller, the ⋯'s right edge answers `elementFromPoint` with the ⋯ itself, and the trigger reads the hidden count
+
+#### Scenario: The active tab on a direct load at the narrow tier
+- **WHEN** a viewer lands on the last of six long-named boards at 900px, 820px or 700px by a direct load, a reload or an in-app entry
+- **THEN** the scroller rests with the active tab whole inside it
+
 #### Scenario: One entry per board
 - **WHEN** the active board is pinned and personal and the viewer opens More
 - **THEN** the board appears under Pinned alone; the Personal section lists only the unpinned personal boards
@@ -34,6 +46,10 @@ The tablist SHALL own tabs and nothing else. At the wide and narrow tiers the st
 #### Scenario: The active chip at 390
 - **WHEN** a board of a three-board project renders at the compact tier and the row fits one chip beside More
 - **THEN** that chip is the active board's (`aria-selected="true"`, the tab order's stop), the trigger reads "More 2", and the sheet still lists every board (the active one marked) with its pin toggle and the active board's verbs; an axe scan of the strip at 390 reports zero serious or critical violations
+
+#### Scenario: The compact More trigger's name holds its visible text
+- **WHEN** the compact tier renders the More trigger on a board with chips behind it, and again with none
+- **THEN** its accessible name contains its visible text — "More N" with N the hidden chips, closed ("open the dashboard tools") and open ("close the dashboard tools"), and "More" alone when none hide — and an axe scan of the strip at 390 reports zero serious or critical violations
 
 #### Scenario: The gate is clean on the board
 - **WHEN** the a11y gate scans a board at 1440 light
@@ -68,6 +84,10 @@ The widget `⋯` menu SHALL offer **View larger** (view mode; never in TV mode o
 #### Scenario: The widget page names its widget once and offers its way back
 - **WHEN** a viewer opens the standalone widget page as a tab of its own
 - **THEN** one title prints (the bar's), and the bar starts with a link to the board at `?focus=<wid>`
+
+#### Scenario: The way back reaches the coarse floor
+- **WHEN** the page renders at 390px under a coarse pointer
+- **THEN** the link's hit area sweeps 44px tall from `elementFromPoint` (the title bar grows to host the band), and a tap below the link's text returns to the board; under a fine pointer the bar keeps its height
 
 #### Scenario: An embed carries no way back
 - **WHEN** the same page renders inside a same-origin iframe

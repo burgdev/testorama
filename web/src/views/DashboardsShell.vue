@@ -25,12 +25,23 @@
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import DashboardTabs from '@/components/dashboards/DashboardTabs.vue'
+import { chromeOf } from '@/lib/chromeFlags'
 import { useDashboardsStore, lastViewedKey, lastDashboardKey } from '@/stores/dashboards'
 
 const route = useRoute()
 const store = useDashboardsStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
+
+/** TV DROPS THE STRIP (improve-dashboards-2 R1.2, Q6 RULED "yes"):
+ *  under `zen=1&tv=1` nobody switches boards on a wall, and the fixed
+ *  bar covered the strip — the shell renders no DashboardTabs. `tv` is
+ *  the board's own state (zen never carries it in or out); the view's
+ *  44px runtime inset stays (the bar's). */
+const tv = computed(() => {
+  const chrome = chromeOf(route)
+  return chrome.zen && route.query.tv === '1'
+})
 
 // the slice loads through the store (the ONE data home now; the
 // scattered api() calls in the old views are gone)
@@ -70,8 +81,12 @@ watch(
   <section class="dash-shell">
     <!-- the tab strip stays MOUNTED and visible on every child (S6b:
          §7.6's "tab strips stay" — zen hides the APP chrome through
-         .shell.is-zen, the surface's own strip survives it) -->
-    <DashboardTabs :project="project" />
+         .shell.is-zen, the surface's own strip survives it) — a TV
+         wall excepted: no strip under zen=1&tv=1 (R1.2) -->
+    <DashboardTabs
+      v-if="!tv"
+      :project="project"
+    />
     <div class="board-area">
       <router-view v-slot="{ Component, route: r }">
         <Transition

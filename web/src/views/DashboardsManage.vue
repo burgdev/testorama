@@ -22,6 +22,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NDropdown } from 'naive-ui'
+import TorIcon from '@/components/ui/TorIcon.vue'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -389,7 +390,12 @@ function rowMeta(d: Dashboard): string[] {
             :title="`${t.description}: creates your personal copy`"
             @click="createFromTemplate(t)"
           >
-            + {{ creating === t.key ? 'creating…' : t.name }}
+            <!-- the registered plus glyph (R7.3): never a text "+" -->
+            <TorIcon
+              name="plus"
+              :size="12"
+            />
+            {{ creating === t.key ? 'creating…' : t.name }}
           </button>
         </div>
       </section>
@@ -402,7 +408,9 @@ function rowMeta(d: Dashboard): string[] {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-4);
-  max-width: 920px;
+  /* the 920px column cap is GONE (R7.3, DSH-8): Manage spans the page
+   * — the header's primary action sits at the page's right edge,
+   * under the strip's */
 }
 /* the header owns the space below it (TorPageHeader: --tor-space-4); the
    page's gap starts with the first group */
@@ -428,9 +436,13 @@ function rowMeta(d: Dashboard): string[] {
 }
 /* the picker spans the state's content width (the column centers its
    items, which would shrink the grid to its own content: two columns at
-   1440 instead of three, the opus UI review of record's item 4) */
+   1440 instead of three, the opus UI review of record's item 4). THE
+   FRAME (R7.3): the root's cap is gone, so the empty picker carries
+   the measured 920px frame itself — three across at 1440, the landing's
+   .empty cap's twin */
 .empty-picker {
   width: 100%;
+  max-width: 920px;
 }
 .tpl-row {
   display: flex;

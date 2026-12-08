@@ -31,6 +31,7 @@ on Allure-owned report surfaces (the embedded viewer owns its own).
 | `label` | `string` | required | the panel's accessible name |
 | `width` | `number` | — | fixed panel width, clamped `min(W, 100vw - 16px)` (cards pass 340) |
 | `disabled` | `boolean` | `false` | the trigger does nothing |
+| `shiftIntoView` | `boolean` | `false` | the CARD reads its own box on the FIRST frame it is placed (before that frame paints: the card never paints un-shifted) and takes an inline `translate` that brings both side edges inside the viewport with an 8px gutter (Naive flips vertically alone; a wide card at a right-hand trigger runs past the edge at 390); the translate holds through the exit fade and drops only at the unmount. The host passes the prop, never reaches for the card element |
 
 The trigger slot receives `{ props, open, pin }` — `v-bind="props"`
 wires the identity, `aria-expanded`/`aria-haspopup`/`aria-controls` AND

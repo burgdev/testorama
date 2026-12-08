@@ -178,6 +178,21 @@ adds files and edits no shared one.
   the compact tier keeps its None chip and drops the add button's word
   alone. Defects passes Status, Category, Test case at three levels;
   Cases passes Test case: Package at one.
+  THE DIMENSION NAMES READ IN SENTENCE CASE (improve-dashboards-2
+  R6.1): `dimLabel` answers "Verdict", "Lifecycle", "Run ref"; a
+  registry's display name stays its own. THE PICKER OPENS UNDER ITS
+  TRIGGER (R6.3): `placement="bottom-start"`, flipping at the
+  viewport's edge — never over the sidebar. A PICKER ROW SAYS A THING
+  ONCE (R6.2): the name, then the key in mono ONLY for a registry field
+  (a property path a viewer may type: `env.os`), then the kind; a
+  built-in's key column goes ("Verdict", never "verdict verdict"). A
+  VERDICT LEVEL'S VALUE PRINTS THROUGH THE STATUS ANATOMY (R6.4):
+  `groupValueStatus(levelKey, value)` answers the palette word for a
+  `verdict` level's value, and a surface that renders the value in DOM
+  (the table form's key cell, the Test runs list's group head) prints
+  the dot and the lowercase word through `TorStatusLabel`, never the
+  mono key; the compact table's key carries its parent levels as a
+  second, muted line when the value repeats (R6.5).
 - **The no value group head** (add-no-value-groups;
   `runs/TestRunGroupedList.vue`): the head of the group on the reserved
   key (the empty string) reads "no value" in `--color-text-muted` at the
@@ -195,9 +210,13 @@ adds files and edits no shared one.
   <form>") opens a `TorPopover`
   `kind="menu"` of the family's forms as text rows (`menuitemradio`,
   the current one checked, roving focus); a pick autosaves the
-  `chart_forms` preference at once and the widget morphs. The trigger
-  and the menu share one reveal (hover and focus-within from 1024, always
-  visible below). No icon per form. A widget whose form differs from its
+  `chart_forms` preference at once and the widget morphs. THE TRIGGER
+  IS VISIBLE AT REST AT EVERY TIER (improve-dashboards-2 R3.1, Q3), its
+  `title` equal to its label; the `...` menu keeps its own reveal (hover
+  and focus-within from 1024, always visible below). The title row's
+  marks take their own row under 480 px of tile inline size (R3.2: the
+  tile is a named container, `widget-tile`; at 480 and up the marks sit
+  inline). No icon per form. A widget whose form differs from its
   document's wears the muted mark "your view: <form>".
 
 ## The plugin state chips (the detection policy)

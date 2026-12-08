@@ -72,6 +72,10 @@ no surface and no rule.
   mount, task 1.3).
 - **Do**: put the Group by control in `quick`, reading "Group by: Flat"
   or "Group by: By package" (design 5); never in the pane head.
+- **Do**: open the grouping picker UNDER ITS TRIGGER
+  (`placement="bottom-start"`, improve-dashboards-2 R6.3) — its start
+  edge at the trigger's, flipping at the viewport's edge; never over
+  the sidebar.
 - **Don't**: render a second filter in the bar, or a `TorFilter`
   outside one (the shell's top bar is no exception: P removes it).
 - **Don't**: write the rows' heights by hand: the search row is the

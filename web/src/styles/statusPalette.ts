@@ -79,23 +79,66 @@ export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
 }
 
 /**
- * THE CHART-STATUS RULING (the owner, 2026-11-22 — "In the light theme
+ * THE CHART-STATUS FILLS, SCHEME-KEYED AND PROVEN (improve-dashboards-2
+ * design 4, Q5; the owner's ruling of 2026-11-22 — "In the light theme
  * the color of the echart donut and bars for status is wrong (mainly
- * passed) … Use for both the one we have in the dark theme"): the CHART
- * MARKS — the status donut, the status count bars, every status series
- * in a chart — paint the DARK entries in BOTH schemes. ONE fixed
- * chart-status palette, never scheme-keyed: the light entries above
- * are the AA TEXT steps (fix-status-contrast M1 — tuned as chip/row
- * ink, not as marks) and read wrong painted on canvas, while the dark
- * entries are the raw palette values that hold as marks on light
- * surfaces too. Chart code reads THIS map (dashboardCharts' statusColor,
- * StatusDonut) — never STATUS_PALETTE; the per-scheme text/fill grammar
- * elsewhere (chips, rows, the AA-tuned tokens) is untouched and
- * STATUS_PALETTE stays the two-scheme seam for TEXT consumers only
- * (App.vue's Naive themeOverrides feed). Pinned scheme-invariant by
- * web/tests/statusContrast.spec.ts (every entry === the dark binding).
+ * passed) … Use for both the one we have in the dark theme" — RE-OPENED):
+ * the CHART MARKS — the status donut, the status count bars, every
+ * status series in a chart — paint ONE map per SCHEME, each tuned as a
+ * mark on its own card (--color-bg-primary: #f6f8f8 light, #141b1b
+ * dark). The one fixed map painted the dark entries in both schemes, and
+ * they could not be told apart: failed #ffaca5 against broken #e68a80
+ * measured 1.41:1 and 11 L*; on the dark card passed outshone failed
+ * (12.77:1 against 9.73), a pastel mass.
+ *
+ * Light                              L*   on the card     Dark                                 L*   on the card
+ * failed  #b50f21 red-day-darken-5   38   6.45:1          failed  #ffaca5 red-night-base       78   9.73:1
+ * broken  #e68a80 the brand salmon   67   2.37:1          broken  #ad5b55 the brand's salmon     48   3.66:1
+ * passed  #8ef2a0 the owner's call   88   1.28:1          passed  #31bd58 green-night-darken-4   68   7.11:1
+ * skipped #c3cbd4                    81   1.54:1          skipped #677281 gray-neutral-500      48   3.58:1
+ * unknown #efbcff                    83   1.48:1          unknown #b367d2 purple-night-darken-4  56   4.81:1
+ *
+ * Light keeps the owner's 2026-11-22 values for four of five statuses
+ * (L-D); only failed deepens, from the night pink to the dialect's own
+ * deep red. Dark is re-stepped: broken between the brand's #c25450 and
+ * #8f4a44, passed and skipped at Allure's own dark chart steps.
+ *
+ * THE FOUR LAWS, pinned per scheme by web/tests/statusPaletteContrast.spec.ts:
+ *  L-A  failed against broken: at least 2.5:1 and 25 L* apart (light 2.72
+ *       and 28.6; dark 2.66 and 29.9). The 3:1 non-text floor needs a
+ *       near-black crimson in light and a brick at the dark card's own
+ *       floor: a dead segment, not a read one. Lightness is the channel
+ *       every colour-vision deficiency keeps.
+ *  L-B  worst-first: failed's contrast on its card is the highest of the
+ *       five (light 6.45; dark 9.73).
+ *  L-C  the dark silhouette: every dark fill at least 3:1 on the card.
+ *  L-D  the owner's light call kept: broken, passed, skipped and unknown
+ *       equal the 2026-11-22 values by hex.
+ *
+ * Chart code reads THIS map through the scheme the chart renders in
+ * (dashboardCharts' statusColor) — never STATUS_PALETTE, the two-scheme
+ * seam for TEXT consumers (App.vue's Naive themeOverrides feed) and the
+ * badge grammar: untouched here. The CSS -chart-fill tokens (the report's
+ * donut) do not mirror this map yet (design 13).
  */
-export const CHART_STATUS_PALETTE: StatusPalette = { ...STATUS_PALETTE.dark }
+export const CHART_STATUS_PALETTE: Record<Scheme, StatusPalette> = {
+  light: {
+    failed: '#b50f21',
+    broken: '#e68a80',
+    passed: '#8ef2a0',
+    skipped: '#c3cbd4',
+    unknown: '#efbcff',
+    unstable: '#f59e0b',
+  },
+  dark: {
+    failed: '#ffaca5',
+    broken: '#ad5b55',
+    passed: '#31bd58',
+    skipped: '#677281',
+    unknown: '#b367d2',
+    unstable: '#f59e0b',
+  },
+}
 
 /**
  * THE CATEGORICAL CHART RAMP (DESIGN.md "Charts: categorical ramp 1-8 =

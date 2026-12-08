@@ -345,8 +345,10 @@ describe('one menu, in the strip, at COMPACT too (the opus UI review of record, 
       p.endsWith('/dashboards') && o?.method === 'POST' ? Promise.resolve({ data: board('c1', 'personal', W2, 'Health (copy)') }) : impl(p, o),
     )
     const { w, router } = await boot('/projects/demo/dashboards/p1')
-    // the strip renders no tabs on a board route at this tier: the sheet is the only door
-    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(false)
+    // R2.3 (DSH-2): the active chip leads at this tier now — the sheet
+    // stays the verbs' door (the chip strip carries no verbs)
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
+    expect(w.find('[role="tab"]').attributes('aria-selected')).toBe('true')
     const dialog = await openSheet(w)
     expect(dialog).toBeTruthy()
     const copy = dialog?.querySelector('[data-testid="sheet-copy"]')

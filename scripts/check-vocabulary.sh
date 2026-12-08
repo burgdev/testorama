@@ -53,6 +53,11 @@ ALLOW=(
   'web/tests/journey/nav-geometry-capture.mjs|chromium.launch|Playwright API call — the nav evidence capture (the parity-capture class)'
   'web/tests/journey/meta-tab-capture.mjs|chromium.launch|Playwright API call — the meta-tab evidence capture (the parity-capture class)'
   'web/tests/visual/capture-focus.mjs|chromium.launch|Playwright API call — the S1b focus evidence capture (add-design-system task 1b.9; the parity-capture class)'
+  'web/tests/visual/capture-idb2-sheets.mjs|chromium.launch|Playwright API call — the improve-dashboards-2 design-11 evidence capture (task 6.2; the parity-capture class)',
+  'web/tests/visual/capture-idb2-fix3.mjs|chromium.launch|Playwright API call — the improve-dashboards-2 fix round 3 evidence capture (the F1, F4 and zen seven-board sheets of the final code review; the parity-capture class)',
+  'web/tests/visual/capture-idb2-fix4.mjs|chromium.launch|Playwright API call — the improve-dashboards-2 fix round 4 evidence capture (the O3-B, F-OP-2, F-OP-3 and F-OP-4 sheets of the opus UI review; the parity-capture class)',
+  'web/tests/visual/capture-idb2-fix5.mjs|chromium.launch|Playwright API call — the improve-dashboards-2 fix round 5 evidence capture (the F-SPOT-1 and F-SPOT-2 sheets of the round-4 spot check: the status route under three levels, the two-ring donut; the parity-capture class)',
+  'web/tests/visual/capture-idb2-fix6.mjs|chromium.launch|Playwright API call — the improve-dashboards-2 fix round 6 evidence capture (the previous lane’s R-1: the no value mute at any depth of three levels, in every form that mutes; the parity-capture class)',
   'web/scripts/evidence-zai.mjs|chromium.launch|Playwright API call — the fix-report-overview visual evidence builder (landed f9738d79 without an entry — the retro round adds it; the parity-capture class)'
   'web/scripts/evidence-zai-timing.mjs|chromium.launch|Playwright API call — the fix-report-overview reload-timing proof (landed f9738d79 without an entry — the retro round adds it; the parity-capture class)'
   'web/tests/journey/prefs-after-capture.mjs|chromium.launch|Playwright API call — the preferences journey evidence capture (landed 01082288 without an entry — PRE-EXISTING failing flagged by the fix-report-overview retro lane; the parity-capture class)'

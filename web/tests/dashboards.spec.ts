@@ -117,11 +117,10 @@ describe('dashboardCharts — the option builders', () => {
     // l2's flaky point is NOT its stack's top — a plain number, no radius
     expect(typeof flaky.data[1] === 'number').toBe(true)
     // jsdom defaults to the light scheme (pinned deterministic here):
-    // THE CHART-STATUS RULING (2026-11-22) — chart marks paint the DARK
-    // entries in BOTH schemes, so flaky/unstable takes the FIXED chart
-    // amber #f59e0b even under light, NOT the light AA text step
-    // #a04a06 (brand.css --tor-status-unstable-text) and NOT
-    // statusColor('broken') (#a23b38)
+    // the chart fills are scheme-keyed since improve-dashboards-2 (design
+    // 4), and unstable is the ONE entry the two schemes share: the chart
+    // amber #f59e0b even under light, NOT the light AA text step #a04a06
+    // (brand.css --tor-status-unstable-text) and NOT the scheme's broken
     expect(flaky.itemStyle.color).toBe('#f59e0b')
     expect(flaky.itemStyle.color).not.toBe('#a04a06')
     expect(flaky.itemStyle.color).not.toBe('#a23b38')

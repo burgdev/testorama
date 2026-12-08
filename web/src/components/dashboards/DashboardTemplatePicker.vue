@@ -9,6 +9,7 @@
  * auto-pinned by the store's create flow.
  */
 import type { DashboardTemplate } from '@/api/types'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 defineProps<{ templates: DashboardTemplate[]; creating: string }>()
 defineEmits<{ create: [t: DashboardTemplate] }>()
@@ -30,7 +31,17 @@ defineEmits<{ create: [t: DashboardTemplate] }>()
     >
       <span class="tpl-name">{{ t.name }}</span>
       <span class="tpl-desc">{{ t.description }}</span>
-      <span class="tpl-cta">{{ creating === t.key ? 'creating…' : `+ ${t.doc.widgets.length} widgets` }}</span>
+      <span class="tpl-cta">
+        <template v-if="creating === t.key">creating…</template>
+        <template v-else>
+          <!-- the registered plus glyph (R7.3): never a text "+" -->
+          <TorIcon
+            name="plus"
+            :size="12"
+          />
+          {{ t.doc.widgets.length }} widgets
+        </template>
+      </span>
     </button>
   </div>
 </template>
@@ -74,6 +85,9 @@ defineEmits<{ create: [t: DashboardTemplate] }>()
   line-height: var(--tor-lh-body);
 }
 .tpl-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: var(--tor-text-xs);
   color: var(--color-intent-primary-text);
 }

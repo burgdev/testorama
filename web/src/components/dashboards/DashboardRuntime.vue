@@ -28,6 +28,11 @@
  * header marks name every grouping level ("grouped by verdict › run
  * ref") and, when the viewer's stored form differs from the document's,
  * "your view: <form>" — the same muted mark slot as the opt-outs.
+ *
+ * THE SOLO SURFACE (improve-dashboards-2 R7.2): `solo` reaches the
+ * renderer, whose own title yields there — the widget page's title bar
+ * names the widget once. The in-place focus surface keeps both (its
+ * bar's title and the card's row, which carries the marks).
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchWidgetData, type WidgetFetchRequest } from '@/lib/dashboardCharts'
@@ -302,6 +307,7 @@ const gridStyle = computed(() => {
           :dashboard-id="dashboardId"
           :level-labels="boardGroupLabels"
           :run-links="!tv"
+          :solo="!!props.solo"
           :class="{ stale: isStale(singleWidget) }"
         />
       </div>

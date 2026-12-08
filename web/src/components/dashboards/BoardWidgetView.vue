@@ -14,14 +14,18 @@
  * as the viewer (§5.3).
  */
 import { computed, onScopeDispose, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { selectionFromQuery, type FilterSelection } from '@/lib/dashboardFilters'
 import { effectiveRefreshMode, useBoardAutoRefresh } from './boardRefresh'
+import { useSpaceNav } from '@/lib/spaceNav'
 import { useTheme, type ThemeMode } from '@/composables/useTheme'
 import DashboardRuntime from './DashboardRuntime.vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
 
 const route = useRoute()
+const router = useRouter()
+const { projectParams } = useSpaceNav()
 const store = useDashboardsStore()
 const theme = useTheme()
 
@@ -54,6 +58,27 @@ const selection = computed<FilterSelection>(() =>
 const refreshMode = computed(() =>
   effectiveRefreshMode(route.query.refresh, dashboard.value?.doc?.refresh),
 )
+
+// ── THE WAY BACK (improve-dashboards-2 R7.2, DSH-7): when the page is
+// the TOP document (never inside an iframe), the bar's start carries
+// "‹ <board name>", a link to the board carrying this page's own
+// filter params and `focus=<wid>` — the larger view, the widget in
+// place. `title` and `theme` are THIS surface's keys, never carried.
+const isTop = typeof window !== 'undefined' && window.self === window.top
+const backLabel = computed(() => dashboard.value?.doc?.name ?? dashboard.value?.name ?? '')
+const backHref = computed(() => {
+  if (!dashboard.value) return ''
+  const q: Record<string, unknown> = { focus: wid.value }
+  for (const [k, v] of Object.entries(route.query)) {
+    if (k === 'title' || k === 'theme') continue
+    q[k] = v
+  }
+  return router.resolve({
+    name: 'board',
+    params: { ...projectParams(project.value), dashboardId: dashboardId.value },
+    query: q as Record<string, string>,
+  }).href
+})
 useBoardAutoRefresh({
   project: () => project.value,
   mode: () => refreshMode.value,
@@ -89,7 +114,24 @@ onScopeDispose(() => theme.set(prevMode))
       v-if="showTitle && widget"
       class="bw-title"
     >
-      {{ widget.title || dashboard?.doc?.name || dashboard?.name || 'Widget' }}
+      <!-- the way back (R7.2): top-level only — an iframe never shows it -->
+      <RouterLink
+        v-if="isTop && backHref"
+        class="bw-back tor-ring-inset tor-hit"
+        :to="backHref"
+        :title="`Open the board ${backLabel} with this widget in place`"
+        data-testid="board-widget-back"
+      >
+        <TorIcon
+          name="chevron-left"
+          :size="12"
+        />
+        {{ backLabel }}
+      </RouterLink>
+      <span
+        class="bw-name"
+        :title="widget.title || dashboard?.doc?.name || dashboard?.name || 'Widget'"
+      >{{ widget.title || dashboard?.doc?.name || dashboard?.name || 'Widget' }}</span>
     </header>
 
     <p
@@ -139,6 +181,7 @@ onScopeDispose(() => theme.set(prevMode))
   flex: none;
   display: flex;
   align-items: center;
+  gap: var(--tor-space-2);
   height: 36px;
   padding: 0 var(--tor-space-4);
   border-bottom: 1px solid var(--color-border-subtle);
@@ -146,6 +189,42 @@ onScopeDispose(() => theme.set(prevMode))
   font-weight: 600;
   color: var(--color-text-secondary);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the way back (R7.2): the board's name, muted until hover like the
+ * list's secondary links; the chevron marks the direction */
+.bw-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 24px;
+  padding: 0 var(--tor-space-1);
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+  font-weight: 400;
+  text-decoration: none;
+}
+.bw-back:hover {
+  color: var(--color-text-primary);
+  background: var(--color-control-bg-hover);
+}
+@media (pointer: coarse) {
+  /* the way back wears .tor-hit (the 44px coarse floor, F-OP-2): the bar
+   * that carries it grows to host the band — a 24px link and its 10px
+   * inset either side — where this header's overflow (the name's
+   * ellipsis) clipped the band to 35px while the computed style still
+   * read 44 (the base.css .tor-ask precedent). 44 and the 1px border:
+   * the box is border-box. A framed page shows no link and keeps its
+   * 36px bar. */
+  .bw-title:has(.bw-back) {
+    height: 45px;
+  }
+}
+.bw-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

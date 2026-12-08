@@ -292,22 +292,123 @@ describe('Alt+Arrow reorder + drag order persist to the user tabs', () => {
 })
 
 describe('the More popover (§2.2)', () => {
-  it('the trigger shows the TOTAL board count', async () => {
+  it('R2.1: the trigger reads the HIDDEN count, or none — nothing hidden at jsdom reads "More"; a faked one-slot strip reads "More 2"', async () => {
     const w = await mountTabs()
-    expect(w.find('[data-testid="dashboard-more-trigger"]').text()).toContain('3')
+    expect(w.find('[data-testid="dashboard-more-trigger"]').text()).toBe('More')
     w.unmount()
+    // fake the strip's layout: one 100px tab fits beside the reserved cluster
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(260)
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tab') return 100
+      if (this.classList.contains('more-trigger')) return 40
+      return 90
+    })
+    try {
+      const w2 = await mountTabs()
+      const hidden = (w2.vm as unknown as { moreHidden: number }).moreHidden
+      expect(hidden).toBe(2) // three boards, one shown (the active leads the prefix)
+      expect(w2.find('[data-testid="dashboard-more-trigger"]').text()).toBe(`More ${hidden}`)
+      w2.unmount()
+    } finally {
+      cw.mockRestore()
+      ow.mockRestore()
+    }
   })
 
-  it('sections: Pinned / Project / Personal, every board listed with a pin toggle', async () => {
+  it('the More trigger is reserved ONCE (fix round 2, the re-check\u2019s I2): it rides inside `.right`, whose width carries it — 345px strip (the active tab\u2019s \u22ef reserved, F-OP-4: 25 more than the bare 320), 100px tabs, a 90px right cluster fit TWO tabs (the double reserve fit one)', async () => {
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(345)
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tab') return 100
+      if (this.classList.contains('more-trigger')) return 40
+      return 90
+    })
+    try {
+      const w = await mountTabs()
+      expect((w.vm as unknown as { moreHidden: number }).moreHidden).toBe(1) // three boards, two shown
+      w.unmount()
+    } finally {
+      cw.mockRestore()
+      ow.mockRestore()
+    }
+  })
+
+  it('the ACTIVE tab beyond the prefix is BUDGETED (fix round 3, the final review\u2019s F1): a 460px strip, 100px tabs, a 90px right cluster fit three of four — with the active board the fourth, the prefix yields to its appended tab and its \u22ef and the trigger reads "More 1" (the unbudgeted prefix showed all four and read "More" while the active tab hung past the scroller)', async () => {
+    // the row's real width: the prefix (104 a tab, gap included) + the
+    // appended tab (4 + 100) + its \u22ef (4 + 24 - 3 = MENU_W). Room 460 -
+    // 90 - 8 = 362: three tabs fill 312 and the active pair needs 129 more
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(460)
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tab') return 100
+      if (this.classList.contains('more-trigger')) return 40
+      return 90
+    })
+    try {
+      routeState.params = { project: 'demo', dashboardId: 'me2' }
+      const { useDashboardsStore: useStore } = await import('@/stores/dashboards')
+      const store = useStore()
+      store.projects.demo = {
+        ...store.projects.demo,
+        list: [...BOARDS, board('me2', 'personal', 1, 'Load')],
+      }
+      store.prefsPlane = 'server'
+      store.prefsLoaded = true
+      await signIn(false)
+      const w = mount(DashboardTabs, { props: { project: 'demo' }, attachTo: document.body })
+      await flushPromises()
+      await flushPromises()
+      // the prefix is TWO (208 + the active pair 129 = 337 inside the 362 room), the active tab appended
+      const tabs = w.findAll('[role="tab"]')
+      expect(tabs.map((t) => t.text())).toEqual(['Health', 'Mobile', 'Load'])
+      expect(tabs[2]!.attributes('aria-selected')).toBe('true')
+      expect(tabs[2]!.attributes('data-testid')).toBe('tab-me2')
+      // the \u22ef rides right after the appended tab, inside the scroller
+      const menu = w.get('[data-testid="tab-menu-me2"]')
+      expect(menu.element.parentElement?.classList.contains('dtabs-list')).toBe(true)
+      // THE COUNT IS THE HIDDEN COUNT: one board behind More
+      expect((w.vm as unknown as { moreHidden: number }).moreHidden).toBe(1)
+      expect(w.find('[data-testid="dashboard-more-trigger"]').text()).toBe('More 1')
+      w.unmount()
+    } finally {
+      cw.mockRestore()
+      ow.mockRestore()
+      routeState.params = { project: 'demo', dashboardId: 'p1' }
+    }
+  })
+
+  it('F-OP-4: the active tab\u2019s \u22ef is budgeted when the active board is the prefix\u2019s LAST member — a 418px strip (320 of room after the 90px cluster and gaps), 100px tabs fit all three without the \u22ef (312) but not with it (337) and hang it past the scroller; with it reserved the prefix yields and More counts the hidden boards', async () => {
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(418)
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tab') return 100
+      if (this.classList.contains('more-trigger')) return 40
+      return 90
+    })
+    try {
+      routeState.params = { project: 'demo', dashboardId: 'me1' }
+      const w = await mountTabs()
+      expect(w.findAll('[role="tab"]').find((t) => t.attributes('aria-selected') === 'true')?.attributes('data-testid')).toBe('tab-me1')
+      expect((w.vm as unknown as { moreHidden: number }).moreHidden).toBeGreaterThan(0)
+      w.unmount()
+    } finally {
+      cw.mockRestore()
+      ow.mockRestore()
+      routeState.params = { project: 'demo', dashboardId: 'p1' }
+    }
+  })
+
+  it('R2.2: ONE entry per board — a pinned board files under Pinned alone; the scope sections list the UNPINNED', async () => {
     const w = await mountTabs({ projectDefault: 'p1' })
     const vm = w.vm as unknown as { moreSections: { key: string; rows: { id: string; pinned: boolean }[] }[] }
-    const keys = vm.moreSections.map((s) => s.key)
-    expect(keys).toEqual(['pinned', 'project', 'personal'])
-    const project = vm.moreSections.find((s) => s.key === 'project')!
-    expect(project.rows.map((r) => r.id)).toEqual(['p1', 'p2'])
-    const personal = vm.moreSections.find((s) => s.key === 'personal')!
-    expect(personal.rows[0].pinned).toBe(true)
+    // every seeded board pinned: Pinned alone; no scope section repeats them
+    expect(vm.moreSections.map((s) => s.key)).toEqual(['pinned'])
+    expect(vm.moreSections[0]!.rows.map((r) => r.id)).toEqual(['p1', 'me1', 'p2']) // position, then name
     w.unmount()
+    // p2 unpinned: the Project section lists the UNPINNED board alone
+    const w2 = await mountTabs({ projectDefault: 'p1', userPrefs: { demo: { tabs: ['p1', 'me1'] } } })
+    const vm2 = w2.vm as unknown as { moreSections: { key: string; rows: { id: string; pinned: boolean }[] }[] }
+    const project = vm2.moreSections.find((s) => s.key === 'project')!
+    expect(project.rows.map((r) => r.id)).toEqual(['p2'])
+    expect(project.rows.every((r) => !r.pinned)).toBe(true)
+    w2.unmount()
   })
 
   it('a pin toggle on an UNPINNED board materializes the tabs WITH it', async () => {
@@ -516,15 +617,13 @@ describe('the right cluster: ⟳ refresh + ⛶ fullscreen (§5.1, slice D)', () 
   })
 })
 
-// ── E2 (fix-ux-escalations): the board name reads ONCE at compact ──────
-// On a board route at ≤640 the page's h1 is the "you are here" — the
-// chip strip yields its name-bearing row and the More trigger (its
-// sheet carries every board, searchable) IS the compact switcher: the
-// overflow law's own limit (at 390 the measured strip fits ~1 chip).
-// Other children (manage) keep their chips — no h1 duplicates a board
-// name there.
+// ── E2 (fix-ux-escalations), its strip half amended by improve-
+// dashboards-2 R2.3: the board name reads ONCE at compact, and at a
+// board route the active board's chip leads the row beside the More
+// trigger; the rest are the hidden count. Other children (manage) keep
+// their chips — no h1 duplicates a board name there.
 
-describe('E2 (fix-ux-escalations): the chips yield to the h1 on board routes at compact', () => {
+describe('E2 (fix-ux-escalations), its strip half amended by improve-dashboards-2 R2.3: at compact on a board the ACTIVE chip leads, the rest are the hidden count', () => {
   function stubCompact(on: boolean) {
     vi.stubGlobal(
       'matchMedia',
@@ -535,22 +634,76 @@ describe('E2 (fix-ux-escalations): the chips yield to the h1 on board routes at 
     vi.unstubAllGlobals()
   })
 
-  it('compact + board route: no chip tablist, the More trigger stays as the switcher', async () => {
+  it('R2.3 (DSH-2, RULED yes): compact + board route — the ACTIVE chip leads (aria-selected, the roving stop, the home glyph kept), the More trigger beside it', async () => {
     stubCompact(true)
     routeState.name = 'board'
     routeState.params = { project: 'demo', dashboardId: 'p1' }
     const w = await mountTabs()
-    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(false)
-    expect(w.find('.dchips').exists()).toBe(false)
-    // the switcher role lives on: the More trigger with the TOTAL count
-    // (the file's fork-flow tests can bleed copies into a later mount's
-    // store — the E2 law is presence, never an exact census)
+    const chips = w.findAll('[role="tab"]')
+    expect(chips.length).toBeGreaterThanOrEqual(1)
+    expect(chips[0].attributes('aria-selected')).toBe('true') // the active board's chip leads
+    expect(chips[0].attributes('tabindex')).toBe('0') // the roving stop
+    expect(chips[0].find('.mark').exists()).toBe(true) // the default board's home glyph kept
+    // the More trigger stays (the sheet is the tools' door); its count
+    // is the HIDDEN count — jsdom's no-layout fallback hides none
     const more = w.find('[data-testid="dashboard-more-trigger"]')
     expect(more.exists()).toBe(true)
-    expect(more.text()).toMatch(/\d/)
+    expect((w.vm as unknown as { moreHidden: number }).moreHidden).toBe(0)
     // the wide strip never rendered at this tier either
     expect(w.find('.dtabs-list').exists()).toBe(false)
     w.unmount()
+  })
+
+  it('R2.3 (the review\'s F6, the pin): three chips fit at 390 with the pill present — the row\'s room beside More is reserved ONCE', async () => {
+    stubCompact(true)
+    routeState.name = 'board'
+    routeState.params = { project: 'demo', dashboardId: 'p1' }
+    routeState.query = { zen: '1' }
+    // the pill IS present (zen mounts it) and the viewport is 390: the
+    // reserve sits bottom right there, so the row keeps its full room.
+    // The row leaves 274px beside the 84px trigger; chips are 75px:
+    // THREE fit (the double reservation rendered two).
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 })
+    const pill = document.createElement('div')
+    pill.className = 'tor-zen-pill'
+    pill.getBoundingClientRect = () => ({ left: 306, width: 84, right: 390, top: 806, bottom: 838, height: 32, x: 306, y: 806, toJSON: () => ({}) }) as DOMRect
+    document.body.appendChild(pill)
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(274)
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tab') return 75
+      if (this.classList.contains('more-trigger')) return 84
+      return 0
+    })
+    try {
+      const w = await mountTabs()
+      // the defect's fixture: seven boards (three fit, four hide — the
+      // trigger renders in zen while tabs hide)
+      const { useDashboardsStore: useStore } = await import('@/stores/dashboards')
+      const store = useStore()
+      store.projects.demo = {
+        ...store.projects.demo,
+        list: [...(store.projects.demo?.list ?? []), board('b4', 'project', 4, 'Board Four'), board('b5', 'project', 5, 'Board Five'), board('b6', 'project', 6, 'Board Six'), board('b7', 'project', 7, 'Board Seven')],
+      }
+      await flushPromises()
+      // the compact row carries the pill's spacer (zen, present) …
+      expect(w.find('.dchips-row .pill-reserve').exists()).toBe(true)
+      // … and STILL three chips render beside More (reserved once). The
+      // hidden count reads the MOUNT (this file's census law: the
+      // fork-flow tests bleed copies into the module BOARDS, so no
+      // literal total) — three shown, the rest behind More.
+      const vm = w.vm as unknown as { allRows: unknown[]; moreHidden: number }
+      expect(w.findAll('[role="tab"]').length).toBe(3)
+      expect(vm.moreHidden).toBe(vm.allRows.length - 3)
+      expect(vm.moreHidden).toBeGreaterThan(0)
+      expect(w.find('[data-testid="dashboard-more-trigger"]').exists()).toBe(true)
+      w.unmount()
+    } finally {
+      cw.mockRestore()
+      ow.mockRestore()
+      pill.remove()
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1024 })
+      routeState.query = {}
+    }
   })
 
   it('compact + manage route: the chips STAY (no h1 duplicates a board there)', async () => {
@@ -772,40 +925,47 @@ describe('the compact More trigger\u2019s name holds its visible text (fix-dashb
     vi.unstubAllGlobals()
   })
 
-  it('P5: at compact the trigger\u2019s accessible name opens with "More N" (N the total boards, the visible count), closed and open', async () => {
+  it('P5 (R2.1): at compact the trigger\u2019s accessible name opens with its visible text \u2014 the HIDDEN count, none when none', async () => {
     stubCompactTier(true)
     routeState.name = 'board'
-    const w = await mountTabs()
-    const more = w.find('[data-testid="dashboard-more-trigger"]')
-    expect(more.exists()).toBe(true)
-    const total = (w.vm as unknown as { everyRow: { id: string }[] }).everyRow.length
-    expect(total).toBeGreaterThanOrEqual(3)
-    // the visible count IS the total
-    expect(more.text()).toMatch(new RegExp(`More\\s*${total}\\b`))
-    // the accessible name of a labelled button IS its aria-label: it
-    // opens with the visible "More N" (axe label-content-name-mismatch)
-    expect(more.attributes('aria-label')).toBe(`More ${total}: open the dashboard tools (boards, auto-refresh, fullscreen)`)
-    expect(more.attributes('aria-label')?.toLowerCase()).toContain(`more ${total}`)
-    await more.trigger('click')
-    expect(more.attributes('aria-expanded')).toBe('true')
-    expect(more.attributes('aria-label')).toBe(`More ${total}: close the dashboard tools`)
-    expect(more.attributes('aria-label')?.toLowerCase()).toContain(`more ${total}`)
-    w.unmount()
+    // fake the chip row's layout: two 100px chips fit beside a 40px More
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(260)
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tab') return 100
+      if (this.classList.contains('more-trigger')) return 40
+      return 0
+    })
+    try {
+      const w = await mountTabs()
+      const more = w.find('[data-testid="dashboard-more-trigger"]')
+      expect(more.exists()).toBe(true)
+      const hidden = (w.vm as unknown as { moreHidden: number }).moreHidden
+      expect(hidden).toBeGreaterThanOrEqual(1) // three boards, two chips in the row
+      // the visible text IS "More N" (N the hidden chips)
+      expect(more.text()).toMatch(new RegExp(`More\\s*${hidden}\\b`))
+      // the accessible name of a labelled button IS its aria-label: it
+      // opens with the visible "More N" (axe label-content-name-mismatch)
+      expect(more.attributes('aria-label')).toBe(`More ${hidden}: open the dashboard tools (boards, auto-refresh, fullscreen)`)
+      expect(more.attributes('aria-label')?.toLowerCase()).toContain(`more ${hidden}`)
+      await more.trigger('click')
+      expect(more.attributes('aria-expanded')).toBe('true')
+      expect(more.attributes('aria-label')).toBe(`More ${hidden}: close the dashboard tools`)
+      expect(more.attributes('aria-label')?.toLowerCase()).toContain(`more ${hidden}`)
+      w.unmount()
+    } finally {
+      cw.mockRestore()
+      ow.mockRestore()
+    }
   })
 
-  it('P5: the same on the manage route, where the chip tablist renders beside the trigger', async () => {
+  it('P5 (R2.1): the manage route renders every chip (off a board nothing hides): the name reads "More" with no count', async () => {
     stubCompactTier(true)
     routeState.name = 'dashboards-manage'
     const w = await mountTabs()
     const more = w.find('[data-testid="dashboard-more-trigger"]')
-    const total = (w.vm as unknown as { everyRow: { id: string }[] }).everyRow.length
-    expect(more.attributes('aria-label')).toBe(`More ${total}: open the dashboard tools (boards, auto-refresh, fullscreen)`)
-    // the chip tablist (a role=tablist whose children are tabs) keeps its shape
-    const tablist = w.find('[role="tablist"]')
-    expect(tablist.element.tagName).toBe('NAV')
-    for (const child of Array.from(tablist.element.children)) expect(child.getAttribute('role')).toBe('tab')
+    expect((w.vm as unknown as { moreHidden: number }).moreHidden).toBe(0)
+    expect(more.attributes('aria-label')).toBe('More: open the dashboard tools (boards, auto-refresh, fullscreen)')
     w.unmount()
-    routeState.name = 'board'
   })
 })
 
@@ -834,8 +994,9 @@ describe('the More popover answers the keyboard (fix-a11y-floors-and-popovers, P
     await settle()
     const panel = document.getElementById(trig.getAttribute('aria-controls')!)!
     expect(panel, 'the panel the trigger controls').not.toBeNull()
-    const total = (w.vm as unknown as { everyRow: unknown[] }).everyRow.length
-    expect(w.find('[data-testid="dashboard-more-trigger"]').text()).toMatch(new RegExp(`More\\s*${total}\\b`)) // the visible "More N" is unchanged
+    const hidden = (w.vm as unknown as { moreHidden: number }).moreHidden
+    const expected = hidden > 0 ? `More ${hidden}` : 'More'
+    expect(w.find('[data-testid="dashboard-more-trigger"]').text()).toContain(expected) // the visible "More N" is the hidden count (R2.1)
     return { trig, panel }
   }
 
@@ -903,6 +1064,63 @@ describe('the More popover answers the keyboard (fix-a11y-floors-and-popovers, P
     expect(document.activeElement, 'focus stays where it went').toBe(widgetMenu)
     expect(trig.getAttribute('aria-expanded')).toBe('false')
     widgetMenu.remove()
+    w.unmount()
+  })
+})
+
+describe('F-OP-3 (the opus UI review), the watch\u2019s OWN half: a direct load scrolls the active tab into view once the tabs RENDER', () => {
+  // The unit suite runs where no ResizeObserver exists (jsdom), so the
+  // scroll has ONE trigger here: the watch's rendered-tab-count source
+  // (3d7ea06c). The journey pins the behaviour in a browser, where the
+  // scroller's ResizeObserver (c105a2cc) covers that count — the count
+  // dropped alone stays green there — so this pin keeps the count's own
+  // path honest: the no-observer environment, a direct load's order.
+  const geometry = { list: { left: 100, width: 300 }, tab: { left: 600, width: 120 } }
+  let scrollTo: unknown[]
+  let ownGBR: typeof HTMLElement.prototype.getBoundingClientRect
+  beforeEach(() => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((q: string) => ({ matches: q.includes('max-width: 1023px)') && !q.includes('max-width: 640px)'), addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    )
+    scrollTo = []
+    ;(Element.prototype as { scrollTo?: unknown }).scrollTo = function (this: Element, o: unknown) {
+      scrollTo.push(o)
+    }
+    ownGBR = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const g = this.classList.contains('dtabs-list') ? geometry.list : this.getAttribute('aria-selected') === 'true' ? geometry.tab : { left: 0, width: 0 }
+      return { left: g.left, width: g.width, right: g.left + g.width, top: 0, bottom: 0, height: 0, x: g.left, y: 0, toJSON: () => ({}) } as DOMRect
+    }
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete (Element.prototype as { scrollTo?: unknown }).scrollTo
+    HTMLElement.prototype.getBoundingClientRect = ownGBR
+  })
+
+  it('narrow, the board already set, the list arriving AFTER the mount: the tier\u2019s own entry saw no tabs and scrolled nothing; the rendered count then scrolls the active tab (past the scroller\u2019s edge) to its offset minus 8', async () => {
+    routeState.params = { project: 'demo', dashboardId: 'me1' }
+    const store = useDashboardsStore()
+    // the direct load's first frame: the project's boards still loading, no tab to scroll
+    store.projects.demo = { list: [], templates: [], projectDefault: '', projectTabs: null, loading: true, loaded: false, error: '' }
+    store.userPrefs = {}
+    store.prefsPlane = 'server'
+    store.prefsLoaded = true
+    await signIn(false)
+    const w = mount(DashboardTabs, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    expect(w.find('.dtabs-list').exists(), 'the narrow strip is mounted').toBe(true)
+    expect(w.findAll('[role="tab"]')).toHaveLength(0)
+    expect(scrollTo, 'the tier\u2019s entry (narrow settles in onMounted) found no tab').toEqual([])
+    // the boards arrive (the pin's OWN list: another test grows the shared BOARDS)
+    store.projects.demo.list = [board('p1', 'project', 0, 'Health'), board('p2', 'project', 1, 'Mobile'), board('me1', 'personal', 0, 'Nightly')]
+    store.projects.demo.loading = false
+    store.projects.demo.loaded = true
+    await flushPromises()
+    expect(w.findAll('[role="tab"]')).toHaveLength(3)
+    expect(w.find('[role="tab"][aria-selected="true"]').text()).toContain('Nightly')
+    expect(scrollTo).toEqual([{ left: geometry.tab.left - geometry.list.left - 8 }])
     w.unmount()
   })
 })

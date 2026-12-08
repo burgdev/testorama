@@ -492,3 +492,58 @@ describe('the no value group — the reserved key, last at every level', () => {
     w.unmount()
   })
 })
+
+describe('pin 29 — a verdict level’s group head wears the status anatomy at both sites (improve-dashboards-2 R6.4)', () => {
+  const groups: TestRunGroup[] = [
+    { group: { verdict: 'failed', lifecycle: 'finished' }, testruns: 3, counters: counts(0, 3), successRatio: 0 },
+    { group: { verdict: 'no-results', lifecycle: 'live' }, testruns: 1, counters: counts(0, 0), successRatio: 0 },
+  ]
+
+  it('wide: the .gid cell prints TorStatusLabel (the dot and the lowercase word), the title keeps the word, the KEY stays raw; a lifecycle level keeps its mono value', async () => {
+    world({ 'verdict,lifecycle': groups }, () => 2)
+    const w = await mountReal({ group_by: 'verdict,lifecycle' })
+    const bands = w.findAll('.ghead[data-level="1"]')
+    expect(bands).toHaveLength(2)
+    const failed = bands[0]!.find('.gid .gval')
+    expect(failed.classes()).toContain('tor-status-label')
+    expect(failed.attributes('data-status')).toBe('failed')
+    expect(failed.find('.tor-status-dot').exists()).toBe(true)
+    expect(failed.text()).toBe('failed')
+    const none = bands[1]!.find('.gid .gval')
+    expect(none.attributes('data-status')).toBe('no-results')
+    expect(none.text()).toBe('no results') // the palette's word, never the raw key
+    expect(none.attributes('title')).toBe('no results')
+    expect(bands[1]!.attributes('data-group')).toBe('no-results')
+    await byTestid(w, 'group-toggle-failed')!.trigger('click')
+    await flushPromises()
+    const leaf = w.find('.ghead[data-level="2"] .gid .gval')
+    expect(leaf.classes()).toContain('tor-mono') // a lifecycle value is plain text: a dot would lie
+    expect(leaf.classes()).not.toContain('tor-status-label')
+    expect(leaf.find('.tor-status-dot').exists()).toBe(false)
+    expect(leaf.text()).toBe('finished')
+    w.unmount()
+  })
+
+  it('compact: the row’s title slot prints the same anatomy', async () => {
+    const mql = (matches: boolean) => ({ matches, addEventListener: () => {}, removeEventListener: () => {} })
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => (query.includes('max-width: 640px)') ? mql(false) : mql(true))))
+    world({ 'verdict,lifecycle': groups }, () => 2)
+    const w = await mountReal({ group_by: 'verdict,lifecycle' })
+    const heads = w.findAll('li.ghead-li')
+    expect(heads).toHaveLength(2)
+    const failed = heads[0]!.find('.gval')
+    expect(failed.classes()).toContain('tor-status-label')
+    expect(failed.attributes('data-status')).toBe('failed')
+    expect(failed.find('.tor-status-dot').exists()).toBe(true)
+    expect(failed.text()).toBe('failed')
+    expect(heads[1]!.find('.gval').text()).toBe('no results')
+    w.unmount()
+  })
+
+  it('the status ink is the label’s own: the plain value’s primary ink is scoped off the status variant (a rule that painted both would flatten the hue); the no value group stays muted (both intents)', () => {
+    expect(ruleBody(groupedVue, '.gval:not(.gval-status):not(.novalue)')).toContain('color: var(--color-text-primary)')
+    expect(ruleBody(groupedVue, '.gval.novalue')).toContain('color: var(--color-text-muted)')
+    expect(ruleBody(groupedVue, '.gval')).not.toContain('color:')
+    expect(ruleBody(groupedVue, '.ghead-li .gval')).not.toContain('color:')
+  })
+})

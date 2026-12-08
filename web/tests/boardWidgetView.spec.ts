@@ -248,3 +248,52 @@ describe('B1B-08 (fix-b1b-musts): the bare error states carry the design tokens'
     w.unmount()
   })
 })
+
+describe('R7.2 (DSH-7, pin 26) — the title once and the way back', () => {
+  it('the solo surface prints ONE title: the bar names the widget, the card\u2019s own title yields', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1')
+    expect(w.find('.bw-title').text()).toContain('Pass rate')
+    // the card's title row yields on the solo surface (R7.2): the
+    // renderer prints no second "Pass rate" (no .wtitle-text in the DOM)
+    expect(w.find('.wtitle-text').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('top-level: the bar\u2019s start carries \u2019\u2039 <board name>\u2019 linking to the board with focus=<wid> and this page\u2019s filter params (never title nor theme)', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1?v.label.platform=im910&refresh=60&theme=dark&title=1')
+    const back = w.find('[data-testid="board-widget-back"]')
+    expect(back.exists()).toBe(true)
+    expect(back.text()).toContain('Health')
+    const href = back.attributes('href')!
+    expect(href).toContain('focus=w1')
+    expect(href).toContain('v.label.platform=im910')
+    expect(href).toContain('refresh=60')
+    expect(href).not.toContain('theme=')
+    expect(href).not.toContain('title=')
+    w.unmount()
+  })
+
+  it('?title=0 hides the whole bar: no name, no way back (the embed spelling)', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1?title=0')
+    expect(w.find('.bw-title').exists()).toBe(false)
+    expect(w.find('[data-testid="board-widget-back"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('framed: an iframe never shows the way back (window.self !== window.top)', async () => {
+    world()
+    const top = window.top
+    Object.defineProperty(window, 'top', { value: {}, configurable: true })
+    try {
+      const { w } = await boot('/projects/demo/dashboards/p1/widgets/w1')
+      expect(w.find('.bw-title').exists()).toBe(true) // the bar stays
+      expect(w.find('[data-testid="board-widget-back"]').exists()).toBe(false) // the link is gone
+      w.unmount()
+    } finally {
+      Object.defineProperty(window, 'top', { value: top, configurable: true })
+    }
+  })
+})

@@ -27,7 +27,7 @@ async function nightlyRunId(): Promise<string> {
   return run.id
 }
 
-test.describe.serial('the six key views', () => {
+test.describe.serial('the eight key views', () => {
   /** one view × both themes: the shared prep, then the shot. The path
    *  resolves INSIDE each test (the seeded ids are fetched there).
    *  MASKS: `page.locator(s)` — NO .first() (S1b fix round, review
@@ -86,4 +86,12 @@ test.describe.serial('the six key views', () => {
   view('board', async () => `/projects/mobile/dashboards/${await ensureMobileBoard()}`, 'board-filter-bar', [
     '.kpi-sub',
   ])
+  // zen (improve-dashboards-2 tasks 6.1): the board's zen surface — the
+  // strip's tabs alone, the bare bar (its name yielded to the strip),
+  // the pill's corner free. The content testid rides the strip (the
+  // zen bar sits above it)
+  view('board-zen', async () => `/projects/mobile/dashboards/${await ensureMobileBoard()}?zen=1`, 'dashboard-tabs')
+  // TV: no strip at all (R1.2), the bar names the board; the frozen
+  // clock keeps the 3s auto-hide from firing, the shot reads at 0s
+  view('board-tv', async () => `/projects/mobile/dashboards/${await ensureMobileBoard()}?zen=1&tv=1`, 'board-bare-header')
 })

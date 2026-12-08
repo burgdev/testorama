@@ -86,7 +86,7 @@ describe('a grouping applied by URL is remembered (the delta’s scenario)', () 
     await w.find('[data-testid="gl-add"]').trigger('click')
     await flushPromises()
     const first = document.querySelector<HTMLElement>('[data-testid="gl-add-recent-0"]')
-    expect(first?.textContent).toContain('verdict › run ref')
+    expect(first?.textContent).toContain('Verdict › Run ref')
     // one click re-applies it
     first!.click()
     await flushPromises()

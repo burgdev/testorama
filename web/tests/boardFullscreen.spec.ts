@@ -85,7 +85,7 @@ function board(id: string, name = id): Dashboard {
   }
 }
 
-function world() {
+function world(boards?: Dashboard[]) {
   apiMock.mockImplementation((p: string, o?: { method?: string; body?: unknown }) => {
     if (p === '/api/v1/me/prefs') return Promise.resolve({ data: [] })
     if (p.endsWith('/dashboards/templates')) return Promise.resolve({ data: [] })
@@ -101,7 +101,7 @@ function world() {
         },
       })
     }
-    if (p.endsWith('/dashboards')) return Promise.resolve({ data: [board('p1', 'Health')] })
+    if (p.endsWith('/dashboards')) return Promise.resolve({ data: boards ?? [board('p1', 'Health')] })
     return Promise.resolve({ data: [] })
   })
 }
@@ -207,21 +207,69 @@ describe('the chrome-off board (S-N §7.4: ?nav=0 = the zen alias, ?embed=1 = th
     // private nav=0 reader is gone (S6b); zen hides the APP chrome
     // (.shell.is-zen), the surface's own strip survives it
     expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
-    // the slim header: name + the read-only filter chips + Exit/fullscreen
+    // the slim header: the read-only filter chips + browser fullscreen.
+    // NO EXIT (improve-dashboards-2 R1.3, pin 10): the shell's pill is
+    // zen's one exit; the bar renders no board-bare-exit
     const head = w.find('[data-testid="board-bare-header"]')
     expect(head.exists()).toBe(true)
-    expect(head.text()).toContain('Health')
-    expect(w.find('[data-testid="board-bare-exit"]').exists()).toBe(true)
+    expect(w.find('[data-testid="board-bare-exit"]').exists()).toBe(false)
     expect(w.find('[data-testid="board-bare-fullscreen"]').exists()).toBe(true)
-    // the surface verbs ride the strip's cluster (the report's zen
-    // anatomy: the compact bar keeps them — §7.6), while the
-    // interactive filter bar stays replaced by the bare header's
-    // read-only chips
-    expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(true)
+    // THE NAME YIELDS (R1.5, pin 9): the strip (zen, not TV) names the
+    // active board — the bar prints no second name
+    expect(head.text()).not.toContain('Health')
+    // ZEN READS (R1.1, pin 7): the strip renders the TABLIST only — the
+    // Edit verb is out; the interactive filter bar stays replaced by
+    // the bare header's read-only chips
+    expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(false)
     expect(w.find('[data-testid="board-filter-bar"]').exists()).toBe(false)
     // the board itself renders (the runtime grid)
     expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(true)
     w.unmount()
+  })
+
+  it('R1.1 (pin 7, the fix round\'s bite): in zen the strip renders NO management control — the cadence, the fullscreen verb, the active tab\'s ⋯ and Edit are out, and the More trigger renders ONLY while tabs are hidden (jsdom\'s no-layout count hides none)', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1?nav=0')
+    // the four management controls are GONE from the DOM (any one of
+    // them back is a mutant: the review\'s m07/m08/m16/m09 all survived
+    // the file\'s older assertions)
+    expect(w.find('[data-testid="board-refresh"]').exists()).toBe(false)
+    expect(w.find('[data-testid="board-fullscreen"]').exists()).toBe(false)
+    expect(w.find('[data-testid^="tab-menu-"]').exists()).toBe(false)
+    expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(false)
+    // the More trigger is the tablist\'s OVERFLOW alone (R1.1): at
+    // jsdom\'s no-layout count nothing hides, so it is out in zen
+    expect(w.find('[data-testid="dashboard-more-trigger"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('R1.1 (pin 7, the other half): in zen with tabs HIDDEN the More trigger renders — the tablist\'s overflow, and nothing else comes back with it', async () => {
+    // three boards; fake the strip\'s layout (100px tabs, 122px
+    // available beside the reserved trigger and cluster) so two hide:
+    // the dashboardTabs.spec.ts spies, at the shell\'s zen boot
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(260)
+    const ow = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'tab') return 100
+      if (this.classList.contains('more-trigger')) return 40
+      return 90
+    })
+    try {
+      world([board('p1', 'Health'), board('p2', 'Mobile'), board('me1', 'Nightly')])
+      const { w } = await boot('/projects/demo/dashboards/p1?nav=0')
+      const vm = w.findComponent({ name: 'DashboardTabs' })
+      expect((vm.vm as unknown as { moreHidden: number }).moreHidden).toBeGreaterThan(0)
+      // the trigger IS in zen while tabs hide (R1.1)…
+      expect(w.find('[data-testid="dashboard-more-trigger"]').exists()).toBe(true)
+      // …and the management cluster it sits in carries no verb
+      expect(w.find('[data-testid="board-refresh"]').exists()).toBe(false)
+      expect(w.find('[data-testid="board-fullscreen"]').exists()).toBe(false)
+      expect(w.find('[data-testid="dashboard-edit"]').exists()).toBe(false)
+      expect(w.find('[data-testid^="tab-menu-"]').exists()).toBe(false)
+      w.unmount()
+    } finally {
+      cw.mockRestore()
+      ow.mockRestore()
+    }
   })
 
   it('the read-only chips carry the ACTIVE filters: pinned + the URL quick values + ad-hoc', async () => {
@@ -236,19 +284,16 @@ describe('the chrome-off board (S-N §7.4: ?nav=0 = the zen alias, ?embed=1 = th
     w.unmount()
   })
 
-  it("Exit returns to nav on — the query keeps the filters, drops the chrome-off alias and KEEPS tv (§7.6: the surface's own state)", async () => {
+  it('R1.3 (pin 10): the bare bar renders no Exit — under tv the query keeps its facts and the pill (not the bar) is the exit', async () => {
     world()
-    const { router, w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1&v.label.platform=im910')
-    await w.find('[data-testid="board-bare-exit"]').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.name).toBe('board')
-    expect(router.currentRoute.value.query.nav).toBeUndefined()
-    // tv survives the zen exit (§7.6's exit rule: only the chrome-off
-    // part drops; tv/full are the surface's own facts)
-    expect(router.currentRoute.value.query.tv).toBe('1')
-    expect(router.currentRoute.value.query['v.label.platform']).toBe('im910')
-    // the tab strip never left (it stays in zen now) and stays after
-    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(true)
+    const { w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1&v.label.platform=im910')
+    // the button is GONE from the bar (R1.3): no board-bare-exit at
+    // any tier; zen's one exit is the shell's pill (App.vue)
+    expect(w.find('[data-testid="board-bare-exit"]').exists()).toBe(false)
+    // TV keeps the bar (naming the board — no strip on a wall, R1.2)
+    expect(w.find('[data-testid="board-bare-header"]').exists()).toBe(true)
+    // THE BAR NAMES THE BOARD ON A WALL (R1.5, pin 9: in TV it does)
+    expect(w.find('[data-testid="board-bare-header"]').text()).toContain('Health')
     w.unmount()
   })
 
@@ -264,7 +309,88 @@ describe('the chrome-off board (S-N §7.4: ?nav=0 = the zen alias, ?embed=1 = th
   })
 })
 
+// ── R1.4 (pin 11, the DOM half, the code review's F5): the reserve is
+// USED — each row's LAST child is the .pill-reserve spacer with its
+// min-width bound to the hook's read: the bar's end AND the strip's two
+// rows alike; 0 at 640 and below and with no pill; absent out of zen.
+// The unit half (zenPillReserve.spec.ts) pins the pure measure; these
+// pins make the spacer-removal mutants red.
+describe('R1.4 (pin 11, the DOM half): the rows bind the pill\'s reserve', () => {
+  /** a box on the REAL pill (App mounts it in zen; jsdom\'s own rect is
+   *  all zeros and would keep the reserve at 0) + the resize that
+   *  re-reads it through the composable\'s window listener */
+  async function pillBoxedAt(left: number, width: number): Promise<HTMLElement> {
+    const pill = document.querySelector<HTMLElement>('.tor-zen-pill')
+    expect(pill, 'App mounted the zen pill').toBeTruthy()
+    pill!.getBoundingClientRect = () => ({ left, width, right: left + width, top: 12, bottom: 44, height: 32, x: left, y: 12, toJSON: () => ({}) }) as DOMRect
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    await flushPromises()
+    return pill!
+  }
+
+  it('in zen at 1024 the bar and the strip row END with the reserve — 136px for a 120px pill 16px from the edge; no pill, 0px', async () => {
+    world()
+    // the REAL App root: the pill mounts from App.vue in zen, exactly
+    // the mount the hook reads (the bare router-view has no pill)
+    const { w } = await boot('/projects/demo/dashboards/p1?nav=0', { app: true })
+    const pill = await pillBoxedAt(1024 - 16 - 120, 120)
+    // THE BAR: the fullscreen verb then the reserve, last
+    const bar = w.find('[data-testid="board-bare-header"]').element
+    expect((bar.lastElementChild as HTMLElement).className).toContain('pill-reserve')
+    expect((bar.lastElementChild as HTMLElement).style.minWidth).toBe('136px')
+    // THE STRIP ROW: last in .dtabs after the scroller
+    const row = w.find('.dtabs').element
+    expect((row.lastElementChild as HTMLElement).className).toContain('pill-reserve')
+    expect((row.lastElementChild as HTMLElement).style.minWidth).toBe('136px')
+    // the pill leaves the document: the rows let go (never a stale number)
+    pill.remove()
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    expect((bar.lastElementChild as HTMLElement).style.minWidth).toBe('0px')
+    expect((row.lastElementChild as HTMLElement).style.minWidth).toBe('0px')
+    w.unmount()
+  })
+
+  it('at 390 no row reserves (the pill sits bottom right): the compact row\'s spacer reads 0px', async () => {
+    const setWidth = (v: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: v })
+    vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: q.includes('max-width: 640px)'), addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    setWidth(390)
+    try {
+      world()
+      const { w } = await boot('/projects/demo/dashboards/p1?nav=0')
+      // the compact row is the tier\'s row, and its LAST child is the
+      // reserve with nothing behind it (0 at 640 and below, R1.4)
+      const compactRow = w.find('.dchips-row').element
+      expect((compactRow.lastElementChild as HTMLElement).className).toContain('pill-reserve')
+      expect((compactRow.lastElementChild as HTMLElement).style.minWidth).toBe('0px')
+      w.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+      setWidth(1024)
+    }
+  })
+
+  it('out of zen the strip makes no reserve at all (the spacer is zen\'s)', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1')
+    expect(w.find('[data-testid="board-bare-header"]').exists()).toBe(false)
+    expect(w.find('.dtabs').exists()).toBe(true)
+    expect(w.find('.dtabs .pill-reserve').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
 describe('TV mode (?nav=0&tv=1, §5.1)', () => {
+  it('R1.2 (pin 8, unit half): TV drops the strip — no dashboard-tabs on a wall (the journey\'s count pin, beside its unit twin)', async () => {
+    world()
+    const { w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1')
+    expect(w.find('[data-testid="dashboard-tabs"]').exists()).toBe(false)
+    // the bar is the only chrome, and it names the board (R1.5)
+    expect(w.find('[data-testid="board-bare-header"]').exists()).toBe(true)
+    w.unmount()
+  })
+
   it('sets --tor-dash-scale 1.25 on the board root and hides every interactive affordance', async () => {
     world()
     const { w } = await boot('/projects/demo/dashboards/p1?nav=0&tv=1')

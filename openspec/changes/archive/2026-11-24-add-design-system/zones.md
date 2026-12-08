@@ -943,3 +943,68 @@ change's: "Page anatomy"'s Defects rulings and the TorPaneHeader,
 TorMetaLine and TorListRow rows, the grouping-levels and fact-line
 passages) and refreshes the visual baselines by pathspec, with the
 diff images.
+
+```zone DB2-C (improve-dashboards-2, wave 1: the charts, for its life)
+web/src/lib/dashboardCharts.ts
+web/src/components/dashboards/WidgetRenderer.vue
+web/src/components/dashboards/DashboardRuntime.vue
+web/src/components/dashboards/zenPillReserve.ts
+web/src/styles/statusPalette.ts   # BORROWED by the change's zone map (design 9): the chart-status record and its gate; DONE's file, this change's block names it
+web/tests/statusContrast.spec.ts  # BORROWED the same way (the four laws L-A..L-D)
+web/tests/dashboardCharts.spec.ts
+web/tests/statusPaletteContrast.spec.ts
+```
+
+```zone DB2-Z (improve-dashboards-2, wave 2: zen and the strip, for its life)
+web/src/components/dashboards/DashboardTabs.vue
+web/src/components/dashboards/BoardBareHeader.vue
+web/src/views/DashboardsShell.vue
+web/src/views/DashboardBoardView.vue
+web/tests/boardFullscreen.spec.ts
+web/tests/dashboardTabs.spec.ts
+web/tests/dashboardNarrowMode.spec.ts
+web/tests/boardAnatomy.spec.ts
+web/tests/journey/dashboards.e2e.ts
+web/tests/journey/ds-shell-zen.e2e.ts
+```
+
+```zone DB2-G (improve-dashboards-2, wave 1: grouping, for its life)
+web/src/lib/groupDims.ts
+web/src/components/filter/TorGroupByPicker.vue
+web/src/components/filter/TorGroupLevels.vue
+web/src/components/runs/TestRunGroupedList.vue
+web/tests/testRunsGroupedLevels.spec.ts
+web/tests/groupDims.spec.ts
+```
+
+```zone DB2-V (improve-dashboards-2, wave 2: the pages, for its life)
+web/src/views/DashboardsManage.vue
+web/src/views/DashboardsLanding.vue
+web/src/components/dashboards/BoardWidgetView.vue
+web/src/components/dashboards/DashboardGridEditor.vue
+web/src/components/dashboards/DashboardTemplatePicker.vue
+web/tests/dashboardsPages.spec.ts
+web/tests/boardWidgetView.spec.ts
+```
+
+```zone DB2-D (improve-dashboards-2, wave 3: the docs, for its life)
+DESIGN.md
+web/STYLEGUIDE.md
+web/styleguide/TorZenPill.md
+web/styleguide/TorFilterBar.md
+docs-site/docs/guides/dashboards.md
+openspec/changes/archive/2026-11-24-add-design-system/zones.md
+```
+
+```zone DB2-P (improve-dashboards-2, fix round 2: the popover's own shift, for its life)
+web/src/components/ui/TorPopover.vue
+web/styleguide/TorPopover.md
+web/tests/ui/TorPopover.spec.ts
+```
+
+`DB2-C` to `DB2-D` and `DB2-P` (fix round 2: `TorPopover`'s `shiftIntoView`, the master's ruling that the primitive owes the hook) are `improve-dashboards-2`'s buckets (its design 9,
+appended by the change's fix round per task 0.3), sharing sections of
+`DESIGN.md`/`STYLEGUIDE.md` BY SECTION as every docs lane does, and
+naming the two BORROWED files of DB2-C (`statusPalette.ts`,
+`statusContrast.spec.ts`) beside DONE's ownership of them — multi-bucket
+is legal (rule 4); the blocks die when the change archives.

@@ -136,3 +136,49 @@ export async function expandGroup(page: Page, name: string): Promise<void> {
   const state = await row.getAttribute('aria-expanded')
   if (state !== 'true') await row.click()
 }
+
+/** A popover card's own box, frame by frame (improve-dashboards-2 fix
+ *  round 3, the final review's F3): TorPopover's `shiftIntoView` must
+ *  bind BEFORE the card's first paint and hold through its exit fade, so
+ *  a settled read (300ms in) proves nothing about either. The sampler
+ *  records `.tor-pop`'s rect, inline `translate`, opacity and closing
+ *  class once per frame — read in a task AFTER the frame's animation
+ *  callbacks (the primitive's own measure rides one), so each entry is
+ *  what that frame PAINTED. `gone` marks a frame without the card. */
+export type PopoverFrame = {
+  t: number
+  gone?: boolean
+  end?: boolean
+  left?: number
+  right?: number
+  width?: number
+  translate?: string
+  opacity?: number
+  closing?: boolean
+}
+
+export async function samplePopoverFrames(page: Page, ms = 1500): Promise<() => Promise<PopoverFrame[]>> {
+  await page.evaluate((duration) => {
+    const w = window as unknown as { __torPopFrames: PopoverFrame[]; __torPopT0: number }
+    w.__torPopFrames = []
+    w.__torPopT0 = performance.now()
+    const tick = () => {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          const now = Math.round(performance.now() - w.__torPopT0)
+          const el = document.querySelector<HTMLElement>('.tor-pop')
+          if (el) {
+            const r = el.getBoundingClientRect()
+            w.__torPopFrames.push({ t: now, left: r.left, right: r.right, width: r.width, translate: el.style.translate, opacity: Number(getComputedStyle(el).opacity), closing: el.classList.contains('tor-pop-closing') })
+          } else {
+            w.__torPopFrames.push({ t: now, gone: true })
+          }
+          if (performance.now() - w.__torPopT0 < duration) tick()
+          else w.__torPopFrames.push({ t: now, end: true })
+        }, 0)
+      })
+    }
+    tick()
+  }, ms)
+  return () => page.evaluate(() => (window as unknown as { __torPopFrames: PopoverFrame[] }).__torPopFrames)
+}

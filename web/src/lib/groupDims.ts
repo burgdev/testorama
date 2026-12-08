@@ -35,9 +35,9 @@ import {
  * with no branch property).
  */
 const BUILTIN_RUN_DIMS: Record<string, { name: string; note: string }> = {
-  verdict: { name: 'verdict', note: 'failed | unstable | passed | no-results' },
-  lifecycle: { name: 'lifecycle', note: 'live | finished | closed' },
-  external_ref: { name: 'run ref', note: 'one group per external ref (CI lane)' },
+  verdict: { name: 'Verdict', note: 'failed | unstable | passed | no-results' },
+  lifecycle: { name: 'Lifecycle', note: 'live | finished | closed' },
+  external_ref: { name: 'Run ref', note: 'one group per external ref (CI lane)' },
 }
 
 /** which filter-picker groups keep their registry fields verbatim
@@ -45,8 +45,11 @@ const BUILTIN_RUN_DIMS: Record<string, { name: string; note: string }> = {
  *  hides it on testruns because no "any result with label" predicate
  *  exists — but GROUPING runs by a label.<kind> run property is a
  *  different server path and exactly the owner's "easy access to env
- *  and labels" ask, the old select's offer preserved) */
-const REGISTRY_GROUPS = new Set(['build', 'executor', 'env', 'label'])
+ *  and labels" ask, the old select's offer preserved). EXPORTED for the
+ *  picker's row law (improve-dashboards-2 R6.2): a row prints its key
+ *  in mono ONLY for a registry field — a property path a viewer may
+ *  type (`env.os`) — a built-in reads its name alone. */
+export const REGISTRY_GROUPS = new Set(['build', 'executor', 'env', 'label'])
 
 /**
  * the groupable dimension groups for a context: the categorical
@@ -145,6 +148,18 @@ export function removeLevel(levels: readonly string[], index: number): string[] 
  *  longer lists still reads its key) */
 export function levelsLabel(groups: PickerGroup[], groupBy: string | undefined | null): string {
   return parseLevels(groupBy).map((k) => dimLabel(groups, k)).join(' › ')
+}
+
+/** THE STATUS-VALUED LEVEL (improve-dashboards-2 R6.4): a `verdict`
+ *  level's VALUE is a palette word (failed, unstable, passed,
+ *  no-results) — a surface that renders a level's value in DOM (the
+ *  dashboards' table key cell, the Test runs list's group head) prints
+ *  it through the status anatomy (TorStatusLabel: the dot and the
+ *  lowercase word), never a bold mono value. Every other level's value
+ *  is plain text: null. An empty value is no status. The KEY stays raw
+ *  everywhere it is data (the URL grammar, data-group, aria-controls). */
+export function groupValueStatus(levelKey: string | undefined, value: string | undefined): string | null {
+  return levelKey === 'verdict' && value ? value : null
 }
 
 /** display model for one picked dimension (the trigger's label) */

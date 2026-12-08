@@ -4,15 +4,25 @@
  * the nested axis under levels (the client half of pin 10), stable
  * series ids (pin 21), the neighbour label law (pin 17) and the KPI's
  * as-of line (pin 18). Pure builders — no chart runtime.
+ *
+ * IMPROVE-DASHBOARDS-2 (design 10's numbering): pin 15 (statusColor reads
+ * the scheme), pin 16 (every status legend's swatch 12 by 12), pins 17
+ * and 18 again (the neighbour law's ONE-OUTLIER GUARD and its limits),
+ * pin 22's table half and pin 23 (the table's verdict cells and the
+ * compact key's parent line), pin 24 (the KPI's as-of line, which
+ * reverses the old pin 18).
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  LEGEND_MARK,
   LINE_SYMBOLS,
   TILE_MAX_H,
   neighbourLabels,
   kpiDisplay,
+  groupedQualityOption,
+  statusColor,
   runLabels,
   countsBarOption,
   groupedPieOption,
@@ -27,6 +37,7 @@ import { absTime, relTime } from '@/lib/format'
 import { CHART_STATUS_PALETTE } from '@/styles/statusPalette'
 import { shortId } from '@/lib/entityId'
 import type { CountsBarData, QualityPoint, TrendPoint } from '@/api/types'
+import { groupValueStatus } from '@/lib/groupDims'
 
 const counts = (passed: number, failed: number) => ({ passed, failed, broken: 0, skipped: 0, unknown: 0, total: passed + failed, flaky: 0, knownFails: 0, newFails: failed })
 
@@ -196,13 +207,13 @@ describe('the group axis under levels (design 1; the client half of pin 10)', ()
   })
 
   it('a verdict pie as horizontal bars: one bar per status in its own status hue', () => {
-    const o = of(verdictPieOption({ testrunId: 'r', title: 'Latest', createdAt: 1, counts: counts(3, 1) }, { form: 'horizontal-bars' }))
+    const o = of(verdictPieOption({ testrunId: 'r', title: 'Latest', createdAt: 1, counts: counts(3, 1) }, { form: 'horizontal-bars', scheme: 'light' }))
     expect(o.series[0]!.type).toBe('bar')
     expect(o.series[0]!.data.map(val)).toEqual([1, 0, 3, 0, 0])
     const colors = o.series[0]!.data.map((d) => (d as { itemStyle: { color: string } }).itemStyle.color)
     expect(new Set(colors).size).toBe(5) // every status in its own hue, a zero bar included
-    expect(colors[0]).toBe(CHART_STATUS_PALETTE.failed)
-    expect(colors[2]).toBe(CHART_STATUS_PALETTE.passed)
+    expect(colors[0]).toBe(CHART_STATUS_PALETTE.light.failed)
+    expect(colors[2]).toBe(CHART_STATUS_PALETTE.light.passed)
     // the donut stays the default
     expect(of(verdictPieOption({ testrunId: 'r', title: 'Latest', createdAt: 1, counts: counts(3, 1) })).series[0]!.type).toBe('pie')
   })
@@ -216,6 +227,88 @@ describe('the group axis under levels (design 1; the client half of pin 10)', ()
     const bandAxis = (h.yAxis as [unknown, { splitLine: { show: boolean; interval: (i: number, label?: unknown) => boolean } }])[1]
     expect(bandAxis.splitLine.show).toBe(true)
     expect([0, 1, 2, 3].map((i) => bandAxis.splitLine.interval(i, 'x'))).toEqual([false, false, true, false])
+  })
+})
+
+describe('pin 15 — statusColor reads the scheme the chart renders in (design 4)', () => {
+  it("statusColor('failed', 'light') is #b50f21 and ('failed', 'dark') is #ffaca5: one map for both themes is refused", () => {
+    expect(statusColor('failed', 'light')).toBe('#b50f21')
+    expect(statusColor('failed', 'dark')).toBe('#ffaca5')
+    // the quiet statuses follow their scheme too (the dark map is re-stepped)
+    expect(statusColor('broken', 'dark')).toBe('#ad5b55')
+    expect(statusColor('passed', 'dark')).toBe('#31bd58')
+    expect(statusColor('skipped', 'dark')).toBe('#677281')
+    expect(statusColor('unknown', 'dark')).toBe('#b367d2')
+    // unstable stays the chart amber in both
+    expect(statusColor('unstable', 'light')).toBe('#f59e0b')
+    expect(statusColor('unstable', 'dark')).toBe('#f59e0b')
+    // an unknown key falls back, never throws
+    expect(statusColor('nope', 'light')).toBe('#999')
+  })
+
+  it('every builder paints its context\u2019s scheme: the trend, the grouped trend, the pie, the quality stack and its grouped twin', () => {
+    const run = { testrunId: 'r', title: 'Latest', createdAt: 1, counts: counts(3, 1) }
+    const seriesColor = (o: unknown, name: string): string | undefined =>
+      (of(o).series as unknown as { name: string; itemStyle?: { color?: string } }[]).find((x) => x.name === name)?.itemStyle?.color
+    for (const [scheme, hex] of [['light', '#b50f21'], ['dark', '#ffaca5']] as const) {
+      expect(seriesColor(verdictTrendOption(POINTS, { scheme }), 'failed'), `trend ${scheme}`).toBe(hex)
+      expect(seriesColor(groupedTrendOption(LEVELED, { scheme }), 'failed'), `grouped trend ${scheme}`).toBe(hex)
+      // the pie: one slice (or bar) per status, the first failed's (stack order)
+      const slice = of(verdictPieOption(run, { scheme })).series[0]!.data[0] as { itemStyle: { color: string } }
+      expect(slice.itemStyle.color, `pie ${scheme}`).toBe(hex)
+      const bar = of(verdictPieOption(run, { scheme, form: 'horizontal-bars' })).series[0]!.data[0] as { itemStyle: { color: string } }
+      expect(bar.itemStyle.color, `pie bars ${scheme}`).toBe(hex)
+      // the quality stack: new fails wear failed's fill, known fails skipped's
+      expect(seriesColor(qualityStackOption(POINTS as unknown as QualityPoint[], { scheme }), 'new fails'), `quality ${scheme}`).toBe(hex)
+      expect(seriesColor(qualityStackOption(POINTS as unknown as QualityPoint[], { scheme }), 'known fails'), `quality known ${scheme}`).toBe(scheme === 'light' ? '#c3cbd4' : '#677281')
+      expect(seriesColor(groupedQualityOption(LEVELED, { scheme }), 'new fails'), `grouped quality ${scheme}`).toBe(hex)
+    }
+  })
+})
+
+describe('pin 16 — every status legend\u2019s swatch is a 12px mark (R3.3)', () => {
+  type Legend = { itemWidth?: number; itemHeight?: number; icon?: string; data?: { icon?: string }[] }
+  const legend = (o: unknown): Legend | undefined => of(o).legend as Legend | undefined
+  const tall = { heightPx: 400 } // above the tile budget: the natural legend renders
+  const run = { testrunId: 'r', title: 'Latest', createdAt: 1, counts: counts(3, 1) }
+  const marks: [string, unknown][] = [
+    ['verdict trend, bars', verdictTrendOption(POINTS, tall)],
+    ['verdict trend, lines', verdictTrendOption(POINTS, { ...tall, form: 'lines' })],
+    ['verdict trend, area', verdictTrendOption(POINTS, { ...tall, form: 'area' })],
+    ['verdict trend, steps', verdictTrendOption(POINTS, { ...tall, form: 'steps' })],
+    ['verdict trend, 100%', verdictTrendOption(POINTS, { ...tall, form: 'percent' })],
+    ['verdict trend, horizontal bars', verdictTrendOption(POINTS, { ...tall, form: 'horizontal-bars' })],
+    ['quality stack', qualityStackOption(POINTS as unknown as QualityPoint[], tall)],
+    ['grouped trend', groupedTrendOption(LEVELED, tall)],
+    ['grouped quality stack', groupedQualityOption(LEVELED, tall)],
+    ['verdict pie (the donut)', verdictPieOption(run, tall)],
+    // a single-series plot has no natural legend: a forced show takes the block's own fallback
+    ['verdict pie as horizontal bars, forced show', verdictPieOption(run, { ...tall, form: 'horizontal-bars', display: { legend: 'show' } })],
+    ['grouped pie (two rings)', groupedPieOption(LEVELED, tall)],
+    ['grouped pie as horizontal bars, forced show', groupedPieOption(LEVELED, { ...tall, form: 'horizontal-bars', display: { legend: 'show' } })],
+    ['counts bar under levels', countsBarOption(LEVELED, tall)],
+    ['counts bar as a donut', countsBarOption(LEVELED, { ...tall, form: 'donut' })],
+    // a forced show under the tile budget takes the legend block's own fallback
+    ['forced show under the tile budget', verdictTrendOption(POINTS, { display: { legend: 'show' } })],
+    ['forced show on a pie under the tile budget', verdictPieOption(run, { display: { legend: 'show' } })],
+  ]
+
+  it('itemWidth and itemHeight both 12 on every status chart\u2019s legend — never an 8px dot', () => {
+    expect(LEGEND_MARK).toBe(12)
+    for (const [name, o] of marks) {
+      const l = legend(o)
+      expect(l, name).toBeTruthy()
+      expect(l!.itemWidth, `${name}: itemWidth`).toBe(12)
+      expect(l!.itemHeight, `${name}: itemHeight`).toBe(12)
+    }
+  })
+
+  it('the line forms keep their symbols in the 12px box; the bar and pie forms a circle', () => {
+    const lines = legend(verdictTrendOption(POINTS, { ...tall, form: 'lines' }))!
+    expect(lines.itemWidth).toBe(12)
+    expect(lines.data!.map((d) => d.icon)).toEqual([...LINE_SYMBOLS])
+    expect(legend(verdictTrendOption(POINTS, tall))!.icon).toBe('circle')
+    expect(legend(verdictPieOption(run, tall))!.icon).toBe('circle')
   })
 })
 
@@ -334,7 +427,7 @@ describe('the code review’s round 1 (F2, F5, F6, F13)', () => {
     expect(src).toMatch(/:title="ci === 0 \? r\.cellTitle : undefined"/)
   })
 
-  it('F6 — the grouped pie’s TWO RINGS: level 1 inside in its categorical hue, the leaves outside in shades of their band’s hue', () => {
+  it('F6 — the grouped pie’s TWO RINGS: level 1 inside in its categorical hue, the leaves outside in shades of their band’s hue; a verdict level’s slices solid (fix round 5)', () => {
     type Slice = { name: string; value?: number; itemStyle: { color: string; opacity?: number } }
     type Ring = { id: string; data: Slice[]; radius: string[]; center: string[] }
     const rings = (o: Option): Ring[] => o.series as unknown as Ring[]
@@ -350,13 +443,35 @@ describe('the code review’s round 1 (F2, F5, F6, F13)', () => {
     expect(parseFloat(outer.radius[0]!)).toBeGreaterThan(parseFloat(inner.radius[1]!))
     expect(outer.center).toEqual(inner.center)
     expect(inner.id).toBe(`${outer.id}:bands`)
-    // the shades: a leaf wears its band's hue, the band's later leaves lighter
+    // the shades: a leaf wears its band's hue, the band's later leaves
+    // lighter — the CATEGORICAL bands' own rule, read under a level 1 that
+    // is not the verdict. (Fix round 5: this fixture's verdict-first
+    // grouping paints each band a status entry, and a status entry is
+    // SOLID — a shade of failed lands on broken, the palette's law L-A.)
+    const categorical = of(
+      countsBarOption(
+        {
+          ...LEVELED,
+          groupBy: 'lifecycle,external_ref',
+          buckets: LEVELED.buckets.map((b) => {
+            const band = b.parts![0] === 'failed' ? 'finished' : 'live'
+            return { ...b, parts: [band, b.parts![1]!], key: `${band} · ${b.parts![1]!}` }
+          }),
+        },
+        { form: 'donut' },
+      ),
+    )
+    const [categoricalOuter, categoricalInner] = rings(categorical)
     const hue = (s: Slice) => s.itemStyle.color
+    expect(hue(categoricalOuter.data[0]!)).toBe(hue(categoricalInner.data[0]!))
+    expect(hue(categoricalOuter.data[1]!)).toBe(hue(categoricalInner.data[0]!))
+    expect(categoricalOuter.data[1]!.itemStyle.opacity!).toBeLessThan(categoricalOuter.data[0]!.itemStyle.opacity!)
+    expect(hue(categoricalOuter.data[2]!)).toBe(hue(categoricalInner.data[1]!))
+    expect(hue(categoricalInner.data[0]!)).not.toBe(hue(categoricalInner.data[1]!))
+    // the verdict FIRST: each band a status entry, each leaf that entry, solid
     expect(hue(outer.data[0]!)).toBe(hue(inner.data[0]!))
-    expect(hue(outer.data[1]!)).toBe(hue(inner.data[0]!))
-    expect(outer.data[1]!.itemStyle.opacity!).toBeLessThan(outer.data[0]!.itemStyle.opacity!)
     expect(hue(outer.data[2]!)).toBe(hue(inner.data[1]!))
-    expect(hue(inner.data[0]!)).not.toBe(hue(inner.data[1]!))
+    expect(outer.data.map((d) => d.itemStyle.opacity)).toEqual([1, 1, 1, 1])
     // the grouped verdict pie is the same two rings
     expect(of(groupedPieOption(LEVELED)).series).toHaveLength(2)
     // a flat answer stays one ring, one slice per bucket
@@ -416,6 +531,84 @@ describe('the table form', () => {
     expect(one.rows[0]!.cells[0]).toBe('Latest')
     expect(widgetTable('kpi', {})).toBeNull()
     expect(widgetTable('verdict-trend', { nope: true })).toBeNull()
+  })
+})
+
+describe('pin 22 (the table half) and pin 23 — the verdict cells and the compact key’s parent line (R6.4, R6.5)', () => {
+  // platform › verdict: "failed" repeats under two platforms, "passed" appears once
+  const REPEATING: CountsBarData = {
+    source: 'runs',
+    groupBy: 'platform,verdict',
+    buckets: [
+      { key: 'darwin · failed', parts: ['darwin', 'failed'], testRuns: 3, counts: counts(0, 3) },
+      { key: 'darwin · passed', parts: ['darwin', 'passed'], testRuns: 5, counts: counts(5, 0) },
+      { key: 'linux · failed', parts: ['linux', 'failed'], testRuns: 2, counts: counts(0, 2) },
+    ],
+  }
+
+  it('pin 22 — a verdict level’s cells carry their palette word (through groupValueStatus); a lifecycle level’s carry none, and no verdict level means no statuses at all', () => {
+    expect(groupValueStatus('verdict', 'failed')).toBe('failed')
+    expect(groupValueStatus('lifecycle', 'live')).toBeNull()
+    expect(groupValueStatus('env.os', 'linux')).toBeNull()
+    // wide: one statuses entry per level cell, the word only where the level is a verdict
+    expect(widgetTable('counts-bar', REPEATING)!.rows.map((r) => r.statuses)).toEqual([[null, 'failed'], [null, 'passed'], [null, 'failed']])
+    expect(widgetTable('verdict-trend', REPEATING)!.rows.map((r) => r.statuses)).toEqual([[null, 'failed'], [null, 'passed'], [null, 'failed']])
+    // the verdict at level 1 (LEVELED): wide reads it in column 1; the compact key is the LAST level, so it reads none
+    expect(widgetTable('counts-bar', LEVELED)!.rows.map((r) => r.statuses)).toEqual([['failed', null], ['passed', null], ['failed', null], ['passed', null]])
+    expect(widgetTable('counts-bar', LEVELED, { compact: true })!.rows.every((r) => r.statuses === undefined && !('statuses' in r))).toBe(true)
+    // a flat verdict answer is a status cell at either tier
+    const flat: CountsBarData = { source: 'runs', groupBy: 'verdict', buckets: [{ key: 'failed', testRuns: 3 }] }
+    expect(widgetTable('counts-bar', flat)!.rows[0]!.statuses).toEqual(['failed'])
+    expect(widgetTable('counts-bar', flat, { compact: true })!.rows[0]!.statuses).toEqual(['failed'])
+    // a lifecycle level is text: no statuses key on any row (a dot for lifecycle would lie)
+    const lifecycle: CountsBarData = { ...LEVELED, groupBy: 'lifecycle,external_ref', buckets: LEVELED.buckets.map((b) => ({ ...b, parts: ['finished', b.parts![1]!], key: `finished · ${b.parts![1]!}` })) }
+    expect(widgetTable('counts-bar', lifecycle)!.rows.every((r) => !('statuses' in r))).toBe(true)
+    expect(widgetTable('counts-bar', lifecycle, { compact: true })!.rows.every((r) => !('statuses' in r))).toBe(true)
+    // the cells themselves never change: the anatomy is the renderer's
+    expect(widgetTable('counts-bar', REPEATING)!.rows[0]!.cells.slice(0, 2)).toEqual(['darwin', 'failed'])
+  })
+
+  it('pin 23 — the compact key: a last-level value on more than one row carries its parents; a unique one carries none; the title keeps the whole path', () => {
+    const t = widgetTable('counts-bar', REPEATING, { compact: true })!
+    expect(t.rows.map((r) => r.cells[0])).toEqual(['failed', 'passed', 'failed'])
+    expect(t.rows[0]!.cellSub).toBe('darwin')
+    expect(t.rows[2]!.cellSub).toBe('linux')
+    expect(t.rows[1]).not.toHaveProperty('cellSub')
+    expect(t.rows.map((r) => r.cellTitle)).toEqual(['darwin › failed', 'darwin › passed', 'linux › failed'])
+    // three levels: the parents are every level above, joined " › "
+    const three: CountsBarData = {
+      source: 'runs',
+      groupBy: 'platform,verdict,env.os',
+      buckets: [
+        { key: 'darwin · failed · linux', parts: ['darwin', 'failed', 'linux'], testRuns: 3 },
+        { key: 'darwin · failed · macos', parts: ['darwin', 'failed', 'macos'], testRuns: 1 },
+        { key: 'linux · passed · linux', parts: ['linux', 'passed', 'linux'], testRuns: 2 },
+      ],
+    }
+    const t3 = widgetTable('counts-bar', three, { compact: true, levelLabels: ['Platform', 'Verdict', 'OS'] })!
+    // "linux" closes two rows (darwin › failed, linux › passed): each names its own parents; "macos" is unique
+    expect(t3.rows.map((r) => r.cellSub)).toEqual(['darwin › failed', undefined, 'linux › passed'])
+    // the wide tiers carry no parent line: one column per level already names them
+    expect(widgetTable('counts-bar', REPEATING)!.rows.every((r) => !('cellSub' in r))).toBe(true)
+    expect(widgetTable('counts-bar', three)!.rows.every((r) => !('cellSub' in r))).toBe(true)
+    // a flat answer: no levels above, no line
+    const flat: CountsBarData = { source: 'runs', groupBy: 'verdict', buckets: [{ key: 'failed', testRuns: 3 }, { key: 'failed', testRuns: 1 }] }
+    expect(widgetTable('counts-bar', flat, { compact: true })!.rows.every((r) => !('cellSub' in r))).toBe(true)
+  })
+
+  it('pin 23b — the parent line prints a reserved parent level as "no value", never a bare key (F-SPOT-4)', () => {
+    const reserved: CountsBarData = {
+      source: 'runs',
+      groupBy: 'platform,env.os,verdict',
+      buckets: [
+        { key: 'new · · b1', parts: ['new', '', 'b1'], testRuns: 2 },
+        { key: 'old · x · b1', parts: ['old', 'x', 'b1'], testRuns: 1 },
+      ],
+    }
+    const t = widgetTable('counts-bar', reserved, { compact: true })!
+    expect(t.rows[0]!.cellSub).toBe('new › no value')
+    expect(t.rows[1]!.cellSub).toBe('old › x')
+    expect(t.rows[0]!.cellTitle).toBe('new › no value › b1')
   })
 })
 
@@ -504,15 +697,105 @@ describe('pin 17 — labels tell neighbours apart (R4.2)', () => {
     const stripped = runLabels(POINTS, 'short-id')
     expect(stripped.display[0]).toBe(shortId('run', POINTS[0]!.testrunId))
   })
-})
 
-describe('pin 18 — the KPI’s as-of line is absTime(createdAt)', () => {
-  it('the subline reads the house absolute time, the relative form rides the title — never a bare toLocaleString()', () => {
-    const createdAt = new Date(2026, 11, 3, 21, 10, 53).getTime()
-    const k = kpiDisplay({ kpi: 'pass_rate', value: 0.9231, unit: 'ratio', testrunId: 'r', createdAt })
-    expect(k.sub).toBe(absTime(createdAt))
-    expect(k.sub).not.toBe(new Date(createdAt).toLocaleString())
-    expect(k.title).toBe(relTime(createdAt))
-    expect(k.text).toBe('92.3%')
+  // ── THE OUTLIER GUARD (improve-dashboards-2 design 5, Q7): pins 17 and 18 ──
+  it('pin 17 — ten alike and one unlike: the ten strip, the one keeps its whole title in the label list AND the tooltip data', () => {
+    const ten = synthetic(10)
+    const outlier = 'Nightly regression 30/30'
+    const titles = [...ten.slice(0, 5), outlier, ...ten.slice(5)] // in the middle of the set
+    expect(neighbourLabels(titles)).toEqual([...ten.slice(0, 5).map((_, i) => `run ${i + 1}/10`), outlier, ...ten.slice(5).map((_, i) => `run ${i + 6}/10`)])
+    // through the label render: the axis shows the stripped ten and the whole outlier; the data (the tooltip) keeps every whole title
+    const points = titles.map((title, i) => ({ testrunId: `r${i}`, title, createdAt: new Date(2026, 10, 1).getTime() + i, counts: counts(1, 0) }))
+    const r = runLabels(points)
+    expect(r.display[4]).toBe('run 5/10')
+    expect(r.display[5]).toBe(outlier)
+    expect(r.display[6]).toBe('run 6/10')
+    expect(r.data).toEqual(titles)
+    expect(r.formatter!(outlier)).toBe(outlier)
+    expect(r.formatter!(titles[0])).toBe('run 1/10')
+    // the outlier at either end strips the rest the same
+    expect(neighbourLabels([outlier, ...ten])).toEqual([outlier, ...ten.map((_, i) => `run ${i + 1}/10`)])
+    expect(neighbourLabels([...ten, outlier])).toEqual([...ten.map((_, i) => `run ${i + 1}/10`), outlier])
+  })
+
+  it('pin 18 — the guard’s limits: two unlike titles keep every title (the SAME array); a lone title keeps its own; a rest of one is no rest', () => {
+    const ten = synthetic(10)
+    const two = [...ten, 'Nightly regression 30/30', 'Hotfix smoke 12/12']
+    expect(neighbourLabels(two)).toBe(two)
+    // ... and two alike pairs with nothing in common stay whole too (no single rest to strip)
+    const pairs = ['Alpha deploy 2026-12-01 nightly', 'Alpha deploy 2026-12-02 nightly', 'Beta hotfix run 2026-12-01', 'Beta hotfix run 2026-12-02']
+    expect(neighbourLabels(pairs)).toBe(pairs)
+    expect(neighbourLabels(['Only one very long title'])).toEqual(['Only one very long title'])
+    const pair = [ten[0]!, 'Nightly regression 30/30']
+    expect(neighbourLabels(pair)).toBe(pair)
+    // a rest that cannot strip (one token, no boundary) keeps every title — the SAME array
+    const kept = ['SyntheticScaleFixtureRunOne', 'SyntheticScaleFixtureRunTwo', 'Nightly regression 30/30']
+    expect(neighbourLabels(kept)).toBe(kept)
+    // ... while a rest that CAN strip does, at its word boundaries, beside the whole outlier
+    const wordCut = ['A very long shared prefix here  7', 'A very long shared prefix here x 7', 'Nightly regression 30/30']
+    expect(neighbourLabels(wordCut)).toEqual(['here', 'here x', 'Nightly regression 30/30'])
+    // a title-less run keeps the titles (the law needs every title)
+    const hole = [...ten, '']
+    expect(neighbourLabels(hole)).toBe(hole)
+  })
+
+  it('pin 18 — per band, two bands strip apart (one global pass would strip neither)', () => {
+    const leaf = (band: string, v: string): CountsBarData['buckets'][number] => ({ key: `${band} · ${v}`, parts: [band, v], testRuns: 1, counts: counts(1, 0) })
+    const data: CountsBarData = {
+      source: 'runs',
+      groupBy: 'platform,external_ref',
+      buckets: [leaf('linux', 'deploy-2026-12-01'), leaf('linux', 'deploy-2026-12-02'), leaf('linux', 'deploy-2026-12-03'), leaf('darwin', 'smoke-case-4'), leaf('darwin', 'smoke-case-5'), leaf('darwin', 'smoke-case-6')],
+    }
+    type LeafAxis = { data: string[]; axisLabel: { formatter: (v: string, i: number) => string } }
+    const leaves = (d: CountsBarData) => of(groupedTrendOption(d)).xAxis as [LeafAxis]
+    const [leafAxis] = leaves(data)
+    const cats = leafAxis.data
+    // the linux band shares "deploy-2026-12-0": its leaves cut at the last separator inside the prefix ("01"); the darwin band shares 11 characters: whole
+    expect(cats.map((c, i) => leafAxis.axisLabel.formatter(c, i))).toEqual(['01', '02', '03', 'smoke-case-4', 'smoke-case-5', 'smoke-case-6'])
+    // the axis DATA stays the whole leaf (the tooltip names it)
+    expect(cats[0]).toBe('deploy-2026-12-01')
+    // one band's unlike leaf is set aside by the guard, band by band
+    const mixed: CountsBarData = { ...data, buckets: [...data.buckets.slice(0, 3), leaf('linux', 'hotfix-9'), ...data.buckets.slice(3)] }
+    const [mleaf] = leaves(mixed)
+    expect(mleaf.data.map((c, i) => mleaf.axisLabel.formatter(c, i))).toEqual(['01', '02', '03', 'hotfix-9', 'smoke-case-4', 'smoke-case-5', 'smoke-case-6'])
   })
 })
+
+describe('pin 24 — the KPI states its moment in the house grammar (R7.1, which reverses improve-dashboards’ pin 18)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('the as-of line reads "Latest run · <relTime>", never the absolute; the house absolute time rides the title', () => {
+    // a run created at 21:10:53 on 3 December 2026, ten hours before now
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 4, 7, 10, 53).getTime())
+    const createdAt = new Date(2026, 11, 3, 21, 10, 53).getTime()
+    const k = kpiDisplay({ kpi: 'pass_rate', value: 0.9231, unit: 'ratio', testrunId: 'r', createdAt })
+    expect(k.sub).toBe(`Latest run · ${relTime(createdAt)}`)
+    expect(k.sub).toBe('Latest run · 10h ago')
+    expect(k.sub).not.toContain('2026')
+    expect(k.sub).not.toBe(absTime(createdAt))
+    expect(k.title).toBe(absTime(createdAt))
+    // the scenario's literal, in the locale it was written for
+    if (Intl.DateTimeFormat().resolvedOptions().locale === 'en-US') expect(k.title).toBe('Dec 03, 2026, 09:10 PM')
+    expect(k.text).toBe('92.3%')
+  })
+
+  it('4000 prints "4,000" through toLocaleString(); a ratio keeps one decimal and its percent sign', () => {
+    const n = { kpi: 'total', value: 4000, unit: 'count' as const, testrunId: 'r', createdAt: 1 }
+    expect(kpiDisplay(n).text).toBe((4000).toLocaleString())
+    expect(kpiDisplay(n).text).not.toBe('4000')
+    expect(kpiDisplay(n).text).toMatch(/^4\D000$/) // a grouping separator, whatever the locale
+    if (Intl.NumberFormat().resolvedOptions().locale === 'en-US') expect(kpiDisplay(n).text).toBe('4,000')
+    expect(kpiDisplay({ ...n, value: 4.4 }).text).toBe('4')
+    expect(kpiDisplay({ ...n, unit: 'ratio', value: 0.9231 }).text).toBe('92.3%')
+    expect(kpiDisplay({ ...n, value: 1234567 }).text).toBe((1234567).toLocaleString())
+  })
+
+  it('with no run behind the value (createdAt 0) the line is empty and carries no title', () => {
+    const k = kpiDisplay({ kpi: 'total', value: 7, unit: 'count', testrunId: '', createdAt: 0 })
+    expect(k.text).toBe('7')
+    expect(k.sub).toBe('')
+    expect(k.title).toBe('')
+  })
+})
+

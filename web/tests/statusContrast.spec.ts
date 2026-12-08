@@ -50,7 +50,6 @@ import {
   type StateTone,
   type ToneTokens,
 } from '@/lib/stateTones'
-import { CHART_STATUS_PALETTE, STATUS_PALETTE } from '@/styles/statusPalette'
 
 const webDir = join(import.meta.dirname, '..')
 const brandCss = readFileSync(join(webDir, 'src', 'styles', 'brand.css'), 'utf8')
@@ -820,29 +819,10 @@ describe("the id chip's muted prefix (S1, §5.1/§8.1): AA on all four surfaces,
   }
 })
 
-describe('the chart-status ruling (2026-11-22): chart marks are scheme-invariant', () => {
-  // The owner's ruling: "In the light theme the color of the echart
-  // donut and bars for status is wrong (mainly passed) … Use for both
-  // the one we have in the dark theme." The chart marks (status donut,
-  // status count bars, every status series in a chart) paint the DARK
-  // entries in BOTH schemes — one fixed chart-status palette. The
-  // per-scheme STATUS_PALETTE (the AA text steps) stays the seam for
-  // TEXT consumers only; this pin is the drift-proof: the chart
-  // constants can never re-couple to the scheme.
-  it('every chart status constant equals the DARK binding (light === dark for chart marks)', () => {
-    const dark = STATUS_PALETTE.dark
-    for (const key of Object.keys(dark) as (keyof typeof dark)[]) {
-      expect(CHART_STATUS_PALETTE[key], `chart ${key}`).toBe(dark[key])
-    }
-    // CHART_STATUS_PALETTE is scheme-free by construction — it is a
-    // single map, not a Record<Scheme, …>: assert the shape so a
-    // re-keying per scheme fails HERE, not at a screenshot review.
-    expect(
-      Object.values(CHART_STATUS_PALETTE).every((v) => typeof v === 'string'),
-      'the chart palette is a flat status→hex map',
-    ).toBe(true)
-  })
-})
+// The chart-status ruling of 2026-11-22 (chart marks scheme-invariant) was
+// RE-OPENED by the owner's word of 2026-12-07 (improve-dashboards-2 design
+// 4): CHART_STATUS_PALETTE is a Record<Scheme, StatusPalette>, and its four
+// laws (L-A to L-D) are pinned in tests/statusPaletteContrast.spec.ts.
 
 // ── THE AUDIT CLUSTER-2 PINS (fix-audit-cluster-2: R0-c + I1) ──────────
 //
