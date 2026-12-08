@@ -200,7 +200,25 @@ adds files and edits no shared one.
   (the table form's key cell, the Test runs list's group head) prints
   the dot and the lowercase word through `TorStatusLabel`, never the
   mono key; the compact table's key carries its parent levels as a
-  second, muted line when the value repeats (R6.5).
+  second, muted line when the value repeats (R6.5). ON CANVAS THE LABEL
+  WEARS THE SAME MARK (improve-stacked-bars-axis-mark, 2026-12-08): a
+  chart form that prints a `verdict` level's own value as a label — the
+  counts bar's axis labels, flat and under levels; the nested axis's
+  band words and leaf labels, beside the verdict's own part in a joined
+  leaf — draws the house's status dot before the word through a
+  rich-text fragment with its own box and no glyph (`lib/dashboardCharts.ts`'s
+  `markedLabel`): 8px, in the status TEXT token of the scheme
+  (`--color-status-<word>-text`, unstable `--tor-status-unstable-text`;
+  never a chart fill), `no-results` the house's hollow muted ring (a
+  1.5px stroke in `--color-text-muted`, NO fill key: the engine doubles
+  a filled box's stroke); the word stays the bare word. The compact
+  table's second line wears the same dot before a verdict level's part
+  (`.tor-status-dot` in the verdict's class, `aria-hidden`, one
+  `--tor-space-1` gap) while the line stays the muted line it is: the
+  second line is its own label, so a verdict part keeps its dot beside
+  a muted key cell, and a reserved part among ITS levels mutes the line
+  whole. A pie's legend swatch is already its verdict's mark (the
+  slice's fill) and carries no second one.
 - **The no value group head** (add-no-value-groups;
   `runs/TestRunGroupedList.vue`): the head of the group on the reserved
   key (the empty string) reads "no value" in `--color-text-muted` at the

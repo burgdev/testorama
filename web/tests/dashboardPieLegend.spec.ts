@@ -174,3 +174,94 @@ describe('N2 — the tooltip names the band and the leaf (the legend under the t
     }
   })
 })
+
+// ── improve-stacked-bars-axis-mark (design 10, pin 6): the legend's swatch is the mark ──
+
+describe('a verdict level\u2019s legend entry \u2014 the swatch is the mark, and there is no second one (improve-stacked-bars-axis-mark, design 6 and 10)', () => {
+  /** the 6-row, 8-column tile at 1440 (above the tile budget: Auto keeps the legend) */
+  const WIDE = { w: 381, h: 266 }
+  /** the verdict vocabulary, the reserved group included */
+  const BY_VERDICT: CountsBarData = { source: 'runs', groupBy: 'verdict', buckets: [{ key: 'failed', testRuns: 9 }, { key: 'passed', testRuns: 5 }, { key: 'no-results', testRuns: 1 }, { key: '', testRuns: 2 }] }
+  const VERDICT_THEN_LIFECYCLE: CountsBarData = {
+    source: 'runs',
+    groupBy: 'verdict,lifecycle',
+    buckets: [
+      { key: 'failed · new', parts: ['failed', 'new'], testRuns: 6 },
+      { key: 'passed · new', parts: ['passed', 'new'], testRuns: 4 },
+      { key: 'no-results · live', parts: ['no-results', 'live'], testRuns: 1 },
+      { key: ' · new', parts: ['', 'new'], testRuns: 2 },
+    ],
+  }
+  /** a legend row as drawn: per entry, the word and the swatch beside it (a 12 by 12 symbol path), and every 8 by 8 round box (a label's mark) in the row */
+  interface Entry {
+    word: string
+    swatch: { fill: unknown; w: number; h: number } | undefined
+  }
+  function legendRow(option: unknown, w: number, h: number): { entries: Entry[]; marks: number; svg: string } {
+    const chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width: w, height: h })
+    chart.setOption({ ...(option as Record<string, unknown>), animation: false })
+    const svg = chart.renderToSVGString()
+    type Boxed = { x: number; y: number; right: number; bottom: number }
+    interface RectLike {
+      x: number
+      y: number
+      width: number
+      height: number
+      clone(): RectLike
+      applyTransform(m: unknown): void
+    }
+    const box = (e: { getBoundingRect: () => RectLike; transform?: unknown }): Boxed => {
+      const b = e.getBoundingRect().clone()
+      if (e.transform) b.applyTransform(e.transform)
+      return { x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height }
+    }
+    const words: ({ text: string } & Boxed)[] = []
+    const swatches: ({ fill: unknown; symbol: string } & Boxed)[] = []
+    let marks = 0
+    for (const e of chart.getZr().storage.getDisplayList()) {
+      const style = e.style as { text?: unknown; fill?: unknown } | undefined
+      const shape = (e as unknown as { shape?: { symbolType?: string; width?: unknown; height?: unknown; r?: unknown } }).shape
+      if (!style) continue
+      // a label's mark (an 8 by 8 round rich box) anywhere in the chart
+      if (e.type === 'rect' && shape?.width === 8 && shape.height === 8 && shape.r === 4) marks++
+      if (e.type === 'tspan' && typeof style.text === 'string' && style.text && !/^\d+\/\d+$/.test(style.text)) words.push({ text: style.text, ...box(e) })
+      if (e.type === 'path' && shape?.symbolType === 'circle') swatches.push({ fill: style.fill ?? null, symbol: 'circle', ...box(e) })
+    }
+    chart.dispose()
+    // the legend words: the texts below the rings (the M1 reading); each with the swatch to its left on its row
+    const entries = words
+      .map((word) => ({ word, swatch: swatches.find((s) => s.right <= word.x + 1 && word.x - s.right < 12 && s.y < word.bottom && word.y < s.bottom) }))
+      .map(({ word, swatch }) => ({ word: word.text, swatch: swatch ? { fill: swatch.fill, w: swatch.right - swatch.x, h: swatch.bottom - swatch.y } : undefined }))
+    return { entries, marks, svg }
+  }
+
+  for (const scheme of ['light', 'dark'] as const) {
+    it(`${scheme}: the donut under verdict and under verdict,lifecycle \u2014 the legend names the raw keys, each entry\u2019s slice wears the chart-status entry, and as drawn the swatch beside the word is that entry\u2019s 12px mark and no other shape sits there; the reserved entry\u2019s swatch the muted neutral`, async () => {
+      const { CHART_STATUS_PALETTE, STATUS_PALETTE } = await import('@/styles/statusPalette')
+      const fill = CHART_STATUS_PALETTE[scheme]
+      const text = STATUS_PALETTE[scheme]
+      const MUTED = '#596463'
+      for (const data of [BY_VERDICT, VERDICT_THEN_LIFECYCLE]) {
+        const what = data.groupBy
+        const opt = of(countsBarOption(data, { form: 'donut', scheme, widthPx: WIDE.w, heightPx: WIDE.h }))
+        // the names are the raw keys (the reserved one included, printed "no value"); the entry names the band ring under levels
+        expect(opt.legend!.data.map((d) => d.name), `${what}: the legend's names`).toEqual(['failed', 'passed', 'no-results', ''])
+        const ring = (data === BY_VERDICT ? opt.series[0]! : opt.series[1]!) as { data: { name: string; itemStyle?: { color?: string } }[] }
+        expect(ring.data.map((d) => d.itemStyle?.color), `${what}: the slices in the chart-status entries (no-results the unknown hue, the fill's law)`).toEqual([fill.failed, fill.passed, fill.unknown, MUTED])
+        expect(ring.data.map((d) => d.name)).toEqual(['failed', 'passed', 'no-results', ''])
+        // no entry carries markup or a formatter's glyph
+        expect(JSON.stringify(opt.legend, (_k, v) => (typeof v === 'function' ? String(v) : v))).not.toContain('{m_')
+        const row = legendRow(countsBarOption(data, { form: 'donut', scheme, widthPx: WIDE.w, heightPx: WIDE.h }), WIDE.w, WIDE.h)
+        expect(row.entries.map((e) => e.word), `${what}: the legend's words as drawn`).toEqual(['failed', 'passed', 'no-results', 'no value'])
+        expect(row.entries.map((e) => e.swatch?.fill), `${what}: each swatch its slice's fill`).toEqual([fill.failed, fill.passed, fill.unknown, MUTED])
+        for (const e of row.entries) expect([e.swatch?.w, e.swatch?.h], `${what}: "${e.word}"'s swatch is the 12px mark (its 1px stroke aside)`).toEqual([14, 14])
+        // THE SWATCH IS THE HUE ITS SLICE PAINTS, never the text hue (light passed: #8ef2a0, not #006f2d)
+        expect(row.entries[1]!.swatch?.fill).not.toBe(text.passed)
+        if (scheme === 'light') expect(row.entries[0]!.swatch?.fill).toBe(text.failed) // (the two maps agree on failed alone in light)
+        // NO SECOND MARK: no label's mark anywhere in a pie (the ring is the axis and leaf labels' mark, never the legend's)
+        expect(row.marks, `${what}: no 8 by 8 mark drawn in the chart`).toBe(0)
+        expect(row.svg).not.toMatch(/stroke-width="1.5"/)
+      }
+    })
+  }
+})

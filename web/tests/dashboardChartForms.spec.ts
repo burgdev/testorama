@@ -12,7 +12,8 @@
  * compact key's parent line), pin 24 (the KPI's as-of line, which
  * reverses the old pin 18).
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -36,8 +37,20 @@ import {
 import { absTime, relTime } from '@/lib/format'
 import { CHART_STATUS_PALETTE } from '@/styles/statusPalette'
 import { shortId } from '@/lib/entityId'
-import type { CountsBarData, QualityPoint, TrendPoint } from '@/api/types'
+import type { CountsBarData, QualityPoint, TrendPoint, Widget } from '@/api/types'
 import { groupValueStatus } from '@/lib/groupDims'
+
+// THE MOUNTED RENDERER (improve-stacked-bars-axis-mark pin 5's DOM half): the
+// mocks the other mounted specs carry — the builder pins above stay pure
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ params: {}, query: {} }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
+}))
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+const WidgetRenderer = (await import('@/components/dashboards/WidgetRenderer.vue')).default
 
 const counts = (passed: number, failed: number) => ({ passed, failed, broken: 0, skipped: 0, unknown: 0, total: passed + failed, flaky: 0, knownFails: 0, newFails: failed })
 
@@ -172,7 +185,11 @@ describe('the group axis under levels (design 1; the client half of pin 10)', ()
     const [leaf, band] = o.xAxis as [{ data: string[] }, { axisLabel: { formatter: (v: unknown, i: number) => string; color: string; fontWeight: number } }]
     // failed's two leaves first (its largest leaf is the page's largest), then passed's two
     expect(leaf.data).toEqual(['huge-4000-01', 'huge-4000-03', 'huge-4000-02', 'huge-4000-04'])
-    const label = (i: number) => band.axisLabel.formatter('x', i)
+    // a verdict band's word is MARKUP since improve-stacked-bars-axis-mark (the
+    // house's dot before it): the pin reads the bare word, the mark's own pins
+    // sit in dashboardCharts.spec.ts
+    const bare = (s: string): string => s.replace(/\{[a-zA-Z0-9_]+\|[^}]*\}/g, '')
+    const label = (i: number) => bare(band.axisLabel.formatter('x', i))
     expect([label(0), label(1), label(2), label(3)]).toEqual(['failed', '', 'passed', ''])
     expect(band.axisLabel.fontWeight).toBe(600)
     expect(String(band.axisLabel.color)).toBeTruthy()
@@ -702,6 +719,229 @@ describe('pin 22 (the table half) and pin 23 — the verdict cells and the compa
     expect(t.rows[0]!.cellSub).toBe('new › no value')
     expect(t.rows[1]!.cellSub).toBe('old › x')
     expect(t.rows[0]!.cellTitle).toBe('new › no value › b1')
+  })
+})
+
+describe('pin 5 (improve-stacked-bars-axis-mark, design 10) — the compact key\u2019s second line is its own label: a verdict level\u2019s part wears the house\u2019s dot before its muted word, beside a muted key cell too; a reserved part among ITS levels mutes the line whole', () => {
+  /** `verdict › build`: "b1" under three verdicts (no-results among them), the runs without a build under two */
+  const VERDICT_BUILD: CountsBarData = {
+    source: 'runs',
+    groupBy: 'verdict,build',
+    buckets: [
+      { key: 'failed · b1', parts: ['failed', 'b1'], testRuns: 6, counts: counts(0, 6) },
+      { key: 'passed · b1', parts: ['passed', 'b1'], testRuns: 4, counts: counts(4, 0) },
+      { key: 'no-results · b1', parts: ['no-results', 'b1'], testRuns: 1 },
+      { key: 'failed · ', parts: ['failed', ''], testRuns: 2, counts: counts(0, 2) },
+      { key: 'passed · ', parts: ['passed', ''], testRuns: 1, counts: counts(1, 0) },
+      { key: 'no-results · ', parts: ['no-results', ''], testRuns: 1 },
+    ],
+  }
+
+  it('the model: each part with its own level\u2019s word — the verdict\u2019s palette word on its part, null on the build\u2019s; the joined string beside it; the title the whole path; the valueless builds\u2019 two rows keep their verdict\u2019s word beside a muted key', () => {
+    const t = widgetTable('counts-bar', VERDICT_BUILD, { compact: true })!
+    expect(t.rows.map((r) => r.cells[0])).toEqual(['b1', 'b1', 'b1', 'no value', 'no value', 'no value'])
+    expect(t.rows.map((r) => r.cellSub)).toEqual(['failed', 'passed', 'no-results', 'failed', 'passed', 'no-results'])
+    expect(t.rows.map((r) => r.cellSubParts)).toEqual([
+      [{ label: 'failed', status: 'failed' }],
+      [{ label: 'passed', status: 'passed' }],
+      [{ label: 'no-results', status: 'no-results' }],
+      [{ label: 'failed', status: 'failed' }],
+      [{ label: 'passed', status: 'passed' }],
+      [{ label: 'no-results', status: 'no-results' }],
+    ])
+    expect(t.rows.map((r) => r.cellTitle)).toEqual(['failed › b1', 'passed › b1', 'no-results › b1', 'failed › no value', 'passed › no value', 'no-results › no value'])
+    // the key cells: the build's text; the valueless builds' muted (the standing td.novalue law), no status of their own
+    expect(t.rows.map((r) => r.mutedCells)).toEqual([undefined, undefined, undefined, [0], [0], [0]])
+    expect(t.rows.every((r) => !('statuses' in r))).toBe(true) // the build is no verdict level
+    // three levels, platform › verdict › build: the word on the verdict's part alone, null on the platform's; a reserved part among the line's levels mutes the line whole
+    const three: CountsBarData = {
+      source: 'runs',
+      groupBy: 'platform,verdict,build',
+      buckets: [
+        { key: 'darwin · failed · b1', parts: ['darwin', 'failed', 'b1'], testRuns: 3, counts: counts(0, 3) },
+        { key: 'linux · passed · b1', parts: ['linux', 'passed', 'b1'], testRuns: 2, counts: counts(2, 0) },
+        { key: 'darwin ·  · b1', parts: ['darwin', '', 'b1'], testRuns: 1 },
+      ],
+    }
+    const t3 = widgetTable('counts-bar', three, { compact: true })!
+    expect(t3.rows.map((r) => r.cellSub)).toEqual(['darwin › failed', 'linux › passed', 'darwin › no value'])
+    expect(t3.rows[0]!.cellSubParts).toEqual([{ label: 'darwin', status: null }, { label: 'failed', status: 'failed' }])
+    expect(t3.rows[1]!.cellSubParts).toEqual([{ label: 'linux', status: null }, { label: 'passed', status: 'passed' }])
+    expect(t3.rows[2]).not.toHaveProperty('cellSubParts') // a reserved part among the line's own levels: no word anywhere
+    // the parts answer groupValueStatus's word per level
+    expect(t3.rows[0]!.cellSubParts![1]!.status).toBe(groupValueStatus('verdict', 'failed'))
+    expect(t3.rows[0]!.cellSubParts![0]!.status).toBe(groupValueStatus('platform', 'darwin'))
+    // THE LINE MUTES WHOLE BY ITS OWN LEVELS (design 4; the sonnet code review's F1, the test gap): the reserved
+    // part at a NON-verdict level among the line's levels, beside a verdict part that alone would wear its word,
+    // and a key that repeats — the line prints "no value › failed" and carries no parts at all
+    const QUIET_LINE: CountsBarData = {
+      source: 'runs',
+      groupBy: 'build,verdict,platform',
+      buckets: [
+        { key: ' · failed · p1', parts: ['', 'failed', 'p1'], testRuns: 2, counts: counts(0, 2) },
+        { key: 'b1 · passed · p1', parts: ['b1', 'passed', 'p1'], testRuns: 4, counts: counts(4, 0) },
+      ],
+    }
+    const quiet = widgetTable('counts-bar', QUIET_LINE, { compact: true })!
+    expect(quiet.rows.map((r) => r.cells[0])).toEqual(['p1', 'p1']) // the key repeats: both rows carry a line
+    expect(quiet.rows[0]!.cellSub).toBe('no value › failed')
+    expect(quiet.rows[0]).not.toHaveProperty('cellSubParts') // the reserved BUILD mutes the line: the verdict's word is not offered
+    expect(quiet.rows[0]!.cellTitle).toBe('no value › failed › p1')
+    expect(quiet.rows[0]!.mutedCells).toBeUndefined() // the key itself is valued: only the line mutes
+    // the other row of the same key: its levels carry no reserved part, its verdict part keeps the word
+    expect(quiet.rows[1]!.cellSub).toBe('b1 › passed')
+    expect(quiet.rows[1]!.cellSubParts).toEqual([{ label: 'b1', status: null }, { label: 'passed', status: 'passed' }])
+    // under build,verdict the key cell's own value is the verdict: the status anatomy stands (pin 22), the parent line names builds with no word
+    const BUILD_VERDICT: CountsBarData = {
+      source: 'runs',
+      groupBy: 'build,verdict',
+      buckets: [
+        { key: 'b1 · failed', parts: ['b1', 'failed'], testRuns: 6, counts: counts(0, 6) },
+        { key: 'b2 · failed', parts: ['b2', 'failed'], testRuns: 3, counts: counts(0, 3) },
+        { key: 'b1 · passed', parts: ['b1', 'passed'], testRuns: 4, counts: counts(4, 0) },
+      ],
+    }
+    const bv = widgetTable('counts-bar', BUILD_VERDICT, { compact: true })!
+    expect(bv.rows.map((r) => r.cells[0])).toEqual(['failed', 'failed', 'passed'])
+    expect(bv.rows.map((r) => r.statuses)).toEqual([['failed'], ['failed'], ['passed']])
+    expect(bv.rows.map((r) => r.cellSub)).toEqual(['b1', 'b2', undefined]) // the key is the verdict: "failed" repeats and names its builds, "passed" is unique and carries no line
+    expect(bv.rows.every((r) => !('cellSubParts' in r))).toBe(true)
+    // the wide tiers carry no second line at all; the verdict column's cells wear the anatomy as before
+    const wide = widgetTable('counts-bar', VERDICT_BUILD)!
+    expect(wide.rows.every((r) => !('cellSub' in r) && !('cellSubParts' in r))).toBe(true)
+    expect(wide.rows.map((r) => r.statuses)).toEqual([['failed', null], ['passed', null], ['no-results', null], ['failed', null], ['passed', null], ['no-results', null]])
+  })
+
+  describe('the mounted renderer', () => {
+    const WIDGET = { id: 't5', type: 'counts-bar', title: 'Counts', gridPos: { x: 0, y: 0, w: 6, h: 4 }, query: { source: 'runs' }, display: { form: 'table' } } as unknown as Widget
+    let wrappers: VueWrapper[] = []
+    const track = <T extends VueWrapper>(w: T): T => {
+      wrappers.push(w)
+      return w
+    }
+    const originalMatchMedia = window.matchMedia
+    beforeEach(() => {
+      document.body.innerHTML = ''
+      // the compact tier (useViewport at setup): 640 and below match
+      window.matchMedia = ((query: string) => ({
+        matches: /max-width:\s*640px/.test(query),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia
+    })
+    afterEach(() => {
+      for (const w of wrappers.reverse()) w.unmount()
+      wrappers = []
+      window.matchMedia = originalMatchMedia
+      document.body.innerHTML = ''
+    })
+    const mountTable = async (data: CountsBarData): Promise<VueWrapper> => {
+      const w = track(mount(WidgetRenderer, { props: { widget: WIDGET, result: { ref: 't5', type: 'counts-bar', data } }, attachTo: document.body }))
+      await flushPromises()
+      return w
+    }
+    const keyCells = (w: VueWrapper) => w.findAll('[data-testid="widget-table-t5"] tbody tr td:first-child')
+
+    it('the second line prints the house\u2019s dot (`.tor-status-dot` in the verdict\u2019s class, aria-hidden) before the verdict\u2019s muted word, the `›` join and the line\u2019s colour kept; the title the whole path; the valueless builds\u2019 rows keep their dot beside the muted key; no-results the class\u2019s ring', async () => {
+      const w = await mountTable(VERDICT_BUILD)
+      const cells = keyCells(w)
+      expect(cells.map((c) => c.text())).toEqual(['b1failed', 'b1passed', 'b1no-results', 'no valuefailed', 'no valuepassed', 'no valueno-results'])
+      expect(cells.map((c) => c.attributes('title'))).toEqual(['failed › b1', 'passed › b1', 'no-results › b1', 'failed › no value', 'passed › no value', 'no-results › no value'])
+      // the muted key cells (the standing td.novalue), and only those
+      expect(cells.map((c) => c.classes())).toEqual([['keep'], ['keep'], ['keep'], ['keep', 'novalue'], ['keep', 'novalue'], ['keep', 'novalue']])
+      const lines = cells.map((c) => c.get('.wcell-sub'))
+      expect(lines.map((l) => l.text())).toEqual(['failed', 'passed', 'no-results', 'failed', 'passed', 'no-results'])
+      for (const [i, line] of lines.entries()) {
+        const dot = line.get('.tor-status-dot')
+        // the dot before the word, inside the line; in the verdict's class, aria-hidden; the word carries no status class (the line stays muted, never re-coloured)
+        expect(dot.classes(), `row ${i}`).toEqual(['tor-status-dot', VERDICT_BUILD.buckets[i]!.parts![0]!])
+        expect(dot.attributes('aria-hidden'), `row ${i}`).toBe('true')
+        const part = line.get('.wcell-part')
+        expect(part.element.firstChild, `row ${i}: the dot leads the part`).toBe(dot.element)
+        expect(part.text()).toBe(VERDICT_BUILD.buckets[i]!.parts![0]!)
+        expect(part.classes()).toEqual(['wcell-part'])
+        expect(line.findAll('.tor-status-label').length, `row ${i}: no status label in the line`).toBe(0)
+      }
+      expect(lines[2]!.get('.tor-status-dot').classes()).toContain('no-results') // the class's hollow ring
+      // the key cell's own value: plain text, no anatomy (the build is no verdict level)
+      expect(w.findAll('[data-testid="widget-table-t5"] .tor-status-label').length).toBe(0)
+      // three levels: the join " › " between the parts, the dot before the verdict's part alone, none before the platform's
+      const three: CountsBarData = {
+        source: 'runs',
+        groupBy: 'platform,verdict,build',
+        buckets: [
+          { key: 'darwin · failed · b1', parts: ['darwin', 'failed', 'b1'], testRuns: 3, counts: counts(0, 3) },
+          { key: 'linux · passed · b1', parts: ['linux', 'passed', 'b1'], testRuns: 2, counts: counts(2, 0) },
+        ],
+      }
+      w.unmount()
+      const w3 = await mountTable(three)
+      const lines3 = keyCells(w3).map((c) => c.get('.wcell-sub'))
+      expect(lines3.map((l) => l.text())).toEqual(['darwin › failed', 'linux › passed'])
+      const parts = lines3.map((l) => l.findAll('.wcell-part'))
+      expect(parts.map((ps) => ps.map((p) => p.text()))).toEqual([['darwin', 'failed'], ['linux', 'passed']])
+      expect(parts.map((ps) => ps.map((p) => p.find('.tor-status-dot').exists()))).toEqual([[false, true], [false, true]])
+      expect(lines3.map((l) => l.findAll('.tor-status-dot').map((d) => d.classes()))).toEqual([[['tor-status-dot', 'failed']], [['tor-status-dot', 'passed']]])
+      // the line's colour: the muted token, as before (the renderer's own style sheet)
+      const src = readFileSync(join(process.cwd(), 'src/components/dashboards/WidgetRenderer.vue'), 'utf8')
+      expect(src).toMatch(/\n\.wcell-sub \{[^}]*display: block;[^}]*color: var\(--color-text-muted\);/)
+      expect(src).toMatch(/\n\.wcell-part \{[^}]*display: inline-flex;[^}]*align-items: center;[^}]*gap: var\(--tor-space-1\);/)
+    })
+
+    it('under build,verdict the key cell\u2019s TorStatusLabel stands (pin 22) and the parent line names the builds with no dot; a reserved part among the line\u2019s levels prints no dot', async () => {
+      const BUILD_VERDICT: CountsBarData = {
+        source: 'runs',
+        groupBy: 'build,verdict',
+        buckets: [
+          { key: 'b1 · failed', parts: ['b1', 'failed'], testRuns: 6, counts: counts(0, 6) },
+          { key: 'b2 · failed', parts: ['b2', 'failed'], testRuns: 3, counts: counts(0, 3) },
+          { key: 'b1 · passed', parts: ['b1', 'passed'], testRuns: 4, counts: counts(4, 0) },
+        ],
+      }
+      const w = await mountTable(BUILD_VERDICT)
+      const cells = keyCells(w)
+      expect(cells.map((c) => c.get('.tor-status-label').classes())).toEqual([['tor-status-label', 'failed'], ['tor-status-label', 'failed'], ['tor-status-label', 'passed']])
+      // the repeating key is the verdict "failed": its rows name their builds with no dot; "passed" is unique and carries no line
+      expect(cells.map((c) => c.find('.wcell-sub').exists())).toEqual([true, true, false])
+      expect(cells[0]!.get('.wcell-sub').text()).toBe('b1')
+      expect(cells[1]!.get('.wcell-sub').text()).toBe('b2')
+      expect(w.findAll('[data-testid="widget-table-t5"] .wcell-sub .tor-status-dot').length).toBe(0)
+      w.unmount()
+      const reserved: CountsBarData = {
+        source: 'runs',
+        groupBy: 'platform,verdict,build',
+        buckets: [
+          { key: 'darwin · failed · b1', parts: ['darwin', 'failed', 'b1'], testRuns: 3, counts: counts(0, 3) },
+          { key: 'darwin ·  · b1', parts: ['darwin', '', 'b1'], testRuns: 1 },
+        ],
+      }
+      const wr = await mountTable(reserved)
+      const lines = keyCells(wr).map((c) => c.get('.wcell-sub'))
+      expect(lines.map((l) => l.text())).toEqual(['darwin › failed', 'darwin › no value'])
+      expect(lines.map((l) => l.findAll('.tor-status-dot').length)).toEqual([1, 0])
+      w.unmount()
+    })
+
+    it('the line muted whole by a reserved part at a NON-verdict level beside a verdict part (the sonnet code review\u2019s F1): "no value › failed" prints with no dot, the same key\u2019s other row with its verdict\u2019s dot', async () => {
+      const w = await mountTable({
+        source: 'runs',
+        groupBy: 'build,verdict,platform',
+        buckets: [
+          { key: ' · failed · p1', parts: ['', 'failed', 'p1'], testRuns: 2, counts: counts(0, 2) },
+          { key: 'b1 · passed · p1', parts: ['b1', 'passed', 'p1'], testRuns: 4, counts: counts(4, 0) },
+        ],
+      })
+      const cells = keyCells(w)
+      expect(cells.map((c) => c.text())).toEqual(['p1no value › failed', 'p1b1 › passed'])
+      expect(cells.map((c) => c.get('.wcell-sub').findAll('.tor-status-dot').length)).toEqual([0, 1])
+      expect(cells[1]!.get('.wcell-sub .tor-status-dot').classes()).toEqual(['tor-status-dot', 'passed'])
+      expect(cells.map((c) => c.classes())).toEqual([['keep'], ['keep']]) // the key is valued on both rows
+    })
   })
 })
 

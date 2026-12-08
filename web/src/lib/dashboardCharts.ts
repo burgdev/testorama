@@ -46,7 +46,7 @@ import { isBucketData } from '@/lib/chartForms'
 import { groupValueStatus } from '@/lib/groupDims'
 import { pluralize } from '@/lib/plural'
 
-import { CATEGORICAL_PALETTE, CHART_STATUS_PALETTE, type Scheme, type StatusPalette } from '@/styles/statusPalette'
+import { CATEGORICAL_PALETTE, CHART_STATUS_PALETTE, STATUS_PALETTE, type Scheme, type StatusPalette } from '@/styles/statusPalette'
 import type {
   ChartForm,
   CountBucket,
@@ -202,6 +202,65 @@ export function statusColor(status: string, scheme: Scheme = activeScheme()): st
 /** the scheme a builder paints in: its context's, else the active one */
 function schemeOf(ctx: ChartContext): Scheme {
   return ctx.scheme ?? activeScheme()
+}
+
+// ── the label's mark (improve-stacked-bars-axis-mark design 2) ─────────────
+
+/** THE LABEL'S MARK: the house's status dot ON CANVAS — `TorStatusLabel`'s
+ *  8px, the status TEXT hue of the scheme the chart renders in, never a
+ *  chart fill (the fills are tuned as AREAS: on the light card passed's
+ *  fill measures 1.28:1 where its text hue clears 5.95:1 — design 2), and
+ *  `no-results` the house's HOLLOW RING (`.tor-status-dot.no-results`).
+ *  A FILL IS AN AREA, A DOT IS A MARK: the ring's style carries its border
+ *  and NO `backgroundColor` key — the engine doubles a bordered box's
+ *  stroke when its style also has a fill ('transparent' counted), so a
+ *  literal transparent fill would draw a 3px ring. THE PROBE pinned it
+ *  first (dashboardCharts.spec.ts, the installed zrender 6.1.0). */
+export const STATUS_MARK = 8
+/** the gap between a label's mark and its word (the house's `--tor-space-1`) */
+export const STATUS_MARK_GAP = 4
+/** the rich style of a status word's mark (`{m_failed|}`); the engine's
+ *  style names are letters, digits and underscores */
+const MARK_STYLE = (status: string): string => `m_${status.replace(/[^a-zA-Z0-9_]/g, '_')}`
+/** the rich style of the gap before the word (`{m_gap|}`) */
+const MARK_GAP_STYLE = 'm_gap'
+
+/** the status TEXT hue of the scheme: the live token first (`--color-status-<word>-text`,
+ *  unstable `--tor-status-unstable-text`; read through chartVar as
+ *  noValueColor reads the muted token), the status text map's hex the
+ *  fallback — a host without the stylesheet (the unit pins'). The ONE
+ *  chart-side reader of the text map: the label's dot. */
+function statusTextHue(status: string, scheme: Scheme): string {
+  const fallback = STATUS_PALETTE[scheme]
+  if (status === 'unstable') return chartVar('--tor-status-unstable-text', fallback.unstable)
+  return chartVar(`--color-status-${status}-text`, fallback[status as keyof StatusPalette] ?? '#999')
+}
+
+/** the mark's rich style for a status word: the solid dot (its fill the
+ *  text hue, no stroke), or `no-results`' hollow ring (the muted token's
+ *  1.5px stroke, NO `backgroundColor`) */
+function markStyle(status: string, scheme: Scheme): Record<string, unknown> {
+  const box = { width: STATUS_MARK, height: STATUS_MARK, borderRadius: STATUS_MARK / 2 }
+  if (status === 'no-results') return { ...box, borderWidth: 1.5, borderColor: noValueColor() }
+  return { ...box, backgroundColor: statusTextHue(status, scheme) }
+}
+
+/** the mark's rich styles for an axis: one per status word its labels
+ *  wear, and the gap's */
+function markRich(statuses: (string | null | undefined)[], scheme: Scheme): Record<string, Record<string, unknown>> {
+  const rich: Record<string, Record<string, unknown>> = { [MARK_GAP_STYLE]: { width: STATUS_MARK_GAP } }
+  for (const status of new Set(statuses.filter((s): s is string => !!s))) rich[MARK_STYLE(status)] = markStyle(status, scheme)
+  return rich
+}
+
+/** a label wearing its mark: the printed word with the mark's token and the
+ *  gap's inserted at `at` (the mark LEADS the label at 0) — a DRAWN shape,
+ *  never a glyph (the house's law), and the word rides richSafe's law once
+ *  the label is markup (a brace never opens a style) */
+function markedLabel(status: string, label: string, at = 0): string {
+  const cut = Math.max(0, Math.min(at, label.length))
+  const mark = `{${MARK_STYLE(status)}|}{${MARK_GAP_STYLE}|}`
+  return `${richSafe(label.slice(0, cut))}${mark}${richSafe(label.slice(cut))}`
 }
 
 // ── category axis labels: the 0/45/90 escalation (§6.4) ────────────────────
@@ -416,8 +475,26 @@ function commonSuffix(a: string, b: string): string {
   return a.slice(a.length - i)
 }
 
+/** the neighbour law's labels beside its CUTS (improve-stacked-bars-axis-mark
+ *  design 3): per title, the characters the law took off its head and off
+ *  its tail (0 and 0 for a title kept whole). A label's mark is placed on
+ *  the PRINTED word by this structure — never by a search of the text. */
+interface NeighbourCuts {
+  labels: string[]
+  head: number[]
+  tail: number[]
+}
+
+const keptWhole = (titles: string[]): NeighbourCuts => ({ labels: titles, head: titles.map(() => 0), tail: titles.map(() => 0) })
+
 export function neighbourLabels(titles: string[]): string[] {
-  if (titles.length < 2 || titles.some((t) => !t)) return titles
+  return neighbourCuts(titles).labels
+}
+
+/** the neighbour law (the comment above) with its cuts: the SAME labels
+ *  array when nothing changes */
+function neighbourCuts(titles: string[]): NeighbourCuts {
+  if (titles.length < 2 || titles.some((t) => !t)) return keptWhole(titles)
   if (wholePrefix(titles).length > NEIGHBOUR_PREFIX_MIN) return stripPrefix(titles)
   // THE OUTLIER GUARD: the whole set shares 12 characters or less — one
   // title may be the unlike one; the longest prefix the REST shares wins
@@ -432,15 +509,19 @@ export function neighbourLabels(titles: string[]): string[] {
       restPrefix = p
     }
   }
-  if (aside === -1) return titles
+  if (aside === -1) return keptWhole(titles)
   const rest = titles.filter((_, j) => j !== aside)
   const stripped = stripPrefix(rest)
-  if (stripped === rest) return titles // the rest could not strip: no label changes
+  if (stripped.labels === rest) return keptWhole(titles) // the rest could not strip: no label changes
   const out = [...titles]
-  stripped.forEach((label, i) => {
-    out[i < aside ? i : i + 1] = label
+  const { head, tail } = keptWhole(titles)
+  stripped.labels.forEach((label, i) => {
+    const at = i < aside ? i : i + 1
+    out[at] = label
+    head[at] = stripped.head[i]!
+    tail[at] = stripped.tail[i]!
   })
-  return out // the set-aside title keeps its whole title
+  return { labels: out, head, tail } // the set-aside title keeps its whole title
 }
 
 /** the longest common prefix of the whole set */
@@ -452,11 +533,12 @@ function wholePrefix(titles: string[]): string {
 
 /** the neighbour law on a set whose common prefix exceeds the minimum:
  *  the text after the prefix, a common suffix dropped, both at word
- *  boundaries; the SAME array when no cut can be made */
-function stripPrefix(titles: string[]): string[] {
+ *  boundaries; the SAME array when no cut can be made. The cuts ride
+ *  along: the prefix's length off every head, the suffix's off every tail */
+function stripPrefix(titles: string[]): NeighbourCuts {
   let prefix = titles[0]!
   for (const t of titles.slice(1)) prefix = commonPrefix(prefix, t)
-  if (prefix.length <= NEIGHBOUR_PREFIX_MIN) return titles // a short prefix keeps the title
+  if (prefix.length <= NEIGHBOUR_PREFIX_MIN) return keptWhole(titles) // a short prefix keeps the title
   // the prefix ends before a whole word: cut at the start of its last word
   // THE CUT at a word boundary — or, for ONE-TOKEN labels (the UI
   // review's F5: the demo's run refs "huge-4000-20261203204444-r1" carry
@@ -465,7 +547,7 @@ function stripPrefix(titles: string[]): string[] {
   const core = prefix.trimEnd()
   let cut = core.lastIndexOf(' ') + 1
   if (cut === 0) cut = Math.max(core.lastIndexOf('-'), core.lastIndexOf('_'), core.lastIndexOf('/'), core.lastIndexOf(':')) + 1
-  if (cut === 0) return titles // no boundary of any kind to cut at
+  if (cut === 0) return keptWhole(titles) // no boundary of any kind to cut at
   const bodies = titles.map((t) => t.slice(cut))
   let suffix = bodies.reduce((acc, b) => commonSuffix(acc, b))
   if (suffix && !/^\s/.test(suffix)) {
@@ -477,7 +559,7 @@ function stripPrefix(titles: string[]): string[] {
     suffix = at === -1 ? '' : suffix.slice(at)
   }
   const labels = suffix ? bodies.map((b) => b.slice(0, b.length - suffix.length).trimEnd()) : bodies
-  return labels.some((l) => !l) ? titles : labels // an empty remainder keeps the titles
+  return labels.some((l) => !l) ? keptWhole(titles) : { labels, head: titles.map(() => cut), tail: titles.map(() => suffix.length) } // an empty remainder keeps the titles
 }
 
 /** name + date as two-line rich text (§6.4): a full title is long — the
@@ -676,6 +758,19 @@ interface PlotBand {
   to: number
   /** the no value band: its label prints muted */
   noValue?: boolean
+  /** the band word's status word (improve-stacked-bars-axis-mark design 3):
+   *  the value at the verdict level when level 1 IS the verdict level and
+   *  the band's own key is not the reserved one; absent = no mark */
+  mark?: string
+}
+
+/** a label's mark as the axis prints it (improve-stacked-bars-axis-mark
+ *  design 3): the status word its dot wears and the offset of the dot in
+ *  the PRINTED label — beside the verdict's own part, or 0 where the
+ *  neighbour law stripped that part (the mark leading the label) */
+export interface LabelMark {
+  status: string
+  at: number
 }
 
 /** the model every cartesian form renders from */
@@ -686,6 +781,10 @@ interface PlotModel {
   leafLabels: string[]
   /** the leaves whose label prints muted (the no value group), by index */
   muted?: boolean[]
+  /** each leaf label's mark, by index (null = none): a `verdict` level's
+   *  own value wears the house's status dot beside its word; absent when
+   *  no leaf carries one */
+  marks?: (LabelMark | null)[]
   series: PlotSeries[]
   /** the level-1 bands (two or more levels); null = a flat axis */
   bands: PlotBand[] | null
@@ -749,20 +848,49 @@ function mutedLeafColor(m: PlotModel): Record<string, unknown> {
 /** the category axis of a cartesian form: the vertical labels follow
  *  the 0/45/90 escalation and the compact law (the run-trend forms add
  *  their rich/formatter block); a y category axis (horizontal bars)
- *  never rotates and truncates in its measured room */
+ *  never rotates and truncates in its measured room.
+ *
+ *  THE MARK (improve-stacked-bars-axis-mark design 7): a leaf whose model
+ *  carries a mark composes the house's status dot before its word — a rich
+ *  fragment with its own box and no glyph (the `nameRich` precedent on
+ *  this block), the word still the model's bare string, the slot as wide
+ *  as it was (a word gives up the mark's width at the most) and the mute
+ *  (`mutedLeafColor`) untouched. A run render carries no status word and
+ *  wins as before. */
 function categoryAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean, run?: RunLabelRender): Record<string, unknown> {
+  const marks = !run && m.marks?.some(Boolean) ? m.marks : undefined
   // the axis PRINTS the leaf labels (the neighbour law, band by band) —
   // the categories stay the bucket keys so the scale and the series
   // align; without a run render the labels reach the canvas through this
   // formatter alone (the fix round's re-check: the grouped axis printed
   // the raw keys, "huge-4000-202612…" ten times)
-  const leafFormatter = !run && m.leafLabels.some((l, i) => l !== m.cats[i])
-    ? { formatter: (v: string, i: number) => m.leafLabels[i] ?? v }
-    : {}
-  const extra = { ...(run?.rich ? { rich: run.rich } : {}), ...(run?.formatter ? { formatter: run.formatter } : leafFormatter), ...mutedLeafColor(m) }
+  const stripped = !run && m.leafLabels.some((l, i) => l !== m.cats[i])
+  // THE MARK: one formatter over the whole axis (an unmarked leaf on a
+  // marked axis prints its bare word through richSafe too — the axis is
+  // markup now, and a brace in a value must never open a style)
+  const rich = run?.rich ? run.rich : marks ? markRich(marks.map((mk) => mk?.status), schemeOf(ctx)) : undefined
+  let formatter: ((v: string, i: number) => string) | undefined = run?.formatter
+  if (!formatter && marks) {
+    formatter = (v: string, i: number) => {
+      const label = m.leafLabels[i] ?? v
+      const mark = marks[i]
+      return mark ? markedLabel(mark.status, label, mark.at) : richSafe(label)
+    }
+  }
+  if (!formatter && stripped) formatter = (v: string, i: number) => m.leafLabels[i] ?? v
+  const extra = { ...(rich ? { rich } : {}), ...(formatter ? { formatter } : {}), ...mutedLeafColor(m) }
   if (!horizontal) {
     const axisLabel = { ...categoryAxisLabel(run ? run.display : m.leafLabels, ctx.widthPx, ctx.display?.xLabels, tileBudget(ctx)), ...extra }
-    return { type: 'category', data: m.cats, axisLabel }
+    // THE INTERVAL (improve-stacked-bars-axis-mark design 7, the overlap law
+    // reads the DRAWN label): ECharts' `interval: 'auto'` estimates a label
+    // from its formatter's output measured as PLAIN text — the mark's markup
+    // would read four times the word's drawn width and hide every other
+    // verdict label on the shipped tile. A marked axis takes every label as a
+    // candidate (`interval: 0`; the ticks follow the labels' interval by
+    // ECharts' own law) and leaves the thinning to `hideOverlap`, which
+    // intersects the drawn rects — the first-and-last tier of the compact
+    // law stands as it is
+    return { type: 'category', data: m.cats, axisLabel: marks && (axisLabel as Record<string, unknown>).interval === 'auto' ? { ...axisLabel, interval: 0 } : axisLabel }
   }
   return {
     type: 'category',
@@ -781,12 +909,23 @@ function bandAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean, lea
   if (!m.bands?.length) return null
   const centers = new Map<number, string>()
   const quietBands = new Set<number>()
+  // THE MARK (improve-stacked-bars-axis-mark design 1): a band whose level
+  // is the verdict wears the house's dot before its word, at the band's
+  // centre leaf; the word's weight and colors stay as they are
+  const bandMarks = new Map<number, string>()
   for (const b of m.bands) {
     const at = b.from + Math.floor((b.to - b.from - 1) / 2)
     centers.set(at, b.label)
     if (b.noValue) quietBands.add(at)
+    if (b.mark) bandMarks.set(at, b.mark)
   }
-  const formatter = (_value: unknown, i: number) => centers.get(i) ?? ''
+  const marked = bandMarks.size > 0
+  const formatter = (_value: unknown, i: number) => {
+    const label = centers.get(i)
+    if (label === undefined) return ''
+    const status = bandMarks.get(i)
+    return status ? markedLabel(status, label) : marked ? richSafe(label) : label
+  }
   const width = horizontal
     ? sideLabelRoom(ctx.widthPx)
     : Math.max(40, Math.min(200, Math.floor((ctx.widthPx ?? 600) / Math.max(m.cats.length, 1)) * 3))
@@ -799,6 +938,7 @@ function bandAxisBlock(m: PlotModel, ctx: ChartContext, horizontal: boolean, lea
     axisLabel: {
       interval: 0,
       formatter,
+      ...(marked ? { rich: markRich([...bandMarks.values()], schemeOf(ctx)) } : {}),
       hideOverlap: true,
       overflow: 'truncate',
       rotate: 0,
@@ -1086,45 +1226,77 @@ function pieOption(
  *  label: the key is the identity the pie builders name slices and
  *  legend entries by, and [from, to) are bucketLeaves' OWN grouping, so
  *  the inner ring sums over that range — a bucket without `parts` stays
- *  in the band its key split into, never dropped into the reserved one. */
-function bucketLeaves(buckets: CountBucket[]): { cats: string[]; bands: PlotBand[] | null; ordered: CountBucket[]; muted: boolean[] } {
+ *  in the band its key split into, never dropped into the reserved one.
+ *
+ *  THE MARK'S WORD (improve-stacked-bars-axis-mark design 3): `groupBy`
+ *  names the level keys, level 1 first (as leafColors and leveledPieOption
+ *  take it). Each leaf's own parts are the DEEPER levels (the band prints
+ *  level 1), so `verdicts` carries, per leaf, the verdict level's own
+ *  value among those parts and its range in the leaf's own label — null
+ *  where no verdict level sits among them, where the leaf is the no value
+ *  group's (the mute first) or where the value is no status word; a band
+ *  wears the mark when level 1 IS the verdict level (`mark`). A flat
+ *  answer's labels are level 1's own values. */
+function bucketLeaves(buckets: CountBucket[], groupBy?: string): { cats: string[]; bands: PlotBand[] | null; ordered: CountBucket[]; muted: boolean[]; verdicts: (LeafStatus | null)[] } {
+  const levels = levelKeys(groupBy)
   const leveled = buckets.some((b) => Array.isArray(b.parts) && b.parts.length >= 2)
   if (!leveled) {
     const cats = buckets.map((b) => valueLabel(b.key))
-    return { cats, bands: null, ordered: buckets, muted: buckets.map((b) => pathNoValue([b.key])) }
+    return { cats, bands: null, ordered: buckets, muted: buckets.map((b) => pathNoValue([b.key])), verdicts: buckets.map((b) => leafStatus(levels.slice(0, 1), [b.key])) }
   }
   const parts = buckets.map((b) => (Array.isArray(b.parts) && b.parts.length >= 2 ? b.parts : b.key.split(' · ')))
+  const deeper = levels.slice(1)
   const order: string[] = []
   for (const p of parts) if (!order.includes(p[0]!)) order.push(p[0]!)
   const ordered: CountBucket[] = []
   const cats: string[] = []
   const muted: boolean[] = []
+  const verdicts: (LeafStatus | null)[] = []
   const bands: PlotBand[] = []
   for (const band of order) {
     const from = cats.length
     parts.forEach((p, i) => {
       if (p[0] !== band) return
       ordered.push(buckets[i]!)
-      cats.push(p.slice(1).map(valueLabel).join(' · '))
+      const own = p.slice(1)
+      cats.push(own.map(valueLabel).join(' · '))
       // the leaf label prints the DEEPER levels: it mutes when its own text
       // prints "no value" at any of them (fix round 6: the last part alone
       // left "no value · b1" unmuted); the band's own label mutes by its key
-      muted.push(pathNoValue(p.slice(1)))
+      muted.push(pathNoValue(own))
+      verdicts.push(leafStatus(deeper, own))
     })
-    if (cats.length > from) bands.push({ key: band, label: valueLabel(band), from, to: cats.length, ...(pathNoValue([band]) ? { noValue: true } : {}) })
+    if (cats.length > from) {
+      const mark = labelStatus(levels.slice(0, 1), [band])
+      bands.push({ key: band, label: valueLabel(band), from, to: cats.length, ...(pathNoValue([band]) ? { noValue: true } : {}), ...(mark ? { mark } : {}) })
+    }
   }
-  return { cats, bands, ordered, muted }
+  return { cats, bands, ordered, muted, verdicts }
 }
 
-/** the leaf labels with the neighbour law applied inside each band */
-function leafLabels(cats: string[], bands: PlotBand[] | null): string[] {
-  if (!bands) return neighbourLabels(cats)
-  const out = [...cats]
-  for (const b of bands) {
-    const labels = neighbourLabels(cats.slice(b.from, b.to))
-    labels.forEach((l, i) => (out[b.from + i] = l))
+/** the leaf labels with the neighbour law applied inside each band, and
+ *  each marked leaf's dot PLACED on its printed label (improve-stacked-
+ *  bars-axis-mark design 3): beside the verdict's own part where the law
+ *  left that part whole (the part's offset less the law's head cut),
+ *  LEADING the label where the law stripped it — read off the law's own
+ *  cuts, never off a search of the printed text. `marks` is absent when
+ *  no leaf carries a mark. */
+function leafLabels(cats: string[], bands: PlotBand[] | null, verdicts?: (LeafStatus | null)[]): { labels: string[]; marks?: (LabelMark | null)[] } {
+  const place = (v: LeafStatus | null, label: string, head: number, tail: number): LabelMark | null =>
+    v ? { status: v.status, at: head <= v.from && v.to <= label.length - tail ? v.from - head : 0 } : null
+  const some = !!verdicts?.some(Boolean)
+  if (!bands) {
+    const cut = neighbourCuts(cats)
+    return { labels: cut.labels, marks: some ? verdicts!.map((v, i) => place(v, cats[i]!, cut.head[i]!, cut.tail[i]!)) : undefined }
   }
-  return out
+  const labels = [...cats]
+  const marks: (LabelMark | null)[] = verdicts ? verdicts.map(() => null) : []
+  for (const b of bands) {
+    const cut = neighbourCuts(cats.slice(b.from, b.to))
+    cut.labels.forEach((l, i) => (labels[b.from + i] = l))
+    if (some) cut.labels.forEach((_, i) => (marks[b.from + i] = place(verdicts![b.from + i]!, cats[b.from + i]!, cut.head[i]!, cut.tail[i]!)))
+  }
+  return { labels, marks: some ? marks : undefined }
 }
 
 /** verdict-trend: the run trend's forms over the time axis. Stacked bars
@@ -1199,12 +1371,14 @@ export function isGroupedWidgetData(d: unknown): d is CountsBarData {
  *  nests (design 1): bands in level 1's order, the deeper labels inside
  *  their band. */
 export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) {
-  const { cats, bands, ordered, muted } = bucketLeaves(data.buckets ?? [])
+  const { cats, bands, ordered, muted, verdicts } = bucketLeaves(data.buckets ?? [], data.groupBy)
+  const { labels, marks } = leafLabels(cats, bands, verdicts)
   const scheme = schemeOf(ctx)
   return renderPlot(
     {
       cats,
-      leafLabels: leafLabels(cats, bands),
+      leafLabels: labels,
+      marks,
       muted,
       series: STACK_STATUSES.map((s) => ({ name: s, color: statusColor(s, scheme), values: ordered.map((b) => b.counts?.[s] ?? 0) })),
       bands,
@@ -1219,12 +1393,14 @@ export function groupedTrendOption(data: CountsBarData, ctx: ChartContext = {}) 
 /** grouped quality-stack: known/new/flaky summed per group value —
  *  the same three-column stack, the group axis underneath. */
 export function groupedQualityOption(data: CountsBarData, ctx: ChartContext = {}) {
-  const { cats, bands, ordered, muted } = bucketLeaves(data.buckets ?? [])
+  const { cats, bands, ordered, muted, verdicts } = bucketLeaves(data.buckets ?? [], data.groupBy)
+  const { labels, marks } = leafLabels(cats, bands, verdicts)
   const scheme = schemeOf(ctx)
   return renderPlot(
     {
       cats,
-      leafLabels: leafLabels(cats, bands),
+      leafLabels: labels,
+      marks,
       muted,
       series: qualityFields(scheme).map((f) => ({ name: f.name, color: f.color, values: ordered.map((b) => b.counts?.[f.key] ?? 0) })),
       bands,
@@ -1248,9 +1424,10 @@ export function groupedPieOption(data: CountsBarData, ctx: ChartContext = {}) {
   const pal = categorical(ctx)
   const form = ctx.form ?? 'donut'
   if (form === 'horizontal-bars') {
-    const { cats, bands, ordered, muted } = bucketLeaves(buckets)
+    const { cats, bands, ordered, muted, verdicts } = bucketLeaves(buckets, data.groupBy)
+    const { labels, marks } = leafLabels(cats, bands, verdicts)
     return renderPlot(
-      { cats, leafLabels: leafLabels(cats, bands), muted, series: [{ name: 'test runs', color: pal[0]!, values: ordered.map((b) => b.testRuns ?? 0), colors: leafColors(ordered, pal[0]!, data.groupBy, schemeOf(ctx)) }], bands, stack: '' },
+      { cats, leafLabels: labels, marks, muted, series: [{ name: 'test runs', color: pal[0]!, values: ordered.map((b) => b.testRuns ?? 0), colors: leafColors(ordered, pal[0]!, data.groupBy, schemeOf(ctx)) }], bands, stack: '' },
       form,
       ctx,
       { links: false },
@@ -1283,6 +1460,8 @@ function levelHue(levelKey: string | undefined, value: string, fallback: string,
  *  belong to, one value per level. No verdict level among them, or no
  *  value at it: null, and pathHue answers the categorical fallback. */
 const VERDICT_LEVEL = 'verdict'
+/** the grouping's level keys, level 1 first */
+const levelKeys = (groupBy?: string): string[] => (groupBy ?? '').split(',').map((k) => k.trim())
 function pathStatus(levels: readonly string[], values: readonly string[]): string | null {
   const at = levels.indexOf(VERDICT_LEVEL)
   return at < 0 || at >= values.length ? null : groupValueStatus(VERDICT_LEVEL, values[at] ?? '')
@@ -1290,6 +1469,43 @@ function pathStatus(levels: readonly string[], values: readonly string[]): strin
 function pathHue(levels: readonly string[], values: readonly string[], fallback: string, scheme: Scheme): string {
   const status = pathStatus(levels, values)
   return status ? levelHue(VERDICT_LEVEL, status, fallback, scheme) : fallback
+}
+
+/** A LABEL'S STATUS WORD (improve-stacked-bars-axis-mark design 3 and 4;
+ *  beside pathStatus, the fill's route): the value at the verdict level
+ *  among the label's OWN parts — THE LEVEL KEY DECIDES (the same words
+ *  under a level that is not the verdict level are categorical data and
+ *  wear nothing). Null without a verdict level among them; null when the
+ *  path's own parts carry the reserved key at ANY level (THE MUTE FIRST:
+ *  the no value group's label wears no status dot, even beside a verdict
+ *  value — "no value · failed"); null for a value the house's dot does
+ *  not carry (the status text map's words, and `no-results`). */
+function labelStatus(levels: readonly string[], parts: readonly string[]): string | null {
+  if (pathNoValue(parts)) return null
+  const status = pathStatus(levels, parts)
+  return status && statusVocabulary.has(status) ? status : null
+}
+
+/** the words the house's status dot knows: the status text map's (solid
+ *  dots) and `no-results` (the hollow ring) */
+const statusVocabulary = new Set<string>([...Object.keys(STATUS_PALETTE.light), 'no-results'])
+
+/** a leaf's verdict part BEFORE the neighbour law: the status word its mark
+ *  wears and the part's range [from, to) in the leaf's own label — where
+ *  the dot goes once the law has run */
+interface LeafStatus {
+  status: string
+  from: number
+  to: number
+}
+
+function leafStatus(levels: readonly string[], parts: readonly string[]): LeafStatus | null {
+  const status = labelStatus(levels, parts)
+  if (!status) return null
+  const at = levels.indexOf(VERDICT_LEVEL)
+  const words = parts.map(valueLabel)
+  const from = words.slice(0, at).join(' · ').length + (at > 0 ? 3 : 0)
+  return { status, from, to: from + (words[at]?.length ?? 0) }
 }
 
 /** THE NO VALUE GROUP'S OWN LEVEL (fix round 6, the previous lane's R-1:
@@ -1472,14 +1688,21 @@ function leafColors(ordered: CountBucket[], color: string, groupBy?: string, sch
  *  round 6: by its own parts, never the joined name;
  *  add-no-value-groups: the mark law is unconditional — this builder
  *  stacks CATEGORICAL hues, so its band mutes; a stacked-STATUS form keeps
- *  its hues and carries the group through the muted label, R2's reading) */
+ *  its hues and carries the group through the muted label, R2's reading).
+ *  THE LABEL'S MARK (improve-stacked-bars-axis-mark design 1): the axis
+ *  labels are level 1's own values (the flat answer's keys, or the RAW
+ *  level-1 values under levels), so each wears the house's dot when the
+ *  grouping's FIRST key is the verdict level and the value is a status
+ *  word — the no value band's label never (the mute first) */
 function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
   const valueKey = data.source === 'results' ? 'results' : 'testRuns'
   const buckets = data.buckets ?? []
-  const { cats, bands, ordered, muted } = bucketLeaves(buckets)
+  const levels = levelKeys(data.groupBy)
+  const { cats, bands, ordered, muted, verdicts } = bucketLeaves(buckets, data.groupBy)
   if (!bands) {
+    const { labels, marks } = leafLabels(cats, null, verdicts)
     const color = categorical(ctx)[0]!
-    return { cats, leafLabels: neighbourLabels(cats), muted, series: [{ name: valueKey === 'results' ? 'results' : 'test runs', color, values: ordered.map((b) => b[valueKey] ?? 0), colors: leafColors(ordered, color, data.groupBy, schemeOf(ctx)) }], bands: null, stack: '' }
+    return { cats, leafLabels: labels, marks, muted, series: [{ name: valueKey === 'results' ? 'results' : 'test runs', color, values: ordered.map((b) => b[valueKey] ?? 0), colors: leafColors(ordered, color, data.groupBy, schemeOf(ctx)) }], bands: null, stack: '' }
   }
   // level 1 = the category, the deeper levels = the series; the RAW
   // level-1 values ride beside the labelled ones (first appearance each),
@@ -1514,9 +1737,11 @@ function countsModel(data: CountsBarData, ctx: ChartContext): PlotModel {
   // engine's order
   const bandMuted = raw1.map((r) => pathNoValue([r]))
   const bandColors = bandMuted.some(Boolean) ? bandMuted.map((m) => (m ? noValueColor() : undefined)) : undefined
+  const { labels, marks } = leafLabels(level1, null, raw1.map((r) => leafStatus(levels.slice(0, 1), [r])))
   return {
     cats: level1,
-    leafLabels: neighbourLabels(level1),
+    leafLabels: labels,
+    marks,
     muted: bandMuted,
     series: names.map((s, i) => ({ name: s, color: pathNoValue(parts2[i] ?? []) ? noValueColor() : pathHue(seriesLevels, parts2[i] ?? [], pal[i % pal.length]!, schemeOf(ctx)), values: level1.map((c) => cells.get(`${c}\u0000${s}`) ?? 0), colors: bandColors })),
     bands: null,
@@ -1624,6 +1849,15 @@ export interface WidgetTableRow {
    *  the compact table, the levels ABOVE a last-level value that appears
    *  on more than one row, joined " › "; absent when the value is unique */
   cellSub?: string
+  /** the second line's PARTS (improve-stacked-bars-axis-mark design 5), in
+   *  order: each level above the key with its own level's status word — a
+   *  `verdict` level's value (the house's dot before its muted word), null
+   *  where the part is text. THE SECOND LINE IS ITS OWN LABEL (design 4):
+   *  it stands for the levels above the key alone, so a verdict part keeps
+   *  its word beside a muted key cell (the key's own value the reserved
+   *  key), and a reserved part among THOSE levels mutes the line whole (no
+   *  part wears a word). Absent when no part carries a word. */
+  cellSubParts?: { label: string; status: string | null }[]
 }
 
 export interface WidgetTableModel {
@@ -1795,16 +2029,22 @@ function bucketTable(
       lastCounts.set(last, (lastCounts.get(last) ?? 0) + 1)
     }
   }
-  const keySub = (b: CountBucket): { cellSub?: string } => {
+  const keySub = (b: CountBucket): { cellSub?: string; cellSubParts?: { label: string; status: string | null }[] } => {
     if (!compactKey) return {}
     const parts = partsOf(b)
-    return (lastCounts.get(parts.at(-1) ?? b.key) ?? 0) > 1 ? { cellSub: parts.slice(0, -1).map(valueLabel).join(' › ') } : {}
+    if ((lastCounts.get(parts.at(-1) ?? b.key) ?? 0) <= 1) return {}
+    const above = parts.slice(0, -1)
+    // each part's status word from ITS OWN level among the levels above the
+    // key (design 5); a reserved part among them mutes the line whole (design 4)
+    const quiet = pathNoValue(above)
+    const cellSubParts = above.map((v, i) => ({ label: valueLabel(v), status: quiet ? null : labelStatus([keys[i] ?? ''], [v]) }))
+    return { cellSub: above.map(valueLabel).join(' › '), ...(cellSubParts.some((p) => p.status) ? { cellSubParts } : {}) }
   }
   /** the key cell's extras: the compact key's whole path in its title
    *  (no key at the wide tiers: a row's title stays the caller's to
-   *  set), its parent line when the value repeats, its status word when
-   *  the level is a verdict */
-  const keyTitle = (b: CountBucket): Pick<WidgetTableRow, 'cellTitle' | 'cellSub' | 'statuses'> => {
+   *  set), its parent line when the value repeats (with its parts' status
+   *  words), its status word when the level is a verdict */
+  const keyTitle = (b: CountBucket): Pick<WidgetTableRow, 'cellTitle' | 'cellSub' | 'cellSubParts' | 'statuses'> => {
     const title = compactKey ? partsOf(b).map(valueLabel).join(' › ') : ''
     return { ...(title ? { cellTitle: title } : {}), ...keySub(b), ...(statusesOf(b) ? { statuses: statusesOf(b) } : {}) }
   }

@@ -605,7 +605,22 @@ next write — nothing ever needs a DELETE to self-heal.
   outer ring — categorical hues, save that a `verdict` level's values
   are statuses and wear the scheme's chart-status law through
   `groupValueStatus`, `no-results` the unknown hue (the improve-dashboards-2
-  ruling of 2026-12-08); the status-stacked widgets take a
+  ruling of 2026-12-08). THE LABEL LAW (improve-stacked-bars-axis-mark,
+  2026-12-08): a `verdict` level's LABEL wears its status mark in every
+  form that labels it — the house's 8px status dot before the word on
+  the counts bar's axis labels (flat and under levels), the nested
+  axis's band words and leaf labels (beside the verdict's own part in a
+  joined leaf, leading the label where the neighbour law stripped that
+  part) and the compact table's second line. The dot is the status
+  TEXT token of the scheme (`--color-status-<word>-text`, unstable
+  `--tor-status-unstable-text`), never a chart fill (the fills are
+  tuned as areas: on the light card passed's fill measures 1.28:1);
+  `no-results` wears the house's hollow muted ring. The pieces keep
+  their colors (the stacked bars' series under a verdict level 1 stay
+  the categorical ramp; a pie's legend swatch stays its slice's fill and
+  carries no second mark), the no value group's label wears no mark,
+  and the text stays the bare word: the dot is a drawn shape, never a
+  glyph, riding inside its label's slot. The status-stacked widgets take a
   TWO-TIER category axis — a second category axis names each level-1
   band at its centre, the level-2 (and joined level-3) labels inside
   their band, the bands in level 1's order, a 1px

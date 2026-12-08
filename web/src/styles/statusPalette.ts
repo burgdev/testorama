@@ -118,7 +118,11 @@ export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
  * Chart code reads THIS map through the scheme the chart renders in
  * (dashboardCharts' statusColor) — never STATUS_PALETTE, the two-scheme
  * seam for TEXT consumers (App.vue's Naive themeOverrides feed) and the
- * badge grammar: untouched here. The CSS -chart-fill tokens (the report's
+ * badge grammar: untouched here. The ONE exception
+ * (improve-stacked-bars-axis-mark): a verdict level's LABEL dot is the
+ * one chart-side reader of the text map (statusTextHue, its fallback
+ * beside the live token — the tree's and the table's dot, never a
+ * mark); marks never. The CSS -chart-fill tokens (the report's
  * donut) do not mirror this map yet (design 13).
  */
 export const CHART_STATUS_PALETTE: Record<Scheme, StatusPalette> = {

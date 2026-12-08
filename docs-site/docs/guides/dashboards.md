@@ -62,7 +62,9 @@ One row under the tabs composes every widget's population:
   while label-kind and metric widgets keep their own grouping. Under
   two or three levels a trend's axis names the first level as bands
   and the deeper levels inside them, and a counts bar stacks the second
-  level as colored series. The `+` also opens the saved groupings: the
+  level as colored series. A `verdict` level's labels carry their
+  status dot (a hollow ring for `no results`), so a column or a band
+  says its verdict at a glance. The `+` also opens the saved groupings: the
   ones you starred, the last five you used (Recent) and the templates;
   a starred grouping is one click away as a quick chip on wide screens.
   An author can set the board's own default grouping in the builder's

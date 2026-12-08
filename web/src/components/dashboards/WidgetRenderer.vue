@@ -628,12 +628,35 @@ const finalOption = computed(() => {
                     {{ cell }}
                   </template>
                   <!-- the compact key's parent line (R6.5): the levels
-                       above a last-level value that repeats on other rows -->
+                       above a last-level value that repeats on other rows.
+                       A verdict level's part wears the house's status dot
+                       before its muted word (improve-stacked-bars-axis-mark
+                       design 5); the line is its OWN label (design 4): its
+                       parts are the levels above the key, so a muted key
+                       cell never mutes them -->
                   <span
                     v-if="ci === 0 && r.cellSub"
                     class="wcell-sub"
                     data-testid="widget-table-key-parents"
-                  >{{ r.cellSub }}</span>
+                  >
+                    <template v-if="r.cellSubParts">
+                      <template
+                        v-for="(p, pi) in r.cellSubParts"
+                        :key="pi"
+                      >
+                        <span v-if="pi > 0"> › </span>
+                        <span class="wcell-part">
+                          <span
+                            v-if="p.status"
+                            class="tor-status-dot"
+                            :class="p.status"
+                            aria-hidden="true"
+                          />{{ p.label }}
+                        </span>
+                      </template>
+                    </template>
+                    <template v-else>{{ r.cellSub }}</template>
+                  </span>
                 </td>
               </tr>
             </tbody>
@@ -977,6 +1000,15 @@ const finalOption = computed(() => {
   display: block;
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
+}
+/* the parent line's parts (improve-stacked-bars-axis-mark design 5): a
+   verdict level's part carries the house's status dot before its muted
+   word, one house gap between them (the dot's own class keeps every
+   status hue and the no-results ring) */
+.wcell-part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-1);
 }
 /* below 640 the table keeps three columns: the key, the total, the rate */
 @media (max-width: 640px) {

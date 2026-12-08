@@ -21,6 +21,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+// the SSR harness of the axis-mark pins (improve-stacked-bars-axis-mark design
+// 10): what ECharts ITSELF draws, through its SVG renderer — this file's own
+// registration (echartsCore is mocked above; dashboardPieLegend.spec.ts and
+// dashboardGroupedAxisRender.spec.ts are the precedent)
+import * as echarts from 'echarts/core'
+import { BarChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { SVGRenderer } from 'echarts/renderers'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -66,6 +74,8 @@ vi.mock('@/composables/useTheme', async () => {
 const WidgetRenderer = (await import('@/components/dashboards/WidgetRenderer.vue')).default
 const { VChart: VChartStub } = await import('@/lib/echartsCore')
 const {
+  STATUS_MARK,
+  STATUS_MARK_GAP,
   countsBarOption,
   groupedPieOption,
   groupedQualityOption,
@@ -77,7 +87,8 @@ const {
   widgetRunLinks,
   widgetTable,
 } = await import('@/lib/dashboardCharts')
-import type { Widget, WidgetDataResult } from '@/api/types'
+const { TV_SCALE, scaleFontSizes } = await import('@/components/dashboards/tvScale')
+import type { CountsBarData, TrendPoint, Widget, WidgetDataResult } from '@/api/types'
 
 const ULID = (n: number) => `run_01M6VZA2NM02VB4BP69STV7QT${String(n).padStart(2, '0')}`
 
@@ -905,8 +916,11 @@ describe('Fix round 6 (the previous lane\u2019s R-1): the no value group\u2019s 
           if (what !== 'the grouped trend' && what !== 'the grouped quality stack') expect(leafFills(opt), `${groupBy} ${what}: each leaf by its own path, the no value leaves muted`).toEqual(e.fills)
           if (e.mutedLeaves.length) expect(labelColors(leafAxis), `${groupBy} ${what}: the labels printing "no value" muted, the others not`).toEqual(e.leaves.map((_, i) => (e.mutedLeaves.includes(i) ? MUTED : SECONDARY)))
           else expect(leafAxis.axisLabel?.color, `${groupBy} ${what}: no leaf label prints "no value", no colour function`).toBeUndefined()
+          // a verdict band's word is MARKUP since improve-stacked-bars-axis-mark
+          // (the house's dot before it; pinned in this change's own describe below): read the bare word
+          const bare = (s: string): string => s.replace(/\{[a-zA-Z0-9_]+\|[^}]*\}/g, '')
           for (const [i, label, muted] of e.bands) {
-            expect(bandAxis?.axisLabel?.formatter?.('', i), `${groupBy} ${what}: the band word at ${i}`).toBe(label)
+            expect(bare(bandAxis?.axisLabel?.formatter?.('', i) ?? ''), `${groupBy} ${what}: the band word at ${i}`).toBe(label)
             expect(bandAxis?.axisLabel?.color?.('', i), `${groupBy} ${what}: the band word's colour at ${i}`).toBe(muted ? MUTED : PRIMARY)
           }
         }
@@ -987,4 +1001,547 @@ describe('Fix round 6 (the previous lane\u2019s R-1): the no value group\u2019s 
       expect(rings(countsBarOption(genuine, { scheme, form: 'donut' }))[0]!.map(([, hue]) => hue)).toEqual([ramp[0], ramp[1]])
     })
   }
+})
+
+// ── improve-stacked-bars-axis-mark (design 10): a verdict level's label wears its status mark ──
+
+echarts.use([BarChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer])
+
+/** THE SSR HARNESS: the option as ECharts draws it — the SVG string and every
+ *  display element with its style and its transformed rect */
+interface Drawn {
+  type: string
+  fill: unknown
+  stroke: unknown
+  lineWidth: unknown
+  text: string
+  fontWeight: unknown
+  x: number
+  y: number
+  w: number
+  h: number
+}
+interface Drawn1 {
+  svg: string
+  drawn: Drawn[]
+  /** the plot's bottom edge: the x-axis rows (the leaf words and the band
+   *  words) draw at or below it; the y-axis numbers and the legend above */
+  gridBottom: number
+}
+function draw(option: unknown, w = 300, h = 200): Drawn1 {
+  const chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width: w, height: h })
+  chart.setOption({ ...(option as Record<string, unknown>), animation: false })
+  const svg = chart.renderToSVGString()
+  // getModel() is private in ECharts' TYPE declarations only (public at runtime)
+  const model = (chart as unknown as { getModel: () => { getComponent: (name: string) => unknown } }).getModel()
+  const grid = model.getComponent('grid') as { coordinateSystem: { getRect: () => { y: number; height: number } } } | undefined
+  const gridBottom = grid ? grid.coordinateSystem.getRect().y + grid.coordinateSystem.getRect().height : 0
+  const drawn: Drawn[] = []
+  for (const e of chart.getZr().storage.getDisplayList()) {
+    const st = e.style as Record<string, unknown> | undefined
+    if (!st) continue
+    const b = e.getBoundingRect().clone()
+    if (e.transform) b.applyTransform(e.transform)
+    const shape = (e as unknown as { shape?: Record<string, unknown> }).shape
+    drawn.push({ type: e.type, fill: st.fill ?? null, stroke: st.stroke ?? null, lineWidth: st.lineWidth ?? null, text: typeof st.text === 'string' ? st.text : '', fontWeight: st.fontWeight ?? null, x: b.x, y: b.y, w: b.width, h: b.height, ...(shape ? { shape } : {}) } as Drawn)
+  }
+  chart.dispose()
+  return { svg, drawn, gridBottom }
+}
+/** the round 8 by 8 shapes the harness drew: a label's mark (the ring or the dot) */
+const marks = (d: Drawn1): Drawn[] => d.drawn.filter((e) => e.type === 'rect' && e.w <= 9.6 && e.h <= 9.6 && e.w >= 7.9 && e.h >= 7.9)
+/** the x-axis words the harness drew: the non-empty texts at or below the plot's bottom edge */
+const words = (d: Drawn1): string[] => d.drawn.filter((e) => e.type === 'tspan' && e.text && e.y >= d.gridBottom - 1).map((e) => e.text)
+
+describe('A verdict level\u2019s label wears its status mark (improve-stacked-bars-axis-mark, design 10)', () => {
+  const MUTED = '#596463' // the muted neutral (the mock's chartVar answers the fallback)
+
+  it('THE PROBE (task 1.0, design 2\u2019s THE RING ON CANVAS): the installed engine draws the hollow ring \u2014 a rich style with borderWidth 1.5, borderColor and NO backgroundColor is an 8 by 8 round rect with the muted stroke at 1.5 (never doubled to 3) and no fill; a bordered box WITH a fill doubles its stroke', () => {
+    const ring = { width: 8, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: MUTED }
+    expect('backgroundColor' in ring).toBe(false)
+    const axis = (rich: Record<string, unknown>) => ({
+      grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
+      xAxis: { type: 'category', data: ['a', 'b'], axisLabel: { formatter: '{m|}{g|}word', rich: { m: rich, g: { width: 4 } } } },
+      yAxis: { type: 'value' },
+      series: [{ type: 'bar', data: [1, 2] }],
+    })
+    // (1) THE RING: the rect, its stroke 1.5, no fill
+    const probe = draw(axis(ring))
+    const ring1 = marks(probe)
+    expect(ring1, 'one ring per label (two labels)').toHaveLength(2)
+    for (const r of ring1) {
+      expect(r.fill, 'the ring has NO fill').toBeNull()
+      expect(r.stroke, 'the ring\u2019s stroke is the muted token').toBe(MUTED)
+      expect(r.lineWidth, 'the stroke stays 1.5: no fill, so the engine does not double it').toBe(1.5)
+      expect((r as unknown as { shape: { width: number; height: number; r: number } }).shape).toMatchObject({ width: 8, height: 8, r: 4 })
+    }
+    expect(probe.svg).toMatch(/<path d="M[^"]*" transform="[^"]*" fill="none" pointer-events="visible" stroke="#596463" stroke-width="1.5"/)
+    // the word beside it, bare
+    expect(words(probe)).toEqual(['word', 'word'])
+    // (2) THE CONTROL the design names: the same box WITH a fill doubles its stroke (3)
+    const doubled = draw(axis({ ...ring, backgroundColor: 'transparent' }))
+    for (const r of marks(doubled)) expect(r.lineWidth, 'a bordered box with a fill doubles its stroke').toBe(3)
+    // and the solid dot: a fill and no stroke
+    const solid = draw(axis({ width: 8, height: 8, borderRadius: 4, backgroundColor: '#b50f21' }))
+    for (const r of marks(solid)) {
+      expect(r.fill).toBe('#b50f21')
+      expect(r.stroke).toBeNull()
+    }
+  })
+
+  // ── the fixtures and the readers of pins 1 to 4, 8 and 9 ──
+  type Counts = NonNullable<CountsBarData['buckets'][number]['counts']>
+  const counts = (passed: number, failed: number): Counts => ({ passed, failed, broken: 0, skipped: 0, unknown: 0, total: passed + failed, flaky: 0 })
+  /** the Quality template's "testRuns by verdict" answer: the four marks the house makes of the verdict vocabulary */
+  const VERDICTS: CountsBarData = {
+    source: 'runs',
+    groupBy: 'verdict',
+    buckets: [
+      { key: 'failed', testRuns: 9, counts: counts(0, 9) },
+      { key: 'passed', testRuns: 5, counts: counts(5, 0) },
+      { key: 'unstable', testRuns: 2, counts: counts(2, 0) },
+      { key: 'no-results', testRuns: 1 },
+    ],
+  }
+  const VERDICT_WORDS = ['failed', 'passed', 'unstable', 'no-results']
+  /** the mark's markup before a word */
+  const MARK = (status: string): string => `{m_${status.replace(/-/g, '_')}|}{m_gap|}`
+  const MARKED_WORDS = VERDICT_WORDS.map((w) => `${MARK(w)}${w}`)
+  /** `verdict,lifecycle`: the verdict level FIRST — level 1 the axis, the lifecycle the pieces (the categorical ramp) */
+  const VERDICT_FIRST: CountsBarData = {
+    source: 'runs',
+    groupBy: 'verdict,lifecycle',
+    buckets: [
+      { key: 'failed · new', parts: ['failed', 'new'], testRuns: 6, counts: counts(0, 6) },
+      { key: 'failed · live', parts: ['failed', 'live'], testRuns: 3, counts: counts(0, 3) },
+      { key: 'passed · new', parts: ['passed', 'new'], testRuns: 4, counts: counts(4, 0) },
+      { key: 'passed · live', parts: ['passed', 'live'], testRuns: 7, counts: counts(7, 0) },
+      { key: 'unstable · live', parts: ['unstable', 'live'], testRuns: 2, counts: counts(2, 0) },
+      { key: 'no-results · new', parts: ['no-results', 'new'], testRuns: 1 },
+    ],
+  }
+  /** one row of the table of runs under the four groupings of pin 2 */
+  interface Run2 {
+    l: string
+    v: string
+    b: string
+    n: number
+  }
+  /** the table: the verdict first, second or third in the groupings below */
+  const R2: Run2[] = [
+    { l: 'new', v: 'failed', b: 'b1', n: 6 },
+    { l: 'new', v: 'passed', b: 'b1', n: 4 },
+    { l: 'live', v: 'failed', b: 'b2', n: 3 },
+    { l: 'live', v: 'no-results', b: 'b2', n: 1 },
+  ]
+  const GROUPINGS: Record<string, (r: Run2) => string[]> = {
+    'verdict,lifecycle': (r) => [r.v, r.l],
+    'lifecycle,verdict': (r) => [r.l, r.v],
+    'lifecycle,verdict,build': (r) => [r.l, r.v, r.b],
+    'lifecycle,build,verdict': (r) => [r.l, r.b, r.v],
+  }
+  const dataOf = (groupBy: keyof typeof GROUPINGS, rows: readonly Run2[] = R2): CountsBarData => ({
+    source: 'runs',
+    groupBy,
+    buckets: rows.map((r) => {
+      const parts = GROUPINGS[groupBy]!(r)
+      return { key: parts.join(' · '), parts, testRuns: r.n, counts: counts(r.v === 'passed' ? r.n : 0, r.v === 'failed' ? r.n : 0) }
+    }),
+  })
+  type Axis = { data?: string[]; axisLabel?: { formatter?: (v: unknown, i: number) => string; rich?: Record<string, Record<string, unknown>>; width?: number } }
+  type Opt = { xAxis?: Axis | [Axis, Axis]; yAxis?: Axis | [Axis, Axis]; series: { name?: string; itemStyle?: { color?: unknown }; color?: unknown; data?: unknown[] }[]; legend?: Record<string, unknown> }
+  /** the [leaf axis, band axis] of a cartesian form, whichever side they sit on */
+  const axesOf = (o: unknown, horizontal: boolean): [Axis, Axis?] => {
+    const a = (o as Opt)[horizontal ? 'yAxis' : 'xAxis'] as Axis | [Axis, Axis]
+    return Array.isArray(a) ? [a[0]!, a[1]] : [a as Axis, undefined]
+  }
+  /** the words an axis prints: its formatter's output per category (the bare data without a formatter) */
+  const printed = (axis: Axis | undefined): string[] => (axis?.data ?? []).map((v, i) => axis?.axisLabel?.formatter?.(v, i) ?? v)
+  /** a plotted item's own colour, else the series' */
+  const fills = (o: unknown): unknown[] => {
+    const s = (o as Opt).series[0]!
+    return (s.data ?? []).map((d) => (typeof d === 'object' && d ? ((d as { itemStyle?: { color?: unknown } }).itemStyle?.color ?? undefined) : undefined) ?? s.itemStyle?.color ?? s.color)
+  }
+  /** an axis's mark style for a status word */
+  const markStyleOf = (axis: Axis | undefined, status: string): Record<string, unknown> | undefined => axis?.axisLabel?.rich?.[`m_${status.replace(/-/g, '_')}`]
+  const THREE = [
+    ['the grouped trend', (d: CountsBarData, ctx: ChartCtx) => groupedTrendOption(d, ctx), false],
+    ['the grouped quality stack', (d: CountsBarData, ctx: ChartCtx) => groupedQualityOption(d, ctx), false],
+    ['the grouped pie\u2019s horizontal bars', (d: CountsBarData, ctx: ChartCtx) => groupedPieOption(d, { ...ctx, form: 'horizontal-bars' }), true],
+  ] as const
+  type ChartCtx = Parameters<typeof groupedTrendOption>[1]
+
+  it('pin 1 \u2014 the counts bar under a verdict level 1 (scenario 1): bars, horizontal bars and percent print every verdict\u2019s level-1 word beside the house\u2019s mark in the status TEXT hue of the scheme, no-results the ring with no backgroundColor key; the model\u2019s words stay bare, the pieces keep the ramp, the legend is the same block', async () => {
+    const { CATEGORICAL_PALETTE, CHART_STATUS_PALETTE, STATUS_PALETTE } = await import('@/styles/statusPalette')
+    for (const scheme of ['light', 'dark'] as const) {
+      const text = STATUS_PALETTE[scheme]
+      const ramp = CATEGORICAL_PALETTE[scheme]
+      for (const form of ['bars', 'horizontal-bars', 'percent'] as const) {
+        const opt = countsBarOption(VERDICT_FIRST, { scheme, form, heightPx: 400 })
+        const [leaf, band] = axesOf(opt, form === 'horizontal-bars')
+        const what = `${scheme} ${form}`
+        expect(printed(leaf), `${what}: the mark before each verdict's word`).toEqual(MARKED_WORDS)
+        expect(leaf.data, `${what}: the model's strings stay the bare words`).toEqual(VERDICT_WORDS)
+        expect(band, `${what}: the counts bar nests no band axis`).toBeUndefined()
+        // the mark takes the TEXT map, never the chart fills (light passed: #006f2d against the fill #8ef2a0)
+        expect(markStyleOf(leaf, 'failed')?.backgroundColor, `${what}: failed's dot`).toBe(text.failed)
+        expect(markStyleOf(leaf, 'passed')?.backgroundColor, `${what}: passed's dot`).toBe(text.passed)
+        expect(markStyleOf(leaf, 'unstable')?.backgroundColor, `${what}: unstable's dot`).toBe(text.unstable)
+        expect(text.failed).toBe(CHART_STATUS_PALETTE[scheme].failed) // (the two maps agree on failed and unstable alone)
+        expect(text.broken).not.toBe(CHART_STATUS_PALETTE[scheme].broken)
+        expect(leaf.axisLabel?.rich?.m_gap, `${what}: the gap before the word`).toEqual({ width: 4 })
+        // THE RING: the muted stroke, 1.5, an 8 by 8 round box, and NO backgroundColor key (the engine doubles a filled box's stroke)
+        const ring = markStyleOf(leaf, 'no-results')
+        expect(ring, `${what}: the ring`).toMatchObject({ width: 8, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: MUTED })
+        expect(ring && 'backgroundColor' in ring, `${what}: the ring carries no backgroundColor key`).toBe(false)
+        expect(Object.keys(leaf.axisLabel?.rich ?? {}), `${what}: one style per word and the gap's`).toEqual(['m_gap', 'm_failed', 'm_passed', 'm_unstable', 'm_no_results'])
+        // THE PIECES KEEP THE RAMP: the lifecycle series in the categorical hues; the blocks' own colours are the chart's
+        expect((opt as Opt).series.map((s) => s.itemStyle?.color), `${what}: the series keep the ramp`).toEqual([ramp[0], ramp[1]])
+        expect((opt as Opt).series.map((s) => s.name)).toEqual(['new', 'live'])
+        // the legend: the same block as before (one scroll row of 12px circles, no data of its own)
+        expect((opt as Opt).legend).toMatchObject({ type: 'scroll', icon: 'circle' })
+        const legend = (opt as Opt).legend
+        expect(legend && 'data' in legend, `${what}: the legend names no data of its own`).toBe(false)
+        // the word's own colour function is absent (no muted leaf on this axis)
+        expect(leaf.axisLabel && 'color' in leaf.axisLabel).toBe(false)
+      }
+    }
+    // the scheme is an input: the two schemes' dots differ (dark never reads light)
+    const light = axesOf(countsBarOption(VERDICT_FIRST, { scheme: 'light', heightPx: 400 }), false)[0]
+    const dark = axesOf(countsBarOption(VERDICT_FIRST, { scheme: 'dark', heightPx: 400 }), false)[0]
+    expect(markStyleOf(dark, 'failed')?.backgroundColor).toBe('#ffaca5')
+    expect(markStyleOf(dark, 'passed')?.backgroundColor).toBe('#8ef2a0')
+    expect(markStyleOf(light, 'failed')?.backgroundColor).toBe('#b50f21')
+    expect(markStyleOf(light, 'passed')?.backgroundColor).toBe('#006f2d')
+    expect(markStyleOf(light, 'unstable')?.backgroundColor).toBe('#a04a06')
+    expect(markStyleOf(dark, 'unstable')?.backgroundColor).toBe('#f59e0b')
+  })
+
+  it('pin 1 \u2014 the flat counts bar by verdict (scenario 2; the Quality template\u2019s tile): each label wears its mark beside its own bar, unstable the amber text hue, no-results the ring beside its bar in the unknown hue; no legend, the words bare', async () => {
+    const { CHART_STATUS_PALETTE } = await import('@/styles/statusPalette')
+    for (const scheme of ['light', 'dark'] as const) {
+      const pal = CHART_STATUS_PALETTE[scheme]
+      for (const form of ['bars', 'horizontal-bars'] as const) {
+        const opt = countsBarOption(VERDICTS, { scheme, form, heightPx: 400 })
+        const [leaf, band] = axesOf(opt, form === 'horizontal-bars')
+        const what = `${scheme} ${form}`
+        expect(printed(leaf), `${what}: the mark before each verdict's word`).toEqual(MARKED_WORDS)
+        expect(leaf.data, `${what}: bare`).toEqual(VERDICT_WORDS)
+        expect(band).toBeUndefined()
+        expect(markStyleOf(leaf, 'failed')?.backgroundColor).toBe(scheme === 'light' ? '#b50f21' : '#ffaca5')
+        expect(markStyleOf(leaf, 'unstable')?.backgroundColor).toBe(scheme === 'light' ? '#a04a06' : '#f59e0b')
+        expect(markStyleOf(leaf, 'no-results') && 'backgroundColor' in markStyleOf(leaf, 'no-results')!).toBe(false)
+        expect(markStyleOf(leaf, 'no-results')?.borderColor).toBe(MUTED)
+        // the BARS keep the chart-status law: no-results' bar the unknown hue (the fill's law, the ring the label's)
+        expect(fills(opt), `${what}: the bars in the chart-status entries`).toEqual([pal.failed, pal.passed, pal.unstable, pal.unknown])
+        expect((opt as Opt).legend, `${what}: a single-series plot wears no natural legend`).toBeUndefined()
+      }
+    }
+  })
+
+  it('pin 1 \u2014 AS THE ENGINE DRAWS IT: the flat counts bar\u2019s four labels each carry one shape before the word \u2014 three solid dots in their text hue and the ring (no fill, the muted stroke at 1.5) \u2014 the words bare', async () => {
+    const { STATUS_PALETTE } = await import('@/styles/statusPalette')
+    const d = draw(countsBarOption(VERDICTS, { scheme: 'light', heightPx: 400, display: { legend: 'hide' } }), 480, 240)
+    expect(words(d)).toEqual(VERDICT_WORDS)
+    const ms = marks(d)
+    expect(ms).toHaveLength(4)
+    const ordered = [...ms].sort((a, b) => a.x - b.x)
+    for (const [i, m] of ordered.entries()) {
+      const status = VERDICT_WORDS[i]!
+      const w = d.drawn.find((e) => e.type === 'tspan' && e.text === status)!
+      // the mark sits before its word on the same line, centred on it
+      expect(m.w, `${status}: the mark's box`).toBeGreaterThanOrEqual(STATUS_MARK - 0.01)
+      expect(m.x, `${status}: the mark's left`).toBeLessThan(w.x)
+      expect(w.x - (m.x + m.w), `${status}: one gap between the mark and the word`).toBeLessThan(STATUS_MARK_GAP + 1)
+      expect(w.x - (m.x + m.w), `${status}: one gap between the mark and the word`).toBeGreaterThan(STATUS_MARK_GAP - 1)
+      expect(Math.abs(m.y + m.h / 2 - (w.y + w.h / 2)), `${status}: centred on the word's line`).toBeLessThan(1)
+      if (status === 'no-results') {
+        expect(m.fill).toBeNull()
+        expect(m.stroke).toBe(MUTED)
+        expect(m.lineWidth).toBe(1.5)
+      } else {
+        expect(m.fill).toBe(STATUS_PALETTE.light[status as keyof typeof STATUS_PALETTE.light])
+        expect(m.stroke).toBeNull()
+        expect(m.lineWidth).toBe(1)
+      }
+    }
+  })
+
+  it('pin 2 \u2014 the nested axis (scenario 3): under verdict,lifecycle the BAND words wear the mark and no leaf does; under lifecycle,verdict the LEAVES do and no band does \u2014 on the grouped trend, the grouped quality stack and the grouped pie\u2019s horizontal bars', async () => {
+    const { STATUS_PALETTE } = await import('@/styles/statusPalette')
+    const FIRST = dataOf('verdict,lifecycle')
+    const SECOND = dataOf('lifecycle,verdict')
+    for (const [what, build, horizontal] of THREE) {
+      for (const scheme of ['light', 'dark'] as const) {
+        const ctx = { scheme, heightPx: 400 }
+        // the verdict FIRST: the bands are the verdicts (failed: leaves new, live; passed: live, new — the engine's order by size)
+        const first = build(FIRST, ctx)
+        const [leafF, bandF] = axesOf(first, horizontal)
+        expect(printed(leafF), `${what} ${scheme} verdict,lifecycle: the leaves carry no mark`).toEqual(leafF.data)
+        expect(printed(bandF).filter((w) => w), `${what} ${scheme} verdict,lifecycle: the band words`).toEqual(['failed', 'passed', 'no-results'].map((w) => MARK(w) + w))
+        expect(bandF?.data, `${what} ${scheme}: the band axis' data stays the leaf keys`).toEqual(leafF.data)
+        expect(markStyleOf(bandF, 'failed')?.backgroundColor, `${what} ${scheme}: the band dot in the text hue`).toBe(STATUS_PALETTE[scheme].failed)
+        expect(bandF?.axisLabel?.rich?.m_no_results && 'backgroundColor' in bandF.axisLabel.rich.m_no_results).toBe(false)
+        expect(bandF?.axisLabel?.rich?.m_no_results?.borderColor).toBe(MUTED)
+        expect(leafF.axisLabel?.rich, `${what} ${scheme}: no leaf mark, no rich on the leaf axis`).toBeUndefined()
+        // the verdict SECOND: the leaves are the verdicts, the bands the lifecycles
+        const second = build(SECOND, ctx)
+        const [leafS, bandS] = axesOf(second, horizontal)
+        expect(printed(leafS), `${what} ${scheme} lifecycle,verdict: every leaf wears its mark`).toEqual(['failed', 'passed', 'failed', 'no-results'].map((w) => MARK(w) + w))
+        expect(leafS.data, `${what} ${scheme}: the leaf keys bare`).toEqual(['failed', 'passed', 'failed', 'no-results'])
+        expect(printed(bandS).filter((w) => w), `${what} ${scheme} lifecycle,verdict: the band words carry no mark`).toEqual(['new', 'live'])
+        expect(bandS?.axisLabel?.rich).toBeUndefined()
+        expect(markStyleOf(leafS, 'passed')?.backgroundColor).toBe(STATUS_PALETTE[scheme].passed)
+      }
+    }
+  })
+
+  it('pin 2 \u2014 three levels (scenario 3): under lifecycle,verdict,build the mark sits before the verdict\u2019s own part, first in the label; under lifecycle,build,verdict before it at the SECOND part, never before the build; every leaf carries ONE', () => {
+    const THIRD_FIRST = dataOf('lifecycle,verdict,build')
+    const THIRD_LAST = dataOf('lifecycle,build,verdict')
+    for (const [what, build, horizontal] of THREE) {
+      const a = axesOf(build(THIRD_FIRST, { scheme: 'light', heightPx: 400 }), horizontal)[0]
+      expect(printed(a), `${what} lifecycle,verdict,build`).toEqual([`${MARK('failed')}failed · b1`, `${MARK('passed')}passed · b1`, `${MARK('failed')}failed · b2`, `${MARK('no-results')}no-results · b2`])
+      const b = axesOf(build(THIRD_LAST, { scheme: 'light', heightPx: 400 }), horizontal)[0]
+      expect(printed(b), `${what} lifecycle,build,verdict`).toEqual([`b1 · ${MARK('failed')}failed`, `b1 · ${MARK('passed')}passed`, `b2 · ${MARK('failed')}failed`, `b2 · ${MARK('no-results')}no-results`])
+      // ONE mark per label; the word beside it is the verdict's, bare
+      for (const label of [...printed(a), ...printed(b)]) expect(label.match(/\{m_(?!gap)/g)?.length, label).toBe(1)
+      // the bands (the lifecycles) never
+      expect(printed(axesOf(build(THIRD_LAST, { scheme: 'light', heightPx: 400 }), horizontal)[1]).filter((w) => w)).toEqual(['new', 'live'])
+    }
+  })
+
+  it('pin 2 \u2014 THE STRIPPED BAND (scenario 3): two passed leaves whose builds share a long prefix print "8-01" and "9-01" (the neighbour law drops the shared " · passed"); the mark LEADS each printed label, once \u2014 read from the leaf\u2019s own parts, never from the printed text', () => {
+    const stripped: CountsBarData = {
+      source: 'runs',
+      groupBy: 'lifecycle,build,verdict',
+      buckets: [
+        { key: 'live · build-2026-12-08-01 · passed', parts: ['live', 'build-2026-12-08-01', 'passed'], testRuns: 4, counts: counts(4, 0) },
+        { key: 'live · build-2026-12-09-01 · passed', parts: ['live', 'build-2026-12-09-01', 'passed'], testRuns: 2, counts: counts(2, 0) },
+      ],
+    }
+    for (const [what, build, horizontal] of THREE) {
+      const [leaf, band] = axesOf(build(stripped, { scheme: 'light', heightPx: 400 }), horizontal)
+      expect(leaf.data, `${what}: the keys keep the whole path`).toEqual(['build-2026-12-08-01 · passed', 'build-2026-12-09-01 · passed'])
+      expect(printed(band).filter((w) => w), `${what}: the lifecycle band carries no mark`).toEqual(['live'])
+      // (the law cuts the shared prefix at its last "-": "build-2026-12-0" leaves "08-01" and "09-01")
+      expect(printed(leaf), `${what}: the mark leads the stripped label, once`).toEqual([`${MARK('passed')}08-01`, `${MARK('passed')}09-01`])
+      expect(leaf.axisLabel?.rich?.m_passed?.backgroundColor).toBe('#006f2d')
+      expect(band?.data).toBe(leaf.data)
+    }
+    // the stripped verdict FIRST in the leaf (lifecycle,verdict,build: "passed · build-2026-12-08-01"): the law cuts the shared prefix at its last whole word, "passed · " with it, and the mark leads
+    const firstStripped: CountsBarData = {
+      source: 'runs',
+      groupBy: 'lifecycle,verdict,build',
+      buckets: [
+        { key: 'live · passed · build-2026-12-08-01', parts: ['live', 'passed', 'build-2026-12-08-01'], testRuns: 4, counts: counts(4, 0) },
+        { key: 'live · passed · build-2026-12-09-01', parts: ['live', 'passed', 'build-2026-12-09-01'], testRuns: 2, counts: counts(2, 0) },
+      ],
+    }
+    expect(printed(axesOf(groupedTrendOption(firstStripped, { scheme: 'light', heightPx: 400 }), false)[0])).toEqual([`${MARK('passed')}build-2026-12-08-01`, `${MARK('passed')}build-2026-12-09-01`])
+    // the prefix cut that leaves the verdict whole beside it (lifecycle,build,verdict, two verdicts so no suffix is shared): the mark sits before "failed" and "passed" after the cut
+    const cutBefore: CountsBarData = {
+      source: 'runs',
+      groupBy: 'lifecycle,build,verdict',
+      buckets: [
+        { key: 'live · build-2026-12-08-01 · failed', parts: ['live', 'build-2026-12-08-01', 'failed'], testRuns: 4, counts: counts(0, 4) },
+        { key: 'live · build-2026-12-09-01 · passed', parts: ['live', 'build-2026-12-09-01', 'passed'], testRuns: 2, counts: counts(2, 0) },
+      ],
+    }
+    expect(printed(axesOf(groupedTrendOption(cutBefore, { scheme: 'light', heightPx: 400 }), false)[0])).toEqual([`08-01 · ${MARK('failed')}failed`, `09-01 · ${MARK('passed')}passed`])
+    // a part BEFORE the verdict that reads like the verdict never takes the mark (a text search would land it on the build)
+    const lookalike: CountsBarData = {
+      source: 'runs',
+      groupBy: 'lifecycle,build,verdict',
+      buckets: [
+        { key: 'live · failed-x · failed', parts: ['live', 'failed-x', 'failed'], testRuns: 4, counts: counts(0, 4) },
+        { key: 'live · failed-y · passed', parts: ['live', 'failed-y', 'passed'], testRuns: 2, counts: counts(2, 0) },
+      ],
+    }
+    expect(printed(axesOf(groupedTrendOption(lookalike, { scheme: 'light', heightPx: 400 }), false)[0])).toEqual([`failed-x · ${MARK('failed')}failed`, `failed-y · ${MARK('passed')}passed`])
+  })
+
+  it('pin 3 \u2014 the level key decides (scenario 4): a registry field answering "failed" and "passed" wears no mark in any builder; the same words under the verdict level do', () => {
+    const registry: CountsBarData = { ...VERDICTS, groupBy: 'env.os' }
+    // flat, every cartesian counts form
+    for (const form of ['bars', 'horizontal-bars', 'percent'] as const) {
+      const [leaf] = axesOf(countsBarOption(registry, { scheme: 'light', form, heightPx: 400 }), form === 'horizontal-bars')
+      expect(printed(leaf), `${form}: no mark`).toEqual(VERDICT_WORDS)
+      expect(leaf.axisLabel?.rich, `${form}: no rich`).toBeUndefined()
+    }
+    // under levels: the field first (the band words) and second (the leaves), on the three builders
+    const fieldFirst: CountsBarData = { ...VERDICT_FIRST, groupBy: 'env.os,lifecycle', buckets: VERDICT_FIRST.buckets.map((b) => ({ ...b, parts: [b.parts![0]!, b.parts![1]!] })) }
+    const fieldSecond: CountsBarData = { ...VERDICT_FIRST, groupBy: 'lifecycle,env.os' }
+    for (const [what, build, horizontal] of THREE) {
+      const [leafF, bandF] = axesOf(build(fieldFirst, { scheme: 'light', heightPx: 400 }), horizontal)
+      expect(printed(leafF), `${what} env.os first: the leaves`).toEqual(leafF.data)
+      expect(printed(bandF).filter((w) => w), `${what} env.os first: the band words read like statuses and carry no mark`).toEqual(['failed', 'passed', 'unstable', 'no-results'])
+      expect(bandF?.axisLabel?.rich, `${what} env.os first: no rich on the band axis`).toBeUndefined()
+      const [leafS, bandS] = axesOf(build(fieldSecond, { scheme: 'light', heightPx: 400 }), horizontal)
+      expect(printed(leafS), `${what} env.os second: the leaves carry no mark`).toEqual(leafS.data)
+      expect(leafS.axisLabel?.rich).toBeUndefined()
+      expect(printed(bandS).filter((w) => w), `${what} env.os second: the band words (level 1, whatever their parts read) carry no mark`).toEqual(['failed', 'passed', 'unstable', 'no-results'])
+    }
+    // the counts bar under levels (level 1 a registry field whose values read like statuses)
+    const [leafC, bandC] = axesOf(countsBarOption(fieldFirst, { scheme: 'light', heightPx: 400 }), false)
+    expect(printed(leafC)).toEqual(['failed', 'passed', 'unstable', 'no-results'])
+    expect(leafC.axisLabel?.rich).toBeUndefined()
+    expect(bandC).toBeUndefined()
+  })
+
+  it('pin 4 \u2014 the mute wins (scenario 5): "no value · failed" and the verdictless leaf\u2019s "no value" print muted with no mark; the no value BAND\u2019s word under lifecycle,verdict muted with no mark while its leaf "failed" wears its dot; the counts bar\u2019s "failed" label keeps its dot beside its muted no value piece', () => {
+    const SECONDARY = '#46514f'
+    // the FIXTURE: three levels, lifecycle,build,verdict, a run without a build (its leaf "no value · failed") and one without a verdict ("b1 · no value")
+    const MUTED_ROWS: Run2[] = [...R2, { l: 'new', v: 'failed', b: '', n: 2 }, { l: 'live', v: '', b: 'b1', n: 1 }]
+    for (const [what, build, horizontal] of THREE) {
+      const opt = build(dataOf('lifecycle,build,verdict', MUTED_ROWS), { scheme: 'light', heightPx: 400 })
+      const [leaf, band] = axesOf(opt, horizontal)
+      const labels = printed(leaf)
+      const data = leaf.data!
+      // the leaf that carries both ("no value · failed") mutes whole, no mark
+      const both = data.indexOf('no value · failed')
+      expect(both).toBeGreaterThanOrEqual(0)
+      expect(labels[both], `${what}: "no value · failed" prints muted, no mark`).toBe('no value · failed')
+      // the verdictless leaf ("b1 · no value")
+      const none = data.indexOf('b1 · no value')
+      expect(none).toBeGreaterThanOrEqual(0)
+      expect(labels[none], `${what}: "b1 · no value" prints muted, no mark`).toBe('b1 · no value')
+      // the valued leaves keep their dots
+      for (const [i, label] of labels.entries()) {
+        if (i === both || i === none) continue
+        const parts = data[i]!.split(' · ')
+        const head = parts.slice(0, -1).join(' · ')
+        expect(label, `${what}: "${data[i]}" keeps its mark before its verdict's own part`).toBe(head ? `${head} · ${MARK(parts.at(-1)!)}${parts.at(-1)}` : `${MARK(parts.at(-1)!)}${parts.at(-1)}`)
+      }
+      // the label colours: the two muted leaves in the muted token, the others not
+      const colors = data.map((v, i) => (leaf.axisLabel as unknown as { color: (v: unknown, i: number) => string }).color(v, i))
+      expect(colors.map((c) => c === MUTED)).toEqual(data.map((_, i) => i === both || i === none))
+      expect([...new Set(colors.filter((c) => c !== MUTED))]).toEqual([SECONDARY])
+      // the bands (lifecycles) carry no mark
+      expect(printed(band).filter((w) => w)).toEqual(['new', 'live'])
+    }
+    // under lifecycle,verdict: the run without a lifecycle is the BAND "no value" (muted, no mark); its leaf "failed" wears its dot; the verdictless leaf "no value" none
+    const two: CountsBarData = {
+      source: 'runs',
+      groupBy: 'lifecycle,verdict',
+      buckets: [
+        { key: 'new · failed', parts: ['new', 'failed'], testRuns: 6, counts: counts(0, 6) },
+        { key: 'new · passed', parts: ['new', 'passed'], testRuns: 4, counts: counts(4, 0) },
+        { key: ' · failed', parts: ['', 'failed'], testRuns: 2, counts: counts(0, 2) },
+        { key: 'live · ', parts: ['live', ''], testRuns: 1 },
+      ],
+    }
+    for (const [what, build, horizontal] of THREE) {
+      const [leaf, band] = axesOf(build(two, { scheme: 'light', heightPx: 400 }), horizontal)
+      expect(leaf.data).toEqual(['failed', 'passed', 'failed', 'no value'])
+      expect(printed(leaf), `${what}: the muted leaf prints bare, the others wear their dots`).toEqual([`${MARK('failed')}failed`, `${MARK('passed')}passed`, `${MARK('failed')}failed`, 'no value'])
+      // the band words at their centre leaves: new (centre of 0..2), "no value" (the one leaf at 2), live (at 3)
+      const wordsAt = printed(band)
+      expect(wordsAt.filter((w) => w), `${what}: the band words, the no value band's bare`).toEqual(['new', 'no value', 'live'])
+      expect(band?.axisLabel?.rich, `${what}: no band mark (the level is not the verdict)`).toBeUndefined()
+      expect((band!.axisLabel as unknown as { color: (v: unknown, i: number) => string }).color('', 2)).toBe(MUTED)
+      expect((leaf.axisLabel as unknown as { color: (v: unknown, i: number) => string }).color('', 3)).toBe(MUTED)
+      // the marks as the no value law paints them: the pie's leaves in the muted neutral, the trend's and the quality stack's status stacks keeping their hues
+      // the pie's leaves by their WHOLE path, the standing fill law: the failed leaf under the no value band mutes its bar while its label wears its dot
+      if (what === 'the grouped pie\u2019s horizontal bars') expect(fills(build(two, { scheme: 'light', heightPx: 400 })).map((c) => c === MUTED), `${what}: the leaves in the muted neutral by their whole path`).toEqual([false, false, true, true])
+      else {
+        const stack = build(two, { scheme: 'light', heightPx: 400 }) as Opt
+        expect(fills(stack), `${what}: the status stacks keep their hues under the muted label`).toEqual(leaf.data!.map(() => stack.series[0]!.itemStyle?.color))
+        expect(stack.series[0]!.itemStyle?.color).not.toBe(MUTED)
+      }
+    }
+    // the counts bar's "failed" label keeps its dot beside its muted no value piece
+    const withNoLifecycle: CountsBarData = { ...VERDICT_FIRST, buckets: [...VERDICT_FIRST.buckets, { key: 'failed · ', parts: ['failed', ''], testRuns: 5 }] }
+    const opt = countsBarOption(withNoLifecycle, { scheme: 'light', heightPx: 400 })
+    const [leaf] = axesOf(opt, false)
+    expect(leaf.data).toEqual(['failed', 'passed', 'unstable', 'no-results'])
+    expect(printed(leaf)).toEqual(MARKED_WORDS)
+    const series = (opt as Opt).series
+    const noValue = series.findIndex((s) => s.name === 'no value')
+    expect(noValue).toBeGreaterThanOrEqual(0)
+    expect(series[noValue]!.itemStyle?.color, 'the no value series mutes in the muted neutral').toBe(MUTED)
+    // the verdictless band ('' at level 1) is "no value": muted, no mark, last
+    const verdictless: CountsBarData = { ...VERDICT_FIRST, buckets: [...VERDICT_FIRST.buckets, { key: ' · new', parts: ['', 'new'], testRuns: 5 }] }
+    const [leafV] = axesOf(countsBarOption(verdictless, { scheme: 'light', heightPx: 400 }), false)
+    expect(leafV.data).toEqual([...VERDICT_WORDS, 'no value'])
+    expect(printed(leafV)).toEqual([...MARKED_WORDS, 'no value'])
+    expect((leafV.axisLabel as unknown as { color: (v: unknown, i: number) => string }).color('', 4)).toBe(MUTED)
+  })
+
+  it('pin 8 \u2014 the forms that label no verdict level carry no mark in any builder (scenario 9): a run trend, a quality stack, a metric line, the single-run verdict pie\u2019s status axis, a board grouped by a non-verdict level', () => {
+    const points: TrendPoint[] = [
+      { testrunId: ULID(1), title: 'failed', createdAt: 1, counts: counts(8, 2) },
+      { testrunId: ULID(2), title: 'passed', createdAt: 2, counts: counts(9, 1) },
+    ]
+    const noRich = (o: unknown, horizontal = false, what: string) => {
+      const [leaf, band] = axesOf(o, horizontal)
+      expect(leaf.axisLabel?.rich, `${what}: no rich on the leaf axis`).toBeUndefined()
+      expect(band?.axisLabel?.rich, `${what}: no rich on the band axis`).toBeUndefined()
+      for (const label of [...printed(leaf), ...printed(band)]) expect(label, `${what}: "${label}" carries no mark`).not.toMatch(/\{m_(?!gap)/)
+    }
+    noRich(verdictTrendOption(points, { heightPx: 400 }), false, 'the run trend (titles reading like statuses)')
+    noRich(verdictTrendOption(points, { heightPx: 400, form: 'horizontal-bars' }), true, 'the run trend, horizontal bars')
+    noRich(qualityStackOption(points.map((p) => ({ ...p, knownFails: 1, newFails: 2, flaky: 3 })), { heightPx: 400 }), false, 'the quality stack')
+    noRich(metricLineOption({ series: [{ group: 'failed', points: [{ capturedAt: 1, value: 2 }] }, { group: 'passed', points: [{ capturedAt: 1, value: 1 }] }] }), false, 'the metric line (groups reading like statuses)')
+    // the single-run verdict pie's STATUS axis: statuses, never a verdict level
+    const pieBars = verdictPieOption({ testrunId: ULID(1), title: 'x', createdAt: 1, counts: { ...counts(5, 3), broken: 1, skipped: 0, unknown: 0 } } as never, { heightPx: 400, form: 'horizontal-bars' })
+    noRich(pieBars, true, 'the single-run verdict pie\u2019s horizontal bars')
+    expect(axesOf(pieBars, true)[0].data).toEqual(['failed', 'broken', 'passed', 'skipped', 'unknown'])
+    // a board grouped by a non-verdict level
+    const platform: CountsBarData = { source: 'runs', groupBy: 'PLATFORM,external_ref', buckets: [{ key: 'darwin · huge-4000-01', parts: ['darwin', 'huge-4000-01'], testRuns: 3, counts: counts(2, 1) }] }
+    noRich(groupedTrendOption(platform, { heightPx: 400 }), false, 'the grouped trend by platform')
+    noRich(countsBarOption(platform, { heightPx: 400 }), false, 'the counts bar by platform')
+    noRich(groupedPieOption(platform, { heightPx: 400, form: 'horizontal-bars' }), true, 'the grouped pie\u2019s horizontal bars by platform')
+    // the pies and the legend carry no label markup at all
+    for (const o of [verdictPieOption({ testrunId: ULID(1), title: 'x', createdAt: 1, counts: counts(5, 3) } as never), countsBarOption(VERDICTS, { form: 'donut' })]) {
+      const str = JSON.stringify(o, (_k, v) => (typeof v === 'function' ? '[fn]' : v))
+      expect(str).not.toContain('{m_')
+    }
+  })
+
+  it('pin 9 \u2014 the TV scale: the mark\u2019s box, radius and gap scale with their label\u2019s fontSize (8 \u2192 10, the radius 4 \u2192 5, the gap 4 \u2192 5: the dot stays a circle, the ring a ring), the ring\u2019s stroke is no box (it stays), and the truncation width stays \u2014 at the 120 cap and at a compact slot; a scale of 1 is a no-op', () => {
+    const opt = countsBarOption(VERDICT_FIRST, { scheme: 'light', heightPx: 400 }) as Record<string, unknown>
+    const before = JSON.stringify(opt, (_k, v) => (typeof v === 'function' ? '[fn]' : v))
+    scaleFontSizes(opt, TV_SCALE)
+    const leaf = (opt.xAxis as { axisLabel: { width: number; rich: Record<string, Record<string, unknown>> } }).axisLabel
+    expect(leaf.rich.m_failed, 'the dot\u2019s box 8 \u2192 10, its radius 4 \u2192 5 (the opus UI review\u2019s F1: a 10 px box with the 8 px box\u2019s radius is a rounded square)').toMatchObject({ width: 10, height: 10, borderRadius: 5 })
+    expect(leaf.rich.m_passed, 'every dot\u2019s box, its radius').toMatchObject({ width: 10, height: 10, borderRadius: 5 })
+    expect(leaf.rich.m_no_results, 'the ring\u2019s box 8 \u2192 10, its radius').toMatchObject({ width: 10, height: 10, borderRadius: 5 })
+    // the radius is the box's half on every mark: the circle (a fill ratio of 0.79) and the ring hold on the wall
+    for (const [name, style] of Object.entries(leaf.rich)) {
+      if (name === 'm_gap') continue
+      expect(style.borderRadius, `${name}: the radius is half the box`).toBe((style.width as number) / 2)
+      expect(style.width).toBe(style.height)
+    }
+    expect(leaf.rich.m_no_results?.borderWidth, 'the ring\u2019s stroke stays (no font beside it scales a stroke)').toBe(1.5)
+    expect(leaf.rich.m_gap, 'the gap 4 \u2192 5').toEqual({ width: 5 })
+    expect(leaf.width, 'the truncation width stays: the slot does not grow with the TV').toBe(120)
+    // the compact tier's measured slot stays too
+    const compact = countsBarOption(VERDICT_FIRST, { scheme: 'light', compact: true, widthPx: 320 }) as Record<string, unknown>
+    const slot = (compact.xAxis as { axisLabel: { width: number } }).axisLabel.width
+    expect(slot).toBeLessThan(120)
+    scaleFontSizes(compact, TV_SCALE)
+    expect((compact.xAxis as { axisLabel: { width: number; rich: Record<string, Record<string, unknown>> } }).axisLabel.width).toBe(slot)
+    expect((compact.xAxis as { axisLabel: { rich: Record<string, Record<string, unknown>> } }).axisLabel.rich.m_failed, 'the compact build scales alike').toMatchObject({ width: 10, height: 10, borderRadius: 5 })
+    // the band axis' mark scales alike (the grouped trend, the verdict first); its own width stays
+    const grouped = groupedTrendOption(VERDICT_FIRST, { scheme: 'light', heightPx: 400 }) as Record<string, unknown>
+    const bandBefore = ((grouped.xAxis as Record<string, unknown>[])[1]!.axisLabel as { width: number }).width
+    scaleFontSizes(grouped, TV_SCALE)
+    const band = (grouped.xAxis as Record<string, unknown>[])[1]!.axisLabel as { width: number; rich: Record<string, Record<string, unknown>> }
+    expect(band.rich.m_failed, 'the band word\u2019s mark: the box and the radius').toMatchObject({ width: 10, height: 10, borderRadius: 5 })
+    expect(band.width).toBe(bandBefore)
+    // every fontSize the walk finds still scales (the run label's rich styles carry one)
+    const trend = verdictTrendOption([
+      { testrunId: ULID(1), title: 'Nightly #25', createdAt: 1, counts: counts(8, 2) },
+      { testrunId: ULID(2), title: 'Nightly #26', createdAt: 86400001, counts: counts(9, 1) },
+    ], { heightPx: 400 }) as Record<string, unknown>
+    scaleFontSizes(trend, TV_SCALE)
+    const runRich = (trend.xAxis as { axisLabel: { rich: Record<string, { fontSize?: number }> } }).axisLabel.rich
+    expect(runRich.t?.fontSize).toBe(15) // 12 \u00d7 1.25
+    expect(runRich.d?.fontSize).toBe(15)
+    // a scale of 1 is a no-op (the default board)
+    const same = countsBarOption(VERDICT_FIRST, { scheme: 'light', heightPx: 400 }) as Record<string, unknown>
+    scaleFontSizes(same, 1)
+    expect(JSON.stringify(same, (_k, v) => (typeof v === 'function' ? '[fn]' : v))).toBe(before)
+  })
 })

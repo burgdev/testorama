@@ -15,16 +15,34 @@ export const TV_SCALE = 1.25
  * (root textStyle, axisLabel, legend, label, rich styles, tooltip)
  * carries `fontSize`, so the walk reaches all of them without knowing
  * the option's shape.
+ *
+ * THE MARK'S BOX (improve-stacked-bars-axis-mark design 7): a label's
+ * status dot rides its label as a rich fragment with its own `width`
+ * and `height` (the gap before the word a rich fragment of a width
+ * alone), so under a `rich` key those two scale with the `fontSize`
+ * beside them — a TV wall's dot keeps its proportion to its word (8 →
+ * 10 beside 13 → 16.25). The axis label's OWN truncation `width` never
+ * sits under `rich` and stays: the slot does not grow with the TV.
+ * THE RADIUS IS THE DOT'S TOO (the opus UI review's F1): `borderRadius`
+ * scales with the box (4 → 5), or a 10 px box keeps the 8 px box's radius
+ * and the round dot turns a rounded square on the wall (a fill ratio of
+ * 0.87 against a circle's 0.79, the ring a squircle with it).
  */
 export function scaleFontSizes(node: unknown, scale: number): void {
-  if (scale === 1 || !node || typeof node !== 'object') return
+  if (scale === 1) return
+  walk(node, scale, false)
+}
+
+function walk(node: unknown, scale: number, inRich: boolean): void {
+  if (!node || typeof node !== 'object') return
   if (Array.isArray(node)) {
-    for (const item of node) scaleFontSizes(item, scale)
+    for (const item of node) walk(item, scale, inRich)
     return
   }
   const rec = node as Record<string, unknown>
   for (const [k, v] of Object.entries(rec)) {
     if (k === 'fontSize' && typeof v === 'number' && Number.isFinite(v)) rec[k] = v * scale
-    else if (v && typeof v === 'object') scaleFontSizes(v, scale)
+    else if (inRich && (k === 'width' || k === 'height' || k === 'borderRadius') && typeof v === 'number' && Number.isFinite(v)) rec[k] = v * scale
+    else if (v && typeof v === 'object') walk(v, scale, inRich || k === 'rich')
   }
 }
