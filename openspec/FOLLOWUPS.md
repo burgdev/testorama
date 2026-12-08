@@ -17644,3 +17644,20 @@ axis-mark change. OWED AT 16:20: the tiers' re-confirmation of the
 fallback verdicts (the grouping-control's two spot checks, the axis-mark
 spec's two rounds, the master's re-cut block) and, after it reports, the
 axis-mark code.
+
+## Beat (15:07 by the clock, 2026-12-08): two landings since the last beat, both archived and live; one fallback lane running; Claude closed until 16:20
+
+THE ROSTER: RUNNING (one): the axis-mark IMPLEMENTATION (GLM-5.4, the
+fallback for sonnet; its clone at the base 5098881d, no commit of its own
+yet: in its probe and reading phase); one unarchived in all; nothing
+finished since the last entry; nothing to archive. THE BOX: load 0.7, the
+demo 200 serving the dist's own bundle (today's three landings live), the
+inhibitor held; the tree clean and pushed; no scratch server up. SINCE THE
+LAST BEAT (14:07): TWO LANDINGS, both archived and live on the demo: the
+a11y bundle (`848ecb14`, archived `a8fbbb03`) and the grouping-control
+fix-forward (`4b03b24d`, archived `5098881d`). IN FLIGHT (one): the
+axis-mark change (spec approved at the fallback gate; the implementation
+running). A USAGE LIMIT stands: CLAUDE's five-hour limit hit at 13:45, THE
+RESET TIME 16:20; the work is on the fallback profile; the one-shot wake
+`claude-resume-1623` re-confirms every fallback verdict at its tier. Open
+changes: one. THIRTEEN changes landed this wave.
