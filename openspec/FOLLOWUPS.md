@@ -16249,3 +16249,20 @@ grouping-control code re-check on GLM-5.4 and its UI re-check on flash
 direction). THREE LANES. In flight (three): C2, fix-a11y-leftovers,
 fix-grouping-control-and-defect-head. THE LANDING ORDER: C2 (after its
 re-check), the a11y bundle, the grouping-control fix-forward.
+
+## Beat (08:08 by the clock, 2026-12-08): no landing since the last beat; three fallback lanes at work; Claude closed until 11:20
+
+SINCE THE LAST BEAT (07:07): NO LANDING. RUNNING (three, the fallback):
+C2's fix round 4 takeover (GLM-5.4; its clone's HEAD `22fc1e6d`: the solo
+widget page's title bar grows to host the back link: a sixth commit beyond
+the dead lane's five; one file uncommitted: COMMITTING EARLY); the
+grouping-control fix-forward's code re-check (GLM-5.4; its server on its
+private port 8857) and UI re-check (flash). IDLE, kept until its change
+lands (A7): the grouping-control implementer. THE BOX: load 3.7, the demo
+200, the inhibitor held; the tree clean and pushed; the servers: the demo
+and two running lanes' on their assigned ports. In flight (three): C2,
+fix-a11y-leftovers, fix-grouping-control-and-defect-head. CLAUDE CLOSED
+until 11:20 (the wake `claude-resume-1123` at 11:23). THE LANDING ORDER
+when the lanes report: C2 (after its re-check on the reviewer's own
+probes), the a11y bundle (green at both tiers), the grouping-control
+fix-forward (after its two re-checks and the C2 rebase).
