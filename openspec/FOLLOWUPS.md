@@ -16841,3 +16841,43 @@ grouping-control round; 8878 the next reviewer). TWO LANES: C2's last
 small round (sonnet), the grouping-control fix round (sonnet). NEXT for C2:
 the sonnet re-confirmation of rounds 4 to 6 and this fix (one spot check),
 then the landing.
+
+## The grouping-control H1 fixed on sonnet; the spec and design carry the ring law; the named re-check opened (11:56 by the clock, 2026-12-08)
+
+H1 FIX ROUND (sonnet; the lane's clone \`~/.tmp-ci/gcd-impl\`): TWO COMMITS
+over 1f9edc34. \`32fd8470\`: in \`TorGroupLevels.vue\` the pick and the x
+take \`:class=\"{ 'tor-ring-inset': band }\"\` (the strip padding NOT
+restored); THE PIN in \`ds-defects-floors.e2e.ts\`: a keyboard-focus journey
+on the Defects registry at a coarse pointer at 390, 360 and 820 in both
+themes (six tests: a Shift press sets keyboard modality, then focus on the
+pick and the x; the ring's top and bottom edges inside the strip's box; no
+outer outline; the ring is the inset box-shadow layer); THE MUTANT (the
+binding to \`tor-ring-inset-x\`): SIX RED (\"pick: the ring's top edge is
+inside the strip (165 vs 168)\": the 3 px lost edge); restored, the tree
+clean; six green. \`c0af4219\`: the ring sentence in the requirement and
+one line in design D1. THE GATES (exit codes): vue-tsc 0; the spec files
+by file 0 (\`torGroupLevels\` 40, \`designSystemLaw\` 100, \`glyphLaw\` 19,
+\`runsFilterBar\` 11); THE JOURNEYS on 8844 on a clean seed 57 passed (the
+three defect journeys, the floors and \`dashboards\`), the dist identical
+to the served asset after the restore; the token lint 0; valid; \`dev lint\`
+0; 8844 free. THE LANE's RETURN: its copy of the floor scenario still said
+the chip \"at 32\": NOT A DEFECT OF THE RECORD: the worktree's spec (the
+authoritative copy, tip 82823468) already states the amendment (\"the chip
+stands 44 tall on every host (the registry's filling its row)\"); the lane's
+copy is stale there and never lands (the landing takes the spec tip's
+text). THE MASTER's FOLD at \`29d26db3\` (the worktree): the requirement's
+inset-ring sentence (verbatim from the round), D1's H1 note and a pin row
+P9 (the six reds with the 165 against 168); valid strict; the design 81
+lines (A4); the vocabulary gate 0; typos OK. OPENED: THE RE-CHECK the opus
+reviewer named, on sonnet with fresh eyes and its own build on 8878 (the
+ring whole by measure and by eye at 390, 360 and 820 touch in both themes;
+no regression on the band host; the FINE pointer on the band host, where
+\`band\` is true too and the inset class therefore applies: a judgement to
+make; the other hosts unchanged; the pin file with its exit code; one
+mutant; the glance; axe). A7, A SLIP OWNED: the fix rounds of this window
+ran as fresh lanes (the tier changes with the product-code law), and the
+C2 round-6 lane was archived at its round's end instead of at its landing;
+from here an implementer's lane stays parked until its change lands (the
+cap counts running lanes only): parked: the grouping-control round
+(\`2456542c\`), C2's last round (\`1d148bae\`) until their landings. RUNNING
+(two): C2's last small round (sonnet), the H1 re-check (sonnet).
