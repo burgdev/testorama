@@ -14596,3 +14596,40 @@ exit codes; the two coarse cells on a clean seed; three mutants through
 real rebuilds). SIX LANES (the cap): C2's fix round 2, C1's two
 re-confirmations, the fix-forward's opus and sonnet, the hash-by-runs
 spec. In flight (three): C2, fix-a11y-leftovers, fix-label-leaf-hash-by-runs.
+
+## The label-leaf fix-forward's spec landed; its implementation opened on sonnet (01:34 by the clock, 2026-12-08)
+
+`fix-label-leaf-hash-by-runs` SPEC LANDED `e4ac08cf` (318 lines; distilled
+VERBATIM from the opus security record by a GLM-5.4 lane: the record is
+the spec's review at the security tier). THE WHY, QUOTED IN THE PROPOSAL:
+the landed once-proof holds only on small data (Postgres hashes the probe
+once only while its ESTIMATE fits `hash_mem`; the landed subquery one row
+per labelled result: about 150k results cross the line; the runs list's
+`COUNT(*)` rescans per run: about 4 x 10^8 text comparisons per request
+at the record's seed; no backstop; the app's own UI triggers it on a
+mid-sized Postgres deployment; SQLite unaffected). THE DELTA: one MODIFIED
+block of \"Label kinds are filter-addressable on testruns\" (the main
+spec's block byte-exact, verified by rebuild, plus one paragraph: \"The
+label probe SHALL be evaluated once per statement on each engine. Its
+subquery SHALL name each run once (`SELECT DISTINCT tr.testrun_id`) ...
+the once-proof SHALL hold past the planner's hash estimate ... while the
+labelled runs in scope fit `hash_mem` ...\" and one scenario: \"The probe
+is sized by runs, not by results\": the 3k-over-a-handful fixture at
+`work_mem` 64 kB, five forms). THE PINS: P1 the plan pin on Postgres
+(`work_mem = '64kB'` on the probed statement: `hash_mem` 128 kB; about
+3k (result, `env`) pairs over a handful of runs; the list's shape plans
+every probe a `hashed SubPlan`, never a `(SubPlan n)` over a
+`Materialize`, never a `Semi Join`; the landed legs, the results shape
+at default settings and the SQLite leg keep their landed assertions; ITS
+MUTANT: `DISTINCT` dropped, red at the two list legs); P2 the rows
+identical with and without `DISTINCT` on both engines (the archived pins
+green; its mutants: the projection altered; any membership change). THE
+ZONE: LLH-Q only (`compile.go`'s `sub` closure and its doc comment;
+`label_leaf_test.go`): no open change names them. THE LIMITS RECORDED:
+past about 150k DISTINCT labelled runs in scope it would un-hash again;
+the missing backstop: `fix-query-deadline`, a follow-up of its own, the
+owner's words verbatim. OPENED: the implementation on sonnet (a fresh
+clone `~/.tmp-ci/llh-impl`; both engines; the landed mutants re-run).
+SIX LANES (the cap): C2's fix round 2, C1's two re-confirmations, the
+fix-forward's two re-confirmations, this. In flight (three): C2,
+fix-a11y-leftovers, fix-label-leaf-hash-by-runs.
