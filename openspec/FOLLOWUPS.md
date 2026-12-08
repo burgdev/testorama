@@ -19939,3 +19939,60 @@ EIGHTEEN changes landed in the wave (seventeen archived and live; this
 one at its check). RUNNING (three, all GLM): the live label's code review;
 the seed scripts' implementation; (the master's check). IN FLIGHT (three:
 one landed at its check, two in review or implementation).
+
+## The live label fix GREEN at both fallback spots and LANDED at da2139c1; its eight patches with a lane before the check (00:33 by the clock, 2026-12-09)
+
+THE CODE REVIEW of `fix-live-label-contrast` (GLM-5.4, PRE-REVIEW, at
+fcb46beb; `_work/briefs/code-review-fix-live-label-contrast.prereview-glm54.md`,
+389 lines; logs `~/.tmp-ci/live-review-logs/` with an exit-code index):
+APPROVED-WITH-FOLDS: 0 critical, high or medium; 4 low; 8 VERBATIM-TRIVIAL
+patches (C1 three, C2 three, C3 one, C5 one: doc lines and one comment;
+each dry-run applied with every gate green, then restored); C4 (low, test
+mechanics) QUEUED with its patch ready (a pure move); 5 observations for
+the queue. THE RULINGS: (1) TASK 3.3: THE FOLD, NOT ANOTHER PIN (the cell
+documents the look; P1 and P2 are the law; with the mutant in the binary
+the light cell stays green at 83 px against the fix's own 44 px of seed
+noise): three patches (design 4's P3 paragraph; design 5's cell sentence;
+task 3.3 ticked against the measured oracle); (2) THE 13 PX ERRATUM is in
+the change's own spec text (the proposal and the design say 12 px
+everywhere): three doc patches (the master's quoted rulings untouched);
+(3) THE ACTIVE ROW's DARK PAIR STAYS ROUTED, ITS PRIORITY RAISED (on a
+live report the first pair a reader sees: the open watcher parks the
+cursor on the current run; pre-existing; its fix a token decision outside
+this change's zone): one patch in design 7; (4) the four spec-silent
+decisions SOUND (tokens.css first in the chain; comments blanked;
+`liveRunId`'s named error; the pairs server's heartbeat timeout); (5)
+the two spec reds PRE-EXISTING (run at the base 4b49b0d2 and the tip,
+identical; `mobileReportCompact` went red in 4b03b24d, the grouping-control
+landing): for the queue. FOUND BY THE REVIEWER: C4 (low): `report-live`
+is fourth of nine in a serial describe: on a reused journey server older
+than fifteen minutes its named error leaves 11 cells \"did not run\" (the
+failure loud and naming its remedy): QUEUED; C5 (low): `ruleDecl`'s
+comment claims the cascade, but a selector behind another in a one-line
+comma group is not read (the mutant X2c survived; only the pulse still
+caught, by P2 (b)): one comment patch. THE EVIDENCE: ten families by file
+green; the LAW specs green with the ratchets empty; lint 0 once; by hand
+vue-tsc, eslint on the changed files, the token lint, the vocabulary,
+typos, valid strict all green; the mutants M1 three, M2, M3, M4 all
+killed; X1 (a quoted declaration) green; the six pairs re-derived outside
+the gate matching the spec to the hundredth; `internal/` untouched; no
+side-fix. THE REVIEWER's HONESTY: one touch of bare /tmp (a mistaken
+`compile-slot.sh --status` wrote its pid into the slot inode for
+milliseconds; released at once). THE CHANGE GREEN AT BOTH FALLBACK SPOTS.
+LANDED: `da2139c1` \"Fix the live words' contrast: a live word reads the
+accent text pair at three sites\": NINE files (the three views, the
+contrast spec, the key views cell, its two new baselines, the known list,
+the tasks: 345 insertions, 28 deletions) by strict pathspec from the TRUE
+base 4b49b0d2 (read in the worktree: the branch's eleven files since, NO
+overlap, no deletions or renames); the pre-commit gates: valid strict,
+the vocabulary 0, typos OK, the token lint 0, vue-tsc 0, THE CONTRAST SPEC
+60 of 60, the zones 455; the task ticks 2.4 (by hand), 6.1 (on the
+fallback; the tiers at 02:20) and 6.2. THE IMPLEMENTER ARCHIVED (its
+change landed); the two reviewers archived. THE EIGHT PATCHES: a FOLD
+LANE applies them mechanically on the LANDED tip with grep proofs (C4
+not applied; task 6.3 ticked with C3's patch); the folds land by pathspec;
+THEN the committed-tree check starts on the final tree. NINETEEN changes
+landed in the wave (seventeen archived and live; the counts bar's and
+this one at their checks). RUNNING (three, all GLM): the fold lane; the
+seed scripts' implementation; (the counts bar's check). IN FLIGHT
+(three).
