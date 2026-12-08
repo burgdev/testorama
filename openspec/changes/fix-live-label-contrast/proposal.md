@@ -17,7 +17,9 @@ ruling: `RunSwitcher.vue`'s `.rs-live` and `TestRunCard.vue`'s `.livetag` (both
 hold it.)
 
 Three live WORDS in `web/src` paint themselves with `--tor-live-pulse`, the live dot's
-pulse colour (`--tor-spring-500` in both themes), each at `--tor-text-xs` (12 px), each
+pulse colour (`--tor-spring-500` in both themes), each at `--tor-text-xs` (12 px on the
+report head, inside the report's type scope; 13 px on the two siblings, at the root; both
+normal-size text under WCAG 1.4.3, so the floor is 4.5:1 on all three), each
 after an `aria-hidden` `.tor-live-dot`, none clearing 4.5:1 in the light theme:
 
 | The word | Its surface | Light, today | Dark, today |
@@ -28,7 +30,8 @@ after an `aria-hidden` `.tor-live-dot`, none clearing 4.5:1 in the light theme:
 
 The gate's math on the bound hexes (`statusContrast.spec.ts`: `parseCssColor`,
 `contrast`); opus's live read of the first is 2.08:1, the hundredth below on the page's
-composite. Each word is 12 px content text, and nothing else carries the state for a
+composite. Each word is normal-size content text (12 px on the head, 13 px on the two
+siblings, as measured), and nothing else carries the state for a
 reader who cannot see the dot pulse: WCAG 1.4.3 applies at 4.5:1, and DESIGN.md's
 Accessibility law binds the same number ("WCAG AA on text/status pairs in both
 schemes"). No gate ever measured them: `web/tests/statusContrast.spec.ts` walks the

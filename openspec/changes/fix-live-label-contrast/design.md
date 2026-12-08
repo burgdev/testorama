@@ -83,7 +83,7 @@ DESIGN.md, "Color semantics (normative)": "Status colors only ever mean status, 
 decorative; brand greens never mean status. `live` may use `spring` (brand moment, not
 a status)." The design-system rulings, §5.1 rule 2: "Spring (the brand green) gets one
 licensed meaning: live (running testruns, the live dot, the dark focus ring)." So the
-hue is not in question; the QUESTION is which token carries a 12 px word on the light
+hue is not in question; the QUESTION is which token carries a 12 or 13 px word on the light
 surfaces, where no spring step clears 4.5:1.
 
 - **A status text token: rejected.** `live` has no tone (`web/src/lib/stateTones.ts`:
@@ -216,9 +216,14 @@ arrive on the pulse unnoticed.
 - M4: a new rule painting a word with the pulse token anywhere under `web/src`:
   P2 (b) red.
 
-**P3, the visual cell (section 5).** The two baselines are the regression net for
-the head's word, not a measure of the ratio: M1 on the head reds the light cell
-(spring against teal-700, far over the 0.001 threshold), the dark cell stays green.
+**P3, the visual cell (section 5).** The two baselines document the LOOK of a live
+report: the sub row's anatomy with its word in the frame, born on the fix's tree.
+They are no measure of the ratio and NO net for the token swap: measured with M1 on
+the head built into the binary, the light cell stays GREEN (83 px differ, 0.0064 per
+cent of the frame, fifteen times under the suite's 0.1 per cent; the seed's own noise
+on the fix's tree is 44 px, so no per-cell threshold can sit between them), and the
+dark cell stays green (the same hex). The ink's nets are P1 (the measurement) and P2
+(the source law), which both red on M1; the cell's law is the spec's scenario.
 
 Red before, green after: on the tip P1 is red by measurement (three light pairs) and
 P2 (a) red; after the declarations, all green. The implementer logs both runs.
@@ -227,7 +232,10 @@ P2 (a) red; after the declarations, all green. The implementer logs both runs.
 
 - **The cell (`web/tests/visual/keyViews.vis.ts`).** A `liveRunId` twin of
   `nightlyRunId` (the API list, `externalRef === 'live-run-44'`, seeded LIVE by
-  `web/scripts/demo-seed.sh`: created seconds before the seed ends, never finished).
+  `web/scripts/demo-seed.sh`: created seconds before the seed ends, never finished
+  by the seed; the server's finisher ends it 15 minutes after the seed's last
+  activity, so `liveRunId` throws a named error on a stale seed instead of letting
+  the cell diff for a reason that is not a render change: reseed, `just journey-clean`).
   One `view('report-live', ...)`: the report of that testrun, `testrun-report` as the
   content testid, the masks of the `report` cell (`.rp-meta`: the absolute seed stamps)
   plus `SHARED_MASKS` (the live dot is already among them: "the dot's presence/color
@@ -297,7 +305,14 @@ absent from the diff); `dev typos`; `openspec validate fix-live-label-contrast
   Light needs no step (6.52 after). The candidate measures: spring-400 reads 4.61:1 on
   that composite by the gate's math (the spec pre-review's probe, the same sRGB composite).
   Not this change's: one token per word is the ruling, and a dark-only rule on a transient
-  row is a second decision.
+  row is a second decision. RAISED PRIORITY (the code review's ruling, 2026-12-09): the
+  panel's opening parks the cursor on the current run (the open watcher in `RunSwitcher.vue`
+  sets `active` to the current run's row), so on a live report the switcher's only live row
+  IS the active row: the routed pair (3.91:1 in dark) is the first one a reader sees there,
+  and the 6.76 pair P1 measures shows only with the scope widened or the cursor moved off
+  the row. It stays routed: the pair is pre-existing (the dark hex does not move) and its
+  fix is a token decision outside this change's zone map (`web/src/styles/**` is read only
+  here); the queue entry leads with the first-seen fact.
 - **A card-view baseline** (section 5): the master's option, not ruled.
 - **The runs table's live word on a hovered row** (`RunTriage.vue`, on the token
   since lane A1): not measured here; the row hover is the table's own surface law.

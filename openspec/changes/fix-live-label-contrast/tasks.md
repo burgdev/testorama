@@ -73,9 +73,12 @@ the end. Symbols, not line numbers (A4); the test mechanics are the implementer'
       names the two new files and NO changed one (the `runs` cell shows the table,
       whose live word already reads the token; the report cell's nightly is
       finished); the PNGs in the handoff's file list.
-- [ ] 3.3 M1 on the head against the new baselines: the light cell reds, the dark
-      cell green (the same hex). ORACLE: the run's failure names `report-live-light`
-      only.
+- [x] 3.3 M1 on the head against the new baselines: measured, and the cell does NOT
+      see the swap. The light cell stays green (83 px, 0.0064 per cent of the frame,
+      under the suite's 0.1 per cent; the fix's own seed noise is 44 px), the dark
+      cell green (the same hex). ORACLE: the run under M1 reads 18 passed
+      (`3-3-m1-head-keyviews.log`); the cell documents the look, the law is P1's
+      measurement and P2's source law (design 4, corrected by the code review).
 - [x] 3.4 The documented measure for the two sibling words (design 5): the
       computed-style read per theme beside the pairs of 1.3's cells, shot AFTER.
       ORACLE: light `rgb(3, 86, 92)` on the three words, dark `rgb(39, 202, 133)`;
@@ -114,7 +117,7 @@ the end. Symbols, not line numbers (A4); the test mechanics are the implementer'
       (`bash scripts/token-lint.sh`, the LAW specs by file, the key views and the
       a11y gate's runs page on the committed build); the CHANGELOG line, the
       FOLLOWUPS entry retired, the ledger line written.
-- [ ] 6.3 Route design 7 to the queue: the switcher's active row in dark (3.91:1,
+- [x] 6.3 Route design 7 to the queue: the switcher's active row in dark (3.91:1,
       the R0-d class, a brand.css decision; the candidate measure rides the entry:
 spring-400 reads 4.61:1 on that composite by the gate's math); the card-view baseline, the master's
       option.

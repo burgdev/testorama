@@ -1028,7 +1028,10 @@ function ruleHas(source: string, selector: string, decl: string): boolean {
 
 /** the LAST declaration of `prop` in the rule `selector { … }`: a later
  *  rule of the same selector wins, as in the cascade. null when no rule
- *  of that selector declares the property. */
+ *  of that selector declares the property. The rule is read where its
+ *  selector stands alone or LEADS a comma group on its line; a selector
+ *  behind another in a one-line comma group (`.x, .sel { … }`) is not
+ *  read (the pulse in such a rule is still P2 (b)'s; other inks are not). */
 function ruleDecl(source: string, selector: string, prop: string): string | null {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
