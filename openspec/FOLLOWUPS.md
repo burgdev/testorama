@@ -17890,3 +17890,38 @@ pin 9 and its mutant and a TV re-shot; the pin-5 fixture row with M6 red.
 THE TWO REVIEWERS ARCHIVED. RUNNING (two): that fix round (GLM-5.4), the
 popover fix-forward's spec lane (GLM-5.4). IN FLIGHT (two): the axis-mark
 change (in its fix round), `fix-popover-wrapper-overhang` (in spec).
+
+## The popover fix-forward's spec landed and sent to opus (17:04 by the clock, 2026-12-08)
+
+THE SPEC of `fix-popover-wrapper-overhang` (GLM-5.4, its own clone, a brief
+of 200 words or fewer): LANDED by pathspec at `d8909703`: five files under
+the change's directory: the proposal (the opus finding verbatim as its Why;
+the fix, the pin, one doc line; four zones; no order constraint), the
+design (225 lines), the tasks (23 open: Z1 `TorPopover.vue`'s
+`measureShift` and `panelStyle`; Z2 the styleguide's `shiftIntoView` row;
+Z3 the unit describe; Z4 `helpers.ts` (`samplePopoverFrames` reads the
+wrapper and the document per frame) and four journeys), the spec delta:
+ONE MODIFIED BLOCK, \"Law L38, one popover engine\", CUT BYTE-EXACT from the
+current main spec (the master's check: every line of the landed
+requirement present in the delta, in order) plus one paragraph and one
+scenario; valid strict; the vocabulary 0; typos 2 of 2 (both pre-existing).
+THE DESIGN's CAUSE, read from vueuc 0.4.66's `Follower`: `syncPosition`
+places the wrapper by its own `transform`; the document follows the
+wrapper's post-transform box (the pre-transform box sits at x 0 and could
+never read 470); `NPopover` never wires vueuc's `internalShift`. THE FIX:
+`measureShift` keeps its read and arithmetic; its write lands on
+`.v-binder-follower-content` as a `translate` (a `transform` write would
+be undone by the next scroll or resize sync). The alternatives not taken,
+with the why (a width clamp, `max-width`, overflow on the layer container
+in `layers.ts`: another zone; `left`/`top`; the shift on both). Why the
+gates passed it (the in-viewport read came after the page widened). Six
+pins with their mutants; seven A4 hazards. TWO DECISIONS FOR THE REVIEW:
+C2's \"A shifted card paints in place\" NOT modified (the card's frames and
+timing survive the wrapper's shift; its journeys read `translate` through
+`samplePopoverFrames`, whose read moves to the wrapper); the scenario's
+one clause beyond the finding (a page scroll under the open panel keeps
+the wrapper inside: the only observable that reds the `transform`
+mutant). THE LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW, round 1. RUNNING
+(two): that review, the axis-mark fix round (GLM-5.4). IN FLIGHT (two):
+`fix-popover-wrapper-overhang` (in spec), the axis-mark change (in its fix
+round).
