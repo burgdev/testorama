@@ -17925,3 +17925,39 @@ mutant). THE LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW, round 1. RUNNING
 (two): that review, the axis-mark fix round (GLM-5.4). IN FLIGHT (two):
 `fix-popover-wrapper-overhang` (in spec), the axis-mark change (in its fix
 round).
+
+## The popover fix-forward's spec review at opus: FIX-FIRST on one major logic finding; the spec's fix round opened (17:07 by the clock, 2026-12-08)
+
+SPEC REVIEW of `fix-popover-wrapper-overhang`, round 1 (opus,
+`_work/briefs/spec-review-fix-popover-wrapper-overhang.round1-opus.md`):
+FIX-FIRST: thirteen items APPROVED, TWO FINDINGS (one major, one minor),
+one VERBATIM fold; each with its exact replacement text. APPROVED: the
+cause and the fix (`syncPosition` in vueuc's `Follower.js` checked: vueuc
+never writes `translate`, and `internalShift` is not wired through
+`PopoverBody`); the alternatives not taken; the two recorded decisions
+(C2's requirement unmodified; the page-scroll clause, the only check that
+catches the `transform` mutant); pins P1, P2 and P4 to P6; the delta
+byte-exact against the main spec plus the one paragraph and the one
+scenario; L38's ratchet text untouched; valid strict; the vocabulary 0;
+the design 225 lines with symbols not line numbers; the scope the smallest
+that fixes the phone. S1 (MAJOR, LOGIC): THE WRAPPER DOES NOT UNMOUNT WITH
+THE PANEL: vueuc's `LazyTeleport` (vooks' `useFalseUntilTruthy`) keeps
+`.v-binder-follower-content` mounted for as long as the `TorPopover`
+exists; on close naive-ui's `PopoverBody` unmounts only the card;
+`layers.ts` removes the layer container and the next open moves the SAME
+wrapper into a new container; several texts state the opposite (the
+delta's \"the wrapper unmounts with the panel, so the shift drops only
+then\", design 2 and 7, tasks 1.2 and 2.1); THE CONSEQUENCES: the
+`panelEl` reset becomes LOAD-BEARING (it must clear the translate on the
+wrapper it holds, the unmounted card being unable to find its wrapper),
+not \"the implementer's to keep or drop\"; pin P3 gains an after-unmount
+leg with a \"reset dropped\" mutant; THAT RESET is also what keeps C2's
+\"the shift drops when the panel unmounts\" true: the reason C2 stays
+unmodified. S2 (MINOR): `DashboardSettingsPanel.vue` (the board editor's
+settings row) also passes `shiftIntoView` through `TorGroupLevels` and
+has no test cell: add its 390 cell or narrow the wording. T1 (VERBATIM):
+design 2's \"No other file names the class\" (the unit pins and the journey
+helper name it): corrected. S1 CHANGES A RULING: round 2 is an OPUS SPOT
+CHECK of the three items (A6). THE REVIEWER ARCHIVED. OPENED: THE SPEC's
+FIX ROUND 1 (GLM-5.4, its own clone: every item by the record's exact
+text). RUNNING (two): that round, the axis-mark fix round.
