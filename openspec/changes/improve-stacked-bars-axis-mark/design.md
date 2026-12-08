@@ -194,7 +194,11 @@ and the reserved entry stays muted in swatch and text.
 - THE SLOT. The mark rides inside its label's slot: the label's block stays as wide as it was, so
   the SLOT laws (the cut, the first-and-last tier, the band row's measure) read the same block,
   and a word gives up the mark's width at the most (the compact tier's first-and-last law reads
-  the slot, not the text, and is untouched). THE OVERLAP LAW READS THE DRAWN LABEL, a mark's
+  the slot, not the text, and is untouched).
+  — except a joined leaf whose shared prefix alone fills the label's cap (a
+  120 px wide tier, `build-2026-12-08-01 · passed`): zrender cuts token by
+  token from the left, so the prefix eats the cap and the mark goes with the
+  verdict part (named, not changed). THE OVERLAP LAW READS THE DRAWN LABEL, a mark's
   width wider (the requirement's named margin): zrender's `ZRText.getBoundingRect` unions a
   label's tokens and their boxes, and ECharts' `hideOverlap` (`labelLayoutHelper`) intersects
   those rects, so at the wide tiers a label whose word left less than the mark's width of
