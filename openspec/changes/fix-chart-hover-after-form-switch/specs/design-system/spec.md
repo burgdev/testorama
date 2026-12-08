@@ -14,7 +14,7 @@ categorical ramp's for the rest), in either theme. Under reduced motion
 the chart's STATE transitions (the emphasis a hover gives a mark, and its
 release) SHALL be instant as every other motion is, through the one
 motion block the chart mounts spread (`chartAnim()`), and the house
-builders SHALL set no `universalTransition` on a series there
+builders SHALL leave `universalTransition` off on every series there
 (`dashboardCharts.ts` reads the flag from the same motion probe,
 `MOTION.update > 0`, at its four sites): a morph at a zero update duration
 is one keyframe, and one that starts from a fill the state transition
@@ -55,4 +55,4 @@ the canvas cannot parse, which it then paints in the colour before it.
 
 #### Scenario: An update shifts no fill invalid
 - **WHEN** under reduced motion, the pointer never on the chart, a grouped chart widget's data updates so that a series appears before the existing ones and every existing series' index-keyed hue moves
-- **THEN** every mark wears its new hue as its fill, none the colour before it, and no series the house builders emit carries `universalTransition`
+- **THEN** every mark wears its new hue as its fill, none the colour before it, and every series the house builders emit carries `universalTransition` false

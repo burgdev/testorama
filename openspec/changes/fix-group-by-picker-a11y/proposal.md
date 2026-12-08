@@ -168,4 +168,5 @@ its 32px painted box and the 12px blank under each row taps nothing
   after this change (the spec pre-review's O1: a block-level box with
   `width: auto` under the negative side margins fills the padding box; a
   candidate for the polish change; the sibling `TorFilterPicker` likely
-  alike). NOT widened here: P-1's yield stands as designed until then. - **The gallery's and the nav's rows keep 32 px boxes at touch.** `.tgp-grow` and `.tgp-navrow` are buttons without a role: the floor's button family takes no own box and neither wears `.tor-hit` (measured at 390 touch: 32 and 32 beside the options' 44). A latent floor gap of the same family as the one this change closes; QUEUED with the body-inset fix for the picker's next change. Not this change's (the master's word).
+  alike). NOT widened here: P-1's yield stands as designed until then.
+- **The gallery's and the nav's rows keep 32 px boxes at touch.** `.tgp-grow` and `.tgp-navrow` are buttons without a role: the floor's button family takes no own box and neither wears `.tor-hit` (measured at 390 touch: 32 and 32 beside the options' 44). A latent floor gap of the same family as the one this change closes; QUEUED with the body-inset fix for the picker's next change. Not this change's (the master's word).
