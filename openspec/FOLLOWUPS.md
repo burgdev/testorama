@@ -14835,3 +14835,44 @@ implementation, the hash-by-runs code and security reviews, the widened
 fix-forward spec. In flight (four, the cap): C2, fix-a11y-leftovers,
 fix-label-leaf-hash-by-runs, fix-grouping-control-and-defect-head (the
 renamed refocus spec).
+
+## The label-leaf fix-forward's security re-check (opus): SOUND (01:59 by the clock, 2026-12-08)
+
+`fix-label-leaf-hash-by-runs` SECURITY RE-CHECK at the tier (opus; the
+record `_work/briefs/security-recheck-fix-label-leaf-hash-by-runs-opus.md`):
+SOUND: all five items confirmed; 0 critical, 0 high, 0 medium; 2 low and
+1 nit as text patches for the landing (A8); 3 notes. (1) `DISTINCT`
+CLOSES L1: ONE `EXPLAIN` on a throwaway Postgres 17.11 on the record's
+own 2k-run x 200k-result seed at the default `work_mem`: every probe now
+a `hashed SubPlan` with `loops=1` (the results shape 181 ms; the list's
+`COUNT(*)` 162 ms; `==''` two hashed SubPlans): the planner sizes the set
+at about 2k runs instead of 200k result rows. (2) THE ABOUT-150K BOUND
+stated in the design, the proposal's Deferred list and the spec; one
+precision: the planner sizes the set by the runs its join can reach in
+scope, not only labelled runs, so the limit trips earlier: the safe
+direction. (3) THE PIN PROVES THE PROPERTY: each row 32 bytes of hash
+memory against a 128 kB budget (4,096 rows); without `DISTINCT` the
+estimate 5,200 rows: over: red; with it about 4: under. 5.2k IS THE
+RIGHT SIZE (the record's \"about 3k\" was wrong: 96 kB fits the budget);
+the statistics stable (the explicit `ANALYZE` reads every row at this
+size: the estimate exact); THE FRESH DATABASE A SOUND REASON, not a
+workaround (with many label values in the full seed the join estimate is
+divided down to 377 rows and falls under the budget); `SET LOCAL` does
+not leak (inside the transaction; the rows close before the rollback).
+(4) NO NEW EXPOSURE: `DISTINCT` adds one aggregation per statement, which
+spills to disk rather than failing; the argument order and the rows
+unchanged; no injection surface. (5) THE MISSING QUERY DEADLINE recorded
+(`fix-query-deadline`: the proposal's Deferred, the design, the ledger).
+THE LANE'S RED MUTANT RUN WAS NEVER LOGGED: the tier re-ran it in a
+scratch clone: with `DISTINCT` dropped RED AT ALL FIVE FORMS (matching
+the lane's `Materialize ... rows=5200`), restored GREEN; both logs copied
+by the master into `~/.tmp-ci/llh-logs/`. THE PATCHES FOR THE LANDING:
+R1 the spec, proposal, design and tasks still say \"about 3k\" pairs:
+\"about 5k\", and the scenario's `mac` forms to `linux` (the pin's);
+R2 a four-line note in `compileLabelSetCmp`'s doc comment (`DISTINCT`
+MOVES the limit rather than removing it; no query deadline backs it
+yet); R3 a curly quote in the test comment where `''` belongs. OPEN: the
+code review at the sonnet tier (running: its ruling on the departure with
+fold text; the mutants re-run); then the landing with the folds. FOUR
+LANES: C2's fix round 2, the a11y implementation, the hash-by-runs code
+review, the grouping-control fix-forward's spec.
