@@ -28,7 +28,12 @@ Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under
 a coarse pointer the pick, remove and add-level buttons SHALL wear the
 shared `.tor-hit` extension and stand in boxes of at least 44 by 44 px
 on EVERY host, by the primitive's own rule (never a host's copy): the
-44px coarse floor. The URL state
+44px coarse floor. The chip's own box SHALL take the floor with them on
+every host whose row gives no band, so nothing a chip contains paints
+outside it; a host whose row already gives a 44 px band round a
+control-height line SHALL pass `band`, and there the chip and the
+add-level button SHALL keep the host's height (the pick and remove
+boxes add none), so the host's row keeps its own. The URL state
 SHALL stay `?group_by=` with the levels comma-joined in order, or the
 surface's own law where it has one. At zero levels the control SHALL
 read "Group by: None" in the anatomy's copy law, its accessible name
@@ -158,12 +163,16 @@ it fires.
 
 - **WHEN** Cases renders flat at 390 with touch, and the viewer taps
   the edges of a centred 44 px square on its add button, then (after
-  the add) on its chip's pick and remove buttons; Test runs under one
-  level and the registry under one level alike
+  the add) on its chip's pick and remove buttons; Test runs, a board's
+  filter bar and the board's settings row under one level, and the
+  registry under one level, alike
 
 - **THEN** every tap lands on that control: each measures 44 by 44 on
-  all three hosts, where the primitive's coarse block emptied reds all
-  three (the registry's copy is gone)
+  every host, the chip stands 44 tall on the four that give no band,
+  and the registry's quick row still measures 44 px tall with its chip
+  at 32, where the primitive's coarse block emptied reds every host
+  and the band rule dropped reads the registry's row 56 (the
+  registry's copy is gone)
 
 #### Scenario: The remove button returns the focus
 

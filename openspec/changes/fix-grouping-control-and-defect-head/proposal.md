@@ -44,19 +44,44 @@ THE MASTER'S RULINGS (the brief of 2026-12-08), verbatim where they decide:
   `TorGroupByPicker.vue`, this change lands AFTER C2: state it". C2's touch
   the picker: AFTER C2 (design 7).
 
+THE MASTER'S RULINGS, the fix round after the spec pre-review
+(`_work/briefs/spec-review-fix-grouping-control-and-defect-head.prereview-glm54.md`,
+R1 to R12, all applied), verbatim where they decide:
+
+- F1 (R1): "'the registry moves nothing' must be TRUE: the floor is the BOX
+  where a host's row does not yet provide a 44 px band, and the primitive's
+  rule must NOT add height where the host already provides it (the
+  registry's quick row: 44 before, 44 after: the strip's padding owns the
+  band round a 32 px line)". (R2) "`.tgl-chip { min-height: 44px }` in the
+  same coarse block plus the delta clause: the chip stands 44 at coarse on
+  every host" that gives no band (design D1: the `band` prop).
+- F2 (R3): "TAKE THE ALTERNATIVE: the scroll snap becomes a TOUCH-TIER
+  PROPERTY ONLY (`(pointer: coarse)`): at 640 px or less on a fine pointer
+  the strip scrolls free (no snap): the F2 mechanism (write first, read
+  back; release when unmoved) STAYS for the coarse tier and the touch case"
+  (design D2).
+- Docs (R4): "`web/STYLEGUIDE.md`'s "A11y floors" line joins the change".
+
 ## What Changes
 
-- **F1: the floor is the primitive's own box.** The R2 rule moves verbatim
-  into `TorGroupLevels.vue`'s coarse block (`.tgl-add` gains `min-height: 44px`
-  beside its width); `RegistryLane.vue`'s R2 copy is dropped (its control-height
-  rule and `::before` bands stay: the lane's grammar, not the floor). On a coarse
-  pointer Cases' and Test runs' chip row stands 44 px tall where it stood 24
-  (design D1); the registry moves nothing.
-- **F2: a write that does not move the strip is the strip's end.**
-  `useWheelSideways.onWheel` writes first and reads back; an unmoved strip takes
-  the at-end branch (forward to the release target while it can move the wheel's
-  way, else release: never prevented); `preventDefault` follows a write that
-  moved, only. The snap stays for fingers (design D2).
+- **F1: the floor is the primitive's own box, where the host gives no band.**
+  The R2 rule moves verbatim into `TorGroupLevels.vue`'s coarse block; there
+  too the chip and the add take the floor as their own boxes (`min-height:
+  44px`), so on a coarse pointer the chip, the add and their row stand 44 px
+  tall where they stood 24 on Cases, Test runs and the dashboards (design
+  D1). A host whose row already gives the 44 px band passes `band` (the
+  registry's strip): its chip and add keep the lane's height, and the registry
+  moves nothing (its quick row measures 44 before and after).
+  `RegistryLane.vue`'s R2 copy is dropped (its control-height rule and
+  `::before` bands stay: the lane's grammar, not the floor).
+- **F2: a write that does not move the strip is the strip's end; the snap a
+  touch-tier property.** `useWheelSideways.onWheel` writes first and reads back
+  (within a pixel); an unmoved strip takes the at-end branch (forward to the
+  release target while it can move the wheel's way, else release: never
+  prevented); `preventDefault` follows a write that moved, only. The registry's
+  two snap rules scope to `(pointer: coarse)` alone: at a fine pointer the
+  strips scroll free at every width; the read-back guards the touch tier and a
+  hybrid's mouse (design D2).
 - **F3 and N1: the focus re-homed, each return armed only on a change.**
   `write` answers whether its grammar changes the levels; `refocusChip(i, changed)`
   arms only on it. `remove(i)` returns the focus to the chip now at its slot (else
@@ -72,8 +97,10 @@ THE MASTER'S RULINGS (the brief of 2026-12-08), verbatim where they decide:
   stays; design D6).
 - **F5 and F6 are carried, not fixed here** (Deferred): each is a visual
   ruling or a new row state, not a few lines.
-- **No token, wire, grammar, migration or host-markup change.** Not breaking.
-  `CasesView.vue` and `TestRunsView.vue` need no edit: the primitive reaches them.
+- **No token, wire, grammar or migration change; one host-markup change:**
+  the registry's `TorGroupLevels` passes `band`. Not breaking.
+  `CasesView.vue`, `TestRunsView.vue` and the dashboards' two hosts need no
+  edit: the primitive reaches them.
 
 ## Capabilities
 
@@ -85,44 +112,56 @@ THE MASTER'S RULINGS (the brief of 2026-12-08), verbatim where they decide:
 
 - `design-system`: MODIFIED requirement "Grouping levels are one primitive"
   (the main spec's block byte-exact plus: the 44 px floor as the primitive's
-  own boxes on every host; the remove button's and a ceiling add's focus
+  own boxes, the chip's with them, on every host and the band host's
+  exception; the remove button's and a ceiling add's focus
   return; the return armed only on a changed write, disarmed once fired; the
   picker's row keeping its name; four scenarios beside N1's). MODIFIED, not
   ADDED: each is a clause of the one control's one requirement.
 - `web-ui-defects`: MODIFIED "The registry's filter bar is three one-line
-  rows" (one sentence and one scenario: an unmoved write is the strip's end,
-  the wheel never swallowed at 640 px or less). MODIFIED "The defect header's
+  rows" (one sentence and two scenarios: an unmoved write is the strip's end,
+  never swallowed; at a fine pointer the strip scrolls free at every width).
+  MODIFIED "The defect header's
   history strip is labelled" (the lead-in equals the Overview head's words
   and count; three scenarios).
 
 ## Impact
 
-- **Code (by symbol; five zones, design 7):** Z1 `TorGroupLevels.vue` (`write`,
-  `refocusChip`, `onChipPick`, `remove`, `onAdd`, the coarse block) and
-  `TorGroupByPicker.vue` (`.tgp-name`, `.tgp-type`, `.tgp-key`); Z2
-  `useWheelSideways.ts` (`onWheel`, `forward`); Z3 `RegistryLane.vue` (the R2
-  block dropped); Z4 `defectOverview.ts` (`timelineHead`), `DefectHeader.vue`
-  (`leadIn`), `OverviewTab.vue` (`stripHead`); Z5 the journeys and the unit
+- **Code (by symbol; five zones, design 7):** Z1 `TorGroupLevels.vue` (`band`,
+  `write`, `refocusChip`, `onChipPick`, `remove`, `onAdd`, the coarse block),
+  `TorGroupByPicker.vue` (`.tgp-name`, `.tgp-type`, `.tgp-key`) and
+  `web/STYLEGUIDE.md` (the floor's two lines); Z2 `useWheelSideways.ts`
+  (`onWheel`, `forward`) and its source pin `tests/defectsLook.spec.ts`
+  (re-worded); Z3 `RegistryLane.vue` (the R2 block dropped, `band` passed, the
+  two snap rules' media); Z4 `defectOverview.ts` (`timelineHead`),
+  `DefectHeader.vue` (`leadIn`), `OverviewTab.vue` (`stripHead`); Z5 the
+  journeys, `tests/runsFilterBar.spec.ts` (guarded, unedited) and the unit
   pins. `RegistryRow.vue`, `TorFilterBar.vue`, `base.css`, `lib/groupDims.ts`
-  untouched. The brief's paths, corrected: the primitive is
-  `web/src/components/filter/TorGroupLevels.vue` (no `components/ui/` copy) and
-  its pin `web/tests/torGroupLevels.spec.ts`.
+  and the dashboards' two hosts untouched. The brief's paths, corrected: the
+  primitive is `web/src/components/filter/TorGroupLevels.vue` (no
+  `components/ui/` copy) and its pin `web/tests/torGroupLevels.spec.ts`.
 - **The order:** AFTER C2 (`improve-dashboards-2`): C2's hunks touch the picker
-  and the pin file (verified read-only in `~/.tmp-ci/idb2-clone`), and its
-  delta re-cuts the same requirement; the block is re-verified byte-exact at
-  the landing.
+  and the pin file (verified read-only in `~/.tmp-ci/idb2-clone`: first at
+  `ae6f6e5e`, then at `1f693887`, three commits on; the tip moves and is
+  re-read at the landing), and its delta re-cuts the same requirement; the
+  block is re-verified byte-exact at the landing.
 - **Pins and mutants (design 8):** eight pins; the mutants that red them are
-  named per pin (the primitive's block emptied, the release removed, the two
-  `refocusChip` calls dropped, the old lead-in back, the note's `flex: none`
-  back, the arming unconditional and dropped).
-- **Docs:** the deltas are this change's document; no styleguide chapter
-  describes the floor's home, the wheel's release, the focus return or the
-  head's law (none in `web/STYLEGUIDE.md`, `web/styleguide/` or `DESIGN.md`);
-  the styleguide line on the re-pick's focus queues into the micro-change.
+  named per pin (the primitive's block emptied, the band rule dropped, the
+  release removed, the snap's media rule back, the two `refocusChip` calls
+  dropped, the old lead-in back, the note's `flex: none` back, the arming
+  unconditional and dropped).
+- **Docs:** `web/STYLEGUIDE.md` rides the change (design 1, task 1.5): its
+  "A11y floors" line names the grouping add trigger among the triggers whose
+  height is kept at coarse, and "same technique, visual geometry unchanged";
+  both are reversed here (the add and the chip stand 44 tall where the host
+  gives no band), so the line is amended and "The grouping levels" gains the
+  box law with its band exception. No chapter in `web/styleguide/` or
+  `DESIGN.md` describes the floor's home, the wheel's release, the focus
+  return or the head's law; the styleguide line on the re-pick's focus
+  queues into the micro-change.
 - **Review tiers (design 9):** the spec review at GLM-5.4 (the routine tier,
   the master's brief); the code review at sonnet (product code); the UI review
   at opus for F1 and F7, which render differently (screenshots at 390 and 360,
-  both themes).
+  both themes; the registry's quick row beside them, unmoved).
 - **Parity note (hard rule 6):** Allure's report has no grouping-level chips,
   no wheel-borrowed strip and no lead-in beside a timeline; no parity question
   arises.
@@ -145,5 +184,6 @@ Carried verbatim, never dropped; each names its home.
   look 28, sheet 4), all passing. VERBATIM-TRIVIAL: "44 of 44" should read
   "42 of 42".
 - **A styleguide line, not taken here:** a clause on the focus return in
-  `web/STYLEGUIDE.md`'s "The grouping levels" passage, a doc line in a file
-  C2's DB2-D names; it queues into the micro-change (A13).
+  `web/STYLEGUIDE.md`'s "The grouping levels" passage, a doc line inside C2's
+  DB2-D hunk; the file rides this change for the floor's lines alone, and the
+  focus line queues into the micro-change (A13).

@@ -23,9 +23,11 @@ its select-all box at its start. On a fine pointer an overflowing
 strip SHALL take a vertical wheel as its sideways scroll while it can
 still scroll that way, and at its end SHALL pass the wheel to the
 scroll container under the pointer (the lane's scroller at the wide
-tiers, the page on a phone); a write that does not move the strip (a
-snap container rounds the step back at 640px or less) IS that end, and
-the wheel SHALL be passed on or forwarded, never swallowed; it SHALL NOT
+tiers, the page on a phone); a write that does not move the strip (at
+the touch tier a snap container rounds the step back) IS that end, and
+the wheel SHALL be passed on or forwarded, never swallowed; on a fine
+pointer the strip SHALL scroll free at every width (no snap: a wheel
+step moves it by its own pixels); it SHALL NOT
 act where the strip cannot
 scroll that way, touch a horizontal wheel, or add smooth scrolling,
 and a focused control's scroll into view SHALL stay the browser's.
@@ -33,13 +35,23 @@ and a focused control's scroll into view SHALL stay the browser's.
 #### Scenario: a fine pointer at 640px or less
 
 - **WHEN** the registry renders at 640 or 390 on a fine pointer and the
-  viewer wheels down over an overflowing strip, then on past the step
-  the snap rounds back, then in 4px trackpad steps at the strip's start
+  viewer wheels down over an overflowing strip in 100px notches and in
+  4px trackpad steps, then on past the strip's end
 
-- **THEN** the strip takes what the snap keeps, every later wheel moves
-  the lane's scroller or the container under the pointer, and the 4px
-  steps move the list or the page: no wheel leaves everything still
-  while anything under the pointer can scroll
+- **THEN** the strip scrolls free (no snap at a fine pointer): each
+  step moves it by its own pixels, a 4px step 4px, until its end, where
+  every later wheel moves the lane's scroller or the container under
+  the pointer: no wheel leaves everything still while anything under
+  the pointer can scroll
+
+#### Scenario: a touch tier with a wheel
+
+- **WHEN** the registry renders at 390 on a coarse pointer and a mouse
+  wheels over an overflowing strip in a step its snap rounds back (4px
+  at the strip's start, a notch from the last item's start)
+
+- **THEN** that wheel moves the container under the pointer and none is
+  swallowed: the strip never traps a wheel at any tier
 
 #### Scenario: the 360px pane at 1440
 
