@@ -17396,3 +17396,21 @@ dashboards' two hosts with C2's picker popover; the defect header beside
 the bundle's crumb; the glance; axe). Sonnet and opus re-confirm at 16:20.
 RUNNING (three): those two, the axis-mark spec pre-review. IN FLIGHT (two):
 the grouping-control fix-forward, the axis-mark change.
+
+## Beat (14:07 by the clock, 2026-12-08): the a11y bundle landed, archived and live since the last beat; three fallback lanes running; Claude closed until 16:20
+
+THE ROSTER: RUNNING (three, all on the fallback): the grouping-control's
+two spot checks of its rebased tip (GLM-5.4 code; flash UI on 8884) and
+the axis-mark spec's pre-review (GLM-5.4); none finished since the last
+entry; nothing to archive; three unarchived in all, all running. THE BOX:
+load 3.5 (the lanes' builds), the demo 200 serving the dist's own bundle
+(C2 and the a11y bundle live), the inhibitor held; the tree clean and
+pushed. SINCE THE LAST BEAT (13:07): ONE LANDING, the a11y bundle
+(`848ecb14`, archived `a8fbbb03`, live on the demo). IN FLIGHT (two):
+the grouping-control fix-forward (its two spot checks, then the landing
+with the master's 22 task ticks), the axis-mark change (in spec: the
+pre-review running, then the implementation on the fallback). A USAGE
+LIMIT stands: CLAUDE's five-hour limit hit at 13:45, THE RESET TIME 16:20;
+the work is on the fallback profile; the one-shot wake `claude-resume-1623`
+re-confirms every fallback verdict at its tier. Open changes: two.
+ELEVEN changes landed this wave.
