@@ -19996,3 +19996,37 @@ landed in the wave (seventeen archived and live; the counts bar's and
 this one at their checks). RUNNING (three, all GLM): the fold lane; the
 seed scripts' implementation; (the counts bar's check). IN FLIGHT
 (three).
+
+## The live label fix's folds landed at 90894891; its committed-tree check running (00:40 by the clock, 2026-12-09)
+
+THE FOLD ROUND (GLM-5.4; `76dfbbae` on the landed tip): the eight
+patches applied BY SCRIPT from the record (no retyping), cross-checked
+byte-identical against the reviewer's own applier, each OLD at exactly one
+hit before and each NEW byte-for-byte after; task 6.3 ticked with its text
+intact; C4 not applied (its key at 0 hits in the cell file). THE GREP
+PROOFS (OLD 0, NEW 1): C1a design 4's P3 paragraph (\"NO net for the token
+swap\"); C1b design 5's cell sentence (\"the server's finisher ends it 15
+minutes after the seed's last\"); C1c task 3.3 ticked against the
+measured oracle (\"measured, and the cell does NOT\"); C2a and C2b the
+proposal's sizes (12 px on the head, 13 on the two siblings); C2c the
+design's (a 12 or 13 px word); C3 design 7's raised priority (the code
+review's ruling of 2026-12-09); C5 the `ruleDecl` comment (a selector
+behind another in a one-line comma group). A NOTE FOR GREPS: C3's new
+text begins with its old (the sentence extended on its last line): its
+old key reads 0 only line-anchored. THE TWO QUOTED MASTER RULINGS (\"at 12
+px\") untouched, as the record rules. THE GATES: the contrast spec 60 of
+60 (exit 0); valid strict; the vocabulary 0; typos 2 of 2; the design 318
+lines; the token lint and eslint on the spec file green. THE LANE's
+HONESTY: no install, build or devtool (the binaries called directly); two
+rows of its first grep table wrong through a shell-function slip, re-run
+with the right flag. LANDED by pathspec at `90894891`: four files (the
+design, the proposal, the tasks, the contrast spec); the master's checks:
+valid strict, the vocabulary 0, typos OK, the contrast spec 60 of 60, no
+open task. THE COMMITTED-TREE CHECK RUNNING since 00:40
+(`landing-check.sh live 90894891 8689`: five cells including the key
+views with the two new report-live baselines, 48 spec files, the journeys,
+the static gates, lint); the one-shot wake `landing-live-check` at 01:18
+EUROPE/ZURICH (the MCP gateway). THE FOLD LANE ARCHIVED. RUNNING (two):
+the seed scripts' implementation; (the master's two checks: the counts
+bar's on 8688 and the live label's on 8689). IN FLIGHT (three: two landed
+at their checks, one in implementation).
