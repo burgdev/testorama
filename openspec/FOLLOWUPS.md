@@ -16544,3 +16544,61 @@ the fallback, waiting on C2's landing). CLAUDE CLOSED until 11:20 (the
 wake `claude-resume-1123` at 11:23). THE LANDING ORDER when round 5 and
 its re-check pass: C2, the a11y bundle (its rebase onto C2), the
 grouping-control fix-forward (its rebase onto C2).
+
+## C2's fix round 5 complete; its one return ruled in as round 6 (10:22 by the clock, 2026-12-08)
+
+`improve-dashboards-2` FIX ROUND 5 (GLM-5.4; the clone `~/.tmp-ci/idb2-clone`):
+SIX COMMITS over d5d43e3b, tip `f788691c`, the tree clean. `098a7792`
+F-SPOT-1: a series' colour routes by the verdict level's OWN value, never
+by a joined label (`pathStatus` and `pathHue` find the verdict level among
+a mark's own levels; `countsModel` keeps each series' deeper parts beside
+its joined name: the stacked bars and the counts bar's horizontal bars;
+`leafColors` routes by the leaf's whole path: the grouped pie's
+horizontal bars; the trend needed no change: pinned); `515ba6df`
+F-SPOT-2: `leveledPieOption`'s flat pie, inner ring and outer leaves all
+route through `pathHue` (a status entry paints solid); `f4da775f` the
+spec statement (the re-titled requirement made true: a mark's value is
+its verdict level's own; the law covers every form; a verdict level's
+slices paint its status hue in every ring, solid; two scenarios; design
+4's ruling; pin 38); `e25c0037` the evidence capture and its allowlist
+line; `650670b5` the F6 pin of `dashboardChartForms.spec.ts` brought to
+the ruling (D-3: it asserted lighter later leaves on a verdict-first
+fixture, true only while a verdict band kept its shade); `f788691c` pin
+38 names F6 and its two mutants. THE PINS: RED AT THE TIP BEFORE THE FIX
+(four: every series 999; the donut's band green at shades); SEVEN MUTANTS
+red (the joined-label lookup back: the grey; the old level-2 leaf lookup
+back: the ramp; the trend's scheme; the level KEY ignored: 8 red with the
+control; the leaf routing dropped: the band's green; a status entry
+shaded; the categorical shades dropped). THE SHEETS (read by eye; a
+before pair): THE MIDDLE CASE: Bars 44,187 px of 999 and Horizontal bars
+39,803 px with zero status hues BEFORE against failed 27,763, passed
+13,855 and unknown 2,569 px with ZERO GREY after (both themes; failed
+b50f21 light and ffaca5 dark); THE TWO-RING DONUT under
+`lifecycle,verdict`: 27,611 px of the brand green beside the bars' red
+before against failed 19,095 px on the leaves after (the inner ring
+keeping the lifecycle ramp); verdict first: the stacked bars keep the
+ramp (level 1 is the axis), the donut's inner ring the verdict in status
+hues; verdict last as the middle; the leaf path under the three orders:
+failed 14,072, 14,196, 14,196 px, zero ramp; the trend: status stacks in
+all three; the final capture: 12 sheets, 36 tallies, 0 cells with any
+999. THE GATES (exit codes): vue-tsc 0; TWENTY spec files 0 each (every
+other spec that reads the changed module run beyond the brief's eight);
+the token lint 0; THE NINETEEN JOURNEYS 19 passed on 8864 on a clean
+scratch with the served bundle equal to the dist; the coarse-floor cell 2
+passed; `check-design-zones` 455 zoned; `dev lint` 0 once; the vocabulary
+gate (40 allowlisted); valid. THE LANE'S RULINGS (for the review): D-1 a
+status entry paints solid and `RING_SHADES` stays the categorical bands'
+own (a shaded failed lands on broken: 1.55:1 and 13 L* on the light card
+against the law's 2.5:1 and 25 L*); D-2 with the verdict first the
+stacked bars' series keep the ramp (level 1 is the axis). RETURNED, NOT
+FIXED: R-1 AT THREE LEVELS THE MUTE IS STILL DECIDED BY A JOINED LABEL:
+a run with no verdict (the dimension is nullable) under
+`lifecycle,verdict,build` forms a series \" . b1\" that is NOT muted. THE
+MASTER'S RULING: RULED IN as fix round 6 (the same regression class, file
+and subject: the mute by the no-value level's own value at any depth,
+every form that mutes; pins for the no-value level first, middle and
+last). OBSERVATIONS for the UI tier (no fix asked: QUEUED as polish): the
+hairline between same-hue slices of one verdict in the stacks and rings;
+the donut's legend listing the bands alone under `verdict,<dim>`. A NOTE:
+in this clone `web/node_modules` is a real pnpm directory, not the shared
+symlink (isolating: fine). ONE LANE: fix round 6.
