@@ -15797,3 +15797,24 @@ simulated archive of its own; opus: the active tab at every width, the
 popover's first painted frame, the rest). SIX LANES (the cap): the a11y
 bundle's three folds, its opus UI, the grouping-control's sonnet code and
 opus UI, C2's two.
+
+## The a11y bundle's sonnet folds applied; it waits for its opus UI and C2's landing (06:37 by the clock, 2026-12-08)
+
+`fix-a11y-leftovers` (flash; the clone `~/.tmp-ci/a11l-impl`): ONE COMMIT
+`0f7544f3` (three files, +5 and -3): S1 the tautological whitespace assert
+on self-built ids removed (`expectTokens` still pins the tokens); S2 the
+coarse cell's tree loop SKIPS an off-screen row instead of reporting a
+false \"sweeps 0 tall\" (verified: `sweepOf` answers `onScreen: false`
+with a zero height when off-screen), with its comment; S3 the stray
+fragment dropped from section 3's heading. THE GATES (exit codes): vue-tsc
+0; `testRunsGroupedLevels.spec.ts` 31 passed; THE RAW-KEY MUTANT red (2
+failed at `expectTokens`: the wide and the compact space-key legs) then
+restored with no diff; THE COARSE CELL on a private port 8896 (the web
+built by hand; the binary with four workers; a CLEAN seed; the recipe's
+server env; the server stopped explicitly and the scratch wiped): both
+cells green; valid. No install anywhere (the shared symlink reused); every
+step by hand; the vocabulary grep 0 over the change. THE BUNDLE'S
+STANDING: code GREEN at the sonnet tier with its folds applied; UI at the
+opus tier running; it lands right after C2. FIVE LANES: C2's two tier
+reviews, the grouping-control's sonnet code and opus UI reviews, the
+bundle's opus UI.
