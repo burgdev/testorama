@@ -17414,3 +17414,37 @@ LIMIT stands: CLAUDE's five-hour limit hit at 13:45, THE RESET TIME 16:20;
 the work is on the fallback profile; the one-shot wake `claude-resume-1623`
 re-confirms every fallback verdict at its tier. Open changes: two.
 ELEVEN changes landed this wave.
+
+## The axis-mark spec's pre-review: FIX-FIRST with twelve findings; the spec's fix round opened (14:10 by the clock, 2026-12-08)
+
+SPEC PRE-REVIEW of `improve-stacked-bars-axis-mark`, round 1 (GLM-5.4,
+PRE-REVIEW, not the gate; opus re-confirms at the reset;
+`_work/briefs/spec-review-improve-stacked-bars-axis-mark.prereview-glm54.md`,
+232 lines): FIX-FIRST: TWELVE FINDINGS: three MEDIUM (F1 to F3), three
+LOW-MEDIUM (F4 to F6), three LOW (F7 to F9), three VERBATIM folds (VF1 to
+VF3); six notes. NO FINDING TOUCHES THE RULING ITSELF (the text hue on
+canvas, the pieces in the ramp, the level key, the mute wins, the bare
+word, the legend's swatch, AX5's dot-only, AX1's reach); every contrast
+number of design 2 reproduces exactly; all six text tokens resolve to the
+table's hexes; the tooltip, legend and truncation claims hold in the
+installed echarts and zrender sources; the validator's first line valid;
+the design 254 lines, no line-number citation; the vocabulary 0. THE THREE
+NEEDING A CORRECTION OR A RULING: F1: `no-results`: the house's dot is a
+HOLLOW MUTED RING (`.tor-status-dot.no-results`), not unknown's hue: the
+design's \"by construction\" basis is false for one of the four verdict
+values, and the compact second line (the house's class) would show a ring
+where the axis shows violet; F2: scenario 5's \"their marks muted too\"
+contradicts the landed stacked-status carve-out for the trend and the
+quality stack; F3: \"it hides no label that printed before\" is false at the
+margin on the wide tiers (`hideOverlap` intersects the DRAWN label, not
+the block). THE MASTER's RULINGS: F1: THE CANVAS DRAWS THE SAME FOUR MARKS
+AS THE HOUSE (three solid dots and the hollow muted ring for no-results:
+a rich-text style with a border and a transparent fill) in every site,
+the compact second line included; the implementer proves the ring in its
+first unit pin; if the engine cannot draw it the lane comes back BLOCKED
+with the probe, never a silent split. F2: the landed carve-out. F3: the
+engine's true law (the mark adds no overlap-driven hide beyond what the
+word alone causes), testable at the margin. OPENED: THE SPEC's FIX ROUND 1
+(GLM-5.4, its own clone): every finding per the record's text with the
+rulings above. THE REVIEWER ARCHIVED. RUNNING (three): that round, the
+grouping-control's two spot checks.
