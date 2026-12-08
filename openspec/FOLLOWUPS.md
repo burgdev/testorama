@@ -14901,3 +14901,33 @@ this window's fallback verdicts (the a11y implementation; C2's round and
 the hash-by-runs review if they fall), then C2's tiers, the
 grouping-control fix-forward's gate and reviews, the a11y bundle's
 reviews, the landings.
+
+## C2's fix round 2 fell to the limit; the fallback takes it over (02:03 by the clock, 2026-12-08)
+
+`improve-dashboards-2` FIX ROUND 2 (sonnet) ERRORED on the five-hour
+limit mid-round. ITS STATE (`~/.tmp-ci/idb2-clone`, branch `idb2-c2-impl`):
+REBASED onto C1's landing (7952ba49 an ancestor); COMMITTED since the
+rebase's base bc6bf6db: the six folds, the Q5 ruling record, task 0.3's
+zone buckets, the picker's content shift (a36e514c: to be superseded by
+the card shift), the widget header's two triggers 44 wide at coarse
+(e9b24427), the manage sheet's real route, the capture's cleanup, the
+seven-board zen sheets, the journey round's fixes (the shift measures once
+the panel's ref binds), the fixture's `finally`, the sentence-case pins
+(R6.1: the kept-aside patch applied now that C1 landed: the six reds
+resolved), the way-back tooltip's em dash, the capture's `finally` and
+cascade comment (L1), the strip reserving the More trigger once (I2);
+TEN UNCOMMITTED FILES: `TorPopover.vue` (N1: the primitive's
+`shiftIntoView` prop), `TorGroupByPicker.vue`, the popover's styleguide
+chapter, the zone map, `WidgetRenderer.vue` (I3), `dashboardCharts.ts`
+and its spec (O3: the donut's status fill), two journeys, the capture
+script. Its server on 8873 (cwd its clone) stopped by the master. A
+FRESH FLASH LANE takes the round over: keep and finish what serves N1
+(THE PRIMITIVE OWES THE HOOK: the card shifts itself; the picker passes
+the prop; the card's box wholly inside the viewport at 390 on both hosts
+and the content inside the card; a 390 sheet on both hosts), O3 (the
+verdict donut's failed slice never green in any scheme: a pin per scheme
+and a sheet, or a precise return), I3 and L1; the gates with their exit
+codes; a clean seed before the cells. THE HASH-BY-RUNS CODE REVIEW
+(sonnet) still running at this writing: it falls, it passes to the
+routine tier the same way. FOUR LANES: C2's takeover, the a11y takeover,
+the hash-by-runs code review, the grouping-control fix-forward's spec.
