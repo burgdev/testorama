@@ -16176,3 +16176,43 @@ LANDING ORDER when the rounds report: C2 (after its re-check on the
 reviewer's own probes), the a11y bundle (green at both tiers), the
 grouping-control fix-forward (after its follow-up, two re-checks and the
 C2 rebase).
+
+## The grouping-control fix-forward's follow-up done; the direction law landed; its two re-checks opened (07:12 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` FOLLOW-UP (sonnet; the clone
+`~/.tmp-ci/gcd-impl`, tip `93b06c14`, twelve commits over the spec
+landing): (1) THE WHEEL DIRECTION FIXED (`93b06c14`): `forward` now takes
+`Math.abs(pixels(e, dest, true))` and applies the sign ONCE; THE
+DIRECTION PIN (the composable's unit test on a snap strip): a wheel of
+minus 10 at the strip's start moves the target from 50 to 40, a wheel of
+plus 10 at its end moves it back to 50; the wrong-way snap step asserts 4
+to 3; THE MUTANT (the signed form back: the sign applied twice) RED
+(\"the wheel up moved the target UP: expected 5 to be 3\"); restored, 34 of
+34 green. THE SPEC FOLDS (LANDED by the master, `19e41a28`; the design 80
+lines): the web-ui-defects delta's wheel sentence gains \"a forwarded wheel
+SHALL move its target in the wheel's own direction (a wheel up moves it
+up)\"; design section 2 (its magnitude, the sign applied once); P6's
+direction leg (unit: at the strip's end a wheel up lowers the target's
+`scrollTop`) and its mutant. (2) THE QUICK-ROW SHOTS AND MEASURES (390
+touch, both themes, reduced motion; `~/.tmp-ci/gcd-shots2/`): the Defects
+quick row 44 tall; THE GROUP BY CHIP 44 FILLING IT beside the 32 px Sort
+and Category controls: ALIGNED, NOTHING CLIPPED; EVERY CONTROL AT OFFSET 0
+FROM THE ROW CENTRE WITH A 44 px HIT HEIGHT (Sort 152 x 32 visible;
+Category 89 x 32; Override 69 wide; the pick 54 x 44; the x 44 x 44; the
+add 44 x 32); Category and Override first read a reach of 1 only because
+they sat off-screen to the right (44 once scrolled into view); after a tap
+the fill stays inside the chip and the seam is a hairline at the chip's
+own height (the tap leaves an accent focus ring on the pick: expected);
+Cases and Test runs: the fill inside the border in both themes; THE LANE
+FOUND NOTHING MISALIGNED OR UNDER THE FLOOR: no code change (the master's
+provisional acceptance of the padding mechanism thus STANDS). GATES:
+vue-tsc 0; the unit slice 127; the three defect journeys 39 passed on
+8824 on a rebuild of the final tree with the identity check OK. OPENED
+(A10): the code re-check R2 at the sonnet tier (the wheel cases once
+more; the direction fix for both `toEnd` values and both horizontal
+signs; the amendment's mechanism and the strip's other controls; G1's
+paint; four mutants, two through real rebuilds) and the UI re-check R2 at
+the opus tier (the amended D1 by measure and by eye on its own build: the
+Defects chip 44 filling a 44 row, its strip's controls aligned; the wheel
+in the wheel's direction at 640 and 390; the glance). THREE LANES: C2's
+fix round 4, these two.
