@@ -18870,3 +18870,20 @@ the pick (pre-existing, moved verbatim); the head's unreferenced id. THE
 REVIEWER ARCHIVED. SENT BACK TO THE SAME IMPLEMENTER (A7) as FIX ROUND 1:
 RUNNING. OWED: the hover fix's UI review (flash, RUNNING); then both
 landings (a train). RUNNING (two).
+
+## Beat (21:07 by the clock, 2026-12-08): no landing since the last beat; two fallback lanes running, one implementer parked; Claude's reset at 21:20
+
+THE ROSTER: RUNNING (two): the hover fix's UI review (flash, on 8896,
+running about 45 minutes) and the picker a11y change's fix round (GLM-5.4:
+the one-line gate fix with its proof; two files mid-edit); PARKED (one):
+the hover fix's implementer, until its change lands; none finished since
+the last entry; nothing to archive. THE BOX: load 9.2 (the lanes' builds),
+the demo 200 serving the dist's own bundle (fifteen landings live), the
+inhibitor held; the tree clean and pushed. SINCE THE LAST BEAT (20:07): NO
+LANDING; both changes moved from implementation into review: the hover fix
+code APPROVED-WITH-FOLDS (no fix round; one fold saved for the landing,
+one applied); the picker a11y change UI APPROVED and code FIX-FIRST on one
+test gate (the fix round running). IN FLIGHT (two). A USAGE LIMIT stands
+until 21:20 (Claude's five-hour limit, hit at about 17:55); THE RESET TIME
+21:20: the one-shot wake `claude-resume-2123` opens the re-confirmations.
+FIFTEEN changes landed this wave, all live.
