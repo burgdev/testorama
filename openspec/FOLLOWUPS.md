@@ -15466,3 +15466,47 @@ this change's): `web/tests/intentTokenMigration.spec.ts` EXIT 1
 STANDING: code GREEN and UI APPROVED on the fallback: IT LANDS AFTER C2
 (whose two final pre-reviews are running). THREE LANES: C2's two
 pre-reviews, the grouping-control fix-forward's implementation.
+
+## C2's final UI pre-review (fallback): APPROVED-WITH-FOLDS (04:52 by the clock, 2026-12-08)
+
+`improve-dashboards-2` FINAL UI PRE-REVIEW (GLM 5.3-flash: THE FALLBACK for
+the opus UI tier; the record
+`_work/briefs/ui-review-improve-dashboards-2.final-flash.md`; its own
+clone at 97adf392, the web and the binary built by hand, no install, the
+private port 8894 over a clean `.backup` seed, the served bundle's
+identity verified; both themes at 1440, 820 and 390 with touch, and 1024,
+900 and 700 for zen): APPROVED-WITH-FOLDS. THE SEVEN CHECKS PASS: THE
+PICKER CARD AT 390 ON BOTH HOSTS (x 8 to 382: 8 px gutters exactly; the
+search and nav rows inside; Enter opens with the focus in the search, Esc
+closes with the focus back on the trigger; `bottom-start` kept at 1024);
+THE VERDICT DONUT (a canvas pixel tally: light failed b50f21, passed
+8ef2a0, no-results efbcff; dark ffaca5, 31bd58, b367d2: ZERO categorical
+hues; a NON-verdict pie by `external_ref`: the full eight-hue ramp, zero
+status hues); THE COARSE TRIGGERS (`.wform` and `.wmenu` 44 x 44; nine of
+nine edge taps inside each; a real tap 21 px off-centre opens the menu);
+ZEN WITH SEVEN BOARDS (1024: the pill alone by a nine-point walk, the
+More centre clickable, a 32 px gap, \"More 4\" = the hidden count; 900 and
+700: all tabs scroll, the strip's end stops 24 px before the pill); ROUND
+ONE'S FOURTEEN CELLS (the More counts at every tier, one entry per board,
+zen's bare tablist, TV without the strip or Exit and its reserve and
+scale and fade, DSH-2, the form switch at rest, the palette by the
+reviewer's own measure 2.72:1 and 28.6 L* light and 2.66:1 and 29.9 dark,
+the widget page and its way-back filter, Manage, the builder; the key
+views' board, zen, TV and report cells 8 of 8 pixel-pass; the styleguide
+4 of 4); THE KEYBOARD AND AXE (twelve surface scans: zero serious or
+critical; the roving tabs, the More sheet, the form switch and the menu
+keyboard-live); THE GLANCE on a clean seed (34 fresh shots; the lane's 44
+sheets cell for cell; the re-taken baselines carrying the ruled changes
+only). FOUR P2 NOTES RIDE: F-R2-1 axe nested-interactive x4 on the picker
+card (PRE-EXISTING: identical at 7952ba49: queued); F-R2-2 a dark-only
+contrast 3.67:1 on the row note (PRE-EXISTING: queued); F-R2-3
+VERBATIM-TRIVIAL: the report's Run-overview trend rode Q5 through the
+shared builder (an improvement: an exact sentence for the master at the
+landing so the design's section 13 records it); F-R2-4 \"No grouping\"
+truncating to \"N...\" at 390 while its note keeps its space: the
+grouping-control fix-forward's item F7 (it lands after C2 and appends to
+the same file). THE REVIEWER'S SERVER on 8894 stopped by the master (the
+tiers build their own). C2's STANDING: UI APPROVED on the fallback; the
+code pre-review on the routine tier running; then THE LANDING (with
+F-R2-3's sentence), and the a11y bundle right after it. TWO LANES: C2's
+code pre-review, the grouping-control implementation.
