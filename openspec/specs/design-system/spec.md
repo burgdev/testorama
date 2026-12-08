@@ -1516,7 +1516,28 @@ add-level button (at three levels it opens the gallery and the star
 alone, no dimension), and a remove button beside every chip's pick
 button as its sibling (never nested). Each chip SHALL re-pick its own
 level through `TorGroupByPicker`, whose row SHALL keep its name whole
-where the row is narrow (its note and key yield before the name). A
+where the row is narrow (its note and key yield before the name: clipped
+with an ellipsis INSIDE the row, which never overflows its own box, the
+option's accessible name keeping the note's whole words). On a row's
+fill (hovered, the keyboard's active row, the picked row) the picker's
+quiet text SHALL read the secondary text tier, never the muted one (the
+muted-on-fill law, L21), at least 4.5:1 in each theme: the field row's
+note, registry key prefix and draft tag, the gallery row's key and
+template tag, the nav row's count (the active nav row keeping its
+active text colour) and the dimmed nav row's label under the pointer.
+A picked gallery row under the pointer or in its keyboard focus SHALL
+read the field row's picked pair (the accent fill and the active text
+colour, at least 4.5:1 in each theme), never its name's colour on the
+hover fill.
+The list SHALL be one listbox
+whose options ARE the row buttons (each focusable, named by its content,
+carrying its `aria-selected`, its row id and the inset ring, and holding
+no focusable child; under a coarse pointer the option's painted box
+stands at least 44 px tall through the role's floor, 32 px on a fine
+pointer, every tap on a row lands on that row, and the rows do not
+overlap), its list items, section heads and the note's list item
+presentational (no role of their own), and its "No matching field."
+note reading as no option. A
 chip's picker SHALL list dimensions
 only (its "No grouping" row removes the level); the add-level picker
 alone SHALL carry the gallery and the star, and a gallery pick SHALL
@@ -1725,10 +1746,59 @@ it fires.
 
 #### Scenario: The narrow picker keeps the row's name
 
-- **WHEN** the add-level picker opens at 390 on Test runs
+- **WHEN** the add-level picker opens at 390 on Test runs, and alike at
+  360, a measure reading the row's boxes and its text, and at 1440
 
 - **THEN** "No grouping" reads whole and its note yields (clipped with
-  an ellipsis), never "N…"
+  an ellipsis), never "N…"; at 390 and 360 the yield is the designed
+  one: the clipped note stays inside the row (the row button's scroll box
+  equals its client box, and the list's alike: nothing paints under the
+  nav column) and the option's accessible name carries the note's whole
+  words ("No grouping" then "One flat list, no groups", joined by a
+  space in Chromium, never a comma), the clip being paint alone; at
+  1440 the note reads whole; where the note stops shrinking,
+  "N…" returns, and where its clip is let paint, the row's scroll box
+  grows past its client box
+
+#### Scenario: A filled row's quiet text reads the secondary tier
+
+- **WHEN** the add-level picker is open in the dark theme with a
+  grouping set and "No grouping" the keyboard's active row (where the
+  picker opens), then with the keyboard's cursor on a registry row (its
+  mono key and prefix printed), the pointer on a gallery row, on a
+  gallery row that is picked, on a field-group row of the nav that is
+  not the active one, and on a nav row a search has dimmed; alike in
+  the light theme at rest
+
+- **THEN** every quiet text on the filled row (the note, the key's
+  prefix, the draft and template tags, the gallery key, the nav count,
+  the dimmed nav row's label) reads the secondary text tier on that
+  fill, the active nav row's count its active text colour and a picked
+  gallery row under the pointer its picked pair, and axe's
+  `color-contrast` over the panel reads zero violations (the dark active
+  fill measured 3.68:1 under the muted tier and 4.57:1 under the
+  secondary one); where the muted tier stays on a fill or a picked
+  gallery row keeps its name's colour on the hover fill, the dark cells
+  red
+
+#### Scenario: The listbox's options are the row buttons
+
+- **WHEN** the add-level picker is open and axe scans the panel at every
+  impact level (serious to minor): at rest, with a search that matches
+  nothing ("No matching field."), and with a registry section's head in the list; the option's box and hit read at 390 with touch and its box at 1440
+
+- **THEN** `aria-allowed-role`, `nested-interactive` and
+  `aria-required-children` read zero: each option is its row's own
+  button (focusable, named by its content, `aria-selected` on it, its
+  row id serving the keyboard walk's scroll and its inset ring), the
+  list items, section heads and the note's list item carry no role of
+  their own (presentational), and the "No matching field." note reads
+  as no option; Tab still reaches the rows and Enter on a focused row
+  picks it; under a coarse pointer each option's painted box stands at
+  least 44 px tall through the role's floor, 32 px on a fine pointer,
+  every tap on a row lands on THAT row, and the rows' boxes do not
+  overlap; where an option wraps a button again or a list item takes
+  `group`, the scan reds
 
 ### Requirement: The chart form switch pattern
 Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `chart-form` glyph (Lucide's combined chart: a chart's kinds; owned by no entity and by no widget type) and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). THE FORM TRIGGER SHALL BE VISIBLE AT REST AT EVERY TIER (no hover or focus reveal) and SHALL carry a `title` equal to its label, so a pointer hover names it as a screen reader does; the `...` menu alone keeps the reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024 (no hover on touch). Under a coarse pointer the trigger and the `...` menu button SHALL wear `.tor-hit`, and the header that carries them SHALL yield its own top padding to the 44px box (the box takes the row from the card's edge and the title centres on it); a header that carries no tools (the TV board's, the single-widget surface's) SHALL keep its 8px. The trigger's glyph SHALL be the registered `chart-form`: a NAME registered for an installed Lucide glyph under the icon laws (Allure has no chart-form concept, so Lucide carries it; imported in `TorIcon.vue` alone, the one path) (a package glyph registered by name: never a custom icon, never an entity's and never a widget type's mark), worn by every form alike (never a glyph per form). A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.

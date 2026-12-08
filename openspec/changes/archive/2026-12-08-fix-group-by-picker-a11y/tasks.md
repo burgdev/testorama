@@ -42,4 +42,4 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 - [x] 6.1 The reviews at design 7's tiers; a fix round answers a fix-first. (on the fallback while Claude was closed; opus and sonnet re-confirm at the 21:20 reset)
 - [x] 6.2 The MODIFIED block re-verified byte-exact against the main spec as the landing finds it (cut at `bbdbd226`: the requirement whole, its 224 lines; the additions are the one sentence's extension, the extended scenario and the two scenarios, nothing else).
 - [x] 6.3 The ledger line (A12): the review's P-1 to P-3 closed by this change's commit; the sibling `TorFilterPicker.vue` carried verbatim with this change's shape (the proposal's Deferred), never dropped.
-- [ ] 6.4 Archive the change.
+- [x] 6.4 Archive the change.
