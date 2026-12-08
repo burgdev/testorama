@@ -18367,3 +18367,52 @@ FALLBACK PRE-REVIEW, round 1 (PRE-REVIEW; opus at 21:20), told to
 reproduce the diagnosis from the vendored source. RUNNING (two): that
 review, the picker a11y spec's pre-review. IN FLIGHT (two, in spec).
 FIFTEEN changes landed and live.
+
+## The picker a11y spec's pre-review: FIX-FIRST with nine findings, the rulings hold; the spec's fix round opened (18:49 by the clock, 2026-12-08)
+
+SPEC PRE-REVIEW of `fix-group-by-picker-a11y`, round 1 (GLM-5.4,
+PRE-REVIEW; `_work/briefs/spec-review-fix-group-by-picker-a11y.prereview-glm54.md`):
+FIX-FIRST: 0 P1, 5 P2, 4 P3; THE RULINGS HOLD: P-1, P-2 and P-3 each stand
+against the real engine and the landed CSS; the block's word-diff
+reproduced (520 added, 2 punctuation re-spellings; the base identical at
+bbdbd226 and HEAD); P-1's pin satisfiable as written (at 390 and 360 the
+name whole, the note clipped, the row's and list's scroll boxes equal
+their client boxes; the note whole at 1440); P-2's table exact to the
+decimal, recomputed from the tokens and read by axe; P-3's shape read
+against axe-core 4.14.1's own source and run on a static replica of the
+real CSS (the current markup reds as the design says; the ruled shape
+zero in every cell; each mutant reds). THE FINDINGS, each with exact
+replacement text: R1 (P2): the pinned accessible name uses a comma;
+Chromium and Playwright compute \"No grouping One flat list, no groups\" (a
+space); R2 (P2): `role=\"option\"` on the button hands it `base.css`'s
+coarse-pointer 44 px floor: the option rows would paint 44 at touch
+(today 32 inside a 44 list item) while the design says nothing renders;
+R3 (P2): a dimmed nav row's label stays muted on its hover fill (3.68 in
+dark: `.tgp-navrow.dim` declared after `:hover` at equal specificity);
+R4 (P2): a picked gallery row under the pointer reads 3.91 in dark
+(reachable whenever the grouping is verdict: the built-in \"by verdict\"
+row is then picked): a ruling wanted; R5 (P2): the requirement says the
+nav count reads secondary on a hovered fill while design 2 and task 1.1
+say the active nav row keeps its active colour; R6 (P3): the geometry
+paragraph's boxes off by 26 px (the list 188 and 158, not 214 and 184;
+the note keeps 68 and 38: \"One ...\" at 360, deeper than the design
+states); R7 (P3): \"taking no role a list item may not take\" permits
+`option` on a list item; R8 (P3): the bare note `li` reds `listitem`
+(serious) beside `aria-required-children`; the basis cites a 4.11 copy of
+axe; R9 (P3): \"archive is pending\" stale (it landed at 6b7b98ad). AN
+OBSERVATION, not a finding (O1): THE PICKER's BODY IS 24 PX NARROWER THAN
+ITS CARD and hugs its left border (`.tgp-pop { width: 100% }` cannot be
+widened by its negative margin; the opus review's own screenshots show
+it): the lever if the 360 yield reads too thin. THE TIER NOTE: with R2 to
+R5 the change renders at the touch tier: F7's precedent and hard rule 2's
+letter point to sonnet for the code. THE MASTER's RULINGS: R4: the picked
+gallery row takes the field row's picked pair (4.5:1 on every row kind's
+fill, picked and hovered alike); R6: the geometry corrected and the 360
+yield stated as it reads: THE DESIGNED YIELD STANDS (the name whole, the
+note yields); O1 QUEUED as its own fix after this change
+(`fix-group-by-picker-body-inset`: the body 24 px narrower than its
+card): not widened here; R2: the rows keep F7's 32 px paint and their
+44 px reach through the house's own hit extension; R8: the axe version as
+installed; R9: corrected. THE REVIEWER ARCHIVED. OPENED: THE SPEC's FIX
+ROUND 1 (GLM-5.4, its own clone: every finding by the record's exact
+text). RUNNING (two): that round, the hover fix's spec pre-review.
