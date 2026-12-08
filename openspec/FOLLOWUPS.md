@@ -19196,3 +19196,38 @@ no-value group: keyed by the raw values; the chart-status law's recorded
 carve-out removed). IN FLIGHT (three, in spec). RUNNING (three). Open
 changes: three. The board otherwise clear: seventeen landed and archived;
 the demo serving all of them.
+
+## The counts bar raw-key spec landed and sent to opus (22:33 by the clock, 2026-12-08)
+
+THE SPEC of `fix-counts-bar-raw-key` (GLM-5.4, its own clone): LANDED by
+pathspec at `2ad749cb`: six files, 633 lines (the proposal 139 with the
+dispatch and F-OP-5's record verbatim and the two carve-out sentences'
+provenance: fix-no-value-groups-floor-and-legend's D7 and
+improve-dashboards-2's fix round 6; the design 259; the tasks 46; two
+spec deltas); valid strict; the vocabulary 0; typos none in the change.
+TWO MODIFIED BLOCKS cut byte-exact from the main spec at e040ccaf: (1)
+design-system \"A verdict-grouped chart wears the status law\": the
+carve-out parenthesis (\"the stacked counts bars keeping the no value
+bucket law's label-keyed merge of the two, its recorded difference\") CUT;
+a scenario added (\"A literal no value value and the reserved group are two
+columns and two series\": flat and banded, bars and horizontal bars,
+either theme); (2) web-ui-dashboards \"The no value bucket on the board\":
+\"The stacked counts bars SHALL keep their label-keyed merge of the two (a
+recorded difference...)\" becomes the raw-key law; a scenario added (two
+columns and two series: 1 and 9, 1 and 4, distinct ids, two legend
+entries, the heading \"no value\", the flat triple as today). THE MASTER's
+WORD-LEVEL CHECK: the only landed words changed are those two sentences
+(each the intended removal); 147 and 293 words added. THE DESIGN's RULING
+QUESTION for the spec review (design 4): the record's fix keeps the
+series' printed name with a raw id and calls the legend \"a check, not a
+change\"; THE VENDORED ENGINE SAYS OTHERWISE: `LegendModel._updateData`
+REMOVES a duplicate legend name (one entry toggling both marks: the merge
+one layer up), and the tooltip heading is `scale.getLabel` (the raw
+category), so a raw axis key would blank the reserved column's heading;
+THE DESIGN TAKES THE PIE LEGEND's PATTERN: the series' engine name is its
+raw key, printed through `valueLabel` in the legend and the tooltip; the
+axis data stays printed; the record's alternative recorded as not taken.
+THE LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW, round 1 (told to rule
+the question against the vendored echarts 6.1.0 source). RUNNING (three):
+that review; the seed scripts' spec lane; the live label contrast's spec
+lane. IN FLIGHT (three, in spec).
