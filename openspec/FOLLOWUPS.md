@@ -17062,3 +17062,65 @@ hand; `nav.e2e.ts` green now). TWO RUNNING: the check (the master's) and
 the rebase lane. IN FLIGHT (two): the a11y bundle, the grouping-control
 fix-forward. NINE changes landed; eight live on the demo until its
 rebuild.
+
+## C2 ARCHIVED and live on the demo; the a11y bundle rebased, its two tier spot checks and the grouping-control's rebase opened (13:06 by the clock, 2026-12-08)
+
+C2's COMMITTED-TREE CHECK (327c2136 in a clean scratch, the script
+\`$HOME/.tmp-ci/master/landing-check.sh\`, 12:37 to 12:51): GREEN. The hand
+build 0, vue-tsc 0, the Go binary and the plugin 0; the cells FIRST on a
+clean seed with the identity match: \`coarseFloor\` and \`keyViews\` 18
+passed; a FRESH seed for the journeys with the identity match: 135 passed,
+6 failed: EXACTLY THE SIX KNOWN PRE-EXISTING REDS (\`audit-cells\` x3,
+\`ds-runs-grid\` x1, \`nav\` x2: proven on the before-tree by three A/Bs;
+the a11y bundle fixes the nav pair; the other four queued as
+\`fix-journey-preexisting-reds\`); 46 SPEC FILES by file 0 each (the lane's
+twenty, the 23 under \`tests/ui\`, the four law specs); the token lint 0,
+the vocabulary 0, the zones 0, valid strict, the devtool's lint 0; 8681
+free. (A script nit for the master: the cells' and journeys' count line
+came out blank: the counts were read from the logs.) ARCHIVED: the archive
+SIMULATED on a scratch copy first (+ 7 added, ~ 8 modified, no renames; 31
+specs valid), then for real: \`6104e0b2\` \"Archive improve-dashboards-2
+(2026-12-08): seven requirements added, eight modified\" with task 6.4
+ticked (no open task left); the archived design 382 lines (A4); pushed.
+THE DEMO REBUILT BY HAND (no install: the build info, the web build, the
+embed, \`go build -o .demo/testorama\`, \`just _demo-restart\`): the demo 200
+on 0.0.0.0:8670 (http://home:8670), the served bundle the dist's own
+(\`index-Djv2uTUj.js\`), the shared \`.modules.yaml\` intact
+(\`virtualStoreDir: .pnpm\`), the tree clean. ARCHIVED LANES: C2's
+implementer (\`1d148bae\`: its change landed), the rebase lane; the wake
+\`landing-c2-check\` deleted (its work done at this beat). NINE CHANGES
+LANDED THIS WAVE, C2 LIVE ON THE DEMO. THE A11Y BUNDLE's REBASE (GLM-5.4):
+onto 327c2136: the rebased tip \`d0bb73bf\`, TWELVE commits, as the bot; no
+ledger commit to drop; NO TEXTUAL CONFLICTS (six files edited on both
+sides, different hunks); ONE SEMANTIC CONFLICT caught by vue-tsc, resolved
+by the rule: \`dashboardChartForms.spec.ts\` imported \`groupedQualityOption\`
+twice (C2's after \`kpiDisplay,\`, this change's after \`groupedPieOption,\`):
+C2's stays, the duplicate dropped (folded into its commit; the range-diff:
+ten of twelve identical, commit 7 that line, commit 9 context only); the
+gates at the tip all 0: vue-tsc, the hand build, ten spec files
+(\`testRunsGroupedLevels\` 34, \`dashboardChartForms\` 60, \`torGroupByPicker\`
+5, \`torGroupLevels\` 35, \`dashboardCharts\` 50, \`designSystemLaw\` 100,
+\`glyphLaw\` 19, \`reportTypeFloor\` 4, \`ui/TorPopover\` 48,
+\`ui/StyleguideView\` 5), THE JOURNEYS on 8845 on a clean seed: 29 passed
+(\`nav.e2e.ts\` 13 of 13 GREEN: the badge grammar fixed; \`dashboards\` 8,
+\`ds-defects-floors\` 7, \`ds-runs-floors\` 1), the cells 15 passed (a11y,
+coarseFloor (P16 and NVG), dashboardsTooltip (hover)), the token lint, the
+vocabulary, typos, valid, lint 0; 8845 free; the pre-rebase tip kept as
+\`a11l-impl-pre-rebase\`. THE MASTER's RULING ON A REBASE: no semantic
+conflict: the tier verdicts carry and the landing's committed-tree check
+gates the combination; a resolution made: the tiers SPOT-CHECK the
+rebased tip (the resolution and the interplay, never a full round). SO
+OPENED: sonnet: the CODE SPOT CHECK of d0bb73bf (the fidelity by
+range-diff; the interplay on the six shared files; the ten spec files; four
+journey files on 8881; two mutants); opus: the UI SPOT CHECK of the
+INTERPLAY with C2 (the group toggles' aria-controls with the verdict-level
+heads; the horizontal bars' tooltip with the status palette and the form
+switch; the compact report head; the nav badges; the styleguide; the
+glance; axe) on 8882. OPENED TOO: THE GROUPING-CONTROL's REBASE onto C2's
+archive (GLM-5.4, port 8846: the expected conflicts in
+\`torGroupByPicker.spec.ts\` and \`dashboards.e2e.ts\` by the rule: C2's
+first, this change's beside; no resurrection of C2's archived directory).
+THREE LANES. IN FLIGHT (two): the a11y bundle (lands after its two spot
+checks), the grouping-control fix-forward (lands after its rebase and a
+spot check of its resolutions, then a second short rebase onto the
+bundle's landing if hunks meet).
