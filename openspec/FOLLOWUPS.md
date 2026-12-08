@@ -18793,3 +18793,41 @@ keeps `stateAnimation.duration` at 0 until a rebuild: inherent in P1's
 the polish change. THE REVIEWER ARCHIVED. OWED for the hover fix: its UI
 review (flash, RUNNING); then the landing with F1. RUNNING (three): that
 review, the picker a11y change's two reviews.
+
+## The picker a11y change's UI review at the fallback: APPROVED (20:58 by the clock, 2026-12-08)
+
+UI REVIEW of `fix-group-by-picker-a11y` (flash, PRE-REVIEW, at 957152d9;
+`_work/briefs/ui-review-fix-group-by-picker-a11y.prereview-flash.md`; its
+own clone and build, port 8897, a clean seed under a private tmpfs; 156
+probe records and 90 shots in `~/.tmp-ci/tgp-ui-rv/`, agreeing with the
+implementer's 32): APPROVED, no finding new to this change. (1) THE QUIET
+TEXT on every fill (the note, the key prefix, the draft tag, the gallery
+key and tag, the nav count, the dimmed label; hovered, active, picked,
+dimmed; Test runs' add and chip, Cases, the Defects registry; both
+themes): the dark hover and active fill composites to 465050 (design 2's
+own): every quiet part reads the secondary text at 4.56 (the design said
+4.57); the picked fill 223f37: the name at 6.36; the picked built-in under
+the pointer keeps the accent pair, never 3.91; the active nav count 6.11;
+the light theme 6.37 to 16.46; the mark's glyph stays muted. (2) ONE
+LISTBOX whose options are the row buttons: BUTTON with role option and
+`aria-selected`; no list-item role, no bare list item, no option holding
+a button, in every cell; Tab reaches the row and Enter picks (the chip
+reads Lifecycle); the accessible name matches \"No grouping One flat list,
+no groups\"; the note sits in a presentational item; AXE AT EVERY IMPACT
+LEVEL WITH `incomplete` READ: 60 scans of 89 rules, ZERO violations and
+ZERO incomplete. (3) THE OPTIONS 44 at 390 and 360 touch on all three
+hosts and 32 at 1440; the list's width the CSS law's (188, 158, 294) with
+scrollWidth equal to clientWidth; 0 tap misses and 0 overlaps over six
+points per row. (4) THE NAME WHOLE at 390 and 360 (76 of 76); the note 122
+over 68 at 390 (\"One flat lis...\") and over 38 at 360 (\"One ...\"): the
+designed yield, inside the row; whole at 1440. (5) The glance on a clean
+seed: the house card at the gutters on every host and state, the theme
+asserted per cell; axe 60 of 60 clean. THE ONE-DIGIT NAV COUNT, MEASURED:
+filed under `incomplete` by none of the 60 scans (at 4.56 axe passes
+outright where the old 3.67 was filed); the reviewer's own measure: the
+count \"0\" on the dark hover fill at 4.56 against 4.5 (the light 6.37).
+THE THREE DEFERRALS STAND QUEUED: the picker's body inset (O1), the
+gallery and nav rows' 32 px boxes at touch, the sibling
+`TorFilterPicker.vue`. THE REVIEWER ARCHIVED. OWED for the picker change:
+its code review (GLM-5.4, RUNNING); for the hover fix: its UI review
+(flash, RUNNING). RUNNING (two).
