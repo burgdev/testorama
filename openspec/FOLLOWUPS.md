@@ -18980,3 +18980,26 @@ RUNNING: none (the two checks are the master's own background jobs). OWED:
 the tiers' re-confirmations at 21:20 (the wake `claude-resume-2123`: the
 hover fix's spec, code and UI; the picker change's spec, code and UI, its
 fix round included).
+
+## Claude's limit hit at the reset's edge: three tier lanes errored; a probe away; the two checks running (21:20 by the clock, 2026-12-08)
+
+A USAGE LIMIT, LEDGERED (the third closure today): CLAUDE's five-hour
+limit, THE RESET TIME 21:20 (Europe/Zurich). THE THREE TIER LANES opened
+at about 21:18 (the opus spec re-confirmation, the sonnet code
+re-confirmation and the opus UI re-confirmation of the evening's two
+changes, each as a spot check of the fallback's record against the LANDED
+trees) ALL ERRORED at once with the limit: they began seconds before the
+reset. ARCHIVED. A PROBE AWAY at 21:20:28 (the sonnet code
+re-confirmation again): its fate tells whether the window is open; on
+success the two opus re-confirmations follow at once. A NOTE ON THE
+MASTER's WAKES: the one-shot wakes made through the CLI carry no timezone
+(the CLI has no list command; the MCP gateway has only create and
+delete): if their cron is read in UTC they fire an hour late; the hourly
+board beat (at :07) is the reliable clock; a safety wake
+`landing-evening-safety` at 21:52 EUROPE/ZURICH through the MCP gateway
+(with its timezone stated) guards the two archives and the demo rebuild.
+THE TWO COMMITTED-TREE CHECKS: the hover fix's (816d5fb5 on 8686, started
+21:12) in its journeys leg; the picker change's (9be32d48 on 8687) queued
+behind it. RUNNING (one): the probe. SEVENTEEN changes landed this wave
+(fifteen live; two at their checks). OWED AT THE TIERS: the evening's
+fallback verdicts (both changes' spec, code and UI).
