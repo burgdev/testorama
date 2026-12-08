@@ -17164,3 +17164,23 @@ no other colour changes. OPENED: the SPEC lane (GLM-5.4, its own clone;
 a new ADDED requirement; a brief of 200 words or fewer (A12), which the
 master's briefs of this day had exceeded: corrected from here). THREE
 LANES RUNNING; THREE CHANGES IN FLIGHT (A14: four at most).
+
+## The a11y bundle's rebased tip CONFIRMED at the sonnet tier (13:13 by the clock, 2026-12-08)
+
+CODE SPOT CHECK of the rebased tip d0bb73bf (sonnet,
+`_work/briefs/code-spotcheck-fix-a11y-leftovers-rebased-sonnet.md`):
+CONFIRMED, 0 findings. THE FIDELITY: `git diff 327c2136 d0bb73bf` is
+exactly the change's thirteen files; `internal/` untouched; in the six
+shared files the only lines removed from C2's side are this change's own
+edits: no hunk of C2's reverted. THE INTERPLAY: `groupedQualityOption`
+imported once in `dashboardChartForms.spec.ts`; no duplicate heading in
+the STYLEGUIDE; `coarseFloor.vis.ts` holds C2's \"Solo widget page\" row and
+the P16 cells with no duplicate title; both sides' describes whole in
+`testRunsGroupedLevels.spec.ts` and `dashboardChartForms.spec.ts`. A9:
+the ten spec files by file 0 (`designSystemLaw` one skip); the journeys on
+8881 on a clean seed: `nav.e2e.ts` 13 of 13, `dashboards.e2e.ts` 21 of 21,
+the floors 8 of 8; the served page the dist's; TWO MUTANTS red and restored
+(the aria-controls binding dropped: 6; the share text broken: 2); lint 0.
+THE LANE ARCHIVED (its verdict ledgered). OWED for the bundle: the opus UI
+spot check (RUNNING); then the landing. RUNNING: that lane, the
+grouping-control's rebase, the axis-mark spec lane.
