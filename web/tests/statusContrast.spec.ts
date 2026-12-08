@@ -41,7 +41,7 @@
  * the old per-block scan passed both silently.
  */
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   TONE_TOKENS,
@@ -939,3 +939,287 @@ function compositeControlHover(theme: Theme, base: Rgba): Rgba | null {
 function toHex(c: Rgba): string {
   return `#${[c[0], c[1], c[2]].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`
 }
+
+// ── THE LIVE WORDS (fix-live-label-contrast, P1 + P2) ─────────────────────
+//
+// THE RULING (the master's, 2026-12-08): every live WORD reads the accent
+// text pair (--color-intent-primary-text); the DOT keeps the pulse
+// (--tor-live-pulse). Three words painted themselves with the pulse
+// colour, each at --tor-text-xs (normal-size content text: 12 px inside
+// the report's type scope, 13 px at the root) with nothing else carrying
+// the state for a reader who cannot see the dot, none clearing 4.5:1 in
+// the light theme (2.09 / 2.10 / 2.00): the report head's "live now", the run
+// switcher's "live", the test run card's "live" or "uploading". The runs
+// table's live word and the toolbar's live toggle already read the
+// token (the two precedents the ruling stands on).
+//
+// P1, THE MEASURED WALK, reads the RULES, never a list of colours: each
+// word rule's colour token and the surface token of the element the
+// word sits on are read from the site's own file (TorPopover.vue for
+// the switcher's panel), resolved per theme through the gate's
+// resolver, and measured with measurePair (fail-closed: null fails,
+// never a silent pass). So the pin follows a moved surface (red when
+// the new pair is under 4.5:1 or unmeasurable), refuses a literal (a
+// rule carrying no token has nothing to resolve) and reds by
+// MEASUREMENT when the pulse token returns to a rule.
+//
+// P2, THE SOURCE LAW: (a) each of the three rules carries the accent
+// token by name (the `ruleHas` reading of listsScrollTables.spec.ts);
+// (b) corpus-wide, no style block under web/src declares the pulse
+// token as its `color` property (the backgrounds and shadows of the
+// dots and the pulse ring keep it), so a fourth live word cannot arrive
+// on the pulse unnoticed.
+
+const LIVE_PULSE = '--tor-live-pulse'
+const ACCENT_TEXT = '--color-intent-primary-text'
+const AA_TEXT = 4.5
+
+interface LiveWordSite {
+  /** the word, for the report lines */
+  word: string
+  /** the file carrying the word rule, web-relative */
+  file: string
+  /** the word rule's selector */
+  rule: string
+  /** the rule painting the surface the word sits on */
+  surfaceRule: string
+  /** the file carrying the surface rule when it is not the word's own
+   *  (the popover panel is the primitive's: read, never edited) */
+  surfaceIn?: string
+}
+
+const LIVE_WORD_SITES: readonly LiveWordSite[] = [
+  {
+    word: 'the report head\'s "live now"',
+    file: 'src/views/TestRunReportView.vue',
+    rule: '.rp-live',
+    surfaceRule: '.rp-head',
+  },
+  {
+    word: 'the run switcher\'s "live"',
+    file: 'src/components/report/RunSwitcher.vue',
+    rule: '.rs-live',
+    surfaceRule: '.tor-pop',
+    surfaceIn: 'src/components/ui/TorPopover.vue',
+  },
+  {
+    word: 'the test run card\'s "live" or "uploading"',
+    file: 'src/components/TestRunCard.vue',
+    rule: '.livetag',
+    surfaceRule: '.card',
+  },
+]
+
+/** comments blanked to whitespace, every newline kept (a line number read
+ *  on the result still names the file's line; a declaration quoted in a
+ *  comment is never read as one) */
+function blankComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
+}
+
+/** true when a CSS rule `selector { … decl … }` exists in source (the
+ *  `ruleHas` reading of listsScrollTables.spec.ts: the selector may sit
+ *  indented inside @media blocks and may lead a comma group) */
+function ruleHas(source: string, selector: string, decl: string): boolean {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{[^}]*${esc(decl)}`)
+  return re.test(source)
+}
+
+/** the LAST declaration of `prop` in the rule `selector { … }`: a later
+ *  rule of the same selector wins, as in the cascade. null when no rule
+ *  of that selector declares the property. */
+function ruleDecl(source: string, selector: string, prop: string): string | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
+  const declRe = new RegExp(`(?:^|[;\\n])\\s*${esc(prop)}\\s*:\\s*([^;\\n]+)`, 'g')
+  let value: string | null = null
+  for (const rule of blankComments(source).matchAll(ruleRe)) {
+    for (const d of rule[3]!.matchAll(declRe)) value = d[1]!.trim()
+  }
+  return value
+}
+
+/** the one token a declaration names, when it names exactly one:
+ *  `var(--x)`. A literal, a list, or a var() carrying a fallback names
+ *  none (the gate reads tokens, never a page's literal). */
+function soleToken(decl: string | null): string | null {
+  const m = decl && /^var\(\s*(--[a-zA-Z0-9-]+)\s*\)$/.exec(decl)
+  return m ? m[1]! : null
+}
+
+/** the style blocks of one web-relative file, comments blanked, each
+ *  with the line it starts on: the whole sheet for .css, every <style>
+ *  block for .vue (a template or a script never reads as a rule) */
+function styleBlocks(rel: string): { css: string; line: number }[] {
+  const text = readFileSync(join(webDir, rel), 'utf8')
+  if (rel.endsWith('.css')) return [{ css: blankComments(text), line: 1 }]
+  const out: { css: string; line: number }[] = []
+  for (const m of text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
+    out.push({ css: blankComments(m[1]!), line: text.slice(0, m.index).split('\n').length })
+  }
+  return out
+}
+
+/** the style text of one file: its blocks, joined */
+function styleOf(rel: string): string {
+  return styleBlocks(rel)
+    .map((b) => b.css)
+    .join('\n')
+}
+
+// tokens.css (the lattice, the chip aliases, the live pulse) is a sheet
+// the gate's resolver never walked; THIS walk adds its root and theme
+// blocks to the chain, so the tip's red is the MEASURED 2.09 / 2.10 /
+// 2.00 and never an unresolved name. tokens.css loads after brand.css
+// (main.ts), so its blocks lead the chain; a name that resolves nowhere
+// still throws (fail-closed).
+const tokensCss = blankComments(readFileSync(join(webDir, 'src', 'styles', 'tokens.css'), 'utf8'))
+const tokensRoot = declarations(tokensCss, /:root(?!\[)/)
+const tokensLight = declarations(tokensCss, /:root:not\(\[data-theme=['"]?dark['"]?\]\)/)
+const tokensDark = declarations(tokensCss, /:root\[data-theme=['"]?dark['"]?\]/)
+
+function resolveWithTokens(name: string, theme: Theme, seen = new Set<string>()): string {
+  if (seen.has(name)) throw new Error(`circular var: ${name}`)
+  seen.add(name)
+  const chain: (string | undefined)[] =
+    theme === 'light'
+      ? [tokensLight.get(name), tokensRoot.get(name)]
+      : [tokensDark.get(name), tokensRoot.get(name)]
+  const raw = chain.find((v) => v !== undefined)
+  if (raw === undefined) return resolve(name, theme)
+  const ref = raw.match(/^var\((--[a-zA-Z0-9-]+)\)$/)
+  return ref ? resolveWithTokens(ref[1], theme, seen) : raw
+}
+
+/** one word on its surface: the rule's colour token and the surface
+ *  rule's token, resolved per theme, measured. ratio null (with the
+ *  reason in `note`) when a rule carries no token, a name resolves
+ *  nowhere, or the shape is unmeasurable: never a silent pass. */
+function measureLiveWord(
+  site: LiveWordSite,
+  theme: Theme,
+  resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
+): { label: string; ratio: number | null; note: string } {
+  const label = `${theme}: ${site.word} on ${site.surfaceRule} (${site.surfaceIn ?? site.file})`
+  const inkDecl = ruleDecl(styleOf(site.file), site.rule, 'color')
+  const inkToken = soleToken(inkDecl)
+  if (!inkToken) {
+    return { label, ratio: null, note: `the rule ${site.rule} carries no colour token (its color reads: ${inkDecl ?? 'nothing'})` }
+  }
+  const surfaceDecl = ruleDecl(styleOf(site.surfaceIn ?? site.file), site.surfaceRule, 'background')
+  const surfaceToken = soleToken(surfaceDecl)
+  if (!surfaceToken) {
+    return { label, ratio: null, note: `the rule ${site.surfaceRule} paints no surface token (its background reads: ${surfaceDecl ?? 'nothing'})` }
+  }
+  try {
+    const ink = resolveFn(inkToken, theme)
+    const surface = resolveFn(surfaceToken, theme)
+    const ratio = measurePair(ink, surface, resolveFn('--color-bg-canvas', theme))
+    const pair = `${inkToken} (${ink}) on ${surfaceToken} (${surface})`
+    return { label, ratio, note: ratio === null ? `${pair}: an unmeasurable shape` : pair }
+  } catch (e) {
+    return { label, ratio: null, note: `unresolved: ${(e as Error).message}` }
+  }
+}
+
+interface LiveWordReport {
+  /** every pair the walk measured, in walk order, with its ratio */
+  measured: string[]
+  /** the measured pairs under 4.5:1, one line each */
+  below: string[]
+  /** the pairs the walk could not measure: a rule with no token, a name
+   *  that resolves nowhere, an unmeasurable shape */
+  skipped: string[]
+}
+
+/** walk the three live words x both themes through the fail-closed math */
+function liveWordReport(resolveFn: (name: string, theme: Theme) => string = resolveWithTokens): LiveWordReport {
+  const measured: string[] = []
+  const below: string[] = []
+  const skipped: string[] = []
+  for (const theme of ['light', 'dark'] as const) {
+    for (const site of LIVE_WORD_SITES) {
+      const p = measureLiveWord(site, theme, resolveFn)
+      if (p.ratio === null) {
+        skipped.push(`${p.label}: ${p.note}`)
+        continue
+      }
+      const line = `${p.label}: ${p.ratio.toFixed(2)}:1 (${p.note})`
+      measured.push(line)
+      if (p.ratio < AA_TEXT) below.push(line)
+    }
+  }
+  return { measured, below, skipped }
+}
+
+/** every `color:` declaration under web/src that names the pulse token:
+ *  file:line and the declaration, sorted by path (the dots, the pulse
+ *  ring and the switcher trigger's dot read it as background and shadow,
+ *  which this walk never reads) */
+function pulseWordOffenders(): string[] {
+  const offenders: string[] = []
+  const root = join(webDir, 'src')
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((rel) => /\.(vue|css)$/.test(rel))
+    .sort()
+  // the match opens at the boundary character (the declaration above
+  // ends on the line before): the line is read where the property starts
+  const declRe = /(^|[;{}])(\s*)color\s*:\s*([^;{}\n]+)/g
+  for (const rel of files) {
+    for (const { css, line } of styleBlocks(`src/${rel}`)) {
+      for (const m of css.matchAll(declRe)) {
+        if (!m[3]!.includes(LIVE_PULSE)) continue
+        const propAt = m.index! + m[1]!.length + m[2]!.length
+        const at = `web/src/${rel}:${line - 1 + css.slice(0, propAt).split('\n').length}`
+        offenders.push(`${at}: color: ${m[3]!.trim()}`)
+      }
+    }
+  }
+  return offenders
+}
+
+describe('the live words (fix-live-label-contrast): the accent text pair on each word\'s own surface, both themes; the pulse never paints a word', () => {
+  it('P1: the three live words x both themes clear AA, and every pair is MEASURED (six: no rule without a token, no unresolved name, no unmeasurable surface)', () => {
+    const r = liveWordReport()
+    // the report names every pair with its measured ratio, the failing
+    // ones first, then the pairs the walk could not measure
+    expect(
+      r.below,
+      [...r.below, ...r.skipped, ...r.measured.filter((l) => !r.below.includes(l))].join('\n'),
+    ).toEqual([])
+    // THE COUNT ASSERTIONS: nothing skipped, nothing unresolved: six
+    // pairs measured, three words by two themes
+    expect(r.skipped, r.skipped.join('\n')).toEqual([])
+    expect(r.measured).toHaveLength(LIVE_WORD_SITES.length * 2)
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const site of LIVE_WORD_SITES) {
+      it(`P1: ${theme}: ${site.word} on ${site.surfaceRule}'s surface >= 4.5:1 (measured on the rules' own tokens)`, () => {
+        const p = measureLiveWord(site, theme)
+        expect(p.ratio, `${p.label}: ${p.note}`).not.toBeNull()
+        expect(p.ratio!, `${p.label}: ${p.note} measures ${p.ratio!.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT)
+      })
+    }
+  }
+
+  it('P2 (a): each of the three word rules carries the accent text token by name, and the pulse token never', () => {
+    const offenders: string[] = []
+    for (const site of LIVE_WORD_SITES) {
+      const css = styleOf(site.file)
+      if (!ruleHas(css, site.rule, `color: var(${ACCENT_TEXT})`)) {
+        offenders.push(`${site.file}: ${site.rule} does not carry color: var(${ACCENT_TEXT})`)
+      }
+      if (ruleHas(css, site.rule, `color: var(${LIVE_PULSE})`)) {
+        offenders.push(`${site.file}: ${site.rule}: the pulse colour paints the word`)
+      }
+    }
+    expect(offenders, offenders.join('\n')).toEqual([])
+  })
+
+  it('P2 (b): no style block under web/src declares the pulse token as its color property (the dots, the pulse ring and the trigger\'s dot keep it as background and shadow)', () => {
+    const offenders = pulseWordOffenders()
+    expect(offenders, offenders.join('\n')).toEqual([])
+  })
+})

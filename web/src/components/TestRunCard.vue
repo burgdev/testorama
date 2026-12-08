@@ -90,11 +90,14 @@ const emit = defineEmits<{ open: [id: string] }>()
 .card-head > * {
   min-width: 0;
 }
+/* fix-live-label-contrast: the live word reads the accent text pair,
+ * 7.91:1 light and 8.21:1 dark on the card's primary surface; "live"
+ * and "uploading" share the rule, and the dot keeps the pulse */
 .livetag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--tor-live-pulse);
+  color: var(--color-intent-primary-text);
   font-size: var(--tor-text-xs);
   font-weight: 500;
 }

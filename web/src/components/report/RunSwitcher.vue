@@ -705,12 +705,15 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   flex: none;
   font-size: var(--tor-text-xs);
 }
+/* fix-live-label-contrast: the live word reads the accent text pair,
+ * 8.32:1 light and 6.76:1 dark on the popover's overlay surface; the
+ * pulse colour paints the trigger's dot, never the word */
 .rs-live {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--tor-live-pulse);
+  color: var(--color-intent-primary-text);
   font-size: var(--tor-text-xs);
 }
 .rs-title {

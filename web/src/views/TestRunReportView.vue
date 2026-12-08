@@ -5408,11 +5408,17 @@ const durationText = computed(() => {
   gap: var(--tor-space-2);
   margin-bottom: 3px;
 }
+/* fix-live-label-contrast (the master's ruling of 2026-12-08): the live
+ * WORD reads the accent text pair (--color-intent-primary-text), the
+ * runs table's .lifecycle.live precedent; the pulse colour
+ * (--tor-live-pulse) never paints the word. Measured on the head's
+ * raised surface: 8.28:1 light, 7.45:1 dark (the contrast gate's math,
+ * statusContrast.spec.ts); the dot beside the word keeps the pulse */
 .rp-live {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--tor-live-pulse);
+  color: var(--color-intent-primary-text);
   font-weight: 500;
   font-size: var(--tor-text-xs);
 }

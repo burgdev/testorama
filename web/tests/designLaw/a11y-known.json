@@ -11,13 +11,6 @@
   ],
   "key-cases-dark": [],
   "key-board-light": [],
-  "_reported-not-gated": [
-    {
-      "finding": "the runs table's live pill reads --tor-live-pulse green on the light canvas (~2:1) while a testrun is LIVE",
-      "owner": "S5",
-      "why-not-gated": "seed-state dependent \u2014 fires only while a seeded live run is actually running; S5 sweeps it with the live-dot migration (S-L's TorLiveDot + the zones' adoption)"
-    }
-  ],
   "audit-report-compare-light": [
     {
       "id": "button-name",

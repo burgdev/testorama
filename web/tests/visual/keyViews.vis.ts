@@ -27,7 +27,25 @@ async function nightlyRunId(): Promise<string> {
   return run.id
 }
 
-test.describe.serial('the eight key views', () => {
+/** resolve the seeded live-run-44 run id (fix-live-label-contrast, P3):
+ *  the demo seed's live lane, created seconds before the seed ends and
+ *  never finished, so its report prints the sub row's "live now" word.
+ *  A live lane only STAYS live while the seed is fresh (the server's
+ *  heartbeat timeout is 15 minutes): a cell shot on a finished run
+ *  would diff for a reason that is not a render change, so the lookup
+ *  says so instead. */
+async function liveRunId(): Promise<string> {
+  const res = await fetch(`${BASE}/api/v1/projects/demo/testruns?limit=100&show=hidden`)
+  const body = (await res.json()) as { data?: { id: string; externalRef?: string; lifecycle?: string }[] }
+  const run = body.data?.find((r) => r.externalRef === 'live-run-44')
+  if (!run) throw new Error('live-run-44 not found: the visual recipe seeds the journey server')
+  if (run.lifecycle !== 'live') {
+    throw new Error(`live-run-44 is ${run.lifecycle}, not live: the seed is stale (the live lanes time out 15 minutes after the seed); reseed (just journey-clean) before shooting report-live`)
+  }
+  return run.id
+}
+
+test.describe.serial('the nine key views', () => {
   /** one view × both themes: the shared prep, then the shot. The path
    *  resolves INSIDE each test (the seeded ids are fetched there).
    *  MASKS: `page.locator(s)` — NO .first() (S1b fix round, review
@@ -63,6 +81,16 @@ test.describe.serial('the eight key views', () => {
   // report: the header's `started <absTime> (<relTime>)` strip is the
   // run's seeded createdAt — absolute, reseeded per journey
   view('report', async () => `/projects/demo/testruns/${await nightlyRunId()}/report`, 'testrun-report', [
+    '.rp-meta',
+  ])
+  // report-live (fix-live-label-contrast, P3): the report of a LIVE
+  // testrun, whose sub row prints "live now" beside its dot. The word is
+  // the surface under test (the accent text pair); the dot rides the
+  // shared masks (its presence follows SSE state, not the render). The
+  // same absolute stamp as the report cell (the run's seeded createdAt)
+  // is masked; the new-items pill needs no mask (a static seed arrives
+  // nothing).
+  view('report-live', async () => `/projects/demo/testruns/${await liveRunId()}/report`, 'testrun-report', [
     '.rp-meta',
   ])
   // defects: the registry's default sort is Updated, and the seed's ingest
