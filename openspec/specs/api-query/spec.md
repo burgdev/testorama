@@ -851,6 +851,13 @@ answered every testrun before; the saved-filter validation (`ValidateFilter`, st
 project-less) keeps accepting the spelling at save time in this change. The answer SHALL
 be the same on SQLite and Postgres (portable SQL).
 
+The label probe SHALL be evaluated once per statement on each engine. Its subquery SHALL name
+each run once (`SELECT DISTINCT tr.testrun_id`), so the planner sizes its set by runs and not by
+results and the once-proof SHALL hold past the planner's hash estimate: on Postgres every probe
+SHALL stay a hashed SubPlan while the labelled runs in scope fit `hash_mem`; a set sized by
+results crossed that budget at about 150k labelled results and turned every probe into a SubPlan
+rescanned for every run of the list (its count: runs x results).
+
 #### Scenario: The valued compare answers the labels store
 
 - **WHEN** five testruns are filtered by `label.env`: one carries `env=linux` on its
@@ -917,4 +924,16 @@ be the same on SQLite and Postgres (portable SQL).
   list, and the first is submitted again to the saved-filter validation
 - **THEN** the first answers 400 with the refusal named on read while the validation
   accepts it unchanged (static and project-less), and the second answers the labels store
+
+#### Scenario: The probe is sized by runs, not by results
+
+- **WHEN** a project on Postgres carries many more labelled results than runs (about 5,000
+  latest results carrying `env` over a handful of testruns) and its testruns list is filtered by
+  `label.env==linux`, `label.env==''`, `label.env!=linux`, `label.env=in=(linux,'')` or
+  `label.env=out=(linux,'')` with the planner's hash budget held small (`work_mem` of `64kB`)
+- **THEN** every label probe is still evaluated once per statement (the plan shows a hashed
+  SubPlan over the runs and never a plain SubPlan over the results, never a semi join), the
+  answers are the ones the scenarios above rule, and the results and history filters answer
+  the same membership; a subquery naming a run once per result instead shows the plain SubPlan
+  and fails this scenario
 
