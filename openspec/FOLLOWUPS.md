@@ -17735,3 +17735,39 @@ spot check against the landed tree); opus: the LANDED UI and SPEC
 re-confirmation of the grouping-control (the flash record's six checks on
 the landed tree; the master's re-cut block; port 8889). FIVE LANES
 RUNNING, one parked. IN FLIGHT (one): the axis-mark change.
+
+## The axis-mark spec CONFIRMED at the opus tier with three folds, applied (16:35 by the clock, 2026-12-08)
+
+SPEC CONFIRMATION at the opus tier
+(`_work/briefs/spec-confirmation-improve-stacked-bars-axis-mark-opus.md`;
+every engine claim checked against the installed ECharts 6.1.0 and
+zrender 6.1.0 source): APPROVED-WITH-FOLDS. THE MASTER's RULINGS CONFIRMED:
+F1 the ring (zrender draws a bordered box with no fill when the style has
+no `backgroundColor`; the stroke doubles only with a fill: the probe at
+934e77e1 shows it); F2 the carve-out's words; F3 the overlap law for the
+wide tiers; THE OWNER's WORD carried verbatim with the pieces in the ramp.
+THE IMPLEMENTER's RETURNS, RULED: return 3 (`interval: 0` on a marked
+axis) UPHELD (ECharts' 'auto' measures the formatter's output as plain
+text, markup included): FOLD A, the requirement and design 7: a marked
+axis offers every label to it and thins GREEDILY over the drawn rects
+rather than at a uniform stride; the first-and-last tier and every
+unmarked axis unchanged; return 4 (a long prefix clears the mark with its
+part) UPHELD: FOLD B, design 7: \"the mark stays\" holds for a LEADING mark
+only; the mark is never moved to the front to survive (AX3); return 5
+(\"8-01\" and \"9-01\" print \"08-01\" and \"09-01\") UPHELD: FOLD C,
+VERBATIM; return 6 (`fixMinMaxLabelShow` at 100 to 120 px) CONFIRMED, no
+fold. NOTHING THE IMPLEMENTER DID IS OVERRULED; NO FIX ROUND NEEDED. THE
+FOLDS APPLIED at `aa62ff53`: every grep of the record
+met (A1 1; the old \"compact tier nothing\" 0 and 0; A2 1; B1 1; B2 1; the
+old dates 0; the new dates tasks 1, design 2, spec 1); valid strict; the
+design 370 lines (A4). A SLIP OF THE MASTER's, CAUGHT BEFORE ITS COMMIT:
+the first application re-wrapped WHOLE PARAGRAPHS: design 7's five bullets
+merged into running prose and the requirement's first line lost its SHALL
+(the validator red); the three files were reverted and the folds re-cut by
+SPAN (the matched text only, each re-wrapped in its own indent; every
+other line untouched: 28 insertions, 13 deletions). RULE FOR THE MASTER's
+FOLDS: cut by span, never by paragraph: a delta's first line keeps its
+SHALL, and a list's bullets stay bullets; validate before the commit.
+THE REVIEWER ARCHIVED. RUNNING (four): the axis-mark code review (sonnet)
+and UI review (opus); the grouping-control's landed code re-confirmation
+(sonnet) and landed UI and spec re-confirmation (opus).
