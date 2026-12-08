@@ -1410,6 +1410,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               :max-levels="REGISTRY_MAX_LEVELS"
               :compact="groupCompact"
               :quick-chips="false"
+              band
               testid="registry-group"
               @update:model-value="onGroupLevels"
             />
@@ -2360,7 +2361,14 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
   padding-block: calc((44px - var(--tor-control-h)) / 2);
   margin-block: calc((var(--tor-control-h) - 44px) / 2);
 }
-@media (pointer: coarse), (max-width: 640px) {
+/* the snap is the TOUCH TIER's alone (openspec
+ * fix-grouping-control-and-defect-head, F2 / D2): the rule used to read
+ * `(pointer: coarse), (max-width: 640px)`, so at 640px or less on a FINE
+ * pointer the snap container rounded useWheelSideways' own writes back
+ * (100px notches stalled at 115 of 129, 4px trackpad steps never moved) and
+ * every wheel was swallowed. At a fine pointer the strip scrolls FREE at
+ * every width: a wheel step moves it by its own pixels */
+@media (pointer: coarse) {
   .rl-quick {
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
@@ -2379,8 +2387,9 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 }
 /* the control's tokens read the bar's ONE control height here (M3):
  * Sort, Category and Override stand --tor-control-h, so the Group by
- * chip and its add button stand with them — and their .tor-hit bands
- * then reach the 44px coarse floor through the strip's own padding
+ * control stands with them at a fine pointer; at a coarse one the chip
+ * takes the floor and fills the row and the add keeps the line, its
+ * .tor-hit band reaching the 44px floor through the row the chip fills
  * (at the primitive's 24px token height the band would clip at 36).
  * The runs' and dashboards' defaults are untouched: this is the
  * lane's own rule (unify-defects-runs-look, the fix round's floors
@@ -2394,6 +2403,15 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
  * is the finger's target, the inner pick's own band would stop at the
  * chip's box */
 @media (pointer: coarse) {
+  /* the Group by chip takes the floor too (fix-grouping-control-and-defect-head
+   * D1, the owner's look-similar): it stands 44 and fills the row, so the
+   * 44px reach the 6px padding gave the 32px controls is the chip's own
+   * box: the row's padding and its cancelling margin go (the row measures
+   * 44 before and after, never 56) */
+  .rl-quick {
+    padding-block: 0;
+    margin-block: 0;
+  }
   .rl-quick :deep(.tgl-chip) {
     position: relative;
   }
@@ -2416,18 +2434,14 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
     position: absolute;
     inset: calc(50% - 22px);
   }
-  /* R2 (the code pre-review): the chip's pick and remove stand as 44px
-   * boxes at coarse, as the add trigger already does — the band alone
-   * measured 39-42 in the chip's room. The rules ride .tor-hit, so the
-   * mutant that drops it shrinks the boxes and the floors pin reds */
-  .rl-quick :deep(.tgl-pick.tor-hit),
-  .rl-quick :deep(.tgl-x.tor-hit) {
-    min-width: 44px;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
+  /* the chip's pick and remove stand as 44px boxes at coarse BY THE
+   * PRIMITIVE'S OWN RULE now (openspec fix-grouping-control-and-defect-head,
+   * F1: the fix round's R2 lived here as `.rl-quick :deep(...)` and only
+   * the registry got it; the rule moved verbatim into TorGroupLevels'
+   * coarse block). The lane passes `band`: its strip's padding owns the
+   * 44px reach round the 32px control-height line, so the add alone
+   * keeps the lane's height; the chip takes the floor and fills the band,
+   * and the quick row measures 44 as before */
 }
 .rl-quick[data-scroll='start'] {
   /* the EDGE LAW (listsMobile §2.3): 'start' = more sits RIGHT */
@@ -2655,7 +2669,8 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
   padding-block: calc((44px - var(--tor-control-h)) / 2);
   margin-block: calc((var(--tor-control-h) - 44px) / 2);
 }
-@media (pointer: coarse), (max-width: 640px) {
+/* the snap is the touch tier's alone (F2: the quick row's note above) */
+@media (pointer: coarse) {
   .chiprow {
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;

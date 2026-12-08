@@ -1049,4 +1049,34 @@ function isRegistryGroup(groupKey: string): boolean {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
 }
+/* THE ROW KEEPS ITS NAME (openspec fix-grouping-control-and-defect-head,
+ * F7, design 5 / D6): the name was the row's shrinking item (flex: 1,
+ * basis 0) and the note never shrank (flex: none), so at 390 "One flat
+ * list, no groups" took the row and "No grouping" read "N…" (measured: a
+ * 188px row beside the picker's nav column, the note 122, the name 22).
+ * The decorations yield before the name: the name takes its words as its
+ * basis, the note and the key (improve-dashboards-2's R6.2, a registry
+ * path beside the name) shrink first — a weight far above the name's —
+ * and clip with an ellipsis. THE WEIGHT (measured in Chromium 156 at
+ * 390): flex shrink is shared in proportion to weight times basis, so at
+ * 100 the name still lost half a pixel of its 76 and an ellipsis painted
+ * ("No groupi…") while scrollWidth read equal to clientWidth; at 100000
+ * the name's share of the step stays under a layout unit (a 64th of a
+ * pixel) until the decorations are spent, and the flex algorithm's
+ * frozen-minimum redistribution then lets the name shrink as before (a
+ * row narrower than the name alone never overflows). Two rules; the row
+ * height law (--tor-filter-picker-row-h) stays. The record's two shapes
+ * (the description stacked under the name; a single column under 640)
+ * each move a law: the yield is the few lines the gate asks for */
+.tgp-name {
+  flex: 1 1 auto;
+}
+.tgp-type,
+.tgp-key {
+  flex: 0 100000 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 </style>

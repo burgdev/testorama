@@ -265,6 +265,134 @@ test('P6: at 390 on a touch screen every registry control\'s effective hit box i
   await page.context().close()
 })
 
+// ── the registry is the BAND host (openspec fix-grouping-control-and-defect-head,
+// F1, design 1 / D1; design 8's P5): the 44px floor moved into the primitive's
+// own coarse block (the chip's and the add's min-height 44 among it), and the
+// registry passes `band`: its quick row's padding owns the reach round the
+// 32px control-height line, so its chip takes the floor (44, filling the band) and only its add keeps the lane's height.
+// The registry moves nothing: its quick row measures 44 px tall before and
+// after, its chip at 44 filling it, the pick and the x in 44px boxes (the mutant that
+// drops the band rule, or the prop, reads the row 56) ──
+
+/** G1/G2: the buttons' PAINTED box (the border box less its transparent
+ *  block borders: background-clip is the padding box) against the chip's
+ *  INNER box (inside its 1px border): the fill and the seam never leave it */
+async function paintInsideChip(page: Page, btnSel: string, chipSel: string) {
+  return page.evaluate(([b, c]) => {
+    const btn = document.querySelector<HTMLElement>(b)!
+    const chip = document.querySelector<HTMLElement>(c)!
+    const bs = getComputedStyle(btn)
+    const r = btn.getBoundingClientRect()
+    const k = chip.getBoundingClientRect()
+    const cs = getComputedStyle(chip)
+    return {
+      clip: bs.backgroundClip,
+      top: r.top + parseFloat(bs.borderTopWidth),
+      bottom: r.bottom - parseFloat(bs.borderBottomWidth),
+      innerTop: k.top + parseFloat(cs.borderTopWidth),
+      innerBottom: k.bottom - parseFloat(cs.borderBottomWidth),
+    }
+  }, [btnSel, chipSel])
+}
+
+test('F1 (fix-grouping-control-and-defect-head): at 390 on a touch screen the registry\u2019s quick row measures 44 tall with its chip at 44 filling it, flat and under one level; the pick and the x stand 44 by 44', async ({ browser }) => {
+  const page = await phone(browser)
+  await openRegistry(page)
+  const read = () =>
+    page.evaluate(() => {
+      const row = document.querySelector<HTMLElement>('.rl-quick')!
+      const chip = document.querySelector<HTMLElement>('.rl-quick .tgl-chip')
+      const add = document.querySelector<HTMLElement>('[data-testid="registry-group-add"]')!
+      return {
+        row: row.getBoundingClientRect().height,
+        chip: chip?.getBoundingClientRect().height ?? null,
+        add: add.getBoundingClientRect().height,
+        band: document.querySelector('[data-testid="registry-group"]')!.classList.contains('tgl-band'),
+      }
+    })
+  // FLAT: the row 44 (the None chip is no control), the add at the lane's height
+  const flat = await read()
+  expect(Math.round(flat.row), `flat: the quick row measures 44 tall (measured ${flat.row})`).toBe(44)
+  expect(Math.round(flat.add), `flat: the add keeps the lane's control height (measured ${flat.add})`).toBe(32)
+  // under one level: the chip at 44, the row still 44, the pick and the x in 44px boxes
+  await page.getByTestId('registry-group-add').click()
+  await page.locator('[data-testid="registry-group-add-field-status"]').click()
+  await expect(page.locator('[data-testid="registry-group-0"]')).toBeVisible()
+  await page.waitForTimeout(250) // the menu's exit fade
+  const one = await read()
+  expect(Math.round(one.row), `one level: the quick row measures 44 tall (measured ${one.row})`).toBe(44)
+  expect(Math.round(one.chip!), `one level: the chip takes the floor and fills the row's band (measured ${one.chip})`).toBe(44)
+  const pick = await hitBox(page, '[data-testid="registry-group-0"]')
+  const x = await hitBox(page, '[data-testid="registry-group-remove-0"]')
+  expect(pick.w, `the pick stands 44 wide (measured ${pick.w}x${pick.h})`).toBeGreaterThanOrEqual(44)
+  expect(pick.h, `the pick stands 44 tall (measured ${pick.w}x${pick.h})`).toBeGreaterThanOrEqual(44)
+  expect(x.w, `the x stands 44 wide (measured ${x.w}x${x.h})`).toBeGreaterThanOrEqual(44)
+  expect(x.h, `the x stands 44 tall (measured ${x.w}x${x.h})`).toBeGreaterThanOrEqual(44)
+  // G1/G2: the chip fills the band, so the fill and the seam sit inside it (no overhang)
+  for (const [btn, label] of [['[data-testid="registry-group-0"]', 'pick'], ['[data-testid="registry-group-remove-0"]', 'x']] as const) {
+    const p = await paintInsideChip(page, btn, '.rl-quick .tgl-chip')
+    expect(p.clip, `${label}: the fill is clipped to the padding box`).toBe('padding-box')
+    expect(p.top, `${label}: the fill starts inside the chip's border (${p.top} vs ${p.innerTop})`).toBeGreaterThanOrEqual(p.innerTop - 0.5)
+    expect(p.bottom, `${label}: the fill ends inside the chip's border (${p.bottom} vs ${p.innerBottom})`).toBeLessThanOrEqual(p.innerBottom + 0.5)
+  }
+  // the cause, read last (the measure above is the pin): the registry is
+  // the band host
+  expect(one.band, 'the registry passes band: its row gives the 44px band itself').toBe(true)
+  await page.context().close()
+})
+
+// ── H1 (the UI re-confirmation, fix-grouping-control-and-defect-head): the
+// chip fills the strip at a coarse pointer and the strip's padding is gone,
+// so the pick and the x stand 44 tall inside a 44 strip that CLIPS: an
+// outer keyboard ring lost its top and bottom edges. On a band host they
+// carry .tor-ring-inset (law L14: rings inside a scroller go INSET): the
+// ring is the inset box-shadow layer inside the button's own box. Pinned
+// by the ring's box (the outline's reach, or the border box for an inset
+// layer) against the strip's box, after a real key set keyboard modality ──
+for (const theme of ['light', 'dark'] as const) {
+  for (const width of [390, 360, 820]) {
+    test(`H1: at ${width} touch (${theme}) the pick's and the x's keyboard ring is drawn inside the quick strip`, async ({ browser }) => {
+      const page = await phone(browser, width)
+      await page.emulateMedia({ colorScheme: theme })
+      await page.addInitScript((t) => localStorage.setItem('testorama.theme', t), theme)
+      await openRegistry(page)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await page.getByTestId('registry-group-add').click()
+      await page.locator('[data-testid="registry-group-add-field-status"]').click()
+      await expect(page.locator('[data-testid="registry-group-0"]')).toBeVisible()
+      await page.waitForTimeout(250) // the menu's exit fade
+      for (const [id, label] of [['registry-group-0', 'pick'], ['registry-group-remove-0', 'x']] as const) {
+        await page.keyboard.press('Shift') // keyboard modality: the next focus() matches :focus-visible
+        const m = await page.evaluate((tid) => {
+          const el = document.querySelector<HTMLElement>(`[data-testid="${tid}"]`)!
+          el.focus()
+          const strip = el.closest<HTMLElement>('.rl-quick')!
+          const cs = getComputedStyle(el)
+          const r = el.getBoundingClientRect()
+          const k = strip.getBoundingClientRect()
+          const outlined = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0
+          const reach = outlined ? parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset) : 0
+          return {
+            focusVisible: el.matches(':focus-visible'),
+            outlined,
+            inset: /inset/.test(cs.boxShadow),
+            ringTop: r.top - Math.max(reach, 0),
+            ringBottom: r.bottom + Math.max(reach, 0),
+            stripTop: k.top,
+            stripBottom: k.bottom,
+          }
+        }, id)
+        expect(m.focusVisible, `${label}: keyboard focus matches :focus-visible`).toBe(true)
+        expect(m.outlined || m.inset, `${label}: a ring is drawn (an outline or an inset layer)`).toBe(true)
+        expect(m.ringTop, `${label}: the ring's top edge is inside the strip (${m.ringTop} vs ${m.stripTop})`).toBeGreaterThanOrEqual(m.stripTop - 0.5)
+        expect(m.ringBottom, `${label}: the ring's bottom edge is inside the strip (${m.ringBottom} vs ${m.stripBottom})`).toBeLessThanOrEqual(m.stripBottom + 0.5)
+        expect(m.outlined, `${label}: no outer outline (it would clip): the ring is the inset layer`).toBe(false)
+      }
+      await page.context().close()
+    })
+  }
+}
+
 test('P0-1 (the UI review): in selection mode at 390 every row\'s checkbox sits on line 1, over the state icon, and never crosses the title: at zero, one and two selected', async ({ browser }) => {
   const page = await phone(browser)
   await openRegistry(page)

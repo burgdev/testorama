@@ -707,3 +707,142 @@ describe("the replace commit returns the focus to the re-picked chip (the UI pre
     w.unmount()
   })
 })
+
+// ══ fix-grouping-control-and-defect-head, N1 and F3: the focus re-homed, each return armed only on a change ══
+// (asserted by testid and data-level, never chip text: improve-dashboards-2 re-cases the labels)
+
+/** another control on the page: it holds the focus while the control does nothing (the law: no chip takes it from there) */
+function sentinel(): HTMLElement {
+  const s = document.createElement('button')
+  s.type = 'button'
+  s.dataset.testid = 'sentinel'
+  document.body.appendChild(s)
+  return s
+}
+const active = () => document.activeElement as HTMLElement | null
+const activeIs = (testid: string) => active()?.dataset.testid === testid
+/** the watcher's landing: one tick after the levels change */
+const settle = async () => {
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 0))
+}
+
+describe('N1 (fix-grouping-control-and-defect-head): a re-pick of the same level arms no focus return', () => {
+  it('a re-pick of the chip\'s own level emits the grammar held and arms nothing: a sentinel keeps the focus across a levels change the control did not write (a Back navigation)', async () => {
+    const w = await mountLevels('verdict,lifecycle')
+    await w.find('[data-testid="gl-0"]').trigger('click')
+    await flushPromises()
+    // the chip's own level: a used dimension moved to its own slot
+    q('[data-testid="gl-0-field-verdict"]').click()
+    await flushPromises()
+    expect(emitted(w), 'the grammar is emitted, held').toBe('verdict,lifecycle')
+    await w.setProps({ modelValue: 'verdict,lifecycle' }) // the host writes the same back
+    // the picker's own return lands first (the layer stack's 120ms exit,
+    // then its opener clause): the sentinel takes the focus AFTER it
+    await new Promise((r) => setTimeout(r, 200))
+    const s = sentinel()
+    s.focus()
+    expect(active(), 'the sentinel holds the focus').toBe(s)
+    // the host changes the grouping WITHOUT the control (a Back navigation):
+    // the levels change, and no armed index is waiting to pull the focus
+    await w.setProps({ modelValue: 'external_ref,lifecycle' })
+    await settle()
+    expect(active(), 'the focus stays on the other control: no chip and no add button took it').toBe(s)
+    s.remove()
+    w.unmount()
+  })
+
+  it('a re-pick that CHANGES the levels still returns the focus to the re-picked chip\'s pick button', async () => {
+    const w = await mountLevels('verdict,lifecycle')
+    await w.find('[data-testid="gl-0"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-0-field-external_ref"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('external_ref,lifecycle')
+    await w.setProps({ modelValue: 'external_ref,lifecycle' })
+    await settle()
+    expect(activeIs('gl-0'), 'the re-picked chip\'s pick button takes the focus').toBe(true)
+    expect(active()?.dataset.level).toBe('external_ref')
+    w.unmount()
+  })
+})
+
+describe('F3 (fix-grouping-control-and-defect-head): the remove button returns the focus (D3)', () => {
+  it('the x on chip 0, at verdict › lifecycle: the focus lands on the chip now at level 1 (by data-level); at one level, on the add-level button; never on the body', async () => {
+    const w = await mountLevels('verdict,lifecycle')
+    const x = w.find('[data-testid="gl-remove-0"]')
+    ;(x.element as HTMLElement).focus()
+    await x.trigger('click')
+    expect(emitted(w), 'the level leaves').toBe('lifecycle')
+    await w.setProps({ modelValue: 'lifecycle' })
+    await settle()
+    const landed = active()
+    expect(landed?.dataset.testid, 'the chip NOW AT the removed slot takes the focus').toBe('gl-0')
+    expect(landed?.dataset.level, 'the chip that slid into the slot').toBe('lifecycle')
+    expect(document.body, 'never the body').not.toBe(landed)
+    w.unmount()
+    document.body.innerHTML = ''
+    // at ONE level the x leaves None: the add-level button is the home
+    const one = await mountLevels('lifecycle')
+    const x1 = one.find('[data-testid="gl-remove-0"]')
+    ;(x1.element as HTMLElement).focus()
+    await x1.trigger('click')
+    expect(emitted(one)).toBe('')
+    await one.setProps({ modelValue: '' })
+    await settle()
+    expect(activeIs('gl-add'), 'at None the add-level button takes the focus').toBe(true)
+    expect(document.body, 'never the body at None').not.toBe(active())
+    one.unmount()
+  })
+})
+
+describe('F3 (fix-grouping-control-and-defect-head): an add at a host\'s ceiling returns the focus (D4)', () => {
+  const groups = [
+    { key: 'testruns', label: 'Test run', fields: [
+      { key: 'status', name: 'Status', kind: 'enum' },
+      { key: 'category', name: 'Category', kind: 'enum' },
+    ] },
+  ]
+
+  it('a host vocabulary at its ceiling (groups, maxLevels 1): the add\'s pick lands the focus on the new chip\'s pick (gl-0), the add button being gone; never on the body', async () => {
+    const w = await mountLevels('', { groups, quickChips: false, testid: 'gl', maxLevels: 1 })
+    await w.find('[data-testid="gl-add"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-add-field-category"]').click()
+    await flushPromises()
+    expect(emitted(w), 'the add emits the new grammar').toBe('category')
+    await w.setProps({ modelValue: 'category' })
+    await settle()
+    expect(document.querySelector('[data-testid="gl-add"]'), 'at the ceiling the add button is unmounted').toBeNull()
+    expect(activeIs('gl-0'), 'the NEW chip\'s pick button takes the focus').toBe(true)
+    expect(active()?.dataset.level).toBe('category')
+    expect(document.body, 'never the body').not.toBe(active())
+    // the layer stack's own return (120ms exit, then its opener clause)
+    // finds a dead node and never overrides the landing
+    await new Promise((r) => setTimeout(r, 200))
+    expect(activeIs('gl-0'), 'the landing holds past the picker\'s exit').toBe(true)
+    w.unmount()
+  })
+
+  it('the registry\'s third level alike: under a three-level host vocabulary the add that reaches the ceiling lands the focus on the third chip', async () => {
+    const three = [
+      { key: 'defect-status', label: 'Defect', fields: [
+        { key: 'status', name: 'Status', kind: 'enum' },
+        { key: 'category', name: 'Category', kind: 'enum' },
+        { key: 'case', name: 'Test case', kind: 'enum' },
+      ] },
+    ]
+    const w = await mountLevels('status,category', { groups: three, quickChips: false, testid: 'gl', maxLevels: 3 })
+    await w.find('[data-testid="gl-add"]').trigger('click')
+    await flushPromises()
+    q('[data-testid="gl-add-field-case"]').click()
+    await flushPromises()
+    expect(emitted(w)).toBe('status,category,case')
+    await w.setProps({ modelValue: 'status,category,case' })
+    await settle()
+    expect(document.querySelector('[data-testid="gl-add"]'), 'at three the add button is unmounted').toBeNull()
+    expect(activeIs('gl-2'), 'the third chip\'s pick button takes the focus').toBe(true)
+    expect(active()?.dataset.level).toBe('case')
+    w.unmount()
+  })
+})

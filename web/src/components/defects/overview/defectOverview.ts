@@ -108,6 +108,26 @@ export function runFrequency(
     .reverse()
 }
 
+/** ONE HEAD LAW (openspec fix-grouping-control-and-defect-head, design 4 /
+ *  D5; the master's ruling: "one law for both (the Overview head's wording
+ *  and count; the lead-in reads from it)"): the timeline strip's meaning in
+ *  words, over the WHOLE feed — "Last N runs, H with this defect". N is
+ *  the feed's runs, H the runs whose `occurrences` carry this defect (the
+ *  two numbers the Overview head and the Test runs badge read: a retried
+ *  run counts by its occurrences, never by the dot's hue), a nopass tick
+ *  (a linked case failed without matching the defect) counting in N and
+ *  never in H; the singular "run" at N of 1. At H of 0 the house's honest
+ *  figure reads, "0" (the badge's own): no "none" branch. Both readers call
+ *  this one function — the Overview tab's strip head and the detail
+ *  header's lead-in fact — so two laws never sit on one feed again (the
+ *  header counted its ten dots where the Overview counted its thirty
+ *  ticks). Pure derivation only. */
+export function timelineHead(ticks: readonly DefectTimelineTick[]): string {
+  const n = ticks.length
+  const hits = ticks.filter((t) => t.occurrences > 0).length
+  return `Last ${n} run${n === 1 ? '' : 's'}, ${hits} with this defect`
+}
+
 /** the row sparkline's bar heights: occurrence counts oldest → newest
  *  (the endpoint returns newest first; the strip reads left → right in
  *  time, like every other timeline in the product) */

@@ -168,7 +168,15 @@ adds files and edits no shared one.
   at most three, from 1024 up). A chip's picker is `TorGroupByPicker`
   in `mode="replace"` (dimensions only); the `+` is `mode="add"` (the
   gallery, Recent and the star). Alt+Left/Right reorders the focused
-  chip; no drag. The pick, remove and add buttons wear `.tor-hit`. THE
+  chip; no drag. The pick, remove and add buttons wear `.tor-hit`, and
+  under a coarse pointer stand in boxes of at least 44 by 44 by the
+  primitive's own rule (never a host's copy); the chip's box takes the
+  floor with them (44 tall: nothing a chip contains paints outside it)
+  wherever the host's row gives no band of its own, and a host whose row
+  already gives a 44px band round a control-height line passes `band`
+  (the registry's strip): there the chip takes the floor too, filling
+  the row's band, and only the add keeps the host's height
+  (fix-grouping-control-and-defect-head, F1). THE
   HOST VOCABULARY (unify-defects-runs-look, design 5, Q2): a surface
   whose dimensions are not run dimensions passes `groups` (its own
   vocabulary) and `maxLevels` (its ceiling) — the control then reads no
@@ -341,8 +349,8 @@ section for the living FLIP / expand / reveal demos.
   technique, visual geometry unchanged. Where the pseudo cannot widen
   a control (it is as wide as the control), a trigger narrower than 44
   stands 44 WIDE on a coarse pointer with its height kept: the
-  toolbar's ⋯ trigger, the sheet's close, the grouping add trigger and
-  Test runs' refresh (unify-defects-runs-anatomy's fix round). Since fix-a11y-floors-and-popovers that is every icon-only square trigger's rule (no visible text: its hit area stands 44 wide as well as 44 tall); a text control keeps its own width. Every
+  toolbar's ⋯ trigger, the sheet's close and Test runs' refresh
+  (unify-defects-runs-anatomy's fix round). Since fix-a11y-floors-and-popovers that is every icon-only square trigger's rule (no visible text: its hit area stands 44 wide as well as 44 tall); a text control keeps its own width. A control that holds a row's line with controls of its own inside it (the grouping chip) opts into the BOX floor under its own coarse rule instead (`min-height: 44px`; `base.css` leaves a roomy control's box to its own coarse rule): its painted box takes the floor because nothing it contains may paint outside it (fix-grouping-control-and-defect-head, F1). Every
   hover affordance has a tap and a keyboard equivalent.
 - Landmarks of one role carry distinct names (the shell's trail reads
   "Breadcrumb", the defect detail's location row "Defect location");

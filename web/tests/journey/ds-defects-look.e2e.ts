@@ -24,6 +24,18 @@
  *      property, a fade only while the strip can scroll, the wheel
  *      sideways on a fine pointer (released at the end, a horizontal
  *      wheel never touched).
+ *
+ *  F2 (openspec fix-grouping-control-and-defect-head, design 2 / D2; design
+ *  8's P6, two contexts): (a) at 640 and 390 on a FINE pointer the strips
+ *      scroll free (no snap: both strips' computed scroll-snap-type reads
+ *      none), a 100px notch and a 4px trackpad step move the quick strip by
+ *      their own pixels to its end, where the wheel moves the lane's
+ *      scroller or the container under the pointer; (b) at 390 on a COARSE
+ *      pointer with a mouse wheel, a step the snap rounds back moves the
+ *      container under the pointer: never nothing, never swallowed. The
+ *      legs open on a strip that overflows (`?group_by=` widens the Group
+ *      by control where the flat row fits at 640; a grouping without
+ *      Status keeps the status strip in the page).
  *  P8  the tree at ?group_by=status,category: levels nest, no Unknown.
  *
  * The seed ships suggestions: the grouping `?group_by=category` renders
@@ -452,5 +464,171 @@ test('P8: at 1440 ?group_by=status,category nests the tree with levels and no Un
   expect(tree.levels, 'a level-2 group renders (the nesting)').toContain('2')
   expect(tree.unknown, 'no synthesized Unknown group (the parity law)').toBe(false)
   expect(tree.count, 'the count line reads the level-1 groups').toMatch(/in \d+ groups?/)
+  await context.close()
+})
+
+
+// ── F2 (openspec fix-grouping-control-and-defect-head, design 2 / D2; design 8's P6): the wheel ──
+
+/** the scroll state round a strip: its own left and max, the lane's
+ *  scroller, the scroll container under the pointer (the strip's first
+ *  scrollable ancestor), the window, and the strip's computed snap */
+async function wheelState(page: Page, sel: string) {
+  return page.evaluate((s) => {
+    const el = document.querySelector<HTMLElement>(s)!
+    const lane = document.querySelector<HTMLElement>('.lane-scroll')
+    let n: HTMLElement | null = el.parentElement
+    let cont: HTMLElement | null = null
+    while (n) {
+      const cs = getComputedStyle(n)
+      if (n.scrollHeight - n.clientHeight > 2 && /(auto|scroll)/.test(cs.overflowY)) {
+        cont = n
+        break
+      }
+      n = n.parentElement
+    }
+    return {
+      left: el.scrollLeft,
+      max: el.scrollWidth - el.clientWidth,
+      lane: lane ? lane.scrollTop : null,
+      cont: cont ? cont.scrollTop : null,
+      contMax: cont ? cont.scrollHeight - cont.clientHeight : null,
+      y: window.scrollY,
+      snap: getComputedStyle(el).scrollSnapType,
+    }
+  }, sel)
+}
+type WheelState = Awaited<ReturnType<typeof wheelState>>
+/** the strip moved by `px` (within a pixel: a fractional seat) */
+const movedBy = (a: WheelState, b: WheelState, px: number) => Math.abs(b.left - a.left - px) <= 1
+/** something under the pointer moved on: the lane's scroller or the scroll container (whichever owns the scroll at this width) */
+const movedOn = (a: WheelState, b: WheelState) =>
+  (a.lane !== null && b.lane! > a.lane) || (a.cont !== null && b.cont! > a.cont)
+/** the strip's centre, where the pointer sits */
+const centre = (page: Page, sel: string) =>
+  page.evaluate((s) => {
+    const r = document.querySelector<HTMLElement>(s)!.getBoundingClientRect()
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  }, sel)
+
+for (const [name, width, height] of [
+  ['640', 640, 900],
+  ['390', 390, 844],
+] as const) {
+  test(`F2 (a): at ${name} on a FINE pointer the strips scroll free (no snap): a 100px notch and a 4px step move the quick strip by their own pixels to its end, where the wheel moves the lane's scroller or the container under the pointer`, async ({ browser }) => {
+    const context = await browser.newContext({
+      baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+      viewport: { width, height },
+      reducedMotion: 'reduce',
+    }) // a fine pointer: no touch
+    const page = await context.newPage()
+    // `?group_by=` widens the Group by control (the flat quick row fits
+    // at 640); a grouping without Status keeps the status strip in the page
+    await open(page, '?group_by=category,case')
+    // BOTH strips read no snap at the fine tier (the mutant: either snap
+    // rule's media back to `(pointer: coarse), (max-width: 640px)` reads
+    // `x` here, and the 4px step reads 0)
+    for (const sel of ['.rl-quick', '.chiprow']) {
+      const snap = await page.evaluate((s) => getComputedStyle(document.querySelector<HTMLElement>(s)!).scrollSnapType, sel)
+      expect(snap, `${name}: ${sel} carries no snap at a fine pointer`).toBe('none')
+    }
+    // the leg opens on a strip that overflows
+    const start = await wheelState(page, '.rl-quick')
+    expect(start.max, `${name}: the quick strip overflows (the widened Group by control)`).toBeGreaterThan(1)
+    // a 100px notch: the strip moves by exactly its own pixels, the page
+    // and the container under the pointer hold
+    await page.mouse.move((await centre(page, '.rl-quick')).x, (await centre(page, '.rl-quick')).y)
+    await page.mouse.wheel(0, 100)
+    await page.waitForTimeout(80)
+    const notched = await wheelState(page, '.rl-quick')
+    expect(movedBy(start, notched, 100), `${name}: a 100px notch moves the strip by its own pixels (${start.left} → ${notched.left})`).toBe(true)
+    expect(notched.y, `${name}: the window holds while the strip scrolls`).toBe(start.y)
+    expect(notched.cont, `${name}: the container under the pointer holds while the strip scrolls`).toBe(start.cont)
+    // a 4px trackpad step: 4px, never rounded back (the snap is not here)
+    await page.mouse.wheel(0, 4)
+    await page.waitForTimeout(80)
+    const stepped = await wheelState(page, '.rl-quick')
+    expect(movedBy(notched, stepped, 4), `${name}: a 4px step moves the strip by 4px (${notched.left} → ${stepped.left})`).toBe(true)
+    // a 1px step (F2's read-back, C1): the strip takes it and the container
+    // holds (the mutant, the tolerance back at 1px: it moves with the strip)
+    await page.mouse.wheel(0, 1)
+    await page.waitForTimeout(80)
+    const one = await wheelState(page, '.rl-quick')
+    expect(one.left, `${name}: a 1px step moves the strip (${stepped.left} → ${one.left})`).toBeGreaterThan(stepped.left)
+    expect(movedOn(stepped, one), `${name}: the 1px step moves the strip alone, never the lane's scroller or the container with it`).toBe(false)
+    expect(one.y, `${name}: the window holds under a 1px step`).toBe(stepped.y)
+    // to the end by notches then steps: the strip stops at its max
+    let at = one
+    for (let i = 0; i < 40 && at.left < at.max - 1; i++) {
+      const px = at.max - at.left >= 100 ? 100 : 4
+      await page.mouse.wheel(0, px)
+      await page.waitForTimeout(40)
+      const next = await wheelState(page, '.rl-quick')
+      if (next.left < at.max - 1) expect(movedBy(at, next, px), `${name}: the wheel keeps its own pixels (${at.left} → ${next.left})`).toBe(true)
+      at = next
+    }
+    expect(at.left, `${name}: the strip reached its end`).toBeGreaterThanOrEqual(at.max - 1)
+    // AT THE END: the next wheel moves the lane's scroller or the container
+    // under the pointer (whichever owns the scroll at this width), and the
+    // strip holds; nothing under the pointer can sit still
+    expect(at.lane !== null || at.cont !== null, `${name}: something under the pointer can scroll`).toBe(true)
+    await page.mouse.wheel(0, 100)
+    await page.waitForTimeout(150)
+    const released = await wheelState(page, '.rl-quick')
+    expect(released.left, `${name}: at its end the strip holds (never over-scrolls)`).toBe(at.left)
+    expect(movedOn(at, released), `${name}: the released wheel moves the lane's scroller or the container under the pointer (lane ${at.lane} → ${released.lane}, container ${at.cont} → ${released.cont})`).toBe(true)
+    expect(released.y, `${name}: the window never moves`).toBe(at.y)
+    await context.close()
+  })
+}
+
+test('F2 (b): at 390 on a COARSE pointer a mouse wheel over the snap strip never traps: a step the snap rounds back moves the container under the pointer, a notch the strip takes', async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  })
+  const page = await context.newPage()
+  await open(page) // flat: the quick strip overflows at 390
+  const start = await wheelState(page, '.rl-quick')
+  expect(start.snap, 'at a coarse pointer the snap is the touch tier\'s own').toContain('x')
+  expect(start.max, 'the quick strip overflows').toBeGreaterThan(1)
+  expect(start.cont !== null || start.lane !== null, 'something under the pointer can scroll').toBe(true)
+  // every wheel is a wheel OVER THE STRIP (the pointer re-centred as the
+  // page moves under it): the hard case
+  const wheel = async (px: number) => {
+    const c = await centre(page, '.rl-quick')
+    await page.mouse.move(c.x, c.y)
+    const before = await wheelState(page, '.rl-quick')
+    await page.mouse.wheel(0, px)
+    await page.waitForTimeout(120)
+    const after = await wheelState(page, '.rl-quick')
+    return { before, after }
+  }
+  // a 4px step at the strip's START: the snap rounds the write back — the
+  // strip holds, and the wheel moves the container under the pointer (the
+  // mutant, the landed shape: nothing moves)
+  const step1 = await wheel(4)
+  expect(step1.after.left, 'the snap rounded the step back').toBeLessThanOrEqual(1)
+  expect(movedOn(step1.before, step1.after), `never nothing: the step moved what sits under the pointer (lane ${step1.before.lane} → ${step1.after.lane}, container ${step1.before.cont} → ${step1.after.cont})`).toBe(true)
+  const step2 = await wheel(4)
+  expect(step2.after.left).toBeLessThanOrEqual(1)
+  expect(movedOn(step2.before, step2.after), 'the second step alike').toBe(true)
+  // a notch: the strip takes it (the snap carries it to its end) and the
+  // container holds — the strip is not bypassed while it has room
+  const notch = await wheel(100)
+  expect(notch.after.left, 'the notch moved the strip').toBeGreaterThan(1)
+  expect(notch.after.left, 'never past its end').toBeLessThanOrEqual(notch.after.max)
+  expect(movedOn(notch.before, notch.after), 'the container holds while the strip takes the wheel').toBe(false)
+  // AT THE END: a step and a notch move the container under the pointer
+  const endStep = await wheel(4)
+  expect(endStep.after.left, 'at its end the strip holds').toBe(notch.after.left)
+  expect(movedOn(endStep.before, endStep.after), 'the step at the end moves what sits under the pointer').toBe(true)
+  const endNotch = await wheel(100)
+  expect(endNotch.after.left).toBe(notch.after.left)
+  expect(movedOn(endNotch.before, endNotch.after), 'the notch at the end moves what sits under the pointer').toBe(true)
+  expect(endNotch.after.y, 'the window never moves (the shell\'s own container scrolls)').toBe(start.y)
   await context.close()
 })

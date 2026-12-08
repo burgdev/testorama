@@ -66,3 +66,27 @@ test('P13 (zone R): at 390 on a touch screen the live pill, the refresh and the 
   expect(small, 'header controls whose effective hit box is under 44 by 44').toEqual([])
   await page.context().close()
 })
+
+// ── the 44px floor on the Group by control (openspec fix-grouping-control-and-defect-head,
+// F1; design 8's P5, Test runs): under one level the chip's pick and remove
+// boxes measure 44 by 44 and the chip's own box stands 44 tall. Before the
+// fix-forward the x stood 20 wide (its band with it) and the chip 24: the
+// floor lived in the registry's scoped style alone. The primitive's own
+// coarse block reaches this host with no edit of its own ──
+test('F1 (fix-grouping-control-and-defect-head): at 390 on a touch screen, under one level, the Group by chip\u2019s pick and remove measure 44 by 44 and the chip stands 44 tall', async ({ browser }) => {
+  const page = await phone(browser)
+  await page.goto('/projects/demo/testruns?group_by=verdict')
+  await appReady(page)
+  await expect(page.getByTestId('group-by-0')).toBeVisible()
+  const pick = await hitBox(page, '[data-testid="group-by-0"]')
+  const x = await hitBox(page, '[data-testid="group-by-remove-0"]')
+  expect(pick.w, `the pick stands 44 wide (measured ${pick.w}x${pick.h})`).toBeGreaterThanOrEqual(44)
+  expect(pick.h, `the pick stands 44 tall (measured ${pick.w}x${pick.h})`).toBeGreaterThanOrEqual(44)
+  expect(x.w, `the remove stands 44 wide (measured ${x.w}x${x.h})`).toBeGreaterThanOrEqual(44)
+  expect(x.h, `the remove stands 44 tall (measured ${x.w}x${x.h})`).toBeGreaterThanOrEqual(44)
+  // the chip's PAINTED box takes the floor with them (the quick row gives
+  // no band of its own: nothing a chip contains paints outside it)
+  const chip = await page.getByTestId('group-by-chip-0').evaluate((el) => el.getBoundingClientRect().height)
+  expect(chip, `the chip's box stands 44 tall (measured ${chip})`).toBeGreaterThanOrEqual(44)
+  await page.context().close()
+})

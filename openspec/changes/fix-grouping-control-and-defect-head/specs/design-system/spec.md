@@ -40,17 +40,30 @@ keyboard ring drawn inside the strip that clips (law L14). The URL state
 SHALL stay `?group_by=` with the levels comma-joined in order, or the
 surface's own law where it has one. At zero levels the control SHALL
 read "Group by: None" in the anatomy's copy law, its accessible name
-alike. A surface whose dimensions are not run dimensions SHALL pass
-them as the primitive's `groups` (a `PickerGroup[]`) and MAY pass its
-ceiling as `maxLevels` (openspec unify-defects-runs-look, Q2, RULED by the owner's word of 2026-12-07); on a host vocabulary the control SHALL read no run
-registry: its pickers SHALL list the host's dimensions and "No grouping"
-alone (no Favorites, Recent or Templates), the add button SHALL render
-only under the ceiling, no grouping preset SHALL be fetched and no
-Recent value SHALL be written. Under `compact` on a host vocabulary
-the control SHALL keep its None chip and drop the add button's word
-alone (the Defects pane at 360px reads "Group by: None" with its add
-glyph at zero levels); Test runs' and the dashboards' compact form is
-unchanged (openspec unify-defects-runs-look).
+alike. A DIMENSION'S NAME SHALL BE SENTENCE CASE everywhere it renders (the
+chip, the picker's row, the "grouped by" mark, the table's level
+column): the built-in run dimensions read "Verdict", "Lifecycle" and
+"Run ref"; a registry's display name stays its own. A picker row SHALL
+print the name once, then its key in mono only for a registry field (a
+property path a viewer may type), then its kind; a built-in's row SHALL
+NOT print its key. A surface whose dimensions are not run dimensions
+SHALL pass them as the primitive's `groups` (a `PickerGroup[]`) and MAY
+pass its ceiling as `maxLevels` (openspec unify-defects-runs-look, Q2,
+RULED by the owner's word of 2026-12-07); on a host vocabulary the
+control SHALL read no run registry: its pickers SHALL list the host's
+dimensions and "No grouping" alone (no Favorites, Recent or Templates),
+the add button SHALL render only under the ceiling, no grouping preset
+SHALL be fetched and no Recent value SHALL be written. Under `compact`
+on a host vocabulary the control SHALL keep its None chip and drop the
+add button's word alone (the Defects pane at 360px reads "Group by:
+None" with its add glyph at zero levels); Test runs' and the dashboards'
+compact form is unchanged (openspec unify-defects-runs-look). The picker
+SHALL open under its trigger (`bottom-start`: its start edge at the
+trigger's), flipping at the viewport's edge — at a right-hand trigger
+and a viewport too narrow for the panel, the panel SHALL shift left
+until its right edge sits inside the viewport with an 8px gutter (the
+flipped twin's geometry; every row reads whole) — never over the side
+navigation.
 A chip's re-pick SHALL return the focus to the re-picked chip's pick
 button once the levels change (after its "No grouping" row removes the
 level, to the chip before it or else the add-level button). The remove
@@ -150,6 +163,18 @@ it fires.
 
 - **THEN** it reads "Group by: None" with its add glyph and no add
   word, and at one level the level's chip with its remove button
+
+#### Scenario: A dimension reads its name
+- **WHEN** the grouping is `verdict` on the Test runs list and the viewer opens a chip's picker
+- **THEN** the chip reads "Verdict", the picker's Verdict row prints its name and its kind and no key, the Run ref row prints "Run ref" with no key, and a registry row prints its name beside its mono key
+
+#### Scenario: The picker opens under its trigger
+- **WHEN** the viewer opens the add-level picker from the quick row at 1440px
+- **THEN** the panel's left edge sits at the trigger's left edge (or its flipped twin at the viewport's right edge), and the side navigation is not covered
+
+#### Scenario: The panel stays inside a narrow viewport
+- **WHEN** a 390px viewport opens the picker from a right-hand trigger (the Test runs list's chips or the board bar)
+- **THEN** the panel's box lies wholly inside the viewport, its right edge at most 8px from the viewport's edge, and every row reads whole
 
 #### Scenario: A re-pick of the same level arms no focus return
 

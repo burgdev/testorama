@@ -297,6 +297,25 @@ describe('M3: one feed, one story — the counts agree', () => {
     hit.unmount()
   })
 
+  it('F4 (fix-grouping-control-and-defect-head): one law for both — the detail header\u2019s lead-in equals the Overview head\u2019s words on one feed, past ten runs too', async () => {
+    // the header's lead-in fact and the Overview strip's head read the
+    // same sentence off the same feed: the master's ruling (one law for
+    // both). THIRTY runs: the old lead-in counted its ten dots against the
+    // Overview's thirty ticks — the pin bites at the width where they split
+    const feed = timeline(Array.from({ length: 30 }, (_, i) => ({ occurrences: i % 3 === 0 ? 1 : 0, evidence: i % 3 !== 0 })))
+    const w = await mountDetail(feed)
+    const head = w.find('[data-testid="overview-timeline"] .tor-section-title').text()
+    expect(head).toBe('Last 30 runs, 10 with this defect')
+    const lead = w.find('.dhead-info[data-testid="tor-meta"]').text()
+    expect(lead, 'the header\u2019s lead-in carries the Overview head\u2019s sentence').toContain(head)
+    expect(lead).not.toContain('Last 10 runs')
+    w.unmount()
+    // the served fixture alike (four runs, two carrying the defect)
+    const w4 = await mountDetail()
+    expect(w4.find('.dhead-info[data-testid="tor-meta"]').text()).toContain(w4.find('[data-testid="overview-timeline"] .tor-section-title').text())
+    w4.unmount()
+  })
+
   it('source gate: the head owns both numbers (no Counter beside them)', () => {
     // a third number on the head re-opened the 11-vs-2 disagreement
     const testid = OverviewTabRaw.indexOf('data-testid="overview-timeline"')

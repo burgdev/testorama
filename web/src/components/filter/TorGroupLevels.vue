@@ -62,6 +62,19 @@
  * its None chip and drops the add button's word alone ("Group by: [None]
  * [+]": the value stays visible in a narrow pane). No caller's default
  * moves: with `groups` absent the control is what it was.
+ *
+ * THE 44px FLOOR (openspec fix-grouping-control-and-defect-head, design
+ * 1; the fix-forward of unify-defects-runs-look): under a coarse pointer
+ * the pick, the x and the add stand in boxes of at least 44 by 44, and
+ * the chip's own box takes the floor with them, BY THIS PRIMITIVE'S OWN
+ * RULE on every host (never a host's copy: the fix round's R2 lived in
+ * the registry's scoped style and only the registry got it). The floor
+ * is the BOX where a host's row gives no band of its own (Cases, Test
+ * runs, the dashboards: their chip and add stood 24). A host whose row
+ * already gives a 44px band round a control-height line (the registry's
+ * strip) passes `band`: there the chip takes the floor too, filling the
+ * row's band (the owner's look-similar), and only the add keeps the
+ * host's height (its .tor-hit band gives the 44 by 44 reach).
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { loadFieldRegistries, type FieldRegistries, type FilterContext, type PickerGroup } from '@/lib/filterContexts'
@@ -100,6 +113,11 @@ const props = withDefaults(
     groups?: PickerGroup[]
     /** the surface's ceiling (default MAX_GROUP_LEVELS) */
     maxLevels?: number
+    /** the host's row already gives the 44px coarse band round a
+     *  control-height line (the registry's strip): under a coarse pointer
+     *  the chip takes the floor too (it fills the band) and only the add
+     *  keeps the host's height (off: every box takes it, the floor's law) */
+    band?: boolean
   }>(),
   {
     context: 'testruns',
@@ -110,6 +128,7 @@ const props = withDefaults(
     quickChips: true,
     groups: undefined,
     maxLevels: MAX_GROUP_LEVELS,
+    band: false,
   },
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -133,9 +152,18 @@ const levels = computed<string[]>(() => parseLevels(props.modelValue))
 const atMax = computed(() => levels.value.length >= props.maxLevels)
 const dimName = (key: string): string => dimLabel(dims.value, key)
 
-function write(next: string[]) {
+/** the write answers whether its grammar CHANGES the levels (openspec
+ *  fix-grouping-control-and-defect-head, N1: `serializeLevels(next)`
+ *  against the levels as they stand) — a re-pick that leaves them alone
+ *  (a used dimension moved to its own slot, a level re-picked as itself)
+ *  emits the grammar held and answers false; its clear on entry stays
+ *  (a pending index from a write the host refused dies at the next write) */
+function write(next: string[]): boolean {
   refocusIdx = null // a pending index from a write the host refused dies at the next write
-  emit('update:modelValue', serializeLevels(next))
+  const value = serializeLevels(next)
+  const changed = value !== serializeLevels(levels.value)
+  emit('update:modelValue', value)
+  return changed
 }
 
 /** a chip's picker: a dimension takes this level — the count NEVER
@@ -157,10 +185,16 @@ function write(next: string[]) {
  *  chip when a removal shrank the list, the add button at None. The
  *  focus lands AFTER the levels change (the move's own pattern below):
  *  a route-driven host (Cases: `?view=tree`) re-renders a tick LATER
- *  than the emit, and at its ceiling its add button mounts only then. */
+ *  than the emit, and at its ceiling its add button mounts only then.
+ *
+ * THE ARMING LAW (N1, openspec fix-grouping-control-and-defect-head): each
+ *  return is ARMED only by a write that changes the levels and DISARMED
+ *  once it fires. An unchanged re-pick never fires the `levels` watch, so
+ *  an index armed by it would wait for a change the control did not
+ *  write (a Back navigation) and pull the focus to a chip. */
 let refocusIdx: number | null = null
-function refocusChip(i: number) {
-  refocusIdx = i
+function refocusChip(i: number, changed: boolean) {
+  if (changed) refocusIdx = i
 }
 watch(levels, async () => {
   if (refocusIdx === null) return
@@ -175,19 +209,19 @@ watch(levels, async () => {
 
 function onChipPick(i: number, value: string, source: 'dimension' | 'none' | 'gallery') {
   if (source === 'dimension') {
+    let changed: boolean
     if (levels.value.includes(value)) {
       const rest = levels.value.filter((l) => l !== value) // a USED dimension moves (F16)
       rest.splice(Math.min(i, rest.length), 0, value)
-      write(rest)
+      changed = write(rest)
     } else {
       const next = [...levels.value]
       next[i] = value // a FRESH dimension replaces the slot: the count unchanged
-      write(next)
+      changed = write(next)
     }
-    refocusChip(i)
+    refocusChip(i, changed) // N1: armed only when the write changed the levels
   } else if (source === 'none') {
-    write(removeLevel(levels.value, i))
-    refocusChip(i - 1) // the level is gone: the chip before it, or the add at None
+    refocusChip(i - 1, write(removeLevel(levels.value, i))) // the level is gone: the chip before it, or the add at None
   }
 }
 
@@ -206,14 +240,27 @@ function onAdd(value: string, source: 'dimension' | 'none' | 'gallery') {
     // fourth; a host ceiling under three refuses sooner)
     const rest = levels.value.filter((l) => l !== value)
     if (rest.length >= props.maxLevels) return
-    write(appendLevel(levels.value, value))
+    const next = appendLevel(levels.value, value)
+    const changed = write(next)
+    // THE CEILING'S FOCUS (openspec fix-grouping-control-and-defect-head,
+    // F3b): on a host vocabulary the add button leaves at the ceiling, so
+    // the picker's own return hits a dead node (the focus fell to body:
+    // the registry's third level, Cases' only add). The return goes to the
+    // NEW chip's pick (the last index: a fresh append's, or the slot a
+    // moved dimension took), armed by the write and landed by the watcher
+    if (hostVocab.value && next.length >= props.maxLevels) refocusChip(next.length - 1, changed)
   }
   else if (source === 'gallery') write(parseLevels(value))
   else write([])
 }
 
+/** the x: the level leaves (a level always leaves: the write changed the
+ *  levels) and the focus returns to the chip NOW AT the removed slot (the
+ *  one that slid into it), else the chip before it, else the add button
+ *  (openspec fix-grouping-control-and-defect-head, F3a, D3) — the
+ *  watcher's own chain `at(i) ?? at(i - 1) ?? add ?? root` */
 function remove(i: number) {
-  write(removeLevel(levels.value, i))
+  refocusChip(i, write(removeLevel(levels.value, i)))
 }
 
 /** Alt+Left/Right: the focused chip moves; focus follows the MOVED level
@@ -284,6 +331,7 @@ function applyQuick(p: GroupingPreset) {
 <template>
   <div
     class="tgl"
+    :class="{ 'tgl-band': band }"
     role="group"
     :aria-label="accessibleName"
     :data-testid="testid"
@@ -336,6 +384,7 @@ function applyQuick(p: GroupingPreset) {
               v-bind="tp"
               type="button"
               class="tgl-pick tor-mono tor-hit"
+              :class="{ 'tor-ring-inset': band }"
               :data-testid="`${testid}-${i}`"
               :data-level="level"
               :aria-label="`Level ${i + 1}: ${dimName(level)}`"
@@ -348,6 +397,7 @@ function applyQuick(p: GroupingPreset) {
         <button
           type="button"
           class="tgl-x tor-hit"
+          :class="{ 'tor-ring-inset': band }"
           :aria-label="`Remove level ${dimName(level)}`"
           :data-testid="`${testid}-remove-${i}`"
           @click="remove(i)"
@@ -547,12 +597,58 @@ function applyQuick(p: GroupingPreset) {
   color: var(--color-text-primary);
 }
 /* THE FLOOR (unify-defects-runs-anatomy's fix round, zone R: P13 names the
- * Group by trigger; the 44px touch floor is a law for every control): the hit
- * pseudo is as wide as the control, and the compact trigger is its 12px glyph
- * alone (30 wide); on a coarse pointer it stands 44 wide */
+ * Group by trigger; the 44px touch floor is a law for every control) IS
+ * THE PRIMITIVE'S OWN BOX (openspec fix-grouping-control-and-defect-head,
+ * design 1): under a coarse pointer the add, the chip and the two buttons
+ * stand in boxes of at least 44 by 44, on EVERY host. The add first (the
+ * compact trigger is its 12px glyph alone: 30 wide and 24 tall without it),
+ * then the chip's painted box (nothing a chip contains paints outside it:
+ * the fix round's measured 36 was the shared .tor-hit band, as wide as a
+ * 20px x, eaten by the row below), then the fix round's R2 rule verbatim
+ * (the pick and the x as 44px boxes: the band alone measured 39-42), its
+ * selectors riding .tor-hit so the mutant that drops the class keeps its
+ * bite. A host whose row already gives the band passes `band`: the band
+ * rule, one class over the block's own, hands the ADD's height back to
+ * the host's rules alone (a min-height beats a host's height at any
+ * specificity: CSS alone cannot let a host's band win); the chip keeps
+ * the floor, filling the band, and the pick and the x sit inside it */
 @media (pointer: coarse) {
   .tgl-add {
     min-width: 44px;
+    min-height: 44px;
+  }
+  .tgl-chip {
+    min-height: 44px;
+  }
+  .tgl-pick.tor-hit,
+  .tgl-x.tor-hit {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tgl-band .tgl-add {
+    min-height: 0;
+  }
+  /* THE PAINT STAYS INSIDE THE CHIP'S BORDER (fix-grouping-control-and-defect-head
+   * G1, the opus UI review): the buttons' 44px boxes equal the chip's
+   * border box, so their hover and focus fill would cover its 1px border.
+   * The box stays (the reach); the PAINT is trimmed top and bottom by the
+   * chip's border: a transparent block border eaten by `background-clip:
+   * padding-box`. The x's seam is a 1px gradient layer in the trimmed box,
+   * never a border-left (a border paints the box's full 44) */
+  .tgl-pick.tor-hit,
+  .tgl-x.tor-hit {
+    border-block: 1px solid transparent;
+    background-clip: padding-box;
+  }
+  .tgl-x.tor-hit {
+    border-left: 0;
+    background-image: linear-gradient(var(--color-border-subtle), var(--color-border-subtle));
+    background-repeat: no-repeat;
+    background-size: 1px 100%;
+    background-position: left top;
   }
 }
 .tgl-addword {

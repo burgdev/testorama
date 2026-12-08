@@ -53,6 +53,7 @@ import {
   type WireState,
 } from '@/components/defects/workflow'
 import { queueVerb, suggestionTitle } from '@/components/defects/registryRows'
+import { timelineHead } from '@/components/defects/overview/defectOverview'
 import { shortId } from '@/lib/entityId'
 
 const props = defineProps<{
@@ -302,27 +303,24 @@ const dots = computed(() => {
 
 /** DEF-7 (openspec unify-defects-runs-look, design 6): the strip's
  * meaning in words, off the same timeline, BEFORE the dots, in the
- * house's grammar: "Last N runs, H with this defect"; at H = 0, "Last N
- * runs, none with this defect". N is the dots rendered (ten or fewer).
- * H IS THE OVERVIEW HEAD'S COUNT (the pre-review's F2, one feed one
- * story): the runs whose `occurrences` carry this defect — the same
- * number the Test runs badge prints, so a retried-then-passed run (the
- * wire's own shape: occurrences 1, latestOccurrences 0, retries 1)
- * reads "1 with this defect" HERE and "1 with this defect" in the
- * Overview head, never "none" against the badge's 1. The DOT'S HUE
- * keeps the retry law (the newest attempt's outcome governs the
- * colour); the nopass tick counts in N and never in H (FX-2). */
+ * house's grammar: "Last N runs, H with this defect". THE ONE LAW
+ * (openspec fix-grouping-control-and-defect-head, F4; the master's
+ * ruling: one law for both): the words and the count come from
+ * `timelineHead` over the WHOLE feed, the Overview head's own function —
+ * N the feed's runs (past ten runs the feed's count, never the ten
+ * dots: "Last 30 runs, 30 with this defect" beside ten dots, FX-2's dot
+ * law unchanged), H the runs whose `occurrences` carry this defect (the
+ * same number the Test runs badge prints: a retried-then-passed run
+ * reads "1 with this defect" here and in the Overview head, never
+ * "none" against the badge's 1), at H of 0 the honest "0" (no "none"
+ * branch). The DOT'S HUE keeps the retry law (the newest attempt's
+ * outcome governs the colour); the nopass tick counts in N and never in
+ * H (FX-2). DOTS stays for the dots alone. */
 const leadIn = computed<string | false>(() => {
   if (props.kind !== 'defect') return false
-  const n = dots.value.length
-  if (!n) return false
-  const timeline = (props.timeline ?? []) as readonly RichTick[]
-  const h = timeline
-    .slice(0, DOTS)
-    .filter((t) => t.occurrences > 0).length
-  return h > 0
-    ? `Last ${n} run${n === 1 ? '' : 's'}, ${h} with this defect`
-    : `Last ${n} run${n === 1 ? '' : 's'}, none with this defect`
+  const timeline = props.timeline ?? []
+  if (!timeline.length) return false
+  return timelineHead(timeline)
 })
 
 /** the facts line IS TorMetaLine now (RPT-2, unify-defects-runs-look

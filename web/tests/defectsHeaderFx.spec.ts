@@ -357,7 +357,7 @@ describe('unify-defects-runs-look 4.2: the facts line, the lead-in, the id chip'
     occurrences: 0, evidence: false, ...over,
   })
 
-  it("P13 (on the WIRE shape, the pre-review's F2): a hit tick carries occurrences >= 1; ten hits read ten with; misses read none; a nopass counts in N never H; a RETRIED run counts with the badge", async () => {
+  it("P13 (on the WIRE shape, the pre-review's F2): a hit tick carries occurrences >= 1; ten hits read ten with; misses read 0 (fix-grouping-control-and-defect-head F4: the Overview head's own words, no 'none' branch); a nopass counts in N never H; a RETRIED run counts with the badge", async () => {
     const hits = Array.from({ length: 10 }, (_, i) => tick({ testrunId: `r${i}`, occurrences: 1, latestOccurrences: 1 }))
     const w = await mountHeader({ timeline: hits })
     const line = w.find('.dhead-info[data-testid="tor-meta"]')
@@ -367,14 +367,16 @@ describe('unify-defects-runs-look 4.2: the facts line, the lead-in, the id chip'
     w.unmount()
     const misses = [tick({ evidence: true }), tick({ evidence: true }), tick({ evidence: true })]
     const w2 = await mountHeader({ timeline: misses })
-    expect(w2.find('.dhead-info[data-testid="tor-meta"]').text()).toContain('Last 3 runs, none with this defect')
+    expect(w2.find('.dhead-info[data-testid="tor-meta"]').text(), 'at H of 0 the house\'s honest figure reads, as the Overview head does').toContain('Last 3 runs, 0 with this defect')
+    expect(w2.find('.dhead-info[data-testid="tor-meta"]').text(), 'never the old "none" branch').not.toContain('none with this defect')
     w2.unmount()
     const nopass = [tick({ ranNoMatch: 2 }), tick({ ranNoMatch: 1 }), tick({ evidence: true })]
     const w3 = await mountHeader({ timeline: nopass })
     const text3 = w3.find('.dhead-info[data-testid="tor-meta"]').text()
-    // the nopass tick counts in N (3 runs) and NEVER in H (none with this defect)
-    expect(text3).toContain('Last 3 runs, none with this defect')
-    expect(text3).not.toMatch(/\d+ with this defect/)
+    // the nopass tick counts in N (3 runs) and NEVER in H: the count reads
+    // 0, the Overview head's own figure, never "none" and never a nonzero H
+    expect(text3).toContain('Last 3 runs, 0 with this defect')
+    expect(text3).not.toMatch(/[1-9]\d* with this defect/)
     w3.unmount()
     // THE RETRIED RUN (the wire's own fixture, it_defectview_runs_test:
     // occurrences 1, latestOccurrences 0, retries 1): the DOT'S HUE keeps
@@ -387,6 +389,30 @@ describe('unify-defects-runs-look 4.2: the facts line, the lead-in, the id chip'
     expect(line4.text(), 'H equals the badge: the retried run counts').toContain('Last 1 run, 1 with this defect')
     expect(line4.find('.info-history-dot').classes(), "the dot's hue keeps the retry law").toContain('hist-status-passed')
     w4.unmount()
+  })
+
+  it('F4 (fix-grouping-control-and-defect-head, P7): over ten runs the lead-in reads the FEED\u2019S count, "Last 30 runs, 30 with this defect", beside its ten dots; past ten with misses the count stays the feed\u2019s', async () => {
+    // THE OLD LEAD-IN counted its ten dots (N 10) where the Overview head
+    // counted its thirty ticks (N 30): two laws on one feed. One law now:
+    // the words and the count come from timelineHead over the whole feed
+    const thirty = Array.from({ length: 30 }, (_, i) => tick({ testrunId: `r${i}`, occurrences: 1, latestOccurrences: 1 }))
+    const w = await mountHeader({ timeline: thirty })
+    const line = w.find('.dhead-info[data-testid="tor-meta"]')
+    expect(line.text(), 'N is the feed\u2019s count, never the ten dots').toContain('Last 30 runs, 30 with this defect')
+    expect(line.text()).not.toContain('Last 10 runs')
+    expect(line.findAll('.info-history-dot').length, 'ten dots follow (FX-2\u2019s dot law unchanged)').toBe(10)
+    w.unmount()
+    // thirty runs of which the first ten (the newest) are clean and the
+    // rest carry the defect: the dots read all clean, the count reads 20
+    const mixed = [
+      ...Array.from({ length: 10 }, (_, i) => tick({ testrunId: `m${i}`, evidence: true })),
+      ...Array.from({ length: 20 }, (_, i) => tick({ testrunId: `o${i}`, occurrences: 1, latestOccurrences: 1 })),
+    ]
+    const w2 = await mountHeader({ timeline: mixed })
+    const text = w2.find('.dhead-info[data-testid="tor-meta"]').text()
+    expect(text, 'H counts the whole feed, not the ten clean dots (the old lead-in read "none")').toContain('Last 30 runs, 20 with this defect')
+    expect(w2.findAll('.info-history-dot').length).toBe(10)
+    w2.unmount()
   })
 
   it('P16 (the source leg): the facts line is TorMetaLine, no hand separator, and the declared pitch carries the wrapped-line air', async () => {

@@ -225,7 +225,7 @@ with the prefix `udl-`.
 - [x] 6.2 THE UI REVIEW (opus) in parallel on the same commit (A10), (DONE on the fallback: the flash pre-review and the final UI review APPROVED with two P2s fixed; opus re-confirms at the 01:10 reset.)
       then the sonnet re-check; screenshot evidence in both reports; a
       UI lane without screenshots is not done.
-- [x] 6.3 The committed-tree check in the quiet window the master (DONE by the master on a fresh clone of the landed tree: both type checks, twenty spec files with exit codes read, the four journeys 44 of 44 on a fresh seed, eighteen visual cells on a clean seed, lint 0; EIGHT KEY-VIEW IMAGES RE-TAKEN ON CLEAN SEEDS: the lane's had been captured after its journeys; the whole-suite half in the quiet window.)
+- [x] 6.3 The committed-tree check in the quiet window the master (DONE by the master on a fresh clone of the landed tree: both type checks, twenty spec files with exit codes read, the four journeys 42 of 42 on a fresh seed, eighteen visual cells on a clean seed, lint 0; EIGHT KEY-VIEW IMAGES RE-TAKEN ON CLEAN SEEDS: the lane's had been captured after its journeys; the whole-suite half in the quiet window.)
       names: `dev check`, the vocabulary gate, `dev typos`, the
       baselines; the ledger entry (ten lines, A12).
 - [x] 6.4 The ROUTED items handed to their owners with this design's (DONE: the routed items in the ledger of 2026-12-07.)

@@ -32,7 +32,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { nextTick } from 'vue'
+import { h, nextTick, ref, type Ref } from 'vue'
+import { useWheelSideways } from '@/composables/useWheelSideways'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import RegistryLane from '@/components/defects/RegistryLane.vue'
@@ -401,10 +402,17 @@ describe('P6: the two strips', () => {
     }
   })
 
-  it('scroll-snap rides touch alone: no snap rule outside a coarse or compact media block', () => {
+  it('scroll-snap rides touch alone: no snap rule outside the coarse media block (fix-grouping-control-and-defect-head F2: the compact tier is not a touch tier)', () => {
     const snaps = rules(LANE_CSS).filter((r) => /scroll-snap-type/.test(r.body) && (r.selector.includes('.rl-quick') || r.selector.includes('.chiprow')))
     expect(snaps.length).toBeGreaterThan(0)
-    for (const r of snaps) expect(r.selector, 'scroll-snap-type outside touch').toMatch(/@media \(pointer: coarse\)|max-width: 640px/)
+    for (const r of snaps) expect(r.selector, 'scroll-snap-type outside touch').toMatch(/@media \(pointer: coarse\)/)
+    // both strips carry their snap through the coarse block ALONE: the
+    // media of each rule is the coarse one, with no compact alternative
+    for (const sel of ['.rl-quick', '.chiprow']) {
+      const media = rules(LANE_CSS).filter((r) => /scroll-snap-type/.test(r.body) && r.selector.includes(sel)).map((r) => r.selector)
+      expect(media, `${sel}: one snap rule`).toHaveLength(1)
+      expect(media[0], `${sel}: the snap's media is the coarse pointer alone`).not.toMatch(/max-width/)
+    }
   })
 
   it('both strips have the wheel wired to the lane\'s scroller, and the fade rides data-scroll', () => {
@@ -423,16 +431,179 @@ describe('P6: the two strips', () => {
     expect(c).toMatch(/scrollLeft/)
   })
 
-  it("the release forwards to the host's target only while it can scroll, clamped, never animated (the fix round's F-R1)", () => {
+  it("the release forwards to the host's target only while it can scroll, clamped, never animated (the fix round's F-R1); a prevent follows a write that MOVED and the no-move branch never prevents (fix-grouping-control-and-defect-head F2)", () => {
     const c = src('composables/useWheelSideways.ts')
-    // the target gate: a target that cannot scroll releases as before
-    expect(c).toMatch(/targetMax > 1/)
-    // the forward is a clamped scrollTop write, never animated
-    expect(c).toMatch(/target\.scrollTop = Math\.max\(0, Math\.min\(targetMax, target\.scrollTop \+ /)
-    // preventDefault rides the FORWARD alone: the fall-through release
-    // returns without cancelling (the page never traps)
-    const forward = c.slice(c.indexOf('targetMax > 1'), c.indexOf('e.preventDefault()\n    node.scrollLeft'))
-    expect(forward).toContain('e.preventDefault()')
+    // the target gate: a target that cannot scroll (no room, or at its own
+    // end the wheel's way) is passed over
+    expect(c).toMatch(/function canMove\(/)
+    expect(c).toMatch(/if \(max <= 1\) return false/)
+    // the forward is a clamped scrollTop write on its destination (the
+    // host's target, else the container under the pointer), never animated
+    expect(c).toMatch(/dest\.scrollTop = Math\.max\(0, Math\.min\(max, dest\.scrollTop \+ /)
+    // THE WRITE FIRST, THEN THE READ-BACK (F2, the new law): the strip's
+    // own preventDefault comes AFTER its scrollLeft write and the
+    // read-back between them — the landed shape prevented BEFORE the
+    // write and read `scrollLeft` before it, and that order is the mutant
+    const body = c.slice(c.indexOf('function onWheel('), c.indexOf('\n  }\n', c.indexOf('function onWheel(')))
+    const write = body.indexOf('node.scrollLeft = Math.max(0, Math.min(max,')
+    expect(write, 'the strip writes its scrollLeft').toBeGreaterThan(-1)
+    const readBack = body.indexOf('(node.scrollLeft - before) * (toEnd ? 1 : -1)', write)
+    expect(readBack, 'the read-back follows the write').toBeGreaterThan(write)
+    // moved at least half a pixel THE WHEEL'S WAY (the tolerance back at a
+    // pixel is the mutant: a 1px step on a free strip moves the container too)
+    expect(body, 'a half pixel is a move').toContain('if (moved < 0.5) {')
+    expect(body, 'no absolute-value read-back').not.toContain('Math.abs(node.scrollLeft')
+    const toForward = body.indexOf('forward(e, toEnd)', readBack)
+    expect(toForward, 'a write that did not move the strip takes the at-end branch').toBeGreaterThan(readBack)
+    const prevent = body.indexOf('e.preventDefault()', toForward)
+    expect(prevent, 'the strip prevents only after a write that moved').toBeGreaterThan(toForward)
+    expect(body.slice(0, write), 'nothing is prevented before the write').not.toContain('e.preventDefault()')
+    // the at-end branch is its own function, and it prevents on the
+    // TARGET's write alone (the fall-through release never cancels: the
+    // page never traps)
+    const fn = c.slice(c.indexOf('function forward('), c.indexOf('\n  }\n', c.indexOf('function forward(')))
+    expect(fn).toContain('dest.scrollTop = Math.max(0, Math.min(max,')
+    expect(fn.match(/e\.preventDefault\(\)/g), 'the forward prevents once, on its own write').toHaveLength(1)
+    expect(fn, 'the forward never writes the strip').not.toContain('node.scrollLeft')
+    // THE CONTAINER UNDER THE POINTER (F2's measure: a released wheel is
+    // absorbed over a snap strip at a touch tier): the forward's fallback
+    // is the strip's scroll chain, never a bare release while anything
+    // under the pointer can move
+    expect(fn).toContain('? target : containerUnder(node, toEnd)')
+    const chain = c.slice(c.indexOf('function containerUnder('), c.indexOf('\n}\n', c.indexOf('function containerUnder(')))
+    expect(chain, 'the chain reads overflow-y auto or scroll, in DOM order').toMatch(/getComputedStyle\(n\)\.overflowY/)
+    expect(chain).toContain('document.scrollingElement')
+  })
+
+  it('F2 (fix-grouping-control-and-defect-head): the composable on a snap strip — a write the snap rounds back is the strip\'s end: forwarded, never prevented; a write that moves is the strip\'s own', async () => {
+    // a host around a strip whose scrollLeft is a SETTER that re-snaps like
+    // a snap container (a step under the first item's width rounds back to
+    // 0: Chromium's own answer to a programmatic write at the touch tier);
+    // jsdom lays nothing out, so the strip's and the target's metrics are
+    // the probe's own numbers
+    const host = mount({
+      setup() {
+        const el = ref<HTMLElement | null>(null)
+        const rel = ref<HTMLElement | null>(null)
+        useWheelSideways(el as Ref<HTMLElement | null>, rel as Ref<HTMLElement | null>)
+        return () => h('div', [h('div', { ref: el }), h('div', { ref: rel })])
+      },
+      attachTo: document.body,
+    })
+    await flushPromises() // the listener rides the ref's own watcher (a job on the next tick)
+    const strip = host.element.children[0] as HTMLElement
+    const target = host.element.children[1] as HTMLElement
+    let left = 0
+    let snap = true
+    let wrongWay = false
+    Object.defineProperty(strip, 'scrollLeft', {
+      get: () => left,
+      set: (v: number) => { left = wrongWay ? v + 50 : snap && v < 60 ? 0 : v },
+      configurable: true,
+    })
+    Object.defineProperty(strip, 'scrollWidth', { get: () => 500, configurable: true })
+    Object.defineProperty(strip, 'clientWidth', { get: () => 371, configurable: true })
+    Object.defineProperty(target, 'scrollHeight', { get: () => 2000, configurable: true })
+    Object.defineProperty(target, 'clientHeight', { get: () => 600, configurable: true })
+    let targetTop = 0
+    Object.defineProperty(target, 'scrollTop', {
+      get: () => targetTop,
+      set: (v: number) => { targetTop = v },
+    })
+    const wheel = (dy: number, dx = 0) => {
+      const e = new WheelEvent('wheel', { deltaY: dy, deltaX: dx, cancelable: true, bubbles: true })
+      strip.dispatchEvent(e)
+      return e
+    }
+    try {
+      // a snap strip at its start: a 4px step the snap rounds back IS the end
+      // — the wheel is forwarded to the release target (its own pixels),
+      // never swallowed
+      snap = true
+      let e = wheel(4)
+      expect(left, 'the snap rounded the write back').toBe(0)
+      expect(e.defaultPrevented, 'the forward prevented (it writes the target)').toBe(true)
+      expect(targetTop, 'the release target took the step by the wheel\'s own pixels').toBe(4)
+      // a step the snap keeps: the strip's own wheel, prevented AFTER the move
+      snap = false
+      e = wheel(100)
+      expect(left, 'the strip moved by its own pixels').toBe(100)
+      expect(e.defaultPrevented, 'a write that moved is prevented').toBe(true)
+      expect(targetTop, 'the target holds while the strip scrolls').toBe(4)
+      // a fine pointer's 4px trackpad step on a free strip moves 4px
+      e = wheel(4)
+      expect(left).toBe(104)
+      expect(e.defaultPrevented).toBe(true)
+      // a 1px step on a free strip IS a move (the strip keeps the pixel): the
+      // strip's own wheel, prevented, the target holds (the 1px mutant: the
+      // tolerance back at 1 forwards it and the target scrolls with the strip)
+      e = wheel(1)
+      expect(left, 'a 1px step moved the strip by 1px').toBe(105)
+      expect(e.defaultPrevented, 'a 1px move is the strip\'s own').toBe(true)
+      expect(targetTop, 'the target holds under a 1px step').toBe(4)
+      left = 104
+      // a snap that rounds the write the WRONG way (up, past where it sat)
+      // is not a move the wheel's way: a wheel up (-1px) that lands ahead of
+      // the strip is forwarded, never swallowed
+      wrongWay = true
+      e = wheel(-1)
+      expect(targetTop, 'the wheel up moved the target UP').toBe(3)
+      expect(e.defaultPrevented, 'forwarded (a wrong-way round is not a move)').toBe(true)
+      wrongWay = false
+      // the forward keeps the wheel's DIRECTION: at the strip's start a wheel
+      // UP moves the target UP (the signed form flipped it down)
+      left = 0
+      targetTop = 50
+      e = wheel(-10)
+      expect(e.defaultPrevented, 'a wheel up at the strip\'s start is forwarded').toBe(true)
+      expect(targetTop, 'a wheel up moves the target UP by its own pixels').toBe(40)
+      left = 129
+      e = wheel(10)
+      expect(targetTop, 'a wheel down at the strip\'s end moves the target DOWN').toBe(50)
+      left = 104
+      targetTop = 4
+      // at the strip's end (129 of 129): forwarded, the strip never over-scrolls
+      left = 129
+      e = wheel(100)
+      expect(left, 'at its end the strip holds').toBe(129)
+      expect(e.defaultPrevented, 'forwarded (the target can still scroll)').toBe(true)
+      expect(targetTop, 'the target took the released delta').toBe(104)
+      // THE TARGET'S OWN END with a container under the pointer that can
+      // still move (the phone tier: the list sits in the page's own
+      // container): the wheel is forwarded THERE, by its own pixels — a
+      // bare release is absorbed over a snap strip at a touch tier
+      targetTop = 1400
+      const container = host.element as HTMLElement // the strip's ancestor
+      container.style.overflowY = 'auto'
+      let pageTop = 0
+      Object.defineProperty(container, 'scrollHeight', { get: () => 3000, configurable: true })
+      Object.defineProperty(container, 'clientHeight', { get: () => 800, configurable: true })
+      Object.defineProperty(container, 'scrollTop', { get: () => pageTop, set: (v: number) => { pageTop = v }, configurable: true })
+      e = wheel(100)
+      expect(e.defaultPrevented, 'forwarded to the container under the pointer').toBe(true)
+      expect(pageTop, 'the container took the wheel by its own pixels').toBe(100)
+      // the target's own end AND the container's own end: released, never
+      // prevented (the page never traps)
+      pageTop = 2200
+      e = wheel(100)
+      expect(e.defaultPrevented, 'nothing to forward to: released, never prevented').toBe(false)
+      expect(targetTop, 'clamped at the target\'s end').toBe(1400)
+      expect(pageTop, 'the container holds at its end').toBe(2200)
+      // a horizontal wheel, a diagonal one and ctrl+wheel are never touched
+      targetTop = 100
+      left = 0
+      const untouched: WheelEvent[] = []
+      untouched.push(wheel(0, 40)) // a horizontal wheel (a trackpad's deltaX)
+      untouched.push(wheel(40, 60)) // a diagonal one that leans sideways
+      const pinch = new WheelEvent('wheel', { deltaY: 40, ctrlKey: true, cancelable: true })
+      strip.dispatchEvent(pinch) // a pinch-zoom wheel
+      untouched.push(pinch)
+      for (const u of untouched) expect(u.defaultPrevented, 'never touched, never prevented').toBe(false)
+      expect(left, 'none of the three wrote the strip').toBe(0)
+      expect(targetTop, 'none of the three wrote the target').toBe(100)
+    } finally {
+      host.unmount()
+    }
   })
 })
 

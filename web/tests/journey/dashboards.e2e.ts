@@ -631,3 +631,127 @@ test('F-4 (the final code review’s F4): at 390 on a touch screen a TOOL-LESS w
     await unseedBoards(base, /^Last test runs/)
   }
 })
+
+// ── the 44px floor on the Group by control (openspec fix-grouping-control-and-defect-head,
+// F1; design 8's P5, the dashboards' two hosts): the board's filter bar and the builder's
+// settings row take the floor from the primitive with no edit of their own. Before the
+// fix-forward their add stood 24 tall (the shared .tor-hit band, as wide as its control,
+// was all a finger found). These legs append after improve-dashboards-2's (the landing
+// order: this change lands after it) ──
+
+/** the effective hit box of `sel`'s first match (the floors journeys' own
+ *  probe): from its centre, walk each way while elementFromPoint stays
+ *  inside the control; a fractional edge costs no pixel (the floored AND
+ *  the ceiled centre, the wider reach kept) */
+async function groupHitBox(page: Page, sel: string): Promise<{ w: number; h: number; sel: string }> {
+  return page.evaluate((s) => {
+    const el = document.querySelector<HTMLElement>(s)
+    if (!el) return { w: -1, h: -1, sel: s }
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const r = el.getBoundingClientRect()
+    const cxs = [Math.floor(r.left + r.width / 2), Math.ceil(r.left + r.width / 2)]
+    const cys = [Math.floor(r.top + r.height / 2), Math.ceil(r.top + r.height / 2)]
+    const inside = (x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y)
+      return !!hit && (hit === el || el.contains(hit))
+    }
+    const walk = (dx: number, dy: number, cx: number, cy: number) => {
+      let n = 0
+      while (n < 80 && inside(cx + dx * (n + 1), cy + dy * (n + 1))) n++
+      return n
+    }
+    let w = 0
+    let h = 0
+    for (const cx of cxs) {
+      for (const cy of cys) {
+        if (!inside(cx, cy)) continue
+        w = Math.max(w, walk(-1, 0, cx, cy) + walk(1, 0, cx, cy) + 1)
+        h = Math.max(h, walk(0, -1, cx, cy) + walk(0, 1, cx, cy) + 1)
+      }
+    }
+    return { w, h, sel: s }
+  }, sel)
+}
+
+/** the two laws of one control under a coarse pointer: every trigger box
+ *  measures at least 44 by 44, the chip's own box at least 44 tall */
+async function expectGroupingFloor(page: Page, testid: string, where: string, flat: boolean) {
+  const boxes: { w: number; h: number; sel: string }[] = []
+  if (flat) {
+    boxes.push(await groupHitBox(page, `[data-testid="${testid}-add"]`))
+  } else {
+    boxes.push(await groupHitBox(page, `[data-testid="${testid}-0"]`))
+    boxes.push(await groupHitBox(page, `[data-testid="${testid}-remove-0"]`))
+    const chip = await page.getByTestId(`${testid}-chip-0`).evaluate((el) => el.getBoundingClientRect().height)
+    expect(chip, `${where}: the chip's box stands 44 tall (measured ${chip})`).toBeGreaterThanOrEqual(44)
+  }
+  const small = boxes.filter((b) => b.w < 44 || b.h < 44).map((b) => `${b.sel}: ${b.w}x${b.h}`)
+  expect(small, `${where}: grouping controls under 44 by 44`).toEqual([])
+}
+
+test('F1 (fix-grouping-control-and-defect-head): at 390 on a touch screen the board\\u2019s Group by add stands 44 by 44 from flat, and under one level its pick and remove do with the chip 44 tall', async ({ browser, baseURL, clean }) => {
+  const base = baseURL!
+  await unseedBoards(base, /^Last test runs/)
+  const board = await seedBoard(base, 'last-test-runs')
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  })
+  const page = await context.newPage()
+  try {
+    // FLAT: the board's filter bar names its control `board-group-by`
+    await page.goto(`/projects/demo/dashboards/${board.id}`)
+    await appReady(page)
+    await expect(page.getByTestId('board-group-by')).toBeVisible()
+    await expectGroupingFloor(page, 'board-group-by', 'the board bar at 390, from flat', true)
+    // UNDER ONE LEVEL: the viewer's grouping (the URL)
+    await page.goto(`/projects/demo/dashboards/${board.id}?group_by=verdict`)
+    await appReady(page)
+    await expect(page.getByTestId('board-group-by-0')).toBeVisible()
+    await expectGroupingFloor(page, 'board-group-by', 'the board bar at 390, under one level', false)
+    clean('the board bar\\u2019s grouping control measures the floor')
+  } finally {
+    await context.close()
+    await unseedBoards(base, /^Last test runs/)
+  }
+})
+
+test('F1 (fix-grouping-control-and-defect-head): the builder\\u2019s settings row takes the same floor at a coarse pointer: the add 44 by 44 from flat, the pick and the remove under its default grouping', async ({ browser, baseURL, clean }) => {
+  const base = baseURL!
+  await unseedBoards(base, /^Last test runs/)
+  const board = await seedBoard(base, 'last-test-runs')
+  // a COARSE pointer above the compact tier (820 touch): the builder does
+  // not exist at 640 or less (DashboardBoardView's /edit entry gate lands
+  // a phone on the view), so the settings row's floor is measured where
+  // the builder renders and the pointer is still coarse
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width: 820, height: 1100 },
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  })
+  const page = await context.newPage()
+  try {
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the pointer is coarse at this tier').toBe(true)
+    await page.goto(`/projects/demo/dashboards/${board.id}/edit`)
+    await appReady(page)
+    await expect(page.getByTestId('settings-grouping')).toBeVisible()
+    // FLAT: the draft's default grouping is none; the add trigger's box
+    await expectGroupingFloor(page, 'settings-group-levels', 'the builder\\u2019s settings row at 820 coarse, from flat', true)
+    // THE ADD: the picker's verdict row sets the draft's default (its
+    // click is the DOM's own: the row sits in the panel's sticky column)
+    await page.getByTestId('settings-group-levels-add').click()
+    await expect(page.getByTestId('settings-group-levels-add-field-verdict')).toBeAttached()
+    await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="settings-group-levels-add-field-verdict"]')!.click())
+    await expect(page.getByTestId('settings-group-levels-0')).toBeVisible()
+    await page.waitForTimeout(200) // the picker's exit fade
+    await expectGroupingFloor(page, 'settings-group-levels', 'the builder\\u2019s settings row at 820 coarse, under one level', false)
+    clean('the builder\\u2019s settings row measures the floor')
+  } finally {
+    await context.close()
+    await unseedBoards(base, /^Last test runs/)
+  }
+})

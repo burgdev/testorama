@@ -46,6 +46,7 @@ import ResultErrorBlock from '@/components/report/ResultErrorBlock.vue'
 import type { DefectLinkView, LinkTypeView } from '@/components/defects/links'
 import { linkLabel, openIssueCount } from '@/components/defects/links'
 import type { SignatureDefect } from '@/components/defects/signature'
+import { timelineHead } from '@/components/defects/overview/defectOverview'
 
 const props = defineProps<{
   project: string
@@ -294,13 +295,14 @@ const stripHasHit = computed(() => stripTicks.value.some((t) => t.occurrences > 
 /** FX-2 (the sweep's M3): the head states BOTH numbers it draws, so
  *  the strip can never read as "11 occurrences" — the feed is runs,
  *  and only some of them carry this defect. Same two numbers the
- *  header dots and the Test runs badge read (one feed, one story). */
+ *  header dots and the Test runs badge read (one feed, one story). THE
+ *  ONE LAW (openspec fix-grouping-control-and-defect-head, F4): the words
+ *  and the count come from `timelineHead`, the detail header's lead-in's
+ *  own function (one law for both); an empty feed keeps this label. */
 const stripHead = computed(() => {
   const ticks = stripTicks.value
   if (!ticks.length) return 'Occurrences by run'
-  const n = ticks.length
-  const hits = ticks.filter((t) => t.occurrences > 0).length
-  return `Last ${n} run${n === 1 ? '' : 's'}, ${hits} with this defect`
+  return timelineHead(ticks)
 })
 
 function tickTitle(t: DefectTimelineTick): string {

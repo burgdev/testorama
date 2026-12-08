@@ -365,3 +365,58 @@ test('Test runs: the count line waits for the first load (P1-5): the skeleton\'s
   await page.waitForSelector('[data-testid="testrun-list"]')
   await expect(page.getByTestId('tor-page-header-count')).toContainText(/\d+ test runs?/)
 })
+
+// ── F7 (openspec fix-grouping-control-and-defect-head, design 5 / D6; design 8's P8): the picker's row keeps its name ──
+// At 390 the Test runs add picker's row sits beside the picker's nav column (about 188px): the
+// note "One flat list, no groups" (122) never shrank and the name was the row's shrinking item,
+// so "No grouping" read "N…" (22 wide; 0 at 360). The decorations yield before the name now.
+
+/** the row's measure: the name's text against its box, the note's room */
+async function pickerRowMeasure(page: Page) {
+  return page.getByTestId('group-by-add-field-').evaluate((el) => {
+    const name = el.querySelector<HTMLElement>('.tgp-name')!
+    const note = el.querySelector<HTMLElement>('.tgp-type')!
+    const range = document.createRange()
+    range.selectNodeContents(name)
+    const rowStyle = getComputedStyle(el)
+    return {
+      nameText: name.textContent?.trim() ?? '',
+      nameScroll: name.scrollWidth,
+      nameClient: name.clientWidth,
+      // THE EYE'S TRUTH: the name's box against its text's own width (a box
+      // half a pixel short paints an ellipsis while the integers read equal)
+      nameBox: name.getBoundingClientRect().width,
+      nameTextWidth: range.getBoundingClientRect().width,
+      noteScroll: note.scrollWidth,
+      noteClient: note.clientWidth,
+      rowWidth: el.getBoundingClientRect().width,
+      rowPadding: parseFloat(rowStyle.paddingLeft) + parseFloat(rowStyle.paddingRight),
+    }
+  })
+}
+
+test('F7 (fix-grouping-control-and-defect-head): at 390 the add picker\'s "No grouping" row keeps its name whole and its note yields with an ellipsis, never "N…"', async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  })
+  const page = await context.newPage()
+  await page.goto(`/projects/${PROJECT}/testruns`)
+  await appReady(page)
+  await page.getByTestId('group-by-add').click()
+  await expect(page.getByTestId('group-by-add-field-')).toBeVisible()
+  const m = await pickerRowMeasure(page)
+  expect(m.nameText, 'the none row').toBe('No grouping')
+  // the name is WHOLE: by the integers and by its box against its text
+  expect(m.nameScroll <= m.nameClient, `"No grouping" whole by the integers (scroll ${m.nameScroll}, client ${m.nameClient})`).toBe(true)
+  expect(m.nameBox, `"No grouping" whole by its box (${m.nameBox} for ${m.nameTextWidth} of text)`).toBeGreaterThanOrEqual(m.nameTextWidth - 0.01)
+  // the NOTE yields: where the row cannot hold name and note, the note is
+  // the one clipped (an ellipsis), the name keeping its words
+  const needs = 12 + 2 * 8 + m.nameTextWidth + m.noteScroll + m.rowPadding // the mark, the two gaps, the row's padding
+  expect(m.rowWidth, 'the 390 row is narrower than the name beside its whole note (the nav column beside it)').toBeLessThan(needs)
+  expect(m.noteScroll > m.noteClient, `the note yields, clipped with an ellipsis (scroll ${m.noteScroll}, client ${m.noteClient})`).toBe(true)
+  await context.close()
+})
