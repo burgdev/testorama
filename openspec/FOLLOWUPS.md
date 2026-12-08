@@ -16156,3 +16156,23 @@ box at least 44 tall; the Cases and Test runs controls; the hover fill
 after a tap), fixing any misaligned or short control in that strip. THEN
 the two re-checks (sonnet code, opus UI with the shots). TWO LANES: C2's
 fix round 4, this follow-up.
+
+## Beat (07:07 by the clock, 2026-12-08): no landing since the last beat; both fix rounds committing; the stale-server sweep clean
+
+SINCE THE LAST BEAT (06:07): NO LANDING. RUNNING (two, sonnet): C2's fix
+round 4 (its clone's HEAD `3d7ea06c`: the narrow strip scrolls the active
+tab into view on a direct load: F-OP-3 committed; one file uncommitted);
+the grouping-control fix round's follow-up (its clone's HEAD `93b06c14`:
+the forwarded wheel keeps its direction: the direction fix committed; the
+spec folds in progress in the worktree: two files, uncommitted by design;
+the shots at 390 touch next). IDLE, kept until their changes land (A7):
+the a11y bundle's fold lane and the grouping-control implementer. THE
+BOX: load 2.1, the demo 200, the inhibitor held; the tree clean but for
+the spec folds in progress; pushed. THE STALE-SERVER SWEEP (the beat's
+new check): none of a dead lane; the demo and its watchers only; the
+running reviewers' servers on their assigned ports. In flight (three):
+C2, fix-a11y-leftovers, fix-grouping-control-and-defect-head. THE
+LANDING ORDER when the rounds report: C2 (after its re-check on the
+reviewer's own probes), the a11y bundle (green at both tiers), the
+grouping-control fix-forward (after its follow-up, two re-checks and the
+C2 rebase).
