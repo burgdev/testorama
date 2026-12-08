@@ -20030,3 +20030,66 @@ EUROPE/ZURICH (the MCP gateway). THE FOLD LANE ARCHIVED. RUNNING (two):
 the seed scripts' implementation; (the master's two checks: the counts
 bar's on 8688 and the live label's on 8689). IN FLIGHT (three: two landed
 at their checks, one in implementation).
+
+## The seed scripts fix IMPLEMENTED on the fallback; its code review opened (00:51 by the clock, 2026-12-09)
+
+THE IMPLEMENTATION of `fix-seed-scripts-private-tmp` (GLM-5.4; the clone
+`~/.tmp-ci/seed-impl`, branch `seed-impl`): SIX COMMITS over d6f4ec8a, tip
+`12db33c4`, as the bot, the tree clean: `4d158be3` the pin (Z4), red on
+the tree before the fix; `b183c73e` THE FIX (Z1 to Z3), the pin green,
+the bounds carrying measured quiet times; `70fbc871` the lint's fix round
+in the pin; `77297cef` tasks 1.1 to 5.8 ticked with evidence;
+`ac255b37` and `12db33c4` the header naming M7 and M8; the pin tagged
+`//go:build unix`. FIVE FILES (`web/scripts/demo-seed.sh`,
+`web/tests/journey/seed-journey.sh`, `scripts/demo-triage-repair.sh`,
+`cmd/devtool/seed_scratch_test.go`, the tasks); no shared file. THE PIN's
+LEGS, RED THEN GREEN (4 of 4 in 3 s): L1 demo: RED with a foreign id on
+both servers' records (a POST to run-b-1's results on server a; run a
+exiting 22 on a foreign milestone); GREEN: 18 meets met, every id its own
+server's; L1 journey: RED with run a uploading its charts to run-b-1 (a
+404) and dying at hide#1, run b addressing run-a-2, a tmp.XXXXXX left;
+GREEN; L2 (INT, TERM and HUP for both seeds): RED with the TMPDIR holding
+nothing (demo) or a tmp.XXXXXX (journey) at the held upload; GREEN: the
+run directory present, then gone; the run ended by its signal inside the
+first 10 ms poll; L3 (the three shapes): RED by the 500 shape's leftover
+tmp.XXXXXX (the closed port and the DEMO_DB create nothing before the
+fix: proven by M4 and M6); GREEN four times; L4: RED with 30 lines named,
+then GREEN. THE MUTANTS (each restored, the tree verified clean): M1 the
+demo capture back (L1 demo and L4 red); M2 the journey capture back (L1
+journey and L4); M3 A 00:51MPDIR/resp.json NAME BACK: L1 journey red and L4
+GREEN (the literal cannot see it: the spec's fold exactly); M4 the trap
+dropped (L1, all six L2, all four L3 red, the directories named); M5 a
+/tmp literal back (L4 red, naming the file and line); M6 the health check
+moved between mktemp and the trap (L3's closed port red, a directory
+remained); M7 an unreadable script (L4 red); M8 python3 off the PATH (L1
+to L3 skip naming it; L4 passes). THE GATES: 5.1 by hand: the pin's
+package 0 and its race focus 0; 5.2 by hand on 8902: the demo seed's 15
+lines and the journey seed's 12 IDENTICAL to HEAD's (ids normalized), the
+servers' state identical (27 lines), each TMPDIR EMPTY; the triage repair
+on its explicit exit 0 with TMPDIR empty; openspec strict 0; the
+vocabulary 0; typos 2 of 2; the token lint 0; the LAW specs 0 (19; 100 and
+one skip; 4); 5.8 lint ONCE: 1 with two findings in the new file only
+(gosec G705 on the stub's JSON writer, paid inline; staticcheck QF1008):
+the fix round's re-check of the package 0. RETURNED, NOT SIDE-FIXED:
+`dev check` not run (it routes through the web build): `dev build` stood
+in by hand (go vet 0; the server and the plugin built through the compile
+slot); a full-tree lint on the final tree not re-run (the package alone
+re-checked: the committed-tree check's lint leg will read the whole tree);
+the journeys by hand on 8902 in the recipe's exact shape: 168 passed and 4
+failed, EXACTLY the four known reds, identical by A/B on HEAD's seeds
+(they needed the worktree's built dist copied in and gen-embed by hand:
+no web build, no install); designSystemLaw's one skip is its own growth
+check at base. THE LANE's DECISIONS WHERE THE SPEC WAS SILENT: L2 pins INT
+and HUP beside TERM; the stub answers 404 to a foreign id as the real
+server does; the legs assert the TMPDIR is EMPTY after a run; L2 first
+proves the run directory exists at the held upload; a rendezvous bound
+spent with both runs alive is a red by name; the python reads keep the
+scripts' house interpolation (a TMPDIR holding a quote fails loudly). THE
+BOX: 8902 free; no lane process left; the four pre-existing /tmp capture
+files overwritten by the red-first, mutant and A/B runs (what the change
+moves); nothing else under bare /tmp. THE LANE PARKED until its change
+lands. OPENED: THE CODE REVIEW (GLM-5.4, PRE-REVIEW; this change has no
+web surface: no UI review; the spec at opus at 02:20): the trap's paths,
+the scripts' behaviour otherwise unchanged, the pin killable, six mutants,
+the decisions, the lint's fix round. RUNNING (one GLM lane; the master's
+two checks). IN FLIGHT (three: two at their checks, one in review).
