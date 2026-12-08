@@ -15579,3 +15579,23 @@ folds; every gate with its exit code; COMMIT EARLY AND OFTEN). THE
 LANDING ORDER UNCHANGED: C2, then the a11y bundle, then the
 grouping-control fix-forward. TWO LANES: this, the grouping-control
 implementation.
+
+## Beat (06:07 by the clock, 2026-12-08): no landing since the last beat; both lanes committing; Claude reopens at 06:20
+
+SINCE THE LAST BEAT (05:07): NO LANDING. RUNNING (two, both GLM-5.4):
+C2's fix round 3 (the active tab's budget, the re-cut delta block, the
+card's first painted frame, the scoped padding, the journeys' `finally`:
+COMMITTING EARLY: its clone's HEAD `e40ee402` (the strip re-measures once
+more when the More trigger's overflow changes), ONE file uncommitted);
+the grouping-control fix-forward's implementation (COMMITTING EARLY: its
+clone's HEAD `b8be9a6a` (the picker's row keeps its name at 390), NOTHING
+uncommitted: through F7). THE BOX: load 2.4, the demo 200, the inhibitor
+held; the tree clean and pushed; the shared `node_modules` bookkeeping
+holding. CLAUDE REOPENS AT 06:20 (the wake `claude-resume-0623` at
+06:23): THE PROGRAM: the tier re-confirmations of the night's fallback
+verdicts (C2's code and UI after its round 3 and re-check; the a11y
+bundle's code and UI: both green on the fallback: it lands right after
+C2; the grouping-control spec at opus), then the landings in order: C2,
+the a11y bundle, the grouping-control fix-forward after its reviews. In
+flight (three): C2, fix-a11y-leftovers,
+fix-grouping-control-and-defect-head.
