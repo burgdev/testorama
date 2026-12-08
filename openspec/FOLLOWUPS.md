@@ -17994,3 +17994,51 @@ opus reviewer named for the re-check: both commits by symbol, the four pin
 files, both mutants, the TV re-shot on its own build on 8888, lint). THE
 LANE PARKED until its change lands. THE LANDING PREPARED: the base read in
 the worktree: 5098881d; the lane's 11 files; the branch's files since: 9; THE OVERLAP: 0; no deletions or renames; the lane left its tasks unticked: the master sets the ticks at the landing. RUNNING (two): the spot check (sonnet), the popover fix-forward's spec fix round (GLM-5.4).
+
+## The axis-mark fix round SOUND at sonnet; the axis-mark change LANDED at 8bca1688; the phone fix's spec back at opus (17:21 by the clock, 2026-12-08)
+
+THE SPOT CHECK of the axis-mark fix round (sonnet, the tier the opus
+reviewer named for the re-check;
+`_work/briefs/spotcheck-improve-stacked-bars-axis-mark-fixround-sonnet.md`):
+SOUND. THE TV MEASURE on its own build (a clean seed, port 8888, light and
+dark, DPR 1 and 2, the counts tile and the Quality tile): the dot's fill
+ratio 0.794 to 0.802 at DPR 1 and 0.773 to 0.777 at DPR 2 (0.87 to 0.89
+before the fix); the 1440 reference unchanged at 0.793 to 0.794; the
+ring's top row 0.28 of its middle row (a point, not a flat run); by eye
+the dots and the ring round. A9: the four pin files 0 (64, 61, 12, 8);
+BOTH MUTANTS red (the walk leaving `borderRadius`: 1 failed in pin 9; M6:
+2 failed) and restored; both commits by symbol (`8aa61250` the only edit
+under `web/src` for the radius; `b7bd451f` tests only); lint 0;
+`internal/` untouched; 8888 free. THE OPUS REVIEW's CONDITION MET. THE
+CHANGE GREEN AT EVERY TIER. LANDED: `8bca1688` \"Land
+improve-stacked-bars-axis-mark: the verdict level's label wears its status
+mark\": TWELVE files (the lane's eleven: DESIGN.md, the dashboards guide,
+the STYLEGUIDE, `WidgetRenderer.vue`, `tvScale.ts`, `dashboardCharts.ts`,
+`statusPalette.ts`, four spec files; plus the task ticks), 1,663
+insertions and 101 deletions, by strict pathspec from the TRUE base
+5098881d (read in the worktree: the branch's nine files since, NO
+overlap, no deletions or renames); the pre-commit gates: the vocabulary 0,
+typos OK, valid strict, the token lint 0, vue-tsc 0, the zones 455. THE
+TASK TICKS set by the master from the lane's two reports (34 ticked: the
+probe through the gates, the reviews and the ledger; 6.2 and 6.4 at the
+check and the archive). THE COMMITTED-TREE CHECK RUNNING since 17:20
+(`landing-check.sh axm 8bca1688 8684`: the build, vue-tsc, FOUR cells
+first on a clean seed, a fresh seed for the journey gate at one worker,
+48 spec files, the static gates, lint); the one-shot wake
+`landing-axm-check` at 17:49. THE IMPLEMENTER LANE ARCHIVED (its change
+landed); the spot-checker archived. THE PHONE FIX
+(`fix-popover-wrapper-overhang`): its spec's fix round LANDED by pathspec
+at `d836be66` (four files; the MODIFIED block byte-exact against the main
+spec: 20 of 20 lines in order; valid strict; the design 238 lines): S1 by
+the opus record's exact text (the wrapper outlives the panel; the reset
+load-bearing; pin P3's after-unmount leg with its \"reset dropped\"
+mutant); T1 by its text; S2 by the record's SECOND fold: the board editor
+has NO PHONE TIER (its edit route replaced by board under compact, at most
+640 px: the owner's ruling D4, \"Hidden\"), so its settings row can never
+open a picker at 390 or 360: the record's \"no touch gate found\" was wrong
+there; the scenario reads \"each of these panels that carry shiftIntoView
+in turn\", design 1 records why; five small folds beyond the record's
+letter, all inside the change and each reversible. OPENED: THE OPUS ROUND 2
+(the spot check of the three items and the S2 deviation; A5: APPROVED or
+APPROVED-WITH-FOLDS). RUNNING (two): that review, the axis-mark's
+committed-tree check. IN FLIGHT (one): the phone fix (in spec).
