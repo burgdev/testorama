@@ -19524,3 +19524,40 @@ the two runs of an L1 pair). THE LANE ARCHIVED. OPENED: THE FALLBACK
 PRE-REVIEW, ROUND 2 (A5). RUNNING (three, all GLM-5.4): that review; the
 counts bar spec's round 2; the live label's implementation. IN FLIGHT
 (three).
+
+## The counts bar spec APPROVED-WITH-FOLDS at the fallback gate; the folds applied; its implementation opened (23:10 by the clock, 2026-12-08)
+
+SPEC PRE-REVIEW of `fix-counts-bar-raw-key`, round 2 (GLM-5.4, PRE-REVIEW;
+`_work/briefs/spec-review-fix-counts-bar-raw-key.round2-glm54.md`):
+APPROVED-WITH-FOLDS: round 1's seven items CLOSED (7 of 7: F1 P4
+regrouped, F2 the forced legend block, F3 the key ruled null-joined and
+reversible, T1 to T4); the master's two patches right (2 of 2); FIVE
+folds, 0 new logic defects, 0 open; fold and grep, no third round. THE
+KEY's SHAPE VERIFIED SOUND against `countsModel` (raw columns; printed
+categories with duplicates: the ordinal scale takes the axis data as
+given; the cells' composite unambiguous at a fixed arity), the legend (the
+view binds and prints by NAME; an empty name is a newline unless the
+legend scrolls; `_updateData` needs `data` for an empty-named series since
+`isNameSpecified('')` is false) and the tooltip (the series name raw
+through the helper; the axis value label the printed category: FACT TWO
+re-read); no standing pin reads a multi-part stacked series' name. THE
+MODIFIED blocks byte-exact outside the one sentence and one scenario each
+(the main specs unchanged since e040ccaf); no line-number citation; the
+design 277 lines; valid strict; the vocabulary 0. THE FIVE FOLDS, applied
+by the master by span at `a23cb5d1` (every grep met; the design 279
+lines): N1 (A4): the dashboards scenario's two-level middle order gains
+its two legend entries (the data the two one-part keys `no value` and the
+empty key, both printing \"no value\"; the reserved entry's swatch muted):
+the counts bar's one-part reserved key, F2's own edge, had been pinned by
+no leg; N2 (A4): P1 in horizontal bars (both scenarios promise it); T5
+design 8 no longer defers the shape F3 ruled; T6 the design-system
+scenario's \"with the muted label\" aligned to the body's \"wherever a label
+mutes\" (a series' legend entry is told by its swatch); T7 mutant 3.2's
+\"red\" is the ramp hue under `lifecycle,env`. THE SPEC PASSES THE FALLBACK
+GATE (opus at 02:20). THE REVIEWER ARCHIVED. OPENED: THE IMPLEMENTATION
+(GLM-5.4, the fallback for sonnet; its own clone, port 8901: the raw
+null-joined key with the print helper, the forced legend block composed in
+renderPlot, P1 to P4 red then green, the mutants, the three standing pins
+rewritten). RUNNING (three, all GLM-5.4): that lane; the seed scripts
+spec's round 2; the live label's implementation. IN FLIGHT (three: two in
+implementation, one in spec).
