@@ -16602,3 +16602,18 @@ hairline between same-hue slices of one verdict in the stacks and rings;
 the donut's legend listing the bands alone under `verdict,<dim>`. A NOTE:
 in this clone `web/node_modules` is a real pnpm directory, not the shared
 symlink (isolating: fine). ONE LANE: fix round 6.
+
+## Beat (11:08 by the clock, 2026-12-08): no landing since the last beat; C2's fix round 6 committing; Claude reopens at 11:20
+
+SINCE THE LAST BEAT (10:07): NO LANDING. RUNNING (one, GLM-5.4): C2's fix
+round 6 (the mute by the no-value level's own value at any depth; its
+clone's HEAD `d9cfa922`: THREE commits over f788691c: the fix, a pin and
+the spec statement; nothing uncommitted: COMMITTING EARLY). THE BOX: load
+0.6, the demo 200, the inhibitor held; the tree clean and pushed; the
+servers: the demo and its watchers only. In flight (three): C2,
+fix-a11y-leftovers, fix-grouping-control-and-defect-head (the last two
+GREEN AT BOTH TIERS on the fallback, waiting on C2's landing). CLAUDE
+REOPENS AT 11:20 (the wake `claude-resume-1123` at 11:23): the tier
+re-confirmations of the night's and morning's fallback verdicts, then the
+landings in order (C2 after round 6 and its re-check; the a11y bundle;
+the grouping-control fix-forward).
