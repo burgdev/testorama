@@ -14471,3 +14471,50 @@ law. In flight (two): C2, fix-a11y-leftovers (its fold round done: the
 tooltip pin folded in as item 7: the tooltip change dropped at the
 landing of that fold). CLAUDE'S WINDOW OPEN at 01:10: the batch
 re-confirmation begins.
+
+## The batch re-confirmation begins at the tiers; C2's fix round 2 opened on sonnet (01:20 by the clock, 2026-12-08)
+
+THE A11Y BUNDLE's fold round LANDED `838f4fe5`: round 2's five folds (R2-1
+the answered-empty leaf carries no `aria-controls`, empty included, with
+the fifth mutant; R2-2 the tap the cell takes and P4's mutant through
+`floorOf`; R2-3 the padding at the single class's weight; R2-4 the zones
+current (C1 landed: the crumb row and the four CSS anchors free); R2-5
+the Rejected alternatives); THE TOOLTIP PIN FOLDED IN as the SEVENTH item
+(the unit pin beside item 3's; the visual cell `dashboardsTooltip.vis.ts`
+with its teardown in `finally` and `afterEach`; the lesson for the UI
+reviewer's method without the unverified figure); THE CORRECTED RULING
+recorded verbatim: the vendored Allure report (3.16.0) draws one
+horizontal stacked status bar per report state in its History block: the
+board's Horizontal bars form is another surface, its tooltip the vertical
+form's by construction: parity by KIND, never silent drift;
+`fix-horizontal-bars-tooltip` DROPPED in the same commit (the vehicle
+ruling of its pre-review: the same subject, file and line as item 3; one
+owner; A14; the slot had opened for a gap that does not exist). In
+flight (two): improve-dashboards-2, fix-a11y-leftovers. C2's RE-CHECK of
+fix round 1 (GLM-5.4: the record
+`_work/briefs/recheck-improve-dashboards-2.fixround-glm54.md`): FIX-FIRST
+on ONE NEW LOGIC DEFECT IN THE FIX: F-1's shift moved the picker's SLOT
+CONTENT (`.tgp-pop`) into the phone viewport, not `TorPopover`'s CARD
+(`.tor-pop`): both journey pins green and the mutant red while THE CARD
+STILL RUNS 84 and 80 px PAST THE VIEWPORT and the search input and the
+nav column hang 66 and 62 px outside their card; the delta's scenario
+unmet; no 390 sheet existed. SOUND: F1 (the strip's reserve, both
+spacers: a mutant build reds pin 11's journey), pins 7 and 11 (twelve
+mutants red: ten unit, two real builds), the Q5 record, the exit codes
+(45 of 46 files exit 0; `torGroupLevels`'s six reds C1's, since landed),
+the rebase, the baselines. L1 (LOW): the capture script's cleanup not in
+a `finally` (a failed shot leaks the scratch project: proven). Two A8
+folds. INFO: I1 the active tab appended past the measured prefix clips at
+1150 (pre-existing: a follow-up); I2 the More trigger double-reserved;
+I3 F-3's vertical reach 32 at 390. THE MASTER'S RULING on N1: THE
+PRIMITIVE OWES THE HOOK: a `shiftIntoView` prop on `ui/TorPopover.vue`
+(the card shifts itself into the viewport), the picker passes it, never
+a host reaching for the primitive's card by class; I2 and I3 fixed in
+this change; I1 recorded as a follow-up. CLAUDE'S WINDOW OPEN (01:10):
+SIX LANES: (a) sonnet: C2's fix round 2 (with a rebase onto C1's landing
+first; the kept-aside sentence-case patch moot); (b) OPUS: the SECURITY
+re-check of the landed label-leaf; (c) sonnet: its CODE re-check; (d)
+OPUS: the fix-forward's UI and SPEC re-confirmation on the landed tree;
+(e) sonnet: C1's CODE re-confirmation on the landed tree; (f) OPUS: C1's
+UI re-confirmation on the landed tree. OWED AFTER: the fix-forward's code
+at sonnet; the a11y bundle's opus gate; C2's tiers after its round.
