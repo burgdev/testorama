@@ -19607,3 +19607,24 @@ nothing but the fold spans changed. THE REVIEWER ARCHIVED. OPENED: THE
 FOLD ROUND (GLM-5.4). RUNNING (three, all GLM-5.4): that lane; the live
 label's implementation; the counts bar's implementation. IN FLIGHT
 (three).
+
+## The seed scripts spec's folds landed; its implementation opened; three implementations running (23:33 by the clock, 2026-12-08)
+
+THE FOLD ROUND (GLM-5.4; `e4a147b9`): four files under the change (36
+insertions, 24 deletions); EVERY OLD KEY at 0 hits (all fourteen, the
+multi-line ones too) and EVERY NEW KEY present; each file equal to HEAD
+plus the record's folds word for word (a whitespace-insensitive diff of
+the whole file); the design 250 lines; valid strict (re-run after the
+delta fold); the vocabulary 0; typos 2 of 2. THE LANE's TWO NOTES: N3
+re-wrapped to the delta's width (71 against the record's 73: every word
+of the record kept, its line breaks not): ACCEPTED; two folds re-flowed
+where their new text continued into an original line: ACCEPTED. LANDED by
+pathspec at `ed773df9`; the master's checks: valid strict; the vocabulary
+0; typos OK; the shared-TMPDIR WHEN and the SIGQUIT fact present once
+each. THE SEED SCRIPTS SPEC PASSES THE FALLBACK GATE (opus at 02:20). THE
+LANE ARCHIVED. OPENED: THE IMPLEMENTATION (GLM-5.4, the fallback for
+sonnet; its own clone, port 8902: one run directory with one EXIT trap,
+every fixed name and mktemp site under it, the Go pin's four legs red
+then green, the mutants). RUNNING (three, all GLM-5.4): that lane; the
+live label's implementation; the counts bar's implementation. IN FLIGHT
+(three, all in implementation).
