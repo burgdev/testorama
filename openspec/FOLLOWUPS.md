@@ -17961,3 +17961,36 @@ helper name it): corrected. S1 CHANGES A RULING: round 2 is an OPUS SPOT
 CHECK of the three items (A6). THE REVIEWER ARCHIVED. OPENED: THE SPEC's
 FIX ROUND 1 (GLM-5.4, its own clone: every item by the record's exact
 text). RUNNING (two): that round, the axis-mark fix round.
+
+## The axis-mark fix round complete; its sonnet spot check opened; the landing prepared (17:13 by the clock, 2026-12-08)
+
+THE FIX ROUND of `improve-stacked-bars-axis-mark` (the same lane, A7; both
+reviews in one, A10): TWO COMMITS over 79951034, tip `b7bd451f`, as the
+bot, the tree clean. (1) `8aa61250`, THE OPUS UI REVIEW's F1: `tvScale.walk`
+scales `borderRadius` under `rich` with `width` and `height` (4 to 5 beside
+8 to 10); pin 9 EXTENDED (every mark's radius is its box's half at 1.25:
+the dots, the ring, the band axis', a compact build's); THE MUTANT \"the
+walk leaves borderRadius\" RED (pin 9: expected `borderRadius: 5`),
+restored, green. THE TV RE-SHOT (rebuilt by hand, a clean seed, served on
+8885 with the identity match; the dot's alpha-weighted area over its own
+box): BEFORE (the opus zoom at 79951034) 9.8 x 10.0 at 0.891 (the
+squircle); AFTER, TV 1920 x 1080 at DPR 1 and 2: 9.8 x 9.9 and 9.9 x 10.0
+at 0.79 to 0.80 and 0.77 to 0.78; the 1440 reference (the 8 px dot) 7.9 x
+7.9 at 0.79; the ring a point again; light and dark, on the counts tile and
+the Quality tile alike (an earlier under-read of 0.73 was the lane's clip
+cutting the dot's last row). (2) `b7bd451f`, THE SONNET CODE REVIEW's F1:
+pin 5 gains `QUIET_LINE` (`build,verdict,platform`, parts `['', 'failed',
+'p1']` with `p1` repeating on `['b1', 'passed', 'p1']`): `cellSub === 'no
+value > failed'` with no `cellSubParts`, the key not muted, the other row
+dotted; the mounted twin: line 1 zero dots, line 2 the passed dot; THE
+MUTANT M6 (`quiet ? null :` dropped in `keySub`) RED NOW (2 failed),
+restored, green. THE GATES: vue-tsc 0; the four pin files 61, 64, 12 and 8
+passed; the slice of 37 files: 36 green and the one KNOWN PRE-EXISTING red
+(`intentTokenMigration`); the token lint 0; lint 0; the web lint's one
+error the pre-existing `TorPopover.vue` ParentNode; 8885 free. The spec's
+folds at the worktree's tip describe the tip as built: no code followed
+from them. OPENED: THE SONNET SPOT CHECK of the fix round (the tier the
+opus reviewer named for the re-check: both commits by symbol, the four pin
+files, both mutants, the TV re-shot on its own build on 8888, lint). THE
+LANE PARKED until its change lands. THE LANDING PREPARED: the base read in
+the worktree: 5098881d; the lane's 11 files; the branch's files since: 9; THE OVERLAP: 0; no deletions or renames; the lane left its tasks unticked: the master sets the ticks at the landing. RUNNING (two): the spot check (sonnet), the popover fix-forward's spec fix round (GLM-5.4).
