@@ -75,14 +75,21 @@ the target's edge, not the viewport's gutter.
 ## 2. The fix: the shift lands on the wrapper
 
 THE WRITE MOVES; THE READ STAYS. `measureShift` keeps everything
-improve-dashboards-2's fix rounds 2 and 3 gave it: the wait for a placed
-box, the scale correction, the right edge to the gutter first and the left
-edge lifted after, the read in the frame's callback before that frame
-paints. Its result lands on THE WRAPPER — the same
-`.v-binder-follower-content` element the wait already reads — as the
-individual `translate` property (`<shift>px 0`), written in that same
-callback.  `panelStyle` carries the card's width alone: the
-card carries no `translate` of its own. The card's box is then the wrapper's, and the
+improve-dashboards-2's fix rounds 2 and 3 gave it: the wait for a placed box,
+the scale correction, the right edge to the gutter first and the left edge
+lifted after, the read in the frame's callback before that frame paints. Its
+result lands on THE WRAPPER — the same `.v-binder-follower-content` element
+the wait already reads — as the individual `translate` property (`<shift>px
+0`), written in that same callback. The measure reads the UN-shifted place:
+for the read the wrapper is PARKED (`translate: -10000px 0`, the offset added
+back to the box), so a re-measure (the open and the mount watchers both call
+`measureShift`) never derives a shift from a box the shift itself has moved,
+and no layout ever runs with the wrapper at its trigger's edge (a phone's
+layout viewport grows with the page and shrinks back late). The read runs at
+the microtask after the wrapper gains `v-placement` (a MutationObserver),
+ahead of any layout and before that frame paints; the frame loop stays as the
+fallback. `panelStyle` carries the card's width alone: the card carries no
+`translate` of its own. The card's box is then the wrapper's, and the
 document's width follows a box that lies inside the viewport.
 
 THE READ IS PARKED. The placed wrapper sits at the trigger's edge, and ANY
