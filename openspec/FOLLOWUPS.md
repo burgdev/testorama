@@ -19028,3 +19028,42 @@ REVIEWER ARCHIVED. OWED AT OPUS: the two spec re-confirmations and the two
 UI re-confirmations (RUNNING: one lane each, both changes). The two
 committed-tree checks: RUNNING (the hover fix's in its journeys leg; the
 picker's queued). RUNNING (two opus lanes).
+
+## The evening's two specs CONFIRMED at the opus tier, one verbatim fold each, applied (21:25 by the clock, 2026-12-08)
+
+SPEC RE-CONFIRMATION (opus, on the LANDED trees;
+`_work/briefs/spec-reconfirmation-evening-changes-opus.md`): BOTH
+APPROVED-WITH-FOLDS, one LOW VERBATIM finding each; no fix-first; no logic
+defect. (A) `fix-chart-hover-after-form-switch` (816d5fb5): 8 CONFIRMED:
+THE DIAGNOSIS sound (the NaN chain checked step by step against the
+vendored echarts and zrender 6.1.0); THE SECOND GUARD (the master's ruling)
+holds (with the morph flag false no transition batch forms and the
+unguarded style animation never runs: both the hover path and the
+no-hover colour-shift path cured; under reduced motion no visible morph
+dropped, a zero-length morph being already instant); the cure minimal
+(both entries under reduced motion only); the MODIFIED blocks pure
+additions, checked character by character; the validator valid; the
+L-word 0; the design 383 lines; no line-number citation. H1 (LOW): the
+design-system delta said the builders set \"no `universalTransition`\" where
+the landed code and pin P4 write `false`: APPLIED at `0162113b` (\"leave
+`universalTransition` off on every series there\"; \"every series the house
+builders emit carries `universalTransition` false\"; the record's greps
+met). (B) `fix-group-by-picker-a11y` (9be32d48): 9 CONFIRMED: THE FOUR
+RULINGS hold (the clipped note: the designed yield under the earlier
+ruling that keeps the row's name whole, pinned at its boundary; the quiet
+text a step to the secondary tier: the dark contrast recomputed at 3.68
+before and 4.57 after; the options 44 px at a coarse pointer through
+`base.css`'s floor for the option role and 32 at a fine one; the gallery
+and nav rows' 32 px boxes and the body inset queued and carried in the
+Deferred); the MODIFIED block byte-exact outside its spans (every
+difference an insertion); round 2's folds T1 to T5 all landed (each
+grep-checked); valid; the L-word 0; the design 286 lines. G1 (LOW): T4's
+Deferred bullet sat on the previous bullet's line (the master's own fold
+helper had flattened the new text's line break): APPLIED at `0162113b`
+(the bullet on its own line). A RULE FOR THE MASTER's FOLD HELPER: a
+fold's NEW text keeps its line breaks (a list bullet stays a bullet):
+verify the markdown structure after every fold, not only the words. BOTH
+SPECS GREEN AT THEIR TIER ON THE LANDED TREES. THE REVIEWER ARCHIVED. OWED
+AT OPUS: the two UI re-confirmations (RUNNING: one lane). The two
+committed-tree checks: RUNNING (the hover fix's in its journeys leg since
+about 21:20; the picker's queued).
