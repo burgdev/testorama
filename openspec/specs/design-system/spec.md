@@ -2360,8 +2360,8 @@ value", a band's word, a pie's legend entry); a pie's or donut's tooltip reads i
 the counts plot's axis tooltip keeping the tooltip's own text colour (the no value bucket law's
 recorded carve-out: an axis-triggered rich text tooltip takes one text colour). The no value group
 keeps the engine's order, last among its siblings, and a genuine value literally reading "no value"
-is a value (the stacked counts bars keeping the no value bucket law's label-keyed
-merge of the two, its recorded difference). The law SHALL cover every form: the counts bar's bars (flat; and banded, each
+is a value in every form, the stacked counts bars included (its own column, its own series, its
+own count, beside the reserved group's). The law SHALL cover every form: the counts bar's bars (flat; and banded, each
 deeper-level series that carries the verdict level), the horizontal bars of either builder (each
 leaf), the grouped trend's status series, a pie's slices and a donut's every ring (the inner ring's
 level-1 slices and the outer ring's leaves): a VERDICT LEVEL's slices paint its status hue in every
@@ -2390,6 +2390,17 @@ categorical ramp's first hue
 #### Scenario: The no value group at any depth of three levels
 - **WHEN** a counts bar, the grouped pie and the grouped trend group by three levels and some runs carry no value at one of them, that level first, in the middle and last, in either theme
 - **THEN** the no value band, series or leaf is muted in the muted neutral, last in the engine's order (the band's whole column when the level is first, each deeper level's series and each leaf when it is in the middle or last, the donut's outer leaf solid and its inner band muted only when the level is first), the axis labels printing "no value" and the no value leaves' tooltips read in the muted token, the valued series and leaves keep their hues, the same under a level that is not the verdict, and a genuine value literally reading "no value" at the middle level stays unmuted
+
+#### Scenario: A literal "no value" value and the reserved group are two columns and two series
+
+- **WHEN** a counts bar's grouping answers a genuine value literally reading "no value" beside the
+  reserved key, banded — the level first (a column each) and in the middle (a series each), in
+  bars and in horizontal bars — and flat at one level (a bar each), in either theme
+- **THEN** the genuine column, series and bar keep their own mark in their scheme hue, unmuted,
+  their label unmuted; the reserved column, series and bar are the muted neutral, their label
+  muted wherever a label mutes (a series' legend entry is told by its swatch); the two stand
+  apart in the engine's order, never merged into one mark, and no genuine
+  mark takes the muted neutral and no reserved mark takes a hue
 
 ### Requirement: A shifted card paints in place
 Where a `TorPopover` card carries `shiftIntoView`, the shift SHALL bind in the frame the card mounts, before that frame paints: the card's first frame with width SHALL carry the shift and lie inside the viewport at the house's 8px gutter, read from the layout box (the enter keyframes' centre scale corrected from the element's own width), never from its un-shifted place; and a close SHALL keep the shift through the exit fade (the card fades where it stands), the shift dropping only when the panel unmounts.

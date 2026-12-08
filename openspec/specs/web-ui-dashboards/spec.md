@@ -1026,8 +1026,14 @@ entries SHALL be keyed by the raw key: a genuine value literally reading "no val
 SHALL keep its own slice, its own legend entry (unmuted, in its scheme hue) and its own
 count beside the reserved group's, in the engine's order, and toggling either entry
 SHALL hide its slice alone; in the two-ring pie each of the two bands SHALL carry its
-own inner slice and count. The stacked counts bars SHALL keep their label-keyed merge
-of the two (a recorded difference between one widget's bars and donut). The counts
+own inner slice and count. The stacked counts bars SHALL keep the two apart the same
+way, by the raw key: the counts bar's columns, series and cells are keyed by the raw
+level values (the printed label is the display name alone), so a genuine value literally
+reading "no value" keeps its own column (a level-1 value) or its own series (a deeper
+level), unmuted, in its hue, with its own count, beside the reserved group's muted
+column or series, in the engine's order, and two series that print the same label stay
+two series (distinct ids, two legend entries, the reserved one's swatch the muted
+neutral). The flat counts bar keeps them apart as it does today. The counts
 plot's axis tooltip (the counts bar and the
 horizontal bars) SHALL keep its heading in the tooltip's own text colour: an
 axis-triggered rich text tooltip takes one text colour (BLOCKED on the charting
@@ -1092,6 +1098,22 @@ the muted neutral.
   entries, two of them reading "no value" (the literal's unmuted in its scheme hue, the
   reserved's muted), toggling either hides its slice alone, and the two-ring pie gives
   each of the two bands its own inner slice and its own count
+
+#### Scenario: A literal "no value" value and the reserved group are two columns and two series in the counts bar
+
+- **WHEN** a two-level grouping answers one testrun whose level-1 value literally reads
+  "no value" beside nine testruns of the reserved key (the level first), and one testrun
+  whose level-2 value literally reads "no value" beside four of the reserved key (the
+  level in the middle), the counts bar rendering in bars and in horizontal bars, in
+  either theme
+- **THEN** the first order carries two columns both printing "no value" (the genuine
+  one's mark in its hue, the reserved one's the muted neutral) with the counts 1 and 9,
+  never one column of 10; the middle order carries two series both printing the same
+  label with the counts 1 and 4, never one series of 5, distinct ids and two legend
+  entries (the reserved one's swatch the muted neutral); the reserved column's axis
+  label and the tooltip's heading still read "no value"; and the flat counts bar (one
+  level) carries the genuine and the reserved bucket as two bars with their own counts,
+  as it does today
 
 ### Requirement: The widget's marks take a row by tile width
 A chart widget's header marks ("Ignores time range", "grouped by …", "your view: …") SHALL sit inline with the title while the tile's inline size is 480px or more (the shrink budget and the title's floor as before), and SHALL take their own row under the title, whole, under 480px: the tile is a named size container and the switch is a container query (the compact tier's mark row's grammar), never a media breakpoint. The full text SHALL ride each mark's `title` at every size.
