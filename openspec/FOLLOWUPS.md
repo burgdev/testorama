@@ -15307,3 +15307,36 @@ UI pre-review on flash (its own build by hand on 8894; the picker's card
 on both hosts; the donut; the triggers; seven boards in zen; the glance).
 FIVE LANES: the grouping spec's fix round, the a11y bundle's two
 pre-reviews, these two.
+
+## The grouping-control fix-forward's spec fix round landed; round 2 opened on the fallback (04:17 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` FIX ROUND (the same GLM-5.4 lane;
+all twelve applied; LANDED by the master: five files, +150 and -87; the
+design 80 lines; valid; the vocabulary gate OK; typos at the recorded
+count; the three MODIFIED blocks word-diffed against the main specs: only
+the intended spans differ). D1 FINAL: the floor is the BOX where a host's
+row gives no band of its own: Cases', Test runs' and the dashboards' chip
+and add stand 44 tall at coarse where they stood 24, and their row with
+them; nothing a chip contains paints outside it; A HOST WHOSE ROW ALREADY
+GIVES A 44 px BAND PASSES `band` (the prop puts `tgl-band` on the root:
+the registry's strip, whose padding owns the reach): there the chip and
+the add keep the lane's 32 px, the pick and the x their 44 px boxes (6 px
+over and under the chip: the landed look: the UI review judges it on the
+shots), AND THE REGISTRY MOVES NOTHING: its quick row measures 44 before
+and after (P5's measure); the dashboards' two hosts take the boxes with
+no edit. THE MECHANISM'S SELECTORS (the primitive's coarse block, in
+order): the add's 44 x 44; the chip's 44 height; the landed R2 rule
+verbatim (the pick and the x); the band rule (`min-height: 0` under
+`.tgl-band`) at a higher weight: chosen over pure CSS because a
+`min-height` beats a host's `height` at any specificity. D2 FINAL: THE
+RECORD'S ALTERNATIVE TAKEN: the snap a touch-tier property in truth (as
+the main spec always read): at a fine pointer the strips scroll FREE at
+every width (a 4 px trackpad step moves 4 px to the strip's end, where
+the wheel releases); the write-then-read release stays for the coarse
+tier; R12 thus true in code. THE REST: R4 the STYLEGUIDE's floors line
+in the change; R5 the 1 px tolerance; R6 `defectsLook.spec.ts` in the
+zone with its pin re-worded; R7 D4's citation; R8 the third assertion;
+R9 C2's tip moved (the order stands); R10 `runsFilterBar.spec.ts` in the
+zone; R11 five hosts in P5. OPENED: round 2 on GLM-5.4 (THE FALLBACK for
+the opus tier; a fresh context; opus gates at 06:20). SIX LANES (the
+cap): the a11y bundle's two pre-reviews, C2's two pre-reviews, this.
