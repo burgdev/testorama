@@ -15381,3 +15381,46 @@ seed: an environment artifact); the counts family never offers percent
 live by the forms-table ruling (P3 pins the builder deliberately). THE
 BUNDLE'S STANDING: UI APPROVED on the fallback; the code pre-review on
 the routine tier running; it lands AFTER C2. FIVE LANES.
+
+## The grouping-control fix-forward's spec approved on its fallback round; its implementation opened (04:44 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` R2 (GLM-5.4: THE FALLBACK for the
+opus spec tier; the record
+`_work/briefs/spec-review-fix-grouping-control-and-defect-head.round2.md`;
+opus re-confirms at 06:20): APPROVED-WITH-FOLDS: NO LOGIC DEFECT; nine
+items SOUND in their rulings; 1 P2 and 3 P3, all verbatim-trivial.
+VERIFIED BY READING: D1's cascade (the band rule at (0,3,0) over the
+block's (0,2,0); the registry 44 before and after, 56 under the mutant;
+no other host bands); D2 (the snap set in FIVE places in the code, only
+the lane's two strips trap; the write-then-read walked case by case: the
+start, the middle, the end, a write past max, a strip that cannot scroll,
+a horizontal or diagonal wheel and ctrl+wheel, momentum: the pre-write
+branch returns, the post-write branch runs only when it did not: no
+double-forwarding; at a fine pointer the snap gone at every width);
+F3 and N1's contract; F4's one law; F7's yield; the verbatim deferrals;
+the deltas (MODIFIED only; every difference an intended span); A4 (80
+lines); the eight pins killable. THE FOLDS (the master's, LANDED): S1
+(P2) GATE 5.1 RAN NOTHING: `dev test <Focus> web` is Go's `testf`: the
+package `web` (the embed bridge) has no Go test file: six gates would
+have printed \"[no test files]\" and exited 0, GREEN OVER NOTHING (the form
+the archived micro of 2026-12-06 ruled out): the by-hand form naming the
+six spec files (`torGroupByPicker.spec.ts` C2's, landed first): grep 0
+left; S2 design 7's C2 inventory gains `tests/journey/dashboards.e2e.ts`
+and `lib/groupDims.ts`, ten hunks not eight, the tip 97adf392; S3 task
+6.2 names the check (C2's delta block in its clone is the PRE-REBASE
+text: it lacks the host-vocabulary paragraph, the ceiling and three
+landed scenarios: C2's design 9 rebases it at its landing: the block
+found must still carry them or the landing stops); S4 P6's release target
+layout-independent (\"whichever owns the scroll at that width\"), its
+mutant covering either snap rule, a FIFTH hazard (the fine legs open on an
+overflowing strip and read both strips' computed snap). NOTES for the
+implementation: `defectsLook.spec.ts:404` (\"scroll-snap rides touch
+alone\") still accepts `max-width: 640px`: a one-token tightening is the
+implementer's; the registry's comment already reads \"the snap is a
+touch-tier property\"; the chip's hover fill over its 1 px border at
+coarse is the landed form (a shot for the opus UI review). OPENED: the
+implementation on GLM-5.4 (a fresh clone; the five zones; eight pins; the
+by-hand unit gate; the journeys; a clean seed before any cell; COMMIT
+EARLY AND OFTEN; never an install through the symlink); it lands AFTER
+C2 and rebases there. FOUR LANES: the a11y code pre-review, C2's two
+pre-reviews, this.
