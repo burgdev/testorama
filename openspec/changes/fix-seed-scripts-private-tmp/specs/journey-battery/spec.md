@@ -20,12 +20,14 @@ requests in the same order, the same lines said, the same exit codes.
   own fresh server, and each create is answered to both runs together
 - **THEN** each run ends with exit 0, and the ids it read from its
   response capture are its own server's: every testrun id a run
-  addresses on its server is one that server minted, and no server is
-  addressed with another's id
+  addresses on its server is one that server minted, none is empty, no
+  server is addressed with another's id, and no directory of either run
+  remains under the `TMPDIR` they share
 
 #### Scenario: The run is interrupted, or fails
 - **WHEN** a run is sent TERM to its process group while a request is
-  in flight, or ends on a failed command
+  in flight, ends on a failed command, or exits explicitly before its
+  work is done
 - **THEN** no directory of the run remains under the `TMPDIR` the run
   was given
 

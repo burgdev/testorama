@@ -82,9 +82,13 @@ SIGKILL excepted: nothing can trap it, and the named template is what
 a swept directory then says. Traps are reset in subshells, so the
 command substitutions `post` and the uploads run in never remove the
 directory early; the top-level shell removes it once. A signal that
-arrives while a foreground child (a curl) runs is taken when the child
-ends: the pin sends TERM to the process GROUP (section 5), which ends
-the curl too.
+arrives while a foreground child (a curl, or the subshell a command
+substitution runs it in) runs is taken AT ONCE: the exit trap runs, the
+shell dies, and the child is ORPHANED (bash 5.1.16 probed; the deferral
+to the child's end holds for a TRAPPED signal only, `stress-run.sh`'s
+shape). An orphan's write lands nowhere — its file is unlinked or its
+directory gone — but the orphan is the hazard: the pin sends TERM to
+the process GROUP (section 5), which ends the curl with the shell.
 
 THE RULING ON A FAILED REMOVAL. `rm -rf` in the trap prints its own
 error and the exit code stays the run's: the seed did its job, and a
@@ -159,8 +163,12 @@ scratch); `examples/compose/zitadel-postgres/sso-setup.sh`'s
 THE VEHICLE. One Go test in `cmd/devtool` (Z4, `seed_scratch_test.go`),
 the house pattern: `compile_slot_test.go` and `web_workers_test.go` run
 their shell scripts DIRECTLY, never through just (the justfile exports
-TMPDIR, and the real `~/.tmp-ci` belongs to real lanes). The test runs
-each script through `bash` with a `t.TempDir()` as its `TMPDIR`, a
+TMPDIR, and the real `~/.tmp-ci` belongs to real lanes). The pin runs
+each script through `bash` with a `t.TempDir()` as its `TMPDIR`: ONE for
+the two runs of an L1 pair — the production shape, every lane's
+`$HOME/.tmp-ci` under the justfile's one `export TMPDIR` — so that a
+fixed name under `$TMPDIR` collides under the test as it does on the
+box; one per run in L2 and L3, so "nothing remains" is exact. A
 scratch SQLite file as `DEMO_DB` (the repair step's `UPDATE testruns`
 needs the table), the working directory another temp dir (no `.demo`
 exists: the guard passes), and two stub servers (`net/http/httptest`).
@@ -189,9 +197,9 @@ shared at all.
 
 | Leg | Pins | The mutant that reds it |
 |-----|------|-------------------------|
-| L1 | two runs of each seed at once, distinct servers, every create answered to both together: each run exits 0; every id a server is addressed with is one it minted; no id is addressed on both servers; the journey seed's `seeded (<id>)` lines name only its own server's ids | the fixed capture name back (`/tmp/seed-resp.json`, `/tmp/journey-resp.json`): a foreign id on a server's record, or a seed's early exit on a foreign or mixed file (the milestone block's read meets the other lane's upload body) |
+| L1 | two runs of each seed at once, distinct servers, ONE `TMPDIR` for the pair, every create answered to both together: each run exits 0; every testrun id a server is addressed with is one it minted, and none is empty; no id is addressed on both servers; the journey seed's `seeded (<id>)` lines name only its own server's ids; no `demo-seed.*` / `journey-seed.*` directory remains under the pair's `TMPDIR` (the normal end's removal) | the fixed capture name back (`/tmp/seed-resp.json`, `/tmp/journey-resp.json`), or a fixed name under `$TMPDIR` (`$TMPDIR/resp.json`: the justfile's lanes share one, and L4's `/tmp/` literal cannot see it): a foreign or empty id on a server's record, or a seed's early exit on a foreign or mixed file (the milestone block's read meets the other lane's upload body) |
 | L2 | a run sent TERM to its process group while a results upload is held by the stub: the run ends within a bound and no `<script-name>.*` directory remains under its `TMPDIR` | the EXIT trap dropped: the directory stays, named |
-| L3 | a run against an unreachable server (`DEMO_BASE` on a closed port): exit 1 at the health check, no directory remains | a fallible step placed between the `mktemp` and the trap, or the trap dropped: the directory stays, named |
+| L3 | a run against an unreachable server (`DEMO_BASE` on a closed port: the health check's explicit `exit 1`), and a run dead on a failed command under `set -e` (`demo-seed.sh`: a `DEMO_DB` without the `testruns` table, the repair step's python; `seed-journey.sh`: a 500 on the first results upload, `post_results`' `curl -sf`): each exits non-zero, no directory remains | a fallible step placed between the `mktemp` and the trap, or the trap dropped: the directory stays, named |
 | L4 | the three scripts read as text: no line contains `/tmp/` | a `/tmp/` literal written back: the line is named |
 
 L1's oracle is the brief's "each response file holds only its own
@@ -204,19 +212,21 @@ window is two adjacent commands, and the brief's finding never
 involved it; its fix rides the ruling.
 
 THE RECORD. The lane logs each mutant restored and red (A9): L1's two
-captures back; the trap dropped; one `/tmp/` literal back. A reviewer
-re-runs them on the shared caches.
+captures back; one fixed name under `$TMPDIR` back; the trap dropped;
+one `/tmp/` literal back. A reviewer re-runs them on the shared caches.
 
 ## 6. Zones, the landing order, docs
 
 Z1 `web/scripts/demo-seed.sh`; Z2 `web/tests/journey/seed-journey.sh`;
 Z3 `scripts/demo-triage-repair.sh`; Z4 `cmd/devtool/seed_scratch_test.go`.
 No shared file: the justfile is read, not edited; no spec block moves.
-No open change at HEAD; no parked lane touches Z1 to Z4. The landing
-order is free; one commit.
+Two changes open at HEAD (`fix-counts-bar-raw-key`,
+`fix-live-label-contrast`), neither in Z1 to Z4; no parked lane touches
+them. The landing order is free; one commit.
 
 DOCS. Each script's header gains one paragraph naming its run directory
-and the why (the finding in one sentence, the law in one). No
+and the why (the finding in one sentence, the law in one;
+the finding named without a `/tmp/` literal — L4 reads the comments too). No
 `DEVELOPMENT.md` line: nothing a developer does changes.
 
 ## 7. The review tiers and the gates

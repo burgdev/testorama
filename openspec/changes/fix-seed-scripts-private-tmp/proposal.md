@@ -144,9 +144,10 @@ current main spec moves.
 - **Web surfaces:** none. `web/` is touched by two shell scripts alone;
   the token lint and the LAW specs run at the landing by the letter of
   the rule and read nothing new.
-- **The order:** none. No change is open at HEAD `e040ccaf` (the
-  ledger's last beat: "the wave closed, the last change archived"), and
-  no file of Z1 to Z4 is touched by a parked lane.
+- **The order:** none. At HEAD `a62b6323` two changes are open
+  (`fix-counts-bar-raw-key`, `fix-live-label-contrast`; the latter reads
+  the demo seed's live lanes and edits no script), and no file of Z1 to
+  Z4 is touched by them or by a parked lane.
 
 ## Deferred
 
@@ -156,6 +157,14 @@ current main spec moves.
   directories: a one-operator setup script against one Zitadel, where two
   runs at once are not a lane's shape. Named for the ledger, not fixed
   here; the fix is this change's shape in three lines when it is taken.
+- **The justfile's other recipes carry fixed names under the shared
+  `$TMPDIR`** (`srv-overlay.json`, `cover-rest.out`, `cover-total.out`,
+  `osv-npm.json`, `pnpm-licenses.json`, the `gendocs/` and
+  `security-logs/` directories, the last `rm -rf`'d at the start of
+  `just security`): the same class under the file's one `export TMPDIR`,
+  every lane's `$HOME/.tmp-ci`; outside the brief's audited trees (the
+  journey recipes). Some sit behind a machine-wide slot or lock already;
+  each to be ruled when taken. Named for the ledger, not fixed here.
 - **`demo-seed.sh`'s guard sits above its shebang.** The file's first 22
   lines (the owner-data guard, landed `cb63b51d`, 2026-11-20) precede
   `#!/usr/bin/env bash`: executed directly the file has no shebang on its
