@@ -15112,3 +15112,46 @@ master's repair is the one line. BOTH TAKEOVER LANES STEERED. In flight
 (three): C2, fix-a11y-leftovers, fix-grouping-control-and-defect-head.
 THREE LANES: C2's takeover, the a11y takeover, the grouping spec's
 pre-review.
+
+## The grouping-control fix-forward's spec pre-review: FIX-FIRST on two P1s; the fix round opened (04:00 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` PRE-REVIEW (GLM-5.4: the routine
+tier, an early catch; opus is the gate at 06:20; the record
+`_work/briefs/spec-review-fix-grouping-control-and-defect-head.prereview-glm54.md`;
+probes in a static Chromium replica under `~/.tmp-ci/glm54-prereview/`):
+FIX-FIRST: 2 P1, 2 P2, 8 P3. THE TWO P1s (ONE ROOT, F1): R1 D1's \"the
+registry moves nothing\" is FALSE: the primitive's `.tgl-add { min-height:
+44px }` beats the lane's `height: var(--tor-control-h)`: THE REGISTRY'S
+QUICK ROW WOULD STAND 56 AT COARSE WHERE IT STOOD 44 (measured): the
+strip's padding owns a 44 px band round a 32 px line, not a 44 px item;
+R2 the chip's painted box unruled: the pick and the x stand 44 tall
+inside a 24 px chip (10 px over it each way: the landed registry already
+shows the 6 px form: the x's seam line pokes out in the opus shot). THE
+P2s: R3 F2's MECHANISM VERIFIED SOUND (Chromium applies the snap IN the
+write: 4 to 60 px writes read back 0; 100 and more snap to 156) but D2
+under-states the cost: a notch shorter than half the gap to the next item
+rounds back, so past a wide Group by control the items beyond become
+unreachable by mouse wheel at 640 px or less on a fine pointer; R4
+`web/STYLEGUIDE.md`'s \"A11y floors\" names the add trigger's height-kept
+rule, which this change reverses (hard rule 5). THE P3s: the sub-pixel
+read-back tolerance; `defectsLook.spec.ts`'s source pin going vacuous
+under F2 (in no zone); D4 citing the picker's never-bound `triggerEl`;
+a third assertion flipping with two \"none\" pins; C2's tip moved;
+`runsFilterBar.spec.ts` pinning the coarse block's text order; \"every
+host\" five against P5's three; the delta's \"snap stays a touch-tier
+property\" contradicting its own new clause. SOUND: F1's home (reachable
+on every host); F2's mechanism for every listed case with no double
+forwarding; F3 and N1 (the arming, the landing, the disarming, the
+ceiling); F4 (`timelineHead`); F7; the F5 and F6 deferrals; the zones and
+the AFTER-C2 order; A4 (80 lines); the vocabulary; the deltas; the eight
+pins killable. THE MASTER'S RULINGS: R1 the floor is the BOX where a
+host's row does not yet provide a 44 px band, and the primitive's rule
+must NOT add height where the host already provides it (the registry's
+row 44 before and after: P5 measures it beside the hosts' 44 x 44); R2
+the chip stands 44 at coarse on every host; R3 THE ALTERNATIVE TAKEN:
+the scroll snap a TOUCH-TIER PROPERTY ONLY (`(pointer: coarse)`): at 640
+px or less on a fine pointer the strip scrolls free; the write-then-read
+release stays for the coarse tier; R12 thus resolved; R4 the STYLEGUIDE
+line joins the change. THE FIX ROUND with the same lane (a spec-only
+edit in the worktree); round 2 at the opus gate at 06:20. THREE LANES:
+C2's takeover, the a11y takeover, this.
