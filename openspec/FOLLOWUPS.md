@@ -18416,3 +18416,46 @@ card): not widened here; R2: the rows keep F7's 32 px paint and their
 installed; R9: corrected. THE REVIEWER ARCHIVED. OPENED: THE SPEC's FIX
 ROUND 1 (GLM-5.4, its own clone: every finding by the record's exact
 text). RUNNING (two): that round, the hover fix's spec pre-review.
+
+## The hover fix's spec pre-review: APPROVED-WITH-FOLDS; a second live path found; the spec's fix round opened (19:02 by the clock, 2026-12-08)
+
+SPEC PRE-REVIEW of `fix-chart-hover-after-form-switch`, round 1 (GLM-5.4,
+PRE-REVIEW;
+`_work/briefs/spec-review-fix-chart-hover-after-form-switch.prereview-glm54.md`):
+APPROVED-WITH-FOLDS: 4 approved; 7 findings (2 MEDIUM, 5 LOW, all
+VERBATIM-TRIVIAL); 0 fix-first. VERIFIED BY SOURCE AND BY ITS OWN PROBES:
+the diagnosis sound, and not only on the lane's hand-built option: it
+bundled the REAL `countsBarOption` (esbuild) and ran it under jsdom as
+vitest does: no cure gives rgba(0,0,0,NaN) after the switch; the cure gives
+8ef2a0 with the lifted emphasis kept; the compare is
+`animateToShallow`'s `isValueSame` (strict equality); the transitional
+object is `Displayable._applyStateObj`'s `createStyle({})`; the NaN
+TRACED (the spec had only observed it): `whenWithKeys` skips the start
+keyframe at time 0, `Track.prepare(0)` gives a percent of 0 over 0, and
+`rgba2String` renders the floor of NaN or 0. THE CURE right and
+contained: the engine's own spelling (`updateStates`: a positive duration
+or null, so no transition, the useStyle branch); `stateTransition` has two
+readers; no map or visualMap surface sets its own. THE DEPARTURE HOLDS:
+the reset doubly moot (the style object is the carrier; `saveOldStyle`
+runs on every reuse; the keyboard path clean). Byte-exact at bbdbd226 and
+HEAD; 280 lines; the validator green; the pins feasible. THE TWO FINDINGS
+THAT MATTER: F1 (MEDIUM): THE TRIGGER UNDER-STATED: the series transition
+hook runs on EVERY `setOption` of a flagged series; the corruption
+REPRODUCED WITH NO FORM SWITCH: hover, leave, then a plain data update,
+reachable through `boardRefresh.ts`'s interval refresh (the cure covers
+it as the root cause; the claim, the scenario and P2 must name it); F2
+(MEDIUM): THE DEFERRED SECOND GUARD IS LIVE: with NO HOVER AT ALL a datum
+whose fill changes on update (index-keyed hues: `countsModel`'s palette
+by index shift when a group appears) writes the same NaN: this change's
+entry leaves it red; the guard would cure both paths and drops no visible
+morph under reduced motion. Five LOW folds: the misaligned mutants list;
+the unresolvable \"Reduced motion: instant\" citation (the law is
+add-design-system 6.4); \"every chart mount spreads\" (`AttachmentChip.vue`
+does not); P2's environment guidance inverted (jsdom the easy path); the
+NaN chain by symbol. THE MASTER's RULING ON F2: TAKE THE SECOND GUARD IN
+THIS CHANGE (it cures both paths and drops nothing visible under reduced
+motion: a live corruption of fills on data updates is not left on record):
+its mechanism, scenario and pin added. THE REVIEWER ARCHIVED. OPENED: THE
+SPEC's FIX ROUND 1 (GLM-5.4: all seven folds by the record's text plus
+the second guard). RUNNING (two): that round, the picker a11y spec's fix
+round. IN FLIGHT (two, in spec). FIFTEEN changes landed and live.
