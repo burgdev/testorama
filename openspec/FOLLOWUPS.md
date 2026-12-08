@@ -16102,3 +16102,57 @@ the watcher with `flush: 'post'` and a journey pin at 900 on a direct
 load; the trigger's width reserved in the first fit; the reviewer's own
 probes re-run on the same fixtures; a new private port 8834; COMMIT EARLY
 AND OFTEN). TWO LANES: the grouping-control fix round, this.
+
+## The grouping-control fix round: three commits, every gate green; a wheel-direction bug returned and ruled in (07:06 by the clock, 2026-12-08)
+
+`fix-grouping-control-and-defect-head` FIX ROUND (sonnet; the clone
+`~/.tmp-ci/gcd-impl`): THREE COMMITS, tip `728cccab`, the tree clean, the
+port 8824 freed. `3b7c2495` C1 and C3: C1 (the spec gate's R3-2 and the
+UI review's G3): `moved = (scrollLeft - before) * (toEnd ? 1 : -1)` and
+`moved < 0.5` takes the at-end branch; the `defectsLook.spec.ts` source
+pin re-worded (it also asserts there is no `Math.abs` read-back); the
+unit pin gains a 1 px step (the strip moves 1 px and the target holds)
+and a wrong-way snap (forwarded); the P6 fine legs at 640 and 390 gain a
+1 px step (the strip moves; neither the lane scroller nor the container
+does); the tolerance-at-1 mutant reds the two unit pins and, on a real
+rebuild, the journey's F2 legs; C3 the STYLEGUIDE citation, verbatim.
+`d2d1d181` G1 and THE D1 AMENDMENT: G1 the pick and the x paint inside
+the chip's 1 px border (a transparent `border-block` under
+`background-clip: padding-box`; the x's seam a 1 px gradient layer instead
+of `border-left`; THE 44 px HIT BOXES UNCHANGED; new pins measure the
+painted box inside the chip's inner box on Cases and the registry; the
+trim removed reds 3 tests); the band rule now `.tgl-band .tgl-add {
+min-height: 0 }` alone (the registry's chip stands 44); THE CONSEQUENCE
+THE LANE HANDLED AND FLAGGED: with the chip at 44 the registry's quick row
+measured 56 (the strip's block padding on top of a 44 chip: two journeys
+failed): the lane added `padding-block: 0; margin-block: 0` to `.rl-quick`
+under `(pointer: coarse)` in `RegistryLane.vue`: the row measures 44
+again; the registry pin reads chip 44 and row 44; the chip's floor
+removed reds 4 tests; G2 CLOSED BY CONSTRUCTION (no paint clip on the band
+host: the pick and the x sit inside the 44 chip). `728cccab` C2: the
+comment SOFTENED (under Playwright, `hasTouch` then a mouse wheel, a
+released wheel moves the container natively: the coarse leg stays green
+without the fallback: the absorption cannot be proven by a leg's red: the
+comment now says the absorption was an implementer's probe and is not
+pinned). GATES (exit codes): vue-tsc 0; the unit slice 127 (the sixth
+file, `torGroupByPicker.spec.ts`, absent here: C2's); the law specs 0;
+the token lint 0; `check-design-zones` 0; valid; THE JOURNEYS 58 passed
+on a clean scratch with the identity check; eslint on the changed files 0
+errors (`dev lint` left to the committed-tree check). THE LANE'S RETURNS:
+(1) A WHEEL-UP FORWARD DIRECTION BUG, unfixed (outside its brief):
+`forward` computes the signed `deltaY` and then `toEnd ? d : -d`: THE
+DOUBLE SIGN FLIPS IT: A WHEEL UP AT THE STRIP'S END FORCES THE TARGET
+DOWN (a probe: `deltaY` of minus 1 moved the target from 4 to 5):
+pre-existing on the landed tree; (2) NO SHOTS taken (measured only). THE
+MASTER'S RULINGS: (1) RULED IN to this change (its own subject and file,
+not a side-fix): the forwarded delta takes the wheel's magnitude in the
+wheel's own direction for both `toEnd` values and both horizontal signs,
+with a unit pin for both directions and the signed-form mutant; the spec
+folded (the wheel sentence in the delta and design section 2; P6's
+direction leg); (2) the quick-row padding ACCEPTED PROVISIONALLY: the lane
+takes the shots at 390 touch in both themes and reads them (the registry's
+quick row: the chip filling it, the Sort control's alignment and its hit
+box at least 44 tall; the Cases and Test runs controls; the hover fill
+after a tap), fixing any misaligned or short control in that strip. THEN
+the two re-checks (sonnet code, opus UI with the shots). TWO LANES: C2's
+fix round 4, this follow-up.
