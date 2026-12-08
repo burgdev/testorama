@@ -18648,3 +18648,42 @@ both specs approved at the fallback gate (two rounds each). A USAGE LIMIT
 stands: CLAUDE's five-hour limit hit at about 17:55; THE RESET TIME 21:20;
 the one-shot wake `claude-resume-2123` opens the re-confirmations and the
 rest of the queue. FIFTEEN changes landed this wave, all live.
+
+## The hover fix IMPLEMENTED on the fallback; its two reviews opened (20:22 by the clock, 2026-12-08)
+
+THE IMPLEMENTATION of `fix-chart-hover-after-form-switch` (GLM-5.4; the
+clone `~/.tmp-ci/hfs-impl`, branch `hfs-impl`): SEVEN COMMITS over
+fa4b7d2b, tip `691bd74a`, as the bot, the tree clean: `dd10eb41` the unit
+pin, red first; `1d40a7d2` the visual cell, red first; `8c891a41` THE TWO
+GUARDS; `3d8a5a30` the cell's floors; `d6d5fa44` the doc line and ticks;
+`c3b46c2e` tick 5.8; `691bd74a` the cell's header states the red it
+records. THE PINS, RED THEN GREEN: P1 (the block: `stateAnimation`
+undefined, then 7 of 7); P2's three cases (hover then switch; hover then
+update; the hue shift with no hover: the datum passed to rgba(0,0,0,NaN)
+against 8ef2a0; alice and bob twice to the NaN) in one unit file; P4 (the
+flag: true against false); P3 the visual cell (both themes: passed 0
+against 44436 px at every read). THE MUTANTS: M1 the entry dropped: P1
+alone red (P2 three green; on the cell too: the flag alone holds the
+hover's path); M2 the entry outside the reduced-motion branch: P1 red at
+the default motion; M3 the flag back to true in the four sites: P4 and
+P2's third case red (P2's first two green); M4 both dropped: the red-first
+runs; restored 7 of 7. THE GATES BY HAND: the build 0; vue-tsc 0; the
+token lint 0; the LAW specs 0 (19; 100 and one skip; 4); THE CHART FAMILY
+47 files, 826 tests 0; valid strict; the vocabulary 0; the quarantine,
+layout and skill-link gates 0; typos 2 of 2; lint 0; the visual suite 36
+to 37 tests (6 to 7 files). RETURNED, NOT SIDE-FIXED: `dev check` and
+`dev visual` not run (both reach an install: tasks 5.2 and 5.3 left
+unticked; the cell green by hand on a clean seed four times); the
+pre-existing red `intentTokenMigration` (A/B identical on fa4b7d2b). TWO
+DETAILS THE SPEC WAS SILENT ON: the axis label's status dot wears its
+row's fill, so the cell counts each colour only inside its wide runs (24
+px or more); the hovered row reads 0 under the hover (the axis pointer's
+shadow tints it): floored only for the row away from the pointer, as the
+spec says. 8894 free. THE LANE PARKED until its change lands. OPENED, IN
+PARALLEL ON 691bd74a (A10; the fallback, PRE-REVIEW; the tiers at 21:20):
+GLM-5.4: the CODE REVIEW (both guards by symbol; four mutants; the
+spec-silent details ruled); flash: the UI REVIEW (both themes, under
+reduced motion and at the default motion: the three paths; the hover
+emphasis instant under reduced motion; the cells; the glance; axe; port
+8896). RUNNING (three): those two, the picker a11y change's
+implementation.
