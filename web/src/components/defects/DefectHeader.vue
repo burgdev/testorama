@@ -537,9 +537,12 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
       v-if="!sheet"
       class="dhead-toprow"
     >
+      <!-- the shell's trail (App.vue's nav.crumbs) is "Breadcrumb"; two
+           navs of one role carry distinct names (landmark-unique), so
+           this row names its purpose: the detail's place in its list -->
       <nav
         class="dhead-crumb"
-        aria-label="Breadcrumb"
+        aria-label="Defect location"
       >
         <button
           type="button"

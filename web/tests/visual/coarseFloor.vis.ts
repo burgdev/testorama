@@ -1,13 +1,23 @@
 /**
  * THE COARSE-FLOOR CELL (fix-a11y-floors-and-popovers, design 5 + design 8
- * P16; R6 to R8): 390 with touch on, so `(pointer: coarse)` matches —
- * every control of design 5's table measures a hit area of at least 44px
- * tall (44 wide too where R8 names it: an icon-only square trigger) by
- * `hit.mjs`'s rule (the review's probe, ported: the control's box together
- * with its `::before`/`::after` inset, read from the computed styles), and
- * a REAL tap on the extended area of one control per surface activates it
- * — the measure cannot see a clip (a scroller's overflow, a wrapper), the
- * tap can.
+ * P16; R6 to R8; its measure re-cut by fix-a11y-leftovers, D-F): 390 with
+ * touch on, so `(pointer: coarse)` matches — every control of design 5's
+ * table measures a hit area of at least 44px tall (44 wide too where R8
+ * names it: an icon-only square trigger), and a REAL tap on the extended
+ * area of one control per surface activates it.
+ *
+ * THE MEASURE (A HIT AREA IS MEASURED WHERE A TAP LANDS): `sweepOf` walks
+ * out from the control's centre, 1px at a time (four walks, capped at 80)
+ * while `document.elementFromPoint` still resolves inside the control,
+ * after scrolling it to the viewport's centre; never the pseudo-element's
+ * computed inset (the first cut's `hitOf` read 44 where an ancestor's
+ * `overflow: hidden` or a later sibling's band cut the tap to 26). The
+ * walks come back to the taps: a tap sits 1px inside the swept edge. The
+ * cell proves its own measure in the same run: one Milestones control
+ * clipped at runtime reads below the floor, its upper band's tap leaves
+ * the control alone, and the restored control reads the floor again. THE
+ * ON-SCREEN FILTER IS READ BEFORE THE SCROLL, and the report's head is
+ * measured BEFORE the tree rows (their centring scroll folds the head).
  *
  * | Surface | Controls | The tap |
  * |---|---|---|
@@ -15,7 +25,7 @@
  * | Cases | every status chip | Failed's band toggles it |
  * | Board | More and Filter | Filter's band opens the ad hoc popover |
  * | Shell crumb | the root link at the compact tier (icon-only: 44 wide too) | measured |
- * | Report head | Zen and Report menu (icon-only), the milestone control, the run switcher, every status chip | Report menu's band opens it; Failed's band toggles |
+ * | Report head | Zen and Report menu (icon-only), the milestone control, the run switcher, every status chip, the back and Overview verbs | Report menu's band opens it; Failed's band toggles |
  * | Report tree | every row: the row's own box (R6) | measured |
  * | Solo widget page | the back link (`.bw-back`, R7.2): the band by the sweep too (a clipping bar is the F5 class) | a tap BELOW its box (the .tor-hit band) returns to the board with `focus=` |
  * | Traceback viewer | copy/download/fullscreen/syntax (the package's own button draws the extension, R7: 44×44), Wrap; the error block's three | a tap BESIDE the block's download button downloads; the button still paints 24×24 |
@@ -30,32 +40,54 @@ import { BASE, ensureMobileBoard, frozenNow, prepareView } from './helpers'
 const VW = 390
 const VH = 844
 
-/** `hit.mjs`'s rule, verbatim in intent: the box, then every absolutely
- *  positioned pseudo with content widens it by its inset. SELF-CONTAINED:
- *  it travels into the page through evaluate() */
-function hitOf(e: Element): { w: number; h: number; box: { x: number; y: number; width: number; height: number; bottom: number; top: number } } {
-  const rc = e.getBoundingClientRect()
-  let w = rc.width
-  let h = rc.height
-  for (const ps of ['::before', '::after']) {
-    const s = getComputedStyle(e, ps)
-    if (s.content && s.content !== 'none' && s.position === 'absolute') {
-      const pw = parseFloat(s.width) || 0
-      const ph = parseFloat(s.height) || 0
-      const it = parseFloat(s.top)
-      const il = parseFloat(s.left)
-      const ib = parseFloat(s.bottom)
-      const ir = parseFloat(s.right)
-      const ew = Number.isNaN(il) || Number.isNaN(ir) ? pw : rc.width - il - ir
-      const eh = Number.isNaN(it) || Number.isNaN(ib) ? ph : rc.height - it - ib
-      w = Math.max(w, ew)
-      h = Math.max(h, eh)
-    }
-  }
-  return { w, h, box: { x: rc.x, y: rc.y, width: rc.width, height: rc.height, bottom: rc.bottom, top: rc.top } }
+interface Sweep {
+  /** the control's box, read BEFORE the scroll */
+  box: { x: number; y: number; width: number; height: number; bottom: number; top: number }
+  onScreen: boolean
+  /** the walks' reach from the centre (px), and the centre itself, AFTER the scroll */
+  walks: { l: number; r: number; u: number; d: number }
+  cx: number
+  cy: number
+  /** the swept hit area */
+  w: number
+  h: number
+  /** the control's box AFTER the scroll (the tap's reference) */
+  after: { x: number; y: number; width: number; height: number }
 }
 
-const measure = (page: Page, sel: string) => page.locator(sel).first().evaluate(hitOf)
+/** THE MEASURE: where a tap lands. SELF-CONTAINED: it travels into the
+ *  page through evaluate(). The on-screen filter is read from the box
+ *  BEFORE the scroll (a scroll can fold the report's head, so a control
+ *  that was off-screen is never scrolled to); then the control is
+ *  centred (`block: 'center'`: a `nearest` scroll can leave it under a
+ *  sticky band and cut the walk) and four walks run out from its centre
+ *  while `elementFromPoint` resolves inside it */
+function sweepOf(el: Element, vh: number): Sweep {
+  const rc0 = el.getBoundingClientRect()
+  const box = { x: rc0.x, y: rc0.y, width: rc0.width, height: rc0.height, bottom: rc0.bottom, top: rc0.top }
+  const onScreen = rc0.width > 0 && rc0.height > 0 && rc0.bottom > 0 && rc0.top < vh
+  const none = { l: 0, r: 0, u: 0, d: 0 }
+  if (!onScreen) return { box, onScreen, walks: none, cx: 0, cy: 0, w: 0, h: 0, after: { x: 0, y: 0, width: 0, height: 0 } }
+  el.scrollIntoView({ block: 'center', inline: 'nearest' })
+  const rc = el.getBoundingClientRect()
+  const cx = Math.round(rc.left + rc.width / 2)
+  const cy = Math.round(rc.top + rc.height / 2)
+  const inside = (x: number, y: number): boolean => {
+    const hit = document.elementFromPoint(x, y)
+    return !!hit && (hit === el || el.contains(hit))
+  }
+  const walk = (dx: number, dy: number): number => {
+    let n = 0
+    while (n < 80 && inside(cx + dx * (n + 1), cy + dy * (n + 1))) n++
+    return n
+  }
+  const after = { x: rc.x, y: rc.y, width: rc.width, height: rc.height }
+  if (!inside(cx, cy)) return { box, onScreen, walks: none, cx, cy, w: 0, h: 0, after }
+  const walks = { l: walk(-1, 0), r: walk(1, 0), u: walk(0, -1), d: walk(0, 1) }
+  return { box, onScreen, walks, cx, cy, w: walks.l + walks.r + 1, h: walks.u + walks.d + 1, after }
+}
+
+const sweep = (page: Page, sel: string): Promise<Sweep> => page.locator(sel).first().evaluate(sweepOf, VH)
 
 interface Control {
   sel: string
@@ -65,7 +97,7 @@ interface Control {
   all?: boolean
 }
 
-/** every control measures, the failures name the control */
+/** every control is swept, the failures name the control */
 async function floorOf(page: Page, surface: string, controls: Control[]): Promise<string[]> {
   const failures: string[] = []
   for (const c of controls) {
@@ -75,29 +107,33 @@ async function floorOf(page: Page, surface: string, controls: Control[]): Promis
       continue
     }
     for (const t of c.all ? await loc.all() : [loc.first()]) {
-      const hit = await t.evaluate(hitOf)
-      if (!(hit.box.width > 0 && hit.box.height > 0 && hit.box.bottom > 0 && hit.box.top < VH)) continue // off-screen rows of a long list are not this cell's
+      const hit = await t.evaluate(sweepOf, VH)
+      if (!hit.onScreen) continue // off-screen rows of a long list are not this cell's
       const label = ((await t.getAttribute('aria-label')) || (await t.textContent()) || c.sel).trim().replace(/\s+/g, ' ').slice(0, 40)
-      const got = `${Math.round(hit.w)}×${Math.round(hit.h)}`
+      const got = `${hit.w}×${hit.h}`
       if (hit.h < 44 || (c.iconOnly && hit.w < 44)) {
-        failures.push(`${surface}: "${label}" (${c.sel}) measures ${got}, needs ${c.iconOnly ? '44×44' : '44 tall'}`)
+        failures.push(`${surface}: "${label}" (${c.sel}) sweeps ${got}, needs ${c.iconOnly ? '44×44' : '44 tall'}`)
       }
     }
   }
   return failures
 }
 
-/** the point just OUTSIDE the painted box, inside the hit area: `below`
- *  the box's bottom edge (the .tor-hit band), `right` of its right edge
- *  (the viewer buttons' sideways reach); the topmost element there must
- *  be the control itself (its pseudo is its own) — a wrapper or a
- *  neighbour taking the point is the failure the measure cannot see */
+/** the tap point 1px INSIDE the swept edge: `above` the box's top edge
+ *  (the .tor-hit band), `below` its bottom edge, `right` of its right
+ *  edge (the viewer buttons' sideways reach). The topmost element there
+ *  must be the control itself — a wrapper or a neighbour taking the
+ *  point is the failure the computed style cannot see */
 async function tapPoint(page: Page, sel: string, where: 'above' | 'below' | 'right'): Promise<{ x: number; y: number }> {
-  const hit = await measure(page, sel)
-  const reach = where === 'right' ? (hit.w - hit.box.width) / 2 : (hit.h - hit.box.height) / 2
-  expect(reach, `${sel}: the hit area extends ${where} the box`).toBeGreaterThanOrEqual(4)
-  const x = where === 'right' ? hit.box.x + hit.box.width + Math.min(6, reach - 1) : hit.box.x + hit.box.width / 2
-  const y = where === 'below' ? hit.box.y + hit.box.height + Math.min(5, reach - 1) : where === 'above' ? hit.box.y - Math.min(5, reach - 1) : hit.box.y + hit.box.height / 2
+  const sw = await sweep(page, sel)
+  const { walks, cx, cy, after } = sw
+  const reach =
+    where === 'above' ? after.y - (cy - walks.u)
+    : where === 'below' ? cy + walks.d - (after.y + after.height)
+    : cx + walks.r - (after.x + after.width)
+  expect(reach, `${sel}: the swept hit area extends ${where} the box`).toBeGreaterThanOrEqual(4)
+  const x = where === 'right' ? cx + walks.r - 1 : cx
+  const y = where === 'above' ? cy - walks.u + 1 : where === 'below' ? cy + walks.d - 1 : cy
   const top = await page.evaluate(
     ({ x, y, sel }) => {
       const e = document.elementFromPoint(x, y)
@@ -106,7 +142,7 @@ async function tapPoint(page: Page, sel: string, where: 'above' | 'below' | 'rig
     { x, y, sel },
   )
   expect(top, `${sel}: something is at the tap point`).not.toBeNull()
-  expect(top!.isControl, `${sel}: the topmost element at the extended area is the control (found ${top!.tag}.${top!.cls})`).toBe(true)
+  expect(top!.isControl, `${sel}: the topmost element at the swept edge is the control (found ${top!.tag}.${top!.cls})`).toBe(true)
   return { x, y }
 }
 
@@ -152,6 +188,40 @@ test.describe.serial('the coarse floor at 390 with touch (fix-a11y-floors-and-po
     ])))
     await toggleBand(page, '[data-testid="milestones-show-archived"]')
 
+    // ── THE SELF-CHECK: the measure sees a clip ─────────────────────────
+    // the first Milestones control's parent clipped at runtime (overflow:
+    // hidden at the control's own height) cuts its bands: the sweep reads
+    // it below the floor, a tap 1px inside the would-be square's upper
+    // edge (the centre, 21px up) leaves it alone, and the restored
+    // control reads the floor again. Read through floorOf, the cell's own
+    // measure: a computed-inset reading (the first cut's hitOf) would
+    // read 44 here and fail this check
+    {
+      const sel = '[data-testid="rederive-toggle"]'
+      const ctl = page.locator(sel).first()
+      expect(await floorOf(page, 'Milestones (self-check, unclipped)', [{ sel }]), 'the unclipped control reads the floor').toEqual([])
+      const before = await ctl.getAttribute('aria-expanded')
+      await ctl.evaluate((e) => {
+        const par = e.parentElement as HTMLElement
+        par.dataset.clipSelfCheck = `${par.style.overflow}|${par.style.height}`
+        par.style.overflow = 'hidden'
+        par.style.height = `${e.getBoundingClientRect().height}px`
+      })
+      expect(await floorOf(page, 'Milestones (self-check, clipped)', [{ sel }]), 'the clipped control reads BELOW the floor: the measure sees a clip').toHaveLength(1)
+      const c = await sweep(page, sel)
+      await page.touchscreen.tap(c.cx, c.cy - 21)
+      await page.waitForTimeout(250)
+      expect(await ctl.getAttribute('aria-expanded'), 'a tap at the clipped square\'s upper edge leaves the control alone').toBe(before)
+      await ctl.evaluate((e) => {
+        const par = e.parentElement as HTMLElement
+        const [o, h] = (par.dataset.clipSelfCheck ?? '|').split('|')
+        par.style.overflow = o ?? ''
+        par.style.height = h ?? ''
+        delete par.dataset.clipSelfCheck
+      })
+      expect(await floorOf(page, 'Milestones (self-check, restored)', [{ sel }]), 'the restored control reads the floor again').toEqual([])
+    }
+
     // ── Cases: the status chips (the scroller owns the reach) ───────────
     await prepareView(page, 'light', '/projects/demo/testcases', 'cases-list', now)
     failures.push(...(await floorOf(page, 'Cases status chips', [{ sel: '[data-testid^="case-status-"]', all: true }])))
@@ -182,28 +252,47 @@ test.describe.serial('the coarse floor at 390 with touch (fix-a11y-floors-and-po
       { sel: '[data-testid="milestone-trigger"]' },
       { sel: '[data-testid="run-switcher"]' },
       { sel: '[data-testid^="status-"]', all: true },
+      // the back and Overview verbs: the head's room (fix-a11y-leftovers D-R)
+      // never moves a cut onto them
+      { sel: '.rp-panehead .tor-pane-header-verb', all: true },
     ])))
     {
-      // the tree: the row's OWN box is the target (R6), every on-screen row
-      const rows = page.locator('.tree-rows .trow')
-      expect(await rows.count(), 'the tree renders rows').toBeGreaterThan(0)
-      for (const r of await rows.all()) {
-        const { h, box } = await r.evaluate(hitOf)
-        if (box.bottom > 0 && box.top < VH && h < 44) {
-          failures.push(`Report tree: a row measures ${Math.round(h)} tall, needs 44 (the row box itself, R6)`)
-          break
-        }
-      }
       // the Report menu's band below its box opens it
       const p = await tapPoint(page, '[data-testid="report-menu"]', 'below')
       await page.touchscreen.tap(p.x, p.y)
       await expect(page.getByTestId('report-menu'), 'the Report menu band\'s tap opened it').toHaveAttribute('aria-expanded', 'true')
       await page.keyboard.press('Escape')
       await page.waitForTimeout(250)
-      // the chip's UPPER band: the toolbar's Arrange button sits right
-      // under the chips and its own hit band reaches up over the chips'
-      // lower one (the later sibling wins that overlap, by design)
+      // the chip's UPPER band: the sweep reads these chips short below (the
+      // compact Arrange cluster's band takes their lower one before item 5's
+      // room, a finding of the scratch probe, never a designed tap), so the
+      // edge tap is taken above, where the chip keeps its band
       await toggleBand(page, '[data-testid="status-failed"]', 'above')
+      // the tree LAST: the row's OWN box is the target (R6), every on-screen
+      // row, read BEFORE the sweep's centring scroll (which folds the head)
+      const rows = page.locator('.tree-rows .trow')
+      const count = await rows.count()
+      expect(count, 'the tree renders rows').toBeGreaterThan(0)
+      const onScreen: number[] = []
+      for (let i = 0; i < count; i++) {
+        const r = await rows.nth(i).evaluate((e, vh) => {
+          const b = e.getBoundingClientRect()
+          return b.bottom > 0 && b.top < vh
+        }, VH)
+        if (r) onScreen.push(i)
+      }
+      expect(onScreen.length, 'the tree has rows on screen').toBeGreaterThan(0)
+      for (const i of onScreen) {
+        const sw = await rows.nth(i).evaluate(sweepOf, VH)
+        // a later row's centring scroll can move THIS row off-screen; the
+        // sweep then returns h 0 — a false "sweeps 0 tall" (the sonnet
+        // review's S2, latent), so an off-screen row is skipped, not failed
+        if (!sw.onScreen) continue
+        if (sw.h < 44) {
+          failures.push(`Report tree: a row sweeps ${sw.h} tall, needs 44 (the row box itself, R6)`)
+          break
+        }
+      }
     }
 
     // ── the traceback viewer: a failed result's detail ──────────────────

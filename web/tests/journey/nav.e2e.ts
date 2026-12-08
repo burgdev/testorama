@@ -279,12 +279,19 @@ test('nav badges G6: a new run badges Test runs, visiting clears it', async ({ p
   await page.getByTestId('project-switcher').click()
   await page.locator('.n-base-select-option', { hasText: /^demo$/ }).click()
   await expect(page).toHaveURL(/\/projects\/demo\/dashboards/)
-  // the label's grammar is `<item>, <badge aria>` (`App.vue` navAriaLabel)
-  // and the badge's aria is the plural `<n> new test run(s)`
-  // (`stores/navBadges.ts`): "Test runs, 1 new test run". The old
-  // parenthesised form ("Test runs (1 new test runs?)") is gone.
-  await expect(runs).toHaveAttribute('aria-label', /^Test runs, \d+ new test runs?$/)
-  await expect(page.getByTestId('nav-badge-chip').first()).toBeVisible()
+  // THE LANDED GRAMMAR (fix-a11y-leftovers D-J; `App.vue`): the link's NAME
+  // is `<item> <shown>: <words>` (`navAriaLabel`: the badge's shown form
+  // behind the label, so the visible text sits inside the name, WCAG 2.5.3,
+  // then the badge's plural words from `stores/navBadges.ts`): "Test runs 1:
+  // 1 new test run"; the TITLE is the words alone (`navTitle`: "Test runs,
+  // 1 new test run", the old name's form: a mouse user already sees the
+  // numbers). The backreference ties the shown count to the words' under
+  // the cap (a "99+" would not match, as it should not on one fresh run).
+  await expect(runs).toHaveAttribute('aria-label', /^Test runs (\d+): \1 new test runs?$/)
+  await expect(runs).toHaveAttribute('title', /^Test runs, \d+ new test runs?$/)
+  const shown = /^Test runs (\d+):/.exec((await runs.getAttribute('aria-label')) ?? '')![1]!
+  // the chip beside the label, scoped to THIS item, shows the count
+  await expect(runs.getByTestId('nav-badge-chip')).toHaveText(shown)
 
   // visiting the surface clears it immediately (visit-clears, G6).
   // SCOPED to the Test runs item: other surfaces may legitimately
@@ -294,6 +301,7 @@ test('nav badges G6: a new run badges Test runs, visiting clears it', async ({ p
   await runs.click()
   await expect(page).toHaveURL(/\/projects\/demo\/testruns$/)
   await expect(runs).toHaveAttribute('aria-label', 'Test runs')
+  await expect(runs).toHaveAttribute('title', 'Test runs')
   await expect(runs.getByTestId('nav-badge-chip')).toHaveCount(0)
   clean('nav badge visit-clears')
 })
@@ -315,7 +323,7 @@ test('login door renders with the login-unavailable notice (auth=none)', async (
 // without it. The zero-failed-fetches law still holds: the guard below
 // mirrors helpers.ts (the fixture's `clean` is bound to the fixture
 // page, not this one).
-test('nav at 390px: the bottom bar is the primary nav (D1), DOT badges on its tabs, and a TAP pins the info popover in the More sheet', async ({ browser }) => {
+test('nav at 390px: the bottom bar is the primary nav (D1), the mini DOT badge on its tab under the landed name and title, and a TAP pins the info popover in the More sheet', async ({ browser }) => {
   const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
   const context = await browser.newContext({
     baseURL,
@@ -361,13 +369,13 @@ test('nav at 390px: the bottom bar is the primary nav (D1), DOT badges on its ta
   await page.locator('.n-base-select-option', { hasText: /^demo$/ }).click()
   await page.waitForTimeout(600) // the nav-badges store refreshes on scope change
   // ONE NAV LAW (the rail's own grammar on the bar's tab): the link's
-  // aria-label carries the full meaning, the icon carries the DOT.
-  // The grammar is `<item>, <badge aria>` (`App.vue` navAriaLabel,
-  // `toBottomTab` hands the same string to the bar) with the badge's
-  // plural `<n> new test run(s)` (`stores/navBadges.ts`): "Test runs, 1
-  // new test run". The old parenthesised form is gone.
+  // name carries the full meaning, the icon carries the DOT. The landed
+  // grammar (D-J; `App.vue` navAriaLabel and navTitle, `toBottomTab` hands
+  // the same strings to the bar): the name `Test runs <n>: <n> new test
+  // run(s)`, the title the words alone.
   const runs = bar.locator('a.bar-tab', { hasText: 'Test runs' })
-  await expect(runs).toHaveAttribute('aria-label', /^Test runs, \d+ new test runs?$/)
+  await expect(runs).toHaveAttribute('aria-label', /^Test runs (\d+): \1 new test runs?$/)
+  await expect(runs).toHaveAttribute('title', /^Test runs, \d+ new test runs?$/)
   // DOT ONLY (the user ruling, honored at the tier too): the dot sits
   // in the icon slot, NO count chip anywhere in the bar
   await expect(runs.locator('.bar-icon [data-testid="nav-badge-dot"]')).toBeVisible()

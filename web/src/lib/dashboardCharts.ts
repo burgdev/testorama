@@ -841,6 +841,12 @@ function bandRule(m: PlotModel): Record<string, unknown> {
   }
 }
 
+/** a share's text: the pie's expression, ONCE (one decimal, trailing zero
+ *  dropped: "9.2%", "50%"), never `toFixed(1)` (the tables' "50.0%") */
+function shareText(v: number): string {
+  return `${Math.round(v * 10) / 10}%`
+}
+
 /** THE GROUPED COUNTS PLOT'S BOUND (the master's ruling on M1: the same bound as
  *  the pie's). A counts bar under a grouping lists its leaves as SERIES, and
  *  its natural legend — twelve names of about 200 px on the demo — wrapped
@@ -851,8 +857,11 @@ function bandRule(m: PlotModel): Record<string, unknown> {
  *  colour marker beside it and its count in the house grammar (a single-series
  *  plot names the count alone). richText and confined, the pie tooltip's
  *  shape: the names are data, and canvas text is no HTML sink. The default
- *  axis tooltip listed the zero segments too, unconfined, past the tile. */
-function plotTooltip(unit: string): Record<string, unknown> {
+ *  axis tooltip listed the zero segments too, unconfined, past the tile.
+ *  UNDER `percent` the values are the shares (renderPlot normalises them):
+ *  a line prints the share ("9.2%"), never the quotient as a count
+ *  ("9.167 test runs"). */
+function plotTooltip(unit: string, percent = false): Record<string, unknown> {
   type P = { axisValueLabel?: string; seriesName?: string; value?: number | number[]; marker?: string }
   const value = (p: P): number => (Array.isArray(p.value) ? (p.value[0] ?? 0) : (p.value ?? 0))
   return {
@@ -865,7 +874,10 @@ function plotTooltip(unit: string): Record<string, unknown> {
       // stack order; a series with no segment on this bar has nothing to name
       const lines = list
         .filter((p) => value(p) !== 0)
-        .map((p) => (list.length > 1 ? `${p.marker ?? ''}${p.seriesName ?? ''}: ${pluralize(value(p), unit)}` : `${p.marker ?? ''}${pluralize(value(p), unit)}`))
+        .map((p) => {
+          const text = percent ? shareText(value(p)) : pluralize(value(p), unit)
+          return list.length > 1 ? `${p.marker ?? ''}${p.seriesName ?? ''}: ${text}` : `${p.marker ?? ''}${text}`
+        })
       return [list[0]?.axisValueLabel ?? '', ...lines].join('\n')
     },
   }
@@ -952,7 +964,18 @@ function renderPlot(
   return {
     ...ANIM(),
     grid: { left: 8, right: 8, top: 24, bottom: 0, containLabel: true },
-    tooltip: opts.measure ? plotTooltip(opts.measure) : { trigger: 'axis' as const, axisPointer: { type: (lineForm ? 'line' : 'shadow') as 'line' | 'shadow' } },
+    // the default axis tooltip prints the percent form's quotient raw
+    // ("9.1666…"): its `valueFormatter` (read off the built axis model by
+    // the vendored echarts' default markup; a function `formatter` bypasses
+    // it) prints the share. RULING (hard rule 6): the oracle carries no
+    // percent-form trend, ours prints the share alone, the pie's grammar
+    tooltip: opts.measure
+      ? plotTooltip(opts.measure, percent)
+      : {
+          trigger: 'axis' as const,
+          axisPointer: { type: (lineForm ? 'line' : 'shadow') as 'line' | 'shadow' },
+          ...(percent ? { valueFormatter: (v: unknown) => (typeof v === 'number' ? shareText(v) : String(v ?? '')) } : {}),
+        },
     legend: legendBlock(natural, ctx.display?.legend, budget),
     xAxis,
     yAxis,
@@ -1008,7 +1031,7 @@ function pieTooltip(unit: string): Record<string, unknown> {
       const d = p.data
       const path = d?.band && d.leaf ? `${d.band} › ${d.leaf}` : valueLabel(p.name ?? '')
       const value = Array.isArray(p.value) ? (p.value[0] ?? 0) : (p.value ?? 0)
-      const share = typeof p.percent === 'number' ? ` · ${Math.round(p.percent * 10) / 10}%` : ''
+      const share = typeof p.percent === 'number' ? ` · ${shareText(p.percent)}` : ''
       return `${path}\n${pluralize(value, unit)}${share}`
     },
   }

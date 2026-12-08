@@ -344,6 +344,11 @@ section for the living FLIP / expand / reveal demos.
   toolbar's ⋯ trigger, the sheet's close, the grouping add trigger and
   Test runs' refresh (unify-defects-runs-anatomy's fix round). Since fix-a11y-floors-and-popovers that is every icon-only square trigger's rule (no visible text: its hit area stands 44 wide as well as 44 tall); a text control keeps its own width. Every
   hover affordance has a tap and a keyboard equivalent.
+- Landmarks of one role carry distinct names (the shell's trail reads
+  "Breadcrumb", the defect detail's location row "Defect location");
+  a flat list's group toggle carries `aria-controls` naming the rows it
+  shows, absent while none render, each row id's key part id-safe (the
+  reserved key verbatim, any other key percent-encoded).
 - Focus ring everywhere: the global 1px/2px outline (candidate D);
   rows and tabs inside scrollers use `.tor-ring-inset` (L14 — no
   component writes its own focus ring); a filled `tor-btn primary`

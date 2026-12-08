@@ -153,6 +153,26 @@ function leafOpen(node: GroupNode): boolean {
   return !!node.leaf && (props.latest || isOpen(node))
 }
 
+/** the DOM id of one rendered row: the reserved key (the empty one)
+ *  verbatim, any other key percent-encoded AS A WHOLE so it stays ONE
+ *  token (a raw key may carry a space or the level separator; a space
+ *  splits an `aria-controls` list), then the run id */
+function rowDomId(key: string, id: string): string {
+  return `grows-${encodeURIComponent(key)}-${id}`
+}
+
+/** a toggle's `aria-controls`: the ids of the rows its open leaf renders,
+ *  the registry's form (RegistryLane's tree names what it expands). Absent
+ *  (undefined, never `""`) while closed, not yet answered, answered empty,
+ *  and on a band head (no leaf: the registry names child groups, ours
+ *  names rows alone, a recorded difference) */
+function rowControls(node: GroupNode): string | undefined {
+  if (!node.leaf || !isOpen(node)) return undefined
+  const rows = visibleRows(node)
+  if (!rows?.length) return undefined
+  return rows.map((l) => rowDomId(node.key, l.id)).join(' ')
+}
+
 /** rows to render for one leaf: null = NOT LOADED (groups past the
  *  eager cap — no empty state, activation loads); the expand bound
  *  slices what is shown (design 2) */
@@ -203,7 +223,8 @@ function duration(l: TestRunItem): string {
 /** the header's label for display: the palette's word where the level's
  *  dimension is the verdict (the row beneath reads "no results", never
  *  the raw key), the value itself otherwise; a missing value reads as no
- *  value. The KEY (data-group, aria-controls, the test ids) stays raw */
+ *  value. The KEY (data-group, the test ids) stays raw; a row's DOM id (rowDomId)
+ *  percent-encodes it */
 function nodeLabel(node: GroupNode): string {
   if (!node.value) return 'no value'
   return props.levels[node.depth] === 'verdict' ? statusLabel(node.value) : node.value
@@ -383,7 +404,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 class="ghead-toggle tor-hit"
                 type="button"
                 :aria-expanded="isOpen(node)"
-                :aria-controls="`grows-${node.key}`"
+                :aria-controls="rowControls(node)"
                 :data-testid="`group-toggle-${node.key}`"
                 @click="emit('toggle', node)"
               >
@@ -476,6 +497,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               </tr>
               <TorListRow
                 v-for="l in visibleRows(node)!"
+                :id="rowDomId(node.key, l.id)"
                 :key="l.id"
                 as="tr"
                 class="grow"
@@ -628,7 +650,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 class="ghead-toggle tor-hit"
                 type="button"
                 :aria-expanded="isOpen(node)"
-                :aria-controls="`grows-${node.key}`"
+                :aria-controls="rowControls(node)"
                 :data-testid="`group-toggle-${node.key}`"
                 @click="emit('toggle', node)"
               >
@@ -714,6 +736,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               </li>
               <RunListRow
                 v-for="l in visibleRows(node)!"
+                :id="rowDomId(node.key, l.id)"
                 :key="l.id"
                 :run="l"
                 :project="project"

@@ -5296,6 +5296,19 @@ const durationText = computed(() => {
    * tor-rise preset on the block's children, tokens re-step it) */
   transition: opacity var(--tor-motion-base) var(--tor-ease-out);
 }
+/* THE HEAD'S ROOM, 2 of 2 (fix-a11y-leftovers D-R): the milestone control
+ * (the 28px control in the title row) lives under the title block's
+ * clip, which cut its upper tap band (the sweep read 34 tall): on a coarse
+ * pointer the block's top padding hosts the band (12px) and its max-height
+ * grows by the same 12 (border-box: the content keeps its room). The
+ * single class's weight, so `.rp-scrolled .rp-titleblock`'s padding-top
+ * and max-height 0 still fold it to nothing */
+@media (pointer: coarse) {
+  .rp-titleblock {
+    padding-top: 12px;
+    max-height: 132px;
+  }
+}
 /* THE PRIMITIVE'S GAPS, INTERIM for zone P (ui/TorPaneHeader): the
    primitive was cut from this head, and four of the report's hand rules
    did not make the cut. Until the primitive carries them, the host
@@ -6765,6 +6778,17 @@ const durationText = computed(() => {
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+/* THE HEAD'S ROOM, 1 of 2 (fix-a11y-leftovers D-R; the P16 cell's sweep,
+ * the scratch probe: 6 of 34 controls short, all in this head). The status
+ * chips' lower tap band is this cluster's (the later sibling eats it:
+ * chips swept 33 and 42 tall): on a coarse pointer the cluster parts from
+ * the status row by 11px more than today's 4px gap, so its buttons' band
+ * starts at or below the chips' */
+@media (pointer: coarse) {
+  .rp-arrange {
+    margin-top: 11px;
+  }
 }
 .rp-arrange-btn {
   flex: 0 1 auto;

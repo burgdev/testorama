@@ -358,6 +358,99 @@ describe('the legend (found by eyes on the evidence sheets)', () => {
   })
 })
 
+describe('the percent form speaks in shares (fix-a11y-leftovers P3)', () => {
+  type PTooltip = { trigger?: string; formatter?: (p: unknown) => string; valueFormatter?: (v: unknown) => string }
+  const tipOf = (o: unknown) => (o as { tooltip: PTooltip }).tooltip
+
+  it('a leveled counts bar at 11 and 109 prints "9.2%" and "90.8%", never the quotient as a count', () => {
+    const data: CountsBarData = {
+      source: 'runs',
+      groupBy: 'verdict,external_ref',
+      buckets: [
+        { key: 'failed · a', parts: ['failed', 'a'], testRuns: 11, counts: counts(0, 11) },
+        { key: 'failed · b', parts: ['failed', 'b'], testRuns: 109, counts: counts(0, 109) },
+      ],
+    }
+    const o = of(countsBarOption(data, { form: 'percent' }))
+    // the shares ride the series data (renderPlot normalises per category)
+    const shares = o.series.map((s) => val(s.data[0]))
+    expect(shares[0]).toBeCloseTo(9.1666, 3)
+    const tt = tipOf(o)
+    const params = o.series.map((s, i) => ({ seriesName: s.name, value: shares[i], marker: `{m${i}|}`, axisValueLabel: 'failed' }))
+    expect(tt.formatter!(params)).toBe('failed\n{m0|}a: 9.2%\n{m1|}b: 90.8%')
+    // a single series: the share alone, the count never
+    expect(tt.formatter!([{ seriesName: 'a', value: 50, marker: '{m0|}', axisValueLabel: 'failed' }])).toBe('failed\n{m0|}50%')
+    // the stacked bars form keeps its count line
+    const bars = tipOf(countsBarOption(data))
+    expect(bars.formatter!([{ seriesName: 'a', value: 11, marker: '{m0|}', axisValueLabel: 'failed' }, { seriesName: 'b', value: 109, marker: '{m1|}', axisValueLabel: 'failed' }])).toBe('failed\n{m0|}a: 11 test runs\n{m1|}b: 109 test runs')
+  })
+
+  it('the verdict trend in percent form carries a valueFormatter ("16.7%", "50%"); the stacked bars carry none', () => {
+    const pts: TrendPoint[] = [POINTS[0]!, { ...POINTS[1]!, counts: counts(3, 3) }]
+    const tt = tipOf(verdictTrendOption(pts, { form: 'percent' }))
+    expect(tt.trigger).toBe('axis')
+    expect(tt.valueFormatter, 'the percent trend formats its values').toBeTypeOf('function')
+    expect(tt.valueFormatter!((1 / 6) * 100)).toBe('16.7%')
+    expect(tt.valueFormatter!(50)).toBe('50%')
+    expect(tipOf(verdictTrendOption(pts)).valueFormatter, 'the stacked bars form prints counts').toBeUndefined()
+  })
+})
+
+describe('the horizontal bars tooltip is the vertical bars\' (fix-a11y-leftovers P7: pinned, never fixed)', () => {
+  type T = { trigger?: string; renderMode?: string; confine?: boolean; axisPointer?: unknown; formatter?: (p: unknown) => string }
+  const tipOf = (o: unknown): T | undefined => (o as { tooltip?: T }).tooltip
+  const FLAT: CountsBarData = { source: 'runs', groupBy: 'verdict', buckets: [{ key: 'failed', testRuns: 3, counts: counts(0, 3) }, { key: 'passed', testRuns: 2, counts: counts(2, 0) }] }
+  const pair = (name: string) => `${name}: horizontal-bars against bars`
+  const builders: [string, (form: 'bars' | 'horizontal-bars') => unknown][] = [
+    ['countsBarOption (flat)', (form) => countsBarOption(FLAT, { form })],
+    ['countsBarOption (leveled)', (form) => countsBarOption(LEVELED, { form })],
+    ['verdictTrendOption', (form) => verdictTrendOption(POINTS, { form })],
+    ['qualityStackOption', (form) => qualityStackOption(POINTS as unknown as QualityPoint[], { form })],
+    ['groupedTrendOption', (form) => groupedTrendOption(LEVELED, { form })],
+    ['groupedQualityOption', (form) => groupedQualityOption(LEVELED, { form })],
+  ]
+
+  for (const [name, build] of builders) {
+    it(`${name}: the tooltips agree field for field (trigger, renderMode, confine, axisPointer)`, () => {
+      const h = tipOf(build('horizontal-bars'))
+      const v = tipOf(build('bars'))
+      expect(h, `${pair(name)}: the horizontal form carries a tooltip`).toBeDefined()
+      expect(v, `${pair(name)}: the vertical form carries a tooltip`).toBeDefined()
+      for (const field of ['trigger', 'renderMode', 'confine', 'axisPointer'] as const) {
+        expect(h![field], `${pair(name)}: tooltip.${field}`).toEqual(v![field])
+      }
+    })
+  }
+
+  it('the counts bars\' formatters print the same string for one params list (a fresh closure per build: output, never identity)', () => {
+    const params = [
+      { seriesName: 'huge-4000-01', value: 3, marker: '{m0|}', axisValueLabel: 'failed' },
+      { seriesName: 'huge-4000-02', value: 0, marker: '', axisValueLabel: 'failed' },
+      { seriesName: 'huge-4000-03', value: 1, marker: '{m1|}', axisValueLabel: 'failed' },
+    ]
+    for (const data of [FLAT, LEVELED]) {
+      const h = tipOf(countsBarOption(data, { form: 'horizontal-bars' }))
+      const v = tipOf(countsBarOption(data, { form: 'bars' }))
+      expect(h?.formatter, `${pair('countsBarOption')}: a built formatter`).toBeTypeOf('function')
+      expect(h!.formatter!(params), `${pair('countsBarOption')}: the formatter's output`).toBe(v!.formatter!(params))
+    }
+  })
+
+  it('the pies\' horizontal branches carry the trend\'s axis tooltip shape (axis-triggered, the shadow pointer)', () => {
+    const trend = tipOf(verdictTrendOption(POINTS, { form: 'bars' }))!
+    const pies: [string, unknown][] = [
+      ['verdictPieOption', verdictPieOption({ testrunId: 'r', title: 'Latest', createdAt: 1, counts: counts(3, 1) }, { form: 'horizontal-bars' })],
+      ['groupedPieOption', groupedPieOption(LEVELED, { form: 'horizontal-bars' })],
+    ]
+    for (const [name, o] of pies) {
+      const t = tipOf(o)
+      expect(t, `${pair(name)}: a tooltip`).toBeDefined()
+      expect(t!.trigger, `${pair(name)}: trigger`).toBe(trend.trigger)
+      expect(t!.axisPointer, `${pair(name)}: axisPointer`).toEqual(trend.axisPointer)
+    }
+  })
+})
+
 describe('the code review’s round 1 (F2, F5, F6, F13)', () => {
   it('F2 — a GROUPED verdict trend and quality stack have a Table: one row per bucket, one column per level, the reconciled counters (no blank widget)', () => {
     const t = widgetTable('verdict-trend', LEVELED)!

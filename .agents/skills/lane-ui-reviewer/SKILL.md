@@ -22,6 +22,12 @@ would a dev mistake this surface for its reference oracle?
   the computed style still reports (the compact row's `overflow: hidden`
   title part, 26px around a 44px `.tor-hit`). Evidence: 2026-12-07, F5 on
   the landed add-no-value-groups tree.
+- Measure a hover where it lands: scroll the target into the viewport
+  before its box is read, and let `elementFromPoint` prove the point is
+  the target's before anything is measured (a box read off-screen hands
+  the mouse to nothing, and a tooltip that never shows reads as a
+  missing tooltip). Evidence: 2026-12-07, O-N1 on the
+  fix-no-value-groups tree, a board's fifth card below a 900 px viewport.
 - Re-shots with localStorage cleared; stale evidence is a finding.
 
 ## The verdict

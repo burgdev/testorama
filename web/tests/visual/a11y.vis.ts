@@ -22,6 +22,12 @@
  * raw scan's one serious finding — the Defects item's
  * label-content-name-mismatch — is fixed in zone (App.vue's name), and
  * the cell now gates EVERY serious/critical rule on the rail.
+ *
+ * THE LANDMARKS CELL (fix-a11y-leftovers, P1): the defect detail at 1440
+ * light carries two `nav`s — the shell's "Breadcrumb" and the header's
+ * "Defect location"; their names are distinct and axe's `landmark-unique`
+ * (moderate: the gate's scan reads serious and critical only) reports zero
+ * over the whole page.
  */
 import { test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
@@ -353,6 +359,29 @@ test.describe.serial('the a11y gate — zero serious/critical (§8.1)', () => {
       test.expect(m.sw, `${name} label renders whole at the uncapped pair (scrollWidth ${m.sw} vs clientWidth ${m.cw})`).toBeLessThanOrEqual(m.cw)
     }
     await scan(page, 'a11y-nav-defects-uncapped-light', NAV_SCOPE)
+  })
+
+  test('the landmarks: the defect detail at 1440 light names its two navs apart (landmark-unique)', async ({ page }) => {
+    const now = await frozenNow()
+    const list = await fetch(`${BASE}/api/v1/projects/demo/defects?limit=1&state=open`)
+    const body = (await list.json()) as { data?: { id: string }[] }
+    const defect = body.data?.[0]
+    test.expect(defect, 'an open defect is seeded').toBeTruthy()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await prepareView(page, 'light', `/projects/demo/defects/${defect!.id}`, 'defect-view', now)
+    const shell = page.locator('nav.crumbs')
+    const row = page.locator('nav.dhead-crumb')
+    await test.expect(shell, 'the shell trail renders').toHaveCount(1)
+    await test.expect(row, 'the defect header\'s crumb row renders').toHaveCount(1)
+    const shellName = (await shell.getAttribute('aria-label')) ?? ''
+    const rowName = (await row.getAttribute('aria-label')) ?? ''
+    test.expect(shellName.length, 'the shell trail is named').toBeGreaterThan(0)
+    test.expect(rowName.length, 'the crumb row is named').toBeGreaterThan(0)
+    test.expect(rowName, 'the two navs carry distinct names').not.toBe(shellName)
+    // the WHOLE page, the one rule (moderate: the gate's scan would not read it)
+    const results = await new AxeBuilder({ page }).withRules(['landmark-unique']).analyze()
+    const found = results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 80)).join(' | ')}`)
+    test.expect(found, `landmark-unique over the detail route:\n${found.join('\n')}`).toHaveLength(0)
   })
 
   test('the known list only shrinks (every entry still fires)', () => {

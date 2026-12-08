@@ -250,6 +250,115 @@ describe('pin 11 — the list nests by level; a leaf’s fetch composes EVERY an
   })
 })
 
+describe('the toggles name the rows they show (fix-a11y-leftovers P2: aria-controls, the registry\'s form, the key id-safe)', () => {
+  const platform: TestRunGroup[] = [
+    { group: { PLATFORM: 'linux' }, testruns: 3, counters: counts(3, 0), successRatio: 1 },
+    { group: { PLATFORM: 'mac' }, testruns: 2, counters: counts(2, 0), successRatio: 1 },
+  ]
+  const nested: TestRunGroup[] = [
+    { group: { PLATFORM: 'linux', BRANCH: 'release 1.0' }, testruns: 3, counters: counts(3, 0), successRatio: 1 },
+    { group: { PLATFORM: 'linux', BRANCH: 'main' }, testruns: 2, counters: counts(2, 0), successRatio: 1 },
+  ]
+  const compactStub = () => {
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(max-width: 640px)', media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+  }
+  /** every whitespace token of the toggle's aria-controls resolves to a
+   *  rendered row carrying a run of that group; the tokens ARE the rows */
+  function expectTokens(toggle: { attributes: (n: string) => string | undefined }, rowIds: string[], tag = 'TR') {
+    const raw = toggle.attributes('aria-controls')
+    expect(raw, 'aria-controls is present (never empty)').toBeTruthy()
+    const tokens = raw!.split(/\s+/)
+    expect(tokens).toEqual(rowIds)
+    for (const t of tokens) {
+      const el = document.getElementById(t)
+      expect(el, `the id ${t} resolves to a rendered row`).not.toBeNull()
+      expect(el!.tagName, `the id is on the tier's row element`).toBe(tag)
+      expect(el!.classList.contains('grow'), 'a run row').toBe(true)
+    }
+  }
+
+  for (const tier of ['wide', 'compact'] as const) {
+    it(`${tier}: an open leaf lists its rendered rows' ids; the closed head lists none`, async () => {
+      if (tier === 'compact') compactStub()
+      world({ PLATFORM: platform }, (f) => (f.includes('linux') ? 3 : 2))
+      const w = await mountReal({ group_by: 'PLATFORM' })
+      const linux = byTestid(w, 'group-toggle-linux')!
+      expect(linux.attributes('aria-controls'), 'closed: none').toBeUndefined()
+      await linux.trigger('click')
+      await flushPromises()
+      expectTokens(byTestid(w, 'group-toggle-linux')!, ['r0', 'r1', 'r2'].map((r) => `grows-linux-${r}`), tier === 'wide' ? 'TR' : 'LI')
+      // the other head stays closed and lists nothing
+      expect(byTestid(w, 'group-toggle-mac')!.attributes('aria-controls')).toBeUndefined()
+      // collapsing again: the rows stay loaded in the cache, the head lists none
+      await byTestid(w, 'group-toggle-linux')!.trigger('click')
+      await flushPromises()
+      expect(byTestid(w, 'group-toggle-linux')!.attributes('aria-expanded')).toBe('false')
+      expect(byTestid(w, 'group-toggle-linux')!.attributes('aria-controls'), 'collapsed with rows cached: none').toBeUndefined()
+      w.unmount()
+    })
+
+    it(`${tier}: a space-bearing key is ONE token (percent-encoded), the band head lists nothing, the leaf lists its rows`, async () => {
+      if (tier === 'compact') compactStub()
+      world({ 'PLATFORM,BRANCH': nested }, (f) => (f.includes('release') ? 3 : 2))
+      const w = await mountReal({ group_by: 'PLATFORM,BRANCH' })
+      await byTestid(w, 'group-toggle-linux')!.trigger('click')
+      await flushPromises()
+      // the OPEN band head carries none (no leaf)
+      expect(byTestid(w, 'group-toggle-linux')!.attributes('aria-expanded')).toBe('true')
+      expect(byTestid(w, 'group-toggle-linux')!.attributes('aria-controls')).toBeUndefined()
+      await byTestid(w, `group-toggle-linux${SEP}release 1.0`)!.trigger('click')
+      await flushPromises()
+      const key = `linux${SEP}release 1.0`
+      const ids = ['r0', 'r1', 'r2'].map((r) => `grows-${encodeURIComponent(key)}-${r}`)
+      expectTokens(byTestid(w, `group-toggle-${key}`)!, ids, tier === 'wide' ? 'TR' : 'LI')
+      w.unmount()
+    })
+  }
+
+  it('the reserved no value key stays verbatim (grows--<run id>)', async () => {
+    world({ PLATFORM: [{ group: { PLATFORM: '' }, testruns: 2, counters: counts(2, 0), successRatio: 1 }] }, () => 2)
+    const w = await mountReal({ group_by: 'PLATFORM' })
+    await byTestid(w, 'group-toggle-')!.trigger('click')
+    await flushPromises()
+    expectTokens(byTestid(w, 'group-toggle-')!, ['grows--r0', 'grows--r1'])
+    w.unmount()
+  })
+
+  it('an answered-empty head carries none (never aria-controls="")', async () => {
+    world({ PLATFORM: platform }, () => 0)
+    const w = await mountReal({ group_by: 'PLATFORM' })
+    await byTestid(w, 'group-toggle-linux')!.trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('no test runs match in this group')
+    expect(byTestid(w, 'group-toggle-linux')!.attributes('aria-expanded')).toBe('true')
+    expect(byTestid(w, 'group-toggle-linux')!.attributes('aria-controls')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('a not-yet-answered open head carries none', async () => {
+    world({ PLATFORM: platform }, () => 3)
+    const impl = apiMock.getMockImplementation()!
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    apiMock.mockImplementation(async (path: string, opts?: { params?: Record<string, string | number | undefined> }) => {
+      const res = await impl(path, opts)
+      if (String(path).endsWith('/testruns') && !opts?.params?.group_by) await gate
+      return res
+    })
+    const w = await mountReal({ group_by: 'PLATFORM' })
+    await byTestid(w, 'group-toggle-linux')!.trigger('click')
+    await flushPromises()
+    expect(byTestid(w, 'group-toggle-linux')!.attributes('aria-expanded')).toBe('true')
+    expect(byTestid(w, 'group-toggle-linux')!.attributes('aria-controls')).toBeUndefined()
+    release()
+    await flushPromises()
+    expect(byTestid(w, 'group-toggle-linux')!.attributes('aria-controls')).toBeTruthy()
+    w.unmount()
+  })
+})
+
 describe('the prefetch: 120 ms of dwell on a collapsed leaf, at once on focus, one in flight at a time', () => {
   it('119 ms starts nothing, 120 ms starts the fetch; the expand finds the rows on screen and refetches in place', async () => {
     vi.useFakeTimers()
