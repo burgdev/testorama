@@ -17020,3 +17020,45 @@ the reviews, 6.4 the landing); F-R2-3 is in the design (the report trend's
 LANDING waits on the sonnet code re-confirmation (RUNNING). RULE ADDED TO
 THE MASTER's METHOD: read the base in the WORKTREE (where the branch moves),
 never from a clone's copy of the branch name.
+
+## C2 LANDED at 327c2136; the committed-tree check running; the a11y bundle's rebase opened (12:38 by the clock, 2026-12-08)
+
+C2's CODE RE-CONFIRMATION at the sonnet tier
+(`_work/briefs/code-reconfirmation-improve-dashboards-2-rounds4-6-sonnet.md`):
+CONFIRMED, 0 findings: the three path functions hold with the verdict (or
+the reserved key) first, middle and last; both in one path: the mute wins;
+a genuine \"no value\" unmuted; no site left on a joined label (the table's
+parent line included); round 4's parts sound (the back link's title bar 45
+at coarse gives the ring room: judged from the code and the green
+`dashboards` journey, not a shot: one note); the three chart spec files 0
+(50, 50, 44); SIX MUTANTS red (4, 6, 4, 5, 7, 1) and restored; the journeys
+on 8879 on a clean seed: 132 passed, 9 failed: the six KNOWN pre-existing
+reds plus three explained (the nav Settings build stamp: an artefact of a
+hand build that ran vite before the build-info script; `ds-defects-floors`
+P6 and `ds-report-zen`: timeouts under two workers, 11 of 11 alone); the
+re-titled requirement differs from the approved text only in the intended
+spans; the allowlist lines legitimate; `internal/` untouched; no
+side-fixes; lint 0; vue-tsc 0. C2 GREEN AT EVERY TIER. LANDED:
+`327c2136` \"Land improve-dashboards-2: one exit in zen, a truthful strip,
+the chart form in sight, told-apart fills\": 69 files (5,699 insertions,
+645 deletions), by strict pathspec from the TRUE base 838f4fe5 with NO
+overlap, pushed; the pre-commit gates: the vocabulary 0, typos OK, valid
+strict, the token lint 0, vue-tsc 0, the zones 455. THE MASTER's FOLDS,
+named in the commit (A8): F-SPOT-3, C2-1, the proposal's tier note (the
+fallback-era line replaced by the tier's approval), the task ticks 0.1
+and 6.3 (6.4 at the archive). THE COMMITTED-TREE CHECK RUNNING in the
+background since 12:37 (`/home/tobias/.tmp-ci/master/landing-check.sh c2
+327c2136 8681`: the hand build, vue-tsc, the cells FIRST on a clean seed
+(`coarseFloor`, `keyViews`), a FRESH seed for the journey gate minus
+scale at one worker, 46 spec files by file, the token lint, the
+vocabulary, the zones, valid, the devtool's lint once): the one-shot wake
+`landing-c2-check` at 13:23 reads `landing-c2-logs/SUMMARY.txt`; GREEN:
+task 6.4, the archive, the demo rebuilt BY HAND (no install), the
+implementer lane archived; RED: a fix-forward by a lane. OPENED IN
+PARALLEL: THE A11Y BUNDLE's REBASE onto 327c2136 (GLM-5.4, its own clone,
+port 8845: drop its ledger commit; the landed text is the base and the
+change's items re-applied; every conflict recorded; the full gates by
+hand; `nav.e2e.ts` green now). TWO RUNNING: the check (the master's) and
+the rebase lane. IN FLIGHT (two): the a11y bundle, the grouping-control
+fix-forward. NINE changes landed; eight live on the demo until its
+rebuild.
