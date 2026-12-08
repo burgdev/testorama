@@ -15179,3 +15179,62 @@ the a11y implementation, the hash-by-runs code), then C2's code and UI
 reviews, the a11y bundle's reviews, the grouping-control spec's opus
 gate and its implementation, the landings in order (C2; the a11y bundle
 after it; the grouping-control fix-forward after its gate).
+
+## The a11y bundle's implementation complete (the second takeover); its two pre-reviews opened (04:13 by the clock, 2026-12-08)
+
+`fix-a11y-leftovers` IMPLEMENTATION (flash; the clone `~/.tmp-ci/a11l-impl`):
+`47fc7258`: ELEVEN LANE COMMITS over the spec gate e8c03204 (fourteen
+files; the tree clean; the port 8890 freed). THE SEVEN SECTIONS as the
+first (dead) lane had left them, each verified line for line against its
+section; WHAT THEY LACKED: EVERY GATE AND EVERY MUTANT (no type check, no
+unit run, no visual or journey run had ever been executed on them). THE
+TAKEOVER'S COMMITS: `3fef4f28` section 9's lesson line (verbatim against
+task 9.1); `68d60155` section 4: THE SWEEP CELL (`sweepOf`: self-contained,
+the scroll centred first, four walks capped at 80; `floorOf`, `tapPoint`
+and the tree rows on the swept edges; `hitOf` deleted; the NVG cell
+untouched; the runtime-clip self-check through `floorOf`: a clip reads
+below the floor and the 21 px-up tap leaves the toggle closed; restored,
+it reads the floor); ITS FIRST HONEST RUN ON THE BUNDLE'S TREE FOUND ZERO
+CONTROLS SHORT; `d54a79fd` section 8: `dashboardsTooltip.vis.ts` (219
+lines: a scratch board by verdict with `window: { limit: 20 }`, deleted
+by name first, in `finally` and in `afterEach`; both themes; the three
+guards; the exact compare; at least 1500 changed pixels with the overlay
+colour among them); `47fc7258` all thirty tasks ticked. EVERY PIN RE-RUN
+RED ON ITS MUTANT: P1 (two: the crumb named \"Breadcrumb\" again; the
+attribute empty); P2 (FIVE: the raw key 7 of 7; an unencoded key at its two
+space-key legs; a ghost id 5; the isOpen guard dropped 2; an empty string
+on the answered-empty head 2); P3 (two: the percent flag; the
+`valueFormatter`); P4 (`hitOf` restored: the self-check red with the NVG
+cell green); P6 (each rule removed: the chips 54 x 33, 47 x 33, 47 x 42,
+47 x 33, 47 x 33; the milestone 161 x 34: both as the probe predicted);
+P5 (three: the words-only name; the shown forms in the title; `mini`
+dropped); P7 (the tooltip undefined on the horizontal form: eight unit
+legs and the cell; the marker dropped: the output leg and the landed M1
+pin). THE SHEETS (`_work/a11l-sheets/report-head-390touch-{BEFORE,AFTER}.png`,
+read by eye): the Group and Sort cluster tight under the chips and the
+milestone row tucked under the meta line BEFORE; the chips' band clear, a
+visible gap before the cluster, the milestone row apart, the head about
+23 px taller AFTER: the sweeps 45 x 45 against 33, 42 and 34. THE GATES
+(exit codes): vue-tsc 0; the spec files green with their exit codes
+read; the journeys (nav, the defect suites, the report's zen) 58 passed;
+the nav re-run 13; the visuals on a clean seed 27 passed (the coarse cells
+2, the a11y gate 12, the key views 12, the tooltip cell 1);
+`check-design-zones` 454 files; `just lint` 0; the vocabulary OK; valid.
+THE LANE'S RETURNS: (1) THE INSTALL WAS ITS OWN: its early `just web build`
+ran `pnpm install` through the shared symlink (the 03:17 bookkeeping
+rewrite): owned; all later builds by hand; (2) it destroyed the dead
+lane's uncommitted sweep cell with a `git checkout --` after a mutant and
+RECONSTRUCTED it byte-exactly; (3) A RECIPE TRAP: `_journey-serve`'s
+reuse path exits 0 on a failed stop, so two mutant runs first hit a STALE
+BINARY: fixed with explicit stops and dist-against-served identity checks
+(QUEUED: `fix-journey-serve-reuse-trap`); (4) two environmental reds
+attributed: `ds-nav-deeplink` flaked once; the key views' runs cell and
+two nav legs failed on JOURNEY-DB POLLUTION (failed mutant runs' legs leak
+runs: the clean-seed law again); (5) its served-CSS identity check
+corrected to the dist level (the report's styles live in a lazy chunk).
+OPENED (A10, on the models that are up; the tiers at 06:20): the code
+pre-review on GLM-5.4 and the UI pre-review on flash (its own build by
+hand; a clean seed; the report head at 390 touch by edge taps; the
+toggles' `aria-controls`; the percent tooltip; the tooltip pin; the nav
+journey; the glance). THE LANDING ORDER: after C2 (its takeover near its
+end). FOUR LANES: C2's takeover, the grouping spec's fix round, these two.
