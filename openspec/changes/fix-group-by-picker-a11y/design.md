@@ -11,27 +11,33 @@ main spec's requirement "Grouping levels are one primitive"; `DESIGN.md`
 `web/STYLEGUIDE.md` ("The grouping levels", "The copy laws", "A11y
 floors"); the muted-on-fill law L21 (`web/tests/designLaw/laws.ts`,
 `scan.ts`; `brand.css`'s binding comment, "On FILLS muted was never
-licensed"); axe-core (the lockfile's 4.14.1; the three rules read in a
-4.11 copy of the engine's source, unchanged since: `aria-allowed-role`,
-`nested-interactive`, `aria-required-children`, and the standards' role
-tables); the review (`_work/briefs/ui-review-fix-popover-wrapper-overhang.opus.md`,
+licensed"); axe-core (4.14.1 as installed: the lockfile's, its own source
+in the pnpm store, read for this review: `aria-allowed-role`,
+`nested-interactive`, `aria-required-children`, `listitem`, and the
+standards' role tables); the review (`_work/briefs/ui-review-fix-popover-wrapper-overhang.opus.md`,
 checks 6 and 12, P-1 to P-3).
 
 ## 1. P-1 ruled: the note's ellipsis is the designed yield
 
 THE GEOMETRY (the review's measures and the tokens). The card is
 `min(480px, calc(100vw - 16px))`: 374 wide at 390 and 344 at 360 (the
-popover law's 8px gutters). `.tgp-pop` negates the card's padding
-(`margin: calc(var(--tor-space-3) * -1)`), so the body is the card's
-width. `.tgp-body` is the nav column (`--tor-filter-picker-nav-w` 152),
-the gap (`--tor-space-2` 8) and the list (flex 1): 214 at 390, 184 at
-360. The row's own padding (8 and 8), its mark (12) and its two gaps (8
-and 8) leave 170 and 140 for the name and the note. "No grouping" at
+popover law's 8px gutters). `.tgp-pop` shifts over the card's padding
+(`margin: calc(var(--tor-space-3) * -1)`) but stays `width: 100%` of the
+card's CONTENT box: the body is 348 at 390 and 318 at 360 (the card less
+its 12px padding and 1px border a side; F7's own "188px row").
+`.tgp-body` is the nav column (`--tor-filter-picker-nav-w` 152), the
+gap (`--tor-space-2` 8) and the list (flex 1): 188 at 390, 158 at 360.
+The row's own padding (8 and 8), its mark (12) and its two gaps (8 and
+8) leave 144 and 114 for the name and the note. "No grouping" at
 `--tor-text-sm` measures about 76; "One flat list, no groups" at
-`--tor-text-2xs` about 122 (F7's own measures). 198 does not fit 170: at
-390 the note keeps about 94 px and reads "One flat lis…"; at 360 about
-64. At 820 and 1440 the card is the whole 480, the list 320, the room
-276: whole.
+`--tor-text-2xs` about 122 (F7's own measures). 198 does not fit 144: at
+390 the note keeps 68 px and reads "One flat lis…"; at 360 it keeps 38
+and reads "One …" (measured in Chromium 156 on the landed CSS). At 820
+and 1440 the card is the whole 480, the list 294, the room 250: whole.
+The ruling stands on these measures: at 360 the name is whole and the
+note reads "One …", the yield designed; the body sits 24 px narrower than
+its card (the pre-review's O1, Deferred in the proposal) and is not
+widened here.
 
 THE LAW ALREADY SAYS SO. F7's D6 weighed the two shapes that would make
 the note whole and refused both as law changes: the note stacked under
@@ -49,9 +55,11 @@ third thing a row says (STYLEGUIDE, "A PICKER ROW SAYS A THING ONCE": the
 name, then the key, then the kind), the first to yield; it meets the
 12px floor (`--tor-text-2xs`); the clip is paint alone, since a
 `text-overflow` clip never edits text: the DOM keeps the whole words and
-the option's accessible name (the row's content: "No grouping, One flat
-list, no groups") carries them to assistive technology, which is where
-the whole note matters and where the phone's sighted reader has the name.
+the option's accessible name (the row's content: "No grouping" then "One
+flat list, no groups", space-joined in Chromium: the engine's tree and
+Playwright's role name alike, both shapes measured) carries them to
+assistive technology, which is where the whole note matters and where
+the phone's sighted reader has the name.
 
 WHAT P-1 ADDS: the yield's BOUNDARY, pinned (A4). The landed scenario
 gains: 360 beside 390; the clipped note stays inside the row (the row
@@ -74,9 +82,13 @@ D6 refused, for the reasons D6 gave.
 THE CAUSE. The picker's quiet text is muted at rest: `.tgp-type` (the
 note and the kind) with `.tgp-tag` (the draft tag), `.tgp-prefix` (the
 registry key's dotted prefix), `.tgp-gkey` and `.tgp-gtag` (the gallery
-row's key and tag), `.tgp-navcount` (the nav row's count). The rows take
-fills: `.tgp-row` on `:hover` and `.active`
-(`--color-control-bg-hover`) and `.picked`
+row's key and tag), `.tgp-navcount` (the nav row's count). The dimmed
+nav row (`.tgp-navrow.dim`: a search emptying its group) paints its
+LABEL muted by a rule declared after the row's `:hover` at equal
+specificity; a picked gallery row colours its NAME
+`--color-intent-primary-text` on no fill, and its `:hover` brings the
+hover fill under it. The rows take fills: `.tgp-row` on `:hover` and
+`.active` (`--color-control-bg-hover`) and `.picked`
 (`--color-accent-bg-subtle`); `.tgp-grow` on `:hover` and
 `:focus-visible`; `.tgp-navrow` on `:hover` and `.active`
 (`--color-nav-item-bg-active`). On those fills only `.tgp-name` steps
@@ -120,18 +132,27 @@ THE FIX. One step per row kind, the same declaration list the hover and
 active rules already share: on `.tgp-row`'s `:hover`, `.active` and
 `.picked` the `.tgp-type`, `.tgp-tag` and `.tgp-prefix` read
 `--color-text-secondary`; on `.tgp-grow`'s `:hover` and `:focus-visible`
-the `.tgp-gkey` and `.tgp-gtag`; on `.tgp-navrow`'s `:hover` the
-`.tgp-navcount` (the `.active` nav row already reads
-`--color-nav-item-text-active`). `.tgp-key` inherits its row's colour
-and needs nothing. The mark's glyph (`.tgp-mark`) KEEPS muted: it is not
-text, the 3:1 non-text law holds it (3.68 measured) and the step would
-flatten it onto the name.
+the `.tgp-gkey` and `.tgp-gtag`; on `.tgp-navrow:not(.active)`'s
+`:hover` the `.tgp-navcount` (placed before the `.active` rule or scoped
+`:not(.active)`: the active nav row keeps `--color-nav-item-text-active`;
+a `:hover` rule appended after it at equal specificity flips the active
+row's count under the pointer, measured); on `.tgp-navrow.dim`'s `:hover`
+the label reads `--color-text-secondary` (4.57 in dark); on
+`.tgp-grow.picked`'s `:hover` and `:focus-visible` the row reads the
+field row's picked pair (`background: var(--color-accent-bg-subtle);
+color: var(--color-nav-item-text-active)`, 6.35 in dark), never its
+name's colour on the hover fill (spring-500 on `#465050`: 3.91 in dark).
+`.tgp-key` inherits its row's colour and needs nothing. The mark's glyph
+(`.tgp-mark`) KEEPS muted: it is not text, the 3:1 non-text law holds it
+(3.68 measured) and the step would flatten it onto the name.
 
 NOT TAKEN. Primary on the fills (L21's word is secondary; primary
-flattens the note onto the name). A dark-only override (the law is
-theme-agnostic and light already passes; one rule serves both). A token
-change (the tokens serve every surface; the step is the picker's to
-take). Widening L21 (the design system's change).
+flattens the note onto the name). Primary on the picked gallery row
+under the pointer (7.09, but the picked mark vanishes while hovered). A
+dark-only override (the law is theme-agnostic and light already passes;
+one rule serves both). A token change (the tokens serve every surface;
+the step is the picker's to take). Widening L21 (the design system's
+change).
 
 ## 3. P-3: the listbox's options are the row buttons
 
@@ -150,7 +171,9 @@ THE LATENT ONE. `aria-required-children` (critical) walks a listbox's
 owned children: an element whose role, implicit or explicit, is neither
 `option` nor `group` is unallowed. The no-match note's `li` carries no
 role, so its implicit `listitem` is unallowed the moment a search
-matches nothing; the review's cells never searched an empty result.
+matches nothing, and the `listitem` rule (serious: its parent is no
+list) reds beside it — both run on a replica; the review's cells never
+searched an empty result.
 
 THE FIX, the ruled shape. The row `button` takes `role="option"`, the
 row id (`${testid}-row-${i}`) and `aria-selected`; the `li` round it
@@ -168,8 +191,32 @@ WHAT STAYS. The `ul#tgp-list` listbox and its name ("Grouping fields"),
 the combobox's `aria-controls`, `flatRows` and the keyboard walk (the
 ids move with the rows; `scrollIntoView` finds them), every testid (the
 rows' `-field-` ids stay on the buttons), the inset ring (`.tor-ring-inset`
-on the buttons, law L14), the row height law, the sticky heads' styling,
-the rows' Tab stops and Enter.
+on the buttons, law L14), the row height law on fine pointers (the
+coarse floor below), the sticky heads' styling, the rows' Tab stops and
+Enter.
+
+THE FLOOR MOVES WITH THE ROLE. `base.css`'s coarse floor (`@media
+(pointer: coarse)`: `:is(…, [role='option']) { min-height: 44px }`; a
+`min-height` clamps the row's declared `height`, whichever rule is the
+stronger) sizes whichever box carries the role. Today that is the list
+ITEM: 44 tall round a 32px row (a 32px painted row and a 32px touch
+target, a 12px blank under each that taps nothing; measured). Under the
+ruled shape it is the row BUTTON: under a coarse pointer the option rows
+come to PAINT 44px tall (measured at 390 touch: the button 44,
+`min-height: 44px`, every pixel of it its own; the list's pitch and
+scroll height unchanged; fine pointers 32 and 32) while the gallery's
+rows (`.tgp-grow`, no role) stay 32. RULED: the floor lands on the row,
+and that is THE LAW, not a hazard: `base.css`'s own list-row class for
+a row that is a control ("a row IS the target; 44px rows are the
+mobile menu rhythm": its box is both the hit target and the visual),
+one law, the house's own rule, with no gap technique and no hit inset
+between the rows. The option paints 44 tall under a coarse pointer and
+32 under a fine one, every tap on a row lands on THAT row, and the rows
+do not overlap; a latent floor gap closes with it (the option's touch
+target was its 32px painted box). The design-system law stands behind
+it: an interactive box of at least 44 by 44 at a coarse pointer. The
+390-touch cells of the UI review read it, and a pin reads the option's
+box (at least 44 at 390 touch, 32 at 1440).
 
 NOT TAKEN. The `li` as the row with no button: the rows would lose their
 Tab stops and their ring unless the combobox took `aria-activedescendant`
@@ -184,9 +231,9 @@ engine's fixtures use `presentation`.
 
 | # | Tier | The pin | Red (the mutant) |
 |---|---|---|---|
-| P1 | journey, `ds-runs-narrow.e2e.ts` (the F7 leg extended), 390 and 360 touch, one theme; 1440 | The none row: the name whole by the integers and by its box against its text (the landed reads); the note's `scrollWidth` over its `clientWidth` at 390 and 360 and not at 1440; the row button's `scrollWidth` equal to its `clientWidth` and the list's alike; the option's accessible name "No grouping, One flat list, no groups" | `.tgp-type { flex: none }` back: "N…" (the landed mutant); the note's `overflow: hidden` dropped: the clipped words paint and the row's scroll box grows |
-| P2 | journey, the same file, the Test runs add picker open at 390 touch, the DARK theme (the fail cells) and the light theme at rest; axe scoped to `.tor-pop`, EVERY impact level | `color-contrast` zero in each cell: at open (the none row `.active`; `.picked` too where the grouping is empty); the cursor walked onto a registry row (its key and prefix printed); the pointer on a gallery row and on a nav row; and each named quiet text's computed colour equal to the row's secondary token in that state | the fill rules dropped (the muted colour stays on a fill): `color-contrast` reds in the dark cells at 3.68 |
-| P3 | journey, the same cells' scans | `aria-allowed-role`, `nested-interactive` and `aria-required-children` zero: at open; with a search that matches nothing (the note); with a registry section's head in the list; Tab reaches a row and Enter on it picks | `role="group"` back on a head: `aria-allowed-role`; `role="option"` back on a `li`: `nested-interactive`; the note's `li` bare: `aria-required-children` |
+| P1 | journey, `ds-runs-narrow.e2e.ts` (the F7 leg extended), 390 and 360 touch, one theme; 1440 | The none row: the name whole by the integers and by its box against its text (the landed reads); the note's `scrollWidth` over its `clientWidth` at 390 and 360 and not at 1440; the row button's `scrollWidth` equal to its `clientWidth` and the list's alike; the option's accessible name whole ("No grouping" then "One flat list, no groups", space-joined in Chromium) | `.tgp-type { flex: none }` back: "N…" (the landed mutant); the note's `overflow: hidden` dropped: the clipped words paint and the row's scroll box grows |
+| P2 | journey, the same file, the Test runs add picker open at 390 touch with a grouping set, the DARK theme (the fail cells) and the light theme at rest; axe scoped to `.tor-pop`, EVERY impact level | `color-contrast` zero in each cell: at open (the none row `.active`; `.picked` too where the grouping is empty); the cursor walked onto a registry row (its key and prefix printed); the pointer on a gallery row, on a picked gallery row (the grouping `verdict` picks the built-in "by verdict" row), on a nav row that is not the active one, and on a nav row a search has dimmed; and each named quiet text's computed colour equal to the row's secondary token in that state (the active nav row's count its active text colour; the picked gallery row's name the active text colour on the accent fill) | the fill rules dropped (the muted colour stays on a fill): the registry-row and dimmed-row cells red at 3.67 in dark — the none row at a ZERO-level open reads the picked fill and passes, measured; the dim rule dropped: the dimmed-row cell; the picked-pair rule dropped: the picked-gallery cell at 3.91 |
+| P3 | journey, the same cells' scans, and at 390 touch the row's box and hit (design 3) | `aria-allowed-role`, `nested-interactive` and `aria-required-children` zero: at open; with a search that matches nothing (the note); with a registry section's head in the list; Tab reaches a row and Enter on it picks; the none row's box at least 44 tall at 390 touch and 32 at 1440; every tap on a row's painted box lands on THAT row; the rows' boxes do not overlap | `role="group"` back on a head: `aria-allowed-role`; `role="option"` back on a `li`: `nested-interactive`; the note's `li` bare: `aria-required-children` and `listitem`; under the current shape the row reads 32 at touch (no CSS mutant: the floor is the role's) |
 | P4 | unit, `torGroupByPicker.spec.ts` (a new describe at the file's end) | The DOM after open: the `-field-` testids sit on `BUTTON[role="option"]` elements carrying `aria-selected`, each inside an `li[role="presentation"]`; no `li` under `#tgp-list` carries `group` or `option`; the head's `li` carries `presentation` and no `aria-labelledby`; no `[role="option"]` contains a `button`; a no-match search renders `.tgp-note` inside an `li[role="presentation"]` | the same three mutants of P3, red without a server |
 
 A9: the mutants run on the shared caches and are logged. A4: the
@@ -210,8 +257,8 @@ lists registry fields alone).
 Untouched: `TorPopover.vue`, `TorGroupLevels.vue`, `TorFilterPicker.vue`,
 `lib/groupDims.ts`, `brand.css`, `tokens.css`, `DESIGN.md`,
 `web/tests/designLaw/*`. The order: none; no in-flight change touches a
-zone (the wrapper-overhang change edited none of them and its archive
-touches `openspec/` alone).
+zone (the wrapper-overhang change edited none of them and its archive,
+`6b7b98ad`, touched `openspec/` alone).
 
 ## 6. Docs riding the change
 
@@ -219,7 +266,8 @@ touches `openspec/` alone).
 sentences: THE PICKER'S ROW KEEPS ITS NAME (fix-grouping-control-and-
 defect-head, F7): the note yields with an ellipsis by design, inside the
 row; on a row's fill its quiet text reads secondary (L21); the listbox's
-options are the row buttons, the list items presentational
+options are the row buttons, the list items presentational; under a
+coarse pointer its options stand 44 tall (the global floor on the role)
 (fix-group-by-picker-a11y). The MODIFIED requirement is the spec's doc.
 
 ## 7. The review tiers
@@ -230,7 +278,9 @@ context (routine, the master's brief), and the master may raise it to
 sonnet for the fill rules (product code). The UI review: opus, for P-2
 alone, the item that renders differently (the open panel at 390 touch
 and at 1440, both themes, the none row active, a registry row under the
-cursor, a gallery row hovered; screenshots as evidence, hard rule 8);
-P-1 renders nothing new (the ruling is the landed law's) and P-3 renders
-nothing (roles alone). Re-check rounds on sonnet (A6); code and UI in
+cursor, a gallery row hovered, a picked gallery row hovered; screenshots
+as evidence, hard rule 8); P-1 renders nothing new (the ruling is the
+landed law's) and P-3 renders one thing at the phone tier: the option
+rows 44 tall under a coarse pointer (design 3's floor; the 390-touch
+cells cover it). Re-check rounds on sonnet (A6); code and UI in
 parallel on one commit (A10).

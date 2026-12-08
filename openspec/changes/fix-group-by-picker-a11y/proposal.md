@@ -38,12 +38,21 @@ column under 640) each move a law (the 32px row, the picker's nav column
 of `--tor-filter-picker-nav-w` 152). P-1 ADDS the yield's boundary as a
 pin: at 360 as at 390 the clipped note stays inside the row and its whole
 words stay in the option's accessible name, and at 1440 the note reads
-whole. P-2 is the muted-on-fill law (L21: "on a fill, text steps to
+whole (at 360 the note reads "One …" on the measured geometry, design 1:
+the name whole, the note yielding; the body's width is Deferred, not
+widened here). P-2 is the muted-on-fill law (L21: "on a fill, text steps to
 secondary") unapplied to the picker's rows; the dark active fill measures
-3.68:1 under the muted tier and 4.57:1 under the secondary one. P-3 is
-the listbox's shape: the options become the row buttons and the list
-items presentational, a shape axe's own standards accept at every impact
-level.
+3.68:1 under the muted tier and 4.57:1 under the secondary one, and the
+step reaches the dimmed nav row's label and the picked gallery row under
+the pointer (design 2). P-3 is the listbox's shape: the options become
+the row buttons and the list items presentational, a shape axe's own
+standards accept at every impact level. With it the pre-existing floor
+gap at touch CLOSES: under a coarse pointer the options paint 44 tall
+through the role's floor (`base.css`'s own list-row class for a row
+that is a control: one law, the house's own rule, no gap technique;
+32px under a fine pointer), where today the option's touch target is
+its 32px painted box and the 12px blank under each row taps nothing
+(design 3).
 
 ## What Changes
 
@@ -58,7 +67,9 @@ level.
   `.tgp-prefix`) on `.tgp-row`'s hover, active and picked fills; the
   gallery row's key and template tag (`.tgp-gkey`, `.tgp-gtag`) on
   `.tgp-grow`'s hover and keyboard focus; the nav row's count
-  (`.tgp-navcount`) on `.tgp-navrow`'s hover. The mark's glyph keeps
+  (`.tgp-navcount`) on `.tgp-navrow`'s hover (the active row unscoped);
+  the dimmed nav row's label on its hover; a picked gallery row's picked
+  pair under the pointer (design 2). The mark's glyph keeps
   muted (the 3:1 non-text law; 3.68 measured) (design 2).
 - **P-3: the options are the row buttons.** In the template the row
   `button` carries `role="option"`, the row id and `aria-selected`; the
@@ -67,7 +78,9 @@ level.
   `aria-labelledby` leave (the group wrapped the head alone: it named no
   option). The listbox keeps its id (the combobox's `aria-controls`), the
   keyboard walk keeps the row ids, every testid, the inset ring (L14)
-  and the row height law stay (design 3).
+  and the row height law stay on a fine pointer (design 3); under a
+  coarse one the options paint 44 tall through the role's floor, the
+  house's own list-row class, every tap on a row landing on that row.
 - **The pins.** One journey leg extends (the F7 measure at 360 and 1440,
   the row's and the list's scroll boxes, the option's accessible name);
   one scoped axe scan over the open panel, EVERY impact level, in the
@@ -90,7 +103,9 @@ level.
 - `design-system`: MODIFIED requirement "Grouping levels are one
   primitive" (the main spec's block at `bbdbd226` byte-exact plus: one
   sentence of the body extended with the yield's boundary, the
-  muted-on-fill law for the picker's rows and the listbox's shape; the
+  muted-on-fill law for the picker's rows (the active and dimmed nav rows
+  and the picked gallery row named) and the listbox's shape (the
+  options' 44px paint under a coarse pointer, 32 under a fine one); the
   scenario "The narrow picker keeps the row's name" extended to 360, the
   row's box, the accessible name and 1440; two scenarios added, "A filled
   row's quiet text reads the secondary tier" and "The listbox's options
@@ -117,7 +132,7 @@ level.
 - **The order:** none. No in-flight change touches Z1 to Z4
   (`fix-popover-wrapper-overhang` landed at `bbdbd226` and edited none
   of them: its record names `TorGroupByPicker.vue` among the files that
-  "need no edit"; its archive is pending and touches `openspec/`
+  "need no edit"; its archive, `6b7b98ad`, touched `openspec/`
   alone).
 
 ## Deferred
@@ -144,3 +159,15 @@ level.
   list's DOM and the sticky heads' scoping for a semantics the current
   markup never had (the `group` wrapped the head alone). Not this
   change's; recorded so the next picker work finds it.
+- **The picker's body is 24 px narrower than its card and hugs its left
+  border.** `.tgp-pop` declares `width: 100%` under its negative margin
+  (`margin: -12px`): the body is the card's CONTENT box shifted over the
+  padding (measured at 390: the body at x 9, 348 wide, in the card at x 8,
+  374 wide), so the search input and the rows sit against the left
+  border with a 24 px strip at their right, and the list reads 188 where
+  the padding box would give 212 (the note 68 where it would give 92; at
+  360, 62). This is why the 360 yield reads "One …". QUEUED as its own fix
+  after this change (the spec pre-review's O1: a block-level box with
+  `width: auto` under the negative side margins fills the padding box; a
+  candidate for the polish change; the sibling `TorFilterPicker` likely
+  alike). NOT widened here: P-1's yield stands as designed until then.

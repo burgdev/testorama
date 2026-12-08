@@ -20,12 +20,21 @@ fill (hovered, the keyboard's active row, the picked row) the picker's
 quiet text SHALL read the secondary text tier, never the muted one (the
 muted-on-fill law, L21), at least 4.5:1 in each theme: the field row's
 note, registry key prefix and draft tag, the gallery row's key and
-template tag, and the nav row's count. The list SHALL be one listbox
+template tag, the nav row's count (the active nav row keeping its
+active text colour) and the dimmed nav row's label under the pointer.
+A picked gallery row under the pointer or in its keyboard focus SHALL
+read the field row's picked pair (the accent fill and the active text
+colour, at least 4.5:1 in each theme), never its name's colour on the
+hover fill.
+The list SHALL be one listbox
 whose options ARE the row buttons (each focusable, named by its content,
 carrying its `aria-selected`, its row id and the inset ring, and holding
-no focusable child), its list items and section heads taking no role a
-list item may not take, and its "No matching field." note reading as no
-option. A
+no focusable child; under a coarse pointer the option's painted box
+stands at least 44 px tall through the role's floor, 32 px on a fine
+pointer, every tap on a row lands on that row, and the rows do not
+overlap), its list items, section heads and the note's list item
+presentational (no role of their own), and its "No matching field."
+note reading as no option. A
 chip's picker SHALL list dimensions
 only (its "No grouping" row removes the level); the add-level picker
 alone SHALL carry the gallery and the star, and a gallery pick SHALL
@@ -242,25 +251,32 @@ it fires.
   one: the clipped note stays inside the row (the row button's scroll box
   equals its client box, and the list's alike: nothing paints under the
   nav column) and the option's accessible name carries the note's whole
-  words ("No grouping, One flat list, no groups"), the clip being paint
-  alone; at 1440 the note reads whole; where the note stops shrinking,
+  words ("No grouping" then "One flat list, no groups", joined by a
+  space in Chromium, never a comma), the clip being paint alone; at
+  1440 the note reads whole; where the note stops shrinking,
   "N…" returns, and where its clip is let paint, the row's scroll box
   grows past its client box
 
 #### Scenario: A filled row's quiet text reads the secondary tier
 
-- **WHEN** the add-level picker is open in the dark theme with "No
-  grouping" the keyboard's active row (where the picker opens), then
-  with the keyboard's cursor on a registry row (its mono key and prefix
-  printed), the pointer on a gallery row and on a field-group row of the
-  nav; alike in the light theme at rest
+- **WHEN** the add-level picker is open in the dark theme with a
+  grouping set and "No grouping" the keyboard's active row (where the
+  picker opens), then with the keyboard's cursor on a registry row (its
+  mono key and prefix printed), the pointer on a gallery row, on a
+  gallery row that is picked, on a field-group row of the nav that is
+  not the active one, and on a nav row a search has dimmed; alike in
+  the light theme at rest
 
 - **THEN** every quiet text on the filled row (the note, the key's
-  prefix, the draft and template tags, the gallery key, the nav count)
-  reads the secondary text tier on that fill, and axe's `color-contrast`
-  over the panel reads zero violations (the dark active fill measured
-  3.68:1 under the muted tier and 4.57:1 under the secondary one);
-  where the muted tier stays on a fill, the dark cells red
+  prefix, the draft and template tags, the gallery key, the nav count,
+  the dimmed nav row's label) reads the secondary text tier on that
+  fill, the active nav row's count its active text colour and a picked
+  gallery row under the pointer its picked pair, and axe's
+  `color-contrast` over the panel reads zero violations (the dark active
+  fill measured 3.68:1 under the muted tier and 4.57:1 under the
+  secondary one); where the muted tier stays on a fill or a picked
+  gallery row keeps its name's colour on the hover fill, the dark cells
+  red
 
 #### Scenario: The listbox's options are the row buttons
 
@@ -273,7 +289,11 @@ it fires.
   `aria-required-children` read zero: each option is its row's own
   button (focusable, named by its content, `aria-selected` on it, its
   row id serving the keyboard walk's scroll and its inset ring), the
-  list items and the section heads carry no role a list item may not
-  take, and the "No matching field." note reads as no option; Tab still
-  reaches the rows and Enter on a focused row picks it; where an option
-  wraps a button again or a list item takes `group`, the scan reds
+  list items, section heads and the note's list item carry no role of
+  their own (presentational), and the "No matching field." note reads
+  as no option; Tab still reaches the rows and Enter on a focused row
+  picks it; under a coarse pointer each option's painted box stands at
+  least 44 px tall through the role's floor, 32 px on a fine pointer,
+  every tap on a row lands on THAT row, and the rows' boxes do not
+  overlap; where an option wraps a button again or a list item takes
+  `group`, the scan reds
