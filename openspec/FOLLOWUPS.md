@@ -15723,3 +15723,77 @@ raw-key mutant once). THE BUNDLE'S STANDING: code GREEN at sonnet; UI at
 opus running; it lands after C2. SIX LANES (the cap): C2's fix round 3,
 the bundle's three folds, the bundle's opus UI, the grouping-control
 spec's gate, its sonnet code and opus UI reviews.
+
+## C2's fix round 3 complete; the grouping-control spec passes its opus gate; C2's tier reviews opened (06:31 by the clock, 2026-12-08)
+
+`improve-dashboards-2` FIX ROUND 3 (GLM-5.4; the clone `~/.tmp-ci/idb2-clone`):
+TEN COMMITS over 97adf392, tip `6c0c0ed1`, the tree clean. F2 (`388ecc2f`):
+the design-system delta's \"Grouping levels are one primitive\" = the
+record's rebased block VERBATIM (the diff empty), VERIFIED BY A SIMULATED
+ARCHIVE on a scratch copy of `openspec/` (never the real one): exit 0, 14
+scenarios, every probed sentence present once. F5 (`d5f91833`); F7
+(`b186e44f`: O3 in DESIGN.md, pin 30, the citations, the spec header); F6
+(`fa08987c`: the two older zen journeys delete in `finally`); F4
+(`ec8a1dc1`: `.wtitle.tools` scoping with pin 31 and the F-4 journey); F1
+(`e3305f63`): THE ACTIVE TAB BUDGETED: `recomputeOverflow` re-runs the
+count with the active tab's width, the gap and the trigger's 25 px out of
+the room when the active board lies beyond the first count; the appended
+tab never a prefix member between resets; `watch([activeId, inZen])`
+re-measures through the reset; UNIT PIN 32 (460, 100 and 90 reads three
+tabs and \"More 1\" where the unbudgeted prefix read four and \"More\":
+mutant red 073); A 24-CELL JOURNEY at 1024, 1150 and 1280 with short and
+long names and the active sixth and fifth: EVERY CELL CLIP 0; THE MUTANT
+THROUGH A REAL REBUILD: the reviewer's own probe 11 of 24 with the
+record's exact numbers (120, 31, 44, 44; 198, 122, 72, 161): the restored
+build 0 of 24. F3 (`f0ebeee7`): `TorPopover.vue`'s read takes THE FIRST
+FRAME WITH A PLACED BOX (the follower's `v-placement` the placed signal;
+a zero box still retries), corrects the centre scale from `offsetWidth`,
+and `cardShift` drops only in the `watch(panelEl)` `!el` branch: the
+smallest correct (no hiding: a hidden card cannot take the focus);
+FIRST-FRAME CAPTURES (a journey sampler): the runs list at t 64: right
+382, translate minus 92 px, opacity 0: THE VERY FIRST FRAME ALREADY AT THE
+GUTTER; the board bar at t 93: minus 88 px; LATE-EXIT CAPTURES: the
+fade's last frame still shifted (opacity 0.77 and 0.10, right 382); unit
+pins 33 (the 0.98-scaled rect reads minus 92; a v-model close fades the
+card shifted; a fresh card clean: mutants red 076 and 077). `e40ee402`
+F1's in-app half: ONE MORE PASS when the count that appears widens the
+trigger (FOUND BY THE LANE'S OWN JOURNEY: the active tab 6 px past the
+scroller after a pick from the popover: no row-height change wakes the
+observer there). `8148015e` the fix-3 evidence capture (13 sheets);
+`6c0c0ed1` its `chromium.launch` allowlisted by the `bfca6b77` precedent.
+THE LANE'S GATES: vue-tsc 0; the spec files with exit codes; the
+journeys on a clean scratch; `check-design-zones`; the vocabulary gate;
+valid; `dev lint` 0; the port 8873 released.
+`fix-grouping-control-and-defect-head` SPEC at THE OPUS GATE (round 3 in
+a fresh context; the record
+`_work/briefs/spec-review-fix-grouping-control-and-defect-head.round3-opus.md`):
+APPROVED-WITH-FOLDS: 0 P1, 1 P2, 2 P3, 1 nit, each with exact text. SOUND:
+the registry truly unmoved (the specificity (0,3,0) over (0,2,0); the 32 px
+chip with its 6 px overhang; no other host with its own band); THE THREE
+OTHER SNAP RULES CANNOT TRAP (in `CasesView` and `TorMarkdownEditor`: none
+mounts the composable); F3's two returns and N1's arming; `timelineHead`
+(\"run\" at one, \"0\" at zero hits, the whole feed's count past ten: both
+readers count the same feed); F7's weight; the deferrals; the order; the
+deltas; the pins. THE FOLDS (the master's, LANDED `5c71cb00`): R3-1 (P2)
+the design-system delta contradicted itself on a `band` host's add (44 by
+44 on every host against \"keeps the host's height\": the registry's add
+is 32 tall): the parenthesis added (the add's box keeps the host's height
+and its `.tor-hit` band gives the 44 by 44 reach); R3-2 (P3, A NEW LOGIC
+DEFECT, named as such): THE READ-BACK'S \"WITHIN 1 px\" DOUBLE-MOVES A 1 px
+STEP: at a fine pointer there is no snap now: a slow trackpad step of one
+pixel moves the strip one pixel, and the read-back (`<= 1`) still calls
+that \"unmoved\" and forwards it: THE PAGE SCROLLS TOO: the rule folded
+(\"a write that moved less than HALF a pixel the wheel's way is the
+strip's end\"), 1 px steps in P6 and a tolerance mutant; THE CODE STILL HAS
+`<= 1`: STEERED into the running sonnet review as a fix-first item with
+its fix (\"moved at least 0.5 px the wheel's way\"); R3-3 (P3): the
+implementer's Chromium finding is covered by the delta's wording: design
+section 2 and the proposal now DESCRIBE the forward's fallback (the
+container under the pointer; the absorbed wheel over a snap strip at a
+coarse pointer); R3-4 P8's measure names the name's box against its
+text's width. OPENED: C2's TWO TIER REVIEWS on its final tree (sonnet:
+the whole change by symbol, six mutants through real rebuilds, a
+simulated archive of its own; opus: the active tab at every width, the
+popover's first painted frame, the rest). SIX LANES (the cap): the a11y
+bundle's three folds, its opus UI, the grouping-control's sonnet code and
+opus UI, C2's two.
