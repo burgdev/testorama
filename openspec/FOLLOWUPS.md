@@ -16929,3 +16929,39 @@ permission prompt of a pattern kill was denied twice (the second time with
 the exact guarded line): a lane kills only a process whose working
 directory is its own clone. TWO LANES: the C2 re-confirmation (sonnet), the
 grouping-control ring re-check (sonnet).
+
+## The grouping-control H1 re-check APPROVED on sonnet; two tier confirmations opened (12:26 by the clock, 2026-12-08)
+
+UI RE-CHECK of H1 (sonnet, the tier the opus reviewer of record named;
+\`_work/briefs/ui-recheck-fix-grouping-control-and-defect-head-h1-sonnet.md\`):
+APPROVED, nothing new. THE RING: at 390, 360 and 820 touch in both themes
+the pick and the x carry \`.tor-ring-inset\` with no outer outline; the
+ring's top and bottom edges EQUAL the strip's (390: 168 of 168 and 212 of
+212); by eye at 390 a whole 2 px ring in the focus colour in both themes.
+NO REGRESSION on the band host (the row 44, the chip 44 filling it, the
+pick 54 x 44 and the x 44 x 44 with overhang 0, the add 44 x 32, the strip's
+other controls centred). THE FINE POINTER on the band host (1440, 820): the
+ring inset there too, whole inside the 32 px band, visible in both themes
+(the spec records the change from outer to inset: not a finding). The
+OTHER hosts: no inset class, the outer outline unchanged. THE PIN:
+\`ds-defects-floors\` 14 passed (six of them H1's); with both bindings
+false the six go red (165 against 168); restored, the tree clean. The
+glance: no rendering slip at 390 or 1440; axe: only X-a (the suggestion
+rows' label mismatch) and landed \`target-size\` items. DEVIATION RECORDED:
+the re-check's data was a \`.backup\` copy of the demo DB, not a fresh seed
+(localStorage cleared per context): the ring's measure is seed-independent,
+and the opus re-confirmation's clean-seed glance at 2088e74e and the fix
+round's fifty-seven clean-seed journeys at the tip carry the rest: the
+APPROVAL STANDS. A HARNESS OBSERVATION QUEUED (not dropped): a plain
+Playwright click on the CASES FIELD MENU at 390 is reported intercepted by
+the filter bar (the lane opened it by a DOM click): VERIFY BY HAND whether
+a real tap is intercepted there (\`fix-cases-field-menu-390-tap\`: the next
+UI review's first probe). OWED AT THE TIERS, OPENED NOW: (1) OPUS: the
+SPEC-EDIT CONFIRMATION for both changes (C2: round 5's statement, round
+6's sentence and the F-SPOT-3 fold after its opus approval; the
+grouping-control: the ring sentence, D1's note and P9 after its opus
+approval); (2) SONNET: the CODE CONFIRMATION of the grouping-control's
+three small commits since its confirmation (the re-indent, the H1 binding
+and its pin, the spec copy). THREE LANES: those two and C2's code
+re-confirmation (sonnet). THE GROUPING-CONTROL CHANGE once both confirm:
+GREEN AT EVERY TIER; it lands after C2 and the a11y bundle.
