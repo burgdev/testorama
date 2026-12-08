@@ -19067,3 +19067,57 @@ SPECS GREEN AT THEIR TIER ON THE LANDED TREES. THE REVIEWER ARCHIVED. OWED
 AT OPUS: the two UI re-confirmations (RUNNING: one lane). The two
 committed-tree checks: RUNNING (the hover fix's in its journeys leg since
 about 21:20; the picker's queued).
+
+## The evening's two changes CONFIRMED at the opus UI tier; the hover fix ARCHIVED at ae80a4c3 (21:42 by the clock, 2026-12-08)
+
+UI RE-CONFIRMATION (opus, on the LANDED trees, its own clone at c1e7af0b,
+hand-built, port 8898, a clean seed;
+`_work/briefs/ui-reconfirmation-evening-changes-opus.md`; shots and probes
+in `~/.tmp-ci/evening-ui-rv/`): BOTH APPROVED, no P0 or P1. (A) THE CHART,
+light and dark, reduced and default motion: hover, switch to Horizontal
+bars, hover again: the failed and passed bars above 10,000 px with no grey
+axis colour, the hovered bar 97 per cent the failed red under the pointer
+shade, 0 INVALID FILLS of 388 to 1,873 colour assignments (a hook on the
+canvas); hover, leave, a data update (the refetch seen each time): 0
+invalid fills; an index-keyed hue shift with no hover: alice and bob each
+to their exact new hue, 0 invalid fills; the emphasis instant under
+reduced motion (the hover paints once in 1.2 s; the release twice with no
+ramp); the default motion unchanged (11 to 12 changing paints over 283 to
+299 ms: the engine's 300 ms transition still runs). (B) THE PICKER, light
+and dark at 390 and 360 touch and at 1440: the quiet text on hovered,
+active, picked and dimmed fills measured against the PAINTED background:
+168 of 168, the dark minimum 4.64 (the design's 4.57), picked 6.29 to
+6.36, the active nav count 6.12, the light minimum 6.37, the draft tag
+passing on hover and on the keyboard-active row; the scoped axe scan at
+every impact level 78 of 78 (89 rules: 0 violations, 0 incomplete); one
+listbox whose options are the row buttons 24 of 24 (every option a button
+with `aria-selected`, exactly one true: the picked row when the chip
+opens; no nested interactive, no group or listitem, no li without
+presentation; the space-joined name matching exactly once); Tab, Enter
+and the arrow 12 of 12; the \"No matching field.\" note inside a
+presentation li and no option 6 of 6; 44 px at touch and 32 at 1440 with
+0 misses at six points a row and a real touch tap 1 px inside a row's
+edge picking that row 30 of 30; the name whole at 390 and 360 (F7) 18 of
+18. MEASURED DIFFERENTLY FROM THE FALLBACK's RECORDS (and more strictly):
+the emphasis timing by a paint timeline (the fallback's sampler could not
+see the hover transition under the pointer shade); the hovered bar's own
+colour read; the light reduced-motion hue shift FORCED (in the fallback's
+run alice and bob never changed hue: that cell had proved nothing). TWO
+P2 NOTES on (B), neither new nor blocking: the section headings sit inside
+the listbox as plain paragraphs (axe passes; the spec dropped their group
+role on purpose); at phone widths a row with a key and a draft tag cuts
+its type note to \"t...\" (the body-inset deferral on record). THE
+REVIEWER's OWN PROBE SLIPS, each re-run to a pass, are in the record.
+BOTH CHANGES CONFIRMED AT ALL THREE TIERS ON THE LANDED TREES. THE
+REVIEWER ARCHIVED. THE HOVER FIX's COMMITTED-TREE CHECK (816d5fb5, 21:12
+to 21:33): GREEN: the cells 32 passed (its new cell's measures: failed
+89206 and passed 44436 at rest, passed 44436 under the hover on failed,
+both restored away, light and dark); a fresh seed for the journeys: 160
+passed, 4 failed: the four known pre-existing reds; 48 spec files 0; the
+static gates and lint 0. ARCHIVED (simulated first: ~ 2 requirements, no
+renames; 30 specs valid): `ae80a4c3` \"Archive
+fix-chart-hover-after-form-switch (2026-12-08): two requirements
+modified\", task 6.4 ticked, no open task; pushed. SIXTEEN changes live
+or archived; the picker change (9be32d48) at its check (in its journeys
+leg; its archive and the ONE demo rebuild follow: the safety wake at
+21:52 or the 22:07 beat). RUNNING: none (the master's check only).
