@@ -139,8 +139,7 @@ R1 to R12, all applied), verbatim where they decide:
   and the dashboards' two hosts untouched. The brief's paths, corrected: the
   primitive is `web/src/components/filter/TorGroupLevels.vue` (no
   `components/ui/` copy) and its pin `web/tests/torGroupLevels.spec.ts`.
-- **The order:** AFTER C2 (`improve-dashboards-2`): C2's hunks touch the picker
-  and the pin file (verified read-only in `~/.tmp-ci/idb2-clone`: first at
+- **The order:** AFTER C2 (`improve-dashboards-2`): C2's hunks touch the picker, the pin file and the dashboards journey (`dashboards.e2e.ts`, this change's Z5) (verified read-only in `~/.tmp-ci/idb2-clone`: first at
   `ae6f6e5e`, then at `1f693887`, three commits on; the tip moves and is
   re-read at the landing), and its delta re-cuts the same requirement; the
   block is re-verified byte-exact at the landing.

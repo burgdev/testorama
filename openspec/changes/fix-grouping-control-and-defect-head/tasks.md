@@ -1,6 +1,6 @@
 # Tasks: fix-grouping-control-and-defect-head
 
-Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>` focused, `dev build`, `dev check`; `dev lint` ONCE, at the end). The implementer never commits; the master lands by strict pathspec and re-checks the committed tree. Code by symbol; test mechanics are the implementer's (A4). Five zones (design 7). The change lands AFTER C2 (`improve-dashboards-2`).
+Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>` focused, `dev build`, `dev check`; `dev lint` ONCE, at the end). The web unit slice runs by hand, the lane-worker law's form (`cd web && pnpm run test <spec files> --maxWorkers=2`; `test` is `vitest run`; the devtool's `dev test` is Go's `testf`, takes a Go package and runs no vitest: `web` has no Go test files, so `dev test <Focus> web` reads green over nothing). The implementer never commits; the master lands by strict pathspec and re-checks the committed tree. Code by symbol; test mechanics are the implementer's (A4). Five zones (design 7). The change lands AFTER C2 (`improve-dashboards-2`).
 
 ## 1. Z1: the primitive, its picker and the styleguide's line (F1, F3, N1, F7)
 
@@ -32,7 +32,7 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 
 ## 5. The gates
 
-- [ ] 5.1 `dev test torGroupLevels web`, `dev test defectsHeaderFx web`, `dev test defectsFactsFx web`, `dev test torGroupByPicker web`, `dev test defectsLook web`, `dev test runsFilterBar web`, green whole; the journeys of 4.2, 4.3 and 4.5 green on the seed.
+- [ ] 5.1 The unit slice by file, the by-hand form above: `tests/torGroupLevels.spec.ts`, `tests/defectsHeaderFx.spec.ts`, `tests/defectsFactsFx.spec.ts`, `tests/torGroupByPicker.spec.ts` (C2's file, landed first), `tests/defectsLook.spec.ts`, `tests/runsFilterBar.spec.ts`, green whole; the journeys of 4.2, 4.3 and 4.5 green on the seed.
 - [ ] 5.2 `dev build` and `dev check` (the lane gate) green.
 - [ ] 5.3 `openspec validate fix-grouping-control-and-defect-head --strict` green.
 - [ ] 5.4 `bash scripts/check-vocabulary.sh` green over the tree, the change's own files included.
@@ -43,6 +43,6 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 ## 6. The landing (the master's)
 
 - [ ] 6.1 The reviews at design 9's tiers; a fix round answers a fix-first.
-- [ ] 6.2 AFTER C2 (design 7): C2's tip moved past the spec's first reading (`ae6f6e5e`, then `1f693887`; the order stands), so it is re-read at the landing; the two MODIFIED blocks of `web-ui-defects` and the one of `design-system` re-verified byte-exact against the main spec as the landing finds them (C2's delta re-cuts the same requirement), and `web/STYLEGUIDE.md`'s two passages read as C2 left them.
+- [ ] 6.2 AFTER C2 (design 7): C2's tip moved past the spec's first reading (`ae6f6e5e`, then `1f693887`; the order stands), so it is re-read at the landing; the two MODIFIED blocks of `web-ui-defects` and the one of `design-system` re-verified byte-exact against the main spec as the landing finds them (C2's delta re-cuts the same requirement; its text in the clone predates the host-vocabulary paragraph, `maxLevels`'s ceiling and the three unify-defects-runs-look scenarios, and C2's design 9 rebases it on the archived block at its landing: the block found here still carries them, or the landing stops and the block is re-cut first), and `web/STYLEGUIDE.md`'s two passages read as C2 left them. `tests/journey/dashboards.e2e.ts` is read as C2 left it (its R6.3 and F-3 legs stay green beside this change's).
 - [ ] 6.3 The ledger line (A12) carries F5 and F6 verbatim with their causes (the polish change), N2 (the archived `tasks.md`'s "44 of 44" reads "42 of 42": the A8 fold) and the styleguide line on the focus return queued for the micro-change (A13); none is dropped.
 - [ ] 6.4 Archive the change.
