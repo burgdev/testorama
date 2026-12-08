@@ -26,7 +26,7 @@ with the prefix `udl-`.
 
 ## 0. The spec review, the owner's word, the zone map (zone UDL-N)
 
-- [ ] 0.1 THE OPUS SPEC REVIEW (A5, two rounds; A6: opus re-confirms
+- [x] 0.1 THE OPUS SPEC REVIEW (A5, two rounds; A6: opus re-confirms (DONE at the opus tier before implementation.)
       this FALLBACK draft and its FALLBACK fix round): rules on the
       five rulings RULED by the owner's word of 2026-12-07 (Q1 (a), Q2, Q8,
       the row's line order this spec adds, and the strips' fades), the
@@ -38,7 +38,7 @@ with the prefix `udl-`.
       unify-defects-runs-look --strict` valid; the vocabulary gate (the
       forbidden word in the change: 0); no em dash in a title; `dev
       typos` at its recorded count.
-- [ ] 0.2 The zone map: append the `UDL-P`, `UDL-D`, `UDL-F`, `UDL-C`
+- [x] 0.2 The zone map: append the `UDL-P`, `UDL-D`, `UDL-F`, `UDL-C` (DONE: the UDL blocks in the zone map; `just check-design-zones` green: 454 files, 35 buckets.)
       and `UDL-N` blocks of design 10 to
       `openspec/changes/archive/2026-11-24-add-design-system/zones.md`
       (each view named with its WHOLE component set, under the map's
@@ -51,7 +51,7 @@ with the prefix `udl-`.
       ORACLE: `just check-design-zones` green and `--wave
       UDL-P,UDL-D,UDL-F` (and `--wave UDL-D,UDL-C` at wave 3) names no
       shared file.
-- [ ] 0.3 THE OWNER'S WORD on Q1 (a), Q2, Q8, the row's order and the
+- [x] 0.3 THE OWNER'S WORD on Q1 (a), Q2, Q8, the row's order and the (DONE: the owner's rulings carried verbatim.)
       strips' fades (the fifth ruling): the
       master reads the proposal's section to the owner when the window
       opens. The owner ruled "yes" on all five (2026-12-07, ledgered); each
@@ -59,7 +59,7 @@ with the prefix `udl-`.
 
 ## 1. Wave 1: THE P0, the row's boundary (zone UDL-D)
 
-- [ ] 1.1 (UDL-D) `RegistryRow.vue`: the list `TorListRow` passes
+- [x] 1.1 (UDL-D) `RegistryRow.vue`: the list `TorListRow` passes (DONE.)
       `separated`; `.tor-list-row.reg-row` takes
       `padding-block: var(--tor-space-1)`; the tall variant and
       `ROW_LINES` stay. `RegistryLane.vue`: the group row's
@@ -75,7 +75,7 @@ with the prefix `udl-`.
 
 ## 2. Wave 2: the head and the bar (zones UDL-P, UDL-D)
 
-- [ ] 2.1 (UDL-P) `TorPaneHeader.vue`: the `size` prop (`'md'` default,
+- [x] 2.1 (UDL-P) `TorPaneHeader.vue`: the `size` prop (`'md'` default, (DONE.)
       `'xl'` at level 1 reading `TorPageHeader.vue`'s rule); an empty
       `title` renders no title element; the level-2 guard. The
       styleguide section (`views/styleguide/sections/TorPaneHeader.vue`),
@@ -84,13 +84,13 @@ with the prefix `udl-`.
       ORACLE: P3's primitive half (a level-2 `size="xl"` still computes
       `--tor-text-md`; no host passing none moves); the spec's "both
       levels read one rule" stays true for every default host.
-- [ ] 2.2 (UDL-D) `RegistryLane.vue`: the pane head passes `size="xl"`
+- [x] 2.2 (UDL-D) `RegistryLane.vue`: the pane head passes `size="xl"` (DONE.)
       and the new `titled` prop (default true; false passes
       `title=""`); `countMeta` loses the lane counts and keeps "in N
       groups" (N the level-1 groups) and "loading N of M".
       ORACLE: P3, P4; the pair `defects-1440-light` (the count line one
       line high in the 360px pane).
-- [ ] 2.3 (UDL-D) The bar: `.rl-quick` and `.chiprow` are the touch
+- [x] 2.3 (UDL-D) The bar: `.rl-quick` and `.chiprow` are the touch (DONE.)
       strip at every tier and pointer (`nowrap`, `overflow-x: auto`,
       `useScrollFades`: a strip fades only while it can scroll), the
       hand wrap rules retire; `scroll-snap-type` stays under the coarse
@@ -109,7 +109,7 @@ with the prefix `udl-`.
 
 ## 3. Wave 3: one Group by control (zones UDL-F, UDL-D, UDL-C)
 
-- [ ] 3.1 (UDL-F, FIRST; C1 the lender to C2, which opens after this
+- [x] 3.1 (UDL-F, FIRST; C1 the lender to C2, which opens after this (DONE.)
       change lands) `TorGroupLevels.vue` and
       `TorGroupByPicker.vue`: `groups` (a host vocabulary:
       `PickerGroup[]`) and `maxLevels` (default `MAX_GROUP_LEVELS`); on
@@ -122,7 +122,7 @@ with the prefix `udl-`.
       `dashboardGrouping.spec.ts`, `testRunsGroupedLevels.spec.ts`,
       `runsFilterBar.spec.ts`, `boardAnatomy.spec.ts` and
       `groupingRecent.spec.ts` stay green with no new prop passed.
-- [ ] 3.2 (UDL-D) `registryRows.ts`: the tree (`RegistryGroup.groups`
+- [x] 3.2 (UDL-D) `registryRows.ts`: the tree (`RegistryGroup.groups` (DONE.)
       and `.rows`; `groupRegistryRows(rows, levels)`; a row with no key
       at a level attaches to its nearest ancestor, never "Unknown";
       `defaultExpandedKeys(levels, tree)`). `useDefectsRoute.ts`: the
@@ -139,7 +139,7 @@ with the prefix `udl-`.
       ORACLE: P7, P8; every `defects*.spec.ts` green but for the pins
       replaced by name (PAR-D's P3, the `registry-group-<key>` ids); the
       tree shot at none, one, two and three levels, both themes.
-- [ ] 3.3 (UDL-C) `CasesView.vue`: `TorGroupLevels` in `quick`
+- [x] 3.3 (UDL-C) `CasesView.vue`: `TorGroupLevels` in `quick` (DONE.)
       (`groups` Test case: Package; `maxLevels` 1; no quick chips;
       `testid="cases-grouping"`); the host maps its grammar onto
       `?view=tree`; `span.groupsel`, its popover and `groupMenuOpen`
@@ -153,7 +153,7 @@ with the prefix `udl-`.
 
 ## 4. Wave 4: the detail, the section, the report's tab (zones UDL-P, UDL-D)
 
-- [ ] 4.1 (UDL-P) `TorMetaLine.vue`: the break law reverses (the
+- [x] 4.1 (UDL-P) `TorMetaLine.vue`: the break law reverses (the (DONE.)
       separator glued to the item it follows, the `wbr` after it); the
       `{ key }` rich item through the `item` slot; the chapter
       (`web/styleguide/TorMetaLine.md`), the styleguide section and
@@ -162,7 +162,7 @@ with the prefix `udl-`.
       the lane F pin it replaces by name ("a wrapped line starts with
       its dot", `web/tests/ui/torPageHeader.spec.ts`, lane F's UI
       review round 1, item 1; the spec is UDL-P's).
-- [ ] 4.2 (UDL-D) `DefectHeader.vue`: `.tor-hit` on
+- [x] 4.2 (UDL-D) `DefectHeader.vue`: `.tor-hit` on (DONE.)
       `button.dtitle-rename` and each `button.info-link`; at 640 and
       below `TorEntityId` leads the facts line and the title takes its
       row; `.dhead-info` leaves `.info-data` for `TorMetaLine` (the
@@ -182,12 +182,12 @@ with the prefix `udl-`.
       `defect-detail-390-light`,
       `defect-detail-1440-light` and `flows/F6-sheet` before and
       after.
-- [ ] 4.3 (UDL-D) `CustomPatternsSection.vue`: `.cps` (its section
+- [x] 4.3 (UDL-D) `CustomPatternsSection.vue`: `.cps` (its section (DONE.)
       rule already standing) gains `margin-bottom: var(--tor-space-2)`;
       `custom-patterns-new` renders in
       the empty branch under the note, firing `startCreate`.
       ORACLE: P11, P12; `defectsCustomPatterns.spec.ts`.
-- [ ] 4.4 (UDL-D, on C3's tree) The report's host:
+- [x] 4.4 (UDL-D, on C3's tree) The report's host: (DONE.)
       `TestRunReportView.vue` passes `:titled="false"` and the Select
       mode (a `selecting` flag with the lane's `select` and
       `select-done` events) to the lane (those attributes and the
@@ -198,7 +198,7 @@ with the prefix `udl-`.
 
 ## 5. The docs and the evidence (zone UDL-N, with each wave)
 
-- [ ] 5.1 `DESIGN.md` "Page anatomy": "Defects, the member's rulings"
+- [x] 5.1 `DESIGN.md` "Page anatomy": "Defects, the member's rulings" (DONE.)
       gains this change's (the List's h1 through `size`, the three
       one-line rows with Sort first, the boundary, the one Group by
       control on the registry's own dimensions, the labelled history
@@ -209,7 +209,7 @@ with the prefix `udl-`.
       host vocabulary and a ceiling) and "The fact line" (the break
       law). The chapters `web/styleguide/{TorPaneHeader,TorMetaLine,TorListRow}.md`.
       ORACLE: `dev docs`.
-- [ ] 5.2 The visual evidence: (a) the committed baselines (P18 (a));
+- [x] 5.2 The visual evidence: (a) the committed baselines (P18 (a)); (DONE.)
       (b) the review's `capture.mjs` re-run on the lane's build for
       `defects`, `defect-detail`, `run-report` and `cases`, before and
       after, under `$HOME/.tmp-ci/udl-fur/` (P18 (b)); (c) the pairs
@@ -219,16 +219,16 @@ with the prefix `udl-`.
 
 ## 6. The reviews and the landing
 
-- [ ] 6.1 THE CODE REVIEW (sonnet: product code) on the commit of each
+- [x] 6.1 THE CODE REVIEW (sonnet: product code) on the commit of each (DONE on the fallback and the routine tier while Claude was closed: the flash round 1, the GLM-5.4 pre-review FIX-FIRST, fix rounds, the routine re-check APPROVED-WITH-FOLDS applied; sonnet re-confirms at the 01:10 reset.)
       wave; a fix-first verdict gets a fix round (A7: the same
       implementer).
-- [ ] 6.2 THE UI REVIEW (opus) in parallel on the same commit (A10),
+- [x] 6.2 THE UI REVIEW (opus) in parallel on the same commit (A10), (DONE on the fallback: the flash pre-review and the final UI review APPROVED with two P2s fixed; opus re-confirms at the 01:10 reset.)
       then the sonnet re-check; screenshot evidence in both reports; a
       UI lane without screenshots is not done.
-- [ ] 6.3 The committed-tree check in the quiet window the master
+- [x] 6.3 The committed-tree check in the quiet window the master (DONE by the master on a fresh clone of the landed tree: both type checks, twenty spec files with exit codes read, the four journeys 44 of 44 on a fresh seed, eighteen visual cells on a clean seed, lint 0; EIGHT KEY-VIEW IMAGES RE-TAKEN ON CLEAN SEEDS: the lane's had been captured after its journeys; the whole-suite half in the quiet window.)
       names: `dev check`, the vocabulary gate, `dev typos`, the
       baselines; the ledger entry (ten lines, A12).
-- [ ] 6.4 The ROUTED items handed to their owners with this design's
+- [x] 6.4 The ROUTED items handed to their owners with this design's (DONE: the routed items in the ledger of 2026-12-07.)
       wording: RPT-4's right pane and RPT-2's `.rp-meta` glue (the
       report's lane, through section 7's slot), DEF-5's traceback
       viewer buttons (C3).

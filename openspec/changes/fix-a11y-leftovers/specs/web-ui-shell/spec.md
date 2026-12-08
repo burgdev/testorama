@@ -54,15 +54,15 @@ precedent and are unchanged.
 
 #### Scenario: A closed toggle claims nothing
 
-- **WHEN** a head is closed, or open with its rows not yet answered
+- **WHEN** a head is closed, open with its rows not yet answered, or answered with no rows
 - **THEN** its toggle reads `aria-expanded="false"` (or "true" while loading) and carries
   no `aria-controls`
 
 #### Scenario: The dangling reference back reds the pin
 
 - **WHEN** a toggle's `aria-controls` is restored to `grows-<group key>` (the id no
-  element carries), or lists a row that is not rendered, or is set while its group is
-  closed
+  element carries), or lists a row that is not rendered, or is set (even empty) while
+  its group is closed or answered with no rows
 - **THEN** the unit pin fails naming the toggle, in the grid and in the compact list
 
 ### Requirement: A nav item's badge reads one grammar on every nav surface

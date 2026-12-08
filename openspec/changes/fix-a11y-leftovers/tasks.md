@@ -3,11 +3,14 @@
 The gates go through the devtool (`dev test <Focus> <pkg>` focused, `dev visual` for the
 visual tier, `dev build`, `dev check` the lane gate, `dev lint` ONCE at the end; THE
 BOX). Implementers never commit; the master lands by strict pathspec and re-checks the
-committed tree. THE LANDING ORDER (design 5, D-Z): LAST, after `unify-defects-runs-look`
-and `improve-dashboards-2` (`fix-no-value-groups-floor-and-legend` landed and is
-archived: its hunks are the base); the lane rebases onto each landing before it edits
-`dashboardCharts.ts` (section 3). Sections 1, 2, 3, 5, 6 and 7 may run at once; section
-4's cell lands only where it is green: the bundle's own tree, section 5 in.
+committed tree. THE LANDING ORDER (design 5, D-Z): LAST, after `unify-defects-runs-look` (landed
+`7952ba49`) and `improve-dashboards-2` (`fix-no-value-groups-floor-and-legend` landed and is
+archived: its hunks are the base); the tooltip pin `fix-horizontal-bars-tooltip` is folded in
+as section 8 (the master's ruling; that change is dropped, its folder goes in the landing
+commit); the lane rebases onto each landing before it edits
+`dashboardCharts.ts` (section 3). Sections 1, 2, 3, 5, 6, 7 and 8 may run at once; section
+4's cell lands only where it is green: the bundle's own tree, section 5 in; section 9 lands
+with the spec (the master's).
 
 ## 1. A11L-N: the landmarks are named apart (N)
 
@@ -39,13 +42,13 @@ archived: its hunks are the base); the lane rebases onto each landing before it 
       the prefetch describe; by `PLATFORM` with the `linux` head expanded, and by
       `PLATFORM` then `BRANCH` with a `release 1.0` leaf: `aria-controls` equals the
       rendered rows' ids and every whitespace token of it resolves through
-      `document.getElementById` to a row carrying that run; closed heads and the
-      not-yet-answered head carry none; the compact leg mounts with a `matchMedia` stub
+      `document.getElementById` to a row carrying that run; closed heads, the
+      not-yet-answered head and an answered-empty head carry none; the compact leg mounts with a `matchMedia` stub
       answering the compact query true.
 - [ ] 2.3 The mutants (A9), each red then restored: `grows-${node.key}` back on both
       toggles (an unresolved id); the raw key back in `rowDomId` for the space-bearing
       leaf (two tokens, neither resolving); an id listed whose row is not rendered; the
-      attribute bound while the group is closed.
+      attribute bound while the group is closed, and as `""` while it is answered empty.
 
 ## 3. A11L-P: the percent tooltip speaks in shares (P)
 
@@ -76,8 +79,10 @@ archived: its hunks are the base); the lane rebases onto each landing before it 
       lower one before item 5's room, a finding of the scratch probe, never a designed
       tap), so the edge tap is taken above, where the chip keeps its band".
 - [ ] 4.2 The self-check in the same cell: the first Milestones control's parent clipped
-      at runtime (`overflow: hidden` at the control's own height), the sweep read below
-      44, the clip removed, the floor read again.
+      at runtime (`overflow: hidden` at the control's own height), `floorOf` reads it below
+      44 (the cell's own measure: the P4 mutant reds only through it), a tap at the point
+      1 px inside the would-be square's upper edge (the centre, 20 px up) leaves
+      `aria-expanded` unchanged, the clip removed, the floor read again.
 - [ ] 4.3 The cell's first run on the bundle's tree, logged (D-F, D-R; the scratch
       probe's numbers are the proposal's): every control the sweep still finds below the
       floor is a finding with its numbers and its surface, returned to the master before
@@ -92,7 +97,9 @@ archived: its hunks are the base); the lane rebases onto each landing before it 
       cluster (`.rp-arrange`) parts from the status row until its buttons' band starts
       at or below the chips' (the probe's numbers: 11 px more than today's 4 px gap);
       the title block (`.rp-titleblock`) hosts the milestone control's band in its top
-      padding (the probe: 12 px). A comment names the measure (the sweep) and the
+      padding (the probe: 12 px), the rule at the single class's weight so
+      `.rp-scrolled .rp-titleblock`'s `padding-top: 0` still folds the block to zero.
+      A comment names the measure (the sweep) and the
       probe's numbers. Nothing else in the file moves; a fine pointer is untouched.
 - [ ] 5.2 The pin P6 in the P16 cell (the Report head rows): the five status chips and
       the milestone control swept at least 44 tall; the head's back and Overview verbs
@@ -130,11 +137,64 @@ archived: its hunks are the base); the lane rebases onto each landing before it 
       shown forms (both legs' title red); the `mini` prop dropped from `BottomBar.vue`'s
       `NavBadge` (leg (b): no dot, a chip in the bar).
 
-## 8. Gates
+## 8. A11L-H: the horizontal bars tooltip is pinned to the vertical's (H; `fix-horizontal-bars-tooltip` folded in and dropped; NO product code: `web/src/lib/dashboardCharts.ts` is read, never edited)
 
-- [ ] 8.1 `dev build`; `dev test` focused green (2.2, 3.2); `dev visual` green for the
-      landmarks cell (1.2) and the coarse cell (4.1, with 5 in: P4 and P6); `dev web
-      journey` green for the nav journey (7.3); vue-tsc clean.
-- [ ] 8.2 `openspec validate fix-a11y-leftovers --strict`;
+- [ ] 8.1 The unit pin (P7's unit leg) in `web/tests/dashboardChartForms.spec.ts`, a new
+      `describe` after P3's pins, "the horizontal bars tooltip is the vertical bars'": for
+      `countsBarOption` (a flat answer and `LEVELED`), `verdictTrendOption`,
+      `qualityStackOption`, `groupedTrendOption` and `groupedQualityOption`, the option
+      built with `form: 'horizontal-bars'` and the one built with the literal `form: 'bars'`
+      (never the family's default: lines, area and steps legitimately differ, and percent
+      will after section 3) carry tooltips equal in `trigger`, `renderMode`, `confine` and
+      `axisPointer`. Every leg's message names the form pair (horizontal-bars against
+      bars): the first mutant leaves `tooltip` undefined, and a bare field read would
+      throw without it (the delta's fourth scenario).
+- [ ] 8.2 The formatter leg: both counts bar tooltips called with one params list (a
+      category heading, segments with markers, one zero segment) print the same string (a
+      fresh closure per build: equal output, never identity); the pies' horizontal-bars
+      branches (`verdictPieOption`, `groupedPieOption`) carry the trend's axis tooltip
+      shape (axis-triggered, the shadow pointer).
+- [ ] 8.3 The visual cell (P7's visual leg, `web/tests/visual/dashboardsTooltip.vis.ts`,
+      new): the scratch board through the API (one `counts-bar`, `source: 'runs'`,
+      `groupBy: 'verdict'`, `window: { limit: 20 }`, the server template's own; `display:
+      { form: 'horizontal-bars' }`), deleted by name first, in `finally` and in an
+      `afterEach` (a timed-out test abandons its body: C2's `bc6bf6db` records seven
+      boards a mutant run leaked into the shared journey DB); both themes through
+      `prepareView`; the three guards: the card scrolled into the viewport, the canvas
+      box whole inside it, `elementFromPoint` at the hover point resolving to the canvas;
+      the mouse walked onto the row (a sweep of a few heights finds it) and a Node-side
+      wait of at least half a second after the last move; the canvas ImageData at rest
+      against the hover by an EXACT compare, any channel (the canvas is transparent at
+      rest, so the band and the panel both count, and the light overlay `#fbfefe` sits 5
+      to 6 a channel from the card's surface: a tolerant diff drops the very pixels the
+      colour condition names), at least 1500 changed pixels with the overlay token's
+      colour among them. The file's header names the false finding and its mechanism
+      (design 1).
+- [ ] 8.4 The proof, once, logged (A9): the cell green on the tree as it stands (the
+      behaviour is landed), red under 8.5's first mutant with the three guards still green.
+- [ ] 8.5 The mutants (A9), each red then restored: `renderPlot`'s tooltip line as
+      `horizontal ? undefined : ...` (every field leg names the pair; the cell reads zero
+      changed pixels, the guards green); `plotTooltip` under a horizontal flag that drops
+      the marker (the output leg, and the landed M1 pin with it: it asserts the horizontal
+      counts bar's formatter with its marker, expected).
+
+## 9. A11L-H's skill line: the lesson (lands with the spec, by NVF-S's precedent)
+
+- [ ] 9.1 `.agents/skills/lane-ui-reviewer/SKILL.md`, "The method", one bullet after the
+      hit-area bullet (NVF-S's line, landed with its spec at `b99f9a1a`), in the section's
+      form: "Measure a hover where it lands: scroll the target into the viewport before
+      its box is read, and let `elementFromPoint` prove the point is the target's before
+      anything is measured (a box read off-screen hands the mouse to nothing, and a
+      tooltip that never shows reads as a missing tooltip). Evidence: 2026-12-07, O-N1 on
+      the fix-no-value-groups tree, a board's fifth card below a 900 px viewport." The
+      lane does not edit the skill: the master lands the line with the spec, on the
+      owner's yes recorded in the ledger before the landing (skills are the owner's).
+
+## 10. Gates
+
+- [ ] 10.1 `dev build`; `dev test` focused green (2.2, 3.2, 8.1, 8.2); `dev visual` green
+      for the landmarks cell (1.2), the coarse cell (4.1, with 5 in: P4 and P6) and the
+      hover cell (8.3); `dev web journey` green for the nav journey (7.3); vue-tsc clean.
+- [ ] 10.2 `openspec validate fix-a11y-leftovers --strict`;
       `bash scripts/check-vocabulary.sh`; `./devtool typos`.
-- [ ] 8.3 `dev lint` ONCE, at the end (THE BOX).
+- [ ] 10.3 `dev lint` ONCE, at the end (THE BOX).
