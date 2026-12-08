@@ -34,7 +34,9 @@ outside it; a host whose row already gives a 44 px band round a
 control-height line SHALL pass `band`, and there the chip SHALL fill
 that band (the floor) while only the add-level button keeps the host's
 height (its `.tor-hit` band gives the 44 by 44 reach; the pick and
-remove boxes add none), so the host's row keeps its own. The URL state
+remove boxes add none), so the host's row keeps its own; on a band host the pick and
+remove buttons SHALL carry the inset ring (`.tor-ring-inset`), their
+keyboard ring drawn inside the strip that clips (law L14). The URL state
 SHALL stay `?group_by=` with the levels comma-joined in order, or the
 surface's own law where it has one. At zero levels the control SHALL
 read "Group by: None" in the anatomy's copy law, its accessible name
