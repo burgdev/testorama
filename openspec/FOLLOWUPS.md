@@ -16023,3 +16023,32 @@ shift-into-view fixes: re-check after C2's landing). STEERED into the
 running fix round: G1 and G2 (paint-only: the hit areas must not shrink;
 P5 stays green; shots read by eye). TWO LANES: C2's opus UI review, the
 grouping-control fix round.
+
+## A RULING AMENDED: the band host's chip takes the floor too (06:51 by the clock, 2026-12-08)
+
+THE TRIGGER: the opus UI review of the grouping-control fix-forward carried
+a second NOTE beyond its findings: under D1 (the master's fix-round
+ruling) the Test runs, Cases and dashboards chips stand 44 px tall on a
+phone while THE DEFECTS CHIP STAYS 32: against the owner's words
+(verbatim): \"Also make sure defect view and test run look similiar.\"
+THE REVIEWER IS RIGHT. THE MASTER'S AMENDMENT (the spec LANDED
+`21717495`: D1, the mechanism in design section 1, task 1.1, P5 and the
+design-system delta's band clause): ON A BAND HOST (one whose row already
+gives a 44 px band) THE CHIP TAKES THE FLOOR TOO: 44 px, filling the
+row's own band, as the Test runs chip does; ONLY THE ADD keeps the lane's
+height (its `.tor-hit` band gives the 44 by 44 reach). THE MECHANISM: the
+band rule becomes `.tgl-band .tgl-add { min-height: 0 }` (the add alone;
+the chip's reset dropped): the registry's chip stands 44 filling its 44
+row, and the pick's and the x's 44 px boxes sit INSIDE their chip with NO
+OVERHANG: the review's G2 (the x's divider poking 6 px out of a 32 px
+chip; the hover fill sticking out) RESOLVED BY CONSTRUCTION; the registry's
+quick row stays 44 (the chip fills the band the padding already gave).
+P5's registry leg: the row 44 AND the chip 44; a NEW MUTANT (the chip's
+floor removed: its chip reads 32). WHY THIS RULING AND NOT THE FIRST: the
+first kept the Defects page byte-for-byte as landed (its chip 32 with the
+buttons' 6 px overhang: \"the landed look\"): faithful to the tree, but
+it made the two pages the owner asked to look alike look DIFFERENT on a
+phone; the amendment keeps the row unmoved and makes the chips alike. THE
+FIX ROUND STEERED (it supersedes its G2 paint instruction: G2 closed by
+the amendment unless a measure shows a remaining spill; G1 stands). TWO
+LANES: C2's opus UI review, the grouping-control fix round.
