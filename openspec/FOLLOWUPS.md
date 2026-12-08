@@ -16662,3 +16662,25 @@ CODE SPOT CHECK of rounds 5 and 6 on GLM-5.4 (the three path functions for
 every order and the awkward cases; every form routed; grep for any site
 left on a joined label; the lanes' rulings D-1 to D-3 and the named
 consequence; six mutants; the nineteen journeys). ONE LANE.
+
+## C2's round-6 returns: a compact-table line, seven pre-existing journey reds, the whole-tile mute (11:19 by the clock, 2026-12-08)
+
+The round-6 lane's returns (not side-fixed): (1) THE COMPACT TABLE's
+PARENT LINE (`bucketTable`'s `cellSub`, R6.5): under a reserved level it
+prints \"new > \" where the same row's title prints \"new > no value > b1\":
+the sub line joins the raw parts; ONE \`.map(valueLabel)\` closes it (proof
+\`scratch-compact-tableSub.log\`); outside the brief's forms: it rides C2's
+LAST SMALL ROUND with whatever the spot check adds, before the landing (a
+code line: not an A8 fold). (2) SEVEN JOURNEY REDS outside the touched
+families, found by running the whole battery by mistake (the gate is the
+nineteen): \`audit-cells\` x3, \`ds-runs-grid:87\`, \`nav\` x2 (the badge
+grammar \"Test runs 1: 1 new test run\"), \`pluginRules:198\`: THE SAME SEVEN
+FAIL IDENTICALLY ON THE BEFORE BINARY f788691c on a clean seed: PRE-
+EXISTING on the branch; the nav pair is the a11y bundle's item J (green on
+its tree); the other five QUEUED as \`fix-journey-preexisting-reds\`.
+(3) FOR RULING's EYE: THE WHOLE-TILE MUTE when a grouped dimension is
+reserved for every run in the window (the demo's \`build\` at three
+levels): the law applied honestly; the legend and the tooltip still name
+each series: the UI tier's eye at the reset (the master's reading: the
+honest state, since every run IS no-value for that level; a muted tile
+with named series is the law, not a loss).
