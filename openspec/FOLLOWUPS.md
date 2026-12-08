@@ -19435,3 +19435,64 @@ red before and green after, the gate, the `report-live` cell, the known
 list's entry deleted, the mutants). RUNNING (three, all GLM-5.4): that
 lane; the seed scripts' spec pre-review; the counts bar spec's fix round.
 IN FLIGHT (three).
+
+## The counts bar spec's fix round landed; the seed scripts' spec pre-review FIX-FIRST; two lanes opened (22:58 by the clock, 2026-12-08)
+
+THE COUNTS BAR SPEC's FIX ROUND 1 (GLM-5.4; `b49fcbdd`; LANDED at
+`4b49b0d2` and `498388df`): three files (the design 278 lines, the tasks,
+the proposal; the two deltas untouched and byte-exact against the main
+specs); F1 APPLIED (design 5's P4 with two groupings: the legend leg on
+`lifecycle,label.suite,verdict`, the heading leg on `label.suite,verdict`;
+tasks 1.5 to the same; mutants 3.3 and 3.4 as written); F2 APPLIED (design
+4's \"The cost\": the counts plot's data and formatter, and at one series
+the block `renderPlot` composes where `legendBlock`'s forced show returns
+the bare fallback; `legendBlock` untouched; P4's forced-legend leg;
+mutant 3.6); F3 APPLIED (design 3's ruled text; task 1.1 names the
+axis-mark pin 1's rewritten legend leg); T1 to T4 APPLIED (T2's twin in
+tasks 3.3 too). THE KEY's SHAPE, RULED: a series' key is its raw deeper
+parts joined with a null separator (`\u0000`: reversible, shared by no two
+paths, no value carrying the separator); a one-part path is keyed as the
+part itself; the print helper (the legend formatter and the tooltip)
+splits it back into parts, each printed through `valueLabel`. THE LANE's
+SIX POINTS FOR THE MASTER: (1) \"the helper of the next bullet\" read one
+bullet early: PATCHED (\"the print bullet two below\"); (2) a reference to
+the pre-review's finding inside the design: PATCHED (\"design 4's The
+cost\": the record is not archived with the change); (3) mutant 3.6 named
+for the list: accepted; (4) the mirrors in tasks 2.1 to 2.3 and the
+proposal's mutants list, in the lane's own words: accepted; (5) \"test
+runs\" twice as the record's quoted legend text beside the pre-existing
+vitest run: the vocabulary gate 0 (the law governs the identifiers):
+accepted; (6) five pre-existing long lines: left. TWO SLIPS OF THE
+MASTER's PATCH SCRIPT, CAUGHT BEFORE ANY WRITE: a literal search missed a
+line break and a typographic apostrophe twice; the third attempt matched
+over whitespace and wrote both patches (`498388df`): a fold's match runs
+over whitespace-joined words, always. OPENED: THE ROUND 2 PRE-REVIEW
+(GLM-5.4, PRE-REVIEW; A5). THE SEED SCRIPTS' SPEC PRE-REVIEW (GLM-5.4,
+PRE-REVIEW; `_work/briefs/spec-review-fix-seed-scripts-private-tmp.prereview-glm54.md`):
+FIX-FIRST: 3 findings (F1 and F2 the pin's logic; F3 a false runtime
+fact), 6 VERBATIM folds, 11 items approved. THE RULINGS: the home
+APPROVED (journey-battery, ADDED only; ci-release's cross-lane
+requirements serialize recipes, another mechanism); \"near-certain\"
+ENOUGH for the /tmp class (both pythons read the same last writer's body
+at each of nine pairs; the escape needs two successive scheduler delays
+longer than a python start-up) but NOT for the class no leg sees: a fixed
+name under 22:58MPDIR passes L1 (a per-run temp dir) and L4 (no /tmp literal)
+while colliding on the box; the four exit paths: the mechanism right (one
+EXIT trap, the kill to the group: probed on bash 5.1.16) but ONE STATED
+FACT FALSE: an untrapped TERM is taken at once and the child is orphaned
+(the deferral holds for a trapped signal only); two paths unpinned (the
+normal end's removal: L1 never checks it; set -e: L3's closed port is the
+explicit exit). THE FINDINGS: F1 (MEDIUM): L1's pair shares one TMPDIR
+(the production shape): the L1 row gains \"none is empty\", the removal
+clause and the 22:58MPDIR/resp.json mutant; F2 (MEDIUM): L3 gains a set -e
+shape per script and scenario 2's WHEN names all three shapes; F3
+(MEDIUM): design 2's deferral sentence replaced with the probed fact, the
+group kill kept for the orphan. THE FOLDS: T1 the bounds' margin law
+(test-strategy); T2 L4 rides no skip and walk-nothing is a red; T3 the
+header comment without the literal; T4 DEFERRED FOR THE LEDGER: THE
+JUSTFILE's OWN FIXED 22:58MPDIR NAMES (`just security` even removes its
+shared log directory): QUEUED as a micro; T5 \"no change open\" made
+current; T6 the red run recorded. THE REVIEWER ARCHIVED. OPENED: THE SEED
+SPEC's FIX ROUND 1 (GLM-5.4). RUNNING (three, all GLM-5.4): the counts
+bar spec's round 2; the seed spec's fix round; the live label's
+implementation. IN FLIGHT (three).
