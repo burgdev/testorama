@@ -18306,3 +18306,28 @@ L21's grammar cannot see these fills (conditional fills excluded;
 `picked` arrives via `:class`). THE LANE ARCHIVED. OPENED: THE FALLBACK
 PRE-REVIEW, round 1 (PRE-REVIEW; opus at 21:20). RUNNING (two): that
 review, the hover fix's spec lane. The phone fix's check: RUNNING.
+
+## The phone fix ARCHIVED and live on the demo (18:24 by the clock, 2026-12-08)
+
+THE PHONE FIX's COMMITTED-TREE CHECK (bbdbd226, 18:00 to 18:19): GREEN:
+the hand build 0, vue-tsc 0, the Go binary 0; the cells FIRST on a clean
+seed with the identity match: keyViews, coarseFloor, a11y and
+dashboardsTooltip 31 passed; a FRESH seed for the journeys: 160 passed
+(SEVEN more than the last check: this change's own cells), 4 failed:
+EXACTLY THE FOUR KNOWN PRE-EXISTING REDS; 46 spec files by file 0 each;
+the token lint, the vocabulary, the zones, valid strict, lint 0; 8685
+free. ARCHIVED (simulated first: ~ 1 requirement, no renames; 30 specs
+valid; the L38 paragraph and its scenario in the main spec):
+`6b7b98ad` \"Archive fix-popover-wrapper-overhang (2026-12-08): one
+requirement modified\", task 6.4 ticked, no open task; pushed. THE DEMO
+REBUILT BY HAND (no install): 200 on 0.0.0.0:8670 (http://home:8670),
+serving the dist's own bundle (`index-BW5JECpE.js`: today's FIVE landings
+live: C2, the a11y bundle, the grouping-control fix-forward, the axis
+mark, the phone fix), the shared `.modules.yaml` intact, the tree clean;
+the wake `landing-ppw-check` deleted (its work done before it fired). THE
+FINDING OF THE LANDED RE-CONFIRMATION IS CLOSED AND LIVE: on a phone a
+group-by picker no longer widens the page. FIFTEEN changes landed this
+wave, all live on the demo. OPEN: `fix-group-by-picker-a11y` (in spec: the
+fallback pre-review RUNNING); the hover fix's spec lane RUNNING (no
+directory yet). CLAUDE CLOSED UNTIL 21:20 (the wake `claude-resume-2123`).
+RUNNING (two).
