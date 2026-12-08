@@ -19003,3 +19003,28 @@ THE TWO COMMITTED-TREE CHECKS: the hover fix's (816d5fb5 on 8686, started
 behind it. RUNNING (one): the probe. SEVENTEEN changes landed this wave
 (fifteen live; two at their checks). OWED AT THE TIERS: the evening's
 fallback verdicts (both changes' spec, code and UI).
+
+## The evening's two changes CONFIRMED at the sonnet code tier (21:23 by the clock, 2026-12-08)
+
+CODE RE-CONFIRMATION (sonnet, on the LANDED trees;
+`_work/briefs/code-reconfirmation-evening-changes-sonnet.md`): BOTH GREEN,
+0 findings (0 critical, high, medium, low or verbatim). (A)
+`fix-chart-hover-after-form-switch` (816d5fb5): the `stateAnimation: {
+duration: 0 }` entry exists ONLY under reduced motion in `echartsCore.ts`;
+the morph flag at all four `dashboardCharts.ts` sites; the pin file 7 of
+7; the mutants by the reviewer's hand: the entry dropped reds P1 alone;
+the flag back to true at one site reds P4 alone; both restored; the F1
+comment true against those runs. (B) `fix-group-by-picker-a11y` (9be32d48):
+`scanPanel` strips the \":1\" from axe's expected ratio; THE PROOF LOG shows
+the gate firing (3 failed, exit 1, serious color-contrast four times on
+the nav button) and the green log 15 passed; the product code sound by
+symbol; the unit pin 10 of 10; the option back on a `li` reds 3 pins; the
+picked-pair mutant leaves the unit file green (as the design allows: that
+CSS is pinned by the journey alone) and the journey log reds it (2
+failed); both restored; the spec-silent decisions sound (the not-active
+scoping; the dim-hover rule; the picked gallery's hover pair). Lint not
+re-run (neither change's lint gate in doubt: said in the record). THE
+REVIEWER ARCHIVED. OWED AT OPUS: the two spec re-confirmations and the two
+UI re-confirmations (RUNNING: one lane each, both changes). The two
+committed-tree checks: RUNNING (the hover fix's in its journeys leg; the
+picker's queued). RUNNING (two opus lanes).
