@@ -611,12 +611,24 @@ function isRegistryGroup(groupKey: string): boolean {
           aria-label="Grouping fields"
           :data-testid="`${testid}-list`"
         >
-          <li
-            :id="`${testid}-row-0`"
-            role="option"
-            :aria-selected="activeIdx === 0"
-          >
+          <!-- ONE LISTBOX WHOSE OPTIONS ARE THE ROW BUTTONS (openspec
+               fix-group-by-picker-a11y, design 3): the `button` carries
+               `role="option"`, its row id (the keyboard walk's
+               scroll-into-view) and `aria-selected`; an option holds NO
+               focusable child (it is named by its own content); the `li`
+               round it, a section head and the no-match note take
+               `role="presentation"`: a list item takes no role of its
+               own (a `listitem` or a `group` in a listbox reds axe's
+               aria-required-children, aria-allowed-role and
+               nested-interactive, minor and serious alike). The role
+               brings the coarse-pointer floor with it (base.css's
+               list-row family): an option paints 44 tall under a coarse
+               pointer, 32 on a fine one. -->
+          <li role="presentation">
             <button
+              :id="`${testid}-row-0`"
+              role="option"
+              :aria-selected="activeIdx === 0"
               class="tgp-row tor-ring-inset"
               type="button"
               :class="{ active: activeIdx === 0, picked: !activeGrouping }"
@@ -639,8 +651,7 @@ function isRegistryGroup(groupKey: string): boolean {
           >
             <li
               class="tgp-sec"
-              role="group"
-              :aria-labelledby="`${testid}-sec-${si}`"
+              role="presentation"
             >
               <p
                 :id="`${testid}-sec-${si}`"
@@ -651,12 +662,13 @@ function isRegistryGroup(groupKey: string): boolean {
             </li>
             <li
               v-for="row in s.rows"
-              :id="`${testid}-row-${flatRows.indexOf(row)}`"
               :key="row.id"
-              role="option"
-              :aria-selected="flatRows.indexOf(row) === activeIdx"
+              role="presentation"
             >
               <button
+                :id="`${testid}-row-${flatRows.indexOf(row)}`"
+                role="option"
+                :aria-selected="flatRows.indexOf(row) === activeIdx"
                 class="tgp-row tor-ring-inset"
                 type="button"
                 :class="{ active: flatRows.indexOf(row) === activeIdx, picked: row.field.key === modelValue }"
@@ -682,7 +694,10 @@ function isRegistryGroup(groupKey: string): boolean {
               </button>
             </li>
           </template>
-          <li v-if="flatRows.length <= 1">
+          <li
+            v-if="flatRows.length <= 1"
+            role="presentation"
+          >
             <p class="tgp-note">
               No matching field.
             </p>
@@ -745,6 +760,15 @@ function isRegistryGroup(groupKey: string): boolean {
 .tgp-grow.picked {
   color: var(--color-intent-primary-text);
 }
+/* a picked gallery row under the pointer or in its keyboard focus reads
+ * the field row's picked pair (the accent fill and the active text
+ * colour), never its name's colour on the hover fill (3.91:1 in the dark
+ * theme) — the muted-on-fill law, openspec fix-group-by-picker-a11y */
+.tgp-grow.picked:hover,
+.tgp-grow.picked:focus-visible {
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-nav-item-text-active);
+}
 .tgp-gname {
   flex: none;
   max-width: 160px;
@@ -769,6 +793,12 @@ function isRegistryGroup(groupKey: string): boolean {
   white-space: nowrap;
   color: var(--color-text-muted);
   text-align: right;
+}
+.tgp-grow:hover .tgp-gkey,
+.tgp-grow:hover .tgp-gtag,
+.tgp-grow:focus-visible .tgp-gkey,
+.tgp-grow:focus-visible .tgp-gtag {
+  color: var(--color-text-secondary);
 }
 .tgp-star {
   display: flex;
@@ -950,6 +980,18 @@ function isRegistryGroup(groupKey: string): boolean {
 .tgp-navrow.active .tgp-navcount {
   color: var(--color-nav-item-text-active);
 }
+/* THE MUTED-ON-FILL LAW (L21: on a fill, text steps to secondary), the
+ * nav's rows (openspec fix-group-by-picker-a11y, design 2): scoped
+ * :not(.active) so the active row's count keeps its active text colour
+ * (a hover rule appended at equal specificity flipped it under the
+ * pointer); the dimmed row's LABEL read muted on its hover fill, its dim
+ * rule being declared after the hover at equal specificity */
+.tgp-navrow:not(.active):hover .tgp-navcount {
+  color: var(--color-text-secondary);
+}
+.tgp-navrow.dim:hover {
+  color: var(--color-text-secondary);
+}
 .tgp-list {
   list-style: none;
   margin: 0;
@@ -1014,6 +1056,26 @@ function isRegistryGroup(groupKey: string): boolean {
 .tgp-prefix {
   color: var(--color-text-muted);
 }
+/* THE MUTED-ON-FILL LAW (L21: muted text only on the four-step surface
+ * ramp; on a fill, text steps to secondary — quietness comes from weight
+ * and size; openspec fix-group-by-picker-a11y, design 2): a field row's
+ * quiet text (the note, the registry key's dotted prefix, the draft tag)
+ * reads SECONDARY on the row's fills: the hover wash, the keyboard's
+ * active row (no quarter-second wash: the cursor stays) and the picked
+ * row. Measured in the dark theme: the muted tier reads 3.68:1 on the
+ * active fill, secondary 4.57:1. The mark's glyph KEEPS muted (not text:
+ * the 3:1 non-text law); the key inherits the row's own colour */
+.tgp-row:hover .tgp-type,
+.tgp-row:hover .tgp-tag,
+.tgp-row:hover .tgp-prefix,
+.tgp-row.active .tgp-type,
+.tgp-row.active .tgp-tag,
+.tgp-row.active .tgp-prefix,
+.tgp-row.picked .tgp-type,
+.tgp-row.picked .tgp-tag,
+.tgp-row.picked .tgp-prefix {
+  color: var(--color-text-secondary);
+}
 .tgp-name {
   flex: 1;
   min-width: 0;
@@ -1067,7 +1129,10 @@ function isRegistryGroup(groupKey: string): boolean {
  * row narrower than the name alone never overflows). Two rules; the row
  * height law (--tor-filter-picker-row-h) stays. The record's two shapes
  * (the description stacked under the name; a single column under 640)
- * each move a law: the yield is the few lines the gate asks for */
+ * each move a law: the yield is the few lines the gate asks for.
+ * (openspec fix-group-by-picker-a11y, design 1: the ellipsis IS the
+ * designed yield; its boundary is pinned: the clipped note stays inside
+ * the row and the option's accessible name keeps its whole words.) */
 .tgp-name {
   flex: 1 1 auto;
 }

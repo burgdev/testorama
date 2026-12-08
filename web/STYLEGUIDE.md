@@ -193,7 +193,13 @@ adds files and edits no shared one.
   viewport's edge — never over the sidebar. A PICKER ROW SAYS A THING
   ONCE (R6.2): the name, then the key in mono ONLY for a registry field
   (a property path a viewer may type: `env.os`), then the kind; a
-  built-in's key column goes ("Verdict", never "verdict verdict"). A
+  built-in's key column goes ("Verdict", never "verdict verdict"). THE
+  PICKER'S ROW KEEPS ITS NAME (fix-grouping-control-and-defect-head,
+  F7): the note yields with an ellipsis by design, inside the row; on a
+  row's fill its quiet text reads secondary (L21); the listbox's options
+  are the row buttons, the list items presentational; under a coarse
+  pointer its options stand 44 tall (the global floor on the role)
+  (fix-group-by-picker-a11y). A
   VERDICT LEVEL'S VALUE PRINTS THROUGH THE STATUS ANATOMY (R6.4):
   `groupValueStatus(levelKey, value)` answers the palette word for a
   `verdict` level's value, and a surface that renders the value in DOM

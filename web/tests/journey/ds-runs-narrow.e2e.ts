@@ -33,7 +33,8 @@
  * ?show=hidden toggle, which the step leaves as found.
  */
 import { test, expect, appReady } from './helpers'
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 
 const PROJECT = 'demo'
 
@@ -418,5 +419,526 @@ test('F7 (fix-grouping-control-and-defect-head): at 390 the add picker\'s "No gr
   const needs = 12 + 2 * 8 + m.nameTextWidth + m.noteScroll + m.rowPadding // the mark, the two gaps, the row's padding
   expect(m.rowWidth, 'the 390 row is narrower than the name beside its whole note (the nav column beside it)').toBeLessThan(needs)
   expect(m.noteScroll > m.noteClient, `the note yields, clipped with an ellipsis (scroll ${m.noteScroll}, client ${m.noteClient})`).toBe(true)
+  await context.close()
+})
+
+// ── fix-group-by-picker-a11y (design 1 to 4: P1, P2, P3) ───────────────────
+// P1 (design 1): the note's ellipsis on the narrow row IS the designed yield
+// (F7's D6), and its BOUNDARY is pinned: at 390 and 360 the clipped note stays
+// inside the row (the row button's scroll box equals its client box, and the
+// list's alike: nothing paints under the nav column) while the option's
+// accessible name keeps the note's whole words; at 1440 the note reads whole.
+// P2 (design 2): on a row's fill (hovered, the keyboard's active row, the
+// picked row) the quiet text reads the SECONDARY tier (the muted-on-fill law,
+// L21): in the dark theme the muted pair measured 3.68:1 on the active fill.
+// The cells read each quiet text's computed colour against the row's token and
+// axe's color-contrast over the panel, scoped, at EVERY impact level.
+// P3 (design 3): the listbox's options ARE the row buttons: aria-allowed-role,
+// nested-interactive and aria-required-children read zero over the panel (a
+// bare `li` was a listitem in a listbox: the no-match note's, the moment a
+// search matched nothing); Tab reaches a row and Enter picks; under a coarse
+// pointer the role's floor paints each option 44 tall (32 on a fine pointer)
+// and every tap on a row lands on THAT row.
+
+type CellTheme = 'light' | 'dark'
+type AxeResult = Awaited<ReturnType<AxeBuilder['analyze']>>
+type AxeViolation = AxeResult['violations'][number]
+
+const PANEL = '.tor-pop'
+const ADD_LIST = 'group-by-add-list'
+const NONE_ROW = 'group-by-add-field-'
+const NONE_NAME = 'No grouping One flat list, no groups'
+/** the four rules the pins gate; any OTHER rule's finding over the panel is
+ *  reported in the record, never swallowed */
+const AXE_GATED = ['color-contrast', 'aria-allowed-role', 'nested-interactive', 'aria-required-children']
+const AXE_IMPACTS = ['minor', 'moderate', 'serious', 'critical']
+
+/** a cell's own context: the theme through the app's own key (the Allure
+ *  `theme` key in localStorage, useTheme.ts, which the app's mirror rewrites)
+ *  with the emulated scheme agreeing, so `data-theme` is the cell's; the
+ *  battery's zero-failed-fetches guard rides on the cell's own page */
+async function pickerCell(browser: Browser, width: number, touch: boolean, theme: CellTheme) {
+  const context = await browser.newContext({
+    baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+    viewport: { width, height: width >= 1000 ? 900 : 844 },
+    hasTouch: touch,
+    isMobile: touch,
+    reducedMotion: 'reduce',
+    colorScheme: theme,
+  })
+  await context.addInitScript((t) => {
+    try {
+      localStorage.setItem('theme', t)
+    } catch {
+      /* private mode: the emulated scheme stands */
+    }
+  }, theme)
+  const page = await context.newPage()
+  const failures: string[] = []
+  page.on('response', (r) => {
+    if (r.status() < 400) return
+    // the helpers' own exemption: the login door's designed 503 on auth=none
+    if (r.request().method() === 'GET' && /\/api\/v1\/auth\/sessions$/.test(r.url()) && r.status() === 503) return
+    failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
+  })
+  page.on('requestfailed', (r) => {
+    // the helpers' own exemption: the live stream's designed client-close
+    if (r.method() === 'GET' && /\/api\/v1\/events/.test(r.url()) && (r.failure()?.errorText ?? '').includes('ERR_ABORTED')) return
+    failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
+  })
+  page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+  return { context, page, failures }
+}
+
+/** the Test runs add picker open at `path`: its card, the none row, the
+ *  registry's group nav (the registries land after the first fetch) */
+async function openAddPicker(page: Page, path: string) {
+  await page.goto(path)
+  await appReady(page)
+  await page.getByTestId('group-by-add').click()
+  await expect(page.locator(PANEL)).toBeVisible()
+  await expect(page.getByTestId(NONE_ROW)).toBeVisible()
+  await expect(page.getByTestId('group-by-add-nav-label')).toBeVisible()
+  await page.waitForTimeout(400) // the entrance (reduced motion) and the preset fetch
+}
+
+/** the panel's scan: axe over `.tor-pop`, NO impact filtered (the gate's
+ *  serious-only habit would pass aria-allowed-role, a minor finding); the
+ *  impacts the scan actually covered come back with it (axe blanks
+ *  `impact` on passing and inapplicable results, so each rule that ran is
+ *  read its own metadata). color-contrast's INCOMPLETE nodes: axe withholds
+ *  its verdict there (a one-digit count is "too short to determine if it is
+ *  actual text content"; an overlapped node's background "could not be
+ *  determined") although it measured the pair, so a MEASURED ratio under the
+ *  needed one reds the cell with the violations, and a node axe could not
+ *  measure comes back `unverified` for the record (never swallowed) */
+async function scanPanel(page: Page, theme: CellTheme, cell: string) {
+  await expect(page.locator('html'), `${cell}: the theme before the scan`).toHaveAttribute('data-theme', theme)
+  const results = await new AxeBuilder({ page }).include(PANEL).analyze()
+  const line = (v: AxeViolation): string => `${v.impact ?? 'none'} ${v.id} x${v.nodes.length} on ${v.nodes.map((n) => n.target.join(' ')).join('; ')}`
+  // every rule that ran lands in one of the four buckets
+  const ran = new Set<string>()
+  for (const bucket of [results.passes, results.violations, results.incomplete, results.inapplicable]) {
+    for (const v of bucket) ran.add(v.id)
+  }
+  // every rule that ran lands in one of the four buckets; its impact is the
+  // engine's own (the registry behind window.axe: axe.getRules() carries
+  // none, and the results blank it on passing and inapplicable rules)
+  const meta = await page.evaluate(
+    () => ((window as unknown as { axe?: { _audit?: { rules: { id: string; impact?: string | null }[] } } }).axe?._audit?.rules ?? []).map((r) => ({ id: r.id, impact: r.impact ?? null })),
+  )
+  const impacts = new Set<string>()
+  for (const m of meta) if (ran.has(m.id) && m.impact) impacts.add(m.impact)
+  const gated = results.violations.filter((v) => AXE_GATED.includes(v.id)).map(line)
+  const other = results.violations.filter((v) => !AXE_GATED.includes(v.id)).map(line)
+  const unverified: string[] = []
+  let measuredOk = 0
+  for (const v of results.incomplete.filter((x) => AXE_GATED.includes(x.id))) {
+    for (const n of v.nodes) {
+      const d = n.any?.[0]?.data as { contrastRatio?: number | string; expectedContrastRatio?: number | string } | undefined
+      const ratio = Number(d?.contrastRatio)
+      // axe names the need with its unit ("4.5:1": color-contrast's own data)
+      const need = Number(String(d?.expectedContrastRatio).replace(/:1$/, ''))
+      if (Number.isFinite(ratio) && ratio > 0 && Number.isFinite(need)) {
+        if (ratio < need) {
+          gated.push(`measured ${ratio} under ${need} color-contrast (axe incomplete: "${n.any?.[0]?.message ?? ''}") on ${n.target.join(' ')}`)
+        } else {
+          measuredOk++
+        }
+      } else {
+        unverified.push(`${v.id} on ${n.target.join(' ')}: ${n.any?.[0]?.message ?? ''}`)
+      }
+    }
+  }
+  console.log(`axe(scan) ${cell}: ${ran.size} rules ran, impacts ${[...impacts].join(',')} (toolOptions ${JSON.stringify(results.toolOptions)}); gated ${JSON.stringify(gated)}; other ${JSON.stringify(other)}; color-contrast incomplete nodes measured at or above their ratio ${measuredOk}`)
+  for (const u of unverified) console.log(`axe(unverified) ${cell}: ${u}`)
+  return { gated, other, unverified, impacts: [...impacts], ran: ran.size }
+}
+
+/** [P2] color-contrast and [P3] the three role rules: zero over the panel */
+async function expectPanelClean(page: Page, theme: CellTheme, cell: string) {
+  const scan = await scanPanel(page, theme, cell)
+  expect.soft(scan.impacts, `${cell}: the scan covers every impact level (no impact filtered)`).toEqual(expect.arrayContaining(AXE_IMPACTS))
+  expect.soft(scan.gated, `${cell}: [P2] color-contrast and [P3] aria-allowed-role, nested-interactive, aria-required-children read zero over the panel`).toEqual([])
+}
+
+type ColourRead = { sel: string; token: string; bg?: string }
+
+/** [P2] computed colours: each selector's `color` (its own background where
+ *  `bg` names a token) against the tokens RESOLVED on that element (a probe
+ *  span inside it, removed at once) */
+async function expectReads(page: Page, reads: ColourRead[], what: string) {
+  const got = await page.evaluate((reads) => reads.map((r) => {
+    const el = document.querySelector<HTMLElement>(r.sel)
+    if (!el || !el.closest('.tor-pop')) return { found: false as const, sel: r.sel }
+    const probe = document.createElement('span')
+    probe.style.color = `var(${r.token})`
+    if (r.bg) probe.style.backgroundColor = `var(${r.bg})`
+    el.appendChild(probe)
+    const ps = getComputedStyle(probe)
+    const out = {
+      found: true as const,
+      sel: r.sel,
+      color: getComputedStyle(el).color,
+      token: ps.color,
+      bg: r.bg ? getComputedStyle(el).backgroundColor : undefined,
+      bgToken: r.bg ? ps.backgroundColor : undefined,
+    }
+    probe.remove()
+    return out
+  }), reads)
+  got.forEach((g, i) => {
+    const r = reads[i]!
+    expect.soft(g.found, `${what}: ${r.sel} is in the panel`).toBe(true)
+    if (!g.found) return
+    console.log(`colour ${what}: ${r.sel} color ${g.color} (token ${g.token})${r.bg ? `; bg ${g.bg} (token ${g.bgToken})` : ''}`)
+    expect.soft(g.color, `${what}: [P2] ${r.sel} reads ${r.token}`).toBe(g.token)
+    if (r.bg) expect.soft(g.bg, `${what}: [P2] ${r.sel} fills ${r.bg}`).toBe(g.bgToken)
+  })
+}
+
+const SECONDARY = '--color-text-secondary'
+const testidSel = (testid: string, part = '') => `[data-testid="${testid}"]${part ? ` ${part}` : ''}`
+
+/** [P2] at open: the none row is the keyboard's active row; its note reads
+ *  secondary on the fill, its mark keeps muted (the 3:1 non-text law); the
+ *  active nav row's count keeps its active text colour */
+async function cellAtOpen(page: Page, theme: CellTheme, cell: string) {
+  const cls = (await page.getByTestId(NONE_ROW).getAttribute('class')) ?? ''
+  console.log(`cell ${cell}: the none row's classes "${cls}"`)
+  await expectReads(page, [
+    { sel: testidSel(NONE_ROW, '.tgp-type'), token: SECONDARY },
+    { sel: testidSel(NONE_ROW, '.tgp-mark'), token: '--color-text-muted' },
+    { sel: testidSel('group-by-add-nav-run', '.tgp-navcount'), token: '--color-nav-item-text-active' },
+  ], `${cell}: at open (the none row ${/\bactive\b/.test(cls) ? 'active' : 'at rest'}${/\bpicked\b/.test(cls) ? ', picked' : ''})`)
+  await expectPanelClean(page, theme, `${cell}: at open`)
+}
+
+/** [P2] the keyboard's cursor on a registry row (a scoped search lists the
+ *  registry's fields alone): its dotted prefix, its draft tag and its kind
+ *  read secondary on the active fill (its KEY inherits the row's own colour:
+ *  the primary text, never the muted tier); [P3] a registry section's head
+ *  in the list */
+async function cellRegistryRow(page: Page, theme: CellTheme, search: string, rowTestid: string, parts: string[], cell: string) {
+  await page.getByTestId('group-by-add-search').fill(search)
+  const row = page.getByTestId(rowTestid)
+  await expect(row, `${cell}: the search lists the row`).toBeVisible()
+  if (!/\bactive\b/.test((await row.getAttribute('class')) ?? '')) await page.keyboard.press('ArrowDown')
+  await expect(row, `${cell}: the keyboard's cursor is on the row`).toHaveClass(/\bactive\b/)
+  expect.soft(await row.getAttribute('aria-selected'), `${cell}: [P3] the option's aria-selected sits on the row button`).toBe('true')
+  const head = await page.locator('#tgp-list .tgp-sechead').allInnerTexts()
+  console.log(`cell ${cell}: "${rowTestid}" reads "${(await row.innerText()).replace(/\s+/g, ' ')}"; the list's heads ${JSON.stringify(head)}`)
+  await expectReads(
+    page,
+    [
+      { sel: testidSel(rowTestid, '.tgp-key'), token: '--color-text-primary' },
+      ...parts.map((p) => ({ sel: testidSel(rowTestid, `.${p}`), token: SECONDARY })),
+    ],
+    `${cell}: the registry row under the cursor`,
+  )
+  await expectPanelClean(page, theme, `${cell}: a registry row under the cursor, its head in the list`)
+}
+
+/** [P2] the pointer on a nav row: a count reads secondary; a row a search
+ *  has dimmed reads its LABEL secondary too (the dim rule was declared after
+ *  the hover at equal specificity: the label stayed muted on the fill) */
+async function cellNavRow(page: Page, theme: CellTheme, navTestid: string, dimmed: boolean, cell: string) {
+  const nav = page.getByTestId(navTestid)
+  await expect(nav, `${cell}: the nav row is not the active one`).not.toHaveClass(/\bactive\b/)
+  if (dimmed) await expect(nav, `${cell}: a search dimmed the nav row`).toHaveClass(/\bdim\b/)
+  await nav.hover()
+  await page.waitForTimeout(250)
+  expect.soft(await nav.evaluate((el) => el.matches(':hover')), `${cell}: the pointer is on the nav row`).toBe(true)
+  await expectReads(page, [
+    { sel: testidSel(navTestid, '.tgp-navlabel'), token: dimmed ? SECONDARY : '--color-text-primary' },
+    { sel: testidSel(navTestid, '.tgp-navcount'), token: SECONDARY },
+  ], `${cell}: the nav row under the pointer${dimmed ? ' (dimmed)' : ''}`)
+  await expectPanelClean(page, theme, `${cell}: the nav row under the pointer${dimmed ? ' (dimmed)' : ''}`)
+}
+
+/** [P2] the pointer on a gallery row: its key and its template tag read
+ *  secondary on the hover fill; a PICKED gallery row reads the field row's
+ *  picked pair (the accent fill and the active text colour), never its name's
+ *  colour on the hover fill */
+async function cellGalleryRow(page: Page, theme: CellTheme, cell: string) {
+  const row = page.getByTestId('group-by-add-builtin-by-verdict')
+  await expect(row, `${cell}: the built-in "by verdict" row is in the gallery`).toBeVisible()
+  const picked = /\bpicked\b/.test((await row.getAttribute('class')) ?? '')
+  await row.hover()
+  await page.waitForTimeout(250)
+  expect.soft(await row.evaluate((el) => el.matches(':hover')), `${cell}: the pointer is on the gallery row`).toBe(true)
+  await expectReads(page, [
+    { sel: testidSel('group-by-add-builtin-by-verdict'), token: picked ? '--color-nav-item-text-active' : '--color-text-primary', bg: picked ? '--color-accent-bg-subtle' : '--color-control-bg-hover' },
+    { sel: testidSel('group-by-add-builtin-by-verdict', '.tgp-gkey'), token: SECONDARY },
+    { sel: testidSel('group-by-add-builtin-by-verdict', '.tgp-gtag'), token: SECONDARY },
+  ], `${cell}: the ${picked ? 'picked ' : ''}gallery row under the pointer`)
+  await expectPanelClean(page, theme, `${cell}: the ${picked ? 'picked ' : ''}gallery row under the pointer`)
+}
+
+/** [P3] the listbox's shape, on a real layout: the `-field-` testids on
+ *  BUTTON[role=option]s, each inside an li[role=presentation]; no list item
+ *  with a role of its own */
+async function expectOptionsAreRows(page: Page, cell: string) {
+  const shape = await page.getByTestId(ADD_LIST).evaluate((list) => {
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-testid^="group-by-add-field-"]')]
+    return {
+      options: [...list.querySelectorAll('[role="option"]')].map((o) => `${o.tagName}:${(o as HTMLElement).dataset.testid ?? o.id}`),
+      rows: rows.map((r) => `${r.tagName}:${r.getAttribute('role')}:${r.parentElement?.getAttribute('role') ?? ''}`),
+      liRoles: [...list.querySelectorAll('li')].map((li) => li.getAttribute('role')),
+      nested: list.querySelectorAll('[role="option"] button').length,
+      labelled: [...list.querySelectorAll('li[aria-labelledby]')].length,
+    }
+  })
+  console.log(`shape ${cell}: ${JSON.stringify(shape)}`)
+  expect.soft(shape.rows.length, `${cell}: the option rows render`).toBeGreaterThan(0)
+  for (const r of shape.rows) expect.soft(r, `${cell}: [P3] a -field- testid sits on a BUTTON[role=option] inside an li[role=presentation]`).toMatch(/^BUTTON:option:presentation$/)
+  expect.soft(shape.options.length, `${cell}: [P3] one option per -field- testid`).toBe(shape.rows.length)
+  for (const role of shape.liRoles) expect.soft(role, `${cell}: [P3] a list item takes no role of its own`).toBe('presentation')
+  expect.soft(shape.nested, `${cell}: [P3] no option wraps a button`).toBe(0)
+  expect.soft(shape.labelled, `${cell}: [P3] no list item names a group`).toBe(0)
+}
+
+/** the yield's boundary (design 1), on the none row's BUTTON and on the list */
+async function pickerYieldMeasure(page: Page) {
+  return page.getByTestId(NONE_ROW).evaluate((el) => {
+    const button = (el.closest('button') ?? el) as HTMLElement
+    const name = button.querySelector<HTMLElement>('.tgp-name')!
+    const note = button.querySelector<HTMLElement>('.tgp-type')!
+    const list = button.closest('ul')!
+    return {
+      nameText: name.textContent?.trim() ?? '',
+      nameScroll: name.scrollWidth,
+      nameClient: name.clientWidth,
+      noteScroll: note.scrollWidth,
+      noteClient: note.clientWidth,
+      buttonScroll: button.scrollWidth,
+      buttonClient: button.clientWidth,
+      listScroll: list.scrollWidth,
+      listClient: list.clientWidth,
+    }
+  })
+}
+
+/** Chromium's own accessible names for the listbox's options (the engine's
+ *  tree, through CDP: the name is the row's content, space-joined) */
+async function engineOptionNames(page: Page): Promise<string[]> {
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const { nodes } = (await cdp.send('Accessibility.getFullAXTree')) as unknown as { nodes: { role?: { value: string }; name?: { value: string } }[] }
+    return nodes.filter((n) => n.role?.value === 'option').map((n) => n.name?.value ?? '')
+  } finally {
+    await cdp.detach()
+  }
+}
+
+for (const [width, touch] of [[390, true], [360, true], [1440, false]] as const) {
+  const tier = `${width}${touch ? ' touch' : ''}`
+  test(`P1 (fix-group-by-picker-a11y) at ${tier}: "No grouping" whole, its note yields inside the row (the row's and the list's scroll boxes equal their client boxes), the option's accessible name whole`, async ({ browser }) => {
+    const { context, page, failures } = await pickerCell(browser, width, touch, 'light')
+    await openAddPicker(page, `/projects/${PROJECT}/testruns`)
+    const m = await pickerYieldMeasure(page)
+    console.log(`P1 ${tier}: ${JSON.stringify(m)}`)
+    // the name is WHOLE, by the integers
+    expect(m.nameText, `${tier}: the none row`).toBe('No grouping')
+    expect(m.nameScroll <= m.nameClient, `${tier}: "No grouping" whole by the integers (scroll ${m.nameScroll}, client ${m.nameClient})`).toBe(true)
+    // the clipped note stays INSIDE the row: the row button's scroll box
+    // equals its client box, and the list's alike (nothing paints under the
+    // nav column)
+    expect(m.buttonScroll, `${tier}: the row button's scroll box equals its client box`).toBe(m.buttonClient)
+    expect(m.listScroll, `${tier}: the list's scroll box equals its client box`).toBe(m.listClient)
+    // the yield is the DESIGNED one at 390 and 360 (the note clipped) and
+    // never the rule at 1440 (the note whole)
+    if (width < 1000) {
+      expect(m.noteScroll > m.noteClient, `${tier}: the note yields, clipped (scroll ${m.noteScroll}, client ${m.noteClient})`).toBe(true)
+    } else {
+      expect(m.noteScroll <= m.noteClient, `${tier}: the note reads whole (scroll ${m.noteScroll}, client ${m.noteClient})`).toBe(true)
+    }
+    // the clip is PAINT alone: the option's accessible name carries the
+    // note's whole words, joined by a space (Playwright's role name and
+    // Chromium's own tree alike, never a comma)
+    const option = page.getByRole('option', { name: NONE_NAME, exact: true })
+    await expect(option, `${tier}: an option named "${NONE_NAME}"`).toHaveCount(1)
+    expect(await engineOptionNames(page), `${tier}: the engine's own names for the listbox's options`).toContain(NONE_NAME)
+    // and the option IS the none row's button (design 3)
+    expect.soft(await option.getAttribute('data-testid'), `${tier}: it is the none row`).toBe(NONE_ROW)
+    expect(failures, `${tier}: zero failed fetches`).toEqual([])
+    await context.close()
+  })
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`P2 + P3 (fix-group-by-picker-a11y), the ${theme} theme at 390 touch: every filled row's quiet text reads the secondary tier and the panel scans clean (color-contrast, aria-allowed-role, nested-interactive, aria-required-children)`, async ({ browser }) => {
+    test.setTimeout(150_000)
+    const { context, page, failures } = await pickerCell(browser, 390, true, theme)
+    const RUNS = `/projects/${PROJECT}/testruns`
+    const where = `${theme}@390`
+
+    // A GROUPING SET: the none row is the keyboard's active row on the hover
+    // fill (the dark theme's fail cell: the muted pair reads 3.68:1 there)
+    await openAddPicker(page, `${RUNS}?group_by=verdict`)
+    await expectOptionsAreRows(page, `${where}: at open`)
+    await cellAtOpen(page, theme, `${where}: verdict set`)
+    await cellRegistryRow(page, theme, 'env.', 'group-by-add-field-env', ['tgp-type'], `${where}: scoped "env."`)
+    await cellRegistryRow(page, theme, 'build.', 'group-by-add-field-build.name', ['tgp-prefix', 'tgp-type'], `${where}: scoped "build."`)
+    await cellRegistryRow(page, theme, 'label.platform', 'group-by-add-field-label.platform', ['tgp-prefix', 'tgp-tag', 'tgp-type'], `${where}: "label.platform"`)
+    // the search above emptied Run, Build and Env: their nav rows are dimmed
+    await cellNavRow(page, theme, 'group-by-add-nav-build', true, `${where}: "label.platform" still typed`)
+    await page.getByTestId('group-by-add-search').fill('')
+    await expect(page.getByTestId('group-by-add-builtin-by-verdict'), `${where}: the gallery is back`).toBeVisible()
+    await cellNavRow(page, theme, 'group-by-add-nav-build', false, `${where}: the search cleared`)
+    await cellGalleryRow(page, theme, `${where}: verdict set`)
+
+    // THE GROUPING EMPTY: the none row is active and picked at open (the
+    // picked fill; the guard beside the fail cell)
+    await openAddPicker(page, RUNS)
+    await cellAtOpen(page, theme, `${where}: grouping empty`)
+
+    // [P3] a search that matches nothing: the note's list item (a bare `li`
+    // was a listitem in a listbox: aria-required-children)
+    await page.getByTestId('group-by-add-search').fill('zzzz-no-such-field')
+    await expect(page.locator('#tgp-list .tgp-note'), `${where}: the no-match note`).toHaveText('No matching field.')
+    await expect(page.getByRole('option'), `${where}: the note reads as no option (the none row alone)`).toHaveCount(1)
+    expect.soft(await page.locator('#tgp-list .tgp-note').evaluate((n) => n.parentElement?.getAttribute('role')), `${where}: [P3] the note's list item is presentational`).toBe('presentation')
+    await expectPanelClean(page, theme, `${where}: a search that matches nothing`)
+
+    expect(failures, `${where}: zero failed fetches`).toEqual([])
+    await context.close()
+  })
+}
+
+test('P2 + P3 (fix-group-by-picker-a11y), the dark theme at 390 touch: a gallery row that is not picked, under the pointer', async ({ browser }) => {
+  test.setTimeout(90_000)
+  const { context, page, failures } = await pickerCell(browser, 390, true, 'dark')
+  const where = 'dark@390: lifecycle set'
+  // ANOTHER GROUPING: the built-in "by verdict" row is not the picked one
+  await openAddPicker(page, `/projects/${PROJECT}/testruns?group_by=lifecycle`)
+  await cellGalleryRow(page, 'dark', where)
+  expect(failures, `${where}: zero failed fetches`).toEqual([])
+  await context.close()
+})
+
+test('P3 (fix-group-by-picker-a11y) at 390 touch: the options paint 44 tall through the role\'s floor, every tap on a row lands on that row, Tab reaches a row and Enter picks', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const { context, page, failures } = await pickerCell(browser, 390, true, 'light')
+  const RUNS = `/projects/${PROJECT}/testruns`
+  const where = '390 touch'
+  await openAddPicker(page, RUNS)
+
+  // THE BOX: each option's painted box stands at least 44 tall (the role's
+  // floor: min-height 44), its list item adds no blank, the rows do not
+  // overlap, and the list's own box is the content's (no taller than its cap)
+  const geo = await page.getByTestId(ADD_LIST).evaluate((list) => {
+    const lr = list.getBoundingClientRect()
+    return {
+      listClientH: list.clientHeight,
+      listScrollH: list.scrollHeight,
+      clip: { top: Math.max(lr.top, 0), bottom: Math.min(lr.bottom, window.innerHeight), left: lr.left, right: lr.right },
+      coarse: window.matchMedia('(pointer: coarse)').matches,
+      rows: [...list.querySelectorAll<HTMLElement>('[data-testid^="group-by-add-field-"]')].map((r) => {
+        const button = (r.closest('button') ?? r) as HTMLElement
+        const b = button.getBoundingClientRect()
+        return { testid: r.dataset.testid ?? '', role: button.getAttribute('role'), top: b.top, bottom: b.bottom, left: b.left, right: b.right, h: b.height, w: b.width, liH: button.parentElement!.getBoundingClientRect().height, minHeight: getComputedStyle(button).minHeight }
+      }),
+    }
+  })
+  console.log(`P3 ${where}: coarse ${geo.coarse}; the list's client height ${geo.listClientH}, scroll ${geo.listScrollH}; rows ${JSON.stringify(geo.rows.map((r) => [r.testid, r.h, r.minHeight]))}`)
+  expect(geo.coarse, `${where}: the cell is a coarse pointer`).toBe(true)
+  expect(geo.rows.length, `${where}: the option rows render`).toBeGreaterThan(1)
+  for (const r of geo.rows) {
+    expect.soft(r.h, `${where}: [P3] ${r.testid || 'the none row'} paints at least 44 tall`).toBeGreaterThanOrEqual(44)
+    expect.soft(r.role, `${where}: [P3] ${r.testid || 'the none row'} carries the option role on its button`).toBe('option')
+    expect.soft(r.minHeight, `${where}: the floor is the role's (min-height 44)`).toBe('44px')
+    expect.soft(Math.abs(r.liH - r.h), `${where}: ${r.testid || 'the none row'}'s list item adds no blank under it (the list's height unchanged: the same pitch)`).toBeLessThanOrEqual(0.5)
+  }
+  const sorted = [...geo.rows].sort((a, b) => a.top - b.top)
+  for (const [i, r] of sorted.slice(1).entries()) {
+    expect.soft(r.top, `${where}: the rows' boxes do not overlap (${sorted[i]!.testid || 'none'} ends ${sorted[i]!.bottom}, ${r.testid || 'none'} starts ${r.top})`).toBeGreaterThanOrEqual(sorted[i]!.bottom - 0.5)
+  }
+
+  // THE HIT: a sweep over each visible row's painted box, out from its centre
+  // to its edges, lands on THAT row at every point (elementFromPoint, never
+  // a pseudo-element's computed height). The four corners of the bounding
+  // box sit inside the control radius (6): a point 1px in from a rounded
+  // corner is nobody's by design, so the corners are read past the radius
+  // (8) and the edges 1px in
+  const misses = await page.getByTestId(ADD_LIST).evaluate((list, geo) => {
+    const misses: string[] = []
+    const R = 8
+    for (const r of geo.rows) {
+      const button = ([...list.querySelectorAll<HTMLElement>('[data-testid^="group-by-add-field-"]')].find((e) => e.dataset.testid === r.testid)?.closest('button') ?? null) as HTMLElement | null
+      if (!button) { misses.push(`${r.testid}: no button`); continue }
+      if (r.top < geo.clip.top - 0.5 || r.bottom > geo.clip.bottom + 0.5) { misses.push(`${r.testid}: outside the list's visible box`); continue }
+      const cx = (r.left + r.right) / 2
+      const cy = (r.top + r.bottom) / 2
+      const xs = [r.left + 1, r.left + R, (r.left + cx) / 2, cx, (r.right + cx) / 2, r.right - R, r.right - 1]
+      const ys = [r.top + 1, r.top + R, (r.top + cy) / 2, cy, (r.bottom + cy) / 2, r.bottom - R, r.bottom - 1]
+      const corner = (v: number, a: number, b: number) => Math.abs(v - a) < 0.01 || Math.abs(v - b) < 0.01
+      for (const x of xs) for (const y of ys) {
+        if (corner(x, r.left + 1, r.right - 1) && corner(y, r.top + 1, r.bottom - 1)) continue // the rounded corner
+        const hit = document.elementFromPoint(x, y)
+        if (hit !== button && !button.contains(hit)) misses.push(`${r.testid}: (${x.toFixed(1)}, ${y.toFixed(1)}) hits ${hit ? `${hit.tagName.toLowerCase()}.${String(hit.className).split(' ')[0]}` : 'nothing'}`)
+      }
+    }
+    return misses
+  }, geo)
+  console.log(`P3 ${where}: the hit sweep over ${geo.rows.length} rows: ${misses.length} misses`)
+  expect.soft(misses, `${where}: [P3] every point of a row's painted box is that row's own`).toEqual([])
+
+  // A REAL TAP on a row's top edge and on its bottom edge (the role's box:
+  // the floor's last pixel), and on the none row's bottom edge
+  const rowBox = async () => (await page.locator('[data-testid="group-by-add-list"] [role="option"]').filter({ hasText: 'Lifecycle' }).boundingBox())!
+  for (const edge of ['top', 'bottom'] as const) {
+    await openAddPicker(page, RUNS)
+    await page.getByTestId('group-by-add-search').fill('lifecycle')
+    const b = await rowBox()
+    console.log(`P3 ${where}: the Lifecycle option's box ${JSON.stringify(b)}; the tap on its ${edge} edge`)
+    await page.touchscreen.tap(b.x + b.width / 2, edge === 'top' ? b.y + 1 : b.y + b.height - 1)
+    const picked = await page.waitForURL(/group_by=lifecycle/, { timeout: 4_000 }).then(() => true, () => false)
+    expect.soft(picked, `${where}: [P3] a tap on the row's ${edge} edge picks THAT row (the URL carries the level)`).toBe(true)
+    if (picked) {
+      await expect(page.getByTestId('group-by-0'), `${where}: the chip reads the picked level`).toContainText('Lifecycle')
+      await expect(page.locator(PANEL), `${where}: the pick closed the picker`).toHaveCount(0)
+    }
+  }
+  await openAddPicker(page, RUNS)
+  const none = (await page.locator('[data-testid="group-by-add-list"] [role="option"]').first().boundingBox())!
+  await page.touchscreen.tap(none.x + none.width / 2, none.y + none.height - 1)
+  expect.soft(await page.locator(PANEL).waitFor({ state: 'detached', timeout: 4_000 }).then(() => true, () => false), `${where}: [P3] a tap on the none row's bottom edge lands on it (the picker closes; nothing changes at zero levels)`).toBe(true)
+  expect.soft(new URL(page.url()).searchParams.has('group_by'), `${where}: [P3] the none row's tap changes nothing at zero levels`).toBe(false)
+
+  // THE KEYBOARD: Tab reaches a row and Enter on it picks it (the rows keep
+  // their Tab stops and their Enter)
+  await openAddPicker(page, RUNS)
+  await page.getByTestId('group-by-add-search').fill('lifecycle')
+  const lifecycle = page.getByTestId('group-by-add-field-lifecycle')
+  await expect(lifecycle, `${where}: the search lists the Lifecycle row`).toBeVisible()
+  for (let i = 0; i < 12; i++) {
+    if (await lifecycle.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))) break
+    await page.keyboard.press('Tab')
+  }
+  expect.soft(await lifecycle.evaluate((el) => el === document.activeElement || el.contains(document.activeElement)), `${where}: [P3] Tab reaches the option row`).toBe(true)
+  await page.keyboard.press('Enter')
+  await expect(page, `${where}: [P3] Enter on the focused row picks it`).toHaveURL(/group_by=lifecycle/)
+  await expect(page.getByTestId('group-by-0')).toContainText('Lifecycle')
+
+  expect(failures, `${where}: zero failed fetches`).toEqual([])
+  await context.close()
+})
+
+test('P3 (fix-group-by-picker-a11y) at 1440: the options paint 32 tall on a fine pointer (the row height law), the panel scans clean', async ({ browser }) => {
+  test.setTimeout(90_000)
+  const { context, page, failures } = await pickerCell(browser, 1440, false, 'light')
+  const where = '1440'
+  await openAddPicker(page, `/projects/${PROJECT}/testruns?group_by=verdict`)
+  await expectOptionsAreRows(page, where)
+  const box = await page.locator('[data-testid="group-by-add-list"] [role="option"]').evaluateAll((els) => els.map((el) => ({ h: el.getBoundingClientRect().height, minHeight: getComputedStyle(el).minHeight })))
+  console.log(`P3 ${where}: the option boxes ${JSON.stringify(box)}; coarse ${await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)}`)
+  expect(box.length, `${where}: the option rows render`).toBeGreaterThan(1)
+  for (const b of box) {
+    expect(b.h, `${where}: [P3] an option paints 32 tall on a fine pointer`).toBe(32)
+    expect(b.minHeight, `${where}: the coarse floor does not reach a fine pointer`).not.toBe('44px')
+  }
+  await expectPanelClean(page, 'light', `${where}: at open`)
+  expect(failures, `${where}: zero failed fetches`).toEqual([])
   await context.close()
 })
