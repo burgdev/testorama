@@ -18629,3 +18629,22 @@ pin on the engine itself (three cases), the flag pin, the visual cell
 under reduced motion; every pin red on the tree with both guards absent;
 the mutants). RUNNING (two fallback lanes): that lane, the picker a11y
 change's implementation. IN FLIGHT (two). FIFTEEN changes landed and live.
+
+## Beat (20:07 by the clock, 2026-12-08): no landing since the last beat; two fallback implementations running; Claude closed until 21:20
+
+THE ROSTER: RUNNING (two, GLM-5.4): the IMPLEMENTATIONS of
+`fix-group-by-picker-a11y` (its clone at `c5911b50`: Z1, the picker: the
+row buttons are the options) and `fix-chart-hover-after-form-switch` (its
+clone at `3d8a5a30`: the chart's fills after a hover and a form switch),
+each mid-work (one file being edited); none finished since the last entry;
+two unarchived in all, both running; nothing to archive. THE BOX: load 7.2
+(the two lanes' builds), the demo 200 serving the dist's own bundle
+(fifteen landings live), the inhibitor held; the tree clean and pushed;
+one scratch server (8894: the hover fix's lane). SINCE THE LAST BEAT
+(18:07): NO NEW LANDING; the phone fix (`bbdbd226`) was ARCHIVED
+(`6b7b98ad`) and put on the demo at 18:3x. IN FLIGHT (two, in
+implementation on the fallback): the picker's a11y items, the hover fix;
+both specs approved at the fallback gate (two rounds each). A USAGE LIMIT
+stands: CLAUDE's five-hour limit hit at about 17:55; THE RESET TIME 21:20;
+the one-shot wake `claude-resume-2123` opens the re-confirmations and the
+rest of the queue. FIFTEEN changes landed this wave, all live.
