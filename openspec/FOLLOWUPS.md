@@ -17219,3 +17219,56 @@ rebase follows the bundle's landing, and the tier spot checks of this
 change's rebased tip (sonnet code, opus UI: the resolutions and the
 interplay) run ONCE, after that rebase. THE LANE ARCHIVED. RUNNING (two):
 the bundle's opus UI spot check, the axis-mark spec lane.
+
+## The a11y bundle's UI spot check APPROVED at opus; the skill bullet's yes recorded before the landing (13:27 by the clock, 2026-12-08)
+
+UI SPOT CHECK of the rebased tip d0bb73bf (opus,
+`_work/briefs/ui-spotcheck-fix-a11y-leftovers-rebased-opus.md`): APPROVED,
+nothing against this change; on the clean seed the visual cells 31 of 31
+(C2's board, zen and TV views, the a11y gate, the coarse floor, the hover
+cell) and `nav.e2e.ts` 13 of 13. THE CHECKS: (T) the group toggles'
+`aria-controls` with C2's verdict heads: two levels: the band heads show
+C2's dot and word with no aria-controls; the open leaf (\"Collapse
+finished\") lists 8 row ids for the 8 rendered rows and all resolve; three
+levels: only the level-3 leaf lists ids (a `#` written %23); the
+accessibility tree's controls relation points at the rows; no duplicate
+ids; axe 0. (H, P) the horizontal bars' tooltip with C2's palette and the
+form switch: it matches the vertical's line for line (\"failed . [dot] 10
+test runs\") with the marker in C2's colour per theme; the percent form
+prints shares (\"33.3%\"); the tooltip stays inside the tile and the
+viewport including a tap at 390; the form menu fits at 390 (125 to 319);
+the switch keeps keyboard focus right; axe 0. (R, N) the compact report
+head at 390 touch: 151.9 px, every control's tap area at least 44 tall;
+the defect detail's navs Primary, Breadcrumb and \"Defect location\". (J)
+the nav badges: \"Defects 99+ 99+: 150 open defects, 1211 suggestions\",
+never cut; the bottom bar's two dot badges stay (the 2026-11-08 ruling).
+(D) the styleguide's a11y floors section intact; the route's cells pass.
+The glance: no horizontal scroll anywhere; axe no serious or critical
+issue on the grouped list, a board or the report. TWO BREADTH NOTES (the
+brief asked more than the spec: no keyboard path opens a chart tooltip by
+design; the counts form speaks counts, the percent form shares). OUTSIDE
+THIS CHANGE, ROUTED: O1 (P2, C2's): hover a status Bars widget, switch it
+to Horizontal bars, hover again: the bars not pointed at turn slate grey
+in both themes (the hover state survives the form switch) until the
+pointer leaves or a reload; a widget created horizontal is fine; THE FIX
+(the reviewer's): reset the chart's hover state when the form changes and
+add a visual cell for a hover after a switch: QUEUED as
+`fix-chart-hover-after-form-switch` (a fix-forward of C2: spec, sonnet,
+the reviews; after the axis-mark change: one owner for
+`dashboardCharts.ts` at a time). O2 (pre-existing): the report's \"live
+now\" label (`.rp-live`) at 2.08:1 in light: QUEUED as
+`fix-live-label-contrast`. O3 (pre-existing): `label-content-name-
+mismatch` on the registry's rows under a non-default axe rule: the
+recorded `fix-registry-row-name-mismatch`. THE SKILL BULLET (task 9.1):
+\"the master lands the line with the spec, on the owner's yes recorded in
+the ledger before the landing (skills are the owner's)\": RECORDED HERE,
+BEFORE THE LANDING: the owner's standing word of 2026-12-07, \"yes\",
+rules every pending question as recommended; the line is the spec's task
+9.1 text VERBATIM (the hover lesson: scroll the target into the viewport
+and let `elementFromPoint` prove the point), in an EXISTING skill (no new
+skill), in the spec the opus tier approved; the master recommends it and
+lands it with this change; the owner may veto the line (one doc line,
+reverted in a micro). THE LANDING: by strict pathspec from the TRUE base
+327c2136 (read in the worktree): 13 files, the branch's 9 files since, NO
+OVERLAP, no deletions or renames; the pre-commit gates: the vocabulary 0,
+typos OK, valid strict, the token lint 0, vue-tsc 0, the zones 455.
