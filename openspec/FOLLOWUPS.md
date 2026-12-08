@@ -17272,3 +17272,33 @@ reverted in a micro). THE LANDING: by strict pathspec from the TRUE base
 327c2136 (read in the worktree): 13 files, the branch's 9 files since, NO
 OVERLAP, no deletions or renames; the pre-commit gates: the vocabulary 0,
 typos OK, valid strict, the token lint 0, vue-tsc 0, the zones 455.
+
+## The a11y bundle LANDED at 848ecb14; its committed-tree check running; the grouping-control's second rebase opened (13:29 by the clock, 2026-12-08)
+
+LANDED: `848ecb14` \"Land fix-a11y-leftovers: the shell's landmarks named
+apart, truthful aria-controls, a rounded percent tooltip, the coarse floor
+measured where a tap lands, room for the compact report head\": 13 files
+(745 insertions, 114 deletions) by strict pathspec from the TRUE base
+327c2136, no overlap; pushed. SEVEN ITEMS: the shell's two Breadcrumb
+landmarks named apart; the group toggles' aria-controls naming the rows
+they show; the percent tooltip speaking in shares; the P16 cell measuring
+where a tap lands; the compact report head's room at 390 touch; the
+horizontal bars' tooltip pinned to the vertical's (the folded
+`fix-horizontal-bars-tooltip`); the nav journey's two badge legs on the
+landed grammar; the style guide's a11y floors section; the ui-reviewer's
+hover lesson (task 9.1). THE COMMITTED-TREE CHECK RUNNING since 13:28
+(`landing-check.sh a11l 848ecb14 8682`: the hand build, vue-tsc, FOUR
+cells first on a clean seed (a11y, coarseFloor, keyViews,
+dashboardsTooltip), a fresh seed for the journey gate at one worker, the
+46 spec files, the static gates, lint): the one-shot wake
+`landing-a11l-check` at 13:53 reads the summary: GREEN: the archive
+(simulated first), the demo rebuilt by hand, the ledger. OPENED: THE
+GROUPING-CONTROL's SECOND REBASE onto 848ecb14 (GLM-5.4, port 8846; the
+two shared files by the rule; the full gates); then its two tier spot
+checks (sonnet code, opus UI), then its landing with the 22 task ticks the
+master sets. QUEUED (from the opus spot check): O1
+`fix-chart-hover-after-form-switch` (C2's, P2; after the axis-mark
+change: one owner for `dashboardCharts.ts`), O2 `fix-live-label-contrast`
+(`.rp-live` at 2.08:1 in light). RUNNING (two): the second rebase, the
+axis-mark spec lane. TEN changes landed this wave; two in flight and one
+in spec (A14: four at most).
