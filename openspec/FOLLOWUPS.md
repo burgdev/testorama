@@ -18495,3 +18495,29 @@ design-system law of 44 by 44) closes with it. SENT BACK TO THE SAME LANE
 THEN (44 tall at touch, 32 at fine; every tap on a row lands on that
 row), the proposal's Why and Deferred, tasks 1.2 and 2.3. RUNNING (two):
 that follow-up, the hover fix's spec fix round.
+
+## The picker a11y spec's fix round landed; the pre-review's round 2 opened (19:11 by the clock, 2026-12-08)
+
+THE RULING WRITTEN IN (the same lane, A7): `17fa28d8` on tgp-fix1: R2 as
+the house's law (the options paint 44 px at a coarse pointer through the
+role's floor and 32 px at a fine one; every tap on a row lands on that
+row; the rows do not overlap; the design-system law behind it): design 3,
+6 and 7, the third scenario's THEN, the proposal's Why (the 32 px target at
+touch named as closed), the Deferred bullet removed, tasks 1.2 and 2.3; THE
+LANE's PROBE: every option paints 44 with all 44 px its own, and THE
+LIST's HEIGHT IS UNCHANGED (its list items are already 44 today: only the
+painted rows were 32). THE LANE's JUDGEMENT CALL (\"nothing else\" needed
+one): its first commit had written the superseded ruling in five further
+places, so it followed the ruling there too (the body's parenthetical
+inside its own span; design 4: P3's pin and mutant and the hazards back to
+three; the proposal's P-3 bullet, its Modified Capabilities line and its
+pins list; task 5.7): accepted. THE LANE's NOTE, NOT THIS CHANGE's: the
+gallery's and the nav's rows keep their 32 px boxes at touch (buttons
+without a role: the button family's class): a latent floor gap of the
+same family: QUEUED with the body-inset fix for the picker's next change.
+THE SPEC's FIX ROUND LANDED by pathspec at `cee92301` (the change's four
+files; the design 286 lines; valid strict; the vocabulary 0; typos 2 of 2;
+the master's word-level check: 732 words added, the two punctuations
+changed, nothing lost). THE LANE ARCHIVED. OPENED: THE FALLBACK PRE-REVIEW,
+ROUND 2 (A5: APPROVED or APPROVED-WITH-FOLDS). RUNNING (two): that review,
+the hover fix's spec fix round. IN FLIGHT (two, in spec).
