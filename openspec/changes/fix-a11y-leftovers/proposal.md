@@ -200,8 +200,7 @@ verbatim: "A HIT AREA IS MEASURED, NEVER READ OFF A STYLE".
   bullet).
 - **Zones** (the design's table): A11L-N, A11L-T, A11L-P, A11L-F, A11L-R, A11L-D,
   A11L-J, A11L-H (the hover cell and the skill line). THE LANDING ORDER: LAST, after
-  `unify-defects-runs-look` (C1, landed `7952ba49`) and `improve-dashboards-2` (C2; the
-  parity describe lands after C2's own end hunk); the tooltip pin is folded in as item 7
+  `unify-defects-runs-look` (C1, landed `7952ba49`) and `improve-dashboards-2` (C2; the parity describe sits after P3's pins, clear of C2's hunks); the tooltip pin is folded in as item 7
   and dropped (its folder goes in the same commit that lands this fold); the hunks are
   disjoint (the two clones and the landed tree read: the design's zone rows);
   `nav.e2e.ts` is named by neither.

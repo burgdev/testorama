@@ -42,16 +42,14 @@ with the spec (the master's).
       the prefetch describe; by `PLATFORM` with the `linux` head expanded, and by
       `PLATFORM` then `BRANCH` with a `release 1.0` leaf: `aria-controls` equals the
       rendered rows' ids and every whitespace token of it resolves through
-      `document.getElementById` to a row carrying that run; closed heads, the
-      not-yet-answered head and an answered-empty head carry none; the compact leg mounts with a `matchMedia` stub
+      `document.getElementById` to a row carrying that run; closed heads, the not-yet-answered head, an answered-empty head and the open `linux` band head (by `PLATFORM` then `BRANCH`) carry none; the compact leg mounts with a `matchMedia` stub
       answering the compact query true.
 - [ ] 2.3 The mutants (A9), each red then restored: `grows-${node.key}` back on both
       toggles (an unresolved id); the raw key back in `rowDomId` for the space-bearing
       leaf (two tokens, neither resolving); an id listed whose row is not rendered; the
       attribute bound while the group is closed, and as `""` while it is answered empty.
 
-## 3. A11L-P: the percent tooltip speaks in shares (P)
-
+## 3. A11L-P: the percent tooltip speaks in shares (P); `grows-${node.key}` bound on band heads alone
 - [ ] 3.1 `web/src/lib/dashboardCharts.ts`: `shareText(v)` above `plotTooltip` (D-P);
       `plotTooltip(unit, percent)` prints the share in place of the count line under
       `percent`; `renderPlot`'s tooltip line passes `percent` to `plotTooltip` and gives
@@ -81,7 +79,7 @@ with the spec (the master's).
 - [ ] 4.2 The self-check in the same cell: the first Milestones control's parent clipped
       at runtime (`overflow: hidden` at the control's own height), `floorOf` reads it below
       44 (the cell's own measure: the P4 mutant reds only through it), a tap at the point
-      1 px inside the would-be square's upper edge (the centre, 20 px up) leaves
+      1 px inside the would-be square's upper edge (the centre, 21 px up) leaves
       `aria-expanded` unchanged, the clip removed, the floor read again.
 - [ ] 4.3 The cell's first run on the bundle's tree, logged (D-F, D-R; the scratch
       probe's numbers are the proposal's): every control the sweep still finds below the
@@ -96,8 +94,7 @@ with the spec (the master's).
 - [ ] 5.1 `web/src/views/TestRunReportView.vue`, under `(pointer: coarse)`: the Arrange
       cluster (`.rp-arrange`) parts from the status row until its buttons' band starts
       at or below the chips' (the probe's numbers: 11 px more than today's 4 px gap);
-      the title block (`.rp-titleblock`) hosts the milestone control's band in its top
-      padding (the probe: 12 px), the rule at the single class's weight so
+      the title block (`.rp-titleblock`) hosts the milestone control's band in its top padding (the probe: 12 px) and its `max-height` grows by the same 12 (132px: border-box, the content keeps its room), the rule at the single class's weight so
       `.rp-scrolled .rp-titleblock`'s `padding-top: 0` still folds the block to zero.
       A comment names the measure (the sweep) and the
       probe's numbers. Nothing else in the file moves; a fine pointer is untouched.
@@ -173,8 +170,7 @@ with the spec (the master's).
 - [ ] 8.4 The proof, once, logged (A9): the cell green on the tree as it stands (the
       behaviour is landed), red under 8.5's first mutant with the three guards still green.
 - [ ] 8.5 The mutants (A9), each red then restored: `renderPlot`'s tooltip line as
-      `horizontal ? undefined : ...` (every field leg names the pair; the cell reads zero
-      changed pixels, the guards green); `plotTooltip` under a horizontal flag that drops
+      `horizontal ? undefined : ...` (every field leg names the pair; the cell reds: no overlay-coloured pixel (the emphasis alone may change a few), the guards green); `plotTooltip` under a horizontal flag that drops
       the marker (the output leg, and the landed M1 pin with it: it asserts the horizontal
       counts bar's formatter with its marker, expected).
 

@@ -69,5 +69,4 @@ the cell SHALL never be loosened to pass it.
   that an ancestor clips (a title part with `overflow: hidden`), or the
   cell clips one measured control at runtime
 - **THEN** the measure reads the smaller hit area and a tap at the edge of
-  the 44 px square misses the control; the computed reading restored
-  (`hitOf`) reads 44 there and fails the cell's self-check
+  the 44 px square misses the control; the computed reading restored (the pseudo-element's computed size) reads 44 there and fails the cell's self-check

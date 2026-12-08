@@ -62,8 +62,7 @@ P12 of `add-no-value-groups` (the raw RESERVED key). Landed and archived:
   (a space in a raw key splits `aria-controls`, a space-joined list: axe's
   `aria-valid-attr-value`, critical, fires on the expanded head). Rejected: the raw key
   (the split); dropping the attribute (it loses the relation the registry keeps); a
-  per-group region (a restructure). The note rows (loading, empty, "Show n more",
-  failed) are not listed: they are the fetch's and the walk's.
+  per-group region (a restructure). The note rows (loading, empty, "Show n more", failed) are not listed, and a band head (no leaf) lists nothing: `rowControls` guards `node.leaf` (the registry names child groups; ours names rows alone, a recorded difference).
 - **D-P, the pie's expression, once.** `shareText(v)` = `Math.round(v * 10) / 10` plus
   the sign; `pieTooltip`'s share line calls it (its pins hold). `plotTooltip(unit,
   percent)` prints the share in place of the count line; the trend's tooltip gains
@@ -83,8 +82,7 @@ P12 of `add-no-value-groups` (the raw RESERVED key). Landed and archived:
   it short, restores it.
 - **D-R, the room rides in (the master's ruling).** Two rules in
   `TestRunReportView.vue` under `(pointer: coarse)`: `.rp-arrange` parts from the status
-  row until its buttons' band starts at or below the chips' (11 px more today); the
-  title block's top padding hosts the milestone control's band (12 px). Few lines, one
+  row until its buttons' band starts at or below the chips' (11 px more today); the title block's top padding hosts the milestone control's band (12 px; its `max-height` 132, the content's room kept). Few lines, one
   file, no open change's since C1 landed (`7952ba49`): item 6, its own pin (P6). The head grows 23 px
   on a coarse pointer; the back and Overview verbs keep their bands (45 today). Rejected:
   stacking the chips above the cluster (its buttons go short); the chips' own 44 px boxes (twice the room); the cluster's band moved downward (the tree rows take it; `.tor-hit` is a centred square); the title block unclipped (the verbs' bands take the milestone's).
@@ -111,12 +109,12 @@ P12 of `add-no-value-groups` (the raw RESERVED key). Landed and archived:
 | # | The pin | Red |
 |---|---|---|
 | P1 | Visual (`a11y.vis.ts`, the landmarks cell): the detail route at 1440 light; `nav.crumbs` and `nav.dhead-crumb` present, their names non-empty and distinct; axe `landmark-unique` over the whole page, zero violations | the crumb row's name back to "Breadcrumb" (the rule fires); the name dropped (empty) |
-| P2 | Unit (`testRunsGroupedLevels.spec.ts`): by `PLATFORM`, `linux` expanded, and by `PLATFORM` then `BRANCH` with "release 1.0": `aria-controls` equals the rendered rows' ids, every token resolving to that run; closed, not-yet-answered and answered-empty heads carry none; the compact list the same (a `matchMedia` stub) | `grows-${node.key}` back (unresolved id); the raw key in a row id (two tokens, neither resolving); an id listed with no row; the attribute while closed or empty |
+| P2 | Unit (`testRunsGroupedLevels.spec.ts`): by `PLATFORM`, `linux` expanded, and by `PLATFORM` then `BRANCH` with "release 1.0": `aria-controls` equals the rendered rows' ids, every token resolving to that run; closed, not-yet-answered and answered-empty heads and the open band head carry none; the compact list the same (a `matchMedia` stub) | `grows-${node.key}` back (unresolved id); the raw key in a row id (two tokens, neither resolving); an id listed with no row; the attribute while closed or empty |
 | P3 | Unit (`dashboardChartForms.spec.ts`): the counts bar and the verdict trend in percent form | the percent flag dropped from `plotTooltip` ("9.167 test runs"); the `valueFormatter` dropped |
 | P4 | Visual (`coarseFloor.vis.ts`, the P16 cell, green on the bundle's tree with item 6 in): every control swept at least 44 tall (44 wide where icon-only), the edge taps, the runtime clip read short (its band's tap point missing) then restored | `hitOf` restored (the clip reads 44: the self-check fails) |
 | P5 | Journey (`nav.e2e.ts`, the two badge legs, on a fresh seed): the name's backreference regex and the title's words-only regex on the rail and on the bar; the expanded chip's shown count; the compact DOT in the tab's icon slot | the words-only name back (`navAriaLabel`); the shown forms in the title (`navTitle`); the bar's `mini` dropped (a chip in the bar, no dot) |
 | P6 | Visual (the same cell, the Report head rows): the five status chips and the milestone control sweep at least 44 tall; the head's back and Overview verbs keep 44 | `.rp-arrange`'s room removed (the chips read 33 and 42); the title block's top padding removed (the milestone control reads 34) |
-| P7 | Unit (`dashboardChartForms.spec.ts`, beside P3): every cartesian builder, the `horizontal-bars` and `bars` tooltips field-equal (trigger, renderMode, confine, axisPointer), the counts plot's formatter output equal on one params list, the pies' horizontal branches to the trend's axis tooltip shape; visual (`dashboardsTooltip.vis.ts`, new): the hover paints the tooltip over the canvas, both themes, the three guards green | `renderPlot`'s tooltip line as `horizontal ? undefined : ...` (every field leg names the pair; the cell reads zero changed pixels, the guards green); `plotTooltip` dropping the marker under a horizontal flag (the output leg, and the landed M1 pin with it) |
+| P7 | Unit (`dashboardChartForms.spec.ts`, beside P3): every cartesian builder, the `horizontal-bars` and `bars` tooltips field-equal (trigger, renderMode, confine, axisPointer), the counts plot's formatter output equal on one params list, the pies' horizontal branches to the trend's axis tooltip shape; visual (`dashboardsTooltip.vis.ts`, new): the hover paints the tooltip over the canvas, both themes, the three guards green | `renderPlot`'s tooltip line as `horizontal ? undefined : ...` (every field leg names the pair; the cell reads no overlay-coloured pixel (the emphasis alone may change a few), the guards green); `plotTooltip` dropping the marker under a horizontal flag (the output leg, and the landed M1 pin with it) |
 
 ## 5. Zones, and the landing order
 

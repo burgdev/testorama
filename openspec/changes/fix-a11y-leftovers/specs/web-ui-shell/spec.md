@@ -54,7 +54,7 @@ precedent and are unchanged.
 
 #### Scenario: A closed toggle claims nothing
 
-- **WHEN** a head is closed, open with its rows not yet answered, or answered with no rows
+- **WHEN** a head is closed, open with its rows not yet answered, answered with no rows, or a band head whose children are heads
 - **THEN** its toggle reads `aria-expanded="false"` (or "true" while loading) and carries
   no `aria-controls`
 
