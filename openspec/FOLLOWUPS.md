@@ -19343,3 +19343,53 @@ a brand.css decision, the R0-d class): for the review to rule. BOTH LANES
 ARCHIVED. OPENED: TWO FALLBACK PRE-REVIEWS (PRE-REVIEW; opus at 02:20).
 RUNNING (three, all GLM-5.4): those two; the counts bar spec's pre-review.
 IN FLIGHT (three, in spec).
+
+## The counts bar raw-key spec's pre-review: FIX-FIRST; its engine question settled (22:49 by the clock, 2026-12-08)
+
+SPEC PRE-REVIEW of `fix-counts-bar-raw-key`, round 1 (GLM-5.4, PRE-REVIEW;
+`_work/briefs/spec-review-fix-counts-bar-raw-key.prereview-glm54.md`,
+171 lines): FIX-FIRST: 3 findings (F1 to F3, each with exact replacement
+text), 4 VERBATIM folds (T1 to T4), 7 items approved. THE RULING QUESTION
+(design 4) APPROVED AS THE DESIGN STANDS, read on the vendored echarts
+6.1.0 and run in a probe: `LegendModel._updateData` drops a duplicate
+legend NAME over either source (legend.data or the series' names): two
+series printing one name are ONE entry, and `legendFilter` toggles by
+name, so that entry hides both marks (the probe: 0 of 2 series rendered
+after the toggle); THE RECORD's printed-name plus raw-id half REFUTED; the
+raw engine name with `legend.data` and a formatter gives two entries
+printing \"no value . failed\" and a toggle that hides its series alone.
+FACT TWO source-read: the tooltip heading is `axis.scale.getLabel` (the
+axis data) with the axisPointer's own label formatter, never the axis
+label's: a raw empty axis datum would blank the heading: the axis data
+stays printed; the positional-data claim holds. THE FINDINGS: F1 (MEDIUM):
+P4's grouping `label.suite,verdict` yields two COLUMNS of ONE series
+failed (the series are the deeper path): its legend leg false there, never
+green, and mutant 3.4 cannot distinguish: the legend leg on the finding's
+three-level middle order (`lifecycle,label.suite,verdict`), the heading
+leg on `label.suite,verdict`; F2 (MEDIUM): at ONE series `renderPlot` has
+no natural block and `legendBlock`'s forced show returns a bare fallback
+with no data, formatter or scroll: with the raw name it prints
+`prod\u0000alice` (probe-confirmed) and an empty name yields no entry (a
+one-run window under a three-level grouping with the legend forced on
+reaches it): the counts plot's forced block composed in `renderPlot` (the
+pie's shape), `legendBlock` untouched, one pin leg, no spec change; F3
+(MEDIUM): the key's shape deferred but the legend formatter and the
+tooltip must split it back, and three standing pins read a one-level
+series' name as the bare value; the axis-mark pin 1's \"the legend names no
+data of its own\" leg reds by design and was unlisted: RULE the key
+reversible, `\u0000`-joined, a one-part path keyed as the part; name the
+rewritten leg in task 1.1. T1 to T4: tasks 1.2's \"ramp hue\" (it is the
+verdict's status hue); the mutants' \"P1's label legs red\" (the datum leg
+reds; the printed labels hide it); design 4 names the axis-mark law's
+\"legend entries' names read the word alone\" as the printed text's law
+(the pie's precedent); the legend's data scoped to the counts plot.
+APPROVED: both MODIFIED blocks byte-exact outside the two sentences and
+two scenarios (the main specs unmoved since e040ccaf); both scenarios
+testable and pinned once F1 regroups P4; symbols not line numbers; the
+design 259 lines; no contradiction with the no-value bucket law, the
+chart-status law, ruling Q5 or the archived axis-mark change; in-flight
+changes touch neither zone nor the two requirements; valid strict; the
+vocabulary clean; typos 2 of 2. THE REVIEWER ARCHIVED. OPENED: THE SPEC's
+FIX ROUND 1 (GLM-5.4: every finding by the record's exact text). RUNNING
+(three, all GLM-5.4): that round; the seed scripts' spec pre-review; the
+live label's spec pre-review. IN FLIGHT (three, in spec).
