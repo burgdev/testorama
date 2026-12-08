@@ -48,7 +48,7 @@ the pointer (design 2). P-3 is the listbox's shape: the options become
 the row buttons and the list items presentational, a shape axe's own
 standards accept at every impact level. With it the pre-existing floor
 gap at touch CLOSES: under a coarse pointer the options paint 44 tall
-through the role's floor (`base.css`'s own list-row class for a row
+through the role's floor (`base.css`'s own list-row family for a row
 that is a control: one law, the house's own rule, no gap technique;
 32px under a fine pointer), where today the option's touch target is
 its 32px painted box and the 12px blank under each row taps nothing
@@ -80,10 +80,9 @@ its 32px painted box and the 12px blank under each row taps nothing
   keyboard walk keeps the row ids, every testid, the inset ring (L14)
   and the row height law stay on a fine pointer (design 3); under a
   coarse one the options paint 44 tall through the role's floor, the
-  house's own list-row class, every tap on a row landing on that row.
+  house's own list-row family, every tap on a row landing on that row.
 - **The pins.** One journey leg extends (the F7 measure at 360 and 1440,
-  the row's and the list's scroll boxes, the option's accessible name);
-  one scoped axe scan over the open panel, EVERY impact level, in the
+  the row's and the list's scroll boxes, the option's accessible name, and the option's box and hit at touch); one scoped axe scan over the open panel, EVERY impact level, in the
   dark theme's fail cells and the light theme at rest (P-2 and P-3); one
   unit pin on the DOM's roles (design 4).
 - **One styleguide sentence.** `web/STYLEGUIDE.md`'s "The grouping
@@ -126,8 +125,7 @@ its 32px painted box and the 12px blank under each row taps nothing
   hunk). `TorFilterPicker.vue` is NOT in a zone (Deferred).
 - **Pins and mutants (design 4):** four pins; the mutants that red them
   named per pin (`flex: none` back on the note; the note's clip let
-  paint; the fill rules dropped; `role="group"` back on a head;
-  `role="option"` back on a `li`; the note's `li` bare).
+  paint; the fill rules, the dim rule and the picked-pair rule dropped; `role="group"` back on a head; `role="option"` back on a `li`; the note's `li` bare; the current shape back at touch: the row 32).
 - **Docs:** `web/STYLEGUIDE.md` rides the change (design 6).
 - **The order:** none. No in-flight change touches Z1 to Z4
   (`fix-popover-wrapper-overhang` landed at `bbdbd226` and edited none
@@ -170,4 +168,4 @@ its 32px painted box and the 12px blank under each row taps nothing
   after this change (the spec pre-review's O1: a block-level box with
   `width: auto` under the negative side margins fills the padding box; a
   candidate for the polish change; the sibling `TorFilterPicker` likely
-  alike). NOT widened here: P-1's yield stands as designed until then.
+  alike). NOT widened here: P-1's yield stands as designed until then. - **The gallery's and the nav's rows keep 32 px boxes at touch.** `.tgp-grow` and `.tgp-navrow` are buttons without a role: the floor's button family takes no own box and neither wears `.tor-hit` (measured at 390 touch: 32 and 32 beside the options' 44). A latent floor gap of the same family as the one this change closes; QUEUED with the body-inset fix for the picker's next change. Not this change's (the master's word).

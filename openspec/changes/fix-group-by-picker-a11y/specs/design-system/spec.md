@@ -282,8 +282,7 @@ it fires.
 
 - **WHEN** the add-level picker is open and axe scans the panel at every
   impact level (serious to minor): at rest, with a search that matches
-  nothing ("No matching field."), and with a registry section's head in
-  the list
+  nothing ("No matching field."), and with a registry section's head in the list; the option's box and hit read at 390 with touch and its box at 1440
 
 - **THEN** `aria-allowed-role`, `nested-interactive` and
   `aria-required-children` read zero: each option is its row's own
