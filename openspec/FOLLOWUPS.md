@@ -16758,3 +16758,52 @@ needs for APPROVED, and that can run on sonnet.\" OPENED: THE FIX ROUND on
 sonnet (the binding, the pin with its red and the mutant's red, the gates;
 a spec sentence and the design line). THREE LANES: that round, C2's code
 spot check (GLM-5.4) and C2's opus UI confirmation.
+
+## C2's UI side APPROVED at the opus tier on its own probes; one pre-existing P2 queued; a note for the owner (11:46 by the clock, 2026-12-08)
+
+UI CONFIRMATION at the opus tier
+(\`_work/briefs/ui-confirmation-improve-dashboards-2.opus.md\`, on the
+reviewer's OWN build of d9cfa922): APPROVED: the round-3 condition met.
+O3-B: failed 38,476 and 34,774 px in its status hue in the counts bar and
+the horizontal bars (flat and grouped), the categorical green 0 in 8 of 8
+cells and the grey 0; the shipped Quality template's widget 32,184 and
+28,978; THREE LEVELS with the verdict first, middle and last all in status
+hues (middle bars: failed 25,263, grey 0, ramp 0); verdict in the middle
+with \`label.suite\` third: the seven runs with a suite in status hues and
+the nine without muted; a non-verdict grouped bar still the ramp; the
+two-ring donut's inner failed slice its status hue and solid. ROUND 6: the
+no-value group muted at any depth (middle: muted 24,168 and failed 10,093,
+design section 4's numbers; last in 228 of 228 columns; solid in the donut,
+last in the leaves). F-OP-2: the back link 117.5 x 44, 9 of 9 edge taps, a
+real tap at the band's bottom edge navigating back (the bar 45 on touch, 36
+fine). F-OP-3: the active tab inside the strip at 900, 820 and 700, at
+plus 150 ms and under reduced motion. F-OP-4: the trigger 49 of 49 cells
+and a tap at its right edge landing on it. The glance 33 of 33 (the perf
+probe the known load-sensitive red); axe 0 serious or critical. ONE NEW
+FINDING, F-OP-5, P2, PRESENT AT THE MERGE BASE 838f4fe5: \`countsModel\`
+groups the counts bar's columns, series and cells by their PRINTED label,
+so a value that literally reads \"no value\" merges with the true no-value
+group (the counts summed; the reserved runs unmuted: one red five-run
+segment in the middle order; an unmuted column of 10 in the first); the
+leaf path and the donut keep them apart; THE FIX: key by the raw values
+(the brief has the exact fix and its test): QUEUED as
+\`fix-counts-bar-raw-key\`. A NOTE FOR THE OWNER (not a finding), SEEN BY
+THE MASTER's OWN EYE (\`~/.tmp-ci/idb2-opus4-shots/r56-vFirstRef-bars-light.png\`):
+with the verdict FIRST (two or three levels) the stacked bars' column
+labelled failed is stacked in the CATEGORICAL RAMP (teal, lime, blue,
+pink) because the pieces are lifecycle (and external ref) series: the
+master's recorded ruling D-2 (the series keep the ramp: level 1 is the
+axis) is defensible (the pieces are another dimension, and the legend is
+shared across columns) but at first glance it reads as the original O3-B
+(a verdict in unrelated hues). THE MASTER's RECOMMENDATION: keep the
+pieces in the ramp, and give the VERDICT AXIS LABEL its status mark (the
+dot in the status hue beside failed, passed, broken, as the tree and the
+table do) so the column says its verdict at a glance: a small change
+(\`improve-stacked-bars-axis-mark\`), or into the polish change; the
+alternative (the pieces in shades of the verdict's hue) costs the legend
+(two colours per series) and says degrees of failed. THE OWNER DECIDES;
+until then D-2 stands as recorded. C2 NOW: UI APPROVED at the tier; code:
+the routine tier's spot check of rounds 5 and 6 RUNNING, then its sonnet
+re-confirmation, then the last small round (the compact table's parent
+line), then the landing. THREE LANES: C2's spot check (GLM-5.4), the
+grouping-control fix round (sonnet).
