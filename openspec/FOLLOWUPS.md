@@ -18521,3 +18521,41 @@ the master's word-level check: 732 words added, the two punctuations
 changed, nothing lost). THE LANE ARCHIVED. OPENED: THE FALLBACK PRE-REVIEW,
 ROUND 2 (A5: APPROVED or APPROVED-WITH-FOLDS). RUNNING (two): that review,
 the hover fix's spec fix round. IN FLIGHT (two, in spec).
+
+## The hover fix's spec fix round landed; the pre-review's round 2 opened (19:18 by the clock, 2026-12-08)
+
+SPEC FIX ROUND 1 of `fix-chart-hover-after-form-switch` (GLM-5.4; the
+clone `~/.tmp-ci/hfs-fix1`, commit `cf461a67`; the change's five files):
+all seven findings applied: F1 (the trigger): design 2's closing claim (a
+series update the universal transition covers: a form switch or a data
+update; the `series:transition` hook; `updateOneToOne` with the element
+reused; `boardRefresh.ts`'s interval), the scenario's WHEN, P2's second
+case (the Bars option again with one count changed; its THEN adapted: with
+both guards in the tree the mutant that reds both cases is \"both guards
+dropped\"), P2 three cases; F2 (the second guard): APPLIED AS RULED, TAKEN
+IN THIS CHANGE (the four \"kept out\" folds replaced, not pasted): design 2
+gains \"THE SECOND PATH NEEDS NO HOVER\" (the measured facts:
+`countsModel`'s index-keyed fallback; `setBoardRefreshMode`'s generation
+bump; the entry present and still red); design 4: two guards with the
+mechanism by symbol and \"drops no visible morph\"; design 5: P2's third
+case and the flag pin P4; design 7: zone Z5 `web/src/lib/dashboardCharts.ts`
+(free: the only other in-flight change is the picker's); design 8: the
+ruling recorded and the premise corrected; the proposal's Why names BOTH
+paths; the deltas gain the scenario \"A data update under reduced motion
+keeps every fill valid\" and \"An update shifts no fill invalid\"; F3 to F7
+verbatim (the mutants list aligned; the motion citation as add-design-system
+6.4; \"the chart mounts spread\"; P2's environment guidance; the NaN chain
+by symbol). THE SECOND GUARD's MECHANISM: the four series sites in
+`dashboardCharts.ts` write `universalTransition` from `MOTION.update > 0`
+instead of `true`, so under reduced motion `findTransitionSeriesBatches`
+(`isUniversalTransitionEnabled()` and `isAnimationEnabled()`) admits no
+batch and `transitionBetween` through `animateElementStyles` (the one
+unguarded `animateFrom({ style: oldStyle })`) never runs, leaving
+`useStyle`'s copy of the datum's own fill as the only write. THE GATES:
+valid strict; the vocabulary 0; typos 2 of 2; THE DESIGN 382 LINES (A4's
+cap 400: close); the MODIFIED blocks byte-exact at HEAD and bbdbd226. THE
+FIX ROUND LANDED by pathspec at `0b6d9f05` (the master's word-level
+check: 420 and 321 words added, nothing lost). THE LANE ARCHIVED. OPENED:
+THE FALLBACK PRE-REVIEW, ROUND 2 (A5), told to weigh the design's line
+count against the cap. RUNNING (two): that review, the picker a11y spec's
+round 2. IN FLIGHT (two, in spec). FIFTEEN changes landed and live.
