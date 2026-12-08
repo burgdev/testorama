@@ -19286,3 +19286,60 @@ light (aria-hidden; the word carries the state: not a 1.4.11 pair). THE
 MEASURE SCRIPT: `~/.tmp-ci/live-spec-measure.mjs`. RUNNING (three, all
 GLM-5.4): that follow-up; the counts bar spec's pre-review; the seed
 scripts' spec lane. IN FLIGHT (three, in spec).
+
+## The seed scripts' and the live label's specs landed; their fallback pre-reviews opened (22:43 by the clock, 2026-12-08)
+
+THE SEED SCRIPTS' SPEC (GLM-5.4; `da4e6f1b`; LANDED at `a62b6323`): five
+files, 485 lines: the proposal (170), the design (231), the tasks (47;
+Z1 to Z4), ONE ADDED REQUIREMENT in journey-battery (\"The seed scripts
+keep their scratch private to the run\": three scenarios; no main spec
+moves: the capability's \"The journey recipe owns its scratch state\"
+already rules the seeds). THE AUDIT (every /tmp site of the four trees,
+widened to every mktemp): FIVE FIXED NAMES moved under the run directory
+(`/tmp/seed-resp.json`, `/tmp/seed-id` and `/tmp/err-lane.json` in
+`demo-seed.sh`; `/tmp/journey-resp.json` in `seed-journey.sh`;
+`/tmp/triage-repair-pattern.json` in `scripts/demo-triage-repair.sh`: the
+one addition of the same class beyond the two seeds); the mktemp sites
+anchored under the run directory so one EXIT trap covers them (the
+screenshot upload; the scale seed; the eight fixture blocks); NOTHING TO
+CHANGE in the journeys' TypeScript (no /tmp literal, no mktemp) or the
+justfile's journey recipes (scratch under .journey; TMPDIR exported: the
+law); STAY, WITH THE REASON: the stress script, the zone check, the lint
+directives, the testo script and the release recipe (unique, trapped) and
+THE COMPILE SLOT (shared by design: one directory per machine is the cap,
+never removed); named not fixed: the compose example's /tmp/api.out
+(Deferred), the Docker overlay (private by construction). THE PIN's
+ORACLE: the capture is removed on exit, so the pin reads where the id
+travels: every id a seed addresses on its server is one that server
+minted; the design's rendezvous (each create answered to both runs
+together) makes the old code red up to a python start-up, nine paired
+creates per script: \"near-certain, not certain\": for the review to rule.
+THE EXIT TRAP's FOUR PATHS (normal, set -e, exit N, TERM to the process
+group while curl runs in a subshell) VERIFIED EMPIRICALLY on this box's
+bash before they were written down. DEFERRED: the guard above
+demo-seed.sh's shebang (landed cb63b51d; every caller goes through bash:
+an A13 micro); create_testrun's file contract for the id (a refactor).
+THE LIVE LABEL's SPEC, WIDENED (`e98b6fd9` on a12ce69e; LANDED at
+`a62b6323`): the requirement \"A live word reads the accent text pair\"
+(A live word SHALL paint with `--color-intent-primary-text`: the report
+head's label, the run switcher's, the test run card's), six scenarios;
+THE SIX MEASURED PAIRS (each word on the surface it sits on, today to
+after): the head's `.rp-live` on the raised background: light 2.09 to
+8.28, dark 7.45 to 7.45; the switcher's `.rs-live` on the popover overlay:
+light 2.10 to 8.32, dark 6.76 to 6.76; the card's `.livetag` on the primary
+background: light 2.00 to 7.91, dark 8.21 to 8.21 (dark keeps today's hex
+on every site; only the light words step to teal-700); the design 301
+lines; the card's path is `web/src/components/TestRunCard.vue` (not under
+the S5 bucket's components/runs); P2's second half corpus-wide (no style
+block under web/src declares the pulse token as its color property: on
+the tip seven reads split three color and four background or shadow); the
+card's \"reported-not-gated\" entry in a11y-known.json deleted with its
+cause; no existing baseline moves; the two sibling words by documented
+measure; the head keeps one new `report-live` cell; a `runs-cards` cell
+named as an option. ONE PAIR RECORDED AND ROUTED, NOT PINNED: the
+switcher's cursor row (`.rs-opt.active`): 1.64 to 6.52 in light but 3.91 in
+dark today and after (the accent token's dark hex on a control composite:
+a brand.css decision, the R0-d class): for the review to rule. BOTH LANES
+ARCHIVED. OPENED: TWO FALLBACK PRE-REVIEWS (PRE-REVIEW; opus at 02:20).
+RUNNING (three, all GLM-5.4): those two; the counts bar spec's pre-review.
+IN FLIGHT (three, in spec).
