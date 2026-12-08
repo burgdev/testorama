@@ -19794,3 +19794,47 @@ review), fix-live-label-contrast (in review), fix-seed-scripts-private-tmp
 about 22:35; THE RESET TIME 02:20: the one-shot wake `claude-resume-0227`
 (Europe/Zurich) opens the re-confirmations. Open changes: three.
 SEVENTEEN changes landed and archived in the wave of 2026-12-08.
+
+## The live label fix's UI review at the fallback: APPROVED; the active row's dark pair's queue weight raised; the 390 popover measured (00:15 by the clock, 2026-12-09)
+
+UI REVIEW of `fix-live-label-contrast` (flash, PRE-REVIEW, at fcb46beb;
+`_work/briefs/ui-review-fix-live-label-contrast.prereview-flash.md`; its
+own clone and build with the identity check, a clean seed on 8904 with the
+24-hour heartbeat, exe-checked stop; shots under
+`~/.tmp-ci/live-ui/web/_uirev/shots/`): APPROVED, no P0 or P1. (1) THE
+HEAD's \"live now\" word and dot: the word 12 px at 500; light teal-700
+rgb(3,86,92) on raised rgb(252,253,253) = 8.28; dark spring on
+rgb(27,36,36) = 7.45: exact; the dot spring in both themes (the pixel
+truth: 32 teal px the word, 36 spring px the dot). (2) THE SWITCHER's
+live word with the list opened: the plain-overlay pair 8.32 light and
+6.76 dark: exact; THE ACTIVE ROW 6.52 light and 3.91 dark on the
+composited hover: exact; RULED: the dark 3.91 acceptable AS ROUTED (today's
+hex, before equals after; the spec names it outside the pairs; design 7
+routes it as the R0-d class, a brand.css decision): with the queue's
+weight RAISED: the scoped list makes the active row the ONLY live row,
+the pair a user sees first; THE CHEAPEST FIX NAMED: spring-400 for the
+accent word on active control rows in dark (the
+`--color-nav-item-text-active` precedent), one dark-block token, 4.61:1.
+(3) THE CARD's pill in card view: 7.91 light and 8.21 dark on the card:
+exact; 13 px at the root scope; the dot spring; the boxes unchanged. (4)
+THE `report-live` BASELINES true to the look (light: the teal-700 word
+with the magenta dot mask; dark: the spring word with the mask); the diff
+from 4b49b0d2 touches only the two new PNGs; the visual passes green.
+(5) THE GLANCE on a clean seed and axe: 0 serious or critical on the
+report, the switcher open and the cards in both themes at 1440 and 390;
+12 glance shots clean; the dark pairs pixel-equal to the tip (16 of 16).
+THE QUEUE RECORD, CONFIRMED WITH ITS MEASURE: AT 390 THE RUN SWITCHER's
+POPOVER OPENS PAST THE LEFT EDGE: the panel at x = MINUS 92, the live
+word at x = MINUS 24 (`switcher-{light,dark}-390.png`): pre-existing
+geometry, no box moved by this change: `fix-run-switcher-popover-390`
+RAISED in the queue (a phone-width defect of the popover family, as
+today's fixed one). OBSERVATIONS RIDE: the first-seen-pair note; task
+3.3's threshold erratum (the implementer's return: the cell nets presence,
+P1 and P2 net the ink); the report's SSE connection chip (\"live\",
+`tor-livedot-word`) paints neutral grey: untouched by design, healthy.
+THE REVIEWER ARCHIVED. OWED for the live label fix: its code review
+(GLM-5.4, RUNNING). THE QUEUE, RE-ORDERED: the run switcher's popover at
+390 (phones); the seed scripts' own landing; the active-row dark pair
+(one dark token); the picker's body inset change; the rest as ledgered.
+RUNNING (four): the live label's code review; the counts bar's two
+reviews; the seed scripts' implementation.
