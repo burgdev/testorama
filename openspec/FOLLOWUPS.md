@@ -14744,3 +14744,38 @@ running. FIVE LANES: C2's fix round 2, C1's opus, the hash-by-runs
 implementation, the a11y bundle's implementation, the refocus spec. In
 flight (four, the cap): C2, fix-a11y-leftovers, fix-label-leaf-hash-by-runs,
 fix-refocus-chip-arm.
+
+## The label-leaf fix-forward implemented; its code and security reviews opened (01:52 by the clock, 2026-12-08)
+
+`fix-label-leaf-hash-by-runs` implementation (sonnet; the clone `~/.tmp-ci/llh-impl`):
+ONE COMMIT `ca79342b` (three files). THE FIX: `SELECT DISTINCT tr.testrun_id`
+in `compileLabelSetCmp`'s `sub` closure; the doc comment names `hash_mem`
+and the 150k-row gate. THE PIN P1: `llPlanWorkMem` runs `EXPLAIN` inside
+a transaction with `SET LOCAL work_mem = '64kB'`; the new subtest
+`postgres hashed by testruns` inside `TestLabelLeafEvaluatedOnce` seeds
+4 runs x 1300 results with `env=linux` (5200 pairs) into ITS OWN FRESH
+Postgres and plans the list shape for the five forms (each a `hashed
+SubPlan`, no `(SubPlan n)`, no `Semi Join`); the landed legs, the results
+shape and the SQLite leg untouched. A DEPARTURE FROM THE SPEC, stated
+honestly by the lane (to be RULED by the code review and folded by the
+master): 5.2k pairs, not \"about 3k\": AT 3k THE ESTIMATE IS 3000 ROWS x 32
+BYTES (about 96 kB): IT FITS THE 128 kB BUDGET AND THE MUTANT STAYED GREEN;
+the budget holds about 4k rows of this width; and the pin needs its own
+fresh Postgres because after `seedLLAll` the planner's estimate fell to
+377 rows (rows divided by the number of distinct labels), so the probe
+stayed hashed even without `DISTINCT`. THE MUTANT (`DISTINCT` dropped):
+reds P1 at all five forms (the plan `SubPlan 1 -> Materialize
+(cost=0.56..777.34 rows=5200 width=5)`); restored green; the two mutant
+runs were NOT logged to files (the reviewers re-run them: A9). The landed
+mutants red as landed (the fence dropped; the re-correlated form; the
+scope dropped). GATES: `LabelLeaf` ok on both engines (59.8 s;
+`postgres:17-alpine`); the neighbours ok; `dev build` green; valid; the
+vocabulary gate OK; typos at the recorded count; lint 0 (twice: the first
+hit an `errcheck` on `tx.Rollback`, fixed). Tasks 1.1 to 3.4 ticked; 3.5
+and 4.x the master's. OPENED (A10): the code review at the sonnet tier
+(the departure ruled with exact fold text; the `SET LOCAL` scope and the
+fresh database read; the mutants re-run) and THE SECURITY RE-CHECK at the
+opus tier (does `DISTINCT` close L1; the bound; the pin's proof and its
+dependence on statistics; no new exposure; the backstop recorded). SIX
+LANES (the cap): C2's fix round 2, C1's opus, the a11y implementation,
+the refocus spec, these two.
