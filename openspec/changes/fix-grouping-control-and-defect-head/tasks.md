@@ -13,7 +13,7 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 
 ## 2. Z2 and Z3: the composable and the lane (F2, F1)
 
-- [ ] 2.1 F2: `useWheelSideways.onWheel`: the write, then the read-back (within 1 px); a no-move write takes the at-end branch (`forward(e, toEnd)`); `preventDefault` after a move only; the header comment's N1 guardrail gains the sentence (design 2). In `tests/defectsLook.spec.ts` the composable's source pin ("the release forwards...") is re-worded to the new law: a prevent follows a write that moved, the no-move branch never prevents (R6).
+- [ ] 2.1 F2: `useWheelSideways.onWheel`: the write, then the read-back (a move under half a pixel the wheel's way is none); a no-move write takes the at-end branch (`forward(e, toEnd)`); `preventDefault` after a move only; the header comment's N1 guardrail gains the sentence (design 2). In `tests/defectsLook.spec.ts` the composable's source pin ("the release forwards...") is re-worded to the new law: a prevent follows a write that moved, the no-move branch never prevents (R6).
 - [ ] 2.2 F2: `RegistryLane.vue`'s two snap rules (`.rl-quick`, `.chiprow`) scope to `@media (pointer: coarse)` alone (design D2).
 - [ ] 2.3 F1: `RegistryLane.vue`'s R2 block is dropped; its `TorGroupLevels` passes `band`; the control-height rule and the `::before` bands stay (design 1).
 

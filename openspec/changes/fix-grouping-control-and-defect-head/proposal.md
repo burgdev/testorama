@@ -76,9 +76,7 @@ R1 to R12, all applied), verbatim where they decide:
   `::before` bands stay: the lane's grammar, not the floor).
 - **F2: a write that does not move the strip is the strip's end; the snap a
   touch-tier property.** `useWheelSideways.onWheel` writes first and reads back
-  (within a pixel); an unmoved strip takes the at-end branch (forward to the
-  release target while it can move the wheel's way, else release: never
-  prevented); `preventDefault` follows a write that moved, only. The registry's
+  (a move under half a pixel the wheel's way is none); an unmoved strip takes the at-end branch (forward to the release target, else the container under the pointer, while it can move the wheel's way; else released: never swallowed); `preventDefault` follows a write that moved, only. The registry's
   two snap rules scope to `(pointer: coarse)` alone: at a fine pointer the
   strips scroll free at every width; the read-back guards the touch tier and a
   hybrid's mouse (design D2).

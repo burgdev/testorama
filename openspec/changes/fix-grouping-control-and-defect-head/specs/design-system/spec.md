@@ -28,7 +28,7 @@ Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under
 a coarse pointer the pick, remove and add-level buttons SHALL wear the
 shared `.tor-hit` extension and stand in boxes of at least 44 by 44 px
 on EVERY host, by the primitive's own rule (never a host's copy): the
-44px coarse floor. The chip's own box SHALL take the floor with them on
+44px coarse floor (on a `band` host the add-level button's box keeps the host's height and its `.tor-hit` band gives the 44 by 44 reach). The chip's own box SHALL take the floor with them on
 every host whose row gives no band, so nothing a chip contains paints
 outside it; a host whose row already gives a 44 px band round a
 control-height line SHALL pass `band`, and there the chip and the
