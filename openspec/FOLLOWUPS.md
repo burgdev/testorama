@@ -15238,3 +15238,72 @@ hand; a clean seed; the report head at 390 touch by edge taps; the
 toggles' `aria-controls`; the percent tooltip; the tooltip pin; the nav
 journey; the glance). THE LANDING ORDER: after C2 (its takeover near its
 end). FOUR LANES: C2's takeover, the grouping spec's fix round, these two.
+
+## C2's fix round 2 complete (the second takeover); its two final pre-reviews opened (04:15 by the clock, 2026-12-08)
+
+`improve-dashboards-2` FIX ROUND 2 (flash; the second takeover; the clone
+`~/.tmp-ci/idb2-clone`, branch `idb2-c2-impl`): FOUR COMMITS over
+ae6f6e5e; the tree clean. THE INSTALL DISCLOSED: before the master's
+steer reached it the lane ran `pnpm install --frozen-lockfile` THREE
+TIMES through wrappers (`./devtool web build` twice, `just journey`
+once): their recipes' first step is the install: they rewrote the shared
+bookkeeping (the 03:17 incident: this lane's and the a11y lane's); since
+the steer: hand builds only; the shared `node_modules` verified healthy
+after the master's repair. THE THIRTEEN FILES: all finished, none
+discarded, with four corrections: the primitive's measure WAITS OUT THE
+ENTER ANIMATION (`getAnimations`: a mid-scale read lands about 5 px
+short); both journeys' card read waits 300 ms; a WRONG EXPECTATION in
+the dead lane's unit pin fixed (474 minus (390 minus 8) is 92, not 76:
+minus 76 would leave the card 8 px PAST the edge); the O3 capture cell
+rewritten twice (the dead lane's version never ran). THE COMMITS:
+`fb990c09` N1: `shiftIntoView` ON THE PRIMITIVE (`ui/TorPopover.vue`: the
+card reads its placed box once the animation has settled and takes an
+inline `translate`, the individual property composing with the enter
+keyframes' transform; the picker passes `shift-into-view`; NO HOST
+REACHES FOR THE CARD by class; the content shift gone; unit pins: the
+card at minus 92 px into the 8 px gutter (474 to 382), no translate
+without the prop, the over-wide card lifting its left edge; journey card
+pins on BOTH hosts: the `.tor-pop` card wholly inside 390 and the search
+and nav inside the card; the ruling records: the design, the zone map's
+DB2-P row, the styleguide chapter; the 390 sheets in both themes); THE
+MUTANT through a real build (the translate dropped): BOTH pins RED AT THE
+RE-CHECK'S EXACT NUMBERS (the board bar 470, the runs list 474), the unit
+2 failed; restored and rebuilt. `6f9d5528` I3: the tile's coarse floor
+(the controls' box 44 x 44; the title's 8 px top padding yields and
+centres; the journey asserts 44 tall and the edge taps at plus and minus
+21 on both axes). `1f693887` O3, THE VERDICT DONUT PAINTED FAILED GREEN:
+THE CAUSE: `groupedPieOption`'s flat branch handed every non-reserved
+bucket the categorical ramp, whose first hue is the brand green: a
+verdict level (whose values ARE statuses) painted failed green whenever
+failed led the size order; THE FIX: `levelHue` routes a verdict level's
+values through `statusColor` per scheme (`no-results` the unknown hue),
+every other level the ramp; pins per scheme in both builders (82 green);
+THE SHEETS both themes read by eye: light failed the deep red b50f21,
+passed the mint, no-results the violet, the adjacent Results by severity
+(non-verdict) still categorical green (both clauses in one frame); dark
+failed the salmon ffaca5, passed 31bd58. `97adf392` the donut cell on a
+personal quality-template board in the demo project, deleted in the
+`finally`. L1 PROVEN LIVE: the capture run died mid-loop in the lane's
+first O3 attempt and the `finally` cleaned the scratch project. THE 390
+SHEETS (runs list and board bar, light and dark): the card wholly inside
+the viewport with its border, padding, radius and shadow intact, an 8 px
+gutter each side, the search input and nav rows inside the card. THE
+GATES (exit codes): vue-tsc 0; the touched specs 82; FIFTY-FOUR SPEC
+FILES exit 0 incl. `torGroupLevels` 35 (C1's six reds RESOLVED on this
+tip: the sentence-case pins landed); the SIXTEEN JOURNEYS 16 of 16 on
+8873 on a clean scratch; the capture 44 sheets on a clean seed (8875:
+zero journeys ever on that server); the token lint; `check-design-zones`
+(455 files, 41 buckets: DB2-P on the map); the vocabulary gate exit 0;
+valid; `dev lint` 0. RETURNED: SIX PRE-EXISTING JOURNEY REDS attributed
+by A/B (the full 138-test sweep: audit-cells x3, ds-runs-grid x1, nav
+x2: byte-identical fail sets at its tip and at ae6f6e5e: not C2's; the
+nav pair is the a11y bundle's item J; the other four QUEUED as
+`fix-journey-preexisting-reds`); the magnitude pinned by the unit stub,
+the presence by the journeys; its visual server on 8875 left for the
+re-check tiers (clean-seeded). OPENED (A10, on the models that are up;
+the tiers at 06:20): the code pre-review on GLM-5.4 (the whole change by
+symbol; six mutants through real rebuilds; the sixteen journeys) and the
+UI pre-review on flash (its own build by hand on 8894; the picker's card
+on both hosts; the donut; the triggers; seven boards in zen; the glance).
+FIVE LANES: the grouping spec's fix round, the a11y bundle's two
+pre-reviews, these two.
