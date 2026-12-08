@@ -16965,3 +16965,30 @@ three small commits since its confirmation (the re-indent, the H1 binding
 and its pin, the spec copy). THREE LANES: those two and C2's code
 re-confirmation (sonnet). THE GROUPING-CONTROL CHANGE once both confirm:
 GREEN AT EVERY TIER; it lands after C2 and the a11y bundle.
+
+## The opus spec-edit confirmation: the grouping-control CONFIRMED; C2's one verbatim fold applied (12:29 by the clock, 2026-12-08)
+
+SPEC-EDIT CONFIRMATION at the opus tier
+(\`_work/briefs/spec-edit-confirmation-c2-and-grouping-control-and-defect-head-opus.md\`,
+written as \`spec-edit-confirmation-c2-and-grouping-control-opus.md\`): (B)
+\`fix-grouping-control-and-defect-head\`: CONFIRMED (the inset-ring sentence,
+D1's H1 note and pin P9: the block byte-exact against the main spec
+outside the intended spans, the title and first line unchanged; the
+sentence agrees with L14 as \`designLaw/scan.ts\`, \`base.css\` and the
+STYLEGUIDE state it (one focus ring; the inset ring for controls inside
+scrollers); L37 does not apply (no filled primary button); valid strict).
+THE CHANGE's SPEC IS GREEN AT ITS TIER. (A) \`improve-dashboards-2\`: round
+5's statement and the F-SPOT-3 fold CONFIRMED; round 6 confirmed except
+C2-1 (P3, VERBATIM): its sentence said a genuine value reading \"no value\"
+is always a value, while the landed no-value bucket law keeps a
+label-keyed merge in the stacked counts bars (\`countsModel\` still does it:
+F-OP-5, pre-existing and queued): THE EXACT FOLD APPLIED by the master at
+\`2c21bf38\` on the lane's branch (valid strict; the vocabulary gate 0):
+\"is a value (the stacked counts bars keeping the no value bucket law's
+label-keyed merge of the two, its recorded difference)\". Otherwise sound:
+the requirement in the ADDED block, its title in no main spec (the archive
+creates it: nothing renames), the first line intact, symbols not line
+numbers, D-1 to D-3 recorded with their why; the design 382 lines (A4).
+C2's SPEC: GREEN at its tier with the fold. RUNNING (two): C2's code
+re-confirmation (sonnet), the grouping-control H1 code confirmation
+(sonnet).
