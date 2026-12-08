@@ -17587,3 +17587,21 @@ build): RETURNED TO THE SAME LANE (A7) with its own exact fold and pin 4's
 three-level fixture: RUNNING. THEN: the spec lands by pathspec and the
 pre-review's ROUND 2 opens (A5). RUNNING: that follow-up. The
 grouping-control's committed-tree check: RUNNING since 14:30.
+
+## The axis-mark spec's fix round landed; the pre-review's round 2 opened (14:38 by the clock, 2026-12-08)
+
+THE FLAG-2 FOLD (the same lane, A7): `b31258f9` on axm-fix1: scenario
+5's THEN in the lane's exact text (the band's word \"no value\" muted with
+no status dot; its leaf \"failed\" wearing its dot; a joined leaf whose own
+parts carry both muting whole with no dot) and pin 4's fixture note (three
+lines: the joined leaf is three levels, `lifecycle,build,verdict` without
+a build); two files, 4 insertions and 1 deletion, nothing else re-wrapped;
+the lane's own account: its first attempt ate pin 5's first line and was
+caught in the diff before any gate. THE SPEC's FIX ROUND LANDED by
+pathspec at `9bab7e09`: the change's four files (design, proposal, tasks,
+the spec delta); valid strict; the vocabulary 0; typos 2 of 2; the design
+349 lines (A4); nine scenarios; 36 open tasks. THE LANE ARCHIVED. OPENED:
+THE PRE-REVIEW's ROUND 2 (GLM-5.4, PRE-REVIEW; A5: APPROVED or
+APPROVED-WITH-FOLDS with exact replacement text; a further round only on
+a NEW logic defect named as such). RUNNING (two): that round, the
+grouping-control's committed-tree check (since 14:30; its wake at 14:58).
