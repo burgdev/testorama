@@ -58,6 +58,6 @@ follows the archived `improve-dashboards-2`; no other order.
 ## 6. The landing (the master's)
 
 - [x] 6.1 The reviews at the pipeline law's tiers: the spec at opus (two rounds, A5), the code at sonnet with the UI review at opus in parallel (A10); a fix-first verdict gets its fix round.
-- [ ] 6.2 The committed-tree check with the web gates of 5.3 beside the change's own slice.
+- [x] 6.2 The committed-tree check with the web gates of 5.3 beside the change's own slice.
 - [x] 6.3 The ledger line (A12), ten lines that link the records.
-- [ ] 6.4 Archive the change.
+- [x] 6.4 Archive the change.
