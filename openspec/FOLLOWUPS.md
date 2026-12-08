@@ -19628,3 +19628,71 @@ every fixed name and mktemp site under it, the Go pin's four legs red
 then green, the mutants). RUNNING (three, all GLM-5.4): that lane; the
 live label's implementation; the counts bar's implementation. IN FLIGHT
 (three, all in implementation).
+
+## The counts bar raw-key fix IMPLEMENTED on the fallback; its two reviews opened (23:58 by the clock, 2026-12-08)
+
+THE IMPLEMENTATION of `fix-counts-bar-raw-key` (GLM-5.4; the clone
+`~/.tmp-ci/crk-impl`, branch `crk-impl`): SIX COMMITS over 521c69a6, tip
+`651132df`, as the bot, the tree clean: `2ac2bd32` the pins red first (P1 to
+P4, the R3 stacked legs and axis-mark pin 1's legend leg rewritten);
+`f84ad70d` THE RAW KEY (the pins green); `7bf3babf` the heading leg's
+fixture isolated; `1c15a2a0` the mutants run and logged; `adabc878` the
+gates by hand and the cells re-shot; `651132df` lint once. THREE FILES
+(`web/src/lib/dashboardCharts.ts`, `web/tests/dashboardCharts.spec.ts`,
+the tasks: 24 ticked; section 5 the master's). Z1 AS SPEC'D:
+`countsModel` keys columns by the raw level-1 value (the printed label
+beside it, duplicates kept), series by the raw deeper path null-joined
+through `seriesKey` (a one-part path is the part), cells by both; ONE
+print helper `seriesLabel` splits the key and prints each part through
+`valueLabel`; the counts plot's legend gains `data` of the raw names and
+a formatter; the forced block at one series composed in `renderPlot`
+(`legendBlock` untouched); the tooltip's line through the helper. RED
+FIRST on the tree before the fix: 24 failed and 61 passed (P1 three legs,
+P2 three, P4 five in light and dark; R3 and pin 1 red; P3 green): the
+finding's own numbers (two columns where three are due, one series of 5,
+one id, no legend); GREEN after: 85 of 85. THE MUTANTS, each restored to
+85 green: the tree before the fix with the final pins: 23 red; the printed
+key at the column key: P1 red, P4's heading green; the printed key at the
+series key: P2 and P4's name-bearing legs red; raw axis data: P1's columns
+and P4's heading red (the defect hiding from the axis); THE RECORD's HALF
+(printed name plus raw id): P4's legend red AND the engine-drawn leg reads
+one entry (got 1); the bare fallback back: P4's forced-legend leg alone;
+the separator lost at the join and at the split: P4's four name-bearing
+legs red. THE GATES: vue-tsc 0; the spec files by file 0 (dashboardCharts
+85, dashboardChartForms 64, dashboardPieLegend 8, dashboardGroupedAxisRender
+12, chartHoverAfterSwitch 7, auditFixCluster3 13, categoricalPalette 6,
+dashboardDisplay 5, glyphLaw 19, designSystemLaw 100 and one skip,
+reportTypeFloor 4); the vocabulary, the token lint, the quarantine, the
+skill links, the layout, the zones, valid strict all 0; the hand build 0;
+typos 2 of 2; lint 0 once; the whole web lint 1 (the pre-existing
+`TorPopover.vue` ParentNode). The cells re-shot by hand on 8901 with the
+identity check. RETURNED, NOT SIDE-FIXED (seven, for the reviews to rule):
+(1) THE SPEC's COUNT OF STANDING PINS WAS THREE: NINE MORE legs read a
+stacked series' name as its printed label (C2's fix-round 5 and 6 legs:
+F-SPOT-1's level-key legs, R-1's own-part legs, each in two themes; and
+axis-mark pin 1): the round-2 review's \"no standing pin reads a
+multi-part name\" does not hold; all rewritten; (2) two R3 assertions
+were VACUOUS (`color` read on a built series that carries
+`itemStyle.color`): now read the fill where it lives, with explicit
+hues; (3) the reserved entries' LEGEND TEXT keeps the legend's own colour
+(the spec: told by its swatch; the pie mutes its text by its own law): a
+ruling for the UI review; (4) the pre-existing eslint error;
+`_web-test`'s whole-web lint will red on it at any landing regardless;
+(5) `dev check` by hand: the Go tier-2 battery, the thin build and the
+docs build not run (the master's quiet window; no Go file changed); (6)
+mechanics added beyond the spec's enumerated assertions (an engine-drawn
+legend leg proving design 4's fact one; a tooltip-lines leg); (7) AN EDGE
+OF THE RULED KEY, NOT FIXED: a levelled answer's bucket with NO deeper
+parts keys to the empty string, the same as the reserved one-part path:
+for the reviews (a defect of this change, or a deferred item with its
+wording). A NOTE FROM THE LANE: bare-/tmp seed files written at 23:55 by
+ANOTHER lane's journey start (the scripts' fix in flight elsewhere). 8901
+free. THE LANE PARKED until its change lands. OPENED, IN PARALLEL ON
+651132df (A10; the fallback, PRE-REVIEW; the tiers at 02:20): GLM-5.4: the
+CODE REVIEW (the seven returns ruled; four mutants); flash: the UI REVIEW
+(port 8903: two columns and two series, flat and banded, bars and
+horizontal bars; the legend's two entries each toggling its own series;
+the tooltip; the chart-status law at three levels; the cells; the glance;
+axe). RUNNING (four, all GLM): those two; the live label's
+implementation; the seed scripts' implementation. IN FLIGHT (three, all
+in implementation or review).
