@@ -25,7 +25,9 @@ still scroll that way, and at its end SHALL pass the wheel to the
 scroll container under the pointer (the lane's scroller at the wide
 tiers, the page on a phone); a write that does not move the strip (at
 the touch tier a snap container rounds the step back) IS that end, and
-the wheel SHALL be passed on or forwarded, never swallowed; on a fine
+the wheel SHALL be passed on or forwarded, never swallowed, and a
+forwarded wheel SHALL move its target in the wheel's own direction (a
+wheel up moves it up); on a fine
 pointer the strip SHALL scroll free at every width (no snap: a wheel
 step moves it by its own pixels); it SHALL NOT
 act where the strip cannot
