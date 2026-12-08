@@ -14677,3 +14677,70 @@ THE OPUS GATE (seven items after the fallback's round 2 and its fold).
 SIX LANES (the cap): C2's fix round 2 (with O3), C1's two
 re-confirmations, the fix-forward's sonnet, the hash-by-runs
 implementation, this gate.
+
+## The a11y bundle approved at the opus gate and landed with its folds; C1 and the fix-forward confirmed at sonnet (01:44 by the clock, 2026-12-08)
+
+`fix-a11y-leftovers` AT THE OPUS GATE (the record
+`_work/briefs/spec-review-fix-a11y-leftovers.round3-opus.md`):
+APPROVED-WITH-FOLDS: 0 major, 2 minor, 3 trivial, every one with exact
+text. SOUND: J's two legs; \"Defect location\"; the encoding rule and its
+four mutants; the rounding (9.1667 to \"9.2%\", 90.833 to \"90.8%\", 16.667
+to \"16.7%\", 50 to \"50%\"); the literal `'bars'` comparator (lines differ
+in `axisPointer`); ECharts 6.1.0 applying `valueFormatter` to the axis
+tooltip; the vendored Allure bundle drawing a stacked horizontal bar
+with no legend; the sweep's design and P4's mutant; item 6's prices (23
+px the least for centred hit bands; 11 px clearing the chips' and the
+Arrange buttons' bands; 12 px the milestone's); the zones clear of C2's
+hunks; A4; the MODIFIED block byte-equal outside its edits. THE FOLDS
+(the master's, `e8c03204`): R3-1 a BAND HEAD (no leaf: the open `linux`
+head by `PLATFORM` then `BRANCH`) carried a dangling `grows-linux` and
+P2 never checked it: `rowControls` guards `node.leaf`, P2 and task 2.2
+name the open band head, a fifth mutant, the shell delta's WHEN widened,
+the registry difference recorded; R3-2 (a NEW LOGIC DEFECT, named as
+such): `.rp-titleblock` is `max-height: 120px` under `border-box`: the
+12 px of top padding would take 12 px from the content (112 to 100) and
+clip a wrapped sub row plus fact line at 390 unseen by any pin: the
+`max-height` grows by the same 12 (132px: the content keeps its room);
+R3-3 the tap 21 px up (one pixel inside a 44 square's edge) and the
+archived scenario's `hitOf` wording; R3-4 the item-7 mutant's red is \"no
+overlay-coloured pixel\" (the hover's emphasis repaints a few); R3-5 the
+parity describe's place after P3's pins. A code-review NOTE (A4): the
+sweep's centred scroll of tree rows folds the report head: measure the
+head FIRST and read the on-screen filter before scrolling. OPENED: the
+implementation on sonnet (a fresh clone `~/.tmp-ci/a11l-impl`; lands after
+C2; every gate with its exit code; a clean seed before the cells).
+`fix-no-value-groups-floor-and-legend` CODE RE-CONFIRMATION at the sonnet
+tier on the landed tree (the record
+`_work/briefs/code-reconfirmation-fix-no-value-groups-floor-and-legend-landed-sonnet.md`):
+CONFIRMED: 0 findings, 0 fix-forwards: the coarse block one hunk; the
+raw-key identity (the flat and two-ring pie option JSON before and after
+on a fixture without a reserved band: the only difference the intended
+legend formatter; `bandOf` retired; `verdictPieOption`, the stacked bars
+and `countsModel` without a hunk); `hitBox` copied; the spec files all
+exit 0; the two coarse cells on a clean seed; THREE mutants through real
+rebuilds (the minimum height removed: all three controls walk 44 x 26;
+`type: 'plain'`; names by label) each restored; lint 0. THE FIX-FORWARD'S
+STANDING: spec CONFIRMED at opus, UI APPROVED at opus, code CONFIRMED at
+sonnet and GREEN at the routine tier: CLOSED AT EVERY TIER.
+`unify-defects-runs-look` CODE RE-CONFIRMATION at the sonnet tier on the
+landed tree (the record
+`_work/briefs/code-reconfirmation-unify-defects-runs-look-landed-sonnet.md`):
+CONFIRMED: no fix-first; one nit and one count. The four journeys 42 of
+42 on a fresh seed (A CORRECTION to the ledger: the archived task 6.3's
+\"44 of 44\" counted two tests outside the four suites by the master's
+pattern: the suites are 3, 7, 28 and 4: 42: the archive stays closed; the
+ledger carries the truth); twenty spec files all exit 0; FOUR mutants red
+and restored (the block-level strip in the rebuilt sheet journey; `.tor-hit`
+off the x in the rebuilt floors journey; the focus return dropped and
+the Select mode dropped in their spec pins); `check-design-zones` (454
+files, 35 buckets), the vocabulary gate and the token lint green; the
+re-taken defects, cases and runs images read by eye: ruled rendering.
+NIT N1 (P3, QUEUED as a tiny fix-forward): `refocusChip` can leave
+`refocusIdx` armed when a re-pick does not change the levels: a later
+unrelated levels change would pull the focus to a chip: arm only when the
+write changes the levels: its spec opened on GLM-5.4 (`fix-refocus-chip-arm`).
+C1's STANDING: code CONFIRMED at sonnet; its UI re-confirmation at opus
+running. FIVE LANES: C2's fix round 2, C1's opus, the hash-by-runs
+implementation, the a11y bundle's implementation, the refocus spec. In
+flight (four, the cap): C2, fix-a11y-leftovers, fix-label-leaf-hash-by-runs,
+fix-refocus-chip-arm.
