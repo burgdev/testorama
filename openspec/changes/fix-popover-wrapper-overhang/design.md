@@ -81,13 +81,28 @@ edge lifted after, the read in the frame's callback before that frame
 paints. Its result lands on THE WRAPPER — the same
 `.v-binder-follower-content` element the wait already reads — as the
 individual `translate` property (`<shift>px 0`), written in that same
-callback. The measure reads the UN-shifted place: the wrapper's `translate`
-is cleared before the box is read, so a re-measure (the open and the
-mount watchers both call `measureShift`) never derives a shift from a box
-the shift itself has moved (a read over a shifted box computes zero and
-would drop the shift). `panelStyle` carries the card's width alone: the
+callback.  `panelStyle` carries the card's width alone: the
 card carries no `translate` of its own. The card's box is then the wrapper's, and the
 document's width follows a box that lies inside the viewport.
+
+THE READ IS PARKED. The placed wrapper sits at the trigger's edge, and ANY
+layout with it there (the read's own forced layout included) widens the
+document; on a phone the layout viewport grows with it and shrinks back only
+about 200 ms later. So the read parks the wrapper at `translate: -10000px 0`
+(negative overflow never scrolls), reads the card's box, adds the 10000 back
+(rounded to a hundredth) so the read stays the UN-shifted place, and writes
+the shift in the same synchronous callback: no paint falls between, the card
+never paints parked or unshifted. The re-measure derives from the parked read
+for the same reason (it never reads a box the shift moved).
+
+THE READ RUNS AT THE PLACEMENT'S MICROTASK. A `MutationObserver` on the
+wrapper's `v-placement` attribute runs the read the moment vueuc places it (a
+microtask, ahead of any layout); if the attribute is already set it reads at
+once. The `requestAnimationFrame` loop stays as the fallback (bounded about
+0.5 s; a repeat read is idempotent). The observer disconnects on firing, on a
+re-measure and when the component unmounts. Without it the page reads wider
+than the viewport for the frames between placement and the first frame
+callback (P4 red on every cell).
 
 WHY `translate`, NEVER `transform`. vueuc owns the wrapper's `transform`:
 every `syncPosition` rewrites it. A `transform` write would be undone by
