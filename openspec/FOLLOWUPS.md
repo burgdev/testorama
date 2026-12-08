@@ -16391,3 +16391,18 @@ border-box arithmetic; the two-phase scroll; four mutants) and the UI spot
 check ON THE REVIEWER'S OWN PROBES (flash: the same fixtures; the three
 P1s green; the glance). THREE LANES: the grouping-control UI re-check,
 these two.
+
+## Beat (09:08 by the clock, 2026-12-08): no landing since the last beat; three fallback lanes at work; Claude closed until 11:20
+
+SINCE THE LAST BEAT (08:07): NO LANDING. RUNNING (three, the fallback):
+C2's code spot check (GLM-5.4; its server on 8864) and UI spot check on
+the opus reviewer's own probes (flash; its server on 8865), both on fix
+round 4's tip `d5d43e3b`; the grouping-control fix-forward's UI re-check
+(flash). THE BOX: load 2.0, the demo 200, the inhibitor held; the tree
+clean and pushed; the servers: the demo and the two checkers' on their
+assigned ports. In flight (three): C2, fix-a11y-leftovers,
+fix-grouping-control-and-defect-head. CLAUDE CLOSED until 11:20 (the wake
+`claude-resume-1123` at 11:23). THE LANDING ORDER when the lanes report:
+C2 (after its two spot checks), the a11y bundle (green at both tiers),
+the grouping-control fix-forward (after its UI re-check and the C2
+rebase).
