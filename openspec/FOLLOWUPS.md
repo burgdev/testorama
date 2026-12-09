@@ -21752,3 +21752,37 @@ not the lane's commits. THE REVIEWER ARCHIVED. OPENED: A FOLD LANE
 (GLM-5.4) to apply N1 from the record with grep proofs and word-level diffs
 of the blocks; the folds land by pathspec; the spec then passes the gate.
 RUNNING (one). IN FLIGHT (one, in spec at its folds).
+
+## The clipped card spec's folds landed at c544ab6b; the spec passes the gate; its implementation opened at sonnet (09:20 by the clock, 2026-12-09)
+
+THE FOLD ROUND (GLM-5.4; `668c9b62`): N1 by the record's text, nothing
+else: three files (the design, the tasks, the query-builder delta; the
+proposal and the design-system delta byte-identical to HEAD). WHAT WAS
+FOLDED: design 3's parenthetical (on the card's side a capture-phase
+listener on the card's layer container, the engine's panel itself
+included (a tap on its padding focuses it), gone with the layer; on the
+root's side the row holding the bar and its actions); task 2.8 the same
+mechanism; pin 3's cell, task 3.2 and the close scenario's THEN gain
+\"(from a content control and from the engine's panel itself)\"; pin 3's
+mutant, the close scenario's THEN and task 3.5 gain \"the card's guard bound
+on the content wrapper alone: the move from the engine's panel to the
+input closes the card\" (3.2 red), placed after the bar's-guard mutants
+in all three lists (the record gave no position). THE GREP PROOFS on the
+committed blobs (wraps collapsed): each of the 8 OLD anchors at 0; each of
+the 8 NEW keys at exactly 1. THE LANE's NOTE: task 3.5's pre-existing short
+line \"landing left to the content's\" left as found (not its edit): for the
+implementation lane's eye. LANDED by pathspec at `c544ab6b`: three files;
+the master's checks: valid strict, the vocabulary 0, typos OK, THE DESIGN
+398 lines (two under A4's cap), \"capture-phase\" three times, \"from the
+engine's panel itself\" twice; the word-level check of the blocks: the
+query-builder block 1,568 words added, none lost; the design-system block
+161 added with the waiver's 11 words gone (the approved spans). THE SPEC
+PASSES THE GATE (two rounds at opus: FIX-FIRST then APPROVED-WITH-FOLDS,
+the folds applied). THE LANE ARCHIVED. OPENED: THE IMPLEMENTATION at sonnet
+(product code: a primitive's host; its own clone, port 8913; the card
+through the popover engine with its layer; the root as the anchor; no
+shiftIntoView; the focus guard on both sides with the capture-phase
+listener on the card's layer container; the switch's landing; the
+shortcut's binding; the S6b L4 waiver retired; eight pins red then green;
+seven mutants; MEASURE FIRST). RUNNING (one, sonnet). IN FLIGHT (one, in
+implementation).
