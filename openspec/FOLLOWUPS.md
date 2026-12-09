@@ -23478,3 +23478,36 @@ reviews, the pickers' UI review, the race's re-check and implementation,
 the micro's spec). IN FLIGHT (four: at the cap). THE PICKERS' UI REVIEW
 reopened on flash after its opus lane errored on the weekly limit (its
 rig reused).
+
+## The journey reds' CODE REVIEW GREEN (GLM-5.4); LANDED (431666ff, folds 6cd1462e), its check running (18:41)
+
+THE CODE REVIEW of fix-journey-preexisting-reds (GLM-5.4, PRE-REVIEW for
+the sonnet tier;
+`code-review-fix-journey-preexisting-reds.prereview-glm54.md`): GREEN, 16
+checks SOUND, no finding, three returns ruled SOUND (Z5 to the fold; the
+web lint's 103 problems the tip's own, proven on the untouched
+TorPopover.vue blob; 7.1 and 8.5 rightly unticked). SIX MUTANTS by its
+hand, 6 of 6 red, each restored identical (m2a and m2c to U1; m3a and
+m3b to U2; m4 to resultGrouping.spec.ts's P1-B pin, a unit oracle the
+design had not named; m1 to the standing cap pin). ITS GATES: the unit
+slice and the LAW specs 133 passed; vue-tsc, the token lint, the
+quarantine (1 to 0), the vocabulary, typos, the eslint zone, validate all
+green; the composed tree green by its hand. VT1 (the Z5 STYLEGUIDE
+sentence) came as a patch: applied clean. TWO LANDING NOTES heeded: the
+lane's spec delta predated opus's correction (f2043ee9): NOT landed (the
+worktree's stands); the code and the tasks landed. LANDED by strict
+pathspec (the base f397c90e; eight lane commits; seven files:
+DashboardNewPopover.vue, TorFilter.vue's style rules, the two journey
+files, two spec files, the tasks; no overlap but the change's own doc
+folds): 431666ff; THE FOLD (6cd1462e): the A11y floors bullet names the
+filter bar's four actions among the 44-wide sites and records R1. NOTE
+FOR THE PICKERS' LANDING: its STYLEGUIDE hunk sits in the same bullet: a
+three-way merge of that file owed there. THE COMMITTED-TREE CHECK
+started 18:40 on 6cd1462e (port 8695; the cells keyViews, styleguide and
+coarseFloor): THE FIRST EXPECTED WITH NO KNOWN JOURNEY RED. THREE
+ADVISORY NOTES: U2 does not bound the rule to its media (a one-line
+tightening proven both ways: for the micro or a later change); the
+sweep's paging first runs for real at 8.5 (three unmeasured edges); the
+filtered placeholder reads "Se" at 390 (the UI review's: approved under
+R1). The reviewer archived; the implementer parked until the landing.
+RUNNING (five). IN FLIGHT (four).
