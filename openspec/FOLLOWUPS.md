@@ -24511,3 +24511,54 @@ a no-op; the web's shared .modules.yaml untouched by mtime and count).
 The reviewer archived; the implementer parked until the landing. RUNNING
 (two: the L21 sites' implementation, the quick rail's spec). IN FLIGHT
 (four: at the cap).
+
+## The quick rail's SPEC landed (33bac767): the red is a LENGTH PIN, the product stands; flash round 1 opened; four returns ruled (22:39)
+
+THE SPEC of fix-rl-quick-snap-spec (GLM-5.4; its clone's 6eb3aaf6 over
+d62a66cd; five files: proposal, design 196 lines, tasks, one MODIFIED
+delta in test-strategy, evidence.md) LANDED by pathspec: 33bac767; valid
+strict. THE FINDING CORRECTED: THE CELL IS NOT A VISUAL ONE and the rail
+is not the run list's: `web/tests/mobileReportCompact.spec.ts`, ask 9
+(the defect view gets the same treatment): "the lane quick row and chip
+row touch-scroll with fades", a UNIT SOURCE-SCAN PIN on the DEFECTS
+REGISTRY's quick row (.rl- the registry lane's prefix); on the tip 1
+failed and 33 passed. WHAT IT EXPECTS: the first 900 characters after
+the first .rl-quick { to contain scroll-snap-type: x proximity: IT
+READS THE DISTANCE TO THE SNAP, the comment's length: 148 when written
+(2026-11-20), 238 when the snap moved under a media query, 859 at
+4b03b24d^ (41 characters of slack), 1316 after that landing's eight-line
+comment: RED. THE RAIL's COMPUTED SNAP on the tip (real Chromium, a
+clean seed, 8952): fine at 1440, 820, 640 and 390: none, a 4px write
+staying 4px; coarse at 1440, 390 and 360: x, items start, a 4px write
+rounding to 0; the landed pins agree (ds-defects-look P6 and F2 nine of
+nine; defectsLook.spec.ts P6 green). THE RULING: A RE-PIN, the product
+stands (the law web-ui-defects "The registry filter bar is three
+one-line rows": the snap a touch-tier property, free at every width on
+a fine pointer, ruled by fix-grouping-control-and-defect-head's D2); the
+cell stale three ways (a length pin: the comment deleted turns it
+green, one 58-character line turns it red, the law unmoved; it never
+read the media: green with an unconditional snap at every tier, green
+through the wheel trap; the rail computes the ruling at every tier); the
+re-cut reads selector, media and declaration by a rule parse. EIGHT
+MUTANTS ran (restored, checksums equal): M2 to M6 red the new cell at
+messages naming the media; M1a and M1b leave it green with the law
+unmoved; M2 on a real build reds the computed pin at 640 and 390 fine.
+THE ZONES: the spec file (the ask-9 loop plus one local cssRules
+reader; RegistryLane.vue read, never edited); the strategy page's Web
+unit row (its Shape cell and a paragraph). FOUR RETURNS RULED: F-1 the
+ledger line that queued this change holds two findings: the second,
+intentTokenMigration, IS the already-queued fix-tor-meta-line-intent-token
+(one change, not two); F-2 the report's quick strip carries NO snap at
+any tier while the registry's snaps at touch (both landed; the
+load-flip hazard on the registry unmeasured): QUEUED as
+`audit-quick-strip-snap-parity` (P3, a design reading); F-3 ELEVEN
+MORE CHARACTER-WINDOW PINS remain (their slack unmeasured): RULED a
+sweep of their own, `fix-character-window-pins` (P3: test mechanics,
+one change, the routine tier, each pin re-cut to a rule parse); F-4
+-webkit-overflow-scrolling is inert in Chromium 156: a dead declaration
+in the sweep's reach. THE DOCS RIDE's strict build: the master's leg
+(the install step a no-op with the site's dependencies present:
+verified on the spy leak's landing). THE REVIEW: flash round 1
+(PRE-REVIEW: the re-pin against a product fix; the delta's home). The
+author archived. RUNNING (three: the L21 sites' implementation, this
+review, the spy leak's check process). IN FLIGHT (four: at the cap).
