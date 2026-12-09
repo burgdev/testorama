@@ -23912,3 +23912,26 @@ server; nothing under bare /tmp; the worktree read without locks). THE
 CODE REVIEW opened (GLM-5.4, the routine tier). RUNNING (four: the race's
 fix round, the grouping picker's implementation, the scanner's spec, this
 review). IN FLIGHT (four: at the cap).
+
+## The race's FIX ROUND 1 done: the law's two letters carry their cells; round 2 opened (20:12)
+
+THE FIX ROUND of fix-saved-deep-link-annotation-race (the same lane, A7):
+THE COMMIT b92c71fa over 37df1e9b: two files (the unit spec file, 21
+lines added; the change's design); NO product code, no journey, no build.
+THE TWO CELLS (F1), lifted byte for byte from the record's own proposed
+text: pin 2b THE FOLD's LETTER (two annotations naming one token keep the
+one written first in the URL: the trail ['sf-9'], the token "Linux
+twin"); pin 6b THE EMISSION's ORDER (the URL keeps its own order: no
+navigation; the tokens Nightly then Linux). VT-1 (design 4, pin 5's tip
+figure) and VT-2 (the cell's comment) applied. THE RUNS: the unit files
+85 passed on the fix; against the tip's TorFilter.vue 9 failed and 76
+passed (the two new cells red as the record says). THE TWO MUTANTS by the
+lane's hand: M2 reds 2b (with 2 and 7 as before); M7, A NEW MUTANT (the
+kept ids in the tokens' order) reds 6b ALONE; the full table re-run (M1
+10 red; M3 reds 3, 4 and now 6b; M5 reds 5; M6 reds 6 and now 2b), each
+restored and verified. The tree clean; the UI review's untracked scratch
+left in place; the ports free. NOT DONE, as the round did not ask: design
+4's two rows for 2b and 6b (the master's fold by round 2's text). CODE
+REVIEW round 2 opened (GLM-5.4). RUNNING (four: the grouping picker's
+implementation, the scanner's spec, the micro's review, this round). IN
+FLIGHT (four: at the cap).
