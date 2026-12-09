@@ -40,6 +40,17 @@ BIN="${DEMO_BIN:-.demo/testorama}"
 
 say() { echo "triage-repair: $*"; }
 
+# SCRATCH IS PRIVATE TO THE RUN (openspec fix-seed-scripts-private-tmp):
+# the pattern file this repair writes and reads back in the next command
+# lives under ONE directory made here, with mktemp under
+# ${TMPDIR:-$HOME/.tmp-ci}, and is removed by the EXIT trap on every exit
+# path. It had a fixed machine-wide name: two lanes repairing two demo
+# servers at once could PUT the other lane's generated pattern.
+SEED_PARENT="${TMPDIR:-$HOME/.tmp-ci}"
+mkdir -p "$SEED_PARENT"
+SEED_TMP=$(mktemp -d "$SEED_PARENT/demo-triage-repair.XXXXXX")
+trap 'rm -rf "$SEED_TMP"' EXIT
+
 curl -sf "$BASE/healthz" >/dev/null || { say "demo server not reachable at $BASE — run: just demo serve" >&2; exit 1; }
 
 # 1. stored identity under the current formula (server may stay up:
@@ -61,8 +72,8 @@ for r in rows:
 say "replaying $PROJECT failures via pattern save on $DID"
 curl -sf "$BASE/api/v1/projects/$PROJECT/defects/$DID" \
   | python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]["defect"]; gp=d["generatedPattern"]; print(json.dumps({"message": gp["message"], "trace": gp["trace"]}))' \
-  > /tmp/triage-repair-pattern.json
-curl -sf -X PUT -H 'Content-Type: application/json' -d @/tmp/triage-repair-pattern.json \
+  > "$SEED_TMP/pattern.json"
+curl -sf -X PUT -H 'Content-Type: application/json' -d @"$SEED_TMP/pattern.json" \
   "$BASE/api/v1/projects/$PROJECT/defects/$DID/pattern" >/dev/null
 # the re-triage is async — wait for it to leave "running" (30s ceiling)
 for _ in $(seq 1 60); do

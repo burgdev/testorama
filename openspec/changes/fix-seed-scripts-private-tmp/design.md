@@ -88,18 +88,29 @@ directory early; the top-level shell removes it once. A TERM or a HUP
 that arrives while a foreground child (a curl, or the subshell a command
 substitution runs it in) runs is taken AT ONCE: the exit trap runs, the
 shell dies, and the child is ORPHANED (bash 5.1.16 probed). An INT is
-DEFERRED to that child's end, trapped or not: the shell acts only if the
-child died of it (a terminal's Ctrl-C reaches the group, so the curl
-does; `stress-run.sh`'s TRAPPED shape defers the same way). An orphan's
+DEFERRED to that child's end, trapped or not (a terminal's Ctrl-C reaches
+the group, so the curl dies of it and the shell acts at once;
+`stress-run.sh`'s TRAPPED shape defers the same way). An INT to the
+script's pid ALONE does not reach the curl: through a plain foreground
+command the shell discards it once that command ends well, and through a
+command substitution — `post`, the uploads — the shell ends the run after
+the substitution's child ends, trap run, exit 130 (bash 5.1.16,
+the code review's probe). An orphan's
 write lands nowhere — its file is unlinked or its
 directory gone — but the orphan is the hazard: the pin sends TERM to
 the process GROUP (section 5), which ends the curl with the shell.
 
 THE RULING ON A FAILED REMOVAL. `rm -rf` in the trap prints its own
-error and the exit code stays the run's: the seed did its job, and a
-directory that stays is said, never masked, never a failed seed. (The
-Go fixtures' "a failed removal SHALL fail the run" is the test
-harness's law for test state, not a seed's.)
+error, and under the scripts' `set -e` a failing command in the EXIT trap
+fails the seed: exit 1 on every exit path (a normal end, `exit N`, a
+failed command, a function's exit); only a death by signal keeps its
+128+sig (bash 5.1.16, the code review's probe; without `set -e`, or with
+`|| true` in the trap, the code stays the run's). A directory that stays
+is said and fails the seed, never masked — the Go fixtures' law ("a
+failed removal SHALL fail the run") holds for a seed in effect. The run
+cannot bring it about by itself: every file is the run's own, under the
+run's own directories; it takes an outside cause, and then the lane sees
+it.
 
 ## 3. The files, by symbol
 

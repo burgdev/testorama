@@ -48,6 +48,22 @@ PROJECT=demo
 
 say() { echo "journey-seed: $*"; }
 
+# SCRATCH IS PRIVATE TO THE RUN (openspec fix-seed-scripts-private-tmp).
+# Every file this seed writes — the response capture an id is read from,
+# the scale list, each fixture's upload files — lives under ONE directory
+# made here and removed by its EXIT trap on every exit path: a normal end,
+# a failed command, an explicit exit and an interrupt. THE FINDING
+# (2026-12-08): the capture had a fixed machine-wide name; two lanes
+# seeding two servers at once read each other's ids, and a lane addressed
+# its own server with the other lane's testrun — the likely cause of the
+# visual cells' seed drift. THE LAW: one directory per run, made with
+# mktemp under ${TMPDIR:-$HOME/.tmp-ci}, removed on exit. Made before the
+# health check and before --scale dispatches: every exit meets the trap.
+SEED_PARENT="${TMPDIR:-$HOME/.tmp-ci}"
+mkdir -p "$SEED_PARENT"
+SEED_TMP=$(mktemp -d "$SEED_PARENT/journey-seed.XXXXXX")
+trap 'rm -rf "$SEED_TMP"' EXIT
+
 curl -sf "$BASE/healthz" >/dev/null || { echo "journey-seed: server not reachable at $BASE" >&2; exit 1; }
 
 # ── the scale fixtures (just scale; openspec add-test-strategy task 5.6, RULING R7) ─
@@ -109,7 +125,7 @@ scale_seed() {
     say "$SCALE_PROJECT: $SCALE_TARGET cases seeded ($SCALE_REF) in $((SECONDS - t0))s"
   fi
   # 2. the runs fixture: exactly the missing series runs
-  local list; list=$(mktemp "${TMPDIR:-/tmp}/scale-seed.XXXXXX")
+  local list; list=$(mktemp "$SEED_TMP/missing.XXXXXX")
   python3 - "$BASE" "$SCALE_RUNS_PROJECT" "$SCALE_RUNS_TARGET" >"$list" <<'PY'
 import json, sys, urllib.request
 from urllib.parse import urlparse, parse_qs
@@ -185,14 +201,14 @@ fi
 # create_testrun <ref> <title> → echoes id; rc 0 if newly created
 create_testrun() {
   local code
-  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' -X POST \
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X POST \
     -H 'Content-Type: application/json' \
     -d "{\"external_ref\":\"$1\",\"title\":\"$2\"}" \
     "$BASE/api/v1/projects/$PROJECT/testruns")
   [ "$code" = 201 ] || { say "$1 already exists — skipping"; return 1; }
   python3 -c "
 import json
-d = json.load(open('/tmp/journey-resp.json'))
+d = json.load(open('$SEED_TMP/resp.json'))
 print((d.get('data') or d)['id'])"
 }
 
@@ -211,7 +227,7 @@ NOW=$(date +%s000)
 
 # ── journey-charts#1: ECharts attachment + grouping labels ─────────────────
 if id=$(create_testrun "journey-charts#1" "Journey charts"); then
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
   # the ECharts option attachment — a real option the chip's VChart
   # renders (bar series; MIME application/vnd.echarts+json classifies
   # server- and client-side as kind=echarts)
@@ -243,7 +259,7 @@ EOF
   # FILENAME CONTRACT (spec 02): the result part must carry a
   # *-result.json filename; the attachment's filename must match
   # attachments[].source
-  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
     -F "result=@$tmp/results.json;filename=journey-charts-result.json;type=application/json" \
     -F "chart=@$tmp/chart.echarts.json;filename=chart.echarts.json;type=application/vnd.echarts+json" \
     "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
@@ -251,7 +267,7 @@ EOF
     finish_run "$id"
     say "journey-charts#1 seeded ($id): echarts attachment + grouping labels"
   else
-    say "journey-charts#1 results upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+    say "journey-charts#1 results upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
   fi
   rm -rf "$tmp"
 fi
@@ -263,7 +279,7 @@ fi
 # and that NOTHING executes (AGENTS.md rule 4: adversarial, not happy
 # path).
 if id=$(create_testrun "journey-html#2" "Journey html sandbox"); then
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
   # the hostile body: visible content (the page proof) + every probe
   # (script tag, inline event handler, parent-storage write, top-window
   # handle grab) that must NEVER fire inside the sandboxed iframe
@@ -288,7 +304,7 @@ EOF
   "statusDetails":{"message":"assertion failed (expected: the page, not the source)"},
   "attachments":[{"name":"log.html","source":"log.html","type":"text/html"}]}
 EOF
-  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
     -F "result=@$tmp/results.json;filename=journey-html-result.json;type=application/json" \
     -F "log=@$tmp/log.html;filename=log.html;type=text/html" \
     "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
@@ -296,14 +312,14 @@ EOF
     finish_run "$id"
     say "journey-html#2 seeded ($id): the adversarial html attachment"
   else
-    say "journey-html#2 results upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+    say "journey-html#2 results upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
   fi
   rm -rf "$tmp"
 fi
 
 # ── journey-hide#1: the dedicated hide/unhide target ───────────────────────
 if id=$(create_testrun "journey-hide#1" "Journey hide target"); then
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
   cat > "$tmp/results.json" <<EOF
 [{"uuid":"journey-hide-one-$NOW","name":"hide/one","status":"passed",
   "stage":"finished","start":$NOW,"stop":$((NOW + 400))},
@@ -319,7 +335,7 @@ fi
 
 # ── journey-v3#1: the report-v3 detail-anatomy pair target ────────────────
 if id=$(create_testrun "journey-v3#1" "Journey v3 anatomy"); then
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
   # a 40-line python trace: the item-3 line clip (~15) must engage on
   # OUR viewer while the awesome pair side shows its own full-trace
   # treatment; labels+parameters+links exercise every item-1 section
@@ -361,7 +377,7 @@ fi
 # the last attempt with the retry badge; AWESOME's own tree carries its
 # per-case retries badge — the same-run anatomy comparison.
 if id=$(create_testrun "journey-v3l3#1" "Journey v3 list"); then
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
   cat > "$tmp/results.json" <<EOF
 [{"uuid":"v3l3-retry-a-$NOW","historyId":"v3l3-retry-$NOW",
   "name":"v3/retried-case","fullName":"com.journey.v3.ListTest.retriedCase",
@@ -411,7 +427,7 @@ print(run['id'] if run else '')"
 if [ -z "$(find_run_id "journey-v3h#1")" ] && [ -z "$(find_run_id "journey-v3h#2")" ]; then
   id1=$(create_testrun "journey-v3h#1" "Journey v3 history (Elara)")
   id2=$(create_testrun "journey-v3h#2" "Journey v3 history (im910)")
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
   seed_hist_run() { # <run-id> <platform> <build-name> <extra-prop-line>
     cat > "$tmp/env.properties" <<EOF
 build.name=$3
@@ -425,7 +441,7 @@ EOF
  "labels":[{"name":"suite","value":"Journey / V3 history"},
            {"name":"platform","value":"$2"}]}
 EOF
-    code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+    code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
       -F "result=@$tmp/result.json;filename=journey-v3h-result.json;type=application/json" \
       -F "env=@$tmp/env.properties;filename=environment.properties;type=text/plain" \
       "$BASE/api/v1/projects/$PROJECT/testruns/$1/results")
@@ -433,7 +449,7 @@ EOF
       finish_run "$1"
       say "journey-v3h: run $1 seeded (platform $2, build $3)"
     else
-      say "journey-v3h run $1 upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+      say "journey-v3h run $1 upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
     fi
   }
   seed_hist_run "$id1" "Elara"   "nightly #41" "deploy.region=us"
@@ -446,14 +462,14 @@ fi
 # Suites-only by default; the grouping-tabs and echarts journeys switch
 # to / walk the Behaviors tree, so the seed enables that tab once
 # (idempotent PUT — re-running never duplicates).
-code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' -X PUT \
+code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X PUT \
   -H "Content-Type: application/json" \
   -d '{"values":{"grouping_options":["suites","behaviors"]}}' \
   "$BASE/api/v1/projects/$PROJECT/settings")
 if [ "$code" = 200 ]; then
   say "grouping_options seeded: suites + behaviors"
 else
-  say "grouping_options seed FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+  say "grouping_options seed FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
 fi
 
 # ── journey-xss#1/#2: the XSS-payload battery (openspec ────────────
@@ -466,7 +482,7 @@ fi
 # (web/tests/journey/xss.e2e.ts) walks every named surface asserting no
 # dialog and no console marker ever fires.
 if id=$(create_testrun "journey-xss#1" "Journey XSS battery"); then
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
   # SVG with EVERY execution vector: <script>, onload, external href
   cat > "$tmp/xss.svg" <<'EOF'
 <svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
@@ -504,7 +520,7 @@ EOF
    {"name":"<script>console.warn('tor-xss-attname')</script>.svg","source":"xss.svg","type":"image/svg+xml"},
    {"name":"xss.html","source":"xss.html","type":"text/html"}]}
 EOF
-  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
     -F "result=@$tmp/results.json;filename=journey-xss-result.json;type=application/json" \
     -F "svg=@$tmp/xss.svg;filename=xss.svg;type=image/svg+xml" \
     -F "html=@$tmp/xss.html;filename=xss.html;type=text/html" \
@@ -513,14 +529,14 @@ EOF
     finish_run "$id"
     say "journey-xss#1 seeded ($id): payload fields + svg/html attachments"
   else
-    say "journey-xss#1 results upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+    say "journey-xss#1 results upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
   fi
   rm -rf "$tmp"
 fi
 if id=$(create_testrun "journey-xss#2" "Journey XSS compare counterpart"); then
   # Same stable_key shape (the compare view pairs the runs by case); a
   # passed twin so the compare panes have differing verdicts.
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
   cat > "$tmp/results.json" <<'EOF'
 {"uuid":"journey-xss-payload","name":"<img src=x onerror=console.warn('tor-xss-name')>",
  "fullName":"com.journey.xss.<script>console.warn('tor-xss-fullname')</script>.PayloadTest",
@@ -528,14 +544,14 @@ if id=$(create_testrun "journey-xss#2" "Journey XSS compare counterpart"); then
  "labels":[{"name":"suite","value":"<svg onload=console.warn('tor-xss-suite')>"}],
  "parameters":[],"attachments":[]}
 EOF
-  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
     -F "result=@$tmp/results.json;filename=journey-xss-result2.json;type=application/json" \
     "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
   if [ "$code" = 200 ]; then
     finish_run "$id"
     say "journey-xss#2 seeded ($id): the compare counterpart"
   else
-    say "journey-xss#2 results upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+    say "journey-xss#2 results upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
   fi
   rm -rf "$tmp"
 fi
@@ -550,14 +566,14 @@ if curl -sf "$BASE/api/v1/projects/$PROJECT/defects?limit=25&q=journey-new-defec
     | grep -q 'journey-new-defect'; then
   say "journey-new-defect already exists — skipping"
 else
-  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' -X POST \
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X POST \
     -H 'Content-Type: application/json' \
     -d '{"title":"journey-new-defect: the second group for the treeitem-name pin","category":"test","note":"journey-seeded; state new by construction"}' \
     "$BASE/api/v1/projects/$PROJECT/defects")
   if [ "$code" = 201 ] || [ "$code" = 200 ]; then
     say "journey-new-defect seeded: the registry's second group (#reg-g-new)"
   else
-    say "journey-new-defect seed FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)" >&2
+    say "journey-new-defect seed FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")" >&2
     exit 1
   fi
 fi

@@ -48,6 +48,21 @@ BASE="${DEMO_BASE:-http://127.0.0.1:8080}"
 DB="${DEMO_DB:-.demo/testorama.db}"
 PROJECT=demo
 
+# SCRATCH IS PRIVATE TO THE RUN (openspec fix-seed-scripts-private-tmp).
+# Every file this seed writes — the response capture an id is read from,
+# the id, the error-panel's request body, the screenshot upload's files —
+# lives under ONE directory made here and removed by its EXIT trap on
+# every exit path: a normal end, a failed command, an explicit exit and an
+# interrupt. THE FINDING (2026-12-08): those files had fixed machine-wide
+# names; two lanes seeding two servers at once read each other's ids, and
+# a lane addressed its own server with the other lane's testrun — the
+# likely cause of the visual cells' seed drift. THE LAW: one directory per
+# run, made with mktemp under ${TMPDIR:-$HOME/.tmp-ci}, removed on exit.
+SEED_PARENT="${TMPDIR:-$HOME/.tmp-ci}"
+mkdir -p "$SEED_PARENT"
+SEED_TMP=$(mktemp -d "$SEED_PARENT/demo-seed.XXXXXX")
+trap 'rm -rf "$SEED_TMP"' EXIT
+
 say() { echo "seed: $*"; }
 
 reset_mode=0
@@ -103,7 +118,7 @@ mk_results() {
 
 NOW=$(date +%s000)
 H3600=3600000; H2400=2400000; H1500=1500000; M10=600000; S50=50000; S20=20000
-post() { curl -s -o /tmp/seed-resp.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$@"; }
+post() { curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$@"; }
 
 # create_testrun <ref> <title> → echoes test run id; rc 0 if newly created
 create_testrun() {
@@ -112,8 +127,8 @@ create_testrun() {
   # create answers the raw test run view (not an envelope) — handle both
   python3 -c "
 import json
-d = json.load(open('/tmp/seed-resp.json'))
-print((d.get('data') or d)['id'])" > /tmp/seed-id
+d = json.load(open('$SEED_TMP/resp.json'))
+print((d.get('data') or d)['id'])" > "$SEED_TMP/id"
   [ "$code" = 201 ]
 }
 
@@ -123,7 +138,7 @@ seed_lane() { # <ref> <title> <start_ms> <finish?:explicit|live> <results...>
     say "$ref already exists — skipping"
     return
   fi
-  local lid; lid=$(cat /tmp/seed-id)
+  local lid; lid=$(cat "$SEED_TMP/id")
   post -d "$(mk_results "$start" "$@")" "$BASE/api/v1/projects/$PROJECT/testruns/$lid/results" >/dev/null
   if [ "$finish" = explicit ]; then
     post -d '{"finish_reason":"explicit"}' "$BASE/api/v1/projects/$PROJECT/testruns/$lid/finish" >/dev/null
@@ -167,7 +182,7 @@ PY
 
 attach_screenshot() { # <testrun-id> <result-name> <start_ms> <duration_ms> <message>
   local lid="$1" name="$2" start="$3" dur="$4" msg="$5"
-  local tmp; tmp=$(mktemp -d)
+  local tmp; tmp=$(mktemp -d "$SEED_TMP/shot.XXXXXX")
   gen_shot_png "$tmp/screenshot.png" 2>/dev/null
   local uuid; uuid="$(printf '%s-retry-%s' "$name" "$start" | cksum | cut -d' ' -f1)-shot"
   cat >"$tmp/result.json" <<EOF
@@ -180,15 +195,15 @@ EOF
   # irrelevant); the PNG's filename must match attachments[].source so the
   # content-addressed blob links back to the result.
   local code
-  code=$(curl -s -o /tmp/seed-resp.json -w '%{http_code}' \
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
     -F "result=@$tmp/result.json;filename=screenshot-retry-result.json;type=application/json" \
     -F "shot=@$tmp/screenshot.png;filename=screenshot.png;type=image/png" \
     "$BASE/api/v1/projects/$PROJECT/testruns/$lid/results")
   rm -rf "$tmp"
-  if [ "$code" = 200 ] && grep -q 'screenshot-retry-result.json' /tmp/seed-resp.json; then
+  if [ "$code" = 200 ] && grep -q 'screenshot-retry-result.json' "$SEED_TMP/resp.json"; then
     say "screenshot attached to $name (failed retry, real ~20KB PNG)"
   else
-    say "screenshot attach FAILED (status $code): $(head -c 200 /tmp/seed-resp.json)"
+    say "screenshot attach FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
   fi
 }
 
@@ -237,8 +252,8 @@ PROJECT=demo
 # statusDetails message + trace + step tree — exercises the per-result
 # pane's toned error panel and steps, which flat specs cannot show.
 if create_testrun "err-lane#1" "Error panel showcase"; then
-  ERR_ID=$(cat /tmp/seed-id)
-  cat >/tmp/err-lane.json <<EOF
+  ERR_ID=$(cat "$SEED_TMP/id")
+  cat >"$SEED_TMP/err-lane.json" <<EOF
 [{"uuid":"err-lane-stepcase-$NOW","name":"api/login/timeout",
   "fullName":"com.demo.api.LoginTimeoutTest.loginTimeout","status":"failed","stage":"finished",
   "start":$((NOW - S50 - 40000)),"stop":$((NOW - S50 - 10000)),
@@ -248,7 +263,7 @@ if create_testrun "err-lane#1" "Error panel showcase"; then
    {"name":"fill credentials","status":"passed","start":$((NOW - S50 - 38000)),"stop":$((NOW - S50 - 35000)),"parameters":[{"name":"user","value":"qa-bot"}],"attachments":[],"steps":[]},
    {"name":"submit and wait for dashboard","status":"failed","start":$((NOW - S50 - 35000)),"stop":$((NOW - S50 - 10000)),"parameters":[],"attachments":[],"steps":[]}]}]
 EOF
-  post -d "$(cat /tmp/err-lane.json)" "$BASE/api/v1/projects/$PROJECT/testruns/$ERR_ID/results" >/dev/null
+  post -d "$(cat "$SEED_TMP/err-lane.json")" "$BASE/api/v1/projects/$PROJECT/testruns/$ERR_ID/results" >/dev/null
   post -d '{"finish_reason":"explicit"}' "$BASE/api/v1/projects/$PROJECT/testruns/$ERR_ID/finish" >/dev/null
   say "err-lane#1 seeded (failed with message+trace+steps)"
 fi
@@ -279,7 +294,7 @@ for r in json.load(sys.stdin)['data']:
 if read -r M_OPEN _ <<<"$(milestone_state "Sprint 43")"; [ -z "$M_OPEN" ]; then
   code=$(post -d "{\"name\":\"Sprint 43\",\"kind\":\"milestone\",\"description\":\"the current iteration: runs land here while it is open\",\"startsAt\":$((NOW - 14 * 86400000)),\"endsAt\":$((NOW + 14 * 86400000))}" \
     "$BASE/api/v1/projects/$PROJECT/milestones")
-  M_OPEN=$(python3 -c "import json; print((json.load(open('/tmp/seed-resp.json')).get('data') or {})['id'])")
+  M_OPEN=$(python3 -c "import json; print((json.load(open('$SEED_TMP/resp.json')).get('data') or {})['id'])")
   say "milestone Sprint 43 seeded open (status $code)"
 fi
 # CONVERGE: an existing Release that never froze (a seed run interrupted
@@ -288,7 +303,7 @@ read -r M_REL MS_REL <<<"$(milestone_state "Release 1.3")" || true
 if [ -z "$M_REL" ]; then
   code=$(post -d "{\"name\":\"Release 1.3\",\"kind\":\"milestone\",\"description\":\"the frozen line: verdicts froze at release\",\"startsAt\":$((NOW - 40 * 86400000)),\"endsAt\":$((NOW - 5 * 86400000))}" \
     "$BASE/api/v1/projects/$PROJECT/milestones")
-  M_REL=$(python3 -c "import json; print((json.load(open('/tmp/seed-resp.json')).get('data') or {})['id'])")
+  M_REL=$(python3 -c "import json; print((json.load(open('$SEED_TMP/resp.json')).get('data') or {})['id'])")
   # open → released: the freeze transition (PATCH — the table's frozen
   # stamp); -f fails the seed loudly if the transition is refused
   curl -sf -o /dev/null -X PATCH -H 'Content-Type: application/json' \
