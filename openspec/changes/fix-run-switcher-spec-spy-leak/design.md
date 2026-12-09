@@ -23,7 +23,7 @@ MEASURED on the tip: 39 cells (the record's 26 was its tip's `c34e7f60`; the arc
 ```
   `mockRestore()`, the record's own call, releases the own accessor. A comment of one to three lines states the law (the implementer's words): the viewport getter is this cell's alone, and a stub that outlives it reaches every later cell's tabbable walk. No assertion moves or is edited.
 - **D2: the K5 cell's workaround goes WHOLE:** six lines (the five comment lines and the un-stub statement); nothing else in the cell moves. The brief's "four comment lines" is a miscount on this tip; the micro's H-1 read it right ("five comment lines and a `mockRestore()`": six lines).
-- **D3: the guard.** The popover-390 describe's own `afterEach` asserts `document.documentElement.clientWidth` is 0, with a message and a comment carrying the law. Two measurements ask for it: the mutant's kill is BY ORDER under the brief's pins (hazard 2), and a cell that times out holds its stub past the timeout, its `finally` running only when the body settles (hazard 3); the hook runs in both cases and reds with its own message. Its scope is the describe: no other cell of the file stubs the getter (two sites at the tip, the stub and the workaround). ADDED BY THIS SPEC, not the brief: struck by one word, and with it task 2.3 and the guard's legs of task 3.3.
+- **D3: the guard.** The popover-390 describe's own `afterEach` asserts `document.documentElement.clientWidth` is 0, with a message and a comment carrying the law. Two measurements ask for it: the mutant's kill is BY ORDER under the brief's pins (hazard 2), and a cell that times out holds its stub past the timeout, its `finally` running only when the body settles (hazard 3); the hook runs in both cases and reds with its own message. Its scope is the describe: no other cell of the file stubs the getter (two sites at the tip, the stub and the workaround). ADDED BY THIS SPEC, not the brief: RULED KEPT (this review, round 1).
 - **Rejected:** (i) a file-wide `afterEach(() => vi.restoreAllMocks())`, and the config's `restoreMocks: true`: both restore the file's top-level `console.error` spy after the first cell (measured for the first: `vi.isMockFunction(console.error)` false after the call), reach every spec's file-level spies, and the second edits a shared config: wider than the finding. (ii) A describe-level `afterEach` restoring a shared `let`: the green road's equal of D1; the lifetime then reads in two places. (iii) An edit to `isTabbable` or its painted test: the engine is right. (iv) Leaving the workaround: the leak stays for every cell that a different order puts between the popover-390 cells and K5.
 
 ## 3. Hazards, each closed
@@ -54,7 +54,7 @@ The risky mutant (M1) is logged and restored green (A9), the checksum read befor
 
 ## 6. Docs
 
-None falsified: the main specs, `DESIGN.md`, `PRODUCT.md`, `web/STYLEGUIDE.md` and the two archived changes name neither the workaround nor the stub's lifetime. The record's Q1 is closed by this change's commit (the ledger line, task 5.4).
+One doc rides: `docs-site/docs/developers/test-strategy.md` gains the law's L8 block and the three 'seven' counts read 'eight'. Nothing falsified: the main specs, `DESIGN.md`, `PRODUCT.md`, `web/STYLEGUIDE.md` and the two archived changes name neither the workaround nor the stub's lifetime. The record's Q1 is closed by this change's commit (the ledger line, task 5.4).
 
 ## 7. Review tiers
 
@@ -64,4 +64,4 @@ The spec's review at opus (round 1), its re-checks on sonnet (A6). The code revi
 
 - **The guard (D3):** beyond the brief's two pins; hazard 2's measurement asks for it.
 - **The brief's counts on this tip:** "four comment lines" reads five (six lines with the statement); "the later cells red" reads ONE cell (K5) under the mutant; "26 passed whole" reads 39 (the tip moved under the record).
-- **The delta-less change:** `openspec validate` refuses it by design; no delta exists to correct (the proposal's Capabilities). The master's exception, as for the micro's CIT-1.
+- **The delta, RULED:** the master's ruling (this review, round 1, confirmed): a delta IS owed — the ADDED requirement in `test-strategy` (FD1's text, this record), so the change validates and the law exists; the page carries it as L8.

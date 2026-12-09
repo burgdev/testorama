@@ -1,11 +1,11 @@
 ---
-description: How Testorama tests itself, from the tiers and what each may touch to the seven laws of a test, the load contract and the rig, the serial manifest, the wait helper, the race slots and the gates a lane runs, with the line each one prints.
+description: How Testorama tests itself, from the tiers and what each may touch to the eight laws of a test, the load contract and the rig, the serial manifest, the wait helper, the race slots and the gates a lane runs, with the line each one prints.
 ---
 
 # The test strategy
 
 This page is the law of Testorama's own tests: which gate runs what,
-what a test may touch, the seven rules a test is written by, and the
+what a test may touch, the eight rules a test is written by, and the
 lines to read when a gate is red. Every recipe named here exists in
 the `justfile`, and every file and line cited exists in the tree.
 Commands go through `just`; `just help` prints the grouped menu. The
@@ -72,7 +72,7 @@ test opens a connection or starts a process, or an integration test
 reads a fixed port) is a review finding naming the dependency and the
 kind it breaks.
 
-## The seven laws
+## The eight laws
 
 Each law is a requirement. Each carries the evidence that made it a
 law and a precedent already in the tree; a law is not added to this
@@ -253,6 +253,25 @@ NEW failure mode, which is why every Reason line carries the error the
 quarantine was placed for, and the sweep compares before it lifts.
 Precedent: `openspec/changes/quarantine-web-red-set` (244 tests, 44
 files, the reading at `197c6946`, 2026-11-29).
+
+### L8. A cell restores what it stubs
+
+A stub of a global dies with its cell: a viewport stub lives inside its
+cell, and a file's run leaves no stubbed global behind it. Where a
+cell's body cannot be trusted to restore (a red path, a timeout), the
+hook that owns the stub's scope asserts the stub is gone, so a leaked
+stub reds at its own cell in every cell order.
+
+Why: the popover-390 cells of `web/tests/reportV3RunSwitcher.spec.ts`
+stubbed `documentElement.clientWidth` to 390 and never restored it; the
+engine's `isTabbable` found nothing in jsdom under the stub, and the
+row-semantics cell carried an un-stub workaround to read the engine's
+own state.
+
+Precedent: the same describe holds its spy in `try`/`finally` and its
+own `afterEach` asserts the getter reads 0 after each cell, so the
+mutant that drops the restore reds in every cell order
+(fix-run-switcher-spec-spy-leak).
 
 ## The load contract
 

@@ -32,7 +32,8 @@ home: the daily micro, A13" (the ledger's 07:34 entry); the micro's spec HELD
 it (its H-1: test mechanics is not one of A13's classes); the ledger's beat
 of 21:13 opened THIS change ("test mechanics, its fix proven on Dec 8"). So:
 not a micro item by the micro's own reading, and not a fix round on an
-approved change: a change of its own, with no spec delta.
+approved change: a change of its own, with the test-strategy delta the master
+ruled (this review's round 1, confirmed).
 
 MEASURED FIRST, on the tip `fc337c23` (a clone; vitest 4.1.12, jsdom 27.4.0;
 the spec file's checksum `8956e8c3…` read before and after every run; design
@@ -71,8 +72,8 @@ measured and restored: this spec commits no web file.
   un-stub statement go (six lines on the tip; the brief's "four comment
   lines" is a miscount, read on the tip): their reason is gone, and the cell
   reads the engine's own state as every other cell does.
-- **The guard (D3; ADDED BY THIS SPEC, not in the brief: one word strikes
-  it).** The popover-390 describe's own `afterEach` asserts the getter reads
+- **The guard (D3; ADDED BY THIS SPEC, not in the brief: RULED
+  KEPT).** The popover-390 describe's own `afterEach` asserts the getter reads
   0: a stub that outlives its cell reds AT its own cell, in every order (the
   brief's two pins kill the mutant by order alone).
 - **The pins (design 4):** the K5 cell without its workaround, alone and in
@@ -81,8 +82,9 @@ measured and restored: this spec commits no web file.
   restore dropped (the two popover-390 cells red by the guard; K5 reds
   behind them).
 - **No product file, no component, no config, no token, no wire, no
-  migration, no document.** No spec delta: test mechanics state no behaviour
-  (A4). Not breaking.
+  migration.** The law rides as the test-strategy delta (the ADDED requirement
+  in this change's `specs/test-strategy/spec.md`) and the strategy page gains
+  its L8 block. Not breaking.
 
 ## Capabilities
 
@@ -92,13 +94,10 @@ measured and restored: this spec commits no web file.
 
 ### Modified Capabilities
 
-(None.) NO DELTA, by the brief's ruling: test mechanics. openspec 1.2.0
-refuses a change without one at `validate` ("Change must have at least one
-delta", strict and plain alike: read on this tree, on a directory holding a
-proposal and tasks alone): the master's exception at the landing and the
-archive, as the ledger's for the micro's CIT-1. No delta exists to correct
-either: nothing under `openspec/specs/` names this cell's workaround or the
-stub's lifetime (read at the tip).
+- **`test-strategy`** (the delta, ADDED requirement): 'A cell restores what
+  it stubs' — the master's ruling (2026-12-09, this review, confirmed): the law
+  the guard carries is capability content, not test internals; `openspec
+  validate --strict` passes on it.
 
 ## Impact
 
@@ -110,7 +109,8 @@ stub's lifetime (read at the tip).
   untouched (design 2).
 - **Pins and mutants (design 4):** three pins, one mutant, each by
   measurement.
-- **Docs:** none ride; none falsified (design 6).
+- **Docs:** the strategy page rides (design 6, as folded: the law's L8 block
+  and the three 'seven' counts); nothing else falsified.
 - **The order:** lands alone. No open change names the file (read over
   `openspec/changes/` minus the archive at the tip); an in-flight change not
   yet in the tree cannot be read from here.
