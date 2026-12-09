@@ -172,18 +172,18 @@ runs list, the block's overflow or fit read before every walk
 
 ## 7. Reviews and landing (the master)
 
-- [ ] 7.1 The reviews at design 9's tiers on one commit; one fix round
+- [x] 7.1 The reviews at design 9's tiers on one commit; one fix round
       answers both; the verdict text filed under the change.
-- [ ] 7.2 The block re-verified byte-exact against the main spec as the
+- [x] 7.2 The block re-verified byte-exact against the main spec as the
       landing finds it; landed
       after fix-filter-picker-empty-listbox (design 3.5), the block re-cut
       from its archive.
-- [ ] 7.3 The web gates at the landing, on the committed tree:
+- [x] 7.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`); the ratchet lists still empty. The web
       surface: the Test runs list's filter bar and its named card.
-- [ ] 7.4 The ledger lines (A12): the regression closed by this change's
+- [x] 7.4 The ledger lines (A12): the regression closed by this change's
       commit (the record: the sibling design's 5 (a) and (b)); design
       6's findings before the master.
-- [ ] 7.5 Archive the change.
+- [x] 7.5 Archive the change.
