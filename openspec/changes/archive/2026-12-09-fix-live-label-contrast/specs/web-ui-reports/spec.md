@@ -23,7 +23,7 @@ reduced-motion law; each word's size, weight and copy, the head's height, the ca
 box and the popover's row SHALL NOT change. The switcher's option row under the pointer or the
 keyboard cursor (`.rs-opt.active`, a control-hover fill composited over the panel) is outside
 these pairs: its word reads 3.91:1 in the dark theme before and after this change alike
-(6.52:1 in light after it), recorded in the design and routed as the R0-d class, a brand.css
+(6.52:1 in light after it, on the page's 8-bit composite), recorded in the design and routed as the R0-d class, a brand.css
 decision. The sub row's anatomy stays the design
 system's ("The report head carries the run id on its sub row at an unchanged
 height"): this requirement adds the words' ink, not their place.
