@@ -605,14 +605,78 @@ describe('the filter picker listbox shape (fix-group-by-picker-body-inset P3)', 
     }
   })
 
-  it('a search that matches nothing keeps its note inside a presentational list item', async () => {
+  // [fix-filter-picker-empty-listbox P1a] an empty search: a plain list, its note in a bare item
+  it('a search that matches nothing leaves a plain list with its note in a bare item, the search collapsed', async () => {
     const w = await mountFilter()
     const picker = await openPicker(w)
-    await picker.get('[data-testid="filter-picker-search"]').setValue('zzzz-no-such-field')
+    await picker.get('[data-testid="filter-picker-nav-status"]').trigger('click')
     await flushPromises()
+    const search = picker.get('[data-testid="filter-picker-search"]')
+    await search.setValue('zzzz-no-such-field')
+    await flushPromises()
+    const list = picker.get('#tfp-list').element as HTMLElement
+    expect(list.hasAttribute('role'), 'no listbox role without an option').toBe(false)
+    expect(list.getAttribute('aria-label')).toBe('Fields')
     const note = picker.get('#tfp-list .tfp-note').element
-    expect(note.closest('li')!.getAttribute('role')).toBe('presentation')
-    expect(picker.findAll('[role="option"]')).toHaveLength(0)
+    expect(note.closest('li')!.hasAttribute('role'), 'a bare item').toBe(false)
+    expect(picker.findAll('[role="option"], [aria-selected], [id^="tfp-row-"]')).toHaveLength(0)
+    expect(search.attributes('aria-expanded')).toBe('false')
+    expect(search.attributes('aria-controls')).toBe('tfp-list')
+    expect(document.getElementById('tfp-list')).toBe(list)
+    for (const nav of picker.findAll('.tfp-navrow')) expect(nav.attributes('aria-controls')).toBeUndefined()
+    for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) {
+      await search.trigger('keydown', { key })
+      await flushPromises()
+      expect(doc().find('[data-testid="filter-picker-search"]').exists(), key).toBe(true)
+      expect(doc().find('[data-testid="filter-value-commit"]').exists(), key).toBe(false)
+    }
+    await search.trigger('keydown', { key: 'PageDown' })
+    await flushPromises()
+    expect((search.element as HTMLInputElement).value).toBe('')
+    expect(picker.get('[data-testid="filter-picker-nav-saved"]').attributes('aria-current')).toBe('true')
+  })
+
+  // [fix-filter-picker-empty-listbox P1b] a group's list at rest: a listbox, the search expanded, the nav referencing it
+  it('a group\'s list at rest is the listbox, the search expanded, every nav row referencing it', async () => {
+    const w = await mountFilter()
+    const picker = await openPicker(w)
+    await picker.get('[data-testid="filter-picker-nav-status"]').trigger('click')
+    await flushPromises()
+    const list = picker.get('#tfp-list').element as HTMLElement
+    expect(list.getAttribute('role')).toBe('listbox')
+    expect(list.getAttribute('aria-label')).toBe('Fields')
+    expect(picker.get('[data-testid="filter-picker-search"]').attributes('aria-expanded')).toBe('true')
+    const navs = picker.findAll('.tfp-navrow')
+    expect(navs.length).toBeGreaterThan(1)
+    for (const nav of navs) {
+      expect(nav.attributes('aria-controls')).toBe('tfp-list')
+      expect(document.getElementById(nav.attributes('aria-controls')!)).toBe(list)
+    }
+  })
+
+  // [fix-filter-picker-empty-listbox P1c] the Saved pane owns no row of the walk
+  it('the Saved pane has no list: the search collapsed, no nav reference, the keys act on nothing, PageDown shows the listbox', async () => {
+    const w = await mountFilter()
+    const picker = await openPicker(w)
+    const search = picker.get('[data-testid="filter-picker-search"]')
+    ;(search.element as HTMLInputElement).focus()
+    expect(picker.find('[data-testid="filter-picker-saved"]').exists()).toBe(true)
+    expect(document.getElementById('tfp-list')).toBeNull()
+    expect(search.attributes('aria-expanded')).toBe('false')
+    expect(search.attributes('aria-controls')).toBe('tfp-list')
+    for (const nav of picker.findAll('.tfp-navrow')) expect(nav.attributes('aria-controls')).toBeUndefined()
+    for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) {
+      await search.trigger('keydown', { key })
+      await flushPromises()
+      expect(doc().find('[data-testid="filter-value-commit"]').exists(), key).toBe(false)
+      expect(document.activeElement, key).toBe(search.element)
+      expect(picker.find('[data-testid="filter-picker-saved"]').exists(), key).toBe(true)
+    }
+    await search.trigger('keydown', { key: 'PageDown' })
+    await flushPromises()
+    expect(picker.get('#tfp-list').attributes('role')).toBe('listbox')
+    expect(search.attributes('aria-expanded')).toBe('true')
+    expect(picker.findAll('[aria-selected="true"]')).toHaveLength(1)
   })
 
   it('Enter on the search with the cursor on a row opens that row\'s value step', async () => {

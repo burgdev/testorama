@@ -101,6 +101,10 @@ const sections = computed<{ group: PickerGroup; rows: Row[] }[]>(() => {
     group: g,
     rows: g.fields.map((f) => ({ group: g, field: f, id: `${g.key}:${f.key}` })),
   })
+  // the Saved pane renders no row: the search reads collapsed there and Enter and the
+  // arrows act on nothing (on the tip Enter opened an invisible row's value step and
+  // dropped focus to the body)
+  if (!searching && navKey.value === 'saved') return []
   if (!searching) {
     const g = groupsByKey.value[navKey.value] ?? props.groups[0]
     return g ? [build(g)] : []
@@ -278,7 +282,7 @@ onMounted(() => {
       class="tfp-search tor-ring-inset"
       type="text"
       role="combobox"
-      :aria-expanded="true"
+      :aria-expanded="flatRows.length > 0"
       aria-controls="tfp-list"
       aria-autocomplete="list"
       :placeholder="scopePrefix ? `Searching ${scopePrefix}…` : 'Search all fields…'"
@@ -303,7 +307,7 @@ onMounted(() => {
           type="button"
           :class="{ active: navKey === n.key, dim: search.trim() && n.count === 0 && navKey !== n.key }"
           :aria-current="navKey === n.key"
-          :aria-controls="'tfp-list'"
+          :aria-controls="flatRows.length ? 'tfp-list' : undefined"
           :data-testid="`filter-picker-nav-${n.key}`"
           @click="selectNav(n.key)"
         >
@@ -370,16 +374,24 @@ onMounted(() => {
         v-else
         id="tfp-list"
         class="tfp-list"
-        role="listbox"
+        :role="flatRows.length ? 'listbox' : undefined"
         aria-label="Fields"
       >
-        <!-- ONE LISTBOX WHOSE OPTIONS ARE THE ROW BUTTONS (openspec
+        <!-- A LISTBOX EXISTS WHILE IT OWNS AN OPTION (openspec
+             fix-filter-picker-empty-listbox): an empty search leaves a plain
+             list whose note sits in a BARE item (a presentational one reds
+             the engine's `list` rule). The search reads `aria-expanded`
+             exactly while the listbox exists and keeps `aria-controls` (the
+             run switcher's pair: the engine passes a closed combobox's
+             reference); a nav row's `aria-controls` is worn exactly then.
+             ONE LISTBOX WHOSE OPTIONS ARE THE ROW BUTTONS (openspec
              fix-group-by-picker-body-inset, design 3: the grouping
              picker's two laws, fix-group-by-picker-a11y): the `button`
              carries `role="option"`, its row id (the keyboard walk's
              scroll-into-view) and `aria-selected`; an option holds NO
-             focusable child; the `li` round it, a section head and the
-             no-match note take `role="presentation"`: a list item takes
+             focusable child; the `li` round it and a section head
+             take `role="presentation"` (the no-match note's item is bare):
+             a list item takes
              no role of its own (a `group` or `option` on an `li` reds
              axe's aria-required-children, aria-allowed-role and
              nested-interactive). The role brings the coarse-pointer
@@ -428,10 +440,7 @@ onMounted(() => {
             </button>
           </li>
         </template>
-        <li
-          v-if="!flatRows.length"
-          role="presentation"
-        >
+        <li v-if="!flatRows.length">
           <p class="tfp-note">
             No matching field.
           </p>

@@ -388,7 +388,14 @@ section for the living FLIP / expand / reveal demos.
   never `.tor-hit` (a later sibling's band eats the inset); the unified
   filter picker wears the grouping picker's three laws (its fills, its
   options as the row buttons, its floor)
-  (fix-group-by-picker-body-inset). Every
+  (fix-group-by-picker-body-inset). A SEARCH'S LISTBOX EXISTS WHILE IT
+  OWNS AN OPTION: the list wears its `listbox` role only with a row to
+  walk, an empty search leaves it a plain list whose note sits in a
+  bare item, the search reads `aria-expanded` true exactly while the
+  listbox exists (keeping `aria-controls` on the list's id: the run
+  switcher's pair), and a nav row's `aria-controls` is worn exactly
+  while the listbox exists (never a listbox without an option, never a
+  reference to nothing) (fix-filter-picker-empty-listbox). Every
   hover affordance has a tap and a keyboard equivalent.
 - Landmarks of one role carry distinct names (the shell's trail reads
   "Breadcrumb", the defect detail's location row "Defect location");

@@ -451,6 +451,12 @@ const NONE_NAME = 'No grouping One flat list, no groups'
 /** the four rules the pins gate; any OTHER rule's finding over the panel is
  *  reported in the record, never swallowed */
 const AXE_GATED = ['color-contrast', 'aria-allowed-role', 'nested-interactive', 'aria-required-children']
+/** the filter picker's cells gate SIX rules (fix-filter-picker-empty-listbox P2): the four above beside
+ *  `aria-valid-attr-value` and `list`; an INCOMPLETE node of the last three over its panel fails the cell
+ *  (an `aria-hidden` note or a childless listbox lands there). The group-by picker's cells keep the four. */
+const AXE_GATED_FILTER = [...AXE_GATED, 'aria-valid-attr-value', 'list']
+const AXE_STRICT_INCOMPLETE = ['aria-required-children', 'aria-valid-attr-value', 'list']
+const gatedFor = (panel: string): string[] => (panel === FPANEL ? AXE_GATED_FILTER : AXE_GATED)
 const AXE_IMPACTS = ['minor', 'moderate', 'serious', 'critical']
 
 /** a cell's own context: the theme through the app's own key (the Allure
@@ -529,12 +535,17 @@ async function scanPanel(page: Page, theme: CellTheme, cell: string, panel: stri
   )
   const impacts = new Set<string>()
   for (const m of meta) if (ran.has(m.id) && m.impact) impacts.add(m.impact)
-  const gated = results.violations.filter((v) => AXE_GATED.includes(v.id)).map(line)
-  const other = results.violations.filter((v) => !AXE_GATED.includes(v.id)).map(line)
+  const rules = gatedFor(panel)
+  const gated = results.violations.filter((v) => rules.includes(v.id)).map(line)
+  const other = results.violations.filter((v) => !rules.includes(v.id)).map(line)
   const unverified: string[] = []
   let measuredOk = 0
-  for (const v of results.incomplete.filter((x) => AXE_GATED.includes(x.id))) {
+  for (const v of results.incomplete.filter((x) => rules.includes(x.id))) {
     for (const n of v.nodes) {
+      if (panel === FPANEL && AXE_STRICT_INCOMPLETE.includes(v.id)) {
+        gated.push(`incomplete ${v.id} (axe could not decide: "${n.any?.[0]?.message ?? n.none?.[0]?.message ?? ''}") on ${n.target.join(' ')}`)
+        continue
+      }
       const d = n.any?.[0]?.data as { contrastRatio?: number | string; expectedContrastRatio?: number | string } | undefined
       const ratio = Number(d?.contrastRatio)
       // axe names the need with its unit ("4.5:1": color-contrast's own data)
@@ -562,7 +573,7 @@ async function expectPanelClean(page: Page, theme: CellTheme, cell: string, pane
   for (const l of scan.gated.filter((g) => logOnly.some((id) => g.includes(` ${id} `)))) console.log(`axe(logged, not gated) ${cell}: ${l}`)
   scan.gated = scan.gated.filter((g) => !logOnly.some((id) => g.includes(` ${id} `)))
   expect.soft(scan.impacts, `${cell}: the scan covers every impact level (no impact filtered)`).toEqual(expect.arrayContaining(AXE_IMPACTS))
-  expect.soft(scan.gated, `${cell}: [P2] color-contrast and [P3] aria-allowed-role, nested-interactive, aria-required-children read zero over the panel`).toEqual([])
+  expect.soft(scan.gated, `${cell}: [P2] color-contrast and [P3] aria-allowed-role, nested-interactive, aria-required-children (the filter picker's: also aria-valid-attr-value, list) read zero over the panel`).toEqual([])
 }
 
 type ColourRead = { sel: string; token: string; bg?: string }
@@ -1111,6 +1122,20 @@ for (const [width, touch, theme] of [[390, true, 'dark'], [390, true, 'light'], 
       const FP = (testid: string, part = '') => testidSel(testid, part)
       // AT OPEN: the Saved pane (a saved filter exists)
       await expect(page.getByTestId('filter-picker-saved').locator('.tfp-row').first(), `${tier}: the Saved pane lists the saved filter`).toBeVisible()
+      // THE SAVED PANE OWNS NO ROW OF THE WALK (fix-filter-picker-empty-listbox P1c)
+      const savedDom = await page.evaluate(() => {
+        const s = document.querySelector('[data-testid="filter-picker-search"]')!
+        return {
+          list: document.getElementById('tfp-list') !== null,
+          expanded: s.getAttribute('aria-expanded'),
+          controls: s.getAttribute('aria-controls'),
+          navRefs: document.querySelectorAll('[data-testid="filter-picker"] .tfp-navrow[aria-controls]').length,
+        }
+      })
+      expect.soft(savedDom.list, `${tier}: [P1c] the Saved pane has no #tfp-list`).toBe(false)
+      expect.soft(savedDom.expanded, `${tier}: [P1c] the search reads collapsed`).toBe('false')
+      expect.soft(savedDom.controls, `${tier}: [P1c] the search keeps its reference`).toBe('tfp-list')
+      expect.soft(savedDom.navRefs, `${tier}: [P1c] no nav row's reference`).toBe(0)
       await expectPanelClean(page, theme, `${tier}: at open (the Saved pane)`, FPANEL)
       await fpFloors(page, touch, `${tier}: the Saved pane`)
       if (theme === 'dark' || !touch) {
@@ -1177,14 +1202,51 @@ for (const [width, touch, theme] of [[390, true, 'dark'], [390, true, 'light'], 
         expect.soft(await dimmed.locator('.tfp-navcount').evaluate((el) => getComputedStyle(el).opacity), `${tier}: [P4] the dimmed count at rest is opaque`).toBe('1')
         await expectPanelClean(page, theme, `${tier}: the dimmed nav rows at rest`, FPANEL)
 
-        // A SEARCH THAT MATCHES NOTHING: the note's list item is presentational
-        await page.getByTestId('filter-picker-search').fill('zzzz-no-such-field')
+        // A SEARCH THAT MATCHES NOTHING (fix-filter-picker-empty-listbox P1a/P2): a plain list, its note in a
+        // bare item, the search collapsed, the keys acting on nothing, the note's look
+        const search = page.getByTestId('filter-picker-search')
+        await search.fill('zzzz-no-such-field')
         await expect(page.locator('#tfp-list .tfp-note'), `${tier}: the no-match note`).toHaveText('No matching field.')
-        expect.soft(await page.locator('#tfp-list .tfp-note').evaluate((n) => n.parentElement?.getAttribute('role')), `${tier}: [P4] the note's list item is presentational`).toBe('presentation')
-        // the filter picker has NO pinned row (the group-by picker's none row): a search that matches
-        // nothing leaves `#tfp-list` a listbox with no option, axe's aria-required-children (critical).
-        // Pre-existing structure, not one of the three fixes: LOGGED, never gated, returned to the master
-        await expectPanelClean(page, theme, `${tier}: a search that matches nothing`, FPANEL, ['aria-required-children'])
+        const dom = await page.evaluate(() => {
+          const list = document.getElementById('tfp-list')!
+          const s = document.querySelector('[data-testid="filter-picker-search"]')!
+          return {
+            listRole: list.getAttribute('role'),
+            itemRole: list.querySelector('.tfp-note')!.closest('li')!.getAttribute('role'),
+            hidden: list.querySelector('.tfp-note')!.closest('[aria-hidden]') !== null,
+            options: document.querySelectorAll('[data-testid="filter-picker"] [role="option"], [data-testid="filter-picker"] [aria-selected], [data-testid="filter-picker"] [id^="tfp-row-"]').length,
+            expanded: s.getAttribute('aria-expanded'),
+            controls: s.getAttribute('aria-controls'),
+            navRefs: document.querySelectorAll('[data-testid="filter-picker"] .tfp-navrow[aria-controls]').length,
+          }
+        })
+        expect.soft(dom.listRole, `${tier}: [P1a] the empty list wears no role`).toBeNull()
+        expect.soft(dom.itemRole, `${tier}: [P1a] the note's list item is bare`).toBeNull()
+        expect.soft(dom.hidden, `${tier}: [P1a] the note is not aria-hidden (axe skips a hidden node: no incomplete to read)`).toBe(false)
+        expect.soft(dom.options, `${tier}: [P1a] no option, aria-selected or row id`).toBe(0)
+        expect.soft(dom.expanded, `${tier}: [P1a] the search reads collapsed`).toBe('false')
+        expect.soft(dom.controls, `${tier}: [P1a] the search keeps its reference`).toBe('tfp-list')
+        expect.soft(dom.navRefs, `${tier}: [P1a] no nav row's reference`).toBe(0)
+        for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) {
+          await page.keyboard.press(key)
+          await expect(search, `${tier}: [P1a] ${key}: the search stays mounted and focused`).toBeFocused()
+          await expect(page.getByTestId('filter-value-commit'), `${tier}: [P1a] ${key}: no value step`).toHaveCount(0)
+        }
+        const look = await page.locator('#tfp-list .tfp-note').evaluate((n) => {
+          const probe = document.createElement('span')
+          probe.style.color = 'var(--color-text-muted)'
+          n.appendChild(probe)
+          const token = getComputedStyle(probe).color
+          probe.remove()
+          const cs = getComputedStyle(n)
+          const li = n.closest('li') as HTMLElement
+          return { color: cs.color, token, size: cs.fontSize, padL: cs.paddingLeft, padR: cs.paddingRight, oneLine: n.scrollHeight === n.clientHeight && n.scrollWidth === n.clientWidth && li.scrollWidth === li.clientWidth }
+        })
+        expect.soft(look.color, `${tier}: [P1a] the note reads the muted token`).toBe(look.token)
+        expect.soft(look.size, `${tier}: [P1a] the note is 13 px`).toBe('13px')
+        expect.soft([look.padL, look.padR], `${tier}: [P1a] the note's 8 px inset`).toEqual(['8px', '8px'])
+        expect.soft(look.oneLine, `${tier}: [P1a] the note sits on one line (scroll box equals client box)`).toBe(true)
+        await expectPanelClean(page, theme, `${tier}: a search that matches nothing`, FPANEL)
       }
       expect(failures, `${tier}: zero failed fetches`).toEqual([])
     } finally {
