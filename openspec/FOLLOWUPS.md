@@ -23289,3 +23289,41 @@ files; no overlap): ed4febf2. THE COMMITTED-TREE CHECK started 17:34 on
 869ec2ec (port 8695). The reviewer archived; the implementer parked until
 the landing. RUNNING (three: the pickers' and the journey reds'
 implementations, the race's spec). IN FLIGHT (four).
+
+## Beat (18:11): the box's disk AT THE INGEST CAP (a 507 on the cursor's check); the journey reds IMPLEMENTED; four lanes opened incl. two opus re-confirmations
+
+THE FINDING OF THE BEAT: THE CURSOR's COMMITTED-TREE CHECK (869ec2ec, DONE
+17:59): every gate green (48 spec files, the token lint, the vocabulary,
+the zones, validate, lint) and the journeys 218 passed, FIVE failed: the
+four known reds AND THE CHANGE's OWN NEW JOURNEY, pin 1 at 1440: NOT a
+test-logic failure: its world-making POST of a result answered 507. THE
+CAUSE, traced to the code: the ingest service's DISK-CAP GUARD
+(internal/ingest/service.go: "disk full, 507, never silent drop";
+TESTORAMA_DISK_CAP, default 0.90) fires when the storage disk's used
+ratio reaches the cap: /home READS 90.00 PERCENT USED (1.224 TB of
+1.441 TB). SO EVERY SERVER ON THIS BOX, THE DEMO INCLUDED, REFUSES
+INGESTS INTERMITTENTLY until space is freed. Not the disk being full
+(137 GB free; inodes 17 percent): the cap is a ratio and the box sits on
+it. THE SCRATCH ROOT: 6,873 top-level entries after days of lanes (clones,
+binaries of 94 MB each, evidence): a survey started in the background
+(a foreground one timed out); the cleanup follows it, landed and archived
+lanes first, running lanes untouched. THE 17:27 WAKE never reached this
+conversation (the MCP has no list command to verify it): ITS PROGRAM
+OPENED IN THIS BEAT: OPUS the spec re-confirmation (the cursor's, the
+pickers' and the journey reds' specs, one lane) and the UI
+re-confirmation (the Tab trap's, the named card's and the cursor's, one
+lane, port 8941); sonnet's code re-confirmation (the named card and the
+cursor) waits for a slot. THE JOURNEY REDS IMPLEMENTED (GLM-5.4; its
+clone's 354a3982, eight commits over f397c90e): both product fixes (the
+popover's phone tier its own rule: 358.8px, 92.0vw at 390, 326 at 1440;
+the bar's four actions 44 by 44 at coarse), the four cells re-pinned (J2
+and J3 red on the tip at their legs, green on the fix; J1 and J4 green
+throughout), the inverted unit pin corrected, the quarantine lifted (1 to
+0), the visual row; seven mutants red at their lines (m1 green by
+design); the gates 0 (the two journey files 8 passed; the unit slice and
+the LAW specs 133 passed; vue-tsc, the token lint, the quarantine, the
+vocabulary, lint once); the web lint's 103 problems the tip's own; Z5
+untouched (the fold text returned for the master's pathspec). OPENED:
+its CODE REVIEW (GLM-5.4) and UI REVIEW (flash; port 8940; the R1 shot
+with tokens). RUNNING (six: at the cap). IN FLIGHT (four: the cursor
+landed pending its close, two in review, one in spec).
