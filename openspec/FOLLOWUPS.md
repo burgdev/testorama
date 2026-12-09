@@ -23442,3 +23442,39 @@ editing overlay overlaps the Sort row with a token on the bar
 (documented). THE RACE's SPEC REVIEW reopened on flash (PRE-REVIEW).
 RUNNING (three: the journey reds' and the pickers' code reviews, the
 race's spec review). IN FLIGHT (four).
+
+## The race's spec APPROVED-WITH-FOLDS (flash, PRE-REVIEW); its re-check and implementation opened; the daily micro's spec opened (18:34)
+
+SPEC REVIEW round 1 of fix-saved-deep-link-annotation-race (flash,
+PRE-REVIEW; `spec-review-fix-saved-deep-link-annotation-race.round1-prereview-flash.md`,
+109 lines): APPROVED-WITH-FOLDS, no logic defect. THE RULINGS: CLAUSE B
+KEPT (traced on the code: clause A alone closes the mount and race
+doors, but a dead annotation beside a same-text sibling still gets that
+sibling's id WRITTEN after the list lands: the finding harm, the wrong
+filter's PUT, would survive; B is the kept annotations as the annotated
+ids that still live: without it pins 3 and 4 and two scenarios are
+unreddable); the failed-fetch change SOUND (the tip's catch set an empty
+list; the fix keeps what it holds and self-heals on the save flows);
+the eleven pins killable (the journey's forced-order guard fails
+inconclusive, never a false pass); the zones hold (TorFilter.vue free;
+the pickers' delta touches another block); the delta clean: the main
+block's 23 lines byte-identical, 66 added (the dispatch's 17 and 67
+wrong; the tasks right). THREE FOLDS (verbatim-trivial, the design
+alone) LANDED at a00204bf: pin 4's list answers after the mount (so its
+mutant can red); the retired mutant number named; pin 11's figure (32
+natural loads and four traces). OBSERVATIONS: the pin 6 fixture the
+implementer's mechanics; two annotated ids on one coordinate reduce to
+the first (pre-existing: a hand-built URL needed; noted, not absorbed).
+OPENED on the fallback: the RE-CHECK (GLM-5.4) and the IMPLEMENTATION
+(GLM-5.4 for the sonnet tier, PRE-REVIEW; clone `~/.tmp-ci/sdr-impl`;
+port 8944; told: nothing under bare /tmp). The spec's author archived.
+THE DAILY MICRO (A13): `fix-micro-2026-12-09` OPENED as a spec-as-list
+(GLM-5.4): every comment, doc, citation and config fix the ledger queued
+today and still open, each with its file, its line, its exact fix, its
+class and its gate; no logic, no assertion, no UI copy (the Defects
+placeholder's status==open vocabulary named for its own change).
+RUNNING (six: at the cap: the journey reds' and the pickers' code
+reviews, the pickers' UI review, the race's re-check and implementation,
+the micro's spec). IN FLIGHT (four: at the cap). THE PICKERS' UI REVIEW
+reopened on flash after its opus lane errored on the weekly limit (its
+rig reused).
