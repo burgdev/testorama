@@ -24989,3 +24989,70 @@ fallback: the RE-CHECK (GLM-5.4) and THE IMPLEMENTATION (GLM-5.4 for the
 sonnet tier, PRE-REVIEW; clone `~/.tmp-ci/rrn-impl`; port 8956).
 RUNNING (three: the L21 scanner's implementation, these two). IN FLIGHT
 (two).
+
+## The L21 scanner IMPLEMENTED (GLM-5.4): THE GATE READS FOUR, NOT ZERO; the master rules the four stepped by their own change first; the scanner's review opened (00:40)
+
+THE IMPLEMENTATION of fix-l21-scanner-class-fills (GLM-5.4, the routine
+tier, test code; its clone's f908d22e, TWELVE commits over a12b8147; six
+files: scan.ts 585 lines added, the fixtures spec 291, statusContrast
+189, the STYLEGUIDE, audit.md, the tasks; untouched: laws.ts, the law
+spec, every component, the known lists, the sheets). UNITS IN ORDER:
+U1 the class reader through a binding reader; U2 the conditional test
+per comma part; U4 the sections read (a component's style section
+alone) and the rule dated at its selector's first character; U3 the
+step-up line in G5's shape with its id test; U5 the readers wherever a
+selector stands. THE PINS, RED THEN GREEN (the numbered logs): P1 and
+P2 two red of 51 to 51; P3 one of 52 to 52; P4 and P5 two of 54 to 55
+of 55; P6 the line 6 for the rule at 10 to green; P7 four of 112 to
+112; the live and quiet words' tests green before and after (108, the
+values unmoved); the growth check passed both ends. THE SCAN's COUNTS
+(447 files): the baseline 0, U1 alone 18, U1 and U2 20, U4 24, the
+FINAL TREE 4 (L22 0, no waiver, every line true); the step-up line
+removed on the final tree: 24 = TWENTY STEP-UP EXEMPT (the nine
+hand-fixed and the sites change's eleven) and the 4. THE MUTANTS: the
+fixtures 20 of 22 single-line mutants red (two survivors by
+construction, each subsumed by the second guard its sentence names;
+the combined mutants dropping both guards red the hover-only and
+attribute-state fixtures); the tree 15 of 15 red naming the file. THE
+GATES: validate, the vocabulary, the quarantine, the layout, the skill
+links, the design zones, the token lint all 0; the unit slice 0 (167);
+the zone's eslint 0; vue-tsc 0; typos 0; dev lint once 0; THE LAW SPECS
+BY FILE 1: the L21 ratchet naming TorMarkdownEditor.vue. THE FINDING,
+RETURNED AND NEVER SIDE-FIXED: THE GATE READS FOUR: TorMarkdownEditor's
+root carries a bound dragging class (dragover sets it; dragleave and
+drop clear it) whose rule fills the root with the accent background;
+four muted words sit on that fill (the preview-empty word, the bytes,
+the hint, the note): true by the law's letter; a drag-over is hover's
+sibling, and the law's transient list names hover, focus and the active
+press alone; muted on that composite 6.24 dark and 4.98 light (AA holds;
+the law the tier's). THE MASTER's RULING: drag-over is hover's sibling
+and hover was RULED INTO the law: the four words are stepped, by a
+change of their own (`fix-markdown-editor-drag-fill-words`: four
+step-ups in the G5 shape) that LANDS FIRST; the scanner after it,
+reading zero (the forced order again). WHY THE SPEC's MEASURE MISSED
+IT: the landed reader was fed the whole component and cut comments with
+one regex: the template's accept attribute (image and more) opened a
+"comment" closing at the style's first terminator, erasing 11 of that
+file's 30 rules; tree-wide 88 OF 5,688 STYLE RULES IN THREE FILES were
+invisible to L21 and L22 (TorMarkdownEditor 11 of 30; AttachmentChip 53
+of 53 and LoginView 24 of 24: their style inside an unclosed brace),
+plus 8,937 bogus blocks from templates and scripts; read in sections,
+the other two files read 0. THE LANE's EIGHT DECISIONS where the spec
+was silent, to the review (the sections read; the waiver read at the
+rule's line and the one above: the landed off-by-one; OWN_COLOR's
+lookahead hole closed and pinned, in G1 too; a comparison's literal; G5
+mechanics: a descendant combinator only, a contender's ancestor
+compounds read together, an id selector not a hash, placements marked
+same-element or ancestor; U4 before U3; the fixtures reading the tree
+for the termination pin and P4's three files; decision 8: THE MASTER's
+BRIEF named a "dangling descendant" mutant WRONGLY (the design's
+near-shapes stand)). CARRIED: seven stale "scanner cannot see" comments
+under web/src (the sites change's six and the run switcher's) and
+design 10's two items (the micro's); design 8's sibling ruleHas count
+(the master's fold at the landing). OPEN TASKS: 6.1, 6.7 (the
+finding), 6.2, 7.x (the master's). OPENED: the scanner's CODE REVIEW
+(GLM-5.4) and THE EDITOR's SPEC (GLM-5.4; port 8957). The implementer
+parked until its change lands. RUNNING (four: the registry row's
+re-check and implementation, these two). IN FLIGHT (three: the scanner
+in review, the registry row in implementation, the editor's four in
+spec).
