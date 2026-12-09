@@ -24615,3 +24615,46 @@ rounds at the fallback tiers; the implementation runs. The re-checker
 archived. THE SPY LEAK's CHECK: its journeys running (the seeds and the
 identity green). RUNNING (two: the L21 sites' implementation, the quick
 rail's implementation). IN FLIGHT (four: at the cap).
+
+## Beat (23:02): LANDED AND ARCHIVED fix-run-switcher-spec-spy-leak (4b132744, ticks df079afd, archive 0a7565fa), the thirty-fifth change; the quick rail implemented, its review opened; the registry row's spec opened
+
+THE SPY LEAK's CHECK on 4b132744, DONE 22:53: EVERY GATE GREEN (301
+journeys passed, none failed; the styleguide cells; 48 spec files; the
+token lint, the vocabulary, the zones, validate, lint all 0); THE DOCS
+BUILD green by hand (the law in the site's bundle and search index). The
+master's ticks (df079afd). THE ARCHIVE simulated, then real (0a7565fa):
+ONE spec (test-strategy): ONE REQUIREMENT ADDED (a cell restores what it
+stubs), NO WORD LOST, 20 lines gained; 32 specs valid. THE DEMO REBUILT
+BY HAND: 200 on 0.0.0.0:8670, serving the dist's bundle (index-
+BZtlkxS8.js); the shared .modules.yaml intact; the tree clean. The
+implementer archived. WHAT THIS CHANGE LEFT: the run switcher spec file
+leaves no stubbed global behind; its guard makes the kill order-proof;
+the law stands in the test-strategy spec and on the strategy page as
+L8. THE QUICK RAIL IMPLEMENTED (GLM-5.4, the routine tier; its clone's
+73c0a6b1, four commits over 5eb53104; three files: the spec file +72
+and -3, the strategy page +14 and -1, the tasks; RegistryLane.vue
+untouched by blob and sha): THE CELL's NEW READS over a local cssRules
+reader, per strip: exactly one base rule (overflow-x auto, no snap);
+the snap rule under the coarse-pointer media alone (x proximity); the
+items' align rule under the same media; NO slice left in the cell (the
+file's six other windows are the sweep's); the file whole 34 passed.
+THE MUTANTS by the lane's hand, each red at its message naming the media
+(M2 the media back to the pair; M3 the declaration deleted; M4 moved
+into the base rule; M5 overflow-x deleted; M6 the items align deleted),
+the chip row's twins red too, M1a and M1b GREEN with the law unmoved
+(THE OLD PIN REPLAYED: green at 839, red at 1377: the defect's own
+demonstration), M7 green by ruling. THE GATES: the cell red on the tip
+(1 failed, 33 passed, at :403); the unit slice by file 0; vue-tsc 0;
+the zone lint 0; THE WEB LINT WHOLE 0 ERRORS (the micro's fix); lint
+once 0; validate, the vocabulary, typos at 2, the layout, the skill
+links, the token lint, the quarantine all 0. RETURNED: the proposal's
+"comment of eight lines" is seven (a doc count: to the review); the
+reader strips the style tags too (its decision); task 5.1 ticked with
+its note (dev check's legs by hand). ITS CODE REVIEW opened (GLM-5.4,
+the routine tier). A14: THE FREED SLOT to the next in the ledger's
+order: `fix-registry-row-name-mismatch` (GLM-5.4; port 8954: a registry
+row's accessible name against its content). THE BOARD: the demo 200;
+the disk alarm off; the tree clean. RUNNING (three: the L21 sites'
+implementation, the quick rail's review, this spec). IN FLIGHT (four:
+at the cap: the L21 scanner waiting, the sites in implementation, the
+quick rail in review, the registry row in spec).
