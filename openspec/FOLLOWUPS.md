@@ -20774,3 +20774,67 @@ misspelling. THE NIT: the unit test titles drop the \"px 0\" from the
 translate: cosmetic. THE REVIEWER ARCHIVED. OWED for the switcher fix: its
 UI review at opus (RUNNING). RUNNING (two): that review; the picker body
 inset's implementation (sonnet).
+
+## The run switcher fix GREEN at both tiers and LANDED at 3ba676a6; three pre-existing problems on the same panel queued as the next change (03:54 by the clock, 2026-12-09)
+
+THE UI REVIEW of `fix-run-switcher-popover-390` (opus, its own clone at
+9a63afbe, hand-built, port 8908 with a clean seed and the live testrun
+kept live, the theme checked in every shot; the base 4e3f7395 not built:
+the change adds one attribute and one rule, so every other reading is
+pre-existing; `_work/briefs/ui-review-fix-run-switcher-popover-390.opus.md`;
+shots under `~/.tmp-ci/rsp-uitmp/shots/`): APPROVED. THE PANEL: at 1440
+[650, 1050] with no shift and the page width 1440 in every frame; at 390
+touch [8, 382] (shifted 86 px) with the page width 390 in every frame
+including the first 300 ms; at 360 touch [8, 352] (shifted 56); NO
+FLICKER (the first visible frame already at [8, 382] or [8, 352]); THE
+SCROLL with the panel open: the live report does not scroll at 390x844
+(its content fits): run at 390x520: the report's pane scrolled 38 px, the
+panel stayed at [8, 382] and the tab bar kept its rest box ([0, 791, 390,
+53] before and during); close and reopen (the panel unmounts and reopens
+at the same place); the compare Base and Current selectors at 390 both
+[8, 382] and at 1440 [934, 1334] and [896, 1296] with no shift (they use
+the same switcher: they gain the shift on the phone too: a note for the
+record); a report without the shell's nav: [8, 382], [8, 352], [148, 548].
+THE ACTIVE ROW's LIVE WORD: 4.62 dark by axe's composite (4.69 by the
+screenshot pixel) and 6.52 light, the colour unchanged; its dot unchanged;
+the plain row's word 8.32 and 6.76 unmoved; the head's 8.28 and 7.45 and
+the card's 7.91 and 8.21 unmoved. The glance: the panel the same at every
+size, its rows whole (on the phone gutter to gutter: it no longer sits
+under its trigger, as expected); axe with the switcher open: the live word
+no longer flagged. THREE PRE-EXISTING PROBLEMS, ALL ON THE SAME PANEL,
+PASSED TO THE LEDGER (not fix-first: the change did not touch them): U1
+(P1): ON THE SAME ACTIVE ROW in dark the TIME text (\"6m ago\", `.rs-when`)
+reads 3.67, under 4.5: THE ROW IS STILL NOT FULLY AA IN DARK: the
+record's one-rule fix (the secondary text token): 4.57 dark and 6.37
+light; U2 (P2): axe flags the popover itself: it carries the listbox role
+but contains the filter field, the inner list and the scope button: the
+role belongs on the inner list; U3 (P2): axe flags the active option: its
+accessible name leaves out text the row shows. TWO NOTES: the compare
+selectors gain the shift on the phone (above); THE IMPLEMENTER's JOURNEY
+scrolls on freshly created, empty testruns, so its scroll step may scroll
+nothing (the reviewer's own scroll at 390x520 is the proof of record):
+for the follow-up to strengthen or queue. THE REVIEWER ARCHIVED. LANDED:
+`3ba676a6` \"Fix the run switcher at phone width: the panel stays in the
+viewport and its active row's live word reads\": SIX files (`RunSwitcher.vue`,
+the journey helpers, the new `run-switcher-popover-390.e2e.ts`, the unit
+pin, the contrast gate, the tasks: 281 insertions, 28 deletions) by
+strict pathspec from the TRUE base 4e3f7395 (read in the worktree: the
+branch's one file since, NO overlap; the lane's ledger commit and its
+committed modules symlink excluded); the pre-commit gates: valid strict,
+the vocabulary 0, typos OK, the token lint 0, vue-tsc 0, THE UNIT PIN 22
+of 22, THE CONTRAST GATE 64 of 64, the zones 455; the word-level check of
+the three blocks as at the spec's landing (the live-word carve-out's
+words and the popover law's host list: the intended spans); the task
+ticks 4.3, 6.7, 7.1, 7.2 and 7.4 (7.3 and 7.5 at the check and the
+archive). THE COMMITTED-TREE CHECK RUNNING since 03:53 (`landing-check.sh
+rsp 3ba676a6 8691`: the new journey part of the gate); the one-shot wake
+`landing-rsp-check` at 04:46 EUROPE/ZURICH. THE IMPLEMENTER ARCHIVED (its
+change landed). THE MASTER's RULING: the three findings are a NEW CHANGE,
+not a fix round on an approved one: OPENED the spec lane
+`fix-run-switcher-row-semantics` (GLM-5.4, for opus): U1 the time text
+(P1: one rule, a contrast pin per theme), U2 the listbox role on the
+inner list, U3 the active option's name equal to its content, and the
+journey's scroll step ruled. TWENTY-ONE changes landed in the wave
+(twenty archived). RUNNING (two): that spec lane; the picker body inset's
+implementation (sonnet); (the master's check). IN FLIGHT (three: one
+landed at its check, one in implementation, one in spec).
