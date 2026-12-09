@@ -22303,3 +22303,35 @@ lands focus on the panel; its options all tab stops); the probe evidence.
 THE REVIEW: OPUS round 1 (`spec-review-fix-listbox-hosts-kind.round1-opus.md`).
 The spec lane PARKED until its spec is approved (a fix round returns to
 it). RUNNING (three: two specs, the opus review). IN FLIGHT (three).
+
+## The listbox hosts' spec APPROVED-WITH-FOLDS (opus), the folds landed (f5e8baf5); round 2 on one missed line; the implementation opened at sonnet (13:08)
+
+SPEC REVIEW round 1 (opus;
+`spec-review-fix-listbox-hosts-kind.round1-opus.md`, 158 lines):
+APPROVED-WITH-FOLDS. THE SIX RISKS RULED: (1) the two axe rules that stay
+red are not this change's (the gate itself narrowed: F2); (2) "Milestones"
+approved; (3) the listbox kind kept with no host (the engine's own pins
+cover it: a ledger line, not a change); (4) the UI tier: a did-it-render
+pair is enough (no style keys on either role), and THE CODE REVIEW AT
+SONNET (two components are product code: F3); (5) the milestone picker's
+keyboard model (its open lands focus on the panel; every option a tab
+stop): QUEUED as one change, `fix-milestone-picker-keyboard-model` (P2);
+(6) the probe evidence approved. THE CHECKS: both MODIFIED blocks pure
+additions; every pin killable; the zones Z1 to Z7 one owner each; the
+design under 400; valid strict. FOUR FINDINGS, all FOLDED at f5e8baf5
+(eight exact-anchor edits, each hit once, grep-verified; the design 329
+lines): F1 (P1) the law's scenario holds AT MOST ONE listbox, named and
+owning every shown option (the attach picker holds none at open); F2
+(P2) the gate reads ZERO violations apart from the two reported rules;
+F3 the code review by sonnet; F4 the attach block names the case view's
+confirm strip. THE MASTER's VERIFICATION FOUND ONE LINE THE APPENDIX
+MISSED, named as a new item: the PROPOSAL's pins bullet still describes
+the pre-fold gate and an unscoped "exactly one listbox": OPUS ROUND 2
+opened on it alone (`…round2-opus.md`; the design and the tasks, which
+the implementer follows, already carry the folded gate). THE SPEC LANE
+archived (its spec approved). THE IMPLEMENTATION OPENED at sonnet
+(product code; clone `~/.tmp-ci/lhk-impl`; port 8922): both hosts to
+the dialog kind, the milestone options' listbox named and its items
+presentational, the law's sentence and its doc row, the pins and their
+mutants. RUNNING (four: two specs, opus round 2, the sonnet
+implementation). IN FLIGHT (three: one in implementation).
