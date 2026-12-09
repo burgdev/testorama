@@ -1276,3 +1276,49 @@ describe('the live words (fix-live-label-contrast): the accent text pair on each
     expect(offenders, offenders.join('\n')).toEqual([])
   })
 })
+
+// fix-run-switcher-row-semantics (U1): the active row's three quiet words
+// read the secondary text tier on the hover fill over the panel's overlay.
+// A sibling list through the same measurer: the live-word laws above keep
+// their own count and the accent-token law.
+const ACTIVE_ROW_QUIET_WORDS: readonly LiveWordSite[] = [
+  { word: 'the active row\'s time text', rule: '.rs-when', winners: ['.rs-opt.active .rs-when'] },
+  { word: 'the active row\'s compare base mark', rule: '.rs-mark-base', winners: ['.rs-opt.active .rs-mark-base'] },
+  { word: 'the active row\'s hidden mark', rule: '.rs-mark-hidden', winners: ['.rs-opt.active .rs-mark-hidden'] },
+].map((s) => ({
+  ...s,
+  file: 'src/components/report/RunSwitcher.vue',
+  surfaceRule: '.tor-pop',
+  surfaceIn: 'src/components/ui/TorPopover.vue',
+  fill: 'control-hover' as const,
+}))
+
+describe('the active row\'s quiet words (fix-run-switcher-row-semantics, U1)', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const site of ACTIVE_ROW_QUIET_WORDS) {
+      it(`U1: ${theme}: ${site.word} on the hover fill over the overlay >= 4.5:1`, () => {
+        const p = measureLiveWord(site, theme)
+        expect(p.ratio, `${p.label}: ${p.note}`).not.toBeNull()
+        expect(p.ratio!, `${p.label}: ${p.note} measures ${p.ratio!.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT)
+      })
+    }
+  }
+
+  it('U1: the pairs read dark about 4.56 and light about 6.37 (the secondary tier, on the gate\'s unrounded composite)', () => {
+    for (const site of ACTIVE_ROW_QUIET_WORDS) {
+      const dark = measureLiveWord(site, 'dark')
+      const light = measureLiveWord(site, 'light')
+      expect(dark.ratio, dark.note).not.toBeNull()
+      expect(dark.ratio!, dark.note).toBeCloseTo(4.56, 1)
+      expect(light.ratio!, light.note).toBeCloseTo(6.37, 1)
+    }
+  })
+
+  it('U1 (source law): each active-row selector names --color-text-secondary; the base rules keep the muted token', () => {
+    const css = styleOf('src/components/report/RunSwitcher.vue')
+    for (const site of ACTIVE_ROW_QUIET_WORDS) {
+      expect(ruleDecl(css, site.winners![0]!, 'color'), `${site.winners![0]} names the secondary token`).toBe('var(--color-text-secondary)')
+      expect(ruleDecl(css, site.rule, 'color'), `${site.rule} keeps the muted token`).toBe('var(--color-text-muted)')
+    }
+  })
+})

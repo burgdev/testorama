@@ -73,6 +73,7 @@ const { routes } = await import('@/router/routes')
 await import('@/views/TestRunsView.vue')
 await import('@/views/ReportExternalView.vue')
 const RunSwitcher = (await import('@/components/report/RunSwitcher.vue')).default
+const { relTime } = await import('@/lib/format')
 const { default: View } = await import('@/views/TestRunReportView.vue')
 
 const PROJECT = 'demo'
@@ -259,7 +260,7 @@ describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
     // the trigger: the CURRENT run's title, collapsed, labeled for SRs
     const trigger = w.find('[data-testid="run-switcher"]')
     expect(trigger.attributes('aria-expanded')).toBe('false')
-    expect(trigger.attributes('aria-haspopup')).toBe('listbox')
+    expect(trigger.attributes('aria-haspopup')).toBe('dialog')
     expect(trigger.text()).toContain('L4 suite')
     expect(trigger.attributes('aria-label')).toContain('Switch to another test run')
     // opening the report fetches no run list (the popover is on-demand)
@@ -629,6 +630,127 @@ describe('fix-run-switcher-popover-390 — the switcher’s panel is shifted int
     await rafTick()
     expect(wrapperOf(card).style.translate).toBe(want)
     expect(card.style.translate, 'the card carries none of its own').toBe('')
+    w.unmount()
+  })
+})
+
+// ── fix-run-switcher-row-semantics (U2, U3): the panel is a dialog
+// holding ONE listbox; the options are named by their rows.
+describe('fix-run-switcher-row-semantics — the panel is a dialog, the list the one listbox', () => {
+  it('U2: the panel reads role=dialog with its name, the trigger aria-haspopup=dialog, ONE listbox under the panel (named, the filter\'s aria-controls)', async () => {
+    const w = await mountSwitcher()
+    const panel = document.querySelector<HTMLElement>('.tor-pop')!
+    expect(panel.getAttribute('role')).toBe('dialog')
+    expect(panel.getAttribute('aria-label')).toBe('Test runs of this project')
+    expect(w.find('[data-testid="run-switcher"]').attributes('aria-haspopup')).toBe('dialog')
+    const lists = panel.querySelectorAll('[role="listbox"]')
+    expect(lists).toHaveLength(1)
+    expect(lists[0]!.getAttribute('aria-label')).toBe('Test runs of this project')
+    expect(lists[0]!.id).toBe(bodyFind('[data-testid="run-switcher-filter"]')!.attributes('aria-controls'))
+    w.unmount()
+  })
+
+  it('U2 (K5): a Tab on the focused trigger is intercepted and lands on the quick filter', async () => {
+    // the popover-390 cells above stub documentElement.clientWidth to 390
+    // and that spy outlives them: with a non-zero clientWidth the engine's
+    // isTabbable demands a layout rect, and jsdom lays nothing out, so the
+    // panel would read as holding no tabbable and take the focus itself.
+    // This cell reads the engine's own state: the getter unstubbed
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockRestore()
+    const w = await mountSwitcher()
+    const trigger = w.find('[data-testid="run-switcher"]').element as HTMLElement
+    trigger.focus()
+    const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    trigger.dispatchEvent(ev)
+    await flushPromises()
+    expect(ev.defaultPrevented, 'the engine intercepts the Tab').toBe(true)
+    expect(document.activeElement).toBe(bodyFind('[data-testid="run-switcher-filter"]')!.element)
+    w.unmount()
+  })
+
+  // U3 (design 4, pin 5): the row's PARTS, the picker's `parts` law one
+  // flex level deeper. The option's two row spans hold the words as flex
+  // items, and a flex item is the unit Chromium's name space-joins (the
+  // adjacent inline spans it would glue never share one). jsdom computes
+  // no accessible name (design 4's hazard 4): the unit reads the parts'
+  // order and the naming attributes; Chromium's join is the journey's.
+  /** every element child of each row (the row's flex items), in DOM order */
+  const rowItems = (o: HTMLElement): HTMLElement[] => [...o.children].flatMap((row) => [...row.children] as HTMLElement[])
+  /** their texts, trimmed; the counters stand as ONE part (an img named by
+   *  its own summary, read as that element at `countersAt`: never its figures) */
+  const COUNTERS = '<the counters img>'
+  const rowParts = (o: HTMLElement): string[] => rowItems(o).map((el) => (el.getAttribute('role') === 'img' ? COUNTERS : (el.textContent ?? '').trim()))
+  /** the counters at `at`: an img named by its own summary (the whole
+   *  counts sentence, never its figures) */
+  const countersAt = (o: HTMLElement, at: number) => {
+    const el = rowItems(o)[at]
+    expect(el?.getAttribute('role'), `${o.dataset.testid}: part ${at} is the counters img`).toBe('img')
+    expect(el?.getAttribute('aria-label') ?? '', `${o.dataset.testid}: the counters carry their summary`).toMatch(/^Run totals: \d+ total(, \d+ \w+)*$/)
+  }
+  /** the label chips as the row prints them; for these fixtures the
+   *  component's rank order (branch, then env.*) is the alphabetical one */
+  const chipsOf = (properties: Record<string, string> | undefined): string[] =>
+    Object.entries(properties ?? {})
+      .filter(([, v]) => v !== '')
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}:${v}`)
+  const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+  const expectNoNamingAttribute = (opts: HTMLElement[]) => {
+    expect(opts.length, 'the options render').toBeGreaterThan(0)
+    for (const o of opts) {
+      expect(o.hasAttribute('aria-label'), `${o.dataset.testid}: an option is named by its content alone (no aria-label)`).toBe(false)
+      expect(o.hasAttribute('aria-labelledby'), `${o.dataset.testid}: no aria-labelledby`).toBe(false)
+    }
+  }
+
+  it('U3: no option carries aria-label or aria-labelledby; every row\'s parts read in the row\'s order (the status, the title, the time, the counters, the chips, the this-run mark)', async () => {
+    const w = await mountSwitcher()
+    const opts = options()
+    expect(opts.map((o) => o.dataset.testid)).toEqual([`run-switcher-opt-${TESTRUN}`, 'run-switcher-opt-r-prev', 'run-switcher-opt-r-old'])
+    expectNoNamingAttribute(opts)
+    // the expectation from the rows the mock served (the current row
+    // merges its detail's properties: the component's own law)
+    const expected = (r: (typeof REF_RUNS)[number], properties: Record<string, string> | undefined): string[] => [
+      r.verdict!,
+      r.title!,
+      relTime(r.startedAt || r.createdAt),
+      COUNTERS,
+      ...chipsOf(properties),
+      ...(r.id === TESTRUN ? ['this run'] : []),
+    ]
+    // R_OLD's wire properties (the fixture builder's own optional map)
+    const rOldProperties = (R_OLD as TestRunItem & { properties?: Record<string, string> }).properties
+    const served = [
+      [REF_RUNS[0]!, run.properties],
+      [REF_RUNS[1]!, undefined],
+      [REF_RUNS[2]!, rOldProperties],
+    ] as const
+    for (const [i, o] of opts.entries()) {
+      const [r, properties] = served[i]!
+      expect(rowParts(o), `${o.dataset.testid}: the row's parts in the row's order`).toEqual(expected(r, properties))
+      countersAt(o, 3)
+    }
+    w.unmount()
+  })
+
+  it('U3: a live row (the active one), a hidden row and the compare base mark: no naming attribute, every part in the row\'s order', async () => {
+    const started = Date.now() - 5_000
+    const live = listRun({ id: TESTRUN, title: 'L4 suite', externalRef: REF, verdict: 'failed', lifecycle: 'live', createdAt: started, startedAt: started, counters: run.counters })
+    const hidden = listRun({ id: 'r-hid', title: 'Hidden CI #7', externalRef: REF, verdict: 'passed', createdAt: now - 7_200_000, startedAt: now - 7_200_000, hidden: { hidden: true, hiddenBy: 'alice' } })
+    const base = listRun({ id: 'r-base', title: 'Nightly #140', externalRef: REF, verdict: 'failed', createdAt: now - 86_400_000, startedAt: now - 86_400_000, properties: { branch: 'main' } })
+    apiMock.mockReset()
+    apiMock.mockResolvedValue({ data: [live, hidden, base], page: { total: 3 }, links: { next: '' } })
+    const w = await mountSwitcher({ hint: { id: 'r-base', resolved: 'default', policy: 'branch' } })
+    const opts = options()
+    expect(opts.map((o) => o.dataset.testid)).toEqual([`run-switcher-opt-${TESTRUN}`, 'run-switcher-opt-r-hid', 'run-switcher-opt-r-base'])
+    expectNoNamingAttribute(opts)
+    expect(opts[0]!.getAttribute('aria-selected'), 'the live current row is the active option').toBe('true')
+    // the current row merges its detail's properties (mountSwitcher passes
+    // the finished detail; the list row's lifecycle wins: the live word)
+    expect(rowParts(opts[0]!), 'the live active row').toEqual(['failed', 'live', 'L4 suite', relTime(started), COUNTERS, ...chipsOf(run.properties), 'this run'])
+    expect(rowParts(opts[1]!), 'the hidden row').toEqual(['passed', 'Hidden CI #7', relTime(now - 7_200_000), COUNTERS, 'hidden'])
+    expect(rowParts(opts[2]!), 'the hinted base row').toEqual(['failed', 'Nightly #140', relTime(now - 86_400_000), COUNTERS, 'branch:main', 'compare base · branch'])
+    for (const o of opts) countersAt(o, o === opts[0] ? 4 : 3)
     w.unmount()
   })
 })

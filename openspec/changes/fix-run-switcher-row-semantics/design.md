@@ -267,7 +267,9 @@ the expected name is built from the row's OWN parts (the picker's
 `parts().join(' ')`), never hand-typed. (6) A journey-created testrun is
 live at its creation (the server's own tests pin `lifecycle` live), so the
 active row carries the live word; a row with a label chip needs a run
-carrying a property (the demo seed's do): each cell states it.
+carrying a property (`seed-journey.sh`'s history testruns carry one; the
+demo seed's carry none, so the journey creates its chip testrun by the
+`environment.properties` wire): each cell states it.
 (7) THE SCAN's HOME: `scanPanel` is local to `ds-runs-narrow.e2e.ts`,
 which the picker body inset's lane (in implementation) owns and is
 itself changing ("`scanPanel` taking its panel"): this change neither

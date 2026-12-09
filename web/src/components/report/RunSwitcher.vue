@@ -27,6 +27,14 @@
  * the 3-dot menu's law), Home/End jump, Enter picks, Escape closes and
  * returns focus to the trigger. Options are li[role=option] with real
  * ids so the active descendant is always addressable.
+ *
+ * THE PANEL'S KIND (fix-run-switcher-row-semantics): TorPopover mounts
+ * `kind="dialog"` because the panel holds the quick filter, the list and
+ * the footer, and a `listbox` panel may hold options alone (axe's
+ * aria-required-children); the `listbox` role sits on the inner list under
+ * its own name, and an option is named by its row (its content: no
+ * aria-label, WCAG 2.5.3). By the engine's keyboard contract a Tab from
+ * the trigger of the open panel enters it, landing on the quick filter.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -349,7 +357,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   <span class="rs">
     <TorPopover
       v-model:open="open"
-      kind="listbox"
+      kind="dialog"
       :label="role === 'base' ? 'Compare base candidates' : 'Test runs of this project'"
       placement="bottom-start"
       :width="400"
@@ -479,7 +487,6 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
             class="rs-opt"
             :class="{ active: i === active, current: r.id === current }"
             :data-testid="`run-switcher-opt-${r.id}`"
-            :aria-label="`${runTitle(r)}, ${r.verdict || r.lifecycle}`"
             @click="pick(r)"
             @mousemove="active = i"
           >
@@ -782,6 +789,19 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
 .rs-mark-hidden {
   color: var(--color-text-muted);
   border: 1px dashed var(--color-border-default);
+}
+/* fix-run-switcher-row-semantics: the active row's quiet words (the time
+ * text and the two muted marks) read the SECONDARY text tier: the
+ * muted-on-fill law applied at a site L21's scanner cannot see (the row's
+ * fill arrives through a :class binding, beyond its template arm). On the
+ * hover fill over the panel's overlay the muted tier reads 3.67:1 in the
+ * dark theme and 4.74:1 in the light; the secondary tier reads 4.56:1 dark
+ * and 6.37:1 light (the contrast gate's measures). The higher specificity
+ * wins whatever the order */
+.rs-opt.active .rs-when,
+.rs-opt.active .rs-mark-base,
+.rs-opt.active .rs-mark-hidden {
+  color: var(--color-text-secondary);
 }
 
 .rs-state {
