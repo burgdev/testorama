@@ -128,7 +128,7 @@ THE ORDER: Z2 waits for `fix-named-card-keyboard-walk` to land
 
 ## 7. Z5: docs (`web/STYLEGUIDE.md`)
 
-- [ ] 7.1 "A11y floors": the enumerated sites of the 44-wide rule gain
+- [x] 7.1 "A11y floors": the enumerated sites of the 44-wide rule gain
       "the filter bar's add, save, expand and syntax-help actions"; R1's
       recorded outcome beside them. ORACLE: `bash scripts/token-lint.sh`
       green; the sentence true to Z2's rule.
@@ -156,7 +156,7 @@ THE ORDER: Z2 waits for `fix-named-card-keyboard-walk` to land
       F-scope), and the web
       surfaces named for the landing's gates (the dashboards manage page,
       the Defects registry, the Test runs list).
-- [ ] 8.5 The committed-tree check (the master): the whole journey once,
+- [x] 8.5 The committed-tree check (the master): the whole journey once,
       208 run, 0 failed, the four cells green, the quarantine count one
       lower; the spec blocks archived (design-system: one added, one
       modified).
