@@ -22013,3 +22013,48 @@ already bind it) plus one pin red on the tree as reviewed and green with
 the two lines; the eighteen verbatim patches NOT its own (the master's
 folds at the landing, A8); no side-fix. RUNNING (one, GLM-5.4: the fix
 round). IN FLIGHT (one, in its fix round).
+
+## The clipped card's FIX ROUND 1 landed in its clone: C1 closed by the reviewer's own patch; round 2 opened; the eighteen folds prepared (11:34 by the clock, 2026-12-09)
+
+THE FIX ROUND of `fix-run-view-filter-card-clipped` (the same lane, A7):
+THE COMMIT `eab84ee6` on `rfc-impl` over bb35c48f: two files, 28 lines
+added. THE TWO BINDINGS (TorFilter.vue, the panels slot of the filter
+host): the inline class bound by the prop beside the static class on the
+save panel's root (the save popover) and on the named card's root, as the
+two picker panels already bind it; the fixed file's checksum is the
+reviewer's, BYTE FOR BYTE their patch; with the class bound the inline
+rule (which follows the save and named rules) gives both panels the
+tip's inline surface, and on a page surface the binding resolves false,
+the engine's card untouched. THE PIN (torFilter.spec.ts, the describe of
+the card on the popover engine, a new cell beside the standing inline
+cell, unedited): mounts as the expand dialog's nested bar does and reads
+each panel's class, its flow under the root and the absence of a layer:
+RED on the tree as reviewed (`r1-c1-pin-red.log`, exit 1, one failed of
+two, both panels named by the soft reads); GREEN with the two lines
+(`r1-c1-pin-green.log`, exit 0; the file whole 57 passed). EACH BINDING
+PINNED ALONE: the save form's binding dropped (`r1-c1-mut-binding-save.log`)
+and the named card's (`r1-c1-mut-binding-named.log`), each red, each
+restored identical. THE KIN (`r1-c1-kin.log`): exit 0, six files, 106
+passed; designSystemLaw (`r1-c1-law.log`): exit 0, 100 passed, one
+skipped. The vocabulary exit 0; eslint on the two files 0 findings;
+vue-tsc through the compile slot exit 0; no lint re-run (a template-only
+fix: the landing's check runs it); no server, no build. The tree clean at
+eab84ee6; 8913 free. SEEN, NOT TOUCHED: two identical inline style blocks
+(pre-existing, in step). OPENED: THE CODE REVIEW's ROUND 2 (GLM-5.4,
+PRE-REVIEW; a fresh context) on the fix commit alone (28 lines): the diff
+exactly the fix, byte for byte the round-1 patch; the pin and its kin by
+file; the LAW specs; three mutants (each binding alone, the named card's
+assertion alone); the bindings false on a page surface and true in the
+dialog; the folds re-read after the fix. THE MASTER's PREPARATION: THE
+EIGHTEEN FOLDS written as exact-anchor edits (a new helper,
+`~/.tmp-ci/master/fold.py`, with the edits `rfc-folds.py`: anchors
+matched over whitespace-joined words, each required to hit once, a
+word-level diff per edit): all eighteen hit once on the lane's tip, the
+lost words only the intended spans; the record's line numbers for the
+component two short after the fix (two template lines above the style
+block), so code files carry explicit anchors; VT5's design block reaches
+399 lines (A4's 400 kept). The landing's base read in the worktree:
+af820f87; no landing since it touched anything but the ledger; the
+pathspec of NINE files (the component, the STYLEGUIDE, TorPopover.md,
+S6b.json, designSystemLaw.spec.ts, the journey, the two unit files, the
+tasks). RUNNING (one: round 2, GLM-5.4). IN FLIGHT (one, in review).
