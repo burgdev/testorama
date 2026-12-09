@@ -2071,6 +2071,12 @@ SHALL keep the contract and SHALL NOT raise the merged-listener warning.
 A hover preview (a popover that is open but not pinned) SHALL keep the
 preview focus law: it takes and gives no focus.
 
+A popover's `kind` names what its panel is. A `listbox` kind SHALL be
+mounted only by a panel that IS the listbox, its options and nothing
+else; a panel that holds a field, a list or any control SHALL mount
+`dialog` and carry the `listbox` role on its inner list, under its own
+name.
+
 #### Scenario: Escape closes and returns focus
 
 - **WHEN** a pinned popover's panel holds focus and Escape is pressed
@@ -2126,6 +2132,23 @@ preview focus law: it takes and gives no focus.
   props (the Milestones row menu's ArrowUp and ArrowDown)
 - **THEN** the contract holds for that popover and the development
   build's merged-listener warning stays silent
+
+#### Scenario: A panel that holds more than its options mounts dialog
+
+- **WHEN** a host's popover panel holds anything but a listbox's options
+  (a search or filter field, notes, alerts, a list of its own, a confirm
+  strip) and its panel and trigger are read after open, with axe scanning
+  the panel at every impact level
+
+- **THEN** the panel's role is `dialog` under its `label`, the trigger's
+  `aria-haspopup` reads `dialog`, the panel holds at most one `listbox`
+  and, when its options are shown, that listbox carries its own name and
+  owns every option with no element between them but presentational
+  wrappers (a list item takes no role of its own), and
+  `aria-required-children`, `aria-required-parent` and
+  `aria-allowed-role` read zero; with the `listbox` kind mounted on that
+  panel the role and the attribute read `listbox` and the scan reads
+  `aria-required-children` critical on the panel
 
 ### Requirement: Law L38, one popover engine
 
@@ -2570,4 +2593,43 @@ single-run verdict pie's status axis, a level that is not the verdict) renders a
 #### Scenario: The forms that label no verdict level
 - **WHEN** a run trend, a quality stack, a metric line, the single-run verdict pie's horizontal bars or a board grouped by a non-verdict level alone render
 - **THEN** no axis label, band word, leaf label, legend entry or table cell gains a mark
+
+### Requirement: The milestone picker's panel is a dialog over its list
+
+The milestone picker's panel SHALL be a dialog over its list
+(`MilestoneCombobox.vue`: the run page's report head in its compact
+form, and the unassigned runs lane): the popover engine's `dialog` kind,
+a panel whose role is `dialog`, named "Milestone", holding the filter
+field ("Filter milestones or create one"), the loading, error and empty
+notes, the list and the action error line. The list SHALL be one listbox
+named "Milestones" whose options ARE the row buttons (each carrying its
+`aria-selected`), reached through list items that take no role of their
+own (presentational). The trigger's `aria-haspopup` SHALL read `dialog`,
+and by the keyboard contract a Tab from the trigger of the open panel
+SHALL enter the panel's first tabbable control, the filter field.
+Measured before this change on the report head at 1440 and at 390 in both
+themes: the panel wore the listbox role over the field and the notes,
+the list carried no role, the options reached it through plain list
+items, axe read `aria-required-children` critical on the panel and
+`aria-required-parent` critical on every option, and a Tab from the
+trigger left the trigger and closed the panel.
+
+#### Scenario: The milestone picker's panel under the scan and the Tab
+
+- **WHEN** the milestone picker opens on the run page's report head at
+  390 with touch in each theme, its panel and trigger are read by role
+  and attribute, a Tab is pressed on the trigger while the panel is
+  open, and axe scans the panel at every impact level
+
+- **THEN** the panel's role is `dialog` under its name, the trigger's
+  `aria-haspopup` is `dialog`, exactly one listbox sits under the panel
+  and it is every option's own (each option's nearest listbox), no
+  element under the panel reads as a list item, the Tab lands on the
+  filter field with the panel still open, and `aria-required-children`,
+  `aria-required-parent` and `aria-allowed-role` read zero; with the
+  `listbox` kind mounted again the scan reads `aria-required-children`
+  critical on the panel and `aria-required-parent` critical on every
+  option and the Tab leaves the trigger; with the list's role alone the
+  scan reads `aria-required-children` critical on the list and
+  `listitem` serious on every row's wrapper
 
