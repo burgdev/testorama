@@ -22274,3 +22274,32 @@ no layer); C-1: the fallback's 390 tap read rows unclipped, not contained
 (UI-2's overrun): RE-READ that cell when UI-2 lands; SEEN IN PASSING, not
 measured: the nested bar's placeholder cut to "+ Ad" at 1440 (polish).
 RUNNING (three: the specs). IN FLIGHT (three, in spec).
+
+## The listbox hosts' SPEC landed (d88514e5) with a corrected premise; opus round 1 opened (13:03)
+
+THE SPEC of `fix-listbox-hosts-kind` (GLM-5.4; its clone's 4e020ff8, ONE
+commit over the head: five new files; the design 328 lines; both MODIFIED
+blocks pure additions against the main spec) LANDED by pathspec:
+d88514e5; valid strict; the vocabulary 0; typos at the recorded count.
+A CORRECTION TO THE MASTER's BRIEF, recorded by the lane in design 0: both
+hosts ALREADY mount the listbox kind, on panels that are NOT listboxes
+(MilestoneCombobox since 112227c3, ResultDefectLinks since 81d494f2): the
+violation the ruling named; THE CHANGE RUNS THEM TO THE DIALOG KIND (the
+switcher's own direction), roles the inner lists (the milestone options'
+listbox named "Milestones", its items presentational) and lands the
+keyboard contract's sentence with one host-agnostic scenario. MEASURED
+(journey-seeded scratch server, Chromium 159, axe 4.14.1; 1440 and 390,
+both themes, identical): as is, both panels critical on
+aria-required-children (the milestone host also aria-required-parent x3),
+and Tab from the open trigger leaves and closes the panel; after, axe zero
+on the three structural rules and Tab lands on the filter field and the
+combobox field with the panel open. SIX RISKS PUT TO THE REVIEW: two axe
+rules that stay red (nested-interactive on the attach option; dark
+contrast on the highlighted rows) excluded from the gates as found on the
+way; the list's name; the listbox kind left with zero hosts (the engine
+keeps it); the UI review tier (the master's standing ruling: opus, as for
+every UI change); two pre-existing oddities (the milestone picker's open
+lands focus on the panel; its options all tab stops); the probe evidence.
+THE REVIEW: OPUS round 1 (`spec-review-fix-listbox-hosts-kind.round1-opus.md`).
+The spec lane PARKED until its spec is approved (a fix round returns to
+it). RUNNING (three: two specs, the opus review). IN FLIGHT (three).
