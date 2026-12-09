@@ -22109,3 +22109,36 @@ NOT YET: the check's result, the tasks' master ticks (6.2, section 7),
 the real archive, the demo rebuild, the implementer's archive. RUNNING
 (one: the pair, flash). IN FLIGHT (one, landed in the worktree, under
 its committed-tree check).
+
+## The clipped card's PIXEL PAIR seen; its check past the build, the cells and the journeys (12:05 by the clock, 2026-12-09)
+
+THE PIXEL PAIR (hard rule 8; a flash lane, PRE-REVIEW;
+`_work/briefs/ui-pair-fix-run-view-filter-card-clipped.prereview-flash.md`;
+its own clone at 0249e63c, the web and the binary built by hand, a clean
+seed, the private port 8916, its server stopped by its recorded pid):
+SEEN. The registry's expand dialog (the nested block bar, inline and
+embedded): after a block was added, the SAVE action and a named token
+opened the SAVE FORM and the NAMED CARD at 1440 by 900 in both themes;
+THE COMPUTED SURFACE of all three panels alike per theme (position
+static; light: the overlay background, a 1 px border, the 8 px radius,
+the 12 px padding; dark: the dark overlay background and its border, the
+same radius and padding); IN FLOW, not floating: every panel's offset
+chain climbs through the bar's root into the dialog's body wrapper, no
+engine layer, and the dialog's footer sits strictly below the panel
+(pushed down, never covered). THE MASTER LOOKED at two shots
+(`~/.tmp-ci/rfcpix-shots/light-save-form.png` and `dark-named-card.png`):
+both panels carry the bordered, rounded surface inside the dialog with
+the footer below. The lane archived; 8916 free. ITS NOTE: the query
+builder's save form wants strict RSQL (the first save with a single
+equals answered 400): the grammar's own law, not a finding. THE
+COMMITTED-TREE CHECK on 0249e63c (started 11:49): the web build 0,
+vue-tsc 0, the Go build 0, the plugin build 0; the seeds 0; the served
+bundle IDENTICAL to the dist's (index-CdwTF3F3.js) at both servings; THE
+CELLS (keyViews, styleguide) 0; THE JOURNEYS 193 PASSED, 4 failed: the
+four KNOWN pre-existing reds and no other (audit-cells: the switcher's
+content-sized menu at 390, the new-dashboard popover's 90vw at 390, the
+coarse-pointer floor on the defects surface; ds-runs-grid: the grouped
+runs grid's header counts); 39 of the 48 spec files green when this was
+written; the rest, the static gates and the lint to be read at the beat.
+RUNNING (none). IN FLIGHT (one, landed in the worktree, under its
+committed-tree check).
