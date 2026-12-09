@@ -20954,3 +20954,76 @@ wording is RE-APPLIED on the ticked copy then. THE REVIEWER ARCHIVED.
 OWED for the picker change: its UI review at opus (RUNNING). RUNNING
 (three): that review; the switcher row semantics spec lane (GLM); (the
 master's check of the switcher fix).
+
+## The picker body inset fix GREEN at both tiers and LANDED at 847b1a53; the run switcher fix ARCHIVED at c81573a6; a two-day-old stale server swept (04:17 by the clock, 2026-12-09)
+
+THE PICKER CHANGE's UI REVIEW (opus, its own build at 39473ccc on 8909,
+both themes at 1440, 390 touch and 360 touch;
+`_work/briefs/ui-review-fix-group-by-picker-body-inset.opus.md`; shots
+`~/.tmp-ci/tgbui-shots/`): APPROVED. THE BODY fills the card's padding box
+(card 480, 374, 344; body 478, 372, 342; gaps 1 and 1 on all four sides;
+list 318, 212, 182); the No grouping note 122 whole at 1440, 92 at 390, 62
+at 360; THE FLUSH INPUT RULED AGAIN: 1 px inside the card's border on the
+left, right and top, its 6 px corner inside the card's 8 px one: one
+surface, the tqc-pop and hkp-pop look: no inset fold; nothing else in the
+card moved (the gallery keeps its 8 px inset); F7 (the name 76 px whole at
+390 and 360); THE GALLERY AND NAV ROWS 44 at touch and 32 at 1440 with 0
+sweep misses and 0 overlaps (a real tap 1 px inside a row's bottom edge
+picks that nav group or applies that gallery row); THE FILTER PICKER's
+quiet text 4.57 dark and 6.38 light on hovered, active, saved-hover and
+dimmed-hover rows (dimmed at rest 6.35 and 6.04); a scoped axe scan at
+every impact level: the field list 0 violations in every cell, the
+group-by picker 0 violations and 0 incomplete; the only violation the
+deferred Saved-pane aria-valid-attr-value; at touch axe leaves
+color-contrast incomplete unmeasured (the reviewer's own contrast reads
+cover those nodes: UI-3, record only); ONE LISTBOX named Fields with each
+option a BUTTON carrying its row id and aria-selected inside a
+presentational li with no focusable child (Enter opens the value step;
+Tab from the search through the nav rows to the first option); the
+options, nav and saved rows 44 at touch and 32 at 1440 on both surfaces;
+THE DIMMED COUNT's OPACITY RULED: with the old 0.6 it read 3.26 dark and
+2.58 light (AA failed outright): opaque now: rightly dropped, nothing to
+queue; THE OVERRUN confirmed (13 px past the card's edge and 26 past its
+content box at 390 and 360 on both surfaces: inside the viewport:
+deferred); the glance: both pickers one family. FINDINGS, NONE CAUSED BY
+THIS CHANGE: UI-1 (P1): ON THE RUN VIEW's TESTS TAB AT 1440 THE FILTER
+CARD (.torf-pop) IS CLIPPED BY THE SCROLLING TAB PANE: only 220 to 586 of
+the card's 207 to 713 shows, and a tap at a row's right end lands on the
+page behind: THE FIX in `TorFilter.vue`, outside this change's zones:
+route the card through the ui/ popover layer: QUEUED as
+`fix-run-view-filter-card-clipped` (P1); UI-2 (P2): the overrun (queued);
+UI-3: the unmeasured touch contrast, re-read once UI-2 lands. LANDED:
+`847b1a53` \"Fix the pickers' body, rows and sibling: the body fills its
+card, every row is its own target at touch, the filter picker wears the
+grouping picker's laws\": SIX files (the two pickers, the styleguide, the
+journey, the unit pin, the tasks: 474 insertions, 52 deletions) by strict
+pathspec from the TRUE base 48ba7e28 (read in the worktree: the branch's
+14 files since; ONE overlap, the change's own task list: the lane's ticked
+copy taken and the task 3.3 wording RE-APPLIED on it); the pre-commit
+gates: valid strict, the vocabulary 0, typos OK, the token lint 0, vue-tsc
+0, THE UNIT PINS 48 of 48, the zones 455; the word-level check: the
+design-system block's one changed span the continuing punctuation, the
+query-builder block a pure insertion; the task ticks 7.1 to 7.3 (7.4 at
+the archive). THE IMPLEMENTER ARCHIVED (its change landed); the two
+reviewers archived. THE RUN SWITCHER FIX's COMMITTED-TREE CHECK (3ba676a6,
+03:53 to 04:12): GREEN: the cells; a fresh seed for the journeys: 178
+passed (TEN more: its own new journey), 4 failed: the four known reds; 48
+spec files 0; the static gates and lint 0. ARCHIVED (simulated first: ~ 3
+requirements; 30 specs valid): `c81573a6`; tasks 7.3 and 7.5 ticked; its
+wake `landing-rsp-check` deleted (its work done before it fired). A STALE
+SERVER SWEPT: the picker change's check had NOT run: its port 8692 was
+held by `~/.tmp-ci/idb-evidence/testorama-after serve --insecure`
+(started 2026-12-06 18:22: the first dashboards evidence lane, its cwd
+the worktree, its lane two days dead): stopped by its pid after the exe
+check (the demo's processes untouched); the check RESTARTED at 04:15:44
+and past its port check; its wake `landing-tgb-check` at 05:37. A RULE
+FOR THE SWEEP REINFORCED: the beat's server sweep lists only servers whose
+cwd is under the lane scratch root: a dead lane's server run with the
+WORKTREE as its cwd hides from it: sweep by the exe's path under the
+scratch root too. TWENTY-TWO changes landed in the wave (twenty-one
+archived; the picker's at its check). RUNNING: the switcher row semantics
+spec lane (GLM); (the master's check). IN FLIGHT (two: the picker's at
+its check; the row semantics in spec). THE QUEUE's HEAD:
+`fix-run-view-filter-card-clipped` (P1), the switcher row semantics (in
+spec), fix-filter-picker-empty-listbox (with the Saved pane's), the rest
+as ledgered.
