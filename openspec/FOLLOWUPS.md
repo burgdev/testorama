@@ -20575,3 +20575,42 @@ APPROVED-WITH-FOLDS at opus on round 1; the switcher's review running.
 IN FLIGHT (two, in spec). NO USAGE LIMIT (Claude's window open since
 02:20). Open changes: two. TWENTY changes landed in the wave, every one
 archived and confirmed at its tier.
+
+## The run switcher spec APPROVED-WITH-FOLDS at the opus tier; five folds with a lane (03:08 by the clock, 2026-12-09)
+
+SPEC REVIEW of `fix-run-switcher-popover-390`, round 1 (opus, against the
+vendored vueuc 0.4.66 and naive-ui 2.45.3 source and the main specs;
+`_work/briefs/spec-review-fix-run-switcher-popover-390.round1-opus.md`):
+APPROVED-WITH-FOLDS: nothing blocks implementation; 1 minor finding with
+fold text that adds an assertion; 4 VERBATIM-TRIVIAL. WHAT HOLDS: THE
+CAUSE EXACTLY as the spec states (vueuc's flip: with 108 px of room right
+of the trigger the switcher flips to bottom-end for a trigger narrower
+than 158 px, centres from 158 to 190, keeps bottom-start above; no offset
+kept because Naive never passes internalShift: the panel at MINUS 92);
+THE FIX (with the prop passed, measureShift moves the panel at [MINUS 92,
+282] by 100 px and the one at [100, 474] by MINUS 92: within Law L38);
+THE ACTIVE ROW's RULE (the grouping picker's hover rule already uses
+`--color-nav-item-text-active` for the same pair; re-measured on the
+bound hexes: 4.62 dark against 3.91 on the current token; 6.52 light);
+the three MODIFIED blocks byte-exact outside the intended spans; the
+validator valid; the design 287 lines; symbols not line numbers; the
+vocabulary grep clean; the six other popover hosts flagged and queued,
+not absorbed. THE FINDINGS: M1 (MINOR): Law L38's carrier scenario now
+lists the switcher, so its THEN also requires the TAB BAR TO KEEP ITS REST
+BOX and THE PANEL TO STAY INSIDE during a page scroll: neither pin 1 nor
+task 4.1 covered those two checks: the record's fold text for both; N1
+the new \"Run context in nav\" paragraph leaves out the centred case; N2
+the new L38 paragraph cites the styleguide's shiftIntoView row, which
+still says the flip is vertical only, as does TorPopover's prop comment:
+THE NEW LAW CONTRADICTS BOTH, and docs ship with the change: patches to
+fold NOW (the DESIGN.md token line stays routed to the micro: wrong
+already, unaffected by this change); N3 design hazard (8) says the
+contrast gate reads \"the last matching rule in source order\": the browser
+picks by specificity first; N4 the design says the word is 13 px: 12 at
+the phone tier. THE REVIEWER ARCHIVED. OPENED: A FOLD LANE (GLM-5.4) to
+apply all five by the record's text (the change's directory, the
+styleguide row and the TorPopover comment in one commit by strict
+pathspec; the popover spec file run once); the folds land by pathspec;
+the spec then passes the gate (round 1 approved with folds). RUNNING
+(two): that lane; the picker body inset spec's fold lane. IN FLIGHT
+(two, in spec, both a fold from their gates).
