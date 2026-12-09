@@ -22058,3 +22058,54 @@ af820f87; no landing since it touched anything but the ledger; the
 pathspec of NINE files (the component, the STYLEGUIDE, TorPopover.md,
 S6b.json, designSystemLaw.spec.ts, the journey, the two unit files, the
 tasks). RUNNING (one: round 2, GLM-5.4). IN FLIGHT (one, in review).
+
+## LANDED in the worktree: fix-run-view-filter-card-clipped (80ab482f) and its folds (0249e63c); the committed-tree check running (11:51 by the clock, 2026-12-09)
+
+ROUND 2 of the code review (PRE-REVIEW, GLM-5.4;
+`code-review-fix-run-view-filter-card-clipped.round2-prereview-glm54.md`,
+127 lines): APPROVED-WITH-FOLDS, no logic defect, all seven checks SOUND
+by its own hand: the diff exactly the fix, its two code lines
+byte-identical to round 1's patch; the pin file 57 passed; the kin 106;
+the LAW specs by file 123 passed with every list and the waiver list
+empty; THREE MUTANTS red and restored (each binding dropped alone; the
+named card's assertion dropped with the save form's binding: still red on
+the save form) and the assertion proven load-bearing both ways. ITS FOLD
+TEXTS: VT5 CORRECTED (round 1's design block would have deleted the
+design's only line on the named card's second inline mount, which this
+fix dresses too: a seven-line replacement that keeps it; the design 400
+of 400); VT7 (new: design 5's pin-2 row carries the fix round's pin and
+its two binding mutants, three cell edits, A4); VT8 OPTIONAL (a comment
+above the two inline rules still says picker/value-step: A13's queue, NOT
+this landing). ITS NOTES: the fix's PIXELS unseen (the UI review walked
+bb35c48f; jsdom reads the class); pin 2's green is not the evidence for
+the page-surface half (the reading is; an optional assertion for a later
+change); expect.soft new to the file and clean. The reviewer archived.
+THE LANDING: the lane's tip eab84ee6 fetched into the worktree's store
+and pinned BY ITS FULL HASH (a later fetch from origin had moved
+FETCH_HEAD: the guard held and the landing was redone against the hash);
+the base af820f87 read in the worktree, seven lane commits over it, no
+landing since it touched anything but the ledger; LANDED BY STRICT
+PATHSPEC, NINE FILES (the component, the STYLEGUIDE, TorPopover.md,
+S6b.json, designSystemLaw.spec.ts, the new journey, the two unit files,
+the tasks): `80ab482f`. THE FOLDS: TWENTY-ONE exact-anchor edits
+(round 1's eighteen with VT5a replaced by the corrected block, and
+VT7's three), applied by the new helper in the worktree after the
+landing: every anchor hit once; the PROOFS over whitespace-joined words:
+twenty-one new texts present once, twelve old phrasings gone; the design
+at 400 lines; six files, 49 insertions and 44 deletions: `0249e63c`.
+THE COMMITTED-TREE CHECK started 11:49 on 0249e63c (the clone
+`~/.tmp-ci/landing-rfc`, port 8695: 8694 is the Postgres container's
+published port, root-owned, left alone; the cells keyViews and
+styleguide; the journeys; the 48 spec files; the static gates; lint
+once). THE ARCHIVE SIMULATED on a scratch copy refreshed from 0249e63c:
+rc 0, two specs updated, ONE BLOCK EACH; the query builder's block A PURE
+ADDITION (no word lost from the old requirement; the archived text
+carries the folds VT2a and VT5b); the design system's block loses only
+the waiver's two spans; archived as 2026-12-09-fix-run-view-filter-card-
+clipped. THE PIXEL PAIR: a flash lane opened on 0249e63c (port 8916): the
+expand dialog's nested bar with its save form and its named card open,
+both themes, their computed surface beside the picker's (hard rule 8).
+NOT YET: the check's result, the tasks' master ticks (6.2, section 7),
+the real archive, the demo rebuild, the implementer's archive. RUNNING
+(one: the pair, flash). IN FLIGHT (one, landed in the worktree, under
+its committed-tree check).
