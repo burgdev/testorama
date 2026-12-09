@@ -290,9 +290,14 @@ name; the standing describes are not edited.
 
 ## 5. The kin pickers and hosts, by reading and by measure
 
-- `TorFilterPicker.vue` (the pickers' change, landed at `dc5a79ab`): the same clamp by reading (`watch(flatRows)`, `selectNav`'s `activeIdx.value = 0`), the
-  same missing binding and silence; its Saved pane and its value step are
-  its own. Its `selectNav` leaves focus on the nav row alike. NOT this zone: landed already; each block states its picker's laws once.
+- `TorFilterPicker.vue` (the pickers' change, landed at `dc5a79ab`): the
+  nearest twin after that landing (the cursor by row, its index derived,
+  the settle in `watch(flatRows)`, `aria-activedescendant` bound, both
+  words spoken); on the tip (`e98d8976`) it read as this picker reads now
+  (the clamp, `selectNav`'s `activeIdx.value = 0`, no binding, no word).
+  Its Saved pane and its value step are its own. Its `selectNav` leaves
+  focus on the nav row alike. NOT this zone: landed already; each block
+  states its picker's laws once.
 - `RunSwitcher.vue`: THE MODEL (the named cursor; the cursor's law
   landed). This change is that law applied, with one rule the switcher
   needs no twin of: nothing is pinned first in its list.
@@ -346,8 +351,8 @@ expectation, no defect.
   **the count per keystroke**; **row ids by row** (the landed law).
 - **A law in the engine** (it disowns roving, its header's §3.6); **the
   filter picker here** (the pickers' zones); **a styleguide hunk** (no
-  line is falsified; `web/STYLEGUIDE.md` is the pickers' and the micro's
-  file in flight: the sentence queues to the next micro, A13).
+  line is falsified; `web/STYLEGUIDE.md` is the micro's file in flight
+  (the pickers' hunk landed): the sentence queues to the next micro, A13).
 
 ## 8. Zones, docs and the landing order
 

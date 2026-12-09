@@ -96,9 +96,9 @@ names the cursor; the picker never calls `announce`.
   spec (`e98d8976`; the block byte-identical at `81badbb9`).
 - **Docs:** the block and the component's header comment; no styleguide
   hunk (no line of `web/STYLEGUIDE.md` states a cursor law: nothing is
-  falsified; the file is the pickers' and the daily micro's in flight; a
-  sentence for its "The grouping levels" passage queues to the next micro,
-  A13).
+  falsified; the file is the daily micro's alone in flight, the pickers'
+  hunk landed; a sentence for its "The grouping levels" passage queues to
+  the next micro, A13).
 - **No engine, host, token, wire, grammar, migration, CSS, list-shape or
   Escape change.** The listbox never empties (the none row stays listed),
   so no empty-listbox law comes to this picker. Not breaking.
@@ -207,8 +207,8 @@ names the cursor; the picker never calls `announce`.
   pick): `aria-current="true"` on the picked row is a candidate for a
   reader's ear; not this change's laws.
 - **A styleguide sentence** for "The grouping levels" (this change's four
-  laws): the next micro (A13); `web/STYLEGUIDE.md` is two changes' file
-  today.
+  laws): the next micro (A13); `web/STYLEGUIDE.md` is the micro's file
+  today (the pickers' hunk landed).
 - **Carried verbatim from the archived proposals, not re-measured:** the
   filter picker's card at a phone width; the dead narrow variant; the
   compact buttons of the button family at touch (this picker's star row:

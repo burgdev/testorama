@@ -157,9 +157,9 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
       master re-verifies it byte-exact against the main spec as the
       landing finds it.
 - [ ] 5.2 No styleguide hunk: no line of `web/STYLEGUIDE.md` states a
-      cursor law (nothing falsified), and the file is the pickers' and the
-      micro's in flight; the sentence for "The grouping levels" queues to
-      the next micro (A13).
+      cursor law (nothing falsified), and the file is the micro's alone in
+      flight (the pickers' hunk landed); the sentence for "The grouping
+      levels" queues to the next micro (A13).
 
 ## 6. The lane's gates
 
