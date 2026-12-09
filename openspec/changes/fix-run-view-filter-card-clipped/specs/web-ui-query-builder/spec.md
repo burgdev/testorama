@@ -50,20 +50,27 @@ less the two gutters) and passes no `shiftIntoView`. THE OPEN, CLOSE AND
 FOCUS LAWS under the engine: opening a panel SHALL keep its own focus
 landing (the picker's search, the named card, the save form's name
 field); a pointerdown outside the card and the bar, Escape, a focus move
-out of the card, Back and every confirmed route change SHALL close the
-card through the engine, and the component SHALL add no outside listener
-of its own (design-system's S6b L4 waiver retires with this routing);
-the card's exit SHALL be the engine's opacity fade with the panel's
-content in place through it, never an emptied box; a panel opened while
-another is open, or while the previous one's exit fade runs, SHALL take
-its place in the same card (the engine's retake) and SHALL NOT close
-when that fade ends; a close that leaves focus nowhere SHALL return it
+to an element outside the card, the bar and every layer (the bar's own
+controls are no leave: a focus move from the card into the bar keeps the
+card open, and a Tab on a bar control goes to the next bar control,
+never into the card, save the last control's, which enters it, as
+today), Back and every confirmed route change SHALL close the card
+through the engine, and the component SHALL add no outside listener of
+its own (design-system's S6b L4 waiver retires with this routing); the
+card's exit SHALL be the engine's opacity fade with the panel's content
+in place through it, never an emptied box; a panel opened while
+another is open, or while the previous one's exit fade
+runs, SHALL take its place in the same card (the engine's retake) and
+SHALL NOT close when that fade ends, focus holding the new panel's
+landing (the picker's search, the save form's name field); a close that
+leaves focus nowhere SHALL return it
 to the bar's input with the editing overlay open, as before; the
 keyboard contract's clauses SHALL land as the engine states them, with
 focus returning to the bar's input wherever the contract names the
-trigger (the root is a container, no control); and the inline variant
-(the bar nested in the expand dialog) SHALL keep its panels in flow
-under the dialog's body, riding the dialog's own layer, as before.
+trigger (the root is a container, no control); the bar's expand
+shortcut SHALL work from inside the card, as before; and the inline
+variant (the bar nested in the expand dialog) SHALL keep its panels in
+flow under the dialog's body, riding the dialog's own layer, as before.
 
 #### Scenario: Inside a testrun
 
@@ -157,7 +164,8 @@ under the dialog's body, riding the dialog's own layer, as before.
 
 - **WHEN** the component mounts in the bar layout on a page surface and
   opens each panel in turn (the add action, a field token, the save
-  action, a named token), where nothing lays out
+  action, a named token), and presses the bar's expand shortcut with
+  focus in the card, where nothing lays out
 
 - **THEN** each panel is the engine's `role="dialog"` with its own name,
   sits inside a `[data-tor-layer]` container that is a child of the
@@ -165,9 +173,11 @@ under the dialog's body, riding the dialog's own layer, as before.
   in the stack while a panel is open, the component's root is the
   engine's trigger element and carries none of the engine's state
   attributes, and the popover the component renders passes no
-  `shiftIntoView`; with the inline variant the panels render under the
-  root in flow and no layer is pushed; with the routing dropped the
-  panel is the root's absolute child and no layer is open
+  `shiftIntoView`; the shortcut opens the expand dialog; with the inline
+  variant the panels render under the root in flow and no layer is
+  pushed; with the routing dropped the panel is the root's absolute
+  child and no layer is open; with the content wrapper's binding of the
+  bar's keydown handler dropped the shortcut opens nothing
 
 #### Scenario: The close paths under the engine
 
@@ -175,31 +185,44 @@ under the dialog's body, riding the dialog's own layer, as before.
   each path in turn: a pointerdown outside the card and the bar, Escape,
   a focus move to an element outside the card, the bar and every layer,
   a confirmed route change, and the component's own request (a value
-  applied, a filter saved, the value step's back); the document is read
-  at once and after the exit fade
+  applied, a filter saved, the value step's back); and, kept open, a
+  focus move from the card to the bar's input and a Tab on a bar
+  control, the last one included, with the card open; the document is
+  read at once and after the exit fade
 
 - **THEN** in every case the layer leaves the stack when the fade ends
   and not before, the card's content is in place through the fade (the
   engine's closing panel read in the document with its content inside
   it), after the fade the card is gone, and wherever the close left
   focus nowhere the bar's input holds it and the editing overlay stays
-  open; with the content dropped at the close's start the card reads
+  open; a focus move to the bar's input keeps the card open, and a Tab
+  on a bar control never enters the card (the browser's walk to the
+  next bar control), save the last control's, which enters it, as
+  today; with the content dropped at the close's start the card reads
   emptied through the fade; with the component's own outside listener
-  put back a pointerdown inside the card closes it
+  put back a pointerdown inside the card closes it; with the bar's
+  guard dropped the focus move to the input closes the card and every
+  bar control's Tab enters it; with the guard stretched to the last
+  control its Tab no longer enters the card
 
 #### Scenario: A panel takes another's place
 
 - **WHEN** the picker is open with focus in its search and a field token
-  is clicked (the pointer's focus move out of the card starts the
-  engine's exit), and alike when the add action or the save action is
-  clicked while the value step is open; the card is read at once, after
-  the exit fade's span and after the enter motion
+  is clicked (the pointer's focus move to the bar is no leave; the
+  switch's own re-assertion starts the exit the retake cancels), alike
+  when the card is closing on an Escape and a field token is clicked
+  inside the exit fade's span (an exit already started), and alike when
+  the add action or the save action is clicked while the value step is
+  open; the card is read at once, after the exit fade's span and after
+  the enter motion
 
 - **THEN** the card stays open with the new panel's content in it (the
   value step, the picker, the save form), one layer is in the stack
-  throughout, the editing overlay stays open, and the engine's exit
-  never completes; with the reopening dropped the new panel closes when
-  the fade ends
+  throughout, the editing overlay stays open, the engine's exit never
+  completes, and focus holds the new panel's landing (the picker's
+  search, the save form's name field); with the reopening dropped the
+  new panel closes when the fade ends; with the landing left to the
+  content's mount focus reads on the engine's panel after the switch
 
 #### Scenario: The card under the keyboard contract
 

@@ -139,10 +139,14 @@ placement when its right edge would pass the viewport; every
 page-surface host today mounts the bar from its row's left edge (the
 default `.torf` is `flex: 1` and every host's class widens it; the
 dashboards' block bars fill their panels), so at 1440 (207 to 713) and
-at 820 the card lies inside the viewport without a shift. `shiftIntoView`
-is the engine's room law for a FIXED-width card at a side edge (the
-grouping picker's, the switcher's); passing it here would widen Law
-L38's host list for a room the card already keeps. Not passed; the pin
+at 820 the card lies inside the viewport without a shift. THE TIER's
+CORRECTION (the spec review, round 1), carried: at 1440 the pane cuts
+the card HORIZONTALLY (13 px left and 127 px right: a pane with
+`overflow-y: auto` clips both axes); the viewport has room (the card
+ends at 713 of 1440): once the card leaves the pane no shift is needed.
+`shiftIntoView` is the engine's room law for a FIXED-width card at a side
+edge (the grouping picker's, the switcher's); passing it here would widen
+Law L38's host list for a room the card already keeps. Not passed; the pin
 measures the box anyway (design 5, pin 1), and a host that ever mounts
 a narrow bar right of centre at a phone width finds the prop one
 attribute away (its own change, growing L38's list then).
@@ -154,6 +158,26 @@ THE OUTSIDE CLOSE IS THE ENGINE's. `onDocPointerdown` and its
 document listener closes on a pointerdown outside the card's layer
 container and outside the trigger (the root: a tap on the bar is never
 outside), and a pointerdown inside the card is inside the container.
+It is never an OUTSIDE pointerdown, and the focus the bar takes is no
+leave either: RULED, today's behaviour is kept. Unguarded it would be
+K6's: the engine compares a focus move's target with the trigger by
+EQUALITY, and the trigger is the root, where every bar control's
+`focusout` and `keydown` arrives, so a move from the card to any bar
+control (a tap on the input with the picker open) or between two would
+close the card, and a Tab on any bar control would enter it (K5 on the
+root). The component guards the bar in its own zone, the engine
+untouched: a `focusout` whose destination (`relatedTarget`) lies inside
+the root is stopped before either of the engine's listeners hears it
+(the content wrapper, on the card's side; the row holding the bar and
+its actions, on the root's), and a bar control's Tab `keydown` is stopped
+below the root only while a next bar control remains after the focused
+one: the browser's walk stands for those, and the last control's Tab is
+left to reach the root, where K5 enters the card, as today. A focus move
+from the card into the bar keeps the card open, the switch's openers
+included; a Tab on a bar control goes to the next bar control, never
+into the card, save the last control's, which enters it, as today.
+The panel's content wrapper binds the bar's `onBarKeydown` too, so the
+expand shortcut works inside the card as today.
 The save form's folder select keeps its menu INSIDE the panel (Naive
 injects the popover body as a nested select's teleport target, as
 `DashboardNewPopover`'s start-from select), so a pick there closes
@@ -181,18 +205,18 @@ So every close path funnels through the engine (the component sets
 
 A PANEL TAKES ANOTHER's PLACE. The pointer case: focus sits in the
 open panel (the picker's search); a field token is clicked; the browser
-focuses the token; the panel's `focusout` with that target is K6 (the
-token is neither the trigger nor inside the panel) and the engine
-starts its exit; the click then opens the value step. If the component
-only swapped `popKind`, the exit would complete 120 ms later and drop
-the new panel. The engine's own answer is its RETAKE (`openNow` while
+focuses the token; the move ends in the bar, no leave (the guard
+above), and the click opens the value step. An exit may be running all
+the same (a Tab out of the card's end, an Escape): a token clicked
+inside its fade would drop the new panel if the component only swapped
+`popKind`. The engine's own answer is its RETAKE (`openNow` while
 `closing`): the component's switch path re-asserts the open (the
 writable `popOpen` false, then true on the next tick), which lands as
 the retake: an exit already started, or the one the false starts, is
-cancelled before a paint, and the content swaps under the one card
-(Safari focuses no button on click: no K6, no exit; the re-assertion is
-harmless there). One layer throughout; a switch that clears `popKind`
-on the way is the mutant.
+cancelled before a paint, and the content swaps under the one card (a
+browser that focuses no button on click makes no move at all; the
+re-assertion is the same there). One layer throughout; a switch that
+clears `popKind` on the way is the mutant.
 
 THE FOCUS RETURN IS THE BAR's. The engine's opener is the root, which
 takes no focus: wherever the contract says "to the trigger" (Escape,
@@ -211,7 +235,8 @@ handler runs BEFORE it and is overridden (the named card's and the save
 form's `nextTick` today), one registered by the content's own mount
 runs after it (the picker's search today). The three landings stay the
 law (the search, the card, the name field); the mechanics are the
-implementer's (design 5, hazard 6).
+implementer's (design 5, hazard 6). The retake re-runs K2 one tick after
+the re-assertion, so a switch's landing must outlive that too.
 
 ## 4. The inline variant and the block layout
 
@@ -234,11 +259,12 @@ finding's cells are the run view's.
 |---|---|---|---|---|
 | 1 | UI-1 | journey, the run view's Tests tab, 1440 by 900 fine and 820 by 1100 touch, both themes | the card's box inside the viewport on every side; no descendant of the tab pane, inside a layer container; `elementFromPoint` 1 px inside the four corners and the four edge midpoints resolves inside the card; a real tap 1 px inside the first option row's right edge opens its value step; the pane's scroll unmoved | THE ROUTING DROPPED (the panels in-root again): at 1440 the card reads 207 to 713 under the pane, the points right of 586 resolve to the page behind, the tap misses; the 820 cells stay green by the narrow tier's geometry |
 | 2 | UI-1 | unit, `torFilter.spec.ts`, the document read | per panel: `role="dialog"` with its name, inside a `[data-tor-layer]` body child, no descendant of the root, one layer in the stack; the root the trigger element carrying no state attribute; no `shiftIntoView`; the inline variant in flow under the root with no layer | the routing dropped: the panel is the root's absolute child, no layer |
-| 3 | the close | unit | each close path (outside, Escape, focus out, route change, the component's own) leaves the layer in the stack through the fade with the content in place, gone after; focus on the input and the overlay open where the close left focus nowhere | the content dropped at the start: the card reads emptied through the fade; the local outside listener back: a pointerdown inside the card closes it |
-| 4 | the switch | unit | picker to value step from a token with focus in the search (the exit started), value step to picker and to the save form: the card stays open with the new content, one layer, after the fade's span and after the enter motion | the reopening dropped: the new panel closes when the fade ends |
+| 3 | the close | unit | each close path (outside, Escape, focus out, route change, the component's own) leaves the layer in the stack through the fade with the content in place, gone after; focus on the input and the overlay open where the close left focus nowhere; a focus move from the card to the bar's input keeps the card open, a Tab keydown on a bar control never moves focus into the card, and the last bar control's Tab keydown enters the card, as today | the content dropped at the start: the card reads emptied through the fade; the local outside listener back: a pointerdown inside the card closes it; the bar's guard dropped: the focus move to the input closes the card and every bar control's Tab enters it; the guard stretched to the last control: its Tab no longer enters the card |
+| 4 | the switch | unit | picker to value step from a token with focus in the search (the move to the bar no leave; the re-assertion's exit retaken), alike a token clicked inside an Escape close's fade, value step to picker and to the save form: the card stays open with the new content, one layer, after the fade's span and after the enter motion, and focus holds the new panel's landing (the picker's search, the save form's name field) | the reopening dropped: the new panel closes when the fade ends; the landing left to the content's mount: focus reads on the engine's panel after the switch |
 | 5 | the landing | unit | opening lands focus on the picker's search, the named card's root, the save form's name field | the landing registered before the engine's K2: focus reads on the engine's panel |
 | 6 | L4 | gate, `designSystemLaw.spec.ts` | `TorFilter.vue` carries no document or window pointer/click listener and the S6b slice no waiver; the closeout cell reads `[]` | the listener back: the L4 ratchet names the file; the record back: the closeout cell fails |
 | 7 | the look | the UI pairs (design 8) | the card flush under the root's box, the overlay shadow, in both themes; the pane's clip gone in the shot | none (evidence) |
+| 8 | the shortcut | unit | the bar's expand shortcut (Ctrl+Shift+F) pressed with focus in the card opens the expand dialog, the card closing with it, as today | the content wrapper's binding dropped: the teleported panel's keydown never reaches the root and the shortcut opens nothing |
 
 A9: the mutants run on the shared caches and are logged, each restored.
 A4: the mechanics are the implementer's; twelve hazards to honour. (1)
@@ -255,12 +281,14 @@ by geometry; the BEFORE records them and says so, never a skip. (4) The
 unit reads the panel THROUGH THE DOCUMENT (the More popover's cell and
 `torGroupByPicker.spec.ts`'s pattern: `document.querySelector`); the
 standing cells' assertions keep their substance, their reads move. (5)
-jsdom lays nothing out and the engine's `isTabbable` reads a layout
-rect: the unit cells read the engine's state and attributes, never a
-Tab walk that depends on boxes; the leaked `clientWidth` stub is the
-micro's, not leaned on. (6) The focus landings of pin 5: the engine's
-K2 focus lands one tick after the open; a landing in the content's own
-mount wins, one in the opening handler does not. (7) The exit's content
+jsdom lays nothing out and the engine's `isTabbable` reads a layout rect: the
+unit cells read the engine's state and attributes, never a Tab walk that
+depends on boxes; the leaked `clientWidth` stub is the micro's, not leaned
+on; the bar's guard reads the bar's tabbables in the DOM, never a box. (6)
+The focus landings of pin 5: the engine's K2 focus lands one tick after the
+open; a landing in the content's own mount wins, one in the opening handler
+does not; after a switch the retake's K2 lands later still and the mount
+does not win: the component re-lands after it (pin 4). (7) The exit's content
 law and the switch's retake are ONE mechanism in the component (the
 writable `popOpen` and the `update:open` handler); a switch that clears
 `popKind` on the way out reds pin 4. (8) `ds-runs-narrow.e2e.ts`'s P4
@@ -319,10 +347,11 @@ names them.
 
 FIVE ZONES. Z1 `web/src/components/filter/TorFilter.vue` (the engine
 mount and the writable open state; the trigger slot on the root; the
-close and switch paths; the content wrapper's surface rules reduced to
-the engine's panel; the S6b block comment rewritten; `onDocPointerdown`
-and its L4 marker gone). Z2 `web/tests/torFilter.spec.ts` and
-`web/tests/torFilterBlocks.spec.ts` (the document reads; pins 2 to 5).
+close and switch paths; the bar's guards and the wrapper's `onBarKeydown`;
+the content wrapper's surface rules reduced to the engine's panel; the S6b
+block comment rewritten; `onDocPointerdown` and its L4 marker gone). Z2
+`web/tests/torFilter.spec.ts` and `web/tests/torFilterBlocks.spec.ts` (the
+document reads; pins 2 to 5 and 8).
 Z3 `web/tests/journey/` (pin 1, in a file of the implementer's
 choosing). Z4 the waiver's records: `web/tests/designLaw/known/S6b.json`
 (the `L4` waiver line), `web/tests/designSystemLaw.spec.ts` (the
@@ -355,9 +384,11 @@ touch: the card's box against the viewport and the pane (pin 1's
 measure, the review's own numbers: 207 to 713 against 220 to 586
 before), the sweeps at the card's edges, the real tap, the card's look
 under the focused bar (the gap, the overlay shadow: design 2), the
-keyboard walk (Tab out of the end, Shift+Tab out of the start, Escape:
-focus back on the input, the overlay open), the folder select's pick, one glance at
-the dashboards' block layout, and axe over the page with the card open
+keyboard walk (Tab out of the end, Shift+Tab out of the start, Escape: focus
+back on the input, the overlay open; a tap in the bar's input with the card
+open keeps it open, a Tab on a bar control walks the bar, Tab on the last
+control enters the card), the folder select's pick, one glance at the
+dashboards' block layout, and axe over the page with the card open
 at every impact level (`aria-allowed-attr` and `aria-required-children`
 zero; the Saved pane's deferred reference named). Before and after
 beside the review's cut card. Code and UI in parallel on one commit

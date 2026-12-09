@@ -47,24 +47,31 @@ always going to cut it, and the run view's browser column is 366 wide at
 - **THE CLOSE AND FOCUS LAWS under the engine** (design 3): the outside
   close is the engine's one listener, and the component's local listener
   and the S6b L4 waiver retire with it; Escape, Back and the route close
-  through the stack, as before; the exit is the engine's fade with the
-  content in place through it; a panel opened while another is open, or
-  during its exit, takes its place by the engine's retake; the focus
-  return is the bar's (the input, the overlay open); the three focus
-  landings on open survive the engine's own K2.
+  through the stack, as before; the bar keeps today's focus law, ruled
+  (a focus move from the card into the bar keeps the card open; a Tab on
+  a bar control walks the bar, never into the card but the last
+  control's, which enters it, as today); the exit is the engine's fade
+  with the content in place through it; a panel opened
+  while another is open, or during its exit, takes its place by the
+  engine's retake; the focus return is the bar's (the input, the overlay
+  open); the three focus landings on open survive the engine's own K2,
+  and a switch's landing survives the retake's; the expand shortcut
+  works inside the card, as before.
 - **The inline variant is untouched** (the expand dialog's nested bar: in
   flow, riding the dialog's layer).
 - **The pins (design 5):** the journey's measure on the run view at 1440
   and 820, both themes (the card's box against the viewport, its descent
   from no pane, the `elementFromPoint` sweeps at its edges, a real tap at
   a row's right end); the unit cells (the card in its layer, the close
-  paths, the switch, the landings); the L4 gate (the listener and the
+  paths and the bar's kept focus law, the switch and its landing, the
+  landings, the expand shortcut); the L4 gate (the listener and the
   waiver gone).
 - **The mutants:** the routing dropped (the 1440 cells and the unit's
   layer cell red; the 820 cells green by geometry, stated); the content
-  dropped at the close's start; the reopening dropped; the landing
-  re-registered before K2; the local listener and the waiver record put
-  back.
+  dropped at the close's start; the bar's guard dropped; the reopening
+  dropped; the landing re-registered before K2, and the landing left to
+  the content's mount after a switch; the content wrapper's shortcut
+  binding dropped; the local listener and the waiver record put back.
 - **Spec:** TWO MODIFIED blocks (below), each cut from the current main
   spec.
 - **Docs:** `web/STYLEGUIDE.md`'s standing-waiver sentence and
@@ -92,9 +99,13 @@ always going to cut it, and the run view's browser column is 366 wide at
     real tap at a row's right end landing on that row; no
     `shiftIntoView`; the open, close and focus laws under the engine: the
     landings, the engine's one outside listener with the L4 waiver
-    retired, the fade with the content in place, the switch by the
-    retake, the return to the input, the keyboard contract's clauses with
-    the input for the trigger; the inline variant in flow as before);
+    retired, the bar's kept focus law (a move into the bar keeps the
+    card open; a Tab on a bar control never enters the card but the last
+    control's, which enters it, as today), the fade with the content in
+    place, the switch by the retake with its landing
+    kept, the return to the input, the keyboard contract's clauses with
+    the input for the trigger, the expand shortcut from inside the card;
+    the inline variant in flow as before);
     the scenarios "The card lies whole on the run view's Tests tab", "The
     unit tier reads the card in its layer", "The close paths under the
     engine", "A panel takes another's place" and "The card under the
@@ -128,7 +139,7 @@ measure, a file of the implementer's choosing); Z4 the waiver's records
 `web/styleguide/TorPopover.md`. `TorPopover.vue`, `layers.ts`,
 `TorFilterPicker.vue`, `TorFilterValueStep.vue`, `TestRunReportView.vue`,
 `ds-runs-narrow.e2e.ts`, `designLaw/laws.ts`, `scan.ts`, `brand.css` and
-`tokens.css` untouched. - **Pins and mutants (design 5):** seven pins;
+`tokens.css` untouched. - **Pins and mutants (design 5):** eight pins;
 the mutants that red them named per pin; the 820 cells' geometry stated.
 - **Docs:** two sentences in the styleguide and the styleguide chapter
 ride with the change (rule 5); DESIGN §8.9 is the archived change's and

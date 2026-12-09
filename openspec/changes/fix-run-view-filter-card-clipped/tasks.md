@@ -66,11 +66,14 @@ byte plus this change's text (design, THE CUT).
       green.
 - [ ] 2.4 THE SWITCH PATH: a panel opened while another is open, or
       during its exit, re-asserts the open across a tick (the engine's
-      retake) and swaps the content under the one card. ORACLE: the
+      retake; the pointer's focus move to the bar is no leave, so the
+      false's own exit is the one retaken, an exit already started the
+      same) and swaps the content under the one card. ORACLE: the
       cells of 3.3 green.
 - [ ] 2.5 THE LANDINGS: opening the picker lands focus on its search,
       the named card on its root, the save form on its name field, each
-      after the engine's own K2. ORACLE: the cells of 3.4 green.
+      after the engine's own K2, and a switch's landing after the
+      retake's K2 too. ORACLE: the cells of 3.4 and 3.3 green.
 - [ ] 2.6 THE LISTENER AND THE MARKER: `onDocPointerdown`, its
       `onMounted` registration and removal, and the `design-law-ok L4`
       comment leave; the S6b block comment is rewritten to the routing
@@ -86,6 +89,18 @@ byte plus this change's text (design, THE CUT).
       comment names the two ruled moves (the flush placement, the
       overlay shadow: design 2). ORACLE: no raw value enters; the token
       lint green; the BEFORE/AFTER pairs of 6.6.
+- [ ] 2.8 THE BAR's GUARD (design 3, the round-1 ruling): a `focusout`
+      whose destination lies inside the root is stopped before it reaches
+      the engine's listeners (the content wrapper on the card's side, the
+      row holding the bar and its actions on the root's), and a Tab
+      `keydown` on a bar control is stopped below the root only while a
+      next bar control remains after the focused one (the bar's own
+      tabbable order in the DOM, never a layout read), so the engine's
+      K5 hears none but the last control's, whose Tab enters the card as
+      today; the content wrapper binds `onBarKeydown` too, on a page
+      surface (the inline panels already bubble to the root). ORACLE:
+      the cells of 3.2 and 3.6 green; with the guard dropped 3.2 reds,
+      and with it stretched to the last control alike.
 
 ## 3. Z2: the unit cells (`web/tests/torFilter.spec.ts`, `web/tests/torFilterBlocks.spec.ts`)
 
@@ -102,18 +117,32 @@ byte plus this change's text (design, THE CUT).
       move out, a route change and the component's own request each
       read at once and after the fade: the layer in the stack through
       the fade, the content in place, gone after; focus on the input
-      and the overlay open where the close left focus nowhere.
+      and the overlay open where the close left focus nowhere; and the
+      bar's kept law in the same cell: a focus move from the card to the
+      bar's input keeps the card open, a Tab keydown on a bar control
+      never moves focus into the card, and the last bar control's Tab
+      keydown moves focus into the card, as today (the cell reads focus,
+      never a walk).
 - [ ] 3.3 The switch (pin 4): the picker to the value step from a token
-      with focus in the search (the exit started by the focus move),
-      the value step to the picker and to the save form: the card open
-      with the new content at once, after the fade's span and after the
-      enter motion, one layer throughout, the overlay open.
+      with focus in the search (the move to the bar no leave; the
+      re-assertion's exit retaken), alike a token clicked inside an
+      Escape close's fade (an exit already started), the value step to
+      the picker and to the save form: the card open with the new
+      content at once, after the fade's span and after the enter motion,
+      one layer throughout, the overlay open, and focus holding the new
+      panel's landing (the picker's search, the save form's name field).
 - [ ] 3.4 The landings (pin 5): the search, the card's root, the name
       field each hold focus after its open.
 - [ ] 3.5 The mutants (A9), each applied, run, restored, the checksum
       logged: the routing dropped (3.1 red); the content dropped at the
-      close's start (3.2 red); the reopening dropped (3.3 red); a
-      landing registered before K2 (3.4 red).
+      close's start (3.2 red); the bar's guard dropped or stretched to
+      the last control (3.2 red); the reopening dropped (3.3 red); the
+      landing left to the content's
+      mount after a switch (3.3 red); a landing registered before K2
+      (3.4 red); the wrapper's `onBarKeydown` binding dropped (3.6 red).
+- [ ] 3.6 The expand shortcut from inside the card (design 5, pin 8):
+      Ctrl+Shift+F with focus in the card opens the expand dialog, the
+      card closing with it, as today.
 
 ## 4. Z3: the journey (`web/tests/journey/`, a new file)
 
