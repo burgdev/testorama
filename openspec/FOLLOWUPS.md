@@ -24353,3 +24353,29 @@ PRE-REVIEW; clone `~/.tmp-ci/l21s-impl`; port 8951; the eleven step-ups
 with their hover parts, the respelling, the deltas' sentences, the
 scanner probe re-read at 0). The reviewer archived. RUNNING (three: the
 spy leak's fold lane, these two). IN FLIGHT (four: at the cap).
+
+## The spy leak's folds landed (7a9ae57a); its implementation opened with three rulings (21:52)
+
+THE SPY LEAK's THIRTEEN FOLDS, applied by a FOLD LANE in its own clone
+(GLM-5.4; two commits over 6c0617f7: the change's four files, then the
+docs page apart on purpose: outside the brief's file list and the change's
+zone map): every OLD hit once on the base and gone after; every NEW
+present once and read word for word in the record (FD1's delta
+byte-equal to the record's block: one requirement, one scenario; FD13's
+L8 block byte-equal); the three counts corrected (39 cells; the K5 block
+six lines; one cell red); THE CHANGE NOW VALIDATES (the base read "must
+have at least one delta"). LANDED by pathspec (five files: the change's
+four and the strategy page): 7a9ae57a; valid strict; the vocabulary 0.
+THE FOLD LANE's FOUR NOTES, RULED: (1) two off-page counts still read
+"the seven laws of a test" (DEVELOPMENT.md:71; the developers index:13):
+THE IMPLEMENTATION takes them (the page rides this change); (2) the
+delta opens with the bare heading where every other delta carries the
+capability header: THE IMPLEMENTATION adds it; (3) the zone table and
+the proposal name the spec file alone though the page now rides: the
+implementation names the page and the two index files, and task 5.3
+names the docs leg (the master's at landing); (4) FD12 laid on one line
+(the design's own style): kept. THE IMPLEMENTATION OPENED (GLM-5.4, the
+routine tier; clone `~/.tmp-ci/spy-impl`): the spy held and restored in
+a finally, K5's workaround gone, the third pin's guard. RUNNING (three:
+the L21 sites' re-check and implementation, this). IN FLIGHT (four: at
+the cap).
