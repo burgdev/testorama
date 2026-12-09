@@ -33,7 +33,7 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
       cell's Tab read; GREEN on the tip and staying green: the
       `tabindex="-1"` scroller, the fitting one, the menu's item, the
       `tabindex="0"` one, the entry and the landing.
-- [ ] 1.3 The BEFORE pair on a live testrun (the lane's own server, a
+- [x] 1.3 The BEFORE pair on a live testrun (the lane's own server, a
       list that overflows): the forward and backward walks recorded at
       1440 in both themes and at 390 with touch, the ring on the focused
       list shot (design 4, pin 8's cells).
@@ -123,17 +123,17 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
 
 ## 6. The lane's gates
 
-- [ ] 6.1 The unit slice by file, by hand (`cd web && pnpm run test <spec
+- [x] 6.1 The unit slice by file, by hand (`cd web && pnpm run test <spec
       files> --maxWorkers=2`): `tests/ui/TorPopover.spec.ts`,
       `tests/reportV3RunSwitcher.spec.ts`, `tests/torGroupByPicker.spec.ts`
       green whole.
-- [ ] 6.2 `dev build` and `dev check` (the lane gate) green.
-- [ ] 6.3 `openspec validate fix-switcher-overflow-tab-trap --strict`
+- [x] 6.2 `dev build` and `dev check` (the lane gate) green.
+- [x] 6.3 `openspec validate fix-switcher-overflow-tab-trap --strict`
       green.
-- [ ] 6.4 `bash scripts/check-vocabulary.sh` green over the tree, the
+- [x] 6.4 `bash scripts/check-vocabulary.sh` green over the tree, the
       change's own files included.
-- [ ] 6.5 `./devtool typos` green.
-- [ ] 6.6 The AFTER pairs (design 4, pin 8): the cells of 1.3 walked
+- [x] 6.5 `./devtool typos` green.
+- [x] 6.6 The AFTER pairs (design 4, pin 8): the cells of 1.3 walked
       again. ORACLE: Tab from the filter rests on the list with the
       panel open, the next on the scope toggle (then Load more where a
       next page exists), the next on the control after the trigger; from
@@ -141,24 +141,24 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
       filter, the next on the trigger; the house ring on the list
       (`outline: solid 1px`, light `rgb(4, 108, 115)`, dark
       `rgb(39, 202, 133)`, offset 2 px), whole inside the panel.
-- [ ] 6.7 `dev lint`, once, at the end.
+- [x] 6.7 `dev lint`, once, at the end.
 
 ## 7. Reviews and landing (the master)
 
-- [ ] 7.1 The reviews at design 8's tiers on one commit; one fix round
+- [x] 7.1 The reviews at design 8's tiers on one commit; one fix round
       answers both; the verdict text filed under the change.
-- [ ] 7.2 The ONE MODIFIED block re-verified byte-exact against the main
+- [x] 7.2 The ONE MODIFIED block re-verified byte-exact against the main
       spec as the landing finds it (cut at `193ccef6`, the same bytes at
       `279d27fc`); `fix-listbox-hosts-kind` lands first and adds its
       `kind` sentence to this requirement: re-cut this block on the main
       spec then (this change's paragraph and scenarios after that
       sentence, a pure addition), and Z4's two rows (K3, K4) cut on `TorPopover.md` as that landing
       leaves it.
-- [ ] 7.3 The web gates at the landing, on the committed tree:
+- [x] 7.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`); the ratchet lists still empty.
-- [ ] 7.4 The ledger lines (A12): F1 closed by this change's commit;
+- [x] 7.4 The ledger lines (A12): F1 closed by this change's commit;
       design 5's findings before the master (the named card's keyboard
       walk first).
-- [ ] 7.5 Archive the change.
+- [x] 7.5 Archive the change.
