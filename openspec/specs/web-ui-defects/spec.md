@@ -1312,8 +1312,8 @@ phrase), and while every term of the filter is a `title~=` term (a
 bare word's mapping or a typed `title~=`) the client text pass SHALL
 stay over the suggestion and the mute rows, each term's value its own
 word (today's
-`rowSearchText`, `registryRows.ts:302`, as `DefectsView.vue:283` to
-`:287` runs it): a suggestion by its message, its trace and its case, a
+`rowSearchText`, `registryRows.ts`, as `DefectsView.vue`
+runs it): a suggestion by its message, its trace and its case, a
 mute by its case and its reason, each word its own term joined with
 `and`, so a word never removes a suggestion or a mute. The tokens are
 the filter: structured tokens SHALL keep the closed defect grammar
@@ -1323,7 +1323,7 @@ term on any field other than `title` SHALL remove the suggestion and
 the mute rows (they are not defects and cannot match the grammar),
 with no client text pass left to run. The host reads the committed
 terms' fields and never the raw text, which the bar's `rawGrammar`
-(`TorFilter.vue:1083`) has already turned into `title~=` chips. The bar's one placeholder SHALL name what the words
+(`TorFilter.vue`) has already turned into `title~=` chips. The bar's one placeholder SHALL name what the words
 match (titles, messages and test cases) and SHALL NOT promise titles
 alone. `?q=` SHALL keep its behaviour on the wire.
 
