@@ -24923,3 +24923,31 @@ measurement; the known entry; the zones; the delta's two edits). The
 author archived. RUNNING (three: the L21 scanner's implementation, this
 review, the L21 sites' check process). IN FLIGHT (three: the sites in
 their check, the scanner in implementation, the registry row in spec).
+
+## LANDED AND ARCHIVED fix-l21-muted-words-on-class-fills (83fbf1b1, ticks 015f2545, archive 129b633d): the thirty-seventh change; the muted words on fills read secondary (00:26)
+
+THE L21 SITES' CHECK on 83fbf1b1, DONE 00:15: EVERY GATE GREEN (301
+journeys passed, none failed; 24 cells; 48 spec files; the token lint,
+the vocabulary, the zones, validate, lint all 0; both identities
+matched). The master's ticks (015f2545: 45 ticked, none open; 3.3
+carried to the scanner change's landing by its own text). THE ARCHIVE
+simulated, then real (129b633d): FIVE specs updated (web-ui-reports,
+web-ui-compare, web-ui-dashboards, web-ui-defects, web-ui-settings: one
+requirement each), ALL PURE ADDITIONS, NO WORD LOST (80, 83, 38, 38 and
+38 lines gained); identical to the simulation; 31 specs valid. THE DEMO
+REBUILT BY HAND: 200 on 0.0.0.0:8670, serving the dist's bundle
+(index-DrGv4qaP.js); the shared manifest intact; the tree clean. The
+implementer archived. WHAT IS LIVE: every muted word on a fill arriving
+through a class binding reads the SECONDARY TEXT TIER at rest, on hover
+and on keyboard focus, across the milestone sources card, the dashboards
+tabs, the milestone picker (its cursor row 3.68 dark before, 4.57
+after), the result defects tab, the compare page's variant table and
+history, and the report view's menus and lists; the disabled candidate's
+linked mark respelt for the scanner, no pixel moved. ITS VERDICTS
+FALLBACK's (PRE-REVIEW): opus and sonnet re-confirm at the Dec 13 wake.
+THE FORCED ORDER's FIRST HALF IS DONE: the tree reads 0 widened hits and
+20 step-up exempt; THE SCANNER's IMPLEMENTATION runs on it (its code
+review at the routine tier; its design 8's sibling count folded at its
+landing). OPEN CHANGES: two (the scanner in implementation; the registry
+row's spec in review). IN FLIGHT (two). RUNNING (two: the scanner's
+implementation, the registry row's review).
