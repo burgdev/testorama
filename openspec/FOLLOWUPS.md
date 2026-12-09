@@ -23665,3 +23665,59 @@ THE UI APPROVAL STANDS (no product or visual change in the round). CODE
 REVIEW round 2 opened (GLM-5.4: the fix commit). RUNNING (four: the
 race's implementation, the grouping picker's spec, the micro's review,
 this round). IN FLIGHT (four).
+
+## The pickers LANDED (c191c791, folds bfd00b1c), their check running; the micro's spec approved with folds, a fold lane opened; the race implemented, its two reviews opened (19:40)
+
+THE PICKERS' CODE REVIEW round 2 (GLM-5.4, PRE-REVIEW;
+`code-review-fix-pickers-combobox-laws.round2-prereview-glm54.md`):
+APPROVED, no fold, no further round: the three patches verified
+mechanically (round 1's text applied to the old blobs makes the file
+byte-identical); F1 real (the button's own text against the key, read
+eight times); no kill lost (six cursor and landing mutants and two word
+mutants die at round 1's counts); the scratch proof re-derived. ONE NOTE
+for the file's next touch: the words cell's red under a changed world
+reads like a dropped word by its message alone (a one-line fix in the
+record, verified both ways; an assertion is no A8 fold: QUEUED, P3).
+LANDED by strict pathspec (the base ea0a7f95; six lane commits; four
+code and test files checked out; THE STYLEGUIDE HUNK MERGED THREE-WAY
+onto the bullet the journey reds had just edited: clean, both records
+in): c191c791. THE FOLDS (bfd00b1c): the lane's 29 TICKS SET BY ID on
+the folded tasks; TASK 6.2: THE SPEC BLOCK RE-CUT after the named card's
+archive by the three-way helper (its dry run first; TAUGHT a further
+re-wrap: a context line split around the insertion, its first words at
+the head and its rest at the tail): the law in its place in the clause
+list, the five scenarios after the named card's four; LOST WORDS 0; the
+added words exactly the delta's own (1,445). THE COMMITTED-TREE CHECK
+started 19:39 on bfd00b1c (port 8695). THE MICRO's SPEC REVIEW (GLM-5.4,
+A13's one review): APPROVED-WITH-FOLDS: FOURTEEN items (twelve as
+written, CIT-3 = F-1 ruled in, DOC-6 the lock lesson ruled in), FIVE held
+rightly, F-2 NOT joining (the demo seed's reset mode is no caller of the
+stop script since c02d500f: content rot, ten citations, not mechanical),
+F-3 held (the cited line is a padding rule). ELEVEN VERBATIM-TRIVIAL
+FOLDS, irregular in form (new items, a heading, a nested fence): A FOLD
+LANE opened in its own clone (GLM-5.4; the master lands its three doc
+files by pathspec). VERIFIED BY THE REVIEWER: the tip's web lint red
+exactly as claimed (one error, the only no-undef); all 273 Vue files'
+294 script blocks lang=ts; vue-tsc precedes the lint; the delta the main
+block with three citations changed; the archive simulated; the shebang
+trap reproduced. THE RACE IMPLEMENTED (GLM-5.4; its clone's 37df1e9b,
+seven commits over 5d5f6775; TorFilter.vue alone for the product: the
+saved list null until it answers; the watch returning while unloaded;
+emitting the annotated ids that still cover in annotation order): the
+unit and view pins 7 red on the tip, 83 green on the fix; THE JOURNEY 16
+red on the tip (the URL losing its id, the PUT reaching the other
+filter), 16 green on the fix and on the final tree (one navigation, the
+right name throughout, the PUT on the right filter); FIVE mutants red
+(M1, M2, M3, M5, M6); every gate 0; lint once. THE MASTER's RULING on its
+return: the combine-law cell's SETUP re-based (its click had landed in
+the first bar's picker; its old green on the tip was the bug's own
+addition): SOUND, its assertion byte-identical. PIN 5's tip figure and
+the landing note (the same file as the journey reds' style rule: a
+merge) put to the code review. OBSERVED, QUEUED (polish): the bar's
+placeholder clips to "Fil" at rest; the tapped-out token truncates a
+long name at 390. OPENED IN PARALLEL (A10), both PRE-REVIEW: the race's
+CODE REVIEW (GLM-5.4) and UI REVIEW (flash; port 8946; two same-text
+saved filters). RUNNING (four: the grouping picker's spec, the micro's
+fold lane, the race's two reviews). IN FLIGHT (four: the pickers in
+their check, the race in review, the micro in folds, the grouping
+picker in spec).
