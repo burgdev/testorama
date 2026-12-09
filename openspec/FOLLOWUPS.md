@@ -24795,3 +24795,56 @@ create path crashes on the current unwrapped POST testruns envelope
 review database kept for the Dec 13 opus re-review. OWED: the code
 review (GLM-5.4), then the landing (the scanner after it). RUNNING
 (two: that code review, the registry row's spec). IN FLIGHT (four).
+
+## Beat (23:53): LANDED AND ARCHIVED fix-rl-quick-snap-spec (d4cb512a, ticks 443daa32, archive b87b9ef0), the thirty-sixth; THE L21 SITES LANDED (83fbf1b1) with the fold lane's damage repaired; the scanner's implementation opened
+
+THE QUICK RAIL's CHECK on d4cb512a, DONE 23:41: EVERY GATE GREEN (301
+journeys passed, none failed; the styleguide cells; 48 spec files; the
+docs build by hand rc 0); the re-cut cell's file is not in the 48-file
+list: RUN BY HAND on the landing's committed tree with the look pin: 68
+passed. The master's ticks (443daa32; 3.3 carried to the scanner
+change's landing by its own text). THE ARCHIVE simulated, then real
+(b87b9ef0): ONE spec (test-strategy: the shape lesson and its scenario
+"A comment grows between two rules"), NO WORD LOST; 31 specs valid. THE
+DEMO REBUILT BY HAND: 200 on 0.0.0.0:8670, serving the dist's bundle
+(index-CRDzJ-rF.js); the shared manifest intact; the tree clean. The
+implementer archived. THE L21 SITES' CODE REVIEW (GLM-5.4, PRE-REVIEW;
+`code-review-fix-l21-muted-words-on-class-fills.prereview-glm54.md`):
+GREEN, 12 of 12 SOUND, no fix-first; 45 of 45 MUTANTS by its hand red
+at their named lines (160 red test lines), each restored; the slice
+418 passed twice; the final tests 19 red of 418 on the tip's product;
+THE SCANNER PROBE: the tip 0 landed, 12 widened, 9 exempt; dbf95369: 0,
+0, 20. FOUR VERBATIM ITEMS: (1) THE MASTER's FOLD LANE DAMAGED THE
+SPEC, caught here: its design edit overwrote rule 2's G5-shape sentence
+(leaving a dangling clause) and its task-1.9 edit landed on the wrong
+lines (2.4, 2.5 and 4.3 overwritten); the reviewer carries the repairs
+verbatim from the pre-fold text; (2) a nit (the compare delta's six
+selectors are twelve parts); (3) the lane's RECORD counts (15 sites, 30
+pairs, 24 skipped; 12 hover parts, 28 parts). FOUR RETURNS: R1 NEW, a
+child component's own rule the per-file scan cannot see (the scanner's
+blind set): TorEntityId's two-tone prefix reads muted on the Defects
+picker's cursor row (3.67 dark: under AA): QUEUED as
+`fix-entity-id-prefix-on-fill` (P2; the primitive's own change); R2
+number 6 unrenderable (verified by source); R3 the 390 Defects tab
+opens no detail (pre-existing on both binaries: QUEUED as
+`fix-defects-tab-390-no-detail`, P2); R4 the empty-run 404 (known). A
+NOTE FOR THE SCANNER's LANDING: its design 8's "four sibling ruleHas
+copies" becomes eleven after this landing (the master's fold). THE L21
+SITES LANDED by strict pathspec (the base 31d02bc9; four lane commits;
+the eight components' style blocks, the nine spec files, the tasks; the
+docs identical in the worktree; no overlap but the folds): 83fbf1b1
+(20 files, 887 lines added, 58 removed) WITH THE FOUR REPAIRS FOLDED
+(each old text matched once: the G5 sentence restored, the design 386
+lines; tasks 1.9, 2.4, 2.5, 4.3 and 5.2 on their own lines, 37 ticked
+and 8 open; the compare delta's twelve parts); valid strict. THE
+COMMITTED-TREE CHECK started 23:53 on 83fbf1b1 (port 8695; the cells
+keyViews, styleguide, coarseFloor). A14: THE FREED SLOT (the quick
+rail's) to THE SCANNER's IMPLEMENTATION (GLM-5.4, the routine tier,
+test code; clone `~/.tmp-ci/l21-impl`; the order has come: the sites
+landed, the tree reads zero). A LESSON for the master: a fold lane's
+output is verified against the record's targets AND its neighbours (a
+splice can land on the wrong line and overwrite): the sites' fold was
+proven on its new texts, not on what disappeared beside them. RUNNING
+(two: the registry row's spec, the scanner's implementation). IN FLIGHT
+(three: the sites in their check, the scanner in implementation, the
+registry row in spec; one slot free).
