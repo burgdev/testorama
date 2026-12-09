@@ -24379,3 +24379,30 @@ routine tier; clone `~/.tmp-ci/spy-impl`): the spy held and restored in
 a finally, K5's workaround gone, the third pin's guard. RUNNING (three:
 the L21 sites' re-check and implementation, this). IN FLIGHT (four: at
 the cap).
+
+## Beat (22:10): LANDED AND ARCHIVED fix-grouping-picker-combobox-laws (5de20f85, ticks 88438a1b, archive be24e7f1), the thirty-fourth change; the quick rail's spec opened
+
+THE GROUPING PICKER's CHECK on 5de20f85, DONE 22:00: EVERY GATE GREEN AND
+THE JOURNEYS 301 PASSED, NONE FAILED (24 cells; 48 spec files; the token
+lint, the vocabulary, the zones, validate, lint all 0). The master's seven
+ticks (88438a1b). THE ARCHIVE simulated, then real (be24e7f1): ONE spec
+(design-system: grouping levels are one primitive), NO WORD LOST (the one
+removed line the line the law splits), 155 lines gained (the law and its
+five scenarios); 32 specs valid. THE DEMO REBUILT BY HAND: 200 on
+0.0.0.0:8670, serving the dist's bundle (index-C8qXd2tg.js); the tree
+clean. The implementer archived. WHAT IS LIVE: the grouping picker's
+cursor belongs to a row: a search rests it on the matching row (never on
+"No grouping"), Enter applies what it names, a narrowing list no longer
+swaps the row under it (which at the second level dropped a grouping);
+the search names the selected option; aria-selected the cursor's; two
+words. ITS VERDICTS FALLBACK's (PRE-REVIEW): opus and sonnet re-confirm at
+the Dec 13 wake. THE BOARD: load 1.1; the demo 200; the disk alarm off;
+/home 81.0 percent; the inhibitor held; one scratch server (the L21
+sites' lane). A14: THE FREED SLOT to the next in the ledger's order:
+`fix-rl-quick-snap-spec` (GLM-5.4; port 8952: the run list quick rail's
+visual cell, red since 4b03b24d and outside the landing check's cell
+list; the lane rules a product fix or a re-pin). RUNNING (four: the L21
+sites' re-check and implementation, the spy leak's implementation, this
+spec). IN FLIGHT (four: at the cap: the L21 scanner approved and waiting
+its sites change, the sites in implementation, the spy leak in
+implementation, the quick rail in spec).
