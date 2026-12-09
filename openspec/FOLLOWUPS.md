@@ -22248,3 +22248,29 @@ the journeys and the screenshots (the committed-tree check's, all green
 at 12:07). The lane archived. OWED: opus's UI and spec-text
 re-confirmation (running, port 8918). RUNNING (four: three specs, the
 opus re-confirmation).
+
+## OPUS RE-CONFIRMED the clipped card's UI and spec text; its two doc folds applied (ebeefb8f)
+
+THE UI RE-CONFIRMATION (opus;
+`_work/briefs/ui-reconfirmation-fix-run-view-filter-card-clipped-opus.md`,
+163 lines): ALL THREE CONFIRMED on the landed tree, live, its own clone
+and server on 8918, a clean seed; no fix round. (1) THE UI REVIEW: the card
+228 to 734 at 1440 (no longer inside the pane 220 to 586), 64 to 570 at
+820, 8 to 350 at 390, both themes, one layer, the eight edge points on
+the card, the tap opening the value step, the pane's scroll unmoved; the
+gap 6.0, 6.5 and 6.11 px; the keyboard cells as the spec says; axe clean
+with the card open. (2) THE PIXEL PAIR: the named card and the save form
+in the dialog's flow, the picker's surface tokens, the footer below. (3)
+THE DOC FOLDS: the 6 px and the 820 folds right; F-1 and F-2 (P2,
+verbatim-trivial) APPLIED by the master at ebeefb8f: the inline variant KEEPS
+ITS PLACE with one completion NAMED (the save form and the named card,
+absolute over the dialog's body before, now in flow: the design, the
+proposal, both spec copies) and the landing's two stray indents removed
+(the fold helper's: fixed). THE LANE archived. EVERY VERDICT OF
+fix-run-view-filter-card-clipped NOW CONFIRMED AT ITS TIER. FOR THE QUEUE:
+O-1 (pre-existing) JOINS `fix-picker-first-escape-law`: Escape in the
+inline save form closes the whole expand dialog (the inline panels push
+no layer); C-1: the fallback's 390 tap read rows unclipped, not contained
+(UI-2's overrun): RE-READ that cell when UI-2 lands; SEEN IN PASSING, not
+measured: the nested bar's placeholder cut to "+ Ad" at 1440 (polish).
+RUNNING (three: the specs). IN FLIGHT (three, in spec).
