@@ -22921,3 +22921,36 @@ THE REVIEWER's COUNSEL: open the implementation after opus's
 re-confirmation; by the owner's standing word (nothing waits) the
 RE-CHECK runs now on GLM-5.4 (PRE-REVIEW) and opus re-confirms at the
 wake. The reviewer archived. RUNNING (four). IN FLIGHT (four).
+
+## The named card's keyboard walk IMPLEMENTED (two lanes: sonnet then GLM-5.4); its two reviews opened (16:25)
+
+THE IMPLEMENTATION of fix-named-card-keyboard-walk (the clone
+`~/.tmp-ci/nck-impl`, tip c72489a0, the tree clean; FIVE COMMITS over
+a3339447: the sonnet lane's e2217a04 (the unit pins 5 and 6, red on the
+tip) and d3fbcb7a (Z1); the fallback's 78ff7a77 (Z3: the journey file),
+37f7ef0e (Z4: the spec block re-cut after the empty listbox's archive)
+and c72489a0 (23 ticks with evidence; section 7 the master's); five
+files, 589 lines added, 34 removed). THE PINS: 1, 2, 4 and 7 red in both
+themes on the tip (the first Tab closing the card), green on the fix (the
+block, ArrowDown scrolling it 0 to 40, then all seven controls, then
+out); 3 green as its oracle says (Shift+Tab and Escape back to the
+input); 5 (unit) 2 red then 86 green; 6 (the ring and the shortcut)
+green throughout; 8 the pairs: the ring's box and pixels identical
+before and after in all four clips. THE WHOLE JOURNEY: 8 red and 6 green
+on the tip; 14 green on the fix and on a rebuild of c72489a0. THE EIGHT
+MUTANTS each red at its oracle and restored (the tip; the rule dropped;
+the landing alone; tabindex 0 on the block; stretched to Shift+Tab; to
+the controls; to every panel; the landing moved off the wrapper). THE
+GATES: the unit slice 86 passed; the LAW specs 123 passed; lint once 0;
+validate, the vocabulary, vue-tsc, the token lint 0; dev check not run
+whole by the box's rule. RETURNED: the typos gate red on its base (the
+master's ledger typo, since fixed: the gate green on the current tree);
+A DEFECT OUTSIDE THE ZONES, MEASURED (6 of 6 loads): a filterless
+?saved=<id> deep link loses its annotation when the bar's saved list
+lands after the RSQL, and the token is re-annotated with the first saved
+filter sharing its text: QUEUED as
+`fix-saved-deep-link-annotation-race` (P2: the deep-link token opus
+asked to measure, now measured). 8931 free; every stop by the recorded
+pid. OPENED IN PARALLEL (A10), both PRE-REVIEW: the CODE REVIEW
+(GLM-5.4 for the sonnet tier) and the UI REVIEW (flash for the opus
+tier; port 8935; the ring pairs). RUNNING (five). IN FLIGHT (four).
