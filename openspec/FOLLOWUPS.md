@@ -23327,3 +23327,37 @@ untouched (the fold text returned for the master's pathspec). OPENED:
 its CODE REVIEW (GLM-5.4) and UI REVIEW (flash; port 8940; the R1 shot
 with tokens). RUNNING (six: at the cap). IN FLIGHT (four: the cursor
 landed pending its close, two in review, one in spec).
+
+## OPUS RE-CONFIRMED the three afternoon specs: one CONFIRMED, two with folds (one a NEW LOGIC DEFECT a fallback fold introduced); the cursor's false red proven the box's (f2043ee9) (18:17)
+
+THE SPEC RE-CONFIRMATION (opus;
+`spec-reconfirmation-three-afternoon-opus.md`, 111 lines): (1) THE CURSOR's
+spec CONFIRMED (the rulings right; the delta adds the law and eight
+scenarios, drops nothing; the landed code the design symbol for symbol).
+(2) THE PICKERS' spec APPROVED-WITH-FOLDS: two acceptance gaps the
+fallbacks missed: P1 the no-match search typed a letter at a time passes
+through prefixes that list rows: a prefix leaving out the cursor's row
+would move it and FAIL A CORRECT BUILD (replaced: a search that matches
+nothing from its first letter); P2 the hand kill named a row that may
+be its group's first field unsearched, so the mutant could survive
+(replaced: the first field of its group's unsearched list); P3 a landing
+note: the delta was cut before the named card's archive: its re-cut due
+(300 kept becomes 387). (3) THE JOURNEY REDS' spec: ONE NEW LOGIC DEFECT
+(J1), INTRODUCED BY THE GLM RE-CHECK's FOLD: the added requirement gave
+the whole content-sized family the phone-tier tightening to 300px; in
+code only the project switcher's menu carries it (the dashboard
+switcher's and the start-from menu have the floor, the ceiling and the
+rows alone): archived as written the main spec would contradict the
+product; OPUS's OWN TEXT narrows it to the project switcher (the
+cluster's ruling 2); the four rulings, R1, F-ceil and the quarantine lift
+right. FOUR EDITS LANDED at f2043ee9 (each anchor unique; both changes valid;
+the designs 398 and 347 lines). THE CURSOR's FALSE RED PROVEN THE BOX's:
+its new journey re-run alone on the landing's own build (a clean seed,
+the identity matched, the disk under the cap again): 7 PASSED. THE DISK
+CAP: the cleanup of the scratch root running (entries older than twelve
+hours, none with a recent file at its top two levels): 5347 deleted so far, none kept; /home at 82.0%; the demo's health reads the disk alarm OFF. THE PICKERS' implementation REPORTED
+(GLM-5.4; its clone's 1f257eb9, five commits over ea0a7f95; the journey
+16 red on the tip, 18 green on the fix; the unit 66 passed; 14 mutants
+red in both tiers; every gate 0; the list's pairs 0 px, the ring on the
+value step): its CODE REVIEW opened (GLM-5.4); its UI review waits for a
+slot. RUNNING (six: at the cap). IN FLIGHT (four).
