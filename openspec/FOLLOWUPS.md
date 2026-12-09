@@ -22460,3 +22460,30 @@ pair lane, which holds both trees and a server: run the role-alone mutant
 once and log it in full); the two reported rules honest and not gated,
 as design 6 rules. Zero verbatim-trivial items. The reviewer archived.
 RUNNING (five). IN FLIGHT (four).
+
+## The empty listbox's SPEC landed (025e7673); opus round 1 opened (13:33)
+
+THE SPEC of `fix-filter-picker-empty-listbox` (GLM-5.4; its clone's 6906e1cf,
+ONE commit over the head; four files; the design 398 lines; the delta cut
+from the main spec by script: two phrases deleted, a law passage and two
+scenarios inserted) LANDED by pathspec: 025e7673; valid strict; the
+vocabulary 0. MEASURED (axe 4.14.1, Chromium 156; five cells, three
+states, both surfaces): on the tip a no-match search reads
+aria-required-children critical; the Saved pane aria-valid-attr-value
+critical (7 nodes on Test runs, 5 on the run view); NO REVIEW RECORDED
+that Enter on the Saved pane's search opens an INVISIBLE row's value step
+and drops focus to the body. EIGHT CANDIDATE SHAPES MEASURED: the ruled one
+clean in all 15 scans with every before/after pair 0 pixels apart; THE
+RULED SHAPE: the house combobox law in four sentences on one condition
+(the listbox owns an option): the list wears the listbox role only with a
+row (an empty search: a plain list, its note in a bare item); the search
+reads expanded exactly then, keeping aria-controls; a nav row's
+aria-controls worn exactly then; the Saved pane owns no row of the walk.
+The smaller fold (one attribute) recorded as the alternative. FOR THE
+REVIEW: the four sentences against the fold; law 4 (Enter's behaviour
+changes: beyond the two findings, a separable task); the zones (the
+journey directory held by two changes in flight; this one edits the
+standing ds-runs-narrow cells only); the delta word by word; the active
+descendant queued. THE REVIEW: OPUS round 1
+(`spec-review-fix-filter-picker-empty-listbox.round1-opus.md`). The spec
+lane parked until approved. RUNNING (four). IN FLIGHT (four).
