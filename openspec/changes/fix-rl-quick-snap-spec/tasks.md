@@ -36,8 +36,8 @@ Lane law (AGENTS.md): every command through the devtool (`just dev ...`, or `./d
 
 ## 6. Reviews and landing (the master)
 
-- [ ] 6.1 The spec's review (opus, round 1; re-checks on sonnet, A6) before any implementation; then the code review (GLM, a fresh context) on the lane's commit, by mutation (A9: M2, M4 and M1b by hand); one fix round to the same implementer (A7). No UI review: no UI file.
-- [ ] 6.2 Lands by strict pathspec: the spec file, the docs page and the change's directory.
-- [ ] 6.3 The committed-tree check: the file whole; `defectsLook.spec.ts`; `ds-defects-look.e2e.ts` with `-g "P6|F2"` on a clean seed (P4); `bash scripts/token-lint.sh`; the vocabulary; the docs leg.
-- [ ] 6.4 The ledger line (A12): the ledger's one line parted into its two findings (this cell; F-1, the queued `fix-tor-meta-line-intent-token`); F-2, F-3 and F-4 recorded with their numbers (design 9).
-- [ ] 6.5 Archive the change: the delta replaces the requirement in `openspec/specs/test-strategy/spec.md`.
+- [x] 6.1 The spec's review (opus, round 1; re-checks on sonnet, A6) before any implementation; then the code review (GLM, a fresh context) on the lane's commit, by mutation (A9: M2, M4 and M1b by hand); one fix round to the same implementer (A7). No UI review: no UI file.
+- [x] 6.2 Lands by strict pathspec: the spec file, the docs page and the change's directory.
+- [x] 6.3 The committed-tree check: the file whole; `defectsLook.spec.ts`; `ds-defects-look.e2e.ts` with `-g "P6|F2"` on a clean seed (P4); `bash scripts/token-lint.sh`; the vocabulary; the docs leg.
+- [x] 6.4 The ledger line (A12): the ledger's one line parted into its two findings (this cell; F-1, the queued `fix-tor-meta-line-intent-token`); F-2, F-3 and F-4 recorded with their numbers (design 9).
+- [x] 6.5 Archive the change: the delta replaces the requirement in `openspec/specs/test-strategy/spec.md`.
