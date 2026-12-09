@@ -146,7 +146,36 @@ house combobox law, the run switcher's: the reference stays while the list is
 not shown); every nav row SHALL carry `aria-controls` naming the listbox
 exactly while the listbox exists and none while it does not; and the Saved pane
 SHALL own no row of the walk (the search reads collapsed there, and Enter and
-the arrows act on nothing). Under a coarse pointer every row of the picker
+the arrows act on nothing). THE SEARCH NAMES ITS CURSOR, THE CURSOR BELONGS
+TO A ROW, THE VALUE STEP LANDS FOCUS AND THE PICKER SPEAKS (openspec
+fix-pickers-combobox-laws): the search SHALL carry `aria-activedescendant`
+naming the keyboard's cursor's row (that option's id) exactly while the cursor
+rests on a row and none while it rests nowhere (the Saved pane; a search that
+matches nothing: a reference to nothing reds axe's `aria-valid-attr-value`,
+critical, measured); the cursor's row SHALL be the listbox's one
+`aria-selected` option (the picker adds a condition and keeps no pick of its
+own, so its cursor is its only selection; the pointer's hover moves the
+cursor, as before); WHENEVER THE LISTED ROWS CHANGE under one group view (a
+search typed or cleared, a letter at a time; a scope prefix typed or removed)
+the cursor SHALL rest on the row it rested on while that row is still listed,
+at its place in the new list, and on the FIRST listed row once its row has
+left the list, never on a position number (the run switcher's law, openspec
+fix-switcher-cursor-after-filter); a group switch (a nav row, PageDown,
+PageUp) SHALL hand the cursor the group's first row, as before; with no
+rows the cursor SHALL rest nowhere
+and its row be remembered, so the search cleared returns the cursor to it;
+THE VALUE STEP SHALL LAND FOCUS on its Back button whenever the picker opens
+it (Enter on the search with the cursor on a row; a click on a row), that
+button named with its visible text ("Back to the field list: <field key>"),
+so that Shift+Tab and Escape from the step close the card and return focus
+to the bar's input with the editing overlay open, as from any control of the
+card, and Enter on it returns to the field list with the search focused and
+the cursor kept; the condition popover's landing (a field chip's value step)
+SHALL NOT move; and the picker SHALL speak three states through the polite
+`#tor-live`, its node replaced at each word: "No matching field." when a
+search matches nothing, "<group label>, <n> fields" when the keyboard
+switches group, and "Values for <field name>." when the value step opens.
+Under a coarse pointer every row of the picker
 SHALL stand at least 44 px tall by its own box: the
 options through the role's floor, the nav's and the saved rows through
 the picker's own coarse rule (the box floor, never a hit inset between
@@ -504,6 +533,106 @@ layer, the engine unmounted (the save form and the named card, absolute over the
   the expand dialog, the card closing with it, as before the card rode
   the popover engine; with the landing moved off the wrapper the ring
   is not painted on it and the shortcut opens nothing
+
+#### Scenario: The search names its cursor
+
+- **WHEN** the filter picker is open on Test runs with a group's list showing,
+  at 1440 with a fine pointer and at 390 with touch, in the light and in the
+  dark theme; the DOM is read by testid and role after PageDown, after
+  ArrowDown twice, after the pointer hovers a fourth row (the fine pointer
+  alone), after a search is typed that matches nothing, and after that search
+  is cleared; and axe scans the panel at every impact level in each state
+
+- **THEN** while the cursor rests on a row the search's `aria-activedescendant`
+  is the id of the one option reading `aria-selected="true"`, the arrows and
+  the hover move the two together, and Chromium's tree carries the combobox's
+  active descendant on that option (read once on the built tree and
+  reported); with the search that matches nothing the attribute is absent and
+  no option reads selected, and `aria-valid-attr-value` reads zero; the
+  search cleared, the two agree on a row again; where the attribute is not
+  bound the arrows move nothing at the focus; where it is bound to one row the
+  arrows disagree with it; where it is left on with no row the scan reds
+  `aria-valid-attr-value` critical (measured)
+
+#### Scenario: The cursor belongs to a row across a search
+
+- **WHEN** the cursor rests on a row that is not the first of its list (its
+  text read as a fact before each search) and a search is typed that keeps
+  that row listed, then cleared; a search that leaves the row out, then
+  Enter; a search that matches nothing from its first letter (no prefix of it lists a row), then cleared; each search typed a
+  letter at a time; and, a search listing more than one group's rows, the cursor on a row that is not the first field of its group's unsearched list, that group's nav row clicked
+
+- **THEN** while its row is listed the cursor rests on it at its new place
+  (the selected option's text is the row's, the search naming it); once its
+  row has left the list the cursor rests on the first listed row and Enter
+  opens that row's value step; with no rows nothing reads selected and the
+  search names nothing; after each clearing the cursor rests on the row it
+  rested on before the search; a group switch hands the cursor the group's
+  first row, never the searched row; on the tip the cursor keeps its position
+  number (measured: three searches of three, sixteen and thirteen rows left
+  the third row under a cursor that rested on "known fails", and Enter opened
+  "new fails", "passed" and "new fails"); with the tip's clamp the kept-row
+  cells red; with every change resting the cursor on the first row the
+  kept-row cells red; with the remembered row dropped when the list empties
+  the return cells red; with the hand dropped the searched row stays selected
+
+#### Scenario: The value step lands focus and speaks its field
+
+- **WHEN** the filter picker is open with a group's list showing and Enter is
+  pressed on the search with the cursor on a row; alike when a row is
+  clicked; from the landing Tab, Shift+Tab, Escape and Enter are pressed,
+  each from a fresh value step; alike in the expand dialog's inline picker;
+  and a field chip's condition popover is opened
+
+- **THEN** focus lands on the value step's Back button, named "Back to the
+  field list: <field key>" (its visible text in its name: axe's
+  `label-content-name-mismatch`, serious on the tip, reads zero), the house
+  ring painted after the keyboard's entry, the card open, and `#tor-live`
+  reads "Values for <field name>."; Tab rests on the operator select and the
+  walk reaches "Add filter"; Shift+Tab and Escape close the card and return
+  focus to the bar's input with the editing overlay open; Enter on the
+  landing returns to the field list with the search focused and the cursor on
+  the row it rested on; the inline picker lands alike; the condition
+  popover's landing is unmoved (the engine's panel, as before); on the tip
+  focus falls to the body in every cell and on both surfaces (measured: Tab
+  then rests on the Back button by the platform's starting point alone,
+  Shift+Tab lands on the page behind the card with the card still open, and
+  Escape closes the card and leaves focus on the body with the overlay
+  collapsed); with the landing not called each of those reads as on the tip;
+  with the landing moved to the step's search the Back button is skipped and
+  the landing's Enter adds the typed text as a value; with the key dropped
+  from the landing's name the scan reds
+
+#### Scenario: The picker speaks its empty search and its group switches
+
+- **WHEN** a search is typed that matches nothing, then cleared; and the
+  groups are switched from the search by PageDown and PageUp, the shown
+  group's label and its nav row's count read as facts
+
+- **THEN** `#tor-live` (polite, `role="status"`) reads "No matching field."
+  while the search matches nothing and "<group label>, <n> fields" (singular
+  "field" at one) after each group switch, its node replaced at each word;
+  on the tip the region stays empty through every state (measured); with a
+  word dropped its cell reads the previous word or nothing
+
+#### Scenario: The laws in the unit tier
+
+- **WHEN** the component mounts in the bar layout on a page surface and the
+  picker is opened, a group's list shown, the cursor moved by the keys and by
+  a row's mouse event, searches typed letter by letter and cleared, Enter
+  pressed on the search and a row clicked; the search's attributes, the
+  selected options and `document.activeElement` are read after each;
+  `#tor-live` is read after each; and Escape is dispatched on the landing
+
+- **THEN** the search's `aria-activedescendant` equals the selected option's
+  id while a row is listed and is absent with none; the cursor is kept,
+  parked on the first row and returned as the scenarios above state;
+  `document.activeElement` is the value step's Back button after Enter and
+  after the click, the field list's search after the landing's own back, and
+  the bar's input after the Escape; the live region reads the three words at
+  their moments; with the cursor's state a position the kept-row cell reds;
+  with the landing not called the landing cell reads the body (jsdom: the
+  search unmounted, nothing focused); with a word dropped its read reds
 
 ### Requirement: The one-height token law
 
