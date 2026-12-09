@@ -16,11 +16,18 @@
  *     coalescer laws the shell's top bar used to carry)
  *   - a filter edit and a saved-annotation edit emitted together are
  *     ONE navigation
+ *   - the annotation is the link's (fix-saved-deep-link-annotation-race,
+ *     pin 7): a filterless ?saved= deep link keeps its id while the bar's
+ *     saved list is still out (the host's resolver answered, the bar's
+ *     own call held), and after it answers
  *
- * TorFilter reads the saved list from the API and drops an annotation
- * whose filter no longer covers the query (then re-asserts one that
- * does), so every ?saved= case mounts with that list in the mock and
- * settles before it measures: the patch under test is the view's.
+ * TorFilter reads the saved list from the API and, once it has
+ * answered, drops an annotation whose filter no longer covers the query:
+ * nothing is dropped before the list answers and the annotation watch
+ * only subtracts, never adds (fix-saved-deep-link-annotation-race). So
+ * every ?saved= case mounts with that list in the mock and settles
+ * before it measures (the patch under test is the view's); the one cell
+ * that pins the law itself holds the bar's own call.
  *
  * The shell's side (the top bar renders no filter) is a grep in the
  * law spec; the journey ds-runs-filter.e2e.ts walks the same binding
@@ -31,7 +38,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import type { MockInstance } from 'vitest'
 import { useAuthStore } from '@/stores/auth'
 import TestRunsView from '@/views/TestRunsView.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
@@ -56,6 +64,10 @@ const saved = (id: string, name: string, filter: string): SavedFilter =>
   ({ id, projectId: 'demo', name, filter, favorite: true, createdAt: 1, updatedAt: 1 })
 const SF_FAILED = saved('sf-1', 'Failed runs', 'verdict==failed')
 const SF_PASSED = saved('sf-2', 'Passed runs', 'verdict==passed')
+/** the same expression as SF_FAILED under another id, LISTED FIRST
+ *  (fix-saved-deep-link-annotation-race, pin 7): the filter a dropped
+ *  annotation would be replaced by */
+const TWIN = saved('twin', 'Failed runs twin', 'verdict==failed')
 
 /** let the view's coalescer (setTimeout 0) and TorFilter's annotation
  *  watcher (which may answer a route change with one more patch) run
@@ -67,7 +79,7 @@ async function settle() {
   }
 }
 
-async function mountView(query: Record<string, string> = {}) {
+async function mountView(query: Record<string, string> = {}, opts: { keepReplaceLog?: boolean } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   // the prefs engine syncs only for login sessions: seed a signed-in user
@@ -84,11 +96,25 @@ async function mountView(query: Record<string, string> = {}) {
   const replace = vi.spyOn(router, 'replace')
   const wrapper = mount(TestRunsView, { attachTo: document.body, global: { plugins: [pinia, router] } })
   await settle()
-  replace.mockClear()
+  // a cell that measures the mount itself keeps the log of it
+  if (!opts.keepReplaceLog) replace.mockClear()
   return { wrapper, router, replace }
 }
 
 let savedFilters: SavedFilter[] = []
+/** the saved list's calls in order (the view's resolver issues the first
+ *  in its setup, the bar its own in its mount, the quick chips the
+ *  third); a held second call is the bar's list still out */
+let listCalls = 0
+let heldSecondList: Promise<unknown> | null = null
+
+/** every replace whose query carries ?filter= but no ?saved= (the
+ *  annotation dropped while its expression stays) */
+const filterWithoutSaved = (replace: MockInstance<Router['replace']>) =>
+  replace.mock.calls.flatMap(([to]) => {
+    const q = to && typeof to === 'object' ? (to as { query?: Record<string, unknown> }).query : undefined
+    return q && 'filter' in q && !('saved' in q) ? [q] : []
+  })
 
 beforeEach(() => {
   Element.prototype.scrollTo = () => {}
@@ -103,11 +129,16 @@ beforeEach(() => {
     if (p.includes('/settings/label-kinds')) return { data: [] }
     if (p.includes('/property-keys')) return { data: [] }
     if (p.includes('/settings/filter-groups')) return { data: [] }
-    if (p.endsWith('/filters')) return { data: savedFilters }
+    if (p.endsWith('/filters')) {
+      listCalls += 1
+      return listCalls === 2 && heldSecondList ? heldSecondList : { data: savedFilters }
+    }
     if (p.endsWith('/properties')) return { data: [] }
     if (p.endsWith('/testruns')) return { data: ITEMS, page: { total: 2 } }
     return { data: [] }
   })
+  listCalls = 0
+  heldSecondList = null
 })
 
 afterEach(() => {
@@ -212,6 +243,33 @@ describe("the Test runs filter bar (D1: the filter is the page's own)", { timeou
     expect(replace).toHaveBeenCalledTimes(1)
     expect(replace.mock.calls[0]![0]).toMatchObject({ query: { filter: 'verdict==passed', saved: 'sf-2' } })
     expect(router.currentRoute.value.query).toEqual({ filter: 'verdict==passed', saved: 'sf-2' })
+    wrapper.unmount()
+  })
+
+  it("the annotation is the link's (fix-saved-deep-link-annotation-race, pin 7): a filterless ?saved= deep link keeps its id while the bar's saved list is still out, and after it answers", async () => {
+    savedFilters = [TWIN, SF_FAILED]
+    let release!: (value: { data: SavedFilter[] }) => void
+    heldSecondList = new Promise((r) => {
+      release = r
+    })
+    // the mount is measured too: the log of replace keeps it
+    const { wrapper, router, replace } = await mountView({ saved: 'sf-1' }, { keepReplaceLog: true })
+    const route = () => router.currentRoute.value.query
+    // the host's resolver answered (the first call, issued in the view's
+    // setup): its RSQL is in the route; the bar's own call (the second)
+    // is still held
+    const whileOut = { replaced: filterWithoutSaved(replace), route: route() }
+    release({ data: savedFilters })
+    await settle()
+    const afterAnswer = { replaced: filterWithoutSaved(replace), route: route() }
+    // tip: whileOut.replaced [{ filter: 'verdict==failed' }], its route
+    // { filter: 'verdict==failed' }; afterAnswer.replaced adds one with
+    // saved 'twin', its route { filter, saved: 'twin' }; with the
+    // list-answered guard dropped: the first two the same
+    expect({ whileOut, afterAnswer }, 'the link keeps its annotation through either landing').toEqual({
+      whileOut: { replaced: [], route: { filter: 'verdict==failed', saved: 'sf-1' } },
+      afterAnswer: { replaced: [], route: { filter: 'verdict==failed', saved: 'sf-1' } },
+    })
     wrapper.unmount()
   })
 })

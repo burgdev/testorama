@@ -254,8 +254,9 @@ answers or fails when it chooses; `sf-9` is a twin of `sf-1` (`os==linux`,
    else. Tip: `['']`, then `['sf-9']`. M3 red (last `['sf-9']`); M1 red.
 5. THE UNANSWERED LIST. The list's promise rejects; mount
    `(os==linux)`, saved `sf-1`: no `update:saved`; the plain chips `os`
-   and `linux` render, no named token. Tip: `['']`. MUTANT M5 (the
-   failure read as an empty list, the tip's catch): red.
+   and `linux` render, no named token. Tip: `['', '']` (the mount-time
+   drop, then the catch's empty list re-firing the watch). MUTANT M5
+   (the failure read as an empty list, the tip's catch): `['']`, red.
 6. THE SUBTRACTION'S SHAPE. The list answered; mount
    `build.name==nightly;os==linux`, saved `sf-3,sf-1`: one navigation's
    worth, no emission; `setProps({ filter: 'os==linux' })`: exactly

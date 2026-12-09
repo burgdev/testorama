@@ -8,6 +8,10 @@
  * - named tokens: applying a saved filter adds (expr) + the ?saved=
  *   annotation; a DEAD annotation degrades to plain tokens while the
  *   expression still applies (the shared-link scenario, spec law);
+ * - the annotation is the link's (fix-saved-deep-link-annotation-race,
+ *   pins 1 to 6): nothing is dropped before the saved list answers and
+ *   the annotation watch only subtracts (a held, answered or failed
+ *   list the cell owns);
  * - the quick chips: Linux + Windows join with or (the owner's case,
  *   same key set), a pressed chip removes itself, 6-cap + More popover;
  * - text mode: the 32px shell emits update:filter on input;
@@ -64,6 +68,25 @@ const SAVED: SavedFilter[] = [
   { id: 'sf-3', projectId: 'p1', name: 'Nightly', filter: 'build.name==nightly', favorite: true, scope: 'personal', createdAt: 1, updatedAt: 1 },
   { id: 'sf-4', projectId: 'p1', name: 'Old dead one', filter: 'removed==yes', favorite: false, scope: 'personal', createdAt: 1, updatedAt: 1 },
 ]
+/** sf-9, sf-1's TWIN: the same expression under another name, listed
+ *  BEFORE it (fix-saved-deep-link-annotation-race): with no annotation
+ *  claiming the token the lens reads the list's order */
+const SF_TWIN: SavedFilter = { id: 'sf-9', projectId: 'p1', name: 'Linux twin', filter: 'os==linux', favorite: false, scope: 'personal', createdAt: 1, updatedAt: 1 }
+const TWIN_FIRST: SavedFilter[] = [SF_TWIN, ...SAVED]
+
+/** a HELD saved list (the race's cells): the cell owns the project's
+ *  answer, a promise it resolves or rejects when it chooses; null, the
+ *  mock answers SAVED at once */
+let heldList: Promise<{ data: SavedFilter[] }> | null = null
+function holdList() {
+  let resolve!: (value: { data: SavedFilter[] }) => void
+  let reject!: (reason: unknown) => void
+  heldList = new Promise<{ data: SavedFilter[] }>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { resolve, reject }
+}
 
 async function mountFilter(filter = '', props: Record<string, unknown> = {}) {
   const pinia = createPinia()
@@ -108,10 +131,11 @@ beforeEach(() => {
       }
       return Promise.resolve({ data: { suggestions: [] } })
     }
-    if (path.endsWith('/filters')) return Promise.resolve({ data: SAVED })
+    if (path.endsWith('/filters')) return heldList ?? Promise.resolve({ data: SAVED })
     if (path.includes('/settings')) return Promise.resolve({ data: [] })
     return Promise.resolve({ data: {} })
   })
+  heldList = null
   // registries: the module caches per project; seed the cache through
   // the same loader the component uses
   vi.resetModules()
@@ -235,6 +259,12 @@ describe('named tokens (§3)', () => {
     const w = await mountFilter('verdict==failed;(os==linux)', { saved: 'sf-1' })
     await w.get(`[data-testid="filter-named-x-sf-1"]`).trigger('click')
     expect(w.emitted('update:filter')!.at(-1)).toEqual(['verdict==failed'])
+    // the x's filter reaches the bar as the page binds it (TestRunsView
+    // reads `:filter` off the route the x's edit just patched): the
+    // annotation follows, once, as the subtraction of the id whose filter
+    // no longer covers the query (fix-saved-deep-link-annotation-race:
+    // its `['']` used to be the mount-time drop, never the x's)
+    await w.setProps({ filter: 'verdict==failed' })
     expect(w.emitted('update:saved')!.at(-1)).toEqual([''])
   })
 
@@ -253,6 +283,114 @@ describe('named tokens (§3)', () => {
   it('the disabled Save title carries no em dash', async () => {
     const w = await mountFilter('')
     expect(w.get('[data-testid="filter-save"]').attributes('title')).toBe('Build a query first to save it')
+  })
+})
+
+type FilterWrapper = Awaited<ReturnType<typeof mountFilter>>
+/** every `update:saved` the bar emitted so far, in order: one entry per
+ *  emission, its one argument (the trail a cell reads at its end: on
+ *  the tip the whole oracle shows in one diff) */
+const savedTrail = (w: FilterWrapper) => (w.emitted('update:saved') ?? []).map((e) => e[0])
+/** THE HOST'S BINDING (TestRunsView: `:saved="savedId"`, and
+ *  `@update:saved` through patchQuery back into the route): what the
+ *  bar emitted last is in its prop again before the next step, as it is
+ *  in the app */
+async function boundLikeTheHost(w: FilterWrapper) {
+  const last = savedTrail(w).at(-1)
+  if (typeof last === 'string') await w.setProps({ saved: last })
+}
+const namedName = (w: FilterWrapper) => w.get('[data-testid="filter-named-token"] .named-name').text()
+
+describe("the annotation is the link's (fix-saved-deep-link-annotation-race, design 4: pins 1 to 6)", () => {
+  it('pin 1, THE MOUNT DOOR: a link that arrives with its query emits nothing before the saved list answers, nor after', async () => {
+    const held = holdList()
+    const w = await mountFilter('(os==linux)', { saved: 'sf-1' })
+    await boundLikeTheHost(w)
+    held.resolve({ data: SAVED })
+    await flushPromises()
+    // tip: ['', 'sf-1']; with Law A's early return dropped: ['']
+    expect(savedTrail(w), `no update:saved at any point: the link keeps its annotation (the token reads "${namedName(w)}")`).toEqual([])
+    expect(namedName(w)).toBe('Linux')
+  })
+
+  it('pin 2, THE RACE DOOR, THE SIBLING FIRST: the RSQL landing before the saved list drops nothing, and the annotation names the token over a same-text twin listed first', async () => {
+    const held = holdList()
+    const w = await mountFilter('', { saved: 'sf-1' })
+    await boundLikeTheHost(w)
+    await w.setProps({ filter: 'os==linux' })
+    await boundLikeTheHost(w)
+    held.resolve({ data: TWIN_FIRST })
+    await flushPromises()
+    // tip: ['', 'sf-9']; with the annotated-first order dropped: ['']
+    expect(savedTrail(w), `no update:saved at any point: the link keeps its annotation (the token reads "${namedName(w)}")`).toEqual([])
+    // with the annotated-first order dropped: 'Linux twin'
+    expect(namedName(w)).toBe('Linux')
+  })
+
+  it("pin 3, THE BARE QUERY: a query equal to a saved filter's expression lends the token its name and never gains an annotation", async () => {
+    const w = await mountFilter('os==linux')
+    await flushPromises()
+    // tip: ['sf-1']; with the watch's addition kept: ['sf-1']
+    expect(savedTrail(w), `the lens stays, the URL is not rewritten for it (the token reads "${namedName(w)}")`).toEqual([])
+    expect(namedName(w)).toBe('Linux')
+  })
+
+  it('pin 4, THE DEAD ANNOTATION BESIDE ITS TWIN: the dead id leaves once the list says so, and no id enters in its place', async () => {
+    const held = holdList()
+    const w = await mountFilter('os==linux', { saved: 'sf-4' })
+    // nothing before the list answers (Law A). Soft: the final trail is the
+    // same [''] with Law A's early return dropped, only emitted at the
+    // mount instead, and the tip's whole figure is read at the end
+    expect.soft(savedTrail(w), 'nothing before the list answers').toEqual([])
+    await boundLikeTheHost(w)
+    held.resolve({ data: TWIN_FIRST })
+    await flushPromises()
+    // tip: ['', 'sf-9']; with the watch's addition kept: ['', 'sf-9']
+    expect(savedTrail(w), 'the dead id leaves, alone').toEqual([''])
+  })
+
+  it('pin 5, THE UNANSWERED LIST: a failed list is no verdict: the annotation stays and the terms render as plain chips', async () => {
+    const held = holdList()
+    const w = await mountFilter('(os==linux)', { saved: 'sf-1' })
+    held.reject(new Error('the API did not answer'))
+    await flushPromises()
+    // tip: ['', ''] (the mount drop, then the catch's empty list re-firing the watch); with the failure read as an empty list: ['']
+    expect(savedTrail(w), 'no update:saved: every annotation stays').toEqual([])
+    expect(w.findAll('[data-testid="filter-named-token"]'), 'no named token').toHaveLength(0)
+    expect(w.findAll('.tok.field .fieldkey').map((t) => t.text())).toEqual(['os'])
+    expect(w.findAll('.tok.value .tok-text').map((t) => t.text())).toEqual(['linux'])
+  })
+
+  it("pin 6, THE SUBTRACTION'S SHAPE: an edit that outlives one of two annotations subtracts that one alone, once", async () => {
+    const w = await mountFilter('build.name==nightly;os==linux', { saved: 'sf-3,sf-1' })
+    await flushPromises()
+    await boundLikeTheHost(w)
+    await w.setProps({ filter: 'os==linux' })
+    await flushPromises()
+    // green on the tip too
+    expect(savedTrail(w).at(-1), 'the last emission').toBe('sf-1')
+    // tip: three emissions, ['', 'sf-3,sf-1', 'sf-1']; with any dead id dropping the whole annotation: ['']
+    expect(savedTrail(w), 'exactly one emission, the annotated ids that still cover').toEqual(['sf-1'])
+    expect(w.findAll('[data-testid="filter-named-token"] .named-name').map((t) => t.text()), 'one named token, the surviving annotation').toEqual(['Linux'])
+  })
+
+  it("pin 2b, THE FOLD'S LETTER: of two annotations naming ONE token, the one written first in the URL is kept and names the token, whatever the list's order", async () => {
+    // the list writes sf-1 FIRST, the URL sf-9 first (design 4's fold)
+    const held = holdList()
+    held.resolve({ data: [...SAVED, SF_TWIN] })
+    const w = await mountFilter('os==linux', { saved: 'sf-9,sf-1' })
+    await flushPromises()
+    // tip: ['', 'sf-9']; with the annotated-first order dropped: ['sf-1'], the token 'Linux'
+    expect(savedTrail(w), `the URL's first annotation alone survives (the token reads "${namedName(w)}")`).toEqual(['sf-9'])
+    expect(namedName(w)).toBe('Linux twin')
+  })
+
+  it("pin 6b, THE EMISSION'S ORDER: two annotations naming two tokens, the URL's order unlike the tokens': nothing is emitted", async () => {
+    const w = await mountFilter('build.name==nightly;os==linux', { saved: 'sf-1,sf-3' })
+    await flushPromises()
+    // tip: ['', 'sf-3,sf-1']; with the kept ids in the tokens' order: ['sf-3,sf-1']
+    expect(savedTrail(w), 'the URL keeps its own order: no navigation').toEqual([])
+    expect(w.findAll('[data-testid="filter-named-token"] .named-name').map((t) => t.text())).toEqual(['Nightly', 'Linux'])
   })
 })
 
@@ -458,15 +596,22 @@ describe('fix-filter-round-2 laws', () => {
     // a single-predicate template lands as a bare chip (the parse
     // no-op law drops its redundant parens); the annotation still rides
     expect(w.emitted('update:filter')!.at(-1)).toEqual(['verdict==failed;os==linux'])
+    // the first bar is done: its picker fades 120ms and its rows stay
+    // first in the document, so the second half's click must not find
+    // them (it used to land there, and the second bar's `['sf-1']` on the
+    // tip was the watch's own addition on a bare match: Law B removes it)
+    w.unmount()
     // the same template applied while its expression is ALREADY active
     // (bare, e.g. after a resolved deep link): annotation only — the
     // owner's duplication bug (image 3) cannot recur
     const w2 = await mountFilter('verdict==failed;os==linux')
     await openPicker(w2)
     const savedRow2 = doc().findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
+    expect(savedRow2, "the second bar's own picker lists Linux").toBeTruthy()
     await savedRow2!.trigger('click')
     expect(w2.emitted('update:filter')).toBeUndefined()
     expect(w2.emitted('update:saved')!.at(-1)).toEqual(['sf-1'])
+    w2.unmount()
   })
 
   it('NAME-ONLY render: the named chip carries the RSQL in its tooltip; the raw group never renders beside it', async () => {

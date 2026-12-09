@@ -18,7 +18,9 @@
  *  - §3 named tokens: a saved filter renders as bookmark + name +
  *    scope glyph; the URL keeps the FULL RSQL in ?filter= plus ?saved=
  *    annotations — shared links never break (a dead annotation degrades
- *    to plain tokens).
+ *    to plain tokens). THE ANNOTATION IS THE LINK'S
+ *    (fix-saved-deep-link-annotation-race): nothing is dropped before the
+ *    saved list answers, and the annotation watch only subtracts.
  *  - §5/§6 the two-pane picker with cross-group type-ahead, prefix
  *    scoping and the value step; settings-defined fields only.
  */
@@ -178,12 +180,19 @@ const annotatedIds = computed(() =>
   props.saved.split(',').map((s) => s.trim()).filter(Boolean),
 )
 
-const savedFilters = ref<SavedFilter[]>([])
+/** the project's saved list: NULL until it has answered (an unloaded
+ *  list is not an empty one: fix-saved-deep-link-annotation-race, Law A).
+ *  Written by `loadSaved` alone; a list the API does not answer stays
+ *  as it is, unloaded or loaded */
+const savedFilters = ref<SavedFilter[] | null>(null)
+/** the list as an array, for every reader that only iterates (the
+ *  picker's `saved-filters` prop keeps its array) */
+const savedList = computed<SavedFilter[]>(() => savedFilters.value ?? [])
 
 /** candidates for named-token collapse: annotated ids first (they win),
  *  then every other visible filter */
 const namedCandidates = computed<SavedFilter[]>(() => {
-  const byId = new Map(savedFilters.value.map((f) => [f.id, f]))
+  const byId = new Map(savedList.value.map((f) => [f.id, f]))
   const out: SavedFilter[] = []
   const seen = new Set<string>()
   for (const id of annotatedIds.value) {
@@ -193,7 +202,7 @@ const namedCandidates = computed<SavedFilter[]>(() => {
       out.push(f)
     }
   }
-  for (const f of savedFilters.value) {
+  for (const f of savedList.value) {
     if (!seen.has(f.id)) {
       seen.add(f.id)
       out.push(f)
@@ -296,18 +305,36 @@ const items = computed<{ items: DisplayItem[]; gaps: Connector[] }>(() => {
   return { items, gaps }
 })
 
-/** the still-matching annotation ids (dead annotations drop out) */
+/** the still-matching annotation ids: those the named segments carry
+ *  (dead annotations drop out). A fact about the tokens, never the
+ *  emission itself: the watch below subtracts with it */
 const activeAnnotations = computed(() =>
   segments.value.filter((s) => s.named).map((s) => s.named!.id),
 )
+// THE ANNOTATION IS THE LINK'S (fix-saved-deep-link-annotation-race,
+// design 3): two laws, one watch.
+//  A. NOTHING IS DROPPED BEFORE THE LIST ANSWERS. `savedFilters` is null
+//     until the project's list is in memory; the callback returns at once
+//     while unloaded, so the id outlives the host's RSQL landing in the
+//     route (the race) and its own arrival with the query (the mount
+//     door). A list the API does not answer is no verdict.
+//  B. THE WATCH ONLY SUBTRACTS. The emission is the annotated ids that
+//     still cover, in the annotation's own order, never the live set: an
+//     id enters ?saved= by `addSavedFilter`, by a save, by the chips'
+//     toggle or by the link itself. A saved filter whose text equals the
+//     query may lend the token its name (the lens, archived
+//     fix-filter-unification §3.2) without the URL being rewritten.
 watch(
-  () => [props.saved, activeAnnotations.value.join(',')] as const,
-  ([propIds, active]) => {
+  () => [props.saved, activeAnnotations.value.join(','), savedFilters.value !== null] as const,
+  ([propIds, active, loaded]) => {
+    if (!loaded) return
+    const live = new Set(active.split(',').filter(Boolean))
+    const kept = annotatedIds.value.filter((id) => live.has(id)).join(',')
     // a filterless deep link (?saved= with no ?filter=) is still being
     // resolved by the host (the id is the durable handle): dropping the
     // annotation now would kill the link before its RSQL lands
-    if (propIds !== active && !(props.filter.trim() === '' && annotatedIds.value.length > 0)) {
-      emit('update:saved', active)
+    if (kept !== propIds && !(props.filter.trim() === '' && annotatedIds.value.length > 0)) {
+      emit('update:saved', kept)
     }
   },
   { immediate: true },
@@ -1146,7 +1173,8 @@ async function loadSaved() {
     const env = await api<{ data: SavedFilter[] }>(`/api/v1/projects/${encodeURIComponent(project.value)}/filters`)
     savedFilters.value = Array.isArray(env.data) ? env.data : []
   } catch {
-    savedFilters.value = []
+    // a list the API does not answer is no verdict (Law A): the ref keeps
+    // what it holds, unloaded or loaded
   }
 }
 onMounted(() => void loadSaved())
@@ -2537,7 +2565,7 @@ defineExpose({
       >
         <TorFilterPicker
           :groups="groups"
-          :saved-filters="savedFilters"
+          :saved-filters="savedList"
           :values-for="valuesFor"
           :closed-vocab="closedVocab"
           :scalar-allowed="scalarAllowed"

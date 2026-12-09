@@ -29,7 +29,7 @@ the PUT's URL and confirmed through the API.
 
 ## 1. The before, on the tip
 
-- [ ] 1.1 The journey's cells (design 4, pins 8 to 11), written first
+- [x] 1.1 The journey's cells (design 4, pins 8 to 11), written first
       and run on the tip. ORACLE: RED on every cell: the URL the page
       wore reads `saved=<B>`, then no annotation, then `saved=<A>` (the
       forced losing order and the natural order alike); the token and
@@ -40,7 +40,7 @@ the PUT's URL and confirmed through the API.
       natural, 8 forced), 8 of 8 winning loads right; the records under
       `~/.tmp-ci/sdr-spec-logs/`: `measure-race.summary.txt`,
       `measure-race.rows.jsonl`, `shots/`.)
-- [ ] 1.2 The unit cells (design 4, pins 1 to 6) and the view cell (pin
+- [x] 1.2 The unit cells (design 4, pins 1 to 6) and the view cell (pin
       7), written first and run on the tip. ORACLE: RED on pins 1 to 5
       and 7 as each states (an emission before the list answers, an
       emission after it that adds an id); pin 6 green on its last read
@@ -53,41 +53,41 @@ the PUT's URL and confirmed through the API.
       (on the fix green once the x's filter reaches the bar: design 4's
       preamble), the combine law's `['sf-1']`, the view's "?saved= is
       bound" (its final route) and "THE MIRROR LAW".
-- [ ] 1.3 The BEFORE pair on the lane's own server (design 4, THE UI
+- [x] 1.3 The BEFORE pair on the lane's own server (design 4, THE UI
       pair): the token at rest and the open card at 1440 in both themes
       and at 390 (the token behind `+N` where it rests there), beside
       this spec lane's `shots/same-text-*` (the card on A's name).
 
 ## 2. Z1: the bar (`web/src/components/filter/TorFilter.vue`)
 
-- [ ] 2.1 THE UNLOADED STATE (design 3.1): `savedFilters` is null until
+- [x] 2.1 THE UNLOADED STATE (design 3.1): `savedFilters` is null until
       the project's list has answered; every reader that only iterates
       (`namedCandidates`, the picker's `saved-filters` prop) reads a
       coalesced array, so `TorFilterPicker`'s contract (an array) holds.
-- [ ] 2.2 LAW A (design 3.1): the annotation watch's getter carries the
+- [x] 2.2 LAW A (design 3.1): the annotation watch's getter carries the
       loaded flag and its callback returns at once while unloaded; the
       filterless guard stays as it is (a filterless link keeps its
       annotation until its RSQL lands, list or no list).
-- [ ] 2.3 LAW B (design 3.2): the emission is the annotated ids that
+- [x] 2.3 LAW B (design 3.2): the emission is the annotated ids that
       still cover, in the annotation's own order; never the live set.
       `addSavedFilter`, the two save flows and the chips' toggle keep
       their own emissions (the additions).
-- [ ] 2.4 THE FAILURE (design 3.1): `loadSaved`'s catch keeps what the
+- [x] 2.4 THE FAILURE (design 3.1): `loadSaved`'s catch keeps what the
       ref holds (no `[]`): an unanswered list is no verdict.
-- [ ] 2.5 The comment at the watch names both laws and cites this
+- [x] 2.5 The comment at the watch names both laws and cites this
       change; the header's "§3 named tokens" bullet gains the law's one
       line (the URL's annotation is the link's).
 
 ## 3. Z2, Z3, Z4: the pins
 
-- [ ] 3.1 The unit cells (pins 1 to 6) green on the fix, in
+- [x] 3.1 The unit cells (pins 1 to 6) green on the fix, in
       `web/tests/torFilter.spec.ts` beside "named tokens (§3)"; the mock
       gains a list the cell holds (a promise it answers or fails when it
       chooses); `sf-9` is `sf-1`'s twin (`os==linux`, "Linux twin"),
       listed before it. The six existing annotation cells stay green (the
       x cell's `['']` is the subtraction's once the x's filter reaches the
       bar: design 4's preamble).
-- [ ] 3.2 The view cell (pin 7) green in `web/tests/runsFilterBar.spec.ts`:
+- [x] 3.2 The view cell (pin 7) green in `web/tests/runsFilterBar.spec.ts`:
       the mock answers the view's `/filters` call (the first, issued in
       setup) and holds the bar's (the second); the cell reads `replace`
       for a query lacking `saved` (never) and the final route; the
@@ -95,13 +95,13 @@ the PUT's URL and confirmed through the API.
       covers the query (then re-asserts one that does)" is corrected to
       the law (nothing is dropped before the list answers; the watch
       only subtracts).
-- [ ] 3.3 The journey (pins 8 to 11) green: `web/tests/journey/saved-deep-link-annotation.e2e.ts`,
+- [x] 3.3 The journey (pins 8 to 11) green: `web/tests/journey/saved-deep-link-annotation.e2e.ts`,
       each cell at 1440 and at 390 in both themes; the forced order's
       guard (the `?filter=` read while the hold is on) fails the cell as
       inconclusive, never as a pass; at 390 the token is tapped out from
       behind `+N` when it rests there, the fact stated; the filters are
       removed through the API at the end.
-- [ ] 3.4 THE MUTANTS, by hand on Z1's file, the tree always restored
+- [x] 3.4 THE MUTANTS, by hand on Z1's file, the tree always restored
       (A9's form): M1 (Law A's early return dropped) reds pins 1, 2, 4,
       5 and 7 and the journeys 8 to 11 (the URL loses the id); M2
       (`namedCandidates`' annotated-first order dropped) reds pin 2's
@@ -113,7 +113,7 @@ the PUT's URL and confirmed through the API.
 
 ## 4. The gates, the pair, the handoff
 
-- [ ] 4.1 The lane's fast checks in their order (build and vue-tsc, the
+- [x] 4.1 The lane's fast checks in their order (build and vue-tsc, the
       focused unit slice, the journey with one worker); `dev lint` ONCE,
       at the end. THE WEB GATES the master's committed-tree check reads
       at the landing (the lane-worker law): `bash scripts/token-lint.sh`
@@ -121,11 +121,11 @@ the PUT's URL and confirmed through the API.
       `designSystemLaw.spec.ts`, `reportTypeFloor.spec.ts`); no CSS or
       token change is expected (say so in the handoff if the tree shows
       none).
-- [ ] 4.2 THE UI PAIR, after (the testorama-design skill, tier sonnet
+- [x] 4.2 THE UI PAIR, after (the testorama-design skill, tier sonnet
       for the component's state, opus for the surface): the token at
       rest and the open card on B's name at 1440 in both themes and at
       390, beside 1.3's before; localStorage cleared; fresh timestamps.
-- [ ] 4.3 The handoff (the lane-worker law): per task what landed with
+- [x] 4.3 The handoff (the lane-worker law): per task what landed with
       evidence (test tails, the journey's cells, the mutants' reds);
       the files-touched list COMPLETE (the five zones); zone conflicts
       flagged; pre-existing failings attributed with proof (an A/B on
