@@ -21,16 +21,16 @@ block is new.
 ## 1. The before, on the tip (design 2 measured it; the implementer's
       cells re-read it in their own tier before the fix)
 
-- [ ] 1.1 The attach picker's unit cell, written first and run on the tip
+- [x] 1.1 The attach picker's unit cell, written first and run on the tip
       (`defectsCustomPatterns.spec.ts`, design 5, pin 1's reads).
       ORACLE: RED: the panel reads `role="listbox"`, the trigger's
       `aria-haspopup` reads `listbox`, a Tab on the trigger is not
       intercepted.
-- [ ] 1.2 The milestone picker's unit cell, written first and run on the
+- [x] 1.2 The milestone picker's unit cell, written first and run on the
       tip (`milestoneCombobox.spec.ts`, pin 3's reads). ORACLE: RED: the
       panel `listbox`, the attribute `listbox`, no listbox under the
       panel, the `li`s bare, the Tab not intercepted.
-- [ ] 1.3 The journey's two cells and the sibling scan, written first and
+- [x] 1.3 The journey's two cells and the sibling scan, written first and
       run on the tip (pins 2 and 4). ORACLE: RED: the milestone panel
       reads `aria-required-children` critical on the panel and
       `aria-required-parent` critical on every option; the attach panel
@@ -41,7 +41,7 @@ block is new.
 
 ## 2. Z1: the attach picker (`web/src/components/defects/ResultDefectLinks.vue`)
 
-- [ ] 2.1 `kind="dialog"` on the component's `TorPopover`; the `label`,
+- [x] 2.1 `kind="dialog"` on the component's `TorPopover`; the `label`,
       the candidates list's `role="listbox"`, its `aria-label`, the
       field's `aria-controls` and every option untouched; one clause of
       the header's "THE PICKER (U10)" paragraph names the kind's reason
@@ -51,9 +51,9 @@ block is new.
 
 ## 3. Z2: the milestone picker (`web/src/components/milestones/MilestoneCombobox.vue`)
 
-- [ ] 3.1 `kind="dialog"` on the component's `TorPopover`; the `label`
+- [x] 3.1 `kind="dialog"` on the component's `TorPopover`; the `label`
       stays "Milestone".
-- [ ] 3.2 `role="listbox"` and `aria-label="Milestones"` on the options'
+- [x] 3.2 `role="listbox"` and `aria-label="Milestones"` on the options'
       `ul` (the `v-else` list), and `role="presentation"` on each of its
       `li`; the option buttons (their `role="option"`, `aria-selected`,
       testids, handlers) untouched; one clause of the header comment
@@ -63,31 +63,31 @@ block is new.
 
 ## 4. Z3 and Z4: the unit cells
 
-- [ ] 4.1 The attach picker's cell (pin 1) in a describe of its own, the
+- [x] 4.1 The attach picker's cell (pin 1) in a describe of its own, the
       popover body queried globally: the panel's role and name, the
       trigger's `aria-haspopup`; after the search answers, exactly ONE
       listbox under the panel, named, its id the field's
       `aria-controls`; focus put on the trigger while open, a Tab
       intercepted and landed on the combobox field. ORACLE: green on the
       fix.
-- [ ] 4.2 The standing assertion on the attach trigger's
+- [x] 4.2 The standing assertion on the attach trigger's
       `aria-haspopup` moved from `listbox` to `dialog`. ORACLE: green;
       no other assertion edited.
-- [ ] 4.3 The milestone picker's cell (pin 3): the panel's role and
+- [x] 4.3 The milestone picker's cell (pin 3): the panel's role and
       name, the attribute, the ONE listbox (the options' `ul`, named
       "Milestones"), every option's nearest listbox that `ul`, every
       `li` under the panel `role="presentation"`, the trigger's Tab
       landed on the filter field. ORACLE: green on the fix.
-- [ ] 4.4 The mutants (A9), each applied, run, restored, the checksum
+- [x] 4.4 The mutants (A9), each applied, run, restored, the checksum
       logged: the attach picker's kind back (4.1 red); the milestone
       picker's kind back, its `ul`'s role dropped, its `li`s'
       `presentation` dropped (each reds 4.3).
-- [ ] 4.5 `web/tests/ui/TorPopover.spec.ts` green and UNEDITED (pin 5:
+- [x] 4.5 `web/tests/ui/TorPopover.spec.ts` green and UNEDITED (pin 5:
       P3 and P4, the engine's `listbox` arm).
 
 ## 5. Z5: the journey (`web/tests/journey/`)
 
-- [ ] 5.1 The cells (pins 2 and 4), in a file of the implementer's
+- [x] 5.1 The cells (pins 2 and 4), in a file of the implementer's
       choosing, never `ds-runs-narrow.e2e.ts` (design 5's hazard 6):
       phone contexts at 390 with touch, both themes by the H1 recipe;
       the milestone picker on a testrun's report head (the lazy list's
@@ -101,50 +101,50 @@ block is new.
       role, the name, the attribute, the listboxes under the panel, the
       Tab from the trigger's landing). ORACLE: green on the fix; the log
       names the rules that ran, their impacts and what was reported.
-- [ ] 5.2 The mutants (A9): each kind back (the scans critical); the
+- [x] 5.2 The mutants (A9): each kind back (the scans critical); the
       milestone list's role alone (`aria-required-children` on the list,
       `listitem` x3); each restored, the checksum logged.
-- [ ] 5.3 The standing legs green and unedited: `coarseFloor.vis.ts`
+- [x] 5.3 The standing legs green and unedited: `coarseFloor.vis.ts`
       (the milestone trigger's floor), the styleguide route's scan (the
       TorPopover chapter mounts `menu` and the default). The battery is
       the master's quiet-window job.
 
 ## 6. Z6: the doc row (`web/styleguide/TorPopover.md`)
 
-- [ ] 6.1 The `kind` row's Meaning carries the sentence exactly as
+- [x] 6.1 The `kind` row's Meaning carries the sentence exactly as
       design 3 writes it; no other line of the chapter moves.
       ORACLE: the diff is one table row; no em dash, no hex.
 
 ## 7. The lane's gates, reviews and landing
 
-- [ ] 7.1 The unit slice by file, by hand (`cd web && pnpm run test <spec
+- [x] 7.1 The unit slice by file, by hand (`cd web && pnpm run test <spec
       files> --maxWorkers=2`): `tests/defectsCustomPatterns.spec.ts`,
       `tests/milestoneCombobox.spec.ts`, `tests/ui/TorPopover.spec.ts`,
       `tests/milestones.spec.ts`, `tests/defectsFloorsFx.spec.ts`,
       `tests/reportHeadSubRow.spec.ts` green whole.
-- [ ] 7.2 The two MODIFIED blocks re-verified byte-exact against the
+- [x] 7.2 The two MODIFIED blocks re-verified byte-exact against the
       main spec as the landing finds it (cut at `3c235cf3`; re-cut only
       if another change lands on a block first).
-- [ ] 7.3 `openspec validate fix-listbox-hosts-kind --strict` green;
+- [x] 7.3 `openspec validate fix-listbox-hosts-kind --strict` green;
       `dev build` and `dev check` (the lane gate) green;
       `bash scripts/check-vocabulary.sh` green over the tree, the
       change's own files included; `./devtool typos` green.
-- [ ] 7.4 The AFTER evidence: the cells of 5.1 shot in both themes at
+- [x] 7.4 The AFTER evidence: the cells of 5.1 shot in both themes at
       390 and at 1440 (the probe's recipe, design 2: the same reaches).
       ORACLE: axe's three rules zero over both panels; the attach panel
       `role="dialog"`, the milestone panel `role="dialog"` with ONE
       listbox under it in the record; a Tab from each trigger lands on
       the panel's field with the panel open.
-- [ ] 7.5 The web gates at the landing, on the committed tree: `bash
+- [x] 7.5 The web gates at the landing, on the committed tree: `bash
       scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`); the ratchet lists still empty.
       `dev lint`, once, at the very end.
-- [ ] 7.6 The reviews at design 7's tiers on one commit; one fix round
+- [x] 7.6 The reviews at design 7's tiers on one commit; one fix round
       answers both; the verdict text filed under the change.
-- [ ] 7.7 The ledger lines (A12): the sentence, the two hosts and the
+- [x] 7.7 The ledger lines (A12): the sentence, the two hosts and the
       doc row closed by this change's commit; design 6's four findings
       (the attach option's focusable child, the dark highlighted rows'
       muted words, the open's focus landing, the kind with no host)
       before the master.
-- [ ] 7.8 Archive the change.
+- [x] 7.8 Archive the change.
