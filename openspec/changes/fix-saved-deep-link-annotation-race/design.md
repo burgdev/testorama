@@ -232,7 +232,7 @@ and `fix-pickers-combobox-laws`' open delta) is not this change's.
 
 ## 4. Pins and the mutants that red them
 
-THE UNIT CELLS (pin 1 to 6: `web/tests/torFilter.spec.ts`, beside
+THE UNIT CELLS (pins 1 to 6, 2b and 6b: `web/tests/torFilter.spec.ts`, beside
 "named tokens (§3)"; the mock gains a list the cell holds: a promise it
 answers or fails when it chooses; `sf-9` is a twin of `sf-1` (`os==linux`,
 "Linux twin") listed before it). ON THE TIP each cell's first read is RED as stated; the six existing annotation cells stay green. THE TIP FIGURES (pin 1's `['sf-1']` after the answer; pin 6's three) and the x cell's place in that list read a harness that feeds each emission back into its prop, as the page binds it through the route; with a static prop the tip ends pin 1 on its mount-time `['']`, counts two on pin 6, and on the fix the x cell ("x on the named token removes its group and its annotation") reads no `update:saved` at all (its `['']` on the tip was the mount-time drop, never the x's), so there the cell sets the x's filter back on the bar before it reads, its assertion unchanged. (M4 is retired — its draft merged into M6; the numbers keep their round-1 ids.)
@@ -262,6 +262,24 @@ answers or fails when it chooses; `sf-9` is a twin of `sf-1` (`os==linux`,
    worth, no emission; `setProps({ filter: 'os==linux' })`: exactly
    `[['sf-1']]`. Tip: green on the last read, red on the count (three).
    MUTANT M6 (any dead id drops the whole annotation): `['']`.
+
+THE TWO LETTERS (pins 2b and 6b, added by the code review's fix round;
+the same file, at the end of the pins' describe; green on the fix, RED
+on the tip as each states):
+
+- 2b, THE FOLD'S LETTER (the requirement's: two annotations naming one
+  token keep the one written first in the URL). The list `SAVED` with
+  the twin appended (sf-1 listed FIRST); mount `os==linux`, saved
+  `sf-9,sf-1`: one `update:saved`, `[['sf-9']]`; the token "Linux
+  twin". Tip: `['']`, then `['sf-9']`. M2 red (`['sf-1']`, the token
+  "Linux": the list's first kept, and the named card would write to
+  the other filter); M6 red (`['']`); M1 red.
+- 6b, THE EMISSION'S ORDER (design 3.2: the annotation's own order,
+  never the live set's). The list `SAVED`; mount
+  `build.name==nightly;os==linux`, saved `sf-1,sf-3` (the tokens read
+  Nightly, Linux: an order unlike the URL's): no `update:saved`. Tip:
+  `['']`, then `['sf-3,sf-1']`. MUTANT M7 (the kept ids in the tokens'
+  order): `['sf-3,sf-1']`, red ALONE; M3 red; M1 red.
 
 THE VIEW CELL (pin 7: `web/tests/runsFilterBar.spec.ts`, one cell; its
 header's "then re-asserts" sentence corrected). The list `[TWIN, SF_FAILED]`;
@@ -294,7 +312,7 @@ there, the fact stated in the cell).
       green in either order.
 
 M1 reds 8 to 11 (the URL loses the id); M2 reds 8 to 11 (the token
-names A and the id leaves); M3 reds pins 3 and 4 ALONE: under Law A the
+names A and the id leaves); M3 reds pins 3, 4 and 6b ALONE: under Law A the
 journeys never lose their id, so the addition has no occasion there.
 The reviewers run the mutants by hand (A9).
 THE UI PAIR: the token and the open card before and after, both themes,

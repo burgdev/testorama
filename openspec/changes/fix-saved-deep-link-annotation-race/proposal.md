@@ -77,18 +77,19 @@ is named and written.
   while unloaded (A), and its result cut to the annotated ids that still
   cover (B). THE HOST'S RESOLVER, THE CHIPS, THE COMBINE LAW and the
   shared-link scenario do not move.
-- **The pins (design 4):** six unit cells on the bar (the mount door,
+- **The pins (design 4):** eight unit cells on the bar (the mount door,
   the race door with a same-text sibling listed first, the bare query,
   the dead annotation beside a sibling, the unanswered list, the
-  two-annotation subtraction), one view cell (the
-  host's resolver answered, the bar's list held), four journey cells
+  two-annotation subtraction, the fold's letter, the emission's
+  order), one view cell (the host's resolver answered, the bar's list
+  held), four journey cells
   (the losing order forced, the save from the card, the link that
   arrives with its query, the natural order) at 1440 and 390 in both
   themes.
 - **The mutants:** the list-answered guard dropped; the annotated-first
   order dropped; the addition kept; the failed load read as an empty
-  list; the subtraction widened to the whole annotation. Each is named
-  by its pin (design 4).
+  list; the subtraction widened to the whole annotation; the kept ids
+  in the tokens' order. Each is named by its pin (design 4).
 - **Spec:** ONE MODIFIED requirement (below), cut by a script from the
   current main spec's own bytes at `0790feef` (the file unchanged at
   `6509470b`, the worktree's HEAD at the commit): "Named saved filters" as
