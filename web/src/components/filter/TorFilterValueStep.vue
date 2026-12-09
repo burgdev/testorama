@@ -6,6 +6,15 @@
  * two-pane picker (right pane swap on Enter) and in the condition
  * popover (clicking a field chip); the parent owns the work state and
  * the commit, this component is pure presentation + search filtering.
+ *
+ * THE LANDING (openspec fix-pickers-combobox-laws, design 3.3): the step
+ * exposes `land()`, a focus on its BACK button, and lands ONLY when its
+ * host asks: the two-pane picker (TorFilterPicker) asks on the tick after
+ * it opens the step (Enter on the search, a click on a row); the condition
+ * popover's host asks not, and its landing stays the engine's panel. NEVER
+ * on mount by itself (design 7): a host that never asked would change its
+ * landing by stealth, and the engine's K2 would take it back a tick later.
+ * The Back button's NAME carries its visible text, the field's key.
  */
 import { computed, ref } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -67,6 +76,17 @@ const opOptions = computed(() =>
 
 const search = ref(props.selected.length === 1 ? (props.selected[0] ?? '') : '')
 
+const backEl = ref<HTMLButtonElement | null>(null)
+
+/** THE LANDING: the Back button (the first control, the way up), taken when the host asks. Shift+Tab
+ *  and Escape from it then close the card and return focus to the bar's input, as from any control
+ *  of the card (on the tip focus fell to the body and Shift+Tab landed on the page BEHIND the open
+ *  card: measured, design 1). */
+function land(): void {
+  backEl.value?.focus()
+}
+defineExpose({ land })
+
 const shown = computed(() => {
   const q = search.value.trim().toLowerCase()
   if (!q) return props.values
@@ -97,10 +117,15 @@ function addFree() {
     data-testid="filter-value-step"
   >
     <div class="vstep-head">
+      <!-- THE NAME carries the key, its visible text (WCAG 2.5.3, Label in Name: axe's
+           label-content-name-mismatch read SERIOUS on the tip's "Back to the field list" beside
+           the key it shows), and the landing makes this name the first a reader hears on the step.
+           One component: the condition popover's Back button wears the name too. -->
       <button
+        ref="backEl"
         class="vstep-back"
         type="button"
-        aria-label="Back to the field list"
+        :aria-label="`Back to the field list: ${fieldKey}`"
         @click="emit('back')"
       >
         <TorIcon

@@ -400,7 +400,13 @@ section for the living FLIP / expand / reveal demos.
   listbox exists (keeping `aria-controls` on the list's id: the run
   switcher's pair), and a nav row's `aria-controls` is worn exactly
   while the listbox exists (never a listbox without an option, never a
-  reference to nothing) (fix-filter-picker-empty-listbox). Every
+  reference to nothing) (fix-filter-picker-empty-listbox). THE PICKER'S
+  SEARCH NAMES ITS CURSOR (`aria-activedescendant` on the selected
+  option's id, absent with no row), ITS CURSOR BELONGS TO A ROW (kept
+  while listed, else the first listed row, remembered while the list is
+  empty), ITS VALUE STEP LANDS FOCUS on its Back button (which speaks its
+  field through `#tor-live`), and the picker speaks its empty search and
+  its group switches through `#tor-live` (fix-pickers-combobox-laws). Every
   hover affordance has a tap and a keyboard equivalent.
 - Landmarks of one role carry distinct names (the shell's trail reads
   "Breadcrumb", the defect detail's location row "Defect location");

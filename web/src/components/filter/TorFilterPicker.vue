@@ -13,6 +13,23 @@
  * a dot) selects that group and the rest filters inside it; Backspace
  * over the dot clears the scope. env. is a picker shortcut only — it
  * is never written into RSQL.
+ *
+ * THE FOUR COMBOBOX LAWS (openspec fix-pickers-combobox-laws, design 3).
+ * THE SEARCH NAMES ITS CURSOR: the search carries `aria-activedescendant`
+ * naming the cursor's row exactly while the cursor rests on a row and none
+ * while it rests nowhere (the Saved pane; a search that matches nothing);
+ * the cursor's row is the listbox's one `aria-selected` option (the picker
+ * adds a condition and keeps no pick of its own). THE CURSOR BELONGS TO A
+ * ROW, never to a position: on every change of the listed rows under one
+ * group view the cursor rests on its row while that row is listed, at its
+ * new place, and on the FIRST listed row once its row has left; with no
+ * rows it rests nowhere and its row is remembered, so the search cleared
+ * returns it (the run switcher's law, openspec
+ * fix-switcher-cursor-after-filter); a group switch hands it the group's
+ * first row. THE VALUE STEP LANDS FOCUS on its Back button whenever the
+ * picker opens it (Enter on the search, a click on a row). THE PICKER
+ * SPEAKS through the polite `#tor-live`: "No matching field.", "<group
+ * label>, <n> fields" and "Values for <field name>."
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { SavedFilter } from '@/api/types'
@@ -20,6 +37,7 @@ import type { PickerField, PickerGroup } from '@/lib/filterContexts'
 import { scopeIcon } from '@/lib/filterContexts'
 import type { Chip, Op } from '@/lib/rsql'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import { announce } from '@/components/ui/layers'
 import TorFilterValueStep from './TorFilterValueStep.vue'
 
 const props = defineProps<{
@@ -127,9 +145,51 @@ const sections = computed<{ group: PickerGroup; rows: Row[] }[]>(() => {
 
 /** the flat, keyboard-walkable field rows across sections */
 const flatRows = computed<Row[]>(() => sections.value.flatMap((s) => s.rows))
-const activeIdx = ref(0)
-watch(flatRows, () => {
-  activeIdx.value = Math.min(activeIdx.value, Math.max(0, flatRows.value.length - 1))
+
+/** THE CURSOR BELONGS TO A ROW, never to a position (openspec
+ *  fix-pickers-combobox-laws, design 3.2; the run switcher's law, openspec
+ *  fix-switcher-cursor-after-filter): its state is the row under it (the
+ *  `group:field` id). Its index is DERIVED below, for the option's
+ *  `aria-selected`, the search's descendant and the scroll; the keys and
+ *  the pointer's hover write this row, never an index. While the list is
+ *  empty the cursor rests nowhere and its row is REMEMBERED, so the search
+ *  cleared returns the cursor to it. (On the tip the state was an index
+ *  that a clamp kept across a search: a cursor that rested on "known
+ *  fails" stayed on the THIRD row while three searches narrowed the list
+ *  under it, and Enter opened another row's step: measured, design 1.) */
+const cursorRow = ref<string | null>(null)
+/** the cursor's DERIVED index into `flatRows`: -1 while it rests nowhere */
+const activeIdx = computed(() => flatRows.value.findIndex((r) => r.id === cursorRow.value))
+/** THE SEARCH NAMES ITS CURSOR (design 3.1): the cursor's option id exactly
+ *  while the cursor rests on a row, absent with none. THE SECOND HALF IS
+ *  NOT OPTIONAL: a reference left on with no row reds axe's
+ *  `aria-valid-attr-value` CRITICAL (measured in all four cells). The row
+ *  ids stay by index (`tfp-row-N`, the landed law and the standing cell in
+ *  torFilter.spec.ts): a refilter can keep this VALUE while the row beneath
+ *  it changes (design 6 (g), one case named for the UI review's ear). */
+const activeId = computed(() => (activeIdx.value >= 0 ? `tfp-row-${activeIdx.value}` : undefined))
+
+/** ONE SETTLE on every change of the listed rows under one group view (a
+ *  search typed or cleared, a letter at a time; a scope prefix typed or
+ *  removed): the cursor rests on its row while that row is listed, at its
+ *  new place (the index is derived: nothing to keep), and on the FIRST
+ *  listed row once its row has left; with no rows it rests nowhere and its
+ *  row is remembered. The candidates refused (design 3.2): every change to
+ *  the first row (a walk undone by the next filter), the clamp's last row
+ *  (a position still). */
+watch(flatRows, (listed) => {
+  if (!listed.length || listed.some((r) => r.id === cursorRow.value)) return
+  cursorRow.value = listed[0]!.id
+})
+
+/** THE EMPTY SEARCH'S WORD (design 3.4): "No matching field." when a search
+ *  COMES to match nothing (the arrival alone: the letters typed on inside
+ *  the empty state repeat nothing). The archived change's deferred word, as
+ *  ResultDefectLinks.vue speaks "No matching defect.": the note is seen, the
+ *  region makes it heard. */
+const noMatch = computed(() => search.value.trim() !== '' && flatRows.value.length === 0)
+watch(noMatch, (on) => {
+  if (on) announce('No matching field.')
 })
 
 /** per-group match counts while searching (nav dims zero-match groups) */
@@ -165,7 +225,28 @@ function selectNav(key: string) {
   navKey.value = key
   search.value = ''
   scopePrefix.value = ''
-  activeIdx.value = 0
+  // THE HAND: a group switch hands the cursor the group's first row (the archived scenario's "the
+  // cursor on the first row" stands). The settle alone would KEEP a listed row: under a search that
+  // listed more than one group's rows the cursor would stay on its row, in the group it never left
+  cursorRow.value = flatRows.value[0]?.id ?? null
+}
+
+/** THE GROUP'S WORD (design 3.4): "<group label>, <n> fields" (singular "field" at one) when the
+ *  KEYBOARD switches group (PageDown, PageUp). The hand puts the cursor on the new group's first
+ *  row, whose id is `tfp-row-0` before and after, so the descendant's VALUE does not change
+ *  (design 6 (g)): the word makes the switch heard. The count is the group's own, read after the
+ *  switch (the switch clears a typed search). The Saved pane lists filters, not fields: its word
+ *  names what it lists. A nav row's CLICK is no keyboard switch and speaks nothing. */
+function speakGroupSwitch(key: string): void {
+  if (key === 'saved') {
+    const n = props.savedFilters.length
+    announce(`Saved, ${n} saved filter${n === 1 ? '' : 's'}`)
+    return
+  }
+  const g = groupsByKey.value[key]
+  if (!g) return
+  const n = g.fields.length
+  announce(`${g.label}, ${n} field${n === 1 ? '' : 's'}`)
 }
 
 // ── the value step ───────────────────────────────────────────────────
@@ -176,10 +257,22 @@ const stepValues = ref<{ value: string; count?: number }[]>([])
 const stepLoading = ref(false)
 let vseq = 0
 
+/** the value step, asked to land (design 3.3): the step exposes its landing, and only the host that
+ *  asks gets it (the condition popover's host in TorFilter.vue asks not) */
+const stepRef = ref<InstanceType<typeof TorFilterValueStep> | null>(null)
+
 async function openField(f: PickerField) {
   stepField.value = f
   work.value = { op: '==', values: [], noValue: false }
   stepValues.value = []
+  // THE VALUE STEP LANDS FOCUS (design 3.3): the search is `v-if="!stepField"`, so Enter unmounts the
+  // element that held focus, and the step mounts nothing that takes it (on the tip focus fell to the
+  // body in every cell: measured, design 1). The picker asks the step to land on its Back button (the
+  // first control, the way up) on the tick after it mounts, whatever the values' loading does.
+  void nextTick(() => stepRef.value?.land())
+  // THE WORD on the step's entry (design 3.4): the dialog's name does not change on the swap, and the
+  // Back button's name carries the key, not the field's name
+  announce(`Values for ${f.name}.`)
   const vocab = props.closedVocab(f.key)
   if (vocab) {
     stepValues.value = vocab.map((value) => ({ value }))
@@ -240,9 +333,13 @@ function onSearchKeydown(e: KeyboardEvent) {
   }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
-    if (!flatRows.value.length) return
+    const listed = flatRows.value
+    if (!listed.length) return
     const dir = e.key === 'ArrowDown' ? 1 : -1
-    activeIdx.value = (activeIdx.value + dir + flatRows.value.length) % flatRows.value.length
+    const at = activeIdx.value
+    // the keys write the ROW, never the index (design 4, hazard 10); from nowhere, the first row
+    const row = at < 0 ? listed[0]! : listed[(at + dir + listed.length) % listed.length]!
+    cursorRow.value = row.id
     void nextTick(() => document.getElementById(`tfp-row-${activeIdx.value}`)?.scrollIntoView({ block: 'nearest' }))
     return
   }
@@ -253,7 +350,10 @@ function onSearchKeydown(e: KeyboardEvent) {
     const cur = items.findIndex((n) => n.key === navKey.value)
     const dir = e.key === 'PageDown' || e.key === 'ArrowDown' ? 1 : -1
     const next = items[(cur + dir + items.length) % items.length]
-    if (next) selectNav(next.key)
+    if (next) {
+      selectNav(next.key)
+      speakGroupSwitch(next.key)
+    }
     return
   }
   if (e.key === 'Enter') {
@@ -275,6 +375,9 @@ onMounted(() => {
     :class="{ narrow }"
     data-testid="filter-picker"
   >
+    <!-- THE SEARCH NAMES ITS CURSOR: `aria-activedescendant` is `activeId`, the cursor's option id
+         exactly while the cursor rests on a row and absent with none (a reference left dangling
+         reds axe's aria-valid-attr-value, critical, measured: the comment at `activeId` says why) -->
     <input
       v-if="!stepField"
       ref="searchEl"
@@ -284,6 +387,7 @@ onMounted(() => {
       role="combobox"
       :aria-expanded="flatRows.length > 0"
       aria-controls="tfp-list"
+      :aria-activedescendant="activeId"
       aria-autocomplete="list"
       :placeholder="scopePrefix ? `Searching ${scopePrefix}…` : 'Search all fields…'"
       spellcheck="false"
@@ -417,13 +521,13 @@ onMounted(() => {
             <button
               :id="`tfp-row-${flatRows.indexOf(row)}`"
               role="option"
-              :aria-selected="flatRows.indexOf(row) === activeIdx"
+              :aria-selected="row.id === cursorRow"
               class="tfp-row tor-ring-inset"
               type="button"
-              :class="{ active: flatRows.indexOf(row) === activeIdx }"
+              :class="{ active: row.id === cursorRow }"
               :data-testid="`filter-picker-field-${row.field.key}`"
               @click="openField(row.field)"
-              @mousemove="activeIdx = flatRows.indexOf(row)"
+              @mousemove="cursorRow = row.id"
             >
               <span class="tfp-key tor-mono">
                 <span
@@ -448,9 +552,10 @@ onMounted(() => {
       </ul>
     </div>
 
-    <!-- the value step replaces the right pane (Enter on a field) -->
+    <!-- the value step replaces the right pane (Enter on a field); `openField` asks it to land -->
     <TorFilterValueStep
       v-else
+      ref="stepRef"
       :field-key="stepField.key"
       :values="stepValues"
       :loading="stepLoading"
