@@ -29,7 +29,13 @@ test or a recipe's behaviour behind it.
 
 The strategy SHALL name the test tiers (unit, integration, web unit,
 journey, visual, on demand) and, for each, what a test in it may depend
-on, what it SHALL NOT depend on, and its shape. The kinds SHALL be
+on, what it SHALL NOT depend on, and its shape. The shape of a web
+unit pin that reads a style block SHALL bind what it asserts to the
+rule that holds it (the selector, the media prelude when the rule
+stands under one, and the declaration in that rule's body, read by a
+parse of the rules), never to a window of characters measured from
+another rule: a window pins the length of whatever stands between the
+two, a comment included. The kinds SHALL be
 defined by what a test does, not by the tier that runs it: a test that
 starts a child process, opens a socket, reads a database file or a
 container, or reads the wall clock as an input is an integration test
@@ -60,6 +66,18 @@ one worker and no retries.
 - **THEN** every journey walks the recipe's seeded scratch server with
   one worker and zero retries, and none depends on a port other than
   the recipe's
+
+#### Scenario: A comment grows between two rules
+- **WHEN** a web unit pin fails on a landed change that moved no rule
+  the pin names (a comment grew between the base rule and the rule the
+  pin read by a window), and the product computes the landed ruling at
+  every tier
+- **THEN** the red is ruled a stale pin and re-cut to the landed ruling
+  with the source line that holds it cited; the re-cut pin is shown
+  green with the rules unmoved, whatever the comment between them, and
+  red under a named mutant that moves the rule's media, deletes its
+  declaration or drops its items' align; the product is never moved
+  back to satisfy a window
 
 ### Requirement: No oracle waits on a transient state
 
