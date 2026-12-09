@@ -353,6 +353,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
       :label="role === 'base' ? 'Compare base candidates' : 'Test runs of this project'"
       placement="bottom-start"
       :width="400"
+      shift-into-view
     >
       <template #trigger="{ props: tp, pin }">
         <button
@@ -715,6 +716,15 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   gap: 4px;
   color: var(--color-intent-primary-text);
   font-size: var(--tor-text-xs);
+}
+/* fix-run-switcher-popover-390: the open parks the cursor on the current
+ * testrun's row, so on a live report's scoped list the word's FIRST-SEEN
+ * pair is the active row's hover fill. The accent text token reads 3.91:1
+ * there in the dark theme; the nav item's active text token, the one the
+ * grouping picker's picked row reads on the same pair, reads 4.62:1 dark
+ * and 6.52:1 light (4.61 and 6.53 on the contrast gate's composite) */
+.rs-opt.active .rs-live {
+  color: var(--color-nav-item-text-active);
 }
 .rs-title {
   flex: 1;

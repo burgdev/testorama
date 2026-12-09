@@ -11,7 +11,7 @@
  * EXCEPT the designed probes below. Redirects and long-lived SSE
  * streams are fine (200 + streaming).
  */
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Locator, type Page } from '@playwright/test'
 
 export type FetchAssert = (where: string) => void
 
@@ -247,4 +247,82 @@ export async function assertPickerKeepsPageInside(page: Page, trigger: string, l
     expect(f.right!, `${at}: the card's right inside the wrapper`).toBeLessThanOrEqual(f.wRight! + 0.5)
   }
   console.log(`${label}: ${placed.length} placed frames; max docWidth ${Math.max(...all.map((f) => f.docWidth ?? 0))} in ${vw}; bar ${JSON.stringify(rest)} -> ${JSON.stringify(during)}`)
+}
+
+/** THE PANEL LIES INSIDE THE VIEWPORT AT THE GUTTER (fix-run-switcher-
+ *  popover-390): the sibling of `assertPickerKeepsPageInside` that reads
+ *  the 8px gutter (less half a pixel each side) instead of the edges,
+ *  and does not demand a non-empty translate (a panel the follower
+ *  already placed inside carries none). Opens `trigger` (a locator), samples
+ *  every frame from before the open to the end of the exit fade, and
+ *  asserts in each: the document no wider than the CONTEXT's viewport,
+ *  the wrapper's and the card's boxes inside the gutter, the card's own
+ *  translate empty; with `scroll`, a page scroll with the panel open
+ *  keeps the box inside (Law L38's carrier scenario). The tab bar's rest
+ *  box is read when the page has one. Logs the trigger's rect and the
+ *  wrapper's placement (evidence, never an assertion). */
+export async function assertPanelInsideGutter(
+  page: Page,
+  trigger: Locator,
+  label: string,
+  opts: { scroll?: boolean } = {},
+): Promise<PopoverFrame[]> {
+  const vw = page.viewportSize()!.width
+  const GUTTER = 8 - 0.5
+  const barBox = () => page.evaluate(() => {
+    const b = document.querySelector('.shell-bottombar')?.getBoundingClientRect()
+    return b ? { left: b.left, top: b.top, width: b.width, height: b.height } : null
+  })
+  const rest = await barBox()
+  const frames = await samplePopoverFrames(page, 2600)
+  const trig = await trigger.boundingBox()
+  await trigger.click()
+  await expect(page.locator('.tor-pop').first()).toBeVisible()
+  await page.waitForTimeout(700)
+  const placement = await page.evaluate(() => document.querySelector('.v-binder-follower-content')?.getAttribute('v-placement') ?? null)
+  const during = await barBox()
+  if (rest && during) {
+    for (const k of ['left', 'top', 'width', 'height'] as const) {
+      expect(Math.abs(during[k] - rest[k]), `${label}: the tab bar's ${k} equals its rest box (${rest[k]} vs ${during[k]})`).toBeLessThanOrEqual(0.5)
+    }
+  }
+  if (opts.scroll) {
+    await page.mouse.move(vw / 2, 700)
+    await page.mouse.wheel(0, 200)
+    await page.waitForTimeout(400)
+    const afterScroll = await page.evaluate(() => {
+      const r = document.querySelector('.tor-pop')?.getBoundingClientRect()
+      return r ? { left: r.left, right: r.right, docWidth: document.documentElement.scrollWidth } : null
+    })
+    if (afterScroll) {
+      expect(afterScroll.left, `${label}: after a page scroll the panel's left (${afterScroll.left}) holds the gutter`).toBeGreaterThanOrEqual(GUTTER)
+      expect(afterScroll.right, `${label}: after a page scroll the panel's right (${afterScroll.right}) holds the gutter`).toBeLessThanOrEqual(vw - GUTTER)
+      expect(afterScroll.docWidth).toBeLessThanOrEqual(vw)
+    }
+    const barScrolled = await barBox()
+    if (rest && barScrolled) {
+      expect(Math.abs(barScrolled.top - rest.top), `${label}: the tab bar keeps its rest box through the scroll`).toBeLessThanOrEqual(0.5)
+    }
+  }
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  await expect(page.locator('.tor-pop')).toHaveCount(0)
+  const all = (await frames()).filter((f) => !f.end)
+  const placed = all.filter((f) => !f.gone && (f.width ?? 0) > 0)
+  expect(placed.length, `${label}: the card rendered`).toBeGreaterThan(0)
+  expect(all.some((f) => f.closing), `${label}: the exit fade was sampled`).toBe(true)
+  for (const f of all) {
+    expect(f.docWidth, `${label}: t=${f.t}ms the document is ${f.docWidth} wide in a ${vw} viewport`).toBe(vw)
+  }
+  for (const f of placed) {
+    const at = `${label}: t=${f.t}ms${f.closing ? ' (closing)' : ''}`
+    expect(f.cardTranslate, `${at}: the card carries no translate of its own`).toBe('')
+    expect(f.wLeft!, `${at}: the wrapper's left (${f.wLeft}) at the gutter`).toBeGreaterThanOrEqual(GUTTER)
+    expect(f.wRight!, `${at}: the wrapper's right (${f.wRight}) at the gutter of ${vw}`).toBeLessThanOrEqual(vw - GUTTER)
+    expect(f.left!, `${at}: the card's left (${f.left}) at the gutter`).toBeGreaterThanOrEqual(GUTTER)
+    expect(f.right!, `${at}: the card's right (${f.right}) at the gutter of ${vw}`).toBeLessThanOrEqual(vw - GUTTER)
+  }
+  const first = placed[0]!
+  console.log(`${label}: trigger ${JSON.stringify(trig)} placement ${placement}; first placed frame [${first.left}, ${first.right}] wrapper translate '${first.translate}'; ${placed.length} placed frames; max docWidth ${Math.max(...all.map((f) => f.docWidth ?? 0))} in ${vw}`)
+  return placed
 }

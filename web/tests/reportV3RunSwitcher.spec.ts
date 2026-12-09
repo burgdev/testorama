@@ -600,3 +600,35 @@ describe('the review round — scope ownership under change', () => {
     outside.remove()
   })
 })
+
+// ── fix-run-switcher-popover-390 (F1): the host passes the engine's
+// shiftIntoView, so a panel the follower flipped past the LEFT edge at
+// 390 is lifted into the 8px gutter. The REAL engine runs under
+// mountSwitcher; the card's rect is stubbed to follow the wrapper's
+// translate (the engine spec's stubBox) and clientWidth reads 390.
+describe('fix-run-switcher-popover-390 — the switcher’s panel is shifted into the viewport', () => {
+  const rafTick = () => new Promise((r) => requestAnimationFrame(() => r(null)))
+  const wrapperOf = (card: HTMLElement): HTMLElement => card.closest<HTMLElement>('.v-binder-follower-content')!
+  function stubBox(card: HTMLElement, left: number, right: number): void {
+    vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
+      const t = parseFloat(wrapperOf(card).style.translate) || 0
+      return { left: left + t, right: right + t, top: 0, bottom: 40, width: right - left, height: 40, x: left + t, y: 0 } as DOMRect
+    })
+  }
+
+  it.each([
+    ['the finding’s box [-92, 282] (the follower flipped to bottom-end)', -92, 282, '100px 0'],
+    ['the engine’s standing box [100, 474]', 100, 474, '-92px 0'],
+  ])('%s → the wrapper’s translate %s', async (_name, left, right, want) => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
+    const w = await mountSwitcher()
+    expect(w.findComponent({ name: 'TorPopover' }).props('shiftIntoView'), 'the host passes the prop').toBe(true)
+    const card = document.querySelector<HTMLElement>('.tor-pop')!
+    stubBox(card, left, right)
+    await rafTick()
+    await rafTick()
+    expect(wrapperOf(card).style.translate).toBe(want)
+    expect(card.style.translate, 'the card carries none of its own').toBe('')
+    w.unmount()
+  })
+})

@@ -986,6 +986,14 @@ interface LiveWordSite {
   /** the file carrying the surface rule when it is not the word's own
    *  (the popover panel is the primitive's: read, never edited) */
   surfaceIn?: string
+  /** fix-run-switcher-popover-390: the rules that win over `rule` on this
+   *  site, most specific first (the cascade's sense: the one that
+   *  REACHES the word is the first of them declaring a colour, else
+   *  `rule`) */
+  winners?: readonly string[]
+  /** the control fill the surface carries on this site (the active
+   *  row's hover fill), composited over the surface token */
+  fill?: 'control-hover'
 }
 
 const LIVE_WORD_SITES: readonly LiveWordSite[] = [
@@ -1001,6 +1009,15 @@ const LIVE_WORD_SITES: readonly LiveWordSite[] = [
     rule: '.rs-live',
     surfaceRule: '.tor-pop',
     surfaceIn: 'src/components/ui/TorPopover.vue',
+  },
+  {
+    word: 'the run switcher\'s "live" on the active row',
+    file: 'src/components/report/RunSwitcher.vue',
+    rule: '.rs-live',
+    winners: ['.rs-opt.active .rs-live'],
+    surfaceRule: '.tor-pop',
+    surfaceIn: 'src/components/ui/TorPopover.vue',
+    fill: 'control-hover',
   },
   {
     word: 'the test run card\'s "live" or "uploading"',
@@ -1105,7 +1122,11 @@ function measureLiveWord(
   resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
 ): { label: string; ratio: number | null; note: string } {
   const label = `${theme}: ${site.word} on ${site.surfaceRule} (${site.surfaceIn ?? site.file})`
-  const inkDecl = ruleDecl(styleOf(site.file), site.rule, 'color')
+  let inkDecl: string | null = null
+  for (const sel of [...(site.winners ?? []), site.rule]) {
+    inkDecl = ruleDecl(styleOf(site.file), sel, 'color')
+    if (inkDecl !== null) break
+  }
   const inkToken = soleToken(inkDecl)
   if (!inkToken) {
     return { label, ratio: null, note: `the rule ${site.rule} carries no colour token (its color reads: ${inkDecl ?? 'nothing'})` }
@@ -1117,7 +1138,19 @@ function measureLiveWord(
   }
   try {
     const ink = resolveFn(inkToken, theme)
-    const surface = resolveFn(surfaceToken, theme)
+    let surface = resolveFn(surfaceToken, theme)
+    if (site.fill) {
+      // the row's hover fill over the panel's overlay (the I1 helpers'
+      // sRGB composite, unrounded)
+      const base = parseCssColor(surface)
+      const fill = base ? compositeControlHover(theme, base) : null
+      if (!fill) return { label, ratio: null, note: `${surfaceToken} (${surface}): the control fill does not composite` }
+      surface = toHex(fill)
+      const inkRgba = parseCssColor(ink)
+      const ratio = inkRgba ? contrast(inkRgba, fill) : null
+      const pair = `${inkToken} (${ink}) on the hover fill over ${surfaceToken} (${surface})`
+      return { label, ratio, note: ratio === null ? `${pair}: an unmeasurable shape` : pair }
+    }
     const ratio = measurePair(ink, surface, resolveFn('--color-bg-canvas', theme))
     const pair = `${inkToken} (${ink}) on ${surfaceToken} (${surface})`
     return { label, ratio, note: ratio === null ? `${pair}: an unmeasurable shape` : pair }
@@ -1219,6 +1252,23 @@ describe('the live words (fix-live-label-contrast): the accent text pair on each
       }
     }
     expect(offenders, offenders.join('\n')).toEqual([])
+  })
+
+  it('P2 (c) (fix-run-switcher-popover-390): the active row\'s word rule names the nav active text token, never the pulse token nor a literal; .rs-live still names the accent token', () => {
+    const css = styleOf('src/components/report/RunSwitcher.vue')
+    expect(ruleHas(css, '.rs-opt.active .rs-live', 'color: var(--color-nav-item-text-active)'), 'the active row rule names --color-nav-item-text-active').toBe(true)
+    expect(ruleHas(css, '.rs-opt.active .rs-live', `color: var(${LIVE_PULSE})`)).toBe(false)
+    expect(ruleHas(css, '.rs-live', `color: var(${ACCENT_TEXT})`), '.rs-live keeps the accent token').toBe(true)
+  })
+
+  it('P1 (active row): the pair is measured on the hover fill over the overlay, never skipped: dark about 4.61, light about 6.53', () => {
+    const active = LIVE_WORD_SITES.find((x) => x.fill)!
+    const dark = measureLiveWord(active, 'dark')
+    const light = measureLiveWord(active, 'light')
+    expect(dark.ratio, dark.note).not.toBeNull()
+    expect(light.ratio, light.note).not.toBeNull()
+    expect(dark.ratio!, dark.note).toBeCloseTo(4.61, 1)
+    expect(light.ratio!, light.note).toBeCloseTo(6.53, 1)
   })
 
   it('P2 (b): no style block under web/src declares the pulse token as its color property (the dots, the pulse ring and the trigger\'s dot keep it as background and shadow)', () => {
