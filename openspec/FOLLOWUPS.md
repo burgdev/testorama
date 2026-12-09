@@ -20362,3 +20362,65 @@ deleted). THE REVIEWER ARCHIVED. THE NIGHT's THREE CHANGES: spec CONFIRMED
 at opus, code CONFIRMED at sonnet; the two web changes' UI re-confirmation
 RUNNING at opus. RUNNING (three): that lane; the two spec lanes of the
 queue.
+
+## The night's two web changes CONFIRMED at the opus UI tier; the switcher's active row re-ruled a P1 and joined the popover spec (02:41 by the clock, 2026-12-09)
+
+UI RE-CONFIRMATION (opus, on the landed tree, its own clone at 684c9e5c;
+`_work/briefs/ui-reconfirmation-nights-two-changes-opus.md`; the web
+built by hand under the compile slot, the server on 8905 with the identity
+and exe checks; a clean demo seed plus the journey seed, then one failed
+run whose label.suite reads \"no value\"; the API showing the finding's
+numbers before any shot: 1 beside 9, and 1 and 4 in the middle order; the
+theme checked on every shot): BOTH APPROVED. (A) fix-counts-bar-raw-key:
+flat (label.suite): two columns (the real \"no value\" green at 1; the
+empty-suite group muted at 9, the rightmost bar: 7 green and 1 muted, both
+themes); banded first order (the real run red at 1; the muted column last,
+stacking to 9 as 2, 4, 1 and 2); banded middle order: 1 AND 4 KEPT APART
+(the muted segments 45, 94 and 194 px, then a separate red 44 px: at dpr 1
+the flash record's 19, 40, 83 and 18 exactly); bars and horizontal bars
+(the fallback grey 999 nowhere); THE LEGEND: each entry toggles its own
+series (before: slate 5,605 px and muted 57,347; the real entry's click:
+slate 0, muted unchanged; the empty-suite entry's click: muted 0; both
+restore; both themes identical); the tooltip headed \"no value\" with four
+lines summing to 9, the real column \"finished . failed: 1 test run\", the
+middle order's two separate lines (the red marker's 1 and the muted
+marker's 4); three levels with the verdict in the middle (status colours
+and muted only; the donut's inner ring keeping the ramp); axe 0 serious or
+critical; THE RULING UPHELD: the legend text keeps the legend's colour
+(rgb(70,81,79) light; b8c2c1 dark; the landed scenario's \"told by its
+swatch\"; the pie's muted text the pie's own rule). Flash's P2 note (the
+scrolling legend splitting the empty-suite entry at its page break) stays
+a note with no fold. (B) fix-live-label-contrast: the head's \"live now\"
+8.28 and 7.45 at 1440 and 390 with the dot unchanged (rgb(39,202,133)); the
+switcher's word on the plain popover 8.32 and 6.76; THE ACTIVE ROW 6.52
+light and 3.91 dark (PASS as measured); the card pill 7.91 and 8.21 at
+both widths; the report-live baselines matching in both themes (created at
+da2139c1, unchanged since); the glance intact; axe 0 on the report, the
+open switcher and the cards. THE RULING ON THE ACTIVE ROW, SHARPENED: THE
+PROBLEM IS REAL (opening the switcher parks the cursor on the current
+run's row: on a live report the 3.91 pair is the first a reader sees,
+whenever the list is open, not only on hover: an AA failure in normal
+use); THE ROUTING STANDS FOR THAT CHANGE (the pair predates it and is
+unchanged by it); THE QUEUE ENTRY RE-RULED AS A P1 FIX (not a brand.css
+question): the archived fix-group-by-picker-a11y already fixed this exact
+pair inside its own component with `--color-nav-item-text-active`: on the
+switcher's active row that token measures 4.62 in dark (passes) and 6.52
+in light (unchanged); THE FIX IS ONE RULE in `RunSwitcher.vue`:
+`.rs-opt.active .rs-live { color: var(--color-nav-item-text-active) }`:
+no brand.css edit. THE REVIEWER saw again the queued 390 problem (the
+popover at x = minus 92). ITS HONESTY: its first two tooltip probes showed
+no tooltip; the flash reviewer's hover method shows it at both tile
+widths (the product works; the cause not pinned down; the shots of record
+from that method). THE REVIEWER ARCHIVED. THE MASTER's RULING: the same
+component as the popover spec now being drafted: THE P1 JOINS THAT SPEC
+(the change fix-run-switcher-popover-390 widened: its Why carries both
+findings; the one rule with the measured pair as its pin: SENT to the
+running spec lane). THE NIGHT's THREE CHANGES: EVERY VERDICT CONFIRMED AT
+ITS TIER (three specs at opus, three codes at sonnet, two UIs at opus).
+RUNNING (two, GLM): the widened popover spec lane; the picker's body inset
+spec lane. IN FLIGHT (two, in spec). THE QUEUE, RE-ORDERED: the switcher
+at 390 (the popover past the left edge; the active row's live word: ONE
+change, P1); the picker's body inset change; fix-journey-preexisting-reds;
+fix-rl-quick-snap-spec; fix-registry-row-name-mismatch;
+fix-tor-meta-line-intent-token; fix-justfile-tmpdir-fixed-names (a spec'd
+change, not a micro); the polish and micro items.
