@@ -203,9 +203,10 @@ const props = withDefaults(
     disabled?: boolean
     /** THE PANEL SHIFTS ITSELF INTO THE VIEWPORT (improve-dashboards-2
      *  R6.3, fix round 2; fix-popover-wrapper-overhang): Naive's
-     *  follower flips a panel vertically alone, so a fixed-width card
-     *  whose trigger sits near a side edge runs past it at a narrow
-     *  viewport. With this prop the card's box is read once placed and
+     *  follower's flip mirrors a placement and leaves the
+     *  panel where it lands, so a fixed-width card near either side edge
+     *  runs past it at a narrow viewport (fix-run-switcher-popover-390).
+     *  With this prop the card's box is read once placed and
      *  the shift lands as an inline `translate` on the follower's
      *  WRAPPER (`.v-binder-follower-content`; the card rides it, so the
      *  page never widens past the viewport), bringing both edges inside

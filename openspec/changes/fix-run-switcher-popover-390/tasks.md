@@ -74,7 +74,10 @@ row's word), four zones (design 6). FIRST IN THE QUEUE: two P1s.
       standing legs' assertions stay as written. ORACLE: green on the fix;
       every placed frame's wrapper and card inside at 8 less half a pixel
       each side, the first placed and every closing frame alike;
-      `scrollWidth` equal to the context's width; each cell's trigger rect
+      `scrollWidth` equal to the context's width; on the shell's trail cells
+      the tab bar's rest box (`.shell-bottombar`) in every frame, and at 390
+      a page scroll with the panel open keeps the box inside (Law L38's
+      carrier scenario, which lists the switcher); each cell's trigger rect
       and `v-placement` logged.
 - [ ] 4.2 The mutant (A9): the attribute removed. ORACLE: red at the
       trail's cells (the panel from -92); restored, the checksum logged.

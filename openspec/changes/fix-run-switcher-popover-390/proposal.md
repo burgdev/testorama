@@ -43,39 +43,36 @@ the row it opens on fails AA in the dark theme.
 ## What Changes
 
 - **F1, the host passes the prop.** `RunSwitcher.vue`'s `TorPopover` gains
-  `shift-into-view`. One attribute; the engine is unchanged. The shift lands
-  on the follower's wrapper (the archived `fix-popover-wrapper-overhang`'s
-  mechanism: the park for the read, the `translate`, the reset at the
-  unmount): the finding's box, from -92 to 282, reads `100px 0` and the panel
-  comes to rest at [8, 382]. Four mounts inherit through the one component:
-  the shell's trail (the finding's), the bare mount's trail (`?nav=0`, where
-  the same omission runs the panel past the RIGHT edge and widens the page),
-  the compare page's Base and Current selectors (a right-aligned cluster: the
-  left edge again) and its guidance row.
-- **F2, one rule.** `.rs-opt.active .rs-live { color:
-  var(--color-nav-item-text-active) }` with its comment (design 3): in light
-  the token is teal-700, the accent text token's own hex (6.52:1 on the
-  composite, the computed colour unchanged); in dark spring-400 (`#43d99d`):
-  4.62:1 on the hover composite (`#465050`) where the accent token reads
-  3.91:1. No token sheet is edited; the row's fill, the dot and the plain
-  rows' word stay as they are.
-- **The pins (design 4):** F1 by a journey (the trail's switcher at 390 and
-  360 in both themes, the compare selectors and the bare trail once each at
-  390: every frame with a width inside at the 8px gutter, the first placed
-  frame and every closing frame alike, the document no wider than the
-  context's width) and by a unit measure on the real host (the finding's box
-  reads `100px 0`); F2 by the contrast gate's live-word walk (the active
-  row's pair measured per theme: red before at 3.91 in dark, green after at
-  4.62 on the page's composite and 4.61 by the gate's unrounded one) and its
-  source law (the rule names the token).
-- **The mutants:** the prop dropped from the switcher (F1: the panel from -92
-  again; the unit reads no shift); the rule dropped (F2: dark 3.91 again).
-- **Spec:** three MODIFIED requirements, cut from the current main specs
-  (below).
-- **Docs:** none ride the change. Two doc lines found on the way are routed
-  to the master (design 7).
-- **No token, wire, grammar, migration or engine change.** Not breaking. The
-  wide tiers do not move (design 2).
+`shift-into-view`. One attribute; the engine is unchanged. The shift lands
+on the follower's wrapper (the archived `fix-popover-wrapper-overhang`'s
+mechanism: the park for the read, the `translate`, the reset at the
+unmount): the finding's box, from -92 to 282, reads `100px 0` and the panel
+comes to rest at [8, 382]. Four mounts inherit through the one component:
+the shell's trail (the finding's), the bare mount's trail (`?nav=0`, where
+the same omission runs the panel past the RIGHT edge and widens the page),
+the compare page's Base and Current selectors (a right-aligned cluster: the
+left edge again) and its guidance row. - **F2, one rule.** `.rs-opt.active
+.rs-live { color: var(--color-nav-item-text-active) }` with its comment
+(design 3): in light the token is teal-700, the accent text token's own hex
+(6.52:1 on the composite, the computed colour unchanged); in dark spring-400
+(`#43d99d`): 4.62:1 on the hover composite (`#465050`) where the accent
+token reads 3.91:1. No token sheet is edited; the row's fill, the dot and
+the plain rows' word stay as they are. - **The pins (design 4):** F1 by a
+journey (the trail's switcher at 390 and 360 in both themes, the compare
+selectors and the bare trail once each at 390: every frame with a width
+inside at the 8px gutter, the first placed frame and every closing frame
+alike, the document no wider than the context's width) and by a unit measure
+on the real host (the finding's box reads `100px 0`); F2 by the contrast
+gate's live-word walk (the active row's pair measured per theme: red before
+at 3.91 in dark, green after at 4.62 on the page's composite and 4.61 by the
+gate's unrounded one) and its source law (the rule names the token). - **The
+mutants:** the prop dropped from the switcher (F1: the panel from -92 again;
+the unit reads no shift); the rule dropped (F2: dark 3.91 again). -
+**Spec:** three MODIFIED requirements, cut from the current main specs
+(below). - **Docs:** one styleguide row and one prop comment ride the
+change; one doc line found on the way is routed to the master (design 7). -
+**No token, wire, grammar, migration or engine change.** Not breaking. The
+wide tiers do not move (design 2).
 
 ## Capabilities
 
@@ -123,27 +120,26 @@ the row it opens on fails AA in the dark theme.
 ## Impact
 
 - **Code (by symbol; four zones, design 6):** Z1
-  `web/src/components/report/RunSwitcher.vue` (F1's `shift-into-view` on its
-  `TorPopover`; F2's `.rs-opt.active .rs-live` rule and its comment); Z2
-  `web/tests/reportV3RunSwitcher.spec.ts` (F1's unit measure, beside
-  `mountSwitcher`); Z3 `web/tests/journey/` (F1's leg, its file the
-  implementer's, on `helpers.ts`'s `PopoverFrame` and
-  `samplePopoverFrames`); Z4 `web/tests/statusContrast.spec.ts` (F2's pair in
-  the live-word walk, `LIVE_WORD_SITES` and `measureLiveWord`, and the source
-  law). `TorPopover.vue`, `layers.ts`, `brand.css`, `tokens.css`,
-  `TorGroupByPicker.vue`, every mount view and `web/styleguide/**` untouched.
-- **Pins and mutants (design 4):** six pins; the mutants that red them named
-  per pin.
-- **Docs:** none ride (design 7).
-- **Found on the way, flagged to the master, NOT absorbed (design 5):** six
-  other fixed-width popover hosts carry no `shiftIntoView` (two of them
-  right-aligned, the switcher's shape), unmeasured at the phone tiers; two
-  stale doc lines.
-- **The order:** FIRST IN THE QUEUE: two P1s. No open change sits in
-  `openspec/changes/` at `29422ea0` (the archive alone), so no zone conflicts
-  in the tree. The picker's body inset's spec lane runs in parallel (the
-  ledger at `29422ea0`, next in the queue): should it modify the same
-  blocks, the later landing re-cuts them.
+`web/src/components/report/RunSwitcher.vue` (F1's `shift-into-view` on its
+`TorPopover`; F2's `.rs-opt.active .rs-live` rule and its comment); Z2
+`web/tests/reportV3RunSwitcher.spec.ts` (F1's unit measure, beside
+`mountSwitcher`); Z3 `web/tests/journey/` (F1's leg, its file the
+implementer's, on `helpers.ts`'s `PopoverFrame` and `samplePopoverFrames`);
+Z4 `web/tests/statusContrast.spec.ts` (F2's pair in the live-word walk,
+`LIVE_WORD_SITES` and `measureLiveWord`, and the source law).
+`TorPopover.vue` untouched but for its prop's doc comment; `layers.ts`,
+`brand.css`, `tokens.css`, `TorGroupByPicker.vue` and every mount view
+untouched; of `web/styleguide/**` only `TorPopover.md`'s `shiftIntoView` row
+rides. - **Pins and mutants (design 4):** six pins; the mutants that red
+them named per pin. - **Docs:** one styleguide row and one comment ride
+(design 7). - **Found on the way, flagged to the master, NOT absorbed
+(design 5):** six other fixed-width popover hosts carry no `shiftIntoView`
+(two of them right-aligned, the switcher's shape), unmeasured at the phone
+tiers; two stale doc lines. - **The order:** FIRST IN THE QUEUE: two P1s. No
+open change sits in `openspec/changes/` at `29422ea0` (the archive alone),
+so no zone conflicts in the tree. The picker's body inset's spec lane runs
+in parallel (the ledger at `29422ea0`, next in the queue): should it modify
+the same blocks, the later landing re-cuts them.
 
 ## Deferred
 

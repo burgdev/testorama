@@ -148,7 +148,8 @@ dark) over the panel's `--color-bg-overlay`: the composite is `#dfe3e3` light
 and `#465050` dark (the gate's sRGB composite and the page's read agree:
 `measure.json`'s `surfaceComposite`). On it the word's
 `--color-intent-primary-text` measures 6.52 light (teal-700) and 3.91 dark
-(spring-500), under AA's 4.5:1 for the word's 13 px normal text.
+(spring-500), under AA's 4.5:1 for the word's normal text (13 px, 12 px at
+the phone tier).
 
 THE TOKEN. `--color-nav-item-text-active` resolves to teal-700 in light, the
 accent text token's own hex (6.52, the computed colour unchanged), and to
@@ -172,7 +173,7 @@ composite, measured on the bound hexes.
 
 | # | Finding | Tier | The pin | Red (the mutant) |
 |---|---|---|---|---|
-| 1 | F1 | journey, phone contexts at 390 and 360, both themes | the spec's scenario: in every frame with a width the wrapper's box and the panel's box inside it lie inside the viewport at the gutter (8 less half a pixel each side, the width read from the context), the first placed frame and every closing frame alike, `scrollWidth` equal to that width; the trail on a short-titled and a long-titled testrun, the compare selectors and the bare trail once each at 390 | the prop dropped: the trail's panel from -92 |
+| 1 | F1 | journey, phone contexts at 390 and 360, both themes | the spec's scenario: in every frame with a width the wrapper's box and the panel's box inside it lie inside the viewport at the gutter (8 less half a pixel each side, the width read from the context), the first placed frame and every closing frame alike, `scrollWidth` equal to that width; the trail on a short-titled and a long-titled testrun, the compare selectors and the bare trail once each at 390; on the shell's trail the tab bar's rest box and, at 390, a page scroll with the panel open (Law L38's carrier scenario) | the prop dropped: the trail's panel from -92 |
 | 2 | F1 | unit, `reportV3RunSwitcher.spec.ts`, the real engine under `mountSwitcher` | the wrapper's `100px 0` for the finding's box [-92, 282] and `-92px 0` for the engine's standing box [100, 474] on a 390 room; the card's own translate empty; the rendered `TorPopover` reads the prop true | the prop dropped: no shift, the prop false |
 | 3 | F2 | gate, `statusContrast.spec.ts`, the live-word walk (`liveWordReport`, `measureLiveWord`) | the active row's pair measured per theme: dark 4.61 and light 6.53 on the gate's unrounded composite (4.62 and 6.52 on the page's), both at or above 4.5 | the rule dropped: dark 3.91, the same measurement that reds the tip |
 | 4 | F2 | gate, the source law (`ruleHas`) | `.rs-opt.active .rs-live` names `--color-nav-item-text-active` by name and neither the pulse token nor a literal; `.rs-live` still names the accent token | the accent token or a literal in the active rule: pin 3 reds (3.91, or no token to resolve) |
@@ -197,12 +198,13 @@ harder read); the screenshots may run under reduced motion, as the probe
 did. (7) jsdom: the stubbed rect follows the wrapper's translate (the engine
 spec's `stubBox`), `clientWidth` is stubbed to 390 and `offsetWidth` reads
 0 there. (8) The gate reads the rule that REACHES the word on the active row
-(the last matching rule in source order, the cascade's sense): on the tip it
-reads `.rs-live` and reds by measurement at 3.91 in dark, never by a skip;
-the composite is the gate's own (`compositeControlHover`) over the panel's
-OVERLAY, not the canvas. (9) The light pair's computed colour is identical
-before and after (`rgb(3, 86, 92)`): the light pairs read pixel-equal, the
-evidence of "unchanged". (10) A live testrun for the pairs: the demo seed's
+(the matching rule of the highest specificity, source order breaking a tie:
+the cascade's sense): on the tip it reads `.rs-live` and reds by measurement
+at 3.91 in dark, never by a skip; the composite is the gate's own
+(`compositeControlHover`) over the panel's OVERLAY, not the canvas. (9) The
+light pair's computed colour is identical before and after
+(`rgb(3, 86, 92)`): the light pairs read pixel-equal, the evidence of
+"unchanged". (10) A live testrun for the pairs: the demo seed's
 `live-run-44` on the lane's own server, its heartbeat timeout held long
 (`TESTORAMA_HEARTBEAT_TIMEOUT`), as the re-confirmation's lane held it.
 
@@ -256,24 +258,25 @@ comment). Z2 `web/tests/reportV3RunSwitcher.spec.ts` (F1's unit measure). Z3
 sampler, read, and a sibling helper if the gutter needs one). Z4
 `web/tests/statusContrast.spec.ts` (F2's site in the live-word walk and the
 source law). `TorPopover.vue`, `layers.ts`, `brand.css`, `tokens.css`,
-`TorGroupByPicker.vue`, every mount view and `web/styleguide/**` untouched.
-Shared files have one owner: this change's. No open change sits in
-`openspec/changes/` at `29422ea0` (the archive alone); the picker's body
-inset's spec lane runs in parallel and is next in the queue: should it
-modify the same blocks, the later landing re-cuts them. THE ORDER: FIRST IN
-THE QUEUE, two P1s live on the phone.
+`TorGroupByPicker.vue`, every mount view and `web/styleguide/**` untouched
+but for that comment. Shared files have one owner: this change's. No open
+change sits in `openspec/changes/` at `29422ea0` (the archive alone); the
+picker's body inset's spec lane runs in parallel and is next in the queue:
+should it modify the same blocks, the later landing re-cuts them. THE ORDER:
+FIRST IN THE QUEUE, two P1s live on the phone.
 
-## 7. Docs: none ride; two lines routed
+## 7. Docs: a styleguide row and a comment ride; one line routed
 
-No doc in the zones carries a line this change falsifies. FOUND ON THE WAY
-(routed to the master, never edited here): (a) `TorPopover.vue`'s
-`shiftIntoView` doc comment and `web/styleguide/TorPopover.md`'s row say
-"Naive's follower flips a panel vertically alone": vueuc mirrors the ALIGN as
-well (design 1 is this change's cause), a doc line for the micro (A13) or a
-VERBATIM-TRIVIAL fold at the review (A8); (b) `DESIGN.md`'s token excerpt
-prints the dark `--color-nav-item-text-active` at spring-500 where
-`brand.css` (the authoritative file, by the excerpt's own word) has bound
-spring-400 since `32bc56bc`: the excerpt is stale, a doc line for the micro.
+No doc in the zones carries a line this change falsifies beyond the one it
+corrects. CORRECTED BY THE REVIEW's FOLD (N2), both riding this change: (a)
+`TorPopover.vue`'s `shiftIntoView` doc comment and
+`web/styleguide/TorPopover.md`'s row said "Naive's follower flips a panel
+vertically alone": vueuc mirrors the ALIGN as well (design 1 is this
+change's cause). FOUND ON THE WAY (routed to the master, never edited here):
+(b) `DESIGN.md`'s token excerpt prints the dark
+`--color-nav-item-text-active` at spring-500 where `brand.css` (the
+authoritative file, by the excerpt's own word) has bound spring-400 since
+`32bc56bc`: the excerpt is stale, a doc line for the micro.
 
 ## 8. The review tiers
 

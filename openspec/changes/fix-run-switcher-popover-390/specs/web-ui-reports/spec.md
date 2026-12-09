@@ -15,14 +15,15 @@ gutters at the phone tiers), and the follower's own `flip` mirrors
 `bottom-start` to `bottom-end` for a trigger right of the viewport's
 centre, laying the panel's right edge on the trigger's and its left
 edge past the viewport (measured before this change at 390: the panel
-from -92 to 282, the live word at -24), or keeps the start for a
-trigger left of centre and runs the right edge past it. With the
-switcher open at a phone viewport the panel's box SHALL lie wholly
-inside the viewport at the house's 8px gutter, every row reading whole,
-on every mount of the component (the shell's trail, the bare mount's
-trail, the compare page's selectors), whichever placement the follower
-picked, and the page SHALL NOT grow wider than its viewport. The host
-passes the prop and reaches for neither the card nor the wrapper.
+from -92 to 282, the live word at -24), or centres the panel on the
+trigger short of the gutter, or keeps the start for a trigger left of
+centre and runs the right edge past it. With the switcher open at a
+phone viewport the panel's box SHALL lie wholly inside the viewport at
+the house's 8px gutter, every row reading whole, on every mount of the
+component (the shell's trail, the bare mount's trail, the compare
+page's selectors), whichever placement the follower picked, and the
+page SHALL NOT grow wider than its viewport. The host passes the prop
+and reaches for neither the card nor the wrapper.
 
 <!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
 #### Scenario: Breadcrumb and RunSwitcher carry the run context
