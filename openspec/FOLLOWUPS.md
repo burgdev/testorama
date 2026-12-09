@@ -24763,3 +24763,35 @@ rc 0 (the install step a no-op; the web's shared manifest untouched).
 The reviewer archived; the implementer parked until the landing. RUNNING
 (three: the L21 sites' two reviews, the registry row's spec). IN FLIGHT
 (four: at the cap).
+
+## The L21 sites' UI review APPROVED (flash, PRE-REVIEW): the picker cursor row 3.68 to 4.57 (23:46)
+
+THE UI REVIEW of fix-l21-muted-words-on-class-fills (flash, PRE-REVIEW;
+`ui-review-fix-l21-muted-words-on-class-fills.prereview-flash.md`):
+APPROVED, all six checks PASS. The lane's binaries reused with their
+stamps verified (the fix's revision 3577746c: the product at dbf95369;
+the tip 31d02bc9); its own clean-seeded server on 8955; 44 pairs
+pixel-diffed. THE FACTS: AT REST all thirteen stepped parts secondary,
+the plain rows muted, both themes at 1440 and 390; THE PICKER's CURSOR
+ROW 3.68 dark and 4.74 light on the tip, 4.57 dark and 6.37 light after
+(measured on the page by the gate's composite math: THE ONE SITE THAT
+FAILED AA NOW PASSES); HOVER all eleven parts secondary (muted on the
+tip); KEYBOARD FOCUS the three twins secondary (the focused row's fact
+words inherit the stepped container: the law's own effect, probed);
+THE RESPELLING 0 differing pixels in the full popover crop, both
+themes; THE PAIRS 44 (4 at zero pixels; every other diff hugging the
+stepped words' text columns; two named data ticks: relative-age digits
+and one walk's row set, re-run clean); AXE 30 scoped runs per tree: 0
+new violations, 3 color-contrast RESOLVED (the picker's cursor row in
+dark, the attachments in dark twice); the pre-existing sets identical
+(heading order, nested interactive, the DFC- chip at 4.41 light:
+returned, not this change's); the glance: the stepped words visibly
+secondary, nothing else moving. RETURNED, not absorbed: number 6 not
+renderable (both compare mounts pass the target id; the two zero-diff
+pairs the page proof); number 12's selected row paints nowhere on both
+trees (a pre-existing hand-over); the lane's copied seed script's
+create path crashes on the current unwrapped POST testruns envelope
+(the reviewer ran the remaining seed steps directly). 8955 free; the
+review database kept for the Dec 13 opus re-review. OWED: the code
+review (GLM-5.4), then the landing (the scanner after it). RUNNING
+(two: that code review, the registry row's spec). IN FLIGHT (four).
