@@ -20467,3 +20467,49 @@ arithmetic or a record's: the implementation lane measures first. THE
 LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW, round 1 (with the four
 points for its eye). RUNNING (two): that review (Claude); the widened
 switcher spec lane (GLM). IN FLIGHT (two, in spec).
+
+## The run switcher spec (widened with the P1) landed and sent to opus (03:03 by the clock, 2026-12-09)
+
+THE SPEC of `fix-run-switcher-popover-390` (GLM-5.4, its own clone; the
+lane fast-forwarded from ce843b9d to 29422ea0 as the tip moved and re-cut
+every block from the current main specs; `b2c2b520`; LANDED by pathspec at
+`8cf66858`): six files: the proposal, the design (287 lines), the tasks,
+THREE MODIFIED blocks: web-ui-reports \"Run context in nav\" (the requirement's
+first line unchanged; the added paragraph opens \"THE SWITCHER's PANEL
+STAYS IN THE VIEWPORT. The switcher's popover SHALL carry the popover
+engine's shiftIntoView\") and \"A live word reads the accent text pair\"
+(the active row joins the law), design-system \"Law L38, one popover
+engine\" (its host list gains the switcher); valid strict; the
+vocabulary 0; typos 2 of 2. THE MASTER's WORD-LEVEL CHECK: \"Run context
+in nav\" 498 words added, nothing lost; the live-word requirement 389
+added with its CARVE-OUT FOR THE ACTIVE ROW REMOVED on purpose (the T3
+fold's sentence: the row now inside the law); Law L38 142 added with two
+words rephrased at its host list's edge. THE CAUSE, one sentence: vueuc's
+flip (Naive's default, never overridden by TorPopover) mirrors the
+switcher's bottom-start to bottom-end at 390 because its trigger, the
+trail's last crumb, sits right of centre (108 px of room against a 374 px
+panel); the mirrored placement pins the panel's right edge to the
+trigger's (282) and keeps no offset, so the panel runs from MINUS 92;
+RunSwitcher passes NO shiftIntoView, so measureShift (which already lifts
+a left edge) never runs. OF THE BRIEF's THREE CANDIDATES: the
+right-aligned trigger with the flipping placement YES; the prop not passed
+YES; a width wider than the viewport less the gutters NO (the panel is
+exactly that width). THE SMALLEST FIX: the host passes the prop (one
+attribute); the primitive's flip cannot cover the left edge, its shift
+already does. THE SECOND FINDING's SCENARIO AND PIN: \"The switcher's
+active row in the dark theme\" with the measured pin in \"The gate
+measures the active row's pair\": the contrast gate's live-word walk gains
+the active row's pair per theme: red before at 3.91 in dark, green after,
+red again with the rule dropped. TWO THINGS FOR THE REVIEW: the
+hundredths differ by composite (the page's 8-bit: 4.62 dark and 6.52
+light; the gate's unrounded: 4.61 and 6.53: the spec states both, per the
+B-N1 fold); FLAGGED, NOT ABSORBED: SIX OTHER FIXED-WIDTH POPOVER HOSTS
+carry no shiftIntoView (two right-aligned like the switcher:
+`compare/BaseTrigger.vue` and `defects/ResultDefectLinks.vue`: unmeasured
+at 390: QUEUED as `audit-popover-hosts-shift`); two stale doc lines
+routed (the engine's \"flips vertically alone\" comment; DESIGN.md's dark
+`--color-nav-item-text-active`: spring-500 against brand.css's
+spring-400: a micro). THE LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW,
+round 1 (the cause to rule against the vendored vueuc and naive-ui
+source). RUNNING (two, both Claude): the two spec reviews (the switcher's;
+the picker body inset's). IN FLIGHT (two, in spec).
