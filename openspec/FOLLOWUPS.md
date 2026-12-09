@@ -22440,3 +22440,23 @@ fix-switcher-overflow-tab-trap STANDS APPROVED (opus round 1, sonnet
 re-check). The re-checker and the spec's author archived. Its
 implementation runs at sonnet (clone `~/.tmp-ci/sot-impl`, port 8924).
 RUNNING (five). IN FLIGHT (four: two in implementation, two in spec).
+
+## The listbox hosts' CODE REVIEW: GREEN (sonnet); one evidence item sent to the pair lane (13:28)
+
+THE CODE REVIEW of fix-listbox-hosts-kind (sonnet; fresh context;
+`_work/briefs/code-review-fix-listbox-hosts-kind.sonnet.md`): GREEN, 0 code
+findings, 2 evidence findings, both non-blocking. THE EDITS: 6 of 6 sound
+(the two components, the doc row byte-matching design 3, the unit cells,
+the standing assertion, the journey); the unit slice 201 of 201 across six
+files; TorPopover.spec.ts unedited. FIVE MUTANTS by its hand, all red, each
+restore checksum-identical: the attach kind back (2 red), the milestone
+kind back (1), the list's role dropped (1), presentation dropped (1), the
+standing assertion back (1); the journey's gate widened READ by hand (it
+would let the structural violations through), not run. THE RETURNS RULED:
+the tasks unticked (the master's at the landing); THE PAIRS NOT TAKEN (F1:
+the 1440 and the BEFORE shots: the UI pair lane takes them now); THE
+LISTITEM x3 READ (F2: absent from the implementer's record: SENT to the
+pair lane, which holds both trees and a server: run the role-alone mutant
+once and log it in full); the two reported rules honest and not gated,
+as design 6 rules. Zero verbatim-trivial items. The reviewer archived.
+RUNNING (five). IN FLIGHT (four).
