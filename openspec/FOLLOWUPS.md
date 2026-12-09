@@ -24208,3 +24208,52 @@ leaves no stubbed global behind) with one scenario, its exact text the
 review's. THE REVIEW: flash round 1 (PRE-REVIEW). The author archived.
 RUNNING (three: the grouping picker's code review, the L21 sites spec,
 this review). IN FLIGHT (four: at the cap).
+
+## The L21 sites' SPEC landed (c965ac63); flash round 1 opened (21:36)
+
+THE SPEC of fix-l21-muted-words-on-class-fills (GLM-5.4; its clone's
+b798b2b9 over fc337c23; nine files; the design 358 lines; FIVE ADDED
+deltas: web-ui-reports, web-ui-compare, web-ui-dashboards, web-ui-defects,
+web-ui-settings; design-system carries none) LANDED by pathspec: c965ac63;
+valid strict. THE SCANNER's PROBE re-run on this tip: the landed scan 0,
+the widened 12 (design 0's twelve, every line confirmed), 9 step-up
+exempt. THE TWELVE RULINGS (the contrast gate's math on each site's
+composite: dark and light, muted to secondary): ELEVEN TRUE: (1)
+MilestoneSourcesCard's auto hint on its on row (6.24 to 7.75; 4.98 to
+6.69); (2) DashboardTabs' more count on its active row (4.86 to 6.04;
+4.88 to 6.56; the sheet 5.98 to 7.43, 4.67 to 6.27); (4) THE MILESTONE
+PICKER's OPTION META ON ITS LIT ROW, THE ONE THAT FAILS AA TODAY (3.67 in
+dark: the cursor row stays lit after the pointer leaves; to 4.56 and
+6.37); (5) ResultDefectsTab's second line on its selected row (true by
+the grammar; lawful on the page: every word an already-stepped fact; no
+pixel); (6) ParamVariantTable's label on its target row (5.60 to 6.96);
+(7 to 11) CompareModeView: the base option meta on its on row (the
+history rows' meta-line host read muted: the step-up beats both), the
+base mark on a history row (true by the grammar, unreachable on the
+page), the current mark, the history meta, the dim chip (5.07 to 6.29;
+5.60 to 6.96); (12) the report view's dim words under three fills, five
+placements. ONE EXEMPT by the LANDED DISABLED GRAMMAR: (3)
+ResultDefectLinks' linked mark on a candidate row that is aria-disabled
+at 0.7 opacity (2.61 dark: no tier reaches AA, a step a fix for a state
+that does not exist): respelled to the disabled selector, the same
+declaration, no pixel. THE READING the review should hold: L21 a licence
+law, not a per-composite contrast test: ten of the eleven stepped words
+already clear AA under the muted tier; the step the law's, as the audit's
+thirteen were. ELEVEN MUTED RULES STEPPED (thirteen parts in eight
+rules), every step-up in the scanner change's G5 shape. THE ZONES: eight
+components' style blocks (no template, script, copy, token, known list,
+law file, journey or doc), each with an existing spec gaining a source
+pin; statusContrast.spec.ts's sites list shared with the scanner change
+by order alone (this one appends). THE RISKS: no scan until the scanner
+lands (the source pins and the number 4 walk catch a revert; a pre-read
+added: the scanner's probe after the last edit at 0 widened hits and 20
+step-up exempt); the measured pin a floor on ten of eleven; Q1 THE HOVER
+PARTS flagged and not absorbed (the same rows fill on hover with the same
+muted words: 3.67 on the overlay in dark; the grammar rules hover outside
+the measured class, yet the picker's landed fix stepped its hover parts:
+the lane recommends taking them, one comma part per rule); two rulings on
+reading, not pixels (numbers 7 and 8); found on the way, named only (the
+base row's selected tint; the meta-line separator on the chosen row). THE
+REVIEW: flash round 1 (PRE-REVIEW; Q1 put to it). The author archived.
+RUNNING (three: the grouping picker's code review, the spy leak's review,
+this review). IN FLIGHT (four: at the cap).
