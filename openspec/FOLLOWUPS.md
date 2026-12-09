@@ -20251,3 +20251,29 @@ until 02:20 (Claude's five-hour limit, hit at about 22:35); THE RESET TIME
 of the night's fallback verdicts (three specs at opus, three codes at
 sonnet, two UIs at opus). TWENTY changes landed in the wave, every one
 archived.
+
+## Claude's window reopened: the night's fallback verdicts at their tiers; the queue's two leading specs opened (02:28 by the clock, 2026-12-09)
+
+THE WAKE `claude-resume-0227` (the MCP gateway, its timezone stated) FIRED
+ON TIME at 02:27. ITS PROGRAM: (2) VERIFIED at the last beat: every landing
+of the night archived (fix-counts-bar-raw-key 059b3eb1; fix-live-label-
+contrast 36a4fa7d; fix-seed-scripts-private-tmp 8beb45d7) and the demo
+serving the dist's own bundle (nineteen landings). (1) OPENED, THREE
+LANES ON CLAUDE (`bypassPermissions`): OPUS: the SPEC re-confirmation of
+the night's three changes (the raw null-joined key against the vendored
+engine; the live word's token on the two precedents and the active row's
+routing; the seed scripts' trap facts as probed); SONNET: the CODE
+re-confirmation of the three (each with two mutants by its own hand; the
+Go pin by go test); OPUS: the UI re-confirmation of the two web changes
+(the counts bar's two columns and two series with the legend's toggles;
+the three live words' pairs with the first-seen argument put once more;
+port 8905). (3) THE QUEUE CONTINUES: TWO SPEC LANES OPENED (GLM-5.4, for
+opus review once drafted): `fix-run-switcher-popover-390` (the switcher's
+panel 92 px past the left edge at 390: a sibling of the fixed group-by
+picker's overhang: the cause and the smallest fix through the primitive)
+and `fix-group-by-picker-body-inset` (the three deferred findings of the
+archived picker change: the body 24 px narrower than its card; the gallery
+and nav rows' 32 px boxes at touch; the sibling `TorFilterPicker.vue`'s
+same three findings in that change's shape). FIVE LANES RUNNING (three on
+Claude, two on GLM); one slot free. IN FLIGHT (two, in spec). A14: four at
+most. RUNNING: five.
