@@ -23994,3 +23994,43 @@ COMMITTED-TREE CHECK started on e3154f76 (port 8696; the race's check
 still in its journeys on 8695: the box's two compile slots). The reviewer
 archived; the implementer parked until the landing. RUNNING (two: the
 grouping picker's implementation, the scanner's spec). IN FLIGHT (four).
+
+## The L21 scanner's SPEC landed (db922315); flash round 1 opened; A TOOLING FINDING OF WEIGHT (20:46)
+
+THE SPEC of fix-l21-scanner-class-fills (GLM-5.4; its clone's cb4003a7
+over dfbbca03; five files; the design 242 lines; the delta a pure
+addition plus ADDED) LANDED by pathspec: db922315; valid strict. THE
+MEASURED BLIND SPOTS (tip f17d5ae6, re-run unchanged): (1) :CLASS FILLS:
+RunSwitcher.vue's option row (class rs-opt with a bound active class):
+three muted words on the fill and THE LANDED SCAN READS ZERO THERE;
+435 bindings in 273 files (381 statically readable, 54 opaque); three
+hand-fixes in the tree exist only because the gate could not see this
+shape. (2) THE READERS (ruleDecl, ruleHas) are the CONTRAST GATE's, not
+the design-law gate's; at the tip no selector asked of them is unreadable;
+THE REAL HOLE the opposite direction: a later one-line comma group
+re-painting a winner is invisible and ruleDecl returns the stale value:
+A FALSE GREEN (two real rules stand in that shape). (3) A THIRD, found by
+the measure: cssBlocks cuts comments before counting lines and dates a
+rule at its buffer's start: 4,532 OF 5,694 STYLE RULES (80 PERCENT, 274
+files) ARE NAMED ON A WRONG LINE, and the waiver is looked up there. THE
+WIDENED SCANNER FLAGS TWELVE, ALL TRUE FINDINGS, in eight components
+(MilestoneSourcesCard, DashboardTabs, ResultDefectLinks, MilestoneCombobox,
+ResultDefectsTab, ParamVariantTable, CompareModeView (five), the report
+view): the audit's split-sub family, each judged in its source; a
+STEP-UP LINE (G5) exempts exactly the nine hand-fixed words (without it
+21: nine false reds). THE ZONES: the law (scan.ts, the fixtures spec; a
+stale header word in laws and the law spec), the readers, the docs; NO
+component, no known list, no waiver. THE ORDER FORCED (hard rule 9, the
+closeout): THE TWELVE ARE FIXED FIRST BY THEIR OWN CHANGE, and this lands
+after, reading zero: TWO CHANGES. STILL BLIND, named: the 54 opaque
+bindings (script-computed classes); a child component's own muted text
+under a parent's fill. Every reported L21 and L22 line moves with G6.
+QUEUED to the next micro, not absorbed: the stale "at sites its scanner
+cannot see" sentences (web-ui-reports, RunSwitcher.vue) and audit.md's
+stale licence paragraph. TWO RULINGS FOR THE REVIEW: G6 kept (the lane
+recommends it); U5's readers the ones meant. A SLIP owned by the lane: a
+first scratch script under bare /tmp (deleted at once). THE REVIEW: flash
+round 1 (PRE-REVIEW). THE TWO CHECKS RUNNING: the race's (3a34ffbf, on
+8695) and the micro's (e3154f76, on 8696). RUNNING (three: the grouping
+picker's implementation, this review, and the checks' processes). IN
+FLIGHT (four: at the cap: the sites change waits for a slot).
