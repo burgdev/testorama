@@ -21719,3 +21719,36 @@ the switcher's overflow Tab trap (P1); the filter picker's empty listbox;
 the two listbox hosts with the missing law sentence; the cursor after a
 filter (P2); the scanner's :class blind spot; the spy leak (the micro);
 the four pre-existing journey failures; the rest as ledgered.
+
+## The clipped card spec APPROVED-WITH-FOLDS at the opus tier; its N1 fold with a lane (09:09 by the clock, 2026-12-09)
+
+SPEC REVIEW of `fix-run-view-filter-card-clipped`, round 2 (opus, A6;
+`_work/briefs/spec-review-fix-run-view-filter-card-clipped.round2-opus.md`):
+APPROVED-WITH-FOLDS: F1 to F3 CLOSED (3 of 3; F1 under the master's
+ruling); ONE NEW FINDING, N1 (P2, a NEW LOGIC DEFECT named as such), with
+exact replacement text; 0 open; no third round. F1, THE BAR SIDE: the
+guard works as specified (the engine listens on the root in the bubble
+phase, so a stop on the row holding the bar and its actions reaches it
+first; a stopped Tab never reaches K5; the last control's Tab reaches the
+root, where the card is pinned and a dialog: K5 enters it and nothing
+swallows it; onBarKeydown reacts only to Ctrl+Shift+F: the stop takes
+nothing from it). N1, THE CARD SIDE: A FOCUS MOVE FROM THE ENGINE's PANEL
+ELEMENT ITSELF into the bar still reaches K6: the panel element .tor-pop
+is focusable (tabindex -1) with 12 px of padding; a tap on that padding
+focuses the panel; a tap on the input then fires the panel's own
+onFocusLeave and the card CLOSES where today it stays open (the content
+wrapper sits inside the panel and never sees that event). THE FOLD: the
+card-side guard becomes a CAPTURE-PHASE LISTENER ON THE CARD's LAYER
+CONTAINER, which runs before the panel's own listener: design 3, tasks
+2.8, 3.2 and 3.5, pin 3 and its mutant, and the close scenario (each
+anchor matching exactly once, a wrapped line counted once). THE OTHER
+CHECKS PASS: the query-builder block a pure addition against main (144
+lines added, 0 removed); the design-system block unchanged since round 1's
+approval; valid; the L-word 0; no file-and-line citations; the design 395
+lines (about 397 after the fold). THE REVIEWER's LANDING NOTE (answered):
+the fix-round commits sit outside HEAD's history because the master lands
+by pathspec (the text committed at f75f78df): the branch carries the text,
+not the lane's commits. THE REVIEWER ARCHIVED. OPENED: A FOLD LANE
+(GLM-5.4) to apply N1 from the record with grep proofs and word-level diffs
+of the blocks; the folds land by pathspec; the spec then passes the gate.
+RUNNING (one). IN FLIGHT (one, in spec at its folds).
