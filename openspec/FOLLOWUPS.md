@@ -23403,3 +23403,42 @@ OWED: sonnet's code re-confirmation (the named card, the cursor) when a
 slot frees. RUNNING (six: at the cap). IN FLIGHT (four: the pickers and
 the journey reds in review, the race in spec review, one slot owed to
 the next).
+
+## A USAGE LIMIT, THE WEEKLY ONE: Claude closed until Dec 13, 23:00; every Claude-tier verdict until then is a fallback's; the journey reds' UI review approved (18:27)
+
+A USAGE LIMIT, LEDGERED: CLAUDE's WEEKLY LIMIT hit at about 18:20 on
+2026-12-09 (the race spec's opus review and the afternoon UI
+re-confirmation errored on it: archived); THE RESET TIME Dec 13, 23:00
+(Europe/Zurich). CONSEQUENCE, STANDING UNTIL THEN: every opus-tier and
+sonnet-tier verdict (specs, UI, security, product code) is a FALLBACK's,
+marked PRE-REVIEW in its record (flash for the opus tier, GLM-5.4 for
+the sonnet tier), by the owner's standing word that the fallback is
+lawful and nothing waits; EACH IS OWED its re-confirmation at the tier.
+THE ONE-SHOT WAKE `claude-weekly-resume-1213` at 23:27 on Dec 13
+EUROPE/ZURICH through the MCP gateway: the batch re-confirmation of every
+fallback verdict of the week (the three afternoon UI verdicts first:
+the Tab trap's, the named card's, the cursor's; then the journey reds,
+the pickers' combobox laws, the race, and every later change), the
+archives and the demo verified, the queue continued with the tiers back.
+ONE ORPHANED SERVER (the errored re-confirmation's, exe and cwd under
+its own scratch, 8941) stopped by its single pid; the opus pickers' UI
+lane still marked running until its next call errors (no server of it);
+its review reopens on flash then, its builds reused. THE JOURNEY REDS'
+UI REVIEW (flash, PRE-REVIEW;
+`ui-review-fix-journey-preexisting-reds.prereview-flash.md`): APPROVED:
+the popover 358.8px, 92.0vw at 390 in both themes (326px, 83.6vw before),
+in the viewport, its fields whole; 326px at 1440 before and after; the
+bar's four actions own 44 by 24, hit 44 by 44, at 390 (24 by 24, 24 by 44
+before), the lane 240 to 160 on Test runs; the fine pointer unchanged
+(pixel-equal at 1440); R1's clip shot taken (at "status==o"), the
+tokens-on-bar shot clean; the look's grammar kept; axe's violation sets
+identical (the Defects' label-content-name-mismatch x9 pre-existing).
+ITS RIDERS: Z5 (the STYLEGUIDE record) OPEN: must land before the
+archive (the master's pathspec fold by the code review's text);
+PRE-EXISTING, QUEUED: the Defects placeholder advertises status==open
+while the registry's vocabulary is new, known, fixed, verified, invalid
+(typing it raises the parse-error line: a micro candidate); the focused
+editing overlay overlaps the Sort row with a token on the bar
+(documented). THE RACE's SPEC REVIEW reopened on flash (PRE-REVIEW).
+RUNNING (three: the journey reds' and the pickers' code reviews, the
+race's spec review). IN FLIGHT (four).
