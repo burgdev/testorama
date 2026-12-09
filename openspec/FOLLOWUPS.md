@@ -23627,3 +23627,16 @@ nine rotted citations) joins if mechanical by symbol; F-3 (RegistryRow's
 two citations) held for a reading. THE REVIEW: GLM-5.4 (A13's one
 review). RUNNING (five: the race's implementation, the pickers' fix
 round, the grouping picker's spec, this review, and one). IN FLIGHT (four).
+
+## A note on the last landing, named; a sixth lane lesson for the micro (19:17)
+
+NAMED: THE DAILY MICRO's SPEC has NO COMMIT OF ITS OWN: its four files
+rode the ledger commit 7675392e (the worktree's index lock, taken and
+released by other lanes' short git operations, refused the spec's commit
+twelve times across two tries; nothing stale: the lock gone when read).
+The files are at HEAD, byte-identical to the lane's 17000266, and the
+change validates strict. THE CAUSE, a lesson: a lane READING the worktree
+with git status or git diff takes its index lock briefly (an optional
+lock): the sixth lane-skill lesson, sent to the micro's review as DOC-6
+(a lane reads the worktree with --no-optional-locks, or
+GIT_OPTIONAL_LOCKS=0 in its environment).
