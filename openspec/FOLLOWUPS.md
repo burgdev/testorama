@@ -24069,3 +24069,47 @@ SLOT (A14: four in flight). THE TWO CHECKS: the race's journeys 263
 passed, none failed (its spec files running); the micro's in its
 journeys. RUNNING (two: the grouping picker's implementation, this
 re-check). IN FLIGHT (four: at the cap).
+
+## Beat (21:13): TWO LANDINGS CLOSED (the race 519ebc4d, the thirty-second; the micro cdbb47c3, the thirty-third); the L21 spec re-checked, its folds landed (845e9428); the sites change and the spy leak's specs opened
+
+THE RACE's CHECK (3a34ffbf, DONE 20:57) and THE MICRO's (e3154f76, DONE
+21:03): EACH EVERY GATE GREEN, the journeys 263 passed and none failed,
+24 cells, 48 spec files, the token lint, the vocabulary, the zones,
+validate, lint all 0. THE RACE: its tasks all ticked by the lane; THE
+ARCHIVE simulated, then real (519ebc4d): ONE spec (the query builder's
+named saved filters), NO WORD LOST, 67 lines gained; its implementer
+archived. THE MICRO: the master's two ticks (65cf78f7); THE ARCHIVE
+simulated, then real (cdbb47c3): ONE spec (the defects registry filters):
+THE LOST WORDS exactly the three rotted citations, gained the same files
+by symbol; its implementer archived. 31 specs valid. THE DEMO REBUILT
+BY HAND once for both: 200 on 0.0.0.0:8670, serving the dist's bundle
+(index-CIktrf8u.js); the tree clean. WHAT IS LIVE: a saved deep link
+keeps its filter name from the first paint and saves against the filter
+it names (THE AFTERNOON's SECOND P1 CLOSED); the web lint's one standing
+error gone; the day's comment, doc, citation and config fixes. THE L21
+SPEC RE-CHECK (GLM-5.4, PRE-REVIEW;
+`spec-review-fix-l21-scanner-class-fills.round2-prereview-glm54.md`, 217
+lines): APPROVED-WITH-FOLDS, no logic defect in the rules; the delta
+pure by word (887 kept, 1,147 added); a BONUS PRECISION (cssBlocks's
+three callers pass a 1-based line as a 0-based index: the line-above
+waiver unreachable even without the comment drift; P6 reds an
+implementer who keeps it). FIVE FOLDS LANDED at 845e9428 (twelve
+edits): (1) A SLIP OF THE MASTER's OWN FOLD, caught: round 1's blank
+line had stripped a kept line's indent (restored; the exact-line re-cut
+now reads 0 removed); (2) A NEW KILLABILITY DEFECT (A4): the over-read
+scenario's bracketed-comma case gave the expected null to a naive
+splitter too, so the clause had no pin that could red: the scenario now
+asks the two whole selectors besides (an attribute value holding a
+comma), with P7 and task 3.2 mirrored; (3) F3's residue (P5's mutant
+named; task 2.4's parenthetical; P5 in the mutant log); (4) two more
+stale comments in scan.ts named (task 1.1 and the proposal); (5) the
+ruleHas siblings are four. THE SPEC STANDS APPROVED in two rounds at
+the fallback tiers. THE TWO FREED SLOTS (A14): THE SITES CHANGE FIRST,
+`fix-l21-muted-words-on-class-fills` (GLM-5.4; port 8949: the twelve
+true findings in eight components, the scanner spec's design 0 the
+brief; it lands before the scanner by hard rule 9); THE SPY LEAK's SPEC
+`fix-run-switcher-spec-spy-leak` (GLM-5.4; the ledger's next: test
+mechanics, its fix proven on Dec 8). THE BOARD: load 1.3; the demo 200;
+the disk alarm off; /home 81.0 percent; the inhibitor held; one scratch
+server (the grouping picker's lane). RUNNING (three: the grouping
+picker's implementation, the two specs). IN FLIGHT (four: at the cap).
