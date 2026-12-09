@@ -21470,3 +21470,59 @@ THE REVIEWER ARCHIVED. OWED AT OPUS: the UI re-confirmation (RUNNING, port
 8912). RUNNING (two): that review; the clipped filter card's spec lane
 (GLM). IN FLIGHT (one, in spec). TWENTY-THREE changes landed in the wave,
 EVERY ONE ARCHIVED AND LIVE.
+
+## The row semantics change's UI CONFIRMED at the opus tier; an older keyboard P1 and a cursor P2 queued (07:39 by the clock, 2026-12-09)
+
+UI RE-CONFIRMATION (opus, its own clone and build of HEAD 41a6841c, the
+switcher code unchanged since 3843da9c; port 8912 with a clean seed and
+both live testruns kept live; the theme checked before every read; the
+server stopped by its pid after the exe and cwd check;
+`_work/briefs/ui-reconfirmation-fix-run-switcher-row-semantics-opus.md`;
+shots under `~/.tmp-ci/rsw-opustmp/shots/`): APPROVED: the fallback's
+pre-review holds on the landed tree; nothing this change introduced needs
+fixing. (1) THE QUIET WORDS: dark rgb(184,194,193), the secondary tier:
+4.57 on 465050 (4.64 on the screen pixel; the muted tier read 3.68), the
+compare-base and hidden marks the same; light rgb(70,81,79): 6.37 (was
+4.74): THE STEP RULED: visible only beside the plain rows and still the
+quiet tier: the step the spec rules, not drift; the plain rows stay muted
+(6.04 light, 6.35 dark). (2) ONE DIALOG AND ONE LISTBOX in the engine's
+tree in all eight cells, the trigger aria-haspopup=dialog; a Tab from the
+trigger lands on the quick filter with the panel open (4 of 4); Escape
+returns the focus to the trigger; Shift+Tab from the filter closes;
+ArrowDown moves the active option; no option takes a Tab stop. (3) THE
+NAMES FROM THE ENGINE's TREE: 52 of 52 exact, both themes, the
+compare-base and hidden rows included, no aria-label on any option. (4)
+NO REGRESSION: the panel at [8, 382] at 390; the active live word 4.62
+dark and 6.52 light; the header's live-now word and the cards' live tags
+keeping their tokens. (5) The glance; TWELVE PANEL SCANS at every impact
+level: 0 violations and 0 unverified contrast nodes. THE FALLBACK's 30
+UNVERIFIED NODES: not reproduced (axe found none in the 12 scans; the only
+content below the fold the last row's second line in the all-runs list at
+1440: the fallback's explanation fits; neither confirmed nor refuted).
+F1 (P1, OLDER THAN THIS CHANGE): WHEN THE RUN LIST OVERFLOWS, Chromium
+makes the list itself focusable by Tab: a Tab from the quick filter lands
+on the list and the next Tab closes the panel and leaves it: the
+Only-ref and All-runs button and Load more CANNOT BE REACHED BY TAB
+(measured in the all-runs list at 1440; at 390 the six seeded rows fit: a
+project with more runs hits it at any width); this change's diff touches
+neither the tab handling nor the list's height: THE FIX in the popover
+component, A SEPARATE CHANGE: QUEUED as `fix-switcher-overflow-tab-trap`
+(P1). THE RULINGS ON N1 to N3: N1 and N2 probe artefacts: closed; N3
+acceptable for this change, queued as a small separate change (P2):
+`fix-switcher-cursor-after-filter`: THE TIER's READING (differing from
+the fallback's): the cursor does not park at index 0: it KEEPS ITS OLD
+POSITION NUMBER after a filter, so typing a filter can leave it on some
+other run and Enter opens that run (the highlight shows where Enter lands,
+but it surprises): the usual behaviour to keep the same run if still
+listed, else the first match. THE REVIEWER ARCHIVED. THE ROW SEMANTICS
+CHANGE: EVERY VERDICT CONFIRMED AT ITS TIER (the spec at opus before the
+code; the code at sonnet; the UI at opus). THE MORNING's FALLBACK
+VERDICTS: ALL RE-CONFIRMED. RUNNING (one): the clipped filter card's spec
+lane (GLM). IN FLIGHT (one, in spec). TWENTY-THREE changes landed in the
+wave, every one archived, live and confirmed at its tier. THE QUEUE's
+ORDER NOW: fix-run-view-filter-card-clipped (P1, in spec);
+fix-switcher-overflow-tab-trap (P1); fix-filter-picker-empty-listbox;
+fix-listbox-hosts-kind; fix-switcher-cursor-after-filter (P2);
+fix-l21-scanner-class-fills; the spy leak (the micro); fix-journey-
+preexisting-reds; fix-rl-quick-snap-spec; the wire observations; the rest
+as ledgered.
