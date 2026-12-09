@@ -1,0 +1,336 @@
+# design-system Specification (delta)
+
+## MODIFIED Requirements
+
+### Requirement: Grouping levels are one primitive
+
+Every surface that groups its rows by a dimension SHALL render its
+grouping through ONE `TorGroupLevels` primitive placed in its
+`TorFilterBar` quick slot (the board's filter bar, the Test runs list,
+the Defects registry and the Cases list): the "Group by" label, one chip per level
+(at most three, or the surface's ceiling) joined by a muted `›`, an
+add-level button (at three levels it opens the gallery and the star
+alone, no dimension), and a remove button beside every chip's pick
+button as its sibling (never nested). Each chip SHALL re-pick its own
+level through `TorGroupByPicker`, whose row SHALL keep its name whole
+where the row is narrow (its note and key yield before the name: clipped
+with an ellipsis INSIDE the row, which never overflows its own box, the
+option's accessible name keeping the note's whole words). The picker's
+body SHALL fill its card's padding box (the content that eats the card's
+padding under the house grammar: its width the card's less its two
+borders, its two side gaps equal, one border's width inside each; never
+a percentage width under the negative margin, which pins it to the
+content box, 24 px narrow and hugging the left border), its nav column
+`--tor-filter-picker-nav-w` and its rows `--tor-filter-picker-row-h` on
+a fine pointer unmoved. On a row's
+fill (hovered, the keyboard's active row, the picked row) the picker's
+quiet text SHALL read the secondary text tier, never the muted one (the
+muted-on-fill law, L21), at least 4.5:1 in each theme: the field row's
+note, registry key prefix and draft tag, the gallery row's key and
+template tag, the nav row's count (the active nav row keeping its
+active text colour) and the dimmed nav row's label under the pointer.
+A picked gallery row under the pointer or in its keyboard focus SHALL
+read the field row's picked pair (the accent fill and the active text
+colour, at least 4.5:1 in each theme), never its name's colour on the
+hover fill.
+The list SHALL be one listbox
+whose options ARE the row buttons (each focusable, named by its content,
+carrying its `aria-selected`, its row id and the inset ring, and holding
+no focusable child; under a coarse pointer the option's painted box
+stands at least 44 px tall through the role's floor, 32 px on a fine
+pointer, every tap on a row lands on that row, and the rows do not
+overlap), its list items, section heads and the note's list item
+presentational (no role of their own), and its "No matching field."
+note reading as no option. Under a coarse pointer every other row of
+the picker SHALL stand at least 44 px tall by its own box alike: the
+gallery's and the nav's rows (buttons that take no list-row role)
+through the picker's own coarse rule, the box floor the grouping chip
+takes, never a hit inset between stacked rows (a later sibling's band
+eats it); on a fine pointer they keep the row height law. A
+chip's picker SHALL list dimensions
+only (its "No grouping" row removes the level); the add-level picker
+alone SHALL carry the gallery and the star, and a gallery pick SHALL
+replace the whole level list. The add-level picker's "No grouping" row
+SHALL clear every level (the control reads "Group by: None"), and the
+picked state of its rows SHALL read the active grouping: the none row
+picked at zero levels alone, a gallery row picked when its grouping
+equals the whole level list. The chips SHALL wear the filter geometry
+(`--tor-filter-token-h` 24, radius 6) and the starred quick chips
+`--tor-filter-quick-h` 28. A focused chip SHALL move with Alt+Left and
+Alt+Right (the tab strip's reorder grammar); chips SHALL NOT drag. Under
+a coarse pointer the pick, remove and add-level buttons SHALL wear the
+shared `.tor-hit` extension and stand in boxes of at least 44 by 44 px
+on EVERY host, by the primitive's own rule (never a host's copy): the
+44px coarse floor (on a `band` host, one whose row already gives a 44 px band, the chip takes the floor too by filling that band; only the add-level button's box keeps the host's height and its `.tor-hit` band gives the 44 by 44 reach). The chip's own box SHALL take the floor with them on
+every host whose row gives no band, so nothing a chip contains paints
+outside it; a host whose row already gives a 44 px band round a
+control-height line SHALL pass `band`, and there the chip SHALL fill
+that band (the floor) while only the add-level button keeps the host's
+height (its `.tor-hit` band gives the 44 by 44 reach; the pick and
+remove boxes add none), so the host's row keeps its own; on a band host the pick and
+remove buttons SHALL carry the inset ring (`.tor-ring-inset`), their
+keyboard ring drawn inside the strip that clips (law L14). The URL state
+SHALL stay `?group_by=` with the levels comma-joined in order, or the
+surface's own law where it has one. At zero levels the control SHALL
+read "Group by: None" in the anatomy's copy law, its accessible name
+alike. A DIMENSION'S NAME SHALL BE SENTENCE CASE everywhere it renders (the
+chip, the picker's row, the "grouped by" mark, the table's level
+column): the built-in run dimensions read "Verdict", "Lifecycle" and
+"Run ref"; a registry's display name stays its own. A picker row SHALL
+print the name once, then its key in mono only for a registry field (a
+property path a viewer may type), then its kind; a built-in's row SHALL
+NOT print its key. A surface whose dimensions are not run dimensions
+SHALL pass them as the primitive's `groups` (a `PickerGroup[]`) and MAY
+pass its ceiling as `maxLevels` (openspec unify-defects-runs-look, Q2,
+RULED by the owner's word of 2026-12-07); on a host vocabulary the
+control SHALL read no run registry: its pickers SHALL list the host's
+dimensions and "No grouping" alone (no Favorites, Recent or Templates),
+the add button SHALL render only under the ceiling, no grouping preset
+SHALL be fetched and no Recent value SHALL be written. Under `compact`
+on a host vocabulary the control SHALL keep its None chip and drop the
+add button's word alone (the Defects pane at 360px reads "Group by:
+None" with its add glyph at zero levels); Test runs' and the dashboards'
+compact form is unchanged (openspec unify-defects-runs-look). The picker
+SHALL open under its trigger (`bottom-start`: its start edge at the
+trigger's), flipping at the viewport's edge — at a right-hand trigger
+and a viewport too narrow for the panel, the panel SHALL shift left
+until its right edge sits inside the viewport with an 8px gutter (the
+flipped twin's geometry; every row reads whole) — never over the side
+navigation.
+A chip's re-pick SHALL return the focus to the re-picked chip's pick
+button once the levels change (after its "No grouping" row removes the
+level, to the chip before it or else the add-level button). The remove
+button SHALL return the focus the same way: to the chip now at the
+removed slot, else the chip before it, else the add-level button. An add
+that reaches a host vocabulary's ceiling (its add button leaves) SHALL
+return the focus to the new chip's pick button. The control SHALL arm each
+return only when the write changes the levels, and SHALL disarm it once
+it fires.
+
+#### Scenario: Adding a second level
+
+- **WHEN** the viewer presses the add-level button and picks `env.os`
+  while the grouping is `verdict`
+
+- **THEN** the chips read `verdict › env.os`, the URL carries
+  `group_by=verdict,env.os`, and every grouped surface re-buckets
+
+#### Scenario: A repeated dimension moves
+
+- **WHEN** the viewer adds `verdict` as a level while `verdict` is
+  already level 1
+
+- **THEN** `verdict` moves to the new position and appears once
+
+#### Scenario: A chip re-picks its own level
+
+- **WHEN** the viewer picks `lifecycle` on the chip of level 1 while
+  the grouping is `verdict › env.os`
+
+- **THEN** the chips read `lifecycle › env.os`: the slot is replaced
+  and the count unchanged, at one, two and three levels alike; a
+  dimension already at another level moves instead
+
+#### Scenario: The fourth level is not offered
+
+- **WHEN** three levels are set on the Test runs list
+
+- **THEN** the add-level button, labelled "Grouping gallery", opens the
+  gallery and the star with no dimension row, and the three-level list
+  can be starred
+
+#### Scenario: The levels reorder by keyboard
+
+- **WHEN** the grouping is `verdict,env.os`, focus sits on the second
+  chip and the viewer presses Alt+Left
+
+- **THEN** the chips read `env.os › verdict` and the URL carries
+  `group_by=env.os,verdict`
+
+#### Scenario: Clearing in one click
+
+- **WHEN** the viewer presses the remove button of the only level's
+  chip on the Test runs list
+
+- **THEN** the control reads "Group by: None" (the anatomy's copy law)
+  and the URL carries no `group_by`
+
+#### Scenario: The add picker's "No grouping" clears every level
+
+- **WHEN** the grouping is `verdict › PLATFORM` and the viewer opens the
+  add-level picker and picks "No grouping, One flat list, no groups"
+
+- **THEN** the control emits no levels, the chips read "Group by:
+  None", and the URL carries no `group_by` (or an empty one where the
+  surface's write law says so)
+
+#### Scenario: The add picker's rows read the active grouping
+
+- **WHEN** the grouping is `verdict › PLATFORM` and the viewer opens
+  the add-level picker
+
+- **THEN** "No grouping" does not read picked, and a Favorites or Recent
+  row whose grouping is `verdict,PLATFORM` does; at zero levels "No
+  grouping" reads picked
+
+#### Scenario: A host vocabulary
+
+- **WHEN** Defects passes Status, Category and Test case as `groups`
+  and the viewer opens its add picker
+
+- **THEN** the picker lists the three dimensions and "No grouping"
+  alone, no Favorites, Recent or Templates section renders, and no
+  preset request or Recent write happens
+
+#### Scenario: A surface's ceiling
+
+- **WHEN** Cases passes Package as `groups` with `maxLevels` of one
+
+- **THEN** the control reads "Group by: None" flat and "Group by:
+  Package" in the tree, and no add button renders at one level
+
+#### Scenario: The compact tier on a host vocabulary
+
+- **WHEN** Defects renders its Group by control under `compact` at
+  zero levels
+
+- **THEN** it reads "Group by: None" with its add glyph and no add
+  word, and at one level the level's chip with its remove button
+
+#### Scenario: A dimension reads its name
+- **WHEN** the grouping is `verdict` on the Test runs list and the viewer opens a chip's picker
+- **THEN** the chip reads "Verdict", the picker's Verdict row prints its name and its kind and no key, the Run ref row prints "Run ref" with no key, and a registry row prints its name beside its mono key
+
+#### Scenario: The picker opens under its trigger
+- **WHEN** the viewer opens the add-level picker from the quick row at 1440px
+- **THEN** the panel's left edge sits at the trigger's left edge (or its flipped twin at the viewport's right edge), and the side navigation is not covered
+
+#### Scenario: The panel stays inside a narrow viewport
+- **WHEN** a 390px viewport opens the picker from a right-hand trigger (the Test runs list's chips or the board bar)
+- **THEN** the panel's box lies wholly inside the viewport, its right edge at most 8px from the viewport's edge, and every row reads whole
+
+#### Scenario: A re-pick of the same level arms no focus return
+
+- **WHEN** the viewer picks `verdict` on the chip of level 1 while
+  the grouping is `verdict`, moves the focus to another control, and the
+  host then changes the grouping to `lifecycle › env.os` without the
+  control (a Back navigation)
+
+- **THEN** the focus stays on that other control: no chip and no
+  add-level button takes it, where a re-pick that changes the levels
+  still returns it to the re-picked chip's pick button
+
+#### Scenario: The 44 px floor on every host
+
+- **WHEN** Cases renders flat at 390 with touch, and the viewer taps
+  the edges of a centred 44 px square on its add button, then (after
+  the add) on its chip's pick and remove buttons; Test runs, a board's
+  filter bar and the board's settings row under one level, and the
+  registry under one level, alike
+
+- **THEN** every tap lands on that control: each measures 44 by 44 on
+  every host, the chip stands 44 tall on every host (the registry's
+  filling its row), and the registry's quick row still measures 44 px
+  tall, where the primitive's coarse block emptied reds every host,
+  the band rule dropped reads the registry's add 44 (its row still
+  44: the strip's padding is gone at coarse), the chip's floor removed
+  reads its row 32 (the registry's copy is gone)
+
+#### Scenario: The remove button returns the focus
+
+- **WHEN** the viewer presses the remove button of level 1 while the
+  grouping is `verdict › env.os`
+
+- **THEN** the focus lands on the pick button of the chip now at level
+  1 (`env.os`); at one level, on the add-level button; never on the
+  body
+
+#### Scenario: An add at a host's ceiling returns the focus
+
+- **WHEN** Cases reads "Group by: None" and the viewer picks Package
+  from the add picker (the registry's third level alike)
+
+- **THEN** the focus lands on the new chip's pick button, the add
+  button being gone; never on the body
+
+#### Scenario: The narrow picker keeps the row's name
+
+- **WHEN** the add-level picker opens at 390 on Test runs, and alike at
+  360, a measure reading the card's box, the body's, the row's boxes and
+  their text, and at 1440
+
+- **THEN** the body fills the card's padding box: its width the card's
+  less its two borders, its side gaps equal (one border's width a side),
+  the list the body less the nav column and the gap, so the none row's
+  note keeps at least 88 px at 390 and 58 px at 360 (the yield reads
+  past its first word; the content box gave it 68 and 38, "One …" at
+  360); "No grouping" reads whole and its note yields (clipped with
+  an ellipsis), never "N…"; at 390 and 360 the yield is the designed
+  one: the clipped note stays inside the row (the row button's scroll box
+  equals its client box, and the list's alike: nothing paints under the
+  nav column) and the option's accessible name carries the note's whole
+  words ("No grouping" then "One flat list, no groups", joined by a
+  space in Chromium, never a comma), the clip being paint alone; at
+  1440 the note reads whole; where the note stops shrinking,
+  "N…" returns, and where its clip is let paint, the row's scroll box
+  grows past its client box; where the percentage width returns under
+  the negative margin, the body reads 24 px narrow with a 25 px gap at
+  its right and 1 px at its left, and where the margin alone is
+  dropped, 24 px narrow and centred
+
+#### Scenario: A filled row's quiet text reads the secondary tier
+
+- **WHEN** the add-level picker is open in the dark theme with a
+  grouping set and "No grouping" the keyboard's active row (where the
+  picker opens), then with the keyboard's cursor on a registry row (its
+  mono key and prefix printed), the pointer on a gallery row, on a
+  gallery row that is picked, on a field-group row of the nav that is
+  not the active one, and on a nav row a search has dimmed; alike in
+  the light theme at rest
+
+- **THEN** every quiet text on the filled row (the note, the key's
+  prefix, the draft and template tags, the gallery key, the nav count,
+  the dimmed nav row's label) reads the secondary text tier on that
+  fill, the active nav row's count its active text colour and a picked
+  gallery row under the pointer its picked pair, and axe's
+  `color-contrast` over the panel reads zero violations (the dark active
+  fill measured 3.68:1 under the muted tier and 4.57:1 under the
+  secondary one); where the muted tier stays on a fill or a picked
+  gallery row keeps its name's colour on the hover fill, the dark cells
+  red
+
+#### Scenario: The listbox's options are the row buttons
+
+- **WHEN** the add-level picker is open and axe scans the panel at every
+  impact level (serious to minor): at rest, with a search that matches
+  nothing ("No matching field."), and with a registry section's head in the list; the option's box and hit read at 390 with touch and its box at 1440
+
+- **THEN** `aria-allowed-role`, `nested-interactive` and
+  `aria-required-children` read zero: each option is its row's own
+  button (focusable, named by its content, `aria-selected` on it, its
+  row id serving the keyboard walk's scroll and its inset ring), the
+  list items, section heads and the note's list item carry no role of
+  their own (presentational), and the "No matching field." note reads
+  as no option; Tab still reaches the rows and Enter on a focused row
+  picks it; under a coarse pointer each option's painted box stands at
+  least 44 px tall through the role's floor, 32 px on a fine pointer,
+  every tap on a row lands on THAT row, and the rows' boxes do not
+  overlap; where an option wraps a button again or a list item takes
+  `group`, the scan reds
+
+#### Scenario: Every row of the picker is its own target at touch
+
+- **WHEN** the add-level picker is open at 390 with touch, its gallery
+  showing the built-in rows, and a measure reads every gallery row and
+  every nav row's painted box, sweeps the hit over each and taps 1 px
+  inside the bottom edge of a nav row and of a gallery row; alike at
+  360; the boxes read at 1440
+
+- **THEN** each gallery row and each nav row paints at least 44 px tall
+  by its own box, every swept point lands on THAT row, the tap on a nav
+  row's bottom edge selects that group (the list reads its head) and
+  the tap on a gallery row's bottom edge applies its grouping (the URL
+  carries it), and at 1440 the rows paint 32 px (the row height law);
+  where the picker's coarse rule is dropped the rows read 32 at touch,
+  and where a hit inset is worn instead of it, a later sibling's band
+  eats the bottom of each interior row's reach
