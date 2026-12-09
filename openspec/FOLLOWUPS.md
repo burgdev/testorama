@@ -21339,3 +21339,66 @@ QUEUED as a polish note); N4 a seed row hidden only in the reviewer's
 private database. THE REVIEWER ARCHIVED. OWED for the change: its code
 review (GLM-5.4, RUNNING); then the landing; the tiers at 07:20. RUNNING
 (one): that review.
+
+## The switcher row semantics change GREEN at both fallback spots and LANDED at 3843da9c (07:07 by the clock, 2026-12-09)
+
+THE CODE REVIEW of `fix-run-switcher-row-semantics` (GLM-5.4, PRE-REVIEW, at
+c34e7f60; `_work/briefs/code-review-fix-run-switcher-row-semantics.prereview-glm54.md`;
+logs `~/.tmp-ci/rsw-review-logs/`): APPROVED-WITH-FOLDS, no fix round: 13
+SOUND (the three edits; the fallback's two calls on the errored lane's
+files; the pins killable; A9: the five spec files 26, 72, 48, 15 and 34;
+vue-tsc by hand reading the journey; the LAW specs; six mutants by the
+reviewer's hand all red and restored, one checksum unchanged; the zone's
+four files lint clean; lint 0 once; the token lint and the vocabulary OK;
+the journey's logs read line by line, no server); 2 VERBATIM folds; 1 LOW
+note; 5 queue lines. THE RULINGS: THE SPY LEAK QUEUED, not fix-first
+(probed: the stub outlives its cell, the next cell reads 390; its only
+dependent today the new K5 cell, whose un-stub line is correct in both
+orders; six shuffled seeds pass; the change's pins do not need the fix;
+micro material, as M-h: with the fix PROVEN: hold the stub, restore it in
+a finally, retire the K5 cell's workaround: 26 passed whole, K5 alone, two
+shuffled seeds); the errored lane's files: the gate KEPT with the pin at
+4.56 right (the gate measures 4.56251; the reviewer's own math from the
+sheets agrees); the unit's U3 cell DISCARDED AND REWRITTEN right on the
+replacement's merits; the web lint red pre-existing by blob (M-h); the
+unverified nodes sound (the sibling scan mirrors the standing one, every
+pair among them pinned at rest, the active row always visible when
+reached); the /tmp slot disclosure honoured (slots free). THE TWO FOLDS:
+T1 the journey's first cell, a comment cut off mid-sentence; T2 design
+4's hazard 6 names the wrong seed (the demo seed's do: demo-seed.sh posts
+no properties; seed-journey.sh does). THE LOW NOTE F1: the lane's record
+says 3 unverified contrast nodes per theme: the 06:09 run's number; THE
+FINAL TREE's RUN LOGGED 30 PER THEME (rows 8 to 16 of 27): the count
+tracks the rows below the scroll fold: the ledger carries the final
+run's figure. THE FIVE QUEUE LINES: Q1 the spy leak (with its fix); Q2 a
+testrun's identity is (project, external_ref), so the switcher's Only-ref
+scope can never list more than the current row; Q3 a results part not
+named *-result.json answers 200 and ingests nothing; Q4 the demo seed
+carries no run properties; Q5 a scroll-stepped panel scan. THE THREE
+CALLS WHERE THE SPEC WAS SILENT, ruled sound (the journey's pins soft;
+the journey also pins U1's computed colour per theme; the counters count
+as one part). THE CHANGE GREEN AT BOTH FALLBACK SPOTS (the tiers at
+07:20). LANDED: `3843da9c` \"Fix the run switcher's row semantics: the
+active row's quiet words read the secondary tier, the panel is a dialog
+and every option is named by its row\": SIX files (`RunSwitcher.vue`, the
+unit spec, the contrast gate, the new `run-switcher-row-semantics.e2e.ts`,
+the tasks, the design: 616 insertions, 33 deletions) by strict pathspec
+from the TRUE base b3b35f86 (read in the worktree: the branch's one file
+since, NO overlap) plus the two folds applied after the checkout; the
+pre-commit gates: valid strict, the vocabulary 0, typos OK, the token
+lint 0, vue-tsc 0, THE UNIT PIN AND THE GATE 98 of 98, the zones 455;
+the word-level check of the block: 1,075 words added, none lost; the
+task ticks 7.1 to 7.4 (7.5 at the archive). THE COMMITTED-TREE CHECK
+RUNNING since 07:06 (`landing-check.sh rsw 3843da9c 8693`: the new
+journey part of the gate); A SLIP OF THE MASTER's CAUGHT AT ONCE: its
+first wake was cronned for 07:03, already past, and would have fired
+tomorrow: deleted and replaced by `landing-rsw-check-0748` at 07:48
+EUROPE/ZURICH (which also names the tier re-confirmations due at 07:20).
+THE IMPLEMENTER ARCHIVED (its change landed); the two reviewers archived.
+TWENTY-THREE changes landed in the wave (twenty-two archived). RUNNING:
+none (the master's check only). IN FLIGHT: one, landed at its check.
+THE QUEUE (the ledger's order): fix-run-view-filter-card-clipped (P1);
+fix-filter-picker-empty-listbox; fix-listbox-hosts-kind; the spy leak
+(Q1), the roving's active-at-index-0 polish note, fix-l21-scanner-class-
+fills; fix-journey-preexisting-reds; fix-rl-quick-snap-spec; the wire
+observations Q2 to Q4 as notes; the rest as ledgered.
