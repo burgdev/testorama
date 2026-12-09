@@ -22142,3 +22142,47 @@ runs grid's header counts); 39 of the 48 spec files green when this was
 written; the rest, the static gates and the lint to be read at the beat.
 RUNNING (none). IN FLIGHT (one, landed in the worktree, under its
 committed-tree check).
+
+## LANDED AND ARCHIVED: fix-run-view-filter-card-clipped (80ab482f, folds 0249e63c, ticks c3601f5b, archive 7a97feac); the twenty-fourth change of the wave (12:10 by the clock, 2026-12-09)
+
+THE COMMITTED-TREE CHECK on 0249e63c, DONE 12:07: EVERY GATE GREEN: the
+web build 0; vue-tsc 0; the Go build 0; the plugin build 0; both seeds 0;
+the served bundle IDENTICAL to the dist's at both servings; the cells
+(keyViews, styleguide) 0; the journeys 193 passed and 4 failed: THE FOUR
+KNOWN PRE-EXISTING REDS and no other; all 48 SPEC FILES rc 0; the token
+lint 0; the vocabulary 0; the design zones 0; validate strict 0; LINT 0
+(once). THE TASKS: the master's six ticks (6.2, 7.1 to 7.5) by id: 35
+ticked, none open (c3601f5b). THE ARCHIVE: simulated first, then real
+(7a97feac): two specs updated, ONE BLOCK EACH; the query builder's "One
+filter component, every surface" a PURE ADDITION (the card rides the
+popover engine on a page surface, its open, close and focus laws, the
+inline variant's completion); the design system's ratchet law carries NO
+WAIVER (S6b's L4 retired with the filter card's routing, its scenario
+added); the archived main specs IDENTICAL to the simulated ones; all 29
+specs valid strict; archived as 2026-12-09-fix-run-view-filter-card-
+clipped. THE DEMO REBUILT BY HAND (no install; the web through the
+compile slot, then the restart recipe): 200 on 0.0.0.0:8670
+(http://home:8670), serving the dist's own bundle (index-rQAMHkfo.js);
+the shared .modules.yaml intact; the tree clean. THE IMPLEMENTER
+ARCHIVED (its change landed). WHAT IS LIVE: on a page surface the filter
+card rides the popover engine and its layer: whole at 1440, 820 and 390
+in both themes, a tap at a row's right end landing on the row, the pane's
+scroll unmoved by the open; the keyboard behaviour of the bar kept; the
+expand dialog's nested bar unchanged, its save form and named card on
+the inline surface. UI-1 CLOSED by 80ab482f; design 6's four findings
+stood with the implementer's record (the routing, the bar's guard, the
+card's guard, the landing: pinned and mutated). EVERY VERDICT OF THIS
+CHANGE IS A FALLBACK's (PRE-REVIEW): the code review's two rounds, the
+UI review, the pixel pair: opus and sonnet RE-CONFIRM at the wake
+claude-resume-1227 on the landed tree. QUEUED BY ITS REVIEWS: VT8 (a
+comment above the two inline rules: A13's micro list); the optional
+assertion that the engine's card wears no inline surface (a later
+change); the query builder's strict RSQL on save (the grammar's law: a
+note, no finding). OPEN CHANGES: none. IN FLIGHT: none. TWENTY-FOUR
+changes landed in the Dec 8 to 9 wave, every one archived, live, the
+first twenty-three confirmed at their tiers. THE QUEUE's NEXT (in order):
+fix-switcher-overflow-tab-trap (P1); fix-filter-picker-empty-listbox;
+fix-listbox-hosts-kind; fix-switcher-cursor-after-filter (P2);
+fix-l21-scanner-class-fills; the spy leak (the micro);
+fix-journey-preexisting-reds; fix-rl-quick-snap-spec; the rest as
+ledgered.
