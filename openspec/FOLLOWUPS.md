@@ -23866,3 +23866,28 @@ a scanner change, never a micro; GLM-5.4; port 8948). RUNNING (five: the
 race's fix round, the grouping picker's re-check and implementation, the
 micro's implementation, the scanner's spec). IN FLIGHT (four: at the
 cap).
+
+## The grouping picker's spec re-checked APPROVED-WITH-FOLDS (GLM-5.4); the folds landed (7c6d5659) (20:06)
+
+SPEC REVIEW round 2 of fix-grouping-picker-combobox-laws (GLM-5.4,
+PRE-REVIEW for the sonnet tier;
+`spec-review-fix-grouping-picker-combobox-laws.round2-prereview-glm54.md`,
+206 lines): APPROVED-WITH-FOLDS, no new logic defect. WHAT IT VERIFIED:
+the delta BYTE-EXACT (the main spec file identical since the cut; the cut
+script re-run reproduces the committed delta byte for byte: 333 kept with
+one split of 13 anchor words in order, 155 added, none dropped); every
+mutant's red traced to a line of the tip; guards re-read beyond the cell
+the design cites (none reads the cursor under a search); the zones one
+owner each; the design 381 lines; valid; the vocabulary 0. WHAT ROUND 1
+MISSED: ITS OWN FOLD's RESIDUE (the design called the LANDED filter
+picker "the same clamp, the same missing binding and silence": true of
+the tip, false since the pickers landed, and at odds with the design's
+own 3.4) and four lines of the stale tense ("the pickers' styleguide hunk
+in flight": landed in c191c791; the micro's DOC-2 the passage's one owner
+in flight). FIVE REPLACEMENTS LANDED at 7c6d5659 (the design 386 lines; the
+reviewer's greps: every old text 0). THE SPEC STANDS APPROVED at the
+fallback tiers (opus re-confirms at the wake). The re-checker archived.
+THE IMPLEMENTATION told the docs moved (doc lines only). RUNNING (five:
+the race's fix round, the grouping picker's implementation, the micro's
+implementation, the scanner's spec, and one). IN FLIGHT (four: at the
+cap).
