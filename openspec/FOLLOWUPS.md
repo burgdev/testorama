@@ -22350,3 +22350,41 @@ the vocabulary 0. LANDED: cef7bf80. The reviewer archived. THE SPEC of
 fix-listbox-hosts-kind STANDS APPROVED in two rounds at opus. The
 implementation runs at sonnet on it (clone `~/.tmp-ci/lhk-impl`, port
 8922). RUNNING (three: two specs, the implementation). IN FLIGHT (three).
+
+## The Tab trap's SPEC landed (ced0c077); a P1 REGRESSION of the morning's landing queued first; the named card's spec opened (13:20)
+
+THE SPEC of `fix-switcher-overflow-tab-trap` (GLM-5.4; its clone's
+2bbc5f91, five files; the design 314 lines; one design-system delta, a
+pure addition whose block is byte-identical to the main spec) LANDED by
+pathspec: ced0c077 (its commit message amended once before any push: a
+heredoc's stray lines); valid strict; the vocabulary 0. THE CAUSE, CITED
+AND MEASURED (Chromium 156; both themes; 1440 with 7 rows, 404 in 320;
+390): the HTML standard counts a rendered scroller among the focusable
+areas, and Chromium since 132 makes a scroller a Tab stop when it carries
+no tabindex and holds no keyboard-focusable descendant (its tabIndex
+reads -1: the platform cannot be asked); Tab goes filter, list, OUT,
+skipping the scope toggle and Load more; Shift+Tab from the toggle goes
+toggle, list, out; THE GROUPING PICKER IS CLEAR (its three scrollers each
+hold buttons). FOUR CANDIDATES MEASURED: tabindex -1 on the list (the
+trap gone, but the list's keys scroll nothing and every other host stays
+trapped); tabindex 0 (a list that fits becomes a stop too); the engine
+modelling every stop in advance (exact only with a per-engine probe);
+RULED BY THE LANE: THE ENGINE READS THE STEP FROM THE KEYDOWN's TARGET
+(a Tab or Shift+Tab whose target is a tabindex-less scroll container with
+scrollable overflow is a step; K3 or K4 at the edges; an explicit
+tabindex keeps the author's word; 84 standing cells green, five new).
+A REGRESSION FOUND ON THE WAY (P1): THE FILTER BAR's NAMED CARD CANNOT BE
+WALKED BY KEYBOARD since fix-run-view-filter-card-clipped (80ab482f): its
+landing is a tabindex -1 wrapper; Tab and Shift+Tab from it close the
+card; its seven controls are reached by pointer alone (probe 7 in the
+design). NOT side-fixed, NOT absorbed: OPENED as its own change,
+`fix-named-card-keyboard-walk` (GLM-5.4, port 8923; to the front of the
+queue), with two kin shapes by reading only (ResultDefectLinks'
+candidate list; FacetMenu's all-disabled menu) and the grouping levels'
++ not opening on ArrowDown. THE ORDER: fix-listbox-hosts-kind lands first
+(the same requirement; tasks 7.2 re-cut). THE REVIEW: OPUS round 1
+(`spec-review-fix-switcher-overflow-tab-trap.round1-opus.md`). The spec
+lane parked until approved. A SLIP by the lane: one unit slice run while
+a web build was in flight. IN FLIGHT FOUR (A14's cap): one in
+implementation, three in spec. RUNNING (four: the sonnet implementation,
+the empty listbox's spec, the named card's spec, opus round 1).
