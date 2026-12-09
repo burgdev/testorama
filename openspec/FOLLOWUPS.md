@@ -24113,3 +24113,43 @@ mechanics, its fix proven on Dec 8). THE BOARD: load 1.3; the demo 200;
 the disk alarm off; /home 81.0 percent; the inhibitor held; one scratch
 server (the grouping picker's lane). RUNNING (three: the grouping
 picker's implementation, the two specs). IN FLIGHT (four: at the cap).
+
+## The grouping picker IMPLEMENTED (GLM-5.4); its two reviews opened (21:18)
+
+THE IMPLEMENTATION of fix-grouping-picker-combobox-laws (GLM-5.4,
+PRE-REVIEW for the sonnet tier; its clone's 0e0a8934, TWELVE commits over
+94af0f6c; six files: TorGroupByPicker.vue the only one under web/src, 164
+lines added and 11 removed; the unit describe; the new journey; the
+change's docs). THE PINS: THE JOURNEY (42 cells: 1440 and 390 touch, both
+themes): the tip 30 RED, 8 green, 4 skipped; THE FIX 38 green and the two
+guards. The none row selected under "ver" and Enter reading "Group by:
+None" (the finding); both levels lost and a level removed (the harm);
+no descendant in any state; the position kept (Lifecycle, severity,
+Verdict, requirement) where the fix keeps the row (Run ref, Verdict,
+Lifecycle); the nowhere state with Enter quiet; the words. THE UNIT: the
+tip 8 red and 13 green; the fix 21 passed. THE MUTANTS, EVERY ONE RED:
+fourteen unit (names-cursor, finding, kept, re-parked, walk, quiet,
+memory, home, both words, aria-selected bound to the pick, each on its
+named line) and the journey's (six builds A to F: the none-row leave,
+last match, binding dropped, one row, arrow dropped, DANGLING (axe
+critical aria-valid-attr-value), and seven more to their pins); a first
+m5 cut (an index floored at 0) did not red axe, a valid reference, and
+was replaced by the dangling form. THE GATES: the unit slice 119 passed;
+the journey with the Tab trap's and ds-runs-narrow 67 passed; the LAW
+specs 123 passed with the growth check; the token lint, dev build,
+validate, the vocabulary, typos, the zone lints all 0; lint once 0; dev
+check returned (the box's). THE PAIRS: after "ver" the only difference
+the Verdict row's fill. RETURNED: the whole web lint red on the lane's
+base (TorPopover.vue:180: the micro landed that fix after the lane
+started: 0 errors on the merged tree, as the micro's reviewer verified);
+N2 a FLAKE in ds-runs-narrow (the two-line-rows cell as the first on a
+freshly restarted server: a seeded testrun's empty title makes its count
+null by construction: QUEUED as `fix-ds-runs-narrow-two-line-flake`,
+P3); THE DESIGNER's OBSERVATION (a picked row hides the cursor's fill,
+the picked rule declared after the active one: at zero levels the none
+row looks the same with or without the cursor: QUEUED, design, P3); the
+micro's H-3 line untouched; the delta re-cuts byte-identical at the
+worktree's tip. 8947 free; frozen binaries kept for the reviews. OPENED
+IN PARALLEL (A10), both PRE-REVIEW: the CODE REVIEW (GLM-5.4) and the
+UI REVIEW (flash; port 8950). RUNNING (four: the two specs, the two
+reviews). IN FLIGHT (four: at the cap).
