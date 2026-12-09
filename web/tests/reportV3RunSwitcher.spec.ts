@@ -617,20 +617,35 @@ describe('fix-run-switcher-popover-390 — the switcher’s panel is shifted int
     })
   }
 
+  // THE GUARD (the eighth law of a test, L8: a cell restores what it stubs). The
+  // viewport getter is each cell's alone; this hook reads it after every cell of
+  // the describe, so a leaked stub reds AT its own cell, in every cell order (a
+  // cell's finally waits for a timed-out body to settle; the hook does not).
+  afterEach(() => {
+    expect(document.documentElement.clientWidth, 'the viewport stub dies with its cell: the getter reads 0 after it').toBe(0)
+  })
+
   it.each([
     ['the finding’s box [-92, 282] (the follower flipped to bottom-end)', -92, 282, '100px 0'],
     ['the engine’s standing box [100, 474]', 100, 474, '-92px 0'],
   ])('%s → the wrapper’s translate %s', async (_name, left, right, want) => {
-    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
-    const w = await mountSwitcher()
-    expect(w.findComponent({ name: 'TorPopover' }).props('shiftIntoView'), 'the host passes the prop').toBe(true)
-    const card = document.querySelector<HTMLElement>('.tor-pop')!
-    stubBox(card, left, right)
-    await rafTick()
-    await rafTick()
-    expect(wrapperOf(card).style.translate).toBe(want)
-    expect(card.style.translate, 'the card carries none of its own').toBe('')
-    w.unmount()
+    // The viewport getter is this cell's alone: a stub that outlives it reaches
+    // every later cell's tabbable walk, so the finally releases it on a green
+    // or on a red (the describe's afterEach above reads 0 once this cell ends).
+    const clientWidth = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
+    try {
+      const w = await mountSwitcher()
+      expect(w.findComponent({ name: 'TorPopover' }).props('shiftIntoView'), 'the host passes the prop').toBe(true)
+      const card = document.querySelector<HTMLElement>('.tor-pop')!
+      stubBox(card, left, right)
+      await rafTick()
+      await rafTick()
+      expect(wrapperOf(card).style.translate).toBe(want)
+      expect(card.style.translate, 'the card carries none of its own').toBe('')
+      w.unmount()
+    } finally {
+      clientWidth.mockRestore()
+    }
   })
 })
 
@@ -651,12 +666,6 @@ describe('fix-run-switcher-row-semantics — the panel is a dialog, the list the
   })
 
   it('U2 (K5): a Tab on the focused trigger is intercepted and lands on the quick filter', async () => {
-    // the popover-390 cells above stub documentElement.clientWidth to 390
-    // and that spy outlives them: with a non-zero clientWidth the engine's
-    // isTabbable demands a layout rect, and jsdom lays nothing out, so the
-    // panel would read as holding no tabbable and take the focus itself.
-    // This cell reads the engine's own state: the getter unstubbed
-    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockRestore()
     const w = await mountSwitcher()
     const trigger = w.find('[data-testid="run-switcher"]').element as HTMLElement
     trigger.focus()

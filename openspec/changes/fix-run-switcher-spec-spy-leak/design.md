@@ -46,15 +46,16 @@ MEASURED on the tip: 39 cells (the record's 26 was its tip's `c34e7f60`; the arc
 
 The risky mutant (M1) is logged and restored green (A9), the checksum read before and after. M0, the half change (the workaround gone, no restore), is the lane's BEFORE (task 1.1): K5 red in the file's order.
 
-## 5. Zones (one file, one owner)
+## 5. Zones (one zone, one owner)
 
 | Zone | Files | Notes |
 |---|---|---|
 | SSL-Z | `web/tests/reportV3RunSwitcher.spec.ts`: the popover-390 describe's `it.each` cell and its `afterEach`; the K5 cell's opening block | No open change names it (`fix-grouping-picker-combobox-laws`, `fix-l21-scanner-class-fills`: read at the tip). `TorPopover.vue`, `RunSwitcher.vue`, `web/vitest.config.ts`, `tests/setup.ts`: untouched |
+| SSL-Z, docs | `docs-site/docs/developers/test-strategy.md`: the law's L8 block and the three counts, landed with the folds (`7a9ae57a`: the lane edits it not); `DEVELOPMENT.md` and `docs-site/docs/developers/index.md`: the one count each, "the seven laws" read "the eight laws" | The page rides and the two index files join it (the master's ruling of 2026-12-09). No open change names the three (read at the tip); doc lines alone |
 
 ## 6. Docs
 
-One doc rides: `docs-site/docs/developers/test-strategy.md` gains the law's L8 block and the three 'seven' counts read 'eight'. Nothing falsified: the main specs, `DESIGN.md`, `PRODUCT.md`, `web/STYLEGUIDE.md` and the two archived changes name neither the workaround nor the stub's lifetime. The record's Q1 is closed by this change's commit (the ledger line, task 5.4).
+Three docs ride (the master's ruling of 2026-12-09: the two off-page counts join the page). `docs-site/docs/developers/test-strategy.md` gains the law's L8 block and the three 'seven' counts read 'eight' (landed with the folds, `7a9ae57a`); the two off-page counts follow it: `DEVELOPMENT.md:71` ('the seven laws of a test') and `docs-site/docs/developers/index.md:13` ('the seven laws') read 'the eight laws'. Nothing falsified: the main specs, `DESIGN.md`, `PRODUCT.md`, `web/STYLEGUIDE.md` and the two archived changes name neither the workaround nor the stub's lifetime. The record's Q1 is closed by this change's commit (the ledger line, task 5.4).
 
 ## 7. Review tiers
 

@@ -1,3 +1,5 @@
+# test-strategy Specification (delta)
+
 ## ADDED Requirements
 
 ### Requirement: A cell restores what it stubs

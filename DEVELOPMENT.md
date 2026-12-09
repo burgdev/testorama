@@ -68,7 +68,7 @@ Layered gates, each seeing what the others cannot:
 
 The [test strategy](https://burgdev.github.io/testorama/developers/test-strategy/)
 is the law these gates are written by: the tiers and what each may
-depend on, the seven laws of a test, the load contract and the rig's
+depend on, the eight laws of a test, the load contract and the rig's
 report line, the serial manifest, the one wait helper, the two race
 slots and their `-p` rule, the heavy-package manifest and the database
 template fixture, the focused run's timeout, and the last gate. Read it before

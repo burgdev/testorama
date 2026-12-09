@@ -106,11 +106,18 @@ measured and restored: this spec commits no web file.
   `it.each` cell and its new `afterEach`; the K5 cell's opening block. No
   `src/` file: `TorPopover.vue`'s `isTabbable` is READ, never edited (its
   painted test is right: jsdom has no layout engine); `web/vitest.config.ts`
-  untouched (design 2).
+  untouched (design 2). The zone's docs (the master's ruling of 2026-12-09;
+  design 5, design 6): the strategy page `docs-site/docs/developers/test-strategy.md`
+  (its L8 block and counts, landed with the folds at `7a9ae57a`) and the two
+  index files, `DEVELOPMENT.md` and `docs-site/docs/developers/index.md` (one
+  count each: "the eight laws").
 - **Pins and mutants (design 4):** three pins, one mutant, each by
   measurement.
 - **Docs:** the strategy page rides (design 6, as folded: the law's L8 block
-  and the three 'seven' counts); nothing else falsified.
+  and the three 'seven' counts; landed with the folds at `7a9ae57a`); the two
+  off-page counts join it (the master's ruling of 2026-12-09:
+  `DEVELOPMENT.md:71` and `docs-site/docs/developers/index.md:13` read "the
+  eight laws"); nothing else falsified.
 - **The order:** lands alone. No open change names the file (read over
   `openspec/changes/` minus the archive at the tip); an in-flight change not
   yet in the tree cannot be read from here.
