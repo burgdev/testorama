@@ -157,7 +157,11 @@ runs list, the block's overflow or fit read before every walk
       records in `TestRunReportView.vue` and `navRailRound3.spec.ts`; this
       change's files add none (named here by place: the spellings
       themselves are what the engine counts). Returned to the master, not
-      side-fixed: the ledger is the master's.)
+      side-fixed: the ledger is the master's. RESOLVED ON MAIN before the
+      landing, by the pre-review's run: `devtool typos` on e0663bd1 plus
+      this change's files reads 2 at the dictionary's recorded count 2,
+      exit 0; the ledger's plural of "critical" was corrected by
+      9dbc4028.)
 - [x] 6.6 The AFTER pairs (design 4, pin 8): the cells of 1.3 shot
       again. ORACLE: the landing's ring as before (the look kept); one
       shot with the ring on the expression block after an ArrowDown
