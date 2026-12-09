@@ -24729,3 +24729,37 @@ script (its own, found and fixed). 8951 free. OPENED IN PARALLEL
 implementer parked until the landing. RUNNING (four: the quick rail's
 review, the registry row's spec, these two). IN FLIGHT (four: at the
 cap).
+
+## The quick rail's CODE REVIEW GREEN (GLM-5.4); LANDED (d4cb512a), its check and the docs build running (23:21)
+
+THE CODE REVIEW of fix-rl-quick-snap-spec (GLM-5.4, the routine tier;
+`code-review-fix-rl-quick-snap-spec.glm54.md`, 182 lines): GREEN, 19
+items SOUND, no fix-first, four verbatim-trivial (one optional). BY THE
+REVIEWER's OWN HAND: the file 34 passed; the siblings 45; M2 to M6 each
+red 1 of 33 at its message (M2, M3 and M6 naming the media; M4 the rule;
+M5 the kept old assertion), each restored (RegistryLane's sha equal
+every time); the chip row's twins red; P6 red under M2, M3 and M4; M1a
+and M1b GREEN with THE OLD CELL ITSELF run beside them (the base's spec
+file: old green at 839 under M1a, old red at :403, 1379, under M1b).
+THE RULINGS: R2 the style-tag strip SOUND (without it the first rule
+reads as the style tag; the defects look's own reader strips before the
+same walk; moves no pin; the comment strip load-bearing); R3 task 5.1's
+tick SOUND (THE BOX; two precedents). FOUR PATCHES, ALL FOLDED IN THE
+LANDING: T1 D2's comment is SEVEN lines, not eight; T2 THE READER's
+COMMENT: the wheel trap held the snap at 238 under the coarse-or-compact
+pair (not "at every tier"), 212 was mutant M4's own placement, and THE
+SLACK WAS 12, NOT 41 (the 29-character declaration must END inside the
+window: 859 + 29 = 888: +12 green, +13 red by run; 41 counted to the
+first character); T3 the same 41 in the proposal, the design and the
+evidence (the master's call: a measure, folded); T4 task 5.1's note
+names every leg it leaves (the web vitest whole and the docs build).
+LANDED by strict pathspec (the base 5eb53104; four lane commits; the
+spec file, the strategy page, the change's directory; no overlap):
+d4cb512a (six files, 110 lines added, 25 removed; the lane's three and
+the three folded docs). THE COMMITTED-TREE CHECK started 23:19 on
+d4cb512a (port 8695; the styleguide cells; the whole web vitest is the
+quiet window's per T4). THE DOCS BUILD by hand on the committed tree:
+rc 0 (the install step a no-op; the web's shared manifest untouched).
+The reviewer archived; the implementer parked until the landing. RUNNING
+(three: the L21 sites' two reviews, the registry row's spec). IN FLIGHT
+(four: at the cap).
