@@ -22827,3 +22827,33 @@ the build, vue-tsc, the Go build, the plugin build, both seeds and both
 bundle identities green; the cells done; the journeys running. RUNNING
 (three: the named card's implementation, the pickers' spec, the cursor's
 implementation). IN FLIGHT (four).
+
+## Beat (16:10): LANDED AND ARCHIVED fix-switcher-overflow-tab-trap (c213b460, folds 384883ed, ticks c4727af5, archive 38024a40), the twenty-seventh change; the journey reds' spec opened
+
+THE TAB TRAP's CHECK on 384883ed, DONE 15:52: EVERY GATE GREEN (204
+journeys passed, the four known reds only; 24 cells; 48 spec files; the
+token lint, the vocabulary, the zones, validate, lint all 0). The
+THIRTEEN master's ticks (c4727af5: the pairs by the UI review; the lane
+gates on the committed tree; the Go timing test green on the landing
+tree). THE ARCHIVE simulated, then real (38024a40): ONE spec updated
+(the popover keyboard contract), NO WORD LOST, 84 lines gained: the step
+paragraph and the five scenarios after the listbox hosts' sentence and
+scenario (the re-cut by merge held: the archive identical to its
+simulation); 31 specs valid. THE DEMO REBUILT BY HAND: 200 on
+0.0.0.0:8670, serving the dist's bundle (index-CsSyJoPM.js); the shared
+.modules.yaml intact; the tree clean. The implementer archived (it had
+been parked since its report). WHAT IS LIVE: the run switcher's walk over
+an overflowing list (filter, list with the house ring, scope toggle, Load
+more, out) in both directions; F1 of the row semantics' opus
+re-confirmation CLOSED by c213b460. EVERY VERDICT OF THIS CHANGE BUT THE
+CODE REVIEW's IS A FALLBACK's: the UI review (flash) and the lane's own
+gates: opus and sonnet RE-CONFIRM at the wake claude-resume-1727. THE
+BOARD: load 2.1; the demo 200; the inhibitor held; two scratch servers,
+both running lanes' own; three lanes running (the named card's and the
+cursor's implementations, the pickers' spec); one idle (the Tab trap's
+implementer, now archived). A14: the freed slot went to no in-flight
+change's next step (none owed), so THE NEXT CHANGE OPENED:
+`fix-journey-preexisting-reds` (GLM-5.4, port 8933: the four reds every
+landing check pays for; each ruled a product defect or a stale cell
+against the landed specs; never a gate widened to pass). RUNNING (four).
+IN FLIGHT (four: two in implementation, two in spec).
