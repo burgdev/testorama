@@ -24658,3 +24658,30 @@ the disk alarm off; the tree clean. RUNNING (three: the L21 sites'
 implementation, the quick rail's review, this spec). IN FLIGHT (four:
 at the cap: the L21 scanner waiting, the sites in implementation, the
 quick rail in review, the registry row in spec).
+
+## Beat (23:07): nothing new landed; three lanes; the board steady
+
+THE ROSTER: RUNNING (three, all GLM): the L21 sites' implementation
+(port 8951), the quick rail's code review, the registry row's spec;
+PARKED (one): the quick rail's implementer until its change lands; none
+finished since the last entry; nothing to archive. THE BOX: load 2.3;
+the demo 200 serving the dist's own bundle (index-BZtlkxS8.js: every
+landed change live); the disk alarm off; /home 81.0 percent; the
+inhibitor held; no scratch server (the sites lane's between builds). THE
+TREE clean and pushed. SINCE THE LAST BEAT (22:07): ONE LANDING, the spy
+leak (4b132744, archive 0a7565fa: the thirty-fifth), ledgered at its
+close; the grouping picker before it (be24e7f1: the thirty-fourth).
+SEVENTEEN changes archived today under 2026-12-09; thirty-five landed in
+the Dec 8 to 9 wave. OPEN CHANGES: three (the L21 sites in
+implementation; the L21 scanner approved, waiting its sites change; the
+quick rail in review) plus the registry row's spec not yet landed as a
+change. THE QUEUE BEHIND (the ledger's order): the character-window
+sweep (26 specs), the TorPopover spec's spy leak, the phone panel widths
+audit, the milestone picker's keyboard model, the picker's first-Escape
+law (with the inline save form's), the compare base row's tint, the
+quick strip snap parity, the popover hosts' shift audit, the meta-line
+intent token, the justfile's TMPDIR names, the journey fixed waits, the
+ds-runs-narrow flake, the named card's group scope, the micro's held
+five, the polish list. CLAUDE's weekly limit: closed until Dec 13,
+23:00 (the wake claude-weekly-resume-1213 at 23:27 that day); every
+verdict since 18:20 a fallback's, marked PRE-REVIEW.
