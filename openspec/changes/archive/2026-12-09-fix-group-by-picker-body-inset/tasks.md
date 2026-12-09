@@ -54,4 +54,4 @@ The spec review's observations (round 1, opus; non-blocking; the implementer's, 
 - [x] 7.1 The reviews at design 7's tiers; a fix round answers a fix-first. (sonnet APPROVED-WITH-FOLDS, its two folds applied; opus APPROVED; no fix round)
 - [x] 7.2 The two MODIFIED blocks re-verified byte-exact against the main specs as the landing finds them (cut at `684c9e5c`: zero words removed; the design-system block's five base lines re-wrapped at the spans' edges, their words unchanged; the query-builder block a pure insertion). (the master's word-level check at the landing: the design-system block a pure insertion after the review's F1; the query-builder block a pure insertion)
 - [x] 7.3 The ledger line (A12): the three deferred findings of `fix-group-by-picker-a11y` closed by this change's commit; this proposal's Deferred carried verbatim, never dropped. (the ledger entry of the landing: the three deferred findings closed by this commit; this proposal's Deferred carried verbatim)
-- [ ] 7.4 Archive the change.
+- [x] 7.4 Archive the change.

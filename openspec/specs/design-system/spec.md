@@ -1518,7 +1518,14 @@ button as its sibling (never nested). Each chip SHALL re-pick its own
 level through `TorGroupByPicker`, whose row SHALL keep its name whole
 where the row is narrow (its note and key yield before the name: clipped
 with an ellipsis INSIDE the row, which never overflows its own box, the
-option's accessible name keeping the note's whole words). On a row's
+option's accessible name keeping the note's whole words). The picker's
+body SHALL fill its card's padding box (the content that eats the card's
+padding under the house grammar: its width the card's less its two
+borders, its two side gaps equal, one border's width inside each; never
+a percentage width under the negative margin, which pins it to the
+content box, 24 px narrow and hugging the left border), its nav column
+`--tor-filter-picker-nav-w` and its rows `--tor-filter-picker-row-h` on
+a fine pointer unmoved. On a row's
 fill (hovered, the keyboard's active row, the picked row) the picker's
 quiet text SHALL read the secondary text tier, never the muted one (the
 muted-on-fill law, L21), at least 4.5:1 in each theme: the field row's
@@ -1537,7 +1544,12 @@ stands at least 44 px tall through the role's floor, 32 px on a fine
 pointer, every tap on a row lands on that row, and the rows do not
 overlap), its list items, section heads and the note's list item
 presentational (no role of their own), and its "No matching field."
-note reading as no option. A
+note reading as no option. Under a coarse pointer every other row of
+the picker SHALL stand at least 44 px tall by its own box alike: the
+gallery's and the nav's rows (buttons that take no list-row role)
+through the picker's own coarse rule, the box floor the grouping chip
+takes, never a hit inset between stacked rows (a later sibling's band
+eats it); on a fine pointer they keep the row height law. A
 chip's picker SHALL list dimensions
 only (its "No grouping" row removes the level); the add-level picker
 alone SHALL carry the gallery and the star, and a gallery pick SHALL
@@ -1747,9 +1759,15 @@ it fires.
 #### Scenario: The narrow picker keeps the row's name
 
 - **WHEN** the add-level picker opens at 390 on Test runs, and alike at
-  360, a measure reading the row's boxes and its text, and at 1440
+  360, a measure reading the card's box, the body's, the row's boxes and
+  its text, and at 1440
 
-- **THEN** "No grouping" reads whole and its note yields (clipped with
+- **THEN** the body fills the card's padding box: its width the card's
+  less its two borders, its side gaps equal (one border's width a side),
+  the list the body less the nav column and the gap, so the none row's
+  note keeps at least 88 px at 390 and 58 px at 360 (the yield reads
+  past its first word; the content box gave it 68 and 38, "One …" at
+  360); "No grouping" reads whole and its note yields (clipped with
   an ellipsis), never "N…"; at 390 and 360 the yield is the designed
   one: the clipped note stays inside the row (the row button's scroll box
   equals its client box, and the list's alike: nothing paints under the
@@ -1758,7 +1776,10 @@ it fires.
   space in Chromium, never a comma), the clip being paint alone; at
   1440 the note reads whole; where the note stops shrinking,
   "N…" returns, and where its clip is let paint, the row's scroll box
-  grows past its client box
+  grows past its client box; where the percentage width returns under
+  the negative margin, the body reads 24 px narrow with a 25 px gap at
+  its right and 1 px at its left, and where the margin alone is
+  dropped, 24 px narrow and centred
 
 #### Scenario: A filled row's quiet text reads the secondary tier
 
@@ -1799,6 +1820,23 @@ it fires.
   every tap on a row lands on THAT row, and the rows' boxes do not
   overlap; where an option wraps a button again or a list item takes
   `group`, the scan reds
+
+#### Scenario: Every row of the picker is its own target at touch
+
+- **WHEN** the add-level picker is open at 390 with touch, its gallery
+  showing the built-in rows, and a measure reads every gallery row and
+  every nav row's painted box, sweeps the hit over each and taps 1 px
+  inside the bottom edge of a nav row and of a gallery row; alike at
+  360; the boxes read at 1440
+
+- **THEN** each gallery row and each nav row paints at least 44 px tall
+  by its own box, every swept point lands on THAT row, the tap on a nav
+  row's bottom edge selects that group (the list reads its head) and
+  the tap on a gallery row's bottom edge applies its grouping (the URL
+  carries it), and at 1440 the rows paint 32 px (the row height law);
+  where the picker's coarse rule is dropped the rows read 32 at touch,
+  and where a hit inset is worn instead of it, a later sibling's band
+  eats the bottom of each interior row's reach
 
 ### Requirement: The chart form switch pattern
 Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `chart-form` glyph (Lucide's combined chart: a chart's kinds; owned by no entity and by no widget type) and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). THE FORM TRIGGER SHALL BE VISIBLE AT REST AT EVERY TIER (no hover or focus reveal) and SHALL carry a `title` equal to its label, so a pointer hover names it as a screen reader does; the `...` menu alone keeps the reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024 (no hover on touch). Under a coarse pointer the trigger and the `...` menu button SHALL wear `.tor-hit`, and the header that carries them SHALL yield its own top padding to the 44px box (the box takes the row from the card's edge and the title centres on it); a header that carries no tools (the TV board's, the single-widget surface's) SHALL keep its 8px. The trigger's glyph SHALL be the registered `chart-form`: a NAME registered for an installed Lucide glyph under the icon laws (Allure has no chart-form concept, so Lucide carries it; imported in `TorIcon.vue` alone, the one path) (a package glyph registered by name: never a custom icon, never an entity's and never a widget type's mark), worn by every form alike (never a glyph per form). A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.
