@@ -21076,3 +21076,55 @@ OPENED: THE OPUS SPEC REVIEW, round 1 (told the design is two lines under
 the cap). RUNNING (two): that review (Claude); (the master's check of the
 picker change). IN FLIGHT (two: the picker's at its check; this in spec).
 A14: two.
+
+## The picker change ARCHIVED at 41941f3e; the demo serves every landing; the row semantics spec APPROVED-WITH-FOLDS at opus (04:58 by the clock, 2026-12-09)
+
+THE PICKER CHANGE's COMMITTED-TREE CHECK (847b1a53, 04:15 to 04:31, on
+the freed port): GREEN: the cells (no failure); a fresh seed for the
+journeys: 185 passed (SEVEN more: its own cells), 4 failed: the four
+known reds; 48 spec files 0; the static gates and lint 0. ARCHIVED
+(simulated first: ~ 2 requirements; 30 specs valid): `41941f3e`; task 7.4
+ticked, no open task; pushed; the wake `landing-tgb-check` deleted (its
+work done before it fired). THE DEMO REBUILT BY HAND (no install): 200 on
+0.0.0.0:8670 (http://home:8670), serving the dist's own bundle
+(`index-DfsLmpFT.js`): EVERY landed change with a served file is live
+(the counts bar, the live words, the run switcher, the pickers, and the
+nineteen before them); the shared `.modules.yaml` intact; the tree clean.
+OPEN CHANGES: one (fix-run-switcher-row-semantics, in spec). THE ROW
+SEMANTICS SPEC's REVIEW, round 1 (opus;
+`_work/briefs/spec-review-fix-run-switcher-row-semantics.round1-opus.md`):
+APPROVED-WITH-FOLDS: 6 items approved; 2 rulings; 2 findings (1 a P1 fold
+of the spec's text, 1 a P3 VERBATIM): both with exact replacement text, no
+third round if the folds land as written. THE CHECKS: valid strict; the
+L-word 0; THE MODIFIED BLOCK a pure addition against the main spec's block
+as archived at c81573a6; THE CODE CLAIMS all confirmed (`kind` changes
+exactly three things in TorPopover: the panel's role, the trigger's
+aria-haspopup and the Tab handling; a Tab from the trigger lands on the
+quick filter; the scanner does miss fills arriving through :class); the
+ratios recomputed (3.68 and 4.57 dark, 4.74 and 6.37 light on the page;
+the gate's unrounded 3.67 and 4.56). APPROVED: U1's rule and its own
+sentence; U2's kind=dialog with its Tab consequence and pin; U3 removing
+the attribute from every option; the scroll step left and queued; the
+seven pins; the zones. THE TWO RULE-ASKS ANSWERED: THE MISSING LAW
+SENTENCE is NOT this change's (a rule landing while two hosts still break
+it would fail on day one, and the known-exception lists stay empty by
+law): QUEUED as one change: fix `ResultDefectLinks` and
+`MilestoneCombobox` plus the sentence (`fix-listbox-hosts-kind`); L21's
+:class blind spot is a SCANNER change, not a micro (A13's micro takes only
+comment, doc, citation and config fixes: widening the scanner is logic and
+may find new sites, which that change would fix): QUEUED as
+`fix-l21-scanner-class-fills`. THE FINDINGS: F1 (P1): THE MASTER's
+RULING NOT YET CARRIED: the spec still flags `.rs-mark-base` and
+`.rs-mark-hidden` as not absorbed: Appendix A's exact text for the delta's
+paragraph and its gate scenario, design 1, 4 and 5, the tasks and the
+proposal; THE HAZARD NAMED: in the new rule EACH OF THE THREE SELECTORS ON
+ITS OWN LINE (the gate's CSS readers find a selector only at the start of
+a line: a one-line list would hide two from pins 1 and 2); the design 398
+drops to 394 once the folds land. F2 (P3, VERBATIM): the account of the
+block's cut out of date (the predecessor archived at c81573a6): Appendix
+B's text for three files, adding no lines. THE REVIEWER ARCHIVED. OPENED:
+A FOLD LANE (GLM-5.4) to apply both from the appendices with grep proofs
+and a word-level diff of the block; the folds land by pathspec; the spec
+then passes the gate. RUNNING (one): that lane. IN FLIGHT (one, in spec
+at its folds). TWENTY-TWO changes landed in the wave, every one archived
+and live.
