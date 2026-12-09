@@ -20277,3 +20277,32 @@ and nav rows' 32 px boxes at touch; the sibling `TorFilterPicker.vue`'s
 same three findings in that change's shape). FIVE LANES RUNNING (three on
 Claude, two on GLM); one slot free. IN FLIGHT (two, in spec). A14: four at
 most. RUNNING: five.
+
+## The night's three changes CONFIRMED at the sonnet code tier (02:32 by the clock, 2026-12-09)
+
+CODE RE-CONFIRMATION (sonnet, on the LANDED trees;
+`_work/briefs/code-reconfirmation-nights-three-changes-sonnet.md`): ALL
+THREE GREEN, 0 findings (0 critical, high, medium or low); SIX MUTANTS by
+the reviewer's hand, each red as designed, each restored, the clone's
+tracked tree clean. (A) fix-counts-bar-raw-key: `seriesKey`, `seriesLabel`,
+the legend's data and formatter, the forced block in `renderPlot` and
+`countsModel` all match the record; the chart spec file 85 of 85; the
+printed key at the column key 11 red; the separator lost at the split 8
+red. (B) fix-live-label-contrast: the three declarations read
+`--color-intent-primary-text` with the dots keeping the pulse; the contrast
+spec file 60 of 60; the head's token back to the pulse 4 red; the literal
+27ca85 4 red; the eight folds present in the archived spec and the spec
+file, grep-verified. (C) fix-seed-scripts-private-tmp: the run directory
+and the trap in all three scripts with no /tmp literal left; against
+HEAD's old text the demo seed differs only by the new block, the quoting
+and the resp.json and id renames (the reviewer diffed the DEMO seed only,
+not the other two: said plainly); the pin's package exit 0; the trap
+dropped 3 red; a /tmp literal in the triage repair reds the static leg
+alone (a static check: no namespace needed; the host's /tmp untouched);
+lint 0 once. THE LIMITS STATED: the pin's four legs checked through the
+whole package's pass and which leg each mutant reds, not run one by one;
+a first mutant in (B) hit the `.rp-live-pill` rule (1 red: discarded) and
+was redone on `.rp-live` (the 4 reds above). THE REVIEWER ARCHIVED. OWED AT
+OPUS: the three spec re-confirmations and the two UI re-confirmations
+(RUNNING: two lanes). RUNNING (four): those two; the two spec lanes of the
+queue (the run switcher's popover at 390; the picker's body inset).
