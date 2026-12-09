@@ -21402,3 +21402,33 @@ fix-filter-picker-empty-listbox; fix-listbox-hosts-kind; the spy leak
 (Q1), the roving's active-at-index-0 polish note, fix-l21-scanner-class-
 fills; fix-journey-preexisting-reds; fix-rl-quick-snap-spec; the wire
 observations Q2 to Q4 as notes; the rest as ledgered.
+
+## Claude's window reopened: the row semantics change at its tiers; the queue's P1 spec opened (07:28 by the clock, 2026-12-09)
+
+THE WAKE `claude-resume-0727` (the MCP gateway, its timezone stated) FIRED
+ON TIME at 07:27. ITS PROGRAM: (1) OPENED, TWO LANES ON CLAUDE
+(`bypassPermissions`): sonnet: the CODE re-confirmation of
+fix-run-switcher-row-semantics on the LANDED tree 3843da9c (the three
+edits by symbol; the gate's three selectors each leading its line; the
+rewritten U3 cell; four mutants by its hand; the fallback's rulings once
+more: the spy leak queued, though the change edits that very file); opus:
+the UI re-confirmation on its own build (port 8912; a live testrun; the
+quiet words per theme with the light step judged; the dialog and one
+listbox with the keyboard path; the names from the engine's tree; no
+regression of the popover-390 fix and the live words; axe at every impact
+level with the thirty unverified nodes confirmed as clipped rows; the
+record-only notes N1 to N3 ruled). (2) THE ARCHIVES: every landing of the
+window archived but this change's, whose committed-tree check is RUNNING
+(since 07:06 on 8693; the wake `landing-rsw-check-0748` at 07:48 archives
+it and rebuilds the demo); the demo serves every archived landing. (3) THE
+QUEUE CONTINUES: OPENED the spec of `fix-run-view-filter-card-clipped`
+(GLM-5.4, for opus): THE P1: on the run view's Tests tab at 1440 the
+filter card (.torf-pop in `TorFilter.vue`) is clipped by the scrolling
+tab pane (220 to 586 of 207 to 713) and a tap at a row's right end lands
+on the page behind: the fix's direction the popover layer through the
+ui/ primitive; the home the filter component's requirement as the picker
+change modified it (and Law L38 if the popover law's text moves); the pin
+the card's box whole inside the viewport at 1440 and 820 in both themes
+with a real tap at a row's right end. THREE LANES RUNNING (two Claude,
+one GLM); three slots free. IN FLIGHT (two: the row semantics at its
+check; the clipped card in spec). A14: two.
