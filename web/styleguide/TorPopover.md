@@ -101,6 +101,10 @@ props.
   function, so the click throws before either handler runs. A dev
   build warns once per popover; watch the open state instead.
 - **Do**: give every panel a `label` (its `aria-label`).
+- **Do**: when the trigger is a composite that is no control (a bar of
+  an input, tokens and actions), bind the slot's `ref` alone on its
+  root; the state attributes (`aria-expanded`, `aria-haspopup`) belong
+  to the openers inside it, each with its own.
 - **Don't**: add your own Esc handler (L15), your own document
   pointerdown listener (L4), or your own keyframes (L12).
 - **Don't**: use it for modal forms — that is `TorDialog` (rung 4).

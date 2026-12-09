@@ -22,7 +22,7 @@
  *  - §5/§6 the two-pane picker with cross-group type-ahead, prefix
  *    scoping and the value step; settings-defined fields only.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch, type SlotsType, type VNode } from 'vue'
 import { useRoute } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
@@ -64,7 +64,7 @@ import {
 import TorIcon from '@/components/ui/TorIcon.vue'
 import FilterHelpDialog from '@/components/FilterHelpDialog.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
-import { popLayer, pushLayer, type LayerHandle } from '@/components/ui/layers'
+import TorPopover from '@/components/ui/TorPopover.vue'
 import TorFilterPicker from './TorFilterPicker.vue'
 import TorFilterValueStep from './TorFilterValueStep.vue'
 import TorFilterLane from './TorFilterLane.vue'
@@ -575,7 +575,13 @@ async function valuesFor(key: string): Promise<{ value: string; count?: number }
 
 type PopKind = null | 'picker' | 'cond' | 'save' | 'named'
 const popKind = ref<PopKind>(null)
+/** the engine's writable open flag (page surfaces): the content (`popKind`,
+ *  `condWork`, `namedCard`) clears when the engine reports the close, after
+ *  its fade, never at its start */
+const popOpen = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
+/** the open panel's content wrapper (`filter-popover` and its kin) */
+const contentEl = ref<HTMLElement | null>(null)
 const barEl = ref<HTMLElement | null>(null)
 const tokensEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLInputElement | null>(null)
@@ -627,21 +633,25 @@ function scheduleCollapse() {
   }, 160)
 }
 
-function closePopovers(keepEditing = false) {
+function clearPanel() {
   popKind.value = null
   condWork.value = null
   namedCard.value = null
-  if (!keepEditing) {
-    scheduleCollapse()
-    void nextTick(() => scheduleFit())
-  }
-  // §3.4's focus return (the panels are not teleported, so the stack's
-  // container check cannot see their focus): a close that orphaned
-  // PANEL focus onto <body> returns it to the bar's input — the
-  // layer's opener. Focus that was already elsewhere (the input
-  // itself, plain body) is left exactly where it was: the collapse
-  // law reads body focus as "focus left the bar"
-  const panel = rootEl.value?.querySelector('.torf-pop')
+}
+
+/** the panel the content wrapper sits in: the engine's `.tor-pop` on a
+ *  page surface, the wrapper itself inline */
+function panelHolder(): Element | null {
+  return contentEl.value?.closest('.tor-pop') ?? contentEl.value
+}
+
+/** §3.4's focus return (the panel's DOM lies outside the root, so the
+ *  stack's container check cannot see its focus): a close that orphaned
+ *  PANEL focus onto <body> returns it to the bar's input. Focus that was
+ *  already elsewhere (the input itself, plain body) is left exactly where
+ *  it was: the collapse law reads body focus as "focus left the bar" */
+function returnFocusFromPanel() {
+  const panel = panelHolder()
   const wasInPanel = !!(panel && document.activeElement instanceof Node && panel.contains(document.activeElement))
   if (wasInPanel) {
     void nextTick(() => {
@@ -650,63 +660,189 @@ function closePopovers(keepEditing = false) {
   }
 }
 
-/** the outside-click guard (naive-ui menus teleport to body) */
-function onDocPointerdown(e: PointerEvent) {
-  if (!popKind.value) return
-  const t = e.target as Node | null
-  if (t && rootEl.value?.contains(t)) return
-  if (t instanceof Element && (t.closest('.n-base-select-menu') || t.closest('.v-binder-follower-container'))) return
-  closePopovers()
+/** the close's tail, run once the content is gone */
+function afterPanelClosed() {
+  scheduleCollapse()
+  void nextTick(() => scheduleFit())
 }
-// S6b: the anchored popovers adopt the LAYER STACK's core (§7.3): Esc
-// (the one capture-phase owner), Back (one press closes the popover,
-// not the page) and every confirmed route change (closeTransient) now
-// close them through the stack — the panel GEOMETRY stays the
-// fix-filter-unification law (in-root, under the bar, the inline
-// in-dialog variant), so the panels cannot ride TorPopover's
-// teleported engine; the one engine bit that stays local is the
-// outside-tap close below (the L4 waiver, counted in known/S6b.json).
-let popLayerHandle: LayerHandle | null = null
-watch([popKind, () => props.pickersInline], ([kind, inline]) => {
-  if (inline) {
-    // inline popovers live INSIDE a host layer (the expand dialog):
-    // the dialog's own layer is the rung; no layer of their own
-    if (popLayerHandle) {
-      const h = popLayerHandle
-      popLayerHandle = null
-      popLayer(h)
-    }
+
+/** every close, the component's own: through the engine on a page surface
+ *  (it fades, then reports `update:open` false: `onPopUpdate`), at once
+ *  inline (no engine) */
+function closePopovers() {
+  if (props.pickersInline) {
+    returnFocusFromPanel()
+    clearPanel()
+    afterPanelClosed()
     return
   }
-  if (kind && !popLayerHandle) {
-    popLayerHandle = pushLayer({
-      id: 'torf-pop',
-      modal: false,
-      urlBacked: false,
-      focusOnOpen: false,
-      // opener NULL by design: the panels are not teleported, so the
-      // stack's container cannot see their focus — its body-focus
-      // return clause would land focus on the input after EVERY Esc
-      // close (re-arming the editing overlay the close was collapsing).
-      // closePopovers owns the focus return for panel-orphaned focus.
-      opener: null,
-      close: () => closePopovers(),
+  // never a second path on a repeat request mid-fade (the picker's own
+  // Escape and the wrapper's both ask): the content clears with the
+  // engine's report, once
+  popOpen.value = false
+}
+
+/** the engine's report: open (it opened) or closed (its fade ended, or a
+ *  close of its own: outside, Escape, focus out, Back, route).
+ *
+ *  THE ROUTING (S6b's stack core, kept; the bar's one local outside
+ *  listener, gone with its L4 waiver): the engine's ONE document
+ *  pointerdown listener closes the card on a tap outside its layer
+ *  container and the root (a tap on the bar is never outside); Escape,
+ *  Back and every confirmed route change reach the card through the
+ *  layer stack, as the engine's own `closeNow`; a focus move out is the
+ *  engine's K6 */
+function onPopUpdate(open: boolean) {
+  if (open) {
+    popOpen.value = true
+    return
+  }
+  returnFocusFromPanel()
+  popOpen.value = false
+  clearPanel()
+  afterPanelClosed()
+}
+
+/** a panel opens, or takes another's place: ONE engine layer throughout.
+ *  An open (or closing) engine is re-asserted across a tick: false lands
+ *  as the close, true on the next tick as the engine's RETAKE (an exit
+ *  already started is cancelled before a paint), so the content swaps
+ *  under the one card */
+function showPanel(kind: Exclude<PopKind, null>) {
+  // content present = open or mid-exit (the engine's own closes leave `popOpen` true until its report)
+  const wasOpen = popKind.value !== null
+  popKind.value = kind
+  if (props.pickersInline) return
+  if (wasOpen) {
+    popOpen.value = false
+    void nextTick(() => {
+      popOpen.value = true
     })
-  } else if (!kind && popLayerHandle) {
-    const h = popLayerHandle
-    popLayerHandle = null
-    popLayer(h)
+  } else {
+    popOpen.value = true
   }
+}
+
+/** THE LANDING outlives the engine's K2 (it focuses its own panel one tick
+ *  after the open, and again after a retake): the landing waits a task, then
+ *  for its element to be mounted */
+async function landFocus(find: () => HTMLElement | null | undefined) {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  for (let i = 0; i < 20; i++) {
+    const el = find()
+    if (el) {
+      el.focus()
+      return
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 16))
+  }
+}
+
+// THE BAR'S GUARD (the card rides the popover engine, whose trigger is the
+// ROOT, where every bar control's focusout and keydown arrives; the engine's
+// K6 compares a focus move's target with the trigger by equality and K5
+// enters the card on any Tab): the component stops, in its own zone, what
+// is no leave and no entry. A focusout whose destination lies inside the
+// root is stopped before the engine's listeners hear it (on the root's side
+// the row holding the bar and its actions; on the card's side a capture-phase
+// listener on the card's layer container, the engine's panel itself included:
+// a tap on its padding focuses it); a bar control's Tab is stopped below the
+// root only while a next bar control remains (the browser walks on): the last
+// control's Tab reaches the root, where K5 enters the card.
+function onBarFocusout(e: FocusEvent) {
+  const to = e.relatedTarget
+  if (to instanceof Node && rootEl.value?.contains(to)) e.stopPropagation()
+}
+
+const BAR_TABBABLE = 'a[href], button, input, select, textarea, [tabindex]'
+function barTabbables(row: HTMLElement): HTMLElement[] {
+  return Array.from(row.querySelectorAll<HTMLElement>(BAR_TABBABLE)).filter(
+    (el) => el.getAttribute('tabindex') !== '-1' && !el.matches(':disabled') && !el.closest('[inert], [hidden]'),
+  )
+}
+
+function onBarTab(e: KeyboardEvent) {
+  if (e.key !== 'Tab' || e.shiftKey) return
+  const row = e.currentTarget as HTMLElement
+  const list = barTabbables(row)
+  const at = e.target instanceof HTMLElement ? list.indexOf(e.target) : -1
+  if (at !== -1 && at < list.length - 1) e.stopPropagation()
+}
+
+let cardGuardEl: HTMLElement | null = null
+function detachCardGuard() {
+  cardGuardEl?.removeEventListener('focusout', onBarFocusout, true)
+  cardGuardEl = null
+}
+watch(contentEl, (el) => {
+  if (props.pickersInline) return
+  const container = el?.closest('.tor-pop')?.closest<HTMLElement>('[data-tor-layer]') ?? null
+  if (!container || container === cardGuardEl) return
+  detachCardGuard()
+  cardGuardEl = container
+  container.addEventListener('focusout', onBarFocusout, true)
 })
-// design-law-ok L4: the bar's anchored overlays keep the fix-filter-unification geometry law (in-root panels, the inline dialog variant), so they cannot ride TorPopover's teleported outside engine; the stack owns Esc/Back/route-close and this stays the bar's one local outside-tap close
-onMounted(() => document.addEventListener('pointerdown', onDocPointerdown))
+
+function setRoot(el: unknown, trig: Record<string, unknown> | null) {
+  rootEl.value = el instanceof HTMLElement ? el : null
+  ;(trig?.ref as ((el: unknown) => void) | undefined)?.(el)
+}
+
+/** the expand shortcut also works from inside the card (the card's DOM
+ *  lies outside the root, so its keydown no longer bubbles to it) */
+function onPanelKeydown(e: KeyboardEvent) {
+  if (!props.pickersInline) onBarKeydown(e)
+}
+
+/** THE HOST of the bar: on a page surface ONE `TorPopover` (the engine:
+ *  the card escapes the scroll container's clip, its hit area is whole)
+ *  whose trigger is the root and whose content is the panels; inline (the
+ *  expand dialog's nested bar) NO engine: the panels render in flow inside
+ *  the root */
+const TorFilterHost = defineComponent({
+  name: 'TorFilterHost',
+  props: {
+    engine: { type: Boolean, default: false },
+    open: { type: Boolean, default: false },
+    label: { type: String, default: '' },
+  },
+  emits: { 'update:open': (_v: boolean) => true },
+  slots: Object as SlotsType<{
+    root: { trig: Record<string, unknown> | null; panels: (() => VNode[]) | null }
+    panels: Record<string, never>
+  }>,
+  setup(hostProps, { slots, emit }) {
+    return () =>
+      hostProps.engine
+        ? h(
+            TorPopover,
+            {
+              open: hostProps.open,
+              trigger: 'manual',
+              kind: 'dialog',
+              placement: 'bottom-start',
+              label: hostProps.label,
+              'onUpdate:open': (v: boolean) => emit('update:open', v),
+            },
+            {
+              trigger: ({ props: trig }: { props: Record<string, unknown> }) => slots.root({ trig, panels: null }),
+              default: () => slots.panels({}),
+            },
+          )
+        : slots.root({ trig: null, panels: slots.panels as () => VNode[] })
+  },
+})
+
+/** the engine's accessible name follows the open panel */
+const popLabel = computed(() => {
+  if (popKind.value === 'save') return 'Save this query'
+  if (popKind.value === 'cond' && condWork.value) return `Edit condition ${condWork.value.key} ${condWork.value.op}`
+  if (popKind.value === 'named' && namedCard.value) return namedCard.value.name
+  return 'Add filter condition'
+})
+
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onDocPointerdown)
-  if (popLayerHandle) {
-    const h = popLayerHandle
-    popLayerHandle = null
-    popLayer(h)
-  }
+  detachCardGuard()
   if (collapseTimer) clearTimeout(collapseTimer)
   editStore.set(false)
   if (ro) ro.disconnect()
@@ -770,20 +906,21 @@ watch([() => props.filter, () => props.layout, editing, hiddenCount], () => sche
 // ── the picker (§6) ───────────────────────────────────────────────────
 
 function openPicker() {
-  closePopovers(true)
-  popKind.value = 'picker'
+  condWork.value = null
+  namedCard.value = null
+  showPanel('picker')
   void loadSaved()
-  void nextTick(() => document.getElementById('filter-picker-search')?.focus())
+  void landFocus(() => document.querySelector<HTMLElement>('[data-testid="filter-picker-search"]'))
 }
 
 function pickerApply(chip: Chip) {
-  popKind.value = null
+  closePopovers()
   addTerm(chip, nextConn.value)
   void nextTick(() => inputEl.value?.focus())
 }
 
 function pickerApplySaved(f: SavedFilter) {
-  popKind.value = null
+  closePopovers()
   addSavedFilter(f)
 }
 
@@ -798,8 +935,8 @@ let cseq = 0
 const condAtKey = computed(() => (condWork.value?.at ? keyOf(condWork.value.at) : null))
 
 async function openCondition(at: TermHop[] | null, key: string) {
-  closePopovers(true)
-  popKind.value = 'cond'
+  namedCard.value = null
+  showPanel('cond')
   const t = at ? resolveToken(chains.value, at) : null
   condWork.value = {
     key,
@@ -852,16 +989,15 @@ const namedEditingExpr = ref(false)
 const namedDraft = ref('')
 const renaming = ref(false)
 const renameValue = ref('')
-const namedPanelEl = ref<HTMLElement | null>(null)
 
 function openNamedCard(f: SavedFilter) {
-  closePopovers(true)
-  popKind.value = 'named'
+  condWork.value = null
   namedCard.value = f
+  showPanel('named')
   namedEditingExpr.value = false
   namedDraft.value = f.filter
   renaming.value = false
-  void nextTick(() => namedPanelEl.value?.focus())
+  void landFocus(() => contentEl.value)
 }
 
 const maintainer = computed(() => canMaintainProject(auth.profile, project.value))
@@ -941,8 +1077,7 @@ async function toggleFavorite() {
 }
 
 function removeNamed(seg: Segment) {
-  namedCard.value = null
-  popKind.value = null
+  closePopovers()
   removeCoords(seg.terms)
 }
 
@@ -962,14 +1097,15 @@ const saving = ref(false)
 const filterGroups = ref<FilterGroup[]>([])
 
 function openSave() {
-  closePopovers(true)
-  popKind.value = 'save'
+  condWork.value = null
+  namedCard.value = null
+  showPanel('save')
   saveName.value = ''
   saveScope.value = 'personal'
   saveFolder.value = ''
   saveQuick.value = true
   void loadFilterGroups()
-  void nextTick(() => document.querySelector<HTMLInputElement>('[data-testid="filter-save-name"]')?.focus())
+  void landFocus(() => document.querySelector<HTMLInputElement>('[data-testid="filter-save-name"]'))
 }
 
 async function loadFilterGroups() {
@@ -1036,7 +1172,7 @@ function openDialog() {
   rsqlLane.value = props.filter
   expertMode.value = false
   dialogOpen.value = true
-  popKind.value = null
+  closePopovers()
 }
 
 function syncLane() {
@@ -1679,745 +1815,768 @@ defineExpose({
   </div>
 
   <!-- RSQL MODE: the one filter bar -->
-  <div
+  <TorFilterHost
     v-else
-    ref="rootEl"
-    class="torf"
-    :class="{ block: layout === 'block' }"
-    data-testid="tor-filter"
-    v-bind="$attrs"
-    @keydown="onBarKeydown"
-    @focusin="onRootFocusin"
-    @focusout="onRootFocusout"
-    @pointerdown.capture="onRootPointerdown"
+    :engine="!pickersInline"
+    :open="popOpen"
+    :label="popLabel"
+    @update:open="onPopUpdate"
   >
-    <!-- THE FIELD + ITS ACTIONS (fix-mobile-report-regressions task 4 — the
+    <template #root="{ trig, panels }">
+      <div
+        :ref="(el) => setRoot(el, trig)"
+        class="torf"
+        :class="{ block: layout === 'block' }"
+        data-testid="tor-filter"
+        v-bind="$attrs"
+        @keydown="onBarKeydown"
+        @focusin="onRootFocusin"
+        @focusout="onRootFocusout"
+        @pointerdown.capture="onRootPointerdown"
+      >
+        <!-- THE FIELD + ITS ACTIONS (fix-mobile-report-regressions task 4 — the
          owner's 2nd image, the fused toolbar): the ring belongs to the
          INPUT. .torf-linerow is the one row: .torf-field (position:
          relative — the editing overlay anchors to IT, never to the whole
          toolbar) wraps the bar, and the action icons stand OUTSIDE it,
          right-aligned: focusing the input can no longer light the icon
          row up as one glowing blob. -->
-    <div class="torf-linerow">
-      <div class="torf-field">
-    <!-- the host slot keeps 32px while the editing bar overlays (§2.2);
+        <div
+          class="torf-linerow"
+          @focusout="onBarFocusout"
+          @keydown="onBarTab"
+        >
+          <div class="torf-field">
+            <!-- the host slot keeps 32px while the editing bar overlays (§2.2);
          AT REST the bar itself is the in-flow 32px row — the slot exists
          only while editing (fix 1: a permanent slot doubled the root to
          64px and hung the bar ~16px below the breadcrumb baseline) -->
-    <div
-      v-if="layout === 'bar' && editing"
-      class="torf-slot"
-      aria-hidden="true"
-    />
-    <div
-      ref="barEl"
-      class="torf-bar"
-      :class="{
-        editing: editing && layout === 'bar',
-        block: layout === 'block',
-        active: !!filter.trim(),
-        haserror: !!error,
-      }"
-      data-testid="tor-filter-bar"
-      @click.prevent="layout === 'block' || $event.target === barEl ? inputEl?.focus() : undefined"
-    >
-      <!-- tokens: one line at rest (overflow measured), wrapping in edit -->
-      <!-- tokens: one line at rest (overflow measured), wrapping in edit.
+            <div
+              v-if="layout === 'bar' && editing"
+              class="torf-slot"
+              aria-hidden="true"
+            />
+            <div
+              ref="barEl"
+              class="torf-bar"
+              :class="{
+                editing: editing && layout === 'bar',
+                block: layout === 'block',
+                active: !!filter.trim(),
+                haserror: !!error,
+              }"
+              data-testid="tor-filter-bar"
+              @click.prevent="layout === 'block' || $event.target === barEl ? inputEl?.focus() : undefined"
+            >
+              <!-- tokens: one line at rest (overflow measured), wrapping in edit -->
+              <!-- tokens: one line at rest (overflow measured), wrapping in edit.
            B0R2-03 (the one-height law): in BLOCK layout an EMPTY token
            lane renders NOTHING — the old reserved 24px band above the
            input read as a broken chip row on every filterable route at
            compact. The bar layout keeps the container unconditionally
            (fit() measures it for the +N overflow). -->
-      <div
-        v-if="layout === 'bar' || editing || items.items.length"
-        ref="tokensEl"
-        class="torf-tokens"
-        :data-count="items.items.length"
-      >
-        <template
-          v-for="(item, i) in items.items"
-          :key="item.id"
-        >
-          <!-- the leading drop zone (an AND move ahead of the very first term) -->
-          <span
-            v-if="i === 0 && dragZone"
-            class="torf-dropzone"
-            :class="{ on: drag?.overKey === `${item.id}|before` }"
-            :data-drop="`${item.id}|before`"
-            aria-hidden="true"
-          />
-          <!-- the named token: bookmark + name + scope glyph (§3.1) -->
-          <button
-            v-if="item.seg.named && !hiddenIds.has(item.id)"
-            class="tok named"
-            type="button"
-            :data-tok="item.id"
-            :aria-label="`${item.seg.named.name}, ${scopeWords(item.seg.named.scope)}`"
-            :title="`${item.seg.named.name}, ${scopeWords(item.seg.named.scope)}: ${item.seg.named.filter}`"
-            data-testid="filter-named-token"
-            @click.stop="openNamedCard(item.seg.named!)"
-            @keydown="onTokenKeydown($event, item.id)"
-          >
-            <TorIcon
-              name="bookmark"
-              :size="12"
-            />
-            <span class="named-name">{{ item.seg.named.name }}</span>
-            <span
-              v-if="namedDrifted(item.seg)"
-              class="named-edited"
-            >edited</span>
-            <TorIcon
-              v-if="scopeIcon(item.seg.named.scope)"
-              :name="scopeIcon(item.seg.named.scope)"
-              :size="12"
-            />
-            <span
-              class="tok-x"
-              role="button"
-              tabindex="-1"
-              :aria-label="`Remove ${item.seg.named.name} from the query`"
-              :data-testid="`filter-named-x-${item.seg.named.id}`"
-              @click.stop="removeNamed(item.seg)"
-              @keydown.stop.enter.prevent="removeNamed(item.seg)"
-            >
-              <TorIcon
-                name="x"
-                :size="12"
-              />
-            </span>
-          </button>
+              <div
+                v-if="layout === 'bar' || editing || items.items.length"
+                ref="tokensEl"
+                class="torf-tokens"
+                :data-count="items.items.length"
+              >
+                <template
+                  v-for="(item, i) in items.items"
+                  :key="item.id"
+                >
+                  <!-- the leading drop zone (an AND move ahead of the very first term) -->
+                  <span
+                    v-if="i === 0 && dragZone"
+                    class="torf-dropzone"
+                    :class="{ on: drag?.overKey === `${item.id}|before` }"
+                    :data-drop="`${item.id}|before`"
+                    aria-hidden="true"
+                  />
+                  <!-- the named token: bookmark + name + scope glyph (§3.1) -->
+                  <button
+                    v-if="item.seg.named && !hiddenIds.has(item.id)"
+                    class="tok named"
+                    type="button"
+                    :data-tok="item.id"
+                    :aria-label="`${item.seg.named.name}, ${scopeWords(item.seg.named.scope)}`"
+                    :title="`${item.seg.named.name}, ${scopeWords(item.seg.named.scope)}: ${item.seg.named.filter}`"
+                    data-testid="filter-named-token"
+                    @click.stop="openNamedCard(item.seg.named!)"
+                    @keydown="onTokenKeydown($event, item.id)"
+                  >
+                    <TorIcon
+                      name="bookmark"
+                      :size="12"
+                    />
+                    <span class="named-name">{{ item.seg.named.name }}</span>
+                    <span
+                      v-if="namedDrifted(item.seg)"
+                      class="named-edited"
+                    >edited</span>
+                    <TorIcon
+                      v-if="scopeIcon(item.seg.named.scope)"
+                      :name="scopeIcon(item.seg.named.scope)"
+                      :size="12"
+                    />
+                    <span
+                      class="tok-x"
+                      role="button"
+                      tabindex="-1"
+                      :aria-label="`Remove ${item.seg.named.name} from the query`"
+                      :data-testid="`filter-named-x-${item.seg.named.id}`"
+                      @click.stop="removeNamed(item.seg)"
+                      @keydown.stop.enter.prevent="removeNamed(item.seg)"
+                    >
+                      <TorIcon
+                        name="x"
+                        :size="12"
+                      />
+                    </span>
+                  </button>
 
-          <!-- plain terms: raw chip or field+value pairs — NEVER inside a
+                  <!-- plain terms: raw chip or field+value pairs — NEVER inside a
                named segment (fix 5, image 3: the named chip is the ONE
                render of its covered terms; raw tokens beside it are the
                duplication bug) -->
-          <template
-            v-for="term in item.seg.terms"
-            :key="`${term.ci}:${term.ti}`"
-          >
-            <!-- THE GROUP (fix-filter-blocks): a full bracketed block
+                  <template
+                    v-for="term in item.seg.terms"
+                    :key="`${term.ci}:${term.ti}`"
+                  >
+                    <!-- THE GROUP (fix-filter-blocks): a full bracketed block
                  while editing (or in block layout); a compact chip in
                  the resting one-line bar. The +N overflow counts it as
                  ONE item either way. -->
-            <span
-              v-if="!item.seg.named && isGroup(term.t) && (editing || layout === 'block') && !hiddenIds.has(item.id)"
-              class="tok grp"
-              :class="{ dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
-              :data-tok="`${term.ci}:${term.ti}`"
-              data-testid="filter-group"
-            >
-              <button
-                v-if="gripsOn"
-                class="tok-grip"
-                type="button"
-                :data-grip="`${term.ci}:${term.ti}`"
-                :data-rsql="tokenToRsql(term.t)"
-                :aria-label="`Move group (${toRsqlChains(term.t.group)})`"
-                :aria-pressed="armedKey === `${term.ci}:${term.ti}`"
-                :title="`Group (${toRsqlChains(term.t.group)}). Drag, or focus and press Space to move with arrows`"
-                @pointerdown.stop="gripDown($event, [{ ci: term.ci, ti: term.ti }])"
-                @keydown.stop="gripKey($event, [{ ci: term.ci, ti: term.ti }])"
-              >
-                <TorIcon
-                  name="grip"
-                  :size="12"
-                />
-              </button>
-              <button
-                class="tok-xbtn grp-act"
-                type="button"
-                data-testid="filter-ungroup"
-                :aria-label="`Ungroup (${toRsqlChains(term.t.group)})`"
-                :title="ungroupTitle([{ ci: term.ci, ti: term.ti }])"
-                @click.stop="ungroupAt([{ ci: term.ci, ti: term.ti }])"
-              >
-                <TorIcon
-                  name="ungroup"
-                  :size="12"
-                />
-              </button>
-              <button
-                class="tok-xbtn"
-                type="button"
-                :aria-label="`Remove group (${toRsqlChains(term.t.group)})`"
-                @click.stop="removeCoords([term])"
-              >
-                <TorIcon
-                  name="x"
-                  :size="12"
-                />
-              </button>
-              <span
-                class="grp-bracket tor-mono"
-                aria-hidden="true"
-              >(</span>
-              <TorFilterLane
-                :chains="term.t.group"
-                :hops="[{ ci: term.ci, ti: term.ti }]"
-                :depth="1"
-                :state="laneState"
-                :ops="laneOps"
-              />
-              <span
-                class="grp-bracket tor-mono"
-                aria-hidden="true"
-              >)</span>
-            </span>
-            <button
-              v-else-if="!item.seg.named && isGroup(term.t) && !hiddenIds.has(item.id)"
-              class="tok grpcompact"
-              type="button"
-              :data-tok="`${term.ci}:${term.ti}`"
-              :aria-label="`Group (${toRsqlChains(term.t.group)}). Activate to edit its conditions`"
-              :title="`Group (${toRsqlChains(term.t.group)}). Click to edit`"
-              data-testid="filter-group-compact"
-              @click.stop="inputEl?.focus()"
-              @keydown="onTokenKeydown($event, `${term.ci}:${term.ti}`)"
-            >
-              <span class="tok-text tor-mono">({{ toRsqlChains(term.t.group) }})</span>
-            </button>
-            <span
-              v-else-if="!item.seg.named && !isChip(term.t) && !isGroup(term.t) && !hiddenIds.has(item.id)"
-              class="tok raw"
-              :class="{ dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
-              :data-tok="`${term.ci}:${term.ti}`"
-            >
-              <button
-                v-if="gripsOn"
-                class="tok-grip"
-                type="button"
-                :data-grip="`${term.ci}:${term.ti}`"
-                :data-rsql="term.t.raw"
-                :aria-label="`Move ${term.t.raw}`"
-                :aria-pressed="armedKey === `${term.ci}:${term.ti}`"
-                :title="`${term.t.raw}. Drag, or focus and press Space to move with arrows`"
-                @pointerdown.stop="gripDown($event, [{ ci: term.ci, ti: term.ti }])"
-                @keydown.stop="gripKey($event, [{ ci: term.ci, ti: term.ti }])"
-              >
-                <TorIcon
-                  name="grip"
-                  :size="12"
-                />
-              </button>
-              <span class="tok-text tor-mono">{{ term.t.raw }}</span>
-              <button
-                class="tok-xbtn"
-                type="button"
-                :aria-label="`Remove filter ${term.t.raw}`"
-                @click.stop="removeCoords([term])"
-              >
-                <TorIcon
-                  name="x"
-                  :size="12"
-                />
-              </button>
-            </span>
-            <template v-else-if="!item.seg.named && isChip(term.t) && !hiddenIds.has(item.id)">
-              <button
-                v-if="gripsOn"
-                class="tok-grip"
-                type="button"
-                :data-grip="`${term.ci}:${term.ti}`"
-                :data-rsql="tokenToRsql(term.t)"
-                :aria-label="`Move ${term.t.key} ${OP_SYMBOL[term.t.op] ?? term.t.op} ${term.t.value}`"
-                :aria-pressed="armedKey === `${term.ci}:${term.ti}`"
-                :title="`${term.t.key}. Drag, or focus and press Space to move with arrows. Shift-click the chip to select for grouping`"
-                @pointerdown.stop="gripDown($event, [{ ci: term.ci, ti: term.ti }])"
-                @keydown.stop="gripKey($event, [{ ci: term.ci, ti: term.ti }])"
-              >
-                <TorIcon
-                  name="grip"
-                  :size="12"
-                />
-              </button>
-              <button
-                class="tok field"
-                :class="{ unknown: !offered.has(term.t.key), dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
-                type="button"
-                :data-tok="`${term.ci}:${term.ti}`"
-                :aria-label="`Edit condition ${term.t.key} ${OP_SYMBOL[term.t.op] ?? term.t.op}`"
-                :aria-expanded="condAtKey === `${term.ci}:${term.ti}`"
-                aria-haspopup="dialog"
-                :title="offered.has(term.t.key) ? `${term.t.key}. Shift-click to select for grouping` : 'Not defined in project settings'"
-                @click.stop.exact="openCondition([{ ci: term.ci, ti: term.ti }], term.t.key)"
-                @click.shift.prevent.stop="toggleSelect(`${term.ci}:${term.ti}`)"
-                @keydown="onTokenKeydown($event, `${term.ci}:${term.ti}`)"
-              >
-                <span class="tok-text fieldkey">{{ term.t.key }}</span>
-                <span class="tok-op">{{ OP_SYMBOL[term.t.op] ?? term.t.op }}</span>
-                <TorIcon
-                  v-if="!offered.has(term.t.key)"
-                  name="help"
-                  :size="12"
-                  class="tok-unknown"
-                />
-              </button>
-              <span
-                v-if="noValue(term.t)"
-                class="tok value emptyword"
-              >no value
-                <button
-                  class="tok-xbtn"
-                  type="button"
-                  :aria-label="`Remove ${term.t.key} no-value`"
-                  @click.stop="removeValue([{ ci: term.ci, ti: term.ti }], '')"
-                ><TorIcon
-                  name="x"
-                  :size="12"
-                /></button>
-              </span>
-              <span
-                v-for="v in valuesOf(term.t)"
-                :key="v"
-                class="tok value"
-              >
-                <!-- ask 7: the VALUE is editable in place — enum fields
+                    <span
+                      v-if="!item.seg.named && isGroup(term.t) && (editing || layout === 'block') && !hiddenIds.has(item.id)"
+                      class="tok grp"
+                      :class="{ dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
+                      :data-tok="`${term.ci}:${term.ti}`"
+                      data-testid="filter-group"
+                    >
+                      <button
+                        v-if="gripsOn"
+                        class="tok-grip"
+                        type="button"
+                        :data-grip="`${term.ci}:${term.ti}`"
+                        :data-rsql="tokenToRsql(term.t)"
+                        :aria-label="`Move group (${toRsqlChains(term.t.group)})`"
+                        :aria-pressed="armedKey === `${term.ci}:${term.ti}`"
+                        :title="`Group (${toRsqlChains(term.t.group)}). Drag, or focus and press Space to move with arrows`"
+                        @pointerdown.stop="gripDown($event, [{ ci: term.ci, ti: term.ti }])"
+                        @keydown.stop="gripKey($event, [{ ci: term.ci, ti: term.ti }])"
+                      >
+                        <TorIcon
+                          name="grip"
+                          :size="12"
+                        />
+                      </button>
+                      <button
+                        class="tok-xbtn grp-act"
+                        type="button"
+                        data-testid="filter-ungroup"
+                        :aria-label="`Ungroup (${toRsqlChains(term.t.group)})`"
+                        :title="ungroupTitle([{ ci: term.ci, ti: term.ti }])"
+                        @click.stop="ungroupAt([{ ci: term.ci, ti: term.ti }])"
+                      >
+                        <TorIcon
+                          name="ungroup"
+                          :size="12"
+                        />
+                      </button>
+                      <button
+                        class="tok-xbtn"
+                        type="button"
+                        :aria-label="`Remove group (${toRsqlChains(term.t.group)})`"
+                        @click.stop="removeCoords([term])"
+                      >
+                        <TorIcon
+                          name="x"
+                          :size="12"
+                        />
+                      </button>
+                      <span
+                        class="grp-bracket tor-mono"
+                        aria-hidden="true"
+                      >(</span>
+                      <TorFilterLane
+                        :chains="term.t.group"
+                        :hops="[{ ci: term.ci, ti: term.ti }]"
+                        :depth="1"
+                        :state="laneState"
+                        :ops="laneOps"
+                      />
+                      <span
+                        class="grp-bracket tor-mono"
+                        aria-hidden="true"
+                      >)</span>
+                    </span>
+                    <button
+                      v-else-if="!item.seg.named && isGroup(term.t) && !hiddenIds.has(item.id)"
+                      class="tok grpcompact"
+                      type="button"
+                      :data-tok="`${term.ci}:${term.ti}`"
+                      :aria-label="`Group (${toRsqlChains(term.t.group)}). Activate to edit its conditions`"
+                      :title="`Group (${toRsqlChains(term.t.group)}). Click to edit`"
+                      data-testid="filter-group-compact"
+                      @click.stop="inputEl?.focus()"
+                      @keydown="onTokenKeydown($event, `${term.ci}:${term.ti}`)"
+                    >
+                      <span class="tok-text tor-mono">({{ toRsqlChains(term.t.group) }})</span>
+                    </button>
+                    <span
+                      v-else-if="!item.seg.named && !isChip(term.t) && !isGroup(term.t) && !hiddenIds.has(item.id)"
+                      class="tok raw"
+                      :class="{ dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
+                      :data-tok="`${term.ci}:${term.ti}`"
+                    >
+                      <button
+                        v-if="gripsOn"
+                        class="tok-grip"
+                        type="button"
+                        :data-grip="`${term.ci}:${term.ti}`"
+                        :data-rsql="term.t.raw"
+                        :aria-label="`Move ${term.t.raw}`"
+                        :aria-pressed="armedKey === `${term.ci}:${term.ti}`"
+                        :title="`${term.t.raw}. Drag, or focus and press Space to move with arrows`"
+                        @pointerdown.stop="gripDown($event, [{ ci: term.ci, ti: term.ti }])"
+                        @keydown.stop="gripKey($event, [{ ci: term.ci, ti: term.ti }])"
+                      >
+                        <TorIcon
+                          name="grip"
+                          :size="12"
+                        />
+                      </button>
+                      <span class="tok-text tor-mono">{{ term.t.raw }}</span>
+                      <button
+                        class="tok-xbtn"
+                        type="button"
+                        :aria-label="`Remove filter ${term.t.raw}`"
+                        @click.stop="removeCoords([term])"
+                      >
+                        <TorIcon
+                          name="x"
+                          :size="12"
+                        />
+                      </button>
+                    </span>
+                    <template v-else-if="!item.seg.named && isChip(term.t) && !hiddenIds.has(item.id)">
+                      <button
+                        v-if="gripsOn"
+                        class="tok-grip"
+                        type="button"
+                        :data-grip="`${term.ci}:${term.ti}`"
+                        :data-rsql="tokenToRsql(term.t)"
+                        :aria-label="`Move ${term.t.key} ${OP_SYMBOL[term.t.op] ?? term.t.op} ${term.t.value}`"
+                        :aria-pressed="armedKey === `${term.ci}:${term.ti}`"
+                        :title="`${term.t.key}. Drag, or focus and press Space to move with arrows. Shift-click the chip to select for grouping`"
+                        @pointerdown.stop="gripDown($event, [{ ci: term.ci, ti: term.ti }])"
+                        @keydown.stop="gripKey($event, [{ ci: term.ci, ti: term.ti }])"
+                      >
+                        <TorIcon
+                          name="grip"
+                          :size="12"
+                        />
+                      </button>
+                      <button
+                        class="tok field"
+                        :class="{ unknown: !offered.has(term.t.key), dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
+                        type="button"
+                        :data-tok="`${term.ci}:${term.ti}`"
+                        :aria-label="`Edit condition ${term.t.key} ${OP_SYMBOL[term.t.op] ?? term.t.op}`"
+                        :aria-expanded="condAtKey === `${term.ci}:${term.ti}`"
+                        aria-haspopup="dialog"
+                        :title="offered.has(term.t.key) ? `${term.t.key}. Shift-click to select for grouping` : 'Not defined in project settings'"
+                        @click.stop.exact="openCondition([{ ci: term.ci, ti: term.ti }], term.t.key)"
+                        @click.shift.prevent.stop="toggleSelect(`${term.ci}:${term.ti}`)"
+                        @keydown="onTokenKeydown($event, `${term.ci}:${term.ti}`)"
+                      >
+                        <span class="tok-text fieldkey">{{ term.t.key }}</span>
+                        <span class="tok-op">{{ OP_SYMBOL[term.t.op] ?? term.t.op }}</span>
+                        <TorIcon
+                          v-if="!offered.has(term.t.key)"
+                          name="help"
+                          :size="12"
+                          class="tok-unknown"
+                        />
+                      </button>
+                      <span
+                        v-if="noValue(term.t)"
+                        class="tok value emptyword"
+                      >no value
+                        <button
+                          class="tok-xbtn"
+                          type="button"
+                          :aria-label="`Remove ${term.t.key} no-value`"
+                          @click.stop="removeValue([{ ci: term.ci, ti: term.ti }], '')"
+                        ><TorIcon
+                          name="x"
+                          :size="12"
+                        /></button>
+                      </span>
+                      <span
+                        v-for="v in valuesOf(term.t)"
+                        :key="v"
+                        class="tok value"
+                      >
+                        <!-- ask 7: the VALUE is editable in place — enum fields
                      open the listview (the condition popover), text and
                      scalar fields swap to this input -->
-                <input
-                  v-if="valueEdit && valueEdit.addrKey === `${term.ci}:${term.ti}` && valueEdit.v === v"
-                  class="tok-value-edit"
-                  type="text"
-                  :value="valueEdit.input"
-                  :style="{ width: `${Math.max(5, (valueEdit?.input.length ?? 8) + 2)}ch` }"
-                  :aria-label="`Edit value ${v}`"
-                  data-testid="filter-value-edit"
-                  spellcheck="false"
-                  @input="editValueInput(($event.target as HTMLInputElement).value)"
-                  @keydown.enter.prevent="commitValueEdit"
-                  @keydown.esc.stop.prevent="cancelValueEdit"
-                  @blur="commitValueEdit"
-                >
-                <button
-                  v-else
-                  class="tok-editbtn tor-ring-inset"
-                  type="button"
-                  :aria-label="`Edit value ${v} of ${term.t.key}`"
-                  :title="closedVocab(term.t.key) ? `Pick ${term.t.key} values` : `Edit ${v}`"
-                  @click.stop.exact="onValueClick([{ ci: term.ci, ti: term.ti }], v)"
-                  @click.shift.prevent.stop="toggleSelect(`${term.ci}:${term.ti}`)"
-                >
-                  <span class="tok-text">{{ v }}</span>
-                </button>
-                <button
-                  class="tok-xbtn"
-                  type="button"
-                  :aria-label="`Remove value ${v} from ${term.t.key}`"
-                  @click.stop="removeValue([{ ci: term.ci, ti: term.ti }], v)"
-                >
-                  <TorIcon
-                    name="x"
-                    :size="12"
-                  />
-                </button>
-              </span>
-              <span
-                v-if="!valuesOf(term.t).length && !noValue(term.t)"
-                class="tok value emptyword"
-              >any value
-                <button
-                  class="tok-xbtn"
-                  type="button"
-                  :aria-label="`Remove condition ${term.t.key}`"
-                  @click.stop="removeCoords([term])"
-                ><TorIcon
-                  name="x"
-                  :size="12"
-                /></button>
-              </span>
-            </template>
-          </template>
+                        <input
+                          v-if="valueEdit && valueEdit.addrKey === `${term.ci}:${term.ti}` && valueEdit.v === v"
+                          class="tok-value-edit"
+                          type="text"
+                          :value="valueEdit.input"
+                          :style="{ width: `${Math.max(5, (valueEdit?.input.length ?? 8) + 2)}ch` }"
+                          :aria-label="`Edit value ${v}`"
+                          data-testid="filter-value-edit"
+                          spellcheck="false"
+                          @input="editValueInput(($event.target as HTMLInputElement).value)"
+                          @keydown.enter.prevent="commitValueEdit"
+                          @keydown.esc.stop.prevent="cancelValueEdit"
+                          @blur="commitValueEdit"
+                        >
+                        <button
+                          v-else
+                          class="tok-editbtn tor-ring-inset"
+                          type="button"
+                          :aria-label="`Edit value ${v} of ${term.t.key}`"
+                          :title="closedVocab(term.t.key) ? `Pick ${term.t.key} values` : `Edit ${v}`"
+                          @click.stop.exact="onValueClick([{ ci: term.ci, ti: term.ti }], v)"
+                          @click.shift.prevent.stop="toggleSelect(`${term.ci}:${term.ti}`)"
+                        >
+                          <span class="tok-text">{{ v }}</span>
+                        </button>
+                        <button
+                          class="tok-xbtn"
+                          type="button"
+                          :aria-label="`Remove value ${v} from ${term.t.key}`"
+                          @click.stop="removeValue([{ ci: term.ci, ti: term.ti }], v)"
+                        >
+                          <TorIcon
+                            name="x"
+                            :size="12"
+                          />
+                        </button>
+                      </span>
+                      <span
+                        v-if="!valuesOf(term.t).length && !noValue(term.t)"
+                        class="tok value emptyword"
+                      >any value
+                        <button
+                          class="tok-xbtn"
+                          type="button"
+                          :aria-label="`Remove condition ${term.t.key}`"
+                          @click.stop="removeCoords([term])"
+                        ><TorIcon
+                          name="x"
+                          :size="12"
+                        /></button>
+                      </span>
+                    </template>
+                  </template>
 
-          <!-- the connector pill between items (toggles and/or); while a
+                  <!-- the connector pill between items (toggles and/or); while a
                drag is live the zones replace the pills (the OR zone IS
                the chain-boundary drop) -->
-          <template v-if="i < items.items.length - 1 && !dragZone && !hiddenIds.has(item.id) && !(items.items[i + 1] && hiddenIds.has(items.items[i + 1]!.id))">
-            <button
-              class="tok conn"
-              :class="items.gaps[i]"
-              type="button"
-              :data-testid="`filter-conn-${i}`"
-              :aria-label="items.gaps[i] === 'and'
-                ? 'Combine with the next condition using AND (activate for OR)'
-                : 'Combine with the next condition using OR (activate for AND)'"
-              :title="items.gaps[i] === 'and' ? 'AND. Activate to switch to OR' : 'OR. Activate to switch to AND'"
-              @click.stop="toggleGap(i)"
-            >
-              {{ items.gaps[i] }}
-            </button>
-          </template>
-          <!-- the drop zones behind item i: AFTER it (an AND move) and,
+                  <template v-if="i < items.items.length - 1 && !dragZone && !hiddenIds.has(item.id) && !(items.items[i + 1] && hiddenIds.has(items.items[i + 1]!.id))">
+                    <button
+                      class="tok conn"
+                      :class="items.gaps[i]"
+                      type="button"
+                      :data-testid="`filter-conn-${i}`"
+                      :aria-label="items.gaps[i] === 'and'
+                        ? 'Combine with the next condition using AND (activate for OR)'
+                        : 'Combine with the next condition using OR (activate for AND)'"
+                      :title="items.gaps[i] === 'and' ? 'AND. Activate to switch to OR' : 'OR. Activate to switch to AND'"
+                      @click.stop="toggleGap(i)"
+                    >
+                      {{ items.gaps[i] }}
+                    </button>
+                  </template>
+                  <!-- the drop zones behind item i: AFTER it (an AND move) and,
            at a chain boundary, the OR move (a new chain between them) -->
-          <template v-if="dragZone && !hiddenIds.has(item.id)">
-            <span
-              class="torf-dropzone"
-              :class="{ on: drag?.overKey === `${item.id}|after` }"
-              :data-drop="`${item.id}|after`"
-              aria-hidden="true"
-            />
-            <span
-              v-if="items.gaps[i] === 'or' && chainLastKey(item.firstTerm.ci)"
-              class="torf-dropzone orz"
-              :class="{ on: drag?.overKey === `${chainLastKey(item.firstTerm.ci)}|or` }"
-              :data-drop="`${chainLastKey(item.firstTerm.ci)}|or`"
-              aria-hidden="true"
-            />
-          </template>
-        </template>
+                  <template v-if="dragZone && !hiddenIds.has(item.id)">
+                    <span
+                      class="torf-dropzone"
+                      :class="{ on: drag?.overKey === `${item.id}|after` }"
+                      :data-drop="`${item.id}|after`"
+                      aria-hidden="true"
+                    />
+                    <span
+                      v-if="items.gaps[i] === 'or' && chainLastKey(item.firstTerm.ci)"
+                      class="torf-dropzone orz"
+                      :class="{ on: drag?.overKey === `${chainLastKey(item.firstTerm.ci)}|or` }"
+                      :data-drop="`${chainLastKey(item.firstTerm.ci)}|or`"
+                      aria-hidden="true"
+                    />
+                  </template>
+                </template>
 
-        <!-- the next-connector pill (how the next term attaches) -->
-        <button
-          v-if="items.items.length && editing"
-          class="tok conn next"
-          type="button"
-          data-testid="filter-next-conn"
-          :aria-label="nextConn === 'and'
-            ? 'Next condition combines with AND (activate for OR)'
-            : 'Next condition combines with OR (activate for AND)'"
-          @click.stop="nextConn = nextConn === 'and' ? 'or' : 'and'"
-        >
-          {{ nextConn }}
-        </button>
+                <!-- the next-connector pill (how the next term attaches) -->
+                <button
+                  v-if="items.items.length && editing"
+                  class="tok conn next"
+                  type="button"
+                  data-testid="filter-next-conn"
+                  :aria-label="nextConn === 'and'
+                    ? 'Next condition combines with AND (activate for OR)'
+                    : 'Next condition combines with OR (activate for AND)'"
+                  @click.stop="nextConn = nextConn === 'and' ? 'or' : 'and'"
+                >
+                  {{ nextConn }}
+                </button>
 
-        <!-- the +N overflow counter (rest only). The pointerdown
+                <!-- the +N overflow counter (rest only). The pointerdown
              PREVENTS the button's own focus steal: focusing the INPUT
              opens the editing overlay, whose v-if REMOVES this button
              mid-click — a stolen focus would die with the unmounted
              button (focus → body) and the collapse timer would undo the
              open (the owner's +N regression, caught in the live pass) -->
-        <button
-          v-if="hiddenCount > 0 && !editing"
-          class="tok more"
-          type="button"
-          :aria-label="`${hiddenCount} more conditions, show all`"
-          data-testid="filter-overflow"
-          @pointerdown.prevent="inputEl?.focus()"
-          @click.stop="inputEl?.focus()"
-        >
-          +{{ hiddenCount }}
-        </button>
-      </div>
+                <button
+                  v-if="hiddenCount > 0 && !editing"
+                  class="tok more"
+                  type="button"
+                  :aria-label="`${hiddenCount} more conditions, show all`"
+                  data-testid="filter-overflow"
+                  @pointerdown.prevent="inputEl?.focus()"
+                  @click.stop="inputEl?.focus()"
+                >
+                  +{{ hiddenCount }}
+                </button>
+              </div>
 
-      <!-- the grouping toolbar (fix-filter-blocks): a multi-term
+              <!-- the grouping toolbar (fix-filter-blocks): a multi-term
            selection wraps into one bracketed block. The button's title
            carries the resulting RSQL — the consequence is visible
            BEFORE it lands (the design's honesty law). -->
-      <div
-        v-if="editing && selected.size >= 2"
-        class="torf-wrapbar"
-        data-testid="filter-wrapbar"
-      >
-        <span class="torf-wrapcount">{{ selected.size }} selected</span>
-        <button
-          class="named-btn primary"
-          type="button"
-          :disabled="!wrapResult.rsql"
-          :title="wrapResult.rsql ? `Group to ${wrapResult.rsql}` : wrapResult.why"
-          data-testid="filter-group-wrap"
-          @click.stop="applyWrap"
-        >
-          Group
-        </button>
-        <button
-          class="named-btn"
-          type="button"
-          @click.stop="clearSelection"
-        >
-          Clear
-        </button>
-      </div>
+              <div
+                v-if="editing && selected.size >= 2"
+                class="torf-wrapbar"
+                data-testid="filter-wrapbar"
+              >
+                <span class="torf-wrapcount">{{ selected.size }} selected</span>
+                <button
+                  class="named-btn primary"
+                  type="button"
+                  :disabled="!wrapResult.rsql"
+                  :title="wrapResult.rsql ? `Group to ${wrapResult.rsql}` : wrapResult.why"
+                  data-testid="filter-group-wrap"
+                  @click.stop="applyWrap"
+                >
+                  Group
+                </button>
+                <button
+                  class="named-btn"
+                  type="button"
+                  @click.stop="clearSelection"
+                >
+                  Clear
+                </button>
+              </div>
 
-      <!-- + opens the two-pane picker: a LEADING ADORNMENT of the field,
+              <!-- + opens the two-pane picker: a LEADING ADORNMENT of the field,
            not a tile in it (task 4 — "the + shares the field's edge"): no
            border, no fill, so the field's own edge is the + 's edge (the
            old boxed tile read as a step inside the input) -->
-      <button
-        class="tok add tor-hit"
-        type="button"
-        :aria-expanded="popKind === 'picker'"
-        aria-haspopup="dialog"
-        data-testid="filter-add"
-        title="Add a filter condition"
-        @click.stop="openPicker"
-      >
-        <TorIcon
-          name="plus"
-          :size="14"
-        />
-        <span class="tor-sr">Add filter condition</span>
-      </button>
+              <button
+                class="tok add tor-hit"
+                type="button"
+                :aria-expanded="popKind === 'picker'"
+                aria-haspopup="dialog"
+                data-testid="filter-add"
+                title="Add a filter condition"
+                @click.stop="openPicker"
+              >
+                <TorIcon
+                  name="plus"
+                  :size="14"
+                />
+                <span class="tor-sr">Add filter condition</span>
+              </button>
 
-      <!-- the input lane: raw RSQL typing still works -->
-      <div class="inputrow">
-        <input
-          ref="inputEl"
-          v-model="input"
-          class="torf-input"
-          type="text"
-          :placeholder="editing ? 'Add field or saved filter...' : (placeholder || `Filter ${noun}`)"
-          spellcheck="false"
-          data-testid="filter-input"
-          @keydown="onInputKeydown"
-        >
-      </div>
-    </div>
-    </div><!-- /.torf-field -->
+              <!-- the input lane: raw RSQL typing still works -->
+              <div class="inputrow">
+                <input
+                  ref="inputEl"
+                  v-model="input"
+                  class="torf-input"
+                  type="text"
+                  :placeholder="editing ? 'Add field or saved filter...' : (placeholder || `Filter ${noun}`)"
+                  spellcheck="false"
+                  data-testid="filter-input"
+                  @keydown="onInputKeydown"
+                >
+              </div>
+            </div>
+          </div><!-- /.torf-field -->
 
-      <!-- actions: Save, Expand, Help (§1.2) — OUTSIDE the field (task 4:
+          <!-- actions: Save, Expand, Help (§1.2) — OUTSIDE the field (task 4:
            the ring scopes to the input; the icons right-align beside it).
            Quiet ghost icons at rest (the hover tint only); .tor-hit gives
            each the coarse-pointer floor without visual height -->
-      <span class="torf-actions">
-        <button
-          class="torf-action tor-hit"
-          type="button"
-          :disabled="!filter.trim()"
-          :title="filter.trim() ? 'Save this query as a named filter' : 'Build a query first to save it'"
-          aria-label="Save this query as a named filter"
-          data-testid="filter-save"
-          @click.stop="popKind === 'save' ? closePopovers() : openSave()"
-        >
-          <TorIcon
-            name="save"
-            :size="12"
-          />
-        </button>
-        <button
-          v-if="!embedded"
-          class="torf-action tor-hit"
-          type="button"
-          title="Expand: edit the full query in a dialog"
-          aria-label="Expand the filter"
-          data-testid="filter-expand"
-          @click.stop="openDialog"
-        >
-          <TorIcon
-            name="fullscreen"
-            :size="12"
-          />
-        </button>
-        <button
-          v-if="!embedded"
-          class="torf-action tor-hit"
-          type="button"
-          title="Filter syntax help"
-          aria-label="Filter syntax help"
-          data-testid="filter-help"
-          @click.stop="helpOpen = true"
-        >
-          <TorIcon
-            name="help"
-            :size="12"
-          />
-        </button>
-      </span>
-    </div>
+          <span class="torf-actions">
+            <button
+              class="torf-action tor-hit"
+              type="button"
+              :disabled="!filter.trim()"
+              :title="filter.trim() ? 'Save this query as a named filter' : 'Build a query first to save it'"
+              aria-label="Save this query as a named filter"
+              data-testid="filter-save"
+              @click.stop="popKind === 'save' ? closePopovers() : openSave()"
+            >
+              <TorIcon
+                name="save"
+                :size="12"
+              />
+            </button>
+            <button
+              v-if="!embedded"
+              class="torf-action tor-hit"
+              type="button"
+              title="Expand: edit the full query in a dialog"
+              aria-label="Expand the filter"
+              data-testid="filter-expand"
+              @click.stop="openDialog"
+            >
+              <TorIcon
+                name="fullscreen"
+                :size="12"
+              />
+            </button>
+            <button
+              v-if="!embedded"
+              class="torf-action tor-hit"
+              type="button"
+              title="Filter syntax help"
+              aria-label="Filter syntax help"
+              data-testid="filter-help"
+              @click.stop="helpOpen = true"
+            >
+              <TorIcon
+                name="help"
+                :size="12"
+              />
+            </button>
+          </span>
+        </div>
 
-    <!-- the drag preview (fix-filter-blocks): the RSQL the drop would
+        <!-- the drag preview (fix-filter-blocks): the RSQL the drop would
          produce, live under the bar — a bracket move's consequence is
          visible BEFORE it lands -->
-    <p
-      v-if="dragPreview"
-      class="torf-dragprev tor-mono"
-      data-testid="filter-drag-preview"
-      aria-hidden="true"
-    >
-      {{ dragPreview }}
-    </p>
-
-    <!-- the move announcements (WCAG 2.5.7): every block move names
-         the term and its landing position -->
-    <span
-      class="tor-sr"
-      aria-live="polite"
-      data-testid="filter-move-live"
-    >{{ moveLive }}</span>
-
-    <!-- the error line: what happened + what to do (§7) -->
-    <p
-      v-if="error"
-      class="torf-errorline"
-      data-testid="filter-error"
-    >
-      <TorIcon
-        name="alert"
-        :size="12"
-      />
-      {{ error }}
-    </p>
-
-    <!-- the two-pane picker popover (IN FLOW when nested in a
-         dialog — fix 4: contained by the dialog body, never over the
-         footer) -->
-    <div
-      v-if="popKind === 'picker'"
-      class="torf-pop"
-      :class="{ inline: pickersInline }"
-      data-testid="filter-popover"
-      @keydown.esc="closePopovers()"
-    >
-      <TorFilterPicker
-        :groups="groups"
-        :saved-filters="savedFilters"
-        :values-for="valuesFor"
-        :closed-vocab="closedVocab"
-        :scalar-allowed="scalarAllowed"
-        @close="closePopovers()"
-        @apply="pickerApply"
-        @apply-saved="pickerApplySaved"
-      />
-    </div>
-
-    <!-- the condition popover (a field chip's value step) -->
-    <div
-      v-else-if="popKind === 'cond' && condWork"
-      class="torf-pop cond"
-      :class="{ inline: pickersInline }"
-      data-testid="filter-popover"
-      @keydown.esc="closePopovers()"
-    >
-      <TorFilterValueStep
-        :field-key="condWork.key"
-        :values="condValues"
-        :loading="condLoading"
-        :scalar="scalarAllowed(condWork.key)"
-        :op="condWork.op"
-        :selected="condWork.values"
-        :no-value="condWork.noValue"
-        :freeform="!closedVocab(condWork.key)"
-        @set-op="(o) => { condWork!.op = o; commitCond() }"
-        @toggle="condToggle"
-        @no-value="(on) => { condWork!.noValue = on; if (on) condWork!.values = []; commitCond() }"
-        @add-free="(v) => condToggle(v, true)"
-        @back="closePopovers(); inputEl?.focus()"
-      />
-    </div>
-
-    <!-- the save popover (§3.4) -->
-    <div
-      v-else-if="popKind === 'save'"
-      class="torf-pop save"
-      data-testid="filter-save-popover"
-      @keydown.esc="closePopovers()"
-    >
-      <p class="pop-title">
-        Save this query
-      </p>
-      <p class="pop-note tor-mono torf-savepreview">
-        {{ filter || '(empty)' }}
-      </p>
-      <input
-        v-model="saveName"
-        class="pop-input"
-        type="text"
-        placeholder="Filter name..."
-        spellcheck="false"
-        data-testid="filter-save-name"
-        @keydown.enter.prevent="saveCurrent"
-      >
-      <div class="pop-row">
-        <span class="pop-label">Scope</span>
-        <span
-          class="pop-seg"
-          role="radiogroup"
-          aria-label="Scope"
+        <p
+          v-if="dragPreview"
+          class="torf-dragprev tor-mono"
+          data-testid="filter-drag-preview"
+          aria-hidden="true"
         >
-          <button
-            v-for="opt in scopeOptions"
-            :key="opt.value"
-            type="button"
-            class="pop-segbtn"
-            :class="{ on: saveScope === opt.value }"
-            :disabled="opt.disabled"
-            :title="opt.disabled ? opt.reason : undefined"
-            :aria-pressed="saveScope === opt.value"
-            @click="saveScope = opt.value"
-          >{{ opt.value }}</button>
-        </span>
-      </div>
-      <div class="pop-row">
-        <span class="pop-label">Folder</span>
-        <NSelect
-          :value="saveFolder"
-          data-testid="filter-save-folder"
-          :options="[
-            { label: 'No folder', value: '' },
-            ...filterGroups.map((g) => ({ label: g.name, value: g.name })),
-          ]"
-          size="small"
-          :consistent-menu-width="false"
-          style="width: 180px"
-          aria-label="Folder"
-          @update:value="(v: string) => (saveFolder = v)"
+          {{ dragPreview }}
+        </p>
+
+        <!-- the move announcements (WCAG 2.5.7): every block move names
+         the term and its landing position -->
+        <span
+          class="tor-sr"
+          aria-live="polite"
+          data-testid="filter-move-live"
+        >{{ moveLive }}</span>
+
+        <!-- the error line: what happened + what to do (§7) -->
+        <p
+          v-if="error"
+          class="torf-errorline"
+          data-testid="filter-error"
+        >
+          <TorIcon
+            name="alert"
+            :size="12"
+          />
+          {{ error }}
+        </p>
+
+        <component
+          :is="panels"
+          v-if="panels"
+        />
+
+        <!-- the expand dialog (§2.3): a DRAFT, never auto-applied (S6b:
+         TorDialog — the stack owns Esc, focus and the mask tap; the
+         inline pickers inside ride their own component-scoped Esc) -->
+        <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: transient rides the tag line -->
+        <TorDialog transient :open="dialogOpen" :title="`Filter ${noun}`" :width="640" data-testid="filter-dialog" @update:open="(v: boolean) => (dialogOpen = v)">
+          <div
+            class="torf-dialog-body"
+            @keydown.ctrl.enter.prevent="applyDialog"
+            @keydown.meta.enter.prevent="applyDialog"
+          >
+            <TorFilter
+              :filter="draft"
+              :context="context"
+              layout="block"
+              :project="project"
+              pickers-inline
+              embedded
+              @update:filter="(v) => { draft = v; syncLane() }"
+            />
+            <!-- EXPERT MODE (fix 3): the raw RSQL lane is OFF by default
+             (the old power-mode law); on = syntax-highlighted,
+             two-way synced with the tokens above -->
+            <div class="torf-expert">
+              <label class="torf-expert-toggle tor-hit">
+                <input
+                  type="checkbox"
+                  class="switch"
+                  role="switch"
+                  :checked="expertMode"
+                  aria-label="Expert mode: edit the raw RSQL"
+                  data-testid="filter-dialog-expert"
+                  @change="expertMode = ($event.target as HTMLInputElement).checked"
+                >
+                <span class="torf-expert-label">Expert mode</span>
+                <span class="torf-expert-note">Edit the raw RSQL</span>
+              </label>
+              <div
+                v-if="expertMode"
+                ref="laneWrapEl"
+                class="torf-lanewrap"
+                data-testid="filter-dialog-rsql-lane"
+              >
+                <pre
+                  class="torf-lane-hl tor-mono"
+                  aria-hidden="true"
+                ><template
+               v-for="(s, i) in rsqlSpans"
+               :key="i"
+             ><span :class="`hl-${s.kind}`">{{ s.text }}</span></template><br></pre>
+                <textarea
+                  v-model="rsqlLane"
+                  class="torf-lane tor-mono"
+                  rows="4"
+                  aria-label="Raw RSQL"
+                  data-testid="filter-dialog-rsql"
+                  spellcheck="false"
+                  @input="draft = rsqlLane"
+                  @scroll="onLaneScroll"
+                />
+              </div>
+            </div>
+          </div>
+          <template #footer>
+            <button
+              class="named-btn"
+              type="button"
+              @click="helpOpen = true"
+            >
+              Help
+            </button>
+            <!-- the order semantics, in the dialog where the full query is
+             edited (fix-report-defects-ux task 8): one honest line —
+             the reader never has to open Help to learn why a;b,c
+             filters the way it does -->
+            <span class="torf-dialog-order">AND (;) binds tighter than OR (,); parentheses group</span>
+            <button
+              class="named-btn"
+              type="button"
+              data-testid="filter-dialog-cancel"
+              @click="dialogOpen = false"
+            >
+              Cancel
+            </button>
+            <button
+              class="named-btn primary"
+              type="button"
+              data-testid="filter-dialog-apply"
+              @click="applyDialog"
+            >
+              Apply
+            </button>
+          </template>
+        </TorDialog>
+
+        <FilterHelpDialog
+          :open="helpOpen"
+          @update:open="(v: boolean) => (helpOpen = v)"
         />
       </div>
-      <label class="pop-check tor-hit">
-        <input
-          v-model="saveQuick"
-          type="checkbox"
-          class="checkbox"
-        >
-        <span>Show as quick filter</span>
-      </label>
-      <button
-        class="pop-primary"
-        type="button"
-        :disabled="!saveName.trim() || !filter.trim() || saving"
-        data-testid="filter-save-commit"
-        @click="saveCurrent"
+    </template>
+
+    <template #panels>
+      <!-- the two-pane picker popover (IN FLOW when nested in a
+         dialog — fix 4: contained by the dialog body, never over the
+         footer) -->
+      <div
+        v-if="popKind === 'picker'"
+        ref="contentEl"
+        class="torf-pop"
+        :class="{ inline: pickersInline }"
+        data-testid="filter-popover"
+        @keydown.esc="closePopovers()"
+        @keydown="onPanelKeydown"
       >
-        Save filter
-      </button>
-    </div>
+        <TorFilterPicker
+          :groups="groups"
+          :saved-filters="savedFilters"
+          :values-for="valuesFor"
+          :closed-vocab="closedVocab"
+          :scalar-allowed="scalarAllowed"
+          @close="closePopovers()"
+          @apply="pickerApply"
+          @apply-saved="pickerApplySaved"
+        />
+      </div>
 
-    <!-- the named card (§3.3) -->
-    <div
-      v-else-if="popKind === 'named' && namedCard"
-      ref="namedPanelEl"
-      class="torf-pop named"
-      tabindex="-1"
-      data-testid="filter-named-card"
-      @keydown.esc="closePopovers()"
-    >
-      <p class="named-title">
-        {{ namedCard.name }}
-      </p>
-      <p class="named-scope">
-        {{ scopeWords(namedCard.scope) }}
-      </p>
-      <p class="named-rsql tor-mono">
-        {{ namedCard.filter }}
-      </p>
+      <!-- the condition popover (a field chip's value step) -->
+      <div
+        v-else-if="popKind === 'cond' && condWork"
+        ref="contentEl"
+        class="torf-pop cond"
+        :class="{ inline: pickersInline }"
+        data-testid="filter-popover"
+        @keydown.esc="closePopovers()"
+        @keydown="onPanelKeydown"
+      >
+        <TorFilterValueStep
+          :field-key="condWork.key"
+          :values="condValues"
+          :loading="condLoading"
+          :scalar="scalarAllowed(condWork.key)"
+          :op="condWork.op"
+          :selected="condWork.values"
+          :no-value="condWork.noValue"
+          :freeform="!closedVocab(condWork.key)"
+          @set-op="(o) => { condWork!.op = o; commitCond() }"
+          @toggle="condToggle"
+          @no-value="(on) => { condWork!.noValue = on; if (on) condWork!.values = []; commitCond() }"
+          @add-free="(v) => condToggle(v, true)"
+          @back="closePopovers(); inputEl?.focus()"
+        />
+      </div>
 
-      <template v-if="!namedEditingExpr">
-        <button
-          class="named-btn"
-          type="button"
-          data-testid="filter-named-edit"
-          @click="namedEditingExpr = true"
+      <!-- the save popover (§3.4) -->
+      <div
+        v-else-if="popKind === 'save'"
+        ref="contentEl"
+        class="torf-pop save"
+        :class="{ inline: pickersInline }"
+        data-testid="filter-save-popover"
+        @keydown.esc="closePopovers()"
+        @keydown="onPanelKeydown"
+      >
+        <p class="pop-title">
+          Save this query
+        </p>
+        <p class="pop-note tor-mono torf-savepreview">
+          {{ filter || '(empty)' }}
+        </p>
+        <input
+          v-model="saveName"
+          class="pop-input"
+          type="text"
+          placeholder="Filter name..."
+          spellcheck="false"
+          data-testid="filter-save-name"
+          @keydown.enter.prevent="saveCurrent"
         >
-          Edit expression
-        </button>
-        <div class="named-row">
-          <button
-            class="named-btn"
-            type="button"
-            @click="renaming = true; renameValue = namedCard.name"
-          >
-            Rename
-          </button>
-          <input
-            v-if="renaming"
-            v-model="renameValue"
-            class="pop-input named-rename"
-            type="text"
-            aria-label="New name"
-            data-testid="filter-named-rename"
-            @keydown.enter.prevent="commitRename"
-            @keydown.esc="renaming = false"
-          >
-        </div>
         <div class="pop-row">
           <span class="pop-label">Scope</span>
           <span
@@ -2430,169 +2589,175 @@ defineExpose({
               :key="opt.value"
               type="button"
               class="pop-segbtn"
-              :class="{ on: (namedCard.scope ?? 'project') === opt.value }"
+              :class="{ on: saveScope === opt.value }"
               :disabled="opt.disabled"
               :title="opt.disabled ? opt.reason : undefined"
-              @click="setScope(opt.value)"
+              :aria-pressed="saveScope === opt.value"
+              @click="saveScope = opt.value"
             >{{ opt.value }}</button>
           </span>
         </div>
+        <div class="pop-row">
+          <span class="pop-label">Folder</span>
+          <NSelect
+            :value="saveFolder"
+            data-testid="filter-save-folder"
+            :options="[
+              { label: 'No folder', value: '' },
+              ...filterGroups.map((g) => ({ label: g.name, value: g.name })),
+            ]"
+            size="small"
+            :consistent-menu-width="false"
+            style="width: 180px"
+            aria-label="Folder"
+            @update:value="(v: string) => (saveFolder = v)"
+          />
+        </div>
         <label class="pop-check tor-hit">
           <input
+            v-model="saveQuick"
             type="checkbox"
             class="checkbox"
-            :checked="namedCard.favorite"
-            @change="toggleFavorite()"
           >
           <span>Show as quick filter</span>
         </label>
         <button
-          class="named-btn danger"
+          class="pop-primary"
           type="button"
-          data-testid="filter-named-remove"
-          @click="removeNamed(items.items.find((i) => i.seg.named?.id === namedCard!.id)?.seg ?? { terms: [] })"
+          :disabled="!saveName.trim() || !filter.trim() || saving"
+          data-testid="filter-save-commit"
+          @click="saveCurrent"
         >
-          Remove from query
+          Save filter
         </button>
-      </template>
+      </div>
 
-      <template v-else>
-        <TorFilter
-          :filter="namedDraft"
-          :context="context"
-          layout="block"
-          :project="project"
-          pickers-inline
-          embedded
-          @update:filter="(v) => (namedDraft = v)"
-        />
-        <div class="named-row">
-          <button
-            class="named-btn primary"
-            type="button"
-            data-testid="filter-named-update"
-            @click="updateNamedExpr"
-          >
-            Update "{{ namedCard.name }}"
-          </button>
-          <button
-            class="named-btn"
-            type="button"
-            data-testid="filter-named-save-new"
-            @click="saveNamedAsNew"
-          >
-            Save as new...
-          </button>
-          <button
-            class="named-btn"
-            type="button"
-            @click="namedDraft = namedCard.filter"
-          >
-            Revert
-          </button>
-        </div>
-      </template>
-    </div>
-
-    <!-- the expand dialog (§2.3): a DRAFT, never auto-applied (S6b:
-         TorDialog — the stack owns Esc, focus and the mask tap; the
-         inline pickers inside ride their own component-scoped Esc) -->
-    <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: transient rides the tag line -->
-    <TorDialog transient :open="dialogOpen" :title="`Filter ${noun}`" :width="640" data-testid="filter-dialog" @update:open="(v: boolean) => (dialogOpen = v)">
+      <!-- the named card (§3.3) -->
       <div
-        class="torf-dialog-body"
-        @keydown.ctrl.enter.prevent="applyDialog"
-        @keydown.meta.enter.prevent="applyDialog"
+        v-else-if="popKind === 'named' && namedCard"
+        ref="contentEl"
+        class="torf-pop named"
+        :class="{ inline: pickersInline }"
+        tabindex="-1"
+        data-testid="filter-named-card"
+        @keydown.esc="closePopovers()"
+        @keydown="onPanelKeydown"
       >
-        <TorFilter
-          :filter="draft"
-          :context="context"
-          layout="block"
-          :project="project"
-          pickers-inline
-          embedded
-          @update:filter="(v) => { draft = v; syncLane() }"
-        />
-        <!-- EXPERT MODE (fix 3): the raw RSQL lane is OFF by default
-             (the old power-mode law); on = syntax-highlighted,
-             two-way synced with the tokens above -->
-        <div class="torf-expert">
-          <label class="torf-expert-toggle tor-hit">
+        <p class="named-title">
+          {{ namedCard.name }}
+        </p>
+        <p class="named-scope">
+          {{ scopeWords(namedCard.scope) }}
+        </p>
+        <p class="named-rsql tor-mono">
+          {{ namedCard.filter }}
+        </p>
+
+        <template v-if="!namedEditingExpr">
+          <button
+            class="named-btn"
+            type="button"
+            data-testid="filter-named-edit"
+            @click="namedEditingExpr = true"
+          >
+            Edit expression
+          </button>
+          <div class="named-row">
+            <button
+              class="named-btn"
+              type="button"
+              @click="renaming = true; renameValue = namedCard.name"
+            >
+              Rename
+            </button>
+            <input
+              v-if="renaming"
+              v-model="renameValue"
+              class="pop-input named-rename"
+              type="text"
+              aria-label="New name"
+              data-testid="filter-named-rename"
+              @keydown.enter.prevent="commitRename"
+              @keydown.esc="renaming = false"
+            >
+          </div>
+          <div class="pop-row">
+            <span class="pop-label">Scope</span>
+            <span
+              class="pop-seg"
+              role="radiogroup"
+              aria-label="Scope"
+            >
+              <button
+                v-for="opt in scopeOptions"
+                :key="opt.value"
+                type="button"
+                class="pop-segbtn"
+                :class="{ on: (namedCard.scope ?? 'project') === opt.value }"
+                :disabled="opt.disabled"
+                :title="opt.disabled ? opt.reason : undefined"
+                @click="setScope(opt.value)"
+              >{{ opt.value }}</button>
+            </span>
+          </div>
+          <label class="pop-check tor-hit">
             <input
               type="checkbox"
-              class="switch"
-              role="switch"
-              :checked="expertMode"
-              aria-label="Expert mode: edit the raw RSQL"
-              data-testid="filter-dialog-expert"
-              @change="expertMode = ($event.target as HTMLInputElement).checked"
+              class="checkbox"
+              :checked="namedCard.favorite"
+              @change="toggleFavorite()"
             >
-            <span class="torf-expert-label">Expert mode</span>
-            <span class="torf-expert-note">Edit the raw RSQL</span>
+            <span>Show as quick filter</span>
           </label>
-          <div
-            v-if="expertMode"
-            ref="laneWrapEl"
-            class="torf-lanewrap"
-            data-testid="filter-dialog-rsql-lane"
+          <button
+            class="named-btn danger"
+            type="button"
+            data-testid="filter-named-remove"
+            @click="removeNamed(items.items.find((i) => i.seg.named?.id === namedCard!.id)?.seg ?? { terms: [] })"
           >
-            <pre
-              class="torf-lane-hl tor-mono"
-              aria-hidden="true"
-            ><template
-               v-for="(s, i) in rsqlSpans"
-               :key="i"
-             ><span :class="`hl-${s.kind}`">{{ s.text }}</span></template><br></pre>
-            <textarea
-              v-model="rsqlLane"
-              class="torf-lane tor-mono"
-              rows="4"
-              aria-label="Raw RSQL"
-              data-testid="filter-dialog-rsql"
-              spellcheck="false"
-              @input="draft = rsqlLane"
-              @scroll="onLaneScroll"
-            />
-          </div>
-        </div>
-      </div>
-      <template #footer>
-        <button
-          class="named-btn"
-          type="button"
-          @click="helpOpen = true"
-        >
-          Help
-        </button>
-        <!-- the order semantics, in the dialog where the full query is
-             edited (fix-report-defects-ux task 8): one honest line —
-             the reader never has to open Help to learn why a;b,c
-             filters the way it does -->
-        <span class="torf-dialog-order">AND (;) binds tighter than OR (,); parentheses group</span>
-        <button
-          class="named-btn"
-          type="button"
-          data-testid="filter-dialog-cancel"
-          @click="dialogOpen = false"
-        >
-          Cancel
-        </button>
-        <button
-          class="named-btn primary"
-          type="button"
-          data-testid="filter-dialog-apply"
-          @click="applyDialog"
-        >
-          Apply
-        </button>
-      </template>
-    </TorDialog>
+            Remove from query
+          </button>
+        </template>
 
-    <FilterHelpDialog
-      :open="helpOpen"
-      @update:open="(v: boolean) => (helpOpen = v)"
-    />
-  </div>
+        <template v-else>
+          <TorFilter
+            :filter="namedDraft"
+            :context="context"
+            layout="block"
+            :project="project"
+            pickers-inline
+            embedded
+            @update:filter="(v) => (namedDraft = v)"
+          />
+          <div class="named-row">
+            <button
+              class="named-btn primary"
+              type="button"
+              data-testid="filter-named-update"
+              @click="updateNamedExpr"
+            >
+              Update "{{ namedCard.name }}"
+            </button>
+            <button
+              class="named-btn"
+              type="button"
+              data-testid="filter-named-save-new"
+              @click="saveNamedAsNew"
+            >
+              Save as new...
+            </button>
+            <button
+              class="named-btn"
+              type="button"
+              @click="namedDraft = namedCard.filter"
+            >
+              Revert
+            </button>
+          </div>
+        </template>
+      </div>
+    </template>
+  </TorFilterHost>
 </template>
 
 <style scoped>
@@ -3006,19 +3171,17 @@ defineExpose({
   font-size: var(--tor-text-xs);
 }
 
-/* ── popovers ──────────────────────────────────────────────────────── */
+/* ── popovers ────────────────────────────────────────────────────────
+ * The card is the popover ENGINE's panel (.tor-pop: surface, border,
+ * radius, padding, the overlay shadow, the enter and exit motion; it
+ * escapes the tab pane's clip through its layer); this wrapper keeps the
+ * content's own width and layout. Two ruled moves from the hand-rolled
+ * card (DESIGN §3.6): the card sits flush under the root, no 6px gap, and
+ * wears the overlay shadow (it floats above the page now). The narrow law
+ * stays: the card never passes the viewport (the engine's padding and
+ * border come off the wrapper's room). */
 .torf-pop {
-  position: absolute;
-  z-index: 41;
-  top: calc(100% + 6px);
-  left: 0;
-  max-width: calc(100vw - 48px);
-  background: var(--color-bg-overlay);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-popover);
-  box-shadow: var(--tor-shadow-md);
-  padding: var(--tor-space-3);
-  animation: tor-pop-in var(--tor-motion-base) var(--tor-ease-out);
+  max-width: calc(100vw - 48px - 2 * (var(--tor-space-3) + 1px));
 }
 .torf-pop.cond,
 .torf-pop.save,
@@ -3197,10 +3360,11 @@ defineExpose({
  * picker/value-step render IN FLOW — the dialog body scrolls, the
  * footer is pushed down, never covered or clipped ── */
 .torf-pop.inline {
-  position: static;
   margin-top: var(--tor-space-2);
-  box-shadow: none;
-  animation: none;
+  padding: var(--tor-space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
   max-width: none;
 }
 .torf-pop.inline .tfp {
@@ -3228,10 +3392,11 @@ defineExpose({
  * picker/value-step render IN FLOW — the dialog body scrolls, the
  * footer is pushed down, never covered or clipped ── */
 .torf-pop.inline {
-  position: static;
   margin-top: var(--tor-space-2);
-  box-shadow: none;
-  animation: none;
+  padding: var(--tor-space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
   max-width: none;
 }
 .torf-pop.inline .tfp {
@@ -3519,7 +3684,6 @@ defineExpose({
 
 @media (prefers-reduced-motion: reduce) {
   .torf-bar.editing,
-  .torf-pop,
   .tok.named,
   .tok.grp,
   .torf-dropzone {

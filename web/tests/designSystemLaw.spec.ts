@@ -256,8 +256,9 @@ const SEED = process.env.SEED_DESIGN_LAW === '1'
  *  listing cannot slip through a quiet seed. WAIVERS are exempt: they
  *  are rulings (inline
  *  `design-law-ok` markers), not migration debt — their exactness is
- *  asserted per-law above (the anchored-overlay ruling, DESIGN §8.9,
- *  is the one standing waiver: S6b's L4). */
+ *  asserted per-law above. NO waiver stands: the filter card's local
+ *  outside-tap close (S6b's L4, DESIGN §8.9) retired with its routing
+ *  onto the popover engine (fix-run-view-filter-card-clipped). */
 describe('the S7 closeout — the ratchets are empty and stay empty', () => {
   for (const slice of KNOWN_SLICES) {
     it(`${slice}: every known list is empty`, () => {
@@ -269,14 +270,14 @@ describe('the S7 closeout — the ratchets are empty and stay empty', () => {
     })
   }
 
-  it('the standing waivers are exactly the recorded rulings (S6b L4: the anchored overlay)', () => {
+  it('no waiver stands: the recorded list is empty', () => {
     const allWaivers: string[] = []
     for (const slice of KNOWN_SLICES) {
       for (const [law, n] of Object.entries(known.get(slice)?.waivers ?? {})) {
         if (typeof n === 'number' && n > 0) allWaivers.push(`${slice} ${law}=${n}`)
       }
     }
-    expect(allWaivers).toEqual(['S6b L4=1'])
+    expect(allWaivers).toEqual([])
   })
 })
 

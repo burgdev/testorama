@@ -18,7 +18,7 @@ byte plus this change's text (design, THE CUT).
 
 ## 1. The before, on the tip
 
-- [ ] 1.1 The journey's cells, written first and run on the tip (design
+- [x] 1.1 The journey's cells, written first and run on the tip (design
       5, pin 1: a file of the implementer's choosing under
       `web/tests/journey/`, never `ds-runs-narrow.e2e.ts`): the run
       view's Tests tab at 1440 by 900 (fine) and 820 by 1100 (touch),
@@ -28,13 +28,13 @@ byte plus this change's text (design, THE CUT).
       points right of 586 resolve to the page behind and the tap lands
       off the row; GREEN at 820 by the narrow tier's geometry (the pane
       spans the viewport there), the numbers recorded; never a skip.
-- [ ] 1.2 The unit cells, written first and run on the tip
+- [x] 1.2 The unit cells, written first and run on the tip
       (`torFilter.spec.ts`, the document read). ORACLE: RED: the panel
       is the root's absolute child, no `[data-tor-layer]` container
       holds it and no layer is in the stack; the close unmounts the
       content at once; a token clicked with focus in the picker's
       search swaps the panel with no retake to observe.
-- [ ] 1.3 The BEFORE pairs on the demo seed (the lane's own server,
+- [x] 1.3 The BEFORE pairs on the demo seed (the lane's own server,
       localStorage cleared, the theme asserted before each shot): the
       card open on the run view's Tests tab at 1440 in both themes, the
       review's measure repeated. ORACLE: 207 to 713 against 220 to 586,
@@ -42,7 +42,7 @@ byte plus this change's text (design, THE CUT).
 
 ## 2. Z1: the component (`web/src/components/filter/TorFilter.vue`)
 
-- [ ] 2.1 THE MOUNT: one `TorPopover` (`trigger="manual"`, `kind` the
+- [x] 2.1 THE MOUNT: one `TorPopover` (`trigger="manual"`, `kind` the
       engine's `dialog`, `placement="bottom-start"`, the `label` by
       `popKind`, no `width`, no `shift-into-view`) around the four
       panels' markup, under a writable open state that replaces the
@@ -50,37 +50,37 @@ byte plus this change's text (design, THE CUT).
       engine and keeps its in-flow panels. ORACLE: the unit cell of 3.1
       green; the standing cell "the DIALOG picker is contained" green
       and unedited.
-- [ ] 2.2 THE ANCHOR: the trigger slot wraps the root
+- [x] 2.2 THE ANCHOR: the trigger slot wraps the root
       (`[data-testid="tor-filter"]`) and binds the slot's `ref` alone
       (one function ref that also keeps `rootEl`); the root carries no
       `aria-haspopup`, `aria-expanded` or `aria-controls`; the openers'
       own attributes untouched; `v-bind="$attrs"` kept. ORACLE: the diff
       adds no attribute on the root but the ref; the cell of 3.1 reads
       the root as the engine's trigger.
-- [ ] 2.3 THE CLOSE PATHS: every close (the component's own and the
+- [x] 2.3 THE CLOSE PATHS: every close (the component's own and the
       engine's: outside, Escape, focus out, Back, route) runs through
       the engine; `popKind`, `condWork` and `namedCard` clear on the
       engine's `update:open` false (after the fade), never at its
       start; the §3.4 focus return (the input when the close left focus
       on the body) runs from that handler. ORACLE: the cells of 3.2
       green.
-- [ ] 2.4 THE SWITCH PATH: a panel opened while another is open, or
+- [x] 2.4 THE SWITCH PATH: a panel opened while another is open, or
       during its exit, re-asserts the open across a tick (the engine's
       retake; the pointer's focus move to the bar is no leave, so the
       false's own exit is the one retaken, an exit already started the
       same) and swaps the content under the one card. ORACLE: the
       cells of 3.3 green.
-- [ ] 2.5 THE LANDINGS: opening the picker lands focus on its search,
+- [x] 2.5 THE LANDINGS: opening the picker lands focus on its search,
       the named card on its root, the save form on its name field, each
       after the engine's own K2, and a switch's landing after the
       retake's K2 too. ORACLE: the cells of 3.4 and 3.3 green.
-- [ ] 2.6 THE LISTENER AND THE MARKER: `onDocPointerdown`, its
+- [x] 2.6 THE LISTENER AND THE MARKER: `onDocPointerdown`, its
       `onMounted` registration and removal, and the `design-law-ok L4`
       comment leave; the S6b block comment is rewritten to the routing
       (the stack's Esc/Back/route close through the engine; the engine's
       one outside listener). ORACLE: no `document.addEventListener` of a
       pointer or click kind remains in the file; `dev lint` green.
-- [ ] 2.7 THE CARD's SURFACE: the content wrapper keeps
+- [x] 2.7 THE CARD's SURFACE: the content wrapper keeps
       `filter-popover` and its own width, layout and gap rules; the
       panel's padding, border, radius, background and shadow are the
       engine's `.tor-pop` (the wrapper's absolute placement, its
@@ -89,7 +89,7 @@ byte plus this change's text (design, THE CUT).
       comment names the two ruled moves (the flush placement, the
       overlay shadow: design 2). ORACLE: no raw value enters; the token
       lint green; the BEFORE/AFTER pairs of 6.6.
-- [ ] 2.8 THE BAR's GUARD (design 3, the round-1 ruling): a `focusout`
+- [x] 2.8 THE BAR's GUARD (design 3, the round-1 ruling): a `focusout`
       whose destination lies inside the root is stopped before it reaches
       the engine's listeners (a capture-phase listener on the card's
       layer container on the card's side, the engine's panel itself
@@ -105,7 +105,7 @@ byte plus this change's text (design, THE CUT).
 
 ## 3. Z2: the unit cells (`web/tests/torFilter.spec.ts`, `web/tests/torFilterBlocks.spec.ts`)
 
-- [ ] 3.1 The card in its layer (design 5, pin 2), the panel read
+- [x] 3.1 The card in its layer (design 5, pin 2), the panel read
       through the document: per panel the `dialog` role and its name,
       the `[data-tor-layer]` body child holding it, no descent from the
       root, one layer in the stack; the root the trigger element with
@@ -114,7 +114,7 @@ byte plus this change's text (design, THE CUT).
       standing reads of the panel in both files move to the document
       query, their assertions unchanged in substance. ORACLE: green on
       the fix; the standing cells whole.
-- [ ] 3.2 The close paths (pin 3): outside pointerdown, Escape, a focus
+- [x] 3.2 The close paths (pin 3): outside pointerdown, Escape, a focus
       move out, a route change and the component's own request each
       read at once and after the fade: the layer in the stack through
       the fade, the content in place, gone after; focus on the input
@@ -125,7 +125,7 @@ byte plus this change's text (design, THE CUT).
       moves focus into the card, and the last bar control's Tab keydown
       moves focus into the card, as today (the cell reads focus, never
       a walk).
-- [ ] 3.3 The switch (pin 4): the picker to the value step from a token
+- [x] 3.3 The switch (pin 4): the picker to the value step from a token
       with focus in the search (the move to the bar no leave; the
       re-assertion's exit retaken), alike a token clicked inside an
       Escape close's fade (an exit already started), the value step to
@@ -133,9 +133,9 @@ byte plus this change's text (design, THE CUT).
       content at once, after the fade's span and after the enter motion,
       one layer throughout, the overlay open, and focus holding the new
       panel's landing (the picker's search, the save form's name field).
-- [ ] 3.4 The landings (pin 5): the search, the card's root, the name
+- [x] 3.4 The landings (pin 5): the search, the card's root, the name
       field each hold focus after its open.
-- [ ] 3.5 The mutants (A9), each applied, run, restored, the checksum
+- [x] 3.5 The mutants (A9), each applied, run, restored, the checksum
       logged: the routing dropped (3.1 red); the content dropped at the
       close's start (3.2 red); the bar's guard dropped or stretched to
       the last control (3.2 red); the card's guard bound on the content
@@ -144,13 +144,13 @@ byte plus this change's text (design, THE CUT).
       landing left to the content's
       mount after a switch (3.3 red); a landing registered before K2
       (3.4 red); the wrapper's `onBarKeydown` binding dropped (3.6 red).
-- [ ] 3.6 The expand shortcut from inside the card (design 5, pin 8):
+- [x] 3.6 The expand shortcut from inside the card (design 5, pin 8):
       Ctrl+Shift+F with focus in the card opens the expand dialog, the
       card closing with it, as today.
 
 ## 4. Z3: the journey (`web/tests/journey/`, a new file)
 
-- [ ] 4.1 The cells (design 5, pin 1; the cells of 1.1 on the fix): the
+- [x] 4.1 The cells (design 5, pin 1; the cells of 1.1 on the fix): the
       card's box inside the viewport on every side, no descendant of
       the tab pane, inside a layer container, the sweeps at the four
       corners and the four edge midpoints resolving inside the card,
@@ -158,27 +158,27 @@ byte plus this change's text (design, THE CUT).
       value step, the pane's scroll unmoved; 1440 by 900 fine and 820
       by 1100 touch, both themes, `data-theme` asserted before each
       read. ORACLE: green on the fix; the log carries the boxes.
-- [ ] 4.2 The mutant (A9): the routing dropped (the panels in-root
+- [x] 4.2 The mutant (A9): the routing dropped (the panels in-root
       again) applied, run at 1440, restored, the checksum logged.
       ORACLE: RED at 1440 as 1.1 reads; 820 green.
-- [ ] 4.3 The standing legs green and unedited: `ds-runs-narrow.e2e.ts`
+- [x] 4.3 The standing legs green and unedited: `ds-runs-narrow.e2e.ts`
       whole (its P4 cells read the card through the page),
       `ds-runs-filter.e2e.ts` and `report.e2e.ts` untouched. The battery
       is the master's quiet-window job.
 
 ## 5. Z4 and Z5: the waiver's records and the docs
 
-- [ ] 5.1 `web/tests/designLaw/known/S6b.json`: the `L4` waiver entry
+- [x] 5.1 `web/tests/designLaw/known/S6b.json`: the `L4` waiver entry
       leaves (the file stays, its lists empty). ORACLE: the closeout
       block's waiver cell reads `[]`.
-- [ ] 5.2 `web/tests/designSystemLaw.spec.ts`: the closeout cell's
+- [x] 5.2 `web/tests/designSystemLaw.spec.ts`: the closeout cell's
       expected list empties, its title and the comment block above it
       lose "the one standing waiver" (design 5, pin 6). ORACLE: the
       cell green; with the component's listener put back the L4 ratchet
       fails naming `TorFilter.vue`; with the record put back the
       closeout cell fails (the two mutants applied, run, restored, the
       checksum logged).
-- [ ] 5.3 `web/STYLEGUIDE.md`: the sentence naming S6b's L4 as the one
+- [x] 5.3 `web/STYLEGUIDE.md`: the sentence naming S6b's L4 as the one
       standing waiver reads the retirement (no waiver stands; the
       filter card rides the engine). `web/styleguide/TorPopover.md`: one
       Do line for a composite trigger that is no control (the slot's
@@ -188,24 +188,24 @@ byte plus this change's text (design, THE CUT).
 
 ## 6. The lane's gates
 
-- [ ] 6.1 The unit slice by file, by hand (`cd web && pnpm run test
+- [x] 6.1 The unit slice by file, by hand (`cd web && pnpm run test
       <spec files> --maxWorkers=2`): `tests/torFilter.spec.ts`,
       `tests/torFilterBlocks.spec.ts`, `tests/torFilterHeights.spec.ts`,
       `tests/ui/torFilterBar.spec.ts`, `tests/runsFilterBar.spec.ts`,
       `tests/ui/TorPopover.spec.ts`, `tests/designSystemLaw.spec.ts`,
       `tests/torGroupByPicker.spec.ts` green whole.
 - [ ] 6.2 `dev build` and `dev check` (the lane gate) green.
-- [ ] 6.3 `openspec validate fix-run-view-filter-card-clipped --strict`
+- [x] 6.3 `openspec validate fix-run-view-filter-card-clipped --strict`
       green.
-- [ ] 6.4 `bash scripts/check-vocabulary.sh` green over the tree, the
+- [x] 6.4 `bash scripts/check-vocabulary.sh` green over the tree, the
       change's own files included.
-- [ ] 6.5 `./devtool typos` green.
-- [ ] 6.6 The AFTER pairs (design 5, pin 7): the cells of 1.3 shot
+- [x] 6.5 `./devtool typos` green.
+- [x] 6.6 The AFTER pairs (design 5, pin 7): the cells of 1.3 shot
       again. ORACLE: the card's box whole (207 to 713 inside the
       viewport), every edge point resolving to the card, the tap on the
       row, the card flush under the root's box with the overlay shadow,
       in both themes.
-- [ ] 6.7 `dev lint`, once, at the end.
+- [x] 6.7 `dev lint`, once, at the end.
 
 ## 7. Reviews and landing (the master)
 

@@ -14,13 +14,16 @@
  *   motion   reduced-motion suppresses the re-slot animation (source)
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import TorFilter from '@/components/filter/TorFilter.vue'
+
+/** the card rides the popover engine: its panels live in a layer container on the body, read through the document */
+const doc = () => new DOMWrapper(document.body)
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -248,7 +251,7 @@ describe('editing inside brackets (identical semantics to plain tokens)', () => 
     const w = await mountFilter('(os==linux,os==mac);env==dev', { layout: 'block' })
     await w.get('[data-tok="0:0/0:0"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="filter-popover"]').exists()).toBe(true)
+    expect(doc().find('[data-testid="filter-popover"]').exists()).toBe(true)
     w.unmount()
   })
 })

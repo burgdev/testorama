@@ -15,15 +15,16 @@ longer violates fails, and inline waivers
 (`design-law-ok L<n>: reason`) are counted exactly per owning slice in
 `web/tests/designLaw/known/<slice>.json`. Since S7 the migration is DONE:
 every known list is empty and pinned empty by the gate's closeout block —
-a new violation fails with no list to land on, and the one standing waiver
-is a recorded ruling (S6b's L4, the anchored overlay). The audit's second
-cluster (fix-audit-cluster-2) added L21–L23 (the muted-on-fill law, the
-text-opacity ban, the var() hex-fallback ban); the debt they landed with
-is CLOSED too (fix-web-followups): every L21/L22 list is empty, with no
-allowance and no new waiver. See the gate's closeout block and the
-[audit chapter](styleguide/audit.md) for the laws, the two grammar lines
-(L21's same-element state rule, L22's letterless glyph), the waiver
-licence and the standing suite's tiers. The
+a new violation fails with no list to land on, and no waiver stands (S6b's
+L4 retired with the filter card's routing through the popover engine,
+whose one outside listener closes the card now). The
+audit's second cluster (fix-audit-cluster-2) added L21–L23 (the
+muted-on-fill law, the text-opacity ban, the var() hex-fallback ban);
+the debt they landed with is CLOSED too (fix-web-followups): every
+L21/L22 list is empty, with no allowance and no new waiver. See the
+gate's closeout block and the [audit chapter](styleguide/audit.md) for
+the laws, the two grammar lines (L21's same-element state rule, L22's
+letterless glyph), the waiver licence and the standing suite's tiers. The
 anatomy's laws (add-ui-page-anatomy, L26 to L36) run BESIDE that loop,
 never in it: scoped to the migrated views (`designLaw/migratedViews.ts`,
 a list that only grows), over each migrated view's reach (its own file

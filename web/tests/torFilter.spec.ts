@@ -14,16 +14,21 @@
  * - the expand dialog edits a DRAFT (nothing emits until Apply).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
+import { closeTransient, openLayers, popLayer } from '@/components/ui/layers'
 import { filterContains, pickerGroups, joinConnector, filterKeySet, type FieldRegistries } from '@/lib/filterContexts'
 import { highlightRsql } from '@/lib/rsql'
 import type { SavedFilter } from '@/api/types'
+
+/** the card rides the popover engine: its panels live in a layer container on the body, read through the document */
+const doc = () => new DOMWrapper(document.body)
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -78,14 +83,14 @@ async function mountFilter(filter = '', props: Record<string, unknown> = {}) {
 async function openPicker(w: Awaited<ReturnType<typeof mountFilter>>) {
   await w.get('[data-testid="filter-add"]').trigger('click')
   await flushPromises()
-  return w.get('[data-testid="filter-picker"]')
+  return doc().get('[data-testid="filter-picker"]')
 }
 
 /** pick a field through the nav + click (the keyboard path is separate) */
 async function pickField(w: Awaited<ReturnType<typeof mountFilter>>, nav: string, fieldKey: string) {
   await openPicker(w)
-  await w.get(`[data-testid="filter-picker-nav-${nav}"]`).trigger('click')
-  await w.get(`[data-testid="filter-picker-field-${fieldKey}"]`).trigger('click')
+  await doc().get(`[data-testid="filter-picker-nav-${nav}"]`).trigger('click')
+  await doc().get(`[data-testid="filter-picker-field-${fieldKey}"]`).trigger('click')
   await flushPromises()
 }
 
@@ -143,10 +148,10 @@ describe('TorFilter chip flows', () => {
     const w = await mountFilter()
     await pickField(w, 'status', 'verdict')
     // the value step: check failed, then commit
-    const rows = w.findAll('.vstep-check').filter((r) => r.text().includes('failed'))
+    const rows = doc().findAll('.vstep-check').filter((r) => r.text().includes('failed'))
     expect(rows.length).toBe(1)
     await rows[0]!.find('input').setValue(true)
-    await w.get('[data-testid="filter-value-commit"]').trigger('click')
+    await doc().get('[data-testid="filter-value-commit"]').trigger('click')
     const emitted = w.emitted('update:filter')
     expect(emitted).toBeTruthy()
     expect(emitted!.at(-1)).toEqual(['verdict==failed'])
@@ -155,17 +160,17 @@ describe('TorFilter chip flows', () => {
   it('multi-select promotes the operator to =in=', async () => {
     const w = await mountFilter()
     await pickField(w, 'status', 'verdict')
-    await w.findAll('.vstep-check').find((r) => r.text().includes('failed'))!.find('input').setValue(true)
-    await w.findAll('.vstep-check').find((r) => r.text().includes('broken'))!.find('input').setValue(true)
-    await w.get('[data-testid="filter-value-commit"]').trigger('click')
+    await doc().findAll('.vstep-check').find((r) => r.text().includes('failed'))!.find('input').setValue(true)
+    await doc().findAll('.vstep-check').find((r) => r.text().includes('broken'))!.find('input').setValue(true)
+    await doc().get('[data-testid="filter-value-commit"]').trigger('click')
     expect(w.emitted('update:filter')!.at(-1)).toEqual(['verdict=in=(failed,broken)'])
   })
 
   it('No value emits the empty predicate', async () => {
     const w = await mountFilter()
     await pickField(w, 'status', 'verdict')
-    await w.get('[data-testid="filter-no-value"]').setValue(true)
-    await w.get('[data-testid="filter-value-commit"]').trigger('click')
+    await doc().get('[data-testid="filter-no-value"]').setValue(true)
+    await doc().get('[data-testid="filter-value-commit"]').trigger('click')
     expect(w.emitted('update:filter')!.at(-1)).toEqual(["verdict==''"])
   })
 
@@ -199,7 +204,7 @@ describe('named tokens (§3)', () => {
   it('applying a saved filter adds the parenthesized group + the annotation', async () => {
     const w = await mountFilter('verdict==failed')
     await openPicker(w)
-    const savedRow = w.findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
+    const savedRow = doc().findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
     expect(savedRow).toBeTruthy()
     await savedRow!.trigger('click')
     // a single-predicate template lands as a bare chip (the parse
@@ -237,8 +242,8 @@ describe('named tokens (§3)', () => {
     const w = await mountFilter('os==linux')
     await w.get('[data-testid="filter-save"]').trigger('click')
     await flushPromises()
-    await w.get('[data-testid="filter-save-name"]').setValue('My linux')
-    await w.get('[data-testid="filter-save-commit"]').trigger('click')
+    await doc().get('[data-testid="filter-save-name"]').setValue('My linux')
+    await doc().get('[data-testid="filter-save-commit"]').trigger('click')
     await flushPromises()
     const post = apiMock.mock.calls.find((c) => c[1]?.method === 'POST' && String(c[0]).endsWith('/filters'))
     expect(post).toBeTruthy()
@@ -448,7 +453,7 @@ describe('fix-filter-round-2 laws', () => {
     // beside an active filter: the (expr) group joins, never replaces
     const w = await mountFilter('verdict==failed')
     await openPicker(w)
-    const savedRow = w.findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
+    const savedRow = doc().findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
     await savedRow!.trigger('click')
     // a single-predicate template lands as a bare chip (the parse
     // no-op law drops its redundant parens); the annotation still rides
@@ -458,7 +463,7 @@ describe('fix-filter-round-2 laws', () => {
     // owner's duplication bug (image 3) cannot recur
     const w2 = await mountFilter('verdict==failed;os==linux')
     await openPicker(w2)
-    const savedRow2 = w2.findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
+    const savedRow2 = doc().findAll('[data-testid="filter-picker-saved"] .tfp-row').find((r) => r.text().includes('Linux'))
     await savedRow2!.trigger('click')
     expect(w2.emitted('update:filter')).toBeUndefined()
     expect(w2.emitted('update:saved')!.at(-1)).toEqual(['sf-1'])
@@ -509,8 +514,10 @@ describe('fix-filter-round-2 laws', () => {
     await token.trigger('click')
     await flushPromises()
     expect(bar.classes()).toContain('editing')
-    expect(w.find('[data-testid="filter-popover"]').exists()).toBe(true)
-    // blur OUTSIDE (no popover, no pointer): collapses after the guard
+    expect(doc().find('[data-testid="filter-popover"]').exists()).toBe(true)
+    // blur OUTSIDE (no popover, no pointer): collapses after the guard. The engine moved focus onto
+    // its panel on the open: the blur takes it out of the bar's reach first, as a tap elsewhere would
+    ;(document.activeElement as HTMLElement | null)?.blur()
     await input.trigger('keydown', { key: 'Escape' }) // closes the popover
     await flushPromises()
     await new Promise((r) => setTimeout(r, 480))
@@ -616,7 +623,274 @@ describe('the filter picker listbox shape (fix-group-by-picker-body-inset P3)', 
     await flushPromises()
     await search.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(w.find('[data-testid="filter-picker-search"]').exists(), 'the field list gave way to the value step').toBe(false)
-    expect(w.find('[data-testid="filter-value-commit"]').exists()).toBe(true)
+    expect(doc().find('[data-testid="filter-picker-search"]').exists(), 'the field list gave way to the value step').toBe(false)
+    expect(doc().find('[data-testid="filter-value-commit"]').exists()).toBe(true)
+  })
+})
+
+// [fix-run-view-filter-card-clipped] THE CARD RIDES THE POPOVER ENGINE: the panel is the engine's `.tor-pop` in a
+// layer container on the body (it escapes a scroll container's clip), the root is its trigger and no control, the
+// bar's focus is guarded in the component's zone, the exit fades with its content in place, a panel takes another's
+// place under the one card, and the landings outlive the engine's own focus move. jsdom lays nothing out: every
+// cell reads the DOM, the engine's state and focus, never a box or a Tab walk.
+describe('the filter card on the popover engine (fix-run-view-filter-card-clipped)', () => {
+  const mounted: Awaited<ReturnType<typeof mountFilter>>[] = []
+  async function mountCard(filter = '', props: Record<string, unknown> = {}) {
+    const w = await mountFilter(filter, props)
+    mounted.push(w)
+    return w
+  }
+  // earlier cells of the file leave their layers in the module's stack: every count here starts from none
+  const layerCount = () => openLayers().length
+  beforeEach(() => {
+    for (const l of [...openLayers()]) popLayer(l)
+  })
+  afterEach(() => {
+    while (mounted.length) mounted.pop()!.unmount()
+  })
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+  /** past the exit fade (120 ms) and the landings' task */
+  async function settle(ms = 220) {
+    await flushPromises()
+    await sleep(ms)
+    await flushPromises()
+  }
+  const pop = () => document.querySelector<HTMLElement>('[data-testid="filter-popover"]')
+  const panelOf = (el: Element | null) => el?.closest<HTMLElement>('.tor-pop') ?? null
+  const layerOfEl = (el: Element | null) => el?.closest<HTMLElement>('[data-tor-layer]') ?? null
+  const active = () => document.activeElement as HTMLElement | null
+  const searchEl = () => document.querySelector<HTMLElement>('[data-testid="filter-picker-search"]')!
+  const esc = (from: Element) => from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  const focusout = (from: Element, to: Element | null) => from.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }))
+  const barRow = (w: Awaited<ReturnType<typeof mountFilter>>) => w.get('.torf-linerow').element as HTMLElement
+  const barTabbables = (w: Awaited<ReturnType<typeof mountFilter>>) =>
+    Array.from(barRow(w).querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')).filter(
+      (el) => el.getAttribute('tabindex') !== '-1' && !el.matches(':disabled') && !el.closest('[inert], [hidden]'),
+    )
+  async function openKind(w: Awaited<ReturnType<typeof mountFilter>>, kind: 'picker' | 'cond' | 'save' | 'named') {
+    if (kind === 'picker') await w.get('[data-testid="filter-add"]').trigger('click')
+    else if (kind === 'cond') await w.findAll('.tok.field')[0]!.trigger('click')
+    else if (kind === 'save') await w.get('[data-testid="filter-save"]').trigger('click')
+    else await w.get('[data-testid="filter-named-token"]').trigger('click')
+    await settle(60)
+  }
+  const mountFor = (kind: 'picker' | 'cond' | 'save' | 'named') =>
+    kind === 'named' ? mountCard('(os==linux)', { saved: 'sf-1' }) : mountCard('verdict==failed')
+
+  // pin 2
+  const NAMES = { picker: 'Add filter condition', cond: 'Edit condition verdict ==', save: 'Save this query', named: 'Linux' } as const
+  for (const kind of ['picker', 'cond', 'save', 'named'] as const) {
+    it(`the ${kind} panel is a named dialog in a layer container on the body, no descendant of the root, one layer in the stack`, async () => {
+      const w = await mountFor(kind)
+      await openKind(w, kind)
+      const content = kind === 'save' ? document.querySelector<HTMLElement>('[data-testid="filter-save-popover"]') : kind === 'named' ? document.querySelector<HTMLElement>('[data-testid="filter-named-card"]') : pop()
+      expect(content, 'the content is in the document').toBeTruthy()
+      const panel = panelOf(content)
+      expect(panel, 'the engine panel holds the content').toBeTruthy()
+      expect(panel!.getAttribute('role')).toBe('dialog')
+      expect(panel!.getAttribute('aria-label')).toBe(NAMES[kind])
+      const layer = layerOfEl(content)
+      expect(layer, 'a layer container holds it').toBeTruthy()
+      expect(document.body.contains(layer!)).toBe(true)
+      expect(w.element.contains(content), 'no descendant of the root').toBe(false)
+      expect(layerCount(), 'one layer in the stack').toBe(1)
+      // the root is the engine's trigger element and no control: no state attribute lands on it
+      const root = w.get('[data-testid="tor-filter"]').element
+      for (const attr of ['aria-haspopup', 'aria-expanded', 'aria-controls']) expect(root.hasAttribute(attr), `the root carries no ${attr}`).toBe(false)
+      const engine = w.findComponent(TorPopover)
+      expect(engine.exists()).toBe(true)
+      expect(engine.props('shiftIntoView')).toBe(false)
+      expect(engine.props('trigger')).toBe('manual')
+      expect(engine.props('kind')).toBe('dialog')
+    })
+  }
+
+  it('the INLINE variant: the panel in flow under the root, no engine, no layer', async () => {
+    const w = await mountCard('verdict==failed', { pickersInline: true })
+    await w.get('[data-testid="filter-add"]').trigger('click')
+    await settle(60)
+    const content = pop()
+    expect(content).toBeTruthy()
+    expect(content!.classList.contains('inline')).toBe(true)
+    expect(w.element.contains(content), 'in flow inside the root').toBe(true)
+    expect(panelOf(content)).toBeNull()
+    expect(layerOfEl(content)).toBeNull()
+    expect(w.findComponent(TorPopover).exists()).toBe(false)
+    expect(layerCount()).toBe(0)
+  })
+
+  // C1 (the code review's fix round): task 2.7 moved the wrapper's surface off the base `.torf-pop` rule onto
+  // `.torf-pop.inline`, so in this variant EVERY panel must wear `inline`, the save form and the named card
+  // included (both are reachable in the expand dialog's nested bar); with either binding dropped that panel
+  // renders bare in the dialog's body. jsdom lays nothing out: the class is the read.
+  it('the INLINE variant: the save form and the named card wear the inline surface too, in flow under the root', async () => {
+    const w = await mountCard('verdict==failed', { pickersInline: true, layout: 'block', embedded: true })
+    await w.get('[data-testid="filter-save"]').trigger('click')
+    await settle(60)
+    const form = document.querySelector<HTMLElement>('[data-testid="filter-save-popover"]')
+    expect(form, 'the save form is up').toBeTruthy()
+    expect(form!.classList.contains('save'), 'the save form keeps its own class').toBe(true)
+    expect.soft(form!.classList.contains('inline'), 'the save form wears the inline surface').toBe(true)
+    expect(w.element.contains(form!), 'the save form in flow inside the root').toBe(true)
+    expect(layerOfEl(form!), 'no layer holds the save form').toBeNull()
+    const w2 = await mountCard('(os==linux)', { pickersInline: true, layout: 'block', embedded: true, saved: 'sf-1' })
+    await w2.get('[data-testid="filter-named-token"]').trigger('click')
+    await settle(60)
+    const card = document.querySelector<HTMLElement>('[data-testid="filter-named-card"]')
+    expect(card, 'the named card is up').toBeTruthy()
+    expect(card!.classList.contains('named'), 'the named card keeps its own class').toBe(true)
+    expect.soft(card!.classList.contains('inline'), 'the named card wears the inline surface').toBe(true)
+    expect(w2.element.contains(card!), 'the named card in flow inside the root').toBe(true)
+    expect(layerOfEl(card!), 'no layer holds the named card').toBeNull()
+    expect(w.findComponent(TorPopover).exists() || w2.findComponent(TorPopover).exists(), 'no engine in the inline variant').toBe(false)
+  })
+
+  // pin 3: every close path leaves the layer through the fade with the content in place, then gone; focus on the input
+  const CLOSES: [string, (w: Awaited<ReturnType<typeof mountFilter>>) => Promise<void> | void][] = [
+    ['an outside pointerdown', () => void document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))],
+    ['Escape in the card', () => void esc(searchEl())],
+    ['a focus move out', () => void focusout(searchEl(), document.body.appendChild(Object.assign(document.createElement('button'), { id: 'elsewhere' })))],
+    ['a confirmed route change', () => void closeTransient()],
+  ]
+  for (const [name, close] of CLOSES) {
+    it(`${name}: the layer stays through the fade with the content in place, gone after`, async () => {
+      const w = await mountCard('verdict==failed')
+      await openKind(w, 'picker')
+      expect(layerCount()).toBe(1)
+      await close(w)
+      await flushPromises()
+      expect(layerCount(), 'the layer is in the stack through the fade').toBe(1)
+      expect(pop(), 'the content stays in place through the fade').toBeTruthy()
+      expect(pop()!.querySelector('[data-testid="filter-picker"]'), 'the picker is whole, not emptied').toBeTruthy()
+      expect(panelOf(pop())!.classList.contains('tor-pop-closing')).toBe(true)
+      await settle(200)
+      expect(layerCount()).toBe(0)
+      expect(pop()).toBeNull()
+    })
+  }
+
+  it('the component\'s own close (the save toggle) fades with its content, then focus returns to the input where it was orphaned', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'save')
+    expect(active()!.getAttribute('data-testid')).toBe('filter-save-name')
+    await w.get('[data-testid="filter-save"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="filter-save-popover"]'), 'the form stays through the fade').toBeTruthy()
+    await settle(220)
+    expect(document.querySelector('[data-testid="filter-save-popover"]')).toBeNull()
+  })
+
+  it('Escape from the card: focus back on the input and the overlay stays open', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'picker')
+    esc(searchEl())
+    await settle(260)
+    expect(pop()).toBeNull()
+    expect(active(), 'focus is on the input').toBe(w.get('[data-testid="filter-input"]').element)
+    expect(w.get('[data-testid="tor-filter-bar"]').classes()).toContain('editing')
+  })
+
+  it('the bar\'s focus guard: a focus move from the card to the bar keeps the card open (from a content control and from the engine panel itself)', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'picker')
+    const input = w.get('[data-testid="filter-input"]').element
+    focusout(searchEl(), input)
+    await settle(200)
+    expect(pop(), 'a move from a content control to the input keeps it open').toBeTruthy()
+    expect(layerCount()).toBe(1)
+    focusout(panelOf(pop())!, input)
+    await settle(200)
+    expect(pop(), 'a move from the engine panel itself to the input keeps it open').toBeTruthy()
+    // a move between two bar controls (the input, then the + action) is no leave either
+    focusout(input, w.get('[data-testid="filter-add"]').element)
+    await settle(200)
+    expect(pop(), 'a move between two bar controls keeps it open').toBeTruthy()
+  })
+
+  it('a Tab on a bar control walks the bar; the last control\'s Tab enters the card, as today', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'picker')
+    const list = barTabbables(w)
+    expect(list.length).toBeGreaterThan(2)
+    for (const ctl of list.slice(0, -1)) {
+      ctl.focus()
+      const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+      ctl.dispatchEvent(ev)
+      expect(ev.defaultPrevented, `a Tab on ${ctl.getAttribute('data-testid') ?? ctl.tagName} is left to the browser's walk`).toBe(false)
+      expect(panelOf(pop())!.contains(active()), 'focus never entered the card').toBe(false)
+    }
+    const last = list.at(-1)!
+    last.focus()
+    const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    last.dispatchEvent(ev)
+    expect(ev.defaultPrevented, 'the last control\'s Tab is the engine\'s K5').toBe(true)
+    expect(panelOf(pop())!.contains(active()), 'focus entered the card').toBe(true)
+  })
+
+  // pin 4: the switch, one layer throughout, the new panel's landing held
+  it('picker to the value step from a token with focus in the search: the card stays open with the new content', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'picker')
+    expect(active()).toBe(searchEl())
+    await w.findAll('.tok.field')[0]!.trigger('click')
+    await flushPromises()
+    expect(layerCount()).toBe(1)
+    await settle(300)
+    expect(pop(), 'the card is open after the fade\'s span').toBeTruthy()
+    expect(pop()!.querySelector('[data-testid="filter-value-step"]')).toBeTruthy()
+    expect(pop()!.querySelector('[data-testid="filter-picker"]')).toBeNull()
+    expect(layerCount()).toBe(1)
+    expect(w.get('[data-testid="tor-filter-bar"]').classes()).toContain('editing')
+  })
+
+  it('a token clicked inside an Escape close\'s fade retakes the exit: the card stays with the new content', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'picker')
+    esc(searchEl())
+    await w.findAll('.tok.field')[0]!.trigger('click')
+    await flushPromises()
+    await settle(320)
+    expect(pop(), 'the card stays open').toBeTruthy()
+    expect(pop()!.querySelector('[data-testid="filter-value-step"]')).toBeTruthy()
+    expect(layerCount()).toBe(1)
+  })
+
+  it('the value step to the picker and to the save form: one layer, the new panel\'s landing holds', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'cond')
+    expect(pop()!.querySelector('[data-testid="filter-value-step"]')).toBeTruthy()
+    await w.get('[data-testid="filter-add"]').trigger('click')
+    await settle(320)
+    expect(pop()!.querySelector('[data-testid="filter-picker"]'), 'the picker is up').toBeTruthy()
+    expect(layerCount()).toBe(1)
+    expect(active(), 'focus holds the picker\'s search').toBe(searchEl())
+    await w.get('[data-testid="filter-save"]').trigger('click')
+    await settle(320)
+    expect(document.querySelector('[data-testid="filter-save-popover"]'), 'the save form is up').toBeTruthy()
+    expect(layerCount()).toBe(1)
+    expect(active()!.getAttribute('data-testid'), 'focus holds the name field').toBe('filter-save-name')
+  })
+
+  // pin 5: the landings
+  it('opening lands focus on the picker\'s search, the named card\'s root and the save form\'s name field', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'picker')
+    expect(active()).toBe(searchEl())
+    const w2 = await mountCard('verdict==failed')
+    await openKind(w2, 'save')
+    expect(active()!.getAttribute('data-testid')).toBe('filter-save-name')
+    const w3 = await mountCard('(os==linux)', { saved: 'sf-1' })
+    await openKind(w3, 'named')
+    expect(active()).toBe(document.querySelector('[data-testid="filter-named-card"]'))
+  })
+
+  // pin 8: the expand shortcut from inside the card
+  it('Ctrl+Shift+F with focus in the card opens the expand dialog and the card closes with it', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'picker')
+    searchEl().dispatchEvent(new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))
+    await settle(260)
+    expect(document.querySelector('[data-testid="filter-dialog"]'), 'the expand dialog opens').toBeTruthy()
+    expect(pop(), 'the card closed with it').toBeNull()
   })
 })
