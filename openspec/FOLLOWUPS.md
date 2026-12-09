@@ -22335,3 +22335,18 @@ the dialog kind, the milestone options' listbox named and its items
 presentational, the law's sentence and its doc row, the pins and their
 mutants. RUNNING (four: two specs, opus round 2, the sonnet
 implementation). IN FLIGHT (three: one in implementation).
+
+## The listbox hosts' spec: round 2 APPROVED-WITH-FOLDS (opus), the fold landed (cef7bf80) (13:10)
+
+SPEC REVIEW round 2 (opus;
+`spec-review-fix-listbox-hosts-kind.round2-opus.md`): APPROVED-WITH-FOLDS
+on the master's named item, ONE fold (B1), no third round: the PROPOSAL's
+pins bullet replaced by the reviewer's exact text (the attach picker's
+listbox read after its search answers: at open it reads zero; the scan at
+every impact level gated at zero violations apart from the two rules born
+red on the tip; the three structural rules named in the log); the
+reviewer's own grep checks: "gated on" 0, "apart from" one; valid strict;
+the vocabulary 0. LANDED: cef7bf80. The reviewer archived. THE SPEC of
+fix-listbox-hosts-kind STANDS APPROVED in two rounds at opus. The
+implementation runs at sonnet on it (clone `~/.tmp-ci/lhk-impl`, port
+8922). RUNNING (three: two specs, the implementation). IN FLIGHT (three).
