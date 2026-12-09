@@ -24406,3 +24406,47 @@ sites' re-check and implementation, the spy leak's implementation, this
 spec). IN FLIGHT (four: at the cap: the L21 scanner approved and waiting
 its sites change, the sites in implementation, the spy leak in
 implementation, the quick rail in spec).
+
+## The L21 sites' spec re-checked APPROVED-WITH-FOLDS (GLM-5.4): the focus twins RULED IN; a fold lane opened; the implementer steered (22:15)
+
+SPEC REVIEW round 2 of fix-l21-muted-words-on-class-fills (GLM-5.4,
+PRE-REVIEW for the sonnet tier;
+`spec-review-fix-l21-muted-words-on-class-fills.round2-prereview-glm54.md`,
+692 lines): APPROVED-WITH-FOLDS, no new logic defect. WHAT IT HELD:
+round 1's folds landed; the five deltas pure additions; the twelve
+rulings under a second source read (number 9 reachable; number 8 not);
+every measure recomputed to the hundredth; the hover ruling's twelve
+parts each matching a real hover rule; the tip's readers (run verbatim)
+reading the shape only in 6.1's order (hover parts first, each on its
+own line, the at-rest part closing the list); G5 exempting per comma
+part; the zones disjoint. WHAT ROUND 1 MISSED: (1) the four deltas still
+said "never a :hover" while handing the rewrite to the implementer (no
+zone, no review): THEY FOLD NOW (F1a to F1d); (2) NUMBER 8's HOVER PART
+DOES MOVE A PIXEL (the base row's mark); (3) THE BASE ROW's TINT
+MIS-MEASURED: its muted label reads 4.46:1 IN THE LIGHT THEME, UNDER AA
+(not near the surface): a real defect OUTSIDE this change (the tint is
+no fill of the law's family: a design-system ruling): QUEUED as
+`fix-compare-base-row-tint-contrast` (P2); (4) stale "undecided" lines,
+1.9's pseudo-class trap, a 6.75 that is 6.24. F5, THE RULING LEFT TO THE
+MASTER: three hover fills also paint on :focus-visible (.rdt-row,
+.rp-global-row, .rp-dt-row), so a keyboard-focused row keeps the muted
+word on that fill (4.05 dark on the attachments pane: under AA); the
+review recommended taking the three twin parts: RULED IN (the standing
+word): one more comma part per rule, the fill rule's own second part,
+named by the pins of 2.5, 2.8 and 2.9, logged as a dropped-part mutant,
+a keyboard-focus cell per site. A FOLD LANE opened for F1 to F5 with
+F5-TAKEN's paragraph (about twenty-five exact edits across the four
+deltas, the tasks, the design and the proposal). THE IMPLEMENTER
+STEERED: the deltas are the master's fold (copy when told); the three
+focus twins taken; number 8's pixel expected; the base row's tint not
+its own. The spy leak's implementation REPORTED (GLM-5.4; its clone's
+ac77096b, four commits over e048741a: the fix +25 and -16 in the one
+spec file; the three rulings' doc edits; the ticks): the before reads
+(K5 red with its block gone on the tip; a probe reading 390 after the
+popover cells), the fix (39 passed whole and under four seeds), THE
+MUTANT red by the guard in every order (the file's: 3 failed; seeds 12
+and 13: 2 failed by the guard alone; 11 and 14: 3), the timed-out cell
+hazard measured (the guard reds at the timeout); the gates 0; dev check
+returned (the box's). ITS CODE REVIEW opened (GLM-5.4, the routine
+tier). RUNNING (four: the L21 sites' implementation, the fold lane, the
+quick rail's spec, this review). IN FLIGHT (four: at the cap).
