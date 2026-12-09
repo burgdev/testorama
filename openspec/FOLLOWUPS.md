@@ -20237,3 +20237,17 @@ with: the justfile's fixed 02:03MPDIR names; the house python interpolation
 on a TMPDIR holding a quote; the report-live cell's serial position (C4);
 the head's unreferenced id; aria-selected tracking the cursor; the
 ParentNode no-undef; the guard above demo-seed.sh's shebang).
+
+## Beat (02:07 by the clock, 2026-12-09): the seed scripts fix archived since the last beat; no lane, no open change; the tiers' re-confirmations owed at 02:20
+
+THE ROSTER: no lane running, none unarchived; nothing to archive. THE
+BOX: load 0.2, the demo 200 serving the dist's own bundle (nineteen
+landings live), the inhibitor held; the tree clean and pushed; no scratch
+server. SINCE THE LAST BEAT (01:07): ONE LANDING, the seed scripts fix
+(7b61d4c0, checked green through the fixed scripts, archived 8beb45d7 at
+its 02:02 wake). OPEN CHANGES: NONE. IN FLIGHT: NONE. A USAGE LIMIT stands
+until 02:20 (Claude's five-hour limit, hit at about 22:35); THE RESET TIME
+02:20: the one-shot wake `claude-resume-0227` opens the re-confirmations
+of the night's fallback verdicts (three specs at opus, three codes at
+sonnet, two UIs at opus). TWENTY changes landed in the wave, every one
+archived.
