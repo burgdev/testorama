@@ -23755,3 +23755,28 @@ delta). The author parked until approved. THE PICKERS' CHECK: the build,
 the seeds and both identities green; the journeys running. RUNNING
 (four: the micro's fold lane, the race's two reviews, this review).
 IN FLIGHT (four: at the cap).
+
+## The grouping picker's spec APPROVED-WITH-FOLDS (flash), its folds landed (673cd9a4, 1eefe350); the re-check and the implementation opened (19:51)
+
+SPEC REVIEW round 1 of fix-grouping-picker-combobox-laws (flash,
+PRE-REVIEW; `spec-review-fix-grouping-picker-combobox-laws.round1-prereview-flash.md`,
+133 lines): APPROVED-WITH-FOLDS, no logic defect. THE RULINGS: N2
+CONFIRMED against N1 and N3 (the cause verified in code: the rows pin
+null first, the index clamps to 0 in range under every search, the pick
+of the none row emits none; the dangling reference critical in all four
+cells; N3's jump of 33px and its childless listbox critical); THE
+NO-MATCH ROAD nowhere and quiet CONFIRMED (the tip's road measured harm:
+Enter at "zzzz" removed the grouping); ARIA-SELECTED THE CURSOR's AND THE
+NAMED CURSOR CONFIRMED, the two words NOT new (the filter picker's
+landed vocabulary: one house law, one statement); THE ZONES DISJOINT
+(verified; the tip honest); THE DELTA byte-verified (333 kept, one
+split, 155 added, 22 scenarios a prefix, five new, each naming its
+mutants). THE FOLD (doc tense: the pickers landed at dc5a79ab before
+this spec): four replacements in the proposal and the design, LANDED at
+673cd9a4 and 1eefe350 (one anchor escaped the first pass: the design's
+file name in backticks; caught by the proof line and applied in a second
+commit). The author archived; the reviewer archived. OPENED on the
+fallback: the RE-CHECK (GLM-5.4) and the IMPLEMENTATION (GLM-5.4 for
+the sonnet tier, PRE-REVIEW; clone `~/.tmp-ci/gpl-impl`; port 8947).
+RUNNING (five: the micro's fold lane, the race's two reviews, these
+two). IN FLIGHT (four: at the cap).
