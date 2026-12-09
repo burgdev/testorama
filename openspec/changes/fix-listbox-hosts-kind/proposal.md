@@ -83,13 +83,17 @@ is `listbox` to `dialog`, the switcher's own (design 0).
   after this change NO host mounts the kind (measured over `web/src`),
   and retiring it is the engine's own change, never this one's.
 - **The pins (design 5):** per host, a unit cell (the roles, the name,
-  the attribute, exactly one listbox under the panel, every option owned
-  by it, a Tab from the trigger intercepted) and a journey's axe scan
-  over the open panel at 390 with touch in both themes, gated on
-  `aria-required-children`, `aria-required-parent` and `aria-allowed-role`
-  (the three rules that READ the sentence's structure); the standing
-  `aria-haspopup` assertion in `defectsCustomPatterns.spec.ts` moves from
-  `listbox` to `dialog`.
+  the attribute, exactly one listbox under the panel (the attach
+  picker's after its search answers: at open it reads zero), every
+  option owned by it, a Tab from the trigger intercepted) and a
+  journey's axe scan over the open panel at 390 with touch in both
+  themes, at every impact level, gated at zero violations apart from
+  `nested-interactive` and `color-contrast` (reported in the record,
+  never gated: born red on the tip, design 6), with
+  `aria-required-children`, `aria-required-parent` and
+  `aria-allowed-role` (the three rules that READ the sentence's
+  structure) named in the log; the standing `aria-haspopup` assertion
+  in `defectsCustomPatterns.spec.ts` moves from `listbox` to `dialog`.
 - **The mutants (design 5):** the `listbox` kind mounted again (the
   roles, the attribute, the un-intercepted Tab, the scan critical on the
   panel); the list's role dropped (no listbox under the milestone
