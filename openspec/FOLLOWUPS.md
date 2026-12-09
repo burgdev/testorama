@@ -21578,3 +21578,50 @@ RULING (the root binds the slot's ref alone: the engine's state
 attributes would land on a container that is no control; the styleguide
 gains one line). THE LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW, round 1.
 RUNNING (one, Claude). IN FLIGHT (one, in spec).
+
+## The clipped filter card spec's review at opus: FIX-FIRST on three logic findings; the fix round opened (08:24 by the clock, 2026-12-09)
+
+SPEC REVIEW of `fix-run-view-filter-card-clipped`, round 1 (opus;
+`_work/briefs/spec-review-fix-run-view-filter-card-clipped.round1-opus.md`):
+FIX-FIRST: six items approved; three findings (one P1, one P2, one P3),
+none verbatim-trivial; each with its replacement text. APPROVED: (1) THE
+DESIGN-SYSTEM RE-CUT EXACT (both blocks diffed against the main specs: the
+query-builder block a pure addition, 121 lines; the design-system block
+only the two spans named and the one scenario; the tree holds ONE waiver
+(S6b.json L4) and one design-law-ok marker, so \"no waiver SHALL stand\"
+is true once the change lands; THE RATCHET LISTS STAY EMPTY); (2) ROOT AS
+THE ANCHOR: it works in the engine as written (the outside listener skips
+anything inside the trigger; K3 skips the root's own controls; in manual
+mode the slot props carry no handlers); (3) L38 NOT MODIFIED, with a
+correction to the brief: at 1440 the pane cuts the card HORIZONTALLY (13
+px left and 127 px right: a pane with overflow-y auto clips both axes);
+the viewport itself has room (the card ends at 713 of 1440): once the card
+leaves the pane no shift is needed; (4) the keyboard contract left to
+fix-listbox-hosts-kind; (5) the pin and its mutant (the 820 cells green by
+geometry, stated honestly); (6) the scenarios testable and naming their
+mutants; symbols; the design 364 lines; valid; the vocabulary clean. THE
+FINDINGS: F1 (P1, LOGIC): ANY FOCUS MOVE FROM THE CARD INTO THE BAR WOULD
+CLOSE THE CARD, and nothing ruled it: the engine's focus-leave check (K6)
+compares against the trigger by equality and the trigger is now the root,
+which hears every bar control's focus: a tap in the bar's input while
+the picker is open would close the card (today it stays open); Tab on any
+bar control while the card is open would jump into the card; design 3,
+the spec paragraph and the close scenario disagreed. F2 (P2, LOGIC):
+SWITCHING PANELS WOULD LOSE THE NEW PANEL's FOCUS LANDING, with no pin to
+catch it: the engine's retake moves focus to the bare panel one tick
+after the component re-asserted the open state, after the new content has
+placed focus (the picker's search; the save form's name field): the fix
+adds the landing to pin 4 and its scenario plus a mutant. F3 (P3): THE
+EXPAND SHORTCUT (Ctrl+Shift+F) would no longer work from inside the card
+(its handler on the root; the teleported panels' key events no longer
+reach it): bind it on the panel's wrapper as well, or rule the loss. THE
+MASTER's RULINGS: F1 TODAY's BEHAVIOUR KEPT (a focus move from the card
+into the bar keeps the card open; Tab from a bar control go to the next
+bar control, never into the card: the record's mechanism and text, the
+three texts aligned); F2 the landing pinned (the record's text); F3 THE
+SHORTCUT KEPT (the handler on the panel's wrapper too), not ruled lost.
+F1 and F2 CHANGE LOGIC: round 2 stays at OPUS (A6); if the text is folded
+as given it can close APPROVED-WITH-FOLDS. THE REVIEWER ARCHIVED. OPENED:
+THE SPEC's FIX ROUND 1 (GLM-5.4: every finding by the record's text with
+the rulings above; the horizontal-clip correction carried into design 2).
+RUNNING (one). IN FLIGHT (one, in spec).
