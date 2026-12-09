@@ -21224,3 +21224,80 @@ until 07:20 (Claude's five-hour limit, the fifth closure, at about 05:20);
 THE RESET TIME 07:20: the one-shot wake `claude-resume-0727` opens the
 re-confirmations and the queue. Open changes: one. TWENTY-TWO changes
 landed in the wave, every one archived and live.
+
+## The switcher row semantics change IMPLEMENTED on the fallback; its two reviews opened (06:28 by the clock, 2026-12-09)
+
+THE IMPLEMENTATION of `fix-run-switcher-row-semantics` (GLM-5.4; the clone
+`~/.tmp-ci/rsw-impl`, fast-forwarded to the worktree's HEAD 115c94ad; the
+errored sonnet lane's clone reused): SEVEN COMMITS as the bot, tip
+`c34e7f60`, the tree clean: `4971ba3d` the three findings' cells written
+first, red on the tip; `b5942eaf` their types; `618bac26` the journey (the
+panel's scan and the options' names), red on the tip; `8fe53eb8` Z1 THE FIX
+(one rule, three selectors each leading its line, with its comment;
+`kind=\"dialog\"` with a header paragraph; the aria-label gone); `ee0b2718`
+the U3 cells' parts (the K5 cell reads the engine's own state); `5a520507`
+one type; `c34e7f60` the tasks (7.x the master's). FIVE FILES (`RunSwitcher.vue`,
+the unit spec, the contrast gate, the new `run-switcher-row-semantics.e2e.ts`,
+the tasks). THE ERRORED LANE's TWO FILES, RULED BY THE FALLBACK: the
+contrast spec KEPT (verified red by measurement on the tip and green
+after; one correction: the dark closeness pin reads 4.56, the gate's
+4.56251, not its 4.57); the unit spec's standing aria-haspopup move and
+its U2 cells KEPT (verified); its U3 cell DISCARDED AND REWRITTEN (it read
+opts[0], the current row, but asserted the second row's name: it would
+have stayed red after the fix; it hand-typed its parts: the new cell reads
+the picker's parts law one flex level deeper, the expectation built from
+the served rows; a second cell covers a live active row, a hidden row and
+the compare-base mark). THE MEASURES against the spec's, all on built
+trees with a private server, the demo seed and a 24-hour heartbeat: the
+gate dark 3.67360 to 4.56251 (the spec 3.67 to 4.56); light 4.74214 to
+6.37383 (4.74 to 6.37); the page's time text dark rgb(162,175,174) to
+rgb(184,194,193) at 1440 and 390; light rgb(89,100,99) to rgb(70,81,79)
+(the visible step); axe dark before: color-contrast on .rs-when at 3.67
+(a2afae on 465050, 13 px); axe after: 0 violation rules in all four cells;
+the panel a dialog with ONE listbox in the engine tree (2 before) and
+aria-haspopup=dialog; THE ENGINE NAME: \"live-run-44, failed\" before, then
+\"failed live live-run-44 2m ago Run totals: 3 total, 1 failed, 2 passed
+this run\" (the row's words space-joined); the live pairs unmoved (8.28 and
+7.45; 8.32 and 6.76; 4.61 and 6.53; 7.91 and 8.21). THE PINS, RED THEN
+GREEN: the U1 gate (pins 1 and 2): red on the tip (5 failed and 67
+passed: dark 3.67 three times by measurement, light 4.74 green, the
+source law red), green after (72); the U2 and U3 unit (pins 3 and 5): red
+(5 failed and 21 passed), green (26); the journey (pins 4 and 6): red on
+the tip (critical aria-required-children on the popover in every state,
+serious label-content-name-mismatch, dark serious color-contrast), green
+after. SIX MUTANTS, each red and restored (one sha256 before and after
+every one): the rule dropped (dark 3.67 three times); the muted token
+(3.67 and the source law); ONE SELECTOR DROPPED (3.67 on its own word
+alone: the compare-base mark: the fold's hazard made real); a literal
+(no colour token; null six times); the kind back (the standing
+aria-haspopup, U2 and K5); the aria-label back (both U3 cells); built and
+served for the journey mutants. THE GATES: the five spec files by file
+(26, 72, 48, 15 and 34), all 0; the hand build 0 (vue-tsc, vite, the embed
+and go); `_ci`'s runnable parts by hand (fmt, sqlc with its diff, thin,
+skill-links, layout, quarantine: all 0); NOT RUN: the tier-2 battery, the
+whole web vitest, the heavy builds (the quiet window's). RETURNED, NOT
+SIDE-FIXED: (1) the web lint red on the base (TorPopover's ParentNode:
+M-h); (2) A SPY LEAK in the LANDED popover-390 cells of the unit spec
+(clientWidth stubbed to 390, never restored: any later cell needing the
+engine's isTabbable in jsdom must unstub it: the lane's own cell does);
+(3) WIRE OBSERVATIONS, unused here: a testrun's identity is (project,
+external_ref), so the switcher's Only-ref lineage can never list more
+than the current row; a multipart result part not named *-result.json
+answers 200 and ingests nothing; demo-seed carries no run properties
+(they come from seed-journey); (4) in the all-runs state axe leaves three
+color-contrast nodes per theme unverified (rows clipped below the list's
+scroll fold: logged, never swallowed); (5) a disclosure: the lane's first
+build took the compile slot under /tmp (the pre-existing slot files
+there) for about 90 s; every later build the shared slot. ITS CALLS WHERE
+THE SPEC WAS SILENT: the journey's pins soft (a red cell records every
+state); the journey also pins U1's computed colour per theme (an extra
+pin in Z4); the counters count as one part (an img). 8910 free; the
+lane's own processes all ended. THE LANE PARKED until its change lands.
+OPENED, IN PARALLEL ON c34e7f60 (A10; the fallback, PRE-REVIEW; the tiers
+at 07:20): GLM-5.4: the CODE REVIEW (the three edits by symbol; the
+errored lane's two files' handling ruled; six mutants; the five returns
+ruled, the spy leak FIX-FIRST or queued); flash: the UI REVIEW (port
+8911: the active row's quiet words per theme; the dialog and one listbox
+with the keyboard path; every option's name from the engine's tree; no
+regression of the popover-390 fix; the glance). RUNNING (two, both GLM).
+IN FLIGHT (one, in review).
