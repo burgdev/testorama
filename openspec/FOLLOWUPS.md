@@ -22736,3 +22736,47 @@ EUROPE/ZURICH through the MCP gateway: the batch re-confirmation of this
 window's fallback verdicts at their tiers, the archives and the demo
 verified, the queue continued. RUNNING (four: two specs, the flash UI
 review, the continued implementation). IN FLIGHT (four).
+
+## The Tab trap's UI review APPROVED (flash); LANDED (c213b460, folds 384883ed), its check running; the cursor's spec landed (7c542c57) (15:34)
+
+THE TAB TRAP's UI REVIEW (flash, PRE-REVIEW;
+`ui-review-fix-switcher-overflow-tab-trap.prereview-flash.md`): APPROVED.
+Live on 8930 with a clean seed (59 testruns; All runs 51 rows, 2957 in
+320: overflowing; scoped one row: fitting), both themes, 1440 and 390
+touch, report and compare: THE WALK forward (filter, LIST with the panel
+open, scope toggle, Load more, out after the trigger) in all 8 fix cells
+and backward (the filter reached, never on the tip); the trap reproduced
+on the tip; THE RING the house ring in all 8 cells (solid 1 px, light
+rgb(4,108,115), dark rgb(39,202,133), offset 2 px), whole inside the
+panel; a fitting list no stop; no regression (the picker's walk
+byte-identical, Escape, the arrows, Enter, the K5 entry); axe zero in all
+16 runs; THE SIXTEEN BEFORE AND AFTER PAIRS the implementer skipped taken
+(32 shots under `~/.tmp-ci/sot-ui-tmp/`). The lane archived; 8930 free.
+LANDED by strict pathspec (the base 70a36a52; five lane commits; five
+files: the engine, its unit spec, the new journey file, the styleguide
+chapter (the lane cut its rows on the file AFTER the listbox hosts' kind
+row: the diff shows its rows and paragraph alone), the tasks (identical
+to the worktree's word for word under the ticks)): c213b460. THE FOLDS
+(384883ed): the code review's V1 (the onPanelKeydown header rewrapped to
+75 columns) and TASK 7.2: THE DELTA's BLOCK RE-CUT by a three-way merge
+(a new helper, `recut.py`: the delta's insertions over its base re-applied
+to the main block as the listbox hosts' archive left it): the step
+paragraph back in the clause list, the five scenarios after that
+change's; LOST WORDS 0; the added words exactly the delta's own (854).
+TWO SLIPS BY THE MASTER in that helper's first run, caught in its dry
+run before any write (an anchor on a blank line; each hunk applied
+twice), and one paragraph break the diff had aligned away, restored by
+hand. THE COMMITTED-TREE CHECK started 15:32 on 384883ed (port 8695; the
+cells keyViews, styleguide and coarseFloor). THE CURSOR SPEC landed by
+pathspec: 7c542c57 (four files; the delta web-ui-reports "Run context in
+nav": 171 lines kept, 138 added, none dropped; the design 334 lines;
+valid strict). MEASURED by its lane (105 cells): after a filter the
+cursor rests on another testrun in 17 and Enter opens it; the scope
+toggle breaks the same way (95 of 105); THE RULE: the cursor belongs to
+a testrun; the candidate 105 of 105. ITS REVIEW opened on flash
+(PRE-REVIEW; opus re-confirms at the wake). A SLIP: the spec's author
+was archived with its landing instead of parked until approved (its
+clone stays for a fix round). ITS FINDING passed on: the grouping
+picker's Enter after a matching search applies "No grouping" (sent to
+the pickers' combobox spec, running). RUNNING (three: the named card's
+implementation, the pickers' spec, the cursor's review). IN FLIGHT (four).
