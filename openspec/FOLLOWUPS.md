@@ -23064,3 +23064,43 @@ named card's Rename, scope and favorite actions save against whichever
 saved filter the race re-annotated, and this change makes those controls
 keyboard-reachable: `fix-saved-deep-link-annotation-race` RAISED TO P1.
 The reviewer archived. RUNNING (three). IN FLIGHT (four).
+
+## The journey reds' SPEC landed (dddfeeac): two stale cells and TWO PRODUCT DEFECTS; opus's tier stood in by flash (17:01)
+
+THE SPEC of fix-journey-preexisting-reds (GLM-5.4; its clone's 6e91ab8b,
+ONE commit over d37d20fb; four files; the design 311 lines) LANDED by
+pathspec: dddfeeac; valid strict; the vocabulary 0. THE FINDING BEHIND ALL
+FOUR: none of the reds reaches its own law; each dies on a leg, a selector
+the product retired; with the legs at the current truth (measured on a
+private build) TWO LAWS HOLD and TWO ARE BROKEN. THE STALE CELLS
+(re-pinned): audit-cells:174 (the switcher at 390 waits for a table that
+below 1024 is rows: the menu 240 on its floor, rows 44, zero failed
+fetches); ds-runs-grid:87 (the multi-key table retired by
+improve-dashboards: "16 test runs in 4 groups", the heads summing to 16).
+THE TWO PRODUCT DEFECTS: (1) THE NEW-DASHBOARD POPOVER IS 300 PX ON EVERY
+PHONE: 2b5bb950 wrote the 640-and-under tier as min(300px, 92vw less 26px),
+an inverted text a unit pin was later rewritten to assert; the card reads
+83.6vw at 390 where S-C4 says 92vw; the fix verified (92.0vw at 390 and
+640; 326px at 641 and 1440); (2) THE FILTER BAR's FOUR ICON-ONLY ACTIONS
+(add, save, expand, help) ARE 24 WIDE where the rule says 44 (the
+quarantine's own Reason names them); the fix verified (44 by 44 at coarse;
+the fine pointer unchanged). THE ZONES: DashboardNewPopover.vue;
+TorFilter.vue (style rules alone: FREE since the named card landed);
+the two journey files; two spec files; the STYLEGUIDE; the delta:
+design-system, one requirement added, one modified. FOR THE REVIEW (and
+one for the owner): R1, THE DESIGN QUESTION: at 390 the four 44-wide
+actions shrink the input lane by 80px and the Defects placeholder clips:
+accept and record, or an architecture change owed (a clipped placeholder
+was a UI review P1 before); the audit's two design-system deltas that
+never reached the main spec (one, own-box 44px, now contradicting the
+landed rulings); the switcher's ceiling half that cannot fail on the
+seed; controls under the sticky top bar (not taken). THREE MUTANTS run by
+the lane, each turning its re-pinned cell red. TWO SLIPS, named: the lane
+wrote 123 MB of evidence under BARE /tmp (moved by the master to
+~/.tmp-ci/jpr-spec-logs); the master archived the spec's author at its
+landing instead of parking it until approval (its clone stays). THE
+REVIEW: flash round 1 (PRE-REVIEW;
+`spec-review-fix-journey-preexisting-reds.round1-prereview-flash.md`;
+opus re-confirms at the wake). RUNNING (four: the cursor's code review,
+the pickers' implementation, this review, the named card's check).
+IN FLIGHT (four).
