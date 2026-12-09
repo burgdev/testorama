@@ -24176,3 +24176,35 @@ violation) at 390 touch only (the pickers' zone). The reviewer archived;
 8950 free. OWED: the code review (GLM-5.4), then the landing (its delta
 re-cuts byte-identical at the worktree's tip). RUNNING (three: the two
 specs, the code review). IN FLIGHT (four).
+
+## The spy leak's SPEC landed (1afa0af0); flash round 1 opened with a ruling: a delta is owed, not an exception (21:35)
+
+THE SPEC of fix-run-switcher-spec-spy-leak (GLM-5.4; its clone's 5b687612
+over fc337c23; three files; the design 67 lines; NO delta as written)
+LANDED by pathspec: 1afa0af0. MEASURED on the tip (vitest 4.1.12, jsdom
+27.4.0; the spec file's sha equal before and after every run): THE FILE
+HOLDS 39 CELLS (green in its own order and under seeds 11 and 12: the
+brief's and the record's 26 was their tip's; the cursor-after-filter
+change added 13 below); THE LEAK REAL (a scratch cell appended reads 390
+after the popover-390 cells, 0 alone, 0 after K5: the workaround un-stubs
+the viewport for every cell below it); THE MECHANICS (vi.spyOn puts an
+own configurable getter on documentElement; mockRestore deletes it;
+restoreAllMocks also restores the file's top-level console.error spy);
+THE FIX AS A SCRATCH (14 added, 16 removed): 39 whole, K5 alone green
+without its workaround, the probe reads 0, seeds 11 to 14 green. THE
+MUTANT (the restore dropped): EXACTLY ONE LATER CELL REDS, K5, and ONLY
+BY ORDER: seeds 11, 14, 15 and 16 kill it; 12 and 13 LET IT LIVE (vitest's
+shuffle orders the describe blocks among themselves). A KILLABILITY GAP
+(A4): the lane ADDED A THIRD PIN beyond the brief (D3: the popover-390
+describe's own afterEach asserting the viewport reads 0): the fix stays
+green in every order; the mutant reds at the leaking cells in every
+order (3 failed in order; 2 under seeds 12 and 13); it covers a timed-out
+cell, whose finally never runs. THREE OF THE BRIEF's COUNTS corrected
+(the K5 block six lines; one cell red; 39). THE MASTER's RULING, sent to
+the review: A DELTA IS OWED, not an exception (openspec refuses a
+delta-less change): an ADDED requirement in test-strategy (a cell
+restores what it stubs; a viewport stub lives inside its cell; a file
+leaves no stubbed global behind) with one scenario, its exact text the
+review's. THE REVIEW: flash round 1 (PRE-REVIEW). The author archived.
+RUNNING (three: the grouping picker's code review, the L21 sites spec,
+this review). IN FLIGHT (four: at the cap).
