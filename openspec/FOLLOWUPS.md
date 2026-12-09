@@ -22954,3 +22954,39 @@ asked to measure, now measured). 8931 free; every stop by the recorded
 pid. OPENED IN PARALLEL (A10), both PRE-REVIEW: the CODE REVIEW
 (GLM-5.4 for the sonnet tier) and the UI REVIEW (flash for the opus
 tier; port 8935; the ring pairs). RUNNING (five). IN FLIGHT (four).
+
+## The pickers' spec APPROVED in two rounds (folds f7c78cd5), its implementation opened; the cursor IMPLEMENTED, its two reviews opened (16:34)
+
+THE PICKERS' SPEC, round 2 (GLM-5.4, PRE-REVIEW for the sonnet tier;
+`spec-review-fix-pickers-combobox-laws.round2-prereview-glm54.md`):
+APPROVED-WITH-FOLDS, no new logic defect. THE CATCH: the cursor law's
+HAND UNDER-PINNED (the only mutant for a group switch handing the cursor
+its first row claimed the Saved-pane scenario reds; by reading the
+settle sends a resting cursor to the first row anyway: no kill): F1 adds
+the one path where the hand is load-bearing (a cross-group search's
+cursor on a row that is not its group's first, then that group's nav
+row) and re-points the mutant; F2 (verbatim-trivial): the condition
+popover's Back button, one component, wears the new name too. SIX FOLDS
+LANDED at f7c78cd5 (the helper refused one non-unique anchor: re-anchored
+by its scenario; the delta 434 lines, the design 398; lost words 0
+against the main block). THE SPEC STANDS APPROVED at the fallback tiers;
+the author and the re-checker archived. THE IMPLEMENTATION OPENED
+(GLM-5.4 for the sonnet tier, PRE-REVIEW; clone `~/.tmp-ci/pcl-impl`;
+port 8936; its unit cells in a new file). THE CURSOR IMPLEMENTED
+(GLM-5.4; its clone's dab56305, six commits over 35ea837f; four files,
+RunSwitcher.vue the only one under web/src: the five sites, no index
+write left): THE UNIT cells 7 red on the tip, 39 of 39 green on the fix;
+THE JOURNEY 7 red on the tip, 7 green on the fix; pin 9's pairs (the
+highlight on the right testrun after); SIX MUTANTS red at design 4's
+counts and restored; the gates 0 (the unit slice, the journey, vue-tsc,
+the LAW specs, the token lint, dev build, validate, the vocabulary,
+typos, lint once); dev check not run by the box's rule. ITS RETURNS: the
+web eslint red on TorPopover.vue:180 (ParentNode no-undef): the PRE-
+EXISTING micro item M-h the first implementer reported at 10:50 (the
+lane misattributed it to the Tab trap's landing); no landing gate reads
+the web eslint; it goes into today's micro change when a slot frees. ITS
+DECISIONS for review: the journey's world in its own project; two
+adjustments after the first mutant runs; Enter's outcome read by testrun
+id. OPENED IN PARALLEL, both PRE-REVIEW: the CODE REVIEW (GLM-5.4) and
+the UI REVIEW (flash; port 8937). RUNNING (six: at the cap). IN FLIGHT
+(four).
