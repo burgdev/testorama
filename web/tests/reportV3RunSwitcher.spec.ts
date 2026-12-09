@@ -754,3 +754,292 @@ describe('fix-run-switcher-row-semantics — the panel is a dialog, the list the
     w.unmount()
   })
 })
+
+// ── fix-switcher-cursor-after-filter (design 3, pins 6 to 8): THE CURSOR
+// BELONGS TO A TESTRUN, NEVER TO A POSITION. The state is the testrun
+// under the cursor (`activeRunId`); the open hands it the current testrun
+// and every change of the listed rows rests it on that testrun wherever it
+// is still listed, else on the first match. THE WORLD: five testruns, EVERY
+// ROW ITS OWN REF (one testrun per project and external ref is the
+// product's law: the scoped list is the current testrun alone), newest
+// first as the list serves them; the current testrun third and failed.
+// "kept" keeps four testruns and removes the newest; "passed" removes the
+// current testrun and keeps four. The refs and the ids share no letter of
+// the filters' words: the quick filter matches the id and the ref too. THE
+// ROAD to every testrun is the journey's own: the scope toggle, a close
+// through the engine's exit fade, a reopen (a filter typed right after the
+// toggle would read the toggle's defect, not the filter's).
+describe('fix-switcher-cursor-after-filter — the cursor belongs to a testrun, never to a position', () => {
+  type Row = TestRunItem & { properties?: Record<string, string> }
+  const W = (over: Partial<Row>): Row => listRun({ projectId: PROJECT, ...over })
+  // newest first, the order the list serves (created:desc)
+  const SEVEN = W({ id: 'row-7', title: 'Dropped seven', externalRef: 'cr-7', verdict: 'passed', createdAt: now - 5_000, startedAt: now - 5_000 })
+  const SIX = W({ id: 'row-6', title: 'Kept six', externalRef: 'cr-6', verdict: 'passed', createdAt: now - 10_000, startedAt: now - 10_000 })
+  const THREE = W({ id: TESTRUN, title: 'Kept three', externalRef: REF, verdict: 'failed', createdAt: now - 60_000, startedAt: now - 60_000, counters: run.counters })
+  const TWO = W({ id: 'row-2', title: 'Kept two', externalRef: 'cr-2', verdict: 'passed', createdAt: now - 120_000, startedAt: now - 120_000 })
+  const ONE = W({ id: 'row-1', title: 'Kept one', externalRef: 'cr-1', verdict: 'passed', createdAt: now - 180_000, startedAt: now - 180_000 })
+  const EVERY_RUN = [SEVEN, SIX, THREE, TWO, ONE]
+  const opt = (id: string) => `run-switcher-opt-${id}`
+  const EVERY_IDS = EVERY_RUN.map((r) => opt(r.id))
+  const KEPT_IDS = [SIX, THREE, TWO, ONE].map((r) => opt(r.id))
+  const PASSED_IDS = [SEVEN, SIX, TWO, ONE].map((r) => opt(r.id))
+  /** the current testrun's loaded detail (the title its list row carries) */
+  const detail: TestRunDetail = { ...run, title: 'Kept three' }
+  /** the list wire over this world: the scoped query (the RSQL ref filter)
+   *  answers that ref's testrun alone, the unscoped one every testrun */
+  const serve = () => {
+    apiMock.mockReset()
+    apiMock.mockImplementation(async (_url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
+      const wantRef = ((opts?.params?.filter as string | undefined) ?? '').match(/external_ref==(.+)$/)?.[1]?.replace(/^'|'$/g, '')
+      const data = wantRef ? EVERY_RUN.filter((r) => r.externalRef === wantRef) : EVERY_RUN
+      return { data, page: { total: data.length }, links: { next: '' } }
+    })
+  }
+
+  type Switcher = Awaited<ReturnType<typeof mountSwitcher>>
+
+  // ── the reader: the cursor's testrun by the three faces its row shows ──
+  const filter = () => bodyFind('[data-testid="run-switcher-filter"]')!
+  const descendant = () => filter().attributes('aria-activedescendant') ?? ''
+  const idOf = (el: Element | null) => (el?.getAttribute('data-testid') ?? '').replace('run-switcher-opt-', '')
+  const descendantRow = () => idOf(document.getElementById(descendant()))
+  const selectedRows = () => [...document.querySelectorAll('[role="option"][aria-selected="true"]')].map(idOf)
+  const activeRows = () => [...document.querySelectorAll('.rs-opt.active')].map(idOf)
+  /** the cursor rests on `id`, alone, at index `at` where one is named: the
+   *  descendant names its option, ONE option is selected and ONE row wears
+   *  the active class, and the testrun is listed */
+  const expectCursorOn = (id: string, note: string, at?: number) => {
+    expect(rowIds(), `${note}: the testrun is listed`).toContain(opt(id))
+    expect(selectedRows(), `${note}: exactly one option is selected`).toEqual([id])
+    expect(activeRows(), `${note}: exactly one row wears the active class`).toEqual([id])
+    expect(descendantRow(), `${note}: the descendant names the cursor's testrun`).toBe(id)
+    if (at !== undefined) expect(descendant(), `${note}: at index ${at}`).toMatch(new RegExp(`-opt-${at}$`))
+  }
+  /** THE INVARIANT (the guard the tip already kept): with rows exactly one
+   *  selected option and the descendant naming it, a listed one; none with
+   *  no rows. It says WHICH row is consistent, never which testrun */
+  const expectCursorHolds = (note: string) => {
+    const selected = selectedRows()
+    const active = activeRows()
+    const named = descendantRow()
+    expect(selected.length, `${note}: at most one option is selected`).toBeLessThanOrEqual(1)
+    expect(active, `${note}: the selected row is the active row`).toEqual(selected)
+    if (selected.length) {
+      expect(named, `${note}: the descendant names the selected option`).toBe(selected[0])
+      expect(rowIds(), `${note}: the descendant names a LISTED option`).toContain(opt(named!))
+    } else {
+      expect(descendant(), `${note}: no descendant`).toBe('')
+    }
+  }
+  const expectNoCursor = (note: string) => {
+    expect(rowIds(), `${note}: no row is listed`).toEqual([])
+    expect(descendant(), `${note}: no descendant`).toBe('')
+    expect(selectedRows(), `${note}: no selected option`).toEqual([])
+    expect(activeRows(), `${note}: no active row`).toEqual([])
+  }
+
+  // ── the hands ──
+  /** Enter on the filter: the testruns the component emitted (`select`);
+   *  nothing on the current testrun */
+  const enter = async (w: Switcher): Promise<string[]> => {
+    await filter().trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    return (w.emitted('select') ?? []).map((args) => (args[0] as { id: string }).id)
+  }
+  const key = async (k: string) => {
+    await filter().trigger('keydown', { key: k })
+    await flushPromises()
+  }
+  /** jsdom fires ONE input event per setValue: a typed road is a sequence */
+  const type = async (q: string) => {
+    await filter().setValue(q)
+    await flushPromises()
+  }
+  const toggle = async () => {
+    await bodyFind('[data-testid="run-switcher-scope"]')!.trigger('click')
+    await flushPromises()
+  }
+  /** the scope toggle to every testrun, then a close through the engine's
+   *  exit fade */
+  const toggleEveryRun = async () => {
+    await toggle()
+    await key('Escape')
+    await fadeSettled()
+    expect(bodyHas('[data-testid="run-switcher-pop"]'), 'the panel closed through the engine').toBe(false)
+  }
+  /** THE ROAD to every testrun of the project (the journey's own): the
+   *  toggle, a close, a reopen (the scope sticks; the open finds the current
+   *  testrun in the cached rows). It states the rows; the cursor at the
+   *  reopen is the first cell's own to read */
+  const openEveryRun = async (): Promise<Switcher> => {
+    serve()
+    const w = await mountSwitcher({ currentDetail: detail })
+    expect(rowIds(), 'scoped at the open: the current testrun alone').toEqual([opt(TESTRUN)])
+    expectCursorOn(TESTRUN, 'scoped, at the open', 0)
+    await toggleEveryRun()
+    await w.find('[data-testid="run-switcher"]').trigger('click')
+    await flushPromises()
+    expect(rowIds(), 'reopened over every testrun, newest first').toEqual(EVERY_IDS)
+    return w
+  }
+
+  // ── pin 6: the law on a quick filter ──
+
+  it('a filter that keeps the current testrun and removes a row above it rests the cursor on the current testrun at its new place; Enter stays quiet', async () => {
+    const w = await openEveryRun()
+    expectCursorOn(TESTRUN, 'reopened over every testrun: the open parks the cursor on the current testrun', 2)
+    await type('kept')
+    expect(rowIds(), '"kept" keeps four testruns and removes the newest').toEqual(KEPT_IDS)
+    expectCursorOn(TESTRUN, 'after "kept": the current testrun at its place in the narrowed list', 1)
+    expect(await enter(w), 'Enter on the current testrun emits nothing').toEqual([])
+    w.unmount()
+  })
+
+  it('typed a letter at a time the cursor never leaves the current testrun; the typo\'s road (through a state that matched nothing) rests it on the same testrun', async () => {
+    const w = await openEveryRun()
+    for (const q of ['k', 'ke', 'kep', 'kept']) {
+      await type(q)
+      expectCursorOn(TESTRUN, `typed to "${q}"`)
+    }
+    // the typo: "kee" matches nothing (the cursor rests nowhere and its
+    // testrun is remembered), corrected a letter at a time back to "kept"
+    for (const q of ['kee', 'ke', 'k', '', 'k', 'ke', 'kep', 'kept']) {
+      await type(q)
+      if (q === 'kee') expectNoCursor('typed to "kee"')
+      else expectCursorOn(TESTRUN, `the typo corrected to "${q}"`)
+    }
+    expect(await enter(w), 'Enter on the current testrun emits nothing').toEqual([])
+    w.unmount()
+  })
+
+  it('a filter that leaves the cursor\'s testrun out rests the cursor on the FIRST match, never the one at the old index; Enter opens the first match', async () => {
+    const w = await openEveryRun()
+    await type('passed')
+    expect(rowIds(), '"passed" removes the current testrun and keeps four').toEqual(PASSED_IDS)
+    expectCursorOn('row-7', 'after "passed": the first listed testrun', 0)
+    expect(await enter(w), 'Enter opens the first match').toEqual(['row-7'])
+    w.unmount()
+  })
+
+  it('the cursor\'s testrun, not the page\'s: a walk off the current testrun, then a filter that keeps the walked testrun, rests the cursor on it; Enter opens it', async () => {
+    const w = await openEveryRun()
+    await key('ArrowDown')
+    expectCursorOn('row-2', 'ArrowDown onto Kept two', 3)
+    await type('kept')
+    expect(rowIds()).toEqual(KEPT_IDS)
+    expectCursorOn('row-2', 'after "kept": the walked testrun at its new place', 2)
+    expect(await enter(w), 'Enter opens the walked testrun').toEqual(['row-2'])
+    w.unmount()
+  })
+
+  it('a walk to the FIRST row, then a filter that drops it: the cursor rests on the first match, never back on the page\'s testrun; Enter opens it', async () => {
+    const w = await openEveryRun()
+    await key('Home')
+    expectCursorOn('row-7', 'Home: the FIRST option', 0)
+    await type('kept')
+    expect(rowIds()).toEqual(KEPT_IDS)
+    // the page's testrun sits at index 1: a fallback that re-finds it first rests there
+    expectCursorOn('row-6', 'after "kept": the first match', 0)
+    expect(await enter(w), 'Enter opens the first match').toEqual(['row-6'])
+    w.unmount()
+  })
+
+  it('the empty road: through a filter that matches nothing (the cursor rests nowhere) the cursor finds its testrun again; Enter stays quiet', async () => {
+    const w = await openEveryRun()
+    await type('zzz-nothing')
+    expectNoCursor('with no rows')
+    expect(bodyText('[data-testid="run-switcher-pop"]')).toContain('No runs match')
+    await type('kept')
+    expectCursorOn(TESTRUN, 'after the empty state: the testrun the cursor rested on', 1)
+    expect(await enter(w)).toEqual([])
+    w.unmount()
+  })
+
+  it('the filter cleared rests the cursor where it rested before the filter: the walked testrun, back at its old index; Enter opens it', async () => {
+    const w = await openEveryRun()
+    await key('ArrowDown')
+    await type('kept')
+    expectCursorOn('row-2', 'narrowed: the walked testrun', 2)
+    await type('')
+    expect(rowIds(), 'cleared: the whole list').toEqual(EVERY_IDS)
+    expectCursorOn('row-2', 'cleared: the walked testrun back at its old index', 3)
+    expect(await enter(w)).toEqual(['row-2'])
+    w.unmount()
+  })
+
+  // ── pin 7: the toggle and the cold open ──
+
+  it('the scope toggle parks the cursor on the current testrun at its place (the detail known); Enter stays quiet', async () => {
+    serve()
+    const w = await mountSwitcher({ currentDetail: detail })
+    expectCursorOn(TESTRUN, 'scoped, at the open', 0)
+    await toggle()
+    expect(rowIds(), 'the toggle lists every testrun').toEqual(EVERY_IDS)
+    expectCursorOn(TESTRUN, 'after the toggle: the current testrun at its place', 2)
+    expect(await enter(w), 'Enter after the toggle stays quiet').toEqual([])
+    w.unmount()
+  })
+
+  it('the same with the detail unknown (the list empties under the reload)', async () => {
+    serve()
+    const w = await mountSwitcher({ currentDetail: null })
+    expectCursorOn(TESTRUN, 'scoped, at the open', 0)
+    await toggle()
+    expect(rowIds(), 'the toggle lists every testrun').toEqual(EVERY_IDS)
+    expectCursorOn(TESTRUN, 'after the toggle: the current testrun at its place', 2)
+    expect(await enter(w), 'Enter after the toggle stays quiet').toEqual([])
+    w.unmount()
+  })
+
+  it('a cold open onto every testrun of the project (no ref scope, the detail known) parks the cursor on the current testrun, wherever it sits', async () => {
+    serve()
+    const w = await mountSwitcher({ refScope: '', currentDetail: detail })
+    expect(rowIds()).toEqual(EVERY_IDS)
+    expectCursorOn(TESTRUN, 'the cold open', 2)
+    w.unmount()
+  })
+
+  it('a cold open with no ref scope, no detail and a current testrun named (the compare page\'s guidance-row Base selector) parks the cursor on that testrun', async () => {
+    serve()
+    const w = await mountSwitcher({ refScope: '', currentDetail: null })
+    expect(rowIds()).toEqual(EVERY_IDS)
+    expectCursorOn(TESTRUN, 'the cold open: the named current testrun', 2)
+    w.unmount()
+  })
+
+  // ── pin 8: the pointer and the invariant ──
+
+  it('the pointer hands a row the cursor (a mousemove on it) and the keys read from there: ArrowDown, End, Home on the FIRST option, Enter', async () => {
+    const w = await openEveryRun()
+    await bodyFind('[data-testid="run-switcher-opt-row-6"]')!.trigger('mousemove')
+    await flushPromises()
+    expectCursorOn('row-6', 'after the mousemove on Kept six', 1)
+    await key('ArrowDown')
+    expectCursorOn(TESTRUN, 'ArrowDown reads from the pointer\'s row', 2)
+    await key('End')
+    expectCursorOn('row-1', 'End: the last option', 4)
+    await key('Home')
+    expectCursorOn('row-7', 'Home: the FIRST option, never the current testrun', 0)
+    expect(await enter(w), 'Enter opens the first option').toEqual(['row-7'])
+    w.unmount()
+  })
+
+  it('the invariant over a road of filters, clears, empty states and toggles: one selected option and the descendant naming it, or none with no rows', async () => {
+    const w = await openEveryRun()
+    for (const q of ['kept', 'passed', 'zzz', 'six', '', 'three', 'k', '']) {
+      await type(q)
+      if (q === 'zzz') expectNoCursor('after "zzz"')
+      else expectCursorHolds(`after "${q}"`)
+    }
+    await toggle()
+    expectCursorHolds('after the toggle to the scoped list')
+    await toggle()
+    expect(rowIds()).toEqual(EVERY_IDS)
+    expectCursorHolds('after the toggle back to every testrun')
+    // where the road ends the law's testrun: "three" keeps the current one
+    // alone, and a cursor with rows always rests on a listed testrun
+    await type('three')
+    expectCursorOn(TESTRUN, 'the road\'s end', 0)
+    w.unmount()
+  })
+})

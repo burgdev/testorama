@@ -26,7 +26,11 @@
  * aria-controls, aria-activedescendant), ↓/↑ walk the options (clamped,
  * the 3-dot menu's law), Home/End jump, Enter picks, Escape closes and
  * returns focus to the trigger. Options are li[role=option] with real
- * ids so the active descendant is always addressable.
+ * ids so the active descendant is always addressable. THE CURSOR BELONGS
+ * TO A TESTRUN, NEVER TO A POSITION (fix-switcher-cursor-after-filter):
+ * the open hands it the current testrun, and every change of the listed
+ * rows keeps it there while that testrun is listed, else rests it on the
+ * first match.
  *
  * THE PANEL'S KIND (fix-run-switcher-row-semantics): TorPopover mounts
  * `kind="dialog"` because the panel holds the quick filter, the list and
@@ -112,7 +116,6 @@ watch(
   { immediate: true },
 )
 const filterText = ref('')
-const active = ref(-1)
 const filterEl = ref<HTMLInputElement | null>(null)
 const popEl = ref<HTMLElement | null>(null)
 const uid = `rs-${Math.random().toString(36).slice(2, 9)}`
@@ -193,6 +196,22 @@ const visible = computed<SwitchRun[]>(() => {
   return out
 })
 
+/** fix-switcher-cursor-after-filter: THE CURSOR BELONGS TO A TESTRUN, NEVER
+ *  TO A POSITION. The state is the testrun under the cursor, by id; `active`
+ *  (the row's index the options, the descendant and the scroll read) is
+ *  derived from it, so it can never name another testrun than the one held.
+ *  The open hands it the current testrun; every change of the listed rows
+ *  runs `settleCursor`: the cursor stays on its testrun wherever that one
+ *  is still listed, and a testrun that left the list hands it to the first
+ *  listed one. Measured on the tip, an index as the state: after a filter
+ *  the cursor rested on another testrun in 17 of 105 cells and Enter opened
+ *  it; the scope toggle parked it on the newest testrun in 95; one filter
+ *  text rested it on two testruns by two roads; and a walk off the current
+ *  testrun was undone by the next filter. The shapes healed: the filter,
+ *  the toggle, the roads (a walk among them) */
+const activeRunId = ref('')
+const active = computed(() => visible.value.findIndex((r) => r.id === activeRunId.value))
+
 const activeId = computed(() => (active.value >= 0 && active.value < visible.value.length ? `${uid}-opt-${active.value}` : ''))
 
 /** label chips per row: the history-relevant properties first (branch,
@@ -227,8 +246,12 @@ watch(open, (on) => {
   if (!on) return
   filterText.value = ''
   if (!rows.value.length && !loading.value) void loadPage()
-  const at = visible.value.findIndex((r) => r.id === props.current)
-  active.value = at >= 0 ? at : (visible.value.length ? 0 : -1)
+  // the open hands the cursor the current testrun; against a list that
+  // does not carry it yet (the rows still loading, no detail) the law
+  // below rests it nowhere and keeps the testrun: a page that lands with
+  // the current testrun finds the cursor on it
+  activeRunId.value = props.current
+  settleCursor()
   void nextTick(() => filterEl.value?.focus())
 })
 
@@ -262,7 +285,8 @@ function onFilterKey(e: KeyboardEvent) {
   }
   const move = (to: number) => {
     e.preventDefault()
-    active.value = Math.max(0, Math.min(n - 1, to))
+    const r = visible.value[Math.max(0, Math.min(n - 1, to))]
+    if (r) activeRunId.value = r.id
     void nextTick(scrollActive)
   }
   if (e.key === 'ArrowDown') move(active.value < 0 ? 0 : active.value + 1)
@@ -287,19 +311,21 @@ function scrollActive() {
   }
 }
 
-/** refiltering must never point aria-activedescendant past the list;
- * a freshly landed page parks it on the current run (the open set it
- * against a still-empty list) */
-watch(visible, (list) => {
-  if (!list.length) {
-    active.value = -1
-    return
-  }
-  if (active.value >= list.length || active.value < 0) {
-    const at = list.findIndex((r) => r.id === props.current)
-    active.value = at >= 0 ? at : 0
-  }
-})
+/** THE CURSOR's LAW on a change of the listed rows: the cursor stays on
+ *  its testrun wherever that testrun is listed (its index moves with it); a
+ *  testrun that left the list hands the cursor to the FIRST listed testrun
+ *  (the first match of a filter, never the one that took its old index);
+ *  with no rows the cursor rests nowhere and the testrun is remembered, so
+ *  the rows that come back find it again. The descendant never points past
+ *  the list: an index is read only off a listed testrun */
+function settleCursor() {
+  const list = visible.value
+  if (!list.length) return
+  if (list.some((r) => r.id === activeRunId.value)) return
+  activeRunId.value = list[0]!.id
+}
+
+watch(visible, settleCursor)
 
 // a rescope re-queries server-side (the run-list source supports the
 // RSQL filter); the old scope's rows are not the new scope's truth —
@@ -488,7 +514,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
             :class="{ active: i === active, current: r.id === current }"
             :data-testid="`run-switcher-opt-${r.id}`"
             @click="pick(r)"
-            @mousemove="active = i"
+            @mousemove="activeRunId = r.id"
           >
             <span class="rs-row1">
               <TorStatusLabel
