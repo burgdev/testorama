@@ -21301,3 +21301,41 @@ ruled, the spy leak FIX-FIRST or queued); flash: the UI REVIEW (port
 with the keyboard path; every option's name from the engine's tree; no
 regression of the popover-390 fix; the glance). RUNNING (two, both GLM).
 IN FLIGHT (one, in review).
+
+## The switcher row semantics change's UI review at the fallback: APPROVED (06:41 by the clock, 2026-12-09)
+
+UI REVIEW of `fix-run-switcher-row-semantics` (flash, PRE-REVIEW, at
+c34e7f60; `_work/briefs/ui-review-fix-run-switcher-row-semantics.prereview-flash.md`;
+its own clone, hand-built through the justfile's slot script, a clean seed
+on 8911 with a 24-hour heartbeat, stopped by its verified pid; shots under
+`~/.tmp-ci/rsw-uitmp/shots/`): APPROVED, NO FINDINGS. U1: the active row's
+time text and two marks at rgb(184,194,193) on the page composite 465050:
+4.57 dark (the pixel 4.64); light rgb(70,81,79) on dfe3e3: 6.37 (the step
+visible beside the still-muted plain rows, which keep rgb(89,100,99) light
+and rgb(162,175,174) dark); a scoped scan of the panel, all rules: ZERO
+in all four cells, plus the four all-runs and four compare cells zero
+(twelve scans) and the page-level wcag scan zero (the U1 to U3 baseline
+gone). U2: the engine's tree shows exactly one named dialog and ONE
+listbox (the inner list, its own name) in every panel-open cell; the
+trigger aria-haspopup=dialog; K5: a Tab from the trigger lands on the
+quick filter in both themes with the panel open; the walk (filter, scope,
+filter) and Shift+Tab from the filter closing back to the trigger (K4, a
+settled read); Escape closing and returning the focus; the options the
+activedescendant list (no Tab stop: the house law). U3: THE NAMES FROM
+THE ENGINE's TREE, 25 of 25 exact (a one-row cell four times, all-runs
+six rows four times, the compare page six rows four times: the active
+row's, the compare-base row's (\"... compare base . branch this run\") and
+the hidden row's (\"... hidden\") included). NO REGRESSION: the popover-390
+gutter at 390 ([8, 382] both themes; the compare-base selector the same;
+1440 unchanged); the active live word 4.62 dark exactly and 6.52 light;
+the plain 8.32 and 6.76, the head 8.28 and 7.45, the card 7.91 and 8.21:
+all equal to the predecessor's record. The glance: the same card in all
+four cells, the rows whole, the phone tier gutter to gutter as ruled.
+RECORD-ONLY NOTES: N1 an unsettled panelOpen read races Vue's flush
+(settled reads show K4's close-back); N2 a 390 head-pixel artefact (the
+1440 measures the record); N3 the pre-existing roving parks active at
+index 0 on a refilter (the law holds: a separate change if wanted:
+QUEUED as a polish note); N4 a seed row hidden only in the reviewer's
+private database. THE REVIEWER ARCHIVED. OWED for the change: its code
+review (GLM-5.4, RUNNING); then the landing; the tiers at 07:20. RUNNING
+(one): that review.
