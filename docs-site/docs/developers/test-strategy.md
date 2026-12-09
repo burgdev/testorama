@@ -59,7 +59,7 @@ recipe creates and destroys the resource inside the run.
 | --- | --- | --- | --- | --- |
 | Unit (Go) | `go test`, in process | the package's own code, memory, `t.TempDir()` | the network, child processes, the wall clock, other tests' order | any parallelism |
 | Integration (Go) | `go test`, the server battery, `t.TempDir()` | a SQLite file it owns (every server test environment boots from the template copy; the server test binary hashes at bcrypt's floor, while the cost law stays pinned in `internal/auth`), an `httptest` listener on an ephemeral port, a process it spawned, a container it started | a shared server, a fixed port, the demo's 8670 or `.demo/`, a sibling's state | `t.Parallel()` only when state is owned |
-| Web unit (vitest) | `pnpm run test`, jsdom | fakes, the module graph, `tests/setup.ts` | a server, a browser | 20 s test and hook timeouts (`web/vitest.config.ts:17`) |
+| Web unit (vitest) | `pnpm run test`, jsdom | fakes, the module graph, `tests/setup.ts` | a server, a browser | 20 s test and hook timeouts (`web/vitest.config.ts:17`); a style-block pin binds selector, media and declaration by a parse of the rules, never a window of characters |
 | Journey (Playwright) | `just journey`, one seeded scratch server (`justfile:1889`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30 s (`web/tests/journey/playwright.config.ts:28`) |
 | Visual (Playwright) | `just visual`, the same scratch server (`justfile:2050`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`web/tests/visual/playwright.config.ts:40`); baselines refreshed by hand |
 | On demand | `just audit-frontend`, `just parity-capture`, the scale family (`justfile:2007`) | a seeded demo, a quiet main thread where the probe says so | nothing waits on them | never a gate |
@@ -71,6 +71,19 @@ state. A test that reaches outside its kind (a test meant as a unit
 test opens a connection or starts a process, or an integration test
 reads a fixed port) is a review finding naming the dependency and the
 kind it breaks.
+
+A pin that reads a style block binds what it asserts to the rule that
+holds it: the selector, the media prelude when the rule stands under
+one, and the declaration in that rule's body, read by a parse of the
+rules. It never reads a window of characters measured from another
+rule, because a window pins the length of whatever stands between the
+two, a comment included. Precedent: `fix-rl-quick-snap-spec` (the
+ask-9 cell of `web/tests/mobileReportCompact.spec.ts` read 900
+characters from the registry quick strip's base rule onward and went
+red on `4b03b24d`, which kept both declarations the window read and
+grew the comment before the snap rule; the product stood, the red was
+ruled a stale pin, and the cell was re-cut to read the rule where it
+lives: green with the comment moved, red under a named mutant).
 
 ## The eight laws
 

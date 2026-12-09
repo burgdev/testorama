@@ -39,6 +39,55 @@ vi.mock('@/api/client', () => ({
 const read = (rel: string) => readFileSync(join(import.meta.dirname, '..', 'src', rel), 'utf8')
 const styleOf = (src: string) => src.slice(src.indexOf('<style'), src.lastIndexOf('</style>'))
 
+/** THE RULE READER (openspec fix-rl-quick-snap-spec; the law: test-strategy
+ *  "The tiers and what each may depend on" — a web unit pin that reads a
+ *  style block binds what it asserts to THE RULE THAT HOLDS IT: the
+ *  selector, the media prelude when the rule stands under one, and the
+ *  declaration in that rule's body). The style tags styleOf keeps and every
+ *  comment go first (a comment may hold a brace, or a declaration's words);
+ *  a balanced-brace walk then reads each rule as its selector WITH the
+ *  prelude it stands under (`@media (pointer: coarse) .rl-quick`) — the
+ *  walk defectsLook.spec.ts keeps as its `rules`, local here as every unit
+ *  spec's reader is. NEVER a window of characters measured from another
+ *  rule: that pins the length of whatever stands between the two, a comment
+ *  included. The ask-9 cell below read 900 characters from the strip's
+ *  base rule and never the media: green even with the snap moved into
+ *  the base rule, at every tier; green through the wheel trap (the snap
+ *  238 on, under the coarse-or-compact pair); 12 characters of slack at
+ *  fix-grouping-control-and-defect-head's parent (the declaration ended
+ *  at 888 of 900); red on that change's landing (4b03b24d), which moved
+ *  the snap under the touch tier and grew the comment before its rule
+ *  — the product stood; the pin was the stale one */
+function cssRules(css: string): { selector: string; body: string }[] {
+  const out: { selector: string; body: string }[] = []
+  const text = css
+    .replace(/<\/?style\b[^>]*>/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+  const walk = (t: string, prelude: string): void => {
+    let i = 0
+    while (i < t.length) {
+      const open = t.indexOf('{', i)
+      if (open === -1) break
+      const selector = t.slice(i, open).trim()
+      let depth = 1
+      let j = open + 1
+      while (j < t.length && depth > 0) {
+        if (t[j] === '{') depth++
+        else if (t[j] === '}') depth--
+        j++
+      }
+      const body = t.slice(open + 1, j - 1)
+      // an at-rule's block (@media, @container, @supports) holds rules:
+      // they stand under its prelude
+      if (selector.startsWith('@')) walk(body, `${prelude}${selector} `)
+      else out.push({ selector: `${prelude}${selector}`, body })
+      i = j
+    }
+  }
+  walk(text, '')
+  return out
+}
+
 const TREE = read('components/report/TreeNodeRow.vue')
 const STEPS = read('components/report/StepRows.vue')
 const TOKENS = read('styles/tokens.css')
@@ -397,10 +446,32 @@ describe('ask 7: the history rows go three-line at the tier; the padding diet', 
 describe('ask 9: the defect view gets the same treatment', () => {
   it('the lane quick row + chip row touch-scroll with fades; the count folds on scroll', () => {
     const css = styleOf(LANE)
+    // by a parse of the rules (cssRules above), never a window: the old
+    // 900-character window went red on 4b03b24d's COMMENT, the rules unmoved
+    const rs = cssRules(css)
     for (const row of ['.rl-quick', '.chiprow']) {
-      const block = css.slice(css.indexOf(`${row} {`))
-      expect(block.slice(0, 600)).toContain('overflow-x: auto')
-      expect(block.slice(0, 900)).toContain('scroll-snap-type: x proximity')
+      // the strip: a sideways scroller by its ONE base rule, which
+      // carries no snap at any width
+      const base = rs.filter((r) => r.selector === row)
+      expect(base, `${row}: one base rule`).toHaveLength(1)
+      expect(base[0]!.body).toContain('overflow-x: auto')
+      expect(base[0]!.body, `${row}: the base rule carries no snap`).not.toContain('scroll-snap')
+      // THE SNAP IS THE TOUCH TIER'S ALONE (openspec web-ui-defects, "The
+      // registry's filter bar is three one-line rows"; ruled by
+      // fix-grouping-control-and-defect-head's D2, landed 4b03b24d):
+      // exactly one rule, under the coarse pointer's media and no other
+      // (the compact tier is not a touch tier: at 640 or less on a fine
+      // pointer the strip scrolls free, a wheel step its own pixels), and
+      // its items align to their start there alone. NOT the report's own
+      // quick strip (ask 3 above, THE FADE LAW cell): that one carries no
+      // snap at any tier, its own ruling (fix-mobile-report, task 1)
+      const snap = rs.filter((r) => /scroll-snap-type/.test(r.body) && r.selector.endsWith(row))
+      expect(snap.map((r) => r.selector).join(' | '), `${row}: the snap's rule and media`)
+        .toBe(`@media (pointer: coarse) ${row}`)
+      expect(snap[0]!.body).toContain('scroll-snap-type: x proximity')
+      const align = rs.filter((r) => /scroll-snap-align/.test(r.body) && r.selector.endsWith(`${row} > *`))
+      expect(align.map((r) => r.selector).join(' | '), `${row}: its items' align and media`)
+        .toBe(`@media (pointer: coarse) ${row} > *`)
     }
     expect(LANE).toContain(':data-scroll="rlQuickFade"')
     expect(LANE).toContain(':data-scroll="chipRowFade"')

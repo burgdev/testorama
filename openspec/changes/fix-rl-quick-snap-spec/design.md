@@ -28,7 +28,8 @@ strip's base rule to the first snap declaration in the following
 text. At `9ad30033` that was the base rule's own next line (148).
 When `87b7833f` moved the snap under a media query the pin kept
 passing on the comment's length alone (238, then 859 at `4b03b24d^`:
-41 characters of slack). `4b03b24d` wrote D2's comment of eight lines
+12 characters of slack: the declaration ended at 888). `4b03b24d`
+wrote D2's comment of seven lines
 before the rule (1316), and the pin broke on a comment. It never read
 the media: green for a snap at every tier (M4: 212), green through the
 wheel trap, red at the fix. `.chiprow`'s comment grew by one line

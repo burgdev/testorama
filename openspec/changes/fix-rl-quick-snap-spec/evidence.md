@@ -67,7 +67,7 @@ Logs: `cell-on-tip.log`, `siblings-on-tip.log`, `journey-p6-f2-on-tip.log`,
 | `87b7833f^` | 103 | 148 | (the base rule) | green |
 | `87b7833f` (2026-11-22) | 189 | 238 | `(pointer: coarse), (max-width: 640px)` | green |
 | `cc162e9e^`, `cc162e9e` (2026-12-07) | 189 | 238 | the same | green |
-| `4b03b24d^` | 103 | 859 | the same | green (41 of slack) |
+| `4b03b24d^` | 103 | 859 | the same | green (12 of slack: the declaration ended at 888) |
 | `4b03b24d` (2026-12-08) | 103 | 1316 | `(pointer: coarse)` | RED |
 | `27c2f7e7` (the tip) | 103 | 1316 | `(pointer: coarse)` | RED |
 

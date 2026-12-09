@@ -49,8 +49,8 @@ cell's own slicing through its life:
 |---|---|---|
 | `9ad30033` (2026-11-20, fix-mobile-report: the cell written; the snap IN the base rule) | 148 | green |
 | `87b7833f` (2026-11-22: the snap moved under `(pointer: coarse), (max-width: 640px)`) | 238 | green: its meaning gone, the base rule no longer snaps |
-| `4b03b24d^` | 859 | green, 41 characters of slack |
-| `4b03b24d`, and the tip (D2's comment of eight lines before the rule) | 1316 | RED |
+| `4b03b24d^` | 859 | green, 12 characters of slack (the declaration ended at 888 of 900) |
+| `4b03b24d`, and the tip (D2's comment of seven lines before the rule) | 1316 | RED |
 
 `.chiprow` reads 147, 236, 730, 784: green throughout (its comment grew
 by one line).
