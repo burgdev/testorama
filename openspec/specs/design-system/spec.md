@@ -2102,6 +2102,17 @@ grow wider than its viewport:
 `document.documentElement.scrollWidth` SHALL equal the viewport's width on
 a page clean at rest, read from the context, never from `window.innerWidth`,
 which grows with the page.
+THE FLIP IS THE FOLLOWER's; THE ROOM IS THE ENGINE's. The follower's own
+`flip` mirrors a placement whose room falls short and leaves the mirrored
+panel where it lands (a `bottom-start` trigger right of the viewport's
+centre becomes `bottom-end`: the panel's right edge on the trigger's, its
+left edge past the viewport), and vueuc's `internalShift`, the one slide
+it offers, is wired by no Naive popover: the flip SHALL never be read as
+room-keeping. The shift `measureShift` reads SHALL bring BOTH edges to the
+gutter, the right first and then the left, whichever the follower left
+outside; the prop is the host's to pass (`web/styleguide/TorPopover.md`'s
+`shiftIntoView` row), and the scenario below reads every host that passes
+it.
 
 #### Scenario: A raw popover outside ui/ is caught
 
@@ -2123,9 +2134,12 @@ which grows with the page.
   right-hand trigger, each of these panels that carry `shiftIntoView` in
   turn (today `TorGroupByPicker`: a chip's picker on the board's filter bar
   and on the Test runs list, the add-level picker on the Cases list and on
-  the Defects registry) and a frame sampler reads the document, the wrapper,
+  the Defects registry; and `RunSwitcher`, the report trail's switcher,
+  whose flipped placement overhangs the LEFT edge where the others
+  overhang the right) and a frame sampler reads the document, the wrapper,
   the panel and `BottomBar` from before each open through the panel's own
-  Esc, then alike at 360 on the board's filter bar and the Cases list
+  Esc, then alike at 360 on the board's filter bar, the Cases list and the
+  report trail
 
 - **THEN** in every frame with a width `document.documentElement.scrollWidth`
   equals the viewport's width, the wrapper's box lies wholly inside the

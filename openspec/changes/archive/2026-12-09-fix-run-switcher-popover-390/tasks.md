@@ -135,7 +135,7 @@ row's word), four zones (design 6). FIRST IN THE QUEUE: two P1s.
       accent text pair` with its routed pair replaced, one WHEN line
       named and two scenarios added; `Law L38, one popover engine` with the
       flip's sentences and the switcher in its carriers).
-- [ ] 7.3 The web gates at the landing, on the committed tree:
+- [x] 7.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`); the ratchet lists still empty.
@@ -143,4 +143,4 @@ row's word), four zones (design 6). FIRST IN THE QUEUE: two P1s.
       change's commit (the re-confirmation's P1 fix; the flash record's
       popover observation); the two doc lines of design 7 routed to the
       micro; the survey of design 5 before the master.
-- [ ] 7.5 Archive the change.
+- [x] 7.5 Archive the change.
