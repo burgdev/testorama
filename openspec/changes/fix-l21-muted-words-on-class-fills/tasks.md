@@ -170,12 +170,17 @@ with its shape, never listed, never waived, never fixed beside).
 
 ## 6. Q1: the hover parts (the master's ruling; design 4)
 
-- [ ] 6.1 DEFAULT, NOT TAKEN: the tasks above are the change. If the
-  master rules the parts in, ONE fold: each rule of 1.1, 1.2, 1.5, 1.6,
+- [ ] 6.1 TAKEN (THE MASTER's RULING of 2026-12-09, on the review's
+  recommendation: both landed pickers step their hover parts; the dark
+  hover pairs fail AA). ONE fold: each rule of 1.1, 1.2, 1.5, 1.6,
   1.7 and 1.8 gains its `:hover` part (design 4's list) on its own
   line, before the at-rest parts; the pins of 2.1, 2.2, 2.5 to 2.9
   name each hover selector; the evidence of 5.1 gains a hover cell per
-  site. The at-rest pins and mutants are unchanged.
+  site. The requirement sentences of the settings, dashboards, compare
+  and reports deltas fold with them: each drops its at-rest parenthetical
+  ("(never a `:hover`)" / "at rest ... in `:class`" wording) and names
+  the rule's hover parts beside the at-rest parts. The at-rest pins and
+  mutants are unchanged.
 
 ## 7. The landing (the master's)
 

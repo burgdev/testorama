@@ -55,9 +55,7 @@ step is the law's licence, as the grouping picker's picked row was).
 - **THEN** the chosen row's meta reads `--color-text-secondary` in the
   theme's value and measures at least 6.29:1 on the accent fill over
   the panel's overlay; the other rows' meta keeps the muted token,
-  the history rows' host included (the view's plain rule wins over the
-  primitive's at equal specificity: the declared order of the two
-  styles)
+  the history rows' host included
 
 #### Scenario: The parameter table's target row
 

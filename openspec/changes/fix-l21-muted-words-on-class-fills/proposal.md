@@ -173,8 +173,11 @@ secondary tier side by side:
   gate and routes to its own fix, never to a list.
 - **Found on the way, flagged, NOT absorbed (design 4):** the `:hover`
   parts of the same rows (the law's grammar rules hover outside the
-  measured class; five of the eight components' hover fills read under
-  AA in the dark theme under the muted tier); the base row's
+  measured class; four of the six hover-bearing
+  components' hover fills read under AA in the dark theme under the muted
+  tier (DashboardTabs, ParamVariantTable, CompareModeView,
+  TestRunReportView; the card, the Defects tab and the report's
+  detail-pane list read 4.52 and up)); the base row's
   `--tor-row-selected` tint (outside the law's fill family); the
   TorMetaLine host's muted reading at rest (lawful on the overlay).
 
