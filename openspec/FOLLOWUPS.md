@@ -21128,3 +21128,31 @@ and a word-level diff of the block; the folds land by pathspec; the spec
 then passes the gate. RUNNING (one): that lane. IN FLIGHT (one, in spec
 at its folds). TWENTY-TWO changes landed in the wave, every one archived
 and live.
+
+## Beat (05:09 by the clock, 2026-12-09): two landings archived since the last ledgered beat; the demo serves every landing; five stale servers swept (05:09)
+
+THE ROSTER: RUNNING (one, GLM-5.4): the switcher row semantics spec's fold
+lane (no commit yet at its base 9aa139e0); one unarchived in all; nothing
+finished since the last entry; nothing to archive. THE BOX: load 0.2, the
+demo 200 serving the dist's own bundle (index-DfsLmpFT.js: every landed
+change with a served file), the inhibitor held; the tree clean and
+pushed. SINCE THE LAST LEDGERED BEAT (03:07): TWO LANDINGS, both checked
+green and archived: the run switcher fix (3ba676a6; archived c81573a6) and
+the picker body inset change (847b1a53; archived 41941f3e); the night's
+three before them (landed and archived by 02:02); the demo rebuilt twice
+by hand. THE SWEEP, WIDENED (by the binary's path under the scratch root,
+the working directory anywhere): FIVE MORE STALE SERVERS of dead lanes
+stopped by their pids after the exe check: `a11y-clone/bin/testorama-uirev`
+(port 8791, since 2026-12-07 13:41: the C3 UI review), `uirev-a11y-r2/
+testorama-r2` (8798, since Dec 7 15:30), `sg390-ui/testorama-after` (8741,
+since Dec 7 07:36: the styleguide-390 UI review), `sg390-ui/testorama-before`
+(8742, since Dec 7 07:39), and `idb-evidence/testorama-after` (8693, since
+Dec 6 18:22: the sibling of the one stopped at the last entry); the demo's
+processes untouched; the scratch root holds no server now. A RULE FOR THE
+LANE SKILLS (the micro queue): a lane's exe-checked stop must cover every
+server its clones ever started (the before and after builds of an
+evidence pair; the r2 clone), and the master's sweep reads the binary's
+path, not the directory. IN FLIGHT (one, in spec at its folds):
+fix-run-switcher-row-semantics. NO USAGE LIMIT (Claude's window open
+since 02:20). Open changes: one. TWENTY-TWO changes landed in the wave,
+every one archived and live.
