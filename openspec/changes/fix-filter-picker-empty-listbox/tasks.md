@@ -32,17 +32,17 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 
 - [x] 5.1 The unit slice by file, the by-hand form above: `tests/torFilter.spec.ts` and `tests/torGroupByPicker.spec.ts` green whole.
 - [x] 5.2 The journeys of 3.1 to 3.4 green on the seed (the lane's focused runs; the battery is the master's quiet-window job).
-- [ ] 5.3 `dev build` and `dev check` (the lane gate) green.
+- [x] 5.3 `dev build` and `dev check` (the lane gate) green.
 - [x] 5.4 `openspec validate fix-filter-picker-empty-listbox --strict` green.
 - [x] 5.5 `bash scripts/check-vocabulary.sh` green over the tree, the change's own files included.
-- [ ] 5.6 `./devtool typos` green.
-- [ ] 5.7 The shot pairs for the UI review (design 7): the empty search and the Saved pane at 1440 and at 390 touch, both themes, against the tip's (the spec lane's fifteen pairs differ by 0 pixels: the lane's own are the review's evidence).
-- [ ] 5.8 THE WEB GATES AT EVERY LANDING: `bash scripts/token-lint.sh` and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts` with the ratchet lists still EMPTY, `reportTypeFloor.spec.ts`) named in the handoff for the master's committed-tree check; the web surfaces named: the filter picker on Test runs and on the run view's results filter.
+- [x] 5.6 `./devtool typos` green.
+- [x] 5.7 The shot pairs for the UI review (design 7): the empty search and the Saved pane at 1440 and at 390 touch, both themes, against the tip's (the spec lane's fifteen pairs differ by 0 pixels: the lane's own are the review's evidence).
+- [x] 5.8 THE WEB GATES AT EVERY LANDING: `bash scripts/token-lint.sh` and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts` with the ratchet lists still EMPTY, `reportTypeFloor.spec.ts`) named in the handoff for the master's committed-tree check; the web surfaces named: the filter picker on Test runs and on the run view's results filter.
 - [x] 5.9 `dev lint`, once, at the end.
 
 ## 6. The landing (the master's)
 
-- [ ] 6.1 The reviews at design 7's tiers; a fix round answers a fix-first.
-- [ ] 6.2 The MODIFIED block re-verified byte-exact against the main spec as the landing finds it (cut at `33a46e09`, the block byte-identical at `98b32e5c`: two phrases deleted, each leaving its comma an "and" as the proposal names them, the law passage and two scenarios inserted, the two edited sentences re-flowed to their next untouched lines with their words otherwise unchanged); re-cut only if another change lands on the block first.
-- [ ] 6.3 The ledger line (A12): the two deferrals of `fix-group-by-picker-body-inset` (the empty listbox, the Saved pane's references) closed by this change's commit; this proposal's Deferred carried verbatim, never dropped.
-- [ ] 6.4 Archive the change.
+- [x] 6.1 The reviews at design 7's tiers; a fix round answers a fix-first.
+- [x] 6.2 The MODIFIED block re-verified byte-exact against the main spec as the landing finds it (cut at `33a46e09`, the block byte-identical at `98b32e5c`: two phrases deleted, each leaving its comma an "and" as the proposal names them, the law passage and two scenarios inserted, the two edited sentences re-flowed to their next untouched lines with their words otherwise unchanged); re-cut only if another change lands on the block first.
+- [x] 6.3 The ledger line (A12): the two deferrals of `fix-group-by-picker-body-inset` (the empty listbox, the Saved pane's references) closed by this change's commit; this proposal's Deferred carried verbatim, never dropped.
+- [x] 6.4 Archive the change.
