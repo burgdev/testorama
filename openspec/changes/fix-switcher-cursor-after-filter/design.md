@@ -258,7 +258,9 @@ warning in development only): the pointer's cell dispatches a real
 `mousemove`. (7) `vue-tsc -b` type-checks the tests: the pins' helpers
 are typed (the awaited wrapper, the mock's params with their arrays) or
 the web build reds (measured: the first draft red it). (8) Every read
-settles after Vue's flush (`flushPromises`; 350 ms in the journey). (9)
+settles after Vue's flush (`flushPromises` in the unit; in the journey
+ONE fact waited by a soft web-first assertion, never a fixed sleep:
+`journey-battery`'s "A journey waits on a stable fact"). (9)
 The compare selectors are found by their accessible names inside
 `.cv-actions` (the shell's trail carries a switcher on the report alone).
 (10) The journey makes its own world through the public API (one ref per

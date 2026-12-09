@@ -764,8 +764,9 @@ describe('fix-run-switcher-row-semantics — the panel is a dialog, the list the
 // product's law: the scoped list is the current testrun alone), newest
 // first as the list serves them; the current testrun third and failed.
 // "kept" keeps four testruns and removes the newest; "passed" removes the
-// current testrun and keeps four. The refs and the ids share no letter of
-// the filters' words: the quick filter matches the id and the ref too. THE
+// current testrun and keeps four. No ref or id carries a filter's text as a
+// substring, nor the one letter the typed roads type alone ("k"): the quick
+// filter matches the id and the ref too. THE
 // ROAD to every testrun is the journey's own: the scope toggle, a close
 // through the engine's exit fade, a reopen (a filter typed right after the
 // toggle would read the toggle's defect, not the filter's).
