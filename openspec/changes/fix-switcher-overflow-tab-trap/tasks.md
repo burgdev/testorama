@@ -117,7 +117,9 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
 - [ ] 5.1 The K3 and K4 rows of the keyboard contract table name the
       step; one paragraph states the platform's keyboard-focusable
       scroller and the author's `tabindex`. ORACLE: the diff is two rows
-      and one paragraph.
+      and one paragraph; Z4 opens only after `fix-listbox-hosts-kind`
+      lands (its Z6 owns this file until then); the rows are cut on the
+      main tree as that landing leaves it.
 
 ## 6. The lane's gates
 
@@ -150,8 +152,8 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
       `279d27fc`); `fix-listbox-hosts-kind` lands first and adds its
       `kind` sentence to this requirement: re-cut this block on the main
       spec then (this change's paragraph and scenarios after that
-      sentence, a pure addition), and re-apply Z4's two rows after its
-      `kind` row in `TorPopover.md`.
+      sentence, a pure addition), and Z4's two rows (K3, K4) cut on `TorPopover.md` as that landing
+      leaves it.
 - [ ] 7.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,

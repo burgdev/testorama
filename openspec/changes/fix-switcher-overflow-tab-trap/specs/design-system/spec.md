@@ -37,11 +37,9 @@ A SCROLLER THE PLATFORM FOCUSES IS A STEP. The HTML Standard counts the
 scrollable regions of rendered, non-inert elements among its focusable
 areas and leaves it to the user agent whether one is in the Tab order;
 Chromium (since 132) puts a scroll container there when it carries no
-`tabindex` and holds no keyboard-focusable descendant, Firefox reports
-the same and Safari makes none. The engine's control selector cannot
-see such a stop. Read as an ordinary child that is no tabbable control,
-it closed
-the panel (measured before this change on the run switcher: with its
+`tabindex` and holds no keyboard-focusable descendant, Firefox has
+made scroll containers focusable since version 4 and Safari makes none. The engine's control selector cannot
+see such a stop. Read as an ordinary child that is no tabbable control, it closed the panel (measured before this change on the run switcher: with its
 list overflowing, Tab from the quick filter rested on the list, the
 next Tab closed the panel past the scope toggle and Load more, and
 Shift+Tab from the toggle closed the panel at the list). So while a
