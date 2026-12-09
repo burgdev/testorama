@@ -145,8 +145,13 @@ class, so its law never ran. A red on a leg hides a red on the law.
   law itself is design-system's); `web-ui-defects` "Every registry
   control meets the floors on a touch screen" (the filter's actions are
   `TorFilter`'s, not the registry's, and its cell `ds-defects-floors`
-  P6 is untouched); `journey-battery` and `test-strategy` (this change
-  applies their requirements and writes no new one).
+  P6 is untouched); `ui-shell` "Mobile parity for the switcher, the
+  status numbers, the defect counts, and the scroll hide" (its
+  `min(90vw, max-content)` is the project switcher's formula before the
+  floor and the anchor-safe cap: the added requirement names itself the
+  later ruling; the block's rewrite is the master's F-gap review);
+  `journey-battery` and `test-strategy` (this change applies their
+  requirements and writes no new one).
 
 ## Impact
 
@@ -159,10 +164,13 @@ class, so its law never ran. A red on a leg hides a red on the law.
   Z5 `web/STYLEGUIDE.md`. `App.vue`, `TestRunTable.vue`,
   `TestRunGroupedList.vue`, `TestRunsView.vue`, `TorPopover.vue`,
   `base.css`, the tokens and every other journey untouched.
-- **THE ORDER:** Z2 is `fix-named-card-keyboard-walk`'s file (in flight,
-  its reviews open when this spec was written): this change takes
-  `TorFilter.vue` after that change lands, or the master folds the one
-  rule by pathspec at the landing. No other zone is open.
+- **THE ORDER:** Z2 was `fix-named-card-keyboard-walk`'s file; that
+  change landed (`af6ae6cb`), so `TorFilter.vue` is free. Z5 shares
+  `web/STYLEGUIDE.md`'s "A11y floors" bullet with
+  `fix-pickers-combobox-laws` (in implementation: one hunk after the
+  empty listbox's sentence; this change's a dozen lines earlier): this
+  change's hunk lands after it, or the master folds it by pathspec. No
+  other zone is open.
 - **Found on the way, flagged to the master, NOT absorbed (design 7):**
   F-ceil (the switcher cell's ceiling half cannot fail on the seed: the
   mobile-cap mutant leaves it green); F-gap (the audit's two design-system
@@ -171,12 +179,17 @@ class, so its law never ran. A red on a leg hides a red on the law.
   F-scroll (a control passing under the sticky top bar of the registry's
   one scroller reads short for as long as it is under it: the nature of a
   sticky bar over a scroller, not a floor defect; the sweep gives each
-  control room first).
+  control room first); F-shell (ui-shell's switcher sizing is the formula
+  before the floor and the anchor-safe cap: stale in the main spec, named
+  by the added requirement as the earlier ruling, its rewrite the master's
+  F-gap review); F-scope (the carried width law reads "every panel" and
+  three trigger panels at 390 follow neither grammar: the master rules,
+  scope or sweep).
 - **The cost of a stale leg:** each of the four hid its law for five to
   eight days; D-A shipped on the day of its migration.
 
 ## Deferred
 
-NONE of this change's own. The three findings above are recorded in the
+NONE of this change's own. The five findings above are recorded in the
 ledger by the master, each with its numbers (design 7); none is this
 change's to take.

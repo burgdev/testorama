@@ -10,15 +10,22 @@ its opus fix round, and the landed rulings of fix-audit-cluster-1; both
 lived in those changes' archived deltas alone until now, and are carried
 into the main spec by this change):
 
-- A panel WITHOUT a content-sized grammar (a form, a card, a menu of
-  unrelated rows) SHALL span at least 90vw at the <=640 tier; 92vw is the
+- A panel WITHOUT a content-sized grammar (a form, a card: the class
+  S-C4 measured) SHALL span at least 90vw at the <=640 tier; 92vw is the
   landed width.
 - A CONTENT-SIZED panel (the crumb switcher family: the project
   switcher's and the dashboard switcher's menus) SHALL keep a 240px
   floor and a 90vw ceiling clamped through `max-width`, tightening to
   the anchor-safe `min(300px, calc(100vw - 90px))` at the <=640 tier
   because vueuc's select follower takes no horizontal shift; its rows
-  SHALL be 44px tall.
+  SHALL be 44px tall. The New-dashboard popover's start-from menu
+  (`DashboardNewPopover.vue`, `.tor-ndstart-menu`) is of this grammar too
+  (S-C4's own pin). For the project switcher's menu this grammar is the
+  later ruling over ui-shell "Mobile parity for the switcher, the status
+  numbers, the defect counts, and the scroll hide" and its
+  `min(90vw, max-content)` (fix-mobile-parity-2's formula): the floor and
+  the 90vw ceiling are add-frontend-audit's recorded ruling, the
+  anchor-safe cap fix-audit-cluster-1's.
 
 The panel of record SHALL be the panel's whole box: an engine panel
 (`ui/TorPopover`) is its card, the host's content plus the card's own
@@ -132,6 +139,7 @@ a text control keeps its own width.
   cell clips one measured control at runtime
 - **THEN** the measure reads the smaller hit area and a tap at the edge of
   the 44 px square misses the control; the computed reading restored (the pseudo-element's computed size) reads 44 there and fails the cell's self-check
+
 #### Scenario: The filter bar's actions at 390
 
 - **WHEN** the Defects registry renders at 390 with touch on

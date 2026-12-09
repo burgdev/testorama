@@ -61,6 +61,10 @@ content-sized grammar dropping under 90vw on mobile ... THEN the standing
 suite fails". FINDING F-gap: neither block is in `openspec/specs/` today
 (`git log -S` finds no commit that carried either there). This change
 ADDS the requirement to design-system with their rulings (the spec delta).
+The one panel-width law the main spec DOES hold is ui-shell's, for the
+project switcher's menu (`min(90vw, max-content)`, fix-mobile-parity-2's
+formula): the added requirement names it the earlier ruling (F-shell,
+design 7).
 
 THE FIX (Z1, `DashboardNewPopover.vue`, the scoped style block): the tier
 is its own rule.
@@ -139,7 +143,11 @@ already calls it decorative ("the + button opens the picker; focus flips
 the bar to the editing overlay, where ... typing happens",
 `TorFilter.vue`, `.inputrow`); accept the clip, record it beside the
 STYLEGUIDE phrase, and let the opus UI review judge the pair. The
-alternative: shorter compact copy for the Defects placeholder. Either way
+alternative: shorter compact copy for the Defects placeholder; a third
+road, one CSS line, for the designer: an ellipsis on the placeholder at
+rest, if the engines honor `text-overflow` on `::placeholder` (the
+designer's probe decides), which reads as a truncation, not a broken
+clip. Either way
 the ruling is RECORDED in the change before the fix round closes; the
 precedent is named (a clipped placeholder was a P1 of an earlier UI
 review), so silence is not an option.
@@ -181,7 +189,10 @@ of the audit's INT selector that renders a box, measured in a position
 where its box lies WHOLLY between the sticky top bar (`header.topbar`)
 and the bottom tab bar: pass A is the page at rest (the old cell's
 world), the later passes page the registry's one scroller
-(`[data-testid="defect-list"]`) down; chrome inside a bar is measured at
+(`[data-testid="defect-list"]`) down, each pass waiting on the scroll
+position as a fact and the self-check's restore leg on a settled read
+(journey-battery "A journey waits on a stable fact", which binds new
+journey code: no fixed sleep); chrome inside a bar is measured at
 rest; a strip's item off to the side is scrolled into reach by its own
 strip. THE HIT: from the control's centre (floored and ceiled) a 1px walk
 each way while `document.elementFromPoint` resolves inside the control
@@ -218,10 +229,10 @@ which is why the expectation is the table's own.
 | Pin | Zone | Reds on | Run |
 |---|---|---|---|---|
 | J1 the switcher cell | Z3 | the tier's rows gone below 1024 (the wait); the floor rule dropped (the menu under 240 on the seed's short names); the cap: see F-ceil | green on tip and fix |
-| J2 the popover cell | Z3 | m2a the inverted `min()` restored: "got 83.6vw, 326px"; m2b the tier's media dropped: the 1440 half (the card 1298); m2c the form's width rule deleted: the card at its content's width, under 90vw | m2a RUN on the tip binary; m2b, m2c by reading |
+| J2 the popover cell | Z3 | m2a the inverted `min()` restored: "got 83.6vw, 326px"; m2b the tier's media dropped: the 1440 half (the form 1298.8, the card 1324.8: the tier's 92vw gone global); m2c the form's width rule deleted: the card at its content's width, under 90vw | m2a RUN on the tip binary; m2b, m2c by reading |
 | J3 the sweep cell | Z3 | m3a the coarse rule dropped: the four named, "own 24x24 hit 24x44"; m3b `min-width` written `min-height` (the box grows): the four named at 24 wide; m3c the runtime clip: the self-check's own red | m3a RUN on the tip binary; m3c RUN in the cell (green on the fix) |
 | J4 the grouped cell | Z3 | m4 `count` reading the envelope's total again: "Expected '16 test runs', received '3 test runs · in 3 groups'"; the leaf sum drifting from the level-1 sum: the whole-truths line | m4 RUN |
-| U1 `auditFixCluster1.spec.ts`, S-C4 block, re-cut | Z4 | `.new-pop` carrying `width: 300px`; a `@media (max-width: 640px)` block setting the form's `calc(92vw - 2 * var(--tor-space-3) - 2px)`; `not.toMatch(/min\(300px,\s*calc\(92vw/)`: m2a and m2b red; the raw `26px` gone (the token lint's law) | by reading |
+| U1 `auditFixCluster1.spec.ts`, S-C4 block, re-cut | Z4 | `.new-pop` carrying `width: 300px`; a `@media (max-width: 640px)` block setting the form's `calc(92vw - 2 * var(--tor-space-3) - 2px)`; `not.toMatch(/min\(300px,\s*calc\(92vw/)`: m2a and m2b red; the raw `26px` gone (U1's own `not.toMatch(/26px/)`: the token lint polices definitions and tier lines, not raw px) | by reading |
 | U2 `auditFixCluster1.spec.ts`, S-C5 block, one pin | Z4 | `TorFilter.vue` carrying `@media (pointer: coarse)` with `.tok.add` and `.torf-action` and `min-width: 44px`; m3a and m3b red | by reading |
 | V1 `coarseFloor.vis.ts`, one row | Z4 | Defects registry: the four actions by `sweepOf` (44x44); a real tap 1px inside the help action's left band opens the syntax help and Escape closes it; m3a red | by reading |
 
@@ -243,11 +254,14 @@ UNTOUCHED: `App.vue`, `TestRunTable.vue`, `TestRunGroupedList.vue`,
 `TestRunsView.vue`, `TorPopover.vue`, `TorToolbarMore.vue`, `base.css`,
 `tokens.css`, `ds-defects-floors.e2e.ts`, every other journey and spec.
 
-THE ORDER: `fix-named-card-keyboard-walk` owns `TorFilter.vue` (in
-flight, its two reviews open at the time of writing) and
-`fix-pickers-combobox-laws` the picker files beside it; this change
-opens Z2 after the first lands, or the master folds the rule by
-pathspec. Z1, Z3, Z4 and Z5 conflict with nothing open.
+THE ORDER: `fix-named-card-keyboard-walk` owned `TorFilter.vue` and has
+LANDED (`af6ae6cb`, 2026-12-09; its archive pending): Z2 is free.
+`fix-pickers-combobox-laws` (in implementation) holds the picker files
+and ONE HUNK of `web/STYLEGUIDE.md`'s "A11y floors" bullet (after the
+empty listbox's sentence); this change's Z5 hunk sits a dozen lines
+earlier in the same bullet (the 44-wide enumeration): it lands after the
+pickers' hunk, or the master folds it by pathspec. Z1, Z3 and Z4
+conflict with nothing open.
 
 THE BASELINES: none moves. No visual baseline is taken with a coarse
 pointer (`hasTouch` appears in `coarseFloor.vis.ts` alone, which measures
@@ -282,6 +296,25 @@ lane's scratch server), then the whole journey once on the committed tree
   S-C6 and S-C8 sentences, the harness requirement) is the master's to
   review: one of them (own box, 44px) now CONTRADICTS the landed hit-area
   rulings and must not be carried in as written.
+- NOT TAKEN, F-shell: ui-shell "Mobile parity for the switcher, the
+  status numbers, the defect counts, and the scroll hide" still sizes the
+  project switcher's menu to `min(90vw, max-content)`: the formula before
+  add-frontend-audit's floor and fix-audit-cluster-1's anchor-safe cap,
+  stale in the main spec since 2026-11-26 (the code and cell 1 follow the
+  later rulings; `App.vue`'s `.tor-switcher-menu` carries them). The
+  added requirement names the precedence; rewriting that block is the
+  master's F-gap review, not this change's zone.
+- NOT TAKEN, F-scope (the master rules: scope or sweep): the carried law
+  reads "every panel" and was measured on S-C4's class alone; by reading,
+  at 390 three trigger panels follow neither grammar:
+  `TorToolbarMore.vue`'s command menu (`.pop.menu`: a 200px floor,
+  content-sized), `MilestoneCombobox.vue`'s list (`.mst-pop`: 280 to
+  360px) and the Defects Overview's fact popover (`OverviewTab.vue`,
+  `.ov-pop`: `max-content` under `min(480px, 90vw)`), plus the nav tip
+  (`NavInfoItem.vue`, `.nav-info-tip`, under `min(400px, calc(100vw -
+  80px))`) if the law reads tips as panels; none is measured by a cell.
+  The author's gloss "a menu of unrelated rows" is dropped from the delta
+  for that reason (it would read the command menu under the 90vw law).
 - NOT TAKEN, F-scroll: in the registry's one scroller a control passing
   under the sticky top bar reads short for as long as it is under it
   (measured: the refresh 44x38 with the list scrolled 6px, the Sort
@@ -303,8 +336,11 @@ record read, m2a, m3a and m4 re-run (A9). THE UI REVIEW (opus, A10, on the
 same commit): the New-dashboard popover at 390 in both themes against
 `after/newdash-390-*.png`; the filter row at 390 on Defects and Test runs
 in both themes against `after/defects-390-*.png` and
-`after/testruns-390-light.png`; 1440 in both themes against the `before/`
-shots (nothing may differ); the glance; R1's recorded outcome judged.
+`after/testruns-390-light.png`, and Defects at 390 once with a token
+filter applied (the 80px then comes from the chips lane: more chips
+behind the +N pill, R1's second half); 1440 in both themes against the
+`before/` shots (nothing may differ); the glance; R1's recorded outcome
+judged.
 Visual verification's tier (the testorama-design law): sonnet for the two
 components' layout and state, opus for the surface audit; a screenshot
 pair per surface, localStorage cleared, the theme asserted before each

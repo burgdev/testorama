@@ -34,7 +34,8 @@ THE ORDER: Z2 waits for `fix-named-card-keyboard-walk` to land
 - [ ] 1.3 The BEFORE pairs (localStorage cleared, the theme asserted before
       each shot): the New-dashboard popover open at 390 and 1440, the
       Defects registry and the Test runs list at 390, 820 (touch) and
-      1440, in both themes. ORACLE: the panel 326 wide at every width;
+      1440, in both themes, and the Defects registry at 390 once more
+      with a token filter applied. ORACLE: the panel 326 wide at every width;
       the four actions 24 wide.
 
 ## 2. R1 first: the placeholder ruling (design 3), recorded before any UI review
@@ -42,8 +43,9 @@ THE ORDER: Z2 waits for `fix-named-card-keyboard-walk` to land
 - [ ] 2.1 The question put to the designer (`lane-designer`) with the pair
       of 390 shots from 1.3 and the measured row (374 wide: four 44-wide
       targets and a lane that cannot stay 248): accept the clipped
-      placeholder (the bar's documented law: decorative at rest) or rule
-      shorter compact copy for the Defects placeholder. ORACLE: the
+      placeholder (the bar's documented law: decorative at rest), rule
+      shorter compact copy for the Defects placeholder, or rule an
+      ellipsis on it at rest (design 3's third road). ORACLE: the
       ruling, its why and its STYLEGUIDE/PRODUCT.md basis recorded in the
       lane's record and in Z5; silence is not an outcome (the precedent:
       a clipped placeholder was a UI review's P1).
@@ -149,8 +151,9 @@ THE ORDER: Z2 waits for `fix-named-card-keyboard-walk` to land
       wide at 390 and 820 touch, 24 at 1440 fine.
 - [ ] 8.4 The handoff: the files-touched list COMPLETE (the master's
       pathspec: Z1 to Z5), the mutants' red lines, R1's record, the
-      quarantine count before and after, the three findings of design 7
-      restated for the ledger (F-ceil, F-gap, F-scroll), and the web
+      quarantine count before and after, the five findings of design 7
+      restated for the ledger (F-ceil, F-gap, F-scroll, F-shell,
+      F-scope), and the web
       surfaces named for the landing's gates (the dashboards manage page,
       the Defects registry, the Test runs list).
 - [ ] 8.5 The committed-tree check (the master): the whole journey once,
