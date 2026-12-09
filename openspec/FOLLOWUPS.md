@@ -22808,3 +22808,22 @@ PRE-REVIEW) and the IMPLEMENTATION (GLM-5.4 for the sonnet tier,
 PRE-REVIEW; clone `~/.tmp-ci/caf-impl`; port 8932). The reviewer
 archived. RUNNING (four: the named card's implementation, the pickers'
 spec, the re-check, the implementation). IN FLIGHT (four: at the cap).
+
+## The cursor's spec re-checked APPROVED (GLM-5.4, PRE-REVIEW); the Tab trap's check in its journeys (15:47)
+
+SPEC REVIEW round 2 of fix-switcher-cursor-after-filter (GLM-5.4,
+PRE-REVIEW for the sonnet tier;
+`spec-review-fix-switcher-cursor-after-filter.round2-prereview-glm54.md`):
+APPROVED, no fold, no new logic defect: the delta byte-exact against the
+main block (171 kept, 138 added: the law 25 lines, eight scenarios 111);
+every mutant traced to its red cells at exactly the five sites design 3.2
+names; the journey oracles traced by hand against the world; the zones
+one owner each (the Tab trap's landing touched none of Z1 to Z4; its
+journey file its own, closing round 1's spot-note); the design 334
+lines, symbols only; the vocabulary clean. THE SPEC STANDS APPROVED at
+the fallback tiers (opus and sonnet re-confirm at the wake). The
+re-checker archived. THE TAB TRAP's COMMITTED-TREE CHECK (384883ed):
+the build, vue-tsc, the Go build, the plugin build, both seeds and both
+bundle identities green; the cells done; the journeys running. RUNNING
+(three: the named card's implementation, the pickers' spec, the cursor's
+implementation). IN FLIGHT (four).
