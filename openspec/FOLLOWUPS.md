@@ -22388,3 +22388,41 @@ lane parked until approved. A SLIP by the lane: one unit slice run while
 a web build was in flight. IN FLIGHT FOUR (A14's cap): one in
 implementation, three in spec. RUNNING (four: the sonnet implementation,
 the empty listbox's spec, the named card's spec, opus round 1).
+
+## The Tab trap's spec approved with folds (70a36a52); the listbox hosts implemented; four lanes opened (13:26)
+
+THE TAB TRAP's SPEC REVIEW, round 1 (opus;
+`spec-review-fix-switcher-overflow-tab-trap.round1-opus.md`, 66 lines):
+APPROVED-WITH-FOLDS. The delta a PURE ADDITION of the main spec's block;
+the cause confirmed at the source (TorPopover's onPanelKeydown: a focused
+list not in the tabbables closes the panel on both Tab and Shift+Tab);
+8 pins and 7 mutants, all killable; the design 314 lines. THE CANDIDATE
+CONFIRMED (B2: the engine reads the step from the keydown's target): an
+element without a tabindex cannot hold focus unless the platform made it
+focusable, so the target is proof in every engine (Firefox too: its
+scroller's descendants follow it in document order); its one limit (a
+trailing or leading scroller is never reached) is the tip's behaviour
+unchanged. THE NAMED CARD STAYS A SEPARATE CHANGE (a host-side cause: the
+tabindex -1 wrapper landing; TorFilter's own onPanelKeydown rides it):
+NOTE A sent to that spec's lane (the leading scroller .named-rsql: rule
+the landing, or give it tabindex 0). THE ORDER: fix-listbox-hosts-kind
+lands first. THE FOLDS LANDED at 70a36a52 (four exact-anchor edits,
+grep-verified): F1 the delta says of Firefox only what its citation says,
+a stray break joined; F2 task 5.1 opens the styleguide rows only after
+the listbox hosts land (their zone owns the file), 7.2 cuts them on the
+main tree then. NOTE B (accepted): the overflow clause reads geometry at
+keydown. OPENED: the sonnet RE-CHECK (round 2) and the sonnet
+IMPLEMENTATION (clone `~/.tmp-ci/sot-impl`, port 8924; the engine alone;
+no styleguide edit yet). THE LISTBOX HOSTS IMPLEMENTED (sonnet; its
+clone's tip 2c418aa0, three commits over f5e8baf5; six files): the pins
+red on the tip, green on the fix (the journey 4 of 4: zero violations
+apart from the two reported rules; a Tab from each trigger onto the
+panel's field); six mutants red with checksums; every gate 0 (the unit
+slice 201, the LAW and engine specs, the token lint, vue-tsc, lint once).
+ITS RETURNS for the review: the tasks unticked; the pairs of tasks 1.3
+and 7.4 not taken; one mutant's listitem x3 read not captured; the two
+reported rules (nested-interactive on the attach option; dark contrast on
+the highlighted rows). OPENED IN PARALLEL (A10): the CODE REVIEW (sonnet)
+and the UI PAIR (flash, PRE-REVIEW; port 8925; it takes the missing
+pairs). Two lanes parked (the two spec authors and the implementer await
+their landings). RUNNING (six: at the cap). IN FLIGHT (four: at the cap).
