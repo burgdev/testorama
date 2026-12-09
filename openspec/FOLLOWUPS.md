@@ -24562,3 +24562,29 @@ verified on the spy leak's landing). THE REVIEW: flash round 1
 (PRE-REVIEW: the re-pin against a product fix; the delta's home). The
 author archived. RUNNING (three: the L21 sites' implementation, this
 review, the spy leak's check process). IN FLIGHT (four: at the cap).
+
+## The quick rail's spec APPROVED (flash, no folds); the re-check and the implementation opened (22:41)
+
+SPEC REVIEW round 1 of fix-rl-quick-snap-spec (flash, PRE-REVIEW;
+`spec-review-fix-rl-quick-snap-spec.round1-prereview-flash.md`):
+APPROVED, no folds. THE RULINGS: (1) THE RE-PIN RIGHT, not a product
+fix (the cell stale three ways, each measured: the length 148 to 238 to
+859 to 1316, M1a and M1b flipping it on a comment alone; it never reads
+the media: M4, a snap at every tier, leaves it GREEN; the product
+computes the landed ruling at all seven tiers: fine none and a free
+write, coarse x and start); a product fix would re-open the wheel trap
+against the landed web-ui-defects ruling. (2) THE DELTA's HOME RIGHT,
+kept: no web-ui ruling moves; test-strategy "The tiers and what each may
+depend on" owns a tier shape; the main block verbatim with exactly TWO
+INSERTIONS (the shape sentence; the scenario "A comment grows between
+two rules", its WHEN guarding on the product computing the ruling). (3)
+THE SECOND SOURCE PIN accepted (each file pins its own record; the two
+agree by construction; a law that moves reds both; the re-cut stronger
+than P6). (4) THE ZONES disjoint (the spy leak landed and adds a
+sibling requirement, not this one; the page's eight count untouched,
+pinned in task 4.1). (5) KILLABILITY held (eight mutants: five red, two
+green by design, one not a pin; one reader-integrity guard without a
+direct mutant: accepted). The reviewer archived. OPENED on the
+fallback: the RE-CHECK (GLM-5.4) and THE IMPLEMENTATION (GLM-5.4, the
+routine tier; clone `~/.tmp-ci/rlq-impl`). RUNNING (three: the L21
+sites' implementation, these two). IN FLIGHT (four: at the cap).
