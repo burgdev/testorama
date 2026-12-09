@@ -22560,3 +22560,38 @@ TRAP's implementer told its styleguide rows are unblocked. THREE SLIPS
 BY THE MASTER this hour, each caught by a guard at once (the extra
 cells script's doubled logs prefix, twice; the FETCH_HEAD). RUNNING
 (four). IN FLIGHT (three: two in implementation, one in spec review).
+
+## The named card's spec APPROVED-WITH-FOLDS (opus), the folds landed (5e93bfda); its order ruled; the cursor spec opened (14:22)
+
+SPEC REVIEW round 1 (opus;
+`spec-review-fix-named-card-keyboard-walk.round1-opus.md`, 95 lines):
+APPROVED-WITH-FOLDS, no logic defect. THE ZONE UPHELD (the filter's own:
+the engine reads the wrapper as a menu item, so K3 and K4 fire; splitting
+that arm would change every menu host for one landing; stopping the key
+on the wrapper keeps it from the engine as the landed bar guard does);
+THE CANDIDATE C3 UPHELD (the first control never reaches the leading
+block; tabindex 0 makes a dead stop and moves K5's entry; the engine's
+panel loses the ring and the shortcut: confirmed by reading); THE
+HOST-SIDE EXCEPTION LAWFUL; THE ORDER RULED (F2): this change LANDS AFTER
+fix-filter-picker-empty-listbox (both MODIFY the same requirement block:
+the second to archive would erase the first; both edit
+torFilter.spec.ts): its block RE-CUT from that archive, its spec-file
+edits after that landing. FOUND ON THE WAY, QUEUED: the long token behind
+the +N chip at 390 (P3, the query builder's); the ringless engine panel
+(a design-system finding, after the Tab trap lands: the same engine
+file); the edited token on a deep link (to measure); K2 and K5's
+difference (a note for the sibling). FOUR FOLDS AND ONE NIT LANDED at 5e93bfda
+(thirteen exact-anchor edits): the law's false example (a token grip is a
+button) out of three sites; the order in five sites and the archived
+sibling named; pin 3's journey red (K6 closes the card); pin 2's mutant;
+pin 7's red. A SLIP BY THE MASTER, caught by the master's own leftover
+probe: a paragraph cut by LINE NUMBER started one line late (an earlier
+edit in the run had merged two lines above): the stale first line removed
+and THE HELPER FIXED (a line span resolves against the committed text
+now). The design 333 lines; valid strict. ROUND 2, the re-check (sonnet)
+opened; the spec's author archived. THE NEXT CHANGE OPENED (A14: a slot
+free, no file shared): `fix-switcher-cursor-after-filter` (P2; GLM-5.4;
+port 8928; the finding N3 in the row semantics' opus re-confirmation: the
+cursor keeps its old position after a filter and Enter opens another
+run). RUNNING (four: the Tab trap's implementation, the empty listbox's
+UI review, the re-check, the cursor spec). IN FLIGHT (four: at the cap).
