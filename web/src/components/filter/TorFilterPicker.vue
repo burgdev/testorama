@@ -373,30 +373,39 @@ onMounted(() => {
         role="listbox"
         aria-label="Fields"
       >
+        <!-- ONE LISTBOX WHOSE OPTIONS ARE THE ROW BUTTONS (openspec
+             fix-group-by-picker-body-inset, design 3: the grouping
+             picker's two laws, fix-group-by-picker-a11y): the `button`
+             carries `role="option"`, its row id (the keyboard walk's
+             scroll-into-view) and `aria-selected`; an option holds NO
+             focusable child; the `li` round it, a section head and the
+             no-match note take `role="presentation"`: a list item takes
+             no role of its own (a `group` or `option` on an `li` reds
+             axe's aria-required-children, aria-allowed-role and
+             nested-interactive). The role brings the coarse-pointer
+             floor: an option paints 44 tall under a coarse pointer, 32
+             on a fine one. -->
         <template
-          v-for="(s, si) in sections"
+          v-for="s in sections"
           :key="s.group.key"
         >
           <li
             class="tfp-sec"
-            role="group"
-            :aria-labelledby="`tfp-sec-${si}`"
+            role="presentation"
           >
-            <p
-              :id="`tfp-sec-${si}`"
-              class="tfp-sechead"
-            >
+            <p class="tfp-sechead">
               {{ s.group.label }}
             </p>
           </li>
           <li
             v-for="row in s.rows"
-            :id="`tfp-row-${flatRows.indexOf(row)}`"
             :key="row.id"
-            role="option"
-            :aria-selected="flatRows.indexOf(row) === activeIdx"
+            role="presentation"
           >
             <button
+              :id="`tfp-row-${flatRows.indexOf(row)}`"
+              role="option"
+              :aria-selected="flatRows.indexOf(row) === activeIdx"
               class="tfp-row tor-ring-inset"
               type="button"
               :class="{ active: flatRows.indexOf(row) === activeIdx }"
@@ -419,7 +428,10 @@ onMounted(() => {
             </button>
           </li>
         </template>
-        <li v-if="!flatRows.length">
+        <li
+          v-if="!flatRows.length"
+          role="presentation"
+        >
           <p class="tfp-note">
             No matching field.
           </p>
@@ -523,15 +535,24 @@ onMounted(() => {
 .tfp-navrow.dim {
   color: var(--color-text-muted);
 }
-.tfp-navrow.dim .tfp-navcount {
-  opacity: 0.6;
-}
+/* THE MUTED-ON-FILL LAW (L21: on a fill, text steps to secondary) and
+ * L22 (quieter text picks a lower token, never opacity < 1): the dimmed
+ * row's count read the faded muted tier (opacity 0.6: about 3.3:1 at rest
+ * in dark, 2.5:1 in light); it reads the muted tier whole now, as its
+ * label does, and the secondary tier under the pointer through the
+ * not-active rule below (openspec fix-group-by-picker-body-inset, design 3) */
 .tfp-navcount {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
 }
 .tfp-navrow.active .tfp-navcount {
   color: var(--color-nav-item-text-active);
+}
+.tfp-navrow:not(.active):hover .tfp-navcount {
+  color: var(--color-text-secondary);
+}
+.tfp-navrow.dim:hover {
+  color: var(--color-text-secondary);
 }
 .tfp-navstrip {
   display: flex;
@@ -639,6 +660,20 @@ onMounted(() => {
 .tfp-row.active .tfp-name {
   color: var(--color-text-primary);
 }
+/* THE MUTED-ON-FILL LAW (L21), the field rows' quiet text (the note, the
+ * key's dotted prefix, the draft tag) and the saved rows' filter text read
+ * SECONDARY on the row's fills: the hover wash and the keyboard's active
+ * row. The mark's glyph keeps muted (the 3:1 non-text law); the key
+ * inherits (openspec fix-group-by-picker-body-inset, design 3) */
+.tfp-row:hover .tfp-type,
+.tfp-row:hover .tfp-tag,
+.tfp-row:hover .tfp-prefix,
+.tfp-row.active .tfp-type,
+.tfp-row.active .tfp-tag,
+.tfp-row.active .tfp-prefix,
+.tfp-list.saved .tfp-row:hover .tfp-savedfilter {
+  color: var(--color-text-secondary);
+}
 .tfp-type,
 .tfp-tag {
   flex: none;
@@ -668,6 +703,17 @@ onMounted(() => {
   padding: var(--tor-space-2);
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
+}
+/* EVERY ROW IS ITS OWN TARGET AT TOUCH (openspec fix-group-by-picker-body-inset):
+ * the nav's rows and the Saved pane's rows are buttons with no role, so the
+ * options' role floor never reaches them: the BOX floor, by this component's
+ * own coarse rule (never a hit inset between stacked rows). The options keep
+ * the role's floor alone. */
+@media (pointer: coarse) {
+  .tfp-navrow,
+  .tfp-list.saved .tfp-row {
+    min-height: 44px;
+  }
 }
 .tfp-commit {
   display: flex;

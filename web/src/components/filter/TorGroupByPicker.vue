@@ -917,7 +917,11 @@ function isRegistryGroup(groupKey: string): boolean {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
-  width: 100%;
+  /* the house "eat the padding" grammar: the margin eats the card's
+   * padding and the body takes the card's PADDING box (a block box's
+   * `auto` width under negative side margins). NO width here: a
+   * percentage resolves against the card's content box, 24 px narrow
+   * and hugging the left border (fix-group-by-picker-body-inset) */
   margin: calc(var(--tor-space-3) * -1);
 }
 .tgp-search {
@@ -991,6 +995,19 @@ function isRegistryGroup(groupKey: string): boolean {
 }
 .tgp-navrow.dim:hover {
   color: var(--color-text-secondary);
+}
+/* EVERY ROW IS ITS OWN TARGET AT TOUCH (fix-group-by-picker-body-inset):
+ * the gallery's and the nav's rows are buttons with no role, so the
+ * options' role floor never reaches them. A stacked row that is a
+ * control takes the BOX floor under its component's own coarse rule: its
+ * box is both the hit target and the visual (the grouping chip's shape),
+ * never a hit inset between stacked rows (a later sibling's band eats it:
+ * 33 / 38 / 28 measured). The options keep the role's floor alone. */
+@media (pointer: coarse) {
+  .tgp-grow,
+  .tgp-navrow {
+    min-height: 44px;
+  }
 }
 .tgp-list {
   list-style: none;

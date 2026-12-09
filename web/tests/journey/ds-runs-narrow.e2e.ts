@@ -512,9 +512,9 @@ async function openAddPicker(page: Page, path: string) {
  *  determined") although it measured the pair, so a MEASURED ratio under the
  *  needed one reds the cell with the violations, and a node axe could not
  *  measure comes back `unverified` for the record (never swallowed) */
-async function scanPanel(page: Page, theme: CellTheme, cell: string) {
+async function scanPanel(page: Page, theme: CellTheme, cell: string, panel: string = PANEL) {
   await expect(page.locator('html'), `${cell}: the theme before the scan`).toHaveAttribute('data-theme', theme)
-  const results = await new AxeBuilder({ page }).include(PANEL).analyze()
+  const results = await new AxeBuilder({ page }).include(panel).analyze()
   const line = (v: AxeViolation): string => `${v.impact ?? 'none'} ${v.id} x${v.nodes.length} on ${v.nodes.map((n) => n.target.join(' ')).join('; ')}`
   // every rule that ran lands in one of the four buckets
   const ran = new Set<string>()
@@ -556,8 +556,11 @@ async function scanPanel(page: Page, theme: CellTheme, cell: string) {
 }
 
 /** [P2] color-contrast and [P3] the three role rules: zero over the panel */
-async function expectPanelClean(page: Page, theme: CellTheme, cell: string) {
-  const scan = await scanPanel(page, theme, cell)
+async function expectPanelClean(page: Page, theme: CellTheme, cell: string, panel: string = PANEL, logOnly: string[] = []) {
+  const scan = await scanPanel(page, theme, cell, panel)
+  // a finding named in `logOnly` is reported in the record, never gated (the cell says why)
+  for (const l of scan.gated.filter((g) => logOnly.some((id) => g.includes(` ${id} `)))) console.log(`axe(logged, not gated) ${cell}: ${l}`)
+  scan.gated = scan.gated.filter((g) => !logOnly.some((id) => g.includes(` ${id} `)))
   expect.soft(scan.impacts, `${cell}: the scan covers every impact level (no impact filtered)`).toEqual(expect.arrayContaining(AXE_IMPACTS))
   expect.soft(scan.gated, `${cell}: [P2] color-contrast and [P3] aria-allowed-role, nested-interactive, aria-required-children read zero over the panel`).toEqual([])
 }
@@ -567,10 +570,10 @@ type ColourRead = { sel: string; token: string; bg?: string }
 /** [P2] computed colours: each selector's `color` (its own background where
  *  `bg` names a token) against the tokens RESOLVED on that element (a probe
  *  span inside it, removed at once) */
-async function expectReads(page: Page, reads: ColourRead[], what: string) {
-  const got = await page.evaluate((reads) => reads.map((r) => {
+async function expectReads(page: Page, reads: ColourRead[], what: string, panelSel: string = '.tor-pop') {
+  const got = await page.evaluate(({ reads, panelSel }) => reads.map((r) => {
     const el = document.querySelector<HTMLElement>(r.sel)
-    if (!el || !el.closest('.tor-pop')) return { found: false as const, sel: r.sel }
+    if (!el || !el.closest(panelSel)) return { found: false as const, sel: r.sel }
     const probe = document.createElement('span')
     probe.style.color = `var(${r.token})`
     if (r.bg) probe.style.backgroundColor = `var(${r.bg})`
@@ -586,7 +589,7 @@ async function expectReads(page: Page, reads: ColourRead[], what: string) {
     }
     probe.remove()
     return out
-  }), reads)
+  }), { reads, panelSel })
   got.forEach((g, i) => {
     const r = reads[i]!
     expect.soft(g.found, `${what}: ${r.sel} is in the panel`).toBe(true)
@@ -738,6 +741,28 @@ for (const [width, touch] of [[390, true], [360, true], [1440, false]] as const)
     await openAddPicker(page, `/projects/${PROJECT}/testruns`)
     const m = await pickerYieldMeasure(page)
     console.log(`P1 ${tier}: ${JSON.stringify(m)}`)
+    // [fix-group-by-picker-body-inset P1] the body fills its card's padding
+    // box: its width the card's less 2, one border's width inside each side
+    // (the gaps equal), the list's BORDER box (never its client width: a
+    // classic scrollbar would shave about 15 px off that at 1440) the body's
+    // less 160, the note's room at least 88 at 390 and 58 at 360
+    const g = await page.evaluate(() => {
+      const box = (e: Element) => {
+        const r = e.getBoundingClientRect()
+        return { left: r.left, right: r.right, width: r.width }
+      }
+      const card = document.querySelector('.tor-pop')!
+      const body = card.querySelector('.tgp-pop')!
+      const list = card.querySelector('[data-testid="group-by-add-list"]')!
+      return { card: box(card), body: box(body), list: box(list) }
+    })
+    console.log(`P1 ${tier}: the body ${JSON.stringify(g)}`)
+    expect.soft(Math.abs(g.body.width - (g.card.width - 2)), `${tier}: [P1] the body is the card's padding box (card ${g.card.width}, body ${g.body.width})`).toBeLessThanOrEqual(0.5)
+    expect.soft(g.body.left - g.card.left, `${tier}: [P1] the body's left gap is one border`).toBeCloseTo(1, 0)
+    expect.soft(g.card.right - g.body.right, `${tier}: [P1] the body's right gap is one border, equal to the left`).toBeCloseTo(1, 0)
+    expect.soft(Math.abs(g.list.width - (g.body.width - 160)), `${tier}: [P1] the list's border box is the body's less 160 (list ${g.list.width})`).toBeLessThanOrEqual(0.5)
+    if (width === 390) expect.soft(m.noteClient, `${tier}: [P1] the note keeps at least 88`).toBeGreaterThanOrEqual(88)
+    if (width === 360) expect.soft(m.noteClient, `${tier}: [P1] the note keeps at least 58`).toBeGreaterThanOrEqual(58)
     // the name is WHOLE, by the integers
     expect(m.nameText, `${tier}: the none row`).toBe('No grouping')
     expect(m.nameScroll <= m.nameClient, `${tier}: "No grouping" whole by the integers (scroll ${m.nameScroll}, client ${m.nameClient})`).toBe(true)
@@ -939,6 +964,262 @@ test('P3 (fix-group-by-picker-a11y) at 1440: the options paint 32 tall on a fine
     expect(b.minHeight, `${where}: the coarse floor does not reach a fine pointer`).not.toBe('44px')
   }
   await expectPanelClean(page, 'light', `${where}: at open`)
+  expect(failures, `${where}: zero failed fetches`).toEqual([])
+  await context.close()
+})
+
+// [fix-group-by-picker-body-inset P2] the gallery's rows (.tgp-grow) and the nav's (.tgp-navrow) are
+// buttons with no role: at a coarse pointer they take the box floor by the picker's OWN coarse rule
+// (min-height 44, never .tor-hit: a later sibling's band eats a hit inset between stacked rows), 32
+// on a fine pointer
+for (const [width, touch] of [[390, true], [360, true], [1440, false]] as const) {
+  const tier = `${width}${touch ? ' touch' : ''}`
+  test(`P2 (fix-group-by-picker-body-inset) at ${tier}: the gallery's and the nav's rows paint ${touch ? 44 : 32} tall and every point of each is that row's own`, async ({ browser }) => {
+    test.setTimeout(120_000)
+    const { context, page, failures } = await pickerCell(browser, width, touch, 'light')
+    const RUNS = `/projects/${PROJECT}/testruns`
+    await openAddPicker(page, RUNS)
+    const want = touch ? 44 : 32
+    const geo = await page.evaluate(() => {
+      return [...document.querySelectorAll<HTMLElement>('.tor-pop .tgp-grow, .tor-pop .tgp-navrow')].map((el, i) => {
+        const b = el.getBoundingClientRect()
+        const kind = el.classList.contains('tgp-grow') ? 'grow' : 'nav'
+        el.dataset.p2 = String(i)
+        return { i, kind, h: b.height, minHeight: getComputedStyle(el).minHeight, left: b.left, right: b.right, top: b.top, bottom: b.bottom }
+      })
+    })
+    console.log(`P2 ${tier}: rows ${JSON.stringify(geo.map((r) => [r.kind, r.h, r.minHeight]))}`)
+    expect(geo.filter((r) => r.kind === 'grow').length, `${tier}: a gallery row renders`).toBeGreaterThan(0)
+    expect(geo.filter((r) => r.kind === 'nav').length, `${tier}: the nav rows render`).toBeGreaterThan(1)
+    for (const r of geo) {
+      expect.soft(r.h, `${tier}: [P2] a ${r.kind} row paints ${want} tall`).toBeGreaterThanOrEqual(want)
+      if (touch) expect.soft(r.minHeight, `${tier}: [P2] a ${r.kind} row's own coarse floor`).toBe('44px')
+      else expect.soft(r.h, `${tier}: [P2] a ${r.kind} row paints exactly 32 on a fine pointer`).toBe(32)
+    }
+    // the sweep: elementFromPoint over each row's painted box, the corners past the 6 px radius; the
+    // points stay inside the viewport
+    const misses = await page.evaluate((geo) => {
+      const out: string[] = []
+      const R = 8
+      for (const r of geo) {
+        const el = document.querySelector<HTMLElement>(`[data-p2="${r.i}"]`)!
+        const cx = (r.left + r.right) / 2
+        const cy = (r.top + r.bottom) / 2
+        const xs = [r.left + 1, r.left + R, (r.left + cx) / 2, cx, (r.right + cx) / 2, r.right - R, r.right - 1].filter((x) => x >= 0 && x < window.innerWidth)
+        const ys = [r.top + 1, r.top + R, (r.top + cy) / 2, cy, (r.bottom + cy) / 2, r.bottom - R, r.bottom - 1].filter((y) => y >= 0 && y < window.innerHeight)
+        for (const x of xs) for (const y of ys) {
+          const nearX = Math.abs(x - (r.left + 1)) < 0.01 || Math.abs(x - (r.right - 1)) < 0.01
+          const nearY = Math.abs(y - (r.top + 1)) < 0.01 || Math.abs(y - (r.bottom - 1)) < 0.01
+          if (nearX && nearY) continue
+          const hit = document.elementFromPoint(x, y)
+          if (hit !== el && !el.contains(hit)) out.push(`${r.kind}#${r.i} (${x.toFixed(1)}, ${y.toFixed(1)}) hits ${hit ? `${hit.tagName.toLowerCase()}.${String(hit.className).split(' ')[0]}` : 'nothing'}`)
+        }
+      }
+      return out
+    }, geo)
+    console.log(`P2 ${tier}: the sweep over ${geo.length} rows: ${misses.length} misses`)
+    expect.soft(misses, `${tier}: [P2] every point of a row's painted box is that row's own`).toEqual([])
+
+    if (touch) {
+      // a REAL tap 1 px inside a nav row's bottom edge selects THAT group (a row that is not the last)
+      const navs = page.locator('.tor-pop .tgp-navrow')
+      const target = navs.nth(1)
+      const b = (await target.boundingBox())!
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height - 1)
+      await expect(target, `${tier}: [P2] a tap on a nav row's bottom edge selects that group`).toHaveClass(/\bactive\b/)
+      // and 1 px inside a gallery row's bottom edge applies its grouping (URL carries it, the panel closes)
+      const grow = page.locator('.tor-pop .tgp-grow').first()
+      const g = (await grow.boundingBox())!
+      await page.touchscreen.tap(g.x + g.width / 2, g.y + g.height - 1)
+      await page.locator(PANEL).waitFor({ state: 'detached', timeout: 4_000 })
+      expect.soft(new URL(page.url()).searchParams.has('group_by'), `${tier}: [P2] a tap on a gallery row's bottom edge applies its grouping`).toBe(true)
+    }
+    expect(failures, `${tier}: zero failed fetches`).toEqual([])
+    await context.close()
+  })
+}
+
+// ── [fix-group-by-picker-body-inset P4] the unified filter picker (TorFilterPicker) wears the grouping
+// picker's laws: its quiet text reads the secondary tier on every fill, its options are the row buttons
+// of ONE listbox, its options, nav rows and saved rows take the 44 floor at touch (32 on a fine pointer)
+const FPANEL = '[data-testid="filter-popover"]'
+const SAVED_NAME = 'journey-p4-saved'
+
+/** a saved filter for the cell (the seed carries none): find or create through the filters API; its id
+ *  comes back so the cell removes it */
+async function ensureSavedFilter(page: Page): Promise<{ id: string; made: boolean }> {
+  const list = await page.request.get(`/api/v1/projects/${PROJECT}/filters`)
+  const have = ((await list.json()) as { data: { id: string; name: string }[] }).data.find((f) => f.name === SAVED_NAME)
+  if (have) return { id: have.id, made: false }
+  const res = await page.request.post(`/api/v1/projects/${PROJECT}/filters`, { data: { name: SAVED_NAME, filter: 'verdict==failed', favorite: false } })
+  expect(res.ok(), 'the saved filter for the cell is created').toBe(true)
+  return { id: ((await res.json()) as { data: { id: string } }).data.id, made: true }
+}
+
+async function openFilterPicker(page: Page, path = `/projects/${PROJECT}/testruns`, tab = '') {
+  await page.goto(path)
+  await appReady(page)
+  if (tab) await page.getByRole('tab', { name: tab }).click()
+  // the bar's first pointer-down only wakes it from rest (the + shifts under it): the + is clicked
+  // until the picker is open, never twice once it is
+  await expect(async () => {
+    if ((await page.locator(FPANEL).count()) === 0) await page.getByTestId('filter-add').click()
+    await expect(page.locator(FPANEL)).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+  await expect(page.getByTestId('filter-picker-search')).toBeVisible()
+  await page.waitForTimeout(400)
+}
+
+/** the rows' boxes under their floor: each at least `want` tall (44 at touch, 32 fine), and a real tap
+ *  1 px inside a nav row's bottom edge selects that group */
+async function fpFloors(page: Page, touch: boolean, cell: string) {
+  const want = touch ? 44 : 32
+  const rows = await page.evaluate(() => {
+    const out: { kind: string; testid: string; h: number; minHeight: string; role: string | null }[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('[data-testid="filter-picker"] .tfp-navrow, [data-testid="filter-picker"] [role="option"], [data-testid="filter-picker-saved"] .tfp-row')) {
+      out.push({ kind: el.classList.contains('tfp-navrow') ? 'nav' : el.getAttribute('role') === 'option' ? 'option' : 'saved', testid: el.dataset.testid ?? el.dataset.template ?? '', h: el.getBoundingClientRect().height, minHeight: getComputedStyle(el).minHeight, role: el.getAttribute('role') })
+    }
+    return out
+  })
+  console.log(`P4 ${cell}: floors ${JSON.stringify(rows.map((r) => [r.kind, r.h, r.minHeight]))}`)
+  expect.soft(rows.length, `${cell}: rows render`).toBeGreaterThan(0)
+  for (const r of rows) {
+    if (touch) expect.soft(r.h, `${cell}: [P4] a ${r.kind} row (${r.testid}) paints at least 44 tall`).toBeGreaterThanOrEqual(44)
+    else expect.soft(r.h, `${cell}: [P4] a ${r.kind} row (${r.testid}) paints 32 on a fine pointer`).toBe(32)
+    if (touch && r.kind !== 'option') expect.soft(r.minHeight, `${cell}: [P4] a ${r.kind} row's own coarse floor`).toBe('44px')
+    if (touch && r.kind === 'option') expect.soft(r.minHeight, `${cell}: [P4] an option's floor is the role's`).toBe('44px')
+    if (r.kind === 'option') expect.soft(r.role, `${cell}: an option carries the role on its button`).toBe('option')
+  }
+  void want
+}
+
+async function fpNavTap(page: Page, cell: string) {
+  const nav = page.getByTestId('filter-picker-nav-run')
+  const b = (await nav.boundingBox())!
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height - 1)
+  await expect(nav, `${cell}: [P4] a tap 1 px inside a nav row's bottom edge selects its group`).toHaveClass(/\bactive\b/)
+}
+
+for (const [width, touch, theme] of [[390, true, 'dark'], [390, true, 'light'], [1440, false, 'light']] as const) {
+  const tier = `${theme}@${width}${touch ? ' touch' : ''}`
+  test(`P4 (fix-group-by-picker-body-inset), the filter picker ${tier}: its quiet text reads the secondary tier on every fill, the panel scans clean, the rows take their floor`, async ({ browser }) => {
+    test.setTimeout(180_000)
+    const { context, page, failures } = await pickerCell(browser, width, touch, theme)
+    const saved = await ensureSavedFilter(page)
+    try {
+      await openFilterPicker(page)
+      const FP = (testid: string, part = '') => testidSel(testid, part)
+      // AT OPEN: the Saved pane (a saved filter exists)
+      await expect(page.getByTestId('filter-picker-saved').locator('.tfp-row').first(), `${tier}: the Saved pane lists the saved filter`).toBeVisible()
+      await expectPanelClean(page, theme, `${tier}: at open (the Saved pane)`, FPANEL)
+      await fpFloors(page, touch, `${tier}: the Saved pane`)
+      if (theme === 'dark' || !touch) {
+        // THE SAVED ROW under the pointer: its filter text reads secondary
+        const saved1 = page.getByTestId('filter-picker-saved').locator('.tfp-row').first()
+        await saved1.hover()
+        await page.waitForTimeout(250)
+        expect.soft(await saved1.evaluate((el) => el.matches(':hover')), `${tier}: the pointer is on the saved row`).toBe(true)
+        await expectReads(page, [
+          { sel: '[data-testid="filter-picker-saved"] .tfp-row:hover .tfp-savedfilter', token: SECONDARY },
+          { sel: '[data-testid="filter-picker-saved"] .tfp-row:hover .tfp-mark', token: '--color-text-muted' },
+        ], `${tier}: the saved row under the pointer`, FPANEL)
+        await expectPanelClean(page, theme, `${tier}: the saved row under the pointer`, FPANEL)
+      }
+      // THE FIELD LIST at rest (a nav click), the options and the nav rows
+      await page.getByTestId('filter-picker-nav-status').click()
+      await expect(page.locator('#tfp-list')).toBeVisible()
+      await page.waitForTimeout(250)
+      await fpFloors(page, touch, `${tier}: the field list`)
+      await expectPanelClean(page, theme, `${tier}: at rest (the field list)`, FPANEL)
+      // THE OVERRUN (O2): the card against its content, read at rest (the field list), recorded: the
+      // deferred overrun at 390 (the spec: 26 px). Every point the cells touch stays inside the viewport
+      const over = await page.evaluate(() => {
+        const card = document.querySelector('[data-testid="filter-popover"]')!.getBoundingClientRect()
+        const list = document.querySelector('#tfp-list')!.getBoundingClientRect()
+        const rows = [...document.querySelectorAll('[data-testid="filter-picker"] [role="option"]')].map((e) => e.getBoundingClientRect().right)
+        return { card: [card.left, card.right], listRight: list.right, rowsMaxRight: Math.max(...rows, 0), vw: window.innerWidth }
+      })
+      console.log(`P4 ${tier}: the overrun record ${JSON.stringify(over)}: the rows pass the card's right edge by ${(over.rowsMaxRight - over.card[1]).toFixed(1)} px, the viewport by ${(over.rowsMaxRight - over.vw).toFixed(1)} px`)
+      if (touch) await fpNavTap(page, tier)
+
+      if (theme === 'dark' || !touch) {
+        // THE CURSOR ON A REGISTRY ROW: its prefix, draft tag and kind secondary; its key the row's colour
+        await page.getByTestId('filter-picker-search').fill('build.name')
+        const row = page.getByTestId('filter-picker-field-build.name')
+        await expect(row, `${tier}: the search lists the registry row`).toBeVisible()
+        if (!/\bactive\b/.test((await row.getAttribute('class')) ?? '')) await page.keyboard.press('ArrowDown')
+        await expect(row, `${tier}: the cursor is on the row`).toHaveClass(/\bactive\b/)
+        expect.soft(await row.getAttribute('aria-selected'), `${tier}: the option's aria-selected sits on the row button`).toBe('true')
+        await expectReads(page, [
+          { sel: FP('filter-picker-field-build.name', '.tfp-key'), token: '--color-text-primary' },
+          { sel: FP('filter-picker-field-build.name', '.tfp-prefix'), token: SECONDARY },
+          { sel: FP('filter-picker-field-build.name', '.tfp-type'), token: SECONDARY },
+        ], `${tier}: the registry row under the cursor`, FPANEL)
+        await expectPanelClean(page, theme, `${tier}: a registry row under the cursor`, FPANEL)
+
+        // A SEARCH THAT DIMS nav rows, the pointer on a dimmed one: label and count secondary, the count's opacity 1
+        const dimmed = page.locator('[data-testid="filter-picker"] .tfp-navrow.dim').first()
+        await expect(dimmed, `${tier}: the search dimmed a nav row`).toBeVisible()
+        const dimTestid = (await dimmed.getAttribute('data-testid'))!
+        await dimmed.hover()
+        await page.waitForTimeout(250)
+        expect.soft(await dimmed.evaluate((el) => el.matches(':hover')), `${tier}: the pointer is on the dimmed nav row`).toBe(true)
+        await expectReads(page, [
+          { sel: FP(dimTestid, '.tfp-navlabel'), token: SECONDARY },
+          { sel: FP(dimTestid, '.tfp-navcount'), token: SECONDARY },
+        ], `${tier}: the dimmed nav row under the pointer`, FPANEL)
+        expect.soft(await dimmed.locator('.tfp-navcount').evaluate((el) => getComputedStyle(el).opacity), `${tier}: [P4] the dimmed row's count is opaque (no opacity under 1: L22)`).toBe('1')
+        await expectPanelClean(page, theme, `${tier}: the dimmed nav row under the pointer`, FPANEL)
+        // the dimmed row AT REST (the pointer away): its count reads the muted tier whole
+        await page.getByTestId('filter-picker-search').hover()
+        await page.waitForTimeout(250)
+        await expectReads(page, [{ sel: FP(dimTestid, '.tfp-navcount'), token: '--color-text-muted' }], `${tier}: the dimmed nav row at rest`, FPANEL)
+        expect.soft(await dimmed.locator('.tfp-navcount').evaluate((el) => getComputedStyle(el).opacity), `${tier}: [P4] the dimmed count at rest is opaque`).toBe('1')
+        await expectPanelClean(page, theme, `${tier}: the dimmed nav rows at rest`, FPANEL)
+
+        // A SEARCH THAT MATCHES NOTHING: the note's list item is presentational
+        await page.getByTestId('filter-picker-search').fill('zzzz-no-such-field')
+        await expect(page.locator('#tfp-list .tfp-note'), `${tier}: the no-match note`).toHaveText('No matching field.')
+        expect.soft(await page.locator('#tfp-list .tfp-note').evaluate((n) => n.parentElement?.getAttribute('role')), `${tier}: [P4] the note's list item is presentational`).toBe('presentation')
+        // the filter picker has NO pinned row (the group-by picker's none row): a search that matches
+        // nothing leaves `#tfp-list` a listbox with no option, axe's aria-required-children (critical).
+        // Pre-existing structure, not one of the three fixes: LOGGED, never gated, returned to the master
+        await expectPanelClean(page, theme, `${tier}: a search that matches nothing`, FPANEL, ['aria-required-children'])
+      }
+      expect(failures, `${tier}: zero failed fetches`).toEqual([])
+    } finally {
+      if (saved.made) await page.request.delete(`/api/v1/projects/${PROJECT}/filters/${saved.id}`)
+      await context.close()
+    }
+  })
+}
+
+// the draft tag lives on a LABEL row, and the Test runs filter has no Label group (the spec's cell named
+// `label.platform` there: returned to the master): the run view's results filter (context run-results)
+// lists the label registry, `platform` a draft kind in the seed. At 1440: the run view's `+` is not
+// reachable at 390 (its search sits behind the page's own toggle there) and sits on the Tests tab; the
+// fill read is the dark theme's, whatever the width
+test('P4 (fix-group-by-picker-body-inset), the run view\'s filter picker dark@1440: a label row under the cursor reads its prefix, draft tag and kind secondary', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { context, page, failures } = await pickerCell(browser, 1440, false, 'dark')
+  const where = 'dark@1440 (run-results)'
+  const list = await page.request.get(`/api/v1/projects/${PROJECT}/testruns?limit=50`)
+  const runs = ((await list.json()) as { data: { id: string; name?: string; title?: string }[] }).data
+  const run = runs.find((r) => /Nightly regression/.test(r.name ?? r.title ?? '')) ?? runs[1]
+  expect(run, 'the seed carries a run with results').toBeTruthy()
+  await openFilterPicker(page, `/projects/${PROJECT}/testruns/${run!.id}`, 'Tests')
+  await page.getByTestId('filter-picker-search').fill('label.platform')
+  const row = page.getByTestId('filter-picker-field-label.platform')
+  await expect(row, `${where}: the search lists the label row`).toBeVisible()
+  if (!/\bactive\b/.test((await row.getAttribute('class')) ?? '')) await page.keyboard.press('ArrowDown')
+  await expect(row, `${where}: the cursor is on the row`).toHaveClass(/\bactive\b/)
+  await expectReads(page, [
+    { sel: testidSel('filter-picker-field-label.platform', '.tfp-key'), token: '--color-text-primary' },
+    { sel: testidSel('filter-picker-field-label.platform', '.tfp-prefix'), token: SECONDARY },
+    { sel: testidSel('filter-picker-field-label.platform', '.tfp-tag'), token: SECONDARY },
+    { sel: testidSel('filter-picker-field-label.platform', '.tfp-type'), token: SECONDARY },
+  ], `${where}: the label row under the cursor`, FPANEL)
+  await expectPanelClean(page, 'dark', `${where}: a label row under the cursor`, FPANEL)
   expect(failures, `${where}: zero failed fetches`).toEqual([])
   await context.close()
 })

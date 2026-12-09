@@ -199,7 +199,14 @@ adds files and edits no shared one.
   row's fill its quiet text reads secondary (L21); the listbox's options
   are the row buttons, the list items presentational; under a coarse
   pointer its options stand 44 tall (the global floor on the role)
-  (fix-group-by-picker-a11y). A
+  (fix-group-by-picker-a11y). THE PICKER'S BODY FILLS ITS CARD: the
+  content eats the card's padding and takes the padding box whole (no
+  width under the negative margin: a percentage pins it to the content
+  box, 24 px narrow and hugging the left border). EVERY ROW IS ITS OWN
+  TARGET AT TOUCH: the options through the role, the gallery's and the
+  nav's rows through the picker's own coarse rule (the box floor, never
+  a hit inset between stacked rows)
+  (fix-group-by-picker-body-inset). A
   VERDICT LEVEL'S VALUE PRINTS THROUGH THE STATUS ANATOMY (R6.4):
   `groupValueStatus(levelKey, value)` answers the palette word for a
   `verdict` level's value, and a surface that renders the value in DOM
@@ -374,7 +381,13 @@ section for the living FLIP / expand / reveal demos.
   a control (it is as wide as the control), a trigger narrower than 44
   stands 44 WIDE on a coarse pointer with its height kept: the
   toolbar's ⋯ trigger, the sheet's close and Test runs' refresh
-  (unify-defects-runs-anatomy's fix round). Since fix-a11y-floors-and-popovers that is every icon-only square trigger's rule (no visible text: its hit area stands 44 wide as well as 44 tall); a text control keeps its own width. A control that holds a row's line with controls of its own inside it (the grouping chip) opts into the BOX floor under its own coarse rule instead (`min-height: 44px`; `base.css` leaves a roomy control's box to its own coarse rule): its painted box takes the floor because nothing it contains may paint outside it (fix-grouping-control-and-defect-head, F1). Every
+  (unify-defects-runs-anatomy's fix round). Since fix-a11y-floors-and-popovers that is every icon-only square trigger's rule (no visible text: its hit area stands 44 wide as well as 44 tall); a text control keeps its own width. A control that holds a row's line with controls of its own inside it (the grouping chip) opts into the BOX floor under its own coarse rule instead (`min-height: 44px`; `base.css` leaves a roomy control's box to its own coarse rule): its painted box takes the floor because nothing it contains may paint outside it (fix-grouping-control-and-defect-head, F1). A STACKED ROW THAT IS A
+  CONTROL takes the box floor, by its role where it has one and by its
+  component's own coarse rule where it has none (`min-height: 44px`),
+  never `.tor-hit` (a later sibling's band eats the inset); the unified
+  filter picker wears the grouping picker's three laws (its fills, its
+  options as the row buttons, its floor)
+  (fix-group-by-picker-body-inset). Every
   hover affordance has a tap and a keyboard equivalent.
 - Landmarks of one role carry distinct names (the shell's trail reads
   "Breadcrumb", the defect detail's location row "Defect location");

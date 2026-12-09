@@ -555,3 +555,68 @@ describe('fix-filter-round-2 laws', () => {
     expect(dialog!.contains(pop!)).toBe(true)
   })
 })
+
+// [fix-group-by-picker-body-inset P3] the filter picker wears the grouping picker's roles: ONE listbox
+// whose options are the row buttons; every list item, section head and note is presentational
+describe('the filter picker listbox shape (fix-group-by-picker-body-inset P3)', () => {
+  it('#tfp-list is the "Fields" listbox the search controls; its options are the row buttons inside presentational list items', async () => {
+    const w = await mountFilter()
+    const picker = await openPicker(w)
+    // the picker opens on the Saved pane (the list is absent there)
+    await picker.get('[data-testid="filter-picker-nav-status"]').trigger('click')
+    await flushPromises()
+    const list = picker.get('#tfp-list').element as HTMLElement
+    expect(list.getAttribute('role')).toBe('listbox')
+    expect(list.getAttribute('aria-label')).toBe('Fields')
+    expect(picker.get('[data-testid="filter-picker-search"]').attributes('aria-controls')).toBe('tfp-list')
+    expect(document.getElementById('tfp-list')).toBe(list)
+
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-testid^="filter-picker-field-"]'))
+    expect(rows.length).toBeGreaterThan(2)
+    rows.forEach((row, i) => {
+      expect(row.tagName, `row ${i}`).toBe('BUTTON')
+      expect(row.getAttribute('role'), `row ${i}`).toBe('option')
+      expect(row.getAttribute('aria-selected'), `row ${i}`).toMatch(/^(true|false)$/)
+      expect(row.id, `row ${i}`).toMatch(/^tfp-row-\d+$/)
+      expect(row.parentElement!.tagName).toBe('LI')
+      expect(row.parentElement!.getAttribute('role')).toBe('presentation')
+    })
+    // no list item under the listbox takes a role of its own beyond presentation
+    for (const li of Array.from(list.querySelectorAll('li'))) {
+      expect(li.getAttribute('role'), 'a list item').toBe('presentation')
+      expect(li.getAttribute('role')).not.toBe('group')
+      expect(li.getAttribute('role')).not.toBe('option')
+    }
+    // the section head: presentational item, no aria-labelledby, its p without an id
+    const head = list.querySelector('.tfp-sechead')!
+    expect(head.getAttribute('id')).toBeNull()
+    expect(head.closest('li')!.getAttribute('role')).toBe('presentation')
+    expect(head.closest('li')!.hasAttribute('aria-labelledby')).toBe(false)
+    // an option holds no focusable child
+    for (const opt of Array.from(list.querySelectorAll('[role="option"]'))) {
+      expect(opt.querySelector('button, a, input, [tabindex]'), 'an option holds no focusable child').toBeNull()
+    }
+  })
+
+  it('a search that matches nothing keeps its note inside a presentational list item', async () => {
+    const w = await mountFilter()
+    const picker = await openPicker(w)
+    await picker.get('[data-testid="filter-picker-search"]').setValue('zzzz-no-such-field')
+    await flushPromises()
+    const note = picker.get('#tfp-list .tfp-note').element
+    expect(note.closest('li')!.getAttribute('role')).toBe('presentation')
+    expect(picker.findAll('[role="option"]')).toHaveLength(0)
+  })
+
+  it('Enter on the search with the cursor on a row opens that row\'s value step', async () => {
+    const w = await mountFilter()
+    const picker = await openPicker(w)
+    const search = picker.get('[data-testid="filter-picker-search"]')
+    await search.setValue('verdict')
+    await flushPromises()
+    await search.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(w.find('[data-testid="filter-picker-search"]').exists(), 'the field list gave way to the value step').toBe(false)
+    expect(w.find('[data-testid="filter-value-commit"]').exists()).toBe(true)
+  })
+})
