@@ -22487,3 +22487,42 @@ standing ds-runs-narrow cells only); the delta word by word; the active
 descendant queued. THE REVIEW: OPUS round 1
 (`spec-review-fix-filter-picker-empty-listbox.round1-opus.md`). The spec
 lane parked until approved. RUNNING (four). IN FLIGHT (four).
+
+## The empty listbox's spec APPROVED in two rounds (folds 666ea469), its implementation opened; the listbox hosts LANDED (efe124c1), its check running (13:41)
+
+THE EMPTY LISTBOX's SPEC REVIEW, round 1 (opus;
+`spec-review-fix-filter-picker-empty-listbox.round1-opus.md`, 111 lines):
+APPROVED-WITH-FOLDS, no fix round, no logic defect: THE FOUR-SENTENCE LAW
+KEPT and the one-attribute fold REJECTED (it passes axe alone: "expanded"
+over a role-less pane, the invisible row kept); LAW 4 KEPT IN (at rest
+under the Saved pane the sections fall back, so without it the search
+reads expanded over an absent list: the reported finding itself); THE
+FINDING WIDENED (the search unmounts when the value step opens and the
+value step takes no focus: Enter on ANY row drops focus to the body:
+QUEUED as the pickers' combobox change, P2); the zone RULED (the Tab
+trap's journey pins in a NEW file; ds-runs-narrow.e2e.ts the empty
+listbox change's alone until it lands: the Tab trap's lane already chose
+a new file); the delta exact apart from two text slips; the active
+descendant rightly out. FIVE FOLDS LANDED at 666ea469 (eleven
+exact-anchor edits with the mirror in the Tab trap's tasks 4.1 and 4.2;
+the design 400 lines, at the law's cap; both changes valid). ROUND 2,
+the re-check (sonnet): APPROVED, nothing found. THE IMPLEMENTATION
+OPENED at sonnet (clone `~/.tmp-ci/epl-impl`, port 8926). The spec's
+author and the re-checker archived; the Tab trap's implementer told to
+carry the mirror sentences. TWO SLIPS BY THE MASTER, both caught at once:
+a commit message's quoting error left the folds uncommitted for a minute
+while two lanes opened (committed before either read), and one
+permission id mistyped on its first answer. THE LISTBOX HOSTS: the UI
+PAIR (flash, its ruled tier; `ui-pair-fix-listbox-hosts-kind.prereview-flash.md`)
+PASS: both panels render as the tip (the same boxes) at 1440 and 390 in
+both themes, role dialog, a Tab from each trigger onto the panel's field;
+the role-alone mutant RED in both themes with the listitem line present
+(x2: a scan-state fact); 16 pairs under `~/.tmp-ci/lhkui-shots/`; the
+master looked at two. PRE-EXISTING, instances of the queued
+audit-popover-hosts-shift: at 390 the attach panel hangs 25 px off the
+left edge and the milestone panel 32 px past the right. LANDED by strict
+pathspec (the base f5e8baf5; six files; no overlap): efe124c1; THE
+COMMITTED-TREE CHECK started 13:37 on port 8695; the tasks' 23 ticks and
+the archive follow it (coarseFloor by hand on its clone for task 5.3).
+RUNNING (four: two sonnet implementations, the named card's spec, the
+check). IN FLIGHT (four).
