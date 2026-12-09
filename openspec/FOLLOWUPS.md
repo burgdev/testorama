@@ -23511,3 +23511,36 @@ sweep's paging first runs for real at 8.5 (three unmeasured edges); the
 filtered placeholder reads "Se" at 390 (the UI review's: approved under
 R1). The reviewer archived; the implementer parked until the landing.
 RUNNING (five). IN FLIGHT (four).
+
+## The pickers' CODE REVIEW: FIX-FIRST on the cells (GLM-5.4, PRE-REVIEW); the product code SOUND; one round to answer both reviews (18:43)
+
+THE CODE REVIEW of fix-pickers-combobox-laws (GLM-5.4, PRE-REVIEW for the
+sonnet tier;
+`code-review-fix-pickers-combobox-laws.prereview-glm54.md`, 224 lines):
+FIX-FIRST, ONE item, IN THE CELLS; the product code SOUND (Z1 and Z2 as
+design 3 rules them, symbol by symbol; Z5 design 8's sentence verbatim;
+the unit slice 66 passed at the tip and 72 on the merged tree; the LAW
+specs 123; six mutants by its hand red and sha-verified). F2 (low, the
+round's item): THE CELLS PREDATE OPUS's FOLD (f2043ee9): the no-match
+search is a hand-typed literal and no cell reads the fold's fact per
+letter; green on the lane's seed (no key or name holds a "z"); PROVEN BY
+REPRO: one registry key (build.zone) in a scratch cell parks the cursor
+at "z" and the cleared search returns it to the first row, so the (c)
+cell reds on a CORRECT build (the fold's own sentence); three cells carry
+it (the journey's pin 2 (c), the unit (c), the unit cell 1); the exact
+three one-line patches in the record (assert the fact per letter: a
+false law reds as a true setup red). F1 (low, rides the round; not a
+fold: an assertion): a TAUTOLOGY in the journey's expectLanding (a
+template literal that embeds the key always contains it): delete the
+block, its law carried by its neighbour, the unit cell and axe. TWO
+VERBATIM-TRIVIAL (the unit header's "Four cells": seven under four laws;
+the journey comment naming Escape's two askers). THE RETURNS RULED SOUND
+(the Saved pane's word: a ruling to record at the landing; the no-match
+word on arrival; a nav row's click silent; the axe incomplete on the
+operator select; the amended unpushed commit). FOR THE MASTER: the
+journey's AFTER ran on the older host: the journey on the merged tree is
+the committed-tree check's; for the UI review's ear: the hover names each
+row the pointer crosses while the search holds focus; the reviewer's two
+files briefly under bare /tmp by habit (one moved, one deleted). THE
+REVIEWER archived. THE FIX ROUND WAITS FOR THE UI VERDICT (A10: one round
+answers both). RUNNING (four). IN FLIGHT (four).
