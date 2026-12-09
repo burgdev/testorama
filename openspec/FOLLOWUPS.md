@@ -24257,3 +24257,32 @@ base row's selected tint; the meta-line separator on the chosen row). THE
 REVIEW: flash round 1 (PRE-REVIEW; Q1 put to it). The author archived.
 RUNNING (three: the grouping picker's code review, the spy leak's review,
 this review). IN FLIGHT (four: at the cap).
+
+## The spy leak's spec APPROVED-WITH-FOLDS (flash); the delta ruled and confirmed; a fold lane opened (21:39)
+
+SPEC REVIEW round 1 of fix-run-switcher-spec-spy-leak (flash, PRE-REVIEW;
+`spec-review-fix-run-switcher-spec-spy-leak.round1-prereview-flash.md`):
+APPROVED-WITH-FOLDS, no new logic defect; every claim verified against
+the tip and the lane's 27 logs. THE RULINGS: R1 THE DELTA IS OWED,
+CONFIRMED (the change codifies a law: the guard asserts it, the comments
+state it, the mutant proves it; a law is capability content, not test
+internals: test-strategy already holds test-mechanics laws as
+requirements, its L1 one; without the delta the law lives in a test
+comment and validate refuses the change; the micro's CIT-1 an exception,
+not a pattern): FD1 the ADDED requirement "A cell restores what it
+stubs" (a viewport stub lives inside its cell; a file leaves no stubbed
+global behind; the scope hook asserts the stub gone where a body cannot
+be trusted) with ONE scenario; THE CONSEQUENCE FOLDED: the strategy page
+carries the law as L8 (the three "seven" counts to "eight"; the page
+rides this change, not the micro). R2 THE THIRD PIN KEPT (the logs prove
+the brief's two pins kill the mutant by order alone: seeds 12 and 13
+pass it; with the guard the kill is every order; the timed-out cell's
+hazard closed by the guard alone; the dead strike-clauses fold away). R3
+the counts corrected (39 cells; the K5 block six lines; one cell red). R4
+the zones hold (the spec file alone; the delta's two single-owner doc
+touches; test-strategy's main spec with one owner at archive). R5
+killability deterministic with the third pin. THIRTEEN FOLDS with exact
+text (FD1 to FD13): A FOLD LANE opened in its own clone (GLM-5.4; the
+master lands by pathspec; the delta file makes the change validate). The
+reviewer archived. RUNNING (three: the grouping picker's code review, the
+L21 sites' review, the fold lane). IN FLIGHT (four: at the cap).
