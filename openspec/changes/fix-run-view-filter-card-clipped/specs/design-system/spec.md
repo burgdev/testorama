@@ -1,0 +1,120 @@
+# design-system Specification (delta)
+
+## MODIFIED Requirements
+
+### Requirement: The ratchet's known lists are empty and the audit-cluster-2 debt is closed
+
+Every known list of every slice SHALL be empty
+(`web/tests/designLaw/known/*.json`), and the design-law gate's
+closeout block SHALL pin that emptiness with NO recorded-debt
+allowance: the audit-cluster-2 record (`AUDIT_CLUSTER2_DEBT`, the 17
+L21/L22 entries of S4, S5, S6 and S6b) SHALL be deleted with its
+comment and its exactness test. No new waiver SHALL be added for any
+of the 17 entries, and no waiver SHALL stand: S6b's L4 waiver (the
+filter bar's anchored overlays keeping a local outside-pointerdown
+listener while their panels stayed in-root) SHALL be retired, its
+record gone from the slice file and the closeout block pinning an empty
+waiver list on every slice (it retired with `fix-run-view-filter-card-clipped`,
+whose routing of the filter card through `ui/TorPopover` gave the panels
+the engine's one outside listener).
+
+The 17 entries' dispositions SHALL be these. THIRTEEN are real
+findings (muted text on a fill) and are fixed at their sites by
+stepping the text to `--color-text-secondary`:
+`ResultDefectLinks.vue` (`.rdl-meta`, on the active candidate's
+fill), `SignatureTab.vue` (`.split-sub`), `CaseDescriptionCard.vue`
+(`.lkind` inside `.lchip`), `TestRunsView.vue` (`.live-pill.paused`),
+`ComposedResultDetail.vue` (`.tag-chip.more-chip`), `RunSwitcher.vue`
+(`.rs-search`), `StepRows.vue` (`.shared-note`),
+`BoardBareHeader.vue` (`.bchip.pinned`), `DashboardFilterBar.vue`
+(`.chip.pinned`), `DashboardTabs.vue` (`.dsheet-note` and
+`.more-trigger .tor-nums`), `TorFilter.vue` and `TorFilterLane.vue`
+(`.tok.value.emptyword` and `.tok-op` in each), and
+`TorFilterPicker.vue` (`.tfp-navchip.dim`). FOUR are misreads of the
+scanner, each resolved without a waiver: `CustomRuleControls.vue`'s
+`.crc-segbtn.na` is a disabled state (every `.na` button is disabled)
+whose selector SHALL spell `:disabled`, the grammar's own exemption;
+`CaseDescriptionCard.vue`'s `.dstate` is a misread SITE inside a real
+entry (the pinned state's rule sets its own colour and wins on the
+filled element); `torMarkdown.css`'s `.tor-md-imagelink::before` draws
+a decorative glyph, not text; and the two `.tok-xbtn` rules' `font:
+inherit` is a dead reset on an icon-only button and SHALL drop.
+
+The law's grammar SHALL carry two narrow lines, each with its fixture
+pair in `designSystemLaw.fixtures.spec.ts` (the exempt shape clean,
+the near shape flagged):
+
+- G1 (L21, the template arm): a muted rule's element is not "inside
+  a fill" through a fill rule that sits ON that same element, carries
+  the muted rule's primary class plus at least one more class in its
+  last compound, and declares its own non-muted `color`; the exemption
+  SHALL NOT apply when any other rule of the file declares muted text
+  on that same compound (a later or more specific rule would win), nor
+  through a fill rule with no colour of its own, nor through a fill
+  rule on an ancestor; it SHALL hold only when EVERY placement of the
+  muted class under a fill comes through such a same-element rule (one
+  placement under an ancestor's fill, or under a same-element rule with
+  no colour, keeps the hit).
+- G2 (L22): a `::before` or `::after` block whose `content` is a
+  quoted string carrying no letter and no digit (any script's letters
+  and numbers count) draws a glyph, not text, and is outside the text
+  law; a pseudo-element whose content carries a letter or a digit
+  still flags.
+
+#### Scenario: Every known list is empty
+
+- **WHEN** the closeout block runs over the twelve slice files
+- **THEN** each known list is empty, no waiver stands on any slice
+  (S6b's L4 retired with the filter card's routing), and no allowance
+  names a recorded debt
+
+#### Scenario: The filter bar's outside listener stays retired
+
+- **WHEN** the L4 scan reads `TorFilter.vue` after the filter card rides
+  the popover engine, and the closeout block reads the S6b slice file
+
+- **THEN** the file adds no document or window `click`, `pointerdown`,
+  `mousedown` or `touchstart` listener and the S6b slice carries no
+  waiver; with the component's own outside listener put back the L4
+  ratchet fails naming the file, and with its waiver record put back
+  the closeout block fails on the waiver list
+
+#### Scenario: A real site put back to muted reds the gate
+
+- **WHEN** any of the sixteen real rules declares `--color-text-muted`
+  again
+- **THEN** the L21 scan fails naming that file, with no list to land
+  on
+
+#### Scenario: The disabled segment button passes
+
+- **WHEN** `CustomRuleControls.vue` spells its not-applicable segment
+  button `.crc-segbtn.na:disabled`
+- **THEN** L21 passes the file, and the same elements render the same
+  pixels
+
+#### Scenario: A state chip with its own colour passes, a child under it still flags
+
+- **WHEN** a file declares a muted base rule and, on the same element,
+  a state rule that paints a fill and sets its own colour (the
+  `.dstate` and `.dstate.pinned` pair)
+- **THEN** L21 passes the base rule; the fixture's near shape, a muted
+  child rule under the same filled element, still flags, and so does
+  a second muted rule on the state rule's own compound, and so does
+  the muted class itself when the same template also renders it bare
+  under another filled element (the third near shape)
+
+#### Scenario: A decorative pseudo-element glyph passes, a word still flags
+
+- **WHEN** a stylesheet's `::before` block sets `content` to a
+  letterless, digitless quoted string with a font size and an opacity
+- **THEN** L22 passes it, and a pseudo-element whose content carries a
+  word still flags
+
+#### Scenario: An icon-only button passes once its dead font reset drops
+
+- **WHEN** the `.tok-xbtn` rules of `TorFilter.vue` and
+  `TorFilterLane.vue` no longer declare `font: inherit`
+- **THEN** L22 passes both files, and a `font: inherit` put back on
+  either reds the gate naming it
+
