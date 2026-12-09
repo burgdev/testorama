@@ -96,7 +96,10 @@ facts and the title: no order of a name that carries it can hold.
   state, count and last-seen always render). The host's binding
   replaces the primitive's on the root (Vue's fallthrough merge;
   measured by a scratch mount: a host's `aria-labelledby` wins, a
-  host's `aria-label` alone leaves the parts list on the root).
+  host's `aria-label` alone leaves the parts list on the root). The
+  counts part (the sparkline) stays out of the name: it contributes no
+  visible text, and the spark's own image name (`sparkAria`) stands for
+  the spark alone, as the open verb's name stands for the verb.
 - **R2, THE TOKENS.** A whitespace text node follows each name part,
   so the visible text tokenizes as the name reads. BASIS:
   `web-ui-shell` "The nav badge's defect lanes clear AA on every nav

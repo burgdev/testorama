@@ -109,8 +109,10 @@ A registry row's treeitem SHALL be named by the row's own visible
 text, in DOM order, through `aria-labelledby` over the row's text
 parts (the list anatomy, `RegistryRow.vue` on `TorListRow`): the id
 chip, the kind chip (suggestions), the facts, the title and the
-override or fallback chip, each part that renders. The treeitem SHALL
-carry no `aria-label` (under a labelledby it is dead). The status part
+override or fallback chip, each part that renders. The counts part
+(the sparkline) stays out of the name: it contributes no visible text,
+and the spark's own image name (`sparkAria`) stands for the spark alone,
+as the open verb's name stands for the verb. The treeitem SHALL carry no `aria-label` (under a labelledby it is dead). The status part
 SHALL stay out of the name: the bulk checkbox's name and the state
 glyph's word are not the row's name (a control's name is not a fact;
 the state word is the facts' first word). The row's visible text SHALL
