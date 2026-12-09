@@ -220,7 +220,13 @@ it.
 
 ### 3.5 The order
 
-None: no open change edits this block or these files. The neighbour
+None: no open change edits this block, and none edits these files at
+HEAD: `fix-journey-preexisting-reds` (archived `6233e700`) LANDED its
+one coarse rule in `TorFilter.vue`'s style block (`431666ff`, after
+this design's base; the script above it byte-identical), so Z1 is free,
+as that change itself ruled the named card's landing;
+`fix-pickers-combobox-laws` does not touch the file and runs
+`torFilter.spec.ts` as a read-only gate. The neighbour
 block ("One filter component, every surface": four archives of the day
 and `fix-pickers-combobox-laws`' open delta) is not this change's.
 
@@ -229,7 +235,7 @@ and `fix-pickers-combobox-laws`' open delta) is not this change's.
 THE UNIT CELLS (pin 1 to 6: `web/tests/torFilter.spec.ts`, beside
 "named tokens (§3)"; the mock gains a list the cell holds: a promise it
 answers or fails when it chooses; `sf-9` is a twin of `sf-1` (`os==linux`,
-"Linux twin") listed before it). ON THE TIP each cell's first read is RED as stated; the six existing annotation cells stay green. (M4 is retired — its draft merged into M6; the numbers keep their round-1 ids.)
+"Linux twin") listed before it). ON THE TIP each cell's first read is RED as stated; the six existing annotation cells stay green. THE TIP FIGURES (pin 1's `['sf-1']` after the answer; pin 6's three) and the x cell's place in that list read a harness that feeds each emission back into its prop, as the page binds it through the route; with a static prop the tip ends pin 1 on its mount-time `['']`, counts two on pin 6, and on the fix the x cell ("x on the named token removes its group and its annotation") reads no `update:saved` at all (its `['']` on the tip was the mount-time drop, never the x's), so there the cell sets the x's filter back on the bar before it reads, its assertion unchanged. (M4 is retired — its draft merged into M6; the numbers keep their round-1 ids.)
 
 1. THE MOUNT DOOR. Mount `(os==linux)`, saved `sf-1`, the list held;
    no `update:saved`; the list answers `SAVED`; still none; the token

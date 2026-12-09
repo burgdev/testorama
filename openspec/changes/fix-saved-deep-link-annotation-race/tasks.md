@@ -44,11 +44,14 @@ the PUT's URL and confirmed through the API.
       7), written first and run on the tip. ORACLE: RED on pins 1 to 5
       and 7 as each states (an emission before the list answers, an
       emission after it that adds an id); pin 6 green on its last read
-      and red on its count (three emissions, one expected); GREEN on the
-      tip and staying green: "a DEAD annotation degrades to plain tokens"
-      (its last emission `['']`), "a matching saved filter renders as
-      ONE named token", "x on the named token removes its group and its
-      annotation", the combine law's `['sf-1']`, the view's "?saved= is
+      and red on its count (three emissions, one expected, in a harness
+      that feeds each emission back into `saved` as the page does, design
+      4's preamble; two with a static prop); GREEN on the tip and staying
+      green: "a DEAD annotation degrades to plain tokens" (its last
+      emission `['']`), "a matching saved filter renders as ONE named
+      token", "x on the named token removes its group and its annotation"
+      (on the fix green once the x's filter reaches the bar: design 4's
+      preamble), the combine law's `['sf-1']`, the view's "?saved= is
       bound" (its final route) and "THE MIRROR LAW".
 - [ ] 1.3 The BEFORE pair on the lane's own server (design 4, THE UI
       pair): the token at rest and the open card at 1440 in both themes
@@ -81,7 +84,9 @@ the PUT's URL and confirmed through the API.
       `web/tests/torFilter.spec.ts` beside "named tokens (§3)"; the mock
       gains a list the cell holds (a promise it answers or fails when it
       chooses); `sf-9` is `sf-1`'s twin (`os==linux`, "Linux twin"),
-      listed before it. The six existing annotation cells stay green.
+      listed before it. The six existing annotation cells stay green (the
+      x cell's `['']` is the subtraction's once the x's filter reaches the
+      bar: design 4's preamble).
 - [ ] 3.2 The view cell (pin 7) green in `web/tests/runsFilterBar.spec.ts`:
       the mock answers the view's `/filters` call (the first, issued in
       setup) and holds the bar's (the second); the cell reads `replace`

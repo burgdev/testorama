@@ -16,7 +16,7 @@ THE ANNOTATION IS THE LINK'S. The bar SHALL NOT remove a `?saved=` id
 while the project's saved list has not answered (an unloaded list is
 not an empty one; a list the API does not answer is no verdict, and
 every annotation stays); once the list has answered, an id SHALL leave
-the URL only when the filter it names no longer covers the query, and
+the URL only when the filter it names no longer covers the query (two annotations naming one token keep the one written first in the URL), and
 THE BAR SHALL NOT add an id to `?saved=` on its own (an annotation
 enters by applying or saving a filter, or by the link itself); a saved
 filter whose text equals the query without an annotation MAY lend its
