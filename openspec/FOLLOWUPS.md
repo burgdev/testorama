@@ -22205,3 +22205,25 @@ its entries ten lines linking the records. OPENED: the spec lane for
 `fix-switcher-overflow-tab-trap` (GLM-5.4, port 8917; F1's record:
 `ui-reconfirmation-fix-run-switcher-row-semantics-opus.md`; measure
 first, the fix in the engine). RUNNING (one). IN FLIGHT (one, in spec).
+
+## The wake claude-resume-1227 fired: the tiers back, the re-confirmations and two further specs opened (12:29)
+
+CLAUDE's WINDOW OPEN at 12:27 (the sixth closure over at 12:20). (1) THE
+RE-CONFIRMATIONS of the closed window's fallback verdicts, all on
+fix-run-view-filter-card-clipped: SONNET the code (the implementation
+finished by the fallback; the code review's two rounds; four mutants by
+its hand; `code-reconfirmation-fix-run-view-filter-card-clipped-sonnet.md`);
+OPUS the UI and the spec text (the UI review; the pixel pair; the
+reviewers' doc folds in the archived change and the two main specs;
+`ui-reconfirmation-fix-run-view-filter-card-clipped-opus.md`). (2)
+VERIFIED: the window's one landing archived (7a97feac); the demo 200
+serving the dist's own bundle (index-rQAMHkfo.js); the tree clean and
+pushed. (3) THE QUEUE with the tiers back: IN FLIGHT THREE (A14's four):
+fix-switcher-overflow-tab-trap (in spec, GLM-5.4, measuring on 8917),
+fix-filter-picker-empty-listbox (in spec, GLM-5.4, port 8919; the no-match
+listbox and the Saved pane's dangling aria-controls: the body-inset
+reviews' records), fix-listbox-hosts-kind (in spec, GLM-5.4, port 8920;
+ResultDefectLinks and MilestoneCombobox with the law's missing sentence:
+the row-semantics spec review's ruling). Each spec goes to OPUS when
+written; then the implementation at the tiers. RUNNING (five: one spec
+from before, two re-confirmations, two specs).
