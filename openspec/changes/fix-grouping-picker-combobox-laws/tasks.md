@@ -149,7 +149,7 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
 
 ## 5. Z4: the block
 
-- [ ] 5.1 The ONE MODIFIED block lands as cut (333 lines kept, one split
+- [x] 5.1 The ONE MODIFIED block lands as cut (333 lines kept, one split
       where the law is inserted, 155 added, none dropped; the cut script
       verifies the split line's words in order and the 22 base scenarios
       as a prefix): RE-CUT at the landing after `fix-micro-2026-12-09`
@@ -173,7 +173,7 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
       pnpm exec playwright test -c tests/journey/playwright.config.ts
       grouping-picker-combobox-laws switcher-overflow-tab ds-runs-narrow`:
       one worker, the config's) green.
-- [ ] 6.3 `dev build` and `dev check` (the lane gate) green.
+- [x] 6.3 `dev build` and `dev check` (the lane gate) green.
 - [x] 6.4 `openspec validate fix-grouping-picker-combobox-laws --strict`
       green.
 - [x] 6.5 `bash scripts/check-vocabulary.sh` green over the tree, the
@@ -186,19 +186,19 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
 
 ## 7. Reviews and landing (the master)
 
-- [ ] 7.1 The reviews at design 8's tiers on one commit; one fix round
+- [x] 7.1 The reviews at design 8's tiers on one commit; one fix round
       answers both; the verdict text filed under the change.
-- [ ] 7.2 The block re-verified byte-exact against the main spec as the
+- [x] 7.2 The block re-verified byte-exact against the main spec as the
       landing finds it; landed after the daily micro.
-- [ ] 7.3 The web gates at the landing, on the committed tree:
+- [x] 7.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`); the ratchet lists still empty. The web
       surface: the Test runs list's grouping control (the add picker and a
       chip's).
-- [ ] 7.4 The ledger lines (A12): the pickers' proposal's Deferred closed
+- [x] 7.4 The ledger lines (A12): the pickers' proposal's Deferred closed
       by this commit (the grouping picker's named cursor, its cursor's law
       with the none row's place, `aria-selected` ruled, its words); the
       archived empty-listbox proposal's OBS-1 closed; design 6's findings
       (a), (b) and (d) before the master.
-- [ ] 7.5 Archive the change.
+- [x] 7.5 Archive the change.
