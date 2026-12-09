@@ -140,7 +140,7 @@ the newest; "passed" removes the current testrun and keeps four.
 
 ## 5. Z4: the spec block
 
-- [ ] 5.1 The ONE MODIFIED block lands as cut (the main block's 171
+- [x] 5.1 The ONE MODIFIED block lands as cut (the main block's 171
       lines kept in order, 138 added, none dropped): the master
       re-verifies it byte-exact against the main spec as the landing
       finds it (cut at `9dbc4028`; no change in flight edits it).
@@ -149,7 +149,7 @@ the newest; "passed" removes the current testrun and keeps four.
 
 - [x] 6.1 The unit slice by file, by hand (`cd web && pnpm run test
       tests/reportV3RunSwitcher.spec.ts --maxWorkers=1`) green whole.
-- [ ] 6.2 `dev build` and `dev check` (the lane gate) green.
+- [x] 6.2 `dev build` and `dev check` (the lane gate) green.
 - [x] 6.3 `openspec validate fix-switcher-cursor-after-filter --strict`
       green.
 - [x] 6.4 `bash scripts/check-vocabulary.sh` green over the tree, the
@@ -162,16 +162,16 @@ the newest; "passed" removes the current testrun and keeps four.
 
 ## 7. Reviews and landing (the master)
 
-- [ ] 7.1 The reviews at design 8's tiers on one commit; one fix round
+- [x] 7.1 The reviews at design 8's tiers on one commit; one fix round
       answers both; the verdict text filed under the change.
-- [ ] 7.2 The block re-verified byte-exact against the main spec as the
+- [x] 7.2 The block re-verified byte-exact against the main spec as the
       landing finds it; no order with a change in flight (design 3.5).
-- [ ] 7.3 The web gates at the landing, on the committed tree:
+- [x] 7.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`); the ratchet lists still empty. The web
       surfaces: the report's trail switcher, the compare page's two
       selectors.
-- [ ] 7.4 The ledger lines (A12): the finding closed by this change's
+- [x] 7.4 The ledger lines (A12): the finding closed by this change's
       commit; design 5's findings before the master (the pickers' spec's).
-- [ ] 7.5 Archive the change.
+- [x] 7.5 Archive the change.
