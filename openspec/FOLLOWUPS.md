@@ -24872,3 +24872,54 @@ scanner, in implementation); the registry row's spec in writing. THIRTY-
 SIX landed in the Dec 8 to 9 wave; CLAUDE's weekly limit closed until
 Dec 13, 23:00 (the wake claude-weekly-resume-1213 at 23:27 that day);
 every verdict since Dec 9, 18:20 a fallback's, marked PRE-REVIEW.
+
+## The registry row's SPEC landed (1ea6071e): EVERY registry row's accessible name is wrong; flash round 1 opened (00:23)
+
+THE SPEC of fix-registry-row-name-mismatch (GLM-5.4; its clone's 8b93afed
+over 14bd724e; five files: proposal, design 287 lines, tasks, evidence,
+one MODIFIED delta in web-ui-defects) LANDED by pathspec: 1ea6071e; valid
+strict; the vocabulary 0. THE FINDING, AS MEASURED (Chromium 156,
+Playwright 1.64.1, axe 4.14.1; a private build on 8954 over a clean seed;
+both themes alike): THE ROW's NAME WAS NEVER ITS aria-label: TorListRow's
+root binds aria-labelledby over its parts, which outranks it, so a
+suggestion row's name in the accessibility tree read 25 words (the bulk
+checkbox's label first, the glyph's word, the dead label again through
+the open verb), a defect row 35, a dismissed suggestion 45.
+label-content-name-mismatch (SERIOUS, WCAG 2.5.3) FIRES ON EVERY REGISTRY
+ROW: flat 9 of 9 at 1440 by 900, grouped 9 and the group head, 9, 8 and 6
+at 390; on an enriched registry 13 of 13 and all 7 heads; the journey
+prototype against the tip binary 12 violations flat and 16 grouped in
+all four theme and tier cells. THE RULE's READER (from the source):
+concatenates text nodes (adjacent parts glue), ignores rows scrolled out
+of the box, reads clipped rows partly; a fact the one-line box clips is
+in the name but not in the visible text. THE UNIT PIN guarding the name
+READS THE DEAD ATTRIBUTE (green); the styleguide's "the host may pass its
+own aria-label" is false (a scratch mount). THE RULING: A PRODUCT FIX,
+the name's source: the treeitem named by labelledby over its OWN TEXT
+PARTS in DOM order (id chip, kind chip, facts, title, override chip); no
+aria-label; the status part (checkbox, glyph) out; the open verb's
+compact comma form kept; a whitespace text node after each part; clipped
+facts aria-hidden, measured (a ResizeObserver per row, post-flush); one
+whitespace in the group head; the ratchet's registry entry deleted; the
+chapter's sentence corrected. PROTOTYPED, MEASURED, RESTORED: the unit
+34 green (11 of 13 red on the tip); the axe journey 8 green (8 red on the
+tip); FIFTEEN MUTANTS (fourteen red at their cells; cM2, the dead
+aria-label restored, green at the computed tier by ruling; cM1, the
+labelledby dropped, keeps the axe rule GREEN with the name polluted: why
+the journey pins the Chromium name itself). THE ZONES (seven, none
+shared): RegistryRow.vue; RegistryLane.vue's template alone (its style
+block byte-identical for the quick-rail cell); a new unit spec; the
+defects polish spec (one cell re-pinned and a group cell); a new journey;
+the a11y known list; TorListRow.md. RegistryRow.vue is not among the L21
+sites' eight blocks. THE RISKS: the clipped-fact measurement; Vue's
+fallthrough replacing the primitive's binding (pinned on the root's
+attribute); the whitespace nodes must move no pixel (pixel-equal pairs
+gate it; an opus UI review if a pair differs); the journey mutates the
+shared server briefly (restored in afterAll, measured clean). RETURNED,
+not absorbed: the primitive's dead-aria-label contract (a ui/ change);
+the content-named rows (the record names them). THE REVIEW: flash round 1
+(PRE-REVIEW: the fix against a re-pin; the name's parts and order; the
+measurement; the known entry; the zones; the delta's two edits). The
+author archived. RUNNING (three: the L21 scanner's implementation, this
+review, the L21 sites' check process). IN FLIGHT (three: the sites in
+their check, the scanner in implementation, the registry row in spec).
