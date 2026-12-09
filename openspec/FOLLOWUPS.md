@@ -23798,3 +23798,35 @@ done; clone `~/.tmp-ci/mic-impl`): fourteen items exactly as written,
 each with its gate. RUNNING (five: the race's two reviews, the grouping
 picker's re-check and implementation, the micro's implementation).
 IN FLIGHT (four: at the cap).
+
+## The race's CODE REVIEW: FIX-FIRST on one low cell item (GLM-5.4, PRE-REVIEW); the product SOUND; the round waits for the UI (20:01)
+
+THE CODE REVIEW of fix-saved-deep-link-annotation-race (GLM-5.4,
+PRE-REVIEW for the sonnet tier;
+`code-review-fix-saved-deep-link-annotation-race.prereview-glm54.md`, 194
+lines): FIX-FIRST, ONE LOW item, IN THE CELLS; Z1 SOUND (by symbol:
+savedFilters null until the list answers and coalesced for every
+iterating reader; the getter carrying the loaded flag and returning
+while unloaded; the emission the annotated ids that still live in the
+URL's order, never the live set; the catch keeping what the ref holds:
+exactly design 3). THE PINS by file: the tip 7 failed and 76 passed, the
+fix 83 passed (the lane's figures); the journey read with the lane's
+logs (16 red, 16 green and 16 on the final tree; every guard forced,
+none inconclusive). FIVE MUTANTS by its hand, each restored sha-exact
+(M1 to pins 1, 2, 4, 5, 7 and the journey; M2 to 2 and 7; M3 to 3 and 4;
+M5 to 5; M6 to 6). THE RETURNS RULED: the combine law's second half
+SOUND (assertions byte-identical; scratch proofs both ways); pin 5's
+tip figure ['',''] measured (VT-1 folds design 4's line; VT-2 the
+cell's comment); THE LANDING NOTE CONFIRMED: the journey reds' 17-line
+coarse-pointer rule is in the worktree's TorFilter.vue and absent from
+the lane's: A PATCH, NEVER A FILE (the 3-way merge clean); the lane's
+tasks taken for 3.2's heading. F1 (low, test only): TWO LETTERS OF THE
+LAW CARRY NO CELL (two annotations naming one token keep the one written
+first in the URL; the ids in the annotation's own order): both hold in
+the code but flip under M2 and under a segment-order mutant with all 83
+cells green; TWO UNIT CELLS (pins 2b and 6b) fix it, their verbatim text
+in the record, verified green on the fix, red on the tip, each killed by
+its own mutant; an assertion is no A8 fold. THE FIX ROUND WAITS FOR THE
+UI VERDICT (A10). The reviewer archived. RUNNING (four: the race's UI
+review, the grouping picker's re-check and implementation, the micro's
+implementation). IN FLIGHT (four).
