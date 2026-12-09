@@ -195,7 +195,7 @@ byte plus this change's text (design, THE CUT).
       `tests/ui/torFilterBar.spec.ts`, `tests/runsFilterBar.spec.ts`,
       `tests/ui/TorPopover.spec.ts`, `tests/designSystemLaw.spec.ts`,
       `tests/torGroupByPicker.spec.ts` green whole.
-- [ ] 6.2 `dev build` and `dev check` (the lane gate) green.
+- [x] 6.2 `dev build` and `dev check` (the lane gate) green.
 - [x] 6.3 `openspec validate fix-run-view-filter-card-clipped --strict`
       green.
 - [x] 6.4 `bash scripts/check-vocabulary.sh` green over the tree, the
@@ -210,17 +210,17 @@ byte plus this change's text (design, THE CUT).
 
 ## 7. Reviews and landing (the master)
 
-- [ ] 7.1 The reviews at design 8's tiers on one commit; one fix round
+- [x] 7.1 The reviews at design 8's tiers on one commit; one fix round
       answers both; the verdict text filed under the change.
-- [ ] 7.2 The TWO MODIFIED blocks re-verified byte-exact against the main
+- [x] 7.2 The TWO MODIFIED blocks re-verified byte-exact against the main
       spec as the landing finds it (a pure addition for
       web-ui-query-builder; the two spans for design-system; re-cut on
       the main spec only if another change lands on a block first).
-- [ ] 7.3 The web gates at the landing, on the committed tree:
+- [x] 7.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`); the ratchet lists still empty, the
       waiver list now empty too.
-- [ ] 7.4 The ledger lines (A12): UI-1 closed by this change's commit;
+- [x] 7.4 The ledger lines (A12): UI-1 closed by this change's commit;
       design 6's four findings before the master.
-- [ ] 7.5 Archive the change.
+- [x] 7.5 Archive the change.
