@@ -23135,3 +23135,40 @@ the IMPLEMENTATION (GLM-5.4 for the sonnet tier, PRE-REVIEW; clone
 `~/.tmp-ci/jpr-impl`; port 8938; told: nothing under bare /tmp). The
 reviewer archived. RUNNING (four: the cursor's code review, the pickers'
 implementation, these two). IN FLIGHT (four).
+
+## The cursor's CODE REVIEW GREEN with one ruling (J1): THE LAW BINDS; the fix round returned to the same lane (17:07)
+
+THE CODE REVIEW of fix-switcher-cursor-after-filter (GLM-5.4, PRE-REVIEW
+for the sonnet tier;
+`code-review-fix-switcher-cursor-after-filter.prereview-glm54.md`, 257
+lines): GREEN on the product code and the pins, ONE item the master's
+ruling, one verbatim-trivial. Z1 is the design's candidate exactly (the
+five sites; no index write left; the template compiles the mousemove
+write as activeRunId.value = r.id); the unit slice 39 passed (7 red with
+the tip's component); the kin 142; the LAW specs 123; SIX MUTANTS by its
+hand at design 4's counts (7, 9, 4, 1, 1, 1), each restored. THE RETURNS
+RULED SOUND: the journey's own project (exact worlds across worker
+restarts); the two adjustments NOT weakened pins (the reopen's cursor is
+still the first unit cell's assertion and the first-row mutant reds
+there); Enter by testrun id and the base parameter stricter, not weaker.
+J1, RULED: the new journey SLEEPS A FIXED TIME at thirteen sites while
+journey-battery's requirement "A journey waits on a stable fact" forbids
+it in new journey code; design 4's hazard 8 itself prescribed the sleep:
+THE DESIGN IS WHAT IS WRONG; THE LAW BINDS. THE FIX ROUND returned to
+the same implementer (A7): test mechanics alone, each read waiting one
+auto-retrying fact by the reviewer's own mapping of the thirteen sites;
+no product change, no pin moved, the mutant counts held (the journey 7
+red on the tip, 7 green on the fix; the first-row mutant 4 and 3); the
+design's hazard 8 line to be folded by the re-check's exact text. VT1 (a
+comment: the refs and ids share no filter's text as a substring, nor the
+one letter typed alone) at the landing. THE LAW's OWN FORM for the fixed
+waits elsewhere: LEDGERED HERE (two predecessor journeys carry fixed
+waits with no exception recorded: the row semantics' four, THE TAB TRAP's
+SIX, landed today): QUEUED as `fix-journey-fixed-waits` (P3: each
+converted to a fact wait). NOTES: the per-stamp project is not
+idempotent (one more project per battery run until journey-clean: the
+quiet window's); the open's hand has an unpinned second road (walk,
+Escape, reopen: green on the fix, red with the hand dropped: the
+reviewer's scratch cell): a pin for a later change. The reviewer
+archived. RUNNING (five: the named card's check among them). IN FLIGHT
+(four).
