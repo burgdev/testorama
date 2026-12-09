@@ -20745,3 +20745,32 @@ page scroll, no flicker, the active row's pair and the three unmoved
 pairs, the glance, axe; the before-state in the records). RUNNING (three):
 those two; the picker body inset's implementation (sonnet). IN FLIGHT
 (two).
+
+## The run switcher fix's code review at sonnet: GREEN, no folds (03:46 by the clock, 2026-12-09)
+
+CODE REVIEW of `fix-run-switcher-popover-390` (sonnet, fresh context, at
+9a63afbe; `_work/briefs/code-review-fix-run-switcher-popover-390.sonnet.md`):
+GREEN: no fix-first finding, no folds; one cosmetic nit. THE EDITS: the
+`shift-into-view` attribute and the `.rs-opt.active .rs-live` rule exactly
+as designed, nothing else changed under web/src; the comment with no hex
+and no em dash. THE UNIT PIN: the stubbed boxes of 100 and MINUS 92 SOUND
+(the engine's shift reads only the card's box and the room, never the
+trigger: the live trigger widths of 86 and 56 do not matter; the journey
+covers the real triggers). THE CONTRAST GATE: the new site reads the
+active row's pair per theme (4.61 dark and 6.53 light); the source law
+refuses the pulse token and a literal. THE HELPER: `assertPanelInsideGutter`
+asserts the document width, the wrapper and the card at the gutter, an
+empty card translate, the tab bar's rest box and the page scroll. A9: the
+unit and gate specs by file at two workers, 86 green (22 and 64), exit 0.
+FOUR MUTANTS red, each restored, the tree clean (the prop dropped: 2; the
+rule dropped: 4; the accent token: 4; the literal: 5). THE PLAIN-ROW PAIRS
+READ by the reviewer from a scratch print, since reverted: the head 8.28
+light and 7.45 dark; the popover 8.32 and 6.76; the card 7.91 and 8.21:
+matching the implementer's numbers. THE BEFORE-SHOTS: the red logs are
+enough (the unit pin red; the gate red at 3.91; 10 of 10 journey cells red
+under the dropped prop). LINT: `just dev lint --quiet` 0 (the clone has no
+devtool); the typos binary not installed: the added words read by eye, no
+misspelling. THE NIT: the unit test titles drop the \"px 0\" from the
+translate: cosmetic. THE REVIEWER ARCHIVED. OWED for the switcher fix: its
+UI review at opus (RUNNING). RUNNING (two): that review; the picker body
+inset's implementation (sonnet).
