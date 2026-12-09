@@ -23104,3 +23104,34 @@ REVIEW: flash round 1 (PRE-REVIEW;
 opus re-confirms at the wake). RUNNING (four: the cursor's code review,
 the pickers' implementation, this review, the named card's check).
 IN FLIGHT (four).
+
+## The journey reds' spec APPROVED (flash, PRE-REVIEW); R1 ruled; the re-check and the implementation opened (17:05)
+
+SPEC REVIEW round 1 of fix-journey-preexisting-reds (flash;
+`spec-review-fix-journey-preexisting-reds.round1-prereview-flash.md`):
+APPROVED, no fold, no fix item. THE FOUR RULINGS, each verified in
+source, in the main spec's sentence and in the logs: the switcher cell a
+STALE CELL (its leg waits a table that below 1024 is rows; the law holds:
+re-pinned, its assertions kept byte for byte plus the viewport box); the
+popover cell a STALE LOCATOR AND A PRODUCT DEFECT (the inverted min() in
+source, its comment still promising 92vw; 326px, 83.6vw at 390; THE UNIT
+PIN ASSERTS THE INVERTED TEXT: why nothing caught it); the coarse-floor
+cell a STALE LEG, A STALE MEASURE AND A PRODUCT DEFECT (its own-box
+measure contradicts the main spec's hit-area sentence; the four actions
+24 by 24 own, 24 by 44 hit; the quarantine lifts by the book, 1 to 0);
+the grouped cell a STALE CELL. NO GATE LOOSENED: the two defect cells
+gain law assertions that can fail. R1 RULED: ACCEPT AND RECORD, no
+architecture change owed (the 44px floor is the SHALL; the placeholder
+decorative at rest by the component's own law; if a UI review still P1s
+the clip, the fix round's answer is shorter compact copy). THE GAP: the
+width law carried in by this change (neither block ever reached
+openspec/specs: verified by git log -S); the own-box sentence retired on
+arrival; the audit's remaining blocks the master's separate review. THE
+CEILING HALF parked (green by design on the seed; its assertion kept; a
+two-world seed the master's ruling). The zones clean; the delta's
+carried text byte-identical; the design 311 lines; seven mutants named,
+three run-verified. OPENED on the fallback: the RE-CHECK (GLM-5.4) and
+the IMPLEMENTATION (GLM-5.4 for the sonnet tier, PRE-REVIEW; clone
+`~/.tmp-ci/jpr-impl`; port 8938; told: nothing under bare /tmp). The
+reviewer archived. RUNNING (four: the cursor's code review, the pickers'
+implementation, these two). IN FLIGHT (four).
