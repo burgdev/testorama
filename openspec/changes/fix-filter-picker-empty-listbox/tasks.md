@@ -19,7 +19,7 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 ## 3. Z3: the journeys (`tests/journey/ds-runs-narrow.e2e.ts`)
 
 - [x] 3.1 The filter picker's cells gate SIX rules (design 5's P2): the gated list's four beside `aria-valid-attr-value` and `list`, by a list of those cells' own; the group-by picker's cells' gated set does not move; an incomplete node of `aria-required-children`, `aria-valid-attr-value` or `list` over the filter picker's panel FAILS the cell (design 5's hazards 1 and 2).
-- [x] 3.2 The no-match cell: `expectPanelClean`'s `logOnly` argument leaves; the cell reads the DOM of P1a, the keyboard (Enter, ArrowDown and ArrowUp: the search mounted and the active element, no value step) and the note's look (its computed colour the muted token resolved on it, 13 px, an 8 px inset, one line at 1440 and at 390, each theme), through `expectReads` where it fits.
+- [x] 3.2 The no-match cell: `expectPanelClean`'s `logOnly` argument leaves; the cell reads the DOM of P1a, the keyboard (Enter, ArrowDown and ArrowUp: the search mounted and the active element, no value step) and the note's look (its computed colour the muted token resolved on it, 13 px, an 8 px inset, one line in the cells that reach it (dark at 390 touch, light at 1440: the `dark || !touch` branch)), through `expectReads` where it fits.
 - [x] 3.3 The open cell (the Saved pane): the DOM reads of P1c; its scan gates `aria-valid-attr-value` (x7 on the tip, no rule logged).
 - [x] 3.4 The run view's cell gates and reads alike (x5 on the tip).
 - [x] 3.5 The journey mutants, logged (A9): design 5's P2 row, each restored, green.

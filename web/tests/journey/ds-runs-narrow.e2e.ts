@@ -453,7 +453,7 @@ const NONE_NAME = 'No grouping One flat list, no groups'
 const AXE_GATED = ['color-contrast', 'aria-allowed-role', 'nested-interactive', 'aria-required-children']
 /** the filter picker's cells gate SIX rules (fix-filter-picker-empty-listbox P2): the four above beside
  *  `aria-valid-attr-value` and `list`; an INCOMPLETE node of the last three over its panel fails the cell
- *  (an `aria-hidden` note or a childless listbox lands there). The group-by picker's cells keep the four. */
+ *  (a childless listbox lands there; an `aria-hidden` note is the no-match cell's DOM read, axe asks a plain list nothing). The group-by picker's cells keep the four. */
 const AXE_GATED_FILTER = [...AXE_GATED, 'aria-valid-attr-value', 'list']
 const AXE_STRICT_INCOMPLETE = ['aria-required-children', 'aria-valid-attr-value', 'list']
 const gatedFor = (panel: string): string[] => (panel === FPANEL ? AXE_GATED_FILTER : AXE_GATED)
