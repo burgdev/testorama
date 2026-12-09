@@ -22898,3 +22898,26 @@ polish, P3). THE REVIEW: flash round 1 (PRE-REVIEW;
 re-confirms at the wake). The spec lane parked until approved. RUNNING
 (five: two implementations, the journey reds' spec, this review, and
 one). IN FLIGHT (four: at the cap).
+
+## The pickers' combobox laws' spec APPROVED (flash, PRE-REVIEW); the re-check opened (16:16)
+
+SPEC REVIEW round 1 of fix-pickers-combobox-laws (flash;
+`spec-review-fix-pickers-combobox-laws.round1-prereview-flash.md`):
+APPROVED, no fold, no logic defect. THE RULINGS: the scope HELD (all
+four causes verified in the code: the value step's unmount of the search
+with no focus target, no aria-activedescendant, the index clamp, no
+announce, the Back button's name without its key; the grouping picker
+rightly its own change: its none row always listed); THE TWO PLACES
+BEYOND THE BRIEF KEPT (the Back button's "Back to the field list: <field
+key>" closes the measured axe serious on the control the landing makes
+first; "Values for <field name>." is the live word at the entry moment;
+both inside the copy laws); the cursor law's habit change SOUND (the run
+switcher's landed law verbatim); row ids by index SOUND (the one residual
+named and flagged for the UI review's ear); the order SOUND (the named
+card owns the block and torFilter.spec.ts: this change re-cuts at its
+landing, its unit file new). The delta byte-exact (300 kept, 131 added,
+none dropped); eight pins killable; the design 398 lines; valid strict.
+THE REVIEWER's COUNSEL: open the implementation after opus's
+re-confirmation; by the owner's standing word (nothing waits) the
+RE-CHECK runs now on GLM-5.4 (PRE-REVIEW) and opus re-confirms at the
+wake. The reviewer archived. RUNNING (four). IN FLIGHT (four).
