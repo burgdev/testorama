@@ -28,6 +28,9 @@
  * defect endpoint; the DISPLAY form (DFC-XXXXXXX) has no server
  * lookup by design (entityId's law) and says so honestly (U9) instead
  * of answering "No matching defect".
+ * The panel mounts the popover's `dialog` kind: it holds the field and
+ * its notes with the one candidates listbox inside it (a `listbox`
+ * kind is for a panel that IS the listbox: fix-listbox-hosts-kind).
  *
  * THE CASE SCOPE (fix-caseview-verb, the owner's ruling): the case
  * view renders this same section against the case's LATEST FAILING
@@ -377,7 +380,7 @@ async function detach(link: ResultDefectLink) {
         <TorPopover
           v-if="canTriage"
           v-model:open="pickerOpen"
-          kind="listbox"
+          kind="dialog"
           label="Defects to attach"
           placement="bottom-end"
           :width="420"

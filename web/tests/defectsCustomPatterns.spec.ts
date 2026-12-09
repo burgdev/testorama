@@ -1885,7 +1885,7 @@ describe('ResultDefectLinks (the manual secondary verb)', () => {
   it('the attach picker is a combobox on the popover engine (U10) and POSTs the manual link', async () => {
     const w = await mountLinks([matchRow])
     const trigger = w.find('[data-testid="result-defect-links-attach"]')
-    expect(trigger.attributes('aria-haspopup')).toBe('listbox')
+    expect(trigger.attributes('aria-haspopup')).toBe('dialog')
     await trigger.trigger('click')
     await flushPromises()
     const pop = document.body.querySelector('[data-testid="result-defect-links-picker"]')
@@ -1919,6 +1919,40 @@ describe('ResultDefectLinks (the manual secondary verb)', () => {
     expect(w.emitted('changed')).toBeTruthy()
     w.unmount()
     document.body.innerHTML = ''
+  })
+
+  describe('the attach picker\u2019s kind (fix-listbox-hosts-kind)', () => {
+    it('the panel is a dialog over its one list: role, name, attribute, one listbox, a Tab on the trigger enters the field', async () => {
+      const w = await mountLinks([matchRow])
+      const trigger = w.find('[data-testid="result-defect-links-attach"]')
+      await trigger.trigger('click')
+      await flushPromises()
+      const pop = document.body.querySelector('[data-testid="result-defect-links-picker"]') as HTMLElement
+      const panel = (pop.closest('[role]') ?? pop) as HTMLElement
+      expect(panel.getAttribute('role')).toBe('dialog')
+      expect(panel.getAttribute('aria-label')).toBe('Defects to attach')
+      expect(trigger.attributes('aria-haspopup')).toBe('dialog')
+      // at open the candidates list is not mounted: no listbox yet
+      expect(panel.querySelectorAll('[role="listbox"]')).toHaveLength(0)
+      const input = pop.querySelector('[data-testid="result-defect-links-picker-input"]') as HTMLInputElement
+      input.value = 'flaky'
+      input.dispatchEvent(new Event('input'))
+      await new Promise((r) => setTimeout(r, 300))
+      await flushPromises()
+      const lists = panel.querySelectorAll('[role="listbox"]')
+      expect(lists).toHaveLength(1)
+      expect(lists[0]!.getAttribute('aria-label')).toBe('Defects to attach')
+      expect(input.getAttribute('aria-controls')).toBe(lists[0]!.id)
+      // K5: a Tab on the trigger of the open panel is intercepted into the field
+      ;(trigger.element as HTMLElement).focus()
+      const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+      trigger.element.dispatchEvent(ev)
+      await flushPromises()
+      expect(ev.defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(input)
+      w.unmount()
+      document.body.innerHTML = ''
+    })
   })
 
   it('a pasted DISPLAY form (DFC-XXXXXXX) says so honestly, never \u201cNo matching defect\u201d (U9)', async () => {

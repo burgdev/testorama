@@ -27,7 +27,7 @@ on Allure-owned report surfaces (the embedded viewer owns its own).
 | `open` | `boolean` (v-model) | required | the controlled show |
 | `trigger` | `'click' \| 'hover-click' \| 'manual'` | `'click'` | click toggles · hover previews + click pins · manual is v-model only |
 | `placement` | `PopoverPlacement` | `'bottom-start'` | Naive's placement |
-| `kind` | `'dialog' \| 'menu' \| 'listbox'` | `'dialog'` | the panel's role |
+| `kind` | `'dialog' \| 'menu' \| 'listbox'` | `'dialog'` | the panel's role. A popover's `kind` names what its panel is: mount `listbox` only on a panel that IS the listbox, its options and nothing else; a panel that holds a field, a list or any control mounts `dialog` and carries the `listbox` role on its inner list, under its own name (its list items presentational where they wrap the options: fix-listbox-hosts-kind) |
 | `label` | `string` | required | the panel's accessible name |
 | `width` | `number` | — | fixed panel width, clamped `min(W, 100vw - 16px)` (cards pass 340) |
 | `disabled` | `boolean` | `false` | the trigger does nothing |

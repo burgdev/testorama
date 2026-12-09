@@ -21,6 +21,10 @@
  *   - DEGRADED: before the server mounts the milestone routes, the
  *     opened dropdown states that plainly (what happened + what to do),
  *     never a dead spinner.
+ *   - THE PANEL IS A DIALOG OVER ITS LIST (fix-listbox-hosts-kind): it
+ *     holds a field and notes, so the popover kind is `dialog` and the
+ *     options' list is the one listbox; an option is its row's own
+ *     button and a list item takes no role of its own (presentation).
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import type { MilestoneItem, TestRunMilestone } from '@/api/types'
@@ -205,7 +209,7 @@ const label = computed(() =>
   >
     <TorPopover
       :open="open"
-      kind="listbox"
+      kind="dialog"
       label="Milestone"
       placement="bottom-start"
       @update:open="onOpen"
@@ -282,10 +286,13 @@ const label = computed(() =>
           v-else
           ref="listEl"
           class="mst-list"
+          role="listbox"
+          aria-label="Milestones"
         >
           <li
             v-for="(opt, i) in options"
             :key="opt.kind + opt.id + opt.name"
+            role="presentation"
           >
             <button
               type="button"
