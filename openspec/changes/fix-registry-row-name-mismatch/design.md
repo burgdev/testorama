@@ -105,6 +105,11 @@ facts and the title: no order of a name that carries it can hold.
   `web-ui-shell` "The nav badge's defect lanes clear AA on every nav
   surface": "the row renders one plain space between the label and the
   badge cluster … so the visible text tokenizes separately".
+  No separator is needed between the facts: the rule compares axe's own
+  `accessibleText` (the targets joined with a space, one target's text
+  nodes concatenated without one) with its reader, so a seam inside one
+  part glues on both sides alike and only the seams between parts are
+  asymmetric.
 - **R3, THE CLIPPED FACTS.** A fact the one-line box clips is
   `aria-hidden` (out of the name, as it is out of sight); back inside,
   it loses the mark; MEASURED (a ResizeObserver on the box and its

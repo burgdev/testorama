@@ -19,8 +19,8 @@ under polish, and keep selection neutral:
   the state glyph and its word). The list row's treeitem accessible
   name IS its visible text, its parts separated, never one run-together
   string (the requirement "The registry row's name is its visible
-  text": the id chip, the kind chip, the facts and the title, in that
-  order).
+  text": the id chip, the kind chip, the facts, the title and the
+  override or fallback chip, in that order).
 - **The overview plot (m1).** The aggregate occurrences-per-run plot
   SHALL cap each rendered bar at ~24px (the strip's width composes
   min(100%, n x (cap + gap)px)), keep the theme-damped failed token
