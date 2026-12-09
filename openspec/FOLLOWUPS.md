@@ -20306,3 +20306,59 @@ was redone on `.rp-live` (the 4 reds above). THE REVIEWER ARCHIVED. OWED AT
 OPUS: the three spec re-confirmations and the two UI re-confirmations
 (RUNNING: two lanes). RUNNING (four): those two; the two spec lanes of the
 queue (the run switcher's popover at 390; the picker's body inset).
+
+## The night's three specs CONFIRMED at the opus tier; one nit folded; one queue line re-routed (02:38 by the clock, 2026-12-09)
+
+SPEC RE-CONFIRMATION (opus, on the LANDED and ARCHIVED trees;
+`_work/briefs/spec-reconfirmation-nights-three-changes-opus.md`): ALL THREE
+HOLD: 16 rulings confirmed; 0 logic defects; 1 verbatim nit; 1 low
+routing finding; 2 observations. ON ALL THREE: the archived requirement
+blocks match the main specs exactly (4 of 4); the L-word 0; the vocabulary
+gate passes; every design under 400 lines with no line-number citation.
+(A) fix-counts-bar-raw-key: CONFIRMED, 7 items, 0 findings: checked
+against the vendored echarts 6.1.0 (the legend drops a duplicate name,
+finds a series by its name and treats an empty name as a line break unless
+it scrolls: naming the series by their raw key is correct); the key's
+shape sound (parts null-joined, splittable, never shared, a one-part path
+the part); the axis data printed and the forced legend built in
+renderPlot; THE DEFERRED EDGE UNREACHABLE (the server always sends one
+value per level); the blocks byte-exact outside the two sentences and two
+scenarios. AN OBSERVATION: echarts leaves the empty-named entry out of the
+selected map of its legend-change event: nothing in the app listens to it
+today. (B) fix-live-label-contrast: CONFIRMED-WITH-FOLD, 5 rulings, 1 nit:
+every contrast pair reproduced on the actual colour values, including the
+active switcher row at 3.91 in dark; the switcher does park its cursor on
+the current run: the raised priority justified; the three sites changed
+only their colour line; the measured walk and the source rule the real
+tests. B-N1 (NIT, VERBATIM): two recorded numbers came from the page's
+rounded colours, not the gate's math (6.52 against 6.53 for the light
+active row): the exact patch naming the page's 8-bit composite: APPLIED
+by the master at `a61af4a7` to the main spec and the
+archived change's copy (valid strict; the vocabulary 0). (C)
+fix-seed-scripts-private-tmp: CONFIRMED-WITH-FOLD, 4 rulings, 1 low: the
+one-directory, one-trap design and the group kill in all three scripts
+and the test; the oracle enough for the /tmp class (the landed test also
+covers milestone ids: more than the spec asks); EVERY TRAP FACT PROBED
+TRUE on bash 5.1.16 with default dispositions (a first probe hit the
+shell's inherited INT and QUIT ignore and was discarded): TERM or HUP to
+the pid with a child in the foreground taken at once (about 0.31 s) with
+the child orphaned, to the group everything ends; INT to the pid deferred
+to the child's end (a plain command continues; a command substitution
+kills the shell by INT with the trap run), to the group at once; QUIT to
+the pid ignored, to the group the run ends as a failed command (131); a
+failing cleanup under set -e makes the exit 1 on a normal end, an exit N,
+a failed command and a function's exit; without -e the run's code stays.
+C-F1 (LOW, ROUTING): the justfile's fixed 02:38MPDIR names are rightly
+deferred but NOT to a micro (A13's micro takes only comment, doc, citation
+and config fixes: renaming the scratch of srv-build, coverage, security
+with its rm -rf and the others changes recipe behaviour in a shared
+file): THE QUEUE LINE, exact: QUEUED (not micro):
+`fix-justfile-tmpdir-fixed-names`: the justfile's recipes' fixed names
+under the shared 02:38MPDIR (the proposal's Deferred): a spec'd change: each
+name ruled (a private mktemp, or kept behind its slot or lock), per the
+pipeline law. THE REVIEWER's PROBE followed the rule (no pattern kill; each
+sleep its own end; the lookup its own session; the probe directory
+deleted). THE REVIEWER ARCHIVED. THE NIGHT's THREE CHANGES: spec CONFIRMED
+at opus, code CONFIRMED at sonnet; the two web changes' UI re-confirmation
+RUNNING at opus. RUNNING (three): that lane; the two spec lanes of the
+queue.
