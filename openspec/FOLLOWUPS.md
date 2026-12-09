@@ -24475,3 +24475,39 @@ pins of 2.5, 2.8 and 2.9; a dropped-part mutant; a keyboard-focus cell
 per site). QUEUED: `fix-compare-base-row-tint-contrast` (P2). The fold
 lane archived. RUNNING (three: the L21 sites' implementation, the quick
 rail's spec, the spy leak's review). IN FLIGHT (four: at the cap).
+
+## The spy leak's CODE REVIEW GREEN (GLM-5.4); LANDED (4b132744), its check and the docs build running (22:34)
+
+THE CODE REVIEW of fix-run-switcher-spec-spy-leak (GLM-5.4, the routine
+tier; `code-review-fix-run-switcher-spec-spy-leak.glm54.md`): GREEN, 19
+items SOUND, no fix-first, one verbatim-trivial, one queue line. THE
+FIX by symbol: D1 (the spy bound, try and finally, its comment; the body
+re-indented alone: nine lines each two spaces plus the old), D2 (the K5
+block's six lines gone, deletions only), D3 (the describe's afterEach:
+one hook, one assertion), NO ASSERTION MOVED OR EDITED (148 expects, the
+guard's the 149th). THE THREE RULINGS as applied: SOUND. BY THE
+REVIEWER's OWN HAND (its clone, every scratch restored, the sha equal
+each time): the file whole 39 passed; seeds 12 and 13 with row
+semantics before popover; the before reads (K5 red with its block gone;
+a probe reading 390 after the popover cells; both green alone); M1 red
+in the file's order (3 failed: both cells by the guard, K5) and under
+seeds 12 and 13 (2 failed: THE GUARD ALONE); M2 (the guard also gone):
+the mutant lives under 12 and 13 and kills only K5 in order; the gates
+valid, the vocabulary, typos at 2, the zone's eslint, lint and vue-tsc
+from the lane's logs. T1 (tasks 5.2: the page landed with the folds at
+7a9ae57a) FOLDED IN THE LANDING. Q1 QUEUED as
+`fix-tor-popover-spec-spy-leak` (P3, test mechanics): five bare
+viewport spies never restored in `web/tests/ui/TorPopover.spec.ts`
+(the L8 class in another file; latent: that file's last cells; every
+other file's spies bound and restored). A NOTE: the web lint rides dev
+check, not just lint (Go only). LANDED by strict pathspec (the base
+e048741a; four lane commits; seven files: the spec file, the strategy
+page, the two index counts, the change's docs and delta; no overlap):
+4b132744. THE COMMITTED-TREE CHECK started on 4b132744 (port 8695; the
+styleguide cells). THE DOCS BUILD by hand through the compile slot on
+the committed tree: rc 0 (the site compiled with the law in its bundle
+and search index; the explorer's five assets resolve; the install step
+a no-op; the web's shared .modules.yaml untouched by mtime and count).
+The reviewer archived; the implementer parked until the landing. RUNNING
+(two: the L21 sites' implementation, the quick rail's spec). IN FLIGHT
+(four: at the cap).
