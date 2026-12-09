@@ -16,13 +16,22 @@ tag and kind, a saved row's filter text, the nav row's count (the
 active nav row keeping its active text colour) and the dimmed nav row's
 label and count under the pointer; its dimmed nav row's count SHALL NOT
 be faded by opacity (L22: it reads the muted tier, as its label does).
-Its list SHALL be one listbox whose options ARE the row buttons (each
+Its list, while it holds a row, SHALL be one listbox whose options ARE the row buttons (each
 focusable, named by its content, carrying its `aria-selected`, its row
-id and the inset ring, and holding no focusable child), its list items,
-section heads and the no-match note's list item presentational (no role
-of their own), and Enter on the search with the keyboard's cursor on a
-row SHALL open that row's value step. Under a coarse pointer every row
-of the picker SHALL stand at least 44 px tall by its own box: the
+id and the inset ring, and holding no focusable child), its list items and section heads presentational (no role of their own), and Enter on the search with the
+keyboard's cursor on a row SHALL open that row's value step. THE LISTBOX SHALL
+EXIST WHILE IT OWNS AN OPTION (openspec fix-filter-picker-empty-listbox): the
+list SHALL wear `role="listbox"` exactly while it holds a row, and a search
+that matches nothing SHALL leave it a plain list holding its "No matching
+field." note in a bare list item (never a presentational one: a plain list's
+item may take no such role); the search SHALL read `aria-expanded="true"`
+exactly while the listbox exists and keep `aria-controls` on the list's id (the
+house combobox law, the run switcher's: the reference stays while the list is
+not shown); every nav row SHALL carry `aria-controls` naming the listbox
+exactly while the listbox exists and none while it does not; and the Saved pane
+SHALL own no row of the walk (the search reads collapsed there, and Enter and
+the arrows act on nothing). Under a coarse pointer every row of the picker
+SHALL stand at least 44 px tall by its own box: the
 options through the role's floor, the nav's and the saved rows through
 the picker's own coarse rule (the box floor, never a hit inset between
 stacked rows); on a fine pointer they keep the row height law.
@@ -137,10 +146,60 @@ layer, the engine unmounted (the save form and the named card, absolute over the
   `aria-required-children` read zero: each option is its row's own
   button (focusable, named by its content, `aria-selected` on it, its
   row id serving the keyboard walk's scroll and its inset ring), the
-  list items, section heads and the note's list item carry no role of
-  their own (presentational), the "No matching field." note reads as no
-  option, and the value step opens for the cursor's row; where an
-  option wraps a button again or a list item takes `group`, the scan
+  list items and section heads carry no role of their own (presentational), the
+  "No matching field." note reads as no option, and the value step opens for
+  the cursor's row; where an option wraps a button again or a list item takes
+  `group`, the scan reds
+
+#### Scenario: An empty search is no listbox
+
+- **WHEN** the filter picker is open on Test runs and a search matches
+  nothing ("No matching field."), at 1440 with a fine pointer and at 390
+  with touch, in the light and in the dark theme; axe scans the panel at
+  every impact level (serious to minor) and its incomplete channel is
+  read; the DOM is read by testid and role; and Enter, ArrowDown and
+  ArrowUp are pressed on the search
+
+- **THEN** `#tfp-list` is a plain list (no `role` attribute) still named
+  "Fields", its note inside a bare list item, nothing under the picker carries
+  `option`, `aria-selected` or a `tfp-row-N` id, the search reads
+  `aria-expanded="false"` with its `aria-controls` resolving to that list, and
+  no nav row carries `aria-controls`; `aria-required-children`,
+  `aria-valid-attr-value` and `list` read zero violations and zero incomplete
+  nodes (an `aria-hidden` note or a childless listbox lands on the engine's
+  needs-review channel: measured both); the card stays open, the search stays
+  mounted and holds focus, and no value step opens; the note reads
+  `--color-text-muted` at 13 px (`--tor-text-xs`, at or above the 12 px floor),
+  inset 8 px (`--tor-space-2`), one line whole at both widths, with no fill and
+  no glyph, at least 4.5:1 on the card's overlay fill in each theme (measured
+  6.35:1 dark and 6.04:1 light); where the role stays `listbox` with no option
+  the scan reds `aria-required-children`, where the note's item is
+  presentational it reds `list`, and where the search stays expanded or a nav
+  row keeps its reference the read reds
+
+#### Scenario: The Saved pane owns no rows and claims no list
+
+- **WHEN** the filter picker opens with a saved filter (the Saved pane
+  showing) on Test runs and on the run view's results filter, in each
+  theme; axe scans the panel at every impact level (serious to minor);
+  the DOM is read by testid and role; Enter, ArrowDown and ArrowUp are
+  pressed on the search, then PageDown; and a group's field list is
+  showing
+
+- **THEN** in the Saved pane `#tfp-list` is absent, the search reads
+  `aria-expanded="false"` and keeps `aria-controls="tfp-list"` (the
+  combobox's required attribute: the engine passes a closed combobox's
+  reference), no nav row carries `aria-controls`, `aria-valid-attr-value`
+  reads zero (measured on the tip: critical, the search and every nav
+  row: 7 nodes on Test runs, 5 on the run view), and Enter and the
+  arrows open no value step, the search keeping focus (on the tip Enter
+  opened an invisible row's value step and dropped focus to the body);
+  PageDown shows a group's list with the search `aria-expanded="true"`
+  and exactly one `aria-selected="true"`, the cursor on the first row;
+  with a group's list showing every nav row's `aria-controls` resolves
+  to the listbox and the scan reads zero; where the Saved pane answers
+  the walk's rows again, where `aria-expanded` stays true with no
+  listbox, or where a nav row keeps its reference, the read or the scan
   reds
 
 #### Scenario: Every row of the picker is its own target at touch

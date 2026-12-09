@@ -948,6 +948,72 @@ describe('the filter card on the popover engine (fix-run-view-filter-card-clippe
     expect(active()).toBe(document.querySelector('[data-testid="filter-named-card"]'))
   })
 
+  // [fix-named-card-keyboard-walk] pin 5: the named card is no menu: a forward Tab on a non-control part of the card is
+  // the browser's own walk. jsdom walks no Tab: the keydown is dispatched ON the element and the cells read REACH (a
+  // listener on the engine's panel, added after the engine's own), `defaultPrevented` and the card after the fade.
+  describe('the named card\'s keyboard walk (fix-named-card-keyboard-walk)', () => {
+    const tab = (shiftKey = false) => new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
+    async function reach(open: () => Promise<Element>, from: (card: Element) => Element, shift = false) {
+      const card = await open()
+      const panel = panelOf(card)!
+      let heard = 0
+      panel.addEventListener('keydown', () => heard++)
+      const ev = tab(shift)
+      from(card).dispatchEvent(ev)
+      await settle(260)
+      return { heard, ev }
+    }
+    const namedCard = () => document.querySelector<HTMLElement>('[data-testid="filter-named-card"]')!
+    const openNamed = async () => {
+      const w = await mountFor('named')
+      await openKind(w, 'named')
+      return namedCard()
+    }
+
+    const cells = { 'the wrapper': (c: Element) => c, 'the expression block': (c: Element) => c.querySelector('.named-rsql')! }
+    for (const [name, from] of Object.entries(cells)) {
+      it(`a Tab on ${name} reaches no panel, is not prevented and the card stays up`, async () => {
+        const { heard, ev } = await reach(openNamed, from)
+        expect(heard, 'the engine\'s panel hears nothing').toBe(0)
+        expect(ev.defaultPrevented, 'the browser\'s walk is left alone').toBe(false)
+        expect(document.querySelector('[data-testid="filter-named-card"]'), 'the card is up after the fade').toBeTruthy()
+        expect(layerCount(), 'one layer').toBe(1)
+      })
+    }
+
+    it('Shift+Tab on the wrapper reaches the panel and closes the card', async () => {
+      const { heard } = await reach(openNamed, (c) => c, true)
+      expect(heard).toBeGreaterThan(0)
+      expect(document.querySelector('[data-testid="filter-named-card"]'), 'the card is gone').toBeNull()
+    })
+
+    it('a Tab on Remove from query reaches the panel and closes the card', async () => {
+      const { heard } = await reach(openNamed, (c) => c.querySelector('[data-testid="filter-named-remove"]')!)
+      expect(heard).toBeGreaterThan(0)
+      expect(document.querySelector('[data-testid="filter-named-card"]'), 'the card is gone').toBeNull()
+    })
+
+    it('a Tab on the picker\'s content wrapper reaches the panel and closes the card', async () => {
+      const open = async () => {
+        const w = await mountFor('picker')
+        await openKind(w, 'picker')
+        return pop()!
+      }
+      const { heard } = await reach(open, (c) => c)
+      expect(heard).toBeGreaterThan(0)
+      expect(pop(), 'the card is gone').toBeNull()
+    })
+
+    it('Ctrl+Shift+F dispatched on the named card\'s landing opens the expand dialog and the card closes with it', async () => {
+      const card = await openNamed()
+      expect(active()).toBe(card)
+      card.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))
+      await settle(260)
+      expect(document.querySelector('[data-testid="filter-dialog"]'), 'the expand dialog opens').toBeTruthy()
+      expect(document.querySelector('[data-testid="filter-named-card"]'), 'the card closed with it').toBeNull()
+    })
+  })
+
   // pin 8: the expand shortcut from inside the card
   it('Ctrl+Shift+F with focus in the card opens the expand dialog and the card closes with it', async () => {
     const w = await mountCard('verdict==failed')

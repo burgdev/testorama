@@ -791,7 +791,29 @@ function setRoot(el: unknown, trig: Record<string, unknown> | null) {
 /** the expand shortcut also works from inside the card (the card's DOM
  *  lies outside the root, so its keydown no longer bubbles to it) */
 function onPanelKeydown(e: KeyboardEvent) {
-  if (!props.pickersInline) onBarKeydown(e)
+  if (props.pickersInline) return
+  // THE NAMED CARD IS NO MENU (fix-named-card-keyboard-walk). Its landing is the wrapper (`tabindex="-1"`, kept by
+  // `landFocus`), the engine's panel child; the engine's K3 reads a non-tabbable child as a roving menu's item (the ARIA
+  // menu pattern: Tab leaves) and closes the card, so the seven controls were reached by pointer alone (measured: Tab
+  // closes it from the landing; so does a Tab after a click on the card's words). The card is a dialog's content
+  // holding controls: a forward Tab on a part of it that is no control (the wrapper itself, the leading expression
+  // block `.named-rsql`) is the BROWSER's own walk, so it is kept from the panel here (never prevented, never a focus
+  // move of ours): the browser rests on the block where the platform makes it a stop, then Edit expression. Shift+Tab
+  // (K4), Tab from the last control (K3), K5's entry, Escape and the shortcut stay the engine's and below. Order with
+  // the switcher's step: the block's Tab never reaches the engine, so the two compose in either order.
+  if (
+    popKind.value === 'named' &&
+    e.key === 'Tab' &&
+    !e.shiftKey &&
+    !e.defaultPrevented &&
+    contentEl.value &&
+    e.target instanceof HTMLElement &&
+    contentEl.value.contains(e.target) &&
+    !barTabbables(contentEl.value).includes(e.target)
+  ) {
+    e.stopPropagation()
+  }
+  onBarKeydown(e)
 }
 
 /** THE HOST of the bar: on a page surface ONE `TorPopover` (the engine:
