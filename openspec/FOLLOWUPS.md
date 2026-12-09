@@ -21964,3 +21964,52 @@ side-fixes; internal/ and ui/ untouched. The reviewer archived (its
 verdict ledgered). THE FIX ROUND WAITS FOR THE UI VERDICT (A10: one round
 answers both); the implementer parked. RUNNING (one: the UI review, flash;
 PRE-REVIEW). IN FLIGHT (one, in review).
+
+## The clipped card's UI REVIEW: APPROVED (PRE-REVIEW, flash); the one fix round returned to the same lane (11:24 by the clock, 2026-12-09)
+
+THE UI REVIEW of `fix-run-view-filter-card-clipped` on `bb35c48f`
+(`_work/briefs/ui-review-fix-run-view-filter-card-clipped.prereview-flash.md`,
+79 lines; PRE-REVIEW: the fallback for the opus tier, re-confirmed at
+12:20): APPROVED. THE METHOD: its own clone at bb35c48f, the web built by
+hand, the Go binary through the compile slot; a clean seed; its binary on
+the private port 8914 and a TIP TREE (af820f87) on 8915 for the
+comparisons; localStorage cleared per context, the theme asserted per
+shot; hits by elementFromPoint a pixel inside the edges and real taps; 47
+shots under `~/.tmp-ci/rfcui-*`. THE CARD WHOLE: at 1440 228 to 734 by
+274 to 700 of 1440 x 900 (the implementer's numbers reproduced), no pane
+ancestor, a body-child layer, one layer, the sweep 8 of 8, the real tap
+at (720, 374) opening the row's value step, the pane's scroll unmoved; at
+820 touch 64 to 570 by 248 to 746, rows 44; at 390 touch 8 to 350 (the
+narrow law 342); both themes at every width. THE GAP RULED IN INTENT: the
+card's 6.0 px is the engine's own (the run switcher's card 6.0 alike): the
+implementer's return 1 is right and it reads as the house look; a
+one-clause fold at the landing. THE LOOK: 506, 506 and 342 wide; the
+tip-versus-after look byte-identical (the padding, the border, the radius,
+the search's insets); the shadow in the engine's overlay tokens. THE
+KEYBOARD, EVERY CELL PASSED IN BOTH THEMES: a tap in the input keeps the
+card open; Tab walks the bar; the last control's Tab enters the card; the
+walk and the walk-out onto the tags menu as the contract names;
+Shift+Tab and Escape back to the input and the overlay; the picker's
+switch to the save form keeping the name field's landing; the expand
+shortcut from inside the card; one layer throughout every switch. NO
+REGRESSION: the registry's filter bar wakes and opens whole, closing by
+Escape and by an outside tap, identical on the tip; the dashboards' bar:
+the first + click wakes it, the second opens the card in a second nested
+layer, whole, identical on the tip. THE GLANCE AND AXE with the card open
+at every impact level: the allowed-attribute and required-children rules
+zero in all six cells; the only violation the spec's deferred list
+reference (five times), confirmed pre-existing (the tip fires the
+identical five); the select and contrast incompletes identical on both
+trees. TWO FINDINGS, NEITHER BLOCKING: R-1 (P2, PRE-EXISTING, ruled
+KEPT: with a grown bar the input lane's add button sits under the card's
+top edge, a 2 px strip visible; the tip's card identical) and R-2 (a
+record: the value step's focus after a switch reads on the engine's
+panel; no landing of its own). THE REVIEWER archived (its verdict
+ledgered); its ports free. THE FIX ROUND (A10: ONE round answers both)
+carries ONLY the code review's C1 and RETURNS TO THE SAME LANE (A7): the
+parked implementer woken with the brief: the inline class bound by the
+prop on the save form and the named card (as the two picker panels
+already bind it) plus one pin red on the tree as reviewed and green with
+the two lines; the eighteen verbatim patches NOT its own (the master's
+folds at the landing, A8); no side-fix. RUNNING (one, GLM-5.4: the fix
+round). IN FLIGHT (one, in its fix round).
