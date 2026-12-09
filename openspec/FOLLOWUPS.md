@@ -24034,3 +24034,38 @@ round 1 (PRE-REVIEW). THE TWO CHECKS RUNNING: the race's (3a34ffbf, on
 8695) and the micro's (e3154f76, on 8696). RUNNING (three: the grouping
 picker's implementation, this review, and the checks' processes). IN
 FLIGHT (four: at the cap: the sites change waits for a slot).
+
+## The L21 scanner's spec APPROVED-WITH-FOLDS (flash), the folds landed (7f40162d); the re-check opened; the two checks nearly done (20:53)
+
+SPEC REVIEW round 1 of fix-l21-scanner-class-fills (flash, PRE-REVIEW;
+`spec-review-fix-l21-scanner-class-fills.round1-prereview-flash.md`, 180
+lines): APPROVED-WITH-FOLDS, no logic defect. THE SIX RULINGS: THE ORDER
+RIGHT and design 0's table a sufficient BRIEF for the sites change (which
+owes its own proposal, spec, opus spec review, opus UI review and sonnet
+code review; the per-row bucket mapping from zones.md; the twelve
+verified genuinely new sites); G6 KEPT (cssBlocks cuts comments and
+dates at the buffer's start; the anatomy's cssRules already does both;
+no verdict moves at the tip); U5 YES (the readers verified leading-only;
+the false green real; the three-line pin reads identically widened);
+G5 SOUND (contender, id, equal count and unknowable order all fail
+closed; the future false red named with its in-file remedy); THE
+STILL-BLIND named and correctly not queued as work (A14); THE ZONES AND
+THE DELTA verified (the base the main block word for word; pure
+addition; eight pins killable; the design 242 lines). THE COUNTS
+RE-MEASURED, not copied: 0, 12, 0, 12, 21 across the five reports; 106
+bound fill sites; 435 bindings, 273 files, 54 opaque; 4,532 of 5,694
+rules on a wrong line; three rows verified in source by hand. THREE
+FOLDS LANDED at 7f40162d: F1 the blank line the delta dropped between
+the main spec's last sentence and its new paragraph (restored: the
+re-cut's 115 kept and 127 added reconciled); F2 the blind set's TRIGGER
+(a true finding inside it opens its grammar line: a spec change, never a
+list, never a waiver); F3 the attribute-state step-up pinned as a
+near-shape (the scenario's clause; the pin table's P5). The author and
+the reviewer archived. THE RE-CHECK opened (GLM-5.4). THE DISPATCH: THE
+SITES CHANGE FIRST (its spec owed; a product change in eight components:
+opus spec and UI, sonnet code on the fallback until Dec 13), THIS CHANGE
+AFTER IT (a GLM code review; no UI review); the sites change WAITS FOR A
+SLOT (A14: four in flight). THE TWO CHECKS: the race's journeys 263
+passed, none failed (its spec files running); the micro's in its
+journeys. RUNNING (two: the grouping picker's implementation, this
+re-check). IN FLIGHT (four: at the cap).
