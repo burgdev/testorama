@@ -5,8 +5,12 @@
 ### Requirement: A quiet word on the report's filled rows reads the secondary text tier
 
 A quiet word of the report SHALL read `--color-text-secondary` on a
-row whose fill arrives at rest through a state class bound in `:class`
-(never a `:hover`), and `--color-text-muted` on a plain row: the
+row whose fill arrives at rest through a state class bound in `:class`,
+and, for the fact line and the report view's `.rp-dim` words, on the
+same rows under the pointer or focused by the
+keyboard (`:hover`, `:focus-visible`: parts of each step-up
+rule, the master's ruling beside the law, whose grammar reads at-rest
+fills alone), and `--color-text-muted` on a plain row: the
 muted-on-fill law (design-system's L21) applied where its landed
 scanner cannot see. The plain rule SHALL keep the muted token (licensed
 on the surface), the step-up SHALL name the token and never a literal,
@@ -69,7 +73,8 @@ thirteen and the grouping picker's picked row were).
   list (the rule that reaches each word on its filled row, its ink on
   the fill composited over the row's surface, per theme)
 - **THEN** each measures at least 4.5:1 in both themes and none is
-  skipped; the source law finds each step-up selector naming
+  skipped; the source law finds each step-up selector (the hover and
+  keyboard-focus parts included) naming
   `--color-text-secondary` and never a literal, and each plain rule
   still naming the muted token; with the milestone picker's step-up
   dropped its dark pair measures 3.67:1 again, and with any other

@@ -65,8 +65,7 @@ with its shape, never listed, never waived, never fixed beside).
   no template, script, markup or copy edit; no token, literal,
   `inherit`, pseudo-class or attribute in a step-up (number 3's
   attribute is the exemption's own spelling); every comment names
-  `--color-*` tokens only (the token lint). Q1's hover parts are NOT
-  taken unless the master rules them in (section 6).
+  `--color-*` tokens only (the token lint). Q1's hover parts are TAKEN (the master's ruling; section 6.1).
 
 ## 2. The pins (design 5)
 
@@ -81,8 +80,8 @@ with its shape, never listed, never waived, never fixed beside).
   expression (`linkedIds.has(d.id)`), pinned by a mount: the mark
   exists exactly on the rows that carry `aria-disabled="true"`.
 - [ ] 2.4 Z4, in `web/tests/milestoneCombobox.spec.ts`: likewise for
-  `.mst-opt.hi .mst-opt-meta` and `.mst-opt-meta`.
-- [ ] 2.5 Z5, in `web/tests/reportDefectsUx.spec.ts`: likewise for
+  `inherit`, pseudo-class or attribute in a step-up's AT-REST part (number 3's
+  attribute is the exemption's own spelling; section 6's hover parts carry `:hover` alone); every comment names
   `.rdt-row.sel .rdt-line2`, `.rdt-line2`, and `.rdt-row.sel
   .rdt-fact` (still secondary).
 - [ ] 2.6 Z6, in `web/tests/auditFixCluster2.spec.ts`: one row in
@@ -128,8 +127,8 @@ with its shape, never listed, never waived, never fixed beside).
   `tests/auditFixCluster2.spec.ts`, `tests/compareAnatomy.spec.ts`,
   `tests/testRunReport.spec.ts`, `tests/statusContrast.spec.ts`.
 - [ ] 4.2 `dev check` green.
-- [ ] 4.3 `openspec validate fix-l21-muted-words-on-class-fills
-  --strict` green.
+  colour on the chosen row); opus for the surface audit. Number 8's
+  at-rest state is not renderable (its line in the report says so and cites design 3); its hover cell renders (the base row under the pointer).
 - [ ] 4.4 `bash scripts/check-vocabulary.sh` green over the tree, the
   change's own files included.
 - [ ] 4.5 `./devtool typos` green.
@@ -174,13 +173,23 @@ with its shape, never listed, never waived, never fixed beside).
   recommendation: both landed pickers step their hover parts; the dark
   hover pairs fail AA). ONE fold: each rule of 1.1, 1.2, 1.5, 1.6,
   1.7 and 1.8 gains its `:hover` part (design 4's list) on its own
-  line, before the at-rest parts; the pins of 2.1, 2.2, 2.5 to 2.9
-  name each hover selector; the evidence of 5.1 gains a hover cell per
-  site. The requirement sentences of the settings, dashboards, compare
-  and reports deltas fold with them: each drops its at-rest parenthetical
-  ("(never a `:hover`)" / "at rest ... in `:class`" wording) and names
-  the rule's hover parts beside the at-rest parts. The at-rest pins and
+  line, BEFORE the at-rest parts (the landed pickers' order, and a
+  load-bearing one: the tip's readers read a selector that leads its
+  line alone, and the at-rest part must close the list beside the
+  brace, where the house's selector-then-brace rows read it); the pins
+  of 2.1, 2.2, 2.5 to 2.9 name each hover selector; 3.1 logs one
+  mutant more per rule, a hover part dropped (its pin reds); the
+  evidence of 5.1 gains a hover cell per site. The requirement
+  sentences of the settings, dashboards, compare and reports deltas
+  ARE FOLDED (the spec review's round 2): no delta carries the
+  at-rest parenthetical or the at-rest-only wording (grep the change
+  for it: zero hits); the lane edits no delta. The at-rest pins and
   mutants are unchanged.
+  THE `:focus-visible` TWINS (design 4): the rules of 1.5 and 1.8 also gain
+  `.rdt-row:focus-visible .rdt-line2`, `.rp-global-row:focus-visible .rp-dim`
+  and `.rp-dt-row:focus-visible .rp-dim`, after their hover parts; the pins of
+  2.5, 2.8 and 2.9 name them; the evidence of 5.1 gains a keyboard-focus cell
+  for numbers 5 and 12.
 
 ## 7. The landing (the master's)
 
@@ -196,7 +205,7 @@ with its shape, never listed, never waived, never fixed beside).
   main specs as the landing finds them; `openspec/specs/design-system`
   untouched by this change (the combobox laws' block lands before or
   after, never both at once).
-- [ ] 7.4 The ledger line (A12); design 4's flagged items (the hover
-  parts if not ruled, the base row's tint, the host's separator)
+- [ ] 7.4 The ledger line (A12); design 4's flagged items (the base row's
+  tint, the host's separator)
   carried verbatim to the master, never dropped.
 - [ ] 7.5 Archive the change.

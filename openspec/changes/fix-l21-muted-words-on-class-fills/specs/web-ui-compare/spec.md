@@ -6,7 +6,10 @@
 
 A quiet word of the compare modes SHALL read `--color-text-secondary`
 on a row whose fill arrives at rest through a state class bound in
-`:class` (never a `:hover`), and `--color-text-muted` on a plain row:
+`:class`, and on the same rows under the pointer (`:hover`: a hover
+part of each step-up rule, the master's ruling beside the law, whose
+grammar reads at-rest fills alone), and `--color-text-muted` on a
+plain row:
 the muted-on-fill law (design-system's L21) applied where its landed
 scanner cannot see. The plain rule SHALL keep the muted token, the
 step-up SHALL name the token and never a literal, and the words SHALL
@@ -28,10 +31,12 @@ be these:
   rail and in the base menu alike.
 
 The base mark never renders on a target row (the target is never the
-base: the compare page's own grammar), and its step-up is the scanner's
-shape with no pixel to move; the other five words change colour on
-their filled row. Measured with the contrast gate's math on each site's
-own composite, each word's secondary tier SHALL measure at least 4.5:1
+base: the compare page's own grammar), and its step-up's at-rest part
+is the scanner's shape with no pixel to move (its hover part moves one:
+the base row's mark reads secondary under the pointer); the other five
+words change colour on their filled row. Measured with the contrast
+gate's math on each site's own composite, each word's secondary tier
+SHALL measure at least 4.5:1
 in BOTH themes (the accent fill reads 5.07:1 and up under the muted
 tier and 6.29:1 and up under the secondary one on the tip: there the
 step is the law's licence, as the grouping picker's picked row was).
@@ -72,7 +77,8 @@ step is the law's licence, as the grouping picker's picked row was).
   list (the rule that reaches each word on its filled row, its ink on
   the accent fill composited over the row's surface, per theme)
 - **THEN** each measures at least 4.5:1 in both themes and none is
-  skipped; the source law finds each of the six step-up selectors
+  skipped; the source law finds each of the six step-up selectors (the
+  hover parts included)
   naming `--color-text-secondary` and never a literal, and each plain
   rule still naming the muted token; with a step-up dropped its
   source-law pin fails while its number reads the muted tier at 5.07:1

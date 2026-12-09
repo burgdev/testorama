@@ -75,13 +75,13 @@ target row (design 3); its rule is what the scan reads.
 | 5 | `ResultDefectsTab.vue`, `.rdt-line2` | TRUE by the grammar (a muted rule under a fill, two placements: the defect rows and the suggestion rows), LAWFUL on the page (its words step through `.rdt-fact`) | the step-up `.rdt-row.sel .rdt-line2`: the container steps with its words, no pixel moves |
 | 6 | `ParamVariantTable.vue`, `.pvt-label` | TRUE: the target row, two placements (the grouped and the flat tbody), two surfaces (the matrix rail, the base menu) | the step-up `.pvt-row.target .pvt-label`, one rule for all |
 | 7 | `CompareModeView.vue`, `.cmv-baseopt-meta` | TRUE: the base menu's chosen row; TWO plain placements (the default row, a run's row) read muted by their own rule; the THIRD is a `TorMetaLine` host (the history rows) whose root `.tor-meta` reads secondary at equal specificity and LOSES to the parent's rule (injected later: the child's module evaluates first), so it reads muted too | the step-up `.cmv-baseopt.on .cmv-baseopt-meta`: at (0,3,0) it beats both the plain rule and `.tor-meta`; the host's placement is fixed by the same selector (the class sits on the host's root) |
-| 8 | `.cmv-basemark` | TRUE by the grammar, UNREACHABLE on the page: `targetRid` never equals `baseRid` (the computed refuses the base's rid, and the hash's too), so the row that wears the base mark is never the target row; the scan cannot read a script's mutual exclusion | the step-up `.cmv-hist-row.target .cmv-basemark`: the scan's shape, no pixel to move; its evidence is the source pin and this reasoning |
+| 8 | `.cmv-basemark` | TRUE by the grammar, UNREACHABLE on the page: `targetRid` never equals `baseRid` (the computed refuses the base's rid, and the hash's too), so the row that wears the base mark is never the target row; the scan cannot read a script's mutual exclusion | the step-up `.cmv-hist-row.target .cmv-basemark`: the scan's shape, no pixel to move at rest (its hover part moves the base row's: design 4); its evidence is the source pin and this reasoning |
 | 9 | `.cmv-hist-current` | TRUE, and ORDINARY: with a base pinned (`?base=`) the attempt the reader came from is the target and wears "this attempt" | the step-up `.cmv-hist-row.target .cmv-hist-current` |
 | 10 | `.cmv-hist-meta` | TRUE: the duration reads the line's muted; `.cmv-hist-date` already reads secondary | the step-up `.cmv-hist-row.target .cmv-hist-meta` |
 | 11 | `.cmv-dimchip` | TRUE: the run-property chips (`.cmv-dimchip.label` already reads secondary) | the step-up `.cmv-hist-row.target .cmv-dimchip` |
 | 12 | `TestRunReportView.vue`, `.rp-dim` | TRUE, FIVE placements under THREE fills: the tags menu's and the messages menu's counts on the active item (the item paints its own accent text; the child stays muted), the attachment and capture rows' sizes on the selected row, the defect tests list's times on the open test's row | three step-ups, one rule: `.rp-pop-item.active .rp-dim`, `.rp-global-row.sel .rp-dim`, `.rp-dt-row.sel .rp-dim` |
 
-ELEVEN muted rules stepped (thirteen selector parts in eight rules:
+ELEVEN muted rules stepped (thirteen at-rest selector parts in eight rules, twenty-five with design 4's hover parts:
 numbers 8 to 11 share one, number 12's three fills share one) and one
 respelling. NOT ONE waiver, list, token or literal.
 
@@ -93,12 +93,11 @@ day that change lands (design 3 of `fix-l21-scanner-class-fills`):
    a word under one fill by several placements (numbers 2, 5, 6, 7, 12)
    needs ONE part: the placements share the class.
 2. EVERY COMMA PART is exactly two class-only compounds: the fill
-   rule's whole last compound (`.auto-row.on`, `.cmv-hist-row.target`),
+   needs ONE part: the placements share the class. The hover parts of the ruling (design 4, task 6.1) JOIN that rule, each on its own line BEFORE the at-rest parts (the pickers' order, and a load-bearing one: task 6.1).
    then the word's class. No type, id, attribute or pseudo-class; no
    intermediate compound; more classes than the muted part (the
    specificity that wins over the plain rule and its order).
-3. AT REST: the part carries no `:hover`, `:focus` or `:active` (Q1
-   aside, design 4). A colour of the word's own: the secondary token
+3. AT REST: the part carries no `:hover`, `:focus` or `:active` (the hover and focus parts, Q1, ruled in: design 4). A colour of the word's own: the secondary token
    by name, never a literal, never `inherit`.
 4. EACH SELECTOR LEADS ITS OWN LINE (the grouped rules of numbers 8
    to 11 and 12): the tip's `ruleDecl` reads a selector that stands
@@ -160,12 +159,12 @@ only when it is not `baseRid`, else a default that is not the base;
 `.cmv-basemark` renders only on the base row. The widened scan reads
 the class under the `target` binding and is right by its grammar (a
 binding's token is a class the element carries at times); the page
-never carries both. The step-up costs one line and moves no pixel; a
+never carries both. The step-up costs one line and moves no pixel at rest (its hover part, the master's ruling, steps the base row's mark under the pointer: design 4); a
 per-script reachability reading is no scanner's, and a waiver is
 forbidden (hard rule 9). The review is asked to confirm the reasoning,
 since no screenshot can.
 
-## 4. Found on the way, flagged to the master, NOT absorbed
+## 4. Found on the way: the hover parts RULED IN; the rest flagged, NOT absorbed
 
 Q1, THE HOVER PARTS. The same rows fill on `:hover` (`.auto-row`,
 `.more-open`, `.pvt-row`, `.cmv-baseopt`, `.cmv-hist-row`,
@@ -173,11 +172,11 @@ Q1, THE HOVER PARTS. The same rows fill on `:hover` (`.auto-row`,
 stay muted there: measured in the dark theme, 3.67 on the overlay
 (numbers 2, 7, 12's menu items), 4.05 on the rail and the attachments
 pane (numbers 6, 8 to 11, 12's rows), 4.52 on the card and the detail
-pane (numbers 1, 5, 12's list); the light theme reads 4.52 and up. The
+pane (numbers 1, 2's sheet, 5, 12's list); the light theme reads 4.52 and up. The
 law's grammar rules hover outside the measured class (a quarter-second
 wash), and the brief's twelve are the bound fills. The picker's landed
-fix stepped its hover parts with the same declaration list. IF THE
-MASTER RULES THE PARTS IN: one comma part per rule (`.auto-row:hover
+fix stepped its hover parts with the same declaration list. RULED IN
+(the master, 2026-12-09): one comma part per rule (`.auto-row:hover
 .auto-hint`, `.more-open:hover .more-count`, `.rdt-row:hover
 .rdt-line2`, `.pvt-row:hover .pvt-label`, `.cmv-baseopt:hover
 .cmv-baseopt-meta`, four under `.cmv-hist-row:hover`, and under
@@ -185,19 +184,42 @@ MASTER RULES THE PARTS IN: one comma part per rule (`.auto-row:hover
 the `.rp-dim`), the same declaration, G5 unmoved (it reads the
 at-rest part alone), the same pins and mutants, and the UI evidence
 doubles (a hover cell per site).
-The recommendation of this spec: TAKE them, by the picker's precedent
-and the dark measures; the default of the tasks: NOT taken.
+THE RULING (the master, 2026-12-09): TAKEN, by the picker's precedent
+and the dark measures; task 6.1 folds the parts, the pins and the
+evidence. TWO CONSEQUENCES: number 8's hover part is REACHABLE (the
+base row under the pointer wears the hover fill and its mark steps,
+dark 4.05 to 5.03 on the rail: every "no pixel" claim reads of the
+at-rest part); the parameter table's base row keeps its tint under
+the pointer, so its label steps with no fill change (below).
 
 THE BASE ROW'S TINT. `ParamVariantTable`'s `.pvt-row.base` paints
-`--tor-row-selected` (15 percent of text-primary over raised) under
-the same `.pvt-label`: a tinted row outside the law's fill family ("the
-row-bg family is NOT in the ruling's fill list"). Muted on it measures
-near the surface's. A ruling on the family is the design system's.
+`--tor-row-selected` under the same `.pvt-label`: outside the law's
+fill family ("the row-bg family is NOT in the ruling's fill list").
+The token is teal-600 at 20 percent in the light theme, raised at 85
+percent over text-primary in the dark. The gate's math reads the
+muted label at 4.46:1 light (the rail; 4.48 in the base menu); the
+dark mix, read in oklab as the browser paints it, 4.86 (4.54 by a
+plain sRGB blend): UNDER AA in the light theme at the tip. The taken
+hover part steps it to secondary under the pointer (5.99 light, 6.04
+dark) and leaves 4.46:1 off it. A ruling on the family is the design
+system's; this measure travels with it.
+
+THE `:focus-visible` TWINS (found at the review's second reading;
+RULED IN by the master, 2026-12-09). Three hover fills also paint on
+`:focus-visible` by the same rule: `.rdt-row`, `.rp-global-row`,
+`.rp-dt-row` (the keyboard's focused row: dark 4.52 on the detail
+pane, 4.05 on the attachments pane, under AA). One more comma part per
+rule, the fill rule's own second part (`.rdt-row:focus-visible
+.rdt-line2`, `.rp-global-row:focus-visible .rp-dim`,
+`.rp-dt-row:focus-visible .rp-dim`), after the hover parts and before
+the at-rest parts, the same declaration, G5 unmoved, named by the
+pins of 2.5, 2.8 and 2.9, logged as a dropped-part mutant, one
+keyboard-focus cell per site in the evidence.
 
 THE TORMETALINE SEPARATOR. The host's `·` (`.tor-meta-sep`, muted) sits
 on the chosen row's fill too: a glyph between facts, at 5.07 dark and
 5.22 light (over the non-text 3:1), a child component's own rule the
-per-file arm never reads. Lawful; named for the record.
+per-file arm never reads (on the hover fill 3.67 dark: a glyph, over the non-text 3:1). Lawful; named for the record.
 
 ## 5. The pins and their mutants (A4)
 
@@ -310,7 +332,7 @@ THE BASIS: L21 (design-system's law), the RunSwitcher's landed
 step-up, `brand.css`'s tokens; the reference oracles unchanged (no
 Allure surface moves: the words keep their places, sizes and weights).
 THE EVIDENCE, per site, both themes: the filled state at rest beside
-the plain state, the word's computed colour read on the page (the
+the plain state and the row under the pointer (task 6.1), the word's computed colour read on the page (the
 secondary token's `rgb` per theme: `rgb(184, 194, 193)` dark,
 `rgb(70, 81, 79)` light) beside its plain row's muted one
 (`rgb(162, 175, 174)` dark, `rgb(89, 100, 99)` light). THE STATES: the
@@ -321,8 +343,8 @@ matrix's target row (the rail and the base menu); the base menu's
 chosen row in history mode (the TorMetaLine host) and in defect mode;
 the history rail's target row carrying "this attempt" (a base pinned);
 the tags and messages menus on an added tag, the Attachments tab with a
-selected row, the Defects tab's tests list with an open test. NUMBER 8
-CANNOT BE RENDERED (design 1): its evidence is the source pin. AT 390
+selected row, the Defects tab's tests list with an open test. NUMBER 8's
+AT-REST STATE CANNOT BE RENDERED (design 1): its evidence is the source pin (its hover cell renders: the base row under the pointer). AT 390
 where the placement differs: the sheet (number 2), the detail sheet
 (numbers 5 and 12's list). AXE IS NOT THE GATE HERE: on the accent fills
 the muted tier clears AA too (design 0), so axe stays green on a revert;
@@ -343,16 +365,19 @@ surface audit (both themes, 1440 and 390).
 - A THIRTEENTH SITE between the landings: the landed scan cannot see
   it; the scanner change's gate reds on its day and the site routes to
   its own fix, never to a list.
-- Q1 (the hover parts): undecided until the master rules; the tasks
-  carry the default (not taken) and the shape is ready (design 4).
+- Q1 (the hover parts): RULED IN (design 4; task 6.1); their pairs are
+  pinned by the source law alone (dark 4.56 on the overlay: the
+  change's thinnest margin).
+- THE `:focus-visible` TWINS: RULED IN (design 4; task 6.1).
 - THE HOST (number 7): the claim that the parent's rule wins at equal
   specificity rests on module order (the child's style injected
   first); the step-up does not depend on it (its specificity wins
   either way), and the page check reads the host both ways.
-- THE BASE ROW'S TINT and THE HOST'S SEPARATOR: lawful today, named
-  (design 4); a ruling on either is the design system's.
+- THE BASE ROW'S TINT (outside the law's family, UNDER AA in the light
+  theme at the tip, 4.46:1) and THE HOST'S SEPARATOR (lawful): named
+  with their measures (design 4); a ruling on either is the design system's.
 - THE PIXELS: ten words change colour on their filled state, in both
-  themes; numbers 3, 5 and 8 move none. The visual baselines that
+  themes, and on the rows' hover fills; numbers 3 and 5 move none, number 8 none at rest. The visual baselines that
   render a filled row may need their refresh by pathspec
   (`web/tests/visual/__screenshots__/**`), which the lane names in its
   handoff if the visual tier reds.

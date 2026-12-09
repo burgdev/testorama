@@ -51,7 +51,7 @@ secondary tier side by side:
   the muted tier (the run switcher's own pair) and 4.56:1 under the
   secondary one; the light theme reads 4.74 and 6.37.
 - THE OTHER TEN true sites CLEAR AA under the muted tier (4.67 to
-  6.75 in both themes: the accent and nav-active fills are lighter
+  6.24 in both themes: the accent and nav-active fills are lighter
   composites than the control hover). There the step is the LAW'S
   LICENCE, not a contrast rescue, exactly as the landed picker's fix
   stepped its picked row (muted 5.06 and 5.20 there) and the audit's
@@ -82,6 +82,8 @@ secondary tier side by side:
   three lines, as `.rp-defect-row.sel .rp-dim` stands). The shape is
   the scanner change's step-up line (its G5), so that change reads zero
   on this tree with no list and no waiver.
+  Each rule also carries its `:hover` part first, on its own line (the
+  master's ruling on the hover parts: design 4, task 6.1).
 - **One exemption spelled (design 3).** `ResultDefectLinks.vue`'s
   `.rdl-linked` rule is respelled `.rdl-cand[aria-disabled='true']
   .rdl-linked`: the same declaration, the same pixels, the grammar's
@@ -171,15 +173,18 @@ secondary tier side by side:
   change lands after it, on this tree, and reads zero. A thirteenth
   site appearing between the two landings reds the scanner change's
   gate and routes to its own fix, never to a list.
-- **Found on the way, flagged, NOT absorbed (design 4):** the `:hover`
-  parts of the same rows (the law's grammar rules hover outside the
-  measured class; four of the six hover-bearing
-  components' hover fills read under AA in the dark theme under the muted
-  tier (DashboardTabs, ParamVariantTable, CompareModeView,
-  TestRunReportView; the card, the Defects tab and the report's
-  detail-pane list read 4.52 and up)); the base row's
-  `--tor-row-selected` tint (outside the law's fill family); the
-  TorMetaLine host's muted reading at rest (lawful on the overlay).
+- **Ruled in on the way (design 4, task 6.1):** the `:hover` parts of
+  the same rows (the law's grammar rules hover outside the measured
+  class; four of the six hover-bearing components' hover fills read
+  under AA in the dark theme under the muted tier (DashboardTabs,
+  ParamVariantTable, CompareModeView, TestRunReportView; the card, the
+  Defects tab and the report's detail-pane list read 4.52 and up)): one
+  hover part per step-up rule, the same declaration.
+- **Found on the way, flagged, NOT absorbed (design 4):** the base
+  row's `--tor-row-selected` tint (outside the law's fill family; its
+  muted label reads 4.46:1 in the light theme at the tip: the design
+  system's); the TorMetaLine host's muted reading at rest (lawful on the
+  overlay).
 
 ## Deferred
 
@@ -188,5 +193,5 @@ secondary tier side by side:
   sites by its step-up line alone and nothing gates a thirteenth
   `:class` fill: the source pins of design 5 and the UI review's
   computed-colour reads are this change's gate.
-- **The hover parts (Q1, design 4).** The master's ruling is asked for;
-  the measures and the one-comma-part shape are recorded there.
+- **Nothing of the hover parts (Q1, design 4)**: RULED IN by the
+  master (2026-12-09; task 6.1). The `:focus-visible` twins are RULED IN by the master (2026-12-09; design 4, task 6.1); the base row's tint stays the master's, queued as its own change (design 4).
