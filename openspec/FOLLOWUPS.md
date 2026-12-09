@@ -21156,3 +21156,36 @@ path, not the directory. IN FLIGHT (one, in spec at its folds):
 fix-run-switcher-row-semantics. NO USAGE LIMIT (Claude's window open
 since 02:20). Open changes: one. TWENTY-TWO changes landed in the wave,
 every one archived and live.
+
+## The row semantics spec's folds landed at b3b35f86; the spec passes the gate; its implementation opened at sonnet (05:26 by the clock, 2026-12-09)
+
+THE FOLD ROUND (GLM-5.4; `2757eaf0` on 9aa139e0): both folds by the
+record's text: the delta (A1, A2: the record's blocks byte-exact), the
+design (A3 to A6, B1, B2: 398 to 392 lines), the tasks (A7: 1.1, 2.1,
+4.1, 4.2, 4.3, 7.4; B3: the preamble, 7.2), the proposal (A8: U1, the
+\"this run\" mark, the capabilities, the scenario name, Z1, the muted words
+struck; B4). THE PROOF: each edited file's token stream equals HEAD's plus
+exactly the record's replacements (30 items: the design 8, the tasks 11,
+the proposal 9, the delta 2; every OLD key matched exactly once before
+replacing); the five code-fenced blocks and A6's two rows spliced from
+the record byte-exact; F1's 31 OLD keys at 0 and 51 NEW keys present (the
+delta's \"THE ACTIVE ROW's QUIET WORDS READ THE SECONDARY TEXT TIER.\", the
+two marks named, \"each of the three on the active row\"; the design's
+\"three selectors, each LEADING ITS OWN LINE\" and \"ruleHas reads a
+selector only where it leads\"; the tasks' \"one selector dropped from the
+list (its own word...)\"; the proposal's \"U1, one rule, three
+selectors.\"); F2's 15 OLD keys at 0. THE LANE's OWN ACCOUNT: a wrong line
+range for A4 and A5 caught by its verifier and redone from a clean
+checkout BEFORE the commit. LANDED by pathspec at `b3b35f86`: four files;
+the master's checks: valid strict, the vocabulary 0, typos OK, the design
+392 lines, \"LEADING ITS OWN LINE\" once, \"QUIET WORDS READ THE SECONDARY\"
+once, \"NOT archived at HEAD\" gone; THE BLOCK vs the main text: 1,075
+words added, 0 lost. THE SPEC PASSES THE GATE (round 1 at opus,
+APPROVED-WITH-FOLDS, the folds applied). THE LANE ARCHIVED. OPENED: THE
+IMPLEMENTATION at sonnet (product code; its own clone, port 8910: the
+three-selector rule with each selector leading its line; the popover's
+dialog kind with the listbox role on the inner list and its Tab
+consequence pinned; every option named by its row; the contrast gate's
+walk gaining the time text's pair; MEASURE FIRST). RUNNING (one, sonnet).
+IN FLIGHT (one, in implementation). TWENTY-TWO changes landed in the wave,
+every one archived and live.
