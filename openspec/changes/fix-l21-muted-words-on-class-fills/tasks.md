@@ -115,7 +115,7 @@ with its shape, never listed, never waived, never fixed beside).
   9's, say) reds by the SOURCE LAW alone while its number reads the
   muted tier green (4.67 and up): recorded as design 0 says, never
   reported as a contrast red.
-- [ ] 3.3 After the scanner change lands (its own P8, not this lane's):
+- [x] 3.3 After the scanner change lands (its own P8, not this lane's):
   each step-up dropped reds the widened scan naming the file.
 
 ## 4. The gates
@@ -126,7 +126,7 @@ with its shape, never listed, never waived, never fixed beside).
   `tests/milestoneCombobox.spec.ts`, `tests/reportDefectsUx.spec.ts`,
   `tests/auditFixCluster2.spec.ts`, `tests/compareAnatomy.spec.ts`,
   `tests/testRunReport.spec.ts`, `tests/statusContrast.spec.ts`.
-- [ ] 4.2 `dev check` green.
+- [x] 4.2 `dev check` green.
 - [x] 4.3 `openspec validate fix-l21-muted-words-on-class-fills
   --strict` green.
 - [x] 4.4 `bash scripts/check-vocabulary.sh` green over the tree, the
@@ -154,7 +154,7 @@ with its shape, never listed, never waived, never fixed beside).
   plain row), at 1440 and, where the placement differs, at 390; the
   screenshots under the lane's log directory with fresh timestamps;
   localStorage cleared.
-- [ ] 5.2 The tiers: glm-5.3-flash for the did-it-render cells; sonnet
+- [x] 5.2 The tiers: glm-5.3-flash for the did-it-render cells; sonnet
   for the states (number 7's TorMetaLine host among them: its computed
   colour on the chosen row); opus for the surface audit. Number 8's
   at-rest state is not renderable (its line in the report says so and cites design 3); its hover cell renders (the base row under the pointer).
@@ -193,19 +193,19 @@ with its shape, never listed, never waived, never fixed beside).
 
 ## 7. The landing (the master's)
 
-- [ ] 7.1 THE ORDER: this change lands FIRST; the scanner change
+- [x] 7.1 THE ORDER: this change lands FIRST; the scanner change
   (`fix-l21-scanner-class-fills`) lands after it, on this tree, and
   reads zero (its design 6).
-- [ ] 7.2 The reviews: the spec review opus (round 1 and any round with
+- [x] 7.2 The reviews: the spec review opus (round 1 and any round with
   a logic change; re-checks on sonnet, A6); the code review sonnet (a
   fresh context: product code, colour rules on eight surfaces), by
   mutation (A9); the UI review opus (rule 2), in parallel with the code
   review on one commit (A10); one fix round answers both.
-- [ ] 7.3 The five ADDED blocks verified pure additions against the
+- [x] 7.3 The five ADDED blocks verified pure additions against the
   main specs as the landing finds them; `openspec/specs/design-system`
   untouched by this change (the combobox laws' block lands before or
   after, never both at once).
-- [ ] 7.4 The ledger line (A12); design 4's flagged items (the base row's
+- [x] 7.4 The ledger line (A12); design 4's flagged items (the base row's
   tint, the host's separator)
   carried verbatim to the master, never dropped.
-- [ ] 7.5 Archive the change.
+- [x] 7.5 Archive the change.
