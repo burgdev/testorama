@@ -243,7 +243,7 @@ the re-assertion, so a switch's landing must outlive that too.
 
 ## 4. The inline variant and the block layout
 
-THE INLINE VARIANT IS UNTOUCHED. The expand dialog's nested block bar
+THE INLINE VARIANT KEEPS ITS PLACE (one completion, below). The expand dialog's nested block bar
 (`pickersInline`) keeps its panels in flow under the dialog's body with
 their surface, riding the dialog's own layer with no engine mounted: the
 standing cell "the DIALOG picker is contained" stays green and unedited,

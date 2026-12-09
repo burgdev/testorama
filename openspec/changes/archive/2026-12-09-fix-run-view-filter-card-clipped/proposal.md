@@ -40,7 +40,7 @@ always going to cut it, and the run view's browser column is 366 wide at
   container: the card escapes the pane's clip and its hit area is whole
   (design 2). The root is the anchor and no control: it binds the slot's
   `ref` alone; each opener keeps the semantics it has. The card's look
-    moves once, ruled: the overlay shadow (the hand-rolled 6 px gap goes with
+  moves once, ruled: the overlay shadow (the hand-rolled 6 px gap goes with
   its rule and the engine's own 6 px takes its place).
   No `shiftIntoView`: the card keeps its own narrow law, so Law L38's text
   does not move.
@@ -57,8 +57,8 @@ always going to cut it, and the run view's browser column is 366 wide at
   open); the three focus landings on open survive the engine's own K2,
   and a switch's landing survives the retake's; the expand shortcut
   works inside the card, as before.
-- **The inline variant is untouched** (the expand dialog's nested bar: in
-  flow, riding the dialog's layer).
+- **The inline variant keeps its place** (the expand dialog's nested bar: in
+  flow, riding the dialog's layer; the save form and the named card, absolute over the dialog's body before, join the picker's in-flow law).
 - **The pins (design 5):** the journey's measure on the run view at 1440
   and 820, both themes (the card's box against the viewport, its descent
   from no pane, the `elementFromPoint` sweeps at its edges, a real tap at

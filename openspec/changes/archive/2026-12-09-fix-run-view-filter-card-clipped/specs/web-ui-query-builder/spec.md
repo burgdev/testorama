@@ -72,7 +72,7 @@ shortcut SHALL work from inside the card, as before; and the inline
 variant (the bar nested in the expand dialog) SHALL keep its panels in
 flow under the dialog's body, each with its surface (the save form and
 the named card join the picker's in-flow law), riding the dialog's own
-layer, the engine unmounted, as before.
+layer, the engine unmounted (the save form and the named card, absolute over the dialog's body before this change, now in flow).
 
 #### Scenario: Inside a testrun
 
@@ -156,7 +156,7 @@ layer, the engine unmounted, as before.
   card is no descendant of the tab pane and sits inside a layer
   container (a child of the body), every swept point resolves inside the
   card, the tap opens that row's value step in the card, and the tab
-    pane's scroll position is unmoved; on the tip the 1440 cells red (the
+  pane's scroll position is unmoved; on the tip the 1440 cells red (the
   card from 207 to 713 under the pane, the points right of 586 on the page
   behind, the tap off the row), and with the routing dropped they red
   alike (the wrapper in flow under the pane, the tap off the row); at 820
