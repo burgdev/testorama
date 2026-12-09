@@ -22682,7 +22682,10 @@ IN FLIGHT (four: at the cap).
 ## A correction in the ledger, named (15:12)
 
 THE TYPOS GATE read 3 over the recorded 2 after the last beat's entry: the
-third was the master's ("both axe criticals": corrected to "critical
-findings"); the two recorded ones unchanged (a code fragment in
-TestRunReportView.vue; "increas" in navRailRound3.spec.ts). The gate back
-at its recorded count.
+third was the master's (a plural of the word "critical": corrected);
+the two recorded ones unchanged (a code fragment in
+TestRunReportView.vue; a clipped word in navRailRound3.spec.ts). The gate
+back at its recorded count. THE GO TIMING TEST the Tab trap's lane saw red
+under load (TestIPRateLimitHammerIntegration, 245 s then a failure) PASSED
+on the landing's tree in 0.9 s (the compile slot taken; the lane's diff
+holds no Go file): load-induced, as the lane guessed.
