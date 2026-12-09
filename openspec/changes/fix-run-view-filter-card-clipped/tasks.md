@@ -91,16 +91,17 @@ byte plus this change's text (design, THE CUT).
       lint green; the BEFORE/AFTER pairs of 6.6.
 - [ ] 2.8 THE BAR's GUARD (design 3, the round-1 ruling): a `focusout`
       whose destination lies inside the root is stopped before it reaches
-      the engine's listeners (the content wrapper on the card's side, the
-      row holding the bar and its actions on the root's), and a Tab
-      `keydown` on a bar control is stopped below the root only while a
-      next bar control remains after the focused one (the bar's own
-      tabbable order in the DOM, never a layout read), so the engine's
-      K5 hears none but the last control's, whose Tab enters the card as
-      today; the content wrapper binds `onBarKeydown` too, on a page
-      surface (the inline panels already bubble to the root). ORACLE:
-      the cells of 3.2 and 3.6 green; with the guard dropped 3.2 reds,
-      and with it stretched to the last control alike.
+      the engine's listeners (a capture-phase listener on the card's
+      layer container on the card's side, the engine's panel itself
+      included; the row holding the bar and its actions on the root's),
+      and a Tab `keydown` on a bar control is stopped below the root
+      only while a next bar control remains after the focused one (the
+      bar's own tabbable order in the DOM, never a layout read), so the
+      engine's K5 hears none but the last control's, whose Tab enters
+      the card as today; the content wrapper binds `onBarKeydown` too,
+      on a page surface (the inline panels already bubble to the root).
+      ORACLE: the cells of 3.2 and 3.6 green; with the guard dropped
+      3.2 reds, and with it stretched to the last control alike.
 
 ## 3. Z2: the unit cells (`web/tests/torFilter.spec.ts`, `web/tests/torFilterBlocks.spec.ts`)
 
@@ -119,10 +120,11 @@ byte plus this change's text (design, THE CUT).
       the fade, the content in place, gone after; focus on the input
       and the overlay open where the close left focus nowhere; and the
       bar's kept law in the same cell: a focus move from the card to the
-      bar's input keeps the card open, a Tab keydown on a bar control
-      never moves focus into the card, and the last bar control's Tab
-      keydown moves focus into the card, as today (the cell reads focus,
-      never a walk).
+      bar's input keeps the card open (from a content control and from
+      the engine's panel itself), a Tab keydown on a bar control never
+      moves focus into the card, and the last bar control's Tab keydown
+      moves focus into the card, as today (the cell reads focus, never
+      a walk).
 - [ ] 3.3 The switch (pin 4): the picker to the value step from a token
       with focus in the search (the move to the bar no leave; the
       re-assertion's exit retaken), alike a token clicked inside an
@@ -136,7 +138,9 @@ byte plus this change's text (design, THE CUT).
 - [ ] 3.5 The mutants (A9), each applied, run, restored, the checksum
       logged: the routing dropped (3.1 red); the content dropped at the
       close's start (3.2 red); the bar's guard dropped or stretched to
-      the last control (3.2 red); the reopening dropped (3.3 red); the
+      the last control (3.2 red); the card's guard bound on the content
+      wrapper alone: the move from the engine's panel to the input
+      closes the card (3.2 red); the reopening dropped (3.3 red); the
       landing left to the content's
       mount after a switch (3.3 red); a landing registered before K2
       (3.4 red); the wrapper's `onBarKeydown` binding dropped (3.6 red).

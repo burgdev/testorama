@@ -195,15 +195,18 @@ flow under the dialog's body, riding the dialog's own layer, as before.
   engine's closing panel read in the document with its content inside
   it), after the fade the card is gone, and wherever the close left
   focus nowhere the bar's input holds it and the editing overlay stays
-  open; a focus move to the bar's input keeps the card open, and a Tab
-  on a bar control never enters the card (the browser's walk to the
-  next bar control), save the last control's, which enters it, as
-  today; with the content dropped at the close's start the card reads
+  open; a focus move to the bar's input keeps the card open (from a
+  content control and from the engine's panel itself), and a Tab on a
+  bar control never enters the card (the browser's walk to the next
+  bar control), save the last control's, which enters it, as today;
+  with the content dropped at the close's start the card reads
   emptied through the fade; with the component's own outside listener
   put back a pointerdown inside the card closes it; with the bar's
   guard dropped the focus move to the input closes the card and every
   bar control's Tab enters it; with the guard stretched to the last
-  control its Tab no longer enters the card
+  control its Tab no longer enters the card; the card's guard bound on
+  the content wrapper alone: the move from the engine's panel to the
+  input closes the card
 
 #### Scenario: A panel takes another's place
 

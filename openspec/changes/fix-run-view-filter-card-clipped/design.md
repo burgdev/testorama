@@ -168,14 +168,17 @@ close the card, and a Tab on any bar control would enter it (K5 on the
 root). The component guards the bar in its own zone, the engine
 untouched: a `focusout` whose destination (`relatedTarget`) lies inside
 the root is stopped before either of the engine's listeners hears it
-(the content wrapper, on the card's side; the row holding the bar and
-its actions, on the root's), and a bar control's Tab `keydown` is stopped
-below the root only while a next bar control remains after the focused
-one: the browser's walk stands for those, and the last control's Tab is
-left to reach the root, where K5 enters the card, as today. A focus move
-from the card into the bar keeps the card open, the switch's openers
-included; a Tab on a bar control goes to the next bar control, never
-into the card, save the last control's, which enters it, as today.
+(on the card's side a capture-phase listener on the card's layer
+container, the engine's panel itself included (a tap on its padding
+focuses it), gone with the layer; on the root's side the row holding
+the bar and its actions), and a bar control's Tab `keydown` is
+stopped below the root only while a next bar control remains after
+the focused one: the browser's walk stands for those, and the last
+control's Tab is left to reach the root, where K5 enters the card, as
+today. A focus move from the card into the bar keeps the card open,
+the switch's openers included; a Tab on a bar control goes to the
+next bar control, never into the card, save the last control's,
+which enters it, as today.
 The panel's content wrapper binds the bar's `onBarKeydown` too, so the
 expand shortcut works inside the card as today.
 The save form's folder select keeps its menu INSIDE the panel (Naive
@@ -259,7 +262,7 @@ finding's cells are the run view's.
 |---|---|---|---|---|
 | 1 | UI-1 | journey, the run view's Tests tab, 1440 by 900 fine and 820 by 1100 touch, both themes | the card's box inside the viewport on every side; no descendant of the tab pane, inside a layer container; `elementFromPoint` 1 px inside the four corners and the four edge midpoints resolves inside the card; a real tap 1 px inside the first option row's right edge opens its value step; the pane's scroll unmoved | THE ROUTING DROPPED (the panels in-root again): at 1440 the card reads 207 to 713 under the pane, the points right of 586 resolve to the page behind, the tap misses; the 820 cells stay green by the narrow tier's geometry |
 | 2 | UI-1 | unit, `torFilter.spec.ts`, the document read | per panel: `role="dialog"` with its name, inside a `[data-tor-layer]` body child, no descendant of the root, one layer in the stack; the root the trigger element carrying no state attribute; no `shiftIntoView`; the inline variant in flow under the root with no layer | the routing dropped: the panel is the root's absolute child, no layer |
-| 3 | the close | unit | each close path (outside, Escape, focus out, route change, the component's own) leaves the layer in the stack through the fade with the content in place, gone after; focus on the input and the overlay open where the close left focus nowhere; a focus move from the card to the bar's input keeps the card open, a Tab keydown on a bar control never moves focus into the card, and the last bar control's Tab keydown enters the card, as today | the content dropped at the start: the card reads emptied through the fade; the local outside listener back: a pointerdown inside the card closes it; the bar's guard dropped: the focus move to the input closes the card and every bar control's Tab enters it; the guard stretched to the last control: its Tab no longer enters the card |
+| 3 | the close | unit | each close path (outside, Escape, focus out, route change, the component's own) leaves the layer in the stack through the fade with the content in place, gone after; focus on the input and the overlay open where the close left focus nowhere; a focus move from the card to the bar's input keeps the card open (from a content control and from the engine's panel itself), a Tab keydown on a bar control never moves focus into the card, and the last bar control's Tab keydown enters the card, as today | the content dropped at the start: the card reads emptied through the fade; the local outside listener back: a pointerdown inside the card closes it; the bar's guard dropped: the focus move to the input closes the card and every bar control's Tab enters it; the guard stretched to the last control: its Tab no longer enters the card; the card's guard bound on the content wrapper alone: the move from the engine's panel to the input closes the card |
 | 4 | the switch | unit | picker to value step from a token with focus in the search (the move to the bar no leave; the re-assertion's exit retaken), alike a token clicked inside an Escape close's fade, value step to picker and to the save form: the card stays open with the new content, one layer, after the fade's span and after the enter motion, and focus holds the new panel's landing (the picker's search, the save form's name field) | the reopening dropped: the new panel closes when the fade ends; the landing left to the content's mount: focus reads on the engine's panel after the switch |
 | 5 | the landing | unit | opening lands focus on the picker's search, the named card's root, the save form's name field | the landing registered before the engine's K2: focus reads on the engine's panel |
 | 6 | L4 | gate, `designSystemLaw.spec.ts` | `TorFilter.vue` carries no document or window pointer/click listener and the S6b slice no waiver; the closeout cell reads `[]` | the listener back: the L4 ratchet names the file; the record back: the closeout cell fails |
