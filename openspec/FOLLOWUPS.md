@@ -22626,7 +22626,7 @@ states each: ALL 24 PANEL PAIRS DIFFER BY 0 PIXELS; the empty state a
 plain list with its note in a bare item, the search collapsed, no nav
 reference; the Saved pane's dangling references 7 and 5 to 0, Enter and
 the arrows acting on nothing with focus kept on the search; the keyboard
-as the tip in all 8 cells; both axe criticals gone in every cell; the
+as the tip in all 8 cells; both axe critical findings gone in every cell; the
 glance nothing to tell apart. SEEN, NOT A FINDING (carried in the
 proposal's Deferred): Enter on any field row leaves focus on the body.
 The reviewer archived; its ports free. LANDED by strict pathspec (the
@@ -22678,3 +22678,11 @@ port 8930); the named card's IMPLEMENTATION (sonnet, port 8931); the
 pickers' combobox laws' SPEC (GLM-5.4, port 8929: the value step's focus,
 the active descendant, aria-selected, the live word). RUNNING (five).
 IN FLIGHT (four: at the cap).
+
+## A correction in the ledger, named (15:12)
+
+THE TYPOS GATE read 3 over the recorded 2 after the last beat's entry: the
+third was the master's ("both axe criticals": corrected to "critical
+findings"); the two recorded ones unchanged (a code fragment in
+TestRunReportView.vue; "increas" in navRailRound3.spec.ts). The gate back
+at its recorded count.
