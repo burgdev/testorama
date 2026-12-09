@@ -23544,3 +23544,55 @@ row the pointer crosses while the search holds focus; the reviewer's two
 files briefly under bare /tmp by habit (one moved, one deleted). THE
 REVIEWER archived. THE FIX ROUND WAITS FOR THE UI VERDICT (A10: one round
 answers both). RUNNING (four). IN FLIGHT (four).
+
+## Beat (19:13): LANDED AND ARCHIVED fix-journey-preexisting-reds (431666ff, folds 6cd1462e, ticks 3df0923d, archive 6233e700), the thirtieth change: THE JOURNEY BATTERY GREEN WHOLE; the pickers' UI approved, their fix round out; the race's spec re-checked; the grouping picker's spec opened
+
+THE JOURNEY REDS' CHECK on 6cd1462e, DONE 19:02: EVERY GATE GREEN AND THE
+JOURNEYS 229 PASSED, NONE FAILED: the first landing check with no known
+red since 2026-12-08. The two master's ticks (3df0923d). THE ARCHIVE
+simulated, then real (6233e700): design-system: ONE requirement ADDED
+(the mobile panel widths follow the two grammars: the phone-tier
+tightening the project switcher's alone) and one MODIFIED (the
+coarse-pointer floor reaches the named sites), NO WORD LOST, 78 lines
+gained; 31 specs valid. THE DEMO REBUILT BY HAND: 200 on 0.0.0.0:8670,
+serving the dist's bundle (index-BwuPLOnU.js); the disk alarm off; the
+tree clean. The implementer archived. WHAT IS LIVE: the new-dashboard
+popover at 92vw on phones; the filter bar's four icon-only actions 44
+wide on touch; four journey cells at the product's truth. THE PICKERS'
+UI REVIEW (flash, PRE-REVIEW; `ui-review-fix-pickers-combobox-laws.prereview-flash.md`):
+APPROVED, no P0 or P1: all six checks pass with shots (the search names
+its cursor; the cursor belongs to a row; the value step lands on its
+Back button with the house ring and its live word; the words; the pairs;
+axe zero in 56 state-cells). TWO P2s FOR THE OWNER: in the CONDITION
+POPOVER the Back button's new name says "Back to the field list: <key>"
+though its road there is the bar's input (one component, two roads: a
+host-supplied word would fix it; the spec recorded the consequence: the
+owner's call, queued P3); the list's row pairs 1 px apart (a 1px gap,
+pre-existing). AN ASIDE, pre-existing on both trees: the first click on
+the add action at rest is dead (the queued expand-dialog item). THE
+FIX ROUND SENT to the same implementer (A10: one round answers both):
+F2's three exact patches (the cells assert the fold's fact per letter),
+F1's tautology, two comment lines. THE RACE's SPEC RE-CHECK (GLM-5.4,
+PRE-REVIEW): APPROVED-WITH-FOLDS: the delta exact; eleven pins and five
+mutants read AND run; WHAT ROUND 1 MISSED: the spec promised three
+times that six existing annotation cells stay green; ONE DOES NOT (the x
+cell: its [''] on the tip was the bug's mount-time drop; on the fix it
+reads no update in a static-prop harness) and pins 1 and 6's tip
+figures read a harness the spec never named. FIVE FOLDS LANDED at
+17b083d8, lifted from the record's own blocks (F1 the harness named; F2
+and F3 the tasks' oracles; F4 the order current; F5, THE MASTER's CALL,
+folded now: two annotations naming one token keep the one written first
+in the URL); the design 378 lines; the delta line-neutral, lost words 0.
+THE IMPLEMENTER STEERED (the fed-back harness for pins 1 and 6; the x
+cell's new setup). FOUND ON THE WAY, QUEUED (P3): a saved filter whose
+expression equals a bare multi-predicate query renders as a named token
+on its FIRST term wearing edited, the second chip plain. A LANE's SLIP,
+disclosed by it: its first probe config ran the WHOLE unit suite
+uncapped for four minutes against the box (load 31) and rewrote one
+ignored vitest cache file; no tracked file touched. A14: THE FREED SLOT
+to `fix-grouping-picker-combobox-laws` (P2; GLM-5.4; port 8945; its
+measure drafted in the pickers' proposal's Deferred). THE BOARD: load
+2.7; the demo 200; the inhibitor held; /home 80.0 percent; one scratch
+server (the pickers' UI review's, since stopped). RUNNING (four: the
+micro's spec, the race's implementation, the pickers' fix round, the
+grouping picker's spec). IN FLIGHT (four: at the cap).
