@@ -22780,3 +22780,31 @@ clone stays for a fix round). ITS FINDING passed on: the grouping
 picker's Enter after a matching search applies "No grouping" (sent to
 the pickers' combobox spec, running). RUNNING (three: the named card's
 implementation, the pickers' spec, the cursor's review). IN FLIGHT (four).
+
+## The cursor's spec APPROVED (flash, PRE-REVIEW); its re-check and implementation opened on the fallback (15:39)
+
+SPEC REVIEW round 1 of fix-switcher-cursor-after-filter (flash;
+`spec-review-fix-switcher-cursor-after-filter.round1-prereview-flash.md`):
+APPROVED, no fold; opus re-confirms at the wake. THE RULINGS: the rule is
+a HOST law in Z1 (the engine disowns roving by design; the pickers clamp,
+the defect links park first, the combobox opens where you are: verified at
+source); ITS REACH: ONE change (the scope toggle empties the rows and the
+same watch catches it; the walk a semantic sub-ruling of the same law);
+THE FIX's SHAPE: the file's only cursor writers are exactly design 3.2's
+five sites, the reads untouched, 37 lines added and 18 removed in
+RunSwitcher.vue alone, the option's mousemove pinned; the zones clean;
+the delta byte-exact (171 kept, 138 added, none dropped; eight scenarios);
+every journey pin reds on the tip; the design 334 lines. ITS SPOT-NOTES:
+the Tab trap's journey file name (already its own, landed:
+switcher-overflow-tab.e2e.ts, distinct from this change's claim);
+design 5's findings carried: (a) and (b) to the pickers' combobox spec
+(the grouping picker's Enter after a matching search applies "No
+grouping"; the pickers' clamp keeps an index across a search), (c) a
+note for the queued milestone picker's keyboard model (no law on a
+refilter: Enter a dead key there, never a wrong pick), (d) a note for
+the Tab trap's UI review (a pointer toggle leaves focus on the scope
+button: passed there). OPENED on the fallback: the RE-CHECK (GLM-5.4,
+PRE-REVIEW) and the IMPLEMENTATION (GLM-5.4 for the sonnet tier,
+PRE-REVIEW; clone `~/.tmp-ci/caf-impl`; port 8932). The reviewer
+archived. RUNNING (four: the named card's implementation, the pickers'
+spec, the re-check, the implementation). IN FLIGHT (four: at the cap).
