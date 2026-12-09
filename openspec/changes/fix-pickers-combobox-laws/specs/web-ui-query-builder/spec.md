@@ -87,7 +87,23 @@ row; the card keeps its own narrow law (its width capped at the viewport
 less the two gutters) and passes no `shiftIntoView`. THE OPEN, CLOSE AND
 FOCUS LAWS under the engine: opening a panel SHALL keep its own focus
 landing (the picker's search, the named card, the save form's name
-field); a pointerdown outside the card and the bar, Escape, a focus move
+field); THE NAMED CARD SHALL BE WALKABLE BY KEYBOARD: its landing
+SHALL be the card's own content wrapper (the element carrying the
+`filter-named-card` test id, `tabindex="-1"`, wearing the house focus
+ring when keyboard-focused), and a forward Tab pressed on any part of
+the card that is no tabbable control of the card (the landing itself;
+the expression block where the platform makes that scrolling region
+keyboard-focusable) SHALL
+be left to the browser's own Tab walk and SHALL NOT close the card:
+from the landing that walk SHALL rest on the expression block when the
+platform makes it a stop and otherwise on the card's first control, and
+every control of the card SHALL then be reached in turn to its last,
+whose Tab closes the card as from any panel's end; Shift+Tab from the
+landing and from any such part SHALL close the card and return focus to
+the bar's input with the editing overlay open, as from the card's first
+control; the popover engine's keyboard contract SHALL NOT move for it
+(the component keeps the step in its own zone);
+a pointerdown outside the card and the bar, Escape, a focus move
 to an element outside the card, the bar and every layer (the bar's own
 controls are no leave: a focus move from the card into the bar keeps the
 card open, and a Tab on a bar control goes to the next bar control,
@@ -330,6 +346,77 @@ layer, the engine unmounted (the save form and the named card, absolute over the
   stays open; with the engine's focus return left to the root (a
   container that takes no focus) the input reads unfocused after the
   close and the overlay collapses
+
+#### Scenario: The named card is walked by keyboard from its landing
+
+- **WHEN** the named card is opened by Enter on its token in a real
+  browser at 1440 with a fine pointer, once with a saved filter whose
+  expression overflows the card's expression block (its scroll height
+  greater than its client height, read before the walk) and once with
+  one whose expression fits (the token present in the bar, read before
+  the walk); the reader presses Tab from the landing until the card is
+  gone, ArrowDown where the walk rests on the expression block, and
+  Shift+Tab and Escape from the landing; alike at 390 with a fine
+  pointer with the fitting expression
+
+- **THEN** the landing is the card's content wrapper with the house
+  focus ring painted; with the overflowing expression the first Tab
+  rests on the expression block with the card open and ArrowDown
+  scrolls it, and the next Tab on Edit expression; with the fitting
+  expression the first Tab rests on Edit expression; the walk then
+  rests on Rename, on each scope button that is not disabled, on the
+  quick-filter checkbox and on Remove from query, and the next Tab
+  closes the card and lands on the first tabbable element after the
+  filter's root in document order; Shift+Tab and Escape from the
+  landing close the card and return focus to the bar's input with the
+  editing overlay open; the 390 walk reads the same; on the tip the
+  first Tab closes the card at once and lands after the root; with the
+  card's step rule dropped the same; with the rule covering the landing
+  alone the overflowing walk closes at the expression block
+
+#### Scenario: A click on the card's words, then Tab
+
+- **WHEN** the named card is open and the reader clicks the card's
+  words (its name, its scope words: no control), then presses Tab
+
+- **THEN** focus rests on the card's content wrapper and Tab walks on
+  exactly as from the landing (the expression block when the platform
+  makes it a stop, else Edit expression), the card open; with the card's
+  step rule dropped that Tab closes the card
+
+#### Scenario: The card's step is the named card's and the forward key's alone
+
+- **WHEN** the named card is open with focus on its landing and, where
+  nothing lays out, a Tab keydown is dispatched on the landing and on
+  the expression block, the card read at once and after the exit fade's
+  span; then a Shift+Tab keydown on the landing, a Tab keydown on the
+  card's last control (Remove from query) and a Tab keydown on the field
+  picker's own content wrapper (no control), each with its panel open
+
+- **THEN** neither forward keydown on the named card's non-control
+  parts is `defaultPrevented` and neither reaches the popover engine's
+  panel, and the card stays up with its layer in the stack; each of the
+  three others reaches the engine's panel and closes its card as the
+  keyboard contract states (Shift+Tab out of the start, Tab out of the
+  end, a non-tabbable child of a panel that is not the named card);
+  with the rule stretched to Shift+Tab the landing's Shift+Tab leaves
+  the card open; with the rule stretched to the card's controls the
+  last control's Tab leaves it open; with the rule stretched to every
+  panel the picker's content wrapper no longer closes on its Tab
+  keydown
+
+#### Scenario: The landing keeps the ring and the expand shortcut
+
+- **WHEN** the named card is opened by keyboard (Enter on its token) in
+  a real browser in each theme, and the bar's expand shortcut
+  (Ctrl+Shift+F) is pressed on the landing
+
+- **THEN** the landing paints the house focus ring (the global
+  `:focus-visible` rule: a 1 px ring 2 px outside the wrapper, light
+  `rgb(4, 108, 115)`, dark `rgb(39, 202, 133)`), and the shortcut opens
+  the expand dialog, the card closing with it, as before the card rode
+  the popover engine; with the landing moved off the wrapper the ring
+  is not painted on it and the shortcut opens nothing
 
 #### Scenario: The search names its cursor
 
