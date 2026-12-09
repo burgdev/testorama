@@ -23596,3 +23596,34 @@ measure drafted in the pickers' proposal's Deferred). THE BOARD: load
 server (the pickers' UI review's, since stopped). RUNNING (four: the
 micro's spec, the race's implementation, the pickers' fix round, the
 grouping picker's spec). IN FLIGHT (four: at the cap).
+
+## The daily micro's SPEC landed; its one review opened (19:16)
+
+THE SPEC of fix-micro-2026-12-09 (GLM-5.4; its clone's 17000266 over
+da3aa384; four files; the design 95 lines) LANDED by pathspec after a
+transient git lock (lanes' short operations colliding with the retries:
+nothing stale). THE LIST (twelve, by class): CFG-1 the web eslint no-undef
+off for .vue files (typescript-eslint's own practice where the compiler
+checks identifiers: its override names no .vue; ParentNode a type-only
+interface, no runtime global; vue-tsc stays in the gates: the web gate 103
+problems and 1 error to 102 and 0); CFG-2 the seed script's shebang to
+line 1 (the guard below: the Deferred's first option a measured trap:
+DEMO_FORCE unbound kills the seed whenever .demo exists); CIT-1 three
+rotted line citations in the defects spec (THE DELTA: openspec refuses a
+delta-less change, and a wrong citation inside a spec is the master's own
+exception: STANDS); CIT-2 DESIGN.md's dark nav active token to brand.css's
+value; DOC-1 the landed raw-key sentence; DOC-2 the focus-return law in
+the styleguide; DOC-3 to 5 four lane-skill lessons; CM-1 and CM-2 two
+comments; MSG-1 a stale test title. HELD (five, none of A13's classes,
+each written with file, line and exact fix): the spy leak (test
+mechanics); the report-live cell's position; the picker head's
+unreferenced id (dead markup); the house python interpolation; the
+touch-floor aside (a main-spec requirement's wording). EXCLUDED with
+reasons (UI copy, assertions, a refactor, the scanner, polish); M-g
+examined: no config fix without reversing a ruling. THE MASTER's RULINGS
+to the review: F-1 (two more stale #ffffff overlay values in the same
+DESIGN.md excerpt) JOINS the list; F-2 (the docs-site pidfile paragraph's
+nine rotted citations) joins if mechanical by symbol; F-3 (RegistryRow's
+two citations) held for a reading. THE REVIEW: GLM-5.4 (A13's one
+review). RUNNING (five: the race's implementation, the pickers' fix
+round, the grouping picker's spec, this review, and one). IN FLIGHT (four).
