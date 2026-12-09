@@ -23200,3 +23200,30 @@ round trip (it did in this run). 8932 free. ROUND 2 of the code review
 opened (GLM-5.4: the deviation, site 207, and the exact text for the
 design's hazard 8 line, which now contradicts the law). RUNNING (four).
 IN FLIGHT (four).
+
+## Beat (17:26): LANDED AND ARCHIVED fix-named-card-keyboard-walk (af6ae6cb, folds 911da0b4, ticks 5d7f55b4, archive e9e66bcc), the twenty-eighth change: the P1 regression CLOSED; the deep-link race's spec opened
+
+THE NAMED CARD's CHECK on 911da0b4, DONE 17:20: EVERY GATE GREEN (218
+journeys passed, the four known reds only; 24 cells; 48 spec files; the
+token lint, the vocabulary, the zones, validate, lint all 0). The FIVE
+master's ticks (5d7f55b4). THE ARCHIVE simulated, then real (e9e66bcc):
+ONE spec updated (the query builder's filter component), NO WORD LOST
+(the one removed line the line the delta re-wraps, its words all
+present), 88 lines gained; identical to the simulation; 32 specs valid.
+IN THE MAIN SPEC NOW: THE NAMED CARD SHALL BE WALKABLE BY KEYBOARD (a
+forward Tab on a non-control part of the card left to the browser's own
+walk, never closing it) with its four scenarios after the empty listbox's
+law. THE DEMO REBUILT BY HAND: 200 on 0.0.0.0:8670, serving the dist's
+bundle (index-CyVgLh9Y.js); the shared .modules.yaml intact; the tree
+clean. The implementer archived. WHAT IS LIVE: this morning's P1
+REGRESSION IS CLOSED: a keyboard user opens a named card and Tabs through
+its expression block and all seven controls again. ITS VERDICTS ALL
+FALLBACK's (the code review GLM-5.4, the UI review flash, the lane): sonnet
+and opus RE-CONFIRM at the wake. A14: THE FREED SLOT to the next change:
+`fix-saved-deep-link-annotation-race` (P1; GLM-5.4; port 8939; the
+race the named card's implementer measured: a filterless saved deep link
+re-annotated with the first saved filter sharing its text, the card's
+actions saving against it). THE BOARD at 17:22: load 2; the demo 200;
+the inhibitor held; Claude's window OPEN since 17:20 (the wake at 17:27).
+RUNNING (five). IN FLIGHT (four: the cursor in its fix round's review,
+the pickers and the journey reds in implementation, the race in spec).
