@@ -22426,3 +22426,17 @@ the highlighted rows). OPENED IN PARALLEL (A10): the CODE REVIEW (sonnet)
 and the UI PAIR (flash, PRE-REVIEW; port 8925; it takes the missing
 pairs). Two lanes parked (the two spec authors and the implementer await
 their landings). RUNNING (six: at the cap). IN FLIGHT (four: at the cap).
+
+## The Tab trap's spec APPROVED in two rounds; its author and the re-checker archived (13:27)
+
+SPEC REVIEW round 2, the re-check (sonnet;
+`spec-review-fix-switcher-overflow-tab-trap.round2-sonnet.md`):
+APPROVED, nothing found: F1 and F2 landed as written (the "Firefox
+reports" grep 0; two tasks lines wrapped differently, the wording
+identical); `git diff ced0c077 70a36a52` touches only the delta's two
+edits, tasks 5.1 and 7.2 and the ledger; the delta still a pure addition;
+valid strict; the vocabulary clean. THE SPEC of
+fix-switcher-overflow-tab-trap STANDS APPROVED (opus round 1, sonnet
+re-check). The re-checker and the spec's author archived. Its
+implementation runs at sonnet (clone `~/.tmp-ci/sot-impl`, port 8924).
+RUNNING (five). IN FLIGHT (four: two in implementation, two in spec).
