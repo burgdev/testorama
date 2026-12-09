@@ -21189,3 +21189,23 @@ consequence pinned; every option named by its row; the contrast gate's
 walk gaining the time text's pair; MEASURE FIRST). RUNNING (one, sonnet).
 IN FLIGHT (one, in implementation). TWENTY-TWO changes landed in the wave,
 every one archived and live.
+
+## A USAGE LIMIT (the fifth closure today): Claude's window closed at about 05:20, resets 07:20; the fallback takes the implementation (05:27 by the clock, 2026-12-09)
+
+A USAGE LIMIT, LEDGERED: CLAUDE's FIVE-HOUR LIMIT hit AGAIN at about
+05:20, about three hours after the 02:20 reset (the morning's
+re-confirmations and the two implementations consumed the window); THE
+RESET TIME 07:20 (Europe/Zurich). THE SONNET IMPLEMENTATION of
+fix-run-switcher-row-semantics ERRORED at its start (before any commit:
+its clone clean at the base); ARCHIVED. THE WORK PASSES TO THE FALLBACK
+PROFILE (the owner's standing word): the IMPLEMENTATION on GLM-5.4 OPENED
+(same brief: the three-selector rule with each selector leading its line;
+the popover's dialog kind with the listbox role on the inner list and its
+Tab consequence pinned; every option named by its row; the contrast
+gate's walk gaining the time text's pair; MEASURE FIRST; sonnet
+re-confirms at 07:20). THE ONE-SHOT WAKE `claude-resume-0727` at 07:27
+EUROPE/ZURICH through the MCP gateway: the batch re-confirmation of every
+fallback verdict of the morning, the archives and the demo verified, the
+queue continued with the tiers back. RUNNING (one, GLM-5.4): that lane.
+IN FLIGHT (one, in implementation). TWENTY-TWO changes landed in the wave,
+every one archived and live.
