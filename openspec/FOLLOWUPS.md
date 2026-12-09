@@ -21432,3 +21432,41 @@ the card's box whole inside the viewport at 1440 and 820 in both themes
 with a real tap at a row's right end. THREE LANES RUNNING (two Claude,
 one GLM); three slots free. IN FLIGHT (two: the row semantics at its
 check; the clipped card in spec). A14: two.
+
+## The row semantics change ARCHIVED at a2c825a8; its code CONFIRMED at sonnet; the demo serves every landing (07:34 by the clock, 2026-12-09)
+
+THE ROW SEMANTICS CHANGE's COMMITTED-TREE CHECK (3843da9c, 07:06 to 07:22):
+GREEN: the cells (no failure); a fresh seed for the journeys: 189 passed
+(FOUR more: its own new journey, the option names among them), 4 failed:
+the four known reds; 48 spec files 0; the static gates and lint 0. ARCHIVED
+(simulated first: ~ 1 requirement; 29 specs valid): `a2c825a8`; task 7.5
+ticked, no open task; pushed; the wake `landing-rsw-check-0748` deleted
+(its work done before it fired). THE DEMO REBUILT BY HAND (no install):
+200 on 0.0.0.0:8670 (http://home:8670), serving the dist's own bundle
+(`index-CQye1DAO.js`: EVERY landed change with a served file live), the
+shared `.modules.yaml` intact, the tree clean. OPEN CHANGES: NONE (the
+clipped filter card's spec lane running: not yet landed). THE CODE
+RE-CONFIRMATION (sonnet, on the landed tree;
+`_work/briefs/code-reconfirmation-fix-run-switcher-row-semantics-sonnet.md`):
+CONFIRMED, 9 items, 0 findings, 1 nit. THE EDITS: the only change under
+web/src is `RunSwitcher.vue` (kind=dialog, the aria-label removed, one rule
+whose three selectors each lead their own line); the contrast gate's new
+site, the rewritten U3 unit cell and the journey's `rowParts` helper match
+the design (the journey read, not run). A9: the unit pin 26, the gate 72,
+the LAW specs 19, 100 and one skip, 4: all exit 0 at two workers; lint 0
+(the devtool built by hand). FOUR MUTANTS by the reviewer's hand, each
+restored, the clone clean: a selector dropped (3 red); the rule dropped
+(5); the kind back to listbox (3); the aria-label back (2). THE RULINGS:
+THE SPY LEAK's QUEUEING RIGHT (the clientWidth 390 stub comes from the
+earlier landing 3ba676a6, not this change; the landed K5 cell works around
+it with mockRestore: green; the fix edits that same spec file, its right
+home: the daily micro, A13); the errored lane's two files: both calls sound
+(the gate pin at 4.56 the unrounded composite; the discarded U3 cell had a
+real defect); TorPopover's ParentNode lint error byte-identical at base and
+tip (M-h). THE NIT (the ledger only): the landing's commit message says
+4.57 for dark where the CSS comment and the pins say 4.56: 4.57 the page's
+8-bit rounding, 4.56 the gate's unrounded measure (the spec states both).
+THE REVIEWER ARCHIVED. OWED AT OPUS: the UI re-confirmation (RUNNING, port
+8912). RUNNING (two): that review; the clipped filter card's spec lane
+(GLM). IN FLIGHT (one, in spec). TWENTY-THREE changes landed in the wave,
+EVERY ONE ARCHIVED AND LIVE.
