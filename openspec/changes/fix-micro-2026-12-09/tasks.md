@@ -76,14 +76,14 @@ item that turns to logic STOPS and RETURNS to the master, named.
 
 ## 3. The review and the landing
 
-- [ ] 3.1 THE ONE REVIEW (A13: GLM's routine tier): the list and the
+- [x] 3.1 THE ONE REVIEW (A13: GLM's routine tier): the list and the
       implementation together, by mutation on the oracles (CFG-1 with
       the rule back on: 1 error, exit 1; CFG-2 with the shebang back
       below the guard: `head -1` names the guard; each grep oracle with
       its old text restored; CIT-1's symbols renamed in a scratch); the
       held and found items read as NOT implemented; its record
       `_work/briefs/review-fix-micro-2026-12-09.round1.md`.
-- [ ] 3.2 THE MASTER LANDS by strict pathspec (the eleven edited files
+- [x] 3.2 THE MASTER LANDS by strict pathspec (the eleven edited files
       and the change's directory), then re-checks the committed tree:
       `just check web`, the token lint, the LAW specs by file, the seed
       pin, `dev lint`; CIT-1's block carried into
