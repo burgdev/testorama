@@ -356,9 +356,8 @@ layer, the engine unmounted (the save form and the named card, absolute over the
 - **WHEN** the cursor rests on a row that is not the first of its list (its
   text read as a fact before each search) and a search is typed that keeps
   that row listed, then cleared; a search that leaves the row out, then
-  Enter; a search that matches nothing, then cleared; each search typed a
-  letter at a time; and, a search listing more than one group's rows, the
-  cursor on a row that is not its group's first, that group's nav row clicked
+  Enter; a search that matches nothing from its first letter (no prefix of it lists a row), then cleared; each search typed a
+  letter at a time; and, a search listing more than one group's rows, the cursor on a row that is not the first field of its group's unsearched list, that group's nav row clicked
 
 - **THEN** while its row is listed the cursor rests on it at its new place
   (the selected option's text is the row's, the search naming it); once its

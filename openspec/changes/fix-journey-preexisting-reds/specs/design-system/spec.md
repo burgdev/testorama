@@ -15,10 +15,12 @@ into the main spec by this change):
   landed width.
 - A CONTENT-SIZED panel (the crumb switcher family: the project
   switcher's and the dashboard switcher's menus) SHALL keep a 240px
-  floor and a 90vw ceiling clamped through `max-width`, tightening to
-  the anchor-safe `min(300px, calc(100vw - 90px))` at the <=640 tier
-  because vueuc's select follower takes no horizontal shift; its rows
-  SHALL be 44px tall. The New-dashboard popover's start-from menu
+  floor and a 90vw ceiling clamped through `max-width`, and its rows
+  SHALL be 44px tall; the project switcher's menu, anchored at the
+  trail's second crumb, SHALL tighten its ceiling to the anchor-safe
+  `min(300px, calc(100vw - 90px))` at the <=640 tier because vueuc's
+  select follower takes no horizontal shift (fix-audit-cluster-1's
+  ruling 2: the project switcher's alone). The New-dashboard popover's start-from menu
   (`DashboardNewPopover.vue`, `.tor-ndstart-menu`) is of this grammar too
   (S-C4's own pin). For the project switcher's menu this grammar is the
   later ruling over ui-shell "Mobile parity for the switcher, the status
