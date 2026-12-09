@@ -25056,3 +25056,34 @@ parked until its change lands. RUNNING (four: the registry row's
 re-check and implementation, these two). IN FLIGHT (three: the scanner
 in review, the registry row in implementation, the editor's four in
 spec).
+
+## The registry row's spec re-checked APPROVED-WITH-FOLDS (GLM-5.4); the folds landed (91ab8484); the spec stands (00:44)
+
+SPEC REVIEW round 2 of fix-registry-row-name-mismatch (GLM-5.4, PRE-REVIEW
+for the sonnet tier;
+`spec-review-fix-registry-row-name-mismatch.round2-prereview-glm54.md`):
+APPROVED-WITH-FOLDS, no logic defect, no third round. WHAT IT HELD: the
+delta exact (M10's last sentence and the twin scenario's two name
+strings; the block byte-identical to the cut's); A4 killable by reading
+(the eleven unit mutants each red a named cell; the two green-by-ruling
+computed entries stated); the zones clean (the quick rail's landed cell
+reads RegistryRow.vue's style block too: every read kept, no conflict);
+295 lines; valid. ROUND 1's SIX RULINGS hold; the reviewer read axe's
+rule from the vendored source and RAN it in Chromium: the one thing
+worth recording: R2 places no separator BETWEEN facts, and the design
+never said why that is safe: THE RULE COMPARES AXE's OWN accessibleText
+(not Chromium's AX name, which reads the before dots): the targets
+joined with a space, one target's text nodes concatenated as its reader
+does: a seam inside one part glues on both sides alike; only the seams
+between parts are asymmetric: precisely where R2 puts its separators
+(the probe reproduced the prototype passing and R3's case red once a
+fact wraps). TWO FOLDS LANDED at 91ab8484: A the M10 cross-reference
+names all five parts; B design R2's sentence on why no separator between
+the facts. NOTES: the nameless mute has no U1 fixture (a fifth is the
+implementer's call: passed on); the scenario's "removing a separator
+reds the rule" rests on the tip's measured glue and cM7's mechanism. THE
+SPEC STANDS APPROVED in two rounds at the fallback tiers. The
+re-checker archived; the implementer told the docs moved. A SLIP BY THE
+MASTER: one steer mistyped by a character (undelivered; resent). RUNNING
+(four: the scanner's code review, the editor's spec, the registry row's
+implementation, and one). IN FLIGHT (three).
