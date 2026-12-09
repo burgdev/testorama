@@ -23935,3 +23935,29 @@ left in place; the ports free. NOT DONE, as the round did not ask: design
 REVIEW round 2 opened (GLM-5.4). RUNNING (four: the grouping picker's
 implementation, the scanner's spec, the micro's review, this round). IN
 FLIGHT (four: at the cap).
+
+## The race's round 2 APPROVED-WITH-FOLDS; LANDED (fa58e796, folds 3a34ffbf), its check running (20:31)
+
+CODE REVIEW round 2 of fix-saved-deep-link-annotation-race (GLM-5.4,
+PRE-REVIEW for the sonnet tier;
+`code-review-fix-saved-deep-link-annotation-race.round2-prereview-glm54.md`):
+APPROVED-WITH-FOLDS, no new logic defect (0 at every level). THE FIX ROUND
+EXACTLY ROUND 1's ORDER: the two cells share one sha256 with the record's
+block; VT-1 and VT-2 word- and byte-exact; only the spec file and the
+design moved. THE LANE's LOGS by the reviewer's hand: 85 passed on the
+fix, 9 failed and 76 passed on the tip's product; TWO MUTANTS by its
+hand (M2 reds 2b; M7 reds 6b alone); the full table equal to the lane's.
+FIVE VERBATIM-TRIVIAL FOLDS in one patch (design 4's rows for 2b and 6b,
+the header, M3's line; the proposal's cells and mutants counts): the
+design 397 lines. THE LANDING (the base 5d5f6775; eight lane commits; the
+journey reds' style rule in the same filter bar file after the base):
+SIX ZONE FILES from the lane (the unit spec file, the view spec file, the
+new journey, the design, the tasks; the delta and the proposal already
+identical in the worktree) and THE FILTER BAR FILE AS A THREE-WAY PATCH
+(applied clean: the worktree's 17 style lines kept, the lane's hunks
+alone added, 39 lines and 11 removed): fa58e796; THE FOLDS: 3a34ffbf.
+THE COMMITTED-TREE CHECK started 20:30 on 3a34ffbf (port 8695; the cells
+keyViews, styleguide and coarseFloor). The reviewer archived; the
+implementer parked until the landing. RUNNING (three: the grouping
+picker's implementation, the scanner's spec, the micro's review). IN
+FLIGHT (four: at the cap).
