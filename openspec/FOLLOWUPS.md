@@ -23640,3 +23640,28 @@ with git status or git diff takes its index lock briefly (an optional
 lock): the sixth lane-skill lesson, sent to the micro's review as DOC-6
 (a lane reads the worktree with --no-optional-locks, or
 GIT_OPTIONAL_LOCKS=0 in its environment).
+
+## The pickers' FIX ROUND 1 done: the cells assert the fold's fact per letter; round 2 opened (19:20)
+
+THE FIX ROUND of fix-pickers-combobox-laws (the same lane, A7): THE COMMIT
+2fe345c1 over 1f257eb9: two TEST files alone (17 lines added, 12 removed;
+web/src and the STYLEGUIDE byte-identical). THE THREE CELLS (the record's
+exact patches): the journey's pin 2 (c), the unit REMEMBERED cell and the
+unit first cell each assert per letter that the no-match search lists
+nothing from its first letter. F1 MADE REAL (not deleted): readLanding
+returns the button's own textContent, read from the button found by its
+name, and the cell compares it with the row's key. VT-1 and VT-2 applied.
+THE RUNS by hand: the unit file 7 passed; the slice 66; the journey's
+pin 2 in both themes; THE JOURNEY WHOLE 18 passed (the new read in pins
+3, 4, 6 and the inline variant); vue-tsc and eslint 0. THE SCRATCH PROOF
+BOTH WAYS, a registry key build.zone in the world: THE PATCHED CELLS RED
+FOR THE TRUE REASON (unit and journey); THE OLD FILE REDS THE FALSE LAW
+ON A CORRECT BUILD (the cursor returning to the first row instead of the
+row it rested on). One cell round 1 had not named (the words cell) reds
+honestly under that key too. The scratch removed; the probe world's
+database and store deleted; its server stopped through the verified
+script (the lane's stop.sh widened to take the exe's label). 8936 free.
+THE UI APPROVAL STANDS (no product or visual change in the round). CODE
+REVIEW round 2 opened (GLM-5.4: the fix commit). RUNNING (four: the
+race's implementation, the grouping picker's spec, the micro's review,
+this round). IN FLIGHT (four).
