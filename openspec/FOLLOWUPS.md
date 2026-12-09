@@ -21625,3 +21625,46 @@ as given it can close APPROVED-WITH-FOLDS. THE REVIEWER ARCHIVED. OPENED:
 THE SPEC's FIX ROUND 1 (GLM-5.4: every finding by the record's text with
 the rulings above; the horizontal-clip correction carried into design 2).
 RUNNING (one). IN FLIGHT (one, in spec).
+
+## The clipped card spec's fix round applied; one step of the F1 ruling sent back to keep today's behaviour (08:56 by the clock, 2026-12-09)
+
+SPEC FIX ROUND 1 of `fix-run-view-filter-card-clipped` (GLM-5.4; `ab6f5197`
+on aae875e0): four files (the design, the proposal, the tasks, the
+query-builder delta). PER FINDING: F1 (P1) APPLIED WITH THE MASTER's
+RULING, not the record's: today's behaviour kept (a focus move from the
+card into the bar keeps the card open; a Tab on a bar control walks the
+bar, never into the card): design 3, the law paragraph and the close
+scenario aligned; pin 3 the guard with its mutant; THE MECHANISM, one
+sentence: the component guards the bar in its own zone, the engine
+untouched: a focusout whose destination lies inside the root is stopped
+before either of the engine's listeners hears it (the content wrapper on
+the card's side, the row holding the bar and its actions on the root's),
+and the bar's Tab keydown is stopped below the root, so K5 hears none and
+the browser's walk stands. F2 (P2) by the record's exact text: the
+sentence in design 3; pin 4 and the switch scenario gain \"and focus holds
+the new panel's landing (the picker's search, the save form's name
+field)\" with its mutant. F3 (P3) KEPT by the record's sentence: a new pin
+8 and task 3.6 carry the unit cell with its mutant; the law paragraph its
+clause. THE TIER's CORRECTION (design 2) carried: one sentence after
+\"without a shift.\" (the paragraph's other 169 words unchanged). THE GATES:
+valid strict; the vocabulary 0 (3105 files); typos 2 of 2, both outside
+the change; THE DESIGN 395 lines (five under the cap); the query-builder
+block a pure addition against main (0 changed, 141 added); the
+design-system block byte-identical to the reviewed base. THE LANE's
+FLAGS: (1) ONE STEP of the F1 ruling not today's: TODAY Tab on the bar's
+LAST control (help) ENTERS the picker's search; under \"never into the
+card\" that Tab would leave the bar and close the card: THE MASTER's
+RULING: TODAY's STEP KEPT (the last control's Tab enters the card; the
+guard stops a bar control's Tab only while a next control remains): SENT
+BACK TO THE SAME LANE (A7) to amend the three aligned places with one
+sentence each; (2) F1's ruling reaches further than the three named
+places: the switch paragraph and its scenario rested on the token click
+being a leave: rewritten (the re-assertion's own exit the one retaken; an
+Escape close's fade pins the exit already started); (3) consequential
+alignments: design 5 (pin 8; hazard 6 extended for the switch's landing);
+design 7 (the zone list); design 8 (the UI keyboard walk gains the
+tap-in-input and Tab-on-bar-control checks); the proposal's summaries
+(eight pins, the mutants, the laws); tasks 2.4, 2.5, 2.8 (new), 3.2,
+3.3, 3.5, 3.6 (new). RUNNING (one): that follow-up; THEN the folds land
+by pathspec and ROUND 2 at OPUS (A6: logic changed). IN FLIGHT (one, in
+spec).
