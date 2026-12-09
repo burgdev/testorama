@@ -22186,3 +22186,22 @@ fix-listbox-hosts-kind; fix-switcher-cursor-after-filter (P2);
 fix-l21-scanner-class-fills; the spy leak (the micro);
 fix-journey-preexisting-reds; fix-rl-quick-snap-spec; the rest as
 ledgered.
+
+## A correction and four rulings; the next change's spec opened (12:12)
+
+A CORRECTION, NAMED: the entry before this glossed design 6's four
+findings wrongly (it named the pins); they are the archived design's
+"FOUND ON THE WAY": (a) the picker's FIRST-ESCAPE LAW IS DEAD (the stack's
+capture-phase listener closes the layer before the search's own two-step
+law; the search wears no data-tor-esc-self); (b) the card overlaps the
+grown bar (the UI review's R-1, ruled kept); (c) the block layout's clip
+in the dashboards' sheets (closed by this routing); (d) UI-2 and UI-3
+(the picker body's overrun at 390 and 360; the unmeasured touch
+contrast), in the sibling's queue. THE RULINGS: (a) QUEUED as a change,
+`fix-picker-first-escape-law` (P2), after fix-switcher-cursor-after-filter;
+(b) kept; (c) closed by 80ab482f; (d) as queued. FROM HERE THE MASTER's
+BRIEFS KEEP A12 (200 words or fewer, the skill carrying the rules) and
+its entries ten lines linking the records. OPENED: the spec lane for
+`fix-switcher-overflow-tab-trap` (GLM-5.4, port 8917; F1's record:
+`ui-reconfirmation-fix-run-switcher-row-semantics-opus.md`; measure
+first, the fix in the engine). RUNNING (one). IN FLIGHT (one, in spec).
