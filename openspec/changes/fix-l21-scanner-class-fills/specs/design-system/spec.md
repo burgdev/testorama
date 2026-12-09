@@ -59,7 +59,8 @@ the near shape flagged):
   quoted string carrying no letter and no digit (any script's letters
   and numbers count) draws a glyph, not text, and is outside the text
   law; a pseudo-element whose content carries a letter or a digit
-  still flags.
+still flags.
+
 The law's grammar SHALL ALSO carry the four narrow lines of the template
 arm's reading (fix-l21-scanner-class-fills), each with its fixture pair
 in `designSystemLaw.fixtures.spec.ts` (the exempt shape clean, the near
@@ -212,7 +213,8 @@ shape flagged):
 - **WHEN** a muted class under a bound fill carries a step-up on another
   state alone (`.row.picked .when` under `.row.active`); or a contender
   (`.row.active .when.is-x` muted); or a hover-only step-up
-  (`.row.active:hover .when`); or a step-up reading `color: inherit`; or
+  (`.row.active:hover .when`); or a step-up whose first compound wears the state
+  attribute (`.row[aria-selected='true'] .when`); or a step-up reading `color: inherit`; or
   a step-up with an intermediate compound or an extra class
   (`.row.active .mid .when`); or the muted rule itself wears a
   pseudo-class (`.when:first-child`) or as many classes as the step-up
