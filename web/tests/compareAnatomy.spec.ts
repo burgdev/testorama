@@ -316,3 +316,75 @@ describe('PairHeader: the status chips lowercase (the kept file\'s one swap, L36
     w.unmount()
   })
 })
+
+// ── fix-l21-muted-words-on-class-fills: the muted-on-fill law (design-system's
+// L21) at a site its landed scanner cannot see (the row's fill arrives through a
+// :class binding, beyond its template arm). THE SOURCE LAW, the contrast gate's
+// `ruleDecl` reading of the file's own style: the step-up names the secondary
+// token, the plain rule keeps the muted one ───────────────────────────────────
+
+/** the file's style text: every <style> block, comments blanked (a token
+ *  quoted in a comment is never read as a declaration) */
+function styleText(rel: string): string {
+  return [...readFileSync(join(import.meta.dirname, '..', rel), 'utf8').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+}
+
+/** the LAST `color` of the rule `selector { … }`: the selector stands alone
+ *  or on its own line of a comma group (the first and the last line too); a
+ *  later rule of the same selector wins, as in the cascade; null when no rule
+ *  of that selector declares the property */
+function ruleColor(style: string, selector: string): string | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
+  let value: string | null = null
+  for (const rule of style.matchAll(ruleRe)) {
+    for (const d of rule[3]!.matchAll(/(?:^|[;\n])\s*color\s*:\s*([^;\n]+)/g)) value = d[1]!.trim()
+  }
+  return value
+}
+
+// ── fix-l21-muted-words-on-class-fills: the compare modes' quiet words ──────
+// The muted-on-fill law (L21) at sites its landed scanner cannot see: the
+// target row's and the chosen row's fills arrive through :class bindings. The
+// base mark (number 8 of the design) never renders on a target row (the target
+// is never the base): its step-up is the scanner's shape, pinned here by source.
+describe('the compare modes step their quiet words on the filled rows (fix-l21-muted-words-on-class-fills, the muted-on-fill law L21)', () => {
+  const FILE = 'src/views/CompareModeView.vue'
+  const HISTORY_ROW = ['.cmv-basemark', '.cmv-hist-current', '.cmv-hist-meta', '.cmv-dimchip']
+  it('the history rail\'s four words and the base menu\'s meta: the step-up selectors each name --color-text-secondary, the hover parts beside the at-rest parts', () => {
+    const css = styleText(FILE)
+    for (const word of HISTORY_ROW) {
+      expect(ruleColor(css, `.cmv-hist-row.target ${word}`), `the target row: ${word}`).toBe('var(--color-text-secondary)')
+      expect(ruleColor(css, `.cmv-hist-row:hover ${word}`), `the hovered row: ${word}`).toBe('var(--color-text-secondary)')
+    }
+    expect(ruleColor(css, '.cmv-baseopt.on .cmv-baseopt-meta'), 'the base menu\'s chosen row').toBe('var(--color-text-secondary)')
+    expect(ruleColor(css, '.cmv-baseopt:hover .cmv-baseopt-meta'), 'the base menu\'s hovered row').toBe('var(--color-text-secondary)')
+  })
+  it('the five plain rules keep --color-text-muted (licensed on the surface)', () => {
+    const css = styleText(FILE)
+    for (const word of [...HISTORY_ROW, '.cmv-baseopt-meta']) {
+      expect(ruleColor(css, word), `the plain rule ${word}`).toBe('var(--color-text-muted)')
+    }
+  })
+  it('each step-up is ONE rule, every selector leading its own line, the hover parts before the at-rest parts (the scanner change reads the at-rest parts alone)', () => {
+    const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(raw).toMatch(/^\.cmv-baseopt:hover \.cmv-baseopt-meta,\n\.cmv-baseopt\.on \.cmv-baseopt-meta \{/m)
+    // the rule's every line: a `:hover` part (a pseudo-class) or a `.target`
+    // part (a class compound), each selector on its own line
+    const group = raw.match(/^((?:\.cmv-hist-row(?::hover|\.target) \.cmv-[a-z-]+,\n)+\.cmv-hist-row\.target \.cmv-dimchip \{)/m)
+    expect(group, 'the history row\'s grouped rule').not.toBeNull()
+    const lines = group![1]!.split('\n').map((l) => l.replace(/[,{]$/, '').trim())
+    expect(lines).toEqual([
+      '.cmv-hist-row:hover .cmv-basemark',
+      '.cmv-hist-row:hover .cmv-hist-current',
+      '.cmv-hist-row:hover .cmv-hist-meta',
+      '.cmv-hist-row:hover .cmv-dimchip',
+      '.cmv-hist-row.target .cmv-basemark',
+      '.cmv-hist-row.target .cmv-hist-current',
+      '.cmv-hist-row.target .cmv-hist-meta',
+      '.cmv-hist-row.target .cmv-dimchip',
+    ])
+  })
+})

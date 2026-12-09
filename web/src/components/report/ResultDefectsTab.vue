@@ -690,6 +690,23 @@ async function onDismissAskDone() {
 .rdt-row.sel .rdt-fact {
   color: var(--color-text-secondary);
 }
+/* fix-l21-muted-words-on-class-fills: the expanded defect's fact line (the
+ * container) steps with its words: the muted-on-fill law (L21) applied at a
+ * site its landed scanner cannot see (the row's fill arrives through a :class
+ * binding). The line's own colour reaches whitespace alone (each fact is an
+ * .rdt-fact, stepped above): the rule and its words now agree, and no pixel
+ * moves. On the accent fill over the detail pane's primary surface the muted
+ * tier reads 6.24:1 in the dark theme and 4.98:1 in the light; the secondary
+ * tier reads 7.75:1 dark and 6.69:1 light. On the hovered row's fill over the
+ * same surface the muted tier reads 4.52:1 in both themes, the secondary
+ * 5.62:1 dark and 6.07:1 light (the contrast gate's measures). The row paints
+ * the same hover fill on keyboard focus (its :focus-visible twin). The higher
+ * specificity wins whatever the order */
+.rdt-row:hover .rdt-line2,
+.rdt-row:focus-visible .rdt-line2,
+.rdt-row.sel .rdt-line2 {
+  color: var(--color-text-secondary);
+}
 .rdt-title {
   flex: 1;
   min-width: 0;

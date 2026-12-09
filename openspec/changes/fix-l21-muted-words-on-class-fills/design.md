@@ -93,8 +93,11 @@ day that change lands (design 3 of `fix-l21-scanner-class-fills`):
    a word under one fill by several placements (numbers 2, 5, 6, 7, 12)
    needs ONE part: the placements share the class.
 2. EVERY COMMA PART is exactly two class-only compounds: the fill
-   needs ONE part: the placements share the class. The hover parts of the ruling (design 4, task 6.1) JOIN that rule, each on its own line BEFORE the at-rest parts (the pickers' order, and a load-bearing one: task 6.1).
-   then the word's class. No type, id, attribute or pseudo-class; no
+   rule's whole last compound (`.auto-row.on`, `.cmv-hist-row.target`),
+   then the word's class. The hover parts of the ruling (design 4, task
+   6.1) JOIN that rule, each on its own line BEFORE the at-rest parts
+   (the pickers' order, and a load-bearing one: task 6.1). No type, id,
+   attribute or pseudo-class; no
    intermediate compound; more classes than the muted part (the
    specificity that wins over the plain rule and its order).
 3. AT REST: the part carries no `:hover`, `:focus` or `:active` (the hover and focus parts, Q1, ruled in: design 4). A colour of the word's own: the secondary token

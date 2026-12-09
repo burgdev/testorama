@@ -12,6 +12,8 @@
  *  task 3  the per-test defect surface (master rows, inline confirm,
  *          the run-history rail)
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -480,5 +482,49 @@ describe('task 3: the per-test defect surface — the FLAT LIST (fix-defect-surf
     expect(router.currentRoute.value.name).toBe('defects')
     expect(router.currentRoute.value.query).toMatchObject({ status: 'queue', s: 'sug-tier' })
     w.unmount()
+  })
+})
+
+// ── fix-l21-muted-words-on-class-fills: the muted-on-fill law (design-system's
+// L21) at a site its landed scanner cannot see (the row's fill arrives through a
+// :class binding, beyond its template arm). THE SOURCE LAW, the contrast gate's
+// `ruleDecl` reading of the file's own style: the step-up names the secondary
+// token, the plain rule keeps the muted one ───────────────────────────────────
+
+/** the file's style text: every <style> block, comments blanked (a token
+ *  quoted in a comment is never read as a declaration) */
+function styleText(rel: string): string {
+  return [...readFileSync(join(import.meta.dirname, '..', rel), 'utf8').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+}
+
+/** the LAST `color` of the rule `selector { … }`: the selector stands alone
+ *  or on its own line of a comma group (the first and the last line too); a
+ *  later rule of the same selector wins, as in the cascade; null when no rule
+ *  of that selector declares the property */
+function ruleColor(style: string, selector: string): string | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
+  let value: string | null = null
+  for (const rule of style.matchAll(ruleRe)) {
+    for (const d of rule[3]!.matchAll(/(?:^|[;\n])\s*color\s*:\s*([^;\n]+)/g)) value = d[1]!.trim()
+  }
+  return value
+}
+
+describe('the expanded defect\'s fact line steps with its words (fix-l21-muted-words-on-class-fills, the muted-on-fill law L21)', () => {
+  const FILE = 'src/components/report/ResultDefectsTab.vue'
+  it('the step-up rule names --color-text-secondary for .rdt-row.sel .rdt-line2, its hover part and its keyboard-focus twin; .rdt-line2 keeps --color-text-muted; .rdt-row.sel .rdt-fact still names the secondary token', () => {
+    const css = styleText(FILE)
+    expect(ruleColor(css, '.rdt-row.sel .rdt-line2'), 'the expanded defect\'s row (at rest)').toBe('var(--color-text-secondary)')
+    expect(ruleColor(css, '.rdt-row:hover .rdt-line2'), 'the hovered row').toBe('var(--color-text-secondary)')
+    expect(ruleColor(css, '.rdt-row:focus-visible .rdt-line2'), 'the keyboard-focused row (the row paints its hover fill there too)').toBe('var(--color-text-secondary)')
+    expect(ruleColor(css, '.rdt-line2'), 'a plain row keeps the muted token').toBe('var(--color-text-muted)')
+    expect(ruleColor(css, '.rdt-row.sel .rdt-fact'), 'the words\' own step stays').toBe('var(--color-text-secondary)')
+  })
+  it('the step-up is ONE rule: the hover part leads on its own line, the keyboard-focus twin follows it, the at-rest part closes the group', () => {
+    const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(raw).toMatch(/^\.rdt-row:hover \.rdt-line2,\n\.rdt-row:focus-visible \.rdt-line2,\n\.rdt-row\.sel \.rdt-line2 \{/m)
   })
 })

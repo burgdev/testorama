@@ -2141,3 +2141,105 @@ describe('unify-defects-runs-look 4.3: DEF-6 and DEF-8 (the empty verb, the sect
   })
 })
 
+
+// ── fix-l21-muted-words-on-class-fills: the muted-on-fill law (design-system's
+// L21) at a site its landed scanner cannot see (the row's fill arrives through a
+// :class binding, beyond its template arm). THE SOURCE LAW, the contrast gate's
+// `ruleDecl` reading of the file's own style: the step-up names the secondary
+// token, the plain rule keeps the muted one ───────────────────────────────────
+
+/** the file's style text: every <style> block, comments blanked (a token
+ *  quoted in a comment is never read as a declaration) */
+function styleText(rel: string): string {
+  return [...readFileSync(join(import.meta.dirname, '..', rel), 'utf8').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+}
+
+/** the LAST `color` of the rule `selector { … }`: the selector stands alone
+ *  or on its own line of a comma group (the first and the last line too); a
+ *  later rule of the same selector wins, as in the cascade; null when no rule
+ *  of that selector declares the property */
+function ruleColor(style: string, selector: string): string | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
+  let value: string | null = null
+  for (const rule of style.matchAll(ruleRe)) {
+    for (const d of rule[3]!.matchAll(/(?:^|[;\n])\s*color\s*:\s*([^;\n]+)/g)) value = d[1]!.trim()
+  }
+  return value
+}
+
+// ── fix-l21-muted-words-on-class-fills: the linked mark's disabled spelling ──
+// The mark renders exactly on the options that are aria-disabled="true" (the
+// defects already linked: an inactive component's text, WCAG 1.4.3's exception,
+// L21's own disabled grammar). Its rule SPELLS that row in its selector and
+// keeps the muted token: no step-up (at the row's 0.7 opacity no tier reaches
+// 4.5:1: 2.61 muted and 3.09 secondary in the dark theme, 2.73 and 3.28 light).
+describe('ResultDefectLinks: the linked mark names its disabled row (fix-l21-muted-words-on-class-fills, L21\'s disabled grammar)', () => {
+  const FILE = 'src/components/defects/ResultDefectLinks.vue'
+  const RESOLVED = ".rdl-cand[aria-disabled='true'] .rdl-linked"
+
+  it('the mark\'s rule spells the disabled row and keeps --color-text-muted; no rule of the selector .rdl-linked alone remains', () => {
+    const css = styleText(FILE)
+    expect(ruleColor(css, RESOLVED), 'the respelled rule keeps the muted token').toBe('var(--color-text-muted)')
+    expect(ruleColor(css, '.rdl-linked'), 'the plain muted rule of .rdl-linked is gone (it would read as a word on an enabled row)').toBeNull()
+  })
+
+  it('the row\'s aria-disabled binding and the mark\'s v-if name the one expression (linkedIds.has(d.id))', () => {
+    const vue = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8')
+    const tpl = vue.slice(vue.indexOf('<template>'), vue.lastIndexOf('</template>'))
+    expect(tpl).toMatch(/<li\b[\s\S]*?:aria-disabled="linkedIds\.has\(d\.id\) \|\| undefined"[\s\S]*?<\/li>/)
+    expect(tpl).toMatch(/<span\s+v-if="linkedIds\.has\(d\.id\)"\s+class="rdl-linked"\s*>linked<\/span>/)
+  })
+
+  it('the mark exists exactly on the rows that carry aria-disabled="true", on a plain row and on the keyboard cursor\'s row alike', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().profile = { kind: 'anonymous' } as never
+    const linked = { id: 'dfc_01AAAAAAAAAAAAAAAAAAAAAAAA', title: 'journey-linked: the already attached one', state: 'known', kind: 'manual', createdAt: now - 1000 }
+    const free = { id: 'dfc_01BBBBBBBBBBBBBBBBBBBBBBBB', title: 'journey-free: a pickable one', state: 'new', kind: 'manual', createdAt: now - 500 }
+    apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+      if (path.endsWith('/defects') && (opts?.method ?? 'GET') === 'GET' && !path.includes('results')) {
+        return Promise.resolve({ data: [linked, free], page: { total: 2 } })
+      }
+      if (path.includes('/results/') && path.endsWith('/defects')) {
+        return Promise.resolve({ data: [{ defectId: linked.id, title: linked.title, state: linked.state, kind: 'manual', createdAt: now - 1000 }] })
+      }
+      return Promise.resolve({ data: {} })
+    })
+    const w = mount(ResultDefectLinks, {
+      props: { project: 'p1', resultId: 'res_01R' },
+      global: {
+        plugins: [pinia],
+        components: { RouterLink: { props: ['to'], template: '<a href="#"><slot /></a>' } },
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await w.find('[data-testid="result-defect-links-attach"]').trigger('click')
+    await flushPromises()
+    const input = document.body.querySelector('[data-testid="result-defect-links-picker-input"]') as HTMLInputElement
+    input.value = 'journey'
+    input.dispatchEvent(new Event('input'))
+    await new Promise((r) => setTimeout(r, 300)) // the picker's debounce
+    await flushPromises()
+    const rows = Array.from(document.body.querySelectorAll<HTMLElement>('[data-testid="result-defect-links-picker-rows"] [role="option"]'))
+    expect(rows).toHaveLength(2)
+    const withMark = rows.filter((r) => r.querySelector('.rdl-linked'))
+    const disabled = rows.filter((r) => r.getAttribute('aria-disabled') === 'true')
+    expect(withMark).toHaveLength(1)
+    expect(withMark.map((r) => r.getAttribute('data-testid'))).toEqual(disabled.map((r) => r.getAttribute('data-testid')))
+    // the keyboard's cursor walks the disabled row too (Home parks on the first
+    // option): the mark stays on it, the cursor's fill reaches it
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    await nextTick()
+    const active = document.body.querySelector<HTMLElement>('[data-testid="result-defect-links-picker-rows"] .rdl-cand.active')
+    expect(active, 'the cursor sits on a row').not.toBeNull()
+    expect(active!.getAttribute('data-testid')).toBe(withMark[0]!.getAttribute('data-testid'))
+    expect(active!.getAttribute('aria-disabled')).toBe('true')
+    expect(active!.querySelector('.rdl-linked'), 'the mark on the cursor\'s row').not.toBeNull()
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+})

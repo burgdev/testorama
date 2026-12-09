@@ -7,6 +7,8 @@
  * reorder, the auto-create setting over the LIVE project-settings KV,
  * the global plane).
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -487,5 +489,47 @@ describe('MilestoneSourcesCard (global scope)', () => {
     expect(w.find('[data-testid="ms-hide-g1"]').exists()).toBe(false)
     expect(w.find('[data-testid="ms-auto"]').exists()).toBe(false)
     expect(w.find('h2').text()).toBe('Global milestone sources')
+  })
+})
+
+// ── fix-l21-muted-words-on-class-fills: the muted-on-fill law (design-system's
+// L21) at a site its landed scanner cannot see (the row's fill arrives through a
+// :class binding, beyond its template arm). THE SOURCE LAW, the contrast gate's
+// `ruleDecl` reading of the file's own style: the step-up names the secondary
+// token, the plain rule keeps the muted one ───────────────────────────────────
+
+/** the file's style text: every <style> block, comments blanked (a token
+ *  quoted in a comment is never read as a declaration) */
+function styleText(rel: string): string {
+  return [...readFileSync(join(import.meta.dirname, '..', rel), 'utf8').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+}
+
+/** the LAST `color` of the rule `selector { … }`: the selector stands alone
+ *  or on its own line of a comma group (the first and the last line too); a
+ *  later rule of the same selector wins, as in the cascade; null when no rule
+ *  of that selector declares the property */
+function ruleColor(style: string, selector: string): string | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
+  let value: string | null = null
+  for (const rule of style.matchAll(ruleRe)) {
+    for (const d of rule[3]!.matchAll(/(?:^|[;\n])\s*color\s*:\s*([^;\n]+)/g)) value = d[1]!.trim()
+  }
+  return value
+}
+
+describe('the chosen auto-create row steps its hint to the secondary tier (fix-l21-muted-words-on-class-fills, the muted-on-fill law L21)', () => {
+  const FILE = 'src/components/analytics/MilestoneSourcesCard.vue'
+  it('the step-up rule names --color-text-secondary on the hover row and on the chosen row; the plain .auto-hint keeps --color-text-muted', () => {
+    const css = styleText(FILE)
+    expect(ruleColor(css, '.auto-row.on .auto-hint'), 'the chosen row (at rest)').toBe('var(--color-text-secondary)')
+    expect(ruleColor(css, '.auto-row:hover .auto-hint'), 'the hover row').toBe('var(--color-text-secondary)')
+    expect(ruleColor(css, '.auto-hint'), 'the plain row keeps the muted token').toBe('var(--color-text-muted)')
+  })
+  it('the step-up is ONE rule: the hover part leads on its own line, the at-rest part closes the group (the scanner change reads the at-rest part alone)', () => {
+    const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(raw).toMatch(/^\.auto-row:hover \.auto-hint,\n\.auto-row\.on \.auto-hint \{/m)
   })
 })

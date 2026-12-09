@@ -34,6 +34,8 @@
  * PUT-assertion tests WAIT for the fact (helpers/stableFact: the PUT on
  * the api mock) instead of reading an instant behind two flushes.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -1122,5 +1124,47 @@ describe('F-OP-3 (the opus UI review), the watch\u2019s OWN half: a direct load 
     expect(w.find('[role="tab"][aria-selected="true"]').text()).toContain('Nightly')
     expect(scrollTo).toEqual([{ left: geometry.tab.left - geometry.list.left - 8 }])
     w.unmount()
+  })
+})
+
+// ── fix-l21-muted-words-on-class-fills: the muted-on-fill law (design-system's
+// L21) at a site its landed scanner cannot see (the row's fill arrives through a
+// :class binding, beyond its template arm). THE SOURCE LAW, the contrast gate's
+// `ruleDecl` reading of the file's own style: the step-up names the secondary
+// token, the plain rule keeps the muted one ───────────────────────────────────
+
+/** the file's style text: every <style> block, comments blanked (a token
+ *  quoted in a comment is never read as a declaration) */
+function styleText(rel: string): string {
+  return [...readFileSync(join(import.meta.dirname, '..', rel), 'utf8').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+}
+
+/** the LAST `color` of the rule `selector { … }`: the selector stands alone
+ *  or on its own line of a comma group (the first and the last line too); a
+ *  later rule of the same selector wins, as in the cascade; null when no rule
+ *  of that selector declares the property */
+function ruleColor(style: string, selector: string): string | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
+  let value: string | null = null
+  for (const rule of style.matchAll(ruleRe)) {
+    for (const d of rule[3]!.matchAll(/(?:^|[;\n])\s*color\s*:\s*([^;\n]+)/g)) value = d[1]!.trim()
+  }
+  return value
+}
+
+describe('the More browser steps the widget count on the active board\'s row (fix-l21-muted-words-on-class-fills, the muted-on-fill law L21)', () => {
+  const FILE = 'src/components/dashboards/DashboardTabs.vue'
+  it('the step-up rule names --color-text-secondary on the hovered row and on the active board\'s row (one rule for the popover and the sheet); the plain .more-count keeps --color-text-muted', () => {
+    const css = styleText(FILE)
+    expect(ruleColor(css, '.more-row.active .more-count'), 'the active board\'s row (at rest)').toBe('var(--color-text-secondary)')
+    expect(ruleColor(css, '.more-open:hover .more-count'), 'the hovered row').toBe('var(--color-text-secondary)')
+    expect(ruleColor(css, '.more-count'), 'a plain row keeps the muted token').toBe('var(--color-text-muted)')
+  })
+  it('the step-up is ONE rule: the hover part leads on its own line, the at-rest part closes the group', () => {
+    const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(raw).toMatch(/^\.more-open:hover \.more-count,\n\.more-row\.active \.more-count \{/m)
   })
 })

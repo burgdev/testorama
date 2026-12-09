@@ -26,7 +26,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 import { waitForFact } from './helpers/stableFact'
 import { usePrefsStore } from '@/stores/prefs'
@@ -1782,5 +1782,68 @@ describe('fix-mobile-report-regressions: compact Group and Sort dropdowns next t
     expect(body('[data-testid="menu-group"]')).toBeNull()
     expect(body('[data-testid="menu-sort"]')).toBeNull()
     w.unmount()
+  })
+})
+
+// ── fix-l21-muted-words-on-class-fills: the muted-on-fill law (design-system's
+// L21) at a site its landed scanner cannot see (the row's fill arrives through a
+// :class binding, beyond its template arm). THE SOURCE LAW, the contrast gate's
+// `ruleDecl` reading of the file's own style: the step-up names the secondary
+// token, the plain rule keeps the muted one ───────────────────────────────────
+
+/** the file's style text: every <style> block, comments blanked (a token
+ *  quoted in a comment is never read as a declaration) */
+function styleText(rel: string): string {
+  return [...readFileSync(join(import.meta.dirname, '..', rel), 'utf8').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+}
+
+/** the LAST `color` of the rule `selector { … }`: the selector stands alone
+ *  or on its own line of a comma group (the first and the last line too); a
+ *  later rule of the same selector wins, as in the cascade; null when no rule
+ *  of that selector declares the property */
+function ruleColor(style: string, selector: string): string | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
+  let value: string | null = null
+  for (const rule of style.matchAll(ruleRe)) {
+    for (const d of rule[3]!.matchAll(/(?:^|[;\n])\s*color\s*:\s*([^;\n]+)/g)) value = d[1]!.trim()
+  }
+  return value
+}
+
+describe('the report\'s quiet .rp-dim words step on their filled rows (fix-l21-muted-words-on-class-fills, the muted-on-fill law L21)', () => {
+  const FILE = 'src/views/TestRunReportView.vue'
+  const FILLED = ['.rp-pop-item', '.rp-global-row', '.rp-dt-row']
+  const AT_REST = ['.rp-pop-item.active', '.rp-global-row.sel', '.rp-dt-row.sel']
+  const STEP = [
+    '.rp-pop-item:hover .rp-dim',
+    '.rp-global-row:hover .rp-dim',
+    '.rp-dt-row:hover .rp-dim',
+    '.rp-global-row:focus-visible .rp-dim',
+    '.rp-dt-row:focus-visible .rp-dim',
+    ...AT_REST.map((sel) => `${sel} .rp-dim`),
+  ]
+  it('the three step-up selectors each name --color-text-secondary, their hover parts and their keyboard-focus twins beside them; the plain .rp-dim keeps --color-text-muted', () => {
+    const css = styleText(FILE)
+    for (const sel of AT_REST) {
+      expect(ruleColor(css, `${sel} .rp-dim`), `${sel} (at rest)`).toBe('var(--color-text-secondary)')
+    }
+    for (const sel of FILLED) {
+      expect(ruleColor(css, `${sel}:hover .rp-dim`), `${sel} (hover)`).toBe('var(--color-text-secondary)')
+    }
+    // the two rows that paint their hover fill on keyboard focus too (their
+    // :focus-visible twin of the hover rule) step their word there as well
+    for (const sel of ['.rp-global-row', '.rp-dt-row']) {
+      expect(ruleColor(css, `${sel}:focus-visible .rp-dim`), `${sel} (keyboard focus)`).toBe('var(--color-text-secondary)')
+    }
+    expect(ruleColor(css, '.rp-dim'), 'the plain rule keeps the muted token').toBe('var(--color-text-muted)')
+  })
+  it('the step-up is ONE rule, every selector leading its own line: the hover parts, then the keyboard-focus twins, then the at-rest parts (as .rp-defect-row.sel .rp-dim stands)', () => {
+    const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const group = raw.match(/^((?:\.rp-(?:pop-item|global-row|dt-row)(?::hover|:focus-visible|\.active|\.sel) \.rp-dim\n?,\n)+\.rp-dt-row\.sel \.rp-dim \{)/m)
+    expect(group, 'the grouped rule').not.toBeNull()
+    expect(group![1]!.split('\n').map((l) => l.replace(/[,{}]$/, '').trim()).filter(Boolean)).toEqual(STEP)
   })
 })

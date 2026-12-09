@@ -5426,6 +5426,36 @@ const durationText = computed(() => {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
 }
+/* fix-l21-muted-words-on-class-fills: the report's quiet .rp-dim words read
+ * the SECONDARY text tier on their filled rows, at rest and on hover: the
+ * muted-on-fill law (L21) applied at sites its landed scanner cannot see (the
+ * fills arrive through :class bindings). FIVE placements under THREE fills,
+ * one rule: a tag's or a failure message's count on the active item of the
+ * Tags and messages menus (the item paints the accent text; the count
+ * steps), a global attachment's or capture's size on the Attachments tab's
+ * selected row, and a test's time in the Defects tab's tests list on the open
+ * test's row. On the accent fill the muted tier reads 5.07:1 dark and 5.22:1
+ * light over the menus' overlay, 5.60:1 dark and 5.20:1 light over the
+ * attachments pane's raised surface, 6.24:1 dark and 4.98:1 light over the
+ * detail pane's primary surface; the secondary tier reads 6.29:1 / 7.02:1,
+ * 6.96:1 / 6.98:1 and 7.75:1 / 6.69:1. On the hovered rows (the control
+ * family) the muted tier reads 3.67:1 dark over the overlay, 4.05:1 dark over
+ * the raised surface and 4.52:1 dark over the primary one (4.74:1, 4.72:1
+ * and 4.52:1 light), the secondary 4.56:1, 5.03:1 and 5.62:1 dark (6.37:1,
+ * 6.34:1 and 6.07:1 light) (the contrast gate's measures). The attachment
+ * rows and the tests-list rows paint the same hover fill on keyboard focus
+ * (their :focus-visible twins). The higher specificity wins whatever the
+ * order */
+.rp-pop-item:hover .rp-dim,
+.rp-global-row:hover .rp-dim,
+.rp-dt-row:hover .rp-dim,
+.rp-global-row:focus-visible .rp-dim,
+.rp-dt-row:focus-visible .rp-dim,
+.rp-pop-item.active .rp-dim,
+.rp-global-row.sel .rp-dim,
+.rp-dt-row.sel .rp-dim {
+  color: var(--color-text-secondary);
+}
 .rp-hidden-tag {
   color: var(--color-status-broken-text);
   font-size: var(--tor-text-xs);

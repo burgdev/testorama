@@ -24,6 +24,10 @@ const src = (p: string) => readFileSync(join(import.meta.dirname, '..', p), 'utf
 describe('R0-a — muted text steps to secondary on fills (S-C3 #2–#6, #8, #10)', () => {
   const STEPS_TO_SECONDARY: [string, RegExp][] = [
     ['src/components/report/compare/ParamVariantTable.vue', /\.pvt-c-dur\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
+    // fix-l21-muted-words-on-class-fills (L21 at a site the landed scanner cannot
+    // see: the target row's fill arrives through a :class binding): the variant
+    // labels step on the hover and on the target row, one rule, both named here
+    ['src/components/report/compare/ParamVariantTable.vue', /\.pvt-row:hover \.pvt-label\s*,\s*\.pvt-row\.target \.pvt-label\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
     ['src/components/report/compare/BaseTrigger.vue', /\.bt-label\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
     ['src/components/settings/LinkTypesEditor.vue', /\.badge\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
     ['src/components/settings/MetricsSettingsForm.vue', /\.mode-hint\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],

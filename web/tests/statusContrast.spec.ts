@@ -940,6 +940,46 @@ function toHex(c: Rgba): string {
   return `#${[c[0], c[1], c[2]].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`
 }
 
+/** a fill's literal, `color-mix(in oklab, var(<hue>) <pct>%, transparent)`:
+ *  the hue TOKEN and the percentage as a fraction. controlMix's parse
+ *  generalised to any slot (the hue is the literal's own token, never
+ *  text-primary's by assumption). null on ANY other shape: fail-closed, a
+ *  changed string fails the parse and the pair is skipped, never a NaN pass */
+function mixLiteral(raw: string): { hue: string; pct: number } | null {
+  const m = /color-mix\(in oklab,\s*var\((--[a-zA-Z0-9-]+)\)\s*([\d.]+)%,\s*transparent\)/.exec(raw)
+  return m ? { hue: m[1]!, pct: parseFloat(m[2]!) / 100 } : null
+}
+
+/** a fill slot's mix for a theme: the literal's hue resolved and its
+ *  percentage; null when the slot is not the ruled literal or the hue does
+ *  not resolve to a measurable colour */
+function fillMix(
+  theme: Theme,
+  slot: string,
+  resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
+): { hue: Rgba; pct: number } | null {
+  const mix = mixLiteral(resolveFn(slot, theme))
+  if (!mix) return null
+  const hue = parseCssColor(resolveFn(mix.hue, theme))
+  return hue ? { hue, pct: mix.pct } : null
+}
+
+/** a fill kind composited over an OPAQUE surface in sRGB (the I1 helpers'
+ *  blend: `color-mix(in oklab, C p%, transparent)` paints C at alpha p, so
+ *  the pixel is p*C + (1-p)*surface per channel); null when the mix or the
+ *  surface does not resolve */
+function compositeFill(
+  theme: Theme,
+  kind: FillKind,
+  base: Rgba,
+  resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
+): Rgba | null {
+  const mix = fillMix(theme, FILL_SLOT[kind], resolveFn)
+  if (!mix || base[3] !== 1) return null
+  const blend = (h: number, b: number) => h * mix.pct + b * (1 - mix.pct)
+  return [blend(mix.hue[0], base[0]), blend(mix.hue[1], base[1]), blend(mix.hue[2], base[2]), 1]
+}
+
 // ── THE LIVE WORDS (fix-live-label-contrast, P1 + P2) ─────────────────────
 //
 // THE RULING (the master's, 2026-12-08): every live WORD reads the accent
@@ -991,9 +1031,27 @@ interface LiveWordSite {
    *  REACHES the word is the first of them declaring a colour, else
    *  `rule`) */
   winners?: readonly string[]
-  /** the control fill the surface carries on this site (the active
-   *  row's hover fill), composited over the surface token */
-  fill?: 'control-hover'
+  /** the fill the surface carries on this site (the active row's hover
+   *  fill; fix-l21-muted-words-on-class-fills: the accent and nav-active
+   *  fills of the rows whose fill arrives through a :class binding),
+   *  composited over the surface token */
+  fill?: FillKind
+  /** fix-l21-muted-words-on-class-fills: the step-up rule's EVERY selector
+   *  in the rule's order (the hover parts, the keyboard-focus twins, then
+   *  the at-rest winner, the last of them): the source law reads each of
+   *  them by name */
+  parts?: readonly string[]
+}
+
+/** the measured fill kinds, each a `color-mix(in oklab, <hue> p%,
+ *  transparent)` literal bound to ONE token (FILL_SLOT): the control hover
+ *  (text-primary's mix), the accent subtle fill and the nav item's active
+ *  fill (teal's light, spring's dark) */
+type FillKind = 'control-hover' | 'accent-subtle' | 'nav-active'
+const FILL_SLOT: Record<FillKind, string> = {
+  'control-hover': '--color-control-bg-hover',
+  'accent-subtle': '--color-accent-bg-subtle',
+  'nav-active': '--color-nav-item-bg-active',
 }
 
 const LIVE_WORD_SITES: readonly LiveWordSite[] = [
@@ -1140,15 +1198,15 @@ function measureLiveWord(
     const ink = resolveFn(inkToken, theme)
     let surface = resolveFn(surfaceToken, theme)
     if (site.fill) {
-      // the row's hover fill over the panel's overlay (the I1 helpers'
-      // sRGB composite, unrounded)
+      // the row's fill over its surface (the I1 helpers' sRGB composite,
+      // unrounded), through the slot of the site's fill kind
       const base = parseCssColor(surface)
-      const fill = base ? compositeControlHover(theme, base) : null
-      if (!fill) return { label, ratio: null, note: `${surfaceToken} (${surface}): the control fill does not composite` }
+      const fill = base ? compositeFill(theme, site.fill, base, resolveFn) : null
+      if (!fill) return { label, ratio: null, note: `${surfaceToken} (${surface}): the ${site.fill} fill does not composite` }
       surface = toHex(fill)
       const inkRgba = parseCssColor(ink)
       const ratio = inkRgba ? contrast(inkRgba, fill) : null
-      const pair = `${inkToken} (${ink}) on the hover fill over ${surfaceToken} (${surface})`
+      const pair = `${inkToken} (${ink}) on the ${site.fill} fill over ${surfaceToken} (${surface})`
       return { label, ratio, note: ratio === null ? `${pair}: an unmeasurable shape` : pair }
     }
     const ratio = measurePair(ink, surface, resolveFn('--color-bg-canvas', theme))
@@ -1320,5 +1378,200 @@ describe('the active row\'s quiet words (fix-run-switcher-row-semantics, U1)', (
       expect(ruleDecl(css, site.winners![0]!, 'color'), `${site.winners![0]} names the secondary token`).toBe('var(--color-text-secondary)')
       expect(ruleDecl(css, site.rule, 'color'), `${site.rule} keeps the muted token`).toBe('var(--color-text-muted)')
     }
+  })
+})
+
+// fix-l21-muted-words-on-class-fills: the quiet words on fills that arrive
+// through a :class binding ({ on: … }, { active: … }, { sel: … }, { hi: … },
+// { target: … }): the muted-on-fill law (L21) at eleven words its landed
+// scanner cannot see. A sibling list through the same measurer: the rule that
+// REACHES each word on its filled row (the step-up), its ink on the fill
+// composited over the surface the row paints on, per theme; one site per word
+// AND placement (a word under one fill by several placements shares its rule).
+// The defect picker's linked mark is NOT here: the disabled grammar exempts it
+// (design 3 of the change), and no step reaches AA inside a row faded to 0.7.
+const CLASS_FILL_POPOVER = { surfaceRule: '.tor-pop', surfaceIn: 'src/components/ui/TorPopover.vue' } as const
+const CLASS_FILL_RAIL = { surfaceRule: '.csh-rail', surfaceIn: 'src/components/report/compare/CompareShell.vue' } as const
+/** a stepped-word site of this list: `step` is the step-up rule's every
+ *  selector in the rule's order; the LAST one is the at-rest winner, the
+ *  rule that reaches the word on its filled row at rest */
+function stepSite(site: Omit<LiveWordSite, 'winners' | 'parts'>, step: readonly string[]): LiveWordSite {
+  return { ...site, winners: [step[step.length - 1]!], parts: step }
+}
+const CLASS_FILL_HISTORY: readonly LiveWordSite[] = ([
+  ['the history rail\'s target-row base mark', '.cmv-basemark'],
+  ['the history rail\'s target-row "this attempt" mark', '.cmv-hist-current'],
+  ['the history rail\'s target-row duration', '.cmv-hist-meta'],
+  ['the history rail\'s target-row run-property chips', '.cmv-dimchip'],
+] as const).map(([word, rule]) =>
+  stepSite({ word, file: 'src/views/CompareModeView.vue', rule, ...CLASS_FILL_RAIL, fill: 'accent-subtle' }, [
+    `.cmv-hist-row:hover ${rule}`,
+    `.cmv-hist-row.target ${rule}`,
+  ]),
+)
+const CLASS_FILL_QUIET_WORDS: readonly LiveWordSite[] = [
+  stepSite(
+    { word: 'the chosen auto-create row\'s hint', file: 'src/components/analytics/MilestoneSourcesCard.vue', rule: '.auto-hint', surfaceRule: '.card', fill: 'accent-subtle' },
+    ['.auto-row:hover .auto-hint', '.auto-row.on .auto-hint'],
+  ),
+  // one rule for both placements (the popover's rows and the compact sheet's)
+  stepSite(
+    { word: 'the More browser\'s widget count on the active board\'s row (the popover)', file: 'src/components/dashboards/DashboardTabs.vue', rule: '.more-count', ...CLASS_FILL_POPOVER, fill: 'nav-active' },
+    ['.more-open:hover .more-count', '.more-row.active .more-count'],
+  ),
+  stepSite(
+    { word: 'the More browser\'s widget count on the active board\'s row (the compact sheet)', file: 'src/components/dashboards/DashboardTabs.vue', rule: '.more-count', surfaceRule: '.tor-sheet-frame', surfaceIn: 'src/components/ui/TorSheet.vue', fill: 'nav-active' },
+    ['.more-open:hover .more-count', '.more-row.active .more-count'],
+  ),
+  // the one pair under AA at the tip: 3.67:1 dark under the muted tier (no
+  // hover part: the cursor's row IS the hovered row)
+  stepSite(
+    { word: 'the milestone picker\'s option meta on the cursor\'s row', file: 'src/components/milestones/MilestoneCombobox.vue', rule: '.mst-opt-meta', ...CLASS_FILL_POPOVER, fill: 'control-hover' },
+    ['.mst-opt.hi .mst-opt-meta'],
+  ),
+  stepSite(
+    { word: 'the expanded defect\'s fact line', file: 'src/components/report/ResultDefectsTab.vue', rule: '.rdt-line2', surfaceRule: '.rp-right', surfaceIn: 'src/views/TestRunReportView.vue', fill: 'accent-subtle' },
+    ['.rdt-row:hover .rdt-line2', '.rdt-row:focus-visible .rdt-line2', '.rdt-row.sel .rdt-line2'],
+  ),
+  stepSite(
+    { word: 'the matrix rail\'s target-row labels', file: 'src/components/report/compare/ParamVariantTable.vue', rule: '.pvt-label', ...CLASS_FILL_RAIL, fill: 'accent-subtle' },
+    ['.pvt-row:hover .pvt-label', '.pvt-row.target .pvt-label'],
+  ),
+  stepSite(
+    { word: 'the base menu\'s target-row labels', file: 'src/components/report/compare/ParamVariantTable.vue', rule: '.pvt-label', ...CLASS_FILL_POPOVER, fill: 'accent-subtle' },
+    ['.pvt-row:hover .pvt-label', '.pvt-row.target .pvt-label'],
+  ),
+  stepSite(
+    { word: 'the base menu\'s chosen-row meta', file: 'src/views/CompareModeView.vue', rule: '.cmv-baseopt-meta', ...CLASS_FILL_POPOVER, fill: 'accent-subtle' },
+    ['.cmv-baseopt:hover .cmv-baseopt-meta', '.cmv-baseopt.on .cmv-baseopt-meta'],
+  ),
+  ...CLASS_FILL_HISTORY,
+  stepSite(
+    { word: 'the Tags and messages menus\' count on the active item', file: 'src/views/TestRunReportView.vue', rule: '.rp-dim', ...CLASS_FILL_POPOVER, fill: 'accent-subtle' },
+    ['.rp-pop-item:hover .rp-dim', '.rp-pop-item.active .rp-dim'],
+  ),
+  stepSite(
+    { word: 'the Attachments tab\'s size on the selected row', file: 'src/views/TestRunReportView.vue', rule: '.rp-dim', surfaceRule: '.rp-left', fill: 'accent-subtle' },
+    ['.rp-global-row:hover .rp-dim', '.rp-global-row:focus-visible .rp-dim', '.rp-global-row.sel .rp-dim'],
+  ),
+  stepSite(
+    { word: 'the Defects tab\'s tests list time on the open test\'s row', file: 'src/views/TestRunReportView.vue', rule: '.rp-dim', surfaceRule: '.rp-right', fill: 'accent-subtle' },
+    ['.rp-dt-row:hover .rp-dim', '.rp-dt-row:focus-visible .rp-dim', '.rp-dt-row.sel .rp-dim'],
+  ),
+]
+
+/** the keyboard-focus twins (the master's ruling of 2026-12-09): three of
+ *  the hover fills paint on keyboard focus by the same rule (the row's
+ *  `:hover, :focus-visible` fill rule), so their step-up carries that second
+ *  part too: the word steps where the fill is */
+const CLASS_FILL_FOCUS_TWINS: readonly (readonly [string, string])[] = [
+  ['src/components/report/ResultDefectsTab.vue', '.rdt-row:focus-visible .rdt-line2'],
+  ['src/views/TestRunReportView.vue', '.rp-global-row:focus-visible .rp-dim'],
+  ['src/views/TestRunReportView.vue', '.rp-dt-row:focus-visible .rp-dim'],
+]
+
+/** the walk over the class-fill words x both themes (liveWordReport's shape,
+ *  over this list) */
+function classFillWordReport(resolveFn: (name: string, theme: Theme) => string = resolveWithTokens): LiveWordReport {
+  const measured: string[] = []
+  const below: string[] = []
+  const skipped: string[] = []
+  for (const theme of ['light', 'dark'] as const) {
+    for (const site of CLASS_FILL_QUIET_WORDS) {
+      const p = measureLiveWord(site, theme, resolveFn)
+      if (p.ratio === null) {
+        skipped.push(`${p.label}: ${p.note}`)
+        continue
+      }
+      const line = `${p.label}: ${p.ratio.toFixed(2)}:1 (${p.note})`
+      measured.push(line)
+      if (p.ratio < AA_TEXT) below.push(line)
+    }
+  }
+  return { measured, below, skipped }
+}
+
+describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fills): each stepped word measures at least 4.5:1 on its fill in both themes, and the source law holds', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const site of CLASS_FILL_QUIET_WORDS) {
+      it(`C1: ${theme}: ${site.word} on its fill over ${site.surfaceRule}'s surface >= 4.5:1 (measured on the rules' own tokens)`, () => {
+        const p = measureLiveWord(site, theme)
+        expect(p.ratio, `${p.label}: ${p.note}`).not.toBeNull()
+        expect(p.ratio!, `${p.label}: ${p.note} measures ${p.ratio!.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT)
+      })
+    }
+  }
+
+  it('C1 (the walk): every pair is MEASURED, none skipped, none under 4.5:1 (the count: the sites by two themes)', () => {
+    const r = classFillWordReport()
+    expect(
+      r.below,
+      [...r.below, ...r.skipped, ...r.measured.filter((l) => !r.below.includes(l))].join('\n'),
+    ).toEqual([])
+    expect(r.skipped, r.skipped.join('\n')).toEqual([])
+    expect(r.measured).toHaveLength(CLASS_FILL_QUIET_WORDS.length * 2)
+  })
+
+  it('C2 (the one pair under AA at the tip): the milestone picker\'s meta reads dark about 4.56 and light about 6.37 on the cursor\'s hover fill over the overlay (the muted tier read 3.67:1 dark)', () => {
+    const site = CLASS_FILL_QUIET_WORDS.find((x) => x.file.endsWith('MilestoneCombobox.vue'))!
+    const dark = measureLiveWord(site, 'dark')
+    const light = measureLiveWord(site, 'light')
+    expect(dark.ratio, dark.note).not.toBeNull()
+    expect(light.ratio, light.note).not.toBeNull()
+    expect(dark.ratio!, dark.note).toBeCloseTo(4.56, 1)
+    expect(light.ratio!, light.note).toBeCloseTo(6.37, 1)
+  })
+
+  it('C3 (source law): each step-up selector names --color-text-secondary and never a literal (the at-rest part, the hover part, the keyboard-focus twin); each plain rule keeps --color-text-muted', () => {
+    for (const site of CLASS_FILL_QUIET_WORDS) {
+      const css = styleOf(site.file)
+      for (const sel of site.parts ?? site.winners!) {
+        expect(ruleDecl(css, sel, 'color'), `${site.file}: ${sel} names the secondary token`).toBe('var(--color-text-secondary)')
+      }
+      expect(ruleDecl(css, site.rule, 'color'), `${site.file}: ${site.rule} keeps the muted token`).toBe('var(--color-text-muted)')
+    }
+  })
+
+  it('C3 (the keyboard-focus twins): the three rows that paint their hover fill on keyboard focus step their word there too', () => {
+    for (const [file, sel] of CLASS_FILL_FOCUS_TWINS) {
+      expect(ruleDecl(styleOf(file), sel, 'color'), `${file}: ${sel} names the secondary token`).toBe('var(--color-text-secondary)')
+    }
+  })
+
+  it('C4 (the compositors): the accent fill is teal-600 at 10 percent light and spring-500 at 12 dark; the nav-active fill teal-500 at 16 light and spring-500 at 14 dark; each hue resolves to its hex', () => {
+    expect(mixLiteral(resolveWithTokens('--color-accent-bg-subtle', 'light'))).toEqual({ hue: '--tor-teal-600', pct: 0.1 })
+    expect(mixLiteral(resolveWithTokens('--color-accent-bg-subtle', 'dark'))).toEqual({ hue: '--tor-spring-500', pct: 0.12 })
+    expect(mixLiteral(resolveWithTokens('--color-nav-item-bg-active', 'light'))).toEqual({ hue: '--tor-teal-500', pct: 0.16 })
+    expect(mixLiteral(resolveWithTokens('--color-nav-item-bg-active', 'dark'))).toEqual({ hue: '--tor-spring-500', pct: 0.14 })
+    expect(resolveWithTokens('--tor-teal-600', 'light')).toBe('#046c73')
+    expect(resolveWithTokens('--tor-spring-500', 'dark')).toBe('#27ca85')
+    expect(resolveWithTokens('--tor-teal-500', 'light')).toBe('#0a7f86')
+  })
+
+  it('C4 (fail-closed): a changed fill literal fails the parse (never a NaN pass): the pair is skipped, counted, and the walk reds', () => {
+    // the parse itself refuses every other shape
+    for (const raw of [
+      'color-mix(in oklab, var(--tor-teal-600) ten%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 10 %, transparent)',
+      'color-mix(in oklab, #046c73 10%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 10%, var(--color-bg-canvas))',
+      'oklab(0.5 0.1 200 / 0.1)',
+      '#046c73',
+    ]) {
+      expect(mixLiteral(raw), raw).toBeNull()
+    }
+    // and the measurer skips the pair instead of passing it: a resolver that
+    // drifts the accent slot's percentage string
+    const drifted = (name: string, theme: Theme): string =>
+      name === '--color-accent-bg-subtle' ? 'color-mix(in oklab, var(--tor-teal-600) ten%, transparent)' : resolveWithTokens(name, theme)
+    const site = CLASS_FILL_QUIET_WORDS.find((x) => x.rule === '.auto-hint')!
+    for (const theme of ['light', 'dark'] as const) {
+      const p = measureLiveWord(site, theme, drifted)
+      expect(p.ratio, `${theme}: ${p.note}`).toBeNull()
+      expect(p.note).toContain('does not composite')
+    }
+    const r = classFillWordReport(drifted)
+    expect(r.skipped.length, 'every accent-fill pair is skipped, counted').toBeGreaterThan(0)
+    expect(r.measured).toHaveLength(CLASS_FILL_QUIET_WORDS.length * 2 - r.skipped.length)
   })
 })

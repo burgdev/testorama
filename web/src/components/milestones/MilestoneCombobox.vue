@@ -489,6 +489,16 @@ const label = computed(() =>
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
+/* fix-l21-muted-words-on-class-fills: the cursor's option meta reads the
+ * SECONDARY text tier: the muted-on-fill law (L21) applied at a site its
+ * landed scanner cannot see (the cursor's row is bound in :class, beyond the
+ * template arm). On the hover fill over the panel's overlay the muted tier
+ * reads 3.67:1 in the dark theme and 4.74:1 in the light; the secondary tier
+ * reads 4.56:1 dark and 6.37:1 light (the contrast gate's measures). The
+ * higher specificity wins whatever the order */
+.mst-opt.hi .mst-opt-meta {
+  color: var(--color-text-secondary);
+}
 .mst-note {
   margin: 0;
   padding: 4px 2px;

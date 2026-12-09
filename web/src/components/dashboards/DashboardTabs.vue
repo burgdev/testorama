@@ -1974,6 +1974,22 @@ a[role='tab'][aria-selected='true']::after {
   font-size: var(--tor-text-xs);
   flex: none;
 }
+/* fix-l21-muted-words-on-class-fills: the active board's quiet word (its
+ * widget count) in the More browser reads the SECONDARY text tier on the
+ * row's fill, at rest and on hover: the muted-on-fill law (L21) applied at a
+ * site its landed scanner cannot see (the row's fill arrives through a :class
+ * binding). ONE rule for the popover's and the compact sheet's rows (the
+ * placements share the classes). On the nav-active fill the muted tier reads
+ * 4.86:1 dark and 4.88:1 light over the popover's overlay, 5.98:1 dark and
+ * 4.67:1 light over the sheet's primary surface; the secondary tier reads
+ * 6.04:1 / 6.56:1 and 7.43:1 / 6.27:1. On the hovered row's fill over the
+ * overlay the muted tier reads 3.67:1 dark and 4.74:1 light, the secondary
+ * 4.56:1 dark and 6.37:1 light (the contrast gate's measures). The higher
+ * specificity wins whatever the order */
+.more-open:hover .more-count,
+.more-row.active .more-count {
+  color: var(--color-text-secondary);
+}
 .more-pin {
   display: inline-flex;
   align-items: center;

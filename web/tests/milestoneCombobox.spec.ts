@@ -18,6 +18,8 @@
  *              shows the server's guidance
  *   degraded   a 404 (routes not mounted) states that plainly
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount as mountRaw } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -334,5 +336,46 @@ describe('MilestoneCombobox', () => {
     await flushPromises()
     expect(ev.defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(popEl('[data-testid="milestone-search"]'))
+  })
+})
+
+// ── fix-l21-muted-words-on-class-fills: the muted-on-fill law (design-system's
+// L21) at a site its landed scanner cannot see (the row's fill arrives through a
+// :class binding, beyond its template arm). THE SOURCE LAW, the contrast gate's
+// `ruleDecl` reading of the file's own style: the step-up names the secondary
+// token, the plain rule keeps the muted one ───────────────────────────────────
+
+/** the file's style text: every <style> block, comments blanked (a token
+ *  quoted in a comment is never read as a declaration) */
+function styleText(rel: string): string {
+  return [...readFileSync(join(import.meta.dirname, '..', rel), 'utf8').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+}
+
+/** the LAST `color` of the rule `selector { … }`: the selector stands alone
+ *  or on its own line of a comma group (the first and the last line too); a
+ *  later rule of the same selector wins, as in the cascade; null when no rule
+ *  of that selector declares the property */
+function ruleColor(style: string, selector: string): string | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
+  let value: string | null = null
+  for (const rule of style.matchAll(ruleRe)) {
+    for (const d of rule[3]!.matchAll(/(?:^|[;\n])\s*color\s*:\s*([^;\n]+)/g)) value = d[1]!.trim()
+  }
+  return value
+}
+
+describe('the cursor\'s option steps its meta to the secondary tier (fix-l21-muted-words-on-class-fills, the muted-on-fill law L21)', () => {
+  const FILE = 'src/components/milestones/MilestoneCombobox.vue'
+  it('the step-up rule .mst-opt.hi .mst-opt-meta names --color-text-secondary; the plain .mst-opt-meta keeps --color-text-muted (no hover part: the cursor\'s row IS the hover)', () => {
+    const css = styleText(FILE)
+    expect(ruleColor(css, '.mst-opt.hi .mst-opt-meta'), 'the cursor\'s row').toBe('var(--color-text-secondary)')
+    expect(ruleColor(css, '.mst-opt-meta'), 'a plain option keeps the muted token').toBe('var(--color-text-muted)')
+  })
+  it('the step-up stands alone as one rule of one selector (the scanner\'s step-up shape)', () => {
+    const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(raw).toMatch(/^\.mst-opt\.hi \.mst-opt-meta \{/m)
   })
 })

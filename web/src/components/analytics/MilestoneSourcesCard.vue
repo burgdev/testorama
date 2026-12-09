@@ -1034,6 +1034,20 @@ tr.disabled {
   color: var(--color-text-muted);
   max-width: 72ch;
 }
+/* fix-l21-muted-words-on-class-fills: the chosen row's quiet word (the
+ * hint) reads the SECONDARY text tier on the row's fill, at rest and on
+ * hover: the muted-on-fill law (L21) applied at a site its landed scanner
+ * cannot see (the row's fill arrives through a :class binding, beyond its
+ * template arm). On the accent fill over the card's primary surface the
+ * muted tier reads 6.24:1 in the dark theme and 4.98:1 in the light; the
+ * secondary tier reads 7.75:1 dark and 6.69:1 light. On the hovered row's
+ * fill over the same surface the muted tier reads 4.52:1 in both themes, the
+ * secondary 5.62:1 dark and 6.07:1 light (the contrast gate's measures). The
+ * higher specificity wins whatever the order */
+.auto-row:hover .auto-hint,
+.auto-row.on .auto-hint {
+  color: var(--color-text-secondary);
+}
 .pin-auto {
   margin-left: var(--tor-space-2);
   vertical-align: middle;

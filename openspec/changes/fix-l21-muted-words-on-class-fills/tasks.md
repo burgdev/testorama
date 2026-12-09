@@ -14,18 +14,18 @@ with its shape, never listed, never waived, never fixed beside).
 
 ## 0. The baseline
 
-- [ ] 0.1 The tree: the eight files read as design 0 and design 1 name
+- [x] 0.1 The tree: the eight files read as design 0 and design 1 name
   them (each fill rule, each plain rule, each placement); the scanner
   change's probe, copied uncommitted and excluded through
   `.git/info/exclude`, reads 12 widened hits and 9 step-up-exempt (the
   hand-off records the two numbers; the probe is never committed).
-- [ ] 0.2 The landed L21 reads 0 at HEAD (the ratchet's two L21 tests
+- [x] 0.2 The landed L21 reads 0 at HEAD (the ratchet's two L21 tests
   green): the baseline.
-- [ ] 0.3 THE BEFORE PAIR (design 9), read once before the first edit:
+- [x] 0.3 THE BEFORE PAIR (design 9), read once before the first edit:
   number 4's computed colour on the page in the dark theme (the muted
   `rgb(162, 175, 174)`, 3.67:1 on the cursor row's fill), the evidence
   pair's "before".
-- [ ] 0.4 THE PRE-READ of the scanner change's day: the same probe run
+- [x] 0.4 THE PRE-READ of the scanner change's day: the same probe run
   again after the last edit (4.9) SHALL read 0 widened hits and 20
   step-up-exempt (the hand-fixes' nine and this change's eleven;
   number 3 exempt by its selector, counted in neither). A residue is
@@ -33,65 +33,65 @@ with its shape, never listed, never waived, never fixed beside).
 
 ## 1. The step-ups (design 2's shape; one rule per fill per file)
 
-- [ ] 1.1 Z1 `web/src/components/analytics/MilestoneSourcesCard.vue`:
+- [x] 1.1 Z1 `web/src/components/analytics/MilestoneSourcesCard.vue`:
   after `.auto-hint`, the rule `.auto-row.on .auto-hint` reading
   `color: var(--color-text-secondary)`, with its comment.
-- [ ] 1.2 Z2 `web/src/components/dashboards/DashboardTabs.vue`: after
+- [x] 1.2 Z2 `web/src/components/dashboards/DashboardTabs.vue`: after
   `.more-count`, the rule `.more-row.active .more-count` likewise (one
   rule for the popover's and the sheet's rows).
-- [ ] 1.3 Z3 `web/src/components/defects/ResultDefectLinks.vue`: the
+- [x] 1.3 Z3 `web/src/components/defects/ResultDefectLinks.vue`: the
   `.rdl-linked` rule respelled `.rdl-cand[aria-disabled='true']
   .rdl-linked` (design 3), its declaration unchanged (the muted
   token), its comment naming the exemption; no step-up.
-- [ ] 1.4 Z4 `web/src/components/milestones/MilestoneCombobox.vue`:
+- [x] 1.4 Z4 `web/src/components/milestones/MilestoneCombobox.vue`:
   after `.mst-opt-meta`, the rule `.mst-opt.hi .mst-opt-meta`
   likewise.
-- [ ] 1.5 Z5 `web/src/components/report/ResultDefectsTab.vue`: after
+- [x] 1.5 Z5 `web/src/components/report/ResultDefectsTab.vue`: after
   the `.rdt-fact` step rule, the rule `.rdt-row.sel .rdt-line2`
   likewise (design 3: the container steps with its words).
-- [ ] 1.6 Z6 `web/src/components/report/compare/ParamVariantTable.vue`:
+- [x] 1.6 Z6 `web/src/components/report/compare/ParamVariantTable.vue`:
   after `.pvt-label`, the rule `.pvt-row.target .pvt-label` likewise.
-- [ ] 1.7 Z7 `web/src/views/CompareModeView.vue`: after
+- [x] 1.7 Z7 `web/src/views/CompareModeView.vue`: after
   `.cmv-baseopt-meta`, the rule `.cmv-baseopt.on .cmv-baseopt-meta`;
   after `.cmv-dimchip.label`, ONE rule of four lines, each selector
   leading its own: `.cmv-hist-row.target .cmv-basemark`,
   `.cmv-hist-row.target .cmv-hist-current`, `.cmv-hist-row.target
   .cmv-hist-meta`, `.cmv-hist-row.target .cmv-dimchip`.
-- [ ] 1.8 Z8 `web/src/views/TestRunReportView.vue`: after `.rp-dim`,
+- [x] 1.8 Z8 `web/src/views/TestRunReportView.vue`: after `.rp-dim`,
   ONE rule of three lines, each selector leading its own:
   `.rp-pop-item.active .rp-dim`, `.rp-global-row.sel .rp-dim`,
   `.rp-dt-row.sel .rp-dim` (as `.rp-defect-row.sel .rp-dim` stands).
-- [ ] 1.9 Nothing else: every plain rule keeps `--color-text-muted`;
+- [x] 1.9 Nothing else: every plain rule keeps `--color-text-muted`;
   no template, script, markup or copy edit; no token, literal,
-  `inherit`, pseudo-class or attribute in a step-up (number 3's
-  attribute is the exemption's own spelling); every comment names
+  `inherit`, pseudo-class or attribute in a step-up's AT-REST part (number 3's
+  attribute is the exemption's own spelling; section 6's hover parts carry `:hover` alone); every comment names
   `--color-*` tokens only (the token lint). Q1's hover parts are TAKEN (the master's ruling; section 6.1).
 
 ## 2. The pins (design 5)
 
-- [ ] 2.1 Z1, in `web/tests/milestoneSources.spec.ts`: the source law
+- [x] 2.1 Z1, in `web/tests/milestoneSources.spec.ts`: the source law
   (the step-up names the secondary token; `.auto-hint` keeps muted).
-- [ ] 2.2 Z2, in `web/tests/dashboardTabs.spec.ts`: likewise for
+- [x] 2.2 Z2, in `web/tests/dashboardTabs.spec.ts`: likewise for
   `.more-row.active .more-count` and `.more-count`.
-- [ ] 2.3 Z3, in `web/tests/defectsCustomPatterns.spec.ts` (its
+- [x] 2.3 Z3, in `web/tests/defectsCustomPatterns.spec.ts` (its
   ResultDefectLinks block): the respelled rule names the muted token;
   no rule of the selector `.rdl-linked` alone remains; the row's
   `aria-disabled` binding and the mark's `v-if` name the one
   expression (`linkedIds.has(d.id)`), pinned by a mount: the mark
   exists exactly on the rows that carry `aria-disabled="true"`.
-- [ ] 2.4 Z4, in `web/tests/milestoneCombobox.spec.ts`: likewise for
-  `inherit`, pseudo-class or attribute in a step-up's AT-REST part (number 3's
-  attribute is the exemption's own spelling; section 6's hover parts carry `:hover` alone); every comment names
+- [x] 2.4 Z4, in `web/tests/milestoneCombobox.spec.ts`: likewise for
+  `.mst-opt.hi .mst-opt-meta` and `.mst-opt-meta`.
+- [x] 2.5 Z5, in `web/tests/reportDefectsUx.spec.ts`: likewise for
   `.rdt-row.sel .rdt-line2`, `.rdt-line2`, and `.rdt-row.sel
   .rdt-fact` (still secondary).
-- [ ] 2.6 Z6, in `web/tests/auditFixCluster2.spec.ts`: one row in
+- [x] 2.6 Z6, in `web/tests/auditFixCluster2.spec.ts`: one row in
   R0-a's `STEPS_TO_SECONDARY` (`.pvt-row.target .pvt-label` reads
   secondary); the standing rows unmoved.
-- [ ] 2.7 Z7, in `web/tests/compareAnatomy.spec.ts`: the five
+- [x] 2.7 Z7, in `web/tests/compareAnatomy.spec.ts`: the five
   selectors each name secondary; the five plain rules keep muted.
-- [ ] 2.8 Z8, in `web/tests/testRunReport.spec.ts`: the three selectors
+- [x] 2.8 Z8, in `web/tests/testRunReport.spec.ts`: the three selectors
   each name secondary; `.rp-dim` keeps muted.
-- [ ] 2.9 Z9, in `web/tests/statusContrast.spec.ts`: the site type's
+- [x] 2.9 Z9, in `web/tests/statusContrast.spec.ts`: the site type's
   two fill kinds (`accent-subtle`, `nav-active`) with their compositors
   (`controlMix` generalised to the slot: the `color-mix` literal's hue
   and percentage, fail-closed on a changed string); the compositors'
@@ -105,12 +105,12 @@ with its shape, never listed, never waived, never fixed beside).
 
 ## 3. The mutants, logged (A9: the reviewer re-runs them on the shared caches)
 
-- [ ] 3.1 Design 5's source mutants per site (the step-up dropped; a
+- [x] 3.1 Design 5's source mutants per site (the step-up dropped; a
   literal for the token; the plain rule stepped wholesale; number 3's
   selector respelled back; number 5's `.rdt-fact` part dropped), each
   restored (its pin red), restored back (green); the tails in the
   handoff, one line per mutant.
-- [ ] 3.2 The measured mutants: number 4's step-up dropped reds BY
+- [x] 3.2 The measured mutants: number 4's step-up dropped reds BY
   MEASUREMENT (dark 3.67); one accent site's step-up dropped (number
   9's, say) reds by the SOURCE LAW alone while its number reads the
   muted tier green (4.67 and up): recorded as design 0 says, never
@@ -120,35 +120,35 @@ with its shape, never listed, never waived, never fixed beside).
 
 ## 4. The gates
 
-- [ ] 4.1 The unit slice by file, by hand, each green WHOLE:
+- [x] 4.1 The unit slice by file, by hand, each green WHOLE:
   `tests/milestoneSources.spec.ts`, `tests/dashboardTabs.spec.ts`,
   `tests/defectsCustomPatterns.spec.ts`,
   `tests/milestoneCombobox.spec.ts`, `tests/reportDefectsUx.spec.ts`,
   `tests/auditFixCluster2.spec.ts`, `tests/compareAnatomy.spec.ts`,
   `tests/testRunReport.spec.ts`, `tests/statusContrast.spec.ts`.
 - [ ] 4.2 `dev check` green.
-  colour on the chosen row); opus for the surface audit. Number 8's
-  at-rest state is not renderable (its line in the report says so and cites design 3); its hover cell renders (the base row under the pointer).
-- [ ] 4.4 `bash scripts/check-vocabulary.sh` green over the tree, the
+- [x] 4.3 `openspec validate fix-l21-muted-words-on-class-fills
+  --strict` green.
+- [x] 4.4 `bash scripts/check-vocabulary.sh` green over the tree, the
   change's own files included.
-- [ ] 4.5 `./devtool typos` green.
-- [ ] 4.6 THE WEB GATES AT EVERY LANDING: `bash scripts/token-lint.sh`
+- [x] 4.5 `./devtool typos` green.
+- [x] 4.6 THE WEB GATES AT EVERY LANDING: `bash scripts/token-lint.sh`
   and the LAW specs by file (`glyphLaw.spec.ts`,
   `designSystemLaw.spec.ts` with L21's and L22's lists EMPTY,
   `reportTypeFloor.spec.ts`) named in the handoff for the master's
   committed-tree check. WEB SURFACES: the eight components' filled
   states (design 9), the popover and the sheet, the rail and the base
   menu, the report's three lists and two menus.
-- [ ] 4.7 No journey re-pins: no name, badge or copy moves (grep
+- [x] 4.7 No journey re-pins: no name, badge or copy moves (grep
   `web/tests/journey/` for the twelve words' grammar reads nothing of
   theirs); the journey battery runs at the landing as everywhere.
-- [ ] 4.8 `dev lint`, once, at the end.
-- [ ] 4.9 The probe's pre-read after the last edit (0.4): 0 widened
+- [x] 4.8 `dev lint`, once, at the end.
+- [x] 4.9 The probe's pre-read after the last edit (0.4): 0 widened
   hits, 20 step-up-exempt; the two numbers in the handoff.
 
 ## 5. The UI verification (rule 8; design 9)
 
-- [ ] 5.1 The evidence, both themes: each renderable site's filled
+- [x] 5.1 The evidence, both themes: each renderable site's filled
   state beside its plain state, the word's computed colour read (the
   secondary `rgb` per theme on the filled row, the muted one on the
   plain row), at 1440 and, where the placement differs, at 390; the
@@ -156,20 +156,20 @@ with its shape, never listed, never waived, never fixed beside).
   localStorage cleared.
 - [ ] 5.2 The tiers: glm-5.3-flash for the did-it-render cells; sonnet
   for the states (number 7's TorMetaLine host among them: its computed
-  colour on the chosen row); opus for the surface audit. Number 8 is
-  not renderable: its line in the report says so and cites design 3.
-- [ ] 5.3 The before and after of number 4 in the dark theme, one pair
+  colour on the chosen row); opus for the surface audit. Number 8's
+  at-rest state is not renderable (its line in the report says so and cites design 3); its hover cell renders (the base row under the pointer).
+- [x] 5.3 The before and after of number 4 in the dark theme, one pair
   (the one site that fails AA at the tip).
-- [ ] 5.4 The visual tier is the landing's (no just recipe that
+- [x] 5.4 The visual tier is the landing's (no just recipe that
   installs runs in the lane): the handoff names the surfaces whose
   baselines a filled row may redden (the report, the dashboards, the
   compare page), and any refresh is by pathspec at the landing.
-- [ ] 5.5 Every server the lane started is stopped by its recorded pid,
+- [x] 5.5 Every server the lane started is stopped by its recorded pid,
   its `/proc/<pid>/cwd` and exe read first; none left for the sweep.
 
 ## 6. Q1: the hover parts (the master's ruling; design 4)
 
-- [ ] 6.1 TAKEN (THE MASTER's RULING of 2026-12-09, on the review's
+- [x] 6.1 TAKEN (THE MASTER's RULING of 2026-12-09, on the review's
   recommendation: both landed pickers step their hover parts; the dark
   hover pairs fail AA). ONE fold: each rule of 1.1, 1.2, 1.5, 1.6,
   1.7 and 1.8 gains its `:hover` part (design 4's list) on its own

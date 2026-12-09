@@ -555,6 +555,22 @@ function onRowClick(v: MatrixVariant, e: Event) {
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
+/* fix-l21-muted-words-on-class-fills: the target row's quiet words (the
+ * variant labels) read the SECONDARY text tier on the row's fill, at rest and
+ * on hover: the muted-on-fill law (L21) applied at a site its landed scanner
+ * cannot see (the row's fill arrives through a :class binding). ONE rule for
+ * the grouped and the flat rows, the matrix rail and the base menu alike.
+ * On the accent fill the muted tier reads 5.60:1 dark and 5.20:1 light over
+ * the rail's raised surface, 5.07:1 dark and 5.22:1 light over the base
+ * menu's overlay; the secondary tier reads 6.96:1 / 6.98:1 and 6.29:1 /
+ * 7.02:1. On the hovered row's fill (the control family) over the rail the
+ * muted tier reads 4.05:1 dark and 4.72:1 light, the secondary 5.03:1 dark
+ * and 6.34:1 light (the contrast gate's measures). The higher specificity
+ * wins whatever the order */
+.pvt-row:hover .pvt-label,
+.pvt-row.target .pvt-label {
+  color: var(--color-text-secondary);
+}
 .sr-only {
   position: absolute;
   width: 1px;

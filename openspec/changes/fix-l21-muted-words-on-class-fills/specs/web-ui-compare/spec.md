@@ -77,9 +77,9 @@ step is the law's licence, as the grouping picker's picked row was).
   list (the rule that reaches each word on its filled row, its ink on
   the accent fill composited over the row's surface, per theme)
 - **THEN** each measures at least 4.5:1 in both themes and none is
-  skipped; the source law finds each of the six step-up selectors (the
-  hover parts included)
-  naming `--color-text-secondary` and never a literal, and each plain
+  skipped; the source law finds each of the twelve step-up selector
+  parts (the six at-rest and their six hover parts) naming
+  `--color-text-secondary` and never a literal, and each plain
   rule still naming the muted token; with a step-up dropped its
   source-law pin fails while its number reads the muted tier at 5.07:1
   and up (on the accent fills the source law is the gate, not the

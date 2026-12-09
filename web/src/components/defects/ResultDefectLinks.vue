@@ -859,7 +859,18 @@ async function detach(link: ResultDefectLink) {
 .rdl-cand-btn {
   flex: none;
 }
-.rdl-linked {
+/* fix-l21-muted-words-on-class-fills: the linked mark keeps the MUTED tier:
+ * it renders exactly on the options that are aria-disabled='true' (the
+ * defects already linked: the row's attribute and the mark's condition name
+ * the one expression), an inactive component's text outside the contrast
+ * requirement (WCAG 1.4.3's exception), the muted-on-fill law's own disabled
+ * grammar (L21, as CustomRuleControls.vue spells .na:disabled). The selector
+ * spells that row, so the fill that reaches it (the keyboard's cursor walks
+ * the disabled rows too) reads as the disabled grammar's and never as a
+ * muted word on an enabled row. No step-up: at the row's 0.7 opacity no tier
+ * reaches 4.5:1 (2.61:1 muted and 3.09:1 secondary in the dark theme, 2.73:1
+ * and 3.28:1 in the light) */
+.rdl-cand[aria-disabled='true'] .rdl-linked {
   flex: none;
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);

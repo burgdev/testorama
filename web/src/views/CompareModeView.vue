@@ -2060,6 +2060,22 @@ const baseMeta = computed(() => {
   gap: 6px;
   color: var(--color-text-muted);
 }
+/* fix-l21-muted-words-on-class-fills: the base menu's chosen row reads its
+ * meta (the quiet words) in the SECONDARY text tier, at rest and on hover:
+ * the muted-on-fill law (L21) applied at a site its landed scanner cannot see
+ * (the row's fill arrives through a :class binding). The history rows' meta
+ * is a TorMetaLine host: this selector reaches the host's root at a higher
+ * specificity than the view's plain rule AND the primitive's own secondary
+ * one. On the accent fill over the panel's overlay the muted tier reads
+ * 5.07:1 in the dark theme and 5.22:1 in the light; the secondary tier reads
+ * 6.29:1 dark and 7.02:1 light. On the hovered row's fill over the overlay
+ * the muted tier reads 3.67:1 dark and 4.74:1 light, the secondary 4.56:1
+ * dark and 6.37:1 light (the contrast gate's measures). The higher
+ * specificity wins whatever the order */
+.cmv-baseopt:hover .cmv-baseopt-meta,
+.cmv-baseopt.on .cmv-baseopt-meta {
+  color: var(--color-text-secondary);
+}
 .cmv-baseopt-table {
   max-height: 360px;
   overflow-y: auto;
@@ -2226,6 +2242,31 @@ const baseMeta = computed(() => {
   white-space: nowrap;
 }
 .cmv-dimchip.label {
+  color: var(--color-text-secondary);
+}
+/* fix-l21-muted-words-on-class-fills: the history rail's target row reads
+ * its four quiet words (the base mark, the "this attempt" mark, the meta
+ * line's duration and the run-property chips) in the SECONDARY text tier, at
+ * rest and on hover: the muted-on-fill law (L21) applied at a site its landed
+ * scanner cannot see (the row's fill arrives through a :class binding). ONE
+ * rule, each selector on its own line. The base mark never renders on a
+ * target row (the target is never the base), so its at-rest part moves no
+ * pixel: it is the scanner's shape; its hover part steps the base row's mark
+ * where the pointer rests (the hover parts are ruled in with the at-rest
+ * ones). On the accent fill over the rail's raised surface
+ * the muted tier reads 5.60:1 in the dark theme and 5.20:1 in the light; the
+ * secondary tier reads 6.96:1 dark and 6.98:1 light. On the hovered row's
+ * fill over the rail the muted tier reads 4.05:1 dark and 4.72:1 light, the
+ * secondary 5.03:1 dark and 6.34:1 light (the contrast gate's measures). The
+ * higher specificity wins whatever the order */
+.cmv-hist-row:hover .cmv-basemark,
+.cmv-hist-row:hover .cmv-hist-current,
+.cmv-hist-row:hover .cmv-hist-meta,
+.cmv-hist-row:hover .cmv-dimchip,
+.cmv-hist-row.target .cmv-basemark,
+.cmv-hist-row.target .cmv-hist-current,
+.cmv-hist-row.target .cmv-hist-meta,
+.cmv-hist-row.target .cmv-dimchip {
   color: var(--color-text-secondary);
 }
 /* the defect rail */
