@@ -20647,3 +20647,48 @@ extras; O1 the list's border box; O2 the 390 cells on the deferred 26 px
 overrun). RUNNING (two): that lane (sonnet); the run switcher spec's fold
 lane (GLM). IN FLIGHT (two: one in implementation, one in spec at its
 folds).
+
+## The run switcher spec's folds landed at 4e3f7395; the spec passes the gate; its implementation opened at sonnet (03:27 by the clock, 2026-12-09)
+
+THE FOLD ROUND (GLM-5.4; `b1f966b0`): the five folds by the record's exact
+text; FIVE files (the change's design, tasks and web-ui-reports delta;
+`web/styleguide/TorPopover.md`'s shiftIntoView row; `TorPopover.vue`'s
+prop comment: the comment only); 34 insertions, 27 deletions; each file's
+wrapping kept (a word-level diff showing only the fold text). THE GREP
+PROOFS (OLD 0, NEW present): M1 pin 1's cell (\"on the shell's trail the
+tab bar's rest box and, at 390, a page scroll with the panel open\") and
+task 4.1's inserted sentence; N1 the centred case (\"or centres the panel
+on the trigger short of the gutter, or keeps the start for a trigger
+left of centre\"); N2 the styleguide row (\"Naive's flip mirrors a
+placement and leaves the panel where it lands; a wide card near either
+side edge runs past it at 390\") and the prop comment's three lines, with
+design 6 reading \"untouched but for that comment\"; N3 the cascade's
+sense (\"the matching rule of the highest specificity, source order
+breaking a tie\"); N4 the word's size (13 px, 12 px at the phone tier).
+THE GATES: valid strict; the vocabulary 0 (and the L-word 0 in the two web
+files); typos 2 of 2 both ways; the design 289 lines; the popover spec
+file 48 of 48 (run once). THE LANE's FOUR FLAGS, RULED: (1) the record's
+path `web/styleguide/TorPopover.md` is right (the brief's
+`web/STYLEGUIDE.md` has no such row: the master's slip); (2) design 6's
+\"untouched but for that comment\" did not cover the styleguide row it
+also changed: PATCHED by the master; (3) left stale by N2's letter: the
+proposal's \"Docs: none ride\" (twice) and its \"every mount view and
+web/styleguide/** untouched\", design 7's heading and its item (a), and
+the ledger's micro entry for the \"flips vertically alone\" comment (NOW
+CLOSED by this change: the micro queue loses it): PATCHED by the master
+(the proposal: one styleguide row and one comment ride, one line routed;
+the primitive untouched but for its comment; the styleguide row the one
+file of its tree that rides; design 7's heading and paragraph: the
+corrected line, the one routed line (b)); (4) the comment's third line at
+76 columns against the block's 72: left. A SLIP OF THE MASTER's, CAUGHT
+BEFORE ANY COMMIT: a stray line of the patch script broke the shell after
+the folds applied but before the gates: re-run cleanly. LANDED by
+pathspec at `4e3f7395`: six files (97 insertions, 93 deletions); the
+master's checks: valid strict, the vocabulary 0, typos OK, vue-tsc 0, THE
+POPOVER SPEC 48 of 48. THE SPEC PASSES THE GATE (round 1 at opus,
+APPROVED-WITH-FOLDS, the folds applied). THE LANE ARCHIVED. OPENED: THE
+IMPLEMENTATION at sonnet (product code; its own clone, port 8907; the
+host's one attribute; the active row's one rule; the contrast gate's walk
+gaining the pair; pin 1's two checks; MEASURE FIRST). RUNNING (two, both
+sonnet): that lane; the picker body inset's implementation. IN FLIGHT
+(two, both in implementation).
