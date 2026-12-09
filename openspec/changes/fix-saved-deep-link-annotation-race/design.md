@@ -229,8 +229,7 @@ and `fix-pickers-combobox-laws`' open delta) is not this change's.
 THE UNIT CELLS (pin 1 to 6: `web/tests/torFilter.spec.ts`, beside
 "named tokens (§3)"; the mock gains a list the cell holds: a promise it
 answers or fails when it chooses; `sf-9` is a twin of `sf-1` (`os==linux`,
-"Linux twin") listed before it). ON THE TIP each cell's first read is RED
-as stated; the six existing annotation cells stay green.
+"Linux twin") listed before it). ON THE TIP each cell's first read is RED as stated; the six existing annotation cells stay green. (M4 is retired — its draft merged into M6; the numbers keep their round-1 ids.)
 
 1. THE MOUNT DOOR. Mount `(os==linux)`, saved `sf-1`, the list held;
    no `update:saved`; the list answers `SAVED`; still none; the token
@@ -244,7 +243,7 @@ as stated; the six existing annotation cells stay green.
 3. THE BARE QUERY. Mount `os==linux`, no annotation, the list answered:
    the token "Linux" (the lens stays) and no `update:saved` ever. Tip:
    `['sf-1']`. MUTANT M3 (Law B dropped: the live set emitted): red.
-4. THE DEAD ANNOTATION BESIDE ITS TWIN. The list `[sf-9, sf-1]`; mount
+4. THE DEAD ANNOTATION BESIDE ITS TWIN. The list `[sf-9, sf-1]` answering after the mount; mount
    `os==linux`, saved `sf-4`: `update:saved` is `[['']]` and nothing
    else. Tip: `['']`, then `['sf-9']`. M3 red (last `['sf-9']`); M1 red.
 5. THE UNANSWERED LIST. The list's promise rejects; mount
@@ -283,8 +282,9 @@ there, the fact stated in the cell).
 10. THE LINK WITH ITS QUERY. `?filter=<expr>&saved=<B>`, no hold: the
     URL keeps B; token and card read B. Tip: RED.
 11. THE NATURAL ORDER. No hold: the URL keeps B. Tip: RED on loopback
-    (36 of this lane's natural-order loads); on the fix green in either
-    order.
+      (32 natural loads across both worlds plus this lane's four
+      natural-order traces: each breaks the every-URL read); on the fix
+      green in either order.
 
 M1 reds 8 to 11 (the URL loses the id); M2 reds 8 to 11 (the token
 names A and the id leaves); M3 reds pins 3 and 4 ALONE: under Law A the
