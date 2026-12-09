@@ -20903,3 +20903,54 @@ returns: `fix-filter-picker-empty-listbox` (a no-match search: an empty
 listbox reds aria-required-children: the pinned or presentational
 fallback), with the run view's filter + behind the page's toggle at 390
 as a note.
+
+## The picker body inset change's code review at sonnet: APPROVED-WITH-FOLDS; two spec folds applied (04:06 by the clock, 2026-12-09)
+
+CODE REVIEW of `fix-group-by-picker-body-inset` (sonnet, fresh context, at
+39473ccc; `_work/briefs/code-review-fix-group-by-picker-body-inset.sonnet.md`):
+APPROVED-WITH-FOLDS: 0 fix-first; 2 VERBATIM-TRIVIAL spec folds; 1 queued
+item. WHAT STOOD: EDIT 1 (the width dropped, the margin kept, the comment
+stating the grammar); EDIT 2 (one coarse block, the gallery's and nav's
+rows at min-height 44; the options not named; no tor-hit); EDIT 3 (the
+sibling's fills: its type, tag and prefix on row hover and active, the
+saved filter on saved-row hover, the nav count on the not-active hover,
+the dim row's hover; the roles: option on the button with id and
+aria-selected, the lis, head and note presentational, the head's group,
+labelledby and p id gone; the floor on the nav rows and the saved rows
+only; the opacity dropped; the mark staying muted): matching the group-by
+picker's shape and the spec; the styleguide's two law lines sound. THE
+PINS: P3 by the reviewer's hand (four mutants each red 1 of 38, each
+restored); P1, P2 and P4 read through the lane's mutant logs (ten red: no
+journey run by the reviewer: the UI review takes those); O1 done (the
+border box); O2 recorded (26 px at 390). A9: torFilter and
+torGroupByPicker 48 of 48; the LAW specs 19, 100 and one skip, 4; the
+token lint 0; lint 0 once. THE THREE RETURNS RULED: (1) SOUND (the
+retarget of the draft-tag cell to the run view's results filter at 1440
+dark and build.name for the Test runs registry fills: the only available
+surface): FOLD S1; (2) NOT A DEFECT OF THIS CHANGE: QUEUED (the group-by
+picker's listbox always holds its none option, so \"carries verbatim\"
+excludes a no-option listbox; the filter picker's no-match state was an
+option-less listbox before too: axe aria-required-children there
+PRE-EXISTING; but P4 as written demands it zero, so the lane's
+log-not-gate departed from the spec text): FOLD S2 (P4 logs it, never
+gates it) and the QUEUE wording: \"TorFilterPicker's no-match search
+leaves #tfp-list an empty listbox (axe aria-required-children, critical);
+candidate: a pinned presentational or aria-hidden fallback, or the role
+dropped while flatRows is empty; with the Saved pane's dangling
+aria-controls, one change\"; (3) SOUND (the first pointer-down only waking
+the bar is the page's own behaviour; the helper's toPass retry the right
+shape). AN OBSERVATION: the commit `2a7fb305` holds only task ticks (the
+styleguide hunks in `d61554d5`). THE FOLDS APPLIED by the master by span
+at `b7b8b542`: S1 the design's P4 row (the registry cell as built: the
+record's text verbatim) and task 3.3's wording (the same words in the
+task's phrasing); S2 the P4 row's zero list (\"the no-match cell LOGS
+aria-required-children: the listbox holds no option: never gates it\"),
+the hazards' item (2) and the Deferred (the empty listbox queued as
+`fix-filter-picker-empty-listbox` with the Saved pane's, one change);
+valid strict; the vocabulary 0; typos OK; the design 290 lines. A NOTE
+FOR THE LANDING: the lane's clone carries its own ticked tasks.md, which
+would overwrite the worktree's at the pathspec checkout: the task 3.3
+wording is RE-APPLIED on the ticked copy then. THE REVIEWER ARCHIVED.
+OWED for the picker change: its UI review at opus (RUNNING). RUNNING
+(three): that review; the switcher row semantics spec lane (GLM); (the
+master's check of the switcher fix).
