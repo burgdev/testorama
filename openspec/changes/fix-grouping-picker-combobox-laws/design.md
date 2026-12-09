@@ -233,8 +233,7 @@ the picker (the section head's unused id binding) and H-5 rewords one
 parenthetical of this block. THE MICRO LANDS FIRST; if it has not when
 this implementation opens, the implementer leaves H-3's line untouched and
 the master re-cuts the block after both (the cut script re-reads the main
-spec). The pickers' change shares no file: either order; this spec cites
-it. The Tab trap and the cursor spec are archived: their journeys are this
+spec). The pickers' change (landed at `dc5a79ab`) shares no file; this spec cites it. The Tab trap and the cursor spec are archived: their journeys are this
 lane's guards.
 
 ## 4. Pins and the mutants that red them
@@ -294,8 +293,7 @@ name; the standing describes are not edited.
 - `TorFilterPicker.vue` (the pickers' change, in flight): the same clamp
   by reading (`watch(flatRows)`, `selectNav`'s `activeIdx.value = 0`), the
   same missing binding and silence; its Saved pane and its value step are
-  its own. Its `selectNav` leaves focus on the nav row alike. NOT this
-  zone: either order lands; each block states its picker's laws once.
+  its own. Its `selectNav` leaves focus on the nav row alike. NOT this zone: landed already; each block states its picker's laws once.
 - `RunSwitcher.vue`: THE MODEL (the named cursor; the cursor's law
   landed). This change is that law applied, with one rule the switcher
   needs no twin of: nothing is pinned first in its list.

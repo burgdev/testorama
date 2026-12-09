@@ -122,7 +122,7 @@ names the cursor; the picker never calls `announce`.
     across a search", "The picker speaks its empty search and its group
     switches" and "The laws in the unit tier", each naming its mutant.
 - NOT MODIFIED, and why: `web-ui-query-builder` "One filter component,
-  every surface" (the pickers' block, in flight: its four laws are the
+  every surface" (the pickers' block, landed at `dc5a79ab`: its four laws are the
   FILTER picker's; this change APPLIES the named cursor and the cursor's
   law to the grouping picker and cites them); design-system "The popover
   keyboard contract" (the engine does not move: the picker's keys, its
