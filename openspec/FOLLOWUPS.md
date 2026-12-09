@@ -22710,3 +22710,29 @@ rewrap in the record, the master's fold at the landing. The reviewer
 archived. OWED: the UI review (opus, running; it takes the before and
 after pairs) then the landing (the delta re-cut after the listbox hosts'
 sentence, task 7.2). RUNNING (four). IN FLIGHT (four).
+
+## A USAGE LIMIT (the seventh closure today): Claude's window closed at about 15:15, resets 17:20; two lanes passed to the fallback (15:19)
+
+A USAGE LIMIT, LEDGERED: CLAUDE's FIVE-HOUR LIMIT hit AGAIN at about
+15:15, under three hours after the 12:20 reset; THE RESET TIME 17:20
+(Europe/Zurich). TWO LANES ERRORED and were archived: THE TAB TRAP's UI
+REVIEW (opus; no record, no shots; its two scratch trees left under
+`~/.tmp-ci/sot-ui`) and THE NAMED CARD's IMPLEMENTATION (sonnet; its
+clone `~/.tmp-ci/nck-impl` at d3fbcb7a with TWO COMMITS: e2217a04 the
+unit pins 5 and 6, red on the tip, and d3fbcb7a Z1, the named card's
+forward Tab on a non-control part the browser's walk; the tree clean).
+TWO SERVERS THE ERRORED LANES LEFT RUNNING were stopped by the master,
+each by its single pid after its exe and cwd were read under its lane's
+own scratch (the named card lane's tip build on 8931; the UI review's on
+8930); both ports free; the two scratch servers left belong to running
+lanes (the cursor spec, the pickers' spec). THE WORK PASSES TO THE
+FALLBACK (the owner's standing word): the Tab trap's UI REVIEW opened on
+flash (PRE-REVIEW, port 8930: the same brief the opus lane had, the
+before and after pairs included); the named card's IMPLEMENTATION
+CONTINUED on GLM-5.4 from the inherited clone (port 8931; the journeys,
+the eight mutants, the gates; commit early; its record marked
+PRE-REVIEW). THE ONE-SHOT WAKE `claude-resume-1727` at 17:27
+EUROPE/ZURICH through the MCP gateway: the batch re-confirmation of this
+window's fallback verdicts at their tiers, the archives and the demo
+verified, the queue continued. RUNNING (four: two specs, the flash UI
+review, the continued implementation). IN FLIGHT (four).
