@@ -76,7 +76,7 @@ dark), lightness-distinct from `failed` and never hue-only (label always present
 :root:not([data-theme="dark"]) {
   /* elevation ramp: recessed gutter → pane → raised card → overlay */
   --color-bg-canvas: #e8edee;  --color-bg-primary: #f6f8f8;
-  --color-bg-raised: #fcfdfd;  --color-bg-overlay: #ffffff;
+  --color-bg-raised: #fcfdfd;  --color-bg-overlay: #fbfefe;
   --color-intent-primary-bg: var(--tor-teal-600);
   --color-link-text: var(--tor-teal-600);
   --color-focus-ring: var(--tor-teal-600);
@@ -88,7 +88,7 @@ dark), lightness-distinct from `failed` and never hue-only (label always present
   --color-intent-primary-bg: var(--tor-spring-600);
   --color-link-text: var(--tor-spring-500);
   --color-focus-ring: var(--tor-spring-500);
-  --color-nav-item-text-active: var(--tor-spring-500);
+  --color-nav-item-text-active: var(--tor-spring-400);
 }
 ```
 
@@ -105,7 +105,7 @@ Same names as Allure's `semantic.scss`; v2 values (both themes bound in `brand.c
 | `--color-bg-canvas` (recessed gutter, rail) | `#e8edee` | `#0e1414` |
 | `--color-bg-primary` (panes, tables) | `#f6f8f8` | `#141b1b` |
 | `--color-bg-raised` (headers, lifted cards) | `#fcfdfd` | `#1b2424` |
-| `--color-bg-overlay` (menus, dialogs) | `#ffffff` | `#212c2c` |
+| `--color-bg-overlay` (menus, dialogs) | `#fbfefe` | `#212c2c` |
 | `--color-text-primary` / `-secondary` / `-muted` | `#15201f` / `#46514f` / `#596463` | `#e8eeed` / `#b8c2c1` / `#a2afae` |
 | `--color-border-subtle` / `-default` / `-strong` | `#e3e8e8` / `#cdd5d5` / `#aab5b5` | `#2b3a3a` / `#3a4c4c` / `#475858` |
 | `--color-link-text` (hover/active) | teal-600 (teal-700) | spring-500 (spring-400) |
@@ -640,7 +640,12 @@ next write — nothing ever needs a DELETE to self-heal.
   slice, a ring band) is the muted neutral, never a scheme-keyed fill; a
   stacked-status form keeps its status hues and carries the group
   through the muted label; the label is always present, so
-  membership is never colour alone. Builtin column levels never gain it
+  membership is never colour alone. A value that LITERALLY reads
+  "no value" is not that group: every widget keys its buckets, series,
+  slices and legend entries by the RAW key, never by the printed label,
+  so the genuine one keeps its own column, series or slice (unmuted, in
+  its hue, with its own count) beside the reserved group's muted one
+  (fix-counts-bar-raw-key). Builtin column levels never gain it
   (an empty `external_ref` only takes the same last-and-muted look).
   Allure's tree has no such group (it is per-test), so the muted last
   group is a recorded ruling of this product, not drift.

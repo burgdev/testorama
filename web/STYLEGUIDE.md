@@ -177,7 +177,15 @@ adds files and edits no shared one.
   already gives a 44px band round a control-height line passes `band`
   (the registry's strip): there the chip takes the floor too, filling
   the row's band, and only the add keeps the host's height
-  (fix-grouping-control-and-defect-head, F1). THE
+  (fix-grouping-control-and-defect-head, F1). THE FOCUS RETURNS WITH THE
+  WRITE (the same change, F3 and N1): a re-pick lands it back on the
+  re-picked chip's pick button once the levels change (after its "No
+  grouping" row, on the chip before it, else the add button); the remove
+  button lands it on the chip now at the removed slot, else the chip
+  before it, else the add button; an add that reaches a host
+  vocabulary's ceiling, on the new chip's pick button; each return is
+  armed only by a write that changes the levels, and disarms once it
+  fires. THE
   HOST VOCABULARY (unify-defects-runs-look, design 5, Q2): a surface
   whose dimensions are not run dimensions passes `groups` (its own
   vocabulary) and `maxLevels` (its ceiling) — the control then reads no

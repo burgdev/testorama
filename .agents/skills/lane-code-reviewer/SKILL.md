@@ -17,6 +17,11 @@ lanes' WIP is not judged), then the code.
   honesty of the lane's evidence (counts, baselines, both-ways
   proofs).
 - Scratch tests to prove findings (repro > suspicion); delete after.
+- A private port assigned to you that is occupied is REPORTED, never
+  swapped for another lane's; every server you start is stopped by its
+  recorded pid after the cwd and exe read, everyone your clones ever
+  started (a before and after pair, a second clone). Evidence:
+  2026-12-08, eleven stale servers of dead lanes; 2026-12-09, six more.
 
 ## The verdict
 

@@ -234,8 +234,9 @@ function nodeLabel(node: GroupNode): string {
 function isNoValue(node: GroupNode): boolean {
   return !node.value
 }
-/** the link beside the toggle: PROPERTY levels only (a label kind is not
- *  filter-addressable on testruns — the deferred label leaf gap) */
+/** the link beside the toggle: PROPERTY levels only (a label kind is
+ *  filter-addressable on testruns too since fix-label-leaf-expansion, but
+ *  its no value head carries no link: the deferred label no-value link) */
 function canNarrow(node: GroupNode): boolean {
   return isNoValue(node) && groupLevelKind(props.levels[node.depth] ?? '') === 'property'
 }

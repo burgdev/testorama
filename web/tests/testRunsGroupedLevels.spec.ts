@@ -592,7 +592,7 @@ describe('the no value group — the reserved key, last at every level', () => {
     w.unmount()
   })
 
-  it('P14 a label level\'s leaf fetch stays today\'s (the deferred leaf gap, never side-fixed)', async () => {
+  it('P14 expanding a label no value group fetches the empty literal (fix-label-leaf-expansion)', async () => {
     const requests = world({ 'label.env': [{ group: { 'label.env': '' }, testruns: 2, counters: counts(2, 0), successRatio: 1 }] }, () => 2)
     const w = await mountReal({ group_by: 'label.env' })
     await byTestid(w, 'group-toggle-')!.trigger('click')

@@ -3423,9 +3423,10 @@ defineExpose({
   height: 24px;
 }
 
-/* ── the inline popover variant (fix 4): nested in a dialog, the
- * picker/value-step render IN FLOW — the dialog body scrolls, the
- * footer is pushed down, never covered or clipped ── */
+/* ── the inline popover variant (fix 4): nested in a dialog, every
+ * panel renders IN FLOW (the picker, the value step, the save form and
+ * the named card) — the dialog body scrolls, the footer is pushed
+ * down, never covered or clipped ── */
 .torf-pop.inline {
   margin-top: var(--tor-space-2);
   padding: var(--tor-space-3);
@@ -3455,9 +3456,10 @@ defineExpose({
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* ── the inline popover variant (fix 4): nested in a dialog, the
- * picker/value-step render IN FLOW — the dialog body scrolls, the
- * footer is pushed down, never covered or clipped ── */
+/* ── the inline popover variant (fix 4): nested in a dialog, every
+ * panel renders IN FLOW (the picker, the value step, the save form and
+ * the named card) — the dialog body scrolls, the footer is pushed
+ * down, never covered or clipped ── */
 .torf-pop.inline {
   margin-top: var(--tor-space-2);
   padding: var(--tor-space-3);

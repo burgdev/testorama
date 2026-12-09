@@ -29,6 +29,11 @@ would a dev mistake this surface for its reference oracle?
   missing tooltip). Evidence: 2026-12-07, O-N1 on the
   fix-no-value-groups tree, a board's fifth card below a 900 px viewport.
 - Re-shots with localStorage cleared; stale evidence is a finding.
+- A private port assigned to you that is occupied is REPORTED, never
+  swapped for another lane's; every server you start is stopped by its
+  recorded pid after the cwd and exe read, everyone your clones ever
+  started (a before and after pair, a second clone). Evidence:
+  2026-12-08, eleven stale servers of dead lanes; 2026-12-09, six more.
 
 ## The verdict
 

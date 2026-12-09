@@ -57,6 +57,41 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   `pkill` by pattern outside your own clone, never a pid whose working
   directory you have not read. Evidence: 2026-12-07, a kill request
   denied: the pids were another lane's build.
+- **NEVER AN INSTALL THROUGH A SYMLINKED `web/node_modules`**: a lane's
+  `web/node_modules` is the worktree's, symlinked; the web build
+  recipes run `pnpm install` first (`dev web build`, the demo
+  rebuild, the full check, the release battery), and an install
+  through the symlink rewrites the shared `.modules.yaml` (the
+  worktree's own install then wants to purge every running lane's
+  modules). Build the web by the recipe's own steps by hand with the
+  install left out (`scripts/gen-web-buildinfo.sh`, `pnpm run build`,
+  `scripts/gen-embed.sh`, the go build, each under the compile slot);
+  the master's repair is the one
+  line of `.modules.yaml`. Evidence: 2026-12-08, the shared
+  node_modules incident at fix-label-leaf-hash-by-runs' landing.
+- **A SURFACE's NEW NAME OR BADGE FORM REACHES EVERY JOURNEY**: the
+  lane's unit pins are not the whole gate (the journey battery runs at
+  the landing's committed-tree check and in the quiet window); grep
+  `web/tests/journey/` for the old grammar before the handoff and
+  re-pin each cell that names it. Evidence: the night of 2026-12-07
+  (the ledger's 00:05 entry), nav.e2e's two stale legs on the landed
+  tree, closed by fix-a11y-leftovers.
+- **YOUR EXE-CHECKED STOP COVERS EVERY SERVER YOU STARTED**: the
+  before and after builds of an evidence pair, a second clone, each by
+  its recorded pid with the cwd and the exe read; a lane that dies on
+  a provider error or a usage limit leaves its server running, and the
+  master's sweep finds it by its cwd OR the BINARY's path under the
+  scratch root (one run with the worktree as its cwd hides from a
+  cwd-only sweep). Evidence: 2026-12-09, six servers of dead lanes
+  swept by the master before 05:09, five hidden from a cwd-only sweep,
+  the oldest two days old, one sitting on a landing check's port.
+- **A READ OF THE WORKTREE TAKES NO LOCK**: a lane that reads the shared
+  worktree with git (`git status`, `git diff`, from inside it or through
+  `-C`) passes `--no-optional-locks`, or sets `GIT_OPTIONAL_LOCKS=0` in
+  its environment: both take the worktree's index lock briefly, to write
+  back the refreshed stat cache, and while it is held the master's
+  commit is refused (the lock gone when read). Evidence: 2026-12-09,
+  the micro spec's own commit refused twelve times across two tries.
 - **FAST checks during work** (the owner's ruling): build/vue-tsc,
   focused tests, zone lint. Full suites run ONCE, post-final-review,
   on the committed tree (the master's catchup) — never mid-work.

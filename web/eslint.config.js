@@ -220,6 +220,16 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: { parser: tseslint.parser },
     },
+    rules: {
+      // Every .vue script here is TypeScript (lang="ts", strict), and the
+      // compiler already reports an unknown identifier. typescript-eslint's
+      // own `eslint-recommended` override turns no-undef off for .ts for
+      // that reason, but its `files` names no .vue: so a DOM interface
+      // used as a TYPE (ParentNode, TorPopover's tabbablesIn) read as an
+      // undefined global - the web lint's one error, red on every run.
+      // The same reason, the same off.
+      'no-undef': 'off',
+    },
   },
   {
     plugins: {

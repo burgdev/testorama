@@ -15,50 +15,50 @@ item that turns to logic STOPS and RETURNS to the master, named.
 
 ## 1. The list (A13: one lane, in this order; the exact texts in the proposal)
 
-- [ ] 1.1 CFG-1 (M-h): `web/eslint.config.js`'s `.vue` block gains the
+- [x] 1.1 CFG-1 (M-h): `web/eslint.config.js`'s `.vue` block gains the
       `rules` entry with its comment, `'no-undef': 'off'`; nothing else.
-- [ ] 1.2 CFG-2: `web/scripts/demo-seed.sh`: the shebang line to line 1,
+- [x] 1.2 CFG-2: `web/scripts/demo-seed.sh`: the shebang line to line 1,
       the guard's twenty-one lines after it byte for byte.
-- [ ] 1.3 CIT-1: the delta `specs/web-ui-defects/spec.md` as written (the
+- [x] 1.3 CIT-1: the delta `specs/web-ui-defects/spec.md` as written (the
       MODIFIED block: the main block with the two spans changed, nothing
       else). No edit to the main spec: the archive carries it.
-- [ ] 1.4 CIT-2: `DESIGN.md`'s dark `--color-nav-item-text-active` line
+- [x] 1.4 CIT-2: `DESIGN.md`'s dark `--color-nav-item-text-active` line
       reads `var(--tor-spring-400)`.
-- [ ] 1.5 DOC-1 (M-f): `DESIGN.md`'s no value passage gains its one
+- [x] 1.5 DOC-1 (M-f): `DESIGN.md`'s no value passage gains its one
       sentence after "membership is never colour alone."
-- [ ] 1.6 DOC-2: `web/STYLEGUIDE.md`'s "The grouping levels" gains THE
+- [x] 1.6 DOC-2: `web/STYLEGUIDE.md`'s "The grouping levels" gains THE
       FOCUS RETURNS WITH THE WRITE after "(…, F1).", before "THE HOST
       VOCABULARY".
-- [ ] 1.7 DOC-3: `lane-worker/SKILL.md` gains the symlinked
+- [x] 1.7 DOC-3: `lane-worker/SKILL.md` gains the symlinked
       `node_modules` bullet.
-- [ ] 1.8 DOC-4: the same file gains the journeys bullet.
-- [ ] 1.9 DOC-5: the same file gains the servers bullet;
+- [x] 1.8 DOC-4: the same file gains the journeys bullet.
+- [x] 1.9 DOC-5: the same file gains the servers bullet;
       `lane-master/SKILL.md` its sweep sentence; `lane-code-reviewer` and
       `lane-ui-reviewer` their port-and-stop bullet.
-- [ ] 1.10 CM-1 (VT8): the two comments above `TorFilter.vue`'s inline
+- [x] 1.10 CM-1 (VT8): the two comments above `TorFilter.vue`'s inline
       rules, both copies.
-- [ ] 1.11 CM-2 (M-i): `TestRunGroupedList.vue`'s `canNarrow` comment.
-- [ ] 1.12 MSG-1 (M-e): the P14 title in `testRunsGroupedLevels.spec.ts`
+- [x] 1.11 CM-2 (M-i): `TestRunGroupedList.vue`'s `canNarrow` comment.
+- [x] 1.12 MSG-1 (M-e): the P14 title in `testRunsGroupedLevels.spec.ts`
       (the title string alone).
-- [ ] 1.13 CIT-3 (F-1, ruled in): `DESIGN.md`'s light `--color-bg-overlay`
+- [x] 1.13 CIT-3 (F-1, ruled in): `DESIGN.md`'s light `--color-bg-overlay`
       reads `#fbfefe` on line 79 and in the table's line 108.
-- [ ] 1.14 DOC-6 (the master's sixth lesson): `lane-worker/SKILL.md`
+- [x] 1.14 DOC-6 (the master's sixth lesson): `lane-worker/SKILL.md`
       gains the no-lock read bullet after DOC-5's.
 
 ## 2. The gates (the lane's, each exit code read, the logs under
 `$TMPDIR/<lane>-logs/`)
 
-- [ ] 2.1 THE WEB GATE'S LINT LEG (CFG-1's oracle): `./devtool web lint`
+- [x] 2.1 THE WEB GATE'S LINT LEG (CFG-1's oracle): `./devtool web lint`
       exits 0 with 0 errors (the 102 warnings the tip's own; the tip
       read 1 error and exit 1). The three spec files that import the
       config (`tests/eslint-safe-url-binding.spec.ts`,
       `tests/eslintNoRawFontSize.spec.ts`, `tests/radiusLint.spec.ts`)
       by hand: green (34 at the spec lane's dry run).
-- [ ] 2.2 THE SEED PIN (CFG-2 reads green through it):
+- [x] 2.2 THE SEED PIN (CFG-2 reads green through it):
       `./devtool test SeedScratch ./cmd/devtool` ok; `head -1
       web/scripts/demo-seed.sh` is `#!/usr/bin/env bash`; `bash -n`
       clean; `git diff --stat` one line added, one removed.
-- [ ] 2.3 THE READ GATES: `bash scripts/token-lint.sh` OK; `bash
+- [x] 2.3 THE READ GATES: `bash scripts/token-lint.sh` OK; `bash
       scripts/check-vocabulary.sh` OK; `./devtool typos` 2 at the
       recorded 2; the LAW specs by file (`designSystemLaw.spec.ts`,
       `glyphLaw.spec.ts`, `reportTypeFloor.spec.ts`) and the two unit
@@ -66,10 +66,10 @@ item that turns to logic STOPS and RETURNS to the master, named.
       `torFilter.spec.ts`), by hand at two workers; eslint on the three
       changed source files (`TorFilter.vue`, `TestRunGroupedList.vue`,
       `testRunsGroupedLevels.spec.ts`): no finding.
-- [ ] 2.4 THE ORACLES: each item's grep in the proposal, OLD 0 and NEW
+- [x] 2.4 THE ORACLES: each item's grep in the proposal, OLD 0 and NEW
       present, in the lane's record; CIT-1's three symbols found at
       their files.
-- [ ] 2.5 `openspec validate fix-micro-2026-12-09 --strict` valid;
+- [x] 2.5 `openspec validate fix-micro-2026-12-09 --strict` valid;
       CIT-1's block against the main block by a word-level diff: the
       three citations differ by their numbers alone, the tokens `to`
       and `:287` are lost, and nothing is gained.

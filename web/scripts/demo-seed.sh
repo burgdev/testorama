@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # NONSTANDARD_DEMO_GUARD: .demo sometimes carries OWNER data (uploads the
 # team imported). A seed/clean that would wipe it must be refused unless
 # DEMO_FORCE=1. Standard seed footprint: DB < 8MB, blobs < 64MB.
@@ -19,7 +20,6 @@ if [ -d "$GUARD_DIR" ] && [ -z "$DEMO_FORCE" ]; then
     exit 1
   fi
 fi
-#!/usr/bin/env bash
 # Demo seed for the web UI (openspec: add-ui-shell — FIX R5).
 #
 # What went wrong before: the demo test runs were seeded ad-hoc with a

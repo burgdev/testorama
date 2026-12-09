@@ -93,7 +93,16 @@ testorama-design.
   compile slot's wait is the slot's law, never a thing to free by
   killing; never a `pkill` by pattern outside its own clone, never a
   pid whose working directory it has not read. Evidence: 2026-12-07,
-  a kill request denied: the pids were another lane's build.
+  a kill request denied: the pids were another lane's build. THE SERVER
+  SWEEP, EVERY BEAT AND BEFORE EVERY PORT IS ASSIGNED: a lane that dies
+  on a provider error or a usage limit does not stop its server; list
+  every `testorama serve` process by its cwd OR its exe's path under
+  the lane scratch root (a dead lane's server run with the worktree as
+  its cwd hides from a cwd-only sweep), read each pid's exe and cwd,
+  stop it by that pid alone; the demo's processes untouched. Evidence:
+  2026-12-08, eleven stale servers, some a day old (the port
+  collisions' root); 2026-12-09, six more before 05:09, five that the
+  cwd-only sweep had hidden, one on a landing check's assigned port.
 - **Continuation pattern** on agent death (resume the tree WIP);
   **double-dispatch guard** (check the roster after create
   timeouts); **landing trains** for coupled changes; strict pathspec
