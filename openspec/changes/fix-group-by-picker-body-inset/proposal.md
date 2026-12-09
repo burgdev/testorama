@@ -50,7 +50,7 @@ carries the three verbatim (the fill rules by row kind; the options as
 the row buttons, the list items presentational; the options 44 at
 touch through the role), and two items carrying it surfaces are ruled
 with them: the dimmed nav row's count is faded by `opacity: 0.6` (L22's
-ban, unseen by its grammar; by the formula about 3.5:1 at rest in dark
+ban, unseen by its grammar; by the formula about 3.3:1 at rest in dark
 and 2.5:1 in light: a fail at rest in each theme) and is unfaded to the
 muted tier its label reads; the nav's and the saved rows take finding
 2's coarse rule alike.

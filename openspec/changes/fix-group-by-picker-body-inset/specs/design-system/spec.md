@@ -257,7 +257,7 @@ it fires.
 
 - **WHEN** the add-level picker opens at 390 on Test runs, and alike at
   360, a measure reading the card's box, the body's, the row's boxes and
-  their text, and at 1440
+  its text, and at 1440
 
 - **THEN** the body fills the card's padding box: its width the card's
   less its two borders, its side gaps equal (one border's width a side),

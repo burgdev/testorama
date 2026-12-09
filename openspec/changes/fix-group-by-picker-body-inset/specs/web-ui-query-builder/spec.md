@@ -57,7 +57,7 @@ stacked rows); on a fine pointer they keep the row height law.
   dimmed count's opacity reads 1; axe's `color-contrast` over the
   picker's panel reads zero violations at every impact level (the dark
   active fill measured 3.68:1 under the muted tier and 4.57:1 under the
-  secondary one; the faded count, by the formula, about 3.5:1 at rest
+  secondary one; the faded count, by the formula, about 3.3:1 at rest
   in dark and 2.5:1 in light); where the fill rules stay away, the dark
   cells red, and where the opacity returns, the dimmed-row cells red
   in each theme

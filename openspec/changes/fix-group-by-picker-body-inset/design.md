@@ -43,7 +43,7 @@ surface to TorPopover and wrote the house "eat the padding" grammar on
 the content (`margin: calc(var(--tor-space-3) * -1)`) but added
 `width: 100%` with it, which keeps the 454 and shifts it: 1 px from the
 left border, a 24 px strip at its right. The grammar's other
-search-plus-rows instances (`.tqc-pop`, `.hkp-pop`, `.rs-pop`) carry
+search-plus-rows instances of the filter family (`.tqc-pop`, `.hkp-pop`) carry
 the margin and NO width: a block-level box with `width: auto` under
 negative side margins fills the containing block's PADDING box.
 
@@ -59,11 +59,11 @@ landed F7 measures):
 | today: the body (the content box, slid left) | 348 | 318 | 454 |
 | today: the body's gaps in the card, left / right | 1 / 25 | 1 / 25 | 1 / 25 |
 | today: the list | 188 | 158 | 294 |
-| today: the note's room (122: whole) | 68 | 38 | 250: whole |
+| today: the note's room (122: whole) | 68 | 38 | 174: whole |
 | ruled: the body (the padding box) | 372 | 342 | 478 |
 | ruled: the gaps, left / right | 1 / 1 | 1 / 1 | 1 / 1 |
 | ruled: the list | 212 | 182 | 318 |
-| ruled: the note's room | 92 | 62 | 274: whole |
+| ruled: the note's room | 92 | 62 | 198: whole |
 
 So at 360 the note keeps 62 where it kept 38: the yield reads past its
 first word where today it reads "One …" (the records' own figure: "at
@@ -95,8 +95,10 @@ NOT TAKEN. Dropping the margin and keeping the body in the content box
 hug and not the width, the body 348 / 318 as today and the 360 yield
 still "One …": the brief's lever unpulled. Wearing an own inset under
 the eaten padding (`padding: var(--tor-space-1)` or `-2`, the
-`TorToolbarMore` rows' and the `.more-menu`'s shape): no
-search-plus-rows sibling wears one, and it hands back 8 or 16 px of the
+`TorToolbarMore` rows' and the `.more-menu`'s shape): the filter
+family's search-plus-rows siblings wear none (the run switcher's
+`.rs-pop` keeps 4 px, the dashboards' `.more-menu` 8: the grammar is
+split), and it hands back 8 or 16 px of the
 list (the note 84 or 76 at 390, 54 or 46 at 360); the numbers are here
 for a fold, should the UI review read the flush input as a defect. A
 wider card (`TorPopover`'s `:width` 480 to the sibling's 506): the
@@ -186,7 +188,7 @@ cell the carried pins need):
   { opacity: 0.6 }`: L22's ban ("quieter text picks a lower token,
   never opacity < 1") that its grammar cannot see (the opacity sits in
   a block apart from the count's font). By the WCAG formula on the
-  composites the faded count reads about 3.5:1 at rest in dark and
+  composites the faded count reads about 3.3:1 at rest in dark and
   2.5:1 in light (under 4.5: a fail at REST in each theme, not only on
   a fill), and about 2.7:1 with the secondary tier under it on the
   dark hover fill; the muted tier unmuted reads 6.3:1 at rest in dark.
@@ -279,8 +281,8 @@ buttons, its floor). The two MODIFIED requirements are the spec's doc.
 
 ## 7. The review tiers
 
-The spec review: GLM-5.4, the routine tier (the master's brief); opus
-gates round 2 in a fresh context (A6). The code review: sonnet (product
+The spec review: opus (hard rule 2), round 1 and any round with a logic
+change; re-checks on sonnet (A6). The code review: sonnet (product
 code: two product components' CSS and one template), re-checks on
 sonnet (A6). The UI review: opus (hard rule 8): the body renders
 differently at EVERY width (the add picker open at 1440, 390 touch and

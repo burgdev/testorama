@@ -22,6 +22,11 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 - [ ] 3.3 P4: the filter picker's cells: `scanPanel` takes its panel (`[data-testid="filter-popover"]` beside the landed `.tor-pop`); the dark theme at 390 touch with the cursor on `label.platform` (its prefix, draft tag and kind), a search dimming nav rows with the pointer on a dimmed one (label and count secondary, the count's opacity 1), the Saved pane with the pointer on a saved row (a saved filter made for the cell: the filters API or the save popover, the count reported), a search that matches nothing, the light theme at rest; the token reads per quiet text; the options, nav rows and saved rows at least 44 tall at 390 touch and 32 at 1440; the tap on a nav row's bottom edge. The Saved pane's dangling references (`aria-valid-attr-value`), if axe reports them, are logged under other, never gated.
 - [ ] 3.4 The journey mutants, logged (A9): design 4's last column for P1, P2 and P4, each restored, green.
 
+The spec review's observations (round 1, opus; non-blocking; the implementer's, A4):
+
+- **O1** P1's "the list's client width equals the body's less 160": `.tgp-list` scrolls (`overflow-y: auto`); a classic scrollbar would take ~15 px off its client width at 1440. Read the list's border box (`getBoundingClientRect`) or confirm the runner hides scrollbars.
+- **O2** P4's 390 cells sit on the deferred 26 px overrun (no clip): the rows' right ends pass the card's edge. Keep the sweep's points inside the viewport and record the overrun's measure in the handoff (the deferred item asks for it first).
+
 ## 4. Z4: the unit pin (`tests/torFilter.spec.ts`)
 
 - [ ] 4.1 P3 (design 4): a new describe at the file's end, by testid and role, through `mountFilter` and `openPicker`: `#tfp-list` a listbox named "Fields" with the search's `aria-controls` resolving; every `filter-picker-field-*` testid on a `BUTTON[role="option"]` carrying `aria-selected` and its row id, inside an `li[role="presentation"]`; no `li` under the listbox carrying `group` or `option`; the head's `li` presentational, no `aria-labelledby`, its `p` without an id; no `[role="option"]` containing a `button`; a no-match search's `.tfp-note` inside an `li[role="presentation"]`; Enter on the search with the cursor on a row opens that row's value step.
