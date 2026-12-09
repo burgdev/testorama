@@ -23780,3 +23780,21 @@ fallback: the RE-CHECK (GLM-5.4) and the IMPLEMENTATION (GLM-5.4 for
 the sonnet tier, PRE-REVIEW; clone `~/.tmp-ci/gpl-impl`; port 8947).
 RUNNING (five: the micro's fold lane, the race's two reviews, these
 two). IN FLIGHT (four: at the cap).
+
+## The daily micro's folds landed (94af0f6c), its implementation opened (19:53)
+
+THE MICRO's FOLDS, applied by a FOLD LANE in its own clone (GLM-5.4; its
+commit 1400978c over dc5a79ab; three doc files; every piece proven the
+record's own bytes before applying, fenced blocks byte-exact and inline
+arrows word-exact; a dropped backtick in its own transcription caught
+by that proof before anything was written): ELEVEN PROOFS (each old text
+gone, each new text once; the count FOURTEEN; CIT-3 and DOC-6 written
+whole with their tasks; the citation oracle scoped to the delta; the
+line numbers corrected; the lane laws naming the recipes that install;
+the design 104 lines). LANDED by pathspec: 94af0f6c; valid strict; the
+vocabulary 0; typos at the recorded count. THE FOLD LANE archived. THE
+IMPLEMENTATION OPENED (GLM-5.4, the routine tier: A13's one GLM review
+done; clone `~/.tmp-ci/mic-impl`): fourteen items exactly as written,
+each with its gate. RUNNING (five: the race's two reviews, the grouping
+picker's re-check and implementation, the micro's implementation).
+IN FLIGHT (four: at the cap).
