@@ -22857,3 +22857,44 @@ change's next step (none owed), so THE NEXT CHANGE OPENED:
 landing check pays for; each ruled a product defect or a stale cell
 against the landed specs; never a gate widened to pass). RUNNING (four).
 IN FLIGHT (four: two in implementation, two in spec).
+
+## The pickers' combobox laws' SPEC landed (38933714); opus's tier stood in by flash (16:13)
+
+THE SPEC of fix-pickers-combobox-laws (GLM-5.4; its clone's 98fe58d5, ONE
+commit over 38024a40; four files; the design 398 lines; the delta cut
+exact at 38024a40: 300 lines kept, 131 added) LANDED by pathspec:
+38933714; valid strict; the vocabulary 0. MEASURED (four cells, the run
+view's results filter, the expand dialog's inline picker): Enter on a row
+opens the value step with focus on the BODY and the card open; Tab from
+there rests on Back only by Chromium's own start; Shift+Tab from there
+lands on the PAGE BEHIND the open card; Escape with focus on the body
+closes the card and leaves focus there; the combobox names no active
+descendant in any state (ArrowDown flips only the options selected
+flags); the live region silent through every state; the value step's own
+axe scan: label-content-name-mismatch serious on the Back button; THE
+CLAMP reproduced (three searches, the cursor left on the third row, Enter
+opening it); THE GROUPING PICKER's ENTER reproduced (after "ver" the
+cursor still on "No grouping"). THE SCOPE RULED BY THE LANE: THE FILTER
+PICKER's FOUR LAWS here (the search names its cursor; the cursor belongs
+to a row: the clamp finding taken in with pins and mutants; the value
+step lands focus on its Back button and speaks its field; the picker
+speaks its empty search and its group switches); THE GROUPING PICKER's
+NONE-ROW QUESTION ITS OWN CHANGE (Enter there does act on the cursor,
+which rests on a row always listed: a ruling on that row's place, a new
+logic question): QUEUED as `fix-grouping-picker-combobox-laws` (P2; its
+measure, candidates, pins and mutants drafted in this proposal's
+Deferred; waits for a slot). TWO PLACES BEYOND THE BRIEF, new UI copy
+(the Back button named "Back to the field list: <field key>"; the
+landing announced "Values for <field name>."): put to the review (the
+owner's ear decides; the standing word rules). RISKS: row ids by index
+under aria-activedescendant; the same block as the named card's (re-cut
+at landing; a new unit file); no screen reader installed (the tree and
+the live region measured, utterances not). FOUND ON THE WAY, not
+absorbed: Escape anywhere in the inline picker closes the whole expand
+dialog (the queued Escape-law change's: O-1); THE EXPAND DIALOG's PLUS
+EATS ITS FIRST POINTER CLICK ON AN EMPTY DRAFT (pre-existing: QUEUED,
+polish, P3). THE REVIEW: flash round 1 (PRE-REVIEW;
+`spec-review-fix-pickers-combobox-laws.round1-prereview-flash.md`; opus
+re-confirms at the wake). The spec lane parked until approved. RUNNING
+(five: two implementations, the journey reds' spec, this review, and
+one). IN FLIGHT (four: at the cap).
