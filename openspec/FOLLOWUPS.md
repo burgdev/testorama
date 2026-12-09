@@ -23227,3 +23227,36 @@ actions saving against it). THE BOARD at 17:22: load 2; the demo 200;
 the inhibitor held; Claude's window OPEN since 17:20 (the wake at 17:27).
 RUNNING (five). IN FLIGHT (four: the cursor in its fix round's review,
 the pickers and the journey reds in implementation, the race in spec).
+
+## The journey reds' spec APPROVED-WITH-FOLDS in two rounds (folds c888389f); the gloss ruled: a sweep queued (17:29)
+
+SPEC REVIEW round 2 of fix-journey-preexisting-reds (GLM-5.4, PRE-REVIEW
+for the sonnet tier;
+`spec-review-fix-journey-preexisting-reds.round2-prereview-glm54.md`, 394
+lines): APPROVED-WITH-FOLDS, no new logic defect, no third round. WHAT
+ROUND 1 MISSED (doc lines, all real): F-SHELL: the main spec ALREADY sizes
+the same project switcher menu by ui-shell's "Mobile parity" formula,
+min(90vw, max-content) (fix-mobile-parity-2): the added width requirement
+gains a PRECEDENCE SENTENCE (this grammar the later ruling; the floor and
+the ceiling the audit's and the cluster's recorded rulings) and takes the
+popover's start-from menu into the family; F-SCOPE: the author's gloss "a
+menu of unrelated rows" (in neither archived ruling) would pull the
+toolbar's 200px command menu under the 90vw law: DROPPED; Z5 NOT FREE
+(the pickers' implementation holds a hunk in the same STYLEGUIDE bullet:
+corrected; Z2 free since af6ae6cb); R1 STANDS with two things unsaid (a
+filtered-Defects shot at 390 for the UI review; an ellipsis on the
+placeholder as a third road for the designer); a blank line before the
+new scenario; m2b's number (the form 1298.8, the card 1324.8) and the
+raw-px pin's attribution (U1's own, not the token lint's law) corrected.
+NINE FOLDS, EIGHTEEN EDITS applied by the reviewer's own applier (each
+anchor unique; the folded copy verified by the master: the MODIFIED block
+additions-only against the main spec, lost words 0; the design 347
+lines) and LANDED: c888389f. THE MASTER's RULING ON THE GLOSS: this change
+keeps the popover and the four cells; THE SWEEP QUEUED as
+`audit-phone-panel-widths` (P2: every phone-tier panel against the two
+grammars, the command menu first). THE SPEC STANDS APPROVED at the
+fallback tiers (opus re-confirms at the wake). The implementer steered:
+Z5 held (no STYLEGUIDE edit), the extra shot, the corrected facts, the
+ruling. The re-checker archived. RUNNING (five: the cursor's round 2, the
+pickers' and the journey reds' implementations, the race's spec, the
+re-check that just ended). IN FLIGHT (four).
