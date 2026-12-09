@@ -203,7 +203,9 @@ landing; no binding names the cursor; `activeIdx` is an index that
   a closed vocabulary (in this change's zones: a value-correctness ruling,
   the master's); row ids by index and the same-string case; Ctrl or Meta
   with an arrow moves the cursor and never switches group (the header's
-  dead promise).
+  dead promise); the condition popover's Back button, one component, wears the
+  new name too, though its road there is the input, not a field list (the
+  tip's name already said so: the master's micro).
 - **Carried verbatim from the archived proposal:** the filter picker's card
   at a phone width; the dead narrow variant; the compact buttons of the
   button family at touch; a grouped listbox in the APG's shape; the Saved

@@ -357,22 +357,22 @@ layer, the engine unmounted (the save form and the named card, absolute over the
   text read as a fact before each search) and a search is typed that keeps
   that row listed, then cleared; a search that leaves the row out, then
   Enter; a search that matches nothing, then cleared; each search typed a
-  letter at a time
+  letter at a time; and, a search listing more than one group's rows, the
+  cursor on a row that is not its group's first, that group's nav row clicked
 
 - **THEN** while its row is listed the cursor rests on it at its new place
   (the selected option's text is the row's, the search naming it); once its
   row has left the list the cursor rests on the first listed row and Enter
   opens that row's value step; with no rows nothing reads selected and the
   search names nothing; after each clearing the cursor rests on the row it
-  rested on before the search; on the tip the cursor keeps its position
+  rested on before the search; a group switch hands the cursor the group's
+  first row, never the searched row; on the tip the cursor keeps its position
   number (measured: three searches of three, sixteen and thirteen rows left
   the third row under a cursor that rested on "known fails", and Enter opened
   "new fails", "passed" and "new fails"); with the tip's clamp the kept-row
   cells red; with every change resting the cursor on the first row the
   kept-row cells red; with the remembered row dropped when the list empties
-  the return cells red; with a group switch no longer handing the cursor the
-  group's first row the scenario "The Saved pane owns no rows and claims no
-  list" reds
+  the return cells red; with the hand dropped the searched row stays selected
 
 #### Scenario: The value step lands focus and speaks its field
 

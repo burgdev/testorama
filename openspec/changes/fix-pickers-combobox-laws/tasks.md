@@ -113,7 +113,7 @@ the spec lane measured (design, THE MEASURE).
 - [ ] 5.2 Pins 1 and 2 at 1440 with a fine pointer in each theme: the
       named cursor (the arrows, the hover, the empty search, the cleared
       search; axe over the panel in each state); the cursor across three
-      searches and their clearings.
+      searches and their clearings, and the group switch's hand.
 - [ ] 5.3 Pins 3 and 4: the landing (the focus, the name, the ring after
       the keyboard's entry, the word), Tab, Shift+Tab, Escape, the
       landing's own back; the click's landing (the focus and the word
