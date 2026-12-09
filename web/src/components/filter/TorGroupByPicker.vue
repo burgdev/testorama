@@ -38,6 +38,25 @@
  * picker, a host of one dimension) the value itself is the active
  * grouping, as before. The dimension rows keep `modelValue`: a dimension
  * is one level, not the list.
+ *
+ * THE FOUR COMBOBOX LAWS (openspec fix-grouping-picker-combobox-laws,
+ * design 3; the cursor spec's law applied, openspec
+ * fix-switcher-cursor-after-filter: THE CURSOR BELONGS TO A ROW, NEVER TO A
+ * POSITION). THE SEARCH NAMES ITS CURSOR: the search carries
+ * `aria-activedescendant` naming the cursor's row exactly while the cursor
+ * rests on a row and none while it rests nowhere (a reference to nothing reds
+ * axe's `aria-valid-attr-value`, critical, measured). `aria-selected` IS THE
+ * CURSOR's: the cursor's row is the listbox's one selected option (the pick
+ * is told by the control's name, the chips and the picked fill). THE CURSOR
+ * BELONGS TO A ROW AND A SEARCH RESTS IT ON NO NONE ROW: "No grouping" is
+ * the cursor's HOME at rest (at open and on a group switch) and stays the
+ * pinned first row of every view; WHILE a search is typed, every change of
+ * the matched rows rests the cursor on its field row while that row is
+ * matched, else on the first field row matched; with none matched it rests
+ * nowhere (its row remembered), Enter is quiet and an arrow reaches the none
+ * row; the search cleared rests it on its row where the shown group lists it,
+ * else on home. THE PICKER SPEAKS through the polite `#tor-live`: "No
+ * matching field." and "<group label>, <n> fields".
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { loadFieldRegistries, type FieldRegistries, type FilterContext, type PickerField, type PickerGroup } from '@/lib/filterContexts'
@@ -52,6 +71,7 @@ import {
 } from '@/lib/groupingPresets'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
+import { announce } from '@/components/ui/layers'
 
 const props = withDefaults(
   defineProps<{
@@ -129,7 +149,9 @@ watch(open, (on) => {
   if (!on) return
   search.value = ''
   scopePrefix.value = ''
-  activeIdx.value = 0
+  // THE OPEN IS HOME (design 3.3): the cursor rests on the none row, as before, and forgets any row
+  cursorRow.value = HOME
+  lastRow.value = HOME
   starOpen.value = false
   starError.value = ''
   void loadPresets() // refresh on open: a star saved elsewhere this session shows immediately
@@ -281,9 +303,105 @@ const sections = computed<{ group: PickerGroup; rows: Row[] }[]>(() => {
 
 /** the flat keyboard-walkable list: No-grouping first, then the rows */
 const flatRows = computed<(Row | null)[]>(() => [null, ...sections.value.flatMap((s) => s.rows)])
-const activeIdx = ref(0)
-watch(flatRows, () => {
-  activeIdx.value = Math.min(activeIdx.value, Math.max(0, flatRows.value.length - 1))
+/** the field rows alone (the none row is pinned above the list and is no
+ *  match): the list a search hands the cursor */
+const fieldRows = computed<Row[]>(() => sections.value.flatMap((s) => s.rows))
+/** a search is typed (the sections' own predicate) */
+const searching = computed(() => Boolean(search.value.trim()))
+
+/** THE CURSOR's ROWS in its state: HOME is the none row ("No grouping") and
+ *  NOWHERE is no row at all; a field's row is its `Row.id` (`group:key`,
+ *  which never collides with either: it carries a colon) */
+const HOME = 'none'
+const NOWHERE = ''
+
+/** THE CURSOR BELONGS TO A ROW, never to a position (openspec
+ *  fix-grouping-picker-combobox-laws, design 3.3; the run switcher's law,
+ *  openspec fix-switcher-cursor-after-filter, applied with one rule the
+ *  switcher needs no twin of: the none row is pinned first). The state is the
+ *  row under the cursor; its index is DERIVED below, for the option's
+ *  `aria-selected`, the search's descendant and the scroll, so it can never
+ *  name another row than the one held. The keys and the pointer's hover write
+ *  the row, never an index. (On the tip the state was an index that a clamp
+ *  kept across a search: the cursor resting on "No grouping" at open STAYED
+ *  there under "ver" and Enter applied NO grouping, both levels lost at
+ *  `verdict › env`; the fourth row of the Run view stayed fourth under "e"
+ *  and became "Lifecycle", Enter applying it; Enter on a search matching
+ *  nothing removed the grouping: measured, design 1.) */
+const cursorRow = ref<string>(HOME)
+/** the row the cursor rested on before it went NOWHERE: REMEMBERED, so the
+ *  search cleared returns it where the shown group lists it */
+const lastRow = ref<string>(HOME)
+/** the cursor's DERIVED index into the list: -1 while it rests nowhere */
+const activeIdx = computed(() => {
+  if (cursorRow.value === NOWHERE) return -1
+  if (cursorRow.value === HOME) return 0
+  return flatRows.value.findIndex((r) => r?.id === cursorRow.value)
+})
+
+/** THE SEARCH NAMES ITS CURSOR (design 3.1): the cursor's option id exactly
+ *  while the cursor rests on a row, ABSENT with it nowhere. THE SECOND HALF
+ *  IS NOT OPTIONAL: measured on the built tree (both themes at 1440 and at
+ *  390), a reference left dangling reds axe's `aria-valid-attr-value`
+ *  CRITICAL; on the tip the combobox named no active descendant in any state
+ *  (the arrows flipped only the options' selected flags). The row ids stay by
+ *  index (`<testid>-row-<n>`, the landed law and the standing cells' regex):
+ *  a refilter can keep this VALUE while the row beneath it changes (the
+ *  reader hears the row the descendant now names: design 3.1's one residual,
+ *  for the UI review's ear). */
+const activeId = computed(() => (activeIdx.value >= 0 ? `${props.testid}-row-${activeIdx.value}` : undefined))
+
+/** ONE SETTLE on every change of the listed rows under one group view (a
+ *  letter typed or removed, a scope prefix, a group switch, the registries
+ *  landing): keyed on the search, its scope and the listed rows' ids, so a
+ *  walk made while nothing changed STANDS (the arrows and the hover may rest
+ *  the cursor on the none row until the search changes again), and a next
+ *  letter runs the settle though it list the same rows (the combobox's own
+ *  convention: every keystroke back on the top match). The rule, each road on
+ *  the tip's measured lists (design 3.3):
+ *  - WHILE A SEARCH IS TYPED: the cursor's FIELD row still matched is KEPT at
+ *    its new place; ELSE the first field row matched: from home ("ver" from
+ *    "No grouping" rests on Verdict, where the tip applied no grouping), from
+ *    a walk to the none row ("ver", ArrowUp, "d": Verdict again), once its
+ *    field row has left the list ("Run ref" under "v" rests on Verdict; the
+ *    tip: severity) and from nowhere once a field row is matched. With no
+ *    field row matched the cursor rests NOWHERE, its row remembered ("zzzz":
+ *    nothing selected, nothing named, Enter quiet; the tip: the none row
+ *    selected and Enter REMOVING the grouping). No first-letter case exists:
+ *    the first letter is the first change that finds the cursor on the none
+ *    row.
+ *  - AT REST (no search typed): its row while the shown group's list holds
+ *    it, else HOME: the open's and a group switch's home (the hand in
+ *    `selectNav`), and a cleared search whose row the group does not list. */
+const settleKey = computed(() => [search.value, scopePrefix.value, ...flatRows.value.map((r) => r?.id ?? HOME)].join('\u0000'))
+
+function settle(): void {
+  const cur = cursorRow.value
+  if (searching.value) {
+    if (cur !== NOWHERE && cur !== HOME && fieldRows.value.some((r) => r.id === cur)) return
+    const first = fieldRows.value[0]
+    if (first) {
+      cursorRow.value = first.id
+    } else {
+      if (cur !== NOWHERE) lastRow.value = cur
+      cursorRow.value = NOWHERE
+    }
+    return
+  }
+  const want = cur === NOWHERE ? lastRow.value : cur
+  cursorRow.value = want !== HOME && fieldRows.value.some((r) => r.id === want) ? want : HOME
+}
+
+watch(settleKey, settle)
+
+/** THE EMPTY SEARCH'S WORD (design 3.4): "No matching field." when a search
+ *  COMES to match nothing (the arrival alone: the letters typed on inside the
+ *  empty state repeat nothing). The archived change's deferred word, as
+ *  ResultDefectLinks.vue speaks "No matching defect." and the filter picker
+ *  speaks this one: the note is seen, the region makes it heard. */
+const noMatch = computed(() => searching.value && fieldRows.value.length === 0)
+watch(noMatch, (on) => {
+  if (on) announce('No matching field.')
 })
 
 const groupCounts = computed<Record<string, number>>(() => {
@@ -308,7 +426,23 @@ function selectNav(key: string) {
   navKey.value = key
   search.value = ''
   scopePrefix.value = ''
-  activeIdx.value = 0
+  // THE HAND (design 3.3): a group switch is HOME, the none row (the cursor's at rest, as before;
+  // the settle alone would keep a field row of a group shown again) and any remembered row is forgotten
+  cursorRow.value = HOME
+  lastRow.value = HOME
+}
+
+/** THE GROUP'S WORD (design 3.4): "<group label>, <n> fields" (singular "field" at one) when the
+ * KEYBOARD switches group (PageDown, PageUp): at rest the hand rests the cursor on the none row whose
+ * id is `row-0` before and after the switch, so the descendant's VALUE does not change (the filter
+ * picker's road): the word makes the switch heard. The count is the group's own, read after the switch
+ * (the switch clears a typed search). A nav row's CLICK is no keyboard switch: the focused button
+ * names itself. */
+function speakGroupSwitch(key: string): void {
+  const g = groupsByKey.value[key]
+  if (!g) return
+  const n = g.fields.length
+  announce(`${g.label}, ${n} field${n === 1 ? '' : 's'}`)
 }
 
 function pick(row: Row | null) {
@@ -335,9 +469,14 @@ function onSearchKeydown(e: KeyboardEvent) {
   }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
-    if (!flatRows.value.length) return
+    const listed = flatRows.value
+    if (!listed.length) return
     const dir = e.key === 'ArrowDown' ? 1 : -1
-    activeIdx.value = (activeIdx.value + dir + flatRows.value.length) % flatRows.value.length
+    const at = activeIdx.value
+    // the keys write the ROW, never an index (design 3.3); from NOWHERE the list's first row
+    // (under a search matching nothing, the none row: the deliberate road to it, two keys)
+    const next = at < 0 ? listed[0] : listed[(at + dir + listed.length) % listed.length]
+    cursorRow.value = next ? next.id : HOME
     void nextTick(() => document.getElementById(`${props.testid}-row-${activeIdx.value}`)?.scrollIntoView({ block: 'nearest' }))
     return
   }
@@ -347,12 +486,19 @@ function onSearchKeydown(e: KeyboardEvent) {
     const cur = items.findIndex((g) => g.key === navKey.value)
     const dir = e.key === 'PageDown' ? 1 : -1
     const next = items[(cur + dir + items.length) % items.length]
-    if (next) selectNav(next.key)
+    if (next) {
+      selectNav(next.key)
+      speakGroupSwitch(next.key)
+    }
     return
   }
   if (e.key === 'Enter') {
     e.preventDefault()
-    pick(flatRows.value[activeIdx.value] ?? null)
+    const at = activeIdx.value
+    // NOWHERE IS QUIET (design 3.3): no emit, the picker stays open (the tip took the none row
+    // here and removed the grouping)
+    if (at < 0) return
+    pick(flatRows.value[at] ?? null)
   }
 }
 
@@ -421,6 +567,12 @@ function isRegistryGroup(groupKey: string): boolean {
       class="tgp-pop"
       :data-testid="`${testid}-popover`"
     >
+      <!-- THE SEARCH NAMES ITS CURSOR (design 3.1): `aria-activedescendant` is `activeId`, the
+           cursor's option id exactly while the cursor rests on a row and ABSENT with it nowhere
+           (a reference left dangling reds axe's aria-valid-attr-value, critical, measured: the
+           comment at `activeId` says why). THE CURSOR's HOME is the none row at rest; a SEARCH never
+           rests the cursor on it by its own hand: `settle` hands the cursor the first field row
+           matched (design 3.3, the comment at `cursorRow`) -->
       <input
         v-if="!fieldsHidden"
         ref="searchEl"
@@ -430,6 +582,7 @@ function isRegistryGroup(groupKey: string): boolean {
         role="combobox"
         :aria-expanded="true"
         aria-controls="tgp-list"
+        :aria-activedescendant="activeId"
         aria-autocomplete="list"
         :placeholder="scopePrefix ? `Searching ${scopePrefix}…` : 'Search grouping fields…'"
         spellcheck="false"
@@ -634,7 +787,7 @@ function isRegistryGroup(groupKey: string): boolean {
               :class="{ active: activeIdx === 0, picked: !activeGrouping }"
               :data-testid="`${testid}-field-`"
               @click="pick(null)"
-              @mousemove="activeIdx = 0"
+              @mousemove="cursorRow = HOME"
             >
               <TorIcon
                 name="list"
@@ -674,7 +827,7 @@ function isRegistryGroup(groupKey: string): boolean {
                 :class="{ active: flatRows.indexOf(row) === activeIdx, picked: row.field.key === modelValue }"
                 :data-testid="`${testid}-field-${row.field.key}`"
                 @click="pick(row)"
-                @mousemove="activeIdx = flatRows.indexOf(row)"
+                @mousemove="cursorRow = row.id"
               >
                 <span class="tgp-name">{{ row.field.name }}</span>
                 <span

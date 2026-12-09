@@ -28,7 +28,7 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
 
 ## 1. The before, on the tip
 
-- [ ] 1.1 The journey's cells (design 4, pins 1 to 7), written first and
+- [x] 1.1 The journey's cells (design 4, pins 1 to 7), written first and
       run on the tip. ORACLE: RED: after "ver" the selected option is "No
       grouping" and Enter applies no grouping; at `verdict › env` "life"
       and Enter lose both levels ("Group by: None"); the first chip's picker
@@ -40,19 +40,19 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
       tip and staying green: the picked row's fill beside the cursor's
       `aria-selected` (pin 6), the home on a group switch, the engine's
       focus return after a pick, Escape closing the picker whole.
-- [ ] 1.2 The unit cells (design 4, pin 8) in the NEW describe, written
+- [x] 1.2 The unit cells (design 4, pin 8) in the NEW describe, written
       first and run on the tip. ORACLE: RED on the hand, the kept, the
       quiet and the word cells; GREEN on the tip and staying green: the
       open's home, the group switch's home, the hover, Enter's `apply`
       with a row under the cursor.
-- [ ] 1.3 The BEFORE pair (design 4, pin 9): the add picker after "ver"
+- [x] 1.3 The BEFORE pair (design 4, pin 9): the add picker after "ver"
       at 1440 in both themes and at 390 with touch, beside the spec
       lane's `~/.tmp-ci/gpl-shots/tip/*-B-search.png` (the same look
       expected: the fill on "No grouping").
 
 ## 2. Z1: the picker (`web/src/components/filter/TorGroupByPicker.vue`)
 
-- [ ] 2.1 THE CURSOR's STATE IS ITS ROW (design 3.3): the none row, a
+- [x] 2.1 THE CURSOR's STATE IS ITS ROW (design 3.3): the none row, a
       field's id, or nowhere; `activeIdx` derived, never written; the row
       remembered while the cursor rests nowhere; one settle on every
       change of the listed rows (kept while listed at its new place; the
@@ -60,36 +60,36 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
       nowhere once a field row is). ORACLE: pin 4's kept and re-parked
       cells green; the standing cells green (the row id regex, the one
       selected option).
-- [ ] 2.2 THE SETTLE's ELSE (design 3.3): while a search is typed, a
+- [x] 2.2 THE SETTLE's ELSE (design 3.3): while a search is typed, a
       cursor on the none row (home, or walked there before this change of
       the search), on an unlisted field row or nowhere rests on the first
       field row matched, and nowhere when none is; the arrows and the
       hover rest it on any listed row, the none row included, until the
       search changes again. ORACLE: pins 1 and 2 green, pin 4's walk cell
       green; THE FINDING's cell red on the tip and green here.
-- [ ] 2.3 NOWHERE (design 3.3): no option selected, no descendant; Enter
+- [x] 2.3 NOWHERE (design 3.3): no option selected, no descendant; Enter
       emits nothing and leaves the picker open (the tip's
       `pick(flatRows.value[activeIdx.value] ?? null)` road goes); an arrow
       from nowhere rests the cursor on the list's first row. ORACLE: pin
       3's nowhere read and pin 4's quiet cell green.
-- [ ] 2.4 THE HOME stays (design 3.3): at open and on a group switch
+- [x] 2.4 THE HOME stays (design 3.3): at open and on a group switch
       (`selectNav`, PageDown, PageUp) the cursor rests on the none row;
       the search cleared rests it on its row where the shown group lists
       it, else home. ORACLE: pin 4's cleared and PageDown cells green.
-- [ ] 2.5 THE SEARCH NAMES ITS CURSOR (design 3.1): `aria-activedescendant`
+- [x] 2.5 THE SEARCH NAMES ITS CURSOR (design 3.1): `aria-activedescendant`
       bound to the cursor's row's id exactly while the cursor rests on a
       row, absent with it nowhere; `aria-selected` stays the cursor's
       alone (design 3.2). ORACLE: pins 3 and 6 green; axe's
       `aria-valid-attr-value` zero in every state.
-- [ ] 2.6 THE PICKER SPEAKS (design 3.4): "No matching field." when a
+- [x] 2.6 THE PICKER SPEAKS (design 3.4): "No matching field." when a
       search comes to match nothing; "<group label>, <n> fields" (singular
       at one) when the keyboard switches group; through `layers.ts`'s
       `announce`; no other word. ORACLE: pin 5 green.
-- [ ] 2.7 The header comment gains the four laws' sentences and cites the
+- [x] 2.7 The header comment gains the four laws' sentences and cites the
       cursor spec and this change; the comments at the state and the
       binding name the measure (the dangling reference's critical; the
       none row's place against the cursor's law).
-- [ ] 2.8 Nothing else moves: the listbox's shape, the none row's place
+- [x] 2.8 Nothing else moves: the listbox's shape, the none row's place
       first in every view, `aria-expanded` and `aria-controls`, the row
       ids, Enter with a row under the cursor, Escape, the close paths,
       `TorGroupLevels.vue`'s contract (`apply` and its sources), the CSS.
@@ -99,7 +99,7 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
 
 ## 3. Z2: the unit cells (`web/tests/torGroupByPicker.spec.ts`, a new describe)
 
-- [ ] 3.1 Pin 8's cells (design 4): the descendant's relation and its
+- [x] 3.1 Pin 8's cells (design 4): the descendant's relation and its
       absence; the cursor handed by the settle (from home, from a walk
       to the none row), kept,
       re-parked on the first match, rested nowhere, returned by a cleared
@@ -107,11 +107,11 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
       each state and NO emission with the cursor nowhere; the two words
       read from `#tor-live` after their moments; the picked row
       unselected beside the cursor's at a `replace` mount.
-- [ ] 3.2 The describe reuses `mountPicker` and its mocked registries by
+- [x] 3.2 The describe reuses `mountPicker` and its mocked registries by
       name (hazard 10); the typed road is a `setValue` per letter (hazard
       2); the standing describes (pins 20 and 21, P4) are not edited and
       stay green.
-- [ ] 3.3 The mutants of design 4, pin 8, by hand, each applied, run,
+- [x] 3.3 The mutants of design 4, pin 8, by hand, each applied, run,
       restored and logged (A9): the binding dropped; bound to one row;
       left on with the cursor nowhere; the settle leaving the cursor on
       the none row; the hand to the LAST field row matched; a walk kept
@@ -122,29 +122,29 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
 
 ## 4. Z3: the journey (`web/tests/journey/grouping-picker-combobox-laws.e2e.ts`, new)
 
-- [ ] 4.1 The world stated as its own preconditions (journey-battery "A
+- [x] 4.1 The world stated as its own preconditions (journey-battery "A
       journey states its own preconditions"): the journey seed's
       registries (the nav row "Label" with its count), the Run group's
       three built-ins; the rows and the matches of each search read as
       facts before the cell acts (hazard 3); every search typed a letter
       at a time (`keyboard.type`, hazard 2).
-- [ ] 4.2 Pins 1 and 2 at 1440 with a fine pointer in each theme: the
+- [x] 4.2 Pins 1 and 2 at 1440 with a fine pointer in each theme: the
       finding on the add picker (zero levels) and its harm (two levels:
       the add picker appends the third, the first chip's picker replaces
       its slot), Enter's results read from the control's name and the URL.
-- [ ] 4.3 Pin 3: the named cursor (at open, the arrows, the hover with the
+- [x] 4.3 Pin 3: the named cursor (at open, the arrows, the hover with the
       pointer parked away, the no-match search, the arrow from nowhere,
       the cleared search; axe over the panel in each state; the tree read
       once and logged).
-- [ ] 4.4 Pin 4: the three placed cursors and their searches ("e", "v",
+- [x] 4.4 Pin 4: the three placed cursors and their searches ("e", "v",
       "r"), the nowhere road (Enter quiet), the return and the home.
-- [ ] 4.5 Pin 5: the two words. Pin 6: `aria-selected` the cursor's beside
+- [x] 4.5 Pin 5: the two words. Pin 6: `aria-selected` the cursor's beside
       the picked fill, on both hosts.
-- [ ] 4.6 Pin 7: 390 with touch, each theme.
-- [ ] 4.7 The guards read and green (design 4): the Tab trap's journey pin 7
+- [x] 4.6 Pin 7: 390 with touch, each theme.
+- [x] 4.7 The guards read and green (design 4): the Tab trap's journey pin 7
       and `ds-runs-narrow.e2e.ts`'s picker cells, run by the lane on its
       own server.
-- [ ] 4.8 The mutants of design 4, pins 1 to 6, by hand, each restored and
+- [x] 4.8 The mutants of design 4, pins 1 to 6, by hand, each restored and
       logged.
 
 ## 5. Z4: the block
@@ -156,33 +156,33 @@ before a cell acts, as the spec lane measured (design, THE MEASURE).
       archives (its H-5 rewords one parenthetical of this block); the
       master re-verifies it byte-exact against the main spec as the
       landing finds it.
-- [ ] 5.2 No styleguide hunk: no line of `web/STYLEGUIDE.md` states a
+- [x] 5.2 No styleguide hunk: no line of `web/STYLEGUIDE.md` states a
       cursor law (nothing falsified), and the file is the micro's alone in
       flight (the pickers' hunk landed); the sentence for "The grouping
       levels" queues to the next micro (A13).
 
 ## 6. The lane's gates
 
-- [ ] 6.1 The unit slice by file, by hand (`cd web && pnpm run test
+- [x] 6.1 The unit slice by file, by hand (`cd web && pnpm run test
       tests/torGroupByPicker.spec.ts tests/torGroupLevels.spec.ts
       tests/resultGrouping.spec.ts tests/groupingPresets.spec.ts
       tests/auditFixCluster2.spec.ts --maxWorkers=2`) green whole: the
       picker's file, and the four files that mount it as guards (design 4).
-- [ ] 6.2 The journey file and the two guards by hand against the lane's
+- [x] 6.2 The journey file and the two guards by hand against the lane's
       own server (`cd web && TOR_JOURNEY_BASE=http://127.0.0.1:<port>
       pnpm exec playwright test -c tests/journey/playwright.config.ts
       grouping-picker-combobox-laws switcher-overflow-tab ds-runs-narrow`:
       one worker, the config's) green.
 - [ ] 6.3 `dev build` and `dev check` (the lane gate) green.
-- [ ] 6.4 `openspec validate fix-grouping-picker-combobox-laws --strict`
+- [x] 6.4 `openspec validate fix-grouping-picker-combobox-laws --strict`
       green.
-- [ ] 6.5 `bash scripts/check-vocabulary.sh` green over the tree, the
+- [x] 6.5 `bash scripts/check-vocabulary.sh` green over the tree, the
       change's own files included.
-- [ ] 6.6 `./devtool typos` green.
-- [ ] 6.7 The AFTER pairs (design 4, pin 9): the cells of 1.3 shot again.
+- [x] 6.6 `./devtool typos` green.
+- [x] 6.7 The AFTER pairs (design 4, pin 9): the cells of 1.3 shot again.
       ORACLE: the cursor's fill on "Verdict" in each theme at 1440 and at
       390; every other pixel as before.
-- [ ] 6.8 `dev lint`, once, at the end.
+- [x] 6.8 `dev lint`, once, at the end.
 
 ## 7. Reviews and landing (the master)
 
