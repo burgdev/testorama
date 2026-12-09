@@ -3174,6 +3174,23 @@ defineExpose({
 .torf-action:disabled {
   cursor: default;
 }
+/* THE FLOOR (fix-journey-preexisting-reds, D-B; STYLEGUIDE "A11y floors",
+ * TorToolbarMore.vue's shape for the same rule): the + and the three
+ * actions are icon-only, and .tor-hit's band reaches up and down only —
+ * never sideways into an adjacent inline target — so on a coarse pointer
+ * they hit 24 wide. An icon-only trigger stands 44 WIDE under a coarse
+ * pointer with its height kept: the box takes the width. A fine pointer
+ * is untouched (the rule sits under the media). At 390 the four targets
+ * cost the input lane 80px and the Defects placeholder clips at rest:
+ * RULING R1 (the change's design 3), accepted and recorded — the
+ * placeholder is the bar's hint at rest, decorative by the bar's own law
+ * (the .inputrow note above). */
+@media (pointer: coarse) {
+  .tok.add,
+  .torf-action {
+    min-width: 44px;
+  }
+}
 
 /* ── the error line (§7) ───────────────────────────────────────────── */
 .torf-errorline {

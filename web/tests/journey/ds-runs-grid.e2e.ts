@@ -13,7 +13,14 @@
  *            identity cell reads the flat table's refcell rhythm)
  *   count    the multi-key header counts RUNS, never the group total as
  *            test runs (P1-B: "16 test runs · in 4 groups"), and the
- *            multi-key rows read the verdict key as the palette's word
+ *            multi-key heads read the verdict key as the palette's word
+ *
+ * THE MULTI-KEY GRID IS NESTED (fix-journey-preexisting-reds): since
+ * improve-dashboards (b4a617ca; web-ui-shell "The Test runs list nests
+ * its groups by level") a grouping renders TestRunGroupedList.vue's grid
+ * ([data-testid="grouped-runs"]): one collapsible head per level
+ * (tr.ghead, its data-level, a leaf's .leaf), the rows under an open
+ * leaf — never the flat table's tr.tor-list-row.
  *
  * The seeded demo project carries the journey's runs (16 in 3 verdict
  * groups; 16 in 4 verdict-lifecycle groups); no API writes.
@@ -87,24 +94,44 @@ test('Test runs grouped at 1440: every run row is cells under their headers (P1-
 test('Test runs grouped by two keys at 1440: the header counts the runs (P1-B), never the group total; the rows read the palette\'s word', async ({ page }) => {
   await page.goto(`/projects/${PROJECT}/testruns?group_by=verdict,lifecycle`)
   await appReady(page)
-  await page.waitForSelector('[data-testid="testrun-table"] tbody tr.tor-list-row')
-  // the expectation is the table's own: the sum of the rows\' "Test runs"
-  // column is the count, the number of rows the groups (the live journeys
-  // add runs to the seed, so no number is written here)
-  const own = await page.evaluate(() => {
-    const table = document.querySelector('[data-testid="testrun-table"]')!
-    const ths = [...table.querySelectorAll('thead th')].map((t) => t.textContent?.trim())
-    const col = ths.indexOf('Test runs')
-    const rows = [...table.querySelectorAll('tbody tr.tor-list-row')]
-    return { groups: rows.length, runs: rows.reduce((n, tr) => n + Number(tr.querySelectorAll('td')[col]?.textContent?.trim() ?? 0), 0) }
-  })
-  expect(own.groups, 'grouped-multi@1440: the groups render as rows').toBeGreaterThan(1)
-  expect(own.runs, 'grouped-multi@1440: more runs than groups (the count is not the group total)').toBeGreaterThan(own.groups)
+  // THE LEG (fix-journey-preexisting-reds, a STALE CELL): every grouping
+  // renders the nested grid (TestRunGroupedList.vue: data-testid="grouped-runs")
+  await page.waitForSelector('[data-testid="grouped-runs"] table')
+  await page.waitForSelector('[data-testid="tor-page-header-count"]')
+  // the expectation is the grid's own: the level-1 heads' counts sum to the
+  // runs, every band opened renders the leaf heads, and the leaves are the
+  // groups summing to the same runs (web-ui-shell "The grouped list tells
+  // whole truths"). No number is written: the live journeys add runs to
+  // the seed, so the count line is read against the table, never a constant
+  const heads = () =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-testid="grouped-runs"] table tr.ghead')).map((tr) => ({
+        level: Number(tr.dataset.level),
+        leaf: tr.classList.contains('leaf'),
+        count: Number.parseInt((tr.querySelector('.gcount')?.textContent ?? '').trim(), 10) || 0,
+      })),
+    )
+  const top = (await heads()).filter((h) => h.level === 1)
+  expect(top.length, 'grouped-multi@1440: the groups render as level-1 heads').toBeGreaterThan(1)
+  const runs = top.reduce((n, h) => n + h.count, 0)
+  expect(runs, 'grouped-multi@1440: more runs than groups (the count is not the group total)').toBeGreaterThan(top.length)
+  // open every band until every leaf head renders (the leaves are the groups)
+  for (let i = 0; i < 50; i++) {
+    const closed = page.locator('[data-testid="grouped-runs"] table tr.ghead:not(.leaf) .ghead-toggle[aria-expanded="false"]')
+    if ((await closed.count()) === 0) break
+    await closed.first().click()
+  }
+  await expect(page.locator('[data-testid="grouped-runs"] table tr.ghead.leaf').first()).toBeVisible()
+  const leaves = (await heads()).filter((h) => h.leaf)
+  const groups = leaves.length
+  expect(groups, 'grouped-multi@1440: the leaf heads are the groups').toBeGreaterThan(1)
+  expect(leaves.reduce((n, h) => n + h.count, 0), 'grouped-multi@1440: the leaves count the same runs as the level-1 heads (whole truths)').toBe(runs)
   const count = (await page.getByTestId('tor-page-header-count').textContent())?.replace(/\s+/g, ' ') ?? ''
-  expect(count).toContain(`${own.runs} test runs`)
-  expect(count).not.toContain(`${own.groups} test runs`)
-  expect(count).toContain(`in ${own.groups} groups`)
-  // the group rows name the verdict key through the palette
-  await expect(page.locator('.groupkey', { hasText: 'no results' }).first()).toBeVisible()
-  await expect(page.locator('.groupkey', { hasText: 'no-results' })).toHaveCount(0)
+  expect(count, 'the count line reads the runs').toContain(`${runs} test runs`)
+  // the group total as test runs, as a whole number (13 test runs is not 3)
+  expect(count, `the count line never reads the group total as test runs (${groups})`).not.toMatch(new RegExp(`\\b${groups} test runs`))
+  expect(count, 'the count line counts the groups').toContain(`in ${groups} group`)
+  // the group heads name the verdict key through the palette
+  await expect(page.locator('[data-testid="grouped-runs"] table tr.ghead .gval', { hasText: 'no results' }).first()).toBeVisible()
+  await expect(page.locator('[data-testid="grouped-runs"] table tr.ghead .gval', { hasText: 'no-results' })).toHaveCount(0)
 })

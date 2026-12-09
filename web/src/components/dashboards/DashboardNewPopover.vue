@@ -218,12 +218,19 @@ defineExpose({ open, create, newForm, canMaintain, show })
   gap: var(--tor-space-3);
   /* audit S-C4 (fix-audit-cluster-1): the mobile panel law — this FORM
    * popover measured 84vw on a 390 viewport (300px content + the raw
-   * popover's 14px padding). At the ≤640 tier the panel spans 92vw
-   * (≥90vw, the audit's measured class); the desktop tier keeps the
-   * 300px density. The panel's box is .tor-pop's: its 12px padding
-   * either side and its 1px border either side are counted in, so the
-   * PANEL is the 92vw. */
-  width: min(300px, calc(92vw - 26px));
+   * popover's 14px padding). The desktop tier keeps the 300px density.
+   * The panel's box is .tor-pop's: its 12px padding either side and its
+   * 1px border either side are counted in, so the PANEL is the 92vw at
+   * the ≤640 tier. THE TIER IS ITS OWN RULE (fix-journey-preexisting-reds,
+   * D-A): a min() of the two widths is the desktop width wherever 92vw
+   * minus the card's chrome exceeds 300px — on every phone wider than
+   * 354px — so the tier's width is written under the tier's media. */
+  width: 300px;
+}
+@media (max-width: 640px) {
+  .new-pop {
+    width: calc(92vw - 2 * var(--tor-space-3) - 2px);
+  }
 }
 </style>
 

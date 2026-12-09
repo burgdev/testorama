@@ -29,6 +29,7 @@
  * | Report tree | every row: the row's own box (R6) | measured |
  * | Solo widget page | the back link (`.bw-back`, R7.2): the band by the sweep too (a clipping bar is the F5 class) | a tap BELOW its box (the .tor-hit band) returns to the board with `focus=` |
  * | Traceback viewer | copy/download/fullscreen/syntax (the package's own button draws the extension, R7: 44×44), Wrap; the error block's three | a tap BESIDE the block's download button downloads; the button still paints 24×24 |
+ * | Defects registry (fix-journey-preexisting-reds, D-B) | the filter bar's add, save, expand and syntax-help actions (icon-only: 44 wide by the coarse rule's own box, R8's general law) | the help action's left edge opens the syntax help; Escape closes it |
  *
  * Runs in the visual tier (`just visual`) against the seeded journey
  * server; the surfaces are the review's (the full UI review of
@@ -238,6 +239,46 @@ test.describe.serial('the coarse floor at 390 with touch (fix-a11y-floors-and-po
       await page.touchscreen.tap(p.x, p.y)
       await expect(page.getByTestId('filter-adhoc-builder'), 'the Filter band\'s tap opened the ad hoc popover').toBeVisible()
       await page.keyboard.press('Escape')
+      await page.waitForTimeout(250)
+    }
+
+    // ── the Defects registry: the filter bar's four icon-only actions ─────
+    // (fix-journey-preexisting-reds, D-B: the icon-only rule is GENERAL —
+    // STYLEGUIDE "A11y floors", the first site outside design 5's table). The
+    // + and the three actions wear .tor-hit, whose band reaches up and down
+    // only: without TorFilter.vue's coarse rule they sweep 24×44 on a phone
+    // (the mutant that drops the rule reds this row naming the four); with
+    // it their own box stands 44 wide and the sweep reads 44×44
+    await prepareView(page, 'light', '/projects/demo/defects', 'defect-list', now)
+    failures.push(...(await floorOf(page, 'Defects registry (the filter bar)', [
+      { sel: '[data-testid="filter-add"]', iconOnly: true },
+      { sel: '[data-testid="filter-save"]', iconOnly: true },
+      { sel: '[data-testid="filter-expand"]', iconOnly: true },
+      { sel: '[data-testid="filter-help"]', iconOnly: true },
+    ])))
+    {
+      // a REAL tap 1px inside the help action's LEFT edge (the width the
+      // coarse rule gave it: the point the topmost element must be the
+      // control at, never a neighbour) opens the syntax help, and Escape
+      // closes it. The row's own verdict is the sweep's list above: a dropped
+      // coarse rule reds this cell NAMING THE FOUR ("sweeps 24×44, needs
+      // 44×44"), never this tap (1px inside a 24-wide box is still inside it)
+      const sel = '[data-testid="filter-help"]'
+      const sw = await sweep(page, sel)
+      const x = sw.cx - sw.walks.l + 1
+      const top = await page.evaluate(
+        ({ x, y, sel }) => {
+          const e = document.elementFromPoint(x, y)
+          return e ? { isControl: !!e.closest(sel), tag: e.tagName } : null
+        },
+        { x, y: sw.cy, sel },
+      )
+      expect(top, `${sel}: something is at the tap point`).not.toBeNull()
+      expect(top!.isControl, `${sel}: the topmost element 1px inside the swept left edge is the control (found ${top!.tag})`).toBe(true)
+      await page.touchscreen.tap(x, sw.cy)
+      await expect(page.getByTestId('filter-help-dialog'), 'the help action\'s left-edge tap opened the syntax help').toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('filter-help-dialog'), 'Escape closed the syntax help').toBeHidden()
       await page.waitForTimeout(250)
     }
 

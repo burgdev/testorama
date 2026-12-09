@@ -49,9 +49,26 @@ describe('S-C4 — the panel width laws (the two grammars of the width-law rulin
     const css = src('src/components/dashboards/DashboardNewPopover.vue')
     // fix-a11y-floors-and-popovers: the popover rides TorPopover, whose .tor-pop
     // is the panel's box (12px padding + 1px border a side); the law rides the
-    // form's own width — the PANEL is the 92vw below 640 (92vw - 26px of content),
-    // the 300px density above it (the raw Naive popover's 92vw rule is gone)
-    expect(css).toMatch(/\.new-pop\s*{[^}]*width:\s*min\(300px,\s*calc\(92vw - 26px\)\)/s)
+    // form's own width — the PANEL is the 92vw below 640 (the form is that less
+    // the card's chrome), the 300px density above it (the raw Naive popover's
+    // 92vw rule is gone)
+    //
+    // fix-journey-preexisting-reds (D-A): THE TIER IS ITS OWN RULE. The L38
+    // migration wrote ONE rule, min(300px, calc(92vw - 26px)), and this pin
+    // asserted its text — but a min() of the two widths is the desktop width
+    // on every phone wider than 354px, so the panel measured 83.6vw at 390
+    // while this pin read green (a red on a leg hid a red on the law). Two
+    // rules now: the form's 300px, and the tier's own media block setting the
+    // form to the 92vw less the card's chrome (the token's 12px twice and the
+    // 1px border twice). The mutants both red here: the inverted min() restored
+    // (m2a) and the tier's media dropped (m2b). The measured side is the
+    // journey cell (audit-cells' popover cell).
+    expect(css).toMatch(/\.new-pop\s*{[^}]*width:\s*300px/s)
+    expect(css).toMatch(/@media \(max-width:\s*640px\)\s*{[^}]*\.new-pop\s*{[^}]*width:\s*calc\(92vw - 2 \* var\(--tor-space-3\) - 2px\)/s)
+    expect(css).not.toMatch(/min\(300px,\s*calc\(92vw/)
+    // the migration's raw 26px (the card's chrome written as a literal) is
+    // gone: the padding is the token's, the border the 1px
+    expect(css).not.toMatch(/26px/)
     expect(css).not.toMatch(/\.n-popover\.new-dash-pop/)
   })
 
@@ -105,5 +122,24 @@ describe('S-C5 — the coarse-pointer floor (44px on the element\'s own box)', (
     expect(src('src/views/SettingsView.vue')).toMatch(/\.about dd a\s*{[^}]*display:\s*inline-block/s)
     expect(src('src/views/TestRunReportView.vue')).toMatch(/\.rp-build\s*{[^}]*display:\s*inline-block/s)
     expect(src('src/components/preferences/MyTokens.vue')).toMatch(/\.mcp-hint a\s*{[^}]*display:\s*inline-block/s)
+  })
+
+  it('the filter bar takes the icon-only floor: TorFilter.vue carries the coarse rule for its add and its three actions (fix-journey-preexisting-reds, D-B)', () => {
+    // THE ICON-ONLY RULE IS GENERAL (STYLEGUIDE "A11y floors"; design-system
+    // "The coarse-pointer floor reaches the named sites"): a trigger with no
+    // visible text stands 44 wide under (pointer: coarse) with its height
+    // kept, on any surface. The filter bar's + and its Save / Expand / Help
+    // wear .tor-hit, whose band reaches up and down only — never sideways
+    // into an adjacent inline target — so without the rule they hit 24x44 on
+    // a phone. TorToolbarMore.vue's shape for the same rule: the box takes
+    // the width, a fine pointer is untouched (the rule sits under the media).
+    // Both mutants red here: the rule dropped (m3a) and min-width written
+    // min-height (m3b: the box would grow tall, never wide). The measured
+    // side is the journey sweep (audit-cells' coarse-floor cell) and the
+    // visual cell's row (coarseFloor.vis.ts).
+    const css = src('src/components/filter/TorFilter.vue')
+    const at = css.indexOf('@media (pointer: coarse)')
+    expect(at, 'TorFilter.vue carries a (pointer: coarse) block').toBeGreaterThan(0)
+    expect(css.slice(at)).toMatch(/\.tok\.add,\s*\.torf-action\s*{\s*min-width:\s*44px;\s*}/)
   })
 })
