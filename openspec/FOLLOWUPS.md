@@ -21526,3 +21526,24 @@ fix-listbox-hosts-kind; fix-switcher-cursor-after-filter (P2);
 fix-l21-scanner-class-fills; the spy leak (the micro); fix-journey-
 preexisting-reds; fix-rl-quick-snap-spec; the wire observations; the rest
 as ledgered.
+
+## Beat (08:08 by the clock, 2026-12-09): one landing archived and confirmed at both tiers since the last beat; the queue's P1 spec being written; no open change
+
+THE ROSTER: RUNNING (one, GLM-5.4): the clipped filter card's spec lane
+(no commit yet: one file being written); one unarchived in all; nothing
+finished since the last entry; nothing to archive. THE BOX: load 0.5,
+the demo 200 serving the dist's own bundle (index-CQye1DAO.js: every
+landed change), the inhibitor held; the tree clean and pushed; the scratch
+root holds no server. SINCE THE LAST BEAT (06:07): ONE LANDING, the run
+switcher's row semantics (3843da9c, checked green through its own new
+journey, archived a2c825a8), its code CONFIRMED at sonnet and its UI at
+opus on the landed tree (every fallback verdict of the morning
+re-confirmed); the demo rebuilt by hand. IN FLIGHT (one, in spec):
+fix-run-view-filter-card-clipped (the P1). OPEN CHANGES: none until its
+spec lands. NO USAGE LIMIT (Claude's window open since 07:20). TWENTY-THREE
+changes landed in the wave, every one archived, live and confirmed at its
+tier. THE QUEUE's ORDER: the clipped filter card (in spec); the
+switcher's overflow Tab trap (P1); the filter picker's empty listbox; the
+two listbox hosts with the missing law sentence; the cursor after a
+filter (P2); the scanner's :class blind spot; the spy leak (the micro);
+the four pre-existing journey failures; the rest as ledgered.
