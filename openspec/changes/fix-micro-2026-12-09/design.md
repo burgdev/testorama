@@ -28,6 +28,14 @@ held H-5 (the touch-floor aside) would be a second delta, of a
 requirement's wording and no citation: the brief bars it; the master
 folds it directly (the B-N1 precedent) or rules it in.
 
+RULED AT THE SPEC REVIEW (2026-12-09): F-1 JOINS as CIT-3 (the same
+excerpt, the same comparison with `brand.css`: two values); F-2 is NOT a
+mechanical re-citation (nine numbers would go, but the demo seed's reset
+mode is no caller of the script since `c02d500f`: a sentence and a count
+change), so it stays its owner's; F-3 waits for its reading. DOC-6, the
+sixth lane lesson (a lane reads the worktree with `--no-optional-locks`),
+rides in as a task.
+
 ## 2. CFG-1: why `no-undef` leaves the `.vue` scope, and nothing wider
 
 Core `no-undef` asks the global scope for a name. `ParentNode` is a
@@ -78,11 +86,11 @@ left.
 
 MSG-1 is a test's title: A8's "message string" (no logic, no
 assertion), though the brief names four classes only: kept in the list
-and said so, for the master to strike or keep. The four skill lessons
+and said so, for the master to strike or keep. The five skill lessons
 ride A13's doc class as the six of 2026-12-07 did (`4aef9d5b`); AGENTS.md
 asks the owner's approval for skills ADDED, and the a11y bundle's one
 bullet waited for the owner's yes (2026-12-08): if the master wants that
-yes per line, DOC-3 to DOC-5 wait at the landing and the rest lands.
+yes per line, DOC-3 to DOC-6 wait at the landing and the rest lands.
 
 ## 6. Held and found: the rule the lane keeps
 
@@ -91,5 +99,6 @@ each edits test mechanics, script plumbing or product markup: A13 takes
 none (two reviewers wrote "NOT A8's class" of their own). The 2026-12-08
 micro's precedent is the master's explicit ruling (M-c: RULED IN). They
 are written out with their exact fixes so a ruling costs one word; none
-is a task. FOUND ON THE WAY (F-1 to F-3): named, not absorbed (the
-lane-worker's law: return, never widen).
+is a task. FOUND ON THE WAY (F-2, F-3): named, not absorbed (the
+lane-worker's law: return, never widen; F-1 was absorbed by the
+master's ruling alone, as CIT-3).

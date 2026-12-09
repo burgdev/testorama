@@ -2,8 +2,10 @@
 
 THE LAWS: the devtool only, its compile capped at four workers. The
 lane's `web/node_modules` is the worktree's, symlinked: NO install and
-no recipe whose first step is one (`dev build`, `dev check`, `dev web
-build`, `dev web test`): the web lint runs as `./devtool web lint`
+no recipe that runs one (`dev web build`, `dev demo rebuild`, `dev check
+--tier full`, `dev web journey`, `dev visual`), and no whole gate either
+(`dev build`, `dev check`, `dev web test`: their legs are the landing's):
+the web lint runs as `./devtool web lint`
 (native: `pnpm run lint`, no recipe) and vitest by hand with
 `--maxWorkers=2`; `dev typos` is the spelling count gate (run once at
 the end: the count stays 2); `dev lint` ONCE at the very end (no Go
@@ -38,6 +40,10 @@ item that turns to logic STOPS and RETURNS to the master, named.
 - [ ] 1.11 CM-2 (M-i): `TestRunGroupedList.vue`'s `canNarrow` comment.
 - [ ] 1.12 MSG-1 (M-e): the P14 title in `testRunsGroupedLevels.spec.ts`
       (the title string alone).
+- [ ] 1.13 CIT-3 (F-1, ruled in): `DESIGN.md`'s light `--color-bg-overlay`
+      reads `#fbfefe` on line 79 and in the table's line 108.
+- [ ] 1.14 DOC-6 (the master's sixth lesson): `lane-worker/SKILL.md`
+      gains the no-lock read bullet after DOC-5's.
 
 ## 2. The gates (the lane's, each exit code read, the logs under
 `$TMPDIR/<lane>-logs/`)
@@ -82,9 +88,10 @@ item that turns to logic STOPS and RETURNS to the master, named.
       `just check web`, the token lint, the LAW specs by file, the seed
       pin, `dev lint`; CIT-1's block carried into
       `openspec/specs/web-ui-defects/spec.md` at the archive (simulated
-      first: one requirement modified, no word lost beyond the four
-      stale tokens).
+      first: one requirement modified, no word lost beyond the
+      four stale numbers and the joining `to`).
 
-NOT TASKS: H-1 to H-5 (held) and F-1 to F-3 (found on the way). Each is
-in only by the master's ruling before the lane opens, as a task line
-added here in the master's words.
+NOT TASKS: H-1 to H-5 (held), F-2 (found on the way: not a mechanical
+re-citation, ruled at the spec review) and F-3 (held for a reading). A
+ruling in adds its task line here in the master's words before the lane
+opens (F-1 and DOC-6: tasks 1.13 and 1.14).

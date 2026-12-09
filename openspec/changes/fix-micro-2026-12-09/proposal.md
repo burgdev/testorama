@@ -14,12 +14,14 @@ no logic, no assertion, no UI copy (a visible string is not micro: it
 is named for its own change). COLLECTED from `openspec/FOLLOWUPS.md`
 at `da3aa384`: the ledger read whole from the 22:10 beat of 2026-12-08
 (the queue's last full list before today) through the 18:43 entry of
-2026-12-09. THE COUNT: TWELVE items in the list, each re-read on the
-tip (every line the ledger names was checked where it stands today;
-the ones a landing closed since are named under Excluded); FIVE the
-ledger routed here that are none of A13's classes (HELD, below: in
+2026-12-09. THE COUNT: FOURTEEN items in the list (TWELVE collected,
+CIT-3 and DOC-6 ruled in by the master at the spec review), each re-read
+on the tip (every line the ledger names was checked where it stands
+today; the ones a landing closed since are named under Excluded); FIVE
+the ledger routed here that are none of A13's classes (HELD, below: in
 only by the master's ruling); THREE found on the way while collecting
-(named, not absorbed). Every fix below was APPLIED IN THE SPEC LANE'S
+(F-1 ruled in as CIT-3; F-2 and F-3 named, not absorbed). Every fix
+below was APPLIED IN THE SPEC LANE'S
 WORKING TREE, measured, and restored: the spec commits no product
 file; the numbers are that dry run's.
 
@@ -171,7 +173,9 @@ logic STOPS and RETURNS to the master, named (the lane-worker's law).
    openspec forces. GATE: none pins it; `openspec validate --strict`
    reads the delta. ORACLE: `git grep -n -E
    "(registryRows\.ts|DefectsView\.vue|TorFilter\.vue):[0-9]+" --
-   openspec/changes/fix-micro-2026-12-09/` finds nothing, and after the
+   openspec/changes/fix-micro-2026-12-09/specs/` finds nothing (the
+   delta alone: this proposal's own prose names the stale numbers, and
+   CM-1's `TorFilter.vue:3398` is a true citation), and after the
    archive the same grep under `openspec/specs/web-ui-defects/`; `git
    grep -n "export function rowSearchText" --
    web/src/components/defects/registryRows.ts`, `git grep -n
@@ -185,12 +189,12 @@ logic STOPS and RETURNS to the master, named (the lane-worker's law).
    authoritative file, `web/src/styles/brand.css:296`, reads
    `--color-nav-item-text-active: var(--tor-spring-400);` (the audit
    cluster's R0-d, landed `32bc56bc`: the active pair measured 4.35 in
-   dark on spring-500). The excerpt's own table (line 114) already says
+   dark on spring-500). The excerpt's own table (line 115) already says
    spring-400; the CSS excerpt does not. THE FIX: the line becomes
    `  --color-nav-item-text-active: var(--tor-spring-400);`. Nothing
    else in the excerpt moves by this item (its other values were
-   checked against `brand.css`: two lines drift, F-1 under Found on
-   the way). CLASS: citation. SOURCE: the ledger's 03:03 entry
+   checked against `brand.css`: two lines drift, CIT-3 below). CLASS:
+   citation. SOURCE: the ledger's 03:03 entry
    ("DESIGN.md's dark `--color-nav-item-text-active`: spring-500
    against brand.css's spring-400: a micro"), 03:08 and 03:39. GATE:
    none (the token lint reads `var()` references, not prose). ORACLE:
@@ -262,13 +266,15 @@ logic STOPS and RETURNS to the master, named (the lane-worker's law).
    KILLS ONLY ITS OWN" (lines 54 to 59), before "FAST checks":
    ```
    - **NEVER AN INSTALL THROUGH A SYMLINKED `web/node_modules`**: a lane's
-     `web/node_modules` is the worktree's, symlinked; the devtool's and
-     just's web build and check run `pnpm install` first, and an install
+     `web/node_modules` is the worktree's, symlinked; the web build
+     recipes run `pnpm install` first (`dev web build`, the demo
+     rebuild, the full check, the release battery), and an install
      through the symlink rewrites the shared `.modules.yaml` (the
      worktree's own install then wants to purge every running lane's
      modules). Build the web by the recipe's own steps by hand with the
-     install left out (`pnpm run build`, `scripts/gen-embed.sh`, the go
-     build, each under the compile slot); the master's repair is the one
+     install left out (`scripts/gen-web-buildinfo.sh`, `pnpm run build`,
+     `scripts/gen-embed.sh`, the go build, each under the compile slot);
+     the master's repair is the one
      line of `.modules.yaml`. Evidence: 2026-12-08, the shared
      node_modules incident at fix-label-leaf-hash-by-runs' landing.
    ```
@@ -415,6 +421,44 @@ logic STOPS and RETURNS to the master, named (the lane-worker's law).
     the 22:10 list). GATE: none. ORACLE: `git grep -n "the deferred leaf
     gap" -- web/` finds nothing (1 today).
 
+### Citation and doc, ruled in at the spec review (2026-12-09)
+
+13. **CIT-3 (F-1, RULED IN by the master: two more stale values in the
+    same DESIGN.md excerpt).** `DESIGN.md:79`, the light block of the
+    token excerpt, reads
+    `  --color-bg-raised: #fcfdfd;  --color-bg-overlay: #ffffff;`, and
+    the excerpt's table, line 108, the light cell of the
+    `--color-bg-overlay` row, reads `#ffffff`: `brand.css:94` binds
+    `--color-bg-overlay: #fbfefe;` (the no-`#fff` law, landed `dcdd7d9c`),
+    and the excerpt's next sentence says "never `#000`/`#fff`". THE FIX:
+    `#ffffff` reads `#fbfefe` on both lines; nothing else moves (every
+    declaration of the excerpt and every literal cell of its table was
+    compared with `brand.css`'s theme blocks at the spec review: after
+    CIT-2 and this item all match; no script writes the excerpt). CLASS:
+    citation. SOURCE: found on the way while collecting (not in the
+    ledger); RULED IN by the master (2026-12-09). GATE: none (the token
+    lint reads `web/src`, never `DESIGN.md`; no test parses the excerpt).
+    ORACLE: `git grep -c "#ffffff" -- DESIGN.md` prints nothing (2 today)
+    and `git grep -c "#fbfefe" -- DESIGN.md` is 2 (none today).
+
+14. **DOC-6 (the master's sixth lane-skill lesson: a lane reads the
+    worktree without the index lock).** `.agents/skills/lane-worker/SKILL.md`,
+    the bullet after DOC-5's:
+    ```
+    - **A READ OF THE WORKTREE TAKES NO LOCK**: a lane that reads the shared
+      worktree with git (`git status`, `git diff`, from inside it or through
+      `-C`) passes `--no-optional-locks`, or sets `GIT_OPTIONAL_LOCKS=0` in
+      its environment: both take the worktree's index lock briefly, to write
+      back the refreshed stat cache, and while it is held the master's
+      commit is refused (the lock gone when read). Evidence: 2026-12-09,
+      the micro spec's own commit refused twelve times across two tries.
+    ```
+    CLASS: doc. SOURCE: the master's ruling (2026-12-09; the ledger's 19:17
+    note: "refused the spec's commit twelve times across two tries"; the
+    number is the ledger's). GATE: none (the skill-link guard reads the
+    symlink only). ORACLE: `git grep -c "A READ OF THE WORKTREE TAKES NO
+    LOCK" -- .agents/skills/lane-worker/SKILL.md` is 1 (none today).
+
 ## Held: routed here by the ledger, none of A13's classes (in only by the master's ruling)
 
 Each is queued in the ledger under "the micro items"; each edits test
@@ -467,27 +511,26 @@ line, in the master's words.
   no citation. Source: the ledger's 16:47 entry (2026-12-08); the opus
   record's note; the 22:10 list.
 
-## Found on the way (not in the ledger; named for the master, not absorbed)
+## Found on the way (not in the ledger; F-1 ruled in as CIT-3; F-2 and F-3 named for the master, not absorbed)
 
-- **F-1, two more stale values in the same DESIGN.md excerpt.** Line 79
-  `  --color-bg-raised: #fcfdfd;  --color-bg-overlay: #ffffff;` and the
-  table's line 108, the light cell of the `--color-bg-overlay` row,
-  `#ffffff`: `brand.css:94` binds `--color-bg-overlay: #fbfefe;` (the
-  no-`#fff` law, landed `dcdd7d9c`), and the excerpt's next sentence
-  says "never `#000`/`#fff`". THE FIX: `#ffffff` reads `#fbfefe` on both
-  lines. Class: citation; the same oracle as CIT-2.
-- **F-2, the docs-site's pidfile paragraph cites lines that rotted.**
+- **F-2, the docs-site's pidfile paragraph cites lines that rotted:
+  NOT mechanical, held (the master's ruling at the spec review).**
   `docs-site/docs/developers/test-strategy.md:866` to `876` ("Eight
   sites call it … `justfile:1329` … `web/scripts/demo-seed.sh:58`"):
-  none of its nine line citations names its site today, and the demo
-  seed's reset mode now stops through `just demo stop`. A doc fix that
-  re-reads nine sites: a later micro's, or its owner's.
+  none of its TEN line citations (nine in the justfile, the demo seed's
+  one) names its site today, and `scripts/stop-recorded-pid.sh:181` at
+  the section's line 882 is a further one. Nine are a re-citation by
+  symbol (the recipes are named; the numbers go); the tenth is content:
+  the demo seed's reset mode is no caller of the script since
+  `c02d500f` (it runs `just demo stop`), so "Eight sites" and its
+  sentence change. A doc fix that re-reads the sites: a later micro's,
+  or its owner's.
 - **F-3, two line-number citations in a design-system requirement.**
   `openspec/specs/design-system/spec.md:347` ("TorListRow"):
   `RegistryRow.vue:577`, `:880` name lines that
   `unify-defects-runs-look` moved; the requirement's own facts need a
   reading with them (the defect row's 52px survives in comments alone).
-  Not folded blind.
+  Not folded blind; RULED held for a reading (the master, 2026-12-09).
 
 ## Excluded, with the reason
 
@@ -535,8 +578,8 @@ line, in the master's words.
 
 Affected: `web/eslint.config.js` (CFG-1); `web/scripts/demo-seed.sh`
 (CFG-2); `openspec/specs/web-ui-defects/spec.md` through the delta at
-the archive (CIT-1); `DESIGN.md` (CIT-2, DOC-1); `web/STYLEGUIDE.md`
-(DOC-2); `.agents/skills/lane-worker/SKILL.md` (DOC-3, DOC-4, DOC-5),
+the archive (CIT-1); `DESIGN.md` (CIT-2, CIT-3, DOC-1); `web/STYLEGUIDE.md`
+(DOC-2); `.agents/skills/lane-worker/SKILL.md` (DOC-3, DOC-4, DOC-5, DOC-6),
 `lane-master/SKILL.md`, `lane-code-reviewer/SKILL.md`,
 `lane-ui-reviewer/SKILL.md` (DOC-5); `web/src/components/filter/TorFilter.vue`
 (CM-1); `web/src/components/runs/TestRunGroupedList.vue` (CM-2);
@@ -546,7 +589,7 @@ registry filters structurally", three citations by symbol: CIT-1); none
 for any other item. The skill lines ride A13's doc class as the six
 lessons of 2026-12-07 did (`4aef9d5b`); if the owner's yes is wanted
 per line (the a11y bundle's bullet waited for it, 2026-12-08), the
-master holds DOC-3 to DOC-5 at the landing. The master lands by strict
+master holds DOC-3 to DOC-6 at the landing. The master lands by strict
 pathspec: the eleven edited files above and this change's directory;
 CIT-1's block reaches `openspec/specs/web-ui-defects/spec.md` at the
 archive (simulated first).
