@@ -1562,7 +1562,37 @@ stands at least 44 px tall through the role's floor, 32 px on a fine
 pointer, every tap on a row lands on that row, and the rows do not
 overlap), its list items, section heads and the note's list item
 presentational (no role of their own), and its "No matching field."
-note reading as no option. Under a coarse pointer every other row of
+note reading as no option. THE SEARCH NAMES ITS CURSOR, THE CURSOR BELONGS
+TO A ROW AND A SEARCH RESTS IT ON NO NONE ROW (openspec
+fix-grouping-picker-combobox-laws): the search SHALL carry
+`aria-activedescendant` naming the keyboard's cursor's row (that option's
+id) exactly while the cursor rests on a row and none while it rests
+nowhere (a reference to nothing reds axe's `aria-valid-attr-value`,
+critical, measured); the cursor's row SHALL be the listbox's one
+`aria-selected` option and none other (the pick is told by the control's
+name, the chips and the picked fill: a reader told the pick's row is
+selected while the cursor rests elsewhere is told what Enter does not
+do, measured); the cursor's state SHALL be its row (the none row, or a
+field's id), never a position: "No grouping" SHALL be its HOME at rest (at
+open and on a group switch, as before, the row staying the pinned first
+row of every view of the list); WHILE A SEARCH IS TYPED, on every change
+of the matched rows (a letter typed or removed, a scope prefix) the
+cursor SHALL rest on the field row it rested on while that row is still
+matched, at its place in the new list, and ELSE on the first field row
+matched (from home, from a walk to the none row, once its field row has
+left the list, and from nowhere once a field row is matched: a search
+never rests the cursor on the none row by its own hand); with no field
+row matched the cursor SHALL rest nowhere and its row be remembered,
+Enter SHALL be quiet (no level applied, removed or replaced, the picker
+staying open), and an arrow from nowhere SHALL rest the cursor on the
+list's first row; the arrows and the pointer's hover SHALL move the
+cursor to any listed row, the none row included, until the search
+changes again; the search cleared, the cursor SHALL rest on its row
+where the shown group's list holds it and else on the none row; and the
+picker SHALL speak two states through the polite `#tor-live`, its node
+replaced at each word: "No matching field." when a search comes to match
+nothing, and "<group label>, <n> fields" (singular "field" at one) when
+the keyboard switches group. Under a coarse pointer every other row of
 the picker SHALL stand at least 44 px tall by its own box alike: the
 gallery's and the nav's rows (buttons that take no list-row role)
 through the picker's own coarse rule, the box floor the grouping chip
@@ -1855,6 +1885,130 @@ it fires.
   where the picker's coarse rule is dropped the rows read 32 at touch,
   and where a hit inset is worn instead of it, a later sibling's band
   eats the bottom of each interior row's reach
+
+#### Scenario: A search rests the cursor on no none row
+
+- **WHEN** the add-level picker is opened by keyboard on Test runs at zero
+  levels and "ver" is typed a letter at a time, the listed rows read as
+  facts (the none row, "Verdict", and the registry rows whose key or name
+  holds the letters), then Enter; alike with the grouping `verdict › env`
+  and "life" typed, then Enter, on the add-level picker and in the first
+  chip's picker; at 1440 with a fine pointer and at 390 with touch, in
+  the light and in the dark theme
+
+- **THEN** while the search is typed the one `aria-selected` option, the
+  row wearing the cursor's fill and the option the search names is the
+  FIRST field row matched ("Verdict", "Lifecycle"), never the none row;
+  the first Enter reads the control "Group by: Verdict" and the URL
+  `group_by=verdict`; the second keeps both levels and appends the third
+  (`verdict,env,lifecycle`, the chips reading "Verdict › env ›
+  Lifecycle"); the third replaces the chip's slot (the chips reading
+  "Lifecycle › env", the URL `lifecycle,env`); on the tip the cursor stays
+  on "No grouping" in all four cells and Enter applies NO grouping at zero
+  levels, LOSES BOTH levels from the add picker ("Group by: None", no
+  `group_by`) and REMOVES the chip's level from a chip's picker ("Group
+  by: env") (measured; one ArrowDown first lands each pick as this
+  scenario says); with the settle leaving the cursor on the none row (the
+  tip) each cell reads as on the tip, and with the hand to the LAST field
+  row matched they red; with the none row hidden while a search is typed
+  the list jumps one row under the typing hand (measured: 33 px at 1440,
+  45 at 390) and the no-match state empties the listbox (axe
+  `aria-required-children`, critical)
+
+#### Scenario: The search names its cursor
+
+- **WHEN** the add-level picker is open on Test runs, at 1440 with a fine
+  pointer and at 390 with touch, in the light and in the dark theme; the
+  DOM is read by testid and role at open, after ArrowDown twice, after the
+  pointer hovers a fourth row (the fine pointer alone, the pointer parked
+  away again), after a search is typed that matches nothing, after an
+  arrow from there, and after that search is cleared; axe scans the panel
+  at every impact level in each state; Chromium's tree is read once on the
+  built tree and reported
+
+- **THEN** while the cursor rests on a row the search's
+  `aria-activedescendant` is the id of the one option reading
+  `aria-selected="true"` (at open the none row's), the arrows and the
+  hover move the two together, and the tree's combobox carries its active
+  descendant as a reference to that option; with the search that matches
+  nothing the attribute is absent and no option reads selected while the
+  listbox stands with its one unselected option, `aria-valid-attr-value`
+  reads zero, and the arrow rests the cursor on the none row and names
+  it; the search cleared, the two agree on a row again; on the tip the
+  combobox names no active descendant in any state and ArrowDown flips
+  only the options' selected flags (measured); where the attribute is not
+  bound the arrows move nothing at the focus; where it is bound to one row
+  the arrows disagree with it; where it is left on with the cursor nowhere
+  the scan reds `aria-valid-attr-value` critical (measured in all four
+  cells)
+
+#### Scenario: The cursor belongs to a row across a search
+
+- **WHEN** the cursor rests on a field row that is not the first of its
+  list (its text read as a fact before each search) and a search is typed
+  that keeps that row listed, then cleared; a search that leaves the row
+  out, then Enter; a search that matches nothing, then cleared; a walk to
+  the none row mid-search, then another letter; the groups are switched
+  from the search by PageDown and PageUp; each search typed a letter at a
+  time, the picker the add-level picker on Test runs
+
+- **THEN** while its row is listed the cursor rests on it at its new place
+  (the selected option's text is the row's, the search naming it); once
+  its row has left the list the cursor rests on the first field row
+  matched and Enter applies that row (the URL carries its key); with no
+  field row matched nothing reads selected, the search names nothing and
+  Enter is quiet (the picker open, the URL unchanged); a walk to the none
+  row mid-search rests the cursor there until the search's next letter,
+  which rests it as this scenario says; the search cleared, the cursor
+  rests on the row it rested on before the search where the shown group
+  lists it, and else on the none row; a group switch rests it on the none
+  row; on the tip the cursor keeps its position number
+  (measured: the fourth row of the Run view, "Run ref", stayed fourth
+  under "e" and became "Lifecycle", Enter applying it; the sixth row of
+  the Label view, "feature", stayed sixth under "s" and became
+  "parentSuite", Enter applying it; Enter on a search that matched
+  nothing removed the grouping); with the tip's clamp the kept-row cells
+  red; with every change resting the cursor on the first row the kept-row
+  cell whose row is not the first match reds; with the remembered row
+  dropped the return cell reds; with the group switch's home dropped the
+  home cell reds; with the tip's Enter taken where the cursor rests
+  nowhere the quiet cell reds; with the settle leaving the cursor on the
+  none row from home the scenario "A search rests the cursor on no none
+  row" reds
+
+#### Scenario: The picker speaks its empty search and its group switches
+
+- **WHEN** a search is typed that matches nothing, then cleared; and the
+  groups are switched from the search by PageDown and PageUp, the shown
+  group's label and its nav row's count read as facts
+
+- **THEN** `#tor-live` (polite, `role="status"`) reads "No matching
+  field." while the search matches nothing and "<group label>, <n>
+  fields" after each group switch, its node replaced at each word; on the
+  tip the region stays empty through every state (measured); with a word
+  dropped its cell reads the previous word or nothing
+
+#### Scenario: The laws in the unit tier
+
+- **WHEN** the component mounts with its registries mocked (the Run
+  group's three built-ins and a registry group), the picker is opened, the
+  cursor moved by the keys and by a row's mouse event, searches typed
+  letter by letter and cleared, a no-match search typed, Enter pressed on
+  the search in each state, and the groups switched by PageDown and by a
+  nav row's click; the search's attributes, the selected options, the
+  picker's `apply` emissions and `#tor-live` are read after each
+
+- **THEN** the search's `aria-activedescendant` equals the selected
+  option's id while the cursor rests on a row and is absent with it
+  nowhere; the cursor is handed the first match from home by a search and
+  from a walk to the none row by the search's next letter, kept, parked
+  on the first match, rested nowhere, returned and homed as the scenarios
+  above state; Enter emits `apply` with the cursor's row's key (the none
+  row's `none` source included) and emits nothing with the cursor
+  nowhere; the live region reads the two words at their moments; with the
+  cursor's state a position the kept-row cell reds; with the settle
+  leaving the cursor on the none row the finding's cell reds; with each
+  word dropped its read reds
 
 ### Requirement: The chart form switch pattern
 Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `chart-form` glyph (Lucide's combined chart: a chart's kinds; owned by no entity and by no widget type) and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). THE FORM TRIGGER SHALL BE VISIBLE AT REST AT EVERY TIER (no hover or focus reveal) and SHALL carry a `title` equal to its label, so a pointer hover names it as a screen reader does; the `...` menu alone keeps the reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024 (no hover on touch). Under a coarse pointer the trigger and the `...` menu button SHALL wear `.tor-hit`, and the header that carries them SHALL yield its own top padding to the 44px box (the box takes the row from the card's edge and the title centres on it); a header that carries no tools (the TV board's, the single-widget surface's) SHALL keep its 8px. The trigger's glyph SHALL be the registered `chart-form`: a NAME registered for an installed Lucide glyph under the icon laws (Allure has no chart-form concept, so Lucide carries it; imported in `TorIcon.vue` alone, the one path) (a package glyph registered by name: never a custom icon, never an entity's and never a widget type's mark), worn by every form alike (never a glyph per form). A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.
