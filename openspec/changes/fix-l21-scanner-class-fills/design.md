@@ -183,9 +183,9 @@ its own fix, never to a list.
 | P2 | U1 | every readable shape's token completes a fill and flags (bare, quoted and shorthand keys; an array's strings; a conditional's branches; a concatenation's literals); every opaque shape passes over a fill named for what a wrong reader would state (`.row.cls` over `row.cls`, `.row.t-` over `` `t-${x}` ``: a name, a member, a call, a computed key, an interpolating template literal); `{ on: view === 'table' }` with a `.row.table` fill passes and with a `.row.on` fill flags; the reader ends on every binding of the tree | a value's literal read as a class: the `.row.table` fixture flags; a name or a template head read as a class: its opaque fixture flags |
 | P3 | U2 | `.row:hover, .row.on { background: … }` with a static `row on` and a muted child flags; `.row:hover` alone passes | the per-list test restored: the violating fixture passes |
 | P4 | U3 | the step-up shape passes (`.when` muted, `.row.active` the fill, `.row.active .when` secondary, the row bound); G1's same-element shape with its state class BOUND passes (`.dstate` with `{ pinned: … }`, `.dstate.pinned` filling and painting its own colour); the TREE's nine exempt rules pass with the scan green | the line removed: the fixture flags and the tree reads 9 |
-| P5 | U3 | near shapes each flag: the step-up on another state (`.row.picked .when`); a contender (`.row.active .when.is-x` muted); a hover-only step-up; an attribute-state step-up (`.row[aria-selected='true'] .when`); `color: inherit`; an intermediate compound or an extra class in the step-up (`.row.active .mid .when`); a muted part with a pseudo-class (`.when:first-child`); an equal count (`.list .row .when` under `.row.active .when`); a second filled state with no step-up. The clean side of the count: `.row .when` muted under `.row.active .when` passes | the exactly-two rule relaxed to "begins and ends": the intermediate-compound fixture passes; the count's `more` relaxed to `at least`: the equal-count fixture passes; the contender check removed: the contender fixture passes; the at-rest test on the step-up part removed: the hover-only fixture passes; `OWN_COLOR` widened to any colour: the inherit fixture passes |
+| P5 | U3 | near shapes each flag: the step-up on another state (`.row.picked .when`); a contender (`.row.active .when.is-x` muted); a hover-only step-up; an attribute-state step-up (`.row[aria-selected='true'] .when`); `color: inherit`; an intermediate compound or an extra class in the step-up (`.row.active .mid .when`); a muted part with a pseudo-class (`.when:first-child`); an equal count (`.list .row .when` under `.row.active .when`); a second filled state with no step-up. The clean side of the count: `.row .when` muted under `.row.active .when` passes | the exactly-two rule relaxed to "begins and ends": the intermediate-compound fixture passes; the count's `more` relaxed to `at least`: the equal-count fixture passes; the contender check removed: the contender fixture passes; the at-rest test on the step-up part removed: the hover-only fixture passes; `OWN_COLOR` widened to any colour: the inherit fixture passes; the class-only test on the step-up's compounds widened to admit an attribute: the attribute-state fixture passes |
 | P6 | U4 | a rule behind three comment lines and a blank one: the hit's line is the rule's; a `design-law-ok L21:` marker on the line above waives it (not listed, the waived count 1); one L22 pair alike | the cut restored: the line reads lower and the waiver is missed |
-| P7 | U5 | a one-line comma group's second selector reads (the value, true); a later one-line group wins (the later value); no over-read (`.a .y-x` is not `.a .y`; a comma inside `:is()` is no separator); the three standing sites read as before | the leading-only matchers restored: null and false; the stale value |
+| P7 | U5 | a one-line comma group's second selector reads (the value, true); a later one-line group wins (the later value); no over-read (`.a .y-x` is not `.a .y`; a comma inside `:is()` or an attribute's value is no separator (`.a:is(.y, .z)` and `.y[data-x='a,b']`, each whole, read their value)); the three standing sites read as before | the leading-only matchers restored: null and false; the stale value; a split on every comma: the two whole selectors read null |
 | P8 | the tree | the widened scan reads zero on the landing tree (the ratchet's L21 test: no unlisted violator) | each of the twelve sites reverted (its step-up dropped): the scan reds naming its file, twelve mutants run and recorded in the handoff |
 
 ## 8. The zones
@@ -199,8 +199,7 @@ its own fix, never to a list.
 - Z3 THE DOCS: `web/STYLEGUIDE.md` (the law paragraph), the audit
   chapter `web/styleguide/audit.md` (the law section).
 - NOT TOUCHED: every component, every `known/*.json`, the three global
-  sheets, the two sibling `ruleHas` copies (`listsScrollTables.spec.ts`,
-  `dashboardNarrowMode.spec.ts`: the same limit, their pins green).
+  sheets, the four sibling `ruleHas` copies (`listsScrollTables.spec.ts`, `milestones.spec.ts`, `dashboardNarrowMode.spec.ts`, `scrollLaw.spec.ts`: leading-only, their pins green).
 - SHARED FILES: `web/STYLEGUIDE.md`'s micro hunk ("The grouping levels",
   `fix-micro-2026-12-09`) landed with that change's code (`dfbbca03`,
   the change open until its archive); this change's hunk is the law
@@ -236,7 +235,7 @@ its own fix, never to a list.
   scanner cannot see"); `audit.md`'s "The L21 waiver is the custom-surface
   licence" paragraph describes a law that never landed and contradicts
   "no waiver stands".
-- The two sibling `ruleHas` copies keep the leading-only limit.
+- The four sibling `ruleHas` copies keep the leading-only limit.
 - THE BRIEF named the readers beside the design-law gate's; they are the
   contrast gate's (`statusContrast.spec.ts`). Homed here as Z2 and U5;
   the master cuts that unit if another reader was meant.

@@ -59,7 +59,7 @@ the near shape flagged):
   quoted string carrying no letter and no digit (any script's letters
   and numbers count) draws a glyph, not text, and is outside the text
   law; a pseudo-element whose content carries a letter or a digit
-still flags.
+  still flags.
 
 The law's grammar SHALL ALSO carry the four narrow lines of the template
 arm's reading (fix-l21-scanner-class-fills), each with its fixture pair
@@ -288,8 +288,12 @@ pulse.
 
 - **WHEN** the readers are asked for `.a .y` over a source holding
   `.a .y-x` alone, for `.y` over `.a:is(.y, .z)`, and for a rule with no
+  such selector; then for `.a:is(.y, .z)` and `.y[data-x='a,b']`, each
+  whole, over a source holding it
+- **THEN** the first three read null and false; the two whole selectors
+  read their rule's value — a comma inside `:is()` or an attribute's
+  value is no separator, and a reader split on every comma finds no
   such selector
-- **THEN** each reads null and false
 
 #### Scenario: The standing sites read as before
 

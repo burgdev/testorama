@@ -104,7 +104,7 @@ reports under `~/.tmp-ci/l21-spec-logs/`, never committed; design 0).
   changes.
 - **U6, the docs.** `web/STYLEGUIDE.md`'s law paragraph and
   `web/styleguide/audit.md`'s law section name the four grammar lines;
-  the scanner's own comments (L21's limit, L37's reference to it) say
+  the scanner's own comments (L21's limit, in the arm's docstring and the law's header; L37's and L35's references to it) say
   what the arm now reads.
 
 ## Capabilities
