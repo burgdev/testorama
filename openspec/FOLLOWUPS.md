@@ -23036,3 +23036,31 @@ PRE-EXISTING, QUEUED (polish): the dark theme's color-contrast on the
 switcher's "no results" label. The reviewer archived; 8937 free. OWED:
 the code review (GLM-5.4), then the landing. RUNNING (four). IN FLIGHT
 (four).
+
+## The named card's CODE REVIEW GREEN (GLM-5.4); LANDED (af6ae6cb, folds 911da0b4), its check running; the deep-link race raised (16:59)
+
+THE CODE REVIEW of fix-named-card-keyboard-walk (GLM-5.4, PRE-REVIEW for
+the sonnet tier; `code-review-fix-named-card-keyboard-walk.prereview-glm54.md`):
+GREEN, 16 checks SOUND, no finding, one verbatim-trivial doc line. SIX
+MUTANTS by its hand, six red at their named oracles, each restored (a
+seventh not counted); the unit slice 86 of 86 (2 red with the tip's
+TorFilter.vue); the LAW specs 123 passed; the kin 80; vue-tsc, eslint,
+the vocabulary, the token lint, typos, validate all 0, each run on
+c72489a0 and again composed on main (the engine's step landed under the
+lane). THE BLOCK RE-CUT (37f7ef0e) RULED EXACT by a word-level three-way
+(the main block plus the approved additions: 855 words in, none lost;
+the law after "field);", the four scenarios last). THE RETURNS RULED:
+the deep-link race pre-existing and rightly returned; the long
+expression's two terms sound. THREE NOTES, no finding: Shift+Tab on the
+overflowing block is law but unpinned; pin 6's unit cell reds at its
+landing assertion only; the typos tick (VT1, applied). LANDED by strict
+pathspec (the base a3339447; five lane commits; five files; no overlap):
+af6ae6cb; THE FOLD (911da0b4). THE COMMITTED-TREE CHECK started 16:58 on
+911da0b4 (port 8695). TWO NOTES ACTED ON: the merge helper could not
+rule a delta that re-wraps a line (it read the re-wrap as a replacement
+and stopped): TAUGHT that shape (a replacement whose context words
+reappear in order at the head of its insertion); THE RACE's WEIGHT: the
+named card's Rename, scope and favorite actions save against whichever
+saved filter the race re-annotated, and this change makes those controls
+keyboard-reachable: `fix-saved-deep-link-annotation-race` RAISED TO P1.
+The reviewer archived. RUNNING (three). IN FLIGHT (four).
