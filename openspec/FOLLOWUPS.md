@@ -20513,3 +20513,48 @@ spring-400: a micro). THE LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW,
 round 1 (the cause to rule against the vendored vueuc and naive-ui
 source). RUNNING (two, both Claude): the two spec reviews (the switcher's;
 the picker body inset's). IN FLIGHT (two, in spec).
+
+## The picker body inset spec APPROVED-WITH-FOLDS at the opus tier; five folds with a lane (03:06 by the clock, 2026-12-09)
+
+SPEC REVIEW of `fix-group-by-picker-body-inset`, round 1 (opus, the
+committed text only; `_work/briefs/spec-review-fix-group-by-picker-body-inset.round1-opus.md`):
+APPROVED-WITH-FOLDS: no blocking finding; FIVE minor folds (each with its
+exact replacement text); two notes for the implementer. THE THREE RULINGS
+APPROVED: (1) THE BODY: the CSS works as claimed (without the width the
+body under the negative margin fills the card's padding box; the 372, 342
+and 478 widths and the note's 92 and 62 room check out; both mutants catch
+a regression); (2) THE ROWS: base.css already treats list rows as taking
+the 44 px floor on their own box and lets a component add min-height 44 in
+its own coarse rule: the rule fits the house law, and tor-hit's own
+comment admits the clipping problem; (3) THE SIBLING: the template and
+style match the design; no test or source selects the old li-role
+structure: moving the role breaks nothing. THE FOUR FLAGGED ITEMS RULED:
+(a) THE FLUSH INPUT IS THE HOUSE LOOK, NOT A DEFECT (the filter family's
+tqc-pop and hkp-pop flush too; the input's corner about 0.4 px into the
+card's border line, never outside the card); (b) the two extras WITHIN
+SCOPE (the carried hover cell cannot pass with opacity 0.6, computed at
+2.68:1; the nav and saved rows are finding 2 in the sibling); (c) the two
+deferrals APPROVED (the 26 px overrun confirmed from the style; the scans
+cannot gate on the dangling aria-controls); (d) the unmeasured figures
+acceptable (the tasks measure first). THE FIVE FOLDS: F1 the narrow
+scenario's WHEN changed \"its text\" to \"their text\" (contradicting the
+lane's \"zero words removed\": the very two words the master's word-level
+check flagged): restore \"its\"; F2 design 1's table: the 1440 column of
+the note's room leaves out the name's 76 px: 174 and 198, not 250 and 274;
+F3 the design cites .rs-pop as fully flush (it keeps a 4 px inset) and
+claims no search-plus-rows sibling wears an inset (the dashboards'
+.more-menu keeps 8 px): the citation corrected, the ruling standing; F4
+the faded count about 3.3:1 at rest in dark, not 3.5 (three places); F5
+design 7 names GLM-5.4 for the spec review: hard rule 2 says opus. THE
+NOTES FOR THE IMPLEMENTER: O1 P1 reads the list's client width, which a
+classic scrollbar could shrink by about 15 px at 1440: its border box is
+safer; O2 P4's 390 cells sit on the deferred 26 px overrun: keep the sweep
+inside the viewport and record the overrun's measured size. THE OTHER
+CHECKS PASS: valid strict; the vocabulary script; citations by symbol; the
+design 291 lines; outside F1 both MODIFIED blocks pure insertions against
+the main specs; nothing contradicting the landed specs. THE REVIEWER
+ARCHIVED. OPENED: A FOLD LANE (GLM-5.4) to apply the five folds and carry
+the two notes into the tasks with grep proofs and a word-level diff of the
+design-system block; the folds land by pathspec; the spec then passes the
+gate (round 1 approved with folds). RUNNING (two): that lane; the run
+switcher spec's review at opus. IN FLIGHT (two, in spec).
