@@ -290,8 +290,7 @@ name; the standing describes are not edited.
 
 ## 5. The kin pickers and hosts, by reading and by measure
 
-- `TorFilterPicker.vue` (the pickers' change, in flight): the same clamp
-  by reading (`watch(flatRows)`, `selectNav`'s `activeIdx.value = 0`), the
+- `TorFilterPicker.vue` (the pickers' change, landed at `dc5a79ab`): the same clamp by reading (`watch(flatRows)`, `selectNav`'s `activeIdx.value = 0`), the
   same missing binding and silence; its Saved pane and its value step are
   its own. Its `selectNav` leaves focus on the nav row alike. NOT this zone: landed already; each block states its picker's laws once.
 - `RunSwitcher.vue`: THE MODEL (the named cursor; the cursor's law
