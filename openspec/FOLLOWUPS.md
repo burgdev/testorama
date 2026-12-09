@@ -23721,3 +23721,37 @@ saved filters). RUNNING (four: the grouping picker's spec, the micro's
 fold lane, the race's two reviews). IN FLIGHT (four: the pickers in
 their check, the race in review, the micro in folds, the grouping
 picker in spec).
+
+## The grouping picker's SPEC landed (76df35ad); flash round 1 opened (19:45)
+
+THE SPEC of fix-grouping-picker-combobox-laws (GLM-5.4; its clone's
+1a29bef6 over e98d8976; four files; the design 384 lines; the delta
+design-system "Grouping levels are one primitive" MODIFIED: 333 lines
+kept, one split, 155 added, none dropped, its 22 scenarios a prefix; the
+block unmoved since) LANDED by pathspec: 76df35ad; valid strict. MEASURED
+(four cells, both themes, 1440 and 390): THE FINDING ("ver" typed a
+letter at a time: the cursor stays on "No grouping", Enter applies no
+grouping); THE HARM BY LEVEL (at verdict and env, "life" plus Enter loses
+both levels; in the first chip's picker it removes that level; one
+ArrowDown first lands the right pick); THE CURSOR IS A POSITION (Run ref
+under "e" became Lifecycle; Lifecycle under "e" became Verdict and under
+"v" env; Enter applied each); a no-match search leaves "No grouping"
+selected under the note and Enter removes the grouping; the tree (no
+active descendant; aria-selected the cursor's while the picked row reads
+unselected; the live region empty; axe zero). THREE CANDIDATES MEASURED:
+the cursor named (axe zero); left dangling (aria-valid-attr-value
+critical); the none row hidden (a 33 to 45px jump of the list under the
+typing hand; a no-match search leaves an empty listbox: critical). THE
+LANE RECOMMENDS N2: the none row the cursor's home at rest, never a
+search's rest; while a search is typed the cursor rests on its field row
+if still matched, else the first field row matched; with no match the
+cursor rests nowhere and Enter is quiet; a cleared search returns it to
+its row or home; with it the search names its cursor, aria-selected the
+cursor's, two words. THE ZONES: TorGroupByPicker.vue; the existing
+torGroupByPicker.spec.ts with a new describe (free since the Tab trap's
+archive); a new journey file. THE REVIEW: flash round 1 (PRE-REVIEW; the
+none-row ruling, the no-match road, one house law or two, the zones, the
+delta). The author parked until approved. THE PICKERS' CHECK: the build,
+the seeds and both identities green; the journeys running. RUNNING
+(four: the micro's fold lane, the race's two reviews, this review).
+IN FLIGHT (four: at the cap).
