@@ -21,12 +21,12 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
 
 ## 1. The before, on the tip
 
-- [ ] 1.1 The journey's cells (design 4, pins 1 and 2), written first and
+- [x] 1.1 The journey's cells (design 4, pins 1 and 2), written first and
       run on the tip. ORACLE: RED: Tab from the quick filter rests on the
       list and the next Tab closes the panel on the control after the
       trigger (the scope toggle unreached); from the scope toggle the
       second Shift+Tab closes the panel.
-- [ ] 1.2 The unit cells (design 4, pins 3 to 6), written first and run on
+- [x] 1.2 The unit cells (design 4, pins 3 to 6), written first and run on
       the tip. ORACLE: RED on the step cell (a Tab dispatched on the
       planted scroller closes the popover with both buttons after it
       unreached), on the trailing cell's Shift+Tab read and on the leading
@@ -40,7 +40,7 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
 
 ## 2. Z1: the engine (`web/src/components/ui/TorPopover.vue`)
 
-- [ ] 2.1 The step reader (design 3): one function beside `tabbablesIn`
+- [x] 2.1 The step reader (design 3): one function beside `tabbablesIn`
       that answers whether an element carries no `tabindex` attribute and
       is a scroll container with scrollable overflow on a scrolling axis
       (computed `overflow` `auto` or `scroll`; `scrollHeight` greater than
@@ -48,7 +48,7 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
       HTML Standard's scrollable regions among the focusable areas;
       Chromium since 132 and Firefox put one in the Tab order, Safari
       none) and names the measure: the platform put the focus there.
-- [ ] 2.2 `onPanelKeydown`: a keydown whose target is that reader's
+- [x] 2.2 `onPanelKeydown`: a keydown whose target is that reader's
       element and not one of the panel's tabbable controls is a step;
       its place is by document position among the controls (the count of
       controls before it); Tab is not intercepted while a control follows
@@ -57,13 +57,13 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
       `tabbableAfterTrigger` read `tabbablesIn` as before. ORACLE: the
       diff is one reader, the handler's branch and comment lines; the
       cells of 1.1 and 1.2 green.
-- [ ] 2.3 The header's K3 and K4 wording: the child that is no stop (a
+- [x] 2.3 The header's K3 and K4 wording: the child that is no stop (a
       roving menu's item) against the scroller the platform focused (a
       step).
 
 ## 3. Z2: the unit cells (`web/tests/ui/TorPopover.spec.ts`)
 
-- [ ] 3.1 Pins 3 and 4 in the TAB CONTRACT describe, on the contract's
+- [x] 3.1 Pins 3 and 4 in the TAB CONTRACT describe, on the contract's
       fixture with a planted scroller (an inline `overflow-y: auto`, the
       scroll geometry stubbed on the element, the keydown dispatched ON
       it: design 4's hazards 1 and 2): the step between two controls (Tab
@@ -72,15 +72,15 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
       and lands after the trigger; Shift+Tab, with the input before, not
       intercepted); the step leading (Tab not intercepted; Shift+Tab
       closes on the trigger). ORACLE: green on the fix.
-- [ ] 3.2 Pin 5: the `tabindex="-1"` scroller leaves; the fitting one
+- [x] 3.2 Pin 5: the `tabindex="-1"` scroller leaves; the fitting one
       leaves; a roving menu's item leaves (the standing cell, unedited);
       the `tabindex="0"` scroller is a control. ORACLE: green on the tip
       and on the fix.
-- [ ] 3.3 Pin 6: a planted scroller before the first control is not the
+- [x] 3.3 Pin 6: a planted scroller before the first control is not the
       entry (K5 lands on the control); a planted scroller after the
       trigger, outside the panel, is not the landing. ORACLE: green on
       the tip and on the fix.
-- [ ] 3.4 The mutants (A9), each applied, run, restored, the checksum
+- [x] 3.4 The mutants (A9), each applied, run, restored, the checksum
       logged: the step rule dropped (3.1's step cell red); the step made
       to continue always (the trailing and leading cells red); the
       `tabindex` clause dropped (3.2's `-1` cell red); the overflow clause
@@ -90,9 +90,8 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
 
 ## 4. Z3: the journey (`web/tests/journey/`)
 
-- [ ] 4.1 Pins 1 and 2, in a NEW file under `web/tests/journey/` (the master's
-      ruling: never `ds-runs-narrow.e2e.ts`, the empty listbox change's
-      alone until it lands), run by hand from `web/` against the lane's own seeded server on its
+- [x] 4.1 Pins 1 and 2, in a NEW file under `web/tests/journey/` (the master's ruling: never `ds-runs-narrow.e2e.ts`, the empty listbox change's alone until it lands), run by
+      hand from `web/` against the lane's own seeded server on its
       private port (the recipe's own command line with the file as its
       filter, `TOR_JOURNEY_BASE` pointing at that server; the whole
       battery stays the master's quiet-window job): the report trail's
@@ -103,19 +102,19 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
       page exists read as a stable fact (the seed holds fewer than 50
       testruns: the toggle is the last control, and the cell says so).
       ORACLE: green on the fix.
-- [ ] 4.2 Pin 7 (the guard): the grouping picker's walk on the Test runs
-      list rests on its controls alone, never on a scroller; its cell sits in
-      that new file. ORACLE: green on the tip and on the fix.
-- [ ] 4.3 The mutants (A9): the step rule dropped (4.1 red at the scope
+- [x] 4.2 Pin 7 (the guard): the grouping picker's walk on the Test runs
+      list rests on its controls alone, never on a scroller; its cell sits in that new file. ORACLE:
+      green on the tip and on the fix.
+- [x] 4.3 The mutants (A9): the step rule dropped (4.1 red at the scope
       toggle and at the second Shift+Tab); restored, the checksum logged.
-- [ ] 4.4 The standing legs green and unedited:
+- [x] 4.4 The standing legs green and unedited:
       `run-switcher-popover-390.e2e.ts` whole,
       `run-switcher-row-semantics.e2e.ts`,
       `filter-card-clipped.e2e.ts` (the filter card's keyboard contract).
 
 ## 5. Z4: the chapter (`web/styleguide/TorPopover.md`)
 
-- [ ] 5.1 The K3 and K4 rows of the keyboard contract table name the
+- [x] 5.1 The K3 and K4 rows of the keyboard contract table name the
       step; one paragraph states the platform's keyboard-focusable
       scroller and the author's `tabindex`. ORACLE: the diff is two rows
       and one paragraph; Z4 opens only after `fix-listbox-hosts-kind`

@@ -913,6 +913,116 @@ describe('TorPopover — THE TAB CONTRACT (fix-a11y-floors-and-popovers, design 
     sheet.unmount()
     await settle(150)
   })
+
+  // ── fix-switcher-overflow-tab-trap, design 3 and 4: THE STEP ───────────
+  // A scroller the platform focused (no tabindex, scrollable overflow) is a
+  // step of the panel's Tab order. jsdom cannot focus a tabindex-less
+  // element and lays nothing out: the keydown is dispatched ON the planted
+  // scroller (what the platform's own Tab would have targeted) and the
+  // scroll geometry is stubbed on it, the overflow declared inline.
+  const SC = (attrs = '') => `<div data-testid="sc" style="overflow-y: auto" ${attrs}>rows</div>`
+  const INPUT = '<input type="text" data-testid="in" />'
+  const B1 = '<button type="button" data-testid="p1">one</button>'
+  const B2 = '<button type="button" data-testid="p2">two</button>'
+  /** stub the scroll geometry: overflowing by default, fitting on request */
+  function geometry(id: string, fits = false): void {
+    const sc = el(id)
+    Object.defineProperty(sc, 'scrollHeight', { value: fits ? 100 : 400, configurable: true })
+    Object.defineProperty(sc, 'clientHeight', { value: 100, configurable: true })
+  }
+
+  it('STEP (pin 3): a scroller between two controls is a step: Tab and Shift+Tab on it are not intercepted; the first button\'s Tab is not; the second\'s closes', async () => {
+    const host = mountContract({ content: INPUT + SC() + B1 + B2 })
+    await openByClick(host)
+    geometry('sc')
+    expect(key(el('sc'), 'Tab').defaultPrevented, 'Tab on the step: a control follows').toBe(false)
+    expect(openLayers()).toHaveLength(1)
+    expect(key(el('sc'), 'Tab', true).defaultPrevented, 'Shift+Tab on the step: a control precedes').toBe(false)
+    expect(openLayers()).toHaveLength(1)
+    el('p1').focus()
+    expect(key(el('p1'), 'Tab').defaultPrevented).toBe(false)
+    el('p2').focus()
+    expect(key(el('p2'), 'Tab').defaultPrevented, 'the last control owns the edge').toBe(true)
+    expect(document.activeElement).toBe(el('after'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+  })
+
+  it('STEP (pin 4): a trailing step: Tab on it closes and lands after the trigger (K3); Shift+Tab with the input before is not intercepted', async () => {
+    const host = mountContract({ content: INPUT + SC() })
+    await openByClick(host)
+    geometry('sc')
+    expect(key(el('sc'), 'Tab', true).defaultPrevented).toBe(false)
+    expect(openLayers()).toHaveLength(1)
+    expect(key(el('sc'), 'Tab').defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(el('after'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+  })
+
+  it('STEP (pin 4): a leading step: Tab on it is not intercepted; Shift+Tab closes on the trigger (K4)', async () => {
+    const host = mountContract({ content: SC() + B1 + B2 })
+    await openByClick(host)
+    geometry('sc')
+    expect(key(el('sc'), 'Tab').defaultPrevented).toBe(false)
+    expect(openLayers()).toHaveLength(1)
+    expect(key(el('sc'), 'Tab', true).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(el('pop-trigger'))
+    await settle(150)
+    expect(openLayers()).toHaveLength(0)
+  })
+
+  it('STEP (pin 5): tabindex="-1" on the scroller, a fitting scroller and a roving menu\'s item all leave; tabindex="0" is a control', async () => {
+    const neg = mountContract({ content: INPUT + SC('tabindex="-1"') + B1 })
+    await openByClick(neg)
+    geometry('sc')
+    expect(key(el('sc'), 'Tab').defaultPrevented, 'an explicit -1 keeps the author\'s word: it leaves').toBe(true)
+    await settle(150)
+    neg.unmount()
+
+    const fit = mountContract({ content: INPUT + SC() + B1 })
+    await openByClick(fit)
+    geometry('sc', true)
+    expect(key(el('sc'), 'Tab').defaultPrevented, 'a fitting scroller is no step: it leaves').toBe(true)
+    await settle(150)
+    fit.unmount()
+
+    const menu = mountContract({ kind: 'menu', content: '<button type="button" tabindex="-1" data-testid="m1" class="menu-item">Rename</button><button type="button" tabindex="-1" data-testid="m2" class="menu-item">Merge</button>' })
+    await openByClick(menu)
+    el('m1').focus()
+    expect(key(el('m1'), 'Tab').defaultPrevented, 'a menu\'s item is no step').toBe(true)
+    await settle(150)
+    menu.unmount()
+
+    const zero = mountContract({ content: SC('tabindex="0"') + B1 })
+    await openByClick(zero)
+    geometry('sc')
+    el('sc').focus()
+    expect(document.activeElement).toBe(el('sc'))
+    expect(key(el('sc'), 'Tab').defaultPrevented, 'a tabindex="0" scroller is a control with a control after it').toBe(false)
+    zero.unmount()
+  })
+
+  it('STEP (pin 6): a scroller before the first control is not the entry; one after the trigger, outside the panel, is not the landing', async () => {
+    const host = mountContract({ content: SC() + B1 + B2 })
+    await openByClick(host)
+    geometry('sc')
+    el('pop-trigger').focus()
+    expect(key(el('pop-trigger'), 'Tab').defaultPrevented).toBe(true)
+    expect(document.activeElement, 'K5 lands on the first control').toBe(el('p1'))
+    // an overflowing scroller outside the panel, between the trigger and the control after it
+    const outside = document.createElement('div')
+    outside.setAttribute('data-testid', 'outside-sc')
+    outside.style.overflowY = 'auto'
+    Object.defineProperty(outside, 'scrollHeight', { value: 400, configurable: true })
+    Object.defineProperty(outside, 'clientHeight', { value: 100, configurable: true })
+    el('after').before(outside)
+    el('p2').focus()
+    key(el('p2'), 'Tab')
+    expect(document.activeElement, 'the landing is the first control, the scroller skipped').toBe(el('after'))
+    await settle(150)
+    outside.remove()
+  })
 })
 
 // ── shiftIntoView (improve-dashboards-2 R6.3, fix round 2; fix-popover-

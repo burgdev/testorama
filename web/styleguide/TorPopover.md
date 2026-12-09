@@ -78,11 +78,20 @@ sibling (fix-a11y-floors-and-popovers, design 1):
 |---|---|---|
 | K1 | Escape | Closes the topmost layer and returns focus to the trigger, through the layer stack's one capture-phase listener. Never a local Escape handler (L15). |
 | K2 | Opening pinned (click, Enter, Space, the slot's `pin`) | Focus moves into the panel. |
-| K3 | Tab out of the end | Tab from the panel's last tabbable control (or a panel holding none, or a roving menu's item) closes the popover and lands on the first tabbable element after the trigger, inside the trigger's own layer; none found: the trigger. |
-| K4 | Shift+Tab out of the start | From the panel's first tabbable control, or from the panel, closes it and returns focus to the trigger. |
+| K3 | Tab out of the end | Tab from the panel's last tabbable control (or a panel holding none, or a roving menu's item, a child that is no stop; a scroller the platform focused is a STEP, not an exit, while a control follows it) closes the popover and lands on the first tabbable element after the trigger, inside the trigger's own layer; none found: the trigger. |
+| K4 | Shift+Tab out of the start | From the panel's first tabbable control, or from the panel (a scroller the platform focused is a STEP, not an exit, while a control precedes it), closes it and returns focus to the trigger. |
 | K5 | Tab from the trigger | While a `dialog` or `menu` is pinned open and its trigger holds focus, Tab enters the panel (its first tabbable control, else the panel). A `listbox` is exempt: a picker's field keeps focus while its list is open. Shift+Tab from the trigger is never intercepted. |
 | K6 | Focus leaving | Focus moving from the panel or the trigger to an element that is neither the trigger, nor the panel, nor this layer's container, nor a descendant layer's closes the popover, and focus stays where it went. Focus moving to nothing does not close it. |
 | K7 | `aria-modal` | A popover panel never carries it: a popover is non-modal. `TorDialog`, `TorFullscreen` and `TorSheet` carry `aria-modal="true"` on their dialog element. |
+
+A scroller the platform focuses is a step of the panel's Tab order.
+Chromium (since 132) and Firefox make a scroll container with scrollable
+overflow keyboard-focusable when it carries no `tabindex` and holds no
+focusable child; Safari does not. The engine reads it from the keydown's
+target: a child with no `tabindex` that scrolls is a step, not a roving
+item, so K3 and K4 apply only at the edges, among the controls. An
+explicit `tabindex` keeps the author's word (`-1` is no stop, `0` is a
+control); K5 and the landing count controls alone.
 
 Menus with a roving tabindex compose: Tab leaves the menu (the ARIA
 menu pattern). Nested popovers compose: Tab out of a child lands after

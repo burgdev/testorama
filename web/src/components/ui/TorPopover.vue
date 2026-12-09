@@ -181,6 +181,24 @@ function tabbablesIn(root: ParentNode): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter(isTabbable)
 }
 
+/** THE STEP's reader (fix-switcher-overflow-tab-trap, design 3): a child
+ *  that carries no `tabindex` attribute and is a scroll container with
+ *  scrollable overflow on a scrolling axis (computed `overflow` auto or
+ *  scroll). The HTML Standard counts a scrollable region among the
+ *  focusable areas and leaves its Tab order to the user agent; Chromium
+ *  since 132 and Firefox put one in the Tab order, Safari none. A keydown
+ *  that targets such an element is the measure: the platform put the focus
+ *  there, so the engine reads it as a step of the panel's order, not as a
+ *  stop it cannot see (`tabindex` reads -1 on it: the platform cannot be
+ *  asked). An explicit `tabindex` keeps the author's word. */
+function isScrollStep(el: HTMLElement): boolean {
+  if (el.hasAttribute('tabindex')) return false
+  const cs = getComputedStyle(el)
+  const scrolls = (v: string): boolean => v === 'auto' || v === 'scroll'
+  return (scrolls(cs.overflowY) && el.scrollHeight > el.clientHeight) ||
+    (scrolls(cs.overflowX) && el.scrollWidth > el.clientWidth)
+}
+
 /** hover preview timings (§3.4/§6.2): 300ms in, 150ms out */
 const HOVER_IN_MS = 300
 const HOVER_OUT_MS = 150
@@ -673,7 +691,10 @@ function tabbableAfterTrigger(): HTMLElement | null {
  *  the panel itself (Tab enters its first control when it holds one;
  *  Shift+Tab returns to the trigger), or on a non-tabbable child — a
  *  roving menu's item — (Tab and Shift+Tab leave: the ARIA menu
- *  pattern). Leaving closes the popover and moves focus BEFORE the
+ *  pattern), or on a scroller the platform focused (a STEP: it takes its
+ *  place among the controls by document position, so Tab is not
+ *  intercepted while a control follows it and Shift+Tab while one
+ *  precedes it; at the edges K3 and K4 apply). Leaving closes the popover and moves focus BEFORE the
  *  exit fade ends, so the stack's focus-return clause (it fires only
  *  when the popped layer still held focus) never overrides the landing. */
 function onPanelKeydown(e: KeyboardEvent): void {
@@ -683,8 +704,14 @@ function onPanelKeydown(e: KeyboardEvent): void {
   const list = tabbablesIn(panel)
   const target = e.target instanceof HTMLElement ? e.target : null
   const at = target ? list.indexOf(target) : -1
+  // a step: the scroller the platform focused, no control; `before` is the
+  // count of controls ahead of it in document order
+  const step = target !== null && at === -1 && target !== panel && panel.contains(target) && isScrollStep(target)
+  const before = step && target
+    ? list.filter((c) => !!(c.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)).length
+    : 0
   if (e.shiftKey) {
-    if (at > 0) return
+    if (at > 0 || (step && before > 0)) return
     e.preventDefault()
     closeNow()
     triggerEl.value?.focus()
@@ -692,6 +719,7 @@ function onPanelKeydown(e: KeyboardEvent): void {
   }
   if (at === -1 && target === panel && list.length > 0) return
   if (at !== -1 && at < list.length - 1) return
+  if (step && before < list.length) return
   e.preventDefault()
   const next = tabbableAfterTrigger()
   closeNow()
