@@ -20197,3 +20197,43 @@ changes landed in the wave (eighteen archived; this one at its check);
 NOTHING IN FLIGHT. RUNNING: none (the master's check only). OWED AT 02:20:
 the tiers' re-confirmations of the night's fallback verdicts (three specs
 at opus; three codes at sonnet; two UIs at opus).
+
+## The seed scripts fix ARCHIVED at 8beb45d7; the night's three changes closed; no open change (02:03 by the clock, 2026-12-09)
+
+THE SEED SCRIPTS FIX's COMMITTED-TREE CHECK (7b61d4c0, 01:23 to 01:38):
+GREEN: the hand build 0, vue-tsc 0, the Go binary 0; THE SEEDS THROUGH
+THE FIXED SCRIPTS rc=0 (the clean seed and the journey seed, twice: for
+the cells and again for the journeys) with the identity match each time;
+the cells FIRST 34 passed; a FRESH seed for the journeys: 168 passed, 4
+failed: EXACTLY THE FOUR KNOWN PRE-EXISTING REDS; 48 spec files by file 0
+each; the token lint, the vocabulary, the zones, valid strict, lint 0;
+8690 free. THE HOST's /tmp: the four old fixed-name capture files still
+sat there with the time 00:46 of 2026-12-09: the lane's red-first and
+mutant runs on the OLD scripts, BEFORE the landing; the landed scripts
+name none of them (0 hits); the check's own seeds (01:26 and 01:30) never
+touched them: STALE SCRATCH WITH NO READER LEFT: REMOVED by the master
+(the change moves the names; it does not sweep the host). ARCHIVED
+(simulated first: + 1 requirement to journey-battery, no renames; 29
+specs valid): `8beb45d7` \"Archive fix-seed-scripts-private-tmp
+(2026-12-09): one requirement added\"; task 6.4 ticked; no open task;
+pushed. THE NIGHT's THREE CHANGES, ALL LANDED, CHECKED AND ARCHIVED:
+fix-counts-bar-raw-key (7052956d; 059b3eb1), fix-live-label-contrast
+(da2139c1 and 90894891; 36a4fa7d), fix-seed-scripts-private-tmp (7b61d4c0;
+8beb45d7). OPEN CHANGES: NONE. THE DEMO serves nineteen landings (the
+seed scripts fix touches no served file). TWENTY changes landed in the
+wave of 2026-12-08 and its night, every one green at the fallback gate or
+its tier; the tiers' re-confirmations of the night's fallback verdicts
+are OWED AT 02:20 (the wake `claude-resume-0227`): three specs at opus
+(counts bar, live label, seed scripts), three codes at sonnet (the same),
+two UIs at opus (counts bar, live label). RUNNING: none; no lane; no
+scratch server. THE QUEUE (the ledger's order): the run switcher's popover
+at 390 (the panel 92 px past the left edge); the switcher's active-row dark
+pair (one dark token: spring-400, 4.61:1); the picker's body inset change
+(with its gallery and nav rows' 32 px boxes and the sibling
+TorFilterPicker's three findings); fix-journey-preexisting-reds (the four);
+fix-rl-quick-snap-spec (new since 4b03b24d); fix-registry-row-name-mismatch;
+fix-tor-meta-line-intent-token; the polish items; the micro items (now
+with: the justfile's fixed 02:03MPDIR names; the house python interpolation
+on a TMPDIR holding a quote; the report-live cell's serial position (C4);
+the head's unreferenced id; aria-selected tracking the cursor; the
+ParentNode no-undef; the guard above demo-seed.sh's shebang).
