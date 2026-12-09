@@ -20838,3 +20838,68 @@ journey's scroll step ruled. TWENTY-ONE changes landed in the wave
 (twenty archived). RUNNING (two): that spec lane; the picker body inset's
 implementation (sonnet); (the master's check). IN FLIGHT (three: one
 landed at its check, one in implementation, one in spec).
+
+## The picker body inset change IMPLEMENTED at sonnet; its two reviews opened (03:58 by the clock, 2026-12-09)
+
+THE IMPLEMENTATION of `fix-group-by-picker-body-inset` (sonnet; the clone
+`~/.tmp-ci/tgb-impl`, branch `tgb-impl`): EIGHT COMMITS over 48ba7e28, tip
+`39473ccc`, as the bot, the tree clean: `db576787` Z1 (the width dropped;
+one coarse block putting 44 px on the gallery's and nav's rows; the P1
+and P2 pins); `6efd18fc` Z2 and Z4 (the filter picker's fills, roles and
+44 floor; the dimmed count's opacity dropped; the P3 unit pin); `9bb98eef`
+and `46492058` Z3 (the P4 journey cells; the helpers taking a panel);
+`2a7fb305` and `d61554d5` Z5 (the styleguide's two law lines);
+`39473ccc` the tasks (7.x the master's, open). SIX FILES (`TorGroupByPicker.vue`,
+`TorFilterPicker.vue`, `STYLEGUIDE.md`, the journey `ds-runs-narrow.e2e.ts`,
+`tests/torFilter.spec.ts`, the tasks). MEASURED AGAINST THE SPEC (all
+matching): the card 374, 344 and 480; THE BODY 348 to 372, 318 to 342, 454
+to 478 (gaps 1 and 1); THE LIST 188 to 212, 158 to 182, 294 to 318; THE
+NONE-ROW NOTE 68 to 92 and 38 to 62 (whole at 1440); the gallery's and
+nav's rows 32 to 44 at touch, 32 at 1440; the sibling's nav, saved and
+option rows 44 at touch and 32 at 1440. O1: P1 reads the list's BORDER
+box. O2: THE OVERRUN measured at rest in the field list: at 390 the rows'
+right end 367: 13 px past the card's right edge and 26 past its content
+box (341), matching the deferred 26; inside the viewport (MINUS 23). THE
+PINS, RED THEN GREEN: P1 and P2 red on the old build (3 and 2 of 3 cells),
+green 6 of 6; P3 red against the HEAD component (2 of the 3 new tests: the
+Enter test passes on both sides), green 48 of 48; P4 red on the old build
+(the nav, saved and floor rows and the saved-row text), green 4 of 4; the
+whole narrow file 22 of 22. FOURTEEN MUTANTS, each restored and green
+after: the unit four (the head's group back; option back on a li; a bare
+note li; the id back on the p: each 1 of 3 red); P1 two (the width back:
+3 of 3 red; the margin dropped: 3 of 3); P2 two (the coarse rule dropped;
+tor-hit worn instead: 390 and 360 red each); P4 six (the fills dropped 3
+of 4; the saved-row rule 2; the dim rule 2; the opacity back 3; the coarse
+rule 2; a role off a button 4 of 4). THE GATES: the unit slice 48 of 48;
+the LAW specs 19, 100 and one skip, 4; the token lint 0; vue-tsc 0; valid
+strict; the vocabulary 0; typos 0; lint 0 once; NOT RUN: dev build and dev
+check (the hand build with vite, the embed and go build); 12 screenshots
+(one opened: add-dark-390: the body fills the card flush, as ruled).
+RETURNED, NOT SIDE-FIXED: (1) THE TEST RUNS FILTER CONTEXT HAS NO LABEL
+GROUP (the spec's cell named label.platform there): the draft-tag cell
+runs on the run view's results filter (context run-results) on the Tests
+tab at 1440 dark (at 390 that surface's + is not clickable: the page's
+own toggle); the Test runs cells read build.name for the registry-row
+fills; (2) A NO-MATCH SEARCH LEAVES THE FILTER PICKER's LIST AN EMPTY
+LISTBOX (no pinned row like the group-by's none row: axe
+aria-required-children critical): the cell logs it and does not gate it
+(like the Saved pane's dangling aria-controls: 7 nodes, logged as other):
+the candidate fix a pinned or presentational fallback; (3) the filter
+bar's first pointer-down only wakes it (the + clicked under toPass until
+the picker opens: the journey helper handles it). 8906 free; the recorded
+pid was first a subshell wrapper: the serve script fixed with exec and
+the real pid's cwd and exe checked before the kill. THE LANE PARKED until
+its change lands. OPENED, IN PARALLEL ON 39473ccc (A10): sonnet: the CODE
+REVIEW (the three edits by symbol; the sibling's carried shape against
+the archived picker change's; six mutants; the three returns RULED: the
+cell's wording; whether the \"No matching field.\" note as no option
+belongs to the carried shape); opus: the UI REVIEW (port 8909: the body
+and the flush input on the built tree; the rows' floor and reach; the
+sibling's fills, roles and floor with a scoped axe scan; the overrun; the
+glance). RUNNING (three): those two; the switcher row semantics spec lane
+(GLM); (the master's check of the switcher fix). IN FLIGHT (three: one
+landed at its check, one in review, one in spec). A QUEUE ITEM from the
+returns: `fix-filter-picker-empty-listbox` (a no-match search: an empty
+listbox reds aria-required-children: the pinned or presentational
+fallback), with the run view's filter + behind the page's toggle at 390
+as a note.
