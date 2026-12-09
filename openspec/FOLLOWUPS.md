@@ -24848,3 +24848,27 @@ proven on its new texts, not on what disappeared beside them. RUNNING
 (two: the registry row's spec, the scanner's implementation). IN FLIGHT
 (three: the sites in their check, the scanner in implementation, the
 registry row in spec; one slot free).
+
+## Beat (00:07, Dec 10): nothing new closed; the L21 sites' check in its journeys; two lanes
+
+THE ROSTER: RUNNING (two, GLM): the L21 scanner's implementation and the
+registry row's spec; PARKED (one): the L21 sites' implementer until its
+change's check closes and it archives; none finished since the last
+entry; nothing to archive. THE BOX: load 4.9 (the check's journeys); the
+demo 200 serving the dist's own bundle (index-CRDzJ-rF.js: every archived
+change live); the disk alarm off; /home 81.0 percent; the inhibitor
+held; one scratch server (the landing check's own). THE TREE clean and
+pushed. THE L21 SITES' CHECK on 83fbf1b1 (started 23:53): the build, both
+seeds and both identities green; the journeys running; the 48 spec files
+to follow. SINCE THE LAST BEAT (23:07): TWO LANDINGS, both ledgered at
+their close: the quick rail (d4cb512a, archive b87b9ef0: the thirty-sixth,
+live) and the L21 sites (83fbf1b1: landed with the fold lane's damage
+repaired, in its check; the scanner change's precondition met). THE
+ORDER: the sites archive when their check is green; the scanner's
+implementation runs on the landed tree; its code review at the routine
+tier, no UI review (test code); its design 8's sibling count folded at
+its landing. OPEN CHANGES: two (the sites, landed pending archive; the
+scanner, in implementation); the registry row's spec in writing. THIRTY-
+SIX landed in the Dec 8 to 9 wave; CLAUDE's weekly limit closed until
+Dec 13, 23:00 (the wake claude-weekly-resume-1213 at 23:27 that day);
+every verdict since Dec 9, 18:20 a fallback's, marked PRE-REVIEW.
