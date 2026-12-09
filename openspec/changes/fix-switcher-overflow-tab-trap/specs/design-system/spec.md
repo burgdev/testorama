@@ -33,6 +33,7 @@ while a popover is pinned open:
 - A popover panel SHALL NOT carry `aria-modal`. The dialog element of
   TorDialog, TorFullscreen and TorSheet SHALL carry `aria-modal="true"`.
 
+
 A SCROLLER THE PLATFORM FOCUSES IS A STEP. The HTML Standard counts the
 scrollable regions of rendered, non-inert elements among its focusable
 areas and leaves it to the user agent whether one is in the Tab order;
@@ -67,6 +68,12 @@ host trigger that binds its own keydown listener beside the slot props
 SHALL keep the contract and SHALL NOT raise the merged-listener warning.
 A hover preview (a popover that is open but not pinned) SHALL keep the
 preview focus law: it takes and gives no focus.
+
+A popover's `kind` names what its panel is. A `listbox` kind SHALL be
+mounted only by a panel that IS the listbox, its options and nothing
+else; a panel that holds a field, a list or any control SHALL mount
+`dialog` and carry the `listbox` role on its inner list, under its own
+name.
 
 #### Scenario: Escape closes and returns focus
 
@@ -123,6 +130,23 @@ preview focus law: it takes and gives no focus.
   props (the Milestones row menu's ArrowUp and ArrowDown)
 - **THEN** the contract holds for that popover and the development
   build's merged-listener warning stays silent
+
+#### Scenario: A panel that holds more than its options mounts dialog
+
+- **WHEN** a host's popover panel holds anything but a listbox's options
+  (a search or filter field, notes, alerts, a list of its own, a confirm
+  strip) and its panel and trigger are read after open, with axe scanning
+  the panel at every impact level
+
+- **THEN** the panel's role is `dialog` under its `label`, the trigger's
+  `aria-haspopup` reads `dialog`, the panel holds at most one `listbox`
+  and, when its options are shown, that listbox carries its own name and
+  owns every option with no element between them but presentational
+  wrappers (a list item takes no role of its own), and
+  `aria-required-children`, `aria-required-parent` and
+  `aria-allowed-role` read zero; with the `listbox` kind mounted on that
+  panel the role and the attribute read `listbox` and the scan reads
+  `aria-required-children` critical on the panel
 
 #### Scenario: Tab from an overflowing list reaches the controls after it
 

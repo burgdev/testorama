@@ -694,7 +694,8 @@ function tabbableAfterTrigger(): HTMLElement | null {
  *  pattern), or on a scroller the platform focused (a STEP: it takes its
  *  place among the controls by document position, so Tab is not
  *  intercepted while a control follows it and Shift+Tab while one
- *  precedes it; at the edges K3 and K4 apply). Leaving closes the popover and moves focus BEFORE the
+ *  precedes it; at the edges K3 and K4 apply). Leaving closes the
+ *  popover and moves focus BEFORE the
  *  exit fade ends, so the stack's focus-return clause (it fires only
  *  when the popped layer still held focus) never overrides the landing. */
 function onPanelKeydown(e: KeyboardEvent): void {
