@@ -20144,3 +20144,56 @@ about 22:35; THE RESET TIME 02:20: the one-shot wake `claude-resume-0227`
 opens the re-confirmations of the night's fallback verdicts (the three
 changes' specs and codes; the two UIs). Open changes: one. NINETEEN
 changes landed in the wave; eighteen archived.
+
+## The seed scripts fix GREEN at its fallback code tier and LANDED at 7b61d4c0; the hazard closed (01:24 by the clock, 2026-12-09)
+
+THE CODE REVIEW of `fix-seed-scripts-private-tmp` (GLM-5.4, PRE-REVIEW, at
+12db33c4; `_work/briefs/code-review-fix-seed-scripts-private-tmp.prereview-glm54.md`;
+logs `~/.tmp-ci/seed-review/logs/_exit-codes.tsv`; patches
+`~/.tmp-ci/seed-review/folds/`): APPROVED-WITH-FOLDS: 0 critical, high or
+medium; 3 low, ALL VERBATIM-TRIVIAL (each dry-run applied with every gate
+re-read, the clone restored clean). WHAT HELD, RE-DERIVED BY THE REVIEWER's
+OWN HAND: THE THREE SCRIPTS ARE HEAD's TEXT ONCE THE SCRATCH NAMES ARE
+NORMALIZED (a residual diff of 0; 12, 25 and 2 sites under one run
+directory; nothing between mktemp and the trap); THIRTEEN BASH PROBES
+confirm the four paths; the pin green three times and race-clean; SIX
+MUTANTS red, each restored (the bare-/tmp ones in a private-tmpfs
+namespace: the host's /tmp untouched); BY HAND against two scratch
+servers the 15 and 12 said lines, the exit codes and the full server state
+(64 result facts, 5 attachments hashed) IDENTICAL, and the triage
+repair's pattern path exercised for the first time (the lane's by-hand run
+had stopped before it); lint 0 once; the LAW specs by file, the token
+lint, the vocabulary, typos green; `internal/` untouched; no side-fixes.
+THE THREE FOLDS: V1 design 2's two sentences about bash 5.1.16 it does
+not keep (a failing rm in the EXIT trap FAILS the seed under set -e: exit
+1 on every exit path, only a death by signal keeping 128 plus the signal;
+an INT to the pid alone through a command substitution DOES end the run,
+exit 130, though the child did not die of it): the code is the design's
+own trap line and the measured behaviour the better one: the prose
+corrected; V2 the pin's header (M3 reds L2's journey legs and L3's 500
+shape too; M4 reds L1 too); V3 the pin's G705 reason (the id printed raw
+in two places, not through %q). FIVE OBSERVATIONS, no fix asked: notably
+THE HOUSE PYTHON INTERPOLATION FAILS LOUDLY ON A TMPDIR HOLDING A QUOTE: a
+micro-queue follow-up. LANDED: `7b61d4c0` \"Fix the seed scripts' scratch:
+private to the run, never a fixed name under /tmp\": SIX files (`demo-seed.sh`,
+`seed-journey.sh`, `demo-triage-repair.sh`, `cmd/devtool/seed_scratch_test.go`,
+the design, the tasks: 1,270 insertions, 72 deletions) by strict pathspec
+from the TRUE base d6f4ec8a (read in the worktree: the branch's 25 files
+since, NO overlap, no deletions or renames); the two fold patches applied
+after the checkout (23 insertions, 10 deletions); the pre-commit gates:
+valid strict, the vocabulary 0, typos OK, THE PIN's PACKAGE ok (8.3 s),
+go vet 0; the task ticks 6.1 (the spec on the fallback gate; sonnet and
+opus at 02:20), 6.2 and 6.3 (THIS LINE: the hazard \"fix-seed-scripts-private-tmp\"
+is CLOSED by the commit; the Deferred items carried: sso-setup.sh's
+/tmp/api.out; the justfile's fixed names under the shared TMPDIR; the
+guard above the shebang; create_testrun's file contract; the house python
+interpolation on a TMPDIR holding a quote); 6.4 at the archive. THE
+COMMITTED-TREE CHECK RUNNING since 01:23 (`landing-check.sh seed 7b61d4c0
+8690`: its seeds and journeys run THROUGH THE FIXED SCRIPTS: the cleanest
+proof); the one-shot wake `landing-seed-check-0202` at 02:02 EUROPE/ZURICH
+(an earlier one at 01:41 deleted: too early for a half-hour check). THE
+IMPLEMENTER ARCHIVED (its change landed); the reviewer archived. TWENTY
+changes landed in the wave (eighteen archived; this one at its check);
+NOTHING IN FLIGHT. RUNNING: none (the master's check only). OWED AT 02:20:
+the tiers' re-confirmations of the night's fallback verdicts (three specs
+at opus; three codes at sonnet; two UIs at opus).
