@@ -24685,3 +24685,47 @@ ds-runs-narrow flake, the named card's group scope, the micro's held
 five, the polish list. CLAUDE's weekly limit: closed until Dec 13,
 23:00 (the wake claude-weekly-resume-1213 at 23:27 that day); every
 verdict since 18:20 a fallback's, marked PRE-REVIEW.
+
+## The L21 sites IMPLEMENTED (GLM-5.4): the scanner's probe reads ZERO; its two reviews opened (23:13)
+
+THE IMPLEMENTATION of fix-l21-muted-words-on-class-fills (GLM-5.4,
+PRE-REVIEW for the sonnet tier; its clone's dbf95369, FOUR commits over
+31d02bc9; 24 files, 993 lines added, 109 removed: eight components'
+STYLE BLOCKS, nine spec files, the change's seven doc files copied
+byte-identical). THE ELEVEN RULES AS APPLIED (one rule per fill per
+file, after the plain rules; the hover parts first, then the three
+focus twins, then the at-rest parts, each selector on its own line;
+colour the secondary text token; the plain rules keeping muted):
+MilestoneSourcesCard's auto hint on its on row; DashboardTabs' more
+count on its active row (one rule: popover and sheet);
+MilestoneCombobox's option meta on its lit row; ResultDefectsTab's
+second line (hover, focus, selected); ParamVariantTable's label on its
+target row; CompareModeView's base option meta and one rule of eight
+lines for its history rows; the report view's dim words under three
+fills in one rule of eight lines; THE RESPELLING (ResultDefectLinks'
+linked mark to the disabled grammar: its declaration unchanged). THE
+PINS: on the tip 9 files, 18 failed and 399 passed (the gate's four:
+the milestone picker's cursor row at 3.67 dark, the walk, two more); on
+the final tree 418 passed, exit 0. THE MUTANTS: 44 by the lane's hand
+(each one exact edit, the owning spec and the gate, restore, green
+again): the step-up dropped for every site (one part at a time where
+shared), a literal for the token, the plain rule stepped wholesale, the
+respelling back, number 5's fact part dropped, one hover-part mutant per
+rule, the three twins dropped: ALL RED; number 4 dropped red BY
+MEASUREMENT (dark 3.67) and by the source law; number 9 dropped by the
+source law alone (its number reads the muted tier: the floor's
+honesty, as the spec says); one exception by design (the plain rule
+stepped wholesale leaves one spec green and reds in the gate). THE
+SCANNER PROBE: on the tip the landed 0, the widened 12, the step-up
+exempt 9; ON dbf95369: landed 0, WIDENED 0, step-up exempt 20 (the
+scanner change's precondition met). THE GATES: the unit slice 0;
+validate 0; the vocabulary 0; typos 0 at the recorded 2; the
+quarantine, the layout, the skill links, the design zones, the token
+lint, the LAW specs 0 (123 passed, the growth check); dev lint once 0;
+the zone's eslint re-run by hand 0 after a path slip in the lane's gate
+script (its own, found and fixed). 8951 free. OPENED IN PARALLEL
+(A10), both PRE-REVIEW: the CODE REVIEW (GLM-5.4) and the UI REVIEW
+(flash; port 8955; the eight surfaces at rest, hover and focus). The
+implementer parked until the landing. RUNNING (four: the quick rail's
+review, the registry row's spec, these two). IN FLIGHT (four: at the
+cap).
