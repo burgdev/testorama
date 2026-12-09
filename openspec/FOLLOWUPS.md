@@ -24318,3 +24318,38 @@ proposal identical in the worktree): 5de20f85. THE COMMITTED-TREE CHECK
 started on 5de20f85 (port 8695). The reviewer archived; the implementer
 parked until the landing. RUNNING (two: the L21 sites' review, the spy
 leak's fold lane). IN FLIGHT (four: at the cap).
+
+## The L21 sites' spec APPROVED-WITH-FOLDS (flash); THE HOVER RULING TAKEN; the re-check and the implementation opened (21:44)
+
+SPEC REVIEW round 1 of fix-l21-muted-words-on-class-fills (flash,
+PRE-REVIEW; `spec-review-fix-l21-muted-words-on-class-fills.round1-prereview-flash.md`,
+170 lines): APPROVED-WITH-FOLDS, no logic defect. THE TWELVE RULINGS 12
+OF 12 CONFIRMED AGAINST SOURCE (every fill binding, plain rule and
+placement read in the eight components; the licence reading right: the
+law flags muted under any at-rest fill whatever the composite, so all
+eleven steps the law's; THE DISABLED EXEMPTION VERIFIED THREE WAYS (the
+mark's v-if and the row's aria-disabled name one expression; the
+keyboard walk reaches the mark; the respelt selector matches exactly
+the same elements); number 8's unreachability confirmed in the code;
+number 5's no-pixel claim confirmed; a bonus: a hover token undefined,
+the fallback the real paint). Q1, THE HOVER PARTS: TAKE (a ruling, the
+grammar ruling hover out; BOTH LANDED PICKERS STEP THEIR HOVER PARTS in
+exactly this shape; the dark hover pairs fail AA, 3.67 and 4.05; without
+the parts a row reads secondary at rest and darker-muted under the
+pointer; one comma part per rule; the scan unmoved either way), its
+condition F1. THE FIVE DELTAS right, none too many (pure additions;
+design-system carrying none). THE ZONES confirmed. THE PINS killable.
+THREE FOLDS LANDED at 490f11f4: F1 task 6.1's sentence (the four deltas'
+requirement sentences fold with the parts: settings, dashboards, compare,
+reports); F2 the proposal's hover count (four of six hover-bearing
+components, by design 4's own numbers); F3 the compare scenario pins
+behaviour, not the module-order mechanism. THE MASTER's RULING RECORDED
+in task 6.1 (TAKEN, on the review's recommendation). CARRIED, never
+dropped: the base row's selected tint (a design-system ruling, not this
+change's); the meta-line separator (lawful); the host's module-order
+claim (the page check reads it both ways). OPENED on the fallback: the
+RE-CHECK (GLM-5.4) and THE IMPLEMENTATION (GLM-5.4 for the sonnet tier,
+PRE-REVIEW; clone `~/.tmp-ci/l21s-impl`; port 8951; the eleven step-ups
+with their hover parts, the respelling, the deltas' sentences, the
+scanner probe re-read at 0). The reviewer archived. RUNNING (three: the
+spy leak's fold lane, these two). IN FLIGHT (four: at the cap).
