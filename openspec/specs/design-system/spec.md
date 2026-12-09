@@ -1366,7 +1366,13 @@ closeout block SHALL pin that emptiness with NO recorded-debt
 allowance: the audit-cluster-2 record (`AUDIT_CLUSTER2_DEBT`, the 17
 L21/L22 entries of S4, S5, S6 and S6b) SHALL be deleted with its
 comment and its exactness test. No new waiver SHALL be added for any
-of the 17 entries (S6b's L4 stays the one standing waiver).
+of the 17 entries, and no waiver SHALL stand: S6b's L4 waiver (the
+filter bar's anchored overlays keeping a local outside-pointerdown
+listener while their panels stayed in-root) SHALL be retired, its
+record gone from the slice file and the closeout block pinning an empty
+waiver list on every slice (it retired with `fix-run-view-filter-card-clipped`,
+whose routing of the filter card through `ui/TorPopover` gave the panels
+the engine's one outside listener).
 
 The 17 entries' dispositions SHALL be these. THIRTEEN are real
 findings (muted text on a fill) and are fixed at their sites by
@@ -1414,8 +1420,20 @@ the near shape flagged):
 #### Scenario: Every known list is empty
 
 - **WHEN** the closeout block runs over the twelve slice files
-- **THEN** each known list is empty, the only standing waiver is S6b
-  L4, and no allowance names a recorded debt
+- **THEN** each known list is empty, no waiver stands on any slice
+  (S6b's L4 retired with the filter card's routing), and no allowance
+  names a recorded debt
+
+#### Scenario: The filter bar's outside listener stays retired
+
+- **WHEN** the L4 scan reads `TorFilter.vue` after the filter card rides
+  the popover engine, and the closeout block reads the S6b slice file
+
+- **THEN** the file adds no document or window `click`, `pointerdown`,
+  `mousedown` or `touchstart` listener and the S6b slice carries no
+  waiver; with the component's own outside listener put back the L4
+  ratchet fails naming the file, and with its waiver record put back
+  the closeout block fails on the waiver list
 
 #### Scenario: A real site put back to muted reds the gate
 
