@@ -22614,3 +22614,31 @@ re-checker archived. ITS IMPLEMENTATION WAITS: its Z2 (torFilter.spec.ts)
 and its block follow the empty listbox's landing. RUNNING (three: the Tab
 trap's implementation, the empty listbox's UI review, the cursor spec).
 IN FLIGHT (four).
+
+## The empty listbox: UI review APPROVED (opus); LANDED (d704ea86) with its folds; the committed-tree check running (14:31)
+
+THE UI REVIEW of fix-filter-picker-empty-listbox (opus;
+`ui-review-fix-filter-picker-empty-listbox.opus.md`): APPROVED, no P0 to
+P2; ITS OWN PAIRS (the tip 666ea469 against cf702c7c, both built by hand
+in its own clones; the pairs the implementer left): 8 cells (Test runs
+and a run view's results filter; both themes; 1440 and 390 touch) and 3
+states each: ALL 24 PANEL PAIRS DIFFER BY 0 PIXELS; the empty state a
+plain list with its note in a bare item, the search collapsed, no nav
+reference; the Saved pane's dangling references 7 and 5 to 0, Enter and
+the arrows acting on nothing with focus kept on the search; the keyboard
+as the tip in all 8 cells; both axe criticals gone in every cell; the
+glance nothing to tell apart. SEEN, NOT A FINDING (carried in the
+proposal's Deferred): Enter on any field row leaves focus on the body.
+The reviewer archived; its ports free. LANDED by strict pathspec (the
+base 666ea469; six lane commits; five files: TorFilterPicker.vue, the
+STYLEGUIDE, the journey cells in ds-runs-narrow.e2e.ts alone, the unit
+cells, the tasks): d704ea86. THE FOLDS (the code review's R1 to R3, five
+exact-anchor edits; the design 399 lines; valid strict): . THE
+COMMITTED-TREE CHECK started on  (port 8695; the cells keyViews,
+styleguide and coarseFloor this time; the journeys; the 48 spec files;
+the static gates; lint once). TO FOLLOW IT: the eight master's ticks
+(5.3, 5.6 to 5.8, 6.1 to 6.4), the archive (a MODIFIED block that
+deletes two phrases: simulated first), the demo; THEN THE NAMED CARD's
+IMPLEMENTATION opens (its order: after this landing). RUNNING (three:
+the Tab trap's implementation, the cursor spec, the check). IN FLIGHT
+(four).
