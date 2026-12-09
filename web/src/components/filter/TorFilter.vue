@@ -3175,9 +3175,9 @@ defineExpose({
  * The card is the popover ENGINE's panel (.tor-pop: surface, border,
  * radius, padding, the overlay shadow, the enter and exit motion; it
  * escapes the tab pane's clip through its layer); this wrapper keeps the
- * content's own width and layout. Two ruled moves from the hand-rolled
- * card (DESIGN §3.6): the card sits flush under the root, no 6px gap, and
- * wears the overlay shadow (it floats above the page now). The narrow law
+ * content's own width and layout. One ruled move from the hand-rolled
+ * card (DESIGN §3.6): the overlay shadow (it floats above the page now);
+ * the 6px gap stays, the engine's own (Naive's --n-space). The narrow law
  * stays: the card never passes the viewport (the engine's padding and
  * border come off the wrapper's room). */
 .torf-pop {

@@ -121,9 +121,9 @@ gains the composite-trigger line (design 7). The root keeps
 `v-bind="$attrs"` (hosts pass a class; none passes an id: checked).
 
 WHAT MOVES IN THE CARD's LOOK, RULED. (1) THE GAP: the hand-rolled
-`top: calc(100% + 6px)` goes with the hand-rolled panel; the engine
-places the card flush under its anchor, as every `TorPopover` card does
-(the grouping picker's beside it in the same toolbar). (2) THE SHADOW:
+`top: calc(100% + 6px)` goes with the hand-rolled panel, and the engine's
+own gap takes its place (Naive's popover body: `--n-space`, 6 px; the
+switcher's card alike). (2) THE SHADOW:
 `--tor-shadow-overlay`, the engine's floating shadow, for
 `--tor-shadow-md`: the card floats above the page now (DESIGN §5.1).
 (3) THE MOTION: the engine's `tor-pop-in` enter (the same preset the
@@ -181,15 +181,15 @@ next bar control, never into the card, save the last control's,
 which enters it, as today.
 The panel's content wrapper binds the bar's `onBarKeydown` too, so the
 expand shortcut works inside the card as today.
-The save form's folder select keeps its menu INSIDE the panel (Naive
-injects the popover body as a nested select's teleport target, as
-`DashboardNewPopover`'s start-from select), so a pick there closes
-nothing. With the listener goes the waiver's reason: `known/S6b.json`
-loses its `L4` entry (the file stays, its lists empty), the closeout
-block's cell expects `[]` and its title and comment lose "the one
-standing waiver", `web/STYLEGUIDE.md`'s sentence follows, and
-design-system's two spans move (THE CUT). A waiver whose reason died
-may not stand.
+The save form's folder select keeps its menu inside the card's layer
+container (Naive injects the popover BODY, the wrapper round the engine's
+panel, as a nested select's teleport target, as `DashboardNewPopover`'s
+start-from select), so a pick there closes nothing. With the listener
+goes the waiver's reason: `known/S6b.json` loses its `L4` entry (the
+file stays, its lists empty), the closeout block's cell expects `[]` and
+its title and comment lose "the one standing waiver", `web/STYLEGUIDE.md`'s
+sentence follows, and design-system's two spans move (THE CUT). A waiver
+whose reason died may not stand.
 
 ESC, BACK AND THE ROUTE are the stack's, as before: the engine's layer
 is in the stack, so `onEsc`, `closeTopForTraversal` and
@@ -244,10 +244,12 @@ the re-assertion, so a switch's landing must outlive that too.
 ## 4. The inline variant and the block layout
 
 THE INLINE VARIANT IS UNTOUCHED. The expand dialog's nested block bar
-(`pickersInline`) keeps its panels in flow under the dialog's body,
-riding the dialog's own layer with no engine mounted: the standing cell
-"the DIALOG picker is contained" stays green and unedited, and the
-named-card edit's inline mount alike. THE BLOCK LAYOUT on a page
+(`pickersInline`) keeps its panels in flow under the dialog's body with
+their surface, riding the dialog's own layer with no engine mounted: the
+standing cell "the DIALOG picker is contained" stays green and unedited,
+and the named-card edit's inline mount alike. The code review's
+completion: the save form and the named card join the picker's in-flow
+law (`inline` on every panel). THE BLOCK LAYOUT on a page
 surface (the dashboards' panels and the board's filter bar) rides the
 engine like the bar: today its absolute panel is clipped by its sheet
 body exactly as the run view's pane clips the bar's; under the engine
@@ -260,13 +262,13 @@ finding's cells are the run view's.
 
 | # | Finding | Tier | The pin | Red (the mutant) |
 |---|---|---|---|---|
-| 1 | UI-1 | journey, the run view's Tests tab, 1440 by 900 fine and 820 by 1100 touch, both themes | the card's box inside the viewport on every side; no descendant of the tab pane, inside a layer container; `elementFromPoint` 1 px inside the four corners and the four edge midpoints resolves inside the card; a real tap 1 px inside the first option row's right edge opens its value step; the pane's scroll unmoved | THE ROUTING DROPPED (the panels in-root again): at 1440 the card reads 207 to 713 under the pane, the points right of 586 resolve to the page behind, the tap misses; the 820 cells stay green by the narrow tier's geometry |
-| 2 | UI-1 | unit, `torFilter.spec.ts`, the document read | per panel: `role="dialog"` with its name, inside a `[data-tor-layer]` body child, no descendant of the root, one layer in the stack; the root the trigger element carrying no state attribute; no `shiftIntoView`; the inline variant in flow under the root with no layer | the routing dropped: the panel is the root's absolute child, no layer |
+| 1 | UI-1 | journey, the run view's Tests tab, 1440 by 900 fine and 820 by 1100 touch, both themes | the card's box inside the viewport on every side; no descendant of the tab pane, inside a layer container; `elementFromPoint` 1 px inside the four corners and the four edge midpoints resolves inside the card; a real tap 1 px inside the first option row's right edge opens its value step; the pane's scroll unmoved | THE TIP (the BEFORE run): at 1440 the card 207 to 713, absolute under the pane, the points right of 586 on the page behind, the tap missing; THE ROUTING DROPPED (the panels in-root again, in flow): the same reds at 1440, the tap off the row; at 820 the routing alone reds, the geometry green by the narrow tier's |
+| 2 | UI-1, the inline surface | unit, `torFilter.spec.ts`, the document read | per panel: `role="dialog"` with its name, inside a `[data-tor-layer]` body child, no descendant of the root, one layer in the stack; the root the trigger element carrying no state attribute; no `shiftIntoView`; the inline variant in flow under the root with no layer, every panel wearing `inline` (the save form and the named card too, each keeping its own class) | the routing dropped: the panel is the root's absolute child, no layer; the save form's or the named card's `inline` binding dropped: that panel reads bare in the inline variant |
 | 3 | the close | unit | each close path (outside, Escape, focus out, route change, the component's own) leaves the layer in the stack through the fade with the content in place, gone after; focus on the input and the overlay open where the close left focus nowhere; a focus move from the card to the bar's input keeps the card open (from a content control and from the engine's panel itself), a Tab keydown on a bar control never moves focus into the card, and the last bar control's Tab keydown enters the card, as today | the content dropped at the start: the card reads emptied through the fade; the local outside listener back: a pointerdown inside the card closes it; the bar's guard dropped: the focus move to the input closes the card and every bar control's Tab enters it; the guard stretched to the last control: its Tab no longer enters the card; the card's guard bound on the content wrapper alone: the move from the engine's panel to the input closes the card |
 | 4 | the switch | unit | picker to value step from a token with focus in the search (the move to the bar no leave; the re-assertion's exit retaken), alike a token clicked inside an Escape close's fade, value step to picker and to the save form: the card stays open with the new content, one layer, after the fade's span and after the enter motion, and focus holds the new panel's landing (the picker's search, the save form's name field) | the reopening dropped: the new panel closes when the fade ends; the landing left to the content's mount: focus reads on the engine's panel after the switch |
 | 5 | the landing | unit | opening lands focus on the picker's search, the named card's root, the save form's name field | the landing registered before the engine's K2: focus reads on the engine's panel |
 | 6 | L4 | gate, `designSystemLaw.spec.ts` | `TorFilter.vue` carries no document or window pointer/click listener and the S6b slice no waiver; the closeout cell reads `[]` | the listener back: the L4 ratchet names the file; the record back: the closeout cell fails |
-| 7 | the look | the UI pairs (design 8) | the card flush under the root's box, the overlay shadow, in both themes; the pane's clip gone in the shot | none (evidence) |
+| 7 | the look | the UI pairs (design 8) | the card at the engine's 6 px gap under the root's box, the overlay shadow, in both themes; the pane's clip gone in the shot | none (evidence) |
 | 8 | the shortcut | unit | the bar's expand shortcut (Ctrl+Shift+F) pressed with focus in the card opens the expand dialog, the card closing with it, as today | the content wrapper's binding dropped: the teleported panel's keydown never reaches the root and the shortcut opens nothing |
 
 A9: the mutants run on the shared caches and are logged, each restored.
@@ -301,7 +303,7 @@ with the card open reads `aria-allowed-attr` zero (the root carries no
 state attribute); the Saved pane's dangling `#tfp-list` reference is the
 sibling's deferred finding, named in the record, not this change's. (10)
 The save form's folder select is tapped once at 1440: the menu inside
-the panel, a pick keeping the card open. (11) The dashboards' block
+the card's layer container, a pick keeping the card open. (11) The dashboards' block
 layout is glanced once (design 4); a defect there is a finding with its
 numbers, returned to the master. (12) The root's `ref` serves both the
 component (`rootEl`) and the engine (the slot's function ref); the

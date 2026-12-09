@@ -26,8 +26,8 @@ byte plus this change's text (design, THE CUT).
       option (its count read: a stable fact). ORACLE: RED at 1440:
       the card reads 207 to 713, a descendant of the tab pane, the
       points right of 586 resolve to the page behind and the tap lands
-      off the row; GREEN at 820 by the narrow tier's geometry (the pane
-      spans the viewport there), the numbers recorded; never a skip.
+      off the row; at 820 the routing red (a descendant of the pane, no
+      layer), the geometry green (the pane spans the viewport), recorded.
 - [x] 1.2 The unit cells, written first and run on the tip
       (`torFilter.spec.ts`, the document read). ORACLE: RED: the panel
       is the root's absolute child, no `[data-tor-layer]` container
@@ -86,8 +86,8 @@ byte plus this change's text (design, THE CUT).
       engine's `.tor-pop` (the wrapper's absolute placement, its
       `z-index`, its `top`, its shadow and its enter animation go; the
       reduced-motion block keeps the wrapper's remaining rules). The
-      comment names the two ruled moves (the flush placement, the
-      overlay shadow: design 2). ORACLE: no raw value enters; the token
+      comment names the ruled move (the overlay shadow) and the
+      engine's gap (design 2). ORACLE: no raw value enters; the token
       lint green; the BEFORE/AFTER pairs of 6.6.
 - [x] 2.8 THE BAR's GUARD (design 3, the round-1 ruling): a `focusout`
       whose destination lies inside the root is stopped before it reaches
@@ -141,8 +141,8 @@ byte plus this change's text (design, THE CUT).
       the last control (3.2 red); the card's guard bound on the content
       wrapper alone: the move from the engine's panel to the input
       closes the card (3.2 red); the reopening dropped (3.3 red); the
-      landing left to the content's
-      mount after a switch (3.3 red); a landing registered before K2
+      landing left to the content's mount after a switch (3.3 red);
+      a landing registered before K2
       (3.4 red); the wrapper's `onBarKeydown` binding dropped (3.6 red).
 - [x] 3.6 The expand shortcut from inside the card (design 5, pin 8):
       Ctrl+Shift+F with focus in the card opens the expand dialog, the
@@ -159,8 +159,9 @@ byte plus this change's text (design, THE CUT).
       by 1100 touch, both themes, `data-theme` asserted before each
       read. ORACLE: green on the fix; the log carries the boxes.
 - [x] 4.2 The mutant (A9): the routing dropped (the panels in-root
-      again) applied, run at 1440, restored, the checksum logged.
-      ORACLE: RED at 1440 as 1.1 reads; 820 green.
+      again) applied, run at 1440 and at 820, restored, the checksum logged.
+      ORACLE: RED at 1440 as 1.1 reads (the mutant's own numbers:
+      the wrapper in flow under the pane); 820 red on the routing, its geometry green.
 - [x] 4.3 The standing legs green and unedited: `ds-runs-narrow.e2e.ts`
       whole (its P4 cells read the card through the page),
       `ds-runs-filter.e2e.ts` and `report.e2e.ts` untouched. The battery
@@ -203,8 +204,8 @@ byte plus this change's text (design, THE CUT).
 - [x] 6.6 The AFTER pairs (design 5, pin 7): the cells of 1.3 shot
       again. ORACLE: the card's box whole (207 to 713 inside the
       viewport), every edge point resolving to the card, the tap on the
-      row, the card flush under the root's box with the overlay shadow,
-      in both themes.
+      row, the card at the engine's 6 px gap under the root's box with
+      the overlay shadow, in both themes.
 - [x] 6.7 `dev lint`, once, at the end.
 
 ## 7. Reviews and landing (the master)

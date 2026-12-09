@@ -40,8 +40,8 @@ always going to cut it, and the run view's browser column is 366 wide at
   container: the card escapes the pane's clip and its hit area is whole
   (design 2). The root is the anchor and no control: it binds the slot's
   `ref` alone; each opener keeps the semantics it has. The card's look
-  moves twice, ruled: flush under the anchor (the engine's placement, the
-  6 px of the hand-rolled panel gone with it) and the overlay shadow.
+    moves once, ruled: the overlay shadow (the hand-rolled 6 px gap goes with
+  its rule and the engine's own 6 px takes its place).
   No `shiftIntoView`: the card keeps its own narrow law, so Law L38's text
   does not move.
 - **THE CLOSE AND FOCUS LAWS under the engine** (design 3): the outside
@@ -67,7 +67,7 @@ always going to cut it, and the run view's browser column is 366 wide at
   landings, the expand shortcut); the L4 gate (the listener and the
   waiver gone).
 - **The mutants:** the routing dropped (the 1440 cells and the unit's
-  layer cell red; the 820 cells green by geometry, stated); the content
+  layer cell red; at 820 the routing red and the geometry green, stated); the content
   dropped at the close's start; the bar's guard dropped; the reopening
   dropped; the landing re-registered before K2, and the landing left to
   the content's mount after a switch; the content wrapper's shortcut

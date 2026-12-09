@@ -70,7 +70,9 @@ focus returning to the bar's input wherever the contract names the
 trigger (the root is a container, no control); the bar's expand
 shortcut SHALL work from inside the card, as before; and the inline
 variant (the bar nested in the expand dialog) SHALL keep its panels in
-flow under the dialog's body, riding the dialog's own layer, as before.
+flow under the dialog's body, each with its surface (the save form and
+the named card join the picker's in-flow law), riding the dialog's own
+layer, the engine unmounted, as before.
 
 #### Scenario: Inside a testrun
 
@@ -154,11 +156,11 @@ flow under the dialog's body, riding the dialog's own layer, as before.
   card is no descendant of the tab pane and sits inside a layer
   container (a child of the body), every swept point resolves inside the
   card, the tap opens that row's value step in the card, and the tab
-  pane's scroll position is unmoved; with the routing dropped the 1440
-  cells read the card from 207 to 713 under the pane, the points right
-  of 586 resolve to the page behind and the tap lands off the row, while
-  the 820 cells stay green by the narrow tier's geometry (there the pane
-  spans the viewport)
+    pane's scroll position is unmoved; on the tip the 1440 cells red (the
+  card from 207 to 713 under the pane, the points right of 586 on the page
+  behind, the tap off the row), and with the routing dropped they red
+  alike (the wrapper in flow under the pane, the tap off the row); at 820
+  the routing alone reds, the geometry green (the pane spans the viewport)
 
 #### Scenario: The unit tier reads the card in its layer
 

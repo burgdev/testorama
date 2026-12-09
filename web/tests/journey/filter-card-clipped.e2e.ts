@@ -14,7 +14,7 @@
  *
  * THE PAIRS (tasks 1.3 and 6.6, design 5 pin 7): each cell shoots the card with its field list open,
  * the review's own state, BEFORE the tap (`card-open-<theme>-<width>.png`: the cut card on the tip, the
- * whole one on the fix), and logs the card's offset from the root's box (the flush placement, the gap).
+ * whole one on the fix), and logs the card's offset from the root's box (the engine's placement, the gap).
  */
 import { test, expect, appReady } from './helpers'
 import type { Page } from '@playwright/test'
@@ -106,7 +106,7 @@ for (const theme of ['light', 'dark'] as const) {
           }
         })
         console.log(`${cell}: card ${Math.round(m.card.left)} to ${Math.round(m.card.right)} (top ${Math.round(m.card.top)} bottom ${Math.round(m.card.bottom)}) of viewport ${m.vw} by ${m.vh}; pane ${Math.round(m.pane.left)} to ${Math.round(m.pane.right)}; inPane ${m.inPane}; layered ${m.layered}; sweeps ${JSON.stringify(m.sweeps.map((s) => [s.name, s.inside]))}`)
-        // the look's numbers (design 2: the flush placement), logged for the pairs: where the card sits against the root's box
+        // the look's numbers (design 2: the engine's placement and its gap), logged for the pairs: where the card sits against the root's box
         console.log(`${cell}: root ${Math.round(m.root.left)} to ${Math.round(m.root.right)} (bottom ${Math.round(m.root.bottom)}); the card opens ${+(m.card.left - m.root.left).toFixed(1)} px from the root's left edge, ${+(m.card.top - m.root.bottom).toFixed(1)} px under its box`)
         expect.soft(m.card.left, `${cell}: the card's left edge inside the viewport`).toBeGreaterThanOrEqual(0)
         expect.soft(m.card.right, `${cell}: the card's right edge inside the viewport`).toBeLessThanOrEqual(m.vw)
