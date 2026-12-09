@@ -105,8 +105,7 @@ pointer-then-keyboard path is trapped by the same arm.
 TAKEN: THE CARD's OWN STEP, in the filter's zone. While the named card
 is open on a page surface, a forward Tab whose target lies in the card
 and is not one of the card's tabbable controls (the landing itself; the
-expression block where the platform makes it a stop; a token grip in
-the expression editor) is THE BROWSER's OWN WALK: the component keeps
+expression block where the platform makes it a stop) is THE BROWSER's OWN WALK: the component keeps
 that keydown from reaching the engine's panel, in the wrapper's own
 keydown binding (`onPanelKeydown`, where the expand shortcut already
 rides: the master's note), the technique the archived change used for
@@ -190,25 +189,27 @@ grammar, no wire.
 
 ### 3.5 The order
 
-No file is shared with `fix-listbox-hosts-kind` or
-`fix-switcher-overflow-tab-trap` (the engine, its spec cell, a journey
-file, its chapter; `ResultDefectLinks`, `MilestoneCombobox`): the
-design-system block is NOT touched, and the web-ui-query-builder block
-is this change's alone. The rule composes with the sibling's step in
-either order: under C3 the block's Tab never reaches the engine, and
-had the step landed first its reader would find the same walk.
+`fix-filter-picker-empty-listbox` (ahead: spec approved, in implementation) MODIFIES the same requirement block and edits
+`web/tests/torFilter.spec.ts` (its P3 describe). This change LANDS AFTER
+it: its block is re-cut at the landing from the main spec as that archive
+leaves it (the law inserted after the landings sentence's "field);", the
+four scenarios appended after the block's last scenario), and its Z2
+edits begin only once that change has landed (rule 3).
+`fix-switcher-overflow-tab-trap` shares no file (the engine, its spec
+cell, its journey file, its chapter); the rule composes with its step in
+either order: under C3 the block's Tab never reaches the engine.
 
 ## 4. Pins and the mutants that red them
 
 | # | Tier | The pin | Red (the mutant) |
 |---|---|---|---|
 | 1 | journey, the Test runs list at 1440 with a fine pointer, the LONG expression (the token present and the block's overflow read before the walk: `scrollHeight` greater than `clientHeight`) | Enter on the token lands on the wrapper, the ring painted (computed `outline-style` not `none`); Tab rests on the expression block, the card open; ArrowDown moves its `scrollTop`; the next Tab on Edit expression; then Rename, each scope button that is not disabled, the checkbox, Remove from query; the next Tab closes the card and lands on the first tabbable after the root (read: outside the root and every layer) | THE TIP and NOW: the first Tab closes the card; the rule dropped: the same; the rule covering the landing alone: the second Tab closes at the block |
-| 2 | journey, the same cells, the SHORT expression (the block read fitting) | the first Tab rests on Edit expression; the walk as pin 1 | none (a guard: the rule adds no stop where the platform makes none) |
-| 3 | journey, both expressions | Shift+Tab from the landing closes the card, the input focused, the overlay open; Escape from the landing likewise | the rule stretched to Shift+Tab: the card stays open |
+| 2 | journey, the same cells, the SHORT expression (the block read fitting) | the first Tab rests on Edit expression; the walk as pin 1 | `tabindex="0"` on the block (design 3.2's rejected candidate): the first Tab rests on the fitting block |
+| 3 | journey, both expressions | Shift+Tab from the landing closes the card, the input focused, the overlay open; Escape from the landing likewise | the rule stretched to Shift+Tab: focus lands on the page element before the card's layer (K6 closes the card there), not the input |
 | 4 | journey, the long expression | a click on the card's words focuses the wrapper; Tab walks as from the landing | the rule dropped: OUT |
 | 5 | unit, `torFilter.spec.ts`, beside the landing cell | a Tab keydown dispatched on the wrapper and on the block: neither `defaultPrevented`, neither reaching the engine's panel (a listener on the panel hears none), the card up after the fade's span, one layer; Shift+Tab on the wrapper, Tab on Remove from query and Tab on the picker's content wrapper each reach the panel and close their card | the rule dropped (the first two cells red); stretched to Shift+Tab (the third); stretched to the controls (the fourth); stretched to every panel (the fifth) |
 | 6 | journey and unit (the archived pins 5 and 8 kept, the named card added) | a keyboard open lands on the wrapper with the ring painted; Ctrl+Shift+F dispatched on the landing opens the expand dialog | the landing moved off the wrapper: both red (C2's measured costs) |
-| 7 | journey, 390 with a fine pointer, the SHORT expression (the long one's token sits behind the bar's `+N` chip there: design 6a) | the walk of pin 2 | as pin 1 |
+| 7 | journey, 390 with a fine pointer, the SHORT expression (the long one's token sits behind the bar's `+N` chip there: design 6a) | the walk of pin 2 | the rule dropped: the first Tab closes the card |
 | 8 | the UI pairs (design 9) | the landing's ring in both themes at 1440 and at 390: the tree before's look, kept (`shots/now-landing-*` are the BEFORE) | none (evidence) |
 
 A9: the mutants run on the shared caches and are logged, each restored.
@@ -316,8 +317,8 @@ the styleguide section and its baselines (no pixel moves: the ring is
 the wrapper's own, already painted). DOCS: the block is the doc (rule
 5). WEB SURFACES for the landing's gates (the token lint and the LAW
 specs by file): the Test runs list's filter bar, its named card. THE
-ORDER: any; no shared file with the two changes ahead, the block this
-change's alone.
+ORDER: after fix-filter-picker-empty-listbox (design 3.5): the block
+re-cut, Z2 after its landing.
 
 ## 9. The review tiers
 

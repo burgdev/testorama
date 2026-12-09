@@ -55,7 +55,7 @@ SHALL be the card's own content wrapper (the element carrying the
 ring when keyboard-focused), and a forward Tab pressed on any part of
 the card that is no tabbable control of the card (the landing itself;
 the expression block where the platform makes that scrolling region
-keyboard-focusable; a token grip inside the expression editor) SHALL
+keyboard-focusable) SHALL
 be left to the browser's own Tab walk and SHALL NOT close the card:
 from the landing that walk SHALL rest on the expression block when the
 platform makes it a stop and otherwise on the card's first control, and

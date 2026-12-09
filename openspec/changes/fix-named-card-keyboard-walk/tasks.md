@@ -115,8 +115,8 @@ runs list, the block's overflow or fit read before every walk
 - [ ] 5.1 The ONE MODIFIED block lands as cut (the main block's 241
       lines kept, one of them re-wrapped where the law is inserted; 88
       lines added, none dropped): the master re-verifies it byte-exact
-      against the main spec as the landing finds it (cut at `46a92390`;
-      no other open change edits this block: design 3.5).
+      against the main spec as the landing finds it (cut at `46a92390`; RE-CUT after
+      fix-filter-picker-empty-listbox's archive: design 3.5).
 
 ## 6. The lane's gates
 
@@ -140,8 +140,9 @@ runs list, the block's overflow or fit read before every walk
 - [ ] 7.1 The reviews at design 9's tiers on one commit; one fix round
       answers both; the verdict text filed under the change.
 - [ ] 7.2 The block re-verified byte-exact against the main spec as the
-      landing finds it; the order any (design 3.5): the two changes
-      ahead share no file with this one.
+      landing finds it; landed
+      after fix-filter-picker-empty-listbox (design 3.5), the block re-cut
+      from its archive.
 - [ ] 7.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,

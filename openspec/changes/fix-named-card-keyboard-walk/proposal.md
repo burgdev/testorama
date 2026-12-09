@@ -42,7 +42,7 @@ content holding seven controls.
   on a page surface, a forward Tab pressed on any part of the card that
   is no tabbable control of the card (the landing itself; the expression
   block where the platform makes that scrolling region
-  keyboard-focusable; a token grip in the expression editor) is left to
+  keyboard-focusable) is left to
   the browser's own Tab walk and does not close the card: from the
   landing it rests on the expression block where the platform makes it
   a stop, otherwise on Edit expression, and every control is reached in
@@ -107,8 +107,8 @@ content holding seven controls.
     naming its mutant.
 - NOT MODIFIED, and why: design-system "The popover keyboard contract"
   (the engine does not move: K3's non-tabbable-child arm stays the ARIA
-  menu pattern; `fix-switcher-overflow-tab-trap` and
-  `fix-listbox-hosts-kind` own that block's next edits); web-ui-defects
+  menu pattern; `fix-switcher-overflow-tab-trap` owns that block's next edits;
+  `fix-listbox-hosts-kind`, archived, owns none); web-ui-defects
   "Manual secondary defect links" (`ResultDefectLinks` lands on its
   search, a control: its candidate list is the sibling's finding (c));
   the compare surfaces (`FacetMenu` lands on its first checkbox: the
@@ -139,9 +139,10 @@ content holding seven controls.
   engine's two entries differ (K2 the panel, K5 the first control); the
   expression block wrapped only since the morning's landing; a token
   worn `edited` on a deep link.
-- **The order:** any (design 3.5, 8): no file shared with the two
-  changes ahead, the design-system block untouched, the rule composing
-  with the sibling's step in either order.
+- **The order:** after fix-filter-picker-empty-listbox (design 3.5): the
+  same requirement block (re-cut at the landing) and torFilter.spec.ts
+  (Z2 opens after its landing); the design-system block untouched; the
+  rule composes with the sibling's step in either order.
 
 ## Deferred
 
