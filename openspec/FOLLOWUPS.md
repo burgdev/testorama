@@ -21833,3 +21833,72 @@ A USAGE LIMIT stands until 12:20; THE RESET TIME 12:20: the one-shot wake
 `claude-resume-1227` opens the re-confirmations and the queue. Open
 changes: one. TWENTY-THREE changes landed in the wave, every one archived,
 live and confirmed at its tier.
+
+## The clipped filter card IMPLEMENTED (two lanes); its two reviews opened on the fallback (10:44 by the clock, 2026-12-09)
+
+THE IMPLEMENTATION of `fix-run-view-filter-card-clipped` (the clone
+`~/.tmp-ci/rfc-impl`, branch `rfc-impl`, tip `bb35c48f`, the tree clean): SIX
+COMMITS of the change over the spec's folds: INHERITED from the errored
+sonnet lane: `7699db9f` (the card rides the popover engine; the standing
+cells read the document; the journey's cells) and `c6ff345d` (the content
+clears with the engine's report once; a switch re-asserts the open across a
+tick; the pins); THE FALLBACK's: `1075ed79` THE S6b L4 WAIVER RETIRED (the
+four inherited uncommitted files, kept, verified and completed: S6b.json
+waivers empty; the closeout cell expecting an empty list, re-titled and
+its comment rewritten; TorPopover.md's Do line; STYLEGUIDE.md's sentence)
+with the routing comment (task 2.6); `a2f71464` the journey shooting the
+card BEFORE the tap and logging its place against the root;
+`00008944` TorFilter.vue re-indented inside the two slots (whitespace
+only: git diff -w empty; eslint 855 to 0); `bb35c48f` the tasks (29
+ticked; 6.2 and section 7 the master's). NINE FILES (TorFilter.vue, the
+STYLEGUIDE, TorPopover.md, S6b.json, designSystemLaw.spec.ts, the new
+journey `filter-card-clipped.e2e.ts`, torFilter.spec.ts,
+torFilterBlocks.spec.ts, the tasks). THE FOUR FILES KEPT: the waiver's
+retirement, no mutant (web/src clean against HEAD). THE MEASURES against
+the spec's: at 1440 the card 228 to 734 of 1440 x 900 (the pane 220 to
+586), inPane false and layered true, 8 of 8 sweeps inside, the real tap
+at (720, 374) on the row's right end opening its value step, the pane's
+scroll unmoved; at 820 touch 64 to 570; both themes. AN INSIGHT: \"207 to
+713\" WAS THE BUG's OWN NUMBER: on the tip, opening the in-pane card took
+the pane's scrollWidth 366 to 514 and its scrollLeft 0 to 21, dragging the
+bar (the root 228 to 207); the card sits 0 px from the root's left edge in
+both builds; scrollLeft stays 0 now. THE PINS, RED THEN GREEN: pin 1 the
+journey (red on the tip's binary at 1440 exactly as 1.1 reads; 820 green by
+geometry, red by routing; green after: 4 passed); pin 2 the layer (11 red
+of 18 on the tip); pin 3 the close paths (5 cells and four mutants); pin 4
+the switch; pin 5 the landings; pin 6 the L4 gate (the ratchet naming
+TorFilter.vue with the listener back; the closeout cell S6b L4 = 1 with the
+record back: never run by the predecessor; green: 100 passed, the lists
+empty); pin 7 the look (the before and after pairs); pin 8 the shortcut.
+TEN MUTANTS, ALL RE-RUN WITH CHECKSUMS (the predecessor logged none):
+routing 16 of 18 red; content-at-start 4; guard-dropped 2; guard-stretched
+1; card-guard-wrapper 1; reopen-dropped 1; landing-dropped 3;
+landing-before-k2 3; shortcut-dropped 1; the journey's routing-dropped 4;
+every restore RESTORED-IDENTICAL. THE GATES on bb35c48f: the hand build 0
+(compile slot); the unit slice 8 files 0 (262 passed, one seed skip);
+ds-runs-narrow whole 0 (22) and ds-runs-filter 0 (6); the token lint 0; the
+vocabulary 0; typos 0; valid strict; lint 0 once. RETURNED, NOT SIDE-FIXED:
+(1) DESIGN 2's RULED MOVE (1) NOT MET by routing alone: every TorPopover
+card sits 6 px under its anchor (the run switcher's 6.0; this card 6.0 at
+1440 and 6.5 at 820): an engine edit, not this zone; (2) the journey mutant
+red at 820 too, where task 4.2 expects green (the pin's own inPane and
+layered assertions cannot hold under the mutant at any tier); (3) the
+routing mutant reads 220 to 540, not 207 to 713 (the inline-variant markup
+in flow; the hand-rolled absolute panel no longer exists: the tip's exact
+numbers the BEFORE run's); (4) the pre-existing eslint error (M-h); (5)
+hazards read once: the folder select's menu in the card's LAYER CONTAINER,
+not the panel body as design 3 says (behaviour as designed); axe with the
+card open 0 violations; the dashboards' ad-hoc block card in its own layer
+under the builder's, whole; the block bar's first + click waking it from
+rest on the tip identically (pre-existing); (6) task 6.2 unticked (the
+devtool's gates forbidden in lanes); one standing cell (THE FOCUS LAW)
+gained a setup line by the predecessor, its assertions unchanged. 8913
+free; every stop through the pidfile with cwd and exe verified. THE LANE
+PARKED until its change lands. OPENED, IN PARALLEL ON bb35c48f (A10; the
+fallback, PRE-REVIEW; the tiers at 12:20): GLM-5.4: the CODE REVIEW (the
+edits by symbol; the unit slice and the LAW specs; six mutants; the six
+returns ruled: the unmet move a fold or a defect); flash: the UI REVIEW
+(port 8914: the card whole at three widths in both themes with a real tap
+at a row's right end; the look and the 6 px gap judged; the keyboard
+behaviour kept; no regression on the other filter surfaces; the glance;
+axe). RUNNING (two, both GLM). IN FLIGHT (one, in review).
