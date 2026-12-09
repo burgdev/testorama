@@ -21786,3 +21786,31 @@ listener on the card's layer container; the switch's landing; the
 shortcut's binding; the S6b L4 waiver retired; eight pins red then green;
 seven mutants; MEASURE FIRST). RUNNING (one, sonnet). IN FLIGHT (one, in
 implementation).
+
+## A USAGE LIMIT (the sixth closure today): Claude's window closed at about 09:50, resets 12:20; the fallback finishes the clipped card implementation (09:47 by the clock, 2026-12-09)
+
+A USAGE LIMIT, LEDGERED: CLAUDE's FIVE-HOUR LIMIT hit AGAIN at about
+09:50, about two and a half hours after the 07:20 reset; THE RESET TIME
+12:20 (Europe/Zurich). THE SONNET IMPLEMENTATION of
+fix-run-view-filter-card-clipped ERRORED mid-work (in its last stage, the
+mutant cycle past); ARCHIVED. ITS CLONE's STATE (`~/.tmp-ci/rfc-impl`,
+branch `rfc-impl`): TWO COMMITS over the spec's folds: `7699db9f` the card
+rides the popover engine (the root the anchor, the bar's focus guard, the
+landing) and `c6ff345d` (the content clears with the engine's report once;
+a switch re-asserts the open across a tick); FOUR UNCOMMITTED tracked
+files: `web/STYLEGUIDE.md`, `web/styleguide/TorPopover.md`,
+`web/tests/designLaw/known/S6b.json`, `web/tests/designSystemLaw.spec.ts`
+(12 insertions, 9 deletions: THE S6b L4 WAIVER's RETIREMENT and the
+styleguide line: the lane's last stage, NOT a mutant; web/src clean against
+HEAD: no mutant applied); its logs complete through the mutants (nine
+mutant logs, pins 1 to 4, unit 1 to 4, the journey before and after, the
+shots, the before and after builds); no server on 8913. THE WORK PASSES TO
+THE FALLBACK PROFILE (the owner's standing word): OPENED the fallback lane
+to FINISH from that state (keep and complete the four files; the gates by
+hand; the pins and mutants re-read or re-run where the record is
+incomplete; commit early); sonnet re-confirms at 12:20. THE ONE-SHOT WAKE
+`claude-resume-1227` at 12:27 EUROPE/ZURICH through the MCP gateway: the
+batch re-confirmation of every fallback verdict of the morning, the
+archives and the demo verified, the queue continued with the tiers back.
+RUNNING (one, GLM-5.4). IN FLIGHT (one, in implementation). TWENTY-THREE
+changes landed in the wave, every one archived and live.
