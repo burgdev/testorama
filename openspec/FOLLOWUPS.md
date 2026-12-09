@@ -23260,3 +23260,32 @@ Z5 held (no STYLEGUIDE edit), the extra shot, the corrected facts, the
 ruling. The re-checker archived. RUNNING (five: the cursor's round 2, the
 pickers' and the journey reds' implementations, the race's spec, the
 re-check that just ended). IN FLIGHT (four).
+
+## The cursor's round 2 APPROVED-WITH-FOLDS; LANDED (ed4febf2, folds 869ec2ec), its check running (17:35)
+
+CODE REVIEW round 2 of fix-switcher-cursor-after-filter (GLM-5.4,
+PRE-REVIEW for the sonnet tier;
+`code-review-fix-switcher-cursor-after-filter.round2-prereview-glm54.md`):
+APPROVED-WITH-FOLDS, no finding, no new logic defect. THE FIX ROUND IS
+TEST MECHANICS ALONE (one file, the journey: 68 lines added, 40 removed;
+web/src, the unit slice and openspec byte-identical); no fixed sleep
+left; EVERY assertion message of dab56305 still made (seven now the
+wait, the same words; three stricter: toHaveURL on the whole URL); no
+tautology in the four helpers. THE LANE's LOGS honest and both ways (the
+tip's 16 read and 7 enter lines identical to the pre-J1 log once ids,
+stamps and the URL hash are normalised; the fix 7 green with no wait
+near its bound; the first-row journey 4 and 3, unit 9). THE DEVIATION
+RULED SOUND and more correct than the mapping's letter (under the
+first-row mutant the law's index would red all seven cells; the option
+count the one fact true under every candidate, and never read with a
+stale cursor: aria-activedescendant and the options render in one
+flush). SITE 207 a note, not a finding (both trees converge on the same
+reading; a future cell reading between the toggle and the close needs
+its own fact wait). THE DESIGN FOLD F1 (hazard 8 no longer prescribes a
+sleep) and round 1's VT1 (the unit header comment) APPLIED: 869ec2ec
+(the design 336 lines). THE LAW HONOURED: no ledger exception needed.
+LANDED by strict pathspec (the base 35ea837f; seven lane commits; four
+files; no overlap): ed4febf2. THE COMMITTED-TREE CHECK started 17:34 on
+869ec2ec (port 8695). The reviewer archived; the implementer parked until
+the landing. RUNNING (three: the pickers' and the journey reds'
+implementations, the race's spec). IN FLIGHT (four).
