@@ -129,7 +129,7 @@ the spec lane measured (design, THE MEASURE).
 
 - [x] 6.1 The styleguide hunk (design 8's sentence), one hunk in "A11y
       floors" after the empty listbox's sentence.
-- [ ] 6.2 The ONE MODIFIED block lands as cut (300 lines kept, one split
+- [x] 6.2 The ONE MODIFIED block lands as cut (300 lines kept, one split
       where the law is inserted, 131 added, none dropped; the lane's script,
       which verifies the split line's words in order:
       `~/.tmp-ci/pcl-probe/cut-delta.py`): RE-CUT at the
@@ -142,7 +142,7 @@ the spec lane measured (design, THE MEASURE).
 - [x] 7.1 The unit slice by file, by hand (`cd web && pnpm run test
       tests/torFilterPicker.spec.ts tests/torFilter.spec.ts
       --maxWorkers=2`) green whole.
-- [ ] 7.2 `dev build` and `dev check` (the lane gate) green.
+- [x] 7.2 `dev build` and `dev check` (the lane gate) green.
 - [x] 7.3 `openspec validate fix-pickers-combobox-laws --strict` green.
 - [x] 7.4 `bash scripts/check-vocabulary.sh` green over the tree, the
       change's own files included.
@@ -154,19 +154,19 @@ the spec lane measured (design, THE MEASURE).
 
 ## 8. Reviews and landing (the master)
 
-- [ ] 8.1 The reviews at design 8's tiers on one commit; one fix round
+- [x] 8.1 The reviews at design 8's tiers on one commit; one fix round
       answers both; the verdict text filed under the change.
-- [ ] 8.2 The block re-verified byte-exact against the main spec as the
+- [x] 8.2 The block re-verified byte-exact against the main spec as the
       landing finds it; landed after the named card's change.
-- [ ] 8.3 The web gates at the landing, on the committed tree:
+- [x] 8.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`); the ratchet lists still empty. The web
       surfaces: the Test runs list's filter bar and its card; the run
       view's results filter.
-- [ ] 8.4 The ledger lines (A12): the archived proposal's three Deferred
+- [x] 8.4 The ledger lines (A12): the archived proposal's three Deferred
       items closed by this commit (the value step's focus, the active
       descendant, the no-match word); the master's finding B closed in
       this picker; design 6's findings and the grouping picker's change
       before the master.
-- [ ] 8.5 Archive the change.
+- [x] 8.5 Archive the change.
