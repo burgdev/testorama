@@ -20558,3 +20558,20 @@ the two notes into the tasks with grep proofs and a word-level diff of the
 design-system block; the folds land by pathspec; the spec then passes the
 gate (round 1 approved with folds). RUNNING (two): that lane; the run
 switcher spec's review at opus. IN FLIGHT (two, in spec).
+
+## Beat (03:08 by the clock, 2026-12-09): no landing since the last beat; two specs at their gates; no open review record yet
+
+THE ROSTER: RUNNING (two): the picker body inset spec's FOLD LANE (GLM-5.4:
+the opus round-1's five folds and the implementer's two notes) and the
+run switcher spec's REVIEW at opus (round 1); none finished since the
+last entry; two unarchived in all, both running; nothing to archive. THE
+BOX: load 1.8, the demo 200 serving the dist's own bundle (nineteen
+landings live), the inhibitor held; the tree clean and pushed; no scratch
+server. SINCE THE LAST BEAT (02:07): NO LANDING; the night's three
+changes' verdicts all CONFIRMED at their tiers (the wake of 02:27); the
+queue's two leading specs landed (the run switcher's, widened with the
+P1; the picker body inset's) and reached their gates: the picker's
+APPROVED-WITH-FOLDS at opus on round 1; the switcher's review running.
+IN FLIGHT (two, in spec). NO USAGE LIMIT (Claude's window open since
+02:20). Open changes: two. TWENTY changes landed in the wave, every one
+archived and confirmed at its tier.
