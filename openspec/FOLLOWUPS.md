@@ -24951,3 +24951,41 @@ review at the routine tier; its design 8's sibling count folded at its
 landing). OPEN CHANGES: two (the scanner in implementation; the registry
 row's spec in review). IN FLIGHT (two). RUNNING (two: the scanner's
 implementation, the registry row's review).
+
+## The registry row's spec APPROVED-WITH-FOLDS (flash), the fold landed (dedb5daf); the re-check and the implementation opened (00:29)
+
+SPEC REVIEW round 1 of fix-registry-row-name-mismatch (flash, PRE-REVIEW;
+`spec-review-fix-registry-row-name-mismatch.round1-prereview-flash.md`,
+122 lines): APPROVED-WITH-FOLDS, no fix round, no logic defect. THE SIX
+RULINGS: (1) THE FIX HOLDS against a re-pin: the tip's name truly wrong
+for a reader (the bulk checkbox's imperative leads with "Select"; the
+title appears THREE times: the checkbox label, the facts, and the dead
+rowAria once more through the verb; the visible text never as it reads:
+the exact 2.5.3 failure); both pollution sources removed (the root label
+deleted; the verb excluded by idref-ing the five leaf text elements: the
+post-fix probe names confirm no trailing rowAria); the return closed
+three ways (M10 re-cut from the dead attribute; the ratchet entry's
+deletion forced by the shrink-only gate, which reds a stale entry; P-B
+pinning the Chromium name); the rule-silencing shortcut measured and
+rejected. (2) DOM ORDER RIGHT (the rule reads containment of the visible
+tokens: a curated order re-breaks the moment a part drops at a tier, the
+category at 1440 gone at 390: measured); one fold: the counts slot (the
+sparkline) out of the name by the visible-text law but unnamed in any
+parts list. (3) THE CLIPPED-FACTS MEASURE REQUIRED (the source fix alone
+leaves 390 red: every suggestion row's clipped seen lead in the name and
+not in the visible text; the basis reads verbatim in the repo; the
+timing, over-reach and no-observer hazards each closed and killable).
+(4) DELETING THE KNOWN ENTRY the law's own demand (the gate reds stale
+entries; the two vendored entries stand: another owner). (5) THE ZONES
+clean (the in-flight scanner names none of the seven; the quick-rail
+cell reads the lane's style block, pinned byte-identical). (6) THE
+DELTA exactly its two edits (94 lines byte-equal). A4: every ruling reds
+a named mutant; the two green-by-ruling entries (cM1's P-A, cM2) stated.
+ONE FOLD LANDED at dedb5daf: the counts part ruled out of the name (no
+visible text; the spark's own image name stands for the spark alone, as
+the open verb's name for the verb), in the delta requirement and in
+design R1 (the design 290 lines). The reviewer archived. OPENED on the
+fallback: the RE-CHECK (GLM-5.4) and THE IMPLEMENTATION (GLM-5.4 for the
+sonnet tier, PRE-REVIEW; clone `~/.tmp-ci/rrn-impl`; port 8956).
+RUNNING (three: the L21 scanner's implementation, these two). IN FLIGHT
+(two).
