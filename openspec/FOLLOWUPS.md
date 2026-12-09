@@ -23361,3 +23361,45 @@ hours, none with a recent file at its top two levels): 5347 deleted so far, none
 red in both tiers; every gate 0; the list's pairs 0 px, the ring on the
 value step): its CODE REVIEW opened (GLM-5.4); its UI review waits for a
 slot. RUNNING (six: at the cap). IN FLIGHT (four).
+
+## Beat (18:23): LANDED AND ARCHIVED fix-switcher-cursor-after-filter (ed4febf2, folds 869ec2ec, ticks 280a69ef, archive 885d8dc2), the twenty-ninth change; the disk cap lifted; the race's spec landed (b58eff6a), its opus review opened
+
+THE CURSOR's CHECK on 869ec2ec: every gate green; its one extra journey
+failure THE BOX's (the disk cap's 507), PROVEN: the journey alone on the
+landing's own build 7 passed. The master's ticks (280a69ef). THE ARCHIVE
+simulated, then real (885d8dc2): ONE spec (web-ui-reports, the report
+context in the nav), NO WORD LOST, 138 lines gained (the law and its
+eight scenarios); 31 specs valid. THE DEMO REBUILT BY HAND: 200 on
+0.0.0.0:8670, serving the dist's bundle (index-DC6lN12C.js); the tree
+clean. The implementer archived. WHAT IS LIVE: the switcher's cursor
+stays on the testrun in view through a filter, the scope toggle and a
+cleared search; Enter opens what the highlight shows. THE DISK CAP
+LIFTED: the scratch root cleaned of every entry older than twelve hours
+(6,699 deleted of 6,701 scanned; two kept, an old timestamp over recent
+files; today's 177 entries untouched): /home from 90.0 to 80.0 percent,
+277 GB free; the demo's health reads the disk alarm off; the cleanup's
+log under the master's scratch. THE RACE's SPEC landed by pathspec:
+b58eff6a (four files; the design 372 lines; the delta the query
+builder's "Named saved filters" block: 17 kept, 67 added). MEASURED (64
+loads): THE WINDOW (the bar's lazy chunk fetches the saved list again
+38 to 52 ms after the host; the bar's list resolves 31 to 37 ms after
+the route carries the RSQL; the watch sees the link with an empty list
+and emits the drop 18 to 59 ms later; the first same-text filter is
+promoted 6 to 28 ms after that); same text: 16 of 16 natural and 8 of 8
+forced losing loads end on the OTHER filter's id; distinct texts: the
+right end state after 5 to 382 ms and two extra navigations; WHAT THE
+USER SEES: the token and the card read the other filter's name (the
+right one for about 19 ms); at 390 the token rests behind the plus-one
+chip; WHAT A SAVE WRITES: Rename, scope and favorite all PUT the other
+filter's id (24 of 24 losing loads). A SECOND DOOR: a link arriving
+with its query is dropped in the bar's own setup (the watch immediate,
+no list yet): no race needed. THE FIX's SHAPE: one file (TorFilter.vue),
+two clauses on the annotation watch: A nothing dropped before the
+project's list answers; B the watch only subtracts (a RULING: a typed
+query equal to a saved filter no longer gains the saved id). OPENED at
+OPUS's tier (the window open): the race spec's round 1 (clause B kept or
+struck put to it) and THE PICKERS' UI REVIEW (port 8943; 8942 taken).
+OWED: sonnet's code re-confirmation (the named card, the cursor) when a
+slot frees. RUNNING (six: at the cap). IN FLIGHT (four: the pickers and
+the journey reds in review, the race in spec review, one slot owed to
+the next).
