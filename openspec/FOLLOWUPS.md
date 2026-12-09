@@ -22526,3 +22526,37 @@ COMMITTED-TREE CHECK started 13:37 on port 8695; the tasks' 23 ticks and
 the archive follow it (coarseFloor by hand on its clone for task 5.3).
 RUNNING (four: two sonnet implementations, the named card's spec, the
 check). IN FLIGHT (four).
+
+## LANDED AND ARCHIVED: fix-listbox-hosts-kind (efe124c1, ticks da40e585, archive 94a595d3), the twenty-fifth change; the empty listbox's code review green; the named card's spec landed (4ba79c0a) (14:15)
+
+THE LISTBOX HOSTS: THE COMMITTED-TREE CHECK on efe124c1 DONE 14:03, EVERY
+GATE GREEN (197 journeys passed, the four known reds only; 22 cells; 48
+spec files; the token lint, the vocabulary, the zones, validate, lint
+all 0); THE COARSE-POINTER FLOOR by hand on the same clone (a clean
+seed, the identity matched): 2 passed. The 23 TASKS TICKETED by the
+master on the lane's record, the code review, the render pair and the
+check (da40e585). THE ARCHIVE simulated, then real (94a595d3): one
+requirement added (the milestone picker's panel a dialog over its list),
+two modified (the keyboard contract's sentence; the defects spec's attach
+picker), NO WORD LOST from either main spec; 31 specs valid strict. THE
+DEMO REBUILT BY HAND: 200 on 0.0.0.0:8670, serving the dist's bundle
+(index-B5JjMTW3.js); the shared .modules.yaml intact; the tree clean.
+The implementer archived. THE EMPTY LISTBOX's CODE REVIEW (sonnet;
+`code-review-fix-filter-picker-empty-listbox.sonnet.md`): GREEN, no
+fix-first item; five unit mutants by its hand all red; THE LANE IS RIGHT
+on the aria-hidden note (a plain ul leaves axe nothing incomplete: the
+DOM read reds it); THREE FOLDS with exact text for the landing (R1 the
+design's mutant column and hazard 2; R2 a journey comment; R3 the
+no-match cell's tiers, dark at 390 and light at 1440, in design 5 and
+tasks 3.2). The reviewer archived; its UI review (opus) runs. THE NAMED
+CARD's SPEC landed by pathspec: 4ba79c0a (four files; the design 332
+lines; valid strict): THE GUARD HELD TWICE: the lane's clone carried the
+amended-away Tab trap commit, so a naive diff listed that change's files
+too (landing them would have reverted its folds), and a status fetch
+moved FETCH_HEAD: landed from the pinned hash, the named card's four
+files alone. ITS REVIEW: OPUS round 1
+(`spec-review-fix-named-card-keyboard-walk.round1-opus.md`). THE TAB
+TRAP's implementer told its styleguide rows are unblocked. THREE SLIPS
+BY THE MASTER this hour, each caught by a guard at once (the extra
+cells script's doubled logs prefix, twice; the FETCH_HEAD). RUNNING
+(four). IN FLIGHT (three: two in implementation, one in spec review).
