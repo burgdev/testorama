@@ -14,16 +14,17 @@ hand in the lane-worker law's form; `dev lint` ONCE, at the end. Symbols,
 not line numbers (A4); the test mechanics are the implementer's. Three
 findings on one component (U1 the time text, U2 the panel's kind, U3 the
 option's name), four zones (design 6). THE CUT: this change's one
-MODIFIED block is cut on the predecessor's OPEN delta (design, THE CUT).
+MODIFIED block is the archived main spec's block plus its additions
+(design, THE CUT).
 
 ## 1. The before, on the tip
 
 - [ ] 1.1 U1's gate pair, written first and run on the tip
       (`statusContrast.spec.ts`, the live-word measurer with the active
-      row's time text as a site: the rule that reaches it, the hover fill
-      over the panel's overlay, per theme). ORACLE: RED BY MEASUREMENT:
-      dark 3.67:1, light green at 4.74:1 on the gate's unrounded
-      composite; never a skip.
+      row's three quiet words as sites: the rule that reaches it, the
+      hover fill over the panel's overlay, per theme). ORACLE: RED BY
+      MEASUREMENT: dark 3.67:1 on each, light green at 4.74:1 on the
+      gate's unrounded composite; never a skip.
 - [ ] 1.2 U2's and U3's unit cells, written first and run on the tip
       (`reportV3RunSwitcher.spec.ts`, the real engine under
       `mountSwitcher`). ORACLE: RED: the panel reads `role="listbox"`,
@@ -45,12 +46,14 @@ MODIFIED block is cut on the predecessor's OPEN delta (design, THE CUT).
 
 ## 2. Z1: the component (`web/src/components/report/RunSwitcher.vue`)
 
-- [ ] 2.1 U1: the rule `.rs-opt.active .rs-when { color:
-      var(--color-text-secondary); }` after `.rs-when`, with a comment
-      stating the ruling (the muted-on-fill law at a site L21's template
-      arm cannot see, the row's fill arriving through a `:class` binding;
-      the measures in hundredths). The comment carries no hex and no em
-      dash (the token lint's lesson). ORACLE: the diff is one rule and
+- [ ] 2.1 U1: one declaration `{ color: var(--color-text-secondary); }`
+      on `.rs-opt.active .rs-when`, `.rs-opt.active .rs-mark-base` and
+      `.rs-opt.active .rs-mark-hidden`, each selector leading its own
+      line, after `.rs-mark-hidden`, with a comment stating the ruling
+      (the muted-on-fill law at a site L21's template arm cannot see, the
+      row's fill arriving through a `:class` binding; the measures in
+      hundredths). The comment carries no hex and no em dash (the token
+      lint's lesson). ORACLE: the diff is one rule (three selectors) and
       comment lines; the gate of 1.1 green.
 - [ ] 2.2 U2: `kind="dialog"` on the component's `TorPopover`; the
       `label`, the inner list's role and name and the filter's
@@ -81,20 +84,22 @@ MODIFIED block is cut on the predecessor's OPEN delta (design, THE CUT).
 
 ## 4. Z3: the gate (`web/tests/statusContrast.spec.ts`)
 
-- [ ] 4.1 The site (design 4, pin 1): the active row's time text through
-      `measureLiveWord`, its reaching rule `.rs-opt.active .rs-when`, its
-      ink on `compositeControlHover` over the panel's OVERLAY token, per
-      theme; joined as a sibling list through the same measurer, or with
-      the two live-word laws learning to read the live words alone
-      (design 4's hazard 1). ORACLE: dark 4.56 and light 6.37 on the
-      gate's unrounded composite, both at or above 4.5; the live words'
-      own count and laws untouched.
-- [ ] 4.2 The source law (design 4, pin 2): the active row's rule names
-      `--color-text-secondary`; `.rs-when` still names the muted token.
+- [ ] 4.1 The site (design 4, pin 1): the active row's three quiet words
+      through `measureLiveWord`, each word's `.rs-opt.active` selector as
+      its winner, its ink on `compositeControlHover` over the panel's
+      OVERLAY token, per theme; joined as a sibling list through the same
+      measurer, or with the two live-word laws learning to read the live
+      words alone (design 4's hazard 1). ORACLE: dark 4.56 and light 6.37
+      on the gate's unrounded composite, both at or above 4.5; the live
+      words' own count and laws untouched.
+- [ ] 4.2 The source law (design 4, pin 2): each of the three active-row
+      selectors names `--color-text-secondary`; `.rs-when`,
+      `.rs-mark-base` and `.rs-mark-hidden` still name the muted token.
       ORACLE: green.
 - [ ] 4.3 The mutants (A9), each applied, run, restored, the checksum
       logged: the rule dropped (dark 3.67); the muted token in the active
-      rule (dark 3.67); a literal in it (no token to resolve: red).
+      rule (dark 3.67); one selector dropped from the list (its own word
+      dark 3.67); a literal in it (no token to resolve: red).
 - [ ] 4.4 The four live pairs unmoved: 8.28 and 7.45, 8.32 and 6.76, 4.61
       and 6.53, 7.91 and 8.21; the pulse law green.
 
@@ -148,14 +153,14 @@ MODIFIED block is cut on the predecessor's OPEN delta (design, THE CUT).
 - [ ] 7.1 The reviews at design 7's tiers on one commit; one fix round
       answers both; the verdict text filed under the change.
 - [ ] 7.2 The ONE MODIFIED block re-verified byte-exact against the main
-      spec as the landing finds it (cut on the predecessor's open delta
-      at `0a42b5f9`: the archive of `fix-run-switcher-popover-390` lands
-      first, or this block is re-cut on the main spec as it then reads).
+      spec as the landing finds it (the predecessor archived at `c81573a6`;
+      re-cut on the main spec only if another change lands on the
+      block first).
 - [ ] 7.3 The web gates at the landing, on the committed tree:
       `bash scripts/token-lint.sh` and the LAW specs by file
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`); the ratchet lists still empty.
 - [ ] 7.4 The ledger lines (A12): U1, U2 and U3 closed by this change's
-      commit; design 5's five findings and the queued scroll step before
+      commit; design 5's four findings and the queued scroll step before
       the master.
 - [ ] 7.5 Archive the change.

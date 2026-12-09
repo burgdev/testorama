@@ -25,22 +25,24 @@ page's selectors), whichever placement the follower picked, and the
 page SHALL NOT grow wider than its viewport. The host passes the prop
 and reaches for neither the card nor the wrapper.
 
-THE ACTIVE ROW's TIME TEXT READS THE SECONDARY TEXT TIER. On the
+THE ACTIVE ROW's QUIET WORDS READ THE SECONDARY TEXT TIER. On the
 switcher's option row under the pointer or the keyboard cursor
 (`.rs-opt.active`: the same control-hover fill composited over the panel
 as the live word's) the time text (`.rs-when`, the relative time, on
-every row, a live testrun's or a finished one's) SHALL read
+every row, a live testrun's or a finished one's), the compare base mark
+(`.rs-mark-base`) and the hidden mark (`.rs-mark-hidden`) SHALL read
 `--color-text-secondary`, never `--color-text-muted`: the muted-on-fill
-law (design-system's L21) at a site its scanner cannot see, the row's
+law (design-system's L21) at sites its scanner cannot see, the row's
 fill arriving through a `:class` binding. Measured with the contrast
-gate's math on the row's composite, the time text on the active row
+gate's math on the row's composite, each of the three on the active row
 SHALL measure at least 4.5:1 in BOTH themes (measured after this change:
 4.57:1 dark and 6.37:1 light on the page's 8-bit composite, 4.56 and
 6.37 by the gate's unrounded one; on the muted token the dark pair read
 3.67:1 before this change and the light one 4.74:1). The plain rows'
-time text keeps the muted token (6.04:1 light and 6.35:1 dark on the
-panel's overlay), the rule SHALL name the token and never a literal,
-and the row's fill, the title, the chips and the marks are unchanged.
+time text and marks keep the muted token (6.04:1 light and 6.35:1 dark
+on the panel's overlay), the rule SHALL name the token and never a
+literal, and the row's fill, the title, the chips and the "this run"
+mark are unchanged.
 
 THE PANEL IS A DIALOG, THE LIST IS THE LISTBOX, AN OPTION IS NAMED BY
 ITS ROW. The switcher's popover SHALL mount the popover engine's
@@ -119,19 +121,20 @@ and the tooltips (the whole title, the absolute time) stay outside it.
   keeps the muted token (6.04:1 light and 6.35:1 dark on the panel's
   overlay)
 
-#### Scenario: The gate measures the active row's time text
+#### Scenario: The gate measures the active row's quiet words
 
 - **WHEN** the contrast gate's walk runs with the active row's time
-  text among its sites (the rule that reaches the word on the active
-  row, its ink on the hover fill composited over the panel's overlay,
-  per theme)
-- **THEN** both themes measure at least 4.5:1 (dark 4.56 and light
-  6.37 on the gate's unrounded composite; 4.57 and 6.37 on the page's),
-  the source law finds the active row's rule naming
-  `--color-text-secondary` and never a literal, and the plain row's rule
+  text, compare base mark and hidden mark among its sites (the rule that
+  reaches each word on the active row, its ink on the hover fill
+  composited over the panel's overlay, per theme)
+- **THEN** each measures at least 4.5:1 in both themes (dark 4.56 and
+  light 6.37 on the gate's unrounded composite; 4.57 and 6.37 on the
+  page's), the source law finds each active-row selector naming
+  `--color-text-secondary` and never a literal, and each plain rule
   still naming the muted token; before this change that walk measured
-  the muted token on the same composite at 3.67:1 in the dark theme,
-  and with the active row's rule dropped it measures 3.67:1 again
+  the muted token on the same composite at 3.67:1 in the dark theme;
+  with the active row's declaration dropped all three measure 3.67:1
+  again, and with one selector dropped its own word does
 
 #### Scenario: The open panel's roles in the unit tier
 

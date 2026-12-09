@@ -41,17 +41,14 @@ leaves out text the row shows: the option's name must equal its content
 whether this change strengthens it (a seeded run with content at
 390x520, as the reviewer did) or leaves it (queued)."
 
-THE CUT. The predecessor `fix-run-switcher-popover-390` landed its code
-at `3ba676a6` and is NOT archived at HEAD (its tasks 7.3 and 7.5 are
-open): the main spec's "Run context in nav" still reads its five lines.
-This change's ONE MODIFIED block is the requirement AS THE PREDECESSOR'S
-OPEN DELTA LEAVES IT (its `specs/web-ui-reports/spec.md`: the block from
-its header to its last scenario, copied byte for byte and diffed against
-it) plus this change's two paragraphs and five scenarios. The
-predecessor's archive lands first, or the block is re-cut at this
-change's landing (tasks 7.2). No other block is touched: "A live word
-reads the accent text pair" stays as that delta writes it (the time
-text's home is ruled in 1); design-system is untouched (2).
+THE CUT. The predecessor `fix-run-switcher-popover-390` is archived at
+`c81573a6`: the main spec's "Run context in nav" reads its block. This
+change's ONE MODIFIED block is that main-spec block byte for byte plus
+this change's two paragraphs and five scenarios (diffed at the spec
+review: a pure addition); tasks 7.2 re-checks it at the landing. No
+other block is touched: "A live word reads the accent text pair" stays
+as the main spec writes it (the time text's home is ruled in 1);
+design-system is untouched (2).
 
 ## 1. U1: the first-seen row's other word, its home, and why the law never saw it
 
@@ -83,17 +80,24 @@ element's STATIC class attribute: the row's `active` arrives through
 and no known list may hold it: the ratchet's lists are empty by law.
 The measure is the contrast gate's instead (design 4).
 
-THE RULE. `.rs-opt.active .rs-when { color: var(--color-text-secondary);
-}` after `.rs-when`, with its comment: the higher specificity wins
-whatever the order. ONE RULE, both themes: the law's step is not the
-theme's to choose, and the light margin on the muted token (0.24) is
-the thin one. UNLIKE THE LIVE WORD's, the light computed colour MOVES
-(`rgb(89, 100, 99)` to `rgb(70, 81, 79)`): the light active row's time
-text darkens a step, a visible change the UI review looks at (design
-7). The plain rows keep the muted token (6.04 light, 6.35 dark on the
-panel's overlay: AA at rest); the fill, the title, the chips and the
-"this run" mark (already the secondary tier) and every token sheet are
-untouched.
+THE RULE. One declaration `{ color: var(--color-text-secondary); }` on
+three selectors, each LEADING ITS OWN LINE (the gate's `ruleDecl` and
+`ruleHas` read a selector only where it leads): `.rs-opt.active
+.rs-when`, `.rs-opt.active .rs-mark-base`, `.rs-opt.active
+.rs-mark-hidden`, after `.rs-mark-hidden`, with its comment: the higher
+specificity wins whatever the order. THE MARKS JOIN by the master's
+ruling ("a row fully AA in dark is the finding's whole point"): "compare
+base · <policy>" and "hidden" are the same token at the same size on the
+same composite (3.67 dark), read off the style block, unmeasured on a
+page (the review's page showed neither). ONE RULE, both themes: the
+law's step is not the theme's to choose, and the light margin on the
+muted token (0.24) is the thin one. UNLIKE THE LIVE WORD's, the light
+computed colour MOVES (`rgb(89, 100, 99)` to `rgb(70, 81, 79)`): the
+light active row's three quiet words darken a step, a visible change the
+UI review looks at (design 7). The plain rows keep the muted token (6.04
+light, 6.35 dark on the panel's overlay: AA at rest); the fill, the
+title, the chips, the "this run" mark (already the secondary tier) and
+every token sheet are untouched.
 
 THE HOME, RULED: its own sentence in "Run context in nav". (1) The time
 text is on every row, a live testrun's or a finished one's: it is not a
@@ -108,9 +112,8 @@ through the same measurer: the gate's shape is shared; the behaviour's
 home is not.
 
 THE REST OF THE ROW: with the active row present in both themes the
-review's axe flagged `.rs-when` alone for contrast (the title, the
-status label, the chips and the marks the page could show pass); two
-words of the same class that page could not show are in design 5.
+review's axe flagged `.rs-when` alone for contrast; the title, the
+status label, the chips and the "this run" mark pass.
 
 ## 2. U2: the panel's role is one prop's, and the prop moves three things
 
@@ -239,8 +242,8 @@ and 1.4) is the record.
 
 | # | Finding | Tier | The pin | Red (the mutant) |
 |---|---|---|---|---|
-| 1 | U1 | gate, `statusContrast.spec.ts`, the live-word walk's measurer (`measureLiveWord`: the reaching rule, the hover fill over the panel's overlay) | the active row's time text measured per theme: dark about 4.56 and light about 6.37 on the gate's unrounded composite, both at or above 4.5, never skipped | the rule dropped: dark 3.67 |
-| 2 | U1 | gate, the source law (`ruleHas`) | `.rs-opt.active .rs-when` names `--color-text-secondary` by name; `.rs-when` still names the muted token (the plain rows keep it) | the muted token or a literal in the active rule: pin 1 reds (3.67, or no token to resolve) |
+| 1 | U1 | gate, `statusContrast.spec.ts`, the live-word walk's measurer (`measureLiveWord`: the reaching rule, the hover fill over the panel's overlay) | the active row's three quiet words (`.rs-when`, `.rs-mark-base`, `.rs-mark-hidden`) measured per theme: dark about 4.56 and light about 6.37 on the gate's unrounded composite, each at or above 4.5, never skipped | the declaration dropped: dark 3.67 on all three; one selector dropped: dark 3.67 on its word |
+| 2 | U1 | gate, the source law (`ruleHas`) | each of the three active-row selectors names `--color-text-secondary` by name; the three plain rules still name the muted token | the muted token or a literal in the active rule: pin 1 reds (3.67, or no token to resolve) |
 | 3 | U2 | unit, `reportV3RunSwitcher.spec.ts`, under `mountSwitcher` | after open: the panel's role `dialog` and its name; the trigger's `aria-haspopup` `dialog`; exactly ONE listbox under the panel (the inner list, its name, its id the filter's `aria-controls`); focus put on the trigger, a Tab intercepted and landed on the quick filter | `kind="listbox"` back: the role and `aria-haspopup` read `listbox`, two listboxes, the Tab not intercepted |
 | 4 | U2 | journey, axe over `.tor-pop`, every impact level | `aria-required-children` zero (with `aria-allowed-role`, `nested-interactive`), both themes at 390 with touch: at open, with a filter matching nothing, with the scope toggled | `kind="listbox"` back: critical on `.tor-pop` |
 | 5 | U3 | unit, the same file | every option carries neither `aria-label` nor `aria-labelledby`, and its parts read in the row's order (the picker's `parts` law) | the `aria-label` restored: red on the attribute |
@@ -254,17 +257,17 @@ words' own: P2 (a) demands the accent token of every site's `rule`, and
 the P1 count reads sites by two. The time text joins as a sibling list
 through the same measurer, or those two laws learn to read the live
 words alone; never a carve that loosens P2 (a) for a live word. (2) On
-the tip the measurer reads `.rs-when` for the active row and reds by
-MEASUREMENT at 3.67 in dark, never by a skip; light is green at 4.74 on
-the tip and moves to 6.37. (3) The closeness pins read 4.56 and 6.37 at
-one decimal on the gate's unrounded composite (4.57 is the page's
+the tip the measurer reads each of the three words for the active row and
+reds by MEASUREMENT at 3.67 in dark, never by a skip; light is green at
+4.74 on the tip and moves to 6.37. (3) The closeness pins read 4.56 and
+6.37 at one decimal on the gate's unrounded composite (4.57 is the page's
 8-bit one). (4) jsdom computes no accessible name: the unit reads
-attributes and order; Chromium's join is the journey's. (5) In the
-journey the expected name is built from the row's OWN parts (the
-picker's `parts().join(' ')`), never hand-typed. (6) A journey-created
-testrun is live at its creation (the server's own tests pin `lifecycle`
-live), so the active row carries the live word; a row with a label chip
-needs a run carrying a property (the demo seed's do): each cell states it.
+attributes and order; Chromium's join is the journey's. (5) In the journey
+the expected name is built from the row's OWN parts (the picker's
+`parts().join(' ')`), never hand-typed. (6) A journey-created testrun is
+live at its creation (the server's own tests pin `lifecycle` live), so the
+active row carries the live word; a row with a label chip needs a run
+carrying a property (the demo seed's do): each cell states it.
 (7) THE SCAN's HOME: `scanPanel` is local to `ds-runs-narrow.e2e.ts`,
 which the picker body inset's lane (in implementation) owns and is
 itself changing ("`scanPanel` taking its panel"): this change neither
@@ -299,18 +302,9 @@ or a row that stops being a flex container, reds it.
   words to keep in step with the template forever; ids on parts whose
   content already is the name. Rejected.
 
-FOUND ON THE WAY, flagged to the master, NOT absorbed. (a) TWO MORE
-MUTED WORDS on the same active row, the same pair, the same scanner
-blind spot: `.rs-mark-base` ("compare base · <policy>", on the compare
-page's Base selector over the policy-resolved row, the active one at
-the open) and `.rs-mark-hidden`
-("hidden", on a hidden testrun's row in the maintainer's view). Both
-`--color-text-muted` at `--tor-text-xs`: 3.67 on the dark active
-composite. The review's page (a report under the shell) could show
-neither; both are read off the style block, UNMEASURED on a page. The
-fold, if the master wills it, is the one declaration's selector list:
-`.rs-opt.active .rs-when, .rs-opt.active .rs-mark-base, .rs-opt.active
-.rs-mark-hidden`; outside the ruling ("the time text"). (b) THE OTHER
+FOUND ON THE WAY, flagged to the master, NOT absorbed.
+(a) The two muted marks on the active row: FOLDED by the master's
+ruling (design 1). (b) THE OTHER
 TWO `kind="listbox"` HOSTS: `ResultDefectLinks.vue` (the switcher's
 exact shape: a combobox, notes and an inner `ul[role=listbox]`) and
 `MilestoneCombobox.vue` (a filter input, alerts and the options in the
@@ -348,8 +342,8 @@ zone overlaps the picker body inset's (its Z1 to Z5 are the two
 pickers, `ds-runs-narrow.e2e.ts`, `torFilter.spec.ts`,
 `web/STYLEGUIDE.md`). DOCS: no line is falsified; `TorPopover.md`'s
 `kind` row ("the panel's role") is the truth this change applies, and
-the `kind` sentence's doc row rides with design 5 (c). THE ORDER: after
-the predecessor's archive, or with the re-cut of tasks 7.2.
+the `kind` sentence's doc row rides with design 5 (c). THE ORDER: the
+predecessor is archived; tasks 7.2 re-checks the block at the landing.
 
 ## 7. The review tiers
 
