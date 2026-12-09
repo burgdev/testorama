@@ -23830,3 +23830,39 @@ its own mutant; an assertion is no A8 fold. THE FIX ROUND WAITS FOR THE
 UI VERDICT (A10). The reviewer archived. RUNNING (four: the race's UI
 review, the grouping picker's re-check and implementation, the micro's
 implementation). IN FLIGHT (four).
+
+## Beat (20:05): LANDED AND ARCHIVED fix-pickers-combobox-laws (c191c791, folds bfd00b1c, ticks 9acb4cbf, archive ace821cd), the thirty-first change; the race's UI PASSED, its fix round out; the L21 scanner's spec opened
+
+THE PICKERS' CHECK on bfd00b1c, DONE 20:00: EVERY GATE GREEN AND THE
+JOURNEYS 247 PASSED, NONE FAILED (24 cells; 48 spec files). The master's
+seven ticks (9acb4cbf). THE ARCHIVE simulated, then real (ace821cd):
+ONE spec (the query builder's filter component), NO WORD LOST (the one
+removed line the line the law splits), 130 lines gained (the law and its
+five scenarios); 32 specs valid. THE DEMO REBUILT BY HAND: 200 on
+0.0.0.0:8670, serving the dist's bundle (index-DTBT3FSA.js); the tree
+clean. The implementer archived. WHAT IS LIVE: the filter picker's
+search names its cursor; the cursor belongs to a row across a search;
+the value step lands focus on its Back button (which speaks its field and
+wears the house ring); the picker speaks its empty search and its group
+switches. ITS VERDICTS ALL FALLBACK's (PRE-REVIEW): opus and sonnet
+re-confirm at the Dec 13 wake. THE RACE's UI REVIEW (flash, PRE-REVIEW):
+PASS on all six checks: a filterless saved deep link names the right
+filter from the FIRST RENDER (an observer a flash could not escape;
+natural and forced losing order; every guard conclusive); rename, scope
+and favorite PUT the right id (the other filter byte-untouched); a link
+with its query keeps its annotation and a cleared filter its saved id; a
+typed query equal to a saved filter's text gains NO saved id (clause B);
+the pairs unchanged but the fixture's own name; axe clean but one
+pre-existing nested-interactive on the named token. TWO NOTES, QUEUED:
+the card's GROUP scope answers 400 at the wire without a group chosen
+(the right id, a server-owned rejection: `fix-named-card-group-scope`,
+P3); the token's x keeps the saved id when it empties the query
+(spec-consistent: flagged). THE FIX ROUND SENT to the same implementer
+(A10: one round answers both): the code review's two unit cells (pins 2b
+and 6b: the law's two letters) and two comment lines. A14: THE FREED SLOT
+to the next in the ledger's order: `fix-l21-scanner-class-fills` (the
+design-system L21 scanner's :class blind spot and its line-start readers:
+a scanner change, never a micro; GLM-5.4; port 8948). RUNNING (five: the
+race's fix round, the grouping picker's re-check and implementation, the
+micro's implementation, the scanner's spec). IN FLIGHT (four: at the
+cap).
