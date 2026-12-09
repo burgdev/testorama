@@ -21209,3 +21209,18 @@ fallback verdict of the morning, the archives and the demo verified, the
 queue continued with the tiers back. RUNNING (one, GLM-5.4): that lane.
 IN FLIGHT (one, in implementation). TWENTY-TWO changes landed in the wave,
 every one archived and live.
+
+## Beat (06:07 by the clock, 2026-12-09): no landing since the last beat; the row semantics implementation at seven commits; Claude closed until 07:20
+
+THE ROSTER: RUNNING (one, GLM-5.4): the switcher row semantics
+IMPLEMENTATION (its clone at `ee0b2718`, the U3 cells' parts: SEVEN
+commits over b3b35f86, committing early as told, one file mid-edit); one
+unarchived in all; nothing finished since the last entry; nothing to
+archive. THE BOX: load 1.5, the demo 200 serving the dist's own bundle
+(every landed change), the inhibitor held; the tree clean and pushed; the
+scratch root holds no server. SINCE THE LAST BEAT (05:08): NO LANDING.
+IN FLIGHT (one, in implementation on the fallback). A USAGE LIMIT stands
+until 07:20 (Claude's five-hour limit, the fifth closure, at about 05:20);
+THE RESET TIME 07:20: the one-shot wake `claude-resume-0727` opens the
+re-confirmations and the queue. Open changes: one. TWENTY-TWO changes
+landed in the wave, every one archived and live.
