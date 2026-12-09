@@ -2065,6 +2065,35 @@ while a popover is pinned open:
 - A popover panel SHALL NOT carry `aria-modal`. The dialog element of
   TorDialog, TorFullscreen and TorSheet SHALL carry `aria-modal="true"`.
 
+A SCROLLER THE PLATFORM FOCUSES IS A STEP. The HTML Standard counts the
+scrollable regions of rendered, non-inert elements among its focusable
+areas and leaves it to the user agent whether one is in the Tab order;
+Chromium (since 132) puts a scroll container there when it carries no
+`tabindex` and holds no keyboard-focusable descendant, Firefox has
+made scroll containers focusable since version 4 and Safari makes none. The engine's control selector cannot
+see such a stop. Read as an ordinary child that is no tabbable control, it closed the panel (measured before this change on the run switcher: with its
+list overflowing, Tab from the quick filter rested on the list, the
+next Tab closed the panel past the scope toggle and Load more, and
+Shift+Tab from the toggle closed the panel at the list). So while a
+popover is pinned: when the target of a Tab or Shift+Tab keydown inside
+the panel is a child that carries no `tabindex`, is a scroll container
+with scrollable overflow, and is not one of the panel's tabbable
+controls, that child SHALL be a STEP of the panel's Tab order, and the
+key SHALL NOT be intercepted while a tabbable control of the panel
+follows it (Tab) or precedes it (Shift+Tab) in document order; where no
+control lies on that side, the two edge clauses above SHALL apply as
+from the panel's last or first tabbable control. The step SHALL wear the
+house focus ring (the global `:focus-visible` rule) and nothing of its
+own. An explicit `tabindex` SHALL keep the author's word: `-1` is never
+a step, `0` makes the element a tabbable control. Any other child that
+is no tabbable control (a roving menu's item) SHALL keep the ARIA menu
+pattern: Tab and Shift+Tab leave. This clause SHALL speak only while a
+scroller holds focus: the two edges, the entry (Tab from the trigger)
+and the landing after the trigger SHALL be read among the panel's
+tabbable controls and the tabbable controls after the trigger, as
+before, so a scroller that trails the last control or leads the first
+is reached only as the platform's own walk reaches it.
+
 The primitive SHALL add no `window` or `document` keydown listener. A
 host trigger that binds its own keydown listener beside the slot props
 SHALL keep the contract and SHALL NOT raise the merged-listener warning.
@@ -2149,6 +2178,61 @@ name.
   `aria-allowed-role` read zero; with the `listbox` kind mounted on that
   panel the role and the attribute read `listbox` and the scan reads
   `aria-required-children` critical on the panel
+
+#### Scenario: Tab from an overflowing list reaches the controls after it
+
+- **WHEN** the run switcher's list overflows (its scroll height exceeds
+  its client height, read before the walk), at 1440, and at 390 with
+  touch where it overflows too, and the reader Tabs from the quick
+  filter onto the list
+- **THEN** the popover stays open at the list, the next Tab rests on
+  the scope toggle, the next on Load more where the list has a next
+  page, and the next closes the popover on the first tabbable control
+  after the trigger (the step rule dropped: the popover closes at the
+  list and the toggle is never reached: the measure before this change)
+
+#### Scenario: Shift+Tab from a control after the list walks back over it
+
+- **WHEN** the list overflows, focus is on the scope toggle and the
+  reader presses Shift+Tab
+- **THEN** focus rests on the list, the popover stays open, the next
+  Shift+Tab rests on the quick filter and the next closes the popover
+  on the trigger (the step rule dropped: the first Shift+Tab rests on
+  the list and the second closes the popover: the measure before this
+  change)
+
+#### Scenario: The step is read from the keydown's target, on the platform's terms
+
+- **WHEN** a pinned `dialog` holds an input, a scroll container with
+  scrollable overflow and no `tabindex`, and two buttons after it, and
+  a Tab keydown is dispatched on the scroll container
+- **THEN** the key is not intercepted and the popover stays open, a
+  Shift+Tab on it is not intercepted either, Tab from the first button
+  is not intercepted, and Tab from the second closes the popover; with
+  no control after the container Tab on it closes the popover on the
+  control after the trigger, with no control before it Shift+Tab on it
+  closes the popover on the trigger (the step rule dropped: Tab on the
+  container closes the popover with both buttons unreached)
+
+#### Scenario: The author's tabindex, a fitting scroller and a menu's item
+
+- **WHEN** the scroll container carries `tabindex="-1"`, or overflows
+  not (its scroll height equals its client height), or the child that
+  holds focus is a roving menu's item
+- **THEN** Tab on it closes the popover as from a child that is no
+  tabbable control; with `tabindex="0"` the container is a tabbable
+  control and Tab on it is not intercepted (the `tabindex` or the
+  overflow clause dropped from the step rule: the first two red)
+
+#### Scenario: The entry and the landing count controls alone
+
+- **WHEN** a scroll container with scrollable overflow precedes the
+  panel's first tabbable control, Tab is pressed on the open popover's
+  trigger, and the last tabbable control is Tabbed off
+- **THEN** focus enters at the first tabbable control, not at the
+  container, and the landing after the trigger is the first tabbable
+  control in document order, a scroll container outside the panel
+  skipped (the step rule applied to the entry or the landing: red)
 
 ### Requirement: Law L38, one popover engine
 
