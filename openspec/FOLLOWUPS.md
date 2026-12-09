@@ -24286,3 +24286,35 @@ text (FD1 to FD13): A FOLD LANE opened in its own clone (GLM-5.4; the
 master lands by pathspec; the delta file makes the change validate). The
 reviewer archived. RUNNING (three: the grouping picker's code review, the
 L21 sites' review, the fold lane). IN FLIGHT (four: at the cap).
+
+## The grouping picker's CODE REVIEW GREEN (GLM-5.4); LANDED (5de20f85), its check running (21:40)
+
+THE CODE REVIEW of fix-grouping-picker-combobox-laws (GLM-5.4, PRE-REVIEW
+for the sonnet tier;
+`code-review-fix-grouping-picker-combobox-laws.prereview-glm54.md`):
+GREEN, nothing in the tree to fix (0 at every level; one verbatim-trivial;
+one record note; ten observations, none a defect). Z1 SOUND by symbol,
+each rule as design 3 states it; by run: the unit slice 119 passed, the
+picker's file 21, the LAW specs 123 with the growth check, every gate 0;
+SIX MUTANTS by the reviewer's hand, each red on its named line, each
+restored (names-cursor 7 red; finding 3; kept, walk, quiet 1 each; both
+words 1 and the group word alone 1), plus three more cuts; the journey's
+six builds read (the dangling cut axe critical; the floored one axe
+clean, as the lane said); the pairs recomputed: the Verdict row alone.
+VT-1 (a comment apostrophe) FOLDED IN THE LANDING. R-1, THE RECORD NOTE:
+the lane's RECORD calls a pair byte-identical that cmp shows the SAME
+LOOK (about 1.1k pixels differing in the page's first-row title under the
+panel; the picker the same): the ledger says THE SAME LOOK, never
+byte-identical. THE RETURNS RULED SOUND: the m5 cut replaced (two harms,
+two pins); N2 pre-existing and by construction (the seed's live-run-44
+has an empty title; the transient height's trigger unmeasured: the
+queue's); the designer's observation (the picked rule declared after the
+active one: the tip's CSS and look, no regression, aria truthful); H-3
+untouched. OBSERVATIONS: the scope-prefix road unpinned but sound by run;
+the settle does not scroll a kept row into view (the twin's shape
+alike). LANDED by strict pathspec (the base 94af0f6c; twelve lane
+commits; the three code files and the ticked tasks; the design and the
+proposal identical in the worktree): 5de20f85. THE COMMITTED-TREE CHECK
+started on 5de20f85 (port 8695). The reviewer archived; the implementer
+parked until the landing. RUNNING (two: the L21 sites' review, the spy
+leak's fold lane). IN FLIGHT (four: at the cap).
