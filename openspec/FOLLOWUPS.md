@@ -22227,3 +22227,24 @@ ResultDefectLinks and MilestoneCombobox with the law's missing sentence:
 the row-semantics spec review's ruling). Each spec goes to OPUS when
 written; then the implementation at the tiers. RUNNING (five: one spec
 from before, two re-confirmations, two specs).
+
+## SONNET RE-CONFIRMED the clipped card's code verdicts (12:30)
+
+THE CODE RE-CONFIRMATION (sonnet;
+`_work/briefs/code-reconfirmation-fix-run-view-filter-card-clipped-sonnet.md`):
+BOTH CONFIRMED, no findings, on the landed tree (its own clone at
+7a97feac). THE IMPLEMENTATION (the sonnet lane's two commits and the
+fallback's four): the pins torFilter, torFilterBlocks and designSystemLaw
+178 passed, one skipped; the token lint OK; internal/ and ui/ untouched;
+the S6b waiver gone with every L1 to L23 list empty; FOUR MUTANTS by its
+hand, each red on the cells the lane's record names, each restore
+identical: the routing dropped (about twelve cells red), the bar's guard
+dropped (2), the card's guard dropped (2), the save form's inline binding
+dropped (1). THE CODE REVIEW's TWO ROUNDS: CONFIRMED (C1's bindings in the
+landed code and pinned; the VT5 and VT7 folds, the 6 px gap and the
+popover body wording in the archived design; the archived tasks hold no
+open item). NOT RE-RUN by it, by rule: lint, the whole suites, vue-tsc,
+the journeys and the screenshots (the committed-tree check's, all green
+at 12:07). The lane archived. OWED: opus's UI and spec-text
+re-confirmation (running, port 8918). RUNNING (four: three specs, the
+opus re-confirmation).
