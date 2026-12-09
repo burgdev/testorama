@@ -23,7 +23,7 @@ Lane law (AGENTS.md): every command through the devtool (`just dev ...`, or `./d
 ## 4. The lane's gates
 
 - [x] 4.1 The file whole, by hand (`--maxWorkers=2`): 39 passed, with the guard; the record names the vitest and jsdom versions.
-- [ ] 4.2 `dev check` (the lane gate: its vue-tsc reads the spec through `tsconfig.vitest.json`) green.
+- [x] 4.2 `dev check` (the lane gate: its vue-tsc reads the spec through `tsconfig.vitest.json`) green.
 - [x] 4.3 `openspec validate fix-run-switcher-spec-spy-leak --strict`: GREEN (the test-strategy delta); any other line is this change's defect.
 - [x] 4.4 `bash scripts/check-vocabulary.sh` green over the tree, the change's own files included.
 - [x] 4.5 `./devtool typos` green (the count at or under the maximum).
@@ -31,8 +31,8 @@ Lane law (AGENTS.md): every command through the devtool (`just dev ...`, or `./d
 
 ## 5. Reviews and landing (the master)
 
-- [ ] 5.1 The spec's review (opus, round 1; re-checks on sonnet, A6) before any implementation; then the code review (GLM, a fresh context) on the lane's commit, by mutation (A9); one fix round to the same implementer (A7). No UI review: no UI file.
-- [ ] 5.2 Lands by strict pathspec: the one file, the docs page (`docs-site/docs/developers/test-strategy.md`: the law's L8 block and the counts, landed with the folds at `7a9ae57a`), the two index files (`DEVELOPMENT.md`, `docs-site/docs/developers/index.md`: the counts), and the change's directory.
-- [ ] 5.3 The committed-tree check: the file whole in its own order and under the seeds of 3.2; `bash scripts/token-lint.sh`; the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`, `reportTypeFloor.spec.ts`); the vocabulary; the docs leg (`just docs build`: the two index files and the page are in it; the master's at landing).
-- [ ] 5.4 The ledger line (A12): the record's Q1 closed by this commit; the brief's three counts as read on the tip (design 8).
-- [ ] 5.5 Archive the change: the delta applies the requirement to `openspec/specs/test-strategy/spec.md`.
+- [x] 5.1 The spec's review (opus, round 1; re-checks on sonnet, A6) before any implementation; then the code review (GLM, a fresh context) on the lane's commit, by mutation (A9); one fix round to the same implementer (A7). No UI review: no UI file.
+- [x] 5.2 Lands by strict pathspec: the one file, the docs page (`docs-site/docs/developers/test-strategy.md`: the law's L8 block and the counts, landed with the folds at `7a9ae57a`), the two index files (`DEVELOPMENT.md`, `docs-site/docs/developers/index.md`: the counts), and the change's directory.
+- [x] 5.3 The committed-tree check: the file whole in its own order and under the seeds of 3.2; `bash scripts/token-lint.sh`; the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`, `reportTypeFloor.spec.ts`); the vocabulary; the docs leg (`just docs build`: the two index files and the page are in it; the master's at landing).
+- [x] 5.4 The ledger line (A12): the record's Q1 closed by this commit; the brief's three counts as read on the tip (design 8).
+- [x] 5.5 Archive the change: the delta applies the requirement to `openspec/specs/test-strategy/spec.md`.
