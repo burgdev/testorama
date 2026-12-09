@@ -21902,3 +21902,21 @@ returns ruled: the unmet move a fold or a defect); flash: the UI REVIEW
 at a row's right end; the look and the 6 px gap judged; the keyboard
 behaviour kept; no regression on the other filter surfaces; the glance;
 axe). RUNNING (two, both GLM). IN FLIGHT (one, in review).
+
+## Beat (11:07 by the clock, 2026-12-09): no landing since the last beat; the clipped card's two reviews running; Claude closed until 12:20
+
+THE ROSTER: RUNNING (two, GLM: the clipped filter card's code review and
+UI review, the UI's server on its private port); PARKED (one): that
+change's implementer (the fallback that finished it), until it lands
+(A7); none finished since the last entry; three unarchived in all; nothing
+to archive. THE BOX: load 8.3 (the two reviews' builds), the demo 200
+serving the dist's own bundle (every landed change), the inhibitor held;
+the tree clean and pushed; one scratch server (the UI review's own). SINCE
+THE LAST BEAT (10:08): NO LANDING; the clipped card's implementation
+finished (six commits over the spec's folds, ten mutants red with
+checksums, the S6b L4 waiver retired) and its two reviews opened on the
+fallback. IN FLIGHT (one, in review). A USAGE LIMIT stands until 12:20
+(Claude's five-hour limit, the sixth closure, at about 09:50); THE RESET
+TIME 12:20: the one-shot wake `claude-resume-1227` opens the
+re-confirmations and the queue. Open changes: one. TWENTY-THREE changes
+landed in the wave, every one archived, live and confirmed at its tier.
