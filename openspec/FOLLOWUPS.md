@@ -20614,3 +20614,36 @@ pathspec; the popover spec file run once); the folds land by pathspec;
 the spec then passes the gate (round 1 approved with folds). RUNNING
 (two): that lane; the picker body inset spec's fold lane. IN FLIGHT
 (two, in spec, both a fold from their gates).
+
+## The picker body inset spec's folds landed at 48ba7e28; the spec passes the gate; its implementation opened at sonnet (03:17 by the clock, 2026-12-09)
+
+THE FOLD ROUND (GLM-5.4; `a1cdda97`): the five folds and the two notes, as
+the bot; five files under the change (18 insertions, 11 deletions);
+nothing outside it. THE GREP PROOFS (OLD 0, NEW present): F1 the narrow
+scenario's \"its text\" restored (the design-system block a PURE INSERTION
+again: 0 words lost, 440 added; one token's punctuation continuing the
+sentence under a whitespace split; exactly the five base lines the
+proposal names re-wrapped at the spans' edges; the query-builder block a
+pure insertion: 728 added, 0 lost); F2 the note's room at 1440: 174 and
+198; F3 the citation (the filter family's instances; .rs-pop keeps 4 px;
+the dashboards' more-menu 8); F4 the faded count at about 3.3:1 in three
+places; F5 the spec review at opus (hard rule 2), the re-checks on sonnet
+(A6); no \"GLM\" left anywhere in the change. THE NOTES O1 and O2 in the
+tasks after 3.4 under one framing line, each bullet the record's words
+joined by single spaces (41 and 44 words). THE GATES: valid strict; the
+design 293 lines; the vocabulary 0; typos 2 of 2 (run as the devtool's
+delegate: no build). THE LANE's TWO WRAPPING JUDGMENTS (the record's words
+kept at the file's width: F3's second line; the tasks' one-line bullets):
+ACCEPTED. LANDED by pathspec at `48ba7e28`; the master's checks: valid
+strict, the vocabulary 0, typos OK, \"its text\" once, \"about 3.3:1\" three
+times, opus named once, the design 293 lines. THE SPEC PASSES THE GATE
+(round 1 at opus, APPROVED-WITH-FOLDS, the folds applied). THE LANE
+ARCHIVED. OPENED: THE IMPLEMENTATION at sonnet (product code; its own
+clone, port 8906; MEASURE FIRST: every figure confirmed on the built tree
+before the pins; the body's width dropped with the margin kept; the
+gallery and nav rows' floor by the picker's own coarse rule; the sibling
+filter picker carried verbatim in the picker change's shape plus the two
+extras; O1 the list's border box; O2 the 390 cells on the deferred 26 px
+overrun). RUNNING (two): that lane (sonnet); the run switcher spec's fold
+lane (GLM). IN FLIGHT (two: one in implementation, one in spec at its
+folds).
