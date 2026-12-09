@@ -22642,3 +22642,39 @@ deletes two phrases: simulated first), the demo; THEN THE NAMED CARD's
 IMPLEMENTATION opens (its order: after this landing). RUNNING (three:
 the Tab trap's implementation, the cursor spec, the check). IN FLIGHT
 (four).
+
+## Beat (15:11): LANDED AND ARCHIVED fix-filter-picker-empty-listbox (d704ea86, folds e4237ce0, ticks f7ff90f1, archive a3339447), the twenty-sixth change; the Tab trap IMPLEMENTED
+
+THE EMPTY LISTBOX's CHECK on e4237ce0, DONE 14:49: EVERY GATE GREEN (197
+journeys passed, the four known reds only; 24 cells incl. the
+coarse-pointer floor; 48 spec files; the token lint, the vocabulary, the
+zones, validate, lint all 0). The EIGHT master's ticks (f7ff90f1). THE
+ARCHIVE simulated, then real (a3339447): ONE spec updated (the query
+builder's filter component), THE LOST WORDS exactly the two phrases the
+spec names (and the comma that became "and"), the law passage and two
+scenarios gained (69 lines added, 10 removed); identical to the
+simulation; 31 specs valid. THE DEMO REBUILT BY HAND: 200 on
+0.0.0.0:8670, serving the dist's bundle (index-B4YkIIHP.js); the shared
+.modules.yaml intact; the tree clean. The implementer archived. THE NAMED
+CARD's turn has come (its Z2 free; its delta stale by design until the
+re-cut at its landing). THE BOX: load 3.6; the demo 200; the inhibitor
+held; two scratch servers (the Tab trap's lane, the cursor spec's), both
+their lanes' own. THE TAB TRAP IMPLEMENTED (sonnet; its clone's tip
+c71434aa, five commits over 70a36a52): the engine (TorPopover's
+isScrollStep reader and the step branch in onPanelKeydown), the unit pins
+3 to 6 (the STEP cells red on the tip, green on the fix; 89 of 89), the
+journey (pins 1, 2, 7: red in all three cells on the tip, 6 of 6 green on
+the fix; the list's ring the house ring), the styleguide rows cut on a
+fresh copy, the tasks with the mirrored wording; EIGHT unit mutants red
+and restored with checksums; token lint, vocabulary, validate, typos,
+lint (once) all 0; the LAW specs 123 passed; the standing legs green.
+ONE GATE NOT CLEAN: its dev check exit 1 on TestIPRateLimitHammerIntegration
+(a Go timing test it did not touch; shards 2 to 4 green): THE MASTER runs
+that test once on the landing (started, nohup, the compile slot). NOT DONE
+BY THE LANE: the before/after pairs (tasks 1.3, 6.6; the UI review takes
+them); the clean guard unused (the report page 404s on a testrun without
+results). OPENED: the Tab trap's CODE REVIEW (sonnet) and UI REVIEW (opus,
+port 8930); the named card's IMPLEMENTATION (sonnet, port 8931); the
+pickers' combobox laws' SPEC (GLM-5.4, port 8929: the value step's focus,
+the active descendant, aria-selected, the live word). RUNNING (five).
+IN FLIGHT (four: at the cap).
