@@ -21668,3 +21668,36 @@ tap-in-input and Tab-on-bar-control checks); the proposal's summaries
 3.3, 3.5, 3.6 (new). RUNNING (one): that follow-up; THEN the folds land
 by pathspec and ROUND 2 at OPUS (A6: logic changed). IN FLIGHT (one, in
 spec).
+
+## The clipped card spec's fix round landed at f75f78df; the opus round 2 opened (09:05 by the clock, 2026-12-09)
+
+THE AMENDMENT (the same lane, A7; `d3147b20` on ab6f5197): four files
+under the change. THE THREE AMENDED PLACES for the kept step: (1) DESIGN 3,
+the mechanism: a bar control's Tab keydown is stopped below the root ONLY
+WHILE A NEXT BAR CONTROL REMAINS after the focused one; the last control's
+Tab is left to reach the root, where K5 enters the card, as today (the
+behaviour sentence now \"never into the card, save the last control's,
+which enters it, as today\"); (2) THE LAW PARAGRAPH in the query-builder
+delta: the same save; (3) THE CLOSE SCENARIO (its old \"never enters the
+card\" untrue for the last control: its WHEN now includes the last
+control) and DESIGN 8's UI keyboard walk (\"Tab on the last control enters
+the card\" as the check). PIN 3's cell gains the last bar control's Tab
+keydown entering the card, with \"the guard stretched to the last control\"
+as its mutant. THREE SMALLER EDITS from the ruling: hazard 5 (the guard
+reads the bar's tabbables in the DOM, never a box); the proposal's two
+summaries (\"but the last control's\"); tasks 2.8, 3.2 and 3.5 (the same
+wording and the mutant). THE GATES: valid strict; the vocabulary 0; typos
+2 of 2 outside the change; THE DESIGN 395 lines (the passages re-wrapped
+in place); the query-builder block a pure addition against main (0 changed,
+144 added); the design-system block byte-identical to the reviewed base.
+LANDED by pathspec at `f75f78df`: four files; the master's checks: valid
+strict, the vocabulary 0, typos OK, the design 395 lines, \"save the last
+control\" three times, \"stretched\" four; the word-level check of the
+blocks: the query-builder block 1,537 words added, none lost (the picker
+change's 728 and this change's); the design-system block 161 added with
+the waiver's 11 words gone (the four spans the tier approved). THE LANE
+ARCHIVED. OPENED: THE OPUS SPEC REVIEW, ROUND 2 (A6: the logic changed in
+round 1; told the F1 mechanism and the kept step, to rule against the
+engine's code as it read it: no path where a bar control's focus event
+still reaches K6, and no path where the last control's Tab is swallowed).
+RUNNING (one, Claude). IN FLIGHT (one, in spec at its gate).
