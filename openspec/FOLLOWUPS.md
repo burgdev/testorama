@@ -21920,3 +21920,47 @@ fallback. IN FLIGHT (one, in review). A USAGE LIMIT stands until 12:20
 TIME 12:20: the one-shot wake `claude-resume-1227` opens the
 re-confirmations and the queue. Open changes: one. TWENTY-THREE changes
 landed in the wave, every one archived, live and confirmed at its tier.
+
+## The clipped card's CODE REVIEW: FIX-FIRST (PRE-REVIEW, GLM-5.4), one MAJOR caught, the six returns ruled (11:20 by the clock, 2026-12-09)
+
+THE CODE REVIEW of `fix-run-view-filter-card-clipped` on `bb35c48f`
+(`_work/briefs/code-review-fix-run-view-filter-card-clipped.prereview-glm54.md`,
+239 lines; PRE-REVIEW: the fallback for the sonnet tier, re-confirmed at
+12:20): FIX-FIRST. THE FINDING, C1 (MAJOR; verified by the master against
+the code): TASK 2.7 MOVED THE WRAPPER's SURFACE (its padding, border,
+radius and overlay background) from the base `.torf-pop` rule to
+`.torf-pop.inline`; the expand dialog's SAVE FORM and NAMED CARD wear a
+static class (`torf-pop save`, `torf-pop named`) and never carry
+`inline`: inline (the expand dialog's nested bar) both are reachable (the
+Save action has no embedded guard; the named token's click opens the named
+card) and render bare under the root, where the tip's base rule gave them
+the surface; design 4 rules the inline variant untouched; no pin saw it
+(the inline cell covers the picker; jsdom reads no CSS). THE FIX: the
+inline class bound on both panels by the prop, plus one pin (red on the
+tree as reviewed, green with the two lines; six kin files stay green, 204
+passed). EVERY OTHER ITEM SOUND. THE SIX RETURNS RULED: (1) A FOLD, NOT A
+DEFECT: every TorPopover card sits Naive's own space (6 px) under its
+anchor (TorPopover passes no overlap); the hand-rolled 6 px went with its
+rule and the engine's took its place; the design's intent met, its
+"flush" not; the engine out of zone (eight patches); (2) sound: the pin's
+"no descendant of the pane" and "inside a layer container" cannot hold
+with the routing dropped at any width; the 820 cells red on routing alone,
+geometry green; the task's wording corrected; (3) sound: the mutant is
+the task-2.7 CSS with the engine off (in flow, 220 to 540); 207 to 713 is
+the tip's BEFORE number; the texts now attribute the numbers correctly;
+(4) sound: the pre-existing eslint error byte-identical to the tip;
+TorFilter.vue 0 findings; (5a) a fold: the folder select's menu lands in
+the popover BODY (a sibling of the panel) inside the layer container,
+behaviour holds, the word corrected; (5b) and (5c) sound; (6) sound:
+6.2's substance by hand (vue-tsc exit 0; the by-hand build exit 0); the
+gained blur restores the standing focus-law cell's true precondition.
+EIGHTEEN VERBATIM-TRIVIAL PATCHES in five groups for the landing (VT1 the
+engine's gap; VT2 the 820 cells and the numbers; VT4 the menu's place; VT5
+the inline variant's completion with C1's fix; VT6 a wrap). THE REVIEWER's
+OWN GATES: the unit slice 262 passed; the LAW specs 123 passed, every
+list and waiver list empty; the token lint OK; SIX MUTANTS red, each
+restored identical (five checksums equal the lane's); lint exit 0. Zero
+side-fixes; internal/ and ui/ untouched. The reviewer archived (its
+verdict ledgered). THE FIX ROUND WAITS FOR THE UI VERDICT (A10: one round
+answers both); the implementer parked. RUNNING (one: the UI review, flash;
+PRE-REVIEW). IN FLIGHT (one, in review).
