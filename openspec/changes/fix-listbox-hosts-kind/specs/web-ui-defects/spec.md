@@ -27,7 +27,7 @@ picker (`ResultDefectLinks.vue`: the result detail's own surface and the
 case view's) SHALL open through the popover engine's `dialog` kind: a
 panel whose role is `dialog`, named "Defects to attach", holding the
 combobox field ("Search defects to attach"), the search notes and, once
-a search answers, the candidates list, which SHALL be the one listbox
+a search answers, the candidates list (in the case view a pick arms the confirm strip in the search's place); the list SHALL be the one listbox
 under the panel, named "Defects to attach", its id the field's
 `aria-controls` and its rows the options. The trigger's `aria-haspopup`
 SHALL read `dialog`, and by the keyboard contract a Tab from the trigger

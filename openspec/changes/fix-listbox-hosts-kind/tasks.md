@@ -3,8 +3,8 @@
 THE PIPELINE LAW (AGENTS.md rule 2): "Spec, review, apply, check, commit,
 review, check, commit". This spec is reviewed by opus (round 1; re-check
 rounds on sonnet, A5 and A6) BEFORE any implementation; the code review
-(GLM: routine, five attributes, two comment clauses and pins; by mutation,
-A9) runs on one commit with the UI review the master rules (design 7: no
+(sonnet: product code, five attributes, two comment clauses and pins; by
+mutation, A9) runs on one commit with the UI review the master rules (design 7: no
 pixel moves, a did-it-render pair at the flash tier at most, A10); a
 fix-first verdict gets one fix round to the same implementer (A7);
 implementers never commit: the master lands by strict pathspec, then the
@@ -95,9 +95,9 @@ block is new.
       failed result's detail, the Defects tab, at open and with a search
       that answers (the searched defect the cell's own creation: a
       stable fact); a sibling scan over `.tor-pop` at every impact
-      level, gated on `aria-required-children`, `aria-required-parent`
-      and `aria-allowed-role`, `nested-interactive` and
-      `color-contrast` reported; the shape read in the record (the
+      level, gated at zero violations apart from
+      `nested-interactive` and `color-contrast`, those two reported (rule,
+      impact, nodes); the shape read in the record (the
       role, the name, the attribute, the listboxes under the panel, the
       Tab from the trigger's landing). ORACLE: green on the fix; the log
       names the rules that ran, their impacts and what was reported.

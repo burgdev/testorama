@@ -109,10 +109,11 @@ name.
   the panel at every impact level
 
 - **THEN** the panel's role is `dialog` under its `label`, the trigger's
-  `aria-haspopup` reads `dialog`, exactly one `listbox` sits under the
-  panel and carries its own name, its options reach it through
-  presentational wrappers alone (a list item takes no role of its own),
-  and `aria-required-children`, `aria-required-parent` and
+  `aria-haspopup` reads `dialog`, the panel holds at most one `listbox`
+  and, when its options are shown, that listbox carries its own name and
+  owns every option with no element between them but presentational
+  wrappers (a list item takes no role of its own), and
+  `aria-required-children`, `aria-required-parent` and
   `aria-allowed-role` read zero; with the `listbox` kind mounted on that
   panel the role and the attribute read `listbox` and the scan reads
   `aria-required-children` critical on the panel

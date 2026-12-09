@@ -144,8 +144,8 @@ host, and before the scenarios.
 THE SCENARIO, "A panel that holds more than its options mounts dialog",
 is written host-agnostic (the law) and pins structure, not a site: the
 panel's role `dialog` under its label, the trigger's `aria-haspopup`
-`dialog`, exactly one named listbox under the panel, its options reached
-through presentational wrappers, `aria-required-children`,
+`dialog`, at most one listbox under the panel, named and owning every shown
+option through presentational wrappers alone, `aria-required-children`,
 `aria-required-parent` and `aria-allowed-role` at zero; the mutant: the
 kind mounted again reads `listbox` twice and the scan critical. The
 three rules ARE the sentence's structural reader: wherever axe scans an
@@ -255,9 +255,10 @@ seed's, which another journey may move); the milestone cell waits for
 the lazy list's first answer (a count above zero), never a fixed count
 (the seed's assignment is data). (6) The scan is a SIBLING of
 `scanPanel` (local to `ds-runs-narrow.e2e.ts`: read and mirrored, never
-imported or edited), gated on the three rules; `nested-interactive` and
-`color-contrast` are REPORTED in the record, never swallowed and never
-gated (design 6 (a) and (b) are born red on the tip and are not this
+imported or edited), gated at ZERO violations apart from two rules, `nested-interactive`
+and `color-contrast`, which are REPORTED in the record (rule, impact,
+nodes), never swallowed and never gated; the three structural rules are
+named in the log (design 6 (a) and (b) are born red on the tip and are not this
 change's). (7) The cells assert `data-theme` before they scan (H1).
 (8) The pins run at 390 with touch: the facts are width-independent
 (measured at 1440 too, design 2), and the phone is the tightest cell.
@@ -312,8 +313,8 @@ sentence is the engine's contract's, and the contract's chapter is the
 styleguide's. CHANGELOG: the master's line at the landing.
 
 REVIEWS (the owner's ruling of 2026-12-03; A5, A6, A9, A10): the spec
-by opus (round 1), re-check rounds on sonnet; the code review by GLM
-(routine: five attributes, two comment clauses, two unit cells, one
+by opus (round 1), re-check rounds on sonnet; the code review by sonnet
+(product code: two components' attributes; small: two unit cells, one
 journey file, one doc row), by mutation; the UI review is THE MASTER's
 CALL: no pixel moves (design 1's reading: no style keys on either role;
 the before and after shots at both widths and themes are the

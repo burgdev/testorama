@@ -115,9 +115,9 @@ is `listbox` to `dialog`, the switcher's own (design 0).
     0 lines changed or lost) plus the sentence as its own paragraph and
     the scenario "A panel that holds more than its options mounts dialog"
     (the panel's role `dialog` under its label, the trigger's
-    `aria-haspopup` `dialog`, exactly one named listbox under the panel,
-    its options reached through presentational wrappers, three rules at
-    zero; the mutant: the kind mounted again).
+    `aria-haspopup` `dialog`, at most one listbox under the panel, named
+    and owning every shown option through presentational wrappers alone,
+    three rules at zero; the mutant: the kind mounted again).
   - ADDED "The milestone picker's panel is a dialog over its list" (the
     component's only other home in the main specs is this capability's
     token law, "The compact milestone frame is a token"): the dialog
