@@ -20424,3 +20424,46 @@ change, P1); the picker's body inset change; fix-journey-preexisting-reds;
 fix-rl-quick-snap-spec; fix-registry-row-name-mismatch;
 fix-tor-meta-line-intent-token; fix-justfile-tmpdir-fixed-names (a spec'd
 change, not a micro); the polish and micro items.
+
+## The picker body inset spec landed and sent to opus (03:01 by the clock, 2026-12-09)
+
+THE SPEC of `fix-group-by-picker-body-inset` (GLM-5.4, its own clone;
+`75ff7994`; LANDED by pathspec at `0ceaf4f6`): six files, 941 lines: the
+proposal (165), the design (291), the tasks (52), TWO MODIFIED BLOCKS cut
+from the current main specs at 684c9e5c: design-system \"Grouping levels
+are one primitive\" (the body's law, the floor on every other row, the
+narrow scenario extended, one scenario added) and web-ui-query-builder
+\"One filter component, every surface\" (A HOME THE LANE FOUND: it names
+TorFilter, whose field picker TorFilterPicker is: the picker's laws and
+three scenarios); valid strict; the vocabulary 0; typos 2 of 2; no
+line-number citation. THE MASTER's WORD-LEVEL CHECK: the query-builder
+block a pure insertion (728 words added, nothing lost); the design-system
+block 441 words added with two words rephrased INSIDE the narrow
+scenario's own WHEN, which the change extends on purpose (its measure now
+reads the card's box and the body's beside the row's boxes). THE INSET's
+CAUSE, one sentence: `.tgp-pop`'s width of 100 per cent resolves against
+the card's CONTENT box (the card less its 12 px padding and 1 px border a
+side) and a negative margin shifts a box without widening it: the body is
+the content box slid 12 px left over the padding: 1 px from the left
+border, a 24 px strip at its right. THE RULINGS (design 1 to 3): DROP THE
+WIDTH, the margin stays: the body fills the card's padding box (372, 342
+and 478 at 390, 360 and 1440; the No grouping note 92 and 62 where today
+68 and 38); the gallery's and nav's rows take the box floor by the
+picker's OWN coarse rule, never tor-hit (the ledger's 33, 38, 28 replica
+measure: the invisible reach fails on packed 32 px rows); the sibling
+carries the three verbatim. FOR THE REVIEW's EYE (each flagged in the
+spec, strikeable): (a) the body eats the padding on EVERY side (the
+search input flush with the card's border: the tqc-pop and hkp-pop look):
+design 1 prices the fold (an own 4 or 8 px inset: the note 54 and 46 at
+360) if the UI review reads it as a defect; (b) TWO EXTRAS ruled in the
+sibling, each forced by a carried cell: the dimmed count's opacity of 0.6
+dropped (L22 unseen by its grammar: about 3.5:1 dark and 2.5:1 light at
+rest) and its nav and saved rows take finding 2's rule; (c) deferred with
+its finding: the Saved pane's dangling aria-controls (axe
+aria-valid-attr-value by the engine's idrefs source) and the filter
+picker's card at 390 read off the style (a 26 px overrun: not measured);
+(d) nothing built or measured in the spec lane: every figure CSS
+arithmetic or a record's: the implementation lane measures first. THE
+LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW, round 1 (with the four
+points for its eye). RUNNING (two): that review (Claude); the widened
+switcher spec lane (GLM). IN FLIGHT (two, in spec).
