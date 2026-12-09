@@ -21547,3 +21547,34 @@ switcher's overflow Tab trap (P1); the filter picker's empty listbox; the
 two listbox hosts with the missing law sentence; the cursor after a
 filter (P2); the scanner's :class blind spot; the spy leak (the micro);
 the four pre-existing journey failures; the rest as ledgered.
+
+## The clipped filter card spec landed and sent to opus (08:20 by the clock, 2026-12-09)
+
+THE SPEC of `fix-run-view-filter-card-clipped` (GLM-5.4, its own clone;
+`dfceae89`; LANDED by pathspec at `7f513856`): six files, 1,046 lines: the
+proposal (152), the design (364), the tasks (192), TWO MODIFIED blocks cut
+from the current main specs: web-ui-query-builder \"One filter component,
+every surface\" (the master's word-level check: 1,260 words added, NOTHING
+lost: the picker change's 728 and this change's: one paragraph, \"THE CARD
+RIDES THE POPOVER ENGINE\", and five scenarios) and design-system \"The
+ratchet's known lists are empty and the audit-cluster-2 debt is closed\"
+(161 added; four small spans of the S6b L4 WAIVER's words gone: the
+waiver RETIRED with the routing: the known list shorter, hard rule 9's
+direction: the law's own text now \"S6b's L4 waiver ... retired with
+fix-run-view-filter-card-clipped\"); valid strict; the vocabulary 0;
+typos 2 of 2, none in the change. THE CAUSE, one sentence: the card is an
+absolute child of the filter's root inside a scroll container (.rp-tabpane
+carries overflow-y auto for the per-pane scroll law, and a scroll
+container clips both axes), and a descendant whose containing block lies
+inside it can never paint outside it: PUT THERE BY THE DESIGN SYSTEM's
+S6b RULING (\"ride the stack, not the teleport\"). THE FIX: the card rides
+the popover engine (the ui/ primitive with its layer). Law L38 NOT
+modified (the card passes no shiftIntoView: it keeps its own narrow law);
+the keyboard contract left to the queued fix-listbox-hosts-kind. TWO
+THINGS PUT TO THE REVIEW for ruling: the second MODIFIED block (the
+waiver's sentences must move once the local outside listener goes: the
+re-cut exact, the ratchet lists still EMPTY) and THE ROOT-AS-ANCHOR
+RULING (the root binds the slot's ref alone: the engine's state
+attributes would land on a container that is no control; the styleguide
+gains one line). THE LANE ARCHIVED. OPENED: THE OPUS SPEC REVIEW, round 1.
+RUNNING (one, Claude). IN FLIGHT (one, in spec).
