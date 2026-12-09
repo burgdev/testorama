@@ -23961,3 +23961,36 @@ keyViews, styleguide and coarseFloor). The reviewer archived; the
 implementer parked until the landing. RUNNING (three: the grouping
 picker's implementation, the scanner's spec, the micro's review). IN
 FLIGHT (four: at the cap).
+
+## The daily micro's CODE REVIEW GREEN (GLM-5.4); LANDED (e3154f76), its check running (20:38)
+
+THE MICRO's CODE REVIEW (GLM-5.4, the routine tier;
+`code-review-fix-micro-2026-12-09.glm54.md`): GREEN, 14 of 14 SOUND, no
+finding, no fold. THE EXACTNESS: every fenced text of the proposal found
+byte-exact in the tree as a contiguous block at its passage's real
+indentation (fourteen placements), the old forms gone; the diff the
+eleven spec files and the tasks and nothing else (in web/src comments
+alone; the one test change a title string; no UI copy). CFG-1's
+JUSTIFICATION HOLDS: the installed typescript-eslint sets no-undef off
+under four TS globs and no .vue, its FAQ recommends exactly this
+files-scoped off; vue-tsc the web gate's first leg; all 293 script blocks
+across 274 Vue files lang=ts; the mutant (an unknown name in a Vue script
+and template): the check leg exits 1 on TS2304 twice and TS2339, where
+the old config gave two no-undef errors and the new one none. THE GATES
+by the reviewer's hand: the web lint 102 problems, 0 errors, exit 0 (the
+tip 1 error); the three config specs 34 passed; the seed pin ok; the LAW
+specs 123 passed; the unit files 99; the token lint, the vocabulary, the
+quarantine OK; typos 2; validate valid; five mutants (the rule back on,
+the shebang back, the oracles both ways, the symbols renamed) behaving as
+the spec predicts. THE REVIEWER merged the micro onto the race's landing
+(the filter bar file): clean, every gate green on the merged tree. FIVE
+LEDGER NOTES, none a defect (the config-importing specs are four, not
+three; a record path; substring greps; the 102 warnings the tip's own;
+an off-by-one in the lane's line table). LANDED by strict pathspec (the
+base e75674d6; seven lane commits; twelve files; THE FILTER BAR FILE
+MERGED THREE-WAY onto the race's landing: comments only, clean): e3154f76;
+the web lint by the master's hand: 102 problems, 0 errors. THE
+COMMITTED-TREE CHECK started on e3154f76 (port 8696; the race's check
+still in its journeys on 8695: the box's two compile slots). The reviewer
+archived; the implementer parked until the landing. RUNNING (two: the
+grouping picker's implementation, the scanner's spec). IN FLIGHT (four).
