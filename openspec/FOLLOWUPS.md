@@ -22990,3 +22990,26 @@ adjustments after the first mutant runs; Enter's outcome read by testrun
 id. OPENED IN PARALLEL, both PRE-REVIEW: the CODE REVIEW (GLM-5.4) and
 the UI REVIEW (flash; port 8937). RUNNING (six: at the cap). IN FLIGHT
 (four).
+
+## The named card's UI review APPROVED (flash, PRE-REVIEW) (16:44)
+
+THE UI REVIEW of fix-named-card-keyboard-walk (flash;
+`ui-review-fix-named-card-keyboard-walk.prereview-flash.md`): APPROVED,
+no P0 or P1. Both themes, 1440 (a long and a short expression) and 390:
+THE LANDING wears the house ring (9 of 9 opens); TAB from it walks the
+block where the platform makes it a stop, then every control (Edit,
+Rename, the three scopes, the checkbox, Remove), then out with the card
+closed; a click on the card's words then Tab walks identically; Shift+Tab
+and Escape return to the input with the overlay open; the shortcut from
+the landing; THE PAIRS (pin 8): the ring's box and pixels identical
+before and after in six clips and the card region in four viewports; the
+block's ring after an ArrowDown; NO REGRESSION (the picker, the value
+step, the save form, the inline variant: tip and fix byte-identical);
+axe on the focused card: three serious findings, ALL PRE-EXISTING and
+outside the zone (the token's inner x span; the edited drift word against
+its label; the named expression block against axe's own lag on
+Chromium's rule). The P2s it names ride in its record. The reviewer
+archived; 8935 free; the clone clean at c72489a0. OWED: the code review
+(GLM-5.4), then the landing (its block re-cut after the empty listbox:
+the lane's own cut in 37f7ef0e to verify against the master's merge).
+RUNNING (five). IN FLIGHT (four).
