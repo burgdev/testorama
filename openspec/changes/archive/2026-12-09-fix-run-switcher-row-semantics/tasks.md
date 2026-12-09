@@ -163,4 +163,4 @@ MODIFIED block is the archived main spec's block plus its additions
 - [x] 7.4 The ledger lines (A12): U1, U2 and U3 closed by this change's (the ledger entry of the landing: U1, U2 and U3 closed by this commit)
       commit; design 5's four findings and the queued scroll step before
       the master.
-- [ ] 7.5 Archive the change.
+- [x] 7.5 Archive the change.
