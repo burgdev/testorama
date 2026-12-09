@@ -20692,3 +20692,56 @@ host's one attribute; the active row's one rule; the contrast gate's walk
 gaining the pair; pin 1's two checks; MEASURE FIRST). RUNNING (two, both
 sonnet): that lane; the picker body inset's implementation. IN FLIGHT
 (two, both in implementation).
+
+## The run switcher fix IMPLEMENTED at sonnet; its two reviews opened (03:39 by the clock, 2026-12-09)
+
+THE IMPLEMENTATION of `fix-run-switcher-popover-390` (sonnet; the clone
+`~/.tmp-ci/rsp-impl`, branch `rsp-impl`): FOUR CHANGE COMMITS over 4e3f7395,
+tip `9a63afbe`, as the bot, the tree clean: `9cdf4d10` the host's
+`shift-into-view` on its TorPopover and THE ONE RULE
+`.rs-opt.active .rs-live` with its comment (no hex, no em dash), plus the
+unit pin; `a5653af2` the active-row site in the contrast gate and its
+source-law check; `677296f3` `assertPanelInsideGutter` in the journey
+helpers and the new `run-switcher-popover-390.e2e.ts`; `9a63afbe` the tasks
+ticked. THE BRANCH ALSO CARRIES a ledger commit and THE COMMITTED MODULES
+SYMLINK: neither lands (the master's pathspec at the landing). THE
+MEASURES AGAINST THE SPEC's: the gate's active-row pair 4.61 dark and 6.53
+light (as the spec); the computed word on the live run rgb(67,217,157)
+dark and rgb(3,86,92) light with the row fill the same in both builds; THE
+PANEL [650, 1050] at 1440 with no translate; [8, 382] at 390 and [8, 352]
+at 360 in both themes; scrollWidth the viewport width in every cell; the
+translate on that run 86 px at 390 and 56 at 360 (not the spec's 100: that
+run's trigger is a different width: the spec's 100 and MINUS 92 pinned in
+the unit test on the stubbed boxes); the placements: the journey's trails
+and the compare Base selector bottom-end, the compare Current selector
+bottom (centred); the bare trail's trigger at x 145 also bottom-end with a
+4 px translate on its first placed frame. RED AND GREEN PER PIN: the unit
+pin red (the prop false, no translate) then green (22); the gate red at
+3.91 dark on the tip (reproduced by the rule-dropped mutant) then green
+(64); the journey green (10 cells), RED UNDER THE DROPPED PROP (10 of 10:
+the panel's left at MINUS 106 after a page scroll at 390; the wrapper's
+left MINUS 76 at 360), green again after the restore. FOUR MUTANTS, each
+restored (one checksum on the file): the prop dropped (the unit and the
+journey red); the rule dropped (the gate 3.91 dark); the accent token in
+the rule (3.91 dark); a literal (red: no colour token). THE GATES BY HAND:
+the unit slice 306 passed and one skip (the five named specs plus the
+three LAW specs); the web build and the Go build 0; the token lint 0; the
+vocabulary 0; valid strict; eslint on the five touched files 0. THE GAPS,
+STATED: `dev check`, `dev lint` and the devtool's typos not run (the
+devtool not built in the clone; the standalone typos returned 1 with its
+output cut); task 1.4's before-shots not taken (the red logs instead); the
+after-shots under `~/.tmp-ci/rsp-tmp/shots/`. RETURNED, NOT SIDE-FIXED:
+the plain-row pairs not re-read (8.28 and 7.45; 8.32 and 6.76; 7.91 and
+8.21: the suite green, the numbers unread); the standing dark scenario's
+WHEN \"still needs its wording\": MOOT (the spec's fold already names the
+plain row: the master checked); the DESIGN.md token excerpt left to the
+micro (as the spec routes). 8907 free. THE LANE PARKED until its change
+lands. OPENED, IN PARALLEL ON 9a63afbe (A10): sonnet: the CODE REVIEW
+(fresh context: the two edits by symbol, the pins killable, four mutants,
+the plain-row pairs READ, lint and the spelling count by hand); opus: the
+UI REVIEW (its own build on 8908 with a live testrun: the panel inside the
+gutter at three widths in both themes with the first 300 ms sampled, the
+page scroll, no flicker, the active row's pair and the three unmoved
+pairs, the glance, axe; the before-state in the records). RUNNING (three):
+those two; the picker body inset's implementation (sonnet). IN FLIGHT
+(two).
