@@ -23013,3 +23013,26 @@ archived; 8935 free; the clone clean at c72489a0. OWED: the code review
 (GLM-5.4), then the landing (its block re-cut after the empty listbox:
 the lane's own cut in 37f7ef0e to verify against the master's merge).
 RUNNING (five). IN FLIGHT (four).
+
+## The cursor's UI review PASSED (flash, PRE-REVIEW); one pre-existing contrast note queued (16:55)
+
+THE UI REVIEW of fix-switcher-cursor-after-filter (flash;
+`ui-review-fix-switcher-cursor-after-filter.prereview-flash.md`): PASS,
+no P0 to P2 in the zone. Both trees built by hand, served one at a time
+on 8937 over a clean seed and a five-testrun world; both themes, 1440 and
+390 touch, report and compare; 504 recorded cells, 34 shots. THE FACTS:
+a filter keeps the cursor on its testrun (Enter quiet) or moves it to
+the first match (Enter opens it); in the compare panels the base and the
+current page stay put (the tip moved them); the scope toggle both ways
+keeps the same testrun (the tip parked on the newest); the arrows and a
+refilter keep the walked testrun (the tip undid the walk); clearing comes
+back to the same testrun; the cold open parks on the panel's own testrun;
+a pointer pick navigates and closes; the fill on the right row in pin 9's
+pairs; NO REGRESSION on the Tab walk landed today (identical steps tip
+and candidate on an overflowing list), Escape and the arrows scroll; axe
+identical tip and candidate. ONE HONESTY NOTE: a batch passed cell raced
+the probe's road; re-proven per step on the candidate in both themes.
+PRE-EXISTING, QUEUED (polish): the dark theme's color-contrast on the
+switcher's "no results" label. The reviewer archived; 8937 free. OWED:
+the code review (GLM-5.4), then the landing. RUNNING (four). IN FLIGHT
+(four).
