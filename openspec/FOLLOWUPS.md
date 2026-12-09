@@ -24153,3 +24153,26 @@ worktree's tip. 8947 free; frozen binaries kept for the reviews. OPENED
 IN PARALLEL (A10), both PRE-REVIEW: the CODE REVIEW (GLM-5.4) and the
 UI REVIEW (flash; port 8950). RUNNING (four: the two specs, the two
 reviews). IN FLIGHT (four: at the cap).
+
+## The grouping picker's UI review PASSED (flash, PRE-REVIEW) (21:34)
+
+THE UI REVIEW of fix-grouping-picker-combobox-laws (flash, PRE-REVIEW;
+`ui-review-fix-grouping-picker-combobox-laws.prereview-flash.md`): PASS
+on every check. Served the lane's frozen fix binary (its revision
+0e0a8934 verified; the tip binary 94af0f6c for the pairs), a clean seed
+with the journey seed; 44 shots. THE FACTS: "ver" rests the cursor on
+Verdict, named by the descendant, and Enter applies it; a chip's picker
+search no longer drops a level; the cursor keeps its row as a search
+narrows; no match: the cursor nowhere, Enter quiet, an arrow reaches
+"No grouping", a cleared search returns the cursor; the two words exact,
+the node replaced at each; THE PAIRS: the search differs from the tip
+ONLY in the Verdict row's fill band; the no-match state 0 px; the second
+level only the none row's band; axe 0 violations and 0 incomplete in 40
+panel runs; no page errors; the filter picker's own laws unregressed.
+TWO P2 OBSERVATIONS, nothing demanded: the picked row keeps its accent
+paint under the cursor (the tip paints identically; the spec pins the
+aria facts); the filter picker reads a color-contrast incomplete (not a
+violation) at 390 touch only (the pickers' zone). The reviewer archived;
+8950 free. OWED: the code review (GLM-5.4), then the landing (its delta
+re-cuts byte-identical at the worktree's tip). RUNNING (three: the two
+specs, the code review). IN FLIGHT (four).
