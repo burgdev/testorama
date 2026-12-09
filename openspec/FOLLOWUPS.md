@@ -23172,3 +23172,31 @@ Escape, reopen: green on the fix, red with the hand dropped: the
 reviewer's scratch cell): a pin for a later change. The reviewer
 archived. RUNNING (five: the named card's check among them). IN FLIGHT
 (four).
+
+## The cursor's FIX ROUND 1 (J1) done: the journey waits on facts; round 2 opened (17:22)
+
+THE FIX ROUND of fix-switcher-cursor-after-filter (the same lane, A7):
+THE COMMIT 2cdc7683 over dab56305; the journey has NO fixed sleep left; no
+pin statement moved (every assertion message of dab56305 still present);
+the design and the tasks untouched. THE THIRTEEN SITES: the reopen, after
+typing, after the arrows and the toggle wait the cursor's index or the
+options' count; a quiet Enter waits the panel's count then the URL; an
+opening Enter waits the URL naming the testrun then the panel's count;
+site 207 waits nothing (the Escape's own fact follows). ONE DEVIATION
+from round 1's mapping, REASONED: at the reopen the options' count, not
+the cursor's index (under the first-row mutant the law's index is false
+there and would red pins 2 and 3: 7, not 4; before the rows land the
+index is 0 on every tree); the reopen's cursor stays pin 1's assertion.
+THE RUNS (a clean seed each; the recorded pid stopped by the verified
+script): the tip 7 red, every line matching the pre-J1 log (20 of 20);
+the fix 7 green (16.9 s against 26.0 s); the first-row mutant: journey 4
+red and 3 green, unit 9 red. A SLIP IN THE MASTER's BRIEF caught by the
+lane: "3 unit reds" (the three are the journey's greens; the unit's
+count is nine, as the review's table says). A HAZARD NAMED by the lane:
+the removed sleep at 207 had a second job (letting the rows land before
+the close): on the fix the reopen's count wait covers a late landing; on
+the tip the readings depend on a local fetch landing within the Escape's
+round trip (it did in this run). 8932 free. ROUND 2 of the code review
+opened (GLM-5.4: the deviation, site 207, and the exact text for the
+design's hazard 8 line, which now contradicts the law). RUNNING (four).
+IN FLIGHT (four).
