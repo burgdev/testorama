@@ -21027,3 +21027,52 @@ its check; the row semantics in spec). THE QUEUE's HEAD:
 `fix-run-view-filter-card-clipped` (P1), the switcher row semantics (in
 spec), fix-filter-picker-empty-listbox (with the Saved pane's), the rest
 as ledgered.
+
+## The switcher row semantics spec landed and sent to opus (04:54 by the clock, 2026-12-09)
+
+THE SPEC of `fix-run-switcher-row-semantics` (GLM-5.4, its own clone;
+`08225ced`; LANDED by pathspec at `eb52645a`): five files, 888 lines: the
+proposal (154), the design (398: TWO under A4's cap), the tasks (161), ONE
+MODIFIED block (web-ui-reports \"Run context in nav\": two added paragraphs
+and five scenarios; its first line unchanged). THE CUT: the lane cloned at
+0a42b5f9, before the predecessor's archive, and cut its base block
+byte-for-byte from the predecessor's OPEN delta (both base ranges
+diff-identical); the archive has since landed: THE MASTER's WORD-LEVEL
+CHECK against the CURRENT main text: 1,046 words added, NOTHING LOST: the
+cut right. THE TIME TEXT's HOME, in one sentence: its own sentence in
+\"Run context in nav\", not the live-word law (the time text sits on every
+row, live or finished: not a live word; that requirement enumerates
+exactly the three live rules), its pin still in the contrast gate beside
+the live words through the same measurer. THE SPEC's RULINGS: U1 the rule
+for both themes (dark 3.67 to 4.56 unrounded, 4.57 on the page; light
+4.74 to 6.37: the LIGHT colour visibly moves a step: flagged for the UI
+review); found WHY L21 never caught it (the scanner's template arm needs
+every token of the fill rule on the element's STATIC classes: the row's
+active arrives via :class: L21's blind spot); U2 `kind=\"dialog\"` on the
+popover (the grouping picker's own shape: one attribute; the names stay;
+exactly three things move; the K5 consequence, Tab from the trigger
+entering the panel, named and pinned directly); NO design-system block
+(no law's text moves: the missing sentence's exact text in design 5 for
+the master); U3 EVERY option's defect, not the active one's (the review's
+list held one row): the fix the attribute leaving; A DESIGN FACT: the
+space-joined name belongs to the row's FLEX layout (Chromium glues
+adjacent inline spans: \"suite6m ago\"); THE SCROLL STEP ruled LEFT AS IS
+and queued (under the shell the page never scrolls and the trigger sits in
+the top bar: Law L38's re-placement clause unexercisable on the report
+page; an honest step needs content, a shorter viewport and the bare mount:
+the journey battery's own law, a small change of its own). THE LANE's
+DISCLOSURE: one standalone headless probe (Chromium and the checkout's
+axe-core, read-only, on a synthetic page under its scratch: no install,
+build or repo test): it reproduced all three findings and cleared them on
+the fix's shape. FOUND ON THE WAY, FLAGGED NOT ABSORBED: TWO MORE MUTED
+WORDS on the same active row (`.rs-mark-base`, `.rs-mark-hidden`: 3.67 in
+dark); the other two kind=listbox hosts with the same shape; L21's :class
+blind spot. THE MASTER's RULING: the two more muted words JOIN THIS FIX
+(one selector list: a row fully AA in dark is the finding's whole point):
+if the spec does not carry them, the review's finding with its exact text;
+the other two hosts and the blind spot queued (the blind spot: a micro or
+a scanner change: for the review to say which). THE LANE ARCHIVED.
+OPENED: THE OPUS SPEC REVIEW, round 1 (told the design is two lines under
+the cap). RUNNING (two): that review (Claude); (the master's check of the
+picker change). IN FLIGHT (two: the picker's at its check; this in spec).
+A14: two.
