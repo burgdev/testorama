@@ -43,6 +43,6 @@ Lane law (AGENTS.md): every command through the devtool (`dev test <Focus> <pkg>
 ## 6. The landing (the master's)
 
 - [ ] 6.1 The reviews at design 7's tiers; a fix round answers a fix-first.
-- [ ] 6.2 The MODIFIED block re-verified byte-exact against the main spec as the landing finds it (cut at `33a46e09`, the block byte-identical at `98b32e5c`: two phrases deleted as the proposal names them, the law passage and two scenarios inserted, the two edited sentences re-flowed to their next untouched lines with their words otherwise unchanged); re-cut only if another change lands on the block first.
+- [ ] 6.2 The MODIFIED block re-verified byte-exact against the main spec as the landing finds it (cut at `33a46e09`, the block byte-identical at `98b32e5c`: two phrases deleted, each leaving its comma an "and" as the proposal names them, the law passage and two scenarios inserted, the two edited sentences re-flowed to their next untouched lines with their words otherwise unchanged); re-cut only if another change lands on the block first.
 - [ ] 6.3 The ledger line (A12): the two deferrals of `fix-group-by-picker-body-inset` (the empty listbox, the Saved pane's references) closed by this change's commit; this proposal's Deferred carried verbatim, never dropped.
 - [ ] 6.4 Archive the change.

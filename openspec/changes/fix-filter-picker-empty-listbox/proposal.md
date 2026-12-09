@@ -110,7 +110,7 @@ after shot pairs differ by 0 pixels: the change moves no pixel.
 - `web-ui-query-builder`: MODIFIED requirement "One filter component,
   every surface" (the main spec's block at `33a46e09`, byte-identical at
   `98b32e5c`; byte-exact save:
-  two phrases DELETED, each named ("and the no-match note's list item",
+  two phrases DELETED, each leaving its comma an "and", each named ("and the no-match note's list item",
   in the requirement's text; "and the note's list item", in the listbox
   scenario's THEN: the note's item is bare now, never presentational);
   the law passage INSERTED on the value step's sentence; two scenarios
@@ -156,10 +156,11 @@ after shot pairs differ by 0 pixels: the change moves no pixel.
   was written, `fix-switcher-overflow-tab-trap` (`98b32e5c`): its zones
   are `TorPopover.vue`, `TorPopover.spec.ts`, `web/styleguide/TorPopover.md`
   and `web/tests/journey/` for "a file of the implementer's choosing"
-  (its pins 1, 2 and 7). Should it choose `ds-runs-narrow.e2e.ts`, the
-  two maps meet on that file: this change's edit there is the filter
-  picker's P4 cells and their gated list alone, and the master names the
-  order (the landing that comes second re-runs the file's cells). Its
+  (its pins 1, 2 and 7). Its pin 7 (the grouping picker on Test runs) would naturally sit in
+  `ds-runs-narrow.e2e.ts`, whose picker cells and gated list this change
+  edits. THE MASTER's RULING: the tab trap's journey pins land in a NEW
+  file under `web/tests/journey/`, and `ds-runs-narrow.e2e.ts` is this
+  change's alone until it lands. Its
   delta is `design-system`'s: not this change's block.
 - **Measured, not assumed:** this lane built the tree (the clone at
   `~/.tmp-ci/epl-spec`, the web by hand with the worktree's
@@ -217,3 +218,8 @@ after shot pairs differ by 0 pixels: the change moves no pixel.
   the light `--color-bg-overlay` as `#ffffff`; `brand.css` (the
   authoritative file) binds `#fbfefe`, and the built card reads
   `rgb(251, 254, 254)`.
+- **The value step lands focus nowhere.** Enter on any row (not only
+  the Saved pane's invisible one) unmounts the search
+  (`v-if="!stepField"`), and `TorFilterValueStep.vue` takes no focus, so
+  focus falls to `BODY` (WCAG 2.4.3). Law 4 removes the Saved pane's path
+  alone. The pickers' combobox change. Carried verbatim.

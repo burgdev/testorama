@@ -90,8 +90,9 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
 
 ## 4. Z3: the journey (`web/tests/journey/`)
 
-- [ ] 4.1 Pins 1 and 2, in a file of the implementer's choosing, run by
-      hand from `web/` against the lane's own seeded server on its
+- [ ] 4.1 Pins 1 and 2, in a NEW file under `web/tests/journey/` (the master's
+      ruling: never `ds-runs-narrow.e2e.ts`, the empty listbox change's
+      alone until it lands), run by hand from `web/` against the lane's own seeded server on its
       private port (the recipe's own command line with the file as its
       filter, `TOR_JOURNEY_BASE` pointing at that server; the whole
       battery stays the master's quiet-window job): the report trail's
@@ -103,8 +104,8 @@ than `clientHeight`), as the spec lane measured (design, THE MEASURE).
       testruns: the toggle is the last control, and the cell says so).
       ORACLE: green on the fix.
 - [ ] 4.2 Pin 7 (the guard): the grouping picker's walk on the Test runs
-      list rests on its controls alone, never on a scroller. ORACLE:
-      green on the tip and on the fix.
+      list rests on its controls alone, never on a scroller; its cell sits in
+      that new file. ORACLE: green on the tip and on the fix.
 - [ ] 4.3 The mutants (A9): the step rule dropped (4.1 red at the scope
       toggle and at the second Shift+Tab); restored, the checksum logged.
 - [ ] 4.4 The standing legs green and unedited:

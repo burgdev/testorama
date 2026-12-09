@@ -16,10 +16,9 @@ tag and kind, a saved row's filter text, the nav row's count (the
 active nav row keeping its active text colour) and the dimmed nav row's
 label and count under the pointer; its dimmed nav row's count SHALL NOT
 be faded by opacity (L22: it reads the muted tier, as its label does).
-Its list SHALL be one listbox whose options ARE the row buttons (each
+Its list, while it holds a row, SHALL be one listbox whose options ARE the row buttons (each
 focusable, named by its content, carrying its `aria-selected`, its row
-id and the inset ring, and holding no focusable child), its list items, section
-heads presentational (no role of their own), and Enter on the search with the
+id and the inset ring, and holding no focusable child), its list items and section heads presentational (no role of their own), and Enter on the search with the
 keyboard's cursor on a row SHALL open that row's value step. THE LISTBOX SHALL
 EXIST WHILE IT OWNS AN OPTION (openspec fix-filter-picker-empty-listbox): the
 list SHALL wear `role="listbox"` exactly while it holds a row, and a search
@@ -131,7 +130,7 @@ layer, the engine unmounted (the save form and the named card, absolute over the
   `aria-required-children` read zero: each option is its row's own
   button (focusable, named by its content, `aria-selected` on it, its
   row id serving the keyboard walk's scroll and its inset ring), the
-  list items, section heads carry no role of their own (presentational), the
+  list items and section heads carry no role of their own (presentational), the
   "No matching field." note reads as no option, and the value step opens for
   the cursor's row; where an option wraps a button again or a list item takes
   `group`, the scan reds
