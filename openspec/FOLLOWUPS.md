@@ -22595,3 +22595,22 @@ port 8928; the finding N3 in the row semantics' opus re-confirmation: the
 cursor keeps its old position after a filter and Enter opens another
 run). RUNNING (four: the Tab trap's implementation, the empty listbox's
 UI review, the re-check, the cursor spec). IN FLIGHT (four: at the cap).
+
+## The named card's spec APPROVED in two rounds; it waits for the empty listbox's landing (14:23)
+
+SPEC REVIEW round 2, the re-check (sonnet;
+`spec-review-fix-named-card-keyboard-walk.round2-sonnet.md`): APPROVED,
+no defect, no new logic defect: F1 (three sites), F2 (five), F3, F4 and
+N1 each landed as written; "grip" gone; no stale "order any" wording;
+`git diff 4ba79c0a HEAD` touches only those hunks and F2's note that
+the listbox hosts change is archived; design 3.5, design 8 and the
+proposal's order bullet say ONE THING (land after
+fix-filter-picker-empty-listbox, the block re-cut at the landing, Z2
+after its landing; the sibling Tab trap composes in either order); the
+delta's base adds only the re-wrapped law line and the four scenarios,
+the main spec unchanged since 46a92390; the design 333 lines; valid
+strict. THE SPEC STANDS APPROVED (opus round 1, sonnet re-check). The
+re-checker archived. ITS IMPLEMENTATION WAITS: its Z2 (torFilter.spec.ts)
+and its block follow the empty listbox's landing. RUNNING (three: the Tab
+trap's implementation, the empty listbox's UI review, the cursor spec).
+IN FLIGHT (four).
