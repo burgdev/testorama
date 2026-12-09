@@ -21701,3 +21701,21 @@ round 1; told the F1 mechanism and the kept step, to rule against the
 engine's code as it read it: no path where a bar control's focus event
 still reaches K6, and no path where the last control's Tab is swallowed).
 RUNNING (one, Claude). IN FLIGHT (one, in spec at its gate).
+
+## Beat (09:08 by the clock, 2026-12-09): no landing since the last beat; the clipped card spec at its opus gate; the board otherwise clear
+
+THE ROSTER: RUNNING (one, opus): the clipped card spec's ROUND 2 (its
+record already written: the verdict arriving); one unarchived in all;
+nothing finished since the last entry; nothing to archive. THE BOX: load
+0.7, the demo 200 serving the dist's own bundle (every landed change),
+the inhibitor held; the tree clean and pushed; the scratch root holds no
+server. SINCE THE LAST BEAT (08:07): NO LANDING; the clipped card spec's
+FIX ROUND landed (f75f78df: the focus guard in the component's zone with
+today's last-control step kept) and its round 2 opened at opus. IN FLIGHT
+(one, in spec at its gate). NO USAGE LIMIT (Claude's window open since
+07:20). Open changes: one. TWENTY-THREE changes landed in the wave, every
+one archived, live and confirmed at its tier. THE QUEUE behind the gate:
+the switcher's overflow Tab trap (P1); the filter picker's empty listbox;
+the two listbox hosts with the missing law sentence; the cursor after a
+filter (P2); the scanner's :class blind spot; the spy leak (the micro);
+the four pre-existing journey failures; the rest as ledgered.
