@@ -24588,3 +24588,30 @@ direct mutant: accepted). The reviewer archived. OPENED on the
 fallback: the RE-CHECK (GLM-5.4) and THE IMPLEMENTATION (GLM-5.4, the
 routine tier; clone `~/.tmp-ci/rlq-impl`). RUNNING (three: the L21
 sites' implementation, these two). IN FLIGHT (four: at the cap).
+
+## The quick rail's spec re-checked APPROVED (GLM-5.4); the sweep's footprint named (22:48)
+
+SPEC REVIEW round 2 of fix-rl-quick-snap-spec (GLM-5.4, PRE-REVIEW for
+the sonnet tier;
+`spec-review-fix-rl-quick-snap-spec.round2-prereview-glm54.md`):
+APPROVED, no fold, no new logic defect. WHAT IT VERIFIED: the delta's
+word diff against the main block: 0 words removed, exactly two pure
+insertions, the three standing scenarios byte-identical; KILLABILITY
+read and then REPRODUCED by running the evidence's cssRules reader
+verbatim over the real style block: 8 of 8 outcomes (P1 green on the tip
+while the old window pin reds; M2 to M6 red at their named messages;
+M1a and M1b green with the law unmoved, the OLD PIN flipping green and
+red: the defect's own proof; M7 green by ruling); hazard 1 closed on the
+real file; THE RE-PIN's BASIS read on the web-ui-defects ruling itself
+("the strip" is BOTH rows: the chip row's re-pin stands on the same
+ruling as the quick row's); the zones disjoint; the design 196 lines;
+valid strict. AS A SECOND READER: round 1's five rulings hold; named for
+the record: 26 UNIT SPECS across the tree carry a slice(0, N) window
+(the tree-wide footprint of character-window pins unmeasured, as the
+spec itself says): THE SWEEP's BRIEF (`fix-character-window-pins`, P3:
+every slice-window pin read, its slack measured, each re-cut to a rule
+parse where a rule is what it means). THE SPEC STANDS APPROVED in two
+rounds at the fallback tiers; the implementation runs. The re-checker
+archived. THE SPY LEAK's CHECK: its journeys running (the seeds and the
+identity green). RUNNING (two: the L21 sites' implementation, the quick
+rail's implementation). IN FLIGHT (four: at the cap).
