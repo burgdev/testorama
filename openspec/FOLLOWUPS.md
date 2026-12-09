@@ -24450,3 +24450,28 @@ hazard measured (the guard reds at the timeout); the gates 0; dev check
 returned (the box's). ITS CODE REVIEW opened (GLM-5.4, the routine
 tier). RUNNING (four: the L21 sites' implementation, the fold lane, the
 quick rail's spec, this review). IN FLIGHT (four: at the cap).
+
+## The L21 sites' folds LANDED (a4b72311): the focus twins ruled in; the implementer told the docs are in (22:30)
+
+THE FOLDS, applied by a FOLD LANE in its own clone (GLM-5.4; its commit
+83410de8 over 4986fc07; seven files; 122 lines added, 64 removed): 36
+EXACT EDITS, every NEW sliced verbatim from the record's fenced blocks
+(never retyped) and present once, byte-exact with its line breaks; every
+OLD gone (F1a to F1d the four deltas; F2a to F2d the tasks; F3a to F3n
+the design; F4 the proposal; F5-TAKEN's paragraph with its six
+companions, their words DERIVED from the record's own nine quoted
+phrases: that check caught and rejected two slips of the lane's before
+anything was committed). THE RECORD's MASTER GREPS: "never a :hover"
+over the deltas 0; the TAKEN paragraph 1; F5-DEFAULT 0. The design 384
+lines (the record's 385 fit the default's text). LANDED by pathspec:
+a4b72311; valid strict; the vocabulary 0. THE MASTER's THREE
+CORRECTIONS, lines the folds did not reach (the rulings being given):
+task 1.9's "hover parts NOT taken unless" now TAKEN; design 2's "(Q1
+aside)" now ruled in; the proposal's "twins and tint stay the master's
+to rule" now: the twins RULED IN, the base row's tint queued as its own
+change. THE IMPLEMENTER TOLD to copy the seven doc files (the twins:
+one comma part per rule, after the hover parts, before the at-rest; the
+pins of 2.5, 2.8 and 2.9; a dropped-part mutant; a keyboard-focus cell
+per site). QUEUED: `fix-compare-base-row-tint-contrast` (P2). The fold
+lane archived. RUNNING (three: the L21 sites' implementation, the quick
+rail's spec, the spy leak's review). IN FLIGHT (four: at the cap).
