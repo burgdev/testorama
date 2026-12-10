@@ -28419,3 +28419,102 @@ results sidebar, the filter lane). THE ROSTER: RUNNING (three on GLM-5.4:
 the phone batch's implementation; the contrast batch's UI review; the
 picker batch's round 3); PARKED (the contrast implementer; the picker
 spec's lane). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): THE CONTRAST BATCH CLOSED AND LIVE (archived 75e724ad; its train check green; the demo rebuilt); THE PHONE BATCH LANDED (1a6bd85e: seven product items) with its check and both reviews running; the picker batch's third round fix-first on one narrower defect
+
+THE CONTRAST BATCH's UI REVIEW (GLM-5.4; PRE-REVIEW): APPROVED, no fix
+round, no P0 to P2. Its rig: the before read from git as the landing's
+parent; two clones built by hand under the slot; ONE seed copied to
+both servers so the pairs compare pixel for pixel; a frozen clock; 36
+cells per build and 197 shots a side. EVERY NUMBER reproduced to the
+hundredth on its own builds (the verb on the target row 6.98 and 6.96,
+7.02 and 6.29; the chip's tail 12.31 and 8.71, 11.58 and 7.52; the
+Attach verb 11.04 and 5.02; the pill 8.91 and 6.87, 9.69 and 6.42; the
+differing value 12.40 and 12.46 light; the kind badge 5.04 dark with its
+light frame byte-identical). AXE ZERO on every site after and firing at
+exactly the five AA sites before: the comparison real. THE PIXELS: 196
+shared pairs, 39 byte-identical; every whole-frame difference inside
+its site's box; at rest only two things move, both ruled (the target
+row's value; the chip's box: its right edge fixed at 1440, growing
+left; its left edge fixed at 390; no neighbour moves; no row can wrap);
+the one-rule trap NOT OWED, confirmed (the verb's own box pixel-
+identical). THE PADDING right by the chip grammar (five px of air each
+side, both themes, both widths; not a box, not clipped). THE EIGHT
+BASELINES honest the hard way: the reviewer's own captures through the
+suite's recipe BYTE-IDENTICAL BY HASH to all eight landed PNGs, and the
+parent's eight to its before captures; its delta equal to the commit's
+own to the pixel. THE CHANGE CLOSED: the master's ticks (0326ed57:
+forty); the archive simulated first (two requirements added, four
+modified; the one lost word the compare's closing punctuation) and then
+real (75e724ad); 31 specs valid; the implementer and the reviewer
+archived. ITS TRAIN's CHECK (a train of one, 0326ed57): FULLY GREEN: 48
+spec files, 1149 tests; THE JOURNEYS 360 passed (the battery grown by
+its own cells), none failed, 4 skipped; the cells 34; every gate 0. THE
+DEMO REBUILT BY HAND: 200 on 0.0.0.0:8670, serving the dist's own
+bundle (index-C4-6p_Fe.js): THE CONTRAST BATCH LIVE. RETURNED from its
+UI review (queued): every INTERACTIVE entity id renders in its host's
+face, not the id grammar's monospace (the reset's font inherit outranks
+both: pre-existing on both builds: the primitive's own: a batch's); the
+Detectors registry mount's chip at 115 to 125 px in a 128 px column (3
+px spare: was 13): its column's comment stale twice (the micro's class,
+exact text in the record) and the column a layout item; observations
+(the History details chip's hover now speaks through border and tint
+only; the target row's mark rests on a low-contrast patch).
+THE PHONE BATCH IMPLEMENTED (GLM-5.4; seven commits, one per item; the
+lane REBASED onto the contrast landing for the one shared file, its
+popover attribute built on the contrast's landed rules): every item
+with its red oracle on the tip and its mutants: (1) the Attachments
+preview of either kind (unit 17 of 23 red to 23 green; journey 5 of 6
+red to 6 green; ten mutants red); (2) the attach panel in view at 390
+(both mounts, 8 to 382); (3) the plus verb by pointer (m3-1 red; m3-2 AS
+LETTERED SURVIVED: a preventDefault on a click never cancels the
+handler; m3-2b red; m3-3 SURVIVED: the plus-N step on a mutant build);
+(4) the pane's keys and the step keeping the sheet (six mutants red);
+(5) the sweep (the standing cell red naming four findings to green);
+(6) the stuck hover scoped to pointer devices; (7) the dead rules moved
+inside as written, G8 with its fixtures and the corpus cell, THE
+TRIPWIRE re-cut with the move (the move alone reds the old cell; the
+re-cut greens it and reds with the rule outside); THE G8 SCAN ON THE
+TREE: before the moves 273 files, exactly two red (3927 and 582); after,
+ZERO. ITS GATES: 851 unit cells in 25 files; the law specs with their
+lists empty; every journey green; the types, eslint, the token lint,
+the vocabulary, typos, the dev lint, validate all clean; 136 before and
+136 after shots at four widths in both themes; no baseline differs that
+passes on the tip. ITS RISK: AN ENGINE LIMITATION (TorPopover measures
+its shift once at the first placed frame: the milestone card is 306
+wide then and 350 at 88 ms: the shift alone left it at 72 to 422): the
+lane gave the host a stable width of 350 (its settled width at every
+tier): a decision the spec was silent on: the code and UI reviews rule
+it; an engine that re-measures is returned to the popover batch.
+LANDED at 1a6bd85e (35 files; the nine product sources, the scanner and
+its fixtures, the tripwire, fourteen further unit specs, seven
+journeys; no overlap with anything landed since its base): the
+landing's own cells 456 green in 22 files (the fifteen touched unit
+specs and the law specs), the types clean, eslint clean but for the
+three pre-existing stub warnings (the master's first lint run named a
+wrong path: its own error, rerun). ITS TRAIN's CHECK RUNNING (port
+8963, compile slot one); ITS CODE REVIEW AND UI REVIEW OPENED in
+parallel (GLM-5.4; the before read from git; the two survivors, the
+host's width and the revived Filters rules among the questions).
+THE PICKER BATCH, round 3 (GLM-5.4): FIX-FIRST on ONE NEW LOGIC DEFECT
+in round 2's fixed text, narrower than the last: THE ELEVENTH STRIKE
+LET THE KEPT BLUR FIRE UNDER A KEY THE STACK CONSUMED (the first branch
+of the bar's keydown was two things: the close by its own hand, rightly
+struck, and the else that kept the blur off an open panel: struck as
+lettered, one real Escape with a popover open closed the popover AND
+collapsed the editing overlay with the focus on the body: measured on
+three builds; reachable by a real click on the input's exposed right
+end; the shell's law broken: bubbling handlers respect a consumed key):
+nine patches (the blur under isComposing OR defaultPrevented; pin 7's
+page cell; pin 22's eleventh-site cell; hazard 11); two folds (the
+struck count; the results sidebar's handler is a LAYER CLOSE: the
+follow-up batch strikes it). THE DEPARTURE RULED RIGHT ON THE LAW (the
+popover contract's never a local Escape handler qualifies the popover's
+CLOSE; a host's own keydown listener permitted where the contract
+holds; an inline cancel's road spec'd elsewhere). THE THIRD FIX ROUND:
+the same lane, woken on a prompt (A5: each further round on a named new
+defect: the rounds converge: five sites, then one blur's guard). THE
+ROSTER: RUNNING (three on GLM-5.4: the picker batch's third fix round;
+the phone batch's code review; its UI review); nothing parked. IN
+FLIGHT: two (the phone batch landed, in its check and reviews; the
+picker batch in its fix round). ARCHIVED TODAY: TEN.
