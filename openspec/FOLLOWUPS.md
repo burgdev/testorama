@@ -27105,3 +27105,68 @@ ROSTER: RUNNING (three on GLM-5.3: the entity id's UI review; the law's
 review; the batch's round 1); PARKED (the law's lane; the batch's spec
 lane; the entity id's implementer). IN FLIGHT: three (the entity id,
 landed; the law, in review; the first batch, in review).
+
+## Beat ($T, Dec 10): THE OLD WAVE COMPLETE: the entity id prefix CLOSED (archived 9e1a0332: the forty-fourth change); THE SPEED-UP LANDED AND ARCHIVED (ddd9c94e, 6b1a4106): the law is in AGENTS.md, the five skills and ci-release; the second batch opened
+
+THE ENTITY ID PREFIX's UI REVIEW (GLM-5.3; PRE-REVIEW, the opus tier
+owed from Dec 13): APPROVED, no fix round. THE PAIRS (160 shots and a
+manifest; the reviewer's own compositing root to element in sRGB, the
+pixel beside every gradient ground): FIFTY-ONE OF FIFTY-ONE AFTER-PAIRS
+at 4.5:1 or better; THIRTY-SIX OF THIRTY-SIX AT-REST PAIRS
+PIXEL-IDENTICAL (the prefix's ink the same on both sides in both
+themes); the pixel agreeing with the compositing within 0.03 on every
+gradient ground; the implementer's measures to the hundredth. The
+defect reproduced before (the picker's cursor row 3.67 dark; the match
+row 4.42 light; the chip's hover 4.09 light) and gone after (4.56,
+5.94, 5.50; the History chip 6.07 and 5.62 hovered, 5.71 and 4.85
+pressed). R5's VISIBLE TRADE RULED LAWFUL AND BETTER: before, the
+hovered chip read as the same surface as the row, just tinted (the band
+showing through the translucent fill, no border discernible; the press
+a broad wash); after, a separate small control on the row, its own
+opaque ground under the tint layer: NavBadge's landed shape, verified;
+the chip grammar made honest. axe zero on every rendered id after; the
+styleguide's chapter true; tokens only; the G5 grammar respected; the
+display law everywhere. THE CHANGE CLOSED: the master's ticks
+(cb80d598: forty-three); the archive simulated first (four requirements
+added, one modified; the lost words the old two-tone sentence's alone)
+and then real (9e1a0332); the implementer archived. THE OLD WAVE IS
+COMPLETE: FORTY-FOUR CHANGES landed, checked, reviewed, archived and
+live on the demo between Dec 8 and this hour; every verdict since Dec 9
+18:20 a fallback's, one batched confirmation per landed train owed from
+Dec 13 (A19). RETURNED (the batches'): the pressed chip's tail still
+under AA (4.29 light, 4.15 dark: the link-text token's: the contrast
+batch); the rdl-kind badge in dark on the hovered match row (pre-existing:
+the contrast batch); the attach panel 25 px past the left edge (the
+phone batch, opened now); the first journey world that renders an id row
+on the policy page (owed to the journeys).
+THE SPEED-UP, REVIEWED AND LANDED: its ONE review (GLM-5.3; PRE-REVIEW;
+a docs-only change owes the code review alone by its own A18): APPROVED,
+NO FOLD: the owner's words character-exact against the ledger; every
+ruling permitting AND guarding, no hole (A17's nothing-on-the-demo
+clause in every text; A18's proof the reviewer's to verify and an
+interaction never a no-pixel change; A19's three named Claude uses and
+nothing else); the five skills with the same rulings, tiers and
+exceptions, no contradiction; every appendix item spot-checked (more
+than sixteen), all five of the lane's corrections to the master's list
+right; the lane's heading KEPT (the block now spans two ruling dates;
+the Dec 3 words remain verbatim in the ledger); the gates green; the
+no-pixel proof read from git. LANDED at ddd9c94e (ten files, 595 lines
+gained and 2 lost; AGENTS.md's hard rules byte-identical, nine; the
+lane laws eighteen: A1 to A10 and A12 to A19) and ARCHIVED at 6b1a4106
+(ci-release gains the lane throughput budget: a pure addition, no word
+lost); 30 specs valid; the law's lane and its reviewer archived. THE
+WAKE REPLACED: pools-resume-1529 (id 381f50b6, 15:35 Dec 10): probe the
+5.4 and flash pools; the tiers by A19; open what the ledger owes in the
+batch order; one check per landing train; Claude none until Dec 13,
+then one batched confirmation per landed train. THE SECOND BATCH
+OPENED: fix-phone-tier-report-and-picker-defects (GLM-5.3; a PRODUCT
+batch: one UI review owed): the Attachments tab's preview below wide
+(the Defects tab change's landed shape); the attach picker's panel 25 px
+past the left edge at 390 (engine or host: the lane measures and
+rules); the filter bar's plus verb by pointer; the wide pane's defect
+pager (arrows and Esc promised, neither acting); the phone panel widths
+audit; the touch-hover stick (returned from the test batch). A
+pre-existing note for the micro: AGENTS.md's laws block lacks A11's
+bullet while its intro cites it. THE ROSTER: RUNNING (two on GLM-5.3:
+the test batch's round 1; the phone batch's spec); nothing parked. IN
+FLIGHT: two (the first batch in review; the second in spec).
