@@ -27658,3 +27658,68 @@ the SAME lane (A7), woken on a prompt in its clone with the twenty
 patches. THE ROSTER: RUNNING (three on GLM-5.4: the test batch's code
 review round 2; the phone batch's spec; the contrast batch's fix round);
 PARKED (the test batch's fix lane). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): the phone batch's spec LANDED (fix-phone-tier-report-and-picker-defects at 2f2a4a88: seven product items, every measure re-taken); its round 1 on the strong pool; a SERVER DEFECT returned for its own change
+
+THE PHONE-TIER BATCH's SPEC (GLM-5.4, the continuation in the fallen
+lane's clone; five files, 1724 lines; the design 399; tasks with 52 ids;
+five deltas: design-system MODIFIED twice (the panel widths: 301 words
+gained, one scenario; the ratchet requirement: 421 words, two scenarios:
+G8's home), web-ui-reports MODIFIED three times (the Attachments tab, the
+tab hash, the back law: their lost words only the picked-row spans
+extended to either kind)). THE PREDECESSOR's draft had a proposal and a
+design, empty delta folders, no tasks, and sixteen logs whose probes
+printed to stdout only: THE CONTINUATION RE-TOOK EVERY MEASURE on its
+own server (the same recorded binary of the same web/src; the tiers 390
+touch, 820, 1024 and 1440; both themes; every log saved). THE SEVEN
+ITEMS: (1) the Attachments tab's preview: the plane at 1440 and 1024,
+NOTHING at 820 and 390 (9 of 9): ruled the Defects tab's landed shape
+(the sheet below wide; the pick as URL state; the kind read from the
+id's grammar; every reader kind-aware); (2) the attach picker's panel
+at 390 spans minus 25 to 349 (its second mount minus 9 to 365; the run
+switcher's 8 to 382): RULED THE HOST's (the engine's default
+shiftIntoView is false and its doc says hosts pass the prop; after the
+emulated shift: 8 to 382); (3) the filter bar's plus verb: the pointer
+lands on the bar itself, no picker 8 of 8; by Enter 8 of 8; typed then
+plus 8 of 8; an in-page pointerdown prevented opens 8 of 8; (4) the
+report pane's titled keys: eighty presses dead at 1440 and 1024 in two
+focus postures: ruled the keys act FROM THE PANE (the registry's
+posture); FOUND ON THE WAY AND ABSORBED: a sheet step pops and
+re-pushes the layer (two roots, the focus lost, the next arrow dead);
+(5) the panel sweep: 124 engine panels at 390: the milestone panel at
+72 to 422 (the page itself widened to 422) and the description popover
+at minus 12 to 378: ruled the host caps to the card grammar (92vw) plus
+the shift (after: 19 to 378); (6) the touch hover sticks in 23 of 24
+fresh contexts at 390 and 820 touch; (7) THE DEAD RULES: the result
+detail's base tags rule after the last style tag (dead since 9628e6c6:
+the chips edge to edge at zero px) AND A SECOND OFFENDER the scan
+prototype found (FilterGroupsEditor.vue: nine dead rules): absorbed as
+the same move, with the scanner arm G8 (no rule outside a style block),
+its known list empty, both files' before-red. THE ZONES: thirteen,
+named: among them the report view and its hash (the Defects tab
+change's landed files: built on its law), ResultDefectLinks.vue (ALSO
+the contrast batch's zone: ONE OWNER AT A TIME: the round-1 review says
+which lands first), the design law's scanner files, the docs. RETURNED:
+focus lands on the LAYER ROOT on a pointer sheet open (the arrows need a
+tap into the body: the engine's question: the popover batch; the
+registry's sheet shares it); THE FILTER GROUPS MEMBERSHIP NEVER PERSISTS
+(PUT /filters/{id} with a groupId answers 200 and drops it, since
+7a334dd6; the group scope validates against RBAC groups: a 404): A
+SERVER DEFECT, QUEUED AS ITS OWN CHANGE (fix-filter-group-membership-
+persist); sub-44 controls outside the floor's table (queued to the
+floor's owner). THE RISKS: the view and the scanner files are shared;
+the URL law moves at wide too (one history entry per attachments pick;
+no segment renamed); the revived rules change the Settings' Filters
+pixels (a pair owed to the UI review); the first batch landed after this
+clone's base and re-pinned files (its sweep's eleven unit specs: among
+them the pin on the very tags rule item 7 moves: the test batch's review
+named it a tripwire). ROUND 1 OPENED on GLM-5.4: the batch against A16;
+the shared files (the contrast batch's ResultDefectLinks.vue: one owner);
+the tripwire re-pin in the zones; each ruling against the landed shapes
+(the engine's default; item 3's fix; item 4's absorbed layer pop;
+item 5's card grammar and the widening milestone panel; item 6's rule;
+G8's grammar and fixtures); the deltas word by word; the returned
+server defect confirmed from the code. THE ROSTER: RUNNING (three on
+GLM-5.4: the test batch's code review round 2; the contrast batch's fix
+round; the phone batch's round 1); PARKED (the test batch's fix lane;
+the phone spec's lane until approval). IN FLIGHT: three.
